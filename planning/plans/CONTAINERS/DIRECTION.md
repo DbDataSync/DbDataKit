@@ -100,9 +100,11 @@ Windows sign-in for people is kept on both platforms; it is not removed without 
   variable. The secret store already wraps its keys with a protector (`IKeyProtector`); the new protector asks the host. The master key has a backup
   and a rotation, through the console's key backup (BACKUPRESTORE).
 - **The host API.** Each container reaches the host through an endpoint of its own, so the endpoint names the caller: a Unix socket inside the
-  container on both platforms. On Linux it is the host's socket, mounted only into that container. On Windows, where a Windows program cannot connect
-  to a socket in the VM and host loopback stays off, the host starts a relay process in each container through wslc's process calls; the relay
-  serves the socket and carries its frames over the process's standard streams (the framing of `DbDataKit.Sandbox.Relay`) (owner, 2026-12-06).
+  container on both platforms. The host starts a relay process in each container (through Docker's or Podman's exec on Linux, through wslc's process
+  calls on Windows); the relay serves the socket and carries its frames over the process's standard streams (the framing of
+  `DbDataKit.Sandbox.Relay`) (owner, 2026-12-06). On Windows this is needed: a Windows program cannot connect to a socket in the VM, and host
+  loopback stays off. On Linux the host's socket could be mounted instead, but the relay is used there too, so every Linux CI run tests the path
+  Windows depends on (owner, 2026-12-07).
   What each may ask is fixed: every service its own key; the Runner and the Workspace sandboxed runs; no container starts, stops, upgrades or reads
   the logs of another. The console's answers are data the host checks, never commands it runs.
   The spike's CI run checked this transport in a wslc session with host loopback off, and the same code under Docker on Linux (S25, 2026-12-06,

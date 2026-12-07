@@ -42,23 +42,6 @@ Before any of it is built, a spike proves the parts the design rests on, on Wind
 
 ## Proposed decisions
 
-### CTRIMAGE-P15: the host API's transport on Linux (awaiting the owner)
-
-**Context.** The owner chose a Unix socket inside each container on both platforms: on Linux the host's socket mounted into the container, on
-Windows a relay the host starts in the container. Spike check S25 ran the relay under Docker as well, with the same code as on wslc.
-
-**Scenario.** On a Linux machine the host starts the Gateway's container. With the mounted socket, the Gateway connects to the socket the host
-mounted into its container, and the host knows the caller by the socket that accepted the call. With the relay, the host runs `relay --socket` in
-the container through Docker, as on Windows. Under Docker on GitHub's Linux runner a relay started in about 0.09 s, a call took about 0.4 ms, and 64 MiB passed at 270 MiB/s.
-
-**Options.**
-
-1. As chosen: the host's socket mounted on Linux, the relay on Windows. Linux runs no relay process, and its calls skip a copy.
-2. The relay on both platforms: one code path, and the Linux CI jobs test the path Windows uses.
-
-**Recommendation.** Option 2, so the path Windows depends on is tested on every Linux run. It changes the owner's answer for Linux and the row of
-CTRHOST-3.
-
 ## Shared areas touched
 
 - `dist/`, `testenv/`, `scripts/dev-instance.sh`, `DbDataKit.State*`, `DbDataKit.Hosting*`, `.github/workflows/`, `Shared/tests/DbDataKit.Sandbox.WslcProbe`.

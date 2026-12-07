@@ -197,8 +197,9 @@ For the next session to pick up. `python3 -I scripts/plan_status.py CONTAINERS` 
 
 - **Merged into `next`:** CTRIMAGE-1 (the spike's CI half, PR #596) and CLOUDDEV-8 (the development instance on PostgreSQL, PR #597). Both reach
   `main` with the daily promotion run.
-- **Ready for a batch:** `backup/ctrimage-11` (spike check S25, passed on wslc and Docker). It carries CTRIMAGE-P13 to P15 for the owner: one relay
-  for both directions, how the host copies a run's files, and the relay on Linux too (which changes CTRHOST-P2's answer for Linux).
+- **Ready for a batch:** `backup/ctrimage-11` (spike check S25, passed on wslc and Docker). The owner answered its CTRIMAGE-P13 to P15 on 2026-12-07:
+  one relay per container for both directions (the new task CTRHOST-13, before CTRHOST-3), a run's files copied with `tar` in the run's container,
+  and the relay on Linux too (CTRHOST-3 and DIRECTION changed).
 - **Ready for a batch, too:** `backup/ctrimage-6` (the program rename, head cbc095710; 312 files). It carries CTRIMAGE-P16 to P20 for the owner. It
   and CTRIMAGE-4 change some of the same test files (its report lists them), so the reviewer combines them with care.
 - **In progress, with a wip file to resume from:** `backup/ctrimage-4` (every suite on PostgreSQL). Done: the Runner, the Workspace, about 25
