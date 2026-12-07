@@ -112,7 +112,7 @@ public sealed class SingleServerSetupTests
             {
                 (root, members, ports) = await ArrangeAsync(programs);
                 host = new ProcessHost();
-                setup = new SingleServerSetup(host, new ConsoleSingleServer(members[0].DataFolder));
+                setup = new SingleServerSetup(host, new ConsoleSingleServer(members[0].DataFolder, TestConsole.Environment(members[0].DataFolder, System.Environment.GetEnvironmentVariable)));
                 (exit, output) = await SetUpAsync(setup, members);
                 if (exit == 0 || attempt == DbDataKit.Testing.TestPorts.Attempts || !LostAPort(output, host)) break;
                 await host.DisposeAsync();

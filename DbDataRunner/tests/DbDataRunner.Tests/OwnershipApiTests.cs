@@ -15,7 +15,7 @@ namespace DbDataRunner.Tests;
 /// </summary>
 public sealed class OwnershipApiTests
 {
-    public static TheoryData<string> Engines => TestEngines.Servers;
+    public static TheoryData<string> Engines => [.. TestEngines.ServerIds];
 
     private const string Schedule = "/api/v1/tasks/sample/dev/ok/schedule";
     private const string Owner = "/api/v1/tasks/sample/dev/ok/owner";

@@ -21,9 +21,7 @@ using DbDataGateway.Tests.Config;
 using DbDataGateway.Tests.Support;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
-using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.Options;
-using Npgsql;
 
 namespace DbDataGateway.Tests.Serving;
 
@@ -337,10 +335,9 @@ internal sealed class ModuleAccessRig : IAsyncDisposable
         var models = Get<PublishedEntityModels>();
         models.Publish("sales", EntityModelText(columnRules), Source, null, "test", format: 2);
         var served = models.Find("sales") ?? throw new InvalidOperationException("The entity model was not served.");
-        DbConnection data = Engine == "mssql" ? new SqlConnection(_connection) : new NpgsqlConnection(_connection);
+        var data = _scratch!.OpenConnection();
         await using (data)
         {
-            await data.OpenAsync();
             var engine = Engine == "mssql" ? "sqlserver" : "postgres";
             await DbDataKit.DataModel.Storage.ModelStorage.CreateAsync(data, DbDataKit.DataModel.Storage.ModelStorage.Plan(served.Model, engine));
             foreach (var statement in new[]
@@ -391,17 +388,10 @@ internal sealed class ModuleAccessRig : IAsyncDisposable
         return Get<GatewayCache>().Invalidator.Apply(notice).Removed;
     }
 
-    public void Execute(string sql)
-    {
-        DbConnection connection = Engine == "mssql" ? new SqlConnection(_connection) : new NpgsqlConnection(_connection);
-        using (connection)
-        {
-            connection.Open();
-            using var command = connection.CreateCommand();
-            command.CommandText = sql;
-            command.ExecuteNonQuery();
-        }
-    }
+    public void Execute(string sql) => _scratch!.Execute(sql);
+
+    /// <summary>An open connection to the database behind the data source.</summary>
+    public DbConnection OpenData() => _scratch!.OpenConnection();
 
     public ServingContext ContextOf(string person)
     {
@@ -414,8 +404,6 @@ internal sealed class ModuleAccessRig : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         if (_app is not null) { await _app.StopAsync(); await _app.DisposeAsync(); }
-        NpgsqlConnection.ClearAllPools();
-        SqlConnection.ClearAllPools();
         _scratch?.Dispose();
         TestFolder.Delete(_dir);
     }

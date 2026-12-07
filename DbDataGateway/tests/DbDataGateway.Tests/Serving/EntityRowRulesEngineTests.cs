@@ -16,10 +16,8 @@ using DbDataGateway.Server.Secrets;
 using DbDataGateway.Server.Serving;
 using DbDataGateway.Server.State;
 using DbDataGateway.Tests.Config;
-using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
-using Npgsql;
 using System.Data.Common;
 
 namespace DbDataGateway.Tests.Serving;
@@ -37,8 +35,6 @@ public sealed class EntityRowRulesEngineTests : IDisposable
 
     public void Dispose()
     {
-        NpgsqlConnection.ClearAllPools();
-        SqlConnection.ClearAllPools();
         _scratch?.Dispose();
         Directory.Delete(_dir, recursive: true);
     }
@@ -116,17 +112,9 @@ public sealed class EntityRowRulesEngineTests : IDisposable
         public GatewayAccessInspector Inspector { get; init; } = null!;
         public PublishedEntityModels Models { get; init; } = null!;
 
-        public void Execute(string sql)
-        {
-            DbConnection c = Engine == "mssql" ? new SqlConnection(Connection) : new NpgsqlConnection(Connection);
-            using (c)
-            {
-                c.Open();
-                using var cmd = c.CreateCommand();
-                cmd.CommandText = sql;
-                cmd.ExecuteNonQuery();
-            }
-        }
+        public required TestStateDatabase Database { get; init; }
+
+        public void Execute(string sql) => Database.Execute(sql);
 
         /// <summary>The producer says a rules table was refreshed: what the management call does (the table's age starts again and the names it holds are read again).</summary>
         public void Refreshed(string table) =>
@@ -148,13 +136,11 @@ public sealed class EntityRowRulesEngineTests : IDisposable
         var dbEngine = engine == "mssql" ? "sqlserver" : "postgres";
         var fixture = new Fixture
         {
-            Engine = engine, Connection = connection, Options = options, Time = clock, Alerts = [], Groups = new(StringComparer.Ordinal),
+            Engine = engine, Connection = connection, Database = _scratch, Options = options, Time = clock, Alerts = [], Groups = new(StringComparer.Ordinal),
             Access = null!, Api = null!,
         };
         // the data: the model's tables (made as a DbDataStore server makes them), the rules tables a Build model would produce, and the rows
-        DbConnection data = engine == "mssql" ? new SqlConnection(connection) : new NpgsqlConnection(connection);
-        data.Open();
-        using (data)
+        using (var data = _scratch.OpenConnection())
         {
             ModelStorage.CreateAsync(data, ModelStorage.Plan(served.Model, dbEngine)).GetAwaiter().GetResult();
             foreach (var statement in new[]
@@ -190,7 +176,7 @@ public sealed class EntityRowRulesEngineTests : IDisposable
         var secrets = new SecretsRuntime(new Redactor(), monitor, NullLoggerFactory.Instance);
         return new Fixture
         {
-            Engine = engine, Connection = connection, Options = options, Time = clock, Alerts = fixture.Alerts, Groups = fixture.Groups,
+            Engine = engine, Connection = connection, Database = _scratch, Options = options, Time = clock, Alerts = fixture.Alerts, Groups = fixture.Groups,
             Access = rulesChanged, Api = new GroupStoreApi(() => options, secrets, models, null!, access),
             Models = models,
             Inspector = new GatewayAccessInspector(rulesChanged, () => new DbDataKit.Serving.Semantic.SemanticModels(), models, _state, secrets, () => options),

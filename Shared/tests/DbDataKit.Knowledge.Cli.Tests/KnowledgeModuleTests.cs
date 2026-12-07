@@ -19,7 +19,7 @@ public sealed class KnowledgeModuleTests : IDisposable
 
     public void Dispose() { _engines.Dispose(); foreach (var f in _folders) f.Dispose(); }
 
-    public static TheoryData<string> VectorEngines => DbDataKit.Testing.State.TestEngines.Servers;
+    public static TheoryData<string> VectorEngines => [.. DbDataKit.Testing.State.TestEngines.ServerIds];
 
     private sealed class Caller(params string[] readable) : IKnowledgeCaller
     {

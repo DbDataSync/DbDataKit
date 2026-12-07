@@ -12,7 +12,7 @@ namespace DbDataRunner.Tests;
 /// <summary>Plan 28a R13: the runner's webhook endpoint, on a real server: a signature or a trusted client gets a body into the inbox and the task queued; a bad signature is kept, refused with 401 and audited.</summary>
 public sealed class WebhookTests
 {
-    public static TheoryData<string> Engines => TestEngines.Servers;
+    public static TheoryData<string> Engines => [.. TestEngines.ServerIds];
 
     private const string Path = "/api/v1/webhooks/sample/dev/shop";
     private static readonly byte[] Body = Encoding.UTF8.GetBytes("""{"order":"secret-order-4711"}""");

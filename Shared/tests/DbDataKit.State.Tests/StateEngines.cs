@@ -17,13 +17,13 @@ public sealed class StateEngines : IDisposable
     /// </summary>
     public static TheoryData<string> Engines =>
 #if SQLITE_STATE_ROWS
-        TestEngines.All;
+        [.. TestEngines.AllIds];
 #else
-        TestEngines.Servers;
+        [.. TestEngines.ServerIds];
 #endif
 
     /// <summary>The previous release of each server engine (SQL Server 2022, PostgreSQL 16), for the theories of the support matrix.</summary>
-    public static TheoryData<string> OlderEngines => TestEngines.OlderServers;
+    public static TheoryData<string> OlderEngines => [.. TestEngines.OlderServerNames];
 
     /// <summary>Whether a database can be made on <paramref name="engine"/> here, for a test that covers every engine that is up.</summary>
     public static bool Available(string engine) => TestEngines.For(engine).Unavailable() is null;

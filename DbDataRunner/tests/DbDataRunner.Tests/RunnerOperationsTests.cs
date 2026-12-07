@@ -18,7 +18,7 @@ namespace DbDataRunner.Tests;
 /// </summary>
 public sealed class RunnerOperationsTests
 {
-    public static TheoryData<string> Engines => TestEngines.Servers;
+    public static TheoryData<string> Engines => [.. TestEngines.ServerIds];
 
     // a package whose task runs a program of the runner (dotnet, which every test machine has): it needs no file of its own, so the version is small enough to carry in the call
     private static string Manifest => PackageManifestWriter.Write(new PackageManifest("hello", null, new PackageLaunch(LaunchKind.Executable, Command: "dotnet", Args: ["--list-runtimes"]),

@@ -10,7 +10,7 @@ namespace DbDataWorkspace.Tests;
 /// <summary>Plan 35 I1: the Workspace keeps its own state in its own process: retention and a snapshot on the interval its <c>state.housekeeping</c> settings say, each run recorded in its state.</summary>
 public sealed class WorkspaceHousekeepingTests
 {
-    public static TheoryData<string> Engines => TestEngines.Servers;
+    public static TheoryData<string> Engines => [.. TestEngines.ServerIds];
 
     [Theory]
     [MemberData(nameof(Engines))]

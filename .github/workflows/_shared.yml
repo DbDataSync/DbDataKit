@@ -118,12 +118,20 @@ jobs:
       - name: Start the shared engines (SQL Server, PostgreSQL)
         if: runner.os == 'Linux' && inputs.engines
         working-directory: .
-        run: testenv/testenv.sh up mssql postgres
-      # the suites' tests keep their state in a PostgreSQL database of their own (DbDataKit.Testing.State), so PostgreSQL runs on every Linux leg
-      - name: Start PostgreSQL
+        env:
+          DBDATAKIT_TEST_STATE_ENGINE: postgres   # the state engine of this job's tests: testenv starts it and requires it (Shared/src/DbDataKit.Testing.State)
+        run: |
+          testenv/testenv.sh up state mssql postgres
+          testenv/testenv.sh env --dotenv | grep '^DBDATAKIT_TEST_\(STATE_ENGINE\|REQUIRE_STATE_ENGINE\)=' >> "$GITHUB_ENV"
+      # the suites' tests keep their state in a database of their own on the job's state engine (DbDataKit.Testing.State), so it runs on every Linux leg
+      - name: Start the state engine
         if: runner.os == 'Linux' && !inputs.engines
         working-directory: .
-        run: testenv/testenv.sh up postgres
+        env:
+          DBDATAKIT_TEST_STATE_ENGINE: postgres   # the state engine of this job's tests: testenv starts it and requires it (Shared/src/DbDataKit.Testing.State)
+        run: |
+          testenv/testenv.sh up state
+          testenv/testenv.sh env --dotenv | grep '^DBDATAKIT_TEST_\(STATE_ENGINE\|REQUIRE_STATE_ENGINE\)=' >> "$GITHUB_ENV"
       - name: Add Microsoft's package source
         if: runner.os == 'Linux' && inputs.engines
         run: |

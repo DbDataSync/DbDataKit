@@ -161,11 +161,7 @@ public sealed class CacheSafetyConformanceTests
             var cache = new GatewayCache(sources, () => options, () => models, null, clock, access: access);
             cache.Resolve = new DbDataGateway.Server.Management.GatewayCacheManagement(cache, () => null, "gw", access: access).Resolve;
             var serving = new GatewayServing(sources, new DbDataGateway.Server.Auth.ChainedCredentialValidator([]), null!, null!, monitor, Microsoft.Extensions.Logging.Abstractions.NullLogger<GatewayServing>.Instance, clock).WithSemantic(models).WithCache(cache.Store, cache.Policy);
-            foreach (var statement in ModuleAccessRig.Seed)
-            {
-                System.Data.Common.DbConnection c = engine == "mssql" ? new Microsoft.Data.SqlClient.SqlConnection(connection) : new Npgsql.NpgsqlConnection(connection);
-                using (c) { c.Open(); using var command = c.CreateCommand(); command.CommandText = statement; command.ExecuteNonQuery(); }
-            }
+            foreach (var statement in ModuleAccessRig.Seed) scratch.Execute(statement);
 
             var east = new ServingContext(new GatewayCaller(new DbDataGateway.Server.Auth.GatewayPrincipal("u1", "home-user", [], null, null, "u1", ["east"], "u1@example.invalid")));
             async Task<(string, string)> Run()
@@ -197,8 +193,6 @@ public sealed class CacheSafetyConformanceTests
         }
         finally
         {
-            Microsoft.Data.SqlClient.SqlConnection.ClearAllPools();
-            Npgsql.NpgsqlConnection.ClearAllPools();
             TestFolder.Delete(dir);
         }
     }

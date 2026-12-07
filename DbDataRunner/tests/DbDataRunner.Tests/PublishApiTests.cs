@@ -97,7 +97,7 @@ internal sealed class FakePackage(string name, Dictionary<string, byte[]> files,
 /// <summary>Plan 28a R16: the publish API of a real runner (HTTPS, a paired publisher, a console), on PostgreSQL and SQL Server.</summary>
 public sealed class PublishApiTests
 {
-    public static TheoryData<string> Engines => TestEngines.Servers;
+    public static TheoryData<string> Engines => [.. TestEngines.ServerIds];
 
     private static string Text(JsonNode? node, string key) => (string)node![key]!;
 

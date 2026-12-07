@@ -15,9 +15,9 @@ namespace DbDataRunner.Tests;
 /// <summary>Plan 28a R11 and R12 with real servers and real task processes: runners of a group on one database, a runner that goes silent and comes back, labels and routing, and a second server on SQLite.</summary>
 public sealed class GroupTests
 {
-    public static TheoryData<string> ServerEngines => TestEngines.Servers;
+    public static TheoryData<string> ServerEngines => [.. TestEngines.ServerIds];
 
-    public static TheoryData<string> Engines => TestEngines.Servers;
+    public static TheoryData<string> Engines => [.. TestEngines.ServerIds];
 
     private static string Text(JsonNode? node, string name) => (string)node![name]!;
 

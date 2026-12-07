@@ -20,7 +20,6 @@ using DbDataGateway.Server.State;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
-using Microsoft.Data.SqlClient;
 
 namespace DbDataGateway.Tests.Config;
 
@@ -48,7 +47,6 @@ public sealed class GroupStateTests : IAsyncLifetime
             await app.DisposeAsync();
         }
         Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
-        SqlConnection.ClearAllPools();
         TestFolder.Delete(_root);
     }
 
@@ -151,11 +149,21 @@ public sealed class GroupStateTests : IAsyncLifetime
     }
 
     /// <summary>A database of the test's own on <paramref name="engine"/>'s server (skipped when the engine is not set up), the state arguments that name it with its password, and its removal.</summary>
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, TestStateDatabase> Scratches = new(StringComparer.Ordinal);
+
     private static (string[] State, Action Drop) ScratchState(string engine)
     {
         var database = TestStateDatabase.Create(engine);
-        return ([$"--Gateway:State:Engine={database.Engine}", $"--Gateway:State:Connection={database.RealConnection}"], database.Dispose);
+        Scratches[database.RealConnection] = database;
+        return ([$"--Gateway:State:Engine={database.Engine}", $"--Gateway:State:Connection={database.RealConnection}"], () =>
+        {
+            Scratches.TryRemove(database.RealConnection, out _);
+            database.Dispose();
+        });
     }
+
+    /// <summary>An open connection to the scratch database whose connection string is <paramref name="connection"/>, outside the state layer.</summary>
+    private static System.Data.Common.DbConnection OpenScratch(string connection) => Scratches[connection].OpenConnection();
 
     private const string HomeUrl = "https://home.example.invalid";
 
@@ -516,9 +524,8 @@ public sealed class GroupStateTests : IAsyncLifetime
             var database = state[1]["--Gateway:State:Connection=".Length..];
             var catalog = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "semantic", "catalog.yaml"));
             // the database behind the model: the tables its SQL source names, in the scratch database (the publish checks each can be read)
-            using (System.Data.Common.DbConnection db = engine == "mssql" ? new SqlConnection(database) : new Npgsql.NpgsqlConnection(database))
+            using (System.Data.Common.DbConnection db = OpenScratch(database))
             {
-                db.Open();
                 foreach (var ddl in SalesSchema.Tables(catalog, "CREATE TABLE"))
                 {
                     using var create = db.CreateCommand();
@@ -627,12 +634,7 @@ public sealed class GroupStateTests : IAsyncLifetime
                 """;
             // the model's tables, as the store's server creates them (the structure is the store's to change)
             var v1 = DbDataKit.DataModel.DataModelLoader.Load(Territories(null)).Model!;
-            async Task<System.Data.Common.DbConnection> Open()
-            {
-                System.Data.Common.DbConnection db = engine == "mssql" ? new SqlConnection(database) : new Npgsql.NpgsqlConnection(database);
-                await db.OpenAsync();
-                return db;
-            }
+            Task<System.Data.Common.DbConnection> Open() => Task.FromResult(OpenScratch(database));
             await using (var db = await Open())
                 await DbDataKit.DataModel.Storage.ModelStorage.CreateAsync(db, DbDataKit.DataModel.Storage.ModelStorage.Plan(v1, storageEngine, v1.Name));
 
@@ -720,8 +722,7 @@ public sealed class GroupStateTests : IAsyncLifetime
     private static async Task CreateTablesAsync(string engine, string database, string modelText)
     {
         var model = DbDataKit.DataModel.DataModelLoader.Load(modelText).Model!;
-        await using System.Data.Common.DbConnection db = engine == "mssql" ? new SqlConnection(database) : new Npgsql.NpgsqlConnection(database);
-        await db.OpenAsync();
+        await using System.Data.Common.DbConnection db = OpenScratch(database);
         await DbDataKit.DataModel.Storage.ModelStorage.CreateAsync(db, DbDataKit.DataModel.Storage.ModelStorage.Plan(model, engine == "mssql" ? "sqlserver" : "postgres", model.Name));
     }
 
@@ -962,9 +963,8 @@ public sealed class GroupStateTests : IAsyncLifetime
             Assert.True(written.Status == HttpStatusCode.OK, written.Body?.ToJsonString());
             Assert.Equal("North", (string)(await Data(HttpMethod.Get, Territories + "/entities/territory/row?key.code=NO", viewer)).Body!["values"]!["name"]!);
             Assert.Single((await Data(HttpMethod.Get, Territories + "/entities/territory/rows", viewer)).Body!["rows"]!.AsArray());
-            await using (System.Data.Common.DbConnection db = engine == "mssql" ? new SqlConnection(database) : new Npgsql.NpgsqlConnection(database))
+            await using (System.Data.Common.DbConnection db = OpenScratch(database))
             {
-                await db.OpenAsync();
                 using var cmd = db.CreateCommand();
                 cmd.CommandText = "SELECT name FROM territories.territory WHERE code = 'NO'";
                 Assert.Equal("North", (string?)await cmd.ExecuteScalarAsync());

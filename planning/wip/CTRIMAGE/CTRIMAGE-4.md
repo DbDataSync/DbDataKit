@@ -55,6 +55,32 @@ engine's removal is CTRIMAGE-8 (M, on its own branch `backup/ctrimage-8`, starte
 - Measured on this machine (4 cores, load 7 to 10, main at d29022705): the State suite's PostgreSQL rows take 0.79 s a test on average, SQLite's
   0.20 s, SQL Server's 2.08 s.
 
+## Built in the third session (the design of 2026-12-07: TEST-STATE-EXAMPLES.md)
+
+- `DbDataKit.Testing.State` is the one place a test's state engine is chosen: `ITestStateEngine` with `PostgresTestEngine`, `MsSqlTestEngine`
+  (both also for the older releases, `postgres16`, `mssql2022`) and `SqliteTestEngine` (a temporary folder per database, or a service folder's own
+  `state.db`); `TestEngines` (`RunVariable` = `DBDATAKIT_TEST_STATE_ENGINE`, default postgres; `RequireVariable` =
+  `DBDATAKIT_TEST_REQUIRE_STATE_ENGINE`; `All`, `Servers`, `OlderServers`, `Sqlite`, `AnyServer`, `For(name)`); `TestStateDatabase.Create(engine?)`
+  and `CreateFor(folder, engine?)`; `Scalar`/`Execute` with parameters, `Tables`, `OpenConnection`, `ChildVariables`; `Dispose` clears the pool of
+  that one database. The eight engine branches and the "SQLite is refused" test are gone; the library's tests run each case on all three engines.
+- `TestRunStates` is now `TestFolderStates`: `Release(folder)` drops the databases of a folder and the folders under it; a background sweep (every
+  5 s, started from `For`) drops the database of a folder that existed and was deleted. `TestFolders.Delete` (the console's suites) releases.
+- Harnesses take the run's engine: `RunnerHarness(engine = null)` (the database is the harness directory's, so SQLite is its `state.db`),
+  `WorkspaceHarness.StartAsync(engine = null)`, `ViewsHarness`, `DeliveryHarness`, the Jobs `Harness`, `ExecutorHarness`, the ReportCatalogs and
+  Views store helpers. The ~190 `StateEngineIds.Postgres` arguments are gone from the Runner's suite and the Shared suites (the State suites keep
+  theirs: they are about the engines).
+- Folded into the library: the State suite's `StateEngines` (linked by 14 projects) is an adapter over `TestStateDatabase` (its `Location` wraps
+  one); `JobsEngines`, `ExecutionEngines` and the Runner suite's `StateEngines` (deleted) likewise. Engine theories use `TestEngines.Servers`.
+- Provider types removed from the Gateway's tests on the state database: `ModuleAccessRig`, `ModuleAccessModules`, `EntityRowRulesEngineTests`,
+  `CacheSafetyConformanceTests`, `GroupStateTests`, `AccessExplainTests`, `AccessRowRulesTests` (each now `Execute`/`OpenConnection` of the test
+  database), and their `ClearAllPools` calls.
+- Asserts compare with the database's engine (`StateTests`, the Runner's `StateApiTests`).
+- `TestConsole`'s Workspace path keeps a `state:` section that names an engine (it overwrote a SQLite one); `RealProcess.Start` gives a program
+  `TestFolderStates.ChildVariables`; `SingleServerSetupTests` gives `ConsoleSingleServer` the console folder's state variables.
+- CI: `testenv/testenv.sh up state` starts the engine `DBDATAKIT_TEST_STATE_ENGINE` names (nothing for sqlite), and `env` prints that variable and
+  `DBDATAKIT_TEST_REQUIRE_STATE_ENGINE=true` when it is set (`testenv/selftest.sh` checks both). The Runner's, Workspace's, console's, Gateway's and
+  Shared jobs set the variable once on their start step. A new Runner job, `state-engines`, runs the suite with the state on `mssql` and `sqlite`.
+
 ## Built in the second session (the Gateway, the console, the Servers suite)
 
 - `DbDataKit.Testing.State` gained `TestRunStates` (a PostgreSQL database per service directory for the whole run, dropped by an xunit assembly

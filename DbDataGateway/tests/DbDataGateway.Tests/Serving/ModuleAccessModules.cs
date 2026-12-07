@@ -15,9 +15,7 @@ using DbDataGateway.Server.Configuration;
 using DbDataGateway.Server.Serving;
 using Grpc.Core;
 using Grpc.Net.Client;
-using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.Options;
-using Npgsql;
 
 namespace DbDataGateway.Tests.Serving;
 
@@ -252,10 +250,8 @@ internal sealed class DirectSourceModule(ModuleAccessRig rig) : RigModule(rig, "
             _ => "SELECT c.customer, COUNT(DISTINCT f.order_id) FROM fact_sales f JOIN dim_customer c ON c.customer_key = f.customer_key GROUP BY c.customer",
         };
         var rows = new List<string>();
-        DbConnection connection = Rig.Engine == "mssql" ? new SqlConnection(Connection()) : new NpgsqlConnection(Connection());
-        using (connection)
+        using (var connection = Rig.OpenData())
         {
-            connection.Open();
             using var command = connection.CreateCommand();
             command.CommandText = sql;
             using var reader = command.ExecuteReader();
@@ -264,8 +260,6 @@ internal sealed class DirectSourceModule(ModuleAccessRig rig) : RigModule(rig, "
 
         return Task.FromResult(ModuleAnswer.Of(rows));
     }
-
-    private string Connection() => Rig.Get<IOptionsMonitor<GatewayOptions>>().CurrentValue.DataSources[ModuleAccessRig.Source].ConnectionString;
 }
 
 /// <summary>The other negative module (UC15): it answers from a cache of its own whose key is the question, so the person who asked first decides what everyone after gets.</summary>

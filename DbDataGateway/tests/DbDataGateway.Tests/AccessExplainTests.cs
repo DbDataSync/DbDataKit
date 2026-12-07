@@ -12,10 +12,8 @@ using DbDataGateway.Server.Management;
 using DbDataGateway.Server.Serving;
 using DbDataGateway.Server.State;
 using DbDataGateway.Tests.Config;
-using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
-using Npgsql;
 
 namespace DbDataGateway.Tests;
 
@@ -175,11 +173,9 @@ public sealed class AccessExplainTests : IDisposable
         public required ListAudit Audit { get; init; }
         public required StateDatabase State { get; init; }
 
-        public void Execute(string sql)
-        {
-            if (Engine == "mssql") { using var c = new SqlConnection(Connection); c.Open(); using var cmd = c.CreateCommand(); cmd.CommandText = sql; cmd.ExecuteNonQuery(); }
-            else { using var c = new NpgsqlConnection(Connection); c.Open(); using var cmd = c.CreateCommand(); cmd.CommandText = sql; cmd.ExecuteNonQuery(); }
-        }
+        public required TestStateDatabase Database { get; init; }
+
+        public void Execute(string sql) => Database.Execute(sql);
 
         /// <summary>The producer says a rules table was refreshed (what the management call for <c>data.changed</c> does).</summary>
         public void Refreshed(string table) =>
@@ -220,7 +216,7 @@ public sealed class AccessExplainTests : IDisposable
         var key = new GroupMaskKey(_state, new GroupSessionKey(_state, monitor), clock);
         var audit = new ListAudit();
         var inspector = new GatewayAccessInspector(access, () => models, new PublishedEntityModels(new DefinitionStore(_state)), _state, null!, () => options);
-        var fixture = new Fixture { Engine = engine, Connection = connection, Options = options, Time = clock, Access = access, Audit = audit, State = _state, Api = new GatewayAccessManagement(key, cache, audit, clock, inspector) };
+        var fixture = new Fixture { Engine = engine, Connection = connection, Database = _scratch, Options = options, Time = clock, Access = access, Audit = audit, State = _state, Api = new GatewayAccessManagement(key, cache, audit, clock, inspector) };
         foreach (var statement in Seed) fixture.Execute(statement);
         // people of the identity home: Ann is in east, Bob in emea, Cy in no group that a rules table names
         var users = new IdentityUserStore(_state);

@@ -72,11 +72,13 @@ jobs:
           product: DbDataWorkspace
           global-json: DbDataWorkspace/global.json
           duckdb: 'true'   # the server makes a store draft's sample rows in DuckDB and runs Build's engine, both in its own process
-      - name: Start PostgreSQL
+      - name: Start the state engine
         if: runner.os == 'Linux'
         working-directory: .
+        env:
+          DBDATAKIT_TEST_STATE_ENGINE: postgres   # the state engine of this job's tests: testenv starts it and requires it (Shared/src/DbDataKit.Testing.State)
         run: |
-          testenv/testenv.sh up postgres
+          testenv/testenv.sh up state
           testenv/testenv.sh env dbdatakit --dotenv >> "$GITHUB_ENV"
       # The build, preview and publish tests (plan 22a GP35b) build the app template with the pinned Bun from the vendored package store, in a network namespace: Node, `npm ci`,
       # Bun and user namespaces are needed, and the tests fail rather than skip without them (Linux only; the Windows job skips them).
@@ -133,10 +135,11 @@ jobs:
           duckdb: 'true'   # Build's engine, which the server runs in process for a build project, needs it
       - name: Start the test engines
         working-directory: .
+        env:
+          DBDATAKIT_TEST_STATE_ENGINE: postgres   # the state engine of this job's tests: testenv starts it and requires it (Shared/src/DbDataKit.Testing.State)
         run: |
-          testenv/testenv.sh up mssql postgres
+          testenv/testenv.sh up state mssql postgres
           testenv/testenv.sh env dbdatakit --dotenv >> "$GITHUB_ENV"
-          echo "DBDATAKIT_TEST_REQUIRE_POSTGRES=true" >> "$GITHUB_ENV"
       # The build, preview and publish tests (plan 22a GP35b) build the app template with the pinned Bun from the vendored package store, in a network namespace: Node, `npm ci`,
       # Bun and user namespaces are needed, and the tests fail rather than skip without them (Linux only; the Windows job skips them).
       - uses: actions/setup-node@v7

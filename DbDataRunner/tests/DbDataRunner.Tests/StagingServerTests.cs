@@ -18,9 +18,9 @@ namespace DbDataRunner.Tests;
 /// </summary>
 public sealed class StagingServerTests
 {
-    public static TheoryData<string> Engines => TestEngines.Servers;
+    public static TheoryData<string> Engines => [.. TestEngines.ServerIds];
 
-    public static TheoryData<string> ServerEngines => TestEngines.Servers;
+    public static TheoryData<string> ServerEngines => [.. TestEngines.ServerIds];
 
     private const string Dev = "dev";
 

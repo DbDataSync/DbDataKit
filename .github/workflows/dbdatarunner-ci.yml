@@ -65,11 +65,13 @@ jobs:
           product: DbDataRunner
           global-json: DbDataRunner/global.json
           duckdb: 'false'
-      # every test of a server keeps its state in a PostgreSQL database of its own (DbDataKit.Testing.State)
-      - name: Start PostgreSQL
+      # every test of a server keeps its state in a database of its own on the job's state engine (DbDataKit.Testing.State)
+      - name: Start the state engine
         working-directory: .
+        env:
+          DBDATAKIT_TEST_STATE_ENGINE: postgres   # the state engine of this job's tests: testenv starts it and requires it (Shared/src/DbDataKit.Testing.State)
         run: |
-          testenv/testenv.sh up postgres
+          testenv/testenv.sh up state
           testenv/testenv.sh env dbdatakit --dotenv >> "$GITHUB_ENV"
       # the polyglot-sql library, which the runner's read-only check of a hosted database connection parses with; the build copies it beside the program
       - uses: ./.github/actions/native-cache
@@ -102,8 +104,10 @@ jobs:
           duckdb: 'false'
       - name: Start the test engines
         working-directory: .
+        env:
+          DBDATAKIT_TEST_STATE_ENGINE: postgres   # the state engine of this job's tests: testenv starts it and requires it (Shared/src/DbDataKit.Testing.State)
         run: |
-          testenv/testenv.sh up mssql postgres
+          testenv/testenv.sh up state mssql postgres
           testenv/testenv.sh env dbdatakit --dotenv >> "$GITHUB_ENV"
           echo "DBDATAKIT_TEST_REQUIRE_POSTGRES=true" >> "$GITHUB_ENV"
           echo "DBDATAKIT_TEST_REQUIRE_SQLSERVER=true" >> "$GITHUB_ENV"
@@ -115,6 +119,44 @@ jobs:
         uses: ./.github/actions/retry-report
         with:
           name: runner-engines
+
+  # The same suite with its state on SQL Server, then on SQLite files: the tests take the run's engine (DBDATAKIT_TEST_STATE_ENGINE), so nothing in them
+  # names PostgreSQL. A test that needs a server engine takes PostgreSQL in the SQLite leg, so both servers are up.
+  state-engines:
+    needs: changes
+    if: ${{ needs.changes.outputs.build == 'true' && needs.changes.outputs.engines == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        state: [mssql, sqlite]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-product
+        with:
+          product: DbDataRunner
+          global-json: DbDataRunner/global.json
+          duckdb: 'false'
+      - name: Start the test engines
+        working-directory: .
+        env:
+          DBDATAKIT_TEST_STATE_ENGINE: ${{ matrix.state }}   # the state engine of this job's tests: testenv starts it and requires it (Shared/src/DbDataKit.Testing.State)
+        run: |
+          testenv/testenv.sh up state mssql postgres
+          testenv/testenv.sh env dbdatakit --dotenv >> "$GITHUB_ENV"
+      - uses: ./.github/actions/native-cache
+      - name: Fetch the pinned polyglot library
+        working-directory: DbDataBuild
+        run: scripts/fetch-native.sh
+      - run: dotnet build DbDataRunner.slnf -c Release
+      - run: dotnet test --project tests/DbDataRunner.Tests -c Release --no-build --minimum-expected-tests 27 --retry-failed-tests 1 --retry-failed-tests-max-tests 20 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
+      # the tests this job ran twice, in the artifact retry-report-...: docs/ci-lessons.md, "Retries and the retry report"
+      - name: Report the retried tests
+        if: ${{ always() }}
+        uses: ./.github/actions/retry-report
+        with:
+          name: runner-state-${{ matrix.state }}
 
   # The runner on Windows (plan 28a R27): the hosts the Linux jobs cannot prove. The server and its real task processes on SQLite; the shared libraries' runner suites (the artifact cache's hard-link views and
   # their long paths, the job object limits, the executor's task host); the program published as it ships (framework-dependent, and once single-file, the layout the IL3000 analyzer checks), and the real Service

@@ -34,14 +34,27 @@ public static class TestEngines
         new PostgresTestEngine("postgres16", "DBDATAKIT_TEST_POSTGRES16", "DBDATAKIT_TEST_REQUIRE_POSTGRES16", "postgres16"),
     ];
 
-    /// <summary>The three engines, for a theory about the engines (the state library's own tests, migrations, conformance).</summary>
-    public static TheoryData<string> All => [Postgres, MsSql, Sqlite];
+    /// <summary>The ids of the three engines (<see cref="All"/>).</summary>
+    public static IReadOnlyList<string> AllIds { get; } = [Postgres, MsSql, Sqlite];
+
+    /// <summary>The ids of the server engines (<see cref="Servers"/>).</summary>
+    public static IReadOnlyList<string> ServerIds { get; } = [Postgres, MsSql];
+
+    /// <summary>The names of the older servers (<see cref="OlderServers"/>).</summary>
+    public static IReadOnlyList<string> OlderServerNames { get; } = ["mssql2022", "postgres16"];
+
+    /// <summary>
+    /// The three engines, for a theory about the engines (the state library's own tests, migrations, conformance), named as
+    /// <c>[MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]</c>. A test class's own property builds its theory data from
+    /// <see cref="AllIds"/> (<c>[.. TestEngines.AllIds]</c>) rather than returning this one.
+    /// </summary>
+    public static TheoryData<string> All => [.. AllIds];
 
     /// <summary>The server engines, for a theory about what a server does and a file cannot (a group of instances, a second login).</summary>
-    public static TheoryData<string> Servers => [Postgres, MsSql];
+    public static TheoryData<string> Servers => [.. ServerIds];
 
     /// <summary>The previous release of each server engine, which the state layer still supports: SQL Server 2022 and PostgreSQL 16.</summary>
-    public static TheoryData<string> OlderServers => ["mssql2022", "postgres16"];
+    public static TheoryData<string> OlderServers => [.. OlderServerNames];
 
     /// <summary>The run's engine (<see cref="RunVariable"/>).</summary>
     public static ITestStateEngine RunEngine

@@ -8,7 +8,7 @@ public sealed class JobsEngines : IDisposable
 {
     private readonly List<TestStateDatabase> _databases = [];
 
-    public static TheoryData<string> Engines => TestEngines.Servers;
+    public static TheoryData<string> Engines => [.. TestEngines.ServerIds];
 
     /// <summary>A new database with the progress, runs, scheduling, tracking and quality modules; null is the run's engine.</summary>
     public StateDatabase Open(string? engine = null, TimeProvider? time = null)

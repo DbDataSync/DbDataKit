@@ -4,6 +4,8 @@
 #   testenv/testenv.sh up mssql postgres         start the engines and wait until they are healthy (`up` alone: the seven everyday ones;
 #                                                `up all`: also the slow ones, mssql2025 spark bigquery flight flight-tls, the file servers sftp ssh ftps, the object stores s3 azurite, and the
 #                                                previous releases mssql2022 postgres16)
+#   testenv/testenv.sh up state                  start the state engine of the test run, DBDATAKIT_TEST_STATE_ENGINE (postgres when it is not set,
+#                                                mssql, or sqlite, which is a file and starts nothing); it may be named beside other engines
 #   testenv/testenv.sh down                      stop and remove them (and their data)
 #   testenv/testenv.sh status                    list the engines that are running
 #   testenv/testenv.sh env [product] [--dotenv]  print the variables for what is running
@@ -44,6 +46,9 @@
 #   flight-tls DBDATAKIT_TEST_FLIGHT_TLS      grpc+tls://localhost:31338;user=...;password=...
 #             DBDATAKIT_TEST_FLIGHT_TLS_CA    the server's CA certificate, copied out of the container into $DBDATAKIT_TEST_CACHE (default ~/.cache/dbdatakit-testenv)
 #
+# When DBDATAKIT_TEST_STATE_ENGINE is set, `env` also prints it and DBDATAKIT_TEST_REQUIRE_STATE_ENGINE=true, so a job that chose its state engine
+# fails, rather than skips, the tests that need it when that engine does not answer (Shared/src/DbDataKit.Testing.State/README.md).
+#
 # Set TESTENV_ASSUME_RUNNING="mssql postgres mysql" to print variables without Docker (testenv/selftest.sh does).
 set -euo pipefail
 
@@ -63,6 +68,16 @@ running() {
     # --profile * makes compose consider every engine, not just the ones named.
     "${compose[@]}" --profile '*' ps --services --status running 2>/dev/null || true
   fi
+}
+
+# The engine `up state` starts for DBDATAKIT_TEST_STATE_ENGINE (postgres when it is not set); nothing for sqlite, which is a file.
+state_engine() {
+  case "${DBDATAKIT_TEST_STATE_ENGINE:-postgres}" in
+    postgres|postgresql|Postgres) echo postgres ;;
+    mssql|sqlserver|MsSql) echo mssql ;;
+    sqlite|Sqlite) ;;
+    *) echo "DBDATAKIT_TEST_STATE_ENGINE is '$DBDATAKIT_TEST_STATE_ENGINE', which is not a state engine: use postgres, mssql or sqlite" >&2; exit 2 ;;
+  esac
 }
 
 # Sets PROFILES to the --profile arguments for the named engines; refuses an engine it does not know.
@@ -267,6 +282,15 @@ mapped() {
   done < "$map"
 }
 
+# The run's state engine, when the job chose one, and that it is required.
+state_variables() {
+  if [ -n "${DBDATAKIT_TEST_STATE_ENGINE:-}" ]; then
+    state_engine > /dev/null
+    echo "DBDATAKIT_TEST_STATE_ENGINE=$DBDATAKIT_TEST_STATE_ENGINE"
+    echo "DBDATAKIT_TEST_REQUIRE_STATE_ENGINE=true"
+  fi
+}
+
 emit() {  # name=value lines on stdin -> shell exports, or dotenv lines
   local format="$1" line k v
   while IFS= read -r line; do
@@ -280,6 +304,18 @@ cmd="${1:-}"; shift || true
 case "$cmd" in
   up)
     if [ "$#" -eq 0 ]; then set -- "${engines_default[@]}"; elif [ "$1" = all ]; then set -- "${engines_all[@]}"; fi
+    named=()
+    for e in "$@"; do
+      if [ "$e" = state ]; then
+        state_engine > /dev/null
+        e="$(state_engine)"
+        [ -n "$e" ] && named+=("$e")
+      else
+        named+=("$e")
+      fi
+    done
+    if [ "${#named[@]}" -eq 0 ]; then echo "testenv: the state engine is sqlite, a file: nothing to start"; exit 0; fi
+    set -- "${named[@]}"
     profiles_for "$@"
     prepare "$@"
     # --build: postgres-logical is built from testenv/postgres-logical (a no-op for the engines that are pulled).
@@ -303,7 +339,7 @@ case "$cmd" in
   env)
     product=""; format=shell
     for a in "$@"; do case "$a" in --dotenv) format=dotenv ;; -*) echo "unknown option $a" >&2; exit 2 ;; *) product="$a" ;; esac; done
-    { canonical; if [ -n "$product" ]; then mapped "$product"; fi; } | emit "$format"
+    { canonical; state_variables; if [ -n "$product" ]; then mapped "$product"; fi; } | emit "$format"
     ;;
   *)
     sed -n '2,13p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' >&2

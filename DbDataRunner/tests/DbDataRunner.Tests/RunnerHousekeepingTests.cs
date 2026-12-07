@@ -10,7 +10,7 @@ namespace DbDataRunner.Tests;
 /// <summary>Plan 35 I1: the runner keeps its own state in its own process (not as a task): retention and a snapshot on the interval of its <c>state.housekeeping</c> settings, each run recorded under the runner's service name.</summary>
 public sealed class RunnerHousekeepingTests
 {
-    public static TheoryData<string> Engines => TestEngines.Servers;
+    public static TheoryData<string> Engines => [.. TestEngines.ServerIds];
 
     [Theory]
     [MemberData(nameof(Engines))]

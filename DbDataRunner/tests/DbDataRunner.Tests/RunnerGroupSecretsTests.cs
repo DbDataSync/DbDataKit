@@ -21,7 +21,7 @@ public sealed class RunnerGroupSecretsTests
     private const string Earlier = "dbdatakit:sync:connection:old:run";
     private const string EarlierValue = "h3ld-bef0re-the-gr0up-had-a-key";
 
-    public static TheoryData<string> ServerEngines => TestEngines.Servers;
+    public static TheoryData<string> ServerEngines => [.. TestEngines.ServerIds];
 
     private static async Task BindAsync(RunnerHarness h, string connection)
     {

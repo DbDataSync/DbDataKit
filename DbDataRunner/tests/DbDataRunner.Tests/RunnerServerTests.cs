@@ -17,7 +17,7 @@ namespace DbDataRunner.Tests;
 /// </summary>
 public sealed class RunnerServerTests
 {
-    public static TheoryData<string> Engines => TestEngines.Servers;
+    public static TheoryData<string> Engines => [.. TestEngines.ServerIds];
 
     private static string Text(JsonNode? node, string key) => (string)node![key]!;
 

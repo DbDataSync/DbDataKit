@@ -13,7 +13,7 @@ namespace DbDataRunner.Tests;
 /// <summary>Plan 30 PB03: the runner uses the group's trust store through its <c>require_signatures</c> switch, and its instances verify what they prepare.</summary>
 public sealed class PublishTrustTests
 {
-    public static TheoryData<string> Engines => TestEngines.Servers;
+    public static TheoryData<string> Engines => [.. TestEngines.ServerIds];
 
     private static string Text(JsonNode? node, string key) => (string)node![key]!;
 
