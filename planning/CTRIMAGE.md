@@ -44,6 +44,34 @@ Before any of it is built, a spike proves the parts the design rests on, on Wind
 
 ## Proposed decisions
 
+### CTRIMAGE-P24: the Gateway's Windows job on SQLite before CTRIMAGE-14 (awaiting the owner)
+
+**Context.** A Windows runner has no PostgreSQL, so the Windows jobs name `sqlite` as their state engine (`docs/testing-environment.md`, "The
+state engine of a test run"). Before CTRIMAGE-4 the Gateway's suite ran on SQLite on both systems and passed. CTRIMAGE-4 rewrote some of its tests
+for a server engine, and on SQLite 43 of 1252 tests now fail (Linux, `DBDATAKIT_TEST_STATE_ENGINE=sqlite`, 2026-12-07):
+
+- 39 in `AppsScreenTests`, `AppsRemoteTests`, `GatewayDataChangedProducersTests` and `ViewsModuleTests`: the test writes its pairing code to the
+  gateway's state, and a gateway alone on SQLite reads `pairing-codes.json`, so it answers "The server did not accept the code".
+  `ManagementTests` already chooses with `GatewayState.IsGroup`.
+- `ModuleHealthTests.A_state_database_that_does_not_answer...`: dropping a SQLite folder's database leaves its file, so the state still answers.
+- `CliGrammarTests.The_state_verbs_read...`: `state grants` on SQLite exits with a usage error, as it should.
+- `GroupCertificateTests.The_first_certificate...`: a SQLite state is one instance's, so `Enabled` is false.
+- `StateTests.A_state_database_from_before_the_modules...`: the old database is written to a temporary file the gateway never opens.
+
+**Scenario.** The reviewer combines CTRIMAGE-4 into a batch. The job `windows` of `dbdatagateway-ci.yml` runs the suite on SQLite and fails these
+43 tests, so the batch's pull request cannot merge until something changes.
+
+**Options.**
+
+1. CTRIMAGE-4 gives these tests their SQLite branch back: one helper `TestGateway.PairingFilesOf(folder)` that chooses the file or the state
+   with `GatewayState.IsGroup`, used by the four classes, and a branch on `IsServer` in each of the other four tests. About 40 lines of tests; no
+   product code. CTRIMAGE-14 keeps the rest (the suite on SQL Server, the tests of a group on `TestEngines.AnyServer`, the check).
+2. The Windows job leaves these eight classes out (`--filter-not-class`) until CTRIMAGE-14, which removes the filter. Meanwhile the Windows job does not
+   run the 72 tests of these classes, which it ran before CTRIMAGE-4.
+3. CTRIMAGE-4 waits for CTRIMAGE-14.
+
+**Recommendation.** Option 1: it is small, it brings back what the Windows job tested before, and the tests then pass on both kinds of engine.
+
 ## Shared areas touched
 
 - `dist/`, `testenv/`, `scripts/dev-instance.sh`, `DbDataKit.State*`, `DbDataKit.Hosting*`, `.github/workflows/`, `Shared/tests/DbDataKit.Sandbox.WslcProbe`.
