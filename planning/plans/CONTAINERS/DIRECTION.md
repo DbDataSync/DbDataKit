@@ -108,7 +108,7 @@ Windows sign-in for people is kept on both platforms; it is not removed without 
   about 0.1 s, and a call through it took about 2 ms on wslc once its connection was open. 64 MiB passed at 85 MiB/s on wslc and at 270 MiB/s under
   Docker. A run with no network, on its own volume, reached the Runner's socket inside the Runner's container. The host carried the run's
   connections from the run's relay to a second relay in the Runner's container, because a relay channel carries connections opened from one end
-  only. On wslc the host's steps for one run (its volume, its container and relay, copying its inputs in, taking its outputs back, removing it)
+  only. The relay will carry connections opened from either end, so one relay per container serves both directions (owner, 2026-12-07; CTRHOST-13). On wslc the host's steps for one run (its volume, its container and relay, copying its inputs in, taking its outputs back, removing it)
   took about 1.2 s beside the run's own command, and the run's calls to the Runner about 3 ms each.
 - **Service containers** start with every capability dropped, a read-only root and `no-new-privileges` where the platform sets them, no platform
   socket and only their own mounts. wslc sets none of the three: a container there has a seccomp filter, no AppArmor label and `no_new_privs` unset,

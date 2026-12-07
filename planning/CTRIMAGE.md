@@ -42,25 +42,6 @@ Before any of it is built, a spike proves the parts the design rests on, on Wind
 
 ## Proposed decisions
 
-### CTRIMAGE-P13: how the host opens a connection into a container (default, awaiting the owner)
-
-**Context.** The relay's framing (`RelayChannel` in `DbDataKit.Sandbox.Relay`) numbers connections from 1 on each side. One channel therefore carries
-connections opened from one end only: from inside the container to the host. Spike check S25 needed the other direction too, for a run's calls to
-the Runner.
-
-**Scenario.** A run calls `/tmp/dbdatakit-relay/runner.sock` in its own container. Its relay opens the connection to the host. The host must now open
-a connection inside the Runner's container, to the Runner's own socket, and join the two.
-
-**Options.**
-
-1. A second relay process in each container that takes connections from the host: `relay --connect <socket>` (what the spike built). The relay
-   library stays as it is. Each such container runs two relay processes, each with its own channel to watch.
-2. One relay per container carrying both directions: the side that opens a connection takes odd numbers on one side and even numbers on the
-   other. This changes the relay's framing, which the sandbox launcher's relay shares, and its tests.
-
-**Recommendation.** Option 2 for CTRHOST-3: one process and one channel per container, and a small change to the framing that ships with both
-ends. It changes the library SANDBOX owns, so it would be a task of its own before CTRHOST-3.
-
 ### CTRIMAGE-P14: how the host copies a run's files in and out (default, awaiting the owner)
 
 **Context.** The host brokers a run's files: it copies the inputs into the run's volume, makes the package's read-only volume once, and hands the
