@@ -42,34 +42,6 @@ Before any of it is built, a spike proves the parts the design rests on, on Wind
 
 ## Proposed decisions
 
-### CTRIMAGE-P17: a command's JSON document names the new program in its `schema` (default, awaiting the owner)
-
-**Context.** The shared command line writes `--format json` as `{"schema": "<program>.output/1", ...}` and the Gateway's checked-in
-`schemas/output.schema.json` has the same id. Nothing in the suite reads the field.
-
-**Scenario.** A script runs `dbdatakit-runner tasks list --format json` and gets `"schema": "dbdatakit-runner.output/1"`, where it got
-`"dbdatarunner.output/1"` from `dbdatarunner`. The release note says so.
-
-**Options.** (a) The id follows the program (built: it is made from the program's name). (b) Keep the product's id in it (`dbdatarunner.output/1`):
-each product passes a second name to the command line, for a field nobody reads.
-
-**Recommendation.** (a).
-
-### CTRIMAGE-P18: an in-place upgrade across the rename leaves a Windows service naming the old file (awaiting the owner)
-
-**Context.** The MSI keeps a service's registration on an upgrade, and the console's Upgrades screen swaps the program folder under the registered
-service. Both were written when a program's file never changed name.
-
-**Scenario.** Ana runs the MSI of this release over an earlier Gateway, or presses Upgrade on the console's Upgrades screen. The new folder holds
-`dbdatakit-gateway.exe`; the service `DbDataGateway` still starts `dbdatagateway.exe`, which is gone, and does not start. `install.sh --system` writes
-the unit again, and the `dbdatakit-full` Scoop package registers its services again, so those two routes work.
-
-**Options.** (a) Say it in the release note (written): uninstall the earlier release and install this one; settings and data stay. (b) Make the MSI
-register the service again on an upgrade: a change to the MSI, which CTRIMAGE-5 deletes. The Upgrades screen runs the earlier release's code, so it
-cannot be fixed from this release.
-
-**Recommendation.** (a): no install of the suite is in use yet, and the routes that break are the ones CTRIMAGE-5 removes.
-
 ### CTRIMAGE-P19: the owner's files name the new programs (awaiting the owner)
 
 **Context.** Three files change only with the owner's approval and still name an old program; `scripts/program_names_baseline.txt` tolerates the
@@ -86,18 +58,6 @@ two lines the check finds, and the check fails when they change without the base
   `dbdatakit-workspace` (CTRHOST-12 carries CLAUDE.md's program-name lines).
 
 **Recommendation.** Apply the text, then delete the two lines of `scripts/program_names_baseline.txt`.
-
-### CTRIMAGE-P20: the Gateway's 32-bit ODBC worker keeps the name `dbdatagateway-worker` (default, awaiting the owner)
-
-**Context.** The row renames the four services' programs. The Gateway also starts a 32-bit worker, `worker/dbdatagateway-worker.exe`, kept through
-CTRIMAGE-5 until the ODBC proxy (`dbdatakit-proxy-x32`, ODBCPROXY) takes it over.
-
-**Scenario.** An administrator lists the Gateway's folder on Windows and sees `dbdatakit-gateway.exe` beside `worker\dbdatagateway-worker.exe`.
-
-**Options.** (a) Keep it (built): it is replaced by the proxy's program. (b) Rename it `dbdatakit-gateway-worker`: the Gateway's default path, the
-packaging and its tests change for a program that is going away.
-
-**Recommendation.** (a).
 
 ## Shared areas touched
 
