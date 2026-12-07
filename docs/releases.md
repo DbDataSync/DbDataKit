@@ -43,7 +43,9 @@ truth; their header comments say how to dispatch them. What a release contains a
 
 The control service and each service carry a compatibility generation. They work together when their generations are equal or one apart, and
 `scripts/check_compatibility.py` checks each release against the previous one: the management API, publishing, the serving protocols and the file
-formats.
+formats. A renamed product's releases under its earlier names count as its previous releases (the check's `ALIASES`), so the first
+release under a new name is checked against the last one under the old name: the first `dbdatakit-gateway/v...` release against
+`dbdatagateway/v...`.
 
 ## Cutting a release
 

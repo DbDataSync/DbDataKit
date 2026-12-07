@@ -43,23 +43,6 @@ Before any of it is built, a spike proves the parts the design rests on, on Wind
 
 ## Proposed decisions
 
-### CTRIMAGE-P22: the compatibility check of the first release under the new names (default, awaiting the owner)
-
-**Context.** `scripts/check_compatibility.py` checks a build against the product's latest stable release, found by its tag `<product>/v...`. No
-release has a `dbdatakit-gateway/v...` tag yet.
-
-**Scenario.** The suite release of 2026-12-10 is the first under the new names. Its compatibility check finds `dbdatagateway/v2026.12.1.100` as
-the Gateway's previous release and compares the generation and the formats with it.
-
-**Options.**
-
-1. As built (the default): the check's `ALIASES` lists each renamed product's earlier names, as it already did for `dbdataproxy`, so the earlier
-   tags count as its releases.
-2. No aliases: the first release under the new names is checked against nothing ("no stable release yet"), the next one against the first.
-
-**Recommendation.** Option 1: the first release is the one most likely to break a pair with the last one, and the aliases are a list in a check,
-never code in a product.
-
 ### CTRIMAGE-P23: where the MSI test gets the Gateway's package before its first release under the new name (default, awaiting the owner)
 
 **Context.** `dist-msi-ci.yml`, started by hand and removed by CTRIMAGE-5, builds the console's and the Runner's packages from the commit and
