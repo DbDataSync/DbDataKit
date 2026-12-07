@@ -34,10 +34,11 @@ public static class TestGateway
 
     /// <summary>
     /// The state of the gateway on <paramref name="dataDirectory"/>, the one <see cref="Build"/> names for it, opened by <see cref="GatewayState.Open"/>
-    /// apart from a host: to read what a host wrote, or to test a store over the gateway's state.
+    /// apart from a host: to read what a host wrote, or to test a store over the gateway's state. A gateway that a test started on SQLite keeps its
+    /// <c>state.db</c> in the directory (a server engine keeps nothing there): that file is its state.
     /// </summary>
     public static StateDatabase StateOf(string dataDirectory, TimeProvider? time = null) =>
-        GatewayState.Open(dataDirectory, TestFolderStates.For(dataDirectory).ResolvedSettings, time: time);
+        GatewayState.Open(dataDirectory, File.Exists(GatewayState.PathIn(dataDirectory)) ? new StateSettings("sqlite") : TestFolderStates.For(dataDirectory).ResolvedSettings, time: time);
 
     /// <summary>The arguments that name the state of the gateway on <paramref name="dataDirectory"/>, for <c>server run</c> on the command line.</summary>
     public static string[] StateArguments(string dataDirectory)
