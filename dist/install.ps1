@@ -101,7 +101,8 @@ if ($DryRun) {
 # --- Where, and with what rights ---
 $machineWide = $Machine -or $InstallService -or ($Bound.WindowsScope -eq 'machine')
 if (-not $InstallDir) {
-  $InstallDir = if ($machineWide) { Join-Path $env:ProgramFiles $display } else { Join-Path $env:LOCALAPPDATA "Programs\$display" }
+  # the folder is named for the release, as the tag and the zips are (dbdatakit-gateway), on Linux too (/opt/dbdatakit-gateway)
+  $InstallDir = if ($machineWide) { Join-Path $env:ProgramFiles $product } else { Join-Path $env:LOCALAPPDATA "Programs\$product" }
 }
 if ($onWindows) {
   if (-not [Environment]::Is64BitOperatingSystem) { throw "$display requires 64-bit Windows." }

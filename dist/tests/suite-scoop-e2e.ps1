@@ -30,8 +30,8 @@ New-Item -ItemType Directory -Force $Work, $log | Out-Null
 
 function Assert([bool]$condition, [string]$message) { if (-not $condition) { throw "FAILED: $message" } else { Write-Host "ok: $message" } }
 function Heading([string]$text) { Write-Host "=== $text" }
-# a member's program in Scoop's folder: the product's folder, and its program as the suite's table names it (dbdatagateway runs dbdatakit-gateway.exe)
-function Exe([string]$product) { Join-Path $scoopApp ("current\{0}\{1}.exe" -f ($members | Where-Object { $_.product -eq $product }).folder, ($table | Where-Object { $_.product -eq $product }).program) }
+# a member's program in Scoop's folder: the member's folder, and its program, which is the member's release name (dbdatakit-gateway runs dbdatakit-gateway.exe)
+function Exe([string]$product) { Join-Path $scoopApp ("current\{0}\{1}.exe" -f ($members | Where-Object { $_.product -eq $product }).folder, ($table | Where-Object { $_.program -eq $product }).program) }
 
 # A native command with its output captured to a file and shown; returns the exit code. Never throws for a non-zero exit.
 function Native([string]$name, [scriptblock]$command) {
@@ -63,7 +63,7 @@ if ($LASTEXITCODE -ne 0 -or $table.Count -eq 0) { throw "dist/suite_services.py 
 function Services {
   foreach ($m in $members) {
     $meta = Get-Content (Join-Path $repoRoot $m.meta) -Raw | ConvertFrom-Json
-    $entry = $table | Where-Object { $_.product -eq $m.product }
+    $entry = $table | Where-Object { $_.program -eq $m.product }
     if ($meta.service -and $entry) { [pscustomobject]@{ Product = $m.product; Program = $entry.program; Name = $entry.windowsName; Account = $entry.account; DisplayName = $entry.displayName; Description = $entry.description; DataFolder = $entry.dataFolder } }
   }
 }
@@ -112,9 +112,9 @@ function AssertEveryMemberRunsPairedAndHealthy([string]$why) {
     $health = Native "health-$($s.Product)" { & (Exe $s.Product) health check }
     Assert ($health.Code -eq 0) "$why : $($s.Product) answers its health check"
   }
-  $listed = Native 'instance-list' { & (Exe 'dbdatakit') instance list }
+  $listed = Native 'instance-list' { & (Exe 'dbdatakit-console') instance list }
   foreach ($s in Services) {
-    if ($s.Product -eq 'dbdatakit') { continue }
+    if ($s.Product -eq 'dbdatakit-console') { continue }
     Assert ($listed.Text -match ("(?m)^{0}\s.*\s\sready(\s|$)" -f [regex]::Escape($s.Product))) "$why : the console lists $($s.Product) as ready"
   }
 }
@@ -123,15 +123,15 @@ function AssertEveryMemberRunsPairedAndHealthy([string]$why) {
 # An elevated command line opens the files the services made, the key rings first, and must accept the services' accounts on them.
 function AssertAdminCommandsWork([string]$why) {
   $commands = @(
-    @{ Product = 'dbdatakit'; Arguments = @('health', 'check') },
-    @{ Product = 'dbdatakit'; Arguments = @('instance', 'list', '--offline') },
-    @{ Product = 'dbdatagateway'; Arguments = @('health', 'check') },
-    @{ Product = 'dbdatagateway'; Arguments = @('server', 'pair', '--max-role', 'viewer,operator,admin') },
-    @{ Product = 'dbdatagateway'; Arguments = @('server', 'clients') },
-    @{ Product = 'dbdatagateway'; Arguments = @('secret', 'list') },
-    @{ Product = 'dbdatarunner'; Arguments = @('server', 'clients') },
-    @{ Product = 'dbdataworkspace'; Arguments = @('server', 'clients') },
-    @{ Product = 'dbdataworkspace'; Arguments = @('secret', 'list') }
+    @{ Product = 'dbdatakit-console'; Arguments = @('health', 'check') },
+    @{ Product = 'dbdatakit-console'; Arguments = @('instance', 'list', '--offline') },
+    @{ Product = 'dbdatakit-gateway'; Arguments = @('health', 'check') },
+    @{ Product = 'dbdatakit-gateway'; Arguments = @('server', 'pair', '--max-role', 'viewer,operator,admin') },
+    @{ Product = 'dbdatakit-gateway'; Arguments = @('server', 'clients') },
+    @{ Product = 'dbdatakit-gateway'; Arguments = @('secret', 'list') },
+    @{ Product = 'dbdatakit-runner'; Arguments = @('server', 'clients') },
+    @{ Product = 'dbdatakit-workspace'; Arguments = @('server', 'clients') },
+    @{ Product = 'dbdatakit-workspace'; Arguments = @('secret', 'list') }
   )
   foreach ($c in $commands) {
     $exe = Exe $c.Product
@@ -281,7 +281,7 @@ try {
   Heading 'An install over a service of another folder is refused before anything changes'
   $other = Join-Path $Work 'other-route'
   New-Item -ItemType Directory -Force $other | Out-Null
-  Expand-Archive (Join-Path $serve "dbdatarunner\v$Version\dbdatarunner-v$Version-win-x64.zip") $other -Force
+  Expand-Archive (Join-Path $serve "dbdatakit-runner\v$Version\dbdatakit-runner-v$Version-win-x64.zip") $other -Force
   $otherExe = Join-Path $other 'dbdatakit-runner.exe'
   $r = Native 'other-route-register' { & $otherExe service install }
   Assert ($r.Code -eq 0) 'a runner is registered from another folder (as a product''s own install would)'
@@ -349,7 +349,7 @@ try {
   AssertAdminCommandsWork 'after install'
   Assert ($install.Text -notmatch 'Pairing code:') 'no pairing code is in the install output'
   Assert (Test-Path (Join-Path $data 'server\FIRST-RUN.txt')) 'the console wrote its first-run invitation'
-  $before = (Native 'instance-ids' { & (Exe 'dbdatakit') instance list --offline }).Text
+  $before = (Native 'instance-ids' { & (Exe 'dbdatakit-console') instance list --offline }).Text
 
   Heading 'Running the install script again changes nothing: nothing is registered or paired twice'
   # Scoop does not run post_install twice for one version, so the script is run the way Scoop runs it (its variables $dir, $global and $cmd set), as a repeat after a failure would
@@ -360,7 +360,7 @@ try {
   }
   Assert ($repeat.Text -match 'is registered already') 'the repeat found the services registered'
   Assert ($repeat.Text -match 'is listed by the console already') 'the repeat found the members paired'
-  $after = (Native 'instance-ids-again' { & (Exe 'dbdatakit') instance list --offline }).Text
+  $after = (Native 'instance-ids-again' { & (Exe 'dbdatakit-console') instance list --offline }).Text
   Assert ($before -eq $after) 'the console lists the same servers, with the same ids'
   AssertEveryMemberRunsPairedAndHealthy 'after the repeat'
 
@@ -377,7 +377,7 @@ try {
   AssertEveryMemberRunsPairedAndHealthy 'after the update'
   AssertServicesAreNamedAsTheTableSays 'after the update'
   AssertAdminCommandsWork 'after the update'
-  $afterUpdate = (Native 'instance-ids-update' { & (Exe 'dbdatakit') instance list --offline }).Text
+  $afterUpdate = (Native 'instance-ids-update' { & (Exe 'dbdatakit-console') instance list --offline }).Text
   Assert ($before -eq $afterUpdate) 'the update did not pair anything again'
 
   Heading 'An uninstall removes the services and the pairings, and keeps the data'
@@ -389,7 +389,7 @@ try {
   $listed = Native 'instance-list-after' { & (Join-Path $copy 'dbdatakit-console.exe') instance list --offline }
   # the data stays, and so do the key files the service made: the administrator still opens them once the service is gone
   Assert ($listed.Code -eq 0 -and $listed.Text -notmatch 'Unhandled exception|KeyPermissionException') 'the administrator reads the console''s list after the uninstall'
-  foreach ($s in Services) { if ($s.Product -ne 'dbdatakit') { Assert ($listed.Text -notmatch [regex]::Escape($s.Product)) "the console no longer lists $($s.Product)" } }
+  foreach ($s in Services) { if ($s.Product -ne 'dbdatakit-console') { Assert ($listed.Text -notmatch [regex]::Escape($s.Product)) "the console no longer lists $($s.Product)" } }
   Assert (-not (Test-Path (Join-Path $env:ProgramData 'DbDataKit\bin'))) 'the copy of the program files is removed'
   Assert (Test-Path $data) 'the settings and data under %ProgramData% remain'
 

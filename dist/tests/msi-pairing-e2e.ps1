@@ -8,14 +8,14 @@
 param(
   [Parameter(Mandatory)][string]$ConsoleMsi,
   [string]$ProductMsi = '',
-  [string]$ProductDisplayName = '',                    # DbDataRunner: where -ProductMsi installs it
+  [string]$ProductFolder = '',                         # dbdatakit-runner: the Program Files folder -ProductMsi installs it in
   [Parameter(Mandatory)][string]$ProductExe,           # the product's executable: the installed one with -ProductMsi (a file name), else a full path
   [int]$ProductPort = 18495,
   [int]$ConsolePort = 7800,
   [string]$LogDir = $env:RUNNER_TEMP
 )
 $ErrorActionPreference = 'Stop'
-$consoleDir = Join-Path $env:ProgramFiles 'DbDataKit'
+$consoleDir = Join-Path $env:ProgramFiles 'dbdatakit-console'
 $work = Join-Path $LogDir 'pairing'
 New-Item -ItemType Directory -Force $work | Out-Null
 
@@ -41,7 +41,7 @@ function WaitHealthy([string]$exe, [string]$url) {
 
 Write-Host '=== install the MSIs'
 Msi $ConsoleMsi 'console'
-if ($ProductMsi) { Msi $ProductMsi 'product'; $ProductExe = Join-Path (Join-Path $env:ProgramFiles $ProductDisplayName) $ProductExe }
+if ($ProductMsi) { Msi $ProductMsi 'product'; $ProductExe = Join-Path (Join-Path $env:ProgramFiles $ProductFolder) $ProductExe }
 $console = Join-Path $consoleDir 'dbdatakit-console.exe'
 $product = $ProductExe
 Assert (Test-Path $console) "the console is in $consoleDir"

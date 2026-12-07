@@ -1,5 +1,5 @@
 {
-  "product": "dbdatagateway",
+  "product": "dbdatakit-gateway",
   "displayName": "DbDataGateway",
   "description": "An Apache Arrow Flight SQL gateway for relational databases: clients speak Flight SQL, the gateway runs their queries through ODBC or an ADO.NET provider and streams the results back compressed. Runs as a Windows service, or on Linux as a systemd service (the Linux zip needs the .NET 10 runtime (ASP.NET Core) and carries no 32-bit ODBC worker).",
   "homepage": "https://github.com/DbDataSync/DbDataKit/tree/main/DbDataGateway",

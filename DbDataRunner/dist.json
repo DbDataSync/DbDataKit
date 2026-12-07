@@ -1,5 +1,5 @@
 {
-  "product": "dbdatarunner",
+  "product": "dbdatakit-runner",
   "displayName": "DbDataRunner",
   "description": "The runner: schedules and runs the tasks of published packages, each in a process of its own, with retries, time and memory limits, run history and progress, over a management API a console pairs with. Needs the .NET 10 runtime (ASP.NET Core).",
   "homepage": "https://github.com/DbDataSync/DbDataKit/tree/main/DbDataRunner",

@@ -7,9 +7,9 @@ name: DbDataGateway release
 #
 # It releases the newest commit on main, or `sha` (which must be on main), and only if that exact commit has a green "DbDataGateway CI" run.
 # It packages the Windows zip (a Windows job: self-contained, with the 32-bit ODBC worker) and the linux-x64 zip (an Ubuntu job, DbDataGateway/scripts/package.sh:
-# framework-dependent like the Runner's, no worker), builds the Windows installer from the Windows zip (dbdatagateway-v<version>-win-x64.msi, dist/msi.py, on Ubuntu),
-# builds the export component (dbdatagateway-export-v<version>-<rid>.zip per platform, an optional asset the product downloads on request: dist/README.md),
-# tags the commit dbdatagateway/v<version> and publishes a GitHub Release in THIS repository (both zips, msi, one SHA256SUMS, and the standard install.ps1 /
+# framework-dependent like the Runner's, no worker), builds the Windows installer from the Windows zip (dbdatakit-gateway-v<version>-win-x64.msi, dist/msi.py, on Ubuntu),
+# builds the export component (dbdatakit-gateway-export-v<version>-<rid>.zip per platform, an optional asset the product downloads on request: dist/README.md),
+# tags the commit dbdatakit-gateway/v<version> and publishes a GitHub Release in THIS repository (both zips, msi, one SHA256SUMS, and the standard install.ps1 /
 # Scoop manifest, bound by .github/actions/publish-dist from DbDataGateway/dist.json). No branch is pushed or merged: a release is a tag and its
 # assets. Built-in GITHUB_TOKEN only.
 #
@@ -184,8 +184,8 @@ jobs:
 
       - uses: actions/upload-artifact@v7
         with:
-          name: dbdatagateway-package
-          path: DbDataGateway/artifacts/release/dbdatagateway-v*.zip
+          name: dbdatakit-gateway-package
+          path: DbDataGateway/artifacts/release/dbdatakit-gateway-v*.zip
           if-no-files-found: error
 
   # The Linux zip: one Ubuntu job, framework-dependent, the program files at the zip root, and no 32-bit worker (plan 33 SC01). It takes the commit and the version
@@ -223,19 +223,19 @@ jobs:
           VERSION: ${{ needs.package.outputs.version }}
         run: |
           mkdir "$RUNNER_TEMP/zip-smoke"
-          unzip -q "artifacts/release/dbdatagateway-v$VERSION-linux-x64.zip" -d "$RUNNER_TEMP/zip-smoke"
+          unzip -q "artifacts/release/dbdatakit-gateway-v$VERSION-linux-x64.zip" -d "$RUNNER_TEMP/zip-smoke"
           test -f "$RUNNER_TEMP/zip-smoke/libduckdb.so"
           test ! -e "$RUNNER_TEMP/zip-smoke/worker"
           "$RUNNER_TEMP/zip-smoke/dbdatakit-gateway" help | grep -q 'dbdatakit-gateway'
 
       - uses: actions/upload-artifact@v7
         with:
-          name: dbdatagateway-package-linux
-          path: DbDataGateway/artifacts/release/dbdatagateway-v*.zip
+          name: dbdatakit-gateway-package-linux
+          path: DbDataGateway/artifacts/release/dbdatakit-gateway-v*.zip
           if-no-files-found: error
 
   # The export component (plan 32 DBR16, owner decision 2026-11-12): the pinned Chromium, the bundled fonts and the print page, one zip per platform
-  # (dbdatagateway-export-v<version>-<rid>.zip, about 420 MB installed), a release asset of its own beside the product zips. It is built on Ubuntu for both
+  # (dbdatakit-gateway-export-v<version>-<rid>.zip, about 420 MB installed), a release asset of its own beside the product zips. It is built on Ubuntu for both
   # platforms (the fetch scripts download and hash-check either browser there; dist/export_component.py only copies, verifies and zips), and the release job's
   # SHA256SUMS lists it. `dbdatakit-gateway export install` (and the console's button) downloads the zip for its platform and checks it against that file and the
   # pins inside it. Untested until a release runs.
@@ -275,14 +275,14 @@ jobs:
           VERSION: ${{ needs.package.outputs.version }}
         run: |
           mkdir -p artifacts-export
-          python3 -I dist/export_component.py stage --rid "${{ matrix.rid }}" --out "$RUNNER_TEMP/export" --zip "$PWD/artifacts-export/dbdatagateway-export-v$VERSION-${{ matrix.rid }}.zip"
+          python3 -I dist/export_component.py stage --rid "${{ matrix.rid }}" --out "$RUNNER_TEMP/export" --zip "$PWD/artifacts-export/dbdatakit-gateway-export-v$VERSION-${{ matrix.rid }}.zip"
           ls -l artifacts-export
 
-      # The name matches the release job's pattern (dbdatagateway-package*), so the zip lands in assets/ beside the product zips and under their SHA256SUMS.
+      # The name matches the release job's pattern (dbdatakit-gateway-package*), so the zip lands in assets/ beside the product zips and under their SHA256SUMS.
       - uses: actions/upload-artifact@v7
         with:
-          name: dbdatagateway-package-export-${{ matrix.rid }}
-          path: artifacts-export/dbdatagateway-export-v*.zip
+          name: dbdatakit-gateway-package-export-${{ matrix.rid }}
+          path: artifacts-export/dbdatakit-gateway-export-v*.zip
           if-no-files-found: error
 
   # Ubuntu, because the installer is built with wixl (apt) and the rest is shell. Nothing is tagged or published until the package and the
@@ -304,16 +304,16 @@ jobs:
       # Both zips, side by side in assets/: the Checksums step below covers them with one SHA256SUMS.
       - uses: actions/download-artifact@v8
         with:
-          pattern: dbdatagateway-package*
+          pattern: dbdatakit-gateway-package*
           merge-multiple: true
           path: assets
 
       - uses: ./.github/actions/build-msi
         with:
-          product: dbdatagateway
+          product: dbdatakit-gateway
           meta: DbDataGateway/dist.json
           version: ${{ env.VERSION }}
-          zip: assets/dbdatagateway-v${{ env.VERSION }}-win-x64.zip
+          zip: assets/dbdatakit-gateway-v${{ env.VERSION }}-win-x64.zip
           out: assets
 
       - name: Checksums
@@ -324,7 +324,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: ${{ inputs.dry_run }}
         with:
-          name: release-dbdatagateway
+          name: release-dbdatakit-gateway
           path: assets/*
           if-no-files-found: error
 
@@ -332,8 +332,8 @@ jobs:
         if: ${{ !inputs.dry_run }}
         working-directory: .
         run: |
-          git tag "dbdatagateway/v$VERSION"
-          git push origin "refs/tags/dbdatagateway/v$VERSION"
+          git tag "dbdatakit-gateway/v$VERSION"
+          git push origin "refs/tags/dbdatakit-gateway/v$VERSION"
 
       - name: Publish the GitHub Release
         if: ${{ !inputs.dry_run }}
@@ -342,7 +342,7 @@ jobs:
           prerelease_flag=()
           [ "$PRERELEASE" = "true" ] && prerelease_flag=(--prerelease)
           # --latest=false: "latest" is one marker for the whole repository, not one per product.
-          gh release create "dbdatagateway/v$VERSION" \
+          gh release create "dbdatakit-gateway/v$VERSION" \
             --verify-tag \
             --latest=false \
             --title "DbDataGateway $VERSION" \
@@ -353,10 +353,10 @@ jobs:
       - uses: ./.github/actions/publish-dist
         if: ${{ !inputs.dry_run }}
         with:
-          product: dbdatagateway
+          product: dbdatakit-gateway
           meta: DbDataGateway/dist.json
           version: ${{ env.VERSION }}
           prerelease: ${{ env.PRERELEASE }}
           sums: assets/SHA256SUMS
           sha: ${{ env.SHA }}
-          msi: assets/dbdatagateway-v${{ env.VERSION }}-win-x64.msi
+          msi: assets/dbdatakit-gateway-v${{ env.VERSION }}-win-x64.msi

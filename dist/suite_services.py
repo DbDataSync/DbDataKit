@@ -53,9 +53,10 @@ def load(root=ROOT):
     return sorted(services, key=lambda s: s["startOrder"])
 
 
-def by_product(root=ROOT):
-    """The services by their product's id, as dist/suite.json and a dist.json name it (`dbdatagateway`)."""
-    return {s["product"]: s for s in load(root)}
+def by_release(root=ROOT):
+    """The services by their release name, as dist/suite.json and a dist.json name it (`dbdatakit-gateway`): the program's name, which is also the
+    release tag's prefix (`dbdatakit-gateway/v<version>`), the zips' prefix and the install folder."""
+    return {s["program"]: s for s in load(root)}
 
 
 def main():

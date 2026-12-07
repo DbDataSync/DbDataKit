@@ -1,5 +1,5 @@
 {
-  "product": "dbdataworkspace",
+  "product": "dbdatakit-workspace",
   "displayName": "DbDataWorkspace",
   "description": "The workspace server: the projects people and agents author in git workspaces (an app today) and a record of what was done, over a management API a console pairs with. Needs the .NET 10 runtime (ASP.NET Core) and git.",
   "homepage": "https://github.com/DbDataSync/DbDataKit/tree/main/DbDataWorkspace",

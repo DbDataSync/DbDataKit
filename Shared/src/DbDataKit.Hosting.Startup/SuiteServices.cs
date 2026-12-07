@@ -3,9 +3,11 @@ namespace DbDataKit.Hosting.Startup;
 /// <summary>
 /// One service of the suite, as the install, the service manager and the startup sequence name it.
 /// </summary>
-/// <param name="Product">The service's product id (<c>dbdatagateway</c>): its release tag, its package and its <c>dist.json</c>.</param>
+/// <param name="Product">The service's product id (<c>dbdatagateway</c>): what the server reports on <c>/version</c> and joins the console with.</param>
 /// <param name="Program">The service's program in lower case (<c>dbdatakit-gateway</c>): what a person types, its file without <c>.exe</c>, the systemd
-/// unit, the Linux system user, the folder of its logs and the name in <c>startup-failure-&lt;program&gt;.txt</c>.</param>
+/// unit, the Linux system user, the folder of its logs and the name in <c>startup-failure-&lt;program&gt;.txt</c>. It is also the release name: the
+/// <c>product</c> of its <c>dist.json</c>, the release tag <c>dbdatakit-gateway/v&lt;version&gt;</c>, the zips and the install folder
+/// (<c>/opt/dbdatakit-gateway</c>, <c>%ProgramFiles%\dbdatakit-gateway</c>).</param>
 /// <param name="WindowsName">The Windows service (<c>DbDataGateway</c>); the service runs as <c>NT SERVICE\&lt;WindowsName&gt;</c>.</param>
 /// <param name="Description">The description the service manager shows.</param>
 /// <param name="DataFolder">The service's folder under the data root (<c>gateway</c> in <c>C:\ProgramData\DbDataKit\gateway</c>).</param>

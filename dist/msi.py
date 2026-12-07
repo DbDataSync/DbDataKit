@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Builds a product's Windows installer (.msi) from its release package, with wixl (msitools), not the WiX toolset.
 
-    msi.py build --meta DbDataGateway/dist.json --version 2026.10.19.509 --payload <unzipped win-x64 package> --out dbdatagateway-v2026.10.19.509-win-x64.msi
+    msi.py build --meta DbDataGateway/dist.json --version 2026.10.19.509 --payload <unzipped win-x64 package> --out dbdatakit-gateway-v2026.10.19.509-win-x64.msi
     msi.py wxs   (same arguments, no --out: prints the WiX-schema source)
 
-The MSI copies the package to %ProgramFiles%\\<DisplayName>. For a product with a Windows service (`service` in dist.json) it also runs the
+The MSI copies the package to %ProgramFiles%\\<product> (%ProgramFiles%\\dbdatakit-gateway), the folder install.ps1 uses. For a product with a Windows service (`service` in dist.json) it also runs the
 product's own `register` command after the files are copied (INSTALLSERVICE=0 skips it) and `unregister` on removal, so the service setup has
 one implementation. An upgrade (same UpgradeCode, higher version) installs the new files first and removes the old product after InstallFinalize:
 the other order lets Windows Installer skip files it still sees from the old version and then delete them. The registered service is kept,
@@ -251,7 +251,7 @@ def wxs(meta, version, payload):
         *[indent + p for p in properties],
         f'{indent}<Directory Id="TARGETDIR" Name="SourceDir">',
         f'{indent}  <Directory Id="ProgramFiles64Folder">',
-        f'{indent}    <Directory Id="INSTALLFOLDER" Name={quoteattr(display)}>',
+        f'{indent}    <Directory Id="INSTALLFOLDER" Name={quoteattr(meta["product"])}>',
         body,
         f'{indent}    </Directory>',
         f'{indent}  </Directory>',

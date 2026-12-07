@@ -7,7 +7,7 @@ description: >
 
 inputs:
   product:
-    description: The product's lowercase name, the tag prefix (dbdatabuild, dbdatasync, dbdatagateway, dbdatakit).
+    description: The product's lowercase name, the tag prefix (dbdatabuild, dbdatasync, dbdatakit-gateway, dbdatakit-console).
     required: true
   meta:
     description: Path to the product's dist.json.

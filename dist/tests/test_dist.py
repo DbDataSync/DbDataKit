@@ -600,7 +600,7 @@ class ShippedGatewayTests(unittest.TestCase):
     """The Gateway ships a win-x64 zip (self-contained, MSI and Scoop) and a linux-x64 zip (framework-dependent, install.sh; plan 33 SC01, SC02): its real
     dist.json is bound and installed from a fake release that has both zips, the way a two-platform dist.json is."""
 
-    PRODUCT = "dbdatagateway"
+    PRODUCT = "dbdatakit-gateway"
     VERSION = "2026.11.11.1200"
 
     @classmethod

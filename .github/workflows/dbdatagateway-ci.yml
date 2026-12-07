@@ -165,7 +165,7 @@ jobs:
         run: |
           scripts/package.sh linux-x64 0.0.0-ci "$RUNNER_TEMP/package"
           mkdir "$RUNNER_TEMP/zip-smoke"
-          unzip -q "$RUNNER_TEMP/package/dbdatagateway-v0.0.0-ci-linux-x64.zip" -d "$RUNNER_TEMP/zip-smoke"
+          unzip -q "$RUNNER_TEMP/package/dbdatakit-gateway-v0.0.0-ci-linux-x64.zip" -d "$RUNNER_TEMP/zip-smoke"
           test ! -e "$RUNNER_TEMP/zip-smoke/worker"
           "$RUNNER_TEMP/zip-smoke/dbdatakit-gateway" help | grep -q 'dbdatakit-gateway'
       - name: Stop the shared engines
