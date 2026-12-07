@@ -53,13 +53,14 @@ public sealed class StateTests(GatewayFixture gateway) : IClassFixture<GatewayFi
     [Fact]
     public void A_state_database_from_before_the_modules_is_refused_naming_the_database_and_the_three_interleaving_constants_are_gone()
     {
-        using var database = TestStateDatabase.Create();
+        // the gateway's own database: on SQLite the file in its folder, which the gateway opens there
+        using var database = TestStateDatabase.CreateFor(_dir);
         // what an earlier gateway wrote: one schema version for the whole database
         database.Open(new StateSchema([DbDataKit.State.NotificationSchema.Feed])).OpenConnection().Dispose();
 
         var refused = Assert.Throws<InvalidOperationException>(() => GatewayState.Open(_dir, database.ResolvedSettings));
 
-        Assert.Contains(database.Name, refused.Message);
+        Assert.Contains(database.IsServer ? database.Name : "state.db", refused.Message);
         Assert.Contains("one schema version", refused.Message);
         foreach (var gone in new[] { "HomeTemplatesBeforeGroup", "HomeTemplatesBeforeTrust", "HomeTemplatesBeforeSecrets" })
             Assert.Null(typeof(GatewayState).GetField(gone));

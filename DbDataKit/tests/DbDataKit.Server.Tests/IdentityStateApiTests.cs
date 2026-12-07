@@ -62,7 +62,7 @@ public sealed class IdentityStateApiTests : IAsyncLifetime
 
         Assert.Equal(HttpStatusCode.OK, status);
         Assert.Equal("dbdatakit-identity", (string)state!["product"]!);
-        Assert.Equal("postgres", ((string)state["engine"]!).ToLowerInvariant());
+        Assert.Equal(TestFolderStates.For(directory).Engine, ((string)state["engine"]!).ToLowerInvariant());
         Assert.Contains("identity", state["modules"]!.AsArray().Select(m => (string)m!["module"]!));
         Assert.Equal("default", (string)state["sources"]!["engine"]!["kind"]!);
         Assert.False((bool)state["maintenance"]!["enabled"]!);

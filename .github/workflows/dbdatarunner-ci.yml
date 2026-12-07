@@ -52,7 +52,7 @@ jobs:
       paths: '^(DbDataRunner/|DbDataSandbox/|Shared/|DbDataBuild/scripts/(polyglot\.pin|fetch-native\.sh)$|Directory\.(Build|Packages)\.props|global\.json|\.github/(workflows/(dbdatarunner-|_)|actions/(setup-product|native-cache)))'
 
   # The server, its management API, the scheduler and real task processes, on PostgreSQL (the engines job adds SQL Server). The `windows` job below runs the same on Windows,
-  # where the tests that need a state engine skip.
+  # on SQLite files.
   test:
     needs: changes
     if: ${{ needs.changes.outputs.build == 'true' && needs.changes.outputs.dotnet == 'true' }}
@@ -179,6 +179,11 @@ jobs:
           - { part: servers-3, classes: "--filter-not-class DbDataRunner.Tests.RunnerServerTests --filter-not-class DbDataRunner.Tests.StagingServerTests --filter-not-class DbDataRunner.Tests.RunnerMetadataTests --filter-not-class DbDataRunner.Tests.WebhookTests --filter-not-class DbDataRunner.Tests.ServerStartupTests --filter-not-class DbDataRunner.Tests.GroupTests --filter-not-class DbDataRunner.Tests.RunReadApiTests --filter-not-class DbDataRunner.Tests.RunnerBindingTestTests --filter-not-class DbDataRunner.Tests.PublishApiTests --filter-not-class DbDataRunner.Tests.DdlRunApprovalTests --filter-not-class DbDataRunner.Tests.RunnerCliTests --filter-not-class DbDataRunner.Tests.DryRunAndSandboxTests --filter-not-class DbDataRunner.Tests.ConnectionInventoryTests --filter-not-class DbDataRunner.Tests.OwnershipApiTests" }
           - { part: host,      classes: "" }
     name: windows (${{ matrix.part }})
+    # A Windows runner has no container for PostgreSQL or SQL Server, so the tests keep their state in SQLite files, required
+    # (Shared/src/DbDataKit.Testing.State); without this they ask for PostgreSQL, the default, and skip or fail.
+    env:
+      DBDATAKIT_TEST_STATE_ENGINE: sqlite
+      DBDATAKIT_TEST_REQUIRE_STATE_ENGINE: 'true'
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-product
@@ -200,7 +205,7 @@ jobs:
         run: scripts/fetch-native.sh
       - name: Build the runner
         run: dotnet build DbDataRunner.slnf -c Release
-      - name: Server tests (real servers and task processes; those that need a state engine skip)
+      - name: Server tests (real servers and task processes, SQLite)
         if: ${{ matrix.part != 'host' }}
         run: dotnet test --project tests/DbDataRunner.Tests -c Release --no-build --minimum-expected-tests 12 --retry-failed-tests 1 --retry-failed-tests-max-tests 20 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results" ${{ matrix.classes }}
       # The shared libraries have their own global.json (the Microsoft Testing Platform runner), so these run from their folder, one project per step so a failure names its suite.

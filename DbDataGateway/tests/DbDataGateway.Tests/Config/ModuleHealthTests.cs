@@ -78,7 +78,16 @@ public sealed class ModuleHealthTests : IAsyncLifetime
     public async Task A_state_database_that_does_not_answer_turns_the_modules_that_read_it()
     {
         await StartAsync();
-        TestFolderStates.For(dataDirectory).Dispose();   // the state's database is dropped: the back-end every module reads does not answer
+        // the back-end every module reads does not answer: a server engine's database is dropped; a SQLite file is gone with its folder
+        var database = TestFolderStates.For(dataDirectory);
+        if (database.IsServer)
+        {
+            database.Dispose();
+        }
+        else
+        {
+            Directory.Delete(dataDirectory, recursive: true);   // the state layer opens SQLite without pooling, so nothing holds the file
+        }
         var after = await ReportAsync();
         foreach (var module in new[] { "identity", "apps", "store" })
         {

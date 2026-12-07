@@ -71,8 +71,8 @@ jobs:
           product: DbDataKit
           global-json: DbDataKit/global.json
       - run: dotnet build DbDataKit.slnf -c Release
-      # Every test of a host keeps its state in a PostgreSQL database of its own (DbDataKit.Testing.State), so PostgreSQL is always up; the state tests' SQL Server rows
-      # (ConsoleStateEngineTests, the state verbs) join it when the engines changed. Docker is on the Linux runner only: on Windows the tests that need a state engine skip.
+      # Every test of a host keeps its state in a database of its own (DbDataKit.Testing.State): on Linux in PostgreSQL, which is always up, with the state tests' SQL Server
+      # rows (ConsoleStateEngineTests, the state verbs) joining it when the engines changed; on Windows, which has no containers, in SQLite files (the step after it).
       - name: Start the state engine (and SQL Server)
         if: ${{ runner.os == 'Linux' }}
         working-directory: .
@@ -81,6 +81,14 @@ jobs:
         run: |
           testenv/testenv.sh up state ${{ needs.changes.outputs.engines == 'true' && 'mssql' || '' }}
           testenv/testenv.sh env dbdatakit --dotenv >> "$GITHUB_ENV"
+      # A Windows runner has no container for PostgreSQL or SQL Server, so there the tests keep their state in SQLite files, required
+      # (Shared/src/DbDataKit.Testing.State); without this they ask for PostgreSQL, the default, and skip or fail.
+      - name: Name the state engine (Windows, SQLite)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          echo "DBDATAKIT_TEST_STATE_ENGINE=sqlite" >> "$GITHUB_ENV"
+          echo "DBDATAKIT_TEST_REQUIRE_STATE_ENGINE=true" >> "$GITHUB_ENV"
       # On Windows a pull request leaves out the tests marked FullRunOnWindows (docs/ci-lessons.md, "How long a pull request's jobs may take").
       - run: dotnet test --project tests/DbDataKit.Server.Tests -c Release --no-build --minimum-expected-tests 10 --retry-failed-tests 1 --retry-failed-tests-max-tests 20 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results" ${{ matrix.os == 'windows-latest' && github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'ci:full') && '--filter-not-trait "Category=FullRunOnWindows"' || '' }}
       # the tests this job ran twice, in the artifact retry-report-...: docs/ci-lessons.md, "Retries and the retry report"

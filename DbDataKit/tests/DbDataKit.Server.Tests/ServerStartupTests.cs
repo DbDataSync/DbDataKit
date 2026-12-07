@@ -27,7 +27,7 @@ public sealed class ServerStartupTests : IDisposable
         using var held = Hold(out var port);
         var (output, error) = (new StringWriter(), new StringWriter());
 
-        // no variable of the environment reaches the command: SQLite in the directory
+        // no variable of the process reaches the command: only the state variables of the directory's test database
         var exit = await ConsoleCli.Router(TestConsole.Environment(_directory)).RunAsync(["server", "run", "--repo", _directory, "--listen", $"https://127.0.0.1:{port}"], new CliContext(output, error, TextReader.Null));
 
         Assert.NotEqual(0, exit);

@@ -239,9 +239,10 @@ public sealed class ConsoleStateSnapshotVerbTests : IDisposable
     [Fact]
     public async Task A_move_confirmed_at_the_prompt_goes_ahead_and_a_failure_after_the_import_leaves_the_settings_unchanged()
     {
+        // a move goes to a server engine: on a SQLite run the target is a server that is available here
         var source = databases["source"];
-        var target = databases["target"];
-        var retry = databases["retry"];
+        var target = databases.Add("target", TestEngines.AnyServer);
+        var retry = databases.Add("retry", TestEngines.AnyServer);
         var (_, _, settingsBefore) = SeedNamed(Dir("console"), source);
         var environment = Passwords(source, target, retry);
         var kept = Dir("kept-snapshot");
@@ -256,7 +257,7 @@ public sealed class ConsoleStateSnapshotVerbTests : IDisposable
                 users.SetEnabled(users.List().First().Id, false);
                 return Task.CompletedTask;
             },
-        }, null, "state", "move", "--to-engine", "postgres", "--to-connection", target.Connection, "--yes", "--repo", Dir("console"));
+        }, null, "state", "move", "--to-engine", target.Engine, "--to-connection", target.Connection, "--yes", "--repo", Dir("console"));
         Assert.Equal(StateExit.VerifyDiffers, failing.Exit);
         Assert.Contains("was not changed", failing.Err);
         Assert.Equal(settingsBefore, File.ReadAllText(ConsoleState.SettingsFileIn(Dir("console"))));   // the settings were not written although the copy exists
@@ -264,7 +265,7 @@ public sealed class ConsoleStateSnapshotVerbTests : IDisposable
         Assert.True(File.Exists(Path.Combine(kept, "manifest.json")), "a failed move keeps its snapshot");
 
         // the target holds the injected copy; a fresh one, with the answer typed at the prompt
-        var answered = await Run(environment, null, new StringReader("yes\n"), "state", "move", "--to-engine", "postgres", "--to-connection", retry.Connection, "--keep-snapshot", "--repo", Dir("console"));
+        var answered = await Run(environment, null, new StringReader("yes\n"), "state", "move", "--to-engine", retry.Engine, "--to-connection", retry.Connection, "--keep-snapshot", "--repo", Dir("console"));
         Assert.True(answered.Exit == 0, answered.Out + answered.Err);
         Assert.Contains("Type yes", answered.Out);
         Assert.Equal(retry.Connection, StateSettingsWriter.Load(ConsoleState.SettingsFileIn(Dir("console"))).ConnectionString);
