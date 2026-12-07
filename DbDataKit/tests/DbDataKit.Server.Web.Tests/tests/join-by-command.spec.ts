@@ -46,6 +46,15 @@ test.describe.serial('adding a server by the command the console makes', () => {
     await expect(page.getByTestId('add-server-page')).toBeVisible()
     await expect(page.getByTestId('rail-add-server')).toHaveClass(/active/)
 
+    // an earlier try of this story (a retry) may have left a token of its own waiting, which the counts below would see; no other story makes one
+    const waitingRows = page.locator('[data-testid^="waiting-token-jt-"]')
+    const leftBehind = waitingRows.filter({ hasText: 'Joining Admin' })
+    await expect(page.getByTestId('add-server-waiting-empty').or(waitingRows.first())).toBeVisible()
+    for (let left = await leftBehind.count(); left > 0; left--) {
+      await leftBehind.first().getByTestId('waiting-token-cancel-button').click()
+      await expect(leftBehind).toHaveCount(left - 1)
+    }
+
     // nothing is made until a server is chosen; the address is the one this browser reached the console at
     await page.getByTestId('add-server-make-button').click()
     await expect(page.getByTestId('add-server-problem-product')).toBeVisible()
@@ -57,7 +66,6 @@ test.describe.serial('adding a server by the command the console makes', () => {
     await page.getByTestId('add-server-make-button').click()
     const gatewayCommand = await page.getByTestId('add-server-command').inputValue()
     expect(gatewayCommand).toMatch(/^dbdatakit-gateway pair --host /)
-    const waitingRows = page.locator('[data-testid^="waiting-token-jt-"]')
     await expect(waitingRows).toHaveCount(1)
     await waitingRows.first().getByTestId('waiting-token-cancel-button').click()
     await expect(waitingRows).toHaveCount(0)
@@ -85,7 +93,7 @@ test.describe.serial('adding a server by the command the console makes', () => {
 
     // run the command on the Runner's machine as printed: with no service registered it says to start the server, which then joins at its start
     const [program, ...args] = command.split(' ')
-    expect(program).toBe('dbdatarunner')
+    expect(program).toBe('dbdatakit-runner')
     const paired = execFileSync('dotnet', ['exec', runnerDll, ...args, '--repo', runnerDirectory], { encoding: 'utf8' })
     expect(paired).toContain('Start the server to join')
     runner = spawn('dotnet', ['exec', runnerDll, 'server', 'run', '--repo', runnerDirectory, '--listen', runnerUrl], { stdio: ['ignore', 'pipe', 'pipe'] })

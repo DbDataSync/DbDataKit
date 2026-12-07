@@ -5,7 +5,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { scratchDirectory, workspaceServer } from '../playwright.config'
 
-// Plan 22a GP31: the console and a real Workspace server. The console pairs with a `dbdataworkspace` that hosts the project `orders`, the Workspace screen lists its projects, an administrator makes a workspace in it (a git worktree on the
+// Plan 22a GP31: the console and a real Workspace server. The console pairs with a `dbdatakit-workspace` that hosts the project `orders`, the Workspace screen lists its projects, an administrator makes a workspace in it (a git worktree on the
 // server), sees it listed as theirs with its history ("made"), makes a second project from the screen, and abandons the workspace (asked twice), after which the history of the project says so. Everything is asked of the server through the
 // console's relay, as the signed-in administrator. It invites an administrator, so it sorts after identity-home, which needs a console with no user.
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..')

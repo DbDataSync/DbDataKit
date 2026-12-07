@@ -200,7 +200,7 @@ public class ServiceCommandTests
 
             // the data folder named for its service has the shared logs folder beside it, as in an install
             Directory.CreateDirectory(Path.GetDirectoryName(failureFile)!);
-            File.WriteAllText(failureFile, "Startup of dbdatarunner failed at the ports step.\n\nPort 7841 cannot be bound.\n");
+            File.WriteAllText(failureFile, "Startup of dbdatakit-runner failed at the ports step.\n\nPort 7841 cannot be bound.\n");
             console = new BufferConsole();
             cmd.Execute(["check", "--data-dir", data], console);
             var text = console.OutWriter.ToString();

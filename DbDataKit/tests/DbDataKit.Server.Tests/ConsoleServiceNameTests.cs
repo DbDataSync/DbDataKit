@@ -16,8 +16,8 @@ public sealed class ConsoleServiceNameTests
             Scm = new InMemoryServiceControlManager(),
             Acl = new FileSystemAclService(),
             Elevation = new ElevationDetector(),
-            BinaryPath = Path.Combine(Path.GetTempPath(), "dbdatakit"),
-            DefaultDataDirectory = Path.Combine(Path.GetTempPath(), "dbdatakit-data"),
+            BinaryPath = Path.Combine(Path.GetTempPath(), "dbdatakit-console"),
+            DefaultDataDirectory = Path.Combine(Path.GetTempPath(), "dbdatakit-console-data"),
         };
 
         var context = ConsoleService.Context(env);

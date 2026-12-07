@@ -142,7 +142,9 @@ Example: `dbdatakit-gateway server pair --max-role admin` prints a pairing code,
 
 `SuiteServices` (`Shared/src/DbDataKit.Hosting.Startup/SuiteServices.cs`) holds each service's product id and program. `scripts/check_program_names.py`
 fails when a document, a script or the code still types an old program name with one of its commands, names an old program's file, or names an old
-release tag, zip, image or install folder.
+release tag, zip, image or install folder. It also fails on an old program name in quotes where code uses it as a program, in any kind of file: a test
+that compares the first word of a printed command with it, a `program` or `BinaryPath` value, a process started by that name, or an image built or
+run under it with `docker build` or `docker run`. A product id in quotes, such as the `product` of a server, is not a hit.
 
 ## Service names, accounts and descriptions
 

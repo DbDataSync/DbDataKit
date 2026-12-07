@@ -20,13 +20,13 @@ public class GeneratorTests
 
     private static SystemdUnitOptions Dynamic() => new()
     {
-        Name = "dbdatagateway",
+        Name = "dbdatakit-gateway",
         Description = "DbDataGateway",
         ExecStart = "/opt/dbdatakit-gateway/current/DbDataGateway.Server --urls https://0.0.0.0:8443",
         WorkingDirectory = "/opt/dbdatakit-gateway/current",
-        StateDirectories = ["dbdatagateway"],
-        ConfigurationDirectories = ["dbdatagateway"],
-        LogsDirectories = ["dbdatagateway"],
+        StateDirectories = ["dbdatakit-gateway"],
+        ConfigurationDirectories = ["dbdatakit-gateway"],
+        LogsDirectories = ["dbdatakit-gateway"],
         LoadCredentials = new Dictionary<string, string> { ["pfx-password"] = "/etc/dbdatakit-gateway/secrets/pfx-password", ["api-key"] = "/etc/dbdatakit-gateway/secrets/api-key" },
         Environment = new Dictionary<string, string> { ["DOTNET_ENVIRONMENT"] = "Production" },
         WatchdogSec = TimeSpan.FromSeconds(30),

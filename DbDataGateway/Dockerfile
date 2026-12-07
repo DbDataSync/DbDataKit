@@ -1,6 +1,6 @@
 # Arrow Flight SQL gateway for Linux containers.
-#   docker build -f DbDataGateway/Dockerfile -t dbdatagateway .      (run from the repository root: the build needs Shared/ too)
-#   docker run -p 7821:7821 -v ./dbgateway-data:/data dbdatagateway     (/data holds config/ and the generated certificate)
+#   docker build -f DbDataGateway/Dockerfile -t dbdatakit-gateway .      (run from the repository root: the build needs Shared/ too)
+#   docker run -p 7821:7821 -v ./dbgateway-data:/data dbdatakit-gateway     (/data holds config/ and the generated certificate)
 # ODBC sources need drivers installed in the image (see the commented example below); the 32-bit worker is
 # Windows-only, so "Bitness": "x86" data sources are not available in containers.
 # The runtime that draws an app of views only (plan 26, AP25): the web build of Shared/web/view-app, copied to /app/apps-views below.
