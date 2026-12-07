@@ -141,7 +141,7 @@ public sealed class StateMigratorTests : IDisposable
         var ex = Assert.Throws<InvalidOperationException>(() => location.Open([Things()]));
 
         Assert.Contains("one schema version", ex.Message);
-        Assert.Contains(engine == StateEngineIds.Sqlite ? "state.db" : "dbdatakit_state_", ex.Message);
+        Assert.Contains(engine == StateEngineIds.Sqlite ? "state.db" : location.Database.Name, ex.Message);
     }
 
     [Theory]
