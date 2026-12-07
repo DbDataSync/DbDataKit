@@ -19,8 +19,9 @@ truth; their header comments say how to dispatch them. What a release contains a
   and publishes a GitHub Release in this repository.
 - **One version scheme: CalVer `YYYY.M.D.HHmm`** from the UTC clock, for every product. A `-beta` suffix is a beta and `-snapshot.g<sha>` a
   snapshot; both are prereleases.
-- **Names are per product.** Tags are `<product>/v<version>` (`dbdatabuild/`, `dbdatasync/`, `dbdatagateway/`, `dbdatarunner/`, `dbdatakit/` for the console).
-  Container images are `ghcr.io/<owner>/<product>`, tagged with the version (a stable release also moves `latest`).
+- **Names are per product.** Tags are `<product>/v<version>`. A service of the suite is released under its program's name (`dbdatakit-console/`,
+  `dbdatakit-gateway/`, `dbdatakit-runner/`, `dbdatakit-workspace/`); the other products under their own (`dbdatabuild/`, `dbdatasync/`, `dbdatastore/`).
+  Container images are `ghcr.io/<owner>/<product>` (`ghcr.io/<owner>/dbdatakit-gateway`), tagged with the version (a stable release also moves `latest`).
   Releases are created with `--latest=false`: GitHub's "latest" is one marker per repository, not per product.
 - **NuGet publishing is paused.** No release workflow has a nuget.org push step today. Bringing it back needs a new step and a new Trusted
   Publishing policy, because that policy is bound to the repository and the workflow file name.
@@ -49,7 +50,7 @@ formats.
 **The suite release** (`suite-release.yml`) releases every product from one commit with one CalVer version. Its `guard` job picks the commit
 and computes the version, which it hands to the console job and to each product's release workflow (their `version` input). It produces:
 
-- the console (`dbdatakit`): zips for win-x64 and linux-x64, the MSI, `SHA256SUMS`, the tag `dbdatakit/v<version>` and its GitHub Release;
+- the console (`dbdatakit-console`): zips for win-x64 and linux-x64, the MSI, `SHA256SUMS`, the tag `dbdatakit-console/v<version>` and its GitHub Release;
 - DbDataBuild, DbDataGateway and DbDataSync, each by calling its own release workflow (zips, MSI, install files, tag, GitHub Release);
 - container images for the console, Build and Gateway, pushed to GHCR after a container health check. DbDataSync's image is built to prove the
   commit makes one, and pushed by `dbdatasync-publish-image.yml` (dispatch-only, against an existing `dbdatasync/v<version>` tag).

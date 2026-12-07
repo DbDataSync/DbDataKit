@@ -64,21 +64,21 @@ exits with (0 done, 1 the answer is no or it failed, 2 used wrongly). The schema
 
 ## PDF export component
 
-Exporting a dashboard or report to PDF needs a pinned Chromium, the bundled fonts and the print page (about 420 MB installed). They are a release asset of their own, `dbdatagateway-export-v<version>-<rid>.zip`, not part of the product zips or the MSI:
+Exporting a dashboard or report to PDF needs a pinned Chromium, the bundled fonts and the print page (about 420 MB installed). They are a release asset of their own, `dbdatakit-gateway-export-v<version>-<rid>.zip`, not part of the product zips or the MSI:
 
 ```
 dbdatakit-gateway export install [--version <release>] [--source <folder or https address>] [--dir <folder>] [--rid linux-x64|win-x64] [--force] [--repo <data directory>]
 dbdatakit-gateway export status [--repo <data directory>]
 ```
 
-`install` downloads the zip for this platform from this release (or `--source`, a folder or an https address that holds the release's files, for a host with no internet; `DBDATAKIT_EXPORT_RELEASE_BASE` does the same), checks it against the release's `SHA256SUMS` and the pins inside it, installs it in the data directory's `export-component` folder and sets `views.export` in `server.yaml`; a changed byte is refused naming the file and nothing is installed. The program embeds the Chromium and font pins it was tested with, for a line only: `verified: the browser and fonts this program was tested with` when the component carries them, and a warning (`this component carries Chromium X (this program was tested with Y): installed as the release pins it`) when it carries others, which is installed all the same. On a host with no internet copy the release's `dbdatagateway-export-v<version>-<rid>.zip` and `SHA256SUMS` into one folder and run `dbdatakit-gateway export install --source <folder>` (`dist/README.md`, "A host with no internet"). Restart the gateway afterwards. The console's **Server settings** screen has the same as a button ("PDF export component", administrators only, audited). See `docs/views.md`, "The export component".
+`install` downloads the zip for this platform from this release (or `--source`, a folder or an https address that holds the release's files, for a host with no internet; `DBDATAKIT_EXPORT_RELEASE_BASE` does the same), checks it against the release's `SHA256SUMS` and the pins inside it, installs it in the data directory's `export-component` folder and sets `views.export` in `server.yaml`; a changed byte is refused naming the file and nothing is installed. The program embeds the Chromium and font pins it was tested with, for a line only: `verified: the browser and fonts this program was tested with` when the component carries them, and a warning (`this component carries Chromium X (this program was tested with Y): installed as the release pins it`) when it carries others, which is installed all the same. On a host with no internet copy the release's `dbdatakit-gateway-export-v<version>-<rid>.zip` and `SHA256SUMS` into one folder and run `dbdatakit-gateway export install --source <folder>` (`dist/README.md`, "A host with no internet"). Restart the gateway afterwards. The console's **Server settings** screen has the same as a button ("PDF export component", administrators only, audited). See `docs/views.md`, "The export component".
 
 ## Service, containers and health
 
 ```
 dbdatakit-gateway service install [--name N] [--account A] [--password-secret env:NAME|file:PATH] [--data-dir PATH] [--dry-run]
 dbdatakit-gateway service uninstall|start|stop|restart|status|check [--name N]
-dbdatakit-gateway service unit [--name N] [--exec /opt/dbdatagateway/dbdatagateway]     # hardened systemd unit that runs "server run"
+dbdatakit-gateway service unit [--name N] [--exec /opt/dbdatakit-gateway/dbdatakit-gateway]     # hardened systemd unit that runs "server run"
 ```
 
 The service is registered through the Service Control Manager API (no `sc.exe`). By default it runs as the virtual account
@@ -136,16 +136,16 @@ DbDataGateway lives in the DbDataKit repository. Work happens on short feature b
 merge); `.github/workflows/dbdatagateway-ci.yml` runs on the pull request and again on `main`: the Windows and Linux suites, plus the package
 smoke test. A release is cut by dispatching `.github/workflows/dbdatagateway-release.yml` against `main` (or `-f sha=<commit>` for an older
 commit on it), which needs a green CI run for that exact commit. It builds with `build/package.ps1` and publishes a GitHub release in this
-repository containing `dbdatagateway-v<version>-win-x64.zip`, `SHA256SUMS` and `install.ps1`, tagged `dbdatagateway/v<version>`; it pushes no
+repository containing `dbdatakit-gateway-v<version>-win-x64.zip`, `SHA256SUMS` and `install.ps1`, tagged `dbdatakit-gateway/v<version>`; it pushes no
 branch. The version is the UTC build time, `YYYY.M.D.HHmm` (for example `2026.10.17.1530`); a `-beta` suffix marks a prerelease. See
 `docs/releases.md` at the repository root.
 
 Releases of the other products are published in the same repository, so a DbDataGateway release is recognised by its
-`dbdatagateway/v` tag. GitHub's own "latest release" is not used (it is one marker for the whole repository).
+`dbdatakit-gateway/v` tag. GitHub's own "latest release" is not used (it is one marker for the whole repository).
 
-**Installer.** Each release has `dbdatagateway-v<version>-win-x64.msi` (the newest at
+**Installer.** Each release has `dbdatakit-gateway-v<version>-win-x64.msi` (the newest at
 <https://github.com/DbDataSync/DbDataKit/releases/download/dbdatagateway/dist/dbdatagateway.msi>): copy it to the machine and double-click, or
-`msiexec /i dbdatagateway-v<version>-win-x64.msi /qn`. It installs to `%ProgramFiles%\DbDataGateway` and registers the `DbDataGateway` service, stopped
+`msiexec /i dbdatakit-gateway-v<version>-win-x64.msi /qn`. It installs to `%ProgramFiles%\dbdatakit-gateway` and registers the `DbDataGateway` service, stopped
 (`INSTALLSERVICE=0` skips that). Install a newer one over it to upgrade: the service is stopped, the files replaced, the registration kept, the service
 started again. Add/Remove Programs removes it; settings and certificate in `%ProgramData%` stay. It is not signed yet, so Windows shows "Unknown publisher".
 Then configure and start it as below.
@@ -158,7 +158,7 @@ repository's standard ones ([`dist/README.md`](../dist/README.md)) and these URL
 ```
 
 The script finds the newest stable DbDataGateway release, verifies the download against `SHA256SUMS`, installs to
-`%ProgramFiles%\DbDataGateway` (`-InstallDir`), stops and restarts a running service around an upgrade (the settings are in
+`%ProgramFiles%\dbdatakit-gateway` (`-InstallDir`), stops and restarts a running service around an upgrade (the settings are in
 `%ProgramData%`, so replacing the program files never touches them), and registers the service only with `-InstallService`. Also `-Version`, `-IncludePrerelease`, `-DryRun` (needs no
 elevation) and `-Repo`; Scoop works too: `scoop install https://github.com/DbDataSync/DbDataKit/releases/download/dbdatagateway/dist/dbdatagateway.json`
 (registering the service is then `dbdatakit-gateway service install` from an elevated prompt).
@@ -166,7 +166,7 @@ elevation) and `-Repo`; Scoop works too: `scoop install https://github.com/DbDat
 ## Configuration
 
 Settings are YAML files in the `config` folder of the data directory: `%ProgramData%\DbDataKit\gateway\config` by default (`DBDATAKIT_DATA_GATEWAY`, `DBDATAKIT_DATA`, `Gateway:DataDirectory`,
-`--data-dir` on `service install`; on Linux `/var/lib/dbdatagateway/config`), a folder a git repository can track:
+`--data-dir` on `service install`; on Linux `/var/lib/dbdatakit/gateway/config`), a folder a git repository can track:
 
 ```
 config/
@@ -642,7 +642,7 @@ exe: queries with every compression setting, updates, metadata and wrong-passwor
 * Transactions, `DoPut` bulk ingestion.
 * **Microsoft Fabric warehouse** (`engine: fabric`) is not a data source (open, needs a Fabric test tenant; `docs/engine-support.md` lists it as no for the Gateway). The endpoint speaks TDS but accepts only Entra ID, and the Gateway cannot make that login. The default when it is built: reference `Microsoft.Data.SqlClient.Extensions.Azure` from `DbDataGateway.Server`, map `engine: fabric` onto the SQL Server provider with the `fabric` dialect, put the Entra credential in the connection string (`Authentication=Active Directory Service Principal;User Id=...;Password=env:...`, or managed identity) with no pass-through, and stop refusing `fabric` in Build's publish (`ProxyPublishing.cs`). Done when a Fabric data source answers a query with the read-only classifier applied and its publish is tested, on a tenant. A token source inside the Gateway (`auth: {mode: token}`, the Gateway renewing the token itself) was the other option; not chosen, because the provider already does this.
 * Pass-through and Windows-account logon have not been exercised against real accounts.
-* **Linux, what was run (plan 33 SC01 to SC03).** `scripts/package.sh linux-x64 <version> <dir>` built `dbdatagateway-v<version>-linux-x64.zip` (framework-dependent, about 60 MB, `libduckdb.so` and `apps-views/` at the root, no worker), the zip was unzipped, `./dbdatakit-gateway help` printed the usage, and `./dbdatakit-gateway server run` with a fresh data directory answered `https://127.0.0.1:<port>/health/live` (management API, self-signed). The suites run on Linux in CI (and the Linux unit tests of the Windows-only refusals: `Auth.Windows`, `Bitness: x86` and `Ssas` each fail the start with the setting named); the installer tests install a Linux zip of this shape with `install.sh`; the systemd unit has a golden test. **Not run:** ODBC drivers on Linux outside CI's SQL Server driver, Windows sign-in through Kerberos with a keytab (`Identity.Windows`), the container (`Dockerfile`) in this environment, `systemd` itself starting the unit, and any Windows-only path from Linux.
+* **Linux, what was run (plan 33 SC01 to SC03).** `scripts/package.sh linux-x64 <version> <dir>` built `dbdatakit-gateway-v<version>-linux-x64.zip` (framework-dependent, about 60 MB, `libduckdb.so` and `apps-views/` at the root, no worker), the zip was unzipped, `./dbdatakit-gateway help` printed the usage, and `./dbdatakit-gateway server run` with a fresh data directory answered `https://127.0.0.1:<port>/health/live` (management API, self-signed). The suites run on Linux in CI (and the Linux unit tests of the Windows-only refusals: `Auth.Windows`, `Bitness: x86` and `Ssas` each fail the start with the setting named); the installer tests install a Linux zip of this shape with `install.sh`; the systemd unit has a golden test. **Not run:** ODBC drivers on Linux outside CI's SQL Server driver, Windows sign-in through Kerberos with a keytab (`Identity.Windows`), the container (`Dockerfile`) in this environment, `systemd` itself starting the unit, and any Windows-only path from Linux.
 
 ## Development
 

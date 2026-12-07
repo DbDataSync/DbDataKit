@@ -46,12 +46,12 @@ dbdatakit-console health check
 dbdatakit-gateway server pair --max-role viewer,operator,admin      # prints: Pairing code: <code>
 Start-Service DbDataGateway
 dbdatakit-gateway health check
-dbdatakit-console instance add https://localhost:7822 --code <code> --name dbdatagateway
+dbdatakit-console instance add https://localhost:7822 --code <code> --name dbdatakit-gateway
 
 dbdatakit-runner server pair --max-role viewer,operator,admin
 Start-Service DbDataRunner
 dbdatakit-runner health check
-dbdatakit-console instance add https://127.0.0.1:7840 --code <code> --name dbdatarunner
+dbdatakit-console instance add https://127.0.0.1:7840 --code <code> --name dbdatakit-runner
 ```
 
 The code is single-use and expires in ten minutes; five wrong codes cancel all of a server's codes. The addresses are the members' default management listeners (`docs/suite-listeners-and-auth.md`): the Gateway's management API is on by default and answers on this machine only, https on 7822 with its generated certificate; the Runner's is `https://127.0.0.1:7840`. A Runner or Workspace that found its default port taken at its first start took the next free port of its sub-block and wrote it as the `listen:` line of its `server.yaml`: pair it by that address. A member moved to another address by its own setting is paired by that address. Before this release the defaults were 8480 (the console), 8482 (the identity home on its own), 8495 (the Runner) and 8471 (the Workspace); they are now 7800, 7819, 7840 and 7860 (`docs/install.md`, "Ports"). The ceilings (`--max-role`) are what a console administrator may use on that server, never what anyone holds; the Store takes `viewer,operator,author,approver,admin` and the Workspace `viewer,operator,author,admin`.

@@ -56,7 +56,7 @@ platform: /var/run/docker.sock               # rootful Podman: /run/podman/podma
 runtime: runc                                # runsc for gVisor
 runtimes:                                    # what a request's runtime names, each image pinned by digest
   dotnet: mcr.microsoft.com/dotnet/runtime:10.0@sha256:0a0e20d12b84b081fb737fddb92d8d205edce9ac2dc62796d2aab30f03804498
-serve: [dbdatarunner, dbdataworkspace]       # the accounts (names or uids) the launcher answers
+serve: [dbdatakit-runner, dbdatakit-workspace]  # the accounts (names or uids) the launcher answers
 sandbox_uid: 65534                           # the account runs have inside their containers
 limits:                                      # the ceilings of a request, and the launcher's own limits
   memory_mb: 2048
@@ -237,7 +237,7 @@ account, so the install creates no account and keeps no password. The launcher a
 a restart). The same step by hand, as an administrator:
 
 ```
-dotnet "C:\Program Files\DbDataRunner\sandbox\dbdatakit-sandbox.dll" install --serve "NT SERVICE\DbDataRunner"
+dotnet "C:\Program Files\dbdatakit-runner\sandbox\dbdatakit-sandbox.dll" install --serve "NT SERVICE\DbDataRunner"
 sc.exe start DbDataSandbox
 ```
 

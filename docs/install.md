@@ -36,10 +36,10 @@ group or unit that is already right.
 
 ```
 $ sudo ./install.sh --system
-Installing DbDataGateway 2026.11.21.1200 to /opt/dbdatagateway
+Installing DbDataGateway 2026.11.21.1200 to /opt/dbdatakit-gateway
 Made the system group dbdatakit.
-Made the system user dbdatagateway in the group dbdatakit.
-Wrote the unit /etc/systemd/system/dbdatagateway.service: the service runs as dbdatagateway.
+Made the system user dbdatakit-gateway in the group dbdatakit.
+Wrote the unit /etc/systemd/system/dbdatakit-gateway.service: the service runs as dbdatakit-gateway.
 ```
 
 Example: `dbdatakit-gateway secret set warehouse` with the service running asks the service to store the value; no file in its folder is touched by the
@@ -112,9 +112,10 @@ Example: when `dbdatakit-runner server run --repo C:\dev\runner-dev` fails at th
 
 ## Program names
 
-Each of the four services has a program of its own. The program's name is what a person types and the name of its file:
+Each of the four services has a program of its own. The program's name is what a person types and the name of its file. Its releases carry the
+same name: the release tag, the zips and MSIs, the image and the install folder.
 
-| Service | Program (also its systemd unit, Linux user and logs folder) | Product (release tag, package, install folder) |
+| Service | Program and release name | Product id (what the server reports and joins with) |
 | --- | --- | --- |
 | Console | `dbdatakit-console` | `dbdatakit` |
 | Gateway | `dbdatakit-gateway` | `dbdatagateway` |
@@ -124,20 +125,24 @@ Each of the four services has a program of its own. The program's name is what a
 No program is named `dbdatakit` on its own: the name is kept for the planned host service ([architecture.md](architecture.md), "Planned
 architecture changes").
 
-On Linux the service is named as its program everywhere: the systemd unit is `dbdatakit-gateway.service`, it runs as the user
-`dbdatakit-gateway`, and its logs folder and startup-failure file are `/var/log/dbdatakit/dbdatakit-gateway/startup-failure-dbdatakit-gateway.txt`.
-The product names stay as they are:
+The Gateway's names, as an example:
 
-- A release is tagged `dbdatagateway/v<version>`, and its zip is `dbdatagateway-v<version>-win-x64.zip`.
-- `install.sh --system` installs it in `/opt/dbdatagateway`.
+- The program is `dbdatakit-gateway.exe` on Windows and `dbdatakit-gateway` on Linux.
+- A release is tagged `dbdatakit-gateway/v<version>`. Its zips are `dbdatakit-gateway-v<version>-win-x64.zip` and
+  `dbdatakit-gateway-v<version>-linux-x64.zip`, and its MSI is `dbdatakit-gateway-v<version>-win-x64.msi`.
+- The image is `ghcr.io/<owner>/dbdatakit-gateway`.
+- `install.sh --system` installs it in `/opt/dbdatakit-gateway`. The MSI and `install.ps1` install it in `%ProgramFiles%\dbdatakit-gateway`.
+- On Linux the systemd unit is `dbdatakit-gateway.service`, it runs as the user `dbdatakit-gateway`, and its startup-failure file is
+  `/var/log/dbdatakit/dbdatakit-gateway/startup-failure-dbdatakit-gateway.txt`.
 - The Windows service is `DbDataGateway`.
+- The server reports the product `dbdatagateway` on `/version` and when it joins the console. `dbdatakit-console instance list` shows that product.
 
-Inside the zip the program is `dbdatakit-gateway.exe` on Windows and `dbdatakit-gateway` on Linux. Example:
-`dbdatakit-gateway server pair --max-role admin` prints a pairing code, and `systemctl status dbdatakit-gateway` shows the service that runs
-`/opt/dbdatagateway/dbdatakit-gateway server run`.
+Example: `dbdatakit-gateway server pair --max-role admin` prints a pairing code, and `systemctl status dbdatakit-gateway` shows the service that runs
+`/opt/dbdatakit-gateway/dbdatakit-gateway server run`.
 
-`SuiteServices` (`Shared/src/DbDataKit.Hosting.Startup/SuiteServices.cs`) holds each service's product and program. `scripts/check_program_names.py`
-fails when a document, a script or the code still types an old program name with one of its commands, or names an old program's file.
+`SuiteServices` (`Shared/src/DbDataKit.Hosting.Startup/SuiteServices.cs`) holds each service's product id and program. `scripts/check_program_names.py`
+fails when a document, a script or the code still types an old program name with one of its commands, names an old program's file, or names an old
+release tag, zip, image or install folder.
 
 ## Service names, accounts and descriptions
 
@@ -319,7 +324,7 @@ can write to it (mode 0777). `dbdatakit-console setup single-server` sets the fo
 is in /home/ada/work/runner-a/logs/startup-failure-dbdatakit-runner.txt.
 
 $ dbdatakit-runner server run --repo ~/work/runner-a --skip-folder-permissions-check
-Warning: dbdatarunner skips the folder permissions check (--skip-folder-permissions-check): the data folder '/home/ada/work/runner-a' is used whatever
+Warning: dbdatakit-runner skips the folder permissions check (--skip-folder-permissions-check): the data folder '/home/ada/work/runner-a' is used whatever
 its owner and access list. The check would refuse it: Every account on the machine can write to it (mode 0777).
 Serving on https://127.0.0.1:7840 ...
 ```

@@ -10,10 +10,10 @@ Each service runs under an account of its own and keeps its data in a folder of 
 
 | Service | Windows account | Windows folder | Linux user | Linux folder |
 | --- | --- | --- | --- | --- |
-| Console | `NT SERVICE\DbDataKit` | `C:\ProgramData\DbDataKit\server` | `dbdatakit` | `/var/lib/dbdatakit/server` |
-| Gateway | `NT SERVICE\DbDataGateway` | `C:\ProgramData\DbDataKit\gateway` | `dbdatagateway` | `/var/lib/dbdatakit/gateway` |
-| Runner | `NT SERVICE\DbDataRunner` | `C:\ProgramData\DbDataKit\runner` | `dbdatarunner` | `/var/lib/dbdatakit/runner` |
-| Workspace | `NT SERVICE\DbDataWorkspace` | `C:\ProgramData\DbDataKit\workspace` | `dbdataworkspace` | `/var/lib/dbdatakit/workspace` |
+| Console | `NT SERVICE\DbDataKit` | `C:\ProgramData\DbDataKit\server` | `dbdatakit-console` | `/var/lib/dbdatakit/server` |
+| Gateway | `NT SERVICE\DbDataGateway` | `C:\ProgramData\DbDataKit\gateway` | `dbdatakit-gateway` | `/var/lib/dbdatakit/gateway` |
+| Runner | `NT SERVICE\DbDataRunner` | `C:\ProgramData\DbDataKit\runner` | `dbdatakit-runner` | `/var/lib/dbdatakit/runner` |
+| Workspace | `NT SERVICE\DbDataWorkspace` | `C:\ProgramData\DbDataKit\workspace` | `dbdatakit-workspace` | `/var/lib/dbdatakit/workspace` |
 
 Who may use the folder:
 

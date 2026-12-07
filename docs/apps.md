@@ -189,7 +189,7 @@ apps:
 
 Each value is 64 hexadecimal characters; anything else stops the server's settings from loading, and the message names the file and the line. The Gateway's `apps build` checks only the `.bun` folder against its pin and runs another Bun as it is.
 
-Example: Ana installs the Workspace on a Linux server. Its first app build uses `/opt/dbdataworkspace/bun/bun`, Bun 1.3.14, with nothing set in `server.yaml`. Ben's Bun 1.2 on the machine's `PATH` is never used: when Ana removes the `bun/` folder by mistake, the next build is refused naming `/usr/local/bin/bun` and its hash, until she reinstalls the Workspace or allows that hash.
+Example: Ana installs the Workspace on a Linux server. Its first app build uses `/opt/dbdatakit-workspace/bun/bun`, Bun 1.3.14, with nothing set in `server.yaml`. Ben's Bun 1.2 on the machine's `PATH` is never used: when Ana removes the `bun/` folder by mistake, the next build is refused naming `/usr/local/bin/bun` and its hash, until she reinstalls the Workspace or allows that hash.
 
 **How it reaches the sandbox.** With the sandbox launcher, the Workspace copies the program it found into the launcher's `shared` folder once, under the program's SHA-256: `apps/bun/<sha256>/bun`. The launcher owns that folder, and no caller can change it. Before each build the Workspace computes the SHA-256 of the shared copy again and refuses to build when it differs. The container reads the program at `/input/apps/bun/<sha256>/bun`, read only.
 
@@ -197,7 +197,7 @@ Example: Ana installs the Workspace on a Linux server. Its first app build uses 
 
 **Checking which Bun a build used.** Each build's record names the program:
 
-- The first line of the build's notes (the Builds tab, under "What the build said"), for example: `Bun 1.3.14 (SHA-256 9fd36f87..., the program the built-in bun.pin records) at /opt/dbdataworkspace/bun/bun, found by the program's own folder (bun/).` For an allowed program: `Bun at /opt/bun-1.3.15/bun (SHA-256 4b1d...), allowed by apps.allowedBunSha256: it is not the pinned Bun 1.3.14, found by --bun.`
+- The first line of the build's notes (the Builds tab, under "What the build said"), for example: `Bun 1.3.14 (SHA-256 9fd36f87..., the program the built-in bun.pin records) at /opt/dbdatakit-workspace/bun/bun, found by the program's own folder (bun/).` For an allowed program: `Bun at /opt/bun-1.3.15/bun (SHA-256 4b1d...), allowed by apps.allowedBunSha256: it is not the pinned Bun 1.3.14, found by --bun.`
 - The Builds tab line "Bun 1.3.14, SHA-256 9fd36f87...". A build with an allowed program has a second line: "Not the pinned Bun: this program ran because its SHA-256 is allowed by apps.allowedBunSha256 in the server's settings."
 - `bun` in the build's `result.json` (`builds/<project>/<id>/result.json` in the Workspace's folder): `path`, `found_by`, `version`, `sha256`, `pin`, `pinned` (true for the pinned program) and `allowed_by` (`apps.allowedBunSha256` for an allowed program, else null).
 - `GET /api/v1/app-build` names the Bun the server would use: `bun.path`, `bun.source`, `bun.sha256`, `bun.pinned` and `bun.allowed_by_setting`.

@@ -18,7 +18,7 @@ Artifacts: every file in `--artifacts` except `release.json*`/`SHA256SUMS`; rid 
 # in the protected "release-signing" environment only
 - run: dotnet tool install -g DbDataKit.Update.Tools
 - run: dbdata-update manifest create --product "$PRODUCT" --version "$VERSION" --artifacts dist --base-url "https://github.com/${{ github.repository }}/releases/download/v$VERSION"
-  env: { PRODUCT: dbdatagateway, VERSION: ${{ inputs.version }} }   # tag/version only through env:, never interpolated into the script
+  env: { PRODUCT: dbdatakit-gateway, VERSION: ${{ inputs.version }} }   # tag/version only through env:, never interpolated into the script
 - run: dbdata-update manifest sign --manifest dist/release.json --key-id "$KEY_ID"
   env: { DBDATAKIT_SIGNING_KEY: "${{ secrets.DBDATAKIT_SIGNING_KEY }}", KEY_ID: 2026-a }
 - run: dbdata-update manifest verify --manifest dist/release.json --trusted-key "2026-a=$PUBKEY" --artifacts dist   # self-check before publishing

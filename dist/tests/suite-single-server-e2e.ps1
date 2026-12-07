@@ -28,12 +28,12 @@ $programs = Join-Path $env:ProgramFiles 'DbDataKit'
 $data = Join-Path $env:ProgramData 'DbDataKit'
 $log = Join-Path $Work 'logs'
 New-Item -ItemType Directory -Force $Work, $log | Out-Null
-# the services in start order: program, Windows service, data folder (SuiteServices)
+# the services in start order: program (also the member's name in dist/suite.json), Windows service, data folder (SuiteServices)
 $services = @(
-  @{ Program = 'dbdatakit-console'; Product = 'dbdatakit'; Service = 'DbDataKit'; Data = 'server' },
-  @{ Program = 'dbdatakit-gateway'; Product = 'dbdatagateway'; Service = 'DbDataGateway'; Data = 'gateway' },
-  @{ Program = 'dbdatakit-runner'; Product = 'dbdatarunner'; Service = 'DbDataRunner'; Data = 'runner' },
-  @{ Program = 'dbdatakit-workspace'; Product = 'dbdataworkspace'; Service = 'DbDataWorkspace'; Data = 'workspace' }
+  @{ Program = 'dbdatakit-console'; Service = 'DbDataKit'; Data = 'server' },
+  @{ Program = 'dbdatakit-gateway'; Service = 'DbDataGateway'; Data = 'gateway' },
+  @{ Program = 'dbdatakit-runner'; Service = 'DbDataRunner'; Data = 'runner' },
+  @{ Program = 'dbdatakit-workspace'; Service = 'DbDataWorkspace'; Data = 'workspace' }
 )
 
 function Assert([bool]$condition, [string]$message) { if (-not $condition) { throw "FAILED: $message" } else { Write-Host "ok: $message" } }
@@ -77,7 +77,7 @@ try {
     $service = Get-CimInstance Win32_Service -Filter "Name='$($s.Service)'"
     Assert ($null -ne $service -and $service.State -eq 'Running') "$($s.Service) is registered and running"
     Assert ($service.StartName -eq "NT SERVICE\$($s.Service)") "$($s.Service) runs as NT SERVICE\$($s.Service) (it runs as $($service.StartName))"
-    $folder = ($members | Where-Object { $_.product -eq $s.Product }).folder
+    $folder = ($members | Where-Object { $_.product -eq $s.Program }).folder
     Assert ($service.PathName.StartsWith("`"$(Join-Path $programs "$folder\$($s.Program).exe")`"", [StringComparison]::OrdinalIgnoreCase)) "$($s.Service) runs the extracted program ($($service.PathName))"
   }
   $instances = Get-Content (Join-Path $data 'server\instances.yaml') -Raw
