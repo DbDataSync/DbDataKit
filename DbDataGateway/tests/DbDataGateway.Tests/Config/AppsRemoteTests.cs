@@ -33,8 +33,7 @@ public sealed class AppsRemoteTests : IAsyncLifetime
 
     private string Address => ManagementUrl.ToString();
 
-    // a gateway on a server engine is a group, which keeps its pairing codes in its state
-    private PairingFiles Files => new(GatewayConfigFile.PathIn(DataDirectory), Path.Combine(DataDirectory, "pairing-codes.json"), TestGateway.StateOf(DataDirectory));
+    private PairingFiles Files => TestGateway.PairingFilesOf(DataDirectory);
 
     private static int FreePort() => TestPorts.Free();
 

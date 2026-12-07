@@ -61,6 +61,8 @@ public sealed class ConsoleActivityTests : IAsyncLifetime
     [Fact]
     public async Task On_a_shared_server_database_one_query_returns_what_every_service_wrote()
     {
+        // a SQLite state is one console's and is never shared: what this test reads needs a server engine
+        Assert.SkipUnless(databases["shared"].IsServer, "a SQLite state is never shared between services");
         var (app, http) = await Start(databases["shared"].Settings);
         using (http) await using (app)
         {

@@ -13,14 +13,15 @@ public sealed class ConsoleStateEngineTests : IDisposable
     [Fact]
     public void A_state_database_from_before_the_modules_is_refused_naming_the_database_and_is_left_as_it_was()
     {
-        using var database = TestStateDatabase.Create();
+        // the console's own database: on SQLite the file in its directory, which the console opens there
+        using var database = TestStateDatabase.CreateFor(directory);
         // what an earlier console wrote: one schema version for the whole database
         var old = database.Open(new StateSchema([IdentitySchema.Accounts, IdentitySchema.Invites, NotificationSchema.Feed, IdentitySchema.AccountKeys]));
         new UserStore(old).CreateUser("Pat", null, UserRole.Admin);
 
         var refused = Assert.Throws<InvalidOperationException>(() => ConsoleState.Open(directory, database.ResolvedSettings));
 
-        Assert.Contains(database.Name, refused.Message);
+        Assert.Contains(database.IsServer ? database.Name : "state.db", refused.Message);
         Assert.Contains("one schema version", refused.Message);
         Assert.Single(new UserStore(old).List());   // refused, not converted and not damaged
     }
@@ -48,12 +49,13 @@ public sealed class ConsoleStateEngineTests : IDisposable
     [Fact]
     public void Users_are_kept_in_a_postgresql_database_the_operator_names_with_the_password_from_the_environment()
     {
-        using var database = TestStateDatabase.Create();
+        using var database = TestStateDatabase.CreateFor(directory);
         var opened = ConsoleState.Open(directory, database.Settings, database.Environment);
 
         var users = new IdentityUserStore(opened);
         var made = users.CreateUser("Pat", null, UserRole.Admin);
         Assert.Equal(made.Id, users.List().Single().Id);
-        Assert.False(File.Exists(Path.Combine(directory, "state.db")), "a server engine keeps no SQLite file");
+        // a server engine keeps no SQLite file; on SQLite the users are in the console directory's own file
+        Assert.Equal(!database.IsServer, File.Exists(Path.Combine(directory, "state.db")));
     }
 }

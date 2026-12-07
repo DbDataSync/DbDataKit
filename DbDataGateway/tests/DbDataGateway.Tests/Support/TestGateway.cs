@@ -3,6 +3,7 @@ using DbDataGateway.Server.Hosting;
 using DbDataGateway.Server.State;
 using DbDataKit.State;
 using DbDataKit.Testing.State;
+using DbDataKit.Web.Trust;
 using Microsoft.AspNetCore.Builder;
 
 [assembly: AssemblyFixture(typeof(TestFolderStates))]
@@ -60,6 +61,16 @@ public static class TestGateway
         if (text.StartsWith("state:", StringComparison.Ordinal) || text.Contains("\nstate:", StringComparison.Ordinal)) return;   // written already
         if (text.Length > 0 && !text.EndsWith('\n')) text += "\n";
         File.WriteAllText(file, text + TestFolderStates.For(dataDirectory).Yaml);
+    }
+
+    /// <summary>
+    /// The pairing codes of the gateway on <paramref name="dataDirectory"/> where the gateway reads them: a gateway on a server engine is a group,
+    /// which keeps its codes in its state; a gateway alone on SQLite keeps them in <c>pairing-codes.json</c> in the directory.
+    /// </summary>
+    public static PairingFiles PairingFilesOf(string dataDirectory)
+    {
+        var state = StateOf(dataDirectory);
+        return new(GatewayConfigFile.PathIn(dataDirectory), Path.Combine(dataDirectory, "pairing-codes.json"), GatewayState.IsGroup(state) ? state : null);
     }
 
     /// <summary>The settings of the state of the gateway on <paramref name="dataDirectory"/> (the password as an <c>env:</c> reference), for a command or a host given them.</summary>

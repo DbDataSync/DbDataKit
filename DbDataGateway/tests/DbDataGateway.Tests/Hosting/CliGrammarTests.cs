@@ -85,8 +85,15 @@ public sealed class CliGrammarTests
             Assert.Contains("nothing is pending", tested.Out);
 
             var grants = await Run("state", "grants", "--login", "svc", "--repo", directory);
-            Assert.Equal(0, grants.Exit);
-            Assert.Contains("svc", grants.Out);   // what the login needs on the database the gateway names
+            if (TestFolderStates.For(directory).IsServer)
+            {
+                Assert.Equal(0, grants.Exit);
+                Assert.Contains("svc", grants.Out);   // what the login needs on the database the gateway names
+            }
+            else
+            {
+                Assert.Equal(CliExit.Usage, grants.Exit);   // SQLite: nothing to grant
+            }
         }
         finally { try { Directory.Delete(directory, true); } catch (IOException) { } }
     }

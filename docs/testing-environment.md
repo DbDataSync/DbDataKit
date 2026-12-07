@@ -153,7 +153,12 @@ Which engine each CI job names:
   systems.
 
 The Runner's suite also runs with its state on SQL Server and on SQLite, in the job `state-engines` of
-`dbdatarunner-ci.yml`, when a change touches the engines. On a SQLite run a Gateway runs alone, so the Gateway's tests of a group fail there.
+`dbdatarunner-ci.yml`, when a change touches the engines.
+
+A test that takes the run's engine passes on a server engine and on SQLite. Where a service behaves differently on the two, the test asks the
+database it was given (`IsServer`) and expects what that engine does. For example, a Gateway on a server engine is a group and keeps its
+pairing codes in its state, while a Gateway on SQLite runs alone and reads them from `pairing-codes.json`. The Gateway's tests make their codes
+with `TestGateway.PairingFilesOf(folder)`, which writes them where that Gateway reads them.
 
 ## The file servers and object stores (plan 27a IX04 to IX06)
 
