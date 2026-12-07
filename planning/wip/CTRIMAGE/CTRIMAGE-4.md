@@ -144,17 +144,38 @@ engine's removal is CTRIMAGE-8 (M, on its own branch `backup/ctrimage-8`, starte
 - A gateway on a server engine is a group: published data sources go to `group/connections/` and the state, pairing codes to the state, the
   certificate is the group's. Every test now sees the group's behaviour; the gateway alone is tested only by the tests listed under default 1.
 
-## Left to do, in this order
+## Runs in the third session (this machine: 4 cores, a fresh testenv with 256 MB of `/dev/shm`, inotify instances 1024)
 
-1. The Servers suite: build the programs it starts (`dotnet build` of `DbDataGateway/src/DbDataGateway.Server`, `DbDataRunner/src/DbDataRunner.Server`,
-   `DbDataSync/src/DbDataSync.Cli`, as the `servers` job does), then `DbDataKit/tests/DbDataKit.Server.Servers.Tests`; fix
-   `SingleServerSetupTests` (above) and whatever else fails. The suite's real programs get their state from `RealProcess.Start` (the state
-   variables of the `--repo` or `--Gateway:DataDirectory=` folder); the hosts in the process from `TestConsole`.
-2. One more whole run of the Gateway's suite (its last whole run was spoiled by the PostgreSQL crash; every failed class passed when run again).
-   A temporary guard helps: make `GatewayState.Open` throw on a SQLite state (never commit it) and check that only the tests listed under
-   default 1 fail.
-3. Build's tests and Sync's TaskRunner tests, sorted by the owner's answer below: only what opens a service's state moves.
-4. Make the branch ready: resolve this file (the defaults become the subject's record with the owner's answer below), run
+- The Runner's suite, `DBDATAKIT_TEST_REQUIRE_STATE_ENGINE=true`: on PostgreSQL 302 passed in 616 s; with `DBDATAKIT_TEST_STATE_ENGINE=sqlite`
+  302 passed, none skipped, in 669 s; with `=mssql` 302 passed in 801 s (the Done-when's three engines).
+- The library's suite: 16 passed (each case on all three engines). The Shared suites on PostgreSQL, all passed: Jobs 220 (1 skip),
+  Runner.Execution 86 (2 skip), Knowledge.Cli 72, Delivery 170, Views.Hosting 132 (9 skip), Identity 123 (1 skip), ReportCatalogs 50, Agents 250,
+  Backlog 61, Quality.Runner 45, Lineage 72, Web 380, Scheduling 168, Views 837, Knowledge.Onnx 8 (4 skip), Runner 284 (2 skip), Apps.Host 148,
+  Authoring 29, Apps.Instances 31, Runner.Connectors 21; State 1280 with 2 failures (the migrator's message named the old helper's database
+  prefix; fixed, not run again).
+- The console's suite on PostgreSQL, alone on the machine: 810 passed in 1326 s. Its slowest class, `ConsoleRunnerTests` (250 tests, a console on a
+  new database per test), took 1105 s of it in the full run and 271 s alone. With the relay table's 240 tests on one console per class
+  (`ConsoleRunnerRouteTests`): 15 s for the two classes, and the whole suite 810 passed in 734 s (about what SQLite took). The console's `test`
+  job keeps `timeout-minutes: 20`.
+- A finding: a built test executable that runs while the library it loads is rebuilt fails with `BadImageFormatException: Bad binary signature`
+  (the build slots hard-link `bin` files, so a rebuild changes the running copy). The runs above were made from a copy of `bin`, or with no build
+  at the same time.
+
+## Left to do, proposed as a task of its own (CTRIMAGE-4 stops here at a clean point)
+
+1. The Servers suite (`DbDataKit.Server.Servers.Tests`): build the programs it starts and run it; `SingleServerSetupTests` now gives
+   `ConsoleSingleServer` the console folder's state variables (not run yet). Its own provider-type uses on the state database
+   (`StoreDeployOnRunnerTests`, `CatalogReadFromRunnerTests`, `DraftReadBeforePublishTests`, `GroupJoinByTokenTests`) move to the library.
+2. The other older helpers fold into the library: `StateCliHarness` (State.Cli), `StateApiHarness` (State.Api), `StateVerbDatabases` (Gateway and
+   console, identical: its `EverythingUnder` goes to the library), the State suites' own engine lists; the console's
+   `ConsoleStateConnectionsTests` take `TestEngines.AnyServer` and the database's engine in place of `"postgres"`.
+3. A check (or a library test that reads the test projects) that no test outside the library opens a provider type on a test database or calls
+   `ClearAllPools`.
+4. Build's and Sync's tests (xunit v2): an xunit-free core of the library first, then only what opens a service's state moves (the owner's answer
+   of 2026-12-06): Build's `ScratchStateDatabase`, Sync's `RunnerRig` and `StateEngineFixture`.
+5. CI: the Gateway's whole suite in CI on the new library (one clean whole run here is below, under the Gateway's run), and the console's job
+   time on a CI runner after the shared relay fixture.
+6. Make the branch ready: resolve this file (the defaults become the subject's record with the owner's answer below), run
    `python3 -I scripts/checks.py --tests`.
 
 The testenv state at the end of this session: `dbkit-test-postgres` and `dbkit-test-mssql` up (made before the `shm_size` change, so with 64 MB
@@ -192,3 +213,27 @@ long term, is fine.
    already, and a database keeps a test's leftovers from reaching another's.
 5. **The Shared job starts PostgreSQL on every Linux leg**, so the tests that skipped there without engines (Connections.Postgres, the semantic
    engine's PostgreSQL rows) now run on every pull request that selects them; a pull request's Shared jobs may take a few minutes longer.
+
+## Defaults taken in the third session (not yet answered by the owner)
+
+6. **A folder's database is dropped when its folder is gone.** `TestFolderStates` drops it on `Release(folder)` (the console's `TestFolders.Delete`
+   calls it) or, in a sweep every 5 seconds in the background, once the folder existed and has been deleted. Example: a Gateway test deletes its
+   data directory in `Dispose`; within seconds its database is dropped, instead of at the end of the run. The other option, dropping it when its
+   host stops, breaks the tests that start a host again on the same folder.
+7. **Engine theories outside the State suites run on the two servers** (`TestEngines.Servers`), not on all three. Example: the Runner's
+   `WebhookTests` run on PostgreSQL and SQL Server; with `DBDATAKIT_TEST_STATE_ENGINE=sqlite` they still run on the servers. The other option is
+   `TestEngines.All`, which adds a SQLite row to about 40 theories that lost theirs on this branch.
+8. **`TestEngines.AnyServer` on a SQLite run takes PostgreSQL, else SQL Server, else skips** (fails when required). Example: the Gateway's
+   `GroupMaskKeyTests` under `DBDATAKIT_TEST_STATE_ENGINE=sqlite` run on PostgreSQL.
+9. **The per-engine require variables stay beside the new `DBDATAKIT_TEST_REQUIRE_STATE_ENGINE`.** `testenv/testenv.sh env` still prints
+   `DBDATAKIT_TEST_REQUIRE_POSTGRES=true` for a running PostgreSQL, and prints the new one only when the job set `DBDATAKIT_TEST_STATE_ENGINE`.
+   Example: the Runner's `engines` job, which starts both servers, requires both, whatever its state engine.
+10. **The State suite's `StateEngines` stays as a thin adapter over the library** (the 14 projects that link it keep calling `Provision`), not
+    replaced at each call site. Example: `IdentityTests` call `_engines.Provision(engine).Open(...)` as before; the database comes from
+    `TestStateDatabase.Create`.
+11. **The Runner gets a CI job of its own for the two other engines** (`state-engines`, a matrix of `mssql` and `sqlite`), run when the engines
+    changed, as the `engines` job is. The other option is a matrix on the `test` job, which would run three times on every pull request.
+12. **Only the Runner's suite is required to pass on SQL Server and SQLite.** On a SQLite run a Gateway is alone, not a group, so the Gateway's
+    group tests fail there (they asked for the run's engine). Example: `DBDATAKIT_TEST_STATE_ENGINE=sqlite` on the Gateway's suite is not
+    expected to pass; a test about a group would take `TestEngines.AnyServer` in the follow-up task.
+13. **The console's job keeps its 20-minute limit**: the suite took 734 s alone here after the shared relay fixture (1326 s before).
