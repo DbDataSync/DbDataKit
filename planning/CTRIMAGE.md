@@ -42,23 +42,6 @@ Before any of it is built, a spike proves the parts the design rests on, on Wind
 
 ## Proposed decisions
 
-### CTRIMAGE-P19: the owner's files name the new programs (awaiting the owner)
-
-**Context.** Three files change only with the owner's approval and still name an old program; `scripts/program_names_baseline.txt` tolerates the
-two lines the check finds, and the check fails when they change without the baseline.
-
-**Proposed text.**
-- `docs/architecture.md`: "the `dbdatakit` server program" (Control service) becomes "the `dbdatakit-console` program"; the table's Program column
-  becomes `dbdatakit-console`, `dbdatakit-workspace`, `dbdatakit-runner`, `dbdatakit-gateway`; "`dbdatakit` is the control service's program" (Terms)
-  becomes "`dbdatakit-console` is the control service's program, and `dbdatakit` is the host service's"; "(`dbdatakit identity run`)" becomes
-  "(`dbdatakit-console identity run`)".
-- `.claude/skills/product-docs/SKILL.md`: the example `dbdatakit user invite --role admin --email ana@example.com` becomes
-  `dbdatakit-console user invite --role admin --email ana@example.com`.
-- `CLAUDE.md`: the folder table's `dbdatakit` host, `dbdatarunner` and `dbdataworkspace` become `dbdatakit-console`, `dbdatakit-runner` and
-  `dbdatakit-workspace` (CTRHOST-12 carries CLAUDE.md's program-name lines).
-
-**Recommendation.** Apply the text, then delete the two lines of `scripts/program_names_baseline.txt`.
-
 ## Shared areas touched
 
 - `dist/`, `testenv/`, `scripts/dev-instance.sh`, `DbDataKit.State*`, `DbDataKit.Hosting*`, `.github/workflows/`, `Shared/tests/DbDataKit.Sandbox.WslcProbe`.
