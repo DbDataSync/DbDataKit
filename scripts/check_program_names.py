@@ -7,6 +7,10 @@ file and the line, for any tracked text file that still uses an old program name
   * an old program typed with one of its commands: `dbdatagateway server run`, `dbdatakit instance add`, `dbdataworkspace --version` (the nouns
     are read from each product's sources by scripts/check_docs_commands.py, with the ones every program has);
   * an old program in a `dist.json` (`"exe": "dbdatarunner"`), an `<AssemblyName>` or a command line's `Program` constant;
+  * an old program as a quoted name in code that treats it as a program, in any file (a test's `.spec.ts` as much as a `.cs`):
+    `expect(program).toBe('dbdatarunner')`, `program: 'dbdatagateway'`, `BinaryPath = Path.Combine(dir, "dbdataworkspace")`,
+    `spawn('dbdatarunner', args)`, `FileName = "dbdatagateway.exe"`;
+  * an old image name in a `docker build`, `run`, `create`, `pull`, `push` or `tag` command: `docker build -t dbdatagateway .`;
   * an old release name: a release tag (`dbdatagateway/v2026.12.1.100`, `dbdatakit/v<version>`, `"$product/v"` is not a hit), a zip or MSI
     (`dbdatarunner-v<version>-win-x64.zip`, `dbdatagateway-export-v...`), a dry run's artifact (`release-dbdataworkspace`), an image
     (`ghcr.io/<owner>/dbdatagateway`), the `product` of a `dist.json` or of `dist/suite.json`;
@@ -114,6 +118,13 @@ def patterns(root):
         found.append((re.compile(r'"exe"\s*:\s*"' + name + r'(?:\.exe)?"'), old, None))
         found.append((re.compile(r"<AssemblyName>" + name + r"</AssemblyName>"), old, None))
         found.append((re.compile(r'\bconst\s+string\s+Program\s*=\s*"' + name + '"'), old, None))
+        # a name in code quotes (' or ") the line treats as a program, in any language: `expect(program).toBe('<old>')`, `program: '<old>'`, `BinaryPath =
+        # Path.Combine(dir, "<old>")`, `spawn('<old>', args)`, `FileName = "<old>.exe"`; a product id is a `product`, a service or a channel, never these
+        quoted = r"['\"]" + name + r"(?:\.exe)?['\"]"
+        found.append((re.compile(r"(?i:\bprogram|\bexe\b|(?<!\.)\bexecutable|\bbinary)[^'\"\n]{0,40}" + quoted), old, None))
+        found.append((re.compile(r"\b(?:spawn\w*|exec\w*|Process\.Start|ProcessStartInfo|FileName\s*=)\s*\(?\s*" + quoted), old, None))
+        # an image built, run or pushed under the old name: `docker build -t <old> .`, `docker run -p 7821:7821 <old>`
+        found.append((re.compile(r"\bdocker\s+(?:build|run|create|pull|push|tag)\b[^\n#]*\s" + name + r"(?::[\w.-]+)?(?=[\s\"'`]|$)"), old, None))
         # the release names: the tag, the zips and MSIs, a dry run's artifact, the image, the product of a dist.json or dist/suite.json
         found.append((re.compile(RELEASE_BEFORE + name + r"/v" + VERSION_NEXT), old, None))
         found.append((re.compile(RELEASE_BEFORE + name + r"(?:-export)?-v" + VERSION_NEXT), old, None))

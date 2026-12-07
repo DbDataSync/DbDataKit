@@ -90,7 +90,7 @@ if (!isWorker) {
   fs.writeFileSync(path.join(scratchDirectory, 'monitor-gateway-pairing-code.txt'), /Pairing code: (\S+)/.exec(madeGateway)![1])
 }
 
-// A runner for the runner story (plan 28a, R19): a real `dbdatarunner` with the sample package of the runner's tests (`DbDataKit.Runner.TestPackage`, published to a folder here) published on the `dev` channel by the story (as version 1, then 2), two tasks:
+// A runner for the runner story (plan 28a, R19): a real `dbdatakit-runner` with the sample package of the runner's tests (`DbDataKit.Runner.TestPackage`, published to a folder here) published on the `dev` channel by the story (as version 1, then 2), two tasks:
 // `ok` (every hour, so it also has a next time) and `tally` (by hand, with a progress value `seen` its runs move). A pairing code lets the console grant admin; the story publishes both versions through the console (version 2 resets
 // `seen`: a loss). The runner's directory is short: its task socket lives in it and a Unix socket path is limited.
 export const runnerServer = {

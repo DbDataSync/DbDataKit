@@ -7,7 +7,7 @@ using DbDataRunner.Server;
 
 namespace DbDataRunner.Tests;
 
-/// <summary>The command line of <c>dbdatarunner</c>: its help as a snapshot, the shared nouns, and the runner's own verbs (<c>package install</c>, <c>tasks</c>, <c>runs</c>) on the state a server shares.</summary>
+/// <summary>The command line of <c>dbdatakit-runner</c>: its help as a snapshot, the shared nouns, and the runner's own verbs (<c>package install</c>, <c>tasks</c>, <c>runs</c>) on the state a server shares.</summary>
 public sealed class RunnerCliTests : IDisposable
 {
     private readonly string _directory = Directory.CreateTempSubdirectory("dbdr-cli-").FullName;

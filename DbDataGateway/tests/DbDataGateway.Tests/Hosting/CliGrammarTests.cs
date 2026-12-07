@@ -4,7 +4,7 @@ using DbDataGateway.Server.Hosting;
 
 namespace DbDataGateway.Tests.Hosting;
 
-/// <summary>The command line is <c>dbdatagateway &lt;noun&gt; &lt;verb&gt;</c> (plan 13, C04): no default command, and the old forms are gone, not aliased.</summary>
+/// <summary>The command line is <c>dbdatakit-gateway &lt;noun&gt; &lt;verb&gt;</c> (plan 13, C04): no default command, and the old forms are gone, not aliased.</summary>
 public sealed class CliGrammarTests
 {
     private static async Task<(int Exit, string Out, string Error)> Run(params string[] args)

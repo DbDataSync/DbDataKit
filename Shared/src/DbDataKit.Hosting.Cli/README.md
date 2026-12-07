@@ -19,7 +19,7 @@ command line, start mode, failure actions and folders) and `UnitOptions(service,
 `service unit` call it, and so does `dbdatakit-console setup single-server`, so a service is registered the same way by either.
 
 `SingleServerSetup` is `dbdatakit-console setup single-server` and `--stop` (`docs/install.md`, "Setting up one machine, or inviting another"). `SuiteDiscovery`
-finds the programs installed beside `dbdatakit`; `WindowsSuiteServiceHost` (the service control manager and the folders' access lists) and
+finds the programs installed beside `dbdatakit-console`; `WindowsSuiteServiceHost` (the service control manager and the folders' access lists) and
 `SystemdSuiteServiceHost` (the system user, the unit, `systemctl`, the folders' owners) register and start them; the console supplies the join
 requests and says which servers it lists (`ISingleServerConsole`, in `DbDataKit.Server`). Each service is set up in start order: registered when it is
 not registered as it should be, its folders set, a join request written for a server that never started or that listens and is not listed, started,

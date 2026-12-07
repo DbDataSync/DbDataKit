@@ -19,7 +19,7 @@ public class GatewayEndToEndTests
     {
         if (Env("DBDATAKIT_TEST_E2E_ADDRESS") is not null) return;
         Assert.False(string.Equals(Env("DBDATAKIT_TEST_E2E_REQUIRED"), "true", StringComparison.OrdinalIgnoreCase), "DBDATAKIT_TEST_E2E_REQUIRED is true but DBDATAKIT_TEST_E2E_ADDRESS is not set");
-        Assert.Skip("set DBDATAKIT_TEST_E2E_ADDRESS to a running dbdatagateway to run");
+        Assert.Skip("set DBDATAKIT_TEST_E2E_ADDRESS to a running dbdatakit-gateway to run");
     }
 
     private static async Task<FlightSqlConnection> OpenAsync(

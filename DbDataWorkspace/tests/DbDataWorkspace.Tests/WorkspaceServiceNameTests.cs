@@ -18,8 +18,8 @@ public sealed class WorkspaceServiceNameTests
             Scm = new InMemoryServiceControlManager(),
             Acl = new FileSystemAclService(),
             Elevation = new ElevationDetector(),
-            BinaryPath = Path.Combine(Path.GetTempPath(), "dbdataworkspace"),
-            DefaultDataDirectory = Path.Combine(Path.GetTempPath(), "dbdataworkspace-data"),
+            BinaryPath = Path.Combine(Path.GetTempPath(), "dbdatakit-workspace"),
+            DefaultDataDirectory = Path.Combine(Path.GetTempPath(), "dbdatakit-workspace-data"),
         };
 
         var context = WorkspaceService.Context(env);

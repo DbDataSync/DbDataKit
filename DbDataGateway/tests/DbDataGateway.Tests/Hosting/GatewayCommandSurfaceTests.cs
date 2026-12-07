@@ -7,7 +7,7 @@ using DbDataGateway.Server.Serving;
 namespace DbDataGateway.Tests.Hosting;
 
 /// <summary>
-/// Every verb of <c>dbdatagateway</c> has a summary, a usage, a schema and a trait, and what the Gateway offers to an agent is a file, <c>Hosting/Golden/mcp-tools.txt</c>, that changes only when an
+/// Every verb of <c>dbdatakit-gateway</c> has a summary, a usage, a schema and a trait, and what the Gateway offers to an agent is a file, <c>Hosting/Golden/mcp-tools.txt</c>, that changes only when an
 /// operation does: the Gateway's operations (<see cref="GatewayOperations"/>), which its <c>mcp</c> module and the console offer to agents, each with its traits, so an operation that starts offering a
 /// write to an agent is a line in the review of the change that adds it. <c>DBDATAKIT_UPDATE_GOLDEN=true</c> writes the file again.
 /// </summary>

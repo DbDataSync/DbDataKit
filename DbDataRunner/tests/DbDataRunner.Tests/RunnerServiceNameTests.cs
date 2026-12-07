@@ -18,8 +18,8 @@ public sealed class RunnerServiceNameTests
             Scm = new InMemoryServiceControlManager(),
             Acl = new FileSystemAclService(),
             Elevation = new ElevationDetector(),
-            BinaryPath = Path.Combine(Path.GetTempPath(), "dbdatarunner"),
-            DefaultDataDirectory = Path.Combine(Path.GetTempPath(), "dbdatarunner-data"),
+            BinaryPath = Path.Combine(Path.GetTempPath(), "dbdatakit-runner"),
+            DefaultDataDirectory = Path.Combine(Path.GetTempPath(), "dbdatakit-runner-data"),
         };
 
         var context = RunnerService.Context(env);

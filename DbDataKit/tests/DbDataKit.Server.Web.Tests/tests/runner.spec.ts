@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url'
 import { runnerServer, scratchDirectory } from '../playwright.config'
 import { publishThroughConsole } from './runner-publish'
 
-// Plan 28a, R19: the console and a real runner. The console pairs with a `dbdatarunner` that serves the sample package, lists its instances (one of them gone) and tasks, runs a task from the browser, pauses and resumes it,
+// Plan 28a, R19: the console and a real runner. The console pairs with a `dbdatakit-runner` that serves the sample package, lists its instances (one of them gone) and tasks, runs a task from the browser, pauses and resumes it,
 // lists the runs and shows one, shows the runner in the Monitoring page, and, when the administrator stages version 2 of the package through the console (which resets a progress value the task has moved: a loss), shows the staging with its loss list and activates it
 // after the loss is confirmed. Each version is allowed to run unsandboxed by the administrator first: the sample is author code whose tasks are not written for hosted connections (Design: docs/integrations.md#how-a-package-runs). Everything is asked of the runner through the console's relay, as the signed-in administrator.
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..')

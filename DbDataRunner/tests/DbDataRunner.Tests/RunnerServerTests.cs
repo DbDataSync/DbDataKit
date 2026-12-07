@@ -11,7 +11,7 @@ using DbDataRunner.Server;
 namespace DbDataRunner.Tests;
 
 /// <summary>
-/// Plan 28a R10 end to end: a real <c>dbdatarunner</c> server over a state on SQLite, PostgreSQL and SQL Server (the last two when the shared test engines are up), a package installed into it, its tasks run on their schedule in real task
+/// Plan 28a R10 end to end: a real <c>dbdatakit-runner</c> server over a state on SQLite, PostgreSQL and SQL Server (the last two when the shared test engines are up), a package installed into it, its tasks run on their schedule in real task
 /// host processes, and a paired console reading and acting through the management API.
 /// </summary>
 public sealed class RunnerServerTests

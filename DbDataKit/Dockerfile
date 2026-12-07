@@ -1,6 +1,6 @@
 # The dbdatakit console for Linux containers.
-#   docker build -f DbDataKit/Dockerfile -t dbdatakit .        (run from the repository root: the build needs Shared/ too)
-#   docker run -p 7800:7800 -v ./console-data:/data dbdatakit        (/data holds the users, sessions, invitations, the servers it manages, its signing key and its certificate)
+#   docker build -f DbDataKit/Dockerfile -t dbdatakit-console .        (run from the repository root: the build needs Shared/ too)
+#   docker run -p 7800:7800 -v ./console-data:/data dbdatakit-console        (/data holds the users, sessions, invitations, the servers it manages, its signing key and its certificate)
 # The first administrator redeems the invitation the console prints in its log and writes to /data/FIRST-RUN.txt; one more can be made at any time:
 #   docker exec <container> dbdatakit-console user invite --email <their address> --url https://<the address people use>
 # Pair a server with it (the code is made on the server with 'server pair'):

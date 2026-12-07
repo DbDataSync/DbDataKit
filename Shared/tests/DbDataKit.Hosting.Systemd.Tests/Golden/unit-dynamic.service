@@ -14,9 +14,9 @@ WatchdogSec=30
 
 # Identity
 DynamicUser=yes
-StateDirectory=dbdatagateway
-ConfigurationDirectory=dbdatagateway
-LogsDirectory=dbdatagateway
+StateDirectory=dbdatakit-gateway
+ConfigurationDirectory=dbdatakit-gateway
+LogsDirectory=dbdatakit-gateway
 LoadCredential=api-key:/etc/dbdatakit-gateway/secrets/api-key
 LoadCredential=pfx-password:/etc/dbdatakit-gateway/secrets/pfx-password
 Environment="DOTNET_ENVIRONMENT=Production"

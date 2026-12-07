@@ -83,6 +83,40 @@ class CheckProgramNames(unittest.TestCase):
         })
         self.assertEqual(["X/Cli.cs", "X/dist.json", "X/x.csproj", "a.yml", "b.ps1"], sorted(p.split(":")[0] for p in problems))
 
+    def test_a_program_name_missed_in_a_playwright_spec_is_found(self):
+        # the console's join story split the printed command and compared its first word with the old program
+        problems, _ = self.run_check({
+            "tests/join-by-command.spec.ts": "const [program, ...args] = command.split(' ')\n" + f"expect(program).toBe('{RUNNER}')\n",
+        })
+        self.assertEqual(1, len(problems), problems)
+        self.assertTrue(problems[0].startswith("tests/join-by-command.spec.ts:2: the program `" + RUNNER + "` is now `dbdatakit-runner`"), problems[0])
+
+    def test_a_quoted_name_used_as_a_program_or_an_image_is_found(self):
+        problems, _ = self.run_check({
+            "a.ts": f"{{ id: 'runner', label: 'Runner', program: '{RUNNER}' }},\n",
+            "b.cs": f'BinaryPath = Path.Combine(Path.GetTempPath(), "{CONSOLE}"),\n',
+            "c.js": f"spawn('{GATEWAY}', ['server', 'run'])\n",
+            "d.cs": f'var start = new ProcessStartInfo {{ FileName = "{RUNNER}.exe" }};\n',
+            "e.py": f'subprocess.run(["dotnet", "x.dll"]); exe = "{GATEWAY}"\n',
+            "Dockerfile": f"#   docker build -f X/Dockerfile -t {GATEWAY} .\n#   docker run -p 7821:7821 -v ./data:/data {GATEWAY}:latest\n",
+        })
+        self.assertEqual(["Dockerfile", "Dockerfile", "a.ts", "b.cs", "c.js", "d.cs", "e.py"], sorted(p.split(":")[0] for p in problems))
+
+    def test_a_product_id_in_a_spec_or_the_console_web_code_is_not_a_hit(self):
+        problems, warnings = self.run_check({
+            "tests/a.spec.ts": f"await expect(row).toContainText('{RUNNER}')\n"
+                               f"json(route, [{{ id: 'gw', url: 'https://gw', product: '{GATEWAY}', version: '1' }}])\n"
+                               f"expect(list.find((i) => i.id === id)!.product).toBe('{RUNNER}')\n"
+                               f"expect(offersState('{GATEWAY}')).toBe(true)\n",
+            "src/a.ts": f"export const PRODUCT = '{CONSOLE}'\nconst COMPARABLE = new Set(['{RUNNER}', '{GATEWAY}'])\n"
+                        f"if (server.product === '{GATEWAY}') {{}}\n",
+            "c.cs": f'new LocalChannelOptions("{GATEWAY}") {{ Directory = socket }};\nvar id = instances.Register("{RUNNER}", "host-1", "1.0");\n'
+                    f'Launch = new PackageLaunch(LaunchKind.Executable, Command: "{CONSOLE}")\n',
+            "d.md": f"No program is named `{CONSOLE}` on its own. The system user is named as the program, in the group `{CONSOLE}`.\n",
+            "e.sh": f"docker compose -f q.yml exec console dotnet /app/dbdatakit-console.dll instance confirm {GATEWAY}\n",
+        })
+        self.assertEqual(([], []), (problems, warnings))
+
     def test_a_marked_line_and_the_history_are_not_hits(self):
         problems, _ = self.run_check({
             "a.md": f"<!-- retired-name-ok -->\n`{GATEWAY} server run` was the old command.\n",
