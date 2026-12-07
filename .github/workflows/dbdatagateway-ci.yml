@@ -65,6 +65,11 @@ jobs:
     # old 20-minute limit. The limit keeps about half again the slowest run, so a hung test still fails.
     # Design: docs/ci-lessons.md#timing-two-core-runners
     timeout-minutes: ${{ github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'ci:full') && 20 || 30 }}
+    # A Windows runner has no container for PostgreSQL or SQL Server, so the tests keep their state in SQLite files, required
+    # (Shared/src/DbDataKit.Testing.State); without this they ask for PostgreSQL, the default, and skip or fail.
+    env:
+      DBDATAKIT_TEST_STATE_ENGINE: sqlite
+      DBDATAKIT_TEST_REQUIRE_STATE_ENGINE: 'true'
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-product

@@ -140,6 +140,42 @@ public sealed class TestStateDatabaseTests
     }
 
     [Fact]
+    public void A_folders_environment_reader_skips_the_test_at_once_when_the_runs_engine_is_not_available()
+    {
+        var directory = Directory.CreateTempSubdirectory("dbdatakit-test-state-");
+        try
+        {
+            // a command running in the background would otherwise meet the skip inside the reader, and stop;
+            // caught by hand: Record.Exception lets a skip through, which would skip this test as well
+            Exception? thrown = null;
+            try
+            {
+                TestFolderStates.Environment(directory.FullName);
+            }
+            catch (Exception e)
+            {
+                thrown = e;
+            }
+
+            if (TestEngines.RunEngine.Unavailable() is { } why && !TestEngines.RunEngine.Required)
+            {
+                Assert.IsType<Xunit.Sdk.SkipException>(thrown);
+                Assert.Contains(why, thrown.Message, StringComparison.Ordinal);
+            }
+            else
+            {
+                Assert.Null(thrown);
+                Assert.Equal(TestEngines.RunEngine.Setting, TestFolderStates.Environment(directory.FullName)(SuiteEnvironment.StateEngineVariable));
+            }
+        }
+        finally
+        {
+            TestFolderStates.Release(directory.FullName);
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
     public void The_engines_are_named_the_way_settings_and_the_state_layer_name_them()
     {
         Assert.Equal(StateEngineIds.Postgres, TestEngines.For("postgres").Id);

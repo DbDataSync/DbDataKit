@@ -143,7 +143,16 @@ A CI job names its state engine once, on the step that starts its engines. `test
           testenv/testenv.sh env dbdatakit --dotenv >> "$GITHUB_ENV"
 ```
 
-Every suite runs on PostgreSQL in CI. The Runner's suite also runs with its state on SQL Server and on SQLite, in the job `state-engines` of
+Which engine each CI job names:
+
+- A Linux job: `postgres`, which testenv starts in a container.
+- A Windows job: `sqlite`. A Windows runner cannot run the testenv containers, so its tests keep their state in SQLite files. The job sets the
+  two variables itself, in its `env:` section or in a step that writes them to `$GITHUB_ENV`. Without them, the tests ask for PostgreSQL, which
+  is not there.
+- A job that starts no engine because it tests something else, such as the PDF export job `views-export` of `shared-ci.yml`: `sqlite`, on both
+  systems.
+
+The Runner's suite also runs with its state on SQL Server and on SQLite, in the job `state-engines` of
 `dbdatarunner-ci.yml`, when a change touches the engines. On a SQLite run a Gateway runs alone, so the Gateway's tests of a group fail there.
 
 ## The file servers and object stores (plan 27a IX04 to IX06)

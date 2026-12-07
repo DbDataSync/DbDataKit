@@ -64,9 +64,18 @@ public sealed class TestFolderStates : IDisposable
     /// <summary>
     /// An environment reader for a command on <paramref name="folder"/>: the state variables name the folder's database, every other name is read
     /// from <paramref name="others"/> (unset when none).
+    /// <para>
+    /// The folder's database is made here, before the reader is handed to the command, so a test whose engine is not available is skipped (or
+    /// fails, when the engine is required) in the test itself. Made later, inside the command, the skip would end the command instead: a server
+    /// started in the background would stop, and the test would report that rather than the skip. The reader still asks for the folder's database
+    /// each time, so a folder released and used again gets its new one.
+    /// </para>
     /// </summary>
-    public static Func<string, string?> Environment(string folder, Func<string, string?>? others = null) =>
-        name => For(folder).Environment(name, others);
+    public static Func<string, string?> Environment(string folder, Func<string, string?>? others = null)
+    {
+        For(folder);
+        return name => For(folder).Environment(name, others);
+    }
 
     /// <summary>
     /// Drops the database of <paramref name="folder"/> and of every folder under it, when the test is done with them. A folder used again afterwards

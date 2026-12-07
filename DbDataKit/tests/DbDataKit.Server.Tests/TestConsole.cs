@@ -51,10 +51,11 @@ public static class TestConsole
 
     /// <summary>
     /// An environment for the console's command line on <paramref name="directory"/>: the state variables name the database a console there uses,
-    /// every other name is read from <paramref name="others"/> (unset when none).
+    /// every other name is read from <paramref name="others"/> (unset when none). The database is made at once, so a run whose engine is not
+    /// available skips the test here rather than stopping the command (<see cref="TestFolderStates.Environment"/>).
     /// </summary>
     public static Func<string, string?> Environment(string directory, Func<string, string?>? others = null) =>
-        name => TestFolderStates.For(directory).Environment(name, others);
+        TestFolderStates.Environment(directory, others);
 
     /// <summary>
     /// Runs the console's command line as <c>ConsoleCli.RunAsync</c> does, with the state variables of the directory <c>--repo</c> names
