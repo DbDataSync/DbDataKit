@@ -26,7 +26,7 @@ _ENTRY = re.compile(
 
 def load(root=ROOT):
     """The services in start order: [{key, product, program, windowsName, account, displayName, description, dataFolder, startOrder}]; `product` is the
-    product's id (`dbdatagateway`), `program` the program, its systemd unit and its Linux user (`dbdatakit-gateway`)."""
+    product's id (`dbdatagateway`), `program` the program, its systemd unit, its Linux user and its release name (`dbdatakit-gateway`)."""
     path = pathlib.Path(root) / TABLE
     try:
         text = path.read_text(encoding="utf-8")

@@ -42,6 +42,65 @@ Before any of it is built, a spike proves the parts the design rests on, on Wind
 
 ## Proposed decisions
 
+### CTRIMAGE-P21: the names that still say `dbdatagateway` after the release rename (default, awaiting the owner)
+
+**Context.** The programs, release tags, zips, MSIs, images and install folders are `dbdatakit-<service>`. The product id a server reports is
+another name: `/version`, the join and the announcement carry it, the console keys its servers, screens, approvals, lineage and deploy routes by it
+(`ServerProducts`, `ConnectionCopy`, `DeployTarget`), and the state keeps it (`GatewayState.ServiceId`, `RunnerNames.ServiceId`, the Gateway's local
+admin channel, the console's `instances.yaml`). Beside it a few other names follow the old one: the default data and client folders under
+`%LOCALAPPDATA%` (`dbdatarunner\server`, `dbdataworkspace\server`, `dbdatagateway\client`, `dbdatarunner\client`), the compose files' instance
+name (`DBDATAKIT_INSTANCE_NAME: dbdatagateway`), the testenv profiles (`testenv.sh env dbdatagateway`) and the workflow files
+(`dbdatagateway-release.yml`, named for the product folder).
+
+**Scenario.** Ana installs `dbdatakit-gateway-v2026.12.10.1200-linux-x64.zip` into `/opt/dbdatakit-gateway` and joins it to the console.
+`dbdatakit-console instance list` shows `gateway-1  https://...  dbdatagateway 2026.12.10.1200`, and the Upgrades screen lists the Gateway's releases
+under `dbdatagateway`, read from the tags `dbdatakit-gateway/v...`.
+
+**Options.**
+
+1. As built (the default): these names stay. The console maps a product id to its release name (`SuiteService.ReleaseName`) where it reads the
+   feed; nothing stored changes.
+2. Rename the product id to the program's name too, and the other names with it, as a task of its own: it changes what the servers send when they
+   join and what the console and the state store (a clean break: the instances and state an earlier install stored are not read), and every
+   product test that names a product. It is bigger than this task (an L), so it was not built.
+
+**Recommendation.** Option 2 as its own task, if the owner wants one name everywhere ("renames everywhere avoid terminology mismatches"); option 1
+until then.
+
+### CTRIMAGE-P22: the compatibility check of the first release under the new names (default, awaiting the owner)
+
+**Context.** `scripts/check_compatibility.py` checks a build against the product's latest stable release, found by its tag `<product>/v...`. No
+release has a `dbdatakit-gateway/v...` tag yet.
+
+**Scenario.** The suite release of 2026-12-10 is the first under the new names. Its compatibility check finds `dbdatagateway/v2026.12.1.100` as
+the Gateway's previous release and compares the generation and the formats with it.
+
+**Options.**
+
+1. As built (the default): the check's `ALIASES` lists each renamed product's earlier names, as it already did for `dbdataproxy`, so the earlier
+   tags count as its releases.
+2. No aliases: the first release under the new names is checked against nothing ("no stable release yet"), the next one against the first.
+
+**Recommendation.** Option 1: the first release is the one most likely to break a pair with the last one, and the aliases are a list in a check,
+never code in a product.
+
+### CTRIMAGE-P23: where the MSI test gets the Gateway's package before its first release under the new name (default, awaiting the owner)
+
+**Context.** `dist-msi-ci.yml`, started by hand and removed by CTRIMAGE-5, builds the console's and the Runner's packages from the commit and
+downloads the Gateway's from its newest stable release, because the Gateway's Windows package is built on Windows. It used to map the Gateway to its
+releases under the name before the proxy rename.
+
+**Scenario.** Ben starts the workflow on 2026-12-08. The build job stops with `has no stable release dbdatakit-gateway/v<version> yet, so there is
+no Gateway package to build its MSI from`; after the first suite release under the new names it runs as before.
+
+**Options.**
+
+1. As built (the default): the job reads `dbdatakit-gateway/v...` only and says what is missing until the first release.
+2. Build the Gateway's Windows package in the workflow (a Windows job running `DbDataGateway/build/package.ps1`), so the job needs no release.
+3. Read the newest `dbdatagateway/v...` release until the first new one, as the earlier mapping did.
+
+**Recommendation.** Option 1: the workflow is deleted by CTRIMAGE-5, and the gap lasts until the next suite release.
+
 ## Shared areas touched
 
 - `dist/`, `testenv/`, `scripts/dev-instance.sh`, `DbDataKit.State*`, `DbDataKit.Hosting*`, `.github/workflows/`, `Shared/tests/DbDataKit.Sandbox.WslcProbe`.

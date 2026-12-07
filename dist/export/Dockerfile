@@ -1,11 +1,11 @@
 # The export layer (plan 32 DBR16): a Gateway image that can export PDFs. It adds to a built image the shared libraries Chromium needs, the host font packages an
 # administrator promises (none by default), and the export component (the pinned, hash-checked Chromium, the bundled fonts with their licences and the print page).
 #   python3 dist/export_component.py stage --rid linux-x64 --out .export-component        (after scripts/fetch-chromium.sh, scripts/fetch-fonts.sh and npm run build:print)
-#   docker build -f dist/export/Dockerfile --build-arg BASE_IMAGE=dbdatagateway -t dbdatagateway-export .      (from the repository root)
+#   docker build -f dist/export/Dockerfile --build-arg BASE_IMAGE=dbdatakit-gateway -t dbdatakit-gateway-export .      (from the repository root)
 #   --build-arg HOST_FONT_PACKAGES="fonts-noto-cjk"     only for host fonts the image promises in views.export.fonts.required; a host that promises none installs none
 # The layer is a separate image so the base stays small (the browser is about 420 MB installed). Debian packages only: the image of the Gateway is Debian, and the layer
 # does not run a package manager outside apt. Without saved packages the build needs a package mirror (a proxy that blocks one fails here, naming the package).
-ARG BASE_IMAGE=dbdatagateway
+ARG BASE_IMAGE=dbdatakit-gateway
 # The libraries Chromium links against, installed by scripts/apt-install.sh from the build context's .apt-archives/export when it has them (CI's saved
 # packages, filled from the stage apt-archives below by .github/actions/apt-cache), from the package mirror with retries otherwise. The newer Debian and
 # Ubuntu renamed some with a t64 suffix and left the old name virtual; a virtual name with more than one provider (libasound2 on Ubuntu 24.04:
