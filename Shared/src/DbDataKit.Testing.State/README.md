@@ -59,7 +59,8 @@ Assert.Equal(1L, Convert.ToInt64(db.Scalar("SELECT COUNT(*) FROM audit WHERE act
 `TestFolderStates.For(folder)` is the database of a service's folder, the same one each time it is asked for: a host started on the folder, a host
 started on it again and a command run on it reach the same state. On SQLite it is the folder's own `state.db`. `TestFolderStates.ChildVariables(folder)`
 gives a program started on the folder its variables. `TestFolderStates.Release(folder)` drops the databases of the folder and of the folders under
-it, when the test deletes them. A suite that uses folder states makes the class its assembly fixture, which drops what is left when the run ends:
+it. A folder that existed and has been deleted loses its database within seconds, in a sweep that runs while the suite asks for other folders, so
+a suite of hundreds of folders keeps few databases at once. A suite that uses folder states makes the class its assembly fixture, which drops what is left when the run ends:
 
 ```csharp
 [assembly: AssemblyFixture(typeof(TestFolderStates))]
