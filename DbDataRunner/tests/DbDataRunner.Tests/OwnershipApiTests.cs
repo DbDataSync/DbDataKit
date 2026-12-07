@@ -98,7 +98,9 @@ public sealed class OwnershipApiTests
             var first = await client.ScheduleOfAsync(server, code, "sample", "dev", "ok");
             Assert.Equal(("runner", "1"), (first.Owner, first.Version));
 
-            var handed = new DateTimeOffset(2026, 11, 7, 12, 0, 0, TimeSpan.Zero);
+            // a day back on the clock the server runs on, to the minute: the runner keeps a task's decisions for a while only (TaskDecisions.Retention), so a fixed date drops out of it
+            var today = DateTimeOffset.UtcNow;
+            var handed = new DateTimeOffset(today.Year, today.Month, today.Day, today.Hour, today.Minute, 0, TimeSpan.Zero).AddDays(-1);
             await client.SetOwnerAsync(server, null, "sample", "dev", "ok", "observe", "to compare", new ClientSeed(handed, "bob", handed.AddHours(-1)));
             await client.ReportDecisionAsync(server, null, "sample", "dev", "ok", handed.AddMinutes(15), 0, false);
             var decisions = await client.DecisionsAsync(server, null, "sample", "dev", "ok", handed);
