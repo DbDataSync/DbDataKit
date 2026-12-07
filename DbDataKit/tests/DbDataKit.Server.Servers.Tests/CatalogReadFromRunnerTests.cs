@@ -63,7 +63,7 @@ public sealed class CatalogReadFromRunnerTests
             var pg = new NpgsqlConnectionStringBuilder(connection);
             File.WriteAllText(Path.Combine(runnerDirectory, "connections", "crm_dev.yaml"),
                 $"schema: connection/1\nname: crm_dev\nengine: postgres\nconnection_string: 'Host={pg.Host};Port={pg.Port};Database={pg.Database}'\ntls: {{ encrypt: false }}\nauth: {{ mode: sql, user: {pg.Username}, password_secret: 'env:{PasswordVariable}' }}\n");
-            var state = StateDatabase.OpenModules(Path.Combine(runnerDirectory, "state.db"), RunnerNames.EngineModules, new StateScope(Group: "main", Service: RunnerNames.ServiceId));
+            var state = TestFolderStates.For(runnerDirectory).Open(RunnerNames.EngineModules, new StateScope(Group: "main", Service: RunnerNames.ServiceId));
             new RunnerPublishing(state).Bind(Package, Channel, new Dictionary<string, string> { ["crm"] = "crm_dev" }, null, RunnerActor.Local());
             var package = WritePackage(Path.Combine(root, "package"));
             await RealProcess.RunAsync(runner, "package", "install", Path.Combine(package, "package.yaml"), Path.Combine(package, "files"), "--channel", Channel, "--repo", runnerDirectory);
@@ -73,11 +73,11 @@ public sealed class CatalogReadFromRunnerTests
             // the Workspace server, paired with the console only
             var workspaceDirectory = Path.Combine(root, "workspace");
             Directory.CreateDirectory(workspaceDirectory);
-            workspace = WorkspaceServer.Build(new WorkspaceSettings(workspaceDirectory, new Uri("https://127.0.0.1:0")), WorkspaceServer.Certificate(workspaceDirectory), _ => { });
+            workspace = TestConsole.Build(new WorkspaceSettings(workspaceDirectory, new Uri("https://127.0.0.1:0")), WorkspaceServer.Certificate(workspaceDirectory), _ => { });
             await workspace.StartAsync();
 
             var consoleDirectory = Path.Combine(root, "console");
-            console = ConsoleHost.Build(new ConsoleSettings(consoleDirectory, new Uri("https://localhost:0")), ConsoleHost.Certificate(consoleDirectory), _ => { }, webRoot: Path.Combine(consoleDirectory, "none"));
+            console = TestConsole.Build(new ConsoleSettings(consoleDirectory, new Uri("https://localhost:0")), ConsoleHost.Certificate(consoleDirectory), _ => { }, webRoot: Path.Combine(consoleDirectory, "none"));
             await console.StartAsync();
             var instances = console.Services.GetRequiredService<ConsoleInstances>();
             var workspaceCode = WorkspaceState.Pairing(workspaceDirectory).Codes().Create(ServerRoles.Close(ServerRole.Admin | ServerRole.Author | ServerRole.Approver));

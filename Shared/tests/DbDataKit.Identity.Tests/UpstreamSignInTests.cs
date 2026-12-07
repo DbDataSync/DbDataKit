@@ -1,3 +1,4 @@
+using DbDataKit.Testing.State;
 using System.Buffers.Text;
 using System.Net;
 using System.Security.Claims;
@@ -21,6 +22,7 @@ namespace DbDataKit.Identity.Tests;
 /// </summary>
 public sealed class UpstreamSignInTests : IAsyncLifetime
 {
+    private readonly TestStateDatabases states = new();
     private const string Issuer = "https://home.example.invalid", Server = "build-1", OperatorsGroup = "7f3c1b0e-aaaa-4b1d-9c11-000000000001";
 
     private static readonly AuthProduct Product = new("DbDataHomeUpstreamTest", "identity invite");
@@ -41,7 +43,7 @@ public sealed class UpstreamSignInTests : IAsyncLifetime
     public async ValueTask InitializeAsync()
     {
         Directory.CreateDirectory(_directory);
-        _database = StateDatabase.OpenModules(Path.Combine(_directory, "state.db"), IdentityHomeState.Modules);
+        _database = states.Open("state.db", IdentityHomeState.Modules);
 
         var builder = WebApplication.CreateSlimBuilder();
         builder.WebHost.UseUrls("http://127.0.0.1:0");   // the server binds the port itself; the authority is known once it runs (the routes read it per request)
@@ -93,7 +95,7 @@ public sealed class UpstreamSignInTests : IAsyncLifetime
         foreach (var app in _others) await app.DisposeAsync();
         if (_tenant is not null) await _tenant.DisposeAsync();
         _tenantKey.Dispose();
-        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        states.Dispose();
         try { Directory.Delete(_directory, true); } catch (IOException) { /* released later */ }
     }
 

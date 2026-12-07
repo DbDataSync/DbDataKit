@@ -42,7 +42,8 @@ public sealed class RunnerRelayTableTests : IAsyncLifetime
     public ValueTask InitializeAsync()
     {
         Directory.CreateDirectory(directory);
-        runner = RunnerServer.Build(new RunnerSettings(directory, new Uri("https://127.0.0.1:0")), RunnerServer.Certificate(directory), _ => { });
+        // the runner's state on the database of its directory, as the console's tests keep every server's
+        runner = RunnerServer.Build(new RunnerSettings(directory, new Uri("https://127.0.0.1:0")) { State = TestFolderStates.For(directory).ResolvedSettings }, RunnerServer.Certificate(directory), _ => { });
         return ValueTask.CompletedTask;
     }
 

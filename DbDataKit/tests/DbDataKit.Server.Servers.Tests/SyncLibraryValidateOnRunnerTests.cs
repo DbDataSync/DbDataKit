@@ -71,7 +71,7 @@ public sealed class SyncLibraryValidateOnRunnerTests : IAsyncLifetime
 
         // the console, with an administrator
         var consoleDirectory = Path.Combine(root, "console");
-        console = ConsoleHost.Build(new ConsoleSettings(consoleDirectory, new Uri("https://localhost:0")), ConsoleHost.Certificate(consoleDirectory), _ => { }, webRoot: Path.Combine(consoleDirectory, "none"));
+        console = TestConsole.Build(new ConsoleSettings(consoleDirectory, new Uri("https://localhost:0")), ConsoleHost.Certificate(consoleDirectory), _ => { }, webRoot: Path.Combine(consoleDirectory, "none"));
         await console.StartAsync();
         http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true, UseCookies = false }) { BaseAddress = new Uri(console.Urls.First()), Timeout = TimeSpan.FromMinutes(8) };
         personId = console.Services.GetRequiredService<IUserAccounts>().CreateUser("Ada Admin", null, UserRole.Admin).Id;
@@ -88,7 +88,7 @@ public sealed class SyncLibraryValidateOnRunnerTests : IAsyncLifetime
         // the Workspace server, which builds the draft with Sync's own packaging in its process
         var directory = Path.Combine(root, "workspace");
         Directory.CreateDirectory(directory);
-        workspace = WorkspaceServer.Build(new WorkspaceSettings(directory, new Uri("https://127.0.0.1:0")), WorkspaceServer.Certificate(directory), _ => { });
+        workspace = TestConsole.Build(new WorkspaceSettings(directory, new Uri("https://127.0.0.1:0")), WorkspaceServer.Certificate(directory), _ => { });
         await workspace.StartAsync();
         var pairing = WorkspaceState.Pairing(directory).Codes().Create(ServerRoles.Close(ServerRole.Admin | ServerRole.Author | ServerRole.Approver));
         workspaceId = (await instances.PairAsync(new Uri(workspace.Urls.First()), pairing.Code, "Workspace", default)).InstanceId;

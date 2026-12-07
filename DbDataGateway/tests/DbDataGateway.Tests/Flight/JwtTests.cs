@@ -52,7 +52,7 @@ public sealed class JwtTests : IAsyncLifetime
             ["Gateway:Auth:Jwt:Mappings:0:DataSources:0"] = "analytics",
             ["Gateway:Auth:Jwt:Mappings:0:DefaultDataSource"] = "analytics",
         };
-        _app = GatewayHost.Build([], b => b.Configuration.AddInMemoryCollection(settings));
+        _app = TestGateway.Build([], b => b.Configuration.AddInMemoryCollection(settings));
         await _app.StartAsync();
         _address = _app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.First()
             .Replace("0.0.0.0", "127.0.0.1");

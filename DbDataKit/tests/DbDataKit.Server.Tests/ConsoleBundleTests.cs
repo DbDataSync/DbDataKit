@@ -25,7 +25,7 @@ public sealed class ConsoleBundleTests : IAsyncLifetime
         app = await TestPorts.StartAsync(() =>
         {
             announce = new Uri($"http://127.0.0.1:{TestPorts.Free()}");
-            return ConsoleHost.Build(new ConsoleSettings(directory, new Uri("https://localhost:0"), null, announce), ConsoleHost.Certificate(directory), _ => { }, webRoot: Path.Combine(directory, "none"));
+            return TestConsole.Build(new ConsoleSettings(directory, new Uri("https://localhost:0"), null, announce), ConsoleHost.Certificate(directory), _ => { }, webRoot: Path.Combine(directory, "none"));
         });
     }
 
@@ -138,7 +138,7 @@ public sealed class ConsoleBundleTests : IAsyncLifetime
         async Task<(int Exit, IDictionary<string, object?> Data)> Run(params string[] args)
         {
             var context = new CliContext(new StringWriter(), new StringWriter(), TextReader.Null);
-            return (await ConsoleCli.RunAsync(args, context), context.Data);
+            return (await TestConsole.RunAsync(args, context), context.Data);
         }
 
         var first = await Run("bundle", "init", "--members", "dbdatarunner,dbdataworkspace", "--repo", directory);

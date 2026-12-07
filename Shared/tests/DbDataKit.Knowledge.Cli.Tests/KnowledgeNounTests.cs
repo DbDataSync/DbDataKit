@@ -38,7 +38,7 @@ public sealed class KnowledgeNounTests : IDisposable
     }
 
     private StateKnowledgeIndex Index() =>
-        new(new KnowledgeStore(_engines.Provision("Sqlite").Open([KnowledgeModule.Module], time: new StateTestClock(DateTimeOffset.Parse("2026-11-12T09:00:00Z")))), "prod");
+        new(new KnowledgeStore(_engines.Provision("Postgres").Open([KnowledgeModule.Module], time: new StateTestClock(DateTimeOffset.Parse("2026-11-12T09:00:00Z")))), "prod");
 
     private (NounRouter Router, StateKnowledgeIndex Index, Admin Admin) Build(Func<StateKnowledgeIndex, KnowledgeHost, KnowledgeHost>? tune = null, bool admin = true, params string[] readable)
     {
@@ -156,7 +156,7 @@ public sealed class KnowledgeNounTests : IDisposable
         Index(index, "revenue.md", "Revenue", "Revenue means net revenue.", "semantic-model: Sales");
         var status = await Run(router, "knowledge", "index", "status");
         var channel = status.Root.GetProperty("data").GetProperty("channels")[0];
-        Assert.Equal(("prod", 1, "fts5"), (channel.GetProperty("channel").GetString(), channel.GetProperty("items").GetInt32(), channel.GetProperty("mode").GetString()));
+        Assert.Equal(("prod", 1, "tsvector"), (channel.GetProperty("channel").GetString(), channel.GetProperty("items").GetInt32(), channel.GetProperty("mode").GetString()));
         Assert.Equal(0, (await Run(router, "knowledge", "index", "rebuild", "--channel", "prod")).Exit);
         Assert.Equal(1, admin.Rebuilt);
 

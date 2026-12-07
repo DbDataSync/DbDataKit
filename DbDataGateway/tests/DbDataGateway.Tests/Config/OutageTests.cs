@@ -51,7 +51,6 @@ public sealed class OutageTests : IAsyncLifetime
     public async ValueTask DisposeAsync()
     {
         if (app is not null) { await app.StopAsync(); await app.DisposeAsync(); }
-        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
         TestFolder.Delete(dataDirectory);
     }
 
@@ -61,7 +60,7 @@ public sealed class OutageTests : IAsyncLifetime
         for (var attempt = 1; ; attempt++)
         {
             identityPort = FreePort();
-            app = GatewayHost.Build([
+            app = TestGateway.Build([
                 $"--Gateway:DataDirectory={dataDirectory}", "--Gateway:FlightSql:Listen=https://127.0.0.1:0", "--Gateway:Management:Enabled=false",
                 "--Gateway:Modules:0=flightsql", "--Gateway:Modules:1=identity", $"--Gateway:Identity:Listen=https://127.0.0.1:{identityPort}",
                 "--Gateway:DefinitionPollSeconds=1",

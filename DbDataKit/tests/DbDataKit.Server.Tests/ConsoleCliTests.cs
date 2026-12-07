@@ -20,7 +20,8 @@ public sealed class ConsoleCliTests : IDisposable
         var o = new StringWriter();
         var e = new StringWriter();
         var context = new CliContext(o, e, TextReader.Null);
-        var exit = await ConsoleCli.RunAsync(args, context);
+        // the state variables name the database of the console in the directory; every other variable is the process's
+        var exit = await ConsoleCli.Router(TestConsole.Environment(directory, Environment.GetEnvironmentVariable)).RunAsync(args, context);
         return (exit, o.ToString(), e.ToString(), context.Data);
     }
 
@@ -52,7 +53,9 @@ public sealed class ConsoleCliTests : IDisposable
         Assert.Equal(0, own.Exit);
         Assert.Contains("-- login dbdatakit_console", own.Out);
         Assert.Contains("TO dbdatakit_console;", own.Out);
-        Assert.Equal(2, (await Run("state", "grants", "--login", "svc")).Exit);   // SQLite: nothing to grant
+        var named = await Run("state", "grants", "--login", "svc");   // the engine the environment names
+        Assert.Equal(0, named.Exit);
+        Assert.Contains("TO svc;", named.Out);
     }
 
     [Fact]
@@ -63,10 +66,12 @@ public sealed class ConsoleCliTests : IDisposable
         Assert.Equal(0, empty.Exit);
         Assert.Contains("not created yet", empty.Out);
         Assert.Contains("identity", empty.Out);
-        Assert.False(Directory.Exists(directory), "state show made the console's directory");
+        // on a server engine the password is read through the console's secret store, which makes its folder; the state itself is not made
+        Assert.Equal(0L, TestFolderStates.For(directory).Tables("%"));
+        Assert.False(File.Exists(Path.Combine(directory, "state.db")));
 
         // after it: every module of the console at its version
-        ConsoleState.Open(directory).OpenConnection().Dispose();
+        TestConsole.StateOf(directory).OpenConnection().Dispose();
         var shown = await Run("state", "show", "--repo", directory);
         Assert.Equal(0, shown.Exit);
         Assert.Matches(@"identity\s+.*registered v\d+\s+current", shown.Out);
@@ -79,7 +84,8 @@ public sealed class ConsoleCliTests : IDisposable
 
         Assert.Equal(2, (await Run("state", "test", "--repo", directory, "--bogus")).Exit);
         Assert.Equal(DbDataKit.State.Cli.StateExit.Settings, (await Run("state", "test", "--repo", directory, "--engine", "oracle")).Exit);
-        Assert.Equal(DbDataKit.State.Cli.StateExit.Settings, (await Run("state", "show", "--repo", directory, "--engine", "postgres")).Exit);   // a server engine with no connection
+        // a server engine with no connection: no variable names one
+        Assert.Equal(DbDataKit.State.Cli.StateExit.Settings, await ConsoleCli.Router(_ => null).RunAsync(["state", "show", "--repo", directory, "--engine", "postgres"], new CliContext(TextWriter.Null, TextWriter.Null, TextReader.Null)));
     }
 
     [Fact]
@@ -100,7 +106,7 @@ public sealed class ConsoleCliTests : IDisposable
         Assert.StartsWith("https://console.example:8480/invite#", url);
 
         var code = url.Split('#')[1];
-        var invites = new IdentityInviteStore(ConsoleState.Open(directory));
+        var invites = new IdentityInviteStore(TestConsole.StateOf(directory));
         var found = invites.Find(code);
         Assert.NotNull(found);
         Assert.Equal(UserRole.Viewer, found!.Role);
@@ -116,7 +122,7 @@ public sealed class ConsoleCliTests : IDisposable
         Assert.Contains("--email", nobody.Err);
         Assert.Equal(2, (await Run("user", "invite", "--repo", directory, "--email", "a@example.com", "--user", "x")).Exit);
 
-        var users = new IdentityUserStore(ConsoleState.Open(directory));
+        var users = new IdentityUserStore(TestConsole.StateOf(directory));
         var ada = users.CreateUser("Ada", "ada@example.com", UserRole.Admin, emailVerified: true);
         var taken = await Run("user", "invite", "--repo", directory, "--email", "ADA@example.com");
         Assert.Equal(1, taken.Exit);
@@ -128,7 +134,7 @@ public sealed class ConsoleCliTests : IDisposable
     [Fact]
     public async Task An_administrator_sets_a_users_address_from_the_command_line_and_a_held_address_is_refused()
     {
-        var users = new IdentityUserStore(ConsoleState.Open(directory));
+        var users = new IdentityUserStore(TestConsole.StateOf(directory));
         var old = users.CreateUser("Old", "typed@example.com", UserRole.Admin);         // made before addresses were keyed: shown, never matched
         var ada = users.CreateUser("Ada", "ada@example.com", UserRole.Viewer, emailVerified: true);
 
@@ -152,7 +158,7 @@ public sealed class ConsoleCliTests : IDisposable
         Assert.Equal(0, empty.Exit);
         Assert.Contains("No user yet", empty.Out);
 
-        var users = new IdentityUserStore(ConsoleState.Open(directory));
+        var users = new IdentityUserStore(TestConsole.StateOf(directory));
         var ada = users.CreateUser("Ada", "ada@example.com", UserRole.Admin);
         users.AddCredential(ada.Id, CredentialMethods.Passkey, "cred-1", "key", label: "Passkey");
 

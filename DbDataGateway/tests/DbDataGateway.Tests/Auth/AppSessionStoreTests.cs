@@ -1,6 +1,7 @@
 using DbDataKit.Apps;
 using DbDataKit.Identity;
 using DbDataKit.State;
+using DbDataKit.Testing.State;
 using DbDataGateway.Server.Configuration;
 using DbDataGateway.Server.State;
 using DbDataGateway.Tests.Hosting;
@@ -10,17 +11,16 @@ namespace DbDataGateway.Tests.Auth;
 
 /// <summary>
 /// Plan 26 AP29: the apps host's sessions in the group's shared state. Two instances are two <see cref="AppSessions"/> over their own connections to one database: a person who signed in at A is signed in at B, the home's
-/// refresh token is in the database only encrypted, a refresh made at one instance is the other's, and ending a session ends it for the group. On SQLite, and on PostgreSQL and SQL Server when the shared engines are up.
+/// refresh token is in the database only encrypted, a refresh made at one instance is the other's, and ending a session ends it for the group. On PostgreSQL and SQL Server (the shared engines of the test environment).
 /// </summary>
 public sealed class AppSessionStoreTests : IDisposable
 {
     private readonly string directory = Path.Combine(Path.GetTempPath(), "dbgateway-appsessions-" + Guid.NewGuid().ToString("N")[..8]);
-    private readonly StateVerbDatabases databases = new();
+    private readonly TestStateDatabases databases = new();
 
     public void Dispose()
     {
         databases.Dispose();
-        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
         DbDataGateway.Tests.Config.TestFolder.Delete(directory);
     }
 
@@ -44,11 +44,11 @@ public sealed class AppSessionStoreTests : IDisposable
     };
 
     /// <summary>One instance of the group: its own state connection and group key (the same secret store and state, as a group has).</summary>
-    private (AppSessionStore Store, StateDatabase State) Instance(string engine, string? connection)
+    private (AppSessionStore Store, StateDatabase State) Instance(TestStateDatabase database)
     {
         var options = new GatewayOptions { DataDirectory = directory };
         var monitor = new StaticMonitor(options);
-        var state = GatewayState.Open(directory, engine == "sqlite" ? null : new StateSettings(engine, connection!), text => text.Replace($"env:{StateVerbDatabases.PasswordVariable}", databases.Password, StringComparison.Ordinal));
+        var state = GatewayState.Open(directory, database.ResolvedSettings);
         return (new AppSessionStore(state, new GroupSessionKey(state, monitor)), state);
     }
 
@@ -56,13 +56,9 @@ public sealed class AppSessionStoreTests : IDisposable
     [MemberData(nameof(StateVerbDatabases.Engines), MemberType = typeof(StateVerbDatabases))]
     public async Task A_session_made_at_one_instance_is_accepted_at_another_and_ends_for_the_group(string engine)
     {
-        string? connection = null;
-        if (engine != "sqlite")
-        {
-            connection = databases.Provision(engine);
-        }
-        var (storeA, _) = Instance(engine, connection);
-        var (storeB, stateB) = Instance(engine, connection);
+        var database = databases.Add(engine, engine);
+        var (storeA, _) = Instance(database);
+        var (storeB, stateB) = Instance(database);
         var clock = new Clock();
         var refreshed = 0;
         var home = new HomeIdentity("user-7", "Ada", null, [], new Dictionary<string, IReadOnlyList<string>> { ["app:acme"] = ["viewer"] });
@@ -123,14 +119,14 @@ public sealed class AppSessionStoreTests : IDisposable
     [Fact]
     public async Task A_row_made_under_another_groups_key_is_no_session()
     {
-        var (storeA, stateA) = Instance("sqlite", null);
+        var (storeA, stateA) = Instance(databases["a"]);
         var sessions = new AppSessions(store: storeA);
         var made = sessions.Create(Ada, "refresh-0");
 
         // a second group's state with its own key cannot read the first's refresh token
         var otherDirectory = Path.Combine(directory, "other");
         var options = new GatewayOptions { DataDirectory = otherDirectory };
-        var otherState = GatewayState.Open(otherDirectory);
+        var otherState = GatewayState.Open(otherDirectory, databases["other"].ResolvedSettings);
         var otherStore = new AppSessionStore(otherState, new GroupSessionKey(otherState, new StaticMonitor(options)));
         using (var connection = stateA.OpenConnection())
         {

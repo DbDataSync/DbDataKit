@@ -22,7 +22,7 @@ public sealed partial class ManagementTests
     [Fact]
     public async Task An_administrator_hands_what_a_workspace_key_published_to_the_console_which_then_publishes_over_it_as_the_person_with_no_adoption()
     {
-        await StartAsync();
+        await StartAsync(extra: Alone);
         var console1 = await PairAsync(ServerRole.Admin | ServerRole.Publisher);
         var workspace = await PairPublisherAsync(workspaceKey);
         Assert.True((await DefineAsync(workspaceKey, workspace, "data-source", "sales-ro", DefinitionBody(StampedSales("sales-ro", workspaceKey.Id)))).Status == HttpStatusCode.OK);

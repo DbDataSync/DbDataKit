@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json.Nodes;
 using DbDataKit.State;
+using DbDataKit.Testing.State;
 using DbDataKit.Web.Trust;
 using DbDataGateway.Tests.Hosting;
 using Microsoft.Extensions.DependencyInjection;
@@ -10,13 +11,8 @@ namespace DbDataGateway.Tests.Config;
 /// <summary>The Gateway's state endpoints (plan 29b, C05): <c>GET /api/v1/state</c>, the maintenance mode, the audit, on the engines the Gateway's state can be on.</summary>
 public sealed partial class ManagementTests
 {
-    private async Task StartOnAsync(string engine, StateVerbDatabases databases)
-    {
-        if (engine == "sqlite") { await StartAsync(); return; }
-        var connection = databases.Provision(engine);
-        Environment.SetEnvironmentVariable(StateVerbDatabases.PasswordVariable, databases.Password);
-        await StartAsync(extra: [$"--Gateway:State:Engine={engine}", $"--Gateway:State:Connection={connection}"]);
-    }
+    private async Task StartOnAsync(TestStateDatabase database) =>
+        await StartAsync(extra: [$"--Gateway:State:Engine={database.Engine}", $"--Gateway:State:Connection={database.Connection}"]);
 
     private static async Task<JsonNode> Json(HttpResponseMessage response) => JsonNode.Parse(await response.Content.ReadAsStringAsync())!;
 
@@ -24,12 +20,11 @@ public sealed partial class ManagementTests
     [MemberData(nameof(StateVerbDatabases.Engines), MemberType = typeof(StateVerbDatabases))]
     public async Task A_viewer_reads_the_state_with_a_masked_connection_the_module_versions_and_the_live_instances(string engine)
     {
-        using var databases = new StateVerbDatabases();
-        try
+        using var database = TestStateDatabase.Create(engine);
         {
-            await StartOnAsync(engine, databases);
+            await StartOnAsync(database);
             // a group (a server engine) keeps its pairing codes in the state it shares
-            var codes = new PairingFiles(DbDataGateway.Server.Configuration.GatewayConfigFile.PathIn(dataDirectory), Path.Combine(dataDirectory, "pairing-codes.json"), engine == "sqlite" ? null : app.Services.GetRequiredService<StateDatabase>()).Codes();
+            var codes = new PairingFiles(DbDataGateway.Server.Configuration.GatewayConfigFile.PathIn(dataDirectory), Path.Combine(dataDirectory, "pairing-codes.json"), app.Services.GetRequiredService<StateDatabase>()).Codes();
             var server = await PairingClient.PairAsync(ManagementUrl, codes.Create(ServerRoles.Close(ServerRole.Admin)).Code, console);
 
             var response = await CallAsync(server, HttpMethod.Get, "/api/v1/state", ServerRole.Viewer);
@@ -39,7 +34,7 @@ public sealed partial class ManagementTests
             var state = JsonNode.Parse(text)!;
             Assert.Equal("dbdatagateway", (string?)state["product"]);
             Assert.Equal(server.InstanceId, (string?)state["instance_id"]);
-            Assert.Equal(engine == "sqlite" ? StateEngineIds.Sqlite : engine == "mssql" ? StateEngineIds.MsSql : StateEngineIds.Postgres, (string?)state["engine"]);
+            Assert.Equal(engine == "mssql" ? StateEngineIds.MsSql : StateEngineIds.Postgres, (string?)state["engine"]);
             Assert.True((bool)state["connected"]!);
             Assert.Equal(0, (int)state["pending_migrations"]!);
             var modules = state["modules"]!.AsArray();
@@ -81,18 +76,13 @@ public sealed partial class ManagementTests
             Assert.Equal(2, (int)older["module_versions"]!["serving"]!);
             Assert.False((bool)older["self"]!);
 
-            if (engine == "sqlite") Assert.Equal("default", (string?)state["sources"]!["engine"]!["kind"]);
-            else
-            {
-                Assert.Contains($"env:{StateVerbDatabases.PasswordVariable}", (string?)state["connection"]);   // as written, never what it resolves to
-                Assert.DoesNotContain(databases.Password, text);
-                Assert.Equal(engine == "mssql" ? "mssql" : "postgres", ((string?)state["engine"])!.ToLowerInvariant());
-            }
+            Assert.Contains($"env:{database.PasswordVariable}", (string?)state["connection"]);   // as written, never what it resolves to
+            Assert.DoesNotContain(Environment.GetEnvironmentVariable(database.PasswordVariable)!, text);
+            Assert.Equal(engine == "mssql" ? "mssql" : "postgres", ((string?)state["engine"])!.ToLowerInvariant());
 
             // a viewer reads; nobody without a role does
             Assert.Equal(HttpStatusCode.OK, (await CallAsync(server, HttpMethod.Get, "/api/v1/state/maintenance", ServerRole.Viewer)).StatusCode);
         }
-        finally { Environment.SetEnvironmentVariable(StateVerbDatabases.PasswordVariable, null); }
     }
 
     [Fact]

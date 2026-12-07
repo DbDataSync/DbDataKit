@@ -109,7 +109,7 @@ public sealed class FeedTests : IDisposable
         var file = Path.Combine(_machine.Root, "settings.yaml");
         Directory.CreateDirectory(_machine.Root);
         Assert.Equal(UpgradeFeedSettings.Default, UpgradeFeedSettings.Load(file));
-        File.WriteAllText(file, "state:\n  engine: sqlite\nupgrade:\n  feed:\n    mirror: /srv/releases\n    channel: beta\n");
+        File.WriteAllText(file, "state:\n  engine: postgres\nupgrade:\n  feed:\n    mirror: /srv/releases\n    channel: beta\n");
         var settings = UpgradeFeedSettings.Load(file);
         Assert.Equal("/srv/releases", settings.Mirror);
         Assert.Equal("beta", settings.Channel);

@@ -72,20 +72,21 @@ public sealed class CliGrammarTests
         var directory = Path.Combine(Path.GetTempPath(), "ddk-gateway-state-" + Guid.NewGuid().ToString("N")[..8]);
         try
         {
+            TestGateway.WriteState(directory);
             var before = await Run("state", "show", "--repo", directory);
             Assert.Equal(0, before.Exit);
             Assert.Contains("not created yet", before.Out);
             Assert.Contains("serving", before.Out);   // the gateway's own module
-            Assert.False(File.Exists(Path.Combine(directory, "state.db")));
+            Assert.Equal(0L, TestFolderStates.For(directory).Tables("%"));
 
-            Directory.CreateDirectory(directory);
-            DbDataGateway.Server.State.GatewayState.Open(directory).OpenConnection().Dispose();
+            TestGateway.StateOf(directory).OpenConnection().Dispose();
             var tested = await Run("state", "test", "--repo", directory);
             Assert.Equal(0, tested.Exit);
             Assert.Contains("nothing is pending", tested.Out);
 
-            var grants = await Run("state", "grants", "--login", "svc");
-            Assert.Equal(CliExit.Usage, grants.Exit);   // SQLite: nothing to grant
+            var grants = await Run("state", "grants", "--login", "svc", "--repo", directory);
+            Assert.Equal(0, grants.Exit);
+            Assert.Contains("svc", grants.Out);   // what the login needs on the database the gateway names
         }
         finally { try { Directory.Delete(directory, true); } catch (IOException) { } }
     }

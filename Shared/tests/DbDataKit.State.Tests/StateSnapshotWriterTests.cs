@@ -299,7 +299,7 @@ public sealed partial class StateSnapshotWriterTests : IDisposable
         var digests = new Dictionary<string, Dictionary<string, (string Digest, string Sha)>>();
         foreach (var engine in new[] { StateEngineIds.Sqlite, StateEngineIds.MsSql, StateEngineIds.Postgres })
         {
-            if (engine != StateEngineIds.Sqlite && StateEngines.Server(engine) is null) continue;
+            if (!StateEngines.Available(engine)) continue;
             var database = Open(engine, SnapshotTestModules.Types);
             FillTypes(database);
             var directory = NewDirectory();
@@ -331,7 +331,7 @@ public sealed partial class StateSnapshotWriterTests : IDisposable
     {
         foreach (var engine in new[] { StateEngineIds.Sqlite, StateEngineIds.MsSql, StateEngineIds.Postgres })
         {
-            if (engine != StateEngineIds.Sqlite && StateEngines.Server(engine) is null) continue;
+            if (!StateEngines.Available(engine)) continue;
             var database = Open(engine, SnapshotTestModules.Types);
             FillTypes(database);
             var directory = NewDirectory();

@@ -1,5 +1,6 @@
 using DbDataKit.Serving.Semantic;
 using DbDataKit.State;
+using DbDataKit.Testing.State;
 using DbDataKit.Web.Trust;
 using DbDataGateway.Server.Configuration;
 using DbDataGateway.Server.Data;
@@ -13,17 +14,16 @@ namespace DbDataGateway.Tests;
 
 /// <summary>
 /// Plan 22a GP13 (owner decision 2026-11-12): the key of the hash mask is the group's. Made once on first use, the same for every instance of the group, the same after a restart, never in the state in the clear; its rotation is an explicit
-/// administrator's call that changes every hash and is audited. On SQLite, and on PostgreSQL and SQL Server when the shared engines are up.
+/// administrator's call that changes every hash and is audited. On PostgreSQL and SQL Server (the shared engines of the test environment).
 /// </summary>
 public sealed class GroupMaskKeyTests : IDisposable
 {
     private readonly string directory = Path.Combine(Path.GetTempPath(), "dbgateway-maskkey-" + Guid.NewGuid().ToString("N")[..8]);
-    private readonly StateVerbDatabases databases = new();
+    private TestStateDatabase? _database;
 
     public void Dispose()
     {
-        databases.Dispose();
-        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        _database?.Dispose();
         DbDataGateway.Tests.Config.TestFolder.Delete(directory);
     }
 
@@ -49,35 +49,30 @@ public sealed class GroupMaskKeyTests : IDisposable
     }
 
     /// <summary>One instance of the group: its own state connection and key object (the same secret store and state database, as a group has).</summary>
-    private (GroupMaskKey Key, StateDatabase State) Instance(string engine, string? connection, Clock clock)
+    private (GroupMaskKey Key, StateDatabase State) Instance(TestStateDatabase database, Clock clock)
     {
         var options = new GatewayOptions { DataDirectory = directory };
-        var state = GatewayState.Open(directory, engine == "sqlite" ? null : new StateSettings(engine, connection!), text => text.Replace($"env:{StateVerbDatabases.PasswordVariable}", databases.Password, StringComparison.Ordinal));
+        var state = GatewayState.Open(directory, database.ResolvedSettings);
         return (new GroupMaskKey(state, new GroupSessionKey(state, new StaticMonitor(options)), clock), state);
     }
 
-    private string? Connect(string engine)
-    {
-        if (engine == "sqlite") return null;
-        var connection = databases.Provision(engine);
-        return connection;
-    }
+    private TestStateDatabase Connect(string engine = TestEngines.AnyServer) => _database = TestStateDatabase.Create(engine);
 
     [Theory]
     [MemberData(nameof(StateVerbDatabases.Engines), MemberType = typeof(StateVerbDatabases))]
     public void The_key_is_made_once_on_first_use_and_is_the_same_for_every_instance_and_after_a_restart(string engine)
     {
-        var connection = Connect(engine);
+        var database = Connect(engine);
         var clock = new Clock();
-        var (a, state) = Instance(engine, connection, clock);
-        var (b, _) = Instance(engine, connection, clock);
+        var (a, state) = Instance(database, clock);
+        var (b, _) = Instance(database, clock);
         Assert.False(a.Exists());
         var first = a.Current();
         Assert.Equal(32, first.Length);
         Assert.True(b.Exists());
         Assert.Equal(first, b.Current());          // another instance of the group has the same
         Assert.Equal(first, a.Current());
-        var (restarted, _) = Instance(engine, connection, clock);
+        var (restarted, _) = Instance(database, clock);
         Assert.Equal(first, restarted.Current());  // and a new process of the same group
 
         // the state holds it only encrypted: the raw key is not in the row
@@ -96,10 +91,10 @@ public sealed class GroupMaskKeyTests : IDisposable
     [MemberData(nameof(StateVerbDatabases.Engines), MemberType = typeof(StateVerbDatabases))]
     public void A_rotation_changes_the_key_at_once_here_and_for_another_instance_after_the_refresh_time(string engine)
     {
-        var connection = Connect(engine);
+        var database = Connect(engine);
         var clock = new Clock();
-        var (a, _) = Instance(engine, connection, clock);
-        var (b, _) = Instance(engine, connection, clock);
+        var (a, _) = Instance(database, clock);
+        var (b, _) = Instance(database, clock);
         var before = a.Current();
         Assert.Equal(before, b.Current());
         a.Rotate();
@@ -108,7 +103,7 @@ public sealed class GroupMaskKeyTests : IDisposable
         clock.Now += GroupMaskKey.Refresh + TimeSpan.FromSeconds(1);
         Assert.Equal(a.Current(), b.Current());
         Assert.NotEqual(before, b.Current());
-        var (restarted, _) = Instance(engine, connection, clock);
+        var (restarted, _) = Instance(database, clock);
         Assert.Equal(a.Current(), restarted.Current());                            // the new key is the one that stays
     }
 
@@ -116,7 +111,7 @@ public sealed class GroupMaskKeyTests : IDisposable
     public void The_hash_of_a_value_is_stable_with_the_group_key_and_changes_when_the_key_is_rotated()
     {
         var clock = new Clock();
-        var (key, _) = Instance("sqlite", null, clock);
+        var (key, _) = Instance(Connect(), clock);
         var one = DbDataKit.Access.ColumnMasks.Hash(key.Current(), "sales", "customers.customer", "Acme");
         Assert.Equal(one, DbDataKit.Access.ColumnMasks.Hash(key.Current(), "sales", "customers.customer", "Acme"));
         key.Rotate();
@@ -127,7 +122,7 @@ public sealed class GroupMaskKeyTests : IDisposable
     public void Rotation_through_the_management_api_needs_the_admin_role_is_audited_and_never_shows_the_value()
     {
         var clock = new Clock();
-        var (key, _) = Instance("sqlite", null, clock);
+        var (key, _) = Instance(Connect(), clock);
         var options = new GatewayOptions();
         var cache = new GatewayCache(new DataSourceCatalog(new StaticMonitor(options), GatewaySources.Providers()), () => options, () => new SemanticModels());
         var audit = new ListAudit();

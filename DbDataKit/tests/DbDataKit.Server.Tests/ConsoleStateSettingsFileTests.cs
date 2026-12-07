@@ -11,8 +11,6 @@ public sealed class ConsoleStateSettingsFileTests : IDisposable
 
     public void Dispose()
     {
-        Npgsql.NpgsqlConnection.ClearAllPools();
-        Microsoft.Data.SqlClient.SqlConnection.ClearAllPools();
         Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
         TestFolders.Delete(directory);
     }
@@ -56,14 +54,14 @@ public sealed class ConsoleStateSettingsFileTests : IDisposable
     [InlineData("mssql")]
     public void A_state_section_with_a_secret_reference_starts_the_console_on_that_engine(string engine)
     {
-        using var db = ScratchStateDatabase.For(engine);
+        using var db = TestStateDatabase.Create(engine);
         Write(engine, db.Connection);
 
-        var resolved = ConsoleState.Resolve(directory, db.Environment);
+        var resolved = ConsoleState.Resolve(directory, db.PasswordOnly);
 
         Assert.Equal(StateSourceKind.File, resolved.Sources.Engine.Kind);
         Assert.Equal(SettingsFile, resolved.Sources.Engine.Name);
-        var database = ConsoleState.Open(directory, resolved.Settings, db.Environment);
+        var database = ConsoleState.Open(directory, resolved.Settings, db.PasswordOnly);
         {
             Assert.Equal(engine == "mssql" ? StateEngineIds.MsSql : StateEngineIds.Postgres, database.Dialect.Engine);
             WriteAndRead(database);
@@ -78,40 +76,40 @@ public sealed class ConsoleStateSettingsFileTests : IDisposable
     [InlineData("mssql")]
     public async Task The_environment_beats_the_file_and_the_flag_beats_the_environment_and_state_show_names_each(string engine)
     {
-        using var db = ScratchStateDatabase.For(engine);
-        Write(engine, db.Connection);
+        using var databases = new TestStateDatabases();
+        var (inFile, inEnvironment, onFlag) = (databases.Add("file", engine), databases.Add("environment", engine), databases.Add("flag", engine));
+        string? Passwords(string name) => inFile.PasswordOnly(name) ?? inEnvironment.PasswordOnly(name) ?? onFlag.PasswordOnly(name);
+        Write(engine, inFile.Connection);
 
         // the file alone
-        var fromFile = await Run(db.Environment, "state", "show", "--offline");
+        var fromFile = await Run(Passwords, "state", "show", "--offline");
         Assert.Equal(0, fromFile.Exit);
         Assert.Contains($"engine       {(engine == "mssql" ? StateEngineIds.MsSql : StateEngineIds.Postgres)}", fromFile.Out);
         Assert.Contains($"file {SettingsFile}", fromFile.Out);
 
-        // the environment beats the file: SQLite, from the variable
-        string? Env(string name) => name == ConsoleState.EngineVariable ? "sqlite" : db.Environment(name);
+        // the environment beats the file: another database, from the variable
+        string? Env(string name) => name == ConsoleState.ConnectionVariable ? inEnvironment.Connection : Passwords(name);
         var resolved = ConsoleState.Resolve(directory, Env);
-        Assert.True(resolved.Settings.IsSqlite);
-        Assert.Equal(new StateSource(StateSourceKind.Environment, ConsoleState.EngineVariable), resolved.Sources.Engine);
-        var database = ConsoleState.Open(directory, resolved.Settings, Env);
-        Assert.Equal(StateEngineIds.Sqlite, database.Dialect.Engine);
+        Assert.Equal(inEnvironment.Connection, resolved.Settings.ConnectionString);
+        Assert.Equal(new StateSource(StateSourceKind.Environment, ConsoleState.ConnectionVariable), resolved.Sources.Connection);
+        Assert.Equal(StateSourceKind.File, resolved.Sources.Engine.Kind);
+        WriteAndRead(ConsoleState.Open(directory, resolved.Settings, Env));
+        Assert.True(inEnvironment.Tables("%") > 0, "the environment's database holds the state");
         var fromEnvironment = await Run(Env, "state", "show", "--offline");
-        Assert.Contains($"engine       {StateEngineIds.Sqlite}", fromEnvironment.Out);
-        Assert.Contains($"environment variable {ConsoleState.EngineVariable}", fromEnvironment.Out);
-        var json = (IDictionary<string, object?>)((IDictionary<string, object?>)fromEnvironment.Data["sources"]!)["engine"]!;
-        Assert.Equal(("environment", ConsoleState.EngineVariable), (json["kind"], json["name"]));
+        Assert.Contains($"environment variable {ConsoleState.ConnectionVariable}", fromEnvironment.Out);
+        var json = (IDictionary<string, object?>)((IDictionary<string, object?>)fromEnvironment.Data["sources"]!)["connection"]!;
+        Assert.Equal(("environment", ConsoleState.ConnectionVariable), (json["kind"], json["name"]));
 
-        // the flag beats the environment: the server engine again, the connection still the file's
-        var flagged = ConsoleState.Resolve(directory, Env, engine, null, "--state-engine");
-        Assert.False(flagged.Settings.IsSqlite);
-        Assert.Equal(new StateSource(StateSourceKind.Flag, "--state-engine"), flagged.Sources.Engine);
-        Assert.Equal(StateSourceKind.File, flagged.Sources.Connection.Kind);
+        // the flag beats the environment: a third database, the engine still the file's
+        var flagged = ConsoleState.Resolve(directory, Env, null, onFlag.Connection, "--state-engine", "--state-connection");
+        Assert.Equal(onFlag.Connection, flagged.Settings.ConnectionString);
+        Assert.Equal(new StateSource(StateSourceKind.Flag, "--state-connection"), flagged.Sources.Connection);
+        Assert.Equal(StateSourceKind.File, flagged.Sources.Engine.Kind);
+        WriteAndRead(ConsoleState.Open(directory, flagged.Settings, Env));
+        Assert.True(onFlag.Tables("%") > 0, "the flag's database holds the state");
+        Assert.Equal(0L, inFile.Tables("%"));
         var fromFlag = await Run(Env, "state", "show", "--offline", "--engine", engine);
         Assert.Contains("flag --engine", fromFlag.Out);
-
-        // a connection from the environment beats the file's
-        var other = ConsoleState.Resolve(directory, name => name == ConsoleState.ConnectionVariable ? "Host=elsewhere;Database=x" : null);
-        Assert.Equal("Host=elsewhere;Database=x", other.Settings.ConnectionString);
-        Assert.Equal(new StateSource(StateSourceKind.Environment, ConsoleState.ConnectionVariable), other.Sources.Connection);
     }
 
     [Fact]
@@ -133,16 +131,16 @@ public sealed class ConsoleStateSettingsFileTests : IDisposable
     [InlineData("mssql")]
     public async Task State_init_for_a_group_writes_the_consoles_own_file_and_the_console_then_uses_it(string engine)
     {
-        using var db = ScratchStateDatabase.For(engine);
+        using var db = TestStateDatabase.Create(engine);
 
-        var init = await Run(db.Environment, "state", "init", "--topology", "group", "--engine", engine, "--connection", db.Connection, "--admin-connection", db.Connection, "--apply");
+        var init = await Run(db.PasswordOnly, "state", "init", "--topology", "group", "--engine", engine, "--connection", db.Connection, "--admin-connection", db.Connection, "--apply");
 
         Assert.True(init.Exit == 0, init.Out + init.Err);
         Assert.True(File.Exists(SettingsFile), "init writes settings.yaml in the console directory with no --settings");
-        var resolved = ConsoleState.Resolve(directory, db.Environment);
+        var resolved = ConsoleState.Resolve(directory, db.PasswordOnly);
         Assert.Equal(StateSourceKind.File, resolved.Sources.Engine.Kind);
         Assert.False(resolved.Settings.IsSqlite);
-        var database = ConsoleState.Open(directory, resolved.Settings, db.Environment);
+        var database = ConsoleState.Open(directory, resolved.Settings, db.PasswordOnly);
         WriteAndRead(database);
         Assert.False(File.Exists(Path.Combine(directory, "state.db")));
     }

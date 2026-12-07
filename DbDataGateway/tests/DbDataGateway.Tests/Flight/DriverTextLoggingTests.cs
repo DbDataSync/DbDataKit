@@ -29,7 +29,7 @@ public class DriverTextLoggingTests
             ["Gateway:DataSources:duck:Classifier"] = "off",
         };
         HomeSeed.Open(settings, ["duck"]);
-        await using var app = GatewayHost.Build([], b =>
+        await using var app = TestGateway.Build([], b =>
         {
             b.Configuration.AddInMemoryCollection(settings);
             b.Logging.SetMinimumLevel(LogLevel.Trace);

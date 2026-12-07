@@ -7,7 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace DbDataKit.Server.Servers.Tests;
 
 /// <summary>
-/// Servers join the console by the command it prints, with the real programs: a console in this process (its state on SQLite, SQL Server or PostgreSQL,
+/// Servers join the console by the command it prints, with the real programs: a console in this process (its state on SQL Server or PostgreSQL,
 /// where the join tokens are rows of the <c>trust</c> module), and a Gateway, a Runner and a Workspace started from their built output. Each runs
 /// <c>pair</c> with the command <c>dbdatakit-console setup invite</c> printed and then starts; it joins at its start, the console lists it at the address and with
 /// the certificate it reported, and the console's calls to it succeed through that pin. The same token used again is refused, and the server's start
@@ -15,7 +15,7 @@ namespace DbDataKit.Server.Servers.Tests;
 /// </summary>
 public sealed class JoinByTokenTests
 {
-    public static TheoryData<string> Engines => ["sqlite", "mssql", "postgres"];
+    public static TheoryData<string> Engines => ["mssql", "postgres"];
 
     private static string Workspace
     {
@@ -91,24 +91,21 @@ public sealed class JoinByTokenTests
         Func<Task> drop = () => Task.CompletedTask;
         StateDatabase? stateOnEngine = null;
         var environment = new Dictionary<string, string>();
-        if (engine != "sqlite")
-        {
-            (var connection, drop) = await ConsoleJoinsRunnerGroupTests.ProvisionAsync(engine);
-            environment["DBDATAKIT_STATE_SERVER_ENGINE"] = engine;
-            environment["DBDATAKIT_STATE_SERVER_CONNECTION"] = connection;
-        }
+        (var connection, drop) = await ConsoleJoinsRunnerGroupTests.ProvisionAsync(engine);
+        environment["DBDATAKIT_STATE_SERVER_ENGINE"] = engine;
+        environment["DBDATAKIT_STATE_SERVER_CONNECTION"] = connection;
 
         var started = new List<RealProcess>();
         WebApplication? console = null;
         try
         {
             var consoleDirectory = Path.Combine(root, "console");
-            var state = engine == "sqlite" ? null : new StateSettings(engine, environment["DBDATAKIT_STATE_SERVER_CONNECTION"]);
-            console = ConsoleHost.Build(new ConsoleSettings(consoleDirectory, new Uri("https://localhost:0"), State: state), ConsoleHost.Certificate(consoleDirectory), _ => { }, webRoot: Path.Combine(consoleDirectory, "none"));
+            var state = new StateSettings(engine, connection);
+            console = TestConsole.Build(new ConsoleSettings(consoleDirectory, new Uri("https://localhost:0"), State: state), ConsoleHost.Certificate(consoleDirectory), _ => { }, webRoot: Path.Combine(consoleDirectory, "none"));
             await console.StartAsync();
             var consoleUrl = new Uri(new Uri(console.Urls.First()).GetLeftPart(UriPartial.Authority).Replace("localhost", "127.0.0.1", StringComparison.Ordinal));
             stateOnEngine = console.Services.GetRequiredService<StateDatabase>();
-            Assert.Equal(engine == "sqlite" ? StateEngineIds.Sqlite : engine == "mssql" ? StateEngineIds.MsSql : StateEngineIds.Postgres, stateOnEngine.Dialect.Engine);
+            Assert.Equal(engine == "mssql" ? StateEngineIds.MsSql : StateEngineIds.Postgres, stateOnEngine.Dialect.Engine);
             var cli = ConsoleCli.Router(name => environment.GetValueOrDefault(name) ?? Environment.GetEnvironmentVariable(name));
             var registry = console.Services.GetRequiredService<InstanceRegistry>();
             var instances = console.Services.GetRequiredService<ConsoleInstances>();

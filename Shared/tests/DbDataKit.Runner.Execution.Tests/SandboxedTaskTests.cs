@@ -193,7 +193,7 @@ public sealed class SandboxedTaskTests : IClassFixture<SandboxedTaskTests.Engine
         RunnerSlotResolver? resolver = null;
         await using var served = _engine.WindowsLauncher is not null ? null : Serve();
         var launcherSocket = _engine.WindowsLauncher?.Pipe ?? served!.Socket;
-        using var h = new ExecutorHarness(StateEngineIds.Sqlite, s =>
+        using var h = new ExecutorHarness(configure: s =>
         {
             s.AuthorCode = Policy(launcherSocket, SandboxMissing.Refuse);
             s.Slots = (db, redactor) =>

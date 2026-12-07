@@ -75,7 +75,7 @@ public sealed class ViewsExportTests : IDisposable
     private async Task<(ViewsHarness H, ChromiumExporter Exporter)> StartAsync(string? pageAssets = null, Func<ExportSettings, ExportSettings>? change = null)
     {
         var exporter = new ChromiumExporter(TestBrowser.Settings(change));
-        var h = await ViewsHarness.StartAsync(engines, StateEngineIds.Sqlite, exporter: exporter, pageAssets: pageAssets ?? PageAssets());
+        var h = await ViewsHarness.StartAsync(engines, exporter: exporter, pageAssets: pageAssets ?? PageAssets());
         return (h, exporter);
     }
 
@@ -234,7 +234,7 @@ public sealed class ViewsExportTests : IDisposable
     {
         var missing = new ChromiumExporter(new ExportSettings { Mode = BrowserMode.System, Path = Path.Combine(Path.GetTempPath(), "no-browser-here", "chrome") });
         await using var _ = missing;
-        await using var h = await ViewsHarness.StartAsync(engines, StateEngineIds.Sqlite, exporter: missing, pageAssets: PageAssets());
+        await using var h = await ViewsHarness.StartAsync(engines, exporter: missing, pageAssets: PageAssets());
 
         var export = await h.GetAsync("/api/v1/dashboards/sales/export", "all");
         Assert.Equal((501, "export_unavailable"), (export.Status, export.Object["code"]!.GetValue<string>()));

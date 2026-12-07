@@ -41,21 +41,20 @@ public sealed class AppsScreenTests : IAsyncLifetime
         for (var attempt = 1; ; attempt++)
         {
             managementPort = FreePort();
-            app = GatewayHost.Build([
+            app = TestGateway.Build([
                 $"--Gateway:DataDirectory={DataDirectory}", "--Gateway:FlightSql:Listen=https://127.0.0.1:0",
                 "--Gateway:Management:Enabled=true", $"--Gateway:Management:Listen=https://127.0.0.1:{managementPort}", "--Gateway:Management:LocalChannel=false",
             ]);
             try { await app.StartAsync(); break; }
             catch (IOException ex) when (attempt < 5 && ex.Message.Contains("address already in use", StringComparison.OrdinalIgnoreCase)) { await app.DisposeAsync(); }
         }
-        var files = new PairingFiles(GatewayConfigFile.PathIn(DataDirectory), Path.Combine(DataDirectory, "pairing-codes.json"));
+        var files = new PairingFiles(GatewayConfigFile.PathIn(DataDirectory), Path.Combine(DataDirectory, "pairing-codes.json"), TestGateway.StateOf(DataDirectory));   // a group keeps its codes in its state
         server = await PairingClient.PairAsync(ManagementUrl, files.Codes().Create(ServerRoles.Close(ServerRole.Admin | ServerRole.Approver | ServerRole.Publisher)).Code, console);
     }
 
     public async ValueTask DisposeAsync()
     {
         if (app is not null) { await app.StopAsync(); await app.DisposeAsync(); }
-        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
         TestFolder.Delete(root);
     }
 

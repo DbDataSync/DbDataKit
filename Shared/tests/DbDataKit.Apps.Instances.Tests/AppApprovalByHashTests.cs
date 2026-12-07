@@ -1,3 +1,4 @@
+using DbDataKit.Testing.State;
 using DbDataKit.State;
 
 namespace DbDataKit.Apps.Tests;
@@ -5,6 +6,7 @@ namespace DbDataKit.Apps.Tests;
 /// <summary>Approval by content hash (plan 26, AP15): the approval is given before publishing, for the hash of the bytes a version will contain, and the publish step requires it.</summary>
 public sealed class AppApprovalByHashTests : IDisposable
 {
+    private readonly TestStateDatabases states = new();
     private readonly string folder = Path.Combine(Path.GetTempPath(), "app-approval-" + Guid.NewGuid().ToString("N")[..8]);
     private readonly DefinitionStore definitions;
     private readonly AppInstanceStore apps;
@@ -13,7 +15,7 @@ public sealed class AppApprovalByHashTests : IDisposable
     public AppApprovalByHashTests()
     {
         Directory.CreateDirectory(folder);
-        definitions = new DefinitionStore(StateDatabase.OpenModules(Path.Combine(folder, "state.db"), [DefinitionsModule.Module]));
+        definitions = new DefinitionStore(states.Open("state.db", [DefinitionsModule.Module]));
         apps = new AppInstanceStore(definitions);
         approvals = new AppApprovalStore(definitions, approvers: new InMemoryApprovers()
             .Add("u-grace", "Grace", approver: true).Add("u-ada", "Ada", approver: true).Add("u-bob", "Bob", approver: false));
@@ -21,7 +23,7 @@ public sealed class AppApprovalByHashTests : IDisposable
 
     public void Dispose()
     {
-        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        states.Dispose();
         try { Directory.Delete(folder, true); } catch (IOException) { }
     }
 

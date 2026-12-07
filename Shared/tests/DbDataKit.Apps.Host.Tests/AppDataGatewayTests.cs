@@ -1,3 +1,4 @@
+using DbDataKit.Testing.State;
 using System.Text;
 using DbDataKit.Identity;
 using DbDataKit.State;
@@ -11,6 +12,7 @@ namespace DbDataKit.Apps.Tests;
 /// </summary>
 public sealed class AppDataGatewayTests : IDisposable
 {
+    private readonly TestStateDatabase state = TestStateDatabase.Create();
     private readonly string folder = Path.Combine(Path.GetTempPath(), "app-gateway-" + Guid.NewGuid().ToString("N")[..8]);
     private readonly Recorder data = new();
     private readonly DefinitionStore definitions;
@@ -23,7 +25,7 @@ public sealed class AppDataGatewayTests : IDisposable
     public AppDataGatewayTests()
     {
         Directory.CreateDirectory(folder);
-        definitions = new DefinitionStore(StateDatabase.OpenModules(Path.Combine(folder, "state.db"), [DefinitionsModule.Module]));
+        definitions = new DefinitionStore(state.Open([DefinitionsModule.Module]));
         instances = new AppInstanceStore(definitions);
         approvals = new AppApprovalStore(definitions);
         // the tokens are the identity home's: a real home (provider, keys, clients) that knows what each instance's approved manifest allows
@@ -38,7 +40,7 @@ public sealed class AppDataGatewayTests : IDisposable
     public void Dispose()
     {
         home.Dispose();
-        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        state.Dispose();
         try { Directory.Delete(folder, true); } catch (IOException) { }
     }
 

@@ -1,3 +1,4 @@
+using DbDataKit.Testing.State;
 using System.Net;
 using System.Text;
 using System.Text.Json.Nodes;
@@ -17,7 +18,7 @@ namespace DbDataRunner.Tests;
 /// </summary>
 public sealed class RunnerOperationsTests
 {
-    public static TheoryData<string> Engines => StateEngines.Engines;
+    public static TheoryData<string> Engines => [.. TestEngines.ServerIds];
 
     // a package whose task runs a program of the runner (dotnet, which every test machine has): it needs no file of its own, so the version is small enough to carry in the call
     private static string Manifest => PackageManifestWriter.Write(new PackageManifest("hello", null, new PackageLaunch(LaunchKind.Executable, Command: "dotnet", Args: ["--list-runtimes"]),
@@ -90,7 +91,7 @@ public sealed class RunnerOperationsTests
     [Fact]
     public async Task A_task_that_changes_tables_is_not_started_through_the_operation()
     {
-        await using var h = new RunnerHarness(StateEngineIds.Sqlite);
+        await using var h = new RunnerHarness();
         h.Install(SamplePackage.Task("ok") with { Capabilities = ["ddl"] });
         await h.StartAsync();
         await h.WaitAsync(async () => (await h.PostAsync("/api/v1/operations/task/list", ServerRole.Viewer, new { })).Body!["tasks"]!.AsArray().FirstOrDefault(), "the task to be scheduled");
@@ -106,7 +107,7 @@ public sealed class RunnerOperationsTests
     [Fact]
     public async Task An_administrator_sets_the_publishing_settings_and_loosens_a_default_through_the_operations_and_a_viewer_reads_them()
     {
-        await using var h = new RunnerHarness(StateEngineIds.Sqlite);
+        await using var h = new RunnerHarness();
         await h.StartAsync();
 
         // a viewer reads the settings; only an administrator changes them, and the change is the route's own
@@ -136,7 +137,7 @@ public sealed class RunnerOperationsTests
     [Fact]
     public async Task An_administrator_binds_a_packages_slot_through_the_operation_and_unbinds_it_and_a_viewer_may_not()
     {
-        await using var h = new RunnerHarness(StateEngineIds.Sqlite);
+        await using var h = new RunnerHarness();
         await h.StartAsync();
         using var publisher = await PublisherClient.PairAsync(h, "builder-a");
         var package = FakePackage.Make("orders", "1", SamplePackage.Task("load") with { Connections = [new ConnectionSlot("source", "sqlserver")] });
@@ -175,7 +176,7 @@ public sealed class RunnerOperationsTests
     [Fact]
     public async Task An_administrator_sets_an_instances_labels_through_the_operation_as_the_route_does_and_a_viewer_reads_them_and_the_lineage()
     {
-        await using var h = new RunnerHarness(StateEngineIds.Sqlite);
+        await using var h = new RunnerHarness();
         await h.StartAsync();
 
         // this instance when none is named; an operator is refused by the decision point and nothing changes

@@ -55,7 +55,6 @@ public sealed class AppsViewsRouteTests : IAsyncLifetime
     public async ValueTask DisposeAsync()
     {
         if (app is not null) { await app.StopAsync(); await app.DisposeAsync(); }
-        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
         TestFolder.Delete(dataDirectory);
     }
 
@@ -77,7 +76,7 @@ public sealed class AppsViewsRouteTests : IAsyncLifetime
 
         // the state is made before the host is, as an operator's commands would: two people of the home with a role on the app, one whose group reaches the warehouse and one whose does not, and two apps with the same dashboard,
         // one that lists the semantic model and one that does not
-        var database = GatewayState.Open(dataDirectory);
+        var database = TestGateway.StateOf(dataDirectory);
         var users = new IdentityUserStore(database);
         var ada = users.CreateUser("Ada Lovelace", "ada@example.invalid", UserRole.Viewer).Id;
         var bob = users.CreateUser("Bob Babbage", "bob@example.invalid", UserRole.Viewer).Id;
@@ -118,7 +117,7 @@ public sealed class AppsViewsRouteTests : IAsyncLifetime
                 settings["Gateway:Identity:Listen"] = $"https://127.0.0.1:{identityPort}";
             }
             first = false;
-            return GatewayHost.Build([], b => b.Configuration.AddInMemoryCollection(settings));
+            return TestGateway.Build([], b => b.Configuration.AddInMemoryCollection(settings));
         });
         return (Trusting($"https://localhost:{appsPort}"), Trusting($"https://localhost:{identityPort}"), database, ada, bob);
     }

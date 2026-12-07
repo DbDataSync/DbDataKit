@@ -241,7 +241,7 @@ internal sealed class SyncOnRunner : IAsyncDisposable
 
         // the console, here: what a person reaches the runner's screens through
         var consoleDirectory = Path.Combine(Root, "console");
-        console = ConsoleHost.Build(new ConsoleSettings(consoleDirectory, new Uri("https://localhost:0")), ConsoleHost.Certificate(consoleDirectory), _ => { }, webRoot: Path.Combine(consoleDirectory, "none"));
+        console = TestConsole.Build(new ConsoleSettings(consoleDirectory, new Uri("https://localhost:0")), ConsoleHost.Certificate(consoleDirectory), _ => { }, webRoot: Path.Combine(consoleDirectory, "none"));
         await console.StartAsync();
         http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true, UseCookies = false }) { BaseAddress = new Uri(console.Urls.First()), Timeout = TimeSpan.FromMinutes(8) };
         var instances = console.Services.GetRequiredService<ConsoleInstances>();
@@ -510,7 +510,7 @@ internal sealed class SyncOnRunner : IAsyncDisposable
     {
         try
         {
-            var state = StateDatabase.OpenModules(Path.Combine(RunnerDirectory, "state.db"), DbDataKit.Runner.RunnerNames.EngineModules, new StateScope(Group: "main", Service: DbDataKit.Runner.RunnerNames.ServiceId));
+            var state = TestFolderStates.For(RunnerDirectory).Open(DbDataKit.Runner.RunnerNames.EngineModules, new StateScope(Group: "main", Service: DbDataKit.Runner.RunnerNames.ServiceId));
             var runs = new RunStore(state, DbDataKit.Runner.RunnerNames.EngineService);
             var text = new System.Text.StringBuilder();
             foreach (var run in runs.Read(new RunQuery(Service: DbDataKit.Runner.RunnerNames.EngineService, JobId: $"{Package}/{Channel}/{task}", Limit: 3)))

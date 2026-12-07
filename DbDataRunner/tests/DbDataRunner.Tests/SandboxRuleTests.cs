@@ -35,7 +35,7 @@ public sealed class SandboxRuleTests
     [Fact]
     public async Task A_version_that_is_not_hosted_waits_until_an_administrator_allows_exactly_that_version_and_then_runs_labelled()
     {
-        await using var h = new RunnerHarness(StateEngineIds.Sqlite, allowEveryVersion: false);
+        await using var h = new RunnerHarness(allowEveryVersion: false);
         var installed = h.Install(SamplePackage.Task("ok"));
         await h.StartAsync();
         var version = installed.Version.ToString(System.Globalization.CultureInfo.InvariantCulture);

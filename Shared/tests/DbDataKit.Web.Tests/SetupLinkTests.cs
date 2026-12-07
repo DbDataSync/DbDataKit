@@ -1,3 +1,4 @@
+using DbDataKit.Testing.State;
 using DbDataKit.State;
 using DbDataKit.Web.Auth;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -7,11 +8,12 @@ namespace DbDataKit.Web.Tests;
 /// <summary>Plan 23a FQ19: the setup link of a new install: its lifetime setting, the link as a whole address, and the first-run host that writes it.</summary>
 public sealed class SetupLinkTests : IDisposable
 {
+    private readonly TestStateDatabases states = new();
     private readonly string _root = Directory.CreateTempSubdirectory("ddk-setup-link-").FullName;
 
     public void Dispose()
     {
-        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        states.Dispose();
         try { Directory.Delete(_root, recursive: true); } catch (IOException) { }
     }
 
@@ -24,7 +26,7 @@ public sealed class SetupLinkTests : IDisposable
 
     private (UserStore Users, InviteStore Invites) Stores()
     {
-        var database = new StateDatabase(Path.Combine(_root, "state.db"), new StateSchema([IdentitySchema.Accounts, IdentitySchema.Invites, IdentitySchema.AccountKeys]));
+        var database = states.Open("state.db", new StateSchema([IdentitySchema.Accounts, IdentitySchema.Invites, IdentitySchema.AccountKeys]));
         return (new UserStore(database), new InviteStore(database));
     }
 

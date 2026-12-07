@@ -66,7 +66,7 @@ public sealed class SqlServerFlightTests : IAsyncLifetime
 
         // sql_pass is decided by the database: its caller brings database credentials
         HomeSeed.Open(settings, ["sql", "odbc", "sql_odbc_infoschema"]);
-        _app = GatewayHost.Build([], b => b.Configuration.AddInMemoryCollection(settings));
+        _app = TestGateway.Build([], b => b.Configuration.AddInMemoryCollection(settings));
         await _app.StartAsync();
         _aliceToken = HomeSeed.ServiceAccount(_app.Services.GetRequiredService<DbDataKit.State.StateDatabase>(), "alice");
         _address = _app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.First()

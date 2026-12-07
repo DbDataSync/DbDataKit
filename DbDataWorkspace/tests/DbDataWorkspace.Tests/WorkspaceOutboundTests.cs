@@ -1,3 +1,4 @@
+using DbDataKit.Testing.State;
 using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
@@ -75,17 +76,17 @@ public sealed class WorkspaceOutboundTests
             open.Outbound.Check("runner.call", new Uri(RunnerAddress));
         }
 
+        using var state = TestStateDatabase.Create();
         var directory = Directory.CreateTempSubdirectory("ddw-outbound-").FullName;
         try
         {
             File.WriteAllText(Path.Combine(directory, "server.yaml"), "outbound:\n  - https://api.nuget.org\n");
-            var failure = Assert.Throws<OutboundSettingsException>(() => WorkspaceServer.Build(new WorkspaceSettings(directory, new Uri("https://127.0.0.1:0")), WorkspaceServer.Certificate(directory), _ => { }));
+            var failure = Assert.Throws<OutboundSettingsException>(() => WorkspaceServer.Build(new WorkspaceSettings(directory, new Uri("https://127.0.0.1:0")) { State = state.ResolvedSettings }, WorkspaceServer.Certificate(directory), _ => { }));
             Assert.Contains("server.yaml", failure.Message);
             Assert.Contains("dbdatakit-workspace outbound set", failure.Message);
         }
         finally
         {
-            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
             try { Directory.Delete(directory, true); } catch (IOException) { }
         }
     }

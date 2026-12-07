@@ -59,7 +59,7 @@ public sealed class SecretLeakTests : IDisposable
         ["Gateway:DataSources:lit:Groups:0"] = HomeSeed.Group,
     };
 
-    private WebApplication Build(Dictionary<string, string?> settings) => GatewayHost.Build([], b =>
+    private WebApplication Build(Dictionary<string, string?> settings) => TestGateway.Build([], b =>
     {
         b.Configuration.AddInMemoryCollection(settings);
         b.Logging.SetMinimumLevel(LogLevel.Trace);

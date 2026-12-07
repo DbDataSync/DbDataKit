@@ -18,13 +18,12 @@ public sealed class ConsoleDevelopmentModeTests : IDisposable
 
     public void Dispose()
     {
-        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
         TestFolders.Delete(_directory);
     }
 
     private async Task<(WebApplication App, HttpClient Http)> StartAsync(bool development)
     {
-        var app = ConsoleHost.Build(new ConsoleSettings(_directory, new Uri("https://localhost:0")) { Development = development }, ConsoleHost.Certificate(_directory), _ => { },
+        var app = TestConsole.Build(new ConsoleSettings(_directory, new Uri("https://localhost:0")) { Development = development }, ConsoleHost.Certificate(_directory), _ => { },
             webRoot: Path.Combine(_directory, "none"));
         await app.StartAsync();
         return (app, new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true }) { BaseAddress = new Uri(app.Urls.First()) });
@@ -76,7 +75,7 @@ public sealed class ConsoleDevelopmentModeTests : IDisposable
     {
         var (output, error) = (new StringWriter(), new StringWriter());
 
-        var exit = await ConsoleCli.Router(_ => null).RunAsync(["server", "run", "--repo", _directory, "--listen", "https://0.0.0.0:0", DevelopmentFlag.Flag],
+        var exit = await ConsoleCli.Router(TestConsole.Environment(_directory)).RunAsync(["server", "run", "--repo", _directory, "--listen", "https://0.0.0.0:0", DevelopmentFlag.Flag],
             new CliContext(output, error, TextReader.Null));
 
         Assert.NotEqual(0, exit);

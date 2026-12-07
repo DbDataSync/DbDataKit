@@ -28,7 +28,7 @@ public sealed class SyncDeployPreflightTests : IAsyncLifetime
         directory = Path.Combine(h.Root, "workspace");
         Directory.CreateDirectory(directory);
 
-        workspace = WorkspaceServer.Build(new WorkspaceSettings(directory, new Uri("https://127.0.0.1:0")), WorkspaceServer.Certificate(directory), _ => { });
+        workspace = TestConsole.Build(new WorkspaceSettings(directory, new Uri("https://127.0.0.1:0")), WorkspaceServer.Certificate(directory), _ => { });
         await workspace.StartAsync();
 
         // a CI runner is slow to start the engine's process: the deploy waits for the preflight longer than a person's two minutes, so the test reads its outcome, not a 202

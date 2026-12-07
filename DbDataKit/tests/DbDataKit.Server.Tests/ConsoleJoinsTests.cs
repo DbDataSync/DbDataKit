@@ -23,7 +23,7 @@ public sealed class ConsoleJoinsTests : IDisposable
     {
         var (o, e) = (new StringWriter(), new StringWriter());
         var context = new CliContext(o, e, TextReader.Null);
-        var exit = await ConsoleCli.RunAsync([.. args, "--repo", directory], context);
+        var exit = await TestConsole.RunAsync([.. args, "--repo", directory], context);
         return (exit, o.ToString(), e.ToString(), context.Data);
     }
 
@@ -41,11 +41,11 @@ public sealed class ConsoleJoinsTests : IDisposable
         var token = command.Split(' ')[5];
         Assert.NotNull(JoinTokens.Normalize(token));
 
-        var record = new StateJoinTokenStore(ConsoleState.Open(directory)).All().Single();
+        var record = new StateJoinTokenStore(TestConsole.StateOf(directory)).All().Single();
         Assert.Equal((made.Data["token_id"], "runner", "night", JoinTokens.VerifierFor(token)), ((object?)record.Id, record.Product, record.Group, record.Verifier));
         Assert.True(ServerRoles.Allows(record.Ceiling, ServerRole.Operator) && !ServerRoles.Allows(record.Ceiling, ServerRole.Admin));
         Assert.InRange(record.ExpiresAt - record.MadeAt, TimeSpan.FromMinutes(29), TimeSpan.FromMinutes(31));
-        var audit = new AuditLog(ConsoleState.Open(directory), ConsoleState.ServiceId).Read(new AuditQuery(VerbPrefix: ConsoleJoins.InviteVerb));
+        var audit = new AuditLog(TestConsole.StateOf(directory), ConsoleState.ServiceId).Read(new AuditQuery(VerbPrefix: ConsoleJoins.InviteVerb));
         Assert.DoesNotContain(token, Assert.Single(audit).Entry.Detail);
 
         Assert.Contains("only a server on this machine reaches", (await Run("setup", "invite", "gateway", "--url", "https://localhost:7800")).Out);
@@ -58,7 +58,7 @@ public sealed class ConsoleJoinsTests : IDisposable
     [Fact]
     public async Task The_join_route_answers_without_a_sign_in()
     {
-        var app = ConsoleHost.Build(new ConsoleSettings(directory, new Uri("https://localhost:0")), ConsoleHost.Certificate(directory), _ => { }, webRoot: Path.Combine(directory, "none"));
+        var app = TestConsole.Build(new ConsoleSettings(directory, new Uri("https://localhost:0")), ConsoleHost.Certificate(directory), _ => { }, webRoot: Path.Combine(directory, "none"));
         await app.StartAsync();
         try
         {

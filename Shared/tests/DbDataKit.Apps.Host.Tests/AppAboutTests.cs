@@ -1,3 +1,4 @@
+using DbDataKit.Testing.State;
 using System.Text;
 using DbDataKit.State;
 
@@ -6,6 +7,7 @@ namespace DbDataKit.Apps.Tests;
 /// <summary>An app's about page and the approvals behind it (plan 26, AP15 and AP18).</summary>
 public sealed class AppAboutTests : IDisposable
 {
+    private readonly TestStateDatabase state = TestStateDatabase.Create();
     private readonly string folder = Path.Combine(Path.GetTempPath(), "app-about-" + Guid.NewGuid().ToString("N")[..8]);
     private readonly DefinitionStore definitions;
     private readonly AppInstanceStore store;
@@ -14,14 +16,14 @@ public sealed class AppAboutTests : IDisposable
     public AppAboutTests()
     {
         Directory.CreateDirectory(folder);
-        definitions = new DefinitionStore(StateDatabase.OpenModules(Path.Combine(folder, "state.db"), [DefinitionsModule.Module]));
+        definitions = new DefinitionStore(state.Open([DefinitionsModule.Module]));
         store = new AppInstanceStore(definitions);
         approvals = new AppApprovalStore(definitions);
     }
 
     public void Dispose()
     {
-        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        state.Dispose();
         try { Directory.Delete(folder, true); } catch (IOException) { }
     }
 

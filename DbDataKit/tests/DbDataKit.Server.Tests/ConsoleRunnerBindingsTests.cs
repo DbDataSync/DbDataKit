@@ -43,7 +43,7 @@ public sealed class ConsoleRunnerBindingsTests : IAsyncLifetime
     private async Task StartAsync()
     {
         var settings = new ConsoleSettings(_directory, new Uri("https://localhost:0"));
-        _app = ConsoleHost.Build(settings, ConsoleHost.Certificate(_directory), _ => { }, webRoot: _directory);
+        _app = TestConsole.Build(settings, ConsoleHost.Certificate(_directory), _ => { }, webRoot: _directory);
         await _app.StartAsync();
         _http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true, UseCookies = false }) { BaseAddress = new Uri(_app.Urls.First()) };
         _admin = Session(UserRole.Admin);

@@ -42,7 +42,7 @@ internal sealed class PairedRunner : IAsyncDisposable
     public static async Task<PairedRunner> StartAsync(string id = "runner-1", Func<StateDatabase, ITaskRunner>? tasks = null)
     {
         var directory = Directory.CreateTempSubdirectory("ddk-paired-runner").FullName;
-        var state = StateOpener.Open(new StateSettings(), Path.Combine(directory, "state.db"), [.. RunnerNames.EngineModules, TrustModule.Module], new StateScope(Group: RunnerNames.DefaultGroup, Service: RunnerNames.ServiceId));
+        var state = StateOpener.Open(TestFolderStates.For(directory).ResolvedSettings, Path.Combine(directory, "state.db"), [.. RunnerNames.EngineModules, TrustModule.Module], new StateScope(Group: RunnerNames.DefaultGroup, Service: RunnerNames.ServiceId));
         var host = new RunnerHost(new RunnerHostSettings(Path.Combine(directory, "runner"))
         {
             Channels = ["dev", "prod"],
@@ -82,7 +82,6 @@ internal sealed class PairedRunner : IAsyncDisposable
     {
         await Host.DisposeAsync();
         await Server.DisposeAsync();
-        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
         TestFolders.Delete(_directory);
     }
 }

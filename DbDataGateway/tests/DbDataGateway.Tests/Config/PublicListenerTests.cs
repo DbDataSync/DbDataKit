@@ -66,7 +66,6 @@ public sealed class PublicListenerTests : IAsyncLifetime
     public async ValueTask DisposeAsync()
     {
         if (app is not null) { await app.StopAsync(); await app.DisposeAsync(); }
-        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
         TestFolder.Delete(dataDirectory);
     }
 
@@ -88,14 +87,14 @@ public sealed class PublicListenerTests : IAsyncLifetime
             if (!first)
             {
                 publicPort = FreePort();
-                if (client is { } c) new OidcClients(GatewayState.Open(dataDirectory)).SetRedirectUris(c.Id, [$"https://localhost:{publicPort}{c.CallbackPath}"]);
+                if (client is { } c) new OidcClients(TestGateway.StateOf(dataDirectory)).SetRedirectUris(c.Id, [$"https://localhost:{publicPort}{c.CallbackPath}"]);
             }
             first = false;
             var args = new List<string> { $"--Gateway:DataDirectory={dataDirectory}", "--Gateway:Management:Enabled=false", "--Gateway:DefinitionPollSeconds=1", $"--Gateway:Public:Listen=https://127.0.0.1:{publicPort}" };
             args.AddRange(modules.Select((m, i) => $"--Gateway:Modules:{i}={m}"));
             args.AddRange(more);
             if (perAttempt is not null) args.AddRange(perAttempt());
-            return GatewayHost.Build([.. args]);
+            return TestGateway.Build([.. args]);
         });
     }
 
@@ -139,7 +138,7 @@ public sealed class PublicListenerTests : IAsyncLifetime
         string ada;
         string clientId;
         {
-            var database = GatewayState.Open(dataDirectory);
+            var database = TestGateway.StateOf(dataDirectory);
             ada = new IdentityUserStore(database).CreateUser("Ada Lovelace", "ada@example.invalid", UserRole.Viewer).Id;
             new HomeDirectory(database).AssignApp(AssignmentSubject.User(ada), "acme", ServerRole.Viewer);
             var instances = new AppInstanceStore(new DefinitionStore(database));
@@ -221,7 +220,7 @@ public sealed class PublicListenerTests : IAsyncLifetime
         publicPort = FreePort();
         string ada, clientId;
         {
-            var database = GatewayState.Open(dataDirectory);
+            var database = TestGateway.StateOf(dataDirectory);
             ada = new IdentityUserStore(database).CreateUser("Ada Lovelace", "ada@example.invalid", UserRole.Viewer).Id;
             new HomeDirectory(database).AssignApp(AssignmentSubject.User(ada), "acme", ServerRole.Viewer);
             var instances = new AppInstanceStore(new DefinitionStore(database));

@@ -70,7 +70,7 @@ public sealed class MetadataGoldenTests : IAsyncLifetime
             settings["Gateway:DataSources:gtext:ConnectionString"] = $"Driver={{Microsoft Text Driver (*.txt; *.csv)}};Dbq={_dir};Extensions=asc,csv,tab,txt;";
         }
         HomeSeed.Open(settings, [.. settings.Keys.Where(k => k.EndsWith(":Provider")).Select(k => k.Split(':')[2])]);
-        _app = GatewayHost.Build([], b => b.Configuration.AddInMemoryCollection(settings));
+        _app = TestGateway.Build([], b => b.Configuration.AddInMemoryCollection(settings));
         await _app.StartAsync();
         _aliceToken = HomeSeed.ServiceAccount(_app.Services.GetRequiredService<DbDataKit.State.StateDatabase>(), "alice");
         _address = _app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.First().Replace("0.0.0.0", "127.0.0.1");

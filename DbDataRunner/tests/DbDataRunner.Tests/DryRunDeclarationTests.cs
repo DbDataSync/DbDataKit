@@ -19,7 +19,7 @@ public sealed class DryRunDeclarationTests
     [Fact]
     public async Task The_api_refuses_a_dry_run_of_a_task_that_does_not_declare_one_and_queues_one_of_a_task_that_does()
     {
-        await using var h = new RunnerHarness(StateEngineIds.Sqlite);
+        await using var h = new RunnerHarness();
         h.Install(SamplePackage.Task("plain"), Declared("checked"));
         await h.StartAsync();
 
@@ -41,13 +41,13 @@ public sealed class DryRunDeclarationTests
     [Fact]
     public async Task The_command_line_refuses_a_dry_run_of_a_task_that_does_not_declare_one()
     {
-        await using var h = new RunnerHarness(StateEngineIds.Sqlite);
+        await using var h = new RunnerHarness();
         h.Install(SamplePackage.Task("plain"), Declared("checked"));
 
         async Task<(int Exit, string Out, string Error)> Run(params string[] args)
         {
             var (output, error) = (new StringWriter(), new StringWriter());
-            var exit = await RunnerCli.Router(_ => null).RunAsync([.. args, "--repo", h.Directory], new CliContext(output, error, TextReader.Null));
+            var exit = await RunnerCli.Router(h.StateVariables).RunAsync([.. args, "--repo", h.Directory], new CliContext(output, error, TextReader.Null));
             return (exit, output.ToString(), error.ToString());
         }
 
@@ -65,11 +65,11 @@ public sealed class DryRunDeclarationTests
     [Fact]
     public async Task The_command_line_does_not_offer_a_dry_run_of_a_ddl_task_that_does_not_declare_one()
     {
-        await using var h = new RunnerHarness(StateEngineIds.Sqlite);
+        await using var h = new RunnerHarness();
         h.Install(SamplePackage.Task("ddl") with { Capabilities = [TaskCapabilities.Ddl] });
 
         var (output, error) = (new StringWriter(), new StringWriter());
-        var router = RunnerCli.Router(_ => null);
+        var router = RunnerCli.Router(h.StateVariables);
         Assert.Equal(CliExit.Failure, await router.RunAsync(["tasks", "run", "sample/dev/ddl", "--dry-run", "--repo", h.Directory], new CliContext(output, error, TextReader.Null)));
         Assert.Contains("run for real", error.ToString(), StringComparison.Ordinal);
 

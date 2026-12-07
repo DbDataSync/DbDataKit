@@ -76,7 +76,6 @@ public sealed class FeedsModuleTests : IAsyncLifetime
     public async ValueTask DisposeAsync()
     {
         if (app is not null) { await app.StopAsync(); await app.DisposeAsync(); }
-        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
         TestFolder.Delete(dataDirectory);
     }
 
@@ -91,7 +90,7 @@ public sealed class FeedsModuleTests : IAsyncLifetime
                 "--Gateway:Management:Enabled=true", $"--Gateway:Management:Listen=https://127.0.0.1:{managementPort}", "--Gateway:DefinitionPollSeconds=1"];
             if (feeds) args.AddRange(["--Gateway:Modules:1=feeds", $"--Gateway:Rest:Listen=https://127.0.0.1:{feedsPort}"]);
             args.AddRange(more);
-            app = GatewayHost.Build([.. args]);
+            app = TestGateway.Build([.. args]);
             try
             {
                 await app.StartAsync();
@@ -310,7 +309,7 @@ public sealed class FeedsModuleTests : IAsyncLifetime
         var port = FreePort();
         var refused = await Assert.ThrowsAnyAsync<Exception>(async () =>
         {
-            app = GatewayHost.Build([$"--Gateway:DataDirectory={dataDirectory}", "--Gateway:Modules:0=flightsql", "--Gateway:Modules:1=feeds", $"--Gateway:FlightSql:Listen=https://127.0.0.1:{port}", $"--Gateway:Rest:Listen=https://127.0.0.1:{port}"]);
+            app = TestGateway.Build([$"--Gateway:DataDirectory={dataDirectory}", "--Gateway:Modules:0=flightsql", "--Gateway:Modules:1=feeds", $"--Gateway:FlightSql:Listen=https://127.0.0.1:{port}", $"--Gateway:Rest:Listen=https://127.0.0.1:{port}"]);
             await app.StartAsync();
         });
         Assert.Contains("feeds module has its own port", refused.ToString());

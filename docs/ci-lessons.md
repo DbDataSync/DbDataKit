@@ -356,6 +356,15 @@ The CI runners are small (two cores, Windows and Linux), run many jobs at once, 
 | two Playwright servers fail to start, one with `address already in use` | a new fixture server took a port another story has (the table is in the comments of `playwright.config.ts`) | search the config and the other open branches for the port before you take it; the Workspace server is 8611 |
 | a test that holds a port with a `TcpListener` so a server's start fails (a startup-failure test) sees the server start on that port on Linux, and the failure file never names the port | setting `ExclusiveAddressUse = false` (or `OperatingSystem.IsWindows()`, which is false there) on a Linux socket asks for `SO_REUSEPORT`, so a second listener may share the port | set `ExclusiveAddressUse = true` on Windows only and leave it untouched on Linux (`ServerStartupTests` of each server) |
 
+### Suites that keep their state on PostgreSQL (`DbDataKit.Testing.State`)
+
+| Signature | Cause | Fix |
+| --- | --- | --- |
+| `53100: could not resize shared memory segment "/PostgreSQL..." to ... bytes: No space left on device` in a state test | the testenv container had Docker's default `/dev/shm` of 64 MB, which a whole suite's parallel queries use up | `testenv/docker-compose.yml` gives `postgres` and `postgres16` `shm_size: 256mb`; a container made before that keeps 64 MB until `testenv/testenv.sh down` and `up` |
+| many tests of one run fail at once with `57P03: the database system is in recovery mode` (or `is not yet accepting connections`) | the server restarted after a backend crashed (`docker logs dbkit-test-postgres` shows `terminated by signal 11`); every test in that minute or two fails | run the failed tests again; if it recurs, keep the server log with the report |
+| a server test pairs with a code it made and gets `The server did not accept the code` | a server on PostgreSQL or SQL Server is a group, which keeps its pairing codes in its state; the test wrote the code to the file a server alone (SQLite) reads | make the code with `PairingFiles(..., group: <the server's StateDatabase>)` |
+| a command run on a test server's folder (`identity`, `apps`, `views`, `state`) reads an empty state, or a test that reads the server's state finds nothing | the test named the server's database to the host alone (an in-memory setting or a flag); the command reads the folder's settings file and the environment | the Gateway's tests: `TestGateway.WriteState(folder)` before the command; the console's: `TestConsole.RunAsync`, which gives the command the state variables of its `--repo` |
+
 ### Workspace builds (Bun, the vendored store, the network namespace)
 
 | Signature | Cause | Fix |

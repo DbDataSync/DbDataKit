@@ -16,7 +16,7 @@ public sealed class RunnerQualityApiTests
 
     private static async Task<RunnerHarness> WithResultsAsync()
     {
-        var h = new RunnerHarness(StateEngineIds.Sqlite);
+        var h = new RunnerHarness();
         await h.StartAsync();
         var store = new QualityStore(h.State);
         store.Record(new CheckResultRecord("orders_id_unique", Dataset, CheckOutcome.Fail, At, 3, 0, ["order_id=7"], "0197f0e0-0000-7000-8000-0000000000aa", "block"));
@@ -54,7 +54,7 @@ public sealed class RunnerQualityApiTests
     [Fact]
     public async Task A_recheck_queues_the_check_task_of_the_package_whose_run_recorded_the_results()
     {
-        var h = new RunnerHarness(StateEngineIds.Sqlite);
+        var h = new RunnerHarness();
         await using var _ = h;
         h.Install(SamplePackage.Task("ok"), SamplePackage.Task("check") with { Inputs = [new TaskInput("dataset", Default: "")] });
         await h.StartAsync();

@@ -1,3 +1,4 @@
+using DbDataKit.Testing.State;
 using System.Net;
 using System.Text;
 using System.Text.Json.Nodes;
@@ -22,6 +23,7 @@ namespace DbDataKit.Authoring.Tests;
 /// </summary>
 public sealed partial class WorkspaceApiTests : IAsyncLifetime
 {
+    private readonly TestStateDatabases states = new();
     private const string InstanceId = "app-server-1";
     private readonly string root = Directory.CreateTempSubdirectory("authoring-").FullName;
     private readonly ConsoleSigningKey key = ConsoleSigningKey.Generate();
@@ -80,7 +82,7 @@ public sealed partial class WorkspaceApiTests : IAsyncLifetime
     {
         Directory.CreateDirectory(ServerDir);
         app1 = MakeAppProject(Path.Combine(root, "orders-app"));
-        store = new WorkspaceStore(StateDatabase.OpenModules(Path.Combine(ServerDir, "state.db"), [WorkspaceModule.Module]));
+        store = new WorkspaceStore(states.Open("state.db", [WorkspaceModule.Module]));
         Serve("orders", app1);
         var builder = WebApplication.CreateSlimBuilder();
         builder.Logging.ClearProviders();
@@ -104,6 +106,7 @@ public sealed partial class WorkspaceApiTests : IAsyncLifetime
         http.Dispose();
         await app.StopAsync();
         await app.DisposeAsync();
+        states.Dispose();
         try
         {
             foreach (var file in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories)) File.SetAttributes(file, FileAttributes.Normal);

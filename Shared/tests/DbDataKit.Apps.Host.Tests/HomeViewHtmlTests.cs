@@ -1,3 +1,4 @@
+using DbDataKit.Testing.State;
 using System.Text;
 using DbDataKit.Identity;
 using DbDataKit.State;
@@ -7,20 +8,21 @@ namespace DbDataKit.Apps.Tests;
 /// <summary>A portal's declarative home (plan 26, AP12): its text, links and tiles as the shell draws them, a person seeing only the tiles for apps they may open, and nothing that is script.</summary>
 public sealed class HomeViewHtmlTests : IDisposable
 {
+    private readonly TestStateDatabase state = TestStateDatabase.Create();
     private readonly string folder = Path.Combine(Path.GetTempPath(), "home-view-html-" + Guid.NewGuid().ToString("N")[..8]);
     private readonly AppInstanceStore store;
 
     public HomeViewHtmlTests()
     {
         Directory.CreateDirectory(folder);
-        store = new AppInstanceStore(new DefinitionStore(StateDatabase.OpenModules(Path.Combine(folder, "state.db"), [DefinitionsModule.Module])));
+        store = new AppInstanceStore(new DefinitionStore(state.Open([DefinitionsModule.Module])));
         store.PublishApp(new AppPackage("schemaVersion: 1\nname: notes\nversion: 1.0.0\nentry: index.html\nroles: [viewer]\ndescription: Notes of the day\n", new Dictionary<string, byte[]> { ["index.html"] = "<!doctype html>"u8.ToArray() }), "ada");
         foreach (var name in new[] { "sales", "hr", "secret" }) store.Save(new AppInstance(name, "notes", Title: name.ToUpperInvariant()), "ada");
     }
 
     public void Dispose()
     {
-        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        state.Dispose();
         try { Directory.Delete(folder, true); } catch (IOException) { }
     }
 

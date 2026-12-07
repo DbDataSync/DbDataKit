@@ -41,7 +41,7 @@ public sealed class ConsoleServerOperationsListingTests : IAsyncLifetime
             });
             web.MapServerOperations(new OperationCatalog([add]), new OperationPipeline());
         });
-        app = ConsoleHost.Build(new ConsoleSettings(directory, new Uri("https://localhost:0")), ConsoleHost.Certificate(directory), _ => { }, webRoot: Path.Combine(directory, "none"), configure: services =>
+        app = TestConsole.Build(new ConsoleSettings(directory, new Uri("https://localhost:0")), ConsoleHost.Certificate(directory), _ => { }, webRoot: Path.Combine(directory, "none"), configure: services =>
         {
             // the listing waits on the fake clock; everything else keeps the real one
             services.Remove(services.Single(d => d.ServiceType == typeof(IHostedService) && d.ImplementationType == typeof(ConsoleServerOperationsListing)));

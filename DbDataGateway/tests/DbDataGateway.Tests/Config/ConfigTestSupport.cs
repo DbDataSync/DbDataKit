@@ -36,7 +36,7 @@ internal static class ConfigTestSupport
     /// <summary>The management audit of the gateway in <paramref name="dataDirectory"/>, oldest first, each entry as the JSON it is kept as (plan 20 O02: in the state, no longer a file).</summary>
     public static List<System.Text.Json.Nodes.JsonNode> AuditEntries(string dataDirectory)
     {
-        var log = new DbDataGateway.Server.State.StateAuditLog(DbDataGateway.Server.State.GatewayState.Open(dataDirectory));
+        var log = new DbDataGateway.Server.State.StateAuditLog(TestGateway.StateOf(dataDirectory));
         var json = new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web);
         return [.. log.Read(int.MaxValue).Select(e => System.Text.Json.Nodes.JsonNode.Parse(System.Text.Json.JsonSerializer.Serialize(e, json))!)];
     }

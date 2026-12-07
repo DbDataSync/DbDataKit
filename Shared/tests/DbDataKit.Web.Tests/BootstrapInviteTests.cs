@@ -1,3 +1,4 @@
+using DbDataKit.Testing.State;
 using DbDataKit.State;
 using DbDataKit.Web.Auth;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -12,6 +13,7 @@ namespace DbDataKit.Web.Tests;
 /// </summary>
 public sealed class BootstrapInviteTests
 {
+    private readonly TestStateDatabases states = new();
     private static readonly AuthProduct Product = new("DbDataKit");
 
     private static BootstrapInvite Bootstrap(UserStore users, InviteStore invites, string root, bool networkAdminLoopback = false) =>
@@ -30,7 +32,7 @@ public sealed class BootstrapInviteTests
     private (UserStore Users, InviteStore Invites, string Root) Fresh()
     {
         var root = Directory.CreateTempSubdirectory("dbdatasync-bootstrap-").FullName;
-        var database = new StateDatabase(Path.Combine(root, "state.db"), new StateSchema([IdentitySchema.Accounts, IdentitySchema.Invites, IdentitySchema.AccountKeys]));
+        var database = states.Open("state.db", new StateSchema([IdentitySchema.Accounts, IdentitySchema.Invites, IdentitySchema.AccountKeys]));
         return (new UserStore(database), new InviteStore(database), root);
     }
 
@@ -49,7 +51,7 @@ public sealed class BootstrapInviteTests
         }
         finally
         {
-            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+            states.Dispose();
             Directory.Delete(root, recursive: true);
         }
     }
@@ -72,7 +74,7 @@ public sealed class BootstrapInviteTests
         }
         finally
         {
-            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+            states.Dispose();
             Directory.Delete(root, recursive: true);
         }
     }
@@ -94,7 +96,7 @@ public sealed class BootstrapInviteTests
         }
         finally
         {
-            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+            states.Dispose();
             Directory.Delete(root, recursive: true);
         }
     }
@@ -116,7 +118,7 @@ public sealed class BootstrapInviteTests
         }
         finally
         {
-            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+            states.Dispose();
             Directory.Delete(root, recursive: true);
         }
     }
@@ -134,7 +136,7 @@ public sealed class BootstrapInviteTests
         }
         finally
         {
-            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+            states.Dispose();
             Directory.Delete(root, recursive: true);
         }
     }
@@ -156,7 +158,7 @@ public sealed class BootstrapInviteTests
         }
         finally
         {
-            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+            states.Dispose();
             Directory.Delete(root, recursive: true);
         }
     }
@@ -180,7 +182,7 @@ public sealed class BootstrapInviteTests
         }
         finally
         {
-            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+            states.Dispose();
             Directory.Delete(root, recursive: true);
         }
     }

@@ -1,3 +1,4 @@
+using DbDataKit.Testing.State;
 using DbDataKit.Semantic;
 using DbDataKit.Serving;
 using DbDataKit.Serving.Conformance;
@@ -141,8 +142,8 @@ public sealed class CacheSafetyConformanceTests
     [Theory, MemberData(nameof(Engines))]
     public async Task An_entry_made_while_the_rules_table_was_fresh_is_not_served_once_the_table_is_past_its_maximum_age_and_a_refresh_serves_again(string engine)
     {
-        using var scratch = ScratchStateDatabase.For(engine);
-        var connection = scratch.Connection.Replace("env:" + scratch.PasswordVariable, scratch.Environment(scratch.PasswordVariable)) + (engine == "postgres" ? ";SSL Mode=Disable" : "");
+        using var scratch = TestStateDatabase.Create(engine);
+        var connection = scratch.RealConnection + (engine == "postgres" ? ";SSL Mode=Disable" : "");
         var dir = Directory.CreateTempSubdirectory("dbgateway-cache-age-").FullName;
         try
         {
@@ -151,7 +152,7 @@ public sealed class CacheSafetyConformanceTests
             var clock = new Clock(DateTimeOffset.Parse("2026-11-12T10:00:00Z"));
             var monitor = new Monitor(options);
             var sources = new DbDataGateway.Server.Data.DataSourceCatalog(monitor, DbDataGateway.Server.Data.GatewaySources.Providers());
-            var state = DbDataGateway.Server.State.GatewayState.Open(dir);
+            var state = TestGateway.StateOf(dir);
             var models = new SemanticModels();
             models.Add(CatalogLoader.LoadText(ModuleAccessRig.CatalogText("rules"), "orders.catalog.yaml"));
             var access = new GatewayAccess(sources, () => options, () => models, new DbDataGateway.Server.State.RulesTableLedger(state, clock),
@@ -160,11 +161,7 @@ public sealed class CacheSafetyConformanceTests
             var cache = new GatewayCache(sources, () => options, () => models, null, clock, access: access);
             cache.Resolve = new DbDataGateway.Server.Management.GatewayCacheManagement(cache, () => null, "gw", access: access).Resolve;
             var serving = new GatewayServing(sources, new DbDataGateway.Server.Auth.ChainedCredentialValidator([]), null!, null!, monitor, Microsoft.Extensions.Logging.Abstractions.NullLogger<GatewayServing>.Instance, clock).WithSemantic(models).WithCache(cache.Store, cache.Policy);
-            foreach (var statement in ModuleAccessRig.Seed)
-            {
-                System.Data.Common.DbConnection c = engine == "mssql" ? new Microsoft.Data.SqlClient.SqlConnection(connection) : new Npgsql.NpgsqlConnection(connection);
-                using (c) { c.Open(); using var command = c.CreateCommand(); command.CommandText = statement; command.ExecuteNonQuery(); }
-            }
+            foreach (var statement in ModuleAccessRig.Seed) scratch.Execute(statement);
 
             var east = new ServingContext(new GatewayCaller(new DbDataGateway.Server.Auth.GatewayPrincipal("u1", "home-user", [], null, null, "u1", ["east"], "u1@example.invalid")));
             async Task<(string, string)> Run()
@@ -196,9 +193,6 @@ public sealed class CacheSafetyConformanceTests
         }
         finally
         {
-            Microsoft.Data.SqlClient.SqlConnection.ClearAllPools();
-            Npgsql.NpgsqlConnection.ClearAllPools();
-            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
             TestFolder.Delete(dir);
         }
     }

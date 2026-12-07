@@ -17,7 +17,7 @@ public sealed class ConsoleOperationsHost : IAsyncDisposable
     public ConsoleOperationsHost()
     {
         var settings = new ConsoleSettings(_directory, new Uri("https://localhost:0"));
-        App = ConsoleHost.Build(settings, ConsoleHost.Certificate(_directory), _ => { });
+        App = TestConsole.Build(settings, ConsoleHost.Certificate(_directory), _ => { });
     }
 
     public WebApplication App { get; }

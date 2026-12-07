@@ -25,7 +25,7 @@ public sealed class ConsoleHostTests : IAsyncLifetime
         Directory.CreateDirectory(Path.Combine(webRoot, "docs", "widgets"));
         File.WriteAllText(Path.Combine(webRoot, "docs", "widgets", "overview.md"), "# Widgets");
         var settings = new ConsoleSettings(directory, new Uri("https://localhost:0"));
-        app = ConsoleHost.Build(settings, ConsoleHost.Certificate(directory), log.Add, webRoot);
+        app = TestConsole.Build(settings, ConsoleHost.Certificate(directory), log.Add, webRoot);
         await app.StartAsync();
         http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true, UseCookies = false }) { BaseAddress = new Uri(app.Urls.First()) };
     }
@@ -264,7 +264,7 @@ public sealed class ConsolePublicAddressTests
         var directory = Path.Combine(Path.GetTempPath(), "ddk-console-" + Guid.NewGuid().ToString("N")[..8]);
         try
         {
-            var app = ConsoleHost.Build(new ConsoleSettings(directory, new Uri("https://localhost:0"), new Uri("https://console.example:8480")), ConsoleHost.Certificate(directory), _ => { }, webRoot: Path.Combine(directory, "none"));
+            var app = TestConsole.Build(new ConsoleSettings(directory, new Uri("https://localhost:0"), new Uri("https://console.example:8480")), ConsoleHost.Certificate(directory), _ => { }, webRoot: Path.Combine(directory, "none"));
             await using (app)
             {
                 await app.StartAsync();
@@ -285,7 +285,7 @@ public sealed class ConsoleWithoutWebAppTests : IAsyncLifetime
 
     public async ValueTask InitializeAsync()
     {
-        app = ConsoleHost.Build(new ConsoleSettings(directory, new Uri("https://localhost:0")), ConsoleHost.Certificate(directory), _ => { }, webRoot: Path.Combine(directory, "none"));
+        app = TestConsole.Build(new ConsoleSettings(directory, new Uri("https://localhost:0")), ConsoleHost.Certificate(directory), _ => { }, webRoot: Path.Combine(directory, "none"));
         await app.StartAsync();
     }
 

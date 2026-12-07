@@ -9,6 +9,7 @@
     <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
     <Using Include="Xunit" />
     <None Include="Protocol\runner.v1.snapshot.txt" CopyToOutputDirectory="PreserveNewest" />
+    <ProjectReference Include="..\..\src\DbDataKit.Testing.State\DbDataKit.Testing.State.csproj" />
     <ProjectReference Include="..\..\src\DbDataKit.Jobs\DbDataKit.Jobs.csproj" />
     <ProjectReference Include="..\..\src\DbDataKit.Runner.Protocol.Server\DbDataKit.Runner.Protocol.Server.csproj" />
     <ProjectReference Include="..\..\src\DbDataKit.Jobs.Analyzers\DbDataKit.Jobs.Analyzers.csproj" />

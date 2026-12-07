@@ -20,12 +20,11 @@ public sealed class ConsoleJoinGroupsTests : IDisposable
     {
         Directory.CreateDirectory(directory);
         store = new EncryptedFileSecretStore(SecretKeys.StoreDirectory(directory), SecretKeys.Open(directory, new SecretKeyOptions(), null, null));
-        groups = new ConsoleJoinGroups(ConsoleState.Open(directory), store);
+        groups = new ConsoleJoinGroups(TestConsole.StateOf(directory), store);
     }
 
     public void Dispose()
     {
-        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
         TestFolders.Delete(directory);
     }
 

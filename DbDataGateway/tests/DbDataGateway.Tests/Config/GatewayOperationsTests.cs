@@ -40,7 +40,6 @@ public sealed class GatewayOperationsTests : IAsyncLifetime
     public async ValueTask DisposeAsync()
     {
         if (app is not null) { await app.StopAsync(); await app.DisposeAsync(); }
-        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
         TestFolder.Delete(dataDirectory);
     }
 
@@ -65,7 +64,7 @@ public sealed class GatewayOperationsTests : IAsyncLifetime
         app = await TestPorts.StartAsync(() =>
         {
             settings["Gateway:Mcp:Listen"] = $"https://127.0.0.1:{TestPorts.Free()}";
-            return GatewayHost.Build([], b => b.Configuration.AddInMemoryCollection(settings));
+            return TestGateway.Build([], b => b.Configuration.AddInMemoryCollection(settings));
         });
         var state = app.Services.GetRequiredService<StateDatabase>();
         var serverId = GatewayStoreModule.ServerIdOf(app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<GatewayOptions>>().CurrentValue, state);

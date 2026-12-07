@@ -38,7 +38,6 @@ public sealed class DevelopmentModeTests : IAsyncLifetime
     public async ValueTask DisposeAsync()
     {
         if (app is not null) { await app.StopAsync(); await app.DisposeAsync(); }
-        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
         TestFolder.Delete(dataDirectory);
     }
 
@@ -55,7 +54,7 @@ public sealed class DevelopmentModeTests : IAsyncLifetime
         {
             port = TestPorts.Free();
             var settings = Settings(development, port);
-            return GatewayHost.Build([], b => b.Configuration.AddInMemoryCollection(settings));
+            return TestGateway.Build([], b => b.Configuration.AddInMemoryCollection(settings));
         });
         return new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true }) { BaseAddress = new Uri($"https://127.0.0.1:{port}") };
     }
@@ -122,7 +121,7 @@ public sealed class DevelopmentModeTests : IAsyncLifetime
     {
         var settings = Settings(development: true, TestPorts.Free(), flight: "https://0.0.0.0:0");
 
-        var refused = Assert.Throws<StartupStepException>(() => GatewayHost.Build([], b => b.Configuration.AddInMemoryCollection(settings)));
+        var refused = Assert.Throws<StartupStepException>(() => TestGateway.Build([], b => b.Configuration.AddInMemoryCollection(settings)));
 
         Assert.Equal(StartupStep.Folder, refused.Step);
         Assert.Contains("https://0.0.0.0:0, which is not a loopback address", refused.Message);
