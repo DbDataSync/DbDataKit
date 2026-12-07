@@ -56,7 +56,7 @@ public sealed class GroupMaskKeyTests : IDisposable
         return (new GroupMaskKey(state, new GroupSessionKey(state, new StaticMonitor(options)), clock), state);
     }
 
-    private TestStateDatabase Connect(string engine = "postgres") => _database = TestStateDatabase.Create(engine);
+    private TestStateDatabase Connect(string engine = TestEngines.AnyServer) => _database = TestStateDatabase.Create(engine);
 
     [Theory]
     [MemberData(nameof(StateVerbDatabases.Engines), MemberType = typeof(StateVerbDatabases))]

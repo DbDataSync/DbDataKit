@@ -9,8 +9,8 @@ using Microsoft.Extensions.DependencyInjection;
 namespace DbDataKit.Server;   // the parent namespace of both console test projects, which compile this one file
 
 /// <summary>
-/// The console and the identity host as the tests build them: on a PostgreSQL state of the test's own (<see cref="TestFolderStates"/>, one database
-/// per directory for the whole run) when the test's settings name none, so a console started again on its directory, and a command run on it, find
+/// The console and the identity host as the tests build them: on a state of the test's own on the run's engine (<see cref="TestFolderStates"/>, one database
+/// per directory while the directory is used) when the test's settings name none, so a console started again on its directory, and a command run on it, find
 /// what it wrote. A test that names a state keeps it.
 /// </summary>
 public static class TestConsole
@@ -29,8 +29,8 @@ public static class TestConsole
     {
         if (settings.State is not null) return DbDataWorkspace.Server.WorkspaceServer.Build(settings, certificate, log);
         var file = Path.Combine(settings.Directory, "server.yaml");
-        var named = File.Exists(file) ? StateSettingsWriter.Load(file) : null;
-        if (named is null || named.IsSqlite)
+        var (named, keys) = StateSettingsWriter.LoadSection(file);
+        if (!keys.Contains("engine"))
         {
             System.IO.Directory.CreateDirectory(settings.Directory);
             named = TestFolderStates.For(settings.Directory).Settings;

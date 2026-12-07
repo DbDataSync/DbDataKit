@@ -1,3 +1,4 @@
+using DbDataKit.Testing.State;
 using System.Net;
 using DbDataKit.Web.Trust;
 using LibGit2Sharp;
@@ -14,8 +15,7 @@ public sealed class WorkspaceManagementTests
     private const string Orders = """{"id":"orders","title":"Orders"}""";
 
     [Theory]
-    [InlineData("postgres")]
-    [InlineData("mssql")]
+    [MemberData(nameof(TestEngines.Servers), MemberType = typeof(TestEngines))]
     public async Task A_server_starts_pairs_and_lists_a_workspace_made_in_a_project_and_the_state_module_records_it(string engine)
     {
         await using var server = await WorkspaceHarness.StartAsync(engine);

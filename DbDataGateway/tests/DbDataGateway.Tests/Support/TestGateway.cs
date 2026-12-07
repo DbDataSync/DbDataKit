@@ -10,9 +10,9 @@ using Microsoft.AspNetCore.Builder;
 namespace DbDataGateway.Tests.Support;
 
 /// <summary>
-/// Builds the gateway host the way <see cref="GatewayHost.Build"/> does, on a PostgreSQL state of the test's own when nothing in the test's
+/// Builds the gateway host the way <see cref="GatewayHost.Build"/> does, on a state of the test's own on the run's engine when nothing in the test's
 /// settings (arguments, configuration files, environment, the test's own configuration) names a state engine. The database belongs to the
-/// gateway's data directory for the whole run (<see cref="TestFolderStates"/>), so an instance started again on the same directory finds what the first
+/// gateway's data directory while the directory is used (<see cref="TestFolderStates"/>), so an instance started again on the same directory finds what the first
 /// one wrote, and two instances on one directory share it as a group's state. A test that names an engine keeps it.
 /// </summary>
 public static class TestGateway

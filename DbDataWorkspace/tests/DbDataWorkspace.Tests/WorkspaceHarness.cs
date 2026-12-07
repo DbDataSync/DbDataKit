@@ -12,7 +12,7 @@ using Microsoft.AspNetCore.Builder;
 namespace DbDataWorkspace.Tests;
 
 /// <summary>
-/// A real Workspace server in a directory of its own, on a test database of the shared PostgreSQL or SQL Server (<see cref="TestStateDatabase"/>), paired the way a console pairs. A call asks for its own token (a token is good for one call).
+/// A real Workspace server in a directory of its own, on a test database of the run's engine (<see cref="TestStateDatabase"/>), paired the way a console pairs. A call asks for its own token (a token is good for one call).
 /// </summary>
 internal sealed class WorkspaceHarness : IAsyncDisposable
 {
@@ -22,15 +22,14 @@ internal sealed class WorkspaceHarness : IAsyncDisposable
     public WorkspaceSettings Settings { get; private set; } = null!;
     public HttpClient Http { get; private set; } = null!;
     public PairedServer Paired { get; private set; } = null!;
-    public TestStateDatabase? Scratch { get; }
+    public TestStateDatabase? Scratch { get; private set; }
     private WebApplication app = null!;
 
-    private WorkspaceHarness(TestStateDatabase? scratch) => Scratch = scratch;
-
-    /// <summary>Starts the server on <paramref name="engine"/> (<c>postgres</c> or <c>mssql</c>; the test is skipped when that engine is not set up).</summary>
-    public static async Task<WorkspaceHarness> StartAsync(string engine = "postgres", ServerRole ceiling = ServerRole.Admin | ServerRole.Author | ServerRole.Approver, WorkspaceAppSettings? apps = null, string? buildExecutable = null, string? runnerExecutable = null, string? dotnetExecutable = null, IReadOnlyList<string>? integrationSources = null, StateHousekeepingSettings? housekeeping = null, IReadOnlyList<string>? outbound = null, bool development = false, SandboxServiceSettings? sandbox = null)
+    /// <summary>Starts the server on <paramref name="engine"/> (null is the run's engine; a server engine that is not set up skips the test).</summary>
+    public static async Task<WorkspaceHarness> StartAsync(string? engine = null, ServerRole ceiling = ServerRole.Admin | ServerRole.Author | ServerRole.Approver, WorkspaceAppSettings? apps = null, string? buildExecutable = null, string? runnerExecutable = null, string? dotnetExecutable = null, IReadOnlyList<string>? integrationSources = null, StateHousekeepingSettings? housekeeping = null, IReadOnlyList<string>? outbound = null, bool development = false, SandboxServiceSettings? sandbox = null)
     {
-        var harness = new WorkspaceHarness(TestStateDatabase.Create(engine));
+        var harness = new WorkspaceHarness();
+        harness.Scratch = TestStateDatabase.CreateFor(harness.Directory, engine);
         await harness.StartAsync(ceiling, apps, buildExecutable, runnerExecutable, dotnetExecutable, integrationSources, housekeeping, outbound, development, sandbox);
         return harness;
     }
@@ -38,7 +37,7 @@ internal sealed class WorkspaceHarness : IAsyncDisposable
     private async Task StartAsync(ServerRole ceiling, WorkspaceAppSettings? apps, string? buildExecutable, string? runnerExecutable, string? dotnetExecutable, IReadOnlyList<string>? integrationSources, StateHousekeepingSettings? housekeeping, IReadOnlyList<string>? outbound, bool development, SandboxServiceSettings? sandbox)
     {
         if (Scratch is not null || housekeeping is not null)
-            new StateSettingsWriter().Write(Path.Combine(Directory, "server.yaml"), new StateSettings(Scratch?.Engine, Scratch?.Connection) { Housekeeping = housekeeping ?? StateHousekeepingSettings.Defaults });
+            new StateSettingsWriter().Write(Path.Combine(Directory, "server.yaml"), (Scratch?.Settings ?? new StateSettings()) with { Housekeeping = housekeeping ?? StateHousekeepingSettings.Defaults });
         var resolved = WorkspaceState.Resolve(Directory, Scratch is null ? null : Scratch.Environment);
         // the outbound list is kept in the server's state, as `outbound set` stores it
         if (outbound is not null)

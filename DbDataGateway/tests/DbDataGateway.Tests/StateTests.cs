@@ -17,8 +17,9 @@ public sealed class StateTests(GatewayFixture gateway) : IClassFixture<GatewayFi
     public void A_started_gateway_has_created_its_state_on_the_database_its_settings_name()
     {
         var state = gateway.Services.GetRequiredService<StateDatabase>();
-        Assert.Equal(StateEngineIds.Postgres, state.Dialect.Engine);
-        Assert.False(File.Exists(GatewayState.PathIn(gateway.DataDirectory)), "a server engine keeps no SQLite file");
+        var database = TestFolderStates.For(gateway.DataDirectory);
+        Assert.Equal(database.EngineId, state.Dialect.Engine);
+        Assert.Equal(!database.IsServer, File.Exists(GatewayState.PathIn(gateway.DataDirectory)));   // a server engine keeps no SQLite file
         Assert.Equal(GatewayState.Modules.ToDictionary(m => m.Name, m => (long)m.Version), Registry(state));
     }
 
@@ -67,9 +68,9 @@ public sealed class StateTests(GatewayFixture gateway) : IClassFixture<GatewayFi
     [Fact]
     public void A_postgresql_database_the_operator_names_keeps_the_feed_with_the_secret_resolved_when_it_is_opened()
     {
-        using var database = TestStateDatabase.Create();
+        using var database = TestStateDatabase.Create(TestEngines.AnyServer);
         var password = Environment.GetEnvironmentVariable(database.PasswordVariable)!;
-        var settings = new StateSettings("postgres", database.Connection.Replace("env:" + database.PasswordVariable, "secret:state-db", StringComparison.Ordinal));
+        var settings = new StateSettings(database.Engine, database.Connection.Replace("env:" + database.PasswordVariable, "secret:state-db", StringComparison.Ordinal));
         var opened = GatewayState.Open(_dir, settings, text => text.Replace("secret:state-db", password));
 
         new NotificationFeedStore(opened, GatewayState.ServiceId).Raise(NotificationKinds.CertificateExpiring, "kept on the server");
