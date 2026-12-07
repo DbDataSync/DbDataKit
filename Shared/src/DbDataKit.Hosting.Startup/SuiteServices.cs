@@ -3,14 +3,14 @@ namespace DbDataKit.Hosting.Startup;
 /// <summary>
 /// One service of the suite, as the install, the service manager and the startup sequence name it.
 /// </summary>
-/// <param name="Name">The service's name in lower case, its product's id (<c>dbdatagateway</c>): the systemd unit, the Linux system user, the folder of its logs and
-/// the name in <c>startup-failure-&lt;name&gt;.txt</c>.</param>
-/// <param name="Program">The service's program, as a person types it and as its file is named without <c>.exe</c> (<c>dbdatakit-gateway</c>).</param>
+/// <param name="Product">The service's product id (<c>dbdatagateway</c>): its release tag, its package and its <c>dist.json</c>.</param>
+/// <param name="Program">The service's program in lower case (<c>dbdatakit-gateway</c>): what a person types, its file without <c>.exe</c>, the systemd
+/// unit, the Linux system user, the folder of its logs and the name in <c>startup-failure-&lt;program&gt;.txt</c>.</param>
 /// <param name="WindowsName">The Windows service (<c>DbDataGateway</c>); the service runs as <c>NT SERVICE\&lt;WindowsName&gt;</c>.</param>
 /// <param name="Description">The description the service manager shows.</param>
 /// <param name="DataFolder">The service's folder under the data root (<c>gateway</c> in <c>C:\ProgramData\DbDataKit\gateway</c>).</param>
 /// <param name="StartOrder">The order a machine that runs several services starts them in: the console first, since the others join it.</param>
-public sealed record SuiteService(string Name, string Program, string WindowsName, string Description, string DataFolder, int StartOrder)
+public sealed record SuiteService(string Product, string Program, string WindowsName, string Description, string DataFolder, int StartOrder)
 {
     /// <summary>The name the service manager lists the Windows service under: the service's own name (<c>DbDataGateway</c>).</summary>
     public string DisplayName => WindowsName;
@@ -19,21 +19,21 @@ public sealed record SuiteService(string Name, string Program, string WindowsNam
     public string WindowsAccount => $@"NT SERVICE\{WindowsName}";
 
     /// <summary>The Linux system user the service runs as, in the group <see cref="SuiteServices.LinuxGroup"/>.</summary>
-    public string LinuxUser => Name;
+    public string LinuxUser => Program;
 
     /// <summary>The account the service runs as on this operating system.</summary>
     public string Account => OperatingSystem.IsWindows() ? WindowsAccount : LinuxUser;
 
-    /// <summary>The name of the file a start of this service leaves: <c>startup-failure-dbdatagateway.txt</c>.</summary>
-    public string FailureFileName => $"startup-failure-{Name}.txt";
+    /// <summary>The name of the file a start of this service leaves: <c>startup-failure-dbdatakit-gateway.txt</c>.</summary>
+    public string FailureFileName => $"startup-failure-{Program}.txt";
 
-    /// <summary>The service's own folder of logs under the shared logs folder: <c>dbdatagateway</c>.</summary>
-    public string LogFolder => Name;
+    /// <summary>The service's own folder of logs under the shared logs folder: <c>dbdatakit-gateway</c>.</summary>
+    public string LogFolder => Program;
 
     /// <summary>
     /// The failure file of this service under the logs folder <paramref name="logsRoot"/>. On Windows it is in the shared folder
-    /// (<c>C:\ProgramData\DbDataKit\logs\startup-failure-dbdatagateway.txt</c>); on Linux and macOS in the service's own folder, which systemd makes for
-    /// the service's user (<c>/var/log/dbdatakit/dbdatagateway/startup-failure-dbdatagateway.txt</c>), since only root can create a file in
+    /// (<c>C:\ProgramData\DbDataKit\logs\startup-failure-dbdatakit-gateway.txt</c>); on Linux and macOS in the service's own folder, which systemd makes for
+    /// the service's user (<c>/var/log/dbdatakit/dbdatakit-gateway/startup-failure-dbdatakit-gateway.txt</c>), since only root can create a file in
     /// <c>/var/log/dbdatakit</c>.
     /// Design: docs/install.md#logs-and-the-startup-failure-file
     /// </summary>
@@ -44,10 +44,10 @@ public sealed record SuiteService(string Name, string Program, string WindowsNam
     /// The service's settings file, relative to its data folder: <c>settings.yaml</c> for the console, <c>config/server.yaml</c> for the Gateway,
     /// <c>server.yaml</c> for the Runner and the Workspace.
     /// </summary>
-    public string SettingsFile => Name switch
+    public string SettingsFile => Program switch
     {
-        "dbdatakit" => "settings.yaml",
-        "dbdatagateway" => Path.Combine("config", "server.yaml"),
+        "dbdatakit-console" => "settings.yaml",
+        "dbdatakit-gateway" => Path.Combine("config", "server.yaml"),
         _ => "server.yaml",
     };
 
@@ -102,21 +102,21 @@ public static class SuiteServices
     public static PortRange SparePorts { get; } = new(7880, 7899);
 
     /// <summary>The sub-block of <paramref name="service"/>.</summary>
-    public static PortRange PortsOf(SuiteService service) => service.Name switch
+    public static PortRange PortsOf(SuiteService service) => service.Program switch
     {
-        "dbdatakit" => ConsolePorts,
-        "dbdatagateway" => GatewayPorts,
-        "dbdatarunner" => RunnerPorts,
-        "dbdataworkspace" => WorkspacePorts,
-        _ => throw new ArgumentException($"'{service.Name}' is not a service of the suite.", nameof(service)),
+        "dbdatakit-console" => ConsolePorts,
+        "dbdatakit-gateway" => GatewayPorts,
+        "dbdatakit-runner" => RunnerPorts,
+        "dbdatakit-workspace" => WorkspacePorts,
+        _ => throw new ArgumentException($"'{service.Program}' is not a service of the suite.", nameof(service)),
     };
 
     /// <summary>The four services in their start order.</summary>
     public static IReadOnlyList<SuiteService> All { get; } = [Console, Gateway, Runner, Workspace];
 
-    /// <summary>The service whose name, program or Windows name is <paramref name="name"/> (any case), or null.</summary>
+    /// <summary>The service whose program, product or Windows name is <paramref name="name"/> (any case), or null.</summary>
     public static SuiteService? Find(string name) =>
-        All.FirstOrDefault(s => string.Equals(s.Name, name, StringComparison.OrdinalIgnoreCase)
+        All.FirstOrDefault(s => string.Equals(s.Product, name, StringComparison.OrdinalIgnoreCase)
                                 || string.Equals(s.Program, name, StringComparison.OrdinalIgnoreCase)
                                 || string.Equals(s.WindowsName, name, StringComparison.OrdinalIgnoreCase));
 

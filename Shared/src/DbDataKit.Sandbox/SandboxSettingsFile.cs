@@ -14,7 +14,7 @@ namespace DbDataKit.Sandbox;
 /// runtime: runc                              # or runsc (gVisor), registered with the platform
 /// runtimes:                                  # what a request's runtime names; images pinned by digest
 ///   dotnet: mcr.microsoft.com/dotnet/runtime:10.0@sha256:…
-/// serve: [dbdatarunner, dbdataworkspace]     # the accounts (names or uids) the launcher answers
+/// serve: [dbdatakit-runner, dbdatakit-workspace]     # the accounts (names or uids) the launcher answers
 /// socket_group: dbdatakit                    # the group that may open the socket (mode 0660)
 /// sandbox_uid: 65534
 /// limits:

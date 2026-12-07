@@ -25,18 +25,18 @@ _ENTRY = re.compile(
 
 
 def load(root=ROOT):
-    """The services in start order: [{key, name, program, windowsName, account, displayName, description, dataFolder, startOrder}]; `name` is the
-    product's id (`dbdatagateway`), `program` what a person types (`dbdatakit-gateway`)."""
+    """The services in start order: [{key, product, program, windowsName, account, displayName, description, dataFolder, startOrder}]; `product` is the
+    product's id (`dbdatagateway`), `program` the program, its systemd unit and its Linux user (`dbdatakit-gateway`)."""
     path = pathlib.Path(root) / TABLE
     try:
         text = path.read_text(encoding="utf-8")
     except OSError as e:
         raise SystemExit(f"{path}: the suite's table of services cannot be read ({e})")
     services = []
-    for key, name, program, windows, description, folder, order in _ENTRY.findall(text):
+    for key, product, program, windows, description, folder, order in _ENTRY.findall(text):
         services.append({
             "key": key,
-            "name": name,
+            "product": product,
             "program": program,
             "windowsName": windows,
             "account": "NT SERVICE\\" + windows,
@@ -49,13 +49,13 @@ def load(root=ROOT):
     declared = len(re.findall(r"public\s+static\s+SuiteService\s+\w+\s*\{", text))
     if not services or declared != len(services):
         raise SystemExit(f"{path}: read {len(services)} of the {declared} services declared there; "
-                         "each is written new(\"<name>\", \"<program>\", \"<WindowsName>\", \"<description>\", \"<folder>\", <order>), the description without quotes")
+                         "each is written new(\"<product>\", \"<program>\", \"<WindowsName>\", \"<description>\", \"<folder>\", <order>), the description without quotes")
     return sorted(services, key=lambda s: s["startOrder"])
 
 
-def by_name(root=ROOT):
-    """The services by name, the product's id in dist/suite.json and a dist.json (`dbdatagateway`)."""
-    return {s["name"]: s for s in load(root)}
+def by_product(root=ROOT):
+    """The services by their product's id, as dist/suite.json and a dist.json name it (`dbdatagateway`)."""
+    return {s["product"]: s for s in load(root)}
 
 
 def main():

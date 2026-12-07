@@ -493,7 +493,7 @@ class SuiteInstallTestPlumbingTests(unittest.TestCase):
             r = subprocess.run(["bash", "-n", str(script)], capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, r.stderr)
         text = script.read_text(encoding="utf-8")
-        for word in ("install.sh\" --system", "is up to date", "! -user", "startup-failure-dbdatarunner.txt", "fake_releases.py"):
+        for word in ("install.sh\" --system", "is up to date", "! -user", "startup-failure-dbdatakit-runner.txt", "fake_releases.py"):
             self.assertIn(word, text)
 
     def test_the_script_parses_in_powershell(self):
@@ -518,7 +518,7 @@ class ShippedSuiteTests(unittest.TestCase):
 
     def test_the_members_are_the_services_of_the_suites_table_in_its_start_order(self):
         table = suite_services.load()
-        self.assertEqual([s["name"] for s in table], [e["product"] for e in self.entries])
+        self.assertEqual([s["product"] for s in table], [e["product"] for e in self.entries])
         self.assertEqual([s["program"] for s in table], ["dbdatakit-console", "dbdatakit-gateway", "dbdatakit-runner", "dbdatakit-workspace"])
         self.assertEqual([s["windowsName"] for s in table], ["DbDataKit", "DbDataGateway", "DbDataRunner", "DbDataWorkspace"])
         self.assertEqual([s["account"] for s in table], ["NT SERVICE\\DbDataKit", "NT SERVICE\\DbDataGateway", "NT SERVICE\\DbDataRunner", "NT SERVICE\\DbDataWorkspace"])
@@ -534,7 +534,7 @@ class ShippedSuiteTests(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         post = "\n".join(json.loads((tmp / "out" / "dbdatakit-full.json").read_text())["post_install"])
         for s in suite_services.load():
-            self.assertIn(f"Product = '{s['name']}'", post)
+            self.assertIn(f"Product = '{s['product']}'", post)
             self.assertIn(f"Service = '{s['windowsName']}'", post)
         self.assertIn("Register = 'service install --name DbDataGateway'", post)
 

@@ -26,7 +26,7 @@ The install creates only the folder itself:
 - On Windows, `service install` (which the MSI, `install.ps1 -InstallService` and the `dbdatakit-full` Scoop package run) creates the folder, makes the
   Administrators group its owner and sets its access list.
 - On Linux, `install.sh --system` makes the service's system user in the group `dbdatakit` and writes the service's unit, which runs as that user.
-  systemd creates the folder and the service's logs folder, `/var/log/dbdatakit/<service>`, each time it starts the unit (`StateDirectory=`,
+  systemd creates the folder and the service's logs folder, `/var/log/dbdatakit/<program>`, each time it starts the unit (`StateDirectory=`,
   `LogsDirectory=`).
 
 When the service starts, it creates whatever is missing inside its folder, as its own account: its keys, its certificate, its state database, its
@@ -45,8 +45,8 @@ Before a service opens anything, it checks its folder. The start stops when the 
 
 When a start stops, the service writes the reason to a failure file and exits:
 
-- Windows: `C:\ProgramData\DbDataKit\logs\startup-failure-<service>.txt`, which only the service's account, SYSTEM and Administrators can open.
-- Linux: `/var/log/dbdatakit/<service>/startup-failure-<service>.txt`, mode `0600`.
+- Windows: `C:\ProgramData\DbDataKit\logs\startup-failure-<program>.txt`, which only the service's account, SYSTEM and Administrators can open.
+- Linux: `/var/log/dbdatakit/<program>/startup-failure-<program>.txt`, mode `0600`.
 
 The file names the folder, its owner, the account the service runs as and what is wrong. `<program> service check` prints it. The file is deleted
 when a start succeeds.

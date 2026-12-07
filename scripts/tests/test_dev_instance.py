@@ -302,10 +302,8 @@ case "$1 $2" in
     echo "run $program $*" >> "$FAKE_LOG"
     echo "password $program ${DBDATAKIT_DEV_STATE_PASSWORD:-}" >> "$FAKE_LOG"
     if [ "${FAKE_FAIL_START:-}" = "$program" ]; then
-      # the failure file is named by the service (dbdatakit-runner runs dbdatarunner), as SuiteService.FailureFileName names it
-      case "$program" in dbdatakit-console) service=dbdatakit ;; *) service="dbdata${program#dbdatakit-}" ;; esac
-      mkdir -p "$repo/../logs/$service"
-      echo "The start failed at the ports step: port $port is held by another program." > "$repo/../logs/$service/startup-failure-$service.txt"
+      mkdir -p "$repo/../logs/$program"
+      echo "The start failed at the ports step: port $port is held by another program." > "$repo/../logs/$program/startup-failure-$program.txt"
       echo "failed" >&2
       exit 1
     fi
@@ -553,7 +551,7 @@ class Lifecycle(Checkout):
         result, ran = self.run_script("start", env={**self.env, "FAKE_FAIL_START": "dbdatakit-runner"})
         self.assertEqual(1, result.returncode)
         self.assertIn("runner did not start", result.stderr)
-        self.assertIn("startup-failure-dbdatarunner.txt", result.stderr)
+        self.assertIn("startup-failure-dbdatakit-runner.txt", result.stderr)
         self.assertIn("The start failed at the ports step: port 7840 is held by another program.", result.stderr)
         self.assertIn("start failed for: runner", result.stderr)
         self.assertEqual(["dbdatakit-console", "dbdatakit-gateway", "dbdatakit-runner", "dbdatakit-workspace"], [line.split()[1] for line in ran if line.startswith("run ")])
@@ -569,7 +567,7 @@ class Lifecycle(Checkout):
     def test_a_console_that_fails_starts_nothing_else(self):
         result, ran = self.run_script("start", env={**self.env, "FAKE_FAIL_START": "dbdatakit-console"})
         self.assertEqual(1, result.returncode)
-        self.assertIn("startup-failure-dbdatakit.txt", result.stderr)
+        self.assertIn("startup-failure-dbdatakit-console.txt", result.stderr)
         self.assertEqual(["dbdatakit-console"], [line.split()[1] for line in ran if line.startswith("run ")])
 
     def test_restart_rebuilds_and_restarts_that_service_alone(self):

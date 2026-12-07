@@ -7,7 +7,7 @@ using DbDataKit.Server;
 namespace DbDataKit.Server.Tests;
 
 /// <summary>
-/// <c>server run</c> starts through the shared startup sequence: a start that fails leaves <c>startup-failure-dbdatakit.txt</c> in the logs folder
+/// <c>server run</c> starts through the shared startup sequence: a start that fails leaves <c>startup-failure-dbdatakit-console.txt</c> in the logs folder
 /// of the data folder (<see cref="SuiteServices.LogsRootFor"/>) and exits non-zero; a clean start leaves none.
 /// </summary>
 public sealed class ServerStartupTests : IDisposable

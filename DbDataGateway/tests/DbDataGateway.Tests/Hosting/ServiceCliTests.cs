@@ -320,8 +320,8 @@ public sealed class ServiceCliTests
         Assert.Equal(0, rig.Run("--systemd", "--exec", "/opt/dbdatagateway/dbdatakit-gateway"));
         string actual = rig.Out.Replace("\r\n", "\n");
 
-        string golden = Path.Combine(AppContext.BaseDirectory, "Hosting", "Golden", "dbdatagateway.service");
-        string source = Path.Combine(Support.WorkerBuild.RepositoryRoot(), "tests", "DbDataGateway.Tests", "Hosting", "Golden", "dbdatagateway.service");
+        string golden = Path.Combine(AppContext.BaseDirectory, "Hosting", "Golden", "dbdatakit-gateway.service");
+        string source = Path.Combine(Support.WorkerBuild.RepositoryRoot(), "tests", "DbDataGateway.Tests", "Hosting", "Golden", "dbdatakit-gateway.service");
         if (Environment.GetEnvironmentVariable("UPDATE_GOLDEN") == "1") File.WriteAllText(source, actual);
         Assert.Equal(File.ReadAllText(golden).Replace("\r\n", "\n"), actual);
     }
@@ -332,12 +332,12 @@ public sealed class ServiceCliTests
         var rig = new Rig { Windows = false };
         rig.Run("unit", "--name", "GatewayB", "--exec", "/srv/gateway/DbDataGateway");
         Assert.DoesNotContain("DynamicUser", rig.Out);
-        Assert.Contains("\nUser=dbdatagateway\n", rig.Out.Replace("\r\n", "\n"));
+        Assert.Contains("\nUser=dbdatakit-gateway\n", rig.Out.Replace("\r\n", "\n"));
         Assert.Contains("\nGroup=dbdatakit\n", rig.Out.Replace("\r\n", "\n"));
         Assert.Contains("NoNewPrivileges=yes", rig.Out);
         Assert.Contains("StateDirectory=dbdatakit/gatewayb", rig.Out);
         Assert.Contains("StateDirectoryMode=0700", rig.Out);
-        Assert.Contains("LogsDirectory=dbdatakit/dbdatagateway", rig.Out);
+        Assert.Contains("LogsDirectory=dbdatakit/dbdatakit-gateway", rig.Out);
         Assert.Contains("LogsDirectoryMode=0700", rig.Out);
         Assert.Contains("DBDATAKIT_DATA_GATEWAY=/var/lib/dbdatakit/gatewayb", rig.Out);
         Assert.DoesNotContain("User=root", rig.Out);

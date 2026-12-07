@@ -50,7 +50,7 @@ def service_of(meta, path, services=None):
     service = meta.get("service")
     if not service:
         return
-    services = suite_services.by_name() if services is None else services
+    services = suite_services.by_product() if services is None else services
     suite = services.get(meta["product"])
     if suite:
         if service.get("name") not in (None, suite["windowsName"]):

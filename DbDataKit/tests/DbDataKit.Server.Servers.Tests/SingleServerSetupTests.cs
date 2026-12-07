@@ -34,14 +34,14 @@ public sealed class SingleServerSetupTests
         public bool IsElevated => true;
 
         public RegistrationCheck Check(SuiteRegistration registration) =>
-            !Registered.TryGetValue(registration.Service.Name, out var had) ? new(RegistrationState.NotRegistered)
+            !Registered.TryGetValue(registration.Service.Program, out var had) ? new(RegistrationState.NotRegistered)
             : had.Spec.CommandLine == registration.Spec.CommandLine ? new(RegistrationState.Same, had.Spec.CommandLine)
             : new(RegistrationState.Different, had.Spec.CommandLine);
 
         public void Register(SuiteRegistration registration)
         {
-            Calls.Add("register " + registration.Service.Name);
-            Registered[registration.Service.Name] = registration;
+            Calls.Add("register " + registration.Service.Program);
+            Registered[registration.Service.Program] = registration;
         }
 
         public void PrepareFolders(SuiteRegistration registration) => Directory.CreateDirectory(registration.Member.DataFolder);
@@ -49,26 +49,26 @@ public sealed class SingleServerSetupTests
         public void GiveToService(SuiteRegistration registration, string file) { }
 
         public SuiteServiceState State(SuiteService service) =>
-            !Registered.ContainsKey(service.Name) ? SuiteServiceState.NotRegistered
-            : Running.TryGetValue(service.Name, out var process) && !process.HasExited ? SuiteServiceState.Running
+            !Registered.ContainsKey(service.Program) ? SuiteServiceState.NotRegistered
+            : Running.TryGetValue(service.Program, out var process) && !process.HasExited ? SuiteServiceState.Running
             : SuiteServiceState.Stopped;
 
         public void Start(SuiteService service)
         {
-            Calls.Add("start " + service.Name);
-            var registration = Registered[service.Name];
-            Running[service.Name] = RealProcess.Start(registration.Member.Binary, registration.Spec.Arguments);
+            Calls.Add("start " + service.Program);
+            var registration = Registered[service.Program];
+            Running[service.Program] = RealProcess.Start(registration.Member.Binary, registration.Spec.Arguments);
         }
 
         public async Task StopAsync(SuiteService service, TimeSpan timeout)
         {
-            Calls.Add("stop " + service.Name);
-            if (!Running.Remove(service.Name, out var process)) return;
+            Calls.Add("stop " + service.Program);
+            if (!Running.Remove(service.Program, out var process)) return;
             await process.KillAsync(timeout);
             await process.DisposeAsync();
         }
 
-        public string OutputOf(SuiteService service) => Running.TryGetValue(service.Name, out var p) ? p.Output : "(not running)";
+        public string OutputOf(SuiteService service) => Running.TryGetValue(service.Program, out var p) ? p.Output : "(not running)";
 
         public async ValueTask DisposeAsync()
         {
@@ -122,16 +122,16 @@ public sealed class SingleServerSetupTests
             var consoleFolder = members[0].DataFolder;
             Assert.True(exit == 0, Diagnose(output, host));
             var lines = output.ReplaceLineEndings("\n");
-            Assert.Contains("dbdatakit        registered · started · listening\n", lines);
-            foreach (var program in new[] { "dbdatagateway", "dbdatarunner", "dbdataworkspace" })
-                Assert.Contains($"{program.PadRight(15)}  registered · started · listening · joined\n", lines);
+            Assert.Contains("dbdatakit-console    registered · started · listening\n", lines);
+            foreach (var program in new[] { "dbdatakit-gateway", "dbdatakit-runner", "dbdatakit-workspace" })
+                Assert.Contains($"{program.PadRight(19)}  registered · started · listening · joined\n", lines);
             Assert.Contains($"The console is on https://127.0.0.1:{ports[SuiteServices.Console]}.", output);
             Assert.Matches(@"https://\S+/invite#\S+", output);
             var registry = new InstanceRegistry(Path.Combine(consoleFolder, "instances.yaml"));
             Assert.Equal(
                 new[] { SuiteServices.Gateway, SuiteServices.Runner, SuiteServices.Workspace }.Select(s => $"https://127.0.0.1:{ports[s]}/").Order(),
                 registry.All().Select(i => i.Url.AbsoluteUri).Order());
-            Assert.All(members.Skip(1), m => Assert.False(File.Exists(ServerJoin.RequestPath(m.DataFolder)), $"{m.Service.Name} consumed its join request"));
+            Assert.All(members.Skip(1), m => Assert.False(File.Exists(ServerJoin.RequestPath(m.DataFolder)), $"{m.Service.Program} consumed its join request"));
 
             // a second run: nothing to do, nothing restarted
             host.Calls.Clear();
@@ -150,12 +150,12 @@ public sealed class SingleServerSetupTests
             {
                 (exit, output) = await SetUpAsync(setup, members);
                 Assert.True(exit == 1, Diagnose(output, host));
-                Assert.Contains("dbdatarunner     registered · started\n", output.ReplaceLineEndings("\n"));
+                Assert.Contains("dbdatakit-runner     registered · started\n", output.ReplaceLineEndings("\n"));
                 Assert.Contains("(the last start failed):", output);
                 Assert.Contains("ports step", output);
                 Assert.Contains(ports[SuiteServices.Runner].ToString(System.Globalization.CultureInfo.InvariantCulture), output);
-                Assert.Contains("Not ready: dbdatarunner (its start failed", output);
-                Assert.Contains("dbdataworkspace  registered · started · listening · joined (already)", output);
+                Assert.Contains("Not ready: dbdatakit-runner (its start failed", output);
+                Assert.Contains("dbdatakit-workspace  registered · started · listening · joined (already)", output);
             }
             finally
             {
@@ -166,8 +166,8 @@ public sealed class SingleServerSetupTests
             host.Calls.Clear();
             (exit, output) = await SetUpAsync(setup, members);
             Assert.True(exit == 0, Diagnose(output, host));
-            Assert.Contains("dbdatarunner     registered · started · listening · joined\n", output.ReplaceLineEndings("\n"));
-            Assert.Equal(["start dbdatarunner"], host.Calls);
+            Assert.Contains("dbdatakit-runner     registered · started · listening · joined\n", output.ReplaceLineEndings("\n"));
+            Assert.Equal(["start dbdatakit-runner"], host.Calls);
             Assert.Equal(3, registry.All().Count);
 
             // the switch: every service registered again with it on its command line, started again and still joined
@@ -210,5 +210,5 @@ public sealed class SingleServerSetupTests
         Diagnose(output, host) is var said && (said.Contains("ports step", StringComparison.Ordinal) || said.Contains("address already in use", StringComparison.OrdinalIgnoreCase));
 
     private static string Diagnose(string output, ProcessHost host) =>
-        output + "\n" + string.Join("\n", SuiteServices.All.Select(s => $"--- {s.Name}\n{host.OutputOf(s)}"));
+        output + "\n" + string.Join("\n", SuiteServices.All.Select(s => $"--- {s.Program}\n{host.OutputOf(s)}"));
 }

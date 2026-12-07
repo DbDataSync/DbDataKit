@@ -59,7 +59,7 @@ public static class SuiteServiceRegistration
             BinaryPath = binaryPath,
             Version = version,
             // the .NET host writes to the Application log under its program's name, which the install registers as a source
-            EventLogSource = service.Name,
+            EventLogSource = service.Program,
             // the service runs the server, with its folder named so it does not depend on the account's profile; the Gateway reads its folder from
             // the service's environment
             Arguments = isGateway
@@ -67,7 +67,7 @@ public static class SuiteServiceRegistration
                 : ["server", "run", "--repo", dataFolder],
             Layout = layout,
             PrincipalResolver = principals,
-            SystemdUnit = () => UnitOptions(service, binaryPath.StartsWith('/') ? binaryPath : $"/opt/{service.Name}/{service.Program}"),
+            SystemdUnit = () => UnitOptions(service, binaryPath.StartsWith('/') ? binaryPath : $"/opt/{service.Product}/{service.Program}"),
             // start at boot (not delayed); restart after a crash after 5s, 5s, then 60s; reset after a day
             StartMode = ServiceStartMode.Automatic,
             Failure = new FailurePolicy([TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(60)], TimeSpan.FromDays(1)),
@@ -79,16 +79,16 @@ public static class SuiteServiceRegistration
     /// <summary>
     /// The systemd unit of <paramref name="service"/> running <paramref name="executable"/>: as the service's system user in the group
     /// <see cref="SuiteServices.LinuxGroup"/>, with its data folder <c>/var/lib/dbdatakit/&lt;folder&gt;</c> and its logs folder
-    /// <c>/var/log/dbdatakit/&lt;name&gt;</c>, which systemd makes for that user at each start. <paramref name="extraArguments"/> are added to the
+    /// <c>/var/log/dbdatakit/&lt;program&gt;</c>, which systemd makes for that user at each start. <paramref name="extraArguments"/> are added to the
     /// command line (<c>--skip-folder-permissions-check</c>).
     /// <paramref name="name"/> is the unit's name, the program when null; a Gateway registered under another name keeps a folder of that name.
     /// </summary>
     public static SystemdUnitOptions UnitOptions(SuiteService service, string executable, string? name = null, IReadOnlyList<string>? extraArguments = null)
     {
-        var unit = name ?? service.Name;
+        var unit = name ?? service.Program;
         var isGateway = service == SuiteServices.Gateway;
         // a second Gateway on one machine, under another name, keeps a folder of that name beside the first
-        var folder = isGateway && !string.Equals(unit, service.Name, StringComparison.Ordinal) ? unit : service.DataFolder;
+        var folder = isGateway && !string.Equals(unit, service.Program, StringComparison.Ordinal) ? unit : service.DataFolder;
         var extra = extraArguments is { Count: > 0 } ? " " + string.Join(' ', extraArguments) : "";
         return new SystemdUnitOptions
         {
@@ -97,7 +97,7 @@ public static class SuiteServiceRegistration
             ExecStart = isGateway ? $"{executable} server run{extra}" : $"{executable} server run --repo /var/lib/dbdatakit/{folder}{extra}",
             WorkingDirectory = executable[..executable.LastIndexOf('/')],
             // the system user install.sh --system (or setup single-server) makes, in the group dbdatakit; systemd makes /var/lib/dbdatakit/<folder> and
-            // /var/log/dbdatakit/<name> for it at each start, owned by that user and closed to every other one, so the service creates everything
+            // /var/log/dbdatakit/<program> for it at each start, owned by that user and closed to every other one, so the service creates everything
             // inside them as itself
             // Design: docs/install.md#a-service-owns-its-data
             DynamicUser = false,
@@ -117,16 +117,16 @@ public static class SuiteServiceRegistration
     private static string GatewayDataFolderArgument(string folder) => $"--Gateway:DataDirectory={folder}";
 
     // what the service install's plan says each folder is for
-    private static (string Binaries, string Data) Purposes(SuiteService service) => service.Name switch
+    private static (string Binaries, string Data) Purposes(SuiteService service) => service.Program switch
     {
-        "dbdatakit" => ("Binaries and the web app; the service can read and run them but not change them.",
+        "dbdatakit-console" => ("Binaries and the web app; the service can read and run them but not change them.",
             "The users, sessions, invitations and the certificate; Users have no access."),
-        "dbdatagateway" => ("Binaries; the service can read and run them but not change them.",
+        "dbdatakit-gateway" => ("Binaries; the service can read and run them but not change them.",
             "Settings (config/), the generated TLS certificate and its protected password; Users have no access."),
-        "dbdatarunner" => ("Binaries and the task host; the service can read and run them but not change them.",
+        "dbdatakit-runner" => ("Binaries and the task host; the service can read and run them but not change them.",
             "The server's state, certificate, package cache and scratch space; Users have no access."),
-        "dbdataworkspace" => ("Binaries; the service can read and run them but not change them.",
+        "dbdatakit-workspace" => ("Binaries; the service can read and run them but not change them.",
             "The server's identity, paired clients, certificate, projects and workspaces; Users have no access."),
-        _ => throw new ArgumentException($"'{service.Name}' is not a service of the suite.", nameof(service)),
+        _ => throw new ArgumentException($"'{service.Program}' is not a service of the suite.", nameof(service)),
     };
 }

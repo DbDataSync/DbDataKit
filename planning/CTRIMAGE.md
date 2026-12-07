@@ -42,22 +42,6 @@ Before any of it is built, a spike proves the parts the design rests on, on Wind
 
 ## Proposed decisions
 
-### CTRIMAGE-P16: a service's systemd unit, Linux user, logs folder and startup-failure file keep the product's name (default, awaiting the owner)
-
-**Context.** The programs are renamed `dbdatakit-<service>`. `SuiteService` used one name, `Program`, for the program and for the service's systemd
-unit, Linux user, logs folder (`/var/log/dbdatakit/<name>`) and startup-failure file. It now holds both: `Name` (`dbdatagateway`) and `Program`
-(`dbdatakit-gateway`). The task's row keeps the Windows service, MSI and Scoop names; it does not name the systemd unit or the Linux user.
-
-**Scenario.** Ana installs the Gateway with `install.sh --system`. The program is `/opt/dbdatagateway/dbdatakit-gateway`; the unit is
-`dbdatagateway.service`, running as the user `dbdatagateway`; a failed start writes `/var/log/dbdatakit/dbdatagateway/startup-failure-dbdatagateway.txt`.
-She types `dbdatakit-gateway service check` and `systemctl status dbdatagateway`.
-
-**Options.** (a) Keep the product's name for the unit, the user, the logs folder and the failure file (built). Nothing on a machine moves, and
-CTRIMAGE-5 deletes the per-service units. (b) Rename them `dbdatakit-<service>` too: one name everywhere, but every install's unit, user, folders and
-file permissions move, and the install tests change, for code CTRIMAGE-5 deletes.
-
-**Recommendation.** (a).
-
 ### CTRIMAGE-P17: a command's JSON document names the new program in its `schema` (default, awaiting the owner)
 
 **Context.** The shared command line writes `--format json` as `{"schema": "<program>.output/1", ...}` and the Gateway's checked-in

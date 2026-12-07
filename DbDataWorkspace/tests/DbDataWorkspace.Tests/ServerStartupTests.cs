@@ -7,7 +7,7 @@ using DbDataWorkspace.Server;
 namespace DbDataWorkspace.Tests;
 
 /// <summary>
-/// <c>server run</c> starts through the shared startup sequence: a start that fails leaves <c>startup-failure-dbdataworkspace.txt</c> in the logs folder
+/// <c>server run</c> starts through the shared startup sequence: a start that fails leaves <c>startup-failure-dbdatakit-workspace.txt</c> in the logs folder
 /// of the data folder (<see cref="SuiteServices.LogsRootFor"/>) and exits non-zero; a clean start leaves none.
 /// </summary>
 public sealed class ServerStartupTests : IDisposable

@@ -37,7 +37,7 @@ public sealed class SingleServerSetupTests : IDisposable
             var path = Path.Combine(member.DataFolder, "join-request.yaml");
             Directory.CreateDirectory(member.DataFolder);
             File.WriteAllText(path, "token: " + Guid.NewGuid().ToString("N"));
-            Requests.Add(member.Service.Name);
+            Requests.Add(member.Service.Program);
             return path;
         }
 
@@ -58,38 +58,38 @@ public sealed class SingleServerSetupTests : IDisposable
         public bool IsElevated => Elevated;
 
         public RegistrationCheck Check(SuiteRegistration registration) =>
-            !Registered.TryGetValue(registration.Service.Name, out var had) ? new(RegistrationState.NotRegistered)
+            !Registered.TryGetValue(registration.Service.Program, out var had) ? new(RegistrationState.NotRegistered)
             : had.Spec.CommandLine == registration.Spec.CommandLine ? new(RegistrationState.Same, had.Spec.CommandLine)
             : new(RegistrationState.Different, had.Spec.CommandLine);
 
         public void Register(SuiteRegistration registration)
         {
-            Calls.Add("register " + registration.Service.Name);
-            Registered[registration.Service.Name] = registration;
-            States.TryAdd(registration.Service.Name, SuiteServiceState.Stopped);
+            Calls.Add("register " + registration.Service.Program);
+            Registered[registration.Service.Program] = registration;
+            States.TryAdd(registration.Service.Program, SuiteServiceState.Stopped);
         }
 
         public void PrepareFolders(SuiteRegistration registration)
         {
-            Calls.Add("folders " + registration.Service.Name);
+            Calls.Add("folders " + registration.Service.Program);
             Directory.CreateDirectory(registration.Member.DataFolder);
         }
 
-        public void GiveToService(SuiteRegistration registration, string file) => Calls.Add("give " + registration.Service.Name);
+        public void GiveToService(SuiteRegistration registration, string file) => Calls.Add("give " + registration.Service.Program);
 
-        public SuiteServiceState State(SuiteService service) => States.GetValueOrDefault(service.Name, SuiteServiceState.NotRegistered);
+        public SuiteServiceState State(SuiteService service) => States.GetValueOrDefault(service.Program, SuiteServiceState.NotRegistered);
 
         public void Start(SuiteService service)
         {
-            Calls.Add("start " + service.Name);
+            Calls.Add("start " + service.Program);
             var member = members.Single(m => m.Service == service);
             var logs = SuiteServices.LogsRootFor(service, member.DataFolder);
             var failure = service.FailureFileIn(logs);
-            if (Failing.Contains(service.Name))
+            if (Failing.Contains(service.Program))
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(failure)!);
                 File.WriteAllText(failure, $"The start failed at the ports step: Port {PortOf(service)} cannot be bound: another program holds it.\n");
-                States[service.Name] = SuiteServiceState.Stopped;
+                States[service.Program] = SuiteServiceState.Stopped;
                 return;
             }
             if (File.Exists(failure)) File.Delete(failure);
@@ -104,22 +104,22 @@ public sealed class SingleServerSetupTests : IDisposable
             if (File.Exists(request))
             {
                 File.Delete(request);
-                console.Joined.Add("fp-" + service.Name);
+                console.Joined.Add("fp-" + service.Program);
             }
-            States[service.Name] = SuiteServiceState.Running;
+            States[service.Program] = SuiteServiceState.Running;
         }
 
         public Task StopAsync(SuiteService service, TimeSpan timeout)
         {
-            Calls.Add("stop " + service.Name);
-            States[service.Name] = SuiteServiceState.Stopped;
+            Calls.Add("stop " + service.Program);
+            States[service.Program] = SuiteServiceState.Stopped;
             return Task.CompletedTask;
         }
 
         public Task<string?> ProbeAsync(Uri listen, CancellationToken ct)
         {
             var service = SuiteServices.All.Single(s => PortOf(s) == listen.Port);
-            return Task.FromResult(States.GetValueOrDefault(service.Name) == SuiteServiceState.Running ? "fp-" + service.Name : null);
+            return Task.FromResult(States.GetValueOrDefault(service.Program) == SuiteServiceState.Running ? "fp-" + service.Program : null);
         }
     }
 
@@ -146,15 +146,15 @@ public sealed class SingleServerSetupTests : IDisposable
         var (exit, output) = await RunAsync(setup, members);
 
         Assert.True(exit == 0, output);
-        Assert.Contains("dbdatakit        registered · started · listening\n", output.ReplaceLineEndings("\n"));
-        foreach (var program in new[] { "dbdatagateway", "dbdatarunner", "dbdataworkspace" })
-            Assert.Contains($"{program.PadRight(15)}  registered · started · listening · joined\n", output.ReplaceLineEndings("\n"));
-        Assert.Equal(["dbdatagateway", "dbdatarunner", "dbdataworkspace"], console.Requests);
-        Assert.Contains("Ready: dbdatakit, dbdatagateway, dbdatarunner, dbdataworkspace.", output);
+        Assert.Contains("dbdatakit-console    registered · started · listening\n", output.ReplaceLineEndings("\n"));
+        foreach (var program in new[] { "dbdatakit-gateway", "dbdatakit-runner", "dbdatakit-workspace" })
+            Assert.Contains($"{program.PadRight(19)}  registered · started · listening · joined\n", output.ReplaceLineEndings("\n"));
+        Assert.Equal(["dbdatakit-gateway", "dbdatakit-runner", "dbdatakit-workspace"], console.Requests);
+        Assert.Contains("Ready: dbdatakit-console, dbdatakit-gateway, dbdatakit-runner, dbdatakit-workspace.", output);
         Assert.Contains("The console is on https://127.0.0.1:7800.", output);
         Assert.Contains("https://localhost:7800/invite#k7d2", output);
         // the console first, since the others join it; each registered and its folders set before it starts
-        Assert.Equal(["register dbdatakit", "folders dbdatakit", "start dbdatakit", "register dbdatagateway", "folders dbdatagateway", "give dbdatagateway", "start dbdatagateway"], host.Calls.Take(7));
+        Assert.Equal(["register dbdatakit-console", "folders dbdatakit-console", "start dbdatakit-console", "register dbdatakit-gateway", "folders dbdatakit-gateway", "give dbdatakit-gateway", "start dbdatakit-gateway"], host.Calls.Take(7));
         Assert.All(members.Skip(1), m => Assert.False(File.Exists(Path.Combine(m.DataFolder, "join-request.yaml"))));
     }
 
@@ -177,38 +177,38 @@ public sealed class SingleServerSetupTests : IDisposable
     public async Task A_service_that_fails_prints_its_failure_file_and_is_named_and_a_run_after_the_fix_finishes_it_alone()
     {
         var (host, _, members, setup) = Machine();
-        host.Failing.Add("dbdatarunner");
+        host.Failing.Add("dbdatakit-runner");
 
         var (exit, output) = await RunAsync(setup, members);
 
         Assert.True(exit == 1, output);
         var lines = output.ReplaceLineEndings("\n");
-        Assert.Contains("dbdatarunner     registered · started\n", lines);
+        Assert.Contains("dbdatakit-runner     registered · started\n", lines);
         Assert.Contains("(the last start failed):", output);
         Assert.Contains("Port 7840 cannot be bound", output);
-        Assert.Contains("Not ready: dbdatarunner (its start failed: its startup-failure file is above).", output);
-        Assert.Contains("dbdataworkspace  registered · started · listening · joined\n", lines);
+        Assert.Contains("Not ready: dbdatakit-runner (its start failed: its startup-failure file is above).", output);
+        Assert.Contains("dbdatakit-workspace  registered · started · listening · joined\n", lines);
 
         host.Failing.Clear();
         host.Calls.Clear();
         var (again, after) = await RunAsync(setup, members);
 
         Assert.True(again == 0, after);
-        Assert.Contains("dbdatarunner     registered · started · listening · joined\n", after.ReplaceLineEndings("\n"));
-        Assert.Contains("dbdataworkspace  registered · started · listening · joined (already)", after);
-        Assert.DoesNotContain(host.Calls, c => c.EndsWith("dbdataworkspace", StringComparison.Ordinal) || c.EndsWith("dbdatakit", StringComparison.Ordinal));
-        Assert.Contains("start dbdatarunner", host.Calls);
+        Assert.Contains("dbdatakit-runner     registered · started · listening · joined\n", after.ReplaceLineEndings("\n"));
+        Assert.Contains("dbdatakit-workspace  registered · started · listening · joined (already)", after);
+        Assert.DoesNotContain(host.Calls, c => c.EndsWith("dbdatakit-workspace", StringComparison.Ordinal) || c.EndsWith("dbdatakit-console", StringComparison.Ordinal));
+        Assert.Contains("start dbdatakit-runner", host.Calls);
     }
 
     [Fact]
     public async Task A_service_the_service_manager_keeps_restarting_after_a_failed_start_is_stopped_and_started_by_the_run_after_the_fix()
     {
         var (host, _, members, setup) = Machine();
-        host.Failing.Add("dbdatarunner");
+        host.Failing.Add("dbdatakit-runner");
         Assert.Equal(1, (await RunAsync(setup, members)).Exit);
         // the port is freed; meanwhile the service manager's retry (systemd's Restart=, Windows' failure actions) is under way and has just failed again
         host.Failing.Clear();
-        host.States["dbdatarunner"] = SuiteServiceState.Starting;
+        host.States["dbdatakit-runner"] = SuiteServiceState.Starting;
         var runner = members.Single(m => m.Service == SuiteServices.Runner);
         await File.WriteAllTextAsync(SuiteServices.Runner.FailureFileIn(SuiteServices.LogsRootFor(SuiteServices.Runner, runner.DataFolder)),
             "The start failed at the ports step: Port 7840 cannot be bound: address already in use.\n");
@@ -217,8 +217,8 @@ public sealed class SingleServerSetupTests : IDisposable
         var (exit, output) = await RunAsync(setup, members);
 
         Assert.True(exit == 0, output);
-        Assert.Equal(["stop dbdatarunner", "start dbdatarunner"], host.Calls.Where(c => c.StartsWith("st", StringComparison.Ordinal)));
-        Assert.Contains("dbdatarunner     registered · started · listening · joined\n", output.ReplaceLineEndings("\n"));
+        Assert.Equal(["stop dbdatakit-runner", "start dbdatakit-runner"], host.Calls.Where(c => c.StartsWith("st", StringComparison.Ordinal)));
+        Assert.Contains("dbdatakit-runner     registered · started · listening · joined\n", output.ReplaceLineEndings("\n"));
     }
 
     [Fact]
@@ -226,7 +226,7 @@ public sealed class SingleServerSetupTests : IDisposable
     {
         var (host, console, members, setup) = Machine();
         Assert.Equal(0, (await RunAsync(setup, members)).Exit);
-        host.States["dbdatarunner"] = SuiteServiceState.Stopped;
+        host.States["dbdatakit-runner"] = SuiteServiceState.Stopped;
         console.Joined.Remove("fp-dbdataworkspace");
         console.Requests.Clear();
         host.Calls.Clear();
@@ -234,11 +234,11 @@ public sealed class SingleServerSetupTests : IDisposable
         var (exit, output) = await RunAsync(setup, members);
 
         Assert.True(exit == 0, output);
-        Assert.Equal(["dbdataworkspace"], console.Requests);
-        Assert.Contains("start dbdatarunner", host.Calls);
+        Assert.Equal(["dbdatakit-workspace"], console.Requests);
+        Assert.Contains("start dbdatakit-runner", host.Calls);
         // the Workspace ran and listened, so it was given a request and started again to read it
-        Assert.Equal(["folders dbdataworkspace", "give dbdataworkspace", "stop dbdataworkspace", "start dbdataworkspace"], host.Calls.Where(c => c.EndsWith("dbdataworkspace", StringComparison.Ordinal)));
-        Assert.Contains("dbdataworkspace  registered · started · listening · joined\n", output.ReplaceLineEndings("\n"));
+        Assert.Equal(["folders dbdatakit-workspace", "give dbdatakit-workspace", "stop dbdatakit-workspace", "start dbdatakit-workspace"], host.Calls.Where(c => c.EndsWith("dbdatakit-workspace", StringComparison.Ordinal)));
+        Assert.Contains("dbdatakit-workspace  registered · started · listening · joined\n", output.ReplaceLineEndings("\n"));
     }
 
     [Fact]
@@ -278,15 +278,15 @@ public sealed class SingleServerSetupTests : IDisposable
     {
         var (host, _, members, setup) = Machine();
         Assert.Equal(0, (await RunAsync(setup, members)).Exit);
-        host.States["dbdatagateway"] = SuiteServiceState.Stopped;
+        host.States["dbdatakit-gateway"] = SuiteServiceState.Stopped;
         host.Calls.Clear();
 
         var output = new StringWriter();
         var exit = await setup.StopAllAsync(Fast, output);
 
         Assert.Equal(0, exit);
-        Assert.Equal(["stop dbdataworkspace", "stop dbdatarunner", "stop dbdatakit"], host.Calls);
-        Assert.Contains("dbdatagateway    stopped already", output.ToString());
+        Assert.Equal(["stop dbdatakit-workspace", "stop dbdatakit-runner", "stop dbdatakit-console"], host.Calls);
+        Assert.Contains("dbdatakit-gateway    stopped already", output.ToString());
         Assert.All(host.States.Values, s => Assert.Equal(SuiteServiceState.Stopped, s));
     }
 
@@ -299,7 +299,7 @@ public sealed class SingleServerSetupTests : IDisposable
         var exit = await setup.RunAsync([.. members.Where(m => m.Service != SuiteServices.Workspace)], Fast, output, missing: [(SuiteServices.Workspace, ["/opt/workspace/dbdataworkspace"])]);
 
         Assert.Equal(0, exit);
-        Assert.Contains("dbdataworkspace  not installed beside dbdatakit-console (looked for /opt/workspace/dbdataworkspace)", output.ToString());
+        Assert.Contains("dbdatakit-workspace  not installed beside dbdatakit-console (looked for /opt/workspace/dbdataworkspace)", output.ToString());
     }
 
     [Fact]
@@ -310,12 +310,12 @@ public sealed class SingleServerSetupTests : IDisposable
         var installed = new HashSet<string>
         {
             Path.Combine(_root, "suite", "gateway", file(SuiteServices.Gateway)),      // the zips and the Scoop package: a folder named for the service
-            Path.Combine(_root, "suite", "dbdatarunner", file(SuiteServices.Runner)),  // install.sh: a folder named for the service
+            Path.Combine(_root, "suite", "dbdatarunner", file(SuiteServices.Runner)),  // install.sh: a folder named for the product
         };
 
         var (found, missing) = SuiteDiscovery.Find(console, s => Path.Combine(_root, "data", s.DataFolder), installed.Contains);
 
-        Assert.Equal(["dbdatakit", "dbdatagateway", "dbdatarunner"], found.Select(m => m.Service.Name));
+        Assert.Equal(["dbdatakit-console", "dbdatakit-gateway", "dbdatakit-runner"], found.Select(m => m.Service.Program));
         Assert.Equal(installed.Order(), found.Skip(1).Select(m => m.Binary).Order());
         Assert.Equal(Path.Combine(_root, "data", "runner"), found[2].DataFolder);
         var (service, lookedIn) = Assert.Single(missing);
@@ -422,10 +422,10 @@ public sealed class SingleServerSetupTests : IDisposable
         // the unit the Gateway's own `service unit` prints, which install.sh --system writes
         Assert.Equal(SystemdUnitGenerator.Generate(SuiteServiceRegistration.UnitOptions(SuiteServices.Gateway, "/opt/dbdatagateway/dbdatagateway")), File.ReadAllText(host.UnitPath(SuiteServices.Gateway)));
         Assert.Contains("groupadd --system dbdatakit", calls);
-        Assert.Contains(calls, c => c.StartsWith("useradd --system --gid dbdatakit --no-create-home --home-dir /nonexistent --shell ", StringComparison.Ordinal) && c.EndsWith(" dbdatagateway", StringComparison.Ordinal));
+        Assert.Contains(calls, c => c.StartsWith("useradd --system --gid dbdatakit --no-create-home --home-dir /nonexistent --shell ", StringComparison.Ordinal) && c.EndsWith(" dbdatakit-gateway", StringComparison.Ordinal));
         Assert.Contains("systemctl daemon-reload", calls);
-        Assert.Contains("systemctl enable --quiet dbdatagateway", calls);
-        Assert.Contains($"chown dbdatagateway:dbdatakit {member.DataFolder}", calls);
+        Assert.Contains("systemctl enable --quiet dbdatakit-gateway", calls);
+        Assert.Contains($"chown dbdatakit-gateway:dbdatakit {member.DataFolder}", calls);
         Assert.Contains("chown -R root:root /opt/dbdatagateway", calls);
         Assert.Contains("chmod -R go-w /opt/dbdatagateway", calls);
         if (!OperatingSystem.IsWindows()) Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute, File.GetUnixFileMode(member.DataFolder));

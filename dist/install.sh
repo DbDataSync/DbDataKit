@@ -43,12 +43,12 @@ Usage: install.sh [options]
   --prerelease        let 'latest' pick a prerelease
   --dry-run           show what would be installed, change nothing
   --system            install for all users (/opt, /usr/local/bin); needs root. For a service on Linux it also makes the system user the service runs as
-                      (named as the product, in the group dbdatakit) and writes its systemd unit (/etc/systemd/system/<product>.service), which runs as that
-                      user; start it with 'systemctl enable --now <product>'. Running it again changes nothing that is already in place
+                      (named as the program, in the group dbdatakit) and writes its systemd unit (/etc/systemd/system/<program>.service), which runs as that
+                      user; start it with 'systemctl enable --now <program>'. Running it again changes nothing that is already in place
   --install-dir <d>   install into <d>
   --no-link           do not put the program on the PATH
   --announce-url <u>  the console's announce address (http://console:7801). With --system (root) it writes the systemd drop-in that sets DBDATAKIT_ANNOUNCE_URL for the
-                      unit named for the product (/etc/systemd/system/<product>.service.d/announce.conf); otherwise it prints the line the service needs
+                      unit named for the program (/etc/systemd/system/<program>.service.d/announce.conf); otherwise it prints the line the service needs
   --bundle-token-file <f>  with --announce-url, for a console on this machine: the bundle token file (made by `dbdatakit-console bundle init`); the drop-in also sets
                       DBDATAKIT_BUNDLE_TOKEN_FILE, and the console pairs with this server by itself when it announces. Give the service's account read access to the file (it is mode 600)
   --with-pdf-export   also install the PDF export component (the pinned Chromium, fonts and print page, about 420 MB, a release asset of its own; only for a product that has
@@ -117,6 +117,8 @@ esac
 EXE=''
 for p in $PLATFORMS; do [ "${p%%=*}" = "$RID" ] && EXE="${p#*=}"; done
 [ -n "$EXE" ] || die "$DISPLAY_NAME has no $RID package"
+# The service's systemd unit, its system user and its logs folder are named as its program (dbdatakit-gateway).
+SERVICE_NAME="${EXE%.exe}"
 
 # --- Find the release ---
 TAG_PREFIX="$PRODUCT/v"
@@ -252,8 +254,8 @@ if [ "$WITH_PDF_EXPORT" = 1 ]; then
   fi
 fi
 # --- The service's user and unit (Linux, --system) ---
-# Each service runs as a system user of its own, named as the product, in the group dbdatakit; the unit names that user, and systemd makes the service's
-# folders (/var/lib/dbdatakit/<folder>, /var/log/dbdatakit/<product>) for it at each start, so the service creates everything it keeps as itself.
+# Each service runs as a system user of its own, named as the program, in the group dbdatakit; the unit names that user, and systemd makes the service's
+# folders (/var/lib/dbdatakit/<folder>, /var/log/dbdatakit/<program>) for it at each start, so the service creates everything it keeps as itself.
 # Design: docs/install.md#a-service-owns-its-data
 if [ "${SERVICE:-0}" = 1 ] && [ "$SYSTEM" = 1 ] && [ "$(uname -s)" = Linux ]; then
   GROUP=dbdatakit
@@ -261,16 +263,16 @@ if [ "${SERVICE:-0}" = 1 ] && [ "$SYSTEM" = 1 ] && [ "$(uname -s)" = Linux ]; th
     groupadd --system "$GROUP" || die "the group $GROUP could not be made (groupadd)."
     echo "Made the system group $GROUP."
   fi
-  if ! id -u "$PRODUCT" >/dev/null 2>&1; then
+  if ! id -u "$SERVICE_NAME" >/dev/null 2>&1; then
     nologin=/usr/sbin/nologin; [ -x "$nologin" ] || nologin=/sbin/nologin; [ -x "$nologin" ] || nologin=/bin/false
-    useradd --system --gid "$GROUP" --no-create-home --home-dir /nonexistent --shell "$nologin" "$PRODUCT" || die "the system user $PRODUCT could not be made (useradd)."
-    echo "Made the system user $PRODUCT in the group $GROUP."
-  elif ! id -nG "$PRODUCT" | tr ' ' '\n' | grep -qx "$GROUP"; then
-    usermod -a -G "$GROUP" "$PRODUCT" || die "the user $PRODUCT could not be added to the group $GROUP (usermod)."
-    echo "Added the user $PRODUCT to the group $GROUP."
+    useradd --system --gid "$GROUP" --no-create-home --home-dir /nonexistent --shell "$nologin" "$SERVICE_NAME" || die "the system user $SERVICE_NAME could not be made (useradd)."
+    echo "Made the system user $SERVICE_NAME in the group $GROUP."
+  elif ! id -nG "$SERVICE_NAME" | tr ' ' '\n' | grep -qx "$GROUP"; then
+    usermod -a -G "$GROUP" "$SERVICE_NAME" || die "the user $SERVICE_NAME could not be added to the group $GROUP (usermod)."
+    echo "Added the user $SERVICE_NAME to the group $GROUP."
   fi
   UNIT_DIR="${SYSTEMD_DIR:-/etc/systemd/system}"
-  UNIT="$UNIT_DIR/$PRODUCT.service"
+  UNIT="$UNIT_DIR/$SERVICE_NAME.service"
   if unit_text="$("$INSTALL_DIR/$EXE" service unit 2>/dev/null)" && [ -n "$unit_text" ]; then
     if [ -f "$UNIT" ] && [ "$(cat "$UNIT")" = "$unit_text" ]; then
       echo "The unit $UNIT is up to date."
@@ -278,12 +280,12 @@ if [ "${SERVICE:-0}" = 1 ] && [ "$SYSTEM" = 1 ] && [ "$(uname -s)" = Linux ]; th
       mkdir -p "$UNIT_DIR"
       printf '%s\n' "$unit_text" > "$UNIT"
       chmod 644 "$UNIT"
-      echo "Wrote the unit $UNIT: the service runs as $PRODUCT."
+      echo "Wrote the unit $UNIT: the service runs as $SERVICE_NAME."
       if [ -z "$SYSTEMD_DIR" ] && [ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1; then
         systemctl daemon-reload || echo "Note: systemctl daemon-reload failed; run it before starting the service." >&2
       fi
     fi
-    echo "Start the service with: systemctl enable --now $PRODUCT"
+    echo "Start the service with: systemctl enable --now $SERVICE_NAME"
   else
     echo "Note: '$INSTALL_DIR/$EXE service unit' did not run (is the .NET runtime installed?), so no unit was written. Write it later with: $EXE service unit > $UNIT" >&2
   fi
@@ -293,7 +295,7 @@ if [ "${SERVICE:-0}" = 1 ] && [ "$SYSTEM" = 1 ] && [ "$(uname -s)" = Linux ]; th
   # an administrator sets allow). Design: docs/sandbox.md
   if [ -f "$INSTALL_DIR/sandbox/dbdatakit-sandbox.dll" ]; then
     if { command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; } || [ -S /run/podman/podman.sock ]; then
-      sandbox_args=(install --serve "$PRODUCT" --unit-dir "$UNIT_DIR")
+      sandbox_args=(install --serve "$SERVICE_NAME" --unit-dir "$UNIT_DIR")
       if [ "${SANDBOX_GVISOR:-0}" = 1 ]; then
         bash "$INSTALL_DIR/sandbox/install-gvisor.sh" || die "gVisor could not be installed (see the message above); the sandbox launcher was not set up."
         sandbox_args+=(--runtime runsc)
@@ -314,9 +316,9 @@ if [ -n "$ANNOUNCE_URL" ]; then
   if [ "$ANNOUNCES" != 1 ]; then
     echo "Note: $DISPLAY_NAME does not announce itself to a console; --announce-url is ignored." >&2
   elif [ "$SYSTEM" = 1 ] || [ -n "$SYSTEMD_DIR" ]; then
-    # The unit is named for the product (`<program> service unit` prints it); a drop-in is read whether the unit exists yet or not, and survives a new unit file.
+    # The unit is named for the program (`<program> service unit` prints it); a drop-in is read whether the unit exists yet or not, and survives a new unit file.
     DROPIN_ROOT="${SYSTEMD_DIR:-/etc/systemd/system}"
-    DROPIN_DIR="$DROPIN_ROOT/$PRODUCT.service.d"
+    DROPIN_DIR="$DROPIN_ROOT/$SERVICE_NAME.service.d"
     mkdir -p "$DROPIN_DIR"
     {
       echo "# Written by install.sh --announce-url: $DISPLAY_NAME announces itself to the console at this address and waits in 'dbdatakit-console instance pending' until an administrator confirms it."
@@ -325,13 +327,13 @@ if [ -n "$ANNOUNCE_URL" ]; then
       [ -z "$BUNDLE_TOKEN_FILE" ] || echo "Environment=\"DBDATAKIT_BUNDLE_TOKEN_FILE=$BUNDLE_TOKEN_FILE\""
     } > "$DROPIN_DIR/announce.conf"
     chmod 644 "$DROPIN_DIR/announce.conf"
-    echo "Wrote $DROPIN_DIR/announce.conf: the $PRODUCT service announces itself to the console at $ANNOUNCE_URL and then waits in 'dbdatakit-console instance pending'."
+    echo "Wrote $DROPIN_DIR/announce.conf: the $SERVICE_NAME service announces itself to the console at $ANNOUNCE_URL and then waits in 'dbdatakit-console instance pending'."
     [ -z "$BUNDLE_TOKEN_FILE" ] || echo "It also holds the bundle token file $BUNDLE_TOKEN_FILE: a console on this machine with a bundle pairs with the service by itself (the service's account must be able to read that file)."
     if [ -z "$SYSTEMD_DIR" ] && [ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1; then
       systemctl daemon-reload || echo "Note: systemctl daemon-reload failed; run it before starting the service." >&2
-      echo "Restart the service if it is running: systemctl restart $PRODUCT"
+      echo "Restart the service if it is running: systemctl restart $SERVICE_NAME"
     fi
   else
-    echo "To announce to the console at $ANNOUNCE_URL (it then waits in 'dbdatakit-console instance pending'), run the server with DBDATAKIT_ANNOUNCE_URL=$ANNOUNCE_URL (in a systemd unit: Environment=DBDATAKIT_ANNOUNCE_URL=$ANNOUNCE_URL). A system install (--system, as root) writes that as a drop-in for the $PRODUCT service."
+    echo "To announce to the console at $ANNOUNCE_URL (it then waits in 'dbdatakit-console instance pending'), run the server with DBDATAKIT_ANNOUNCE_URL=$ANNOUNCE_URL (in a systemd unit: Environment=DBDATAKIT_ANNOUNCE_URL=$ANNOUNCE_URL). A system install (--system, as root) writes that as a drop-in for the $SERVICE_NAME service."
   fi
 fi

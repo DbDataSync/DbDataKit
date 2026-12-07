@@ -231,7 +231,7 @@ public sealed class ConfigStartupTests
     [Fact]
     public async Task A_start_that_fails_leaves_its_cause_in_the_shared_startup_failure_file_for_a_service_that_has_no_console()
     {
-        // the failure file is startup-failure-dbdatagateway.txt in the logs folder of the data folder (for an install, C:\ProgramData\DbDataKit\logs),
+        // the failure file is startup-failure-dbdatakit-gateway.txt in the logs folder of the data folder (for an install, C:\ProgramData\DbDataKit\logs),
         // no longer start-failure.txt in the data folder; the tests of this class share the folder and may run in any order
         Directory.CreateDirectory(DataDir);
         using var env = new EnvScope(("DBDATAKIT_DATA_GATEWAY", DataDir));

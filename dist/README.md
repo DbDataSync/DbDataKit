@@ -101,7 +101,7 @@ file the product lists as `preserve` (none today: DbDataGateway keeps its settin
 | a specific version | `-Version 2026.10.19.1200` | `--version 2026.10.19.1200` |
 | allow a prerelease as "latest" | `-IncludePrerelease` | `--prerelease` |
 | show what would happen | `-DryRun` | `--dry-run` |
-| install for all users | `-Machine` (elevated) | `--system` (root); for a service it also makes the system user the service runs as (named as the product, in the group `dbdatakit`) and writes `/etc/systemd/system/<product>.service`, which runs as that user |
+| install for all users | `-Machine` (elevated) | `--system` (root); for a service it also makes the system user the service runs as (named as the program, in the group `dbdatakit`) and writes `/etc/systemd/system/<program>.service`, which runs as that user |
 | install directory | `-InstallDir` | `--install-dir` |
 | leave PATH alone | `-NoPath` | `--no-link` |
 | register the Windows service | `-InstallService` | n/a (the unit is printed by `<program> service unit`) |

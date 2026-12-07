@@ -24,5 +24,5 @@ finds the programs installed beside `dbdatakit`; `WindowsSuiteServiceHost` (the 
 requests and says which servers it lists (`ISingleServerConsole`, in `DbDataKit.Server`). Each service is set up in start order: registered when it is
 not registered as it should be, its folders set, a join request written for a server that never started or that listens and is not listed, started,
 then watched until it listens and is listed, or until its startup-failure file says why it stopped. Example: a Runner whose port another program holds
-stops at `registered · started`; the run prints its `startup-failure-dbdatarunner.txt` and ends with exit code 1, and the next run, after the port is
+stops at `registered · started`; the run prints its `startup-failure-dbdatakit-runner.txt` and ends with exit code 1, and the next run, after the port is
 freed, starts it and leaves the other three alone.

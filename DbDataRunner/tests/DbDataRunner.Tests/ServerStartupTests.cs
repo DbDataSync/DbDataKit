@@ -7,7 +7,7 @@ using DbDataRunner.Server;
 namespace DbDataRunner.Tests;
 
 /// <summary>
-/// <c>server run</c> starts through the shared startup sequence: a start that fails leaves <c>startup-failure-dbdatarunner.txt</c> in the logs folder
+/// <c>server run</c> starts through the shared startup sequence: a start that fails leaves <c>startup-failure-dbdatakit-runner.txt</c> in the logs folder
 /// of the data folder (<see cref="SuiteServices.LogsRootFor"/>) and exits non-zero; a clean start leaves none.
 /// </summary>
 public sealed class ServerStartupTests : IDisposable

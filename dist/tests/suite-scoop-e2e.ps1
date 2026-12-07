@@ -31,7 +31,7 @@ New-Item -ItemType Directory -Force $Work, $log | Out-Null
 function Assert([bool]$condition, [string]$message) { if (-not $condition) { throw "FAILED: $message" } else { Write-Host "ok: $message" } }
 function Heading([string]$text) { Write-Host "=== $text" }
 # a member's program in Scoop's folder: the product's folder, and its program as the suite's table names it (dbdatagateway runs dbdatakit-gateway.exe)
-function Exe([string]$product) { Join-Path $scoopApp ("current\{0}\{1}.exe" -f ($members | Where-Object { $_.product -eq $product }).folder, ($table | Where-Object { $_.name -eq $product }).program) }
+function Exe([string]$product) { Join-Path $scoopApp ("current\{0}\{1}.exe" -f ($members | Where-Object { $_.product -eq $product }).folder, ($table | Where-Object { $_.product -eq $product }).program) }
 
 # A native command with its output captured to a file and shown; returns the exit code. Never throws for a non-zero exit.
 function Native([string]$name, [scriptblock]$command) {
@@ -63,7 +63,7 @@ if ($LASTEXITCODE -ne 0 -or $table.Count -eq 0) { throw "dist/suite_services.py 
 function Services {
   foreach ($m in $members) {
     $meta = Get-Content (Join-Path $repoRoot $m.meta) -Raw | ConvertFrom-Json
-    $entry = $table | Where-Object { $_.name -eq $m.product }
+    $entry = $table | Where-Object { $_.product -eq $m.product }
     if ($meta.service -and $entry) { [pscustomobject]@{ Product = $m.product; Program = $entry.program; Name = $entry.windowsName; Account = $entry.account; DisplayName = $entry.displayName; Description = $entry.description; DataFolder = $entry.dataFolder } }
   }
 }
@@ -325,7 +325,7 @@ try {
   ReportOwners 'after each service''s first start'
   foreach ($s in Services) {
     $folder = Join-Path $data $s.DataFolder
-    $made = @(Get-ChildItem -LiteralPath $folder -Recurse -Force) + @(Get-ChildItem -LiteralPath (Join-Path $logs $s.Product) -Recurse -Force -ErrorAction SilentlyContinue) + @(Get-Item -LiteralPath (Join-Path $logs $s.Product) -Force -ErrorAction SilentlyContinue)
+    $made = @(Get-ChildItem -LiteralPath $folder -Recurse -Force) + @(Get-ChildItem -LiteralPath (Join-Path $logs $s.Program) -Recurse -Force -ErrorAction SilentlyContinue) + @(Get-Item -LiteralPath (Join-Path $logs $s.Program) -Force -ErrorAction SilentlyContinue)
     Assert ($made.Count -gt 0) "$($s.Product) made its data in $folder"
     $others = @($made | Where-Object { (Get-Acl -LiteralPath $_.FullName).Owner -ne $s.Account } | ForEach-Object { "$($_.FullName) ($((Get-Acl -LiteralPath $_.FullName).Owner))" })
     Assert ($others.Count -eq 0) "every file $($s.Product) made is owned by $($s.Account) ($($made.Count) entries); not: $($others -join ', ')"

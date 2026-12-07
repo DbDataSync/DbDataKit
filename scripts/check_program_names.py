@@ -8,8 +8,8 @@ service's. This check fails, naming the file and the line, for any tracked text 
   * an old program in a `dist.json` (`"exe": "dbdatarunner"`), an `<AssemblyName>` or a command line's `Program` constant.
 
 The old names stay where they name something that is not the program: the product's id (`dbdatagateway` in `dist/suite.json`, in a join, in a
-release tag `dbdatagateway/v...`), the service's name (its systemd unit, its Linux user, `startup-failure-dbdatagateway.txt`), the image names
-and the Windows service names. Those are never followed by a command, so they are not hits.
+release tag `dbdatagateway/v...`, the install folder `/opt/dbdatagateway`), the image names and the Windows service names. Those are never
+followed by a command, so they are not hits.
 
 Exempt:
   * for good (`EXEMPT_FILES`, `EXEMPT_PREFIXES`): the history (planning/, the release notes, CHANGELOG.md, docs/ci-lessons.md and

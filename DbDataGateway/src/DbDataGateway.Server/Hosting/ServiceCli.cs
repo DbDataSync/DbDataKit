@@ -177,7 +177,7 @@ public static class ServiceCli
 
     private static int Unit(ServiceCliEnvironment env, ExtractedArgs args)
     {
-        string name = (args.Name ?? "dbdatagateway").ToLowerInvariant();
+        string name = (args.Name ?? DbDataKit.Hosting.Startup.SuiteServices.Gateway.Program).ToLowerInvariant();
         // On Linux the unit runs the executable it is generated from; elsewhere (a unit written on a Windows
         // machine) --exec gives the path on the target, defaulting to the conventional /opt location.
         string exe = args.Exec ?? (env.BinaryPath.StartsWith('/') ? env.BinaryPath : "/opt/dbdatagateway/dbdatakit-gateway");

@@ -28,9 +28,9 @@ Example: right after `dbdatakit-gateway service install`, `C:\ProgramData\DbData
 start the Gateway writes `config\server.yaml` (only `schemaVersion: 2`), its keys, its certificate and its state there, each owned by
 `NT SERVICE\DbDataGateway`.
 
-On Linux, `install.sh --system` makes a system user for the service, named as the service (`dbdatagateway`), in the group `dbdatakit`, and writes the
-service's unit to `/etc/systemd/system/<service>.service`. The unit runs as that user. At each start systemd makes the service's data folder
-(`StateDirectory=`, `/var/lib/dbdatakit/gateway`) and logs folder (`LogsDirectory=`, `/var/log/dbdatakit/dbdatagateway`), owned by that user with mode
+On Linux, `install.sh --system` makes a system user for the service, named as its program (`dbdatakit-gateway`), in the group `dbdatakit`, and writes the
+service's unit to `/etc/systemd/system/<program>.service`. The unit runs as that user. At each start systemd makes the service's data folder
+(`StateDirectory=`, `/var/lib/dbdatakit/gateway`) and logs folder (`LogsDirectory=`, `/var/log/dbdatakit/dbdatakit-gateway`), owned by that user with mode
 `0700`. The install itself makes nothing under `/var/lib/dbdatakit` or `/var/log/dbdatakit`. Running `install.sh --system` again changes no user,
 group or unit that is already right.
 
@@ -83,13 +83,13 @@ The `logs` subfolder and the failure file come before the first step. A step tha
 service manager records the failure); `service check` and `setup single-server` print the file.
 
 Example: the Gateway's service starts on a folder an administrator's account made before this design. It stops at the folder step, and
-`C:\ProgramData\DbDataKit\logs\startup-failure-dbdatagateway.txt` names the folder, its owner, the account `NT SERVICE\DbDataGateway`, and that
+`C:\ProgramData\DbDataKit\logs\startup-failure-dbdatakit-gateway.txt` names the folder, its owner, the account `NT SERVICE\DbDataGateway`, and that
 `dbdatakit-console setup single-server` sets it up; `services.msc` shows a failed start, and `setup single-server` prints the same file.
 
 ## Logs and the startup-failure file
 
-Logs are in one place: `C:\ProgramData\DbDataKit\logs\<service>\` (Linux `/var/log/dbdatakit/<service>/`). A failed start is reported in
-`C:\ProgramData\DbDataKit\logs\startup-failure-<service>.txt`: at each start the service writes "starting since <time>, step: <step>, not finished",
+Logs are in one place: `C:\ProgramData\DbDataKit\logs\<program>\` (Linux `/var/log/dbdatakit/<program>/`). A failed start is reported in
+`C:\ProgramData\DbDataKit\logs\startup-failure-<program>.txt`: at each start the service writes "starting since <time>, step: <step>, not finished",
 rewritten as each step begins ("starting since 2026-11-17T09:12:03Z, step: certificate, not finished"), so a crash says how far it got; it deletes the
 file when startup succeeds; when startup fails it writes the full reason (the account, the folders, the exception chain, hints such as Windows' excluded
 port ranges). No file means a clean start; a leftover "not finished" line means a crash the service could not report. The first service to start creates `logs` with the protection below; each
@@ -105,16 +105,16 @@ Where a server keeps its logs and its failure file depends on its data folder:
   to the machine's logs folder.
 
 Example: when `dbdatakit-runner server run --repo C:\dev\runner-dev` fails at the ports step, it writes
-`C:\dev\runner-dev\logs\startup-failure-dbdatarunner.txt`. On Linux, `--repo /home/ana/runner-dev` writes
-`/home/ana/runner-dev/logs/dbdatarunner/startup-failure-dbdatarunner.txt`.
+`C:\dev\runner-dev\logs\startup-failure-dbdatakit-runner.txt`. On Linux, `--repo /home/ana/runner-dev` writes
+`/home/ana/runner-dev/logs/dbdatakit-runner/startup-failure-dbdatakit-runner.txt`.
 
-`<service>` in these names is the service's name in lower case (`dbdatagateway`), the same as its systemd unit. On Windows the `logs` folder gives Administrators and SYSTEM full control, each service account "create files" and "create folders" on that folder only, and CREATOR OWNER full control, so each service owns what it creates there and nothing else; on Linux systemd creates each service's `/var/log/dbdatakit/<service>/` when it starts the unit (`LogsDirectory=`), owned by the service's user with mode `0700`, and the failure file is `/var/log/dbdatakit/<service>/startup-failure-<service>.txt`, mode `0600`. A service that finds its own subfolder or failure file owned by another account writes nothing there and says so in the event log.
+`<program>` in these names is the service's program (`dbdatakit-gateway`), the same as its systemd unit. On Windows the `logs` folder gives Administrators and SYSTEM full control, each service account "create files" and "create folders" on that folder only, and CREATOR OWNER full control, so each service owns what it creates there and nothing else; on Linux systemd creates each service's `/var/log/dbdatakit/<service>/` when it starts the unit (`LogsDirectory=`), owned by the service's user with mode `0700`, and the failure file is `/var/log/dbdatakit/<service>/startup-failure-<service>.txt`, mode `0600`. A service that finds its own subfolder or failure file owned by another account writes nothing there and says so in the event log.
 
 ## Program names
 
 Each of the four services has a program of its own. The program's name is what a person types and the name of its file:
 
-| Service | Program | Product (release tag, package, service name) |
+| Service | Program (also its systemd unit, Linux user and logs folder) | Product (release tag, package, install folder) |
 | --- | --- | --- |
 | Console | `dbdatakit-console` | `dbdatakit` |
 | Gateway | `dbdatakit-gateway` | `dbdatagateway` |
@@ -122,17 +122,21 @@ Each of the four services has a program of its own. The program's name is what a
 | Workspace | `dbdatakit-workspace` | `dbdataworkspace` |
 
 No program is named `dbdatakit` on its own: the name is kept for the planned host service ([architecture.md](architecture.md), "Planned
-architecture changes"). The product names stay as they are:
+architecture changes").
+
+On Linux the service is named as its program everywhere: the systemd unit is `dbdatakit-gateway.service`, it runs as the user
+`dbdatakit-gateway`, and its logs folder and startup-failure file are `/var/log/dbdatakit/dbdatakit-gateway/startup-failure-dbdatakit-gateway.txt`.
+The product names stay as they are:
 
 - A release is tagged `dbdatagateway/v<version>`, and its zip is `dbdatagateway-v<version>-win-x64.zip`.
-- The Windows service is `DbDataGateway`; the systemd unit and the Linux user are `dbdatagateway`.
-- A failed start writes `startup-failure-dbdatagateway.txt`.
+- `install.sh --system` installs it in `/opt/dbdatagateway`.
+- The Windows service is `DbDataGateway`.
 
 Inside the zip the program is `dbdatakit-gateway.exe` on Windows and `dbdatakit-gateway` on Linux. Example:
-`dbdatakit-gateway server pair --max-role admin` prints a pairing code, and `systemctl status dbdatagateway` shows the service that runs
+`dbdatakit-gateway server pair --max-role admin` prints a pairing code, and `systemctl status dbdatakit-gateway` shows the service that runs
 `/opt/dbdatagateway/dbdatakit-gateway server run`.
 
-`SuiteServices` (`Shared/src/DbDataKit.Hosting.Startup/SuiteServices.cs`) holds each service's name and program. `scripts/check_program_names.py`
+`SuiteServices` (`Shared/src/DbDataKit.Hosting.Startup/SuiteServices.cs`) holds each service's product and program. `scripts/check_program_names.py`
 fails when a document, a script or the code still types an old program name with one of its commands, or names an old program's file.
 
 ## Service names, accounts and descriptions
@@ -147,9 +151,9 @@ descriptions:
 
 Each Windows service's display name, the name `services.msc` lists, is its service name (`DbDataRunner`).
 
-On Linux each service has a system user named as the service (`dbdatagateway`) in the group `dbdatakit`, made by `install.sh --system`. Its systemd
-unit is named as the service too (`dbdatarunner.service`), and the unit's `Description=` is the service's description above. Example: `systemctl
-status dbdatarunner` shows `dbdatarunner.service - DbDataKit runner: runs published tasks (data loads, replication, deployments and quality checks)
+On Linux each service has a system user named as its program (`dbdatakit-gateway`) in the group `dbdatakit`, made by `install.sh --system`. Its
+systemd unit is named as the program too (`dbdatakit-runner.service`), and the unit's `Description=` is the service's description above. Example: `systemctl
+status dbdatakit-runner` shows `dbdatakit-runner.service - DbDataKit runner: runs published tasks (data loads, replication, deployments and quality checks)
 on schedule or on demand.`
 
 Each server's `service install` registers its Windows service under that name and account, with that description. The names and descriptions are
@@ -275,7 +279,7 @@ first instance joins again.
 Example: the first Gateway of group `sales` takes 7820, 7821 and 7822 for its public, Flight SQL and management listeners (or the next free values) and
 pins them, with Flight SQL on `https://10.0.0.5:7821`. A second instance joined to `sales` on another machine, with no settings, gets 7820, 7821 and 7822
 from its join and writes `flightsql: { listen: https://0.0.0.0:7821 }`. It does not write `https://10.0.0.5:7821`, because that is the first machine's address and the
-second machine cannot listen on it. If 7821 is held on the second machine, its `startup-failure-dbdatagateway.txt` names 7821 (and the program holding
+second machine cannot listen on it. If 7821 is held on the second machine, its `startup-failure-dbdatakit-gateway.txt` names 7821 (and the program holding
 it, if Windows says) and the instance does not start until the port is freed.
 
 ## Skipping the folder permissions check
@@ -312,7 +316,7 @@ $ dbdatakit-runner server run --repo ~/work/runner-a
 The start failed at the folder step: The folder '/home/ada/work/runner-a' is owned by ada, and the service runs as ada. Every account on the machine
 can write to it (mode 0777). `dbdatakit-console setup single-server` sets the folder up. To start on the folder as it is (a test's folder, a checkout), give
 `server run` --skip-folder-permissions-check or set startup.skip_folder_permissions_check: true in /home/ada/work/runner-a/server.yaml. The full reason
-is in /home/ada/work/runner-a/logs/startup-failure-dbdatarunner.txt.
+is in /home/ada/work/runner-a/logs/startup-failure-dbdatakit-runner.txt.
 
 $ dbdatakit-runner server run --repo ~/work/runner-a --skip-folder-permissions-check
 Warning: dbdatarunner skips the folder permissions check (--skip-folder-permissions-check): the data folder '/home/ada/work/runner-a' is used whatever
@@ -452,7 +456,7 @@ call, not a command line), each with a single-use join token in its settings:
    owner and access list; sets the program folder's access list (Administrators and SYSTEM full control, everyone else read and execute, inheritance cut,
    so a user cannot plant a file beside a program a service runs); for a server the console does not list yet, mints a join token and writes the join request; starts the service.
 3. It waits for each to be listening and joined, printing `registered · started · listening · joined` per service and, for a service that fails, the
-   contents of its `startup-failure-<service>.txt`.
+   contents of its `startup-failure-<program>.txt`.
 4. It ends with a summary: what is ready, what is not, the console's address, and the first administrator's setup link from `FIRST-RUN.txt`. Run again,
    it skips what is done: a service registered here, running and joined is left alone, so it picks up where it stopped.
 
@@ -460,7 +464,7 @@ call, not a command line), each with a single-use join token in its settings:
 folder permissions check" above). `dbdatakit-console setup single-server --stop` stops every suite service on the machine (before `scoop update`, for example).
 
 Example: on a fresh machine `dbdatakit-console setup single-server` prints four lines that reach `joined`, then the console's address `https://host:7800` and the
-setup link; if the Runner's configured port is held, its line stops at `started`, the contents of `startup-failure-dbdatarunner.txt` follow, the summary
+setup link; if the Runner's configured port is held, its line stops at `started`, the contents of `startup-failure-dbdatakit-runner.txt` follow, the summary
 names the Runner as not ready, and a second run after the port is freed finishes it and leaves the other three alone.
 
 `dbdatakit-console setup invite <gateway|runner|workspace> [--role <ceiling>] [--group <g>]` mints a join token and prints the pairing command for a remote

@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Installs the four services on a real Linux machine with systemd from a dry run's packages, with each product's install.sh --system, and checks that each
 # service owns its data (docs/install.md, "A service owns its data"):
-#   - install.sh makes one system user per service, named as the service (its product), in the group dbdatakit, and a unit that runs as it; a second run changes nothing;
+#   - install.sh makes one system user per service, named as the program, in the group dbdatakit, and a unit that runs as it; a second run changes nothing;
 #   - the install makes nothing under /var/lib/dbdatakit or /var/log/dbdatakit: systemd makes each service's folders at its start;
-#   - after the first start every file under each service's data and logs folders is owned by its user, and /var/log/dbdatakit/<service> is mode 0700;
-#   - a failed start (the Runner's port held) leaves /var/log/dbdatakit/dbdatarunner/startup-failure-dbdatarunner.txt, and a start after the fix removes it.
+#   - after the first start every file under each service's data and logs folders is owned by its user, and /var/log/dbdatakit/<program> is mode 0700;
+#   - a failed start (the Runner's port held) leaves /var/log/dbdatakit/dbdatakit-runner/startup-failure-dbdatakit-runner.txt, and a start after the fix removes it.
 # Run by the job suite-install-linux of .github/workflows/suite-release.yml (a dry run), as a user with passwordless sudo, on a machine with the .NET 10
 # runtime (ASP.NET Core) in /usr/share/dotnet.
 #   dist/tests/suite-systemd-e2e.sh <packages folder> <version>
@@ -17,8 +17,8 @@ WORK="${RUNNER_TEMP:-/tmp}/suite-systemd"
 PORT=8098
 REPO=dbdatakit-test/suite
 GROUP=dbdatakit
-# service (its user, its unit and its logs folder), product folder, data folder under /var/lib/dbdatakit; in start order (SuiteServices)
-SERVICES=("dbdatakit DbDataKit server" "dbdatagateway DbDataGateway gateway" "dbdatarunner DbDataRunner runner" "dbdataworkspace DbDataWorkspace workspace")
+# program (the service's user, its unit and its logs folder), product folder, data folder under /var/lib/dbdatakit; in start order (SuiteServices)
+SERVICES=("dbdatakit-console DbDataKit server" "dbdatakit-gateway DbDataGateway gateway" "dbdatakit-runner DbDataRunner runner" "dbdatakit-workspace DbDataWorkspace workspace")
 
 ok() { echo "ok: $*"; }
 fail() { echo "FAILED: $*" >&2; exit 1; }
@@ -69,9 +69,9 @@ done
 ok 'the install made nothing under /var/lib/dbdatakit or /var/log/dbdatakit'
 
 echo '=== a second run changes nothing'
-before="$(getent passwd dbdatakit dbdatagateway dbdatarunner dbdataworkspace; getent group "$GROUP"; sha256sum /etc/systemd/system/dbdata*.service)"
+before="$(getent passwd dbdatakit-console dbdatakit-gateway dbdatakit-runner dbdatakit-workspace; getent group "$GROUP"; sha256sum /etc/systemd/system/dbdatakit-*.service)"
 install_all second
-after="$(getent passwd dbdatakit dbdatagateway dbdatarunner dbdataworkspace; getent group "$GROUP"; sha256sum /etc/systemd/system/dbdata*.service)"
+after="$(getent passwd dbdatakit-console dbdatakit-gateway dbdatakit-runner dbdatakit-workspace; getent group "$GROUP"; sha256sum /etc/systemd/system/dbdatakit-*.service)"
 [ "$before" = "$after" ] || fail "a second install.sh --system changes no user, group or unit"
 for s in "${SERVICES[@]}"; do set -- $s; grep -q "is up to date" "$WORK/install-$1-second.txt" || fail "the second run of $1's install.sh says its unit is up to date"; done
 ok 'a second run changes no user, group or unit'
@@ -99,25 +99,25 @@ for s in "${SERVICES[@]}"; do
 done
 
 echo '=== a failed start leaves its reason in the service''s own logs folder'
-failure=/var/log/dbdatakit/dbdatarunner/startup-failure-dbdatarunner.txt
+failure=/var/log/dbdatakit/dbdatakit-runner/startup-failure-dbdatakit-runner.txt
 listen="$(sudo grep -E '^listen:' /var/lib/dbdatakit/runner/server.yaml || true)"
 port="$(printf '%s' "$listen" | grep -oE '[0-9]+/?$' | tr -d '/')"
 [ -n "$port" ] || fail "the Runner pinned its port in /var/lib/dbdatakit/runner/server.yaml (found '$listen')"
-sudo systemctl stop dbdatarunner
+sudo systemctl stop dbdatakit-runner
 python3 -I -c 'import socket, sys, time
 s = socket.socket(socket.AF_INET6, socket.SOCK_STREAM)
 s.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 0)
 s.bind(("::", int(sys.argv[1]))); s.listen(); time.sleep(600)' "$port" &
 HOLDER_PID=$!
 sleep 1
-if sudo systemctl start dbdatarunner; then fail "the Runner does not start while its port $port is held"; fi
+if sudo systemctl start dbdatakit-runner; then fail "the Runner does not start while its port $port is held"; fi
 sudo test -f "$failure" || fail "$failure was written"
-[ "$(sudo stat -c '%U %a' "$failure")" = "dbdatarunner 600" ] || fail "$failure is owned by dbdatarunner with mode 0600 (it is $(sudo stat -c '%U %a' "$failure"))"
+[ "$(sudo stat -c '%U %a' "$failure")" = "dbdatakit-runner 600" ] || fail "$failure is owned by dbdatakit-runner with mode 0600 (it is $(sudo stat -c '%U %a' "$failure"))"
 sudo grep -q 'failed at the ports step' "$failure" || fail "$failure names the ports step"
 ok "the failed start wrote $failure, naming the ports step"
 kill "$HOLDER_PID"; wait "$HOLDER_PID" 2>/dev/null || true; HOLDER_PID=
-sudo systemctl reset-failed dbdatarunner
-sudo systemctl start dbdatarunner || fail "the Runner starts once its port is free"
+sudo systemctl reset-failed dbdatakit-runner
+sudo systemctl start dbdatakit-runner || fail "the Runner starts once its port is free"
 sudo test ! -e "$failure" || fail "the start after the fix removed $failure"
 ok 'the start after the fix removed the failure file'
 

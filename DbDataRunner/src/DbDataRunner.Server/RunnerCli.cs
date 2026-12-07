@@ -47,7 +47,7 @@ public static class RunnerCli
         JoinPairCommand.Create(new PairCommandOptions(Program, args => DirectoryOf(args, environment),
             async _ =>
             {
-                var (registered, problem) = await ServiceRestarter.RestartAsync(RunnerService.RegistrationName, SuiteServices.Runner.Name);
+                var (registered, problem) = await ServiceRestarter.RestartAsync(RunnerService.RegistrationName, SuiteServices.Runner.Program);
                 return new ServiceRestartResult(registered, problem);
             })),
         RunsNoun(environment),

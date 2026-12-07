@@ -37,7 +37,7 @@ public static class WorkspaceCli
         JoinPairCommand.Create(new PairCommandOptions(Program, args => DirectoryOf([.. args.Get("repo") is { } repo ? new[] { "--repo", repo } : []], environment),
             async _ =>
             {
-                var (registered, problem) = await ServiceRestarter.RestartAsync(WorkspaceService.RegistrationName, SuiteServices.Workspace.Name);
+                var (registered, problem) = await ServiceRestarter.RestartAsync(WorkspaceService.RegistrationName, SuiteServices.Workspace.Program);
                 return new ServiceRestartResult(registered, problem);
             })),
         WorkspaceAdminCommand.Project(environment),

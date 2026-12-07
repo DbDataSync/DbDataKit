@@ -181,9 +181,6 @@ EOF
 
 program_of() { basename "$(dll_of "$1")" .dll; }
 
-# The service's name (SuiteService.Name, its product's id): its logs folder and its startup-failure file are named by it, not by its program.
-name_of() { case "$1" in console) echo dbdatakit ;; *) echo "dbdata$1" ;; esac; }
-
 folder_of() { local folder settings word; read -r folder settings word <<EOF
 $(data "$1")
 EOF
@@ -203,8 +200,8 @@ run_program() { local s=$1; shift; dotnet "$(dll_of "$s")" "$@"; }
 
 # The startup-failure file of a service: in the shared logs folder on Windows, in the service's own folder of it elsewhere (SuiteService.FailureFileIn).
 failure_file() {
-  local name; name="$(name_of "$1")"
-  if [ -f "$LOGS/startup-failure-$name.txt" ]; then echo "$LOGS/startup-failure-$name.txt"; else echo "$LOGS/$name/startup-failure-$name.txt"; fi
+  local program; program="$(program_of "$1")"
+  if [ -f "$LOGS/startup-failure-$program.txt" ]; then echo "$LOGS/startup-failure-$program.txt"; else echo "$LOGS/$program/startup-failure-$program.txt"; fi
 }
 
 pid_of() { # service -> the process of its running server; fails when there is none (a pid file whose process ended, or is another program now)
