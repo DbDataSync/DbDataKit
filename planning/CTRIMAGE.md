@@ -43,23 +43,6 @@ Before any of it is built, a spike proves the parts the design rests on, on Wind
 
 ## Proposed decisions
 
-### CTRIMAGE-P23: where the MSI test gets the Gateway's package before its first release under the new name (default, awaiting the owner)
-
-**Context.** `dist-msi-ci.yml`, started by hand and removed by CTRIMAGE-5, builds the console's and the Runner's packages from the commit and
-downloads the Gateway's from its newest stable release, because the Gateway's Windows package is built on Windows. It used to map the Gateway to its
-releases under the name before the proxy rename.
-
-**Scenario.** Ben starts the workflow on 2026-12-08. The build job stops with `has no stable release dbdatakit-gateway/v<version> yet, so there is
-no Gateway package to build its MSI from`; after the first suite release under the new names it runs as before.
-
-**Options.**
-
-1. As built (the default): the job reads `dbdatakit-gateway/v...` only and says what is missing until the first release.
-2. Build the Gateway's Windows package in the workflow (a Windows job running `DbDataGateway/build/package.ps1`), so the job needs no release.
-3. Read the newest `dbdatagateway/v...` release until the first new one, as the earlier mapping did.
-
-**Recommendation.** Option 1: the workflow is deleted by CTRIMAGE-5, and the gap lasts until the next suite release.
-
 ## Shared areas touched
 
 - `dist/`, `testenv/`, `scripts/dev-instance.sh`, `DbDataKit.State*`, `DbDataKit.Hosting*`, `.github/workflows/`, `Shared/tests/DbDataKit.Sandbox.WslcProbe`.
