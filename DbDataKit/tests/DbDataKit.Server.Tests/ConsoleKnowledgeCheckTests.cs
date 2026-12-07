@@ -10,7 +10,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace DbDataKit.Server.Tests;
 
 /// <summary>
-/// Plan 27a KN10 and KN17 in the console: what a publish would check is shown first (the Knowledge page's Check tab, <c>GET /api/knowledge/check</c>) and is the same as <c>dbdatakit knowledge check</c> says on the command line: a bad item with file and line, a subject nobody knows,
+/// Plan 27a KN10 and KN17 in the console: what a publish would check is shown first (the Knowledge page's Check tab, <c>GET /api/knowledge/check</c>) and is the same as <c>dbdatakit-console knowledge check</c> says on the command line: a bad item with file and line, a subject nobody knows,
 /// and an instruction that would push an agent over its budget, naming the agent. The budget is read from the agent's files in the console's directory.
 /// </summary>
 public sealed class ConsoleKnowledgeCheckTests : IAsyncLifetime

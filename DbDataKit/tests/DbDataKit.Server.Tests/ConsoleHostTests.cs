@@ -98,7 +98,7 @@ public sealed class ConsoleHostTests : IAsyncLifetime
     public async Task A_first_start_writes_the_first_run_invitation_and_the_invitation_is_good()
     {
         var text = File.ReadAllText(Path.Combine(directory, "FIRST-RUN.txt"));
-        Assert.Contains("dbdatakit setup link", text);                                  // plan 23a FQ19: the file holds the link and the command that makes a new one
+        Assert.Contains("dbdatakit-console setup link", text);                                  // plan 23a FQ19: the file holds the link and the command that makes a new one
         Assert.Contains("https://", text);                                              // a whole address, not a path to find
         var code = text.Split("/invite#")[1].Split('\n')[0].Trim();
 
@@ -111,7 +111,7 @@ public sealed class ConsoleHostTests : IAsyncLifetime
     {
         var refused = await http.GetAsync("/api/invites/check?code=not-a-code");
         Assert.Equal(HttpStatusCode.NotFound, refused.StatusCode);
-        Assert.Contains("dbdatakit setup link", await refused.Content.ReadAsStringAsync());
+        Assert.Contains("dbdatakit-console setup link", await refused.Content.ReadAsStringAsync());
 
         // no route makes a setup link: it is made on the machine (plan 23a FQ19); an anonymous call gets no link, and the install's invitations are the ones it had
         var invites = new IdentityInviteStore(app.Services.GetRequiredService<StateDatabase>());

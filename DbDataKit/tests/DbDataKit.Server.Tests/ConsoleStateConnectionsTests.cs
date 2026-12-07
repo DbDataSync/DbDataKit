@@ -217,13 +217,13 @@ public sealed class ConsoleStateConnectionsTests : IAsyncLifetime
         dryRunReason = "secretmissing";
         var missing = (await Call(HttpMethod.Post, "/api/state-moves/preflight", new { server = "Store one", connection = "target" })).Body!;
         Assert.False((bool)missing["ok"]!);
-        Assert.Contains(missing["checks"]!.AsArray(), c => (string?)c!["name"] == "server has the secret" && ((string?)c["sentence"])!.Contains("dbdataworkspace secret set dbdatakit:server:state:target"));
+        Assert.Contains(missing["checks"]!.AsArray(), c => (string?)c!["name"] == "server has the secret" && ((string?)c["sentence"])!.Contains("dbdatakit-workspace secret set dbdatakit:server:state:target"));
 
         // a server too old for the call: the command line way
         offersMove = false;
         var old = (await Call(HttpMethod.Post, "/api/state-moves/preflight", new { server = "Store one", connection = "target" })).Body!;
         Assert.False((bool)old["ok"]!);
-        Assert.Contains(old["checks"]!.AsArray(), c => ((string?)c!["sentence"])!.Contains("dbdataworkspace state move --to-engine"));
+        Assert.Contains(old["checks"]!.AsArray(), c => ((string?)c!["sentence"])!.Contains("dbdatakit-workspace state move --to-engine"));
     }
 
     [Fact]

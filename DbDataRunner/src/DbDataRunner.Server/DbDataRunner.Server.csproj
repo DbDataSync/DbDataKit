@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
   <PropertyGroup>
-    <AssemblyName>dbdatarunner</AssemblyName>
+    <AssemblyName>dbdatakit-runner</AssemblyName>
     <Description>DbDataRunner: schedules and runs the tasks of published packages, each in a process of its own, with retries, limits, run history and progress (plan 28).</Description>
       <!-- The reference only orders the build (ReferenceOutputAssembly=false) and the task host is always published framework-dependent below. Under PublishSingleFile=true this program is self-contained
          while the task host, reached with other global properties, may not be (NETSDK1150/NETSDK1151 depending on the order MSBuild evaluates them; seen on Windows CI), so the SDK's check is off. -->

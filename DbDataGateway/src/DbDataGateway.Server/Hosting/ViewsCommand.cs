@@ -8,7 +8,7 @@ using DbDataGateway.Server.Serving;
 namespace DbDataGateway.Server.Hosting;
 
 /// <summary>
-/// <c>dbdatagateway views ...</c> (plan 32, DBR11b): the dashboards and reports the group serves, in the Gateway's state. <c>publish</c> checks a document as the registry does (the loader, then the engine's validator over the version of each semantic
+/// <c>dbdatakit-gateway views ...</c> (plan 32, DBR11b): the dashboards and reports the group serves, in the Gateway's state. <c>publish</c> checks a document as the registry does (the loader, then the engine's validator over the version of each semantic
 /// model it queries that the group serves) and serves it on the production channel; every instance that runs the <c>views</c> module serves it when it next looks. It works with the server stopped or running. A model is published first
 /// (<c>dbdatabuild</c>, or <c>PUT /api/v1/semantic-models/&lt;name&gt;</c>): a document names models by name and is pinned to the version the group serves now.
 /// </summary>

@@ -9,7 +9,7 @@ namespace DbDataKit.Authoring.Server;
 /// store must exist on this machine, and a server without one refuses to build and says what to set.
 /// <code>
 /// apps:
-///   packageStore: /var/lib/dbdataworkspace/package-store   # made by `node Shared/web/app-store/build.mjs --out ...` on a machine with a network
+///   packageStore: /var/lib/dbdatakit/workspace/package-store   # made by `node Shared/web/app-store/build.mjs --out ...` on a machine with a network
 ///   allowedPackages: [left-pad]                             # further packages an app may import; they must be in the store
 ///   packageStoreSha256: 3f2a...                              # optional: the digest `apps store-verify` prints
 ///   isolation: required                                      # required (default): no network namespace, no build; auto: build anyway and say so

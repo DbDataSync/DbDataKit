@@ -32,7 +32,14 @@ FORMATS_FILE = "docs/formats.json"
 SUITE_FILE = "dist/suite.json"
 GENERATION = re.compile(r"public const int Generation = (\d+);")
 STABLE = r"v(\d{4})\.(\d+)\.(\d+)\.(\d+)"
-ALIASES = {"dbdatagateway": ["dbdataproxy"]}  # the product's name before the rename: its older tags are its releases too
+# A product's names before its renames: its older tags are its releases too, so the first release under a new name is checked against the last one
+# under the old name.
+ALIASES = {
+    "dbdatakit-console": ["dbdatakit"],  # retired-name-ok
+    "dbdatakit-gateway": ["dbdatagateway", "dbdataproxy"],  # retired-name-ok
+    "dbdatakit-runner": ["dbdatarunner"],  # retired-name-ok
+    "dbdatakit-workspace": ["dbdataworkspace"],  # retired-name-ok
+}
 
 CONTRACTS = [
     ("management API and pairing", "console", "server"),

@@ -11,7 +11,7 @@ import { publishThroughConsole } from './runner-publish'
 // lists the runs and shows one, shows the runner in the Monitoring page, and, when the administrator stages version 2 of the package through the console (which resets a progress value the task has moved: a loss), shows the staging with its loss list and activates it
 // after the loss is confirmed. Each version is allowed to run unsandboxed by the administrator first: the sample is author code whose tasks are not written for hosted connections (Design: docs/integrations.md#how-a-package-runs). Everything is asked of the runner through the console's relay, as the signed-in administrator.
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..')
-const consoleDll = path.join(repoRoot, 'DbDataKit/src/DbDataKit.Server/bin/Debug/net10.0/dbdatakit.dll')
+const consoleDll = path.join(repoRoot, 'DbDataKit/src/DbDataKit.Server/bin/Debug/net10.0/dbdatakit-console.dll')
 const name = 'Runner e2e'
 const goneHost = 'retired-box'
 

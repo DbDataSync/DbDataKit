@@ -27,7 +27,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\DbDataSync.Cli\DbDataSync.Cli.csproj" />
-    <!-- a real dbdatarunner server, in process, that a replication set is published to (plan 28c, E08: PackagePublishOnRealRunnerTests) -->
+    <!-- a real dbdatakit-runner server, in process, that a replication set is published to (plan 28c, E08: PackagePublishOnRealRunnerTests) -->
     <ProjectReference Include="..\..\..\DbDataRunner\src\DbDataRunner.Server\DbDataRunner.Server.csproj" />
     <Using Include="DbDataKit.State" />
     <Using Include="DbDataKit.Web.Auth" />

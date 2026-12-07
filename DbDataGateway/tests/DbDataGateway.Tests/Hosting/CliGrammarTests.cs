@@ -33,7 +33,7 @@ public sealed class CliGrammarTests
 
         Assert.Equal(0, result.Exit);
         Assert.Equal("""
-            Usage: dbdatagateway <noun> <verb> [options]
+            Usage: dbdatakit-gateway <noun> <verb> [options]
 
             Commands:
               server    The long-running process
@@ -53,7 +53,7 @@ public sealed class CliGrammarTests
               lineage   What feeds what: the lineage graph, the impact of a change, the provenance of a result
               health    Is a running gateway answering
 
-            Run 'dbdatagateway <noun> help' for the verbs of one.
+            Run 'dbdatakit-gateway <noun> help' for the verbs of one.
             Add --format json to any command for a JSON document instead of text.
 
             """.Replace("\r\n", "\n"), result.Out);
@@ -96,7 +96,7 @@ public sealed class CliGrammarTests
         var result = await Run();
 
         Assert.Equal(CliExit.Usage, result.Exit);
-        Assert.Contains("Usage: dbdatagateway <noun> <verb>", result.Out);
+        Assert.Contains("Usage: dbdatakit-gateway <noun> <verb>", result.Out);
     }
 
     [Theory]
@@ -142,7 +142,7 @@ public sealed class CliGrammarTests
         var result = await Run("query", "run");
 
         Assert.Equal(CliExit.Usage, result.Exit);
-        Assert.Contains("dbdatagateway query run --user", result.Error);
+        Assert.Contains("dbdatakit-gateway query run --user", result.Error);
     }
 
     [Fact]

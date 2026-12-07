@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  `dbdatakit setup single-server` on a real Windows machine (docs/install.md, "Setting up one machine, or inviting another"), from the dry run's zips,
+  `dbdatakit-console setup single-server` on a real Windows machine (docs/install.md, "Setting up one machine, or inviting another"), from the dry run's zips,
   extracted as a person would, with no Scoop and no MSI: each member's win-x64 zip in a folder of its own under one program folder
   (%ProgramFiles%\DbDataKit\console, gateway, runner, workspace). It checks that:
   - one run registers, starts and joins every service: four progress lines reach their last stage, each service runs as NT SERVICE\<name> from its
@@ -28,24 +28,24 @@ $programs = Join-Path $env:ProgramFiles 'DbDataKit'
 $data = Join-Path $env:ProgramData 'DbDataKit'
 $log = Join-Path $Work 'logs'
 New-Item -ItemType Directory -Force $Work, $log | Out-Null
-# the services in start order: program, Windows service, data folder (SuiteServices)
+# the services in start order: program (also the member's name in dist/suite.json), Windows service, data folder (SuiteServices)
 $services = @(
-  @{ Program = 'dbdatakit'; Service = 'DbDataKit'; Data = 'server' },
-  @{ Program = 'dbdatagateway'; Service = 'DbDataGateway'; Data = 'gateway' },
-  @{ Program = 'dbdatarunner'; Service = 'DbDataRunner'; Data = 'runner' },
-  @{ Program = 'dbdataworkspace'; Service = 'DbDataWorkspace'; Data = 'workspace' }
+  @{ Program = 'dbdatakit-console'; Service = 'DbDataKit'; Data = 'server' },
+  @{ Program = 'dbdatakit-gateway'; Service = 'DbDataGateway'; Data = 'gateway' },
+  @{ Program = 'dbdatakit-runner'; Service = 'DbDataRunner'; Data = 'runner' },
+  @{ Program = 'dbdatakit-workspace'; Service = 'DbDataWorkspace'; Data = 'workspace' }
 )
 
 function Assert([bool]$condition, [string]$message) { if (-not $condition) { throw "FAILED: $message" } else { Write-Host "ok: $message" } }
 function Heading([string]$text) { Write-Host "=== $text" }
 $step = 0
-# `dbdatakit setup single-server` with the given arguments, its output written to a file and shown; returns the exit code and the text
+# `dbdatakit-console setup single-server` with the given arguments, its output written to a file and shown; returns the exit code and the text
 function Setup([string]$name, [string[]]$arguments) {
   $script:step++
   $file = Join-Path $log ("{0:00}-{1}.txt" -f $script:step, $name)
   $old = $ErrorActionPreference
   $ErrorActionPreference = 'Continue'
-  try { & (Join-Path $programs 'console\dbdatakit.exe') setup single-server @arguments *>&1 | Tee-Object -FilePath $file | Out-Host; $code = $LASTEXITCODE }
+  try { & (Join-Path $programs 'console\dbdatakit-console.exe') setup single-server @arguments *>&1 | Tee-Object -FilePath $file | Out-Host; $code = $LASTEXITCODE }
   finally { $ErrorActionPreference = $old }
   if (-not (Test-Path -LiteralPath $file)) { New-Item -ItemType File -Path $file | Out-Null }
   return [pscustomobject]@{ Code = $code; Text = (Get-Content $file -Raw) }
@@ -69,8 +69,8 @@ try {
   Heading 'One run registers, starts and joins every service'
   $first = Setup 'first' @()
   Assert ($first.Code -eq 0) "setup single-server exits 0 (it exited $($first.Code))"
-  Assert ((Line $first.Text 'dbdatakit') -eq 'registered · started · listening') "the console's line reaches listening"
-  foreach ($p in 'dbdatagateway', 'dbdatarunner', 'dbdataworkspace') { Assert ((Line $first.Text $p) -eq 'registered · started · listening · joined') "$p's line reaches joined" }
+  Assert ((Line $first.Text 'dbdatakit-console') -eq 'registered · started · listening') "the console's line reaches listening"
+  foreach ($p in 'dbdatakit-gateway', 'dbdatakit-runner', 'dbdatakit-workspace') { Assert ((Line $first.Text $p) -eq 'registered · started · listening · joined') "$p's line reaches joined" }
   Assert ($first.Text -match '(?m)^The console is on https://\S+:\d+\.\s*$') 'the summary prints the console address'
   Assert ($first.Text -match 'https://\S+/invite#\S+') 'the summary prints the first administrator''s setup link'
   foreach ($s in $services) {
@@ -109,15 +109,15 @@ try {
   try {
     $held = Setup 'held' @()
     Assert ($held.Code -eq 1) "the run with the Runner's port held exits 1 (it exited $($held.Code))"
-    Assert ((Line $held.Text 'dbdatarunner') -eq 'registered · started') "the Runner's line stops at started"
-    Assert ($held.Text.Contains('startup-failure-dbdatarunner.txt (the last start failed):')) 'the Runner''s startup-failure file is printed'
+    Assert ((Line $held.Text 'dbdatakit-runner') -eq 'registered · started') "the Runner's line stops at started"
+    Assert ($held.Text.Contains('startup-failure-dbdatakit-runner.txt (the last start failed):')) 'the Runner''s startup-failure file is printed'
     Assert ($held.Text.Contains([string]$port)) "the printed file names the port $port"
-    Assert ($held.Text.Contains('Not ready: dbdatarunner')) 'the summary names the Runner as not ready'
-    Assert ((Line $held.Text 'dbdataworkspace') -eq 'registered · started · listening · joined (already)') 'the Workspace is left alone'
+    Assert ($held.Text.Contains('Not ready: dbdatakit-runner')) 'the summary names the Runner as not ready'
+    Assert ((Line $held.Text 'dbdatakit-workspace') -eq 'registered · started · listening · joined (already)') 'the Workspace is left alone'
   } finally { $holder.Stop() }
   $fixed = Setup 'fixed' @()
   Assert ($fixed.Code -eq 0) "the run after the fix exits 0 (it exited $($fixed.Code))"
-  Assert ((Line $fixed.Text 'dbdatarunner').StartsWith('registered · started · listening · joined')) 'the run after the fix finishes the Runner'
+  Assert ((Line $fixed.Text 'dbdatakit-runner').StartsWith('registered · started · listening · joined')) 'the run after the fix finishes the Runner'
 
   Heading '--skip-folder-permissions-check is put on each registered command line'
   $skip = Setup 'skip' @('--skip-folder-permissions-check')

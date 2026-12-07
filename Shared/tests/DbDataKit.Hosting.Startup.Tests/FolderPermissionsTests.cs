@@ -107,7 +107,7 @@ public sealed class FolderPermissionsTests : StartupTestBase
         Assert.True(result.Succeeded);
         Assert.True(reached);
         var warning = Assert.Single(warnings);
-        Assert.StartsWith($"Warning: dbdatarunner skips the folder permissions check (--skip-folder-permissions-check): the data folder '{Data}' is used whatever its owner and access list.", warning);
+        Assert.StartsWith($"Warning: dbdatakit-runner skips the folder permissions check (--skip-folder-permissions-check): the data folder '{Data}' is used whatever its owner and access list.", warning);
         Assert.Contains("The check would refuse it: ", warning);
         // under a service manager the warning also goes where the service manager's log is (the event log); from a terminal standard error is enough
         Assert.Equal(runsAsService ? [warning] : [], serviceWarnings);

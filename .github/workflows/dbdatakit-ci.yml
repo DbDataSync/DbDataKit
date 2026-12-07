@@ -290,10 +290,10 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Build the image
-        run: docker build -f DbDataKit/Dockerfile -t dbdatakit:ci .
+        run: docker build -f DbDataKit/Dockerfile -t dbdatakit-console:ci .
       - name: Start it and wait for its health check
         run: |
-          docker run -d --name ddk -p 7800:7800 dbdatakit:ci
+          docker run -d --name ddk -p 7800:7800 dbdatakit-console:ci
           for i in $(seq 1 40); do
             status="$(docker inspect -f '{{.State.Health.Status}}' ddk)"
             [ "$status" = healthy ] && break
@@ -306,7 +306,7 @@ jobs:
           curl -skf https://localhost:7800/version | grep -q '"product":"dbdatakit"'
           curl -skf https://localhost:7800/ | grep -q '<div id="root">'
           test "$(curl -sk -o /dev/null -w '%{http_code}' https://localhost:7800/api/users)" = 401
-          docker exec ddk dotnet /app/dbdatakit.dll user invite --email ci@example.invalid --url https://localhost:7800 | grep -q '/invite#'
+          docker exec ddk dotnet /app/dbdatakit-console.dll user invite --email ci@example.invalid --url https://localhost:7800 | grep -q '/invite#'
           test "$(docker exec ddk id -u)" != 0
 
   # Each compose file of dist/compose starts a product with the console: the product announces itself on the console's private port, waits as pending, and is paired when confirmed (plan 13a, L03).

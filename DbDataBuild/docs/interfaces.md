@@ -5,11 +5,11 @@ Both are clients of the same command layer (`--format json` documents). None has
 | | Start it with | What it is for |
 |---|---|---|
 | Terminal | `dbdatabuild ui terminal` | choose, plan and run commands interactively |
-| Console | a build project of the Workspace (`dbdataworkspace`), opened in a console | a person works in a browser: files, models, graph, check, compile, sample, import, views, deploy plans; runs are the Runner's |
+| Console | a build project of the Workspace (`dbdatakit-workspace`), opened in a console | a person works in a browser: files, models, graph, check, compile, sample, import, views, deploy plans; runs are the Runner's |
 
 ## Console
 
-The Build server (`dbdatabuild server run`) and its screens in the console were deleted (plan 33 SC23). A project is authored in a build project of the Workspace (`dbdataworkspace`, which runs this program as a child process, offline, for its checks, compile, sample and import), published from there to a Runner (refresh plans, and the manual tasks `apply_plan`, `ack` and `seed` of the operations package, which run under the person's name) and to a Gateway (the semantic models and data sources). <!-- retired-name-ok -->
+The Build server (`dbdatabuild server run`) and its screens in the console were deleted (plan 33 SC23). A project is authored in a build project of the Workspace (`dbdatakit-workspace`, which runs this program as a child process, offline, for its checks, compile, sample and import), published from there to a Runner (refresh plans, and the manual tasks `apply_plan`, `ack` and `seed` of the operations package, which run under the person's name) and to a Gateway (the semantic models and data sources). <!-- retired-name-ok -->
 
 ## Projects on a git remote, new projects and imports
 

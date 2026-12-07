@@ -7,7 +7,7 @@ using DbDataKit.Server;
 namespace DbDataKit.Server.Tests;
 
 /// <summary>
-/// <c>server run</c> starts through the shared startup sequence: a start that fails leaves <c>startup-failure-dbdatakit.txt</c> in the logs folder
+/// <c>server run</c> starts through the shared startup sequence: a start that fails leaves <c>startup-failure-dbdatakit-console.txt</c> in the logs folder
 /// of the data folder (<see cref="SuiteServices.LogsRootFor"/>) and exits non-zero; a clean start leaves none.
 /// </summary>
 public sealed class ServerStartupTests : IDisposable
@@ -32,7 +32,7 @@ public sealed class ServerStartupTests : IDisposable
 
         Assert.NotEqual(0, exit);
         var text = File.ReadAllText(FailureFile);
-        Assert.Contains("Startup of dbdatakit", text);
+        Assert.Contains("Startup of dbdatakit-console", text);
         Assert.Contains("failed at the ports step", text);
         Assert.Contains($"Port {port} cannot be bound", text);
         Assert.Contains($"Port: {port}", text);
@@ -60,7 +60,7 @@ public sealed class ServerStartupTests : IDisposable
 
         // the same folder with the flag: the server starts, says so on standard error, and leaves no failure file
         var warning = await StartWarnedAndStop(["--skip-folder-permissions-check"]);
-        Assert.Contains("Warning: dbdatakit skips the folder permissions check (--skip-folder-permissions-check)", warning);
+        Assert.Contains("Warning: dbdatakit-console skips the folder permissions check (--skip-folder-permissions-check)", warning);
         Assert.Contains("The check would refuse it: ", warning);
 
         // the setting in the settings file does the same, and the warning names the file
@@ -162,7 +162,7 @@ public sealed class ServerStartupTests : IDisposable
 
         await Until(() => Text(output, written).Contains("The console is on", StringComparison.Ordinal) || run.IsCompleted);
         Assert.False(run.IsCompleted, "the server stopped instead of serving " + (File.Exists(FailureFile) ? File.ReadAllText(FailureFile) : ""));
-        Assert.True(Directory.Exists(Path.Combine(SuiteServices.LogsRootFor(SuiteServices.Console, _directory), "dbdatakit")));
+        Assert.True(Directory.Exists(Path.Combine(SuiteServices.LogsRootFor(SuiteServices.Console, _directory), "dbdatakit-console")));
         Assert.False(File.Exists(FailureFile));
         Assert.False(File.Exists(Path.Combine(_directory, "start-failure.txt")));
         stop.Cancel();

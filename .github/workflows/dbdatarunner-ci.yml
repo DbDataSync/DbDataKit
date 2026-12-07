@@ -177,13 +177,13 @@ jobs:
       - name: The program starts and finds its task host
         if: ${{ !cancelled() && matrix.part == 'host' }}
         run: |
-          & "$env:RUNNER_TEMP\runner-install\dbdatarunner.exe" help
+          & "$env:RUNNER_TEMP\runner-install\dbdatakit-runner.exe" help
           if (-not (Test-Path "$env:RUNNER_TEMP\runner-install\taskhost\dbdatakit-taskhost.dll")) { throw 'the published program has no taskhost\dbdatakit-taskhost.dll' }
           if (-not (Test-Path "$env:RUNNER_TEMP\runner-install\runtimes\win-x64\native\polyglot_sql_ffi.dll")) { throw 'the published program has no runtimes\win-x64\native\polyglot_sql_ffi.dll' }
       - name: Service end-to-end (install, start, restart, stop, uninstall, as NT SERVICE\DbDataRunner)
         if: ${{ !cancelled() && matrix.part == 'host' }}
         shell: pwsh
-        run: ./tools/service-e2e.ps1 -Exe "$env:RUNNER_TEMP\runner-install\dbdatarunner.exe"
+        run: ./tools/service-e2e.ps1 -Exe "$env:RUNNER_TEMP\runner-install\dbdatakit-runner.exe"
       # the tests this job ran twice, in the artifact retry-report-...: docs/ci-lessons.md, "Retries and the retry report"
       - name: Report the retried tests
         if: ${{ always() }}

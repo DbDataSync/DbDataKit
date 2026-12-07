@@ -8,8 +8,8 @@ using DbDataGateway.Server.Configuration;
 namespace DbDataGateway.Server.Hosting;
 
 /// <summary>
-/// <c>dbdatagateway access explain|coverage</c> (plan 22a GP15): why a person or group can or cannot read a model's or entity's rows and columns, and the values no rule row covers; both ask the running gateway's resolver, the one the reads use.
-/// <c>dbdatagateway access mask-key-status|mask-key-rotate</c> (plan 22a GP13, owner decision 2026-11-12): the key of the hash mask of a column rule is the group's, made on first use. <c>rotate</c> replaces it, which deliberately changes every hash
+/// <c>dbdatakit-gateway access explain|coverage</c> (plan 22a GP15): why a person or group can or cannot read a model's or entity's rows and columns, and the values no rule row covers; both ask the running gateway's resolver, the one the reads use.
+/// <c>dbdatakit-gateway access mask-key-status|mask-key-rotate</c> (plan 22a GP13, owner decision 2026-11-12): the key of the hash mask of a column rule is the group's, made on first use. <c>rotate</c> replaces it, which deliberately changes every hash
 /// (<c>POST /api/v1/access/mask-key/rotate</c>, audited, the result cache cleared), made over the local channel of the running gateway on this machine: the operating system decided who may reach the channel, so the caller counts as an administrator
 /// and the audit line names the operating-system user. The key's value is never shown.
 /// </summary>
@@ -201,7 +201,7 @@ public static class AccessCommand
         }
         catch (Exception ex) when (ex is IOException or SocketException or TimeoutException or JsonException)
         {
-            await context.Error.WriteLineAsync($"The running gateway did not answer on its local channel ({ex.Message}). Is `dbdatagateway server run` running with the local channel on?");
+            await context.Error.WriteLineAsync($"The running gateway did not answer on its local channel ({ex.Message}). Is `dbdatakit-gateway server run` running with the local channel on?");
             return null;
         }
         var status = (int?)answer?["status"] ?? 0;

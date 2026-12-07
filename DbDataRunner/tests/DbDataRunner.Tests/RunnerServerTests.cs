@@ -251,7 +251,7 @@ public sealed class RunnerServerTests
             Assert.True(File.Exists(Path.Combine(folder, file)), $"{file} is not in {folder}");
         // plain .NET, not the ASP.NET shared framework the server itself runs on
         Assert.DoesNotContain("AspNetCore", File.ReadAllText(Path.Combine(folder, "dbdatakit-taskhost.runtimeconfig.json")));
-        Assert.True(File.Exists(Path.Combine(ServerBuild.Directory, "dbdatarunner.dll")));
+        Assert.True(File.Exists(Path.Combine(ServerBuild.Directory, "dbdatakit-runner.dll")));
         Assert.Equal(found, RunnerTaskHost.Require(null, ServerBuild.Directory));
     }
 

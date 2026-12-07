@@ -14,7 +14,7 @@ def read(rel):
 class QuickstartSetupLinkTests(unittest.TestCase):
     def test_the_quickstart_makes_the_setup_link_with_the_command_and_does_not_send_the_reader_to_a_file(self):
         text = read("docs/quickstart.md")
-        self.assertIn("dbdatakit.dll setup link", text)
+        self.assertIn("dbdatakit-console.dll setup link", text)
         self.assertNotIn("FIRST-RUN.txt", text)
 
     def test_the_command_the_quickstart_names_is_one_the_console_has(self):

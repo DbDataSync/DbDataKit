@@ -24,7 +24,7 @@ public sealed record StateMoveRequest(string Server, string Connection);
 public sealed class StateConnectionsController(ConsoleStateConnections connections, ConsoleInstances instances, ConsoleRelay relay, ConsoleSettings settings) : ControllerBase
 {
     /// <summary>The products whose state a console can move: the ones whose server mounts the move call.</summary>
-    private static readonly Dictionary<string, string> Programs = new() { [ServerProducts.Gateway] = "dbdatagateway", [ServerProducts.Runner] = "dbdatarunner", [ServerProducts.Workspace] = "dbdataworkspace" };
+    private static readonly Dictionary<string, string> Programs = new() { [ServerProducts.Gateway] = "dbdatakit-gateway", [ServerProducts.Runner] = "dbdatakit-runner", [ServerProducts.Workspace] = "dbdatakit-workspace" };
 
     private static readonly TimeSpan CheckTimeout = TimeSpan.FromSeconds(15);
 

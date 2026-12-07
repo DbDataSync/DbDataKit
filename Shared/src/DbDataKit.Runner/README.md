@@ -52,7 +52,7 @@ A label is `name` or `name:value`. A task's `requires` list rides in the project
 A version is a list of files (`ArtifactFile`: path, SHA-256, size, media type, payload id). An `IArtifactSource` lists them and opens one as a stream; `PayloadArtifactSource` is the implementation over `PayloadStore` (`DbDataKit.State` README, payloads), and the definitions module's artifact table can implement the same interface later.
 
 ```csharp
-var cache = new ArtifactCache("/var/lib/dbdatarunner/cache", source);
+var cache = new ArtifactCache("/var/lib/dbdatakit/runner/cache", source);
 using var view = await cache.MaterializeAsync("orders-sync@7", files, ct);   // or without files: the source lists them
 // view.Directory is this run's read-only copy; view.PathOf("bin/Orders.dll") a file in it
 await cache.EvictAsync(hashesOfEveryServedVersion, ct);                        // removes the rest, never what a live view holds

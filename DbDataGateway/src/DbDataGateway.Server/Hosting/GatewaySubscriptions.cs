@@ -79,7 +79,7 @@ public sealed class GatewaySubscriptions : BackgroundService
         var request = new TaskRunRequest
         {
             Task = new TaskRef(ViewsExportTasks.Package, DefinitionStore.Production, ViewsExportTasks.Task), PackageDirectory = AppContext.BaseDirectory, PackageVersion = "system",
-            Launch = new PackageLaunch(LaunchKind.Executable, Command: "dbdatagateway"), Chain = Guid.NewGuid().ToString("N"),
+            Launch = new PackageLaunch(LaunchKind.Executable, Command: "dbdatakit-gateway"), Chain = Guid.NewGuid().ToString("N"),
             Inputs = subscription is null ? new Dictionary<string, string>() : new Dictionary<string, string> { [ViewsExportTasks.SubscriptionInput] = subscription },
         };
         return await tasks.RunAsync(request, cancellationToken).ConfigureAwait(false);

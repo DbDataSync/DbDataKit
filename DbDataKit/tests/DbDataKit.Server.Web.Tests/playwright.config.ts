@@ -25,7 +25,7 @@ if (!isWorker) {
 
 // A runner for the first-run story to pair with, see answer and forget: a real one, in a directory of its own (short: its task socket lives in it), with a pairing code made before it starts and written where the test can read it.
 // (It was a Build server until plan 33 SC23 deleted the Build server; the Build screens of that story went with it.)
-export const firstRunRunner = { directory: path.join(os.tmpdir(), 'ddk-e2e-first'), port: 8482, url: 'https://localhost:8482', dll: path.join(repoRoot, 'DbDataRunner/src/DbDataRunner.Server/bin/Debug/net10.0/dbdatarunner.dll') }
+export const firstRunRunner = { directory: path.join(os.tmpdir(), 'ddk-e2e-first'), port: 8482, url: 'https://localhost:8482', dll: path.join(repoRoot, 'DbDataRunner/src/DbDataRunner.Server/bin/Debug/net10.0/dbdatakit-runner.dll') }
 if (!isWorker) {
   fs.rmSync(firstRunRunner.directory, { recursive: true, force: true })
   fs.mkdirSync(firstRunRunner.directory, { recursive: true })
@@ -39,7 +39,7 @@ export const gatewayPort = 8484
 export const gatewayManagementPort = 8485
 const gatewayPublicPort = 8483
 export const gatewayUrl = `https://localhost:${gatewayManagementPort}`
-const gatewayDll = path.join(repoRoot, 'DbDataGateway/src/DbDataGateway.Server/bin/Debug/net10.0/dbdatagateway.dll')
+const gatewayDll = path.join(repoRoot, 'DbDataGateway/src/DbDataGateway.Server/bin/Debug/net10.0/dbdatakit-gateway.dll')
 if (!isWorker) {
   fs.rmSync(gatewayDirectory, { recursive: true, force: true })
   fs.mkdirSync(path.join(gatewayDirectory, 'config', 'connections'), { recursive: true })
@@ -64,7 +64,7 @@ if (!isWorker) {
 // Two runners that announce themselves to the console instead of being paired with a code (plan 13a, L03): each is told where the console takes announcements and which address to give,
 // and waits as pending until the test confirms or rejects it. A runner with nothing published is enough: what is tested is the console's list and the pairing a confirmation makes. (They were Build servers until plan 33 SC23.)
 export const announceListen = 'http://127.0.0.1:8486'
-const announcerDll = path.join(repoRoot, 'DbDataRunner/src/DbDataRunner.Server/bin/Debug/net10.0/dbdatarunner.dll')
+const announcerDll = path.join(repoRoot, 'DbDataRunner/src/DbDataRunner.Server/bin/Debug/net10.0/dbdatakit-runner.dll')
 export const announcers = [
   { name: 'Announcing confirm', port: 8487, directory: path.join(os.tmpdir(), 'ddk-e2e-ann-c') },
   { name: 'Announcing reject', port: 8488, directory: path.join(os.tmpdir(), 'ddk-e2e-ann-r') },
@@ -99,7 +99,7 @@ export const runnerServer = {
   url: 'https://localhost:8496',
   package: path.join(os.tmpdir(), 'ddk-e2e-runner-package'),
   manifests: path.join(os.tmpdir(), 'ddk-e2e-runner-manifests'),
-  dll: path.join(repoRoot, 'DbDataRunner/src/DbDataRunner.Server/bin/Debug/net10.0/dbdatarunner.dll'),
+  dll: path.join(repoRoot, 'DbDataRunner/src/DbDataRunner.Server/bin/Debug/net10.0/dbdatakit-runner.dll'),
 }
 if (!isWorker) {
   for (const directory of [runnerServer.directory, runnerServer.package, runnerServer.manifests]) {
@@ -127,7 +127,7 @@ export const publishRunner = {
   directory: path.join(os.tmpdir(), 'ddk-e2e-pubrunner'),
   port: 8503,
   url: 'https://localhost:8503',
-  dll: path.join(repoRoot, 'DbDataRunner/src/DbDataRunner.Server/bin/Debug/net10.0/dbdatarunner.dll'),
+  dll: path.join(repoRoot, 'DbDataRunner/src/DbDataRunner.Server/bin/Debug/net10.0/dbdatakit-runner.dll'),
 }
 // Plan 22a GP34: `apps-authoring.spec.ts` starts a Gateway of its own on 8601 (identity home), 8602 (apps host) and 8603 (management); no entry here, the story spawns it.
 if (!isWorker) {
@@ -145,7 +145,7 @@ function byHandEnvironment() {
   for (const name of ['INVOCATION_ID', 'JOURNAL_STREAM', 'SYSTEMD_EXEC_PID']) delete env[name]
   return env
 }
-export const upgradeRunner = { directory: path.join(os.tmpdir(), 'ddk-e2e-upgrade'), port: 8591, mirror: path.join(os.tmpdir(), 'dbdatakit-console-e2e-upgrade-mirror'), dll: path.join(repoRoot, 'DbDataRunner/src/DbDataRunner.Server/bin/Debug/net10.0/dbdatarunner.dll') }
+export const upgradeRunner = { directory: path.join(os.tmpdir(), 'ddk-e2e-upgrade'), port: 8591, mirror: path.join(os.tmpdir(), 'dbdatakit-console-e2e-upgrade-mirror'), dll: path.join(repoRoot, 'DbDataRunner/src/DbDataRunner.Server/bin/Debug/net10.0/dbdatakit-runner.dll') }
 if (!isWorker) {
   fs.rmSync(upgradeRunner.directory, { recursive: true, force: true })
   fs.mkdirSync(upgradeRunner.directory, { recursive: true })
@@ -160,7 +160,7 @@ export const workspaceServer = {
   port: 8611,
   url: 'https://localhost:8611',
   project: 'orders',
-  dll: path.join(repoRoot, 'DbDataWorkspace/src/DbDataWorkspace.Server/bin/Debug/net10.0/dbdataworkspace.dll'),
+  dll: path.join(repoRoot, 'DbDataWorkspace/src/DbDataWorkspace.Server/bin/Debug/net10.0/dbdatakit-workspace.dll'),
 }
 if (!isWorker) {
   fs.rmSync(workspaceServer.directory, { recursive: true, force: true })
@@ -235,7 +235,7 @@ export default defineConfig({
     {
     // `dotnet exec` on the built DLL, not `dotnet run`: killing a wrapper does not reliably kill its child.
     command: [
-      'dotnet', 'exec', path.join(repoRoot, 'DbDataKit/src/DbDataKit.Server/bin/Debug/net10.0/dbdatakit.dll'),
+      'dotnet', 'exec', path.join(repoRoot, 'DbDataKit/src/DbDataKit.Server/bin/Debug/net10.0/dbdatakit-console.dll'),
       'server', 'run', '--repo', JSON.stringify(scratchDirectory), '--listen', origin,
       '--web-root', JSON.stringify(path.join(repoRoot, 'Shared/web/console/dist')),
       '--announce-listen', announceListen,

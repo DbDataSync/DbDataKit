@@ -6,7 +6,7 @@ using Grpc.Core;
 namespace DbDataKit.Connections.FlightSql.Tests;
 
 /// <summary>
-/// The client against a real <c>dbdatagateway server</c> in front of SQL Server and DuckDB (plan 13, A18). Skipped unless <c>DBDATAKIT_TEST_E2E_ADDRESS</c> names a running proxy
+/// The client against a real <c>dbdatakit-gateway server</c> in front of SQL Server and DuckDB (plan 13, A18). Skipped unless <c>DBDATAKIT_TEST_E2E_ADDRESS</c> names a running proxy
 /// (<c>https://127.0.0.1:18815</c>); <c>DBDATAKIT_TEST_E2E_USER</c> / <c>DBDATAKIT_TEST_E2E_PASSWORD</c> are the proxy user, which may use the data sources <c>duck</c> (a writable DuckDB file)
 /// and <c>mssql</c> (SQL Server, read-only). <c>DBDATAKIT_TEST_E2E_REQUIRED=true</c> fails the tests instead of skipping them, for the CI job that starts the proxy.
 /// <c>DbDataGateway/tests/interop/run-flightsql-e2e.sh</c> starts everything and runs this class.

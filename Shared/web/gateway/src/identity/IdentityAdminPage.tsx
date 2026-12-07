@@ -20,7 +20,7 @@ function placeOf(text: string): Place {
 }
 
 /**
- * The identity home's administration (plan 13a U21), on whatever hosts the home (a Gateway's identity module, or `dbdatakit identity run`), through the console's relay: people, groups, role assignments, external group mappings,
+ * The identity home's administration (plan 13a U21), on whatever hosts the home (a Gateway's identity module, or `dbdatakit-console identity run`), through the console's relay: people, groups, role assignments, external group mappings,
  * app clients, service accounts and tokens. Every call needs the admin role on that server; the server refuses anyone else.
  */
 export function IdentityAdminPage({ Frame }: { Frame: Frame }) {

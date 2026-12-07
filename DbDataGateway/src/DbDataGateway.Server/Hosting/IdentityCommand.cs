@@ -9,7 +9,7 @@ using DbDataGateway.Server.State;
 namespace DbDataGateway.Server.Hosting;
 
 /// <summary>
-/// <c>dbdatagateway identity ...</c> (plan 20, O06): the shared administration verbs of the identity home (<see cref="IdentityVerbs"/>) on the home this gateway serves, which is in its state database. They work with the
+/// <c>dbdatakit-gateway identity ...</c> (plan 20, O06): the shared administration verbs of the identity home (<see cref="IdentityVerbs"/>) on the home this gateway serves, which is in its state database. They work with the
 /// server stopped or running. <c>--repo</c> names the data directory, as for the other verbs.
 /// </summary>
 public static class IdentityCommand

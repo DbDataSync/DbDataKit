@@ -53,17 +53,17 @@ public sealed class ConsoleKnowledgeIndex(ConsoleSettings settings, ConsoleKnowl
             var state = settings.State ?? new StateSettings();
             if (state.IsSqlite)
             {
-                var db = StateOpener.Open(state, Path.Combine(settings.Directory, "knowledge-index.db"), [KnowledgeModule.Module], StateScope.Install, appliedBy: "dbdatakit knowledge index");
+                var db = StateOpener.Open(state, Path.Combine(settings.Directory, "knowledge-index.db"), [KnowledgeModule.Module], StateScope.Install, appliedBy: "dbdatakit-console knowledge index");
                 var report = EngineSupport.Features(StateEngineIds.Sqlite, null);
                 return _opened = new Opened(db, false, EngineSupport.Unmet([KnowledgeVectorsModule.Module], report).FirstOrDefault().Message);
             }
             var secrets = new SecretResolverChain([ConsoleSecrets.Open(settings.Directory, environment), new EnvSecretProvider(environment)]);
-            var words = StateOpener.Open(state, "", [KnowledgeModule.Module], StateScope.Install, secrets, "dbdatakit knowledge index");
+            var words = StateOpener.Open(state, "", [KnowledgeModule.Module], StateScope.Install, secrets, "dbdatakit-console knowledge index");
             using var connection = words.OpenConnection();
             var features = EngineSupport.Features(connection, state.EngineId);
             var unmet = EngineSupport.Unmet([KnowledgeVectorsModule.Module], features);
             if (unmet.Count > 0) return _opened = new Opened(words, false, unmet[0].Message);
-            try { return _opened = new Opened(StateOpener.Open(state, "", [KnowledgeModule.Module, KnowledgeVectorsModule.Module], StateScope.Install, secrets, "dbdatakit knowledge index"), true, null); }
+            try { return _opened = new Opened(StateOpener.Open(state, "", [KnowledgeModule.Module, KnowledgeVectorsModule.Module], StateScope.Install, secrets, "dbdatakit-console knowledge index"), true, null); }
             catch (InvalidOperationException ex) { return _opened = new Opened(words, false, ex.Message); }
         }
     }

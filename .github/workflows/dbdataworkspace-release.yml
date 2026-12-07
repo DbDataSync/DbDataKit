@@ -8,8 +8,8 @@ name: DbDataWorkspace release
 # It releases the newest commit on main, or `sha` (which must be on main), and only if that exact commit has a green "DbDataWorkspace CI" run.
 # It packages the zips for win-x64 and linux-x64 (framework-dependent, so one Ubuntu job builds both; DbDataWorkspace/scripts/package.sh; each carries the
 # Bun of bun.pin in bun/, from the bun-cache action), builds the Windows installer from the
-# win-x64 one (dbdataworkspace-v<version>-win-x64.msi, dist/msi.py, on Ubuntu),
-# tags the commit dbdataworkspace/v<version> and publishes a GitHub Release in THIS repository (zip, msi, SHA256SUMS, and the standard install.ps1 /
+# win-x64 one (dbdatakit-workspace-v<version>-win-x64.msi, dist/msi.py, on Ubuntu),
+# tags the commit dbdatakit-workspace/v<version> and publishes a GitHub Release in THIS repository (zip, msi, SHA256SUMS, and the standard install.ps1 /
 # Scoop manifest, bound by .github/actions/publish-dist from DbDataWorkspace/dist.json). No branch is pushed or merged: a release is a tag and its
 # assets. Built-in GITHUB_TOKEN only.
 #
@@ -204,8 +204,8 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           mkdir "$RUNNER_TEMP/zip-smoke"
-          unzip -q "artifacts/release/dbdataworkspace-v$VERSION-linux-x64.zip" -d "$RUNNER_TEMP/zip-smoke"
-          "$RUNNER_TEMP/zip-smoke/dbdataworkspace" help | grep -q 'dbdataworkspace'
+          unzip -q "artifacts/release/dbdatakit-workspace-v$VERSION-linux-x64.zip" -d "$RUNNER_TEMP/zip-smoke"
+          "$RUNNER_TEMP/zip-smoke/dbdatakit-workspace" help | grep -q 'dbdatakit-workspace'
           test -f "$RUNNER_TEMP/zip-smoke/libduckdb.so"
           test -f "$RUNNER_TEMP/zip-smoke/runtimes/linux-x64/native/libpolyglot_sql_ffi.so"
           # the package carries the pinned Bun, which runs, and the pin it was checked against
@@ -213,13 +213,13 @@ jobs:
           [ "$(sha256sum "$RUNNER_TEMP/zip-smoke/bun/bun" | cut -d' ' -f1)" = "$want" ]
           [ "$("$RUNNER_TEMP/zip-smoke/bun/bun" --version)" = "$(grep -E '^VERSION=' ../bun.pin | cut -d= -f2)" ]
           cmp ../bun.pin "$RUNNER_TEMP/zip-smoke/bun/bun.pin"
-          unzip -l "artifacts/release/dbdataworkspace-v$VERSION-win-x64.zip" | grep -q ' bun/bun.exe$'
-          unzip -l "artifacts/release/dbdataworkspace-v$VERSION-win-x64.zip" | grep -q ' runtimes/win-x64/native/polyglot_sql_ffi.dll$'
+          unzip -l "artifacts/release/dbdatakit-workspace-v$VERSION-win-x64.zip" | grep -q ' bun/bun.exe$'
+          unzip -l "artifacts/release/dbdatakit-workspace-v$VERSION-win-x64.zip" | grep -q ' runtimes/win-x64/native/polyglot_sql_ffi.dll$'
 
       - uses: actions/upload-artifact@v7
         with:
-          name: dbdataworkspace-package
-          path: DbDataWorkspace/artifacts/release/dbdataworkspace-v*.zip
+          name: dbdatakit-workspace-package
+          path: DbDataWorkspace/artifacts/release/dbdatakit-workspace-v*.zip
           if-no-files-found: error
 
   # Ubuntu, because the installer is built with wixl (apt) and the rest is shell. Nothing is tagged or published until the package and the
@@ -240,15 +240,15 @@ jobs:
 
       - uses: actions/download-artifact@v8
         with:
-          name: dbdataworkspace-package
+          name: dbdatakit-workspace-package
           path: assets
 
       - uses: ./.github/actions/build-msi
         with:
-          product: dbdataworkspace
+          product: dbdatakit-workspace
           meta: DbDataWorkspace/dist.json
           version: ${{ env.VERSION }}
-          zip: assets/dbdataworkspace-v${{ env.VERSION }}-win-x64.zip
+          zip: assets/dbdatakit-workspace-v${{ env.VERSION }}-win-x64.zip
           out: assets
 
       - name: Checksums
@@ -259,7 +259,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: ${{ inputs.dry_run }}
         with:
-          name: release-dbdataworkspace
+          name: release-dbdatakit-workspace
           path: assets/*
           if-no-files-found: error
 
@@ -267,8 +267,8 @@ jobs:
         if: ${{ !inputs.dry_run }}
         working-directory: .
         run: |
-          git tag "dbdataworkspace/v$VERSION"
-          git push origin "refs/tags/dbdataworkspace/v$VERSION"
+          git tag "dbdatakit-workspace/v$VERSION"
+          git push origin "refs/tags/dbdatakit-workspace/v$VERSION"
 
       - name: Publish the GitHub Release
         if: ${{ !inputs.dry_run }}
@@ -277,7 +277,7 @@ jobs:
           prerelease_flag=()
           [ "$PRERELEASE" = "true" ] && prerelease_flag=(--prerelease)
           # --latest=false: "latest" is one marker for the whole repository, not one per product.
-          gh release create "dbdataworkspace/v$VERSION" \
+          gh release create "dbdatakit-workspace/v$VERSION" \
             --verify-tag \
             --latest=false \
             --title "DbDataWorkspace $VERSION" \
@@ -288,10 +288,10 @@ jobs:
       - uses: ./.github/actions/publish-dist
         if: ${{ !inputs.dry_run }}
         with:
-          product: dbdataworkspace
+          product: dbdatakit-workspace
           meta: DbDataWorkspace/dist.json
           version: ${{ env.VERSION }}
           prerelease: ${{ env.PRERELEASE }}
           sums: assets/SHA256SUMS
           sha: ${{ env.SHA }}
-          msi: assets/dbdataworkspace-v${{ env.VERSION }}-win-x64.msi
+          msi: assets/dbdatakit-workspace-v${{ env.VERSION }}-win-x64.msi

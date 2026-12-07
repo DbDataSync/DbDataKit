@@ -5,7 +5,7 @@ namespace DbDataKit.Serving.Notify;
 
 /// <summary>
 /// The <c>gateway</c> noun of a product's command line: <c>gateway add &lt;name&gt; --url &lt;https address&gt; --code &lt;pairing code&gt;</c> pairs this server with a serving group as a server client (the Gateway's administrator makes the code with
-/// <c>dbdatagateway server pair --max-role publisher</c>), <c>gateway list</c> and <c>gateway remove &lt;name&gt;</c>. A paired server tells the group when it finishes writing a dataset (plan 24a UC13). The same three verbs, documents and schemas in every product
+/// <c>dbdatakit-gateway server pair --max-role publisher</c>), <c>gateway list</c> and <c>gateway remove &lt;name&gt;</c>. A paired server tells the group when it finishes writing a dataset (plan 24a UC13). The same three verbs, documents and schemas in every product
 /// that has no pairing of its own for publishing (Sync, the Runner); Build and DbDataStore keep theirs (<c>server proxy</c>, <c>gateway</c>).
 /// </summary>
 public static class GatewayNoun
@@ -70,7 +70,7 @@ public static class GatewayNoun
 
         return new Noun("gateway", "The serving groups this server tells when it finishes writing a dataset",
         [
-            new Verb("add", "Pair this server with a serving group (a Gateway) as a server client, with a code its administrator made (dbdatagateway server pair --max-role publisher)", EffectClass.RepoFilesOnly,
+            new Verb("add", "Pair this server with a serving group (a Gateway) as a server client, with a code its administrator made (dbdatakit-gateway server pair --max-role publisher)", EffectClass.RepoFilesOnly,
                 $"<name> --url <https address> --code <pairing code> {where}", Add,
                 DataSchemas.Object([("name", DataSchemas.String), ("url", DataSchemas.String), ("instance_id", DataSchemas.String)], "name", "url", "instance_id")),
             new Verb("list", "The serving groups this server is paired with", EffectClass.OfflineOnly, where, List,

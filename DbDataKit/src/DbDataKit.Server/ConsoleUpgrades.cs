@@ -53,7 +53,7 @@ public sealed class ConsoleUpgrades(ConsoleSettings settings, ConsoleInstances i
             var read = new List<ProductReleases>();
             foreach (var product in products)
             {
-                var releases = (await feed.ListAsync(product, ct)).Take(ListedPerProduct).ToList();
+                var releases = (await feed.ListAsync(ReleaseName(product), ct)).Take(ListedPerProduct).ToList();
                 int? newestGeneration = null;
                 if (releases.FirstOrDefault() is { } newest && newest.Asset("release.json") is not null) newestGeneration = (await feed.DetailsAsync(newest, ct)).Generation;
                 read.Add(new ProductReleases(product, [.. releases.Select((r, i) => new AvailableRelease(r.Version, r.Channel.ToString().ToLowerInvariant(), r.Published, r.NotesUrl?.AbsoluteUri, i == 0 ? newestGeneration : null))],
@@ -67,6 +67,12 @@ public sealed class ConsoleUpgrades(ConsoleSettings settings, ConsoleInstances i
         var servers = statuses.Select(s => Compare(s, listed.FirstOrDefault(p => string.Equals(p.Product, s.Product, StringComparison.OrdinalIgnoreCase)))).ToList();
         return new AvailableUpgrades(feed.Source, feedSettings.Channel, feedSettings.Mirror is not null, now, SuiteCompatibility.Generation, SuiteCompatibility.ProgramVersion, listed, servers);
     }
+
+    /// <summary>
+    /// The name the feed lists <paramref name="product"/>'s releases under: a suite service's release name (a Gateway reports <c>dbdatagateway</c> and is
+    /// released as <c>dbdatakit-gateway</c>); any other product is released under its own id.
+    /// </summary>
+    public static string ReleaseName(string product) => DbDataKit.Hosting.Startup.SuiteServices.Find(product)?.ReleaseName ?? product;
 
     /// <summary>A server against the newest release of its product: newer when the release is a higher version than the one running; marked when the release's generation is outside N and N-1 of this console.</summary>
     public static ServerAvailability Compare(InstanceStatus status, ProductReleases? product)

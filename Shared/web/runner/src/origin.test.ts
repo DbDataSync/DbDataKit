@@ -11,7 +11,7 @@ describe('the workspace a version came from (plan 33 SC20o, SC22l)', () => {
   })
   it('decodes escaped parts, and a note without the token names no origin', () => {
     expect(workspaceOriginOf('[workspace:ws%201/a%2Fb/d]')).toEqual({ instance: 'ws 1', project: 'a/b', workspace: 'd' })
-    expect(workspaceOriginOf('dbdatarunner package install (development)')).toBeNull()
+    expect(workspaceOriginOf('dbdatakit-runner package install (development)')).toBeNull()
     expect(workspaceOriginOf(null)).toBeNull()
     expect(workspaceOriginOf('[workspace:%E0%A4%A/p/w]')).toBeNull()
   })

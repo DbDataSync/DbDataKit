@@ -21,6 +21,7 @@ public sealed record PeerGeneration(string Name, int? Generation);
 /// <summary>What the server needs to upgrade itself. <see cref="ProgramDirectory"/> is the folder the program runs from; the upgrade area is its sibling <c>&lt;folder&gt;.upgrade</c>.</summary>
 public sealed record UpgradeOptions
 {
+    /// <summary>The name the feed lists this program's releases under (<c>dbdatakit-gateway</c>): the prefix of its tags and its zips.</summary>
     public required string Product { get; init; }
 
     /// <summary>The version that is running, as <c>/version</c> says it.</summary>

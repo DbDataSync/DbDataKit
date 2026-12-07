@@ -1,4 +1,4 @@
-// The same app as ../territory-notes, as a source tree: TypeScript that `dbdatagateway apps build` bundles into main.js.
+// The same app as ../territory-notes, as a source tree: TypeScript that `dbdatakit-gateway apps build` bundles into main.js.
 // A sandboxed document has an opaque origin: no cookies, no localStorage, no direct line to the host's pages.
 // It talks to the host's shell page over postMessage ({dbdata: 'app/1'}): a token for data calls, and storage.
 // Every outside address is refused by the page's Content-Security-Policy; the data route is the host's own.

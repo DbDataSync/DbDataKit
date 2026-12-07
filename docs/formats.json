@@ -307,7 +307,7 @@
       "current": 1,
       "previous": 1,
       "status": "open",
-      "note": "new with plan 23a FQ18 (D8, QF6): which products the console pairs with by itself when they announce from this machine with the bundle token, and where the token file is (relative to the console's directory); no secret in it; written by `dbdatakit bundle init`, read by the console at each announcement (a file that cannot be used is a warning in the log and no automatic pairing); the token file is the account's own (mode 600, refused otherwise)",
+      "note": "new with plan 23a FQ18 (D8, QF6): which products the console pairs with by itself when they announce from this machine with the bundle token, and where the token file is (relative to the console's directory); no secret in it; written by `dbdatakit-console bundle init`, read by the console at each announcement (a file that cannot be used is a warning in the log and no automatic pairing); the token file is the account's own (mode 600, refused otherwise)",
       "version_source": { "file": "DbDataKit/src/DbDataKit.Server/ConsoleBundle.cs", "pattern": "Schema = \"bundle/(\\d+)\";" },
       "files": [ { "path": "DbDataKit/src/DbDataKit.Server/ConsoleBundle.cs", "sha256": null } ]
     },

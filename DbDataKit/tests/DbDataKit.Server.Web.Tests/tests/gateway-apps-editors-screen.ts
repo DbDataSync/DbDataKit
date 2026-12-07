@@ -83,7 +83,7 @@ export async function mockGateway(page: Page, caller: MockCaller = { can_publish
     }
   }
   const refusalForTrust = (name: string, v: string, hash: string) =>
-    `'${name}' ${v} asks to be trusted and has no approval for these exact files and manifest (hash ${hash}). An approver has to review and approve that hash: dbdatagateway apps approve --path <folder> --by <approver>.`
+    `'${name}' ${v} asks to be trusted and has no approval for these exact files and manifest (hash ${hash}). An approver has to review and approve that hash: dbdatakit-gateway apps approve --path <folder> --by <approver>.`
   const decode = (files: Record<string, string> | undefined) => files ?? {}
 
   await page.route('**/api/instances', (route) => route.request().method() === 'GET'
@@ -97,7 +97,7 @@ export async function mockGateway(page: Page, caller: MockCaller = { can_publish
     const body = method === 'GET' || method === 'DELETE' ? undefined : request.postDataJSON() as Record<string, any>
     if (method !== 'GET') (sent[`${method} ${tail}`] ??= []).push(body ?? null)
     const refuse = (status: number, message: string) => json(route, { error: message }, status)
-    const needsPublisher = () => refuse(403, "This call needs the publisher role (or admin). Pair this client with a code made by 'dbdatagateway server pair --max-role publisher' on the gateway.")
+    const needsPublisher = () => refuse(403, "This call needs the publisher role (or admin). Pair this client with a code made by 'dbdatakit-gateway server pair --max-role publisher' on the gateway.")
 
     if (method === 'GET' && tail === 'apps') {
       return json(route, { apps: [...apps].map(([name, a]) => {

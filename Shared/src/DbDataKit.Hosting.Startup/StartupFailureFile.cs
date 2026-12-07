@@ -33,10 +33,10 @@ public sealed class StartupFailureFile
 
     public SuiteService Service { get; }
 
-    /// <summary>The failure file: <c>C:\ProgramData\DbDataKit\logs\startup-failure-dbdatagateway.txt</c>, on Linux in the service's own logs folder (<see cref="SuiteService.FailureFileIn"/>).</summary>
+    /// <summary>The failure file: <c>C:\ProgramData\DbDataKit\logs\startup-failure-dbdatakit-gateway.txt</c>, on Linux in the service's own logs folder (<see cref="SuiteService.FailureFileIn"/>).</summary>
     public string FilePath { get; }
 
-    /// <summary>The service's own logs subfolder: <c>C:\ProgramData\DbDataKit\logs\dbdatagateway</c>.</summary>
+    /// <summary>The service's own logs subfolder: <c>C:\ProgramData\DbDataKit\logs\dbdatakit-gateway</c>.</summary>
     public string LogFolder { get; }
 
     /// <summary>Whether this process's account owns a path; replaced in tests, which cannot make a file another account owns.</summary>

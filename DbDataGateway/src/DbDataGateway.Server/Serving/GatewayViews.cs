@@ -20,7 +20,7 @@ public sealed record ViewsPublishOutcome(int Status, JsonObject Body);
 /// <summary>
 /// Publishing a dashboard or a report to the group (plan 32, DBR11b): the kinds <c>dashboard</c> and <c>report</c> in the registry of a <see cref="DefinitionPublisher"/> over the Gateway's state, the document's <c>depends_on</c> written from the
 /// versions of the published semantic models the channel serves (a model set up by hand in <c>server.yaml</c> is not a published definition, so a document cannot depend on one), and every refusal in the registry's own words. One class for the
-/// management API (<c>PUT /api/v1/dashboards/{name}</c>) and the command line (<c>dbdatagateway views publish</c>), neither of which needs the module to be on: what is published is served by every instance that runs it.
+/// management API (<c>PUT /api/v1/dashboards/{name}</c>) and the command line (<c>dbdatakit-gateway views publish</c>), neither of which needs the module to be on: what is published is served by every instance that runs it.
 /// </summary>
 public sealed class GatewayViewsPublishing(DefinitionStore store, StateDatabase state)
 {

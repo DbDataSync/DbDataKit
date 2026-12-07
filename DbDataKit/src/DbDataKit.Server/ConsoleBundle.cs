@@ -51,11 +51,11 @@ public sealed class ConsoleBundle
         catch (JsonException ex) { return (null, $"{path}: the file is not valid JSON ({ex.Message})."); }
         if (document is null || document.Schema != BundleFile.Schema) return (null, $"{path}: the file is not a {BundleFile.Schema} document (its schema is '{document?.Schema}'); this version of the console reads {BundleFile.Schema}.");
         var tokenFile = Path.GetFullPath(Path.Combine(directory, document.TokenFile ?? BundleFile.DefaultTokenFile));
-        if (!File.Exists(tokenFile)) return (null, $"{path}: the token file {tokenFile} does not exist; make it with `dbdatakit bundle init`.");
+        if (!File.Exists(tokenFile)) return (null, $"{path}: the token file {tokenFile} does not exist; make it with `dbdatakit-console bundle init`.");
         if (!OperatingSystem.IsWindows() && (File.GetUnixFileMode(tokenFile) & (UnixFileMode.GroupRead | UnixFileMode.GroupWrite | UnixFileMode.GroupExecute | UnixFileMode.OtherRead | UnixFileMode.OtherWrite | UnixFileMode.OtherExecute)) != 0)
-            return (null, $"{tokenFile}: other accounts can read the bundle token, so it is not used; run `chmod 600 {tokenFile}` (or `dbdatakit bundle init --rotate`).");
+            return (null, $"{tokenFile}: other accounts can read the bundle token, so it is not used; run `chmod 600 {tokenFile}` (or `dbdatakit-console bundle init --rotate`).");
         var text = File.ReadAllText(tokenFile).Trim();
-        if (text.Length < 32) return (null, $"{tokenFile}: the bundle token is missing or too short; make a new one with `dbdatakit bundle init --rotate`.");
+        if (text.Length < 32) return (null, $"{tokenFile}: the bundle token is missing or too short; make a new one with `dbdatakit-console bundle init --rotate`.");
         return (new ConsoleBundle(tokenFile, Encoding.UTF8.GetBytes(text), document.Members ?? []), null);
     }
 

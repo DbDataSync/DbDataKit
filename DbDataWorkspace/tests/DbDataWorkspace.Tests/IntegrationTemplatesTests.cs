@@ -10,7 +10,7 @@ using DbDataKit.Scripting;
 namespace DbDataWorkspace.Tests;
 
 /// <summary>
-/// The two integration project templates (plan 27a IX21): each generates a project that builds with the build code of <c>dbdatarunner package build</c> and passes its own tests, which run against recorded responses and a fake share, with no
+/// The two integration project templates (plan 27a IX21): each generates a project that builds with the build code of <c>dbdatakit-runner package build</c> and passes its own tests, which run against recorded responses and a fake share, with no
 /// network and no database, and nothing edited. The manifest the template writes agrees with the job it declares (slots, counters, progress).
 /// </summary>
 [Collection(ServerCollection.Name)]

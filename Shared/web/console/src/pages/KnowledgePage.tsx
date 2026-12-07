@@ -57,7 +57,7 @@ function CheckTab() {
   const check = useQuery({ queryKey: ['knowledge', 'check'], queryFn: knowledgeApi.check })
   return (
     <div data-testid="knowledge-check">
-      <p className="hint">What a publish would check, before it is made: every file with the strict reader, every subject against what exists, every owner, and for each agent a project reaches what it adds to the text the agent is always given, against its budget. The command line says the same: <span className="mono">dbdatakit knowledge check</span>. A project is published with <span className="mono">knowledge publish</span> to the serving group; it is refused, naming file and line, with any error shown here.</p>
+      <p className="hint">What a publish would check, before it is made: every file with the strict reader, every subject against what exists, every owner, and for each agent a project reaches what it adds to the text the agent is always given, against its budget. The command line says the same: <span className="mono">dbdatakit-console knowledge check</span>. A project is published with <span className="mono">knowledge publish</span> to the serving group; it is refused, naming file and line, with any error shown here.</p>
       <div><button type="button" className="btn btn-sm" onClick={() => check.refetch()} disabled={check.isFetching} data-testid="check-run">Check again</button></div>
       <ErrorBanner error={check.error} />
       {check.data?.projects.length === 0 && <div className="empty" data-testid="check-empty">There is no knowledge project to check yet. Make the install project on the Install knowledge tab, or put files in the <span className="mono">knowledge</span> folder.</div>}

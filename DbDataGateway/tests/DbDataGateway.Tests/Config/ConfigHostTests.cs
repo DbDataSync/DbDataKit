@@ -231,7 +231,7 @@ public sealed class ConfigStartupTests
     [Fact]
     public async Task A_start_that_fails_leaves_its_cause_in_the_shared_startup_failure_file_for_a_service_that_has_no_console()
     {
-        // the failure file is startup-failure-dbdatagateway.txt in the logs folder of the data folder (for an install, C:\ProgramData\DbDataKit\logs),
+        // the failure file is startup-failure-dbdatakit-gateway.txt in the logs folder of the data folder (for an install, C:\ProgramData\DbDataKit\logs),
         // no longer start-failure.txt in the data folder; the tests of this class share the folder and may run in any order
         Directory.CreateDirectory(DataDir);
         using var env = new EnvScope(("DBDATAKIT_DATA_GATEWAY", DataDir));
@@ -242,7 +242,7 @@ public sealed class ConfigStartupTests
         try { Assert.Equal(2, await Cli.RunAsync(["server", "run", "--Gateway:Bogus=1", "--Gateway:Tls:CertificatePassword=FailSecret-31"])); }
         finally { Console.SetError(original); }
         var text = File.ReadAllText(file);
-        Assert.Contains("Startup of dbdatagateway", text);
+        Assert.Contains("Startup of dbdatakit-gateway", text);
         Assert.Contains("failed at the folder step", text);
         Assert.Contains("Account: ", text);
         Assert.Contains(DataDir, text);
@@ -393,7 +393,7 @@ public sealed class ConfigStartupTests
         lock (errors) said = warned.ToString();
         Assert.False(running.IsCompleted, "the gateway stopped instead of serving: " + (File.Exists(file) ? File.ReadAllText(file) : "") + said);
         Assert.False(File.Exists(file));
-        Assert.Contains("Warning: dbdatagateway skips the folder permissions check (--skip-folder-permissions-check)", said);
+        Assert.Contains("Warning: dbdatakit-gateway skips the folder permissions check (--skip-folder-permissions-check)", said);
         stop.Cancel();
         Assert.Equal(0, await running);
 

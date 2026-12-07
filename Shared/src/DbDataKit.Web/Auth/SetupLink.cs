@@ -54,7 +54,7 @@ public sealed record MadeSetupLink(string Url, DateTimeOffset ExpiresAtUtc);
 
 /// <summary>
 /// The setup link of a new install (plan 23a FQ19): a single-use administrator invitation that expires, printed as an address (<c>&lt;public address&gt;/invite#&lt;code&gt;</c>, the code in the fragment, which a browser never sends and an access
-/// log never records). It is the first-run invitation, made in one place for the host that starts with no user and for <c>dbdatakit setup link</c> run on the machine. A new link replaces every unused one, so only the newest works; once a user
+/// log never records). It is the first-run invitation, made in one place for the host that starts with no user and for <c>dbdatakit-console setup link</c> run on the machine. A new link replaces every unused one, so only the newest works; once a user
 /// exists there is no link to make (the way in for someone else is an invitation).
 /// </summary>
 public static class SetupLink

@@ -115,7 +115,7 @@ public sealed partial class JoinService(
         if (SuiteCompatibility.Incompatibility(request.Generation, request.ProgramVersion, generation, programVersion) is { } apart)
             return Refuse(409, apart, apart, counts: false);
 
-        const string NotAccepted = "The console did not accept the join. Make a new command on the console (dbdatakit setup invite) and run it on this machine.";
+        const string NotAccepted = "The console did not accept the join. Make a new command on the console (dbdatakit-console setup invite) and run it on this machine.";
         if (record is null) return Refuse(403, "no join token has this verifier", NotAccepted, counts: false);
 
         var ownFingerprint = certificate();
@@ -124,9 +124,9 @@ public sealed partial class JoinService(
 
         switch (record.StateAt(now))
         {
-            case JoinTokenState.Spent: return Refuse(403, $"token {record.Id} was used at {record.SpentAt:O}", "The join token was already used. Make a new command on the console (dbdatakit setup invite).", counts: false);
-            case JoinTokenState.Expired: return Refuse(403, $"token {record.Id} expired at {record.ExpiresAt:O}", "The join token expired. Make a new command on the console (dbdatakit setup invite).", counts: false);
-            case JoinTokenState.Cancelled: return Refuse(403, $"token {record.Id} was cancelled at {record.CancelledAt:O}", "The join token was cancelled. Make a new command on the console (dbdatakit setup invite).", counts: false);
+            case JoinTokenState.Spent: return Refuse(403, $"token {record.Id} was used at {record.SpentAt:O}", "The join token was already used. Make a new command on the console (dbdatakit-console setup invite).", counts: false);
+            case JoinTokenState.Expired: return Refuse(403, $"token {record.Id} expired at {record.ExpiresAt:O}", "The join token expired. Make a new command on the console (dbdatakit-console setup invite).", counts: false);
+            case JoinTokenState.Cancelled: return Refuse(403, $"token {record.Id} was cancelled at {record.CancelledAt:O}", "The join token was cancelled. Make a new command on the console (dbdatakit-console setup invite).", counts: false);
         }
 
         if (request.Product != record.Product)
@@ -158,7 +158,7 @@ public sealed partial class JoinService(
             spentNow = true;
             return r with { SpentAt = now };
         }) ?? record;
-        if (!spentNow) return Refuse(403, $"token {record.Id} was used by another join at the same time", "The join token was already used. Make a new command on the console (dbdatakit setup invite).", counts: false);
+        if (!spentNow) return Refuse(403, $"token {record.Id} was used by another join at the same time", "The join token was already used. Make a new command on the console (dbdatakit-console setup invite).", counts: false);
 
         var joinedGroup = request.Group ?? record.Group ?? handover?.Group;
         var server = new JoinedServer(request.InstanceId!, string.IsNullOrWhiteSpace(request.Name) ? request.InstanceId! : request.Name!, record.Product, address,

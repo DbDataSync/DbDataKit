@@ -8,17 +8,17 @@ using DbDataKit.Runner;
 namespace DbDataKit.Authoring.Server;
 
 /// <summary>
-/// The program of the Runner product the Workspace runs as a child process (<see cref="ChildProgram"/>) to build and test a csx integration: <c>dbdatarunner package build|test</c>, which needs only the .NET runtime (docs/integrations.md section 7).
+/// The program of the Runner product the Workspace runs as a child process (<see cref="ChildProgram"/>) to build and test a csx integration: <c>dbdatakit-runner package build|test</c>, which needs only the .NET runtime (docs/integrations.md section 7).
 /// <see cref="Sources"/> and <see cref="Cache"/> are where it finds NuGet packages and keeps them; the first is a v3 index address or a folder per entry, nuget.org when none.
 /// </summary>
 public sealed class RunnerTool(string? executable = null, TimeSpan? timeout = null, IReadOnlyList<string>? sources = null, string? cache = null)
-    : ChildProgram("dbdatarunner", executable, timeout ?? TimeSpan.FromMinutes(5), Missing, ["--format", "json"])
+    : ChildProgram("dbdatakit-runner", executable, timeout ?? TimeSpan.FromMinutes(5), Missing, ["--format", "json"])
 {
     public IReadOnlyList<string> Sources { get; } = sources ?? [];
 
     public string? Cache { get; } = string.IsNullOrWhiteSpace(cache) ? null : cache;
 
-    public const string Missing = "This server cannot build an integration: the program dbdatarunner is not beside it or on its PATH. Install the Runner (the suite package has it) and restart the Workspace server.";
+    public const string Missing = "This server cannot build an integration: the program dbdatakit-runner is not beside it or on its PATH. Install the Runner (the suite package has it) and restart the Workspace server.";
 
     /// <summary>The options every <c>package build</c> and <c>package test</c> takes for the packages: a source each, and the cache.</summary>
     internal IEnumerable<string> PackageOptions() => [.. Sources.SelectMany(s => new[] { "--source", s }), .. Cache is null ? [] : new[] { "--cache", Cache }];
@@ -45,7 +45,7 @@ public sealed class DotnetTool(string? executable = null, TimeSpan? timeout = nu
 
 /// <summary>
 /// The <c>integration</c> kind (plan 27a IX20, docs/integrations.md): an integration for the Runner authored as files in a git workspace, in one of two shapes. <b>csx</b>: <c>package.yaml</c> (the <c>package/1</c> manifest), the job classes in
-/// <c>src/*.csx</c> with <c>#r "nuget: Id, 1.2.3"</c> lines, test scripts in <c>tests/*.csx</c>; checked, tested and built by <c>dbdatarunner package build|test</c> as a child process, with no .NET SDK. <b>Compiled</b>: a <c>.csproj</c> in the root or
+/// <c>src/*.csx</c> with <c>#r "nuget: Id, 1.2.3"</c> lines, test scripts in <c>tests/*.csx</c>; checked, tested and built by <c>dbdatakit-runner package build|test</c> as a child process, with no .NET SDK. <b>Compiled</b>: a <c>.csproj</c> in the root or
 /// in <c>src/</c>, built by <c>dotnet publish</c>, which needs the SDK; a server without one says so. The draft is checked offline into a scratch folder and nothing of it is kept; a build runs the tests first (a failing test fails the build) and then
 /// writes the package (<c>package.yaml</c> and <c>files/</c>) that is published to a Runner with the existing publish path.
 /// </summary>
@@ -242,12 +242,12 @@ public sealed partial class IntegrationProjectKind(RunnerTool runner, DotnetTool
             if (data is { } r && r.TryGetProperty("results", out var results) && results.ValueKind == JsonValueKind.Array)
                 foreach (var test in results.EnumerateArray().Where(t => t.TryGetProperty("passed", out var p) && p.ValueKind == JsonValueKind.False))
                     found.Add(new("error", "DBD-INT-TEST", Text(test, "message") ?? "The test failed.", Text(test, "file")));
-            var sentence = lines.LastOrDefault(l => l.Length > 0) ?? (ok ? "Done." : $"dbdatarunner stopped with exit code {result.Exit}.");
+            var sentence = lines.LastOrDefault(l => l.Length > 0) ?? (ok ? "Done." : $"dbdatakit-runner stopped with exit code {result.Exit}.");
             return new(ok, sentence, found, data);
         }
         catch (JsonException)
         {
-            var message = $"dbdatarunner did not answer with a document (exit code {result.Exit}): {result.Error.Trim()}";
+            var message = $"dbdatakit-runner did not answer with a document (exit code {result.Exit}): {result.Error.Trim()}";
             return new(false, message, [new("error", "DBD-WS-INTEGRATION-FAILED", message)], null);
         }
 

@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:dbdatagateway:schemas:output",
-  "title": "dbdatagateway command output (--format json)",
+  "$id": "urn:dbdatakit-gateway:schemas:output",
+  "title": "dbdatakit-gateway command output (--format json)",
   "description": "The one JSON document a command writes to standard output with `--format json`. `data` holds what the command found or did, and its shape is checked per command below ($defs.data_<command>); `messages` and `errors` are the lines the text form writes to standard output and standard error. Exit codes are the same as in text mode: 0 done, 1 the answer is no or it failed, 2 used wrongly.",
   "type": "object",
   "additionalProperties": false,
@@ -17,7 +17,7 @@
   ],
   "properties": {
     "schema": {
-      "const": "dbdatagateway.output/1"
+      "const": "dbdatakit-gateway.output/1"
     },
     "command": {
       "type": "string"

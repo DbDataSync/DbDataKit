@@ -194,7 +194,7 @@ public sealed class ReleaseFeed(UpgradeFeedSettings settings, IContentFetcher fe
         return list;
     }
 
-    /// <summary><c>dbdatagateway/v2026.11.9.1430</c> is a product and a version; <c>dbdatagateway/dist</c> and a tag without a product are not.</summary>
+    /// <summary><c>dbdatakit-gateway/v2026.11.9.1430</c> is a product and a version; <c>dbdatakit-gateway/dist</c> and a tag without a product are not.</summary>
     public static bool TryTag(string tag, out string product, out ReleaseVersion version)
     {
         product = "";

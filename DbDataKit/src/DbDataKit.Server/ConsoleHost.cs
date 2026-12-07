@@ -26,7 +26,7 @@ namespace DbDataKit.Server;
 /// </summary>
 public static class ConsoleHost
 {
-    public static readonly AuthProduct Auth = new("DbDataKit", "dbdatakit user invite", "dbdatakit setup link");
+    public static readonly AuthProduct Auth = new("DbDataKit", "dbdatakit-console user invite", "dbdatakit-console setup link");
 
     public static string Version { get; } =
         (typeof(ConsoleHost).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "0.0.0").Split('+')[0];
@@ -335,7 +335,7 @@ public static class ConsoleHost
     private static void MapState(WebApplication app, ConsoleSettings settings, DbDataKit.State.Api.IMaintenanceGate maintenance)
     {
         var api = new DbDataKit.State.Api.StateManagement(new DbDataKit.State.Api.StateManagementOptions(
-            ConsoleSettings.Product, "dbdatakit", "the console",
+            ConsoleSettings.Product, ConsoleCli.Program, "the console",
             () =>
             {
                 var resolved = ConsoleState.Resolve(settings.Directory);

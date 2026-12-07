@@ -33,7 +33,7 @@ public sealed class ViewsExportTasks(SubscriptionService subscriptions, StateDat
         var task = new PackageTask(Task, new TaskEntry(), Schedule.Interval(settings.Every ?? TimeSpan.FromMinutes(1)), [],
             [new TaskInput(SubscriptionInput, ProgressType.Text, Required: false, Default: null, Description: "A subscription's id: send that one now, whatever its schedule says. Empty: every subscription that is due.")],
             [], ProgressDeclaration.Empty, TaskLimits.None, [], []);
-        var manifest = new PackageManifest(Package, "Renders the subscriptions that are due as their subscribers and delivers them.", new PackageLaunch(LaunchKind.Executable, Command: "dbdatakit"),
+        var manifest = new PackageManifest(Package, "Renders the subscriptions that are due as their subscribers and delivers them.", new PackageLaunch(LaunchKind.Executable, Command: "dbdatakit-console"),
             new BuiltAgainst(RunnerContracts.Dotnet, null, RunnerContracts.Protocol), [task]);
         return PackageManifestWriter.Write(manifest);
     }

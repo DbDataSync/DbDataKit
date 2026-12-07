@@ -20,10 +20,10 @@ SCRIPT = ROOT / "scripts" / "dev-instance.sh"
 ADMIN = "Host=db.test;Port=5999;Username=admin;Password=admin-secret;Database=postgres"
 
 SERVICES = {
-    "console": ("DbDataKit/src/DbDataKit.Server", "dbdatakit"),
-    "workspace": ("DbDataWorkspace/src/DbDataWorkspace.Server", "dbdataworkspace"),
-    "runner": ("DbDataRunner/src/DbDataRunner.Server", "dbdatarunner"),
-    "gateway": ("DbDataGateway/src/DbDataGateway.Server", "dbdatagateway"),
+    "console": ("DbDataKit/src/DbDataKit.Server", "dbdatakit-console"),
+    "workspace": ("DbDataWorkspace/src/DbDataWorkspace.Server", "dbdatakit-workspace"),
+    "runner": ("DbDataRunner/src/DbDataRunner.Server", "dbdatakit-runner"),
+    "gateway": ("DbDataGateway/src/DbDataGateway.Server", "dbdatakit-gateway"),
 }
 
 # Each fake writes one line to the log and makes the output the real tool would.
@@ -160,8 +160,8 @@ class Prepare(Checkout):
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertIn("web-install", ran)
         self.assertTrue(any(line.startswith("npm run build -w @dbdatakit/console in web") for line in ran), ran)
-        self.assertEqual(["dbdatagateway", "dbdatakit", "dbdatarunner", "dbdataworkspace"], self.built(ran))
-        self.assertLess(ran.index("fetch-duckdb"), next(i for i, line in enumerate(ran) if line.startswith("dotnet build dbdatagateway")))
+        self.assertEqual(["dbdatakit-console", "dbdatakit-gateway", "dbdatakit-runner", "dbdatakit-workspace"], self.built(ran))
+        self.assertLess(ran.index("fetch-duckdb"), next(i for i, line in enumerate(ran) if line.startswith("dotnet build dbdatakit-gateway")))
         slots = [line for line in ran if line.startswith("slot ")]
         self.assertEqual(["slot pool=node web-install.sh", "slot pool=node npm"] + ["slot pool= dotnet"] * 4, slots)
         for line in ran:
@@ -178,7 +178,7 @@ class Prepare(Checkout):
         self.prepare()
         self.touch("Shared/src/DbDataKit.Web/Web.cs")
         _, ran = self.prepare()
-        self.assertEqual(["dbdatagateway", "dbdatakit", "dbdatarunner", "dbdataworkspace"], self.built(ran))
+        self.assertEqual(["dbdatakit-console", "dbdatakit-gateway", "dbdatakit-runner", "dbdatakit-workspace"], self.built(ran))
         self.assertNotIn("web-install", ran)
         self.assertFalse(any(line.startswith("npm") for line in ran), ran)
 
@@ -188,7 +188,7 @@ class Prepare(Checkout):
         self.touch("duckdb.pin")
         _, ran = self.prepare()
         self.assertIn("fetch-duckdb", ran)
-        self.assertEqual(["dbdatagateway", "dbdatakit", "dbdatarunner", "dbdataworkspace"], self.built(ran))
+        self.assertEqual(["dbdatakit-console", "dbdatakit-gateway", "dbdatakit-runner", "dbdatakit-workspace"], self.built(ran))
         _, ran = self.prepare("workspace")
         self.assertEqual([], ran)
 
@@ -196,10 +196,10 @@ class Prepare(Checkout):
         self.prepare()
         self.touch("DbDataRunner/src/DbDataRunner.Server/Program.cs")
         _, ran = self.prepare()
-        self.assertEqual(["dbdatarunner"], self.built(ran))
+        self.assertEqual(["dbdatakit-runner"], self.built(ran))
         self.touch("DbDataGateway/Directory.Build.props")
         _, ran = self.prepare()
-        self.assertEqual(["dbdatagateway"], self.built(ran))
+        self.assertEqual(["dbdatakit-gateway"], self.built(ran))
 
     def test_a_changed_web_source_rebuilds_the_web_app_and_a_changed_lock_file_installs_again(self):
         self.prepare()
@@ -217,10 +217,10 @@ class Prepare(Checkout):
         self.prepare()
         (self.repo / "DbDataWorkspace/src/DbDataWorkspace.Server/Program.cs").unlink()
         _, ran = self.prepare()
-        self.assertEqual(["dbdataworkspace"], self.built(ran))
+        self.assertEqual(["dbdatakit-workspace"], self.built(ran))
         write(self.repo / "DbDataWorkspace/src/DbDataWorkspace.Server/New.cs", "class New {}\n")
         _, ran = self.prepare()
-        self.assertEqual(["dbdataworkspace"], self.built(ran))
+        self.assertEqual(["dbdatakit-workspace"], self.built(ran))
 
     def test_outputs_and_ignored_files_are_not_inputs(self):
         self.prepare()
@@ -234,28 +234,28 @@ class Prepare(Checkout):
         shutil.rmtree(self.repo / "DbDataKit/src/DbDataKit.Server/bin")
         shutil.rmtree(self.repo / "Shared/web/console/dist")
         _, ran = self.prepare()
-        self.assertEqual(["dbdatakit"], self.built(ran))
+        self.assertEqual(["dbdatakit-console"], self.built(ran))
         self.assertEqual(1, len([line for line in ran if line.startswith("npm ")]), ran)
         self.assertNotIn("web-install", ran)
 
     def test_named_services_build_only_those_and_the_console_brings_its_web_app(self):
         _, ran = self.prepare("workspace")
-        self.assertEqual(["fetch-duckdb", "slot pool= dotnet", "dotnet build dbdataworkspace"], [" ".join(line.split()[:3]) for line in ran],
+        self.assertEqual(["fetch-duckdb", "slot pool= dotnet", "dotnet build dbdatakit-workspace"], [" ".join(line.split()[:3]) for line in ran],
                          "the Workspace's build copies the DuckDB engine too")
         _, ran = self.prepare("console")
         self.assertIn("web-install", ran)
-        self.assertEqual(["dbdatakit"], self.built(ran))
+        self.assertEqual(["dbdatakit-console"], self.built(ran))
 
     def test_a_failed_step_ends_its_service_the_others_build_and_it_runs_again_next_time(self):
         result, ran = self.prepare(env={**self.env, "FAKE_FAIL_NPM": "1"})
         self.assertEqual(1, result.returncode)
         self.assertIn("web-console failed (exit 3)", result.stderr)
         self.assertIn("prepare failed for: console", result.stderr)
-        self.assertEqual(["dbdatagateway", "dbdatarunner", "dbdataworkspace"], self.built(ran), "the console's server is not built after its web app failed")
+        self.assertEqual(["dbdatakit-gateway", "dbdatakit-runner", "dbdatakit-workspace"], self.built(ran), "the console's server is not built after its web app failed")
         _, ran = self.prepare()
         self.assertEqual(1, len([line for line in ran if line.startswith("npm ")]), ran)
         self.assertNotIn("web-install", ran)
-        self.assertEqual(["dbdatakit"], self.built(ran))
+        self.assertEqual(["dbdatakit-console"], self.built(ran))
 
     def test_an_unknown_service_or_command_prints_the_usage(self):
         for args in (["prepare", "store"], ["build"], []):
@@ -285,10 +285,10 @@ for a in "$@"; do
   prev="$a"
 done
 case "$program" in
-  dbdatakit) settings="$repo/settings.yaml"; port=7800 ;;
-  dbdatagateway) settings="$repo/config/server.yaml"; port=7821 ;;
-  dbdatarunner) settings="$repo/server.yaml"; port=7840 ;;
-  dbdataworkspace) settings="$repo/server.yaml"; port=7860 ;;
+  dbdatakit-console) settings="$repo/settings.yaml"; port=7800 ;;
+  dbdatakit-gateway) settings="$repo/config/server.yaml"; port=7821 ;;
+  dbdatakit-runner) settings="$repo/server.yaml"; port=7840 ;;
+  dbdatakit-workspace) settings="$repo/server.yaml"; port=7860 ;;
 esac
 case "$1 $2" in
   "state init")
@@ -307,15 +307,15 @@ case "$1 $2" in
       echo "failed" >&2
       exit 1
     fi
-    [ "$program" = dbdatakit ] && [ ! -f "$repo/tls.pfx" ] && head -c 32 /dev/urandom > "$repo/tls.pfx"
+    [ "$program" = dbdatakit-console ] && [ ! -f "$repo/tls.pfx" ] && head -c 32 /dev/urandom > "$repo/tls.pfx"
     mkdir -p "$(dirname "$settings")"
     # in development mode the Gateway writes the development administrator's personal access token to its data folder
-    if [ "$program" = dbdatagateway ] && [ "${*: -1}" = --development ]; then printf 'ddk_fake_%s' "$RANDOM" > "$repo/development-token"; fi
+    if [ "$program" = dbdatakit-gateway ] && [ "${*: -1}" = --development ]; then printf 'ddk_fake_%s' "$RANDOM" > "$repo/development-token"; fi
     # the address a first start pins, written as each server writes it
     if ! grep -qE '^(listen|public):' "$settings" 2>/dev/null; then
       case "$program" in
-        dbdatakit) echo "listen: [https://localhost:$port]" >> "$settings" ;;
-        dbdatagateway) printf 'public:\n  listen: "https://0.0.0.0:7820"\nflightsql:\n  listen: "https://0.0.0.0:%s"\nmanagement:\n  listen: "https://127.0.0.1:7822"\n' "$port" >> "$settings" ;;
+        dbdatakit-console) echo "listen: [https://localhost:$port]" >> "$settings" ;;
+        dbdatakit-gateway) printf 'public:\n  listen: "https://0.0.0.0:7820"\nflightsql:\n  listen: "https://0.0.0.0:%s"\nmanagement:\n  listen: "https://127.0.0.1:7822"\n' "$port" >> "$settings" ;;
         *) echo "listen: https://127.0.0.1:$port" >> "$settings" ;;
       esac
     fi
@@ -335,7 +335,7 @@ case "$1 $2" in
     echo "invite $3" >> "$FAKE_LOG"
     [ -f "$repo/tls.pfx" ] || { echo "The console in $repo has no certificate yet." >&2; exit 1; }
     echo "Run this on the $3's machine, as an administrator, before 2026-11-28 10:00:00Z. It works once:"
-    echo "    dbdata$3 pair --host https://localhost:7800 --token token-for-$3 --console-thumbprint sha256:0123"
+    echo "    dbdatakit-$3 pair --host https://localhost:7800 --token token-for-$3 --console-thumbprint sha256:0123"
     echo "The command names https://localhost:7800, which only a server on this machine reaches."
     ;;
   "pair --host")
@@ -389,21 +389,21 @@ class Lifecycle(Checkout):
         result, ran = self.run_script("start")
         self.assertEqual(0, result.returncode, result.stderr)
         runs = [line.split()[1] for line in ran if line.startswith("run ")]
-        self.assertEqual(["dbdatakit", "dbdatagateway", "dbdatarunner", "dbdataworkspace"], runs, "the console first, then the start order")
+        self.assertEqual(["dbdatakit-console", "dbdatakit-gateway", "dbdatakit-runner", "dbdatakit-workspace"], runs, "the console first, then the start order")
         self.assertEqual(["invite gateway", "invite runner", "invite workspace"], [line for line in ran if line.startswith("invite ")])
-        self.assertEqual(["joined dbdatagateway token-for-gateway", "joined dbdatarunner token-for-runner", "joined dbdataworkspace token-for-workspace"],
+        self.assertEqual(["joined dbdatakit-gateway token-for-gateway", "joined dbdatakit-runner token-for-runner", "joined dbdatakit-workspace token-for-workspace"],
                          [line for line in ran if line.startswith("joined ")])
         pairs = [line for line in ran if line.startswith("pair ")]
-        self.assertEqual(["dbdatagateway", "dbdatarunner", "dbdataworkspace"], [line.split()[1] for line in pairs])
+        self.assertEqual(["dbdatakit-gateway", "dbdatakit-runner", "dbdatakit-workspace"], [line.split()[1] for line in pairs])
         for line in pairs:
             with self.subTest(line):
                 self.assertTrue(line.endswith(" --no-restart"), "pair restarts no installed service of the same program")
         for line in ran:
             if line.startswith("run "):
                 with self.subTest(line):
-                    folder = {"dbdatakit": "server", "dbdatagateway": "gateway", "dbdatarunner": "runner", "dbdataworkspace": "workspace"}[line.split()[1]]
+                    folder = {"dbdatakit-console": "server", "dbdatakit-gateway": "gateway", "dbdatakit-runner": "runner", "dbdatakit-workspace": "workspace"}[line.split()[1]]
                     self.assertIn(f"server run --repo {self.repo / '.dev' / folder}", line, "every server run takes its folder as --repo")
-                    self.assertEqual(line.startswith("run dbdatakit "), "--web-root" in line, "the console serves the web app prepare built")
+                    self.assertEqual(line.startswith("run dbdatakit-console "), "--web-root" in line, "the console serves the web app prepare built")
         self.assertIn("console is on https://localhost:7800", result.stdout)
         self.assertEqual(4, len([p for p in self.pids().values() if self.alive(p)]))
 
@@ -441,7 +441,7 @@ class Lifecycle(Checkout):
         result, ran = self.run_script("start")
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertIn("dev-instance: preview: port 7800 (the console, https://localhost:7800)\n", result.stdout)
-        run = next(line for line in ran if line.startswith("run dbdatakit "))
+        run = next(line for line in ran if line.startswith("run dbdatakit-console "))
         self.assertNotIn("--public-url", run, "unset, the public address is the address the console listens on")
         self.run_script("stop", "console")
         result, ran = self.run_script("start", "console")
@@ -451,7 +451,7 @@ class Lifecycle(Checkout):
         preview = "https://7800-preview.example"
         result, ran = self.run_script("start", "console", env={**self.env, "DBDATAKIT_DEV_PUBLIC_URL": preview})
         self.assertEqual(0, result.returncode, result.stderr)
-        run = next(line for line in ran if line.startswith("run dbdatakit "))
+        run = next(line for line in ran if line.startswith("run dbdatakit-console "))
         self.assertIn(f" --public-url {preview} ", run)
         self.assertIn(f"dev-instance: preview: port 7800 (the console, https://localhost:7800; its public address is {preview})", result.stdout)
 
@@ -463,7 +463,7 @@ class Lifecycle(Checkout):
         self.assertEqual([], [line for line in ran if line.startswith("run ")], "the running console is left as it is")
         result, ran = self.run_script("restart", "console")
         self.assertEqual(0, result.returncode, result.stderr)
-        self.assertNotIn("--public-url", next(line for line in ran if line.startswith("run dbdatakit ")))
+        self.assertNotIn("--public-url", next(line for line in ran if line.startswith("run dbdatakit-console ")))
 
     def mcp_calls(self):
         path = Path(str(self.log) + ".mcp")
@@ -491,7 +491,7 @@ class Lifecycle(Checkout):
     def test_each_start_with_the_gateway_running_makes_sure_of_the_proxys_end_user_token(self):
         result, _ = self.run_script("start")
         self.assertEqual(0, result.returncode, result.stderr)
-        dll = self.repo / "DbDataGateway/src/DbDataGateway.Server/bin/Debug/net10.0/dbdatagateway.dll"
+        dll = self.repo / "DbDataGateway/src/DbDataGateway.Server/bin/Debug/net10.0/dbdatakit-gateway.dll"
         self.assertEqual([f"--end-user-token dotnet {dll}"], self.gateway_mcp_calls(), "the proxy runs the Gateway's own command line")
         result, _ = self.run_script("start")
         self.assertEqual("", result.stdout + result.stderr, "with the token current it prints nothing")
@@ -535,40 +535,40 @@ class Lifecycle(Checkout):
     def test_a_service_that_has_not_joined_brings_the_console(self):
         result, ran = self.run_script("start", "workspace")
         self.assertEqual(0, result.returncode, result.stderr)
-        self.assertEqual(["dbdatakit", "dbdataworkspace"], [line.split()[1] for line in ran if line.startswith("run ")])
-        self.assertEqual(["dbdatakit", "dbdataworkspace"], self.built(ran))
+        self.assertEqual(["dbdatakit-console", "dbdatakit-workspace"], [line.split()[1] for line in ran if line.startswith("run ")])
+        self.assertEqual(["dbdatakit-console", "dbdatakit-workspace"], self.built(ran))
         self.run_script("stop", "console")
         result, ran = self.run_script("start", "workspace")
         self.assertEqual("", result.stdout + result.stderr, "the Workspace runs, joined")
         self.run_script("stop", "workspace")
         result, ran = self.run_script("start", "workspace")
-        self.assertEqual(["dbdataworkspace"], [line.split()[1] for line in ran if line.startswith("run ")], "a joined service starts without the console")
+        self.assertEqual(["dbdatakit-workspace"], [line.split()[1] for line in ran if line.startswith("run ")], "a joined service starts without the console")
 
     def built(self, ran):
         return sorted(line.split()[2] for line in ran if line.startswith("dotnet build "))
 
     def test_a_failed_start_prints_the_startup_failure_file_and_the_others_start(self):
-        result, ran = self.run_script("start", env={**self.env, "FAKE_FAIL_START": "dbdatarunner"})
+        result, ran = self.run_script("start", env={**self.env, "FAKE_FAIL_START": "dbdatakit-runner"})
         self.assertEqual(1, result.returncode)
         self.assertIn("runner did not start", result.stderr)
-        self.assertIn("startup-failure-dbdatarunner.txt", result.stderr)
+        self.assertIn("startup-failure-dbdatakit-runner.txt", result.stderr)
         self.assertIn("The start failed at the ports step: port 7840 is held by another program.", result.stderr)
         self.assertIn("start failed for: runner", result.stderr)
-        self.assertEqual(["dbdatakit", "dbdatagateway", "dbdatarunner", "dbdataworkspace"], [line.split()[1] for line in ran if line.startswith("run ")])
+        self.assertEqual(["dbdatakit-console", "dbdatakit-gateway", "dbdatakit-runner", "dbdatakit-workspace"], [line.split()[1] for line in ran if line.startswith("run ")])
         status, _ = self.run_script("status")
         self.assertRegex(status.stdout, r"runner\s+stopped")
         self.assertRegex(status.stdout, r"workspace\s+running")
 
         result, ran = self.run_script("start")
         self.assertEqual(0, result.returncode, result.stderr)
-        self.assertEqual(["dbdatarunner"], [line.split()[1] for line in ran if line.startswith("run ")])
+        self.assertEqual(["dbdatakit-runner"], [line.split()[1] for line in ran if line.startswith("run ")])
         self.assertEqual(["invite runner"], [line for line in ran if line.startswith("invite ")], "the runner's join request was not used: a new token")
 
     def test_a_console_that_fails_starts_nothing_else(self):
-        result, ran = self.run_script("start", env={**self.env, "FAKE_FAIL_START": "dbdatakit"})
+        result, ran = self.run_script("start", env={**self.env, "FAKE_FAIL_START": "dbdatakit-console"})
         self.assertEqual(1, result.returncode)
-        self.assertIn("startup-failure-dbdatakit.txt", result.stderr)
-        self.assertEqual(["dbdatakit"], [line.split()[1] for line in ran if line.startswith("run ")])
+        self.assertIn("startup-failure-dbdatakit-console.txt", result.stderr)
+        self.assertEqual(["dbdatakit-console"], [line.split()[1] for line in ran if line.startswith("run ")])
 
     def test_restart_rebuilds_and_restarts_that_service_alone(self):
         self.run_script("start")
@@ -577,8 +577,8 @@ class Lifecycle(Checkout):
         os.utime(self.repo / "DbDataWorkspace/src/DbDataWorkspace.Server/Program.cs", None)
         result, ran = self.run_script("restart", "workspace")
         self.assertEqual(0, result.returncode, result.stderr)
-        self.assertEqual(["dbdataworkspace"], self.built(ran))
-        self.assertEqual(["dbdataworkspace"], [line.split()[1] for line in ran if line.startswith("run ")])
+        self.assertEqual(["dbdatakit-workspace"], self.built(ran))
+        self.assertEqual(["dbdatakit-workspace"], [line.split()[1] for line in ran if line.startswith("run ")])
         self.assertFalse(self.alive(pids["workspace"]))
         after = self.pids()
         self.assertNotEqual(pids["workspace"], after["workspace"])
@@ -587,7 +587,7 @@ class Lifecycle(Checkout):
     def test_a_running_service_with_a_newer_build_is_named(self):
         self.run_script("start")
         time.sleep(0.01)
-        os.utime(self.repo / "DbDataRunner/src/DbDataRunner.Server/bin/Debug/net10.0/dbdatarunner.dll", (time.time() + 5, time.time() + 5))
+        os.utime(self.repo / "DbDataRunner/src/DbDataRunner.Server/bin/Debug/net10.0/dbdatakit-runner.dll", (time.time() + 5, time.time() + 5))
         result, ran = self.run_script("start")
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertIn("runner runs an older build than the one prepared; scripts/dev-instance.sh restart runner serves the new one", result.stdout)
@@ -622,7 +622,7 @@ class Lifecycle(Checkout):
         self.assertIn("host=db.test port=5999 user=admin password=admin-secret", sql, "psql signs in with the administrator's connection")
         self.assertIn(f"SELECT 'CREATE DATABASE {database}' WHERE NOT EXISTS", sql)
         inits = {line.split()[1]: line for line in ran if line.startswith("state-init ")}
-        self.assertEqual({"dbdatakit", "dbdatagateway", "dbdatarunner", "dbdataworkspace"}, set(inits))
+        self.assertEqual({"dbdatakit-console", "dbdatakit-gateway", "dbdatakit-runner", "dbdatakit-workspace"}, set(inits))
         for service, (_, program) in SERVICES.items():
             with self.subTest(service):
                 login = f"{database}_{service}"
@@ -636,7 +636,7 @@ class Lifecycle(Checkout):
                 self.assertNotIn("admin-secret", inits[program], "the administrator's password is never on a command line")
                 self.assertIn(f"state-admin {program} Host=db.test;Port=5999;Username=admin;Password=admin-secret;Database={database}", ran,
                               "the administrator makes the schemas in this checkout's database, not in the one of DBDATAKIT_TEST_POSTGRES")
-        for program in ("dbdatagateway", "dbdatarunner", "dbdataworkspace"):
+        for program in ("dbdatakit-gateway", "dbdatakit-runner", "dbdatakit-workspace"):
             with self.subTest(program):
                 self.assertLess(ran.index(inits[program]), next(i for i, line in enumerate(ran) if line.startswith(f"pair {program} ")),
                                 "the state is in place before the service pairs")
@@ -655,7 +655,7 @@ class Lifecycle(Checkout):
         os.utime(self.repo / "DbDataRunner/src/DbDataRunner.Server/Program.cs", None)
         result, ran = self.run_script("restart", "runner")
         self.assertEqual(0, result.returncode, result.stderr)
-        self.assertEqual(["dbdatarunner"], [line.split()[1] for line in ran if line.startswith("state-init ")],
+        self.assertEqual(["dbdatakit-runner"], [line.split()[1] for line in ran if line.startswith("state-init ")],
                          "the administrator applies the migrations of the runner's new build")
         self.assertNotIn("DROP SCHEMA", self.psql_calls())
 
@@ -666,7 +666,7 @@ class Lifecycle(Checkout):
         sql = self.psql_calls()
         self.assertIn(f"psql db={self.database()} ", sql)
         self.assertIn("starts_with(nspname, 'dbdatakit_workspace_main_')", sql, "a new folder is a new Workspace: its old schemas go")
-        self.assertEqual(["dbdataworkspace"], [line.split()[1] for line in ran if line.startswith("state-init ")])
+        self.assertEqual(["dbdatakit-workspace"], [line.split()[1] for line in ran if line.startswith("state-init ")])
         self.assertIn("dev-instance: workspace keeps its state in PostgreSQL", result.stdout)
 
     def test_with_no_postgresql_start_builds_and_starts_nothing_and_says_how_to_start_one(self):
@@ -695,7 +695,7 @@ class Lifecycle(Checkout):
         self.assertIn("--connection Host=localhost;Port=5432;", init)
 
     def test_a_folder_with_state_from_before_says_to_delete_it(self):
-        result, ran = self.run_script("start", env={**self.env, "FAKE_FAIL_STATE_INIT": "dbdatakit"})
+        result, ran = self.run_script("start", env={**self.env, "FAKE_FAIL_STATE_INIT": "dbdatakit-console"})
         self.assertEqual(1, result.returncode)
         self.assertIn("console's state could not be put in PostgreSQL (state init):", result.stderr)
         self.assertIn(f"{self.repo / '.dev' / 'server'} holds a state from before (SQLite); delete that folder and run start again", result.stderr)

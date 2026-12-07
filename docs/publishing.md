@@ -153,7 +153,7 @@ its publisher. The client handed over can no longer read or change them. Nothing
 When a Workspace server of this version starts, it deletes the publisher keys an earlier version kept in its secret store
 (`dbdatakit:workspace:publisher-key:<name>`) and its list of targets, `publish-targets.json`, and says so in its log. The key's client stays paired
 on each Gateway and Runner. Hand what it published to the console first, then remove the pairing on that server:
-`dbdatagateway server unpair workspace-0a1b2c` (or `dbdatarunner server unpair ...`).
+`dbdatakit-gateway server unpair workspace-0a1b2c` (or `dbdatakit-runner server unpair ...`).
 
 ### Preflight before activation
 

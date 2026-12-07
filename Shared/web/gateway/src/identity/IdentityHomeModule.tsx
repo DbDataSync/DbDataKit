@@ -15,7 +15,7 @@ function IdentityShell(props: { crumbs: Crumb[]; children: ReactNode }) {
   return <Shell brand="Identity home" mark={icon(<><circle cx="12" cy="8" r="3.5" /><path d="M5 20c.7-3.8 3.5-6 7-6s6.3 2.2 7 6" /></>)} rail={identityHomeNav} {...props} />
 }
 
-/** The screens of an identity home that runs on its own (`dbdatakit identity run`, plan 13a U21), mounted in the console under the server's address. */
+/** The screens of an identity home that runs on its own (`dbdatakit-console identity run`, plan 13a U21), mounted in the console under the server's address. */
 export function IdentityHomeModule() {
   return (
     <Routes>

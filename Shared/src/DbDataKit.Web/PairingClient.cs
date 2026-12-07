@@ -11,7 +11,7 @@ public sealed record PairedServer(Uri Url, string InstanceId, string Certificate
 public sealed class PairingFailedException(string message, Exception? inner = null) : Exception(message, inner);
 
 /// <summary>
-/// The client's half of pairing (plan 13, W12; <c>dbdatakit instance add</c> is this): it looks at the certificate the server presents, proves with the code that it holds it and that it saw that certificate,
+/// The client's half of pairing (plan 13, W12; <c>dbdatakit-console instance add</c> is this): it looks at the certificate the server presents, proves with the code that it holds it and that it saw that certificate,
 /// and accepts the answer only if the server proves the same. What it keeps is the certificate's fingerprint, which every later call pins (<see cref="Pinned(string, Action{int}, Action{int})"/>): a self-signed certificate is fine, and so is a
 /// renewed one only when it is paired again.
 /// </summary>

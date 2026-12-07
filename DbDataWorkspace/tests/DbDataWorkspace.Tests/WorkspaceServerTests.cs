@@ -131,7 +131,7 @@ public sealed class WorkspaceServerTests : IAsyncLifetime
         var document = new StringWriter();
         var exit = await WorkspaceCli.Router().RunAsync(["health", "check", "--url", "https://127.0.0.1:1/health/live", "--format", "json"], new CliContext(document, new StringWriter(), TextReader.Null));
         Assert.Equal(1, exit);
-        Assert.Equal("dbdataworkspace.output/1", (string)JsonNode.Parse(document.ToString())!["schema"]!);
+        Assert.Equal("dbdatakit-workspace.output/1", (string)JsonNode.Parse(document.ToString())!["schema"]!);
     }
 
     [Fact]

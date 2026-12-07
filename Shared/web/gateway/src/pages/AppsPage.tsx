@@ -574,7 +574,7 @@ export function AppsPage() {
             onAskRevoke={(id) => setConfirming(id === null ? null : `revoke:${id}`)} onRevoke={(id) => revoke.mutate(id)}
           />
         </Section>
-        <p className="hint" style={{ marginTop: 16 }}>Everything on this page can also be done with the command line (<span className="mono">dbdatagateway apps</span>, also <span className="mono">--to</span> this server from another machine).</p>
+        <p className="hint" style={{ marginTop: 16 }}>Everything on this page can also be done with the command line (<span className="mono">dbdatakit-gateway apps</span>, also <span className="mono">--to</span> this server from another machine).</p>
       </div>
     </GatewayShell>
   )

@@ -137,8 +137,8 @@ public sealed class ServerJoinStepTests : IAsyncLifetime
     private async Task<(int Exit, string Out, string Error)> Pair(params string[] args)
     {
         var (output, error) = (new StringWriter(), new StringWriter());
-        var options = new PairCommandOptions("dbdatarunner", _ => _folder.FullName, _ => Task.FromResult(new ServiceRestartResult(false)));
-        var router = new NounRouter("dbdatarunner", [JoinPairCommand.Create(options)]);
+        var options = new PairCommandOptions("dbdatakit-runner", _ => _folder.FullName, _ => Task.FromResult(new ServiceRestartResult(false)));
+        var router = new NounRouter("dbdatakit-runner", [JoinPairCommand.Create(options)]);
         var exit = await router.RunAsync(["pair", .. args], new CliContext(output, error, new StringReader(""), Ct));
         return (exit, output.ToString(), error.ToString());
     }
@@ -153,7 +153,7 @@ public sealed class ServerJoinStepTests : IAsyncLifetime
         var token = Mint();
         var (exit, output, error) = await Pair("--host", _consoleHost.Url.ToString(), "--token", token, "--console-thumbprint", Thumbprints.Format(_consoleHost.Fingerprint));
         Assert.True(exit == 0, error);
-        Assert.Contains("Start the server to join: dbdatarunner server run", output);
+        Assert.Contains("Start the server to join: dbdatakit-runner server run", output);
         Assert.True(File.Exists(ServerJoin.RequestPath(_folder.FullName)));
 
         var clients = new PairedClientsFile(Path.Combine(_folder.FullName, "server.yaml"));
@@ -287,7 +287,7 @@ public sealed class ServerJoinStepTests : IAsyncLifetime
     {
         var token = Mint();
         var (output, error) = (new StringWriter(), new StringWriter());
-        var router = new NounRouter("dbdatarunner", [JoinPairCommand.Create(new PairCommandOptions("dbdatarunner", _ => _folder.FullName, _ => Task.FromResult(new ServiceRestartResult(false))))]);
+        var router = new NounRouter("dbdatakit-runner", [JoinPairCommand.Create(new PairCommandOptions("dbdatakit-runner", _ => _folder.FullName, _ => Task.FromResult(new ServiceRestartResult(false))))]);
         var exit = await router.RunAsync(["pair", "--host", _consoleHost.Url.ToString(), "--token", "-", "--console-thumbprint", Thumbprints.Format(_consoleHost.Fingerprint)],
             new CliContext(output, error, new StringReader(token + "\n"), Ct));
         Assert.True(exit == 0, error.ToString());
@@ -297,7 +297,7 @@ public sealed class ServerJoinStepTests : IAsyncLifetime
         Assert.Equal(CliExit.Usage, (await Pair("--host", "http://console:7800", "--token", token, "--console-thumbprint", Thumbprints.Format(_consoleHost.Fingerprint))).Exit);
         var (usage, _, said) = await Pair("--token", token);
         Assert.Equal(CliExit.Usage, usage);
-        Assert.Contains("Usage: dbdatarunner pair --host", said);
+        Assert.Contains("Usage: dbdatakit-runner pair --host", said);
     }
 
     [Fact]
@@ -307,7 +307,7 @@ public sealed class ServerJoinStepTests : IAsyncLifetime
         async Task<(int, string)> With(ServiceRestartResult restart)
         {
             var error = new StringWriter();
-            var router = new NounRouter("dbdatarunner", [JoinPairCommand.Create(new PairCommandOptions("dbdatarunner", _ => _folder.FullName, _ => Task.FromResult(restart)) { JoinWait = TimeSpan.FromSeconds(1) })]);
+            var router = new NounRouter("dbdatakit-runner", [JoinPairCommand.Create(new PairCommandOptions("dbdatakit-runner", _ => _folder.FullName, _ => Task.FromResult(restart)) { JoinWait = TimeSpan.FromSeconds(1) })]);
             var exit = await router.RunAsync(["pair", "--host", _consoleHost.Url.ToString(), "--token", token, "--console-thumbprint", Thumbprints.Format(_consoleHost.Fingerprint)],
                 new CliContext(new StringWriter(), error, new StringReader(""), Ct));
             return (exit, error.ToString());
@@ -315,7 +315,7 @@ public sealed class ServerJoinStepTests : IAsyncLifetime
 
         var (late, lateSaid) = await With(new ServiceRestartResult(true));
         Assert.Equal(CliExit.Failure, late);
-        Assert.Contains("dbdatarunner service check", lateSaid);
+        Assert.Contains("dbdatakit-runner service check", lateSaid);
         var (failed, failedSaid) = await With(new ServiceRestartResult(true, "access is denied."));
         Assert.Equal(CliExit.Failure, failed);
         Assert.Contains("access is denied.", failedSaid);
@@ -328,7 +328,7 @@ public sealed class ServerJoinStepTests : IAsyncLifetime
         var restarts = 0;
         var (output, error) = (new StringWriter(), new StringWriter());
         var context = new CliContext(output, error, new StringReader(""), Ct);
-        var router = new NounRouter("dbdatarunner", [JoinPairCommand.Create(new PairCommandOptions("dbdatarunner", _ => _folder.FullName, _ =>
+        var router = new NounRouter("dbdatakit-runner", [JoinPairCommand.Create(new PairCommandOptions("dbdatakit-runner", _ => _folder.FullName, _ =>
         {
             restarts++;
             return Task.FromResult(new ServiceRestartResult(true));
@@ -341,7 +341,7 @@ public sealed class ServerJoinStepTests : IAsyncLifetime
         Assert.Equal(0, restarts);
         Assert.Equal(token, JoinRequestFile.Read(ServerJoin.RequestPath(_folder.FullName))!.Token);
         Assert.False((bool)context.Data["restarted"]!);
-        Assert.Contains($"Did not restart the service (--no-restart). Start the server to join: dbdatarunner server run --repo {_folder.FullName}", output.ToString());
+        Assert.Contains($"Did not restart the service (--no-restart). Start the server to join: dbdatakit-runner server run --repo {_folder.FullName}", output.ToString());
 
         // the same command without the flag restarts the registered service
         await router.RunAsync(["pair", "--host", _consoleHost.Url.ToString(), "--token", token, "--console-thumbprint", Thumbprints.Format(_consoleHost.Fingerprint)],

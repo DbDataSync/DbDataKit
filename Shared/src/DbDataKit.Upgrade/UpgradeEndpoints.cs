@@ -82,7 +82,8 @@ public static class UpgradeEndpoints
 public static class UpgradeSetup
 {
     /// <summary>
-    /// Builds the <see cref="UpgradeService"/> of a server and maps its endpoints. The feed is <see cref="UpgradeFeedSettings.FromEnvironment"/>. The server is upgradable
+    /// Builds the <see cref="UpgradeService"/> of a server and maps its endpoints. <paramref name="product"/> is the name its releases carry
+    /// (<c>dbdatakit-gateway</c>, a suite service's <c>ReleaseName</c>). The feed is <see cref="UpgradeFeedSettings.FromEnvironment"/>. The server is upgradable
     /// from the console when it runs as a Windows service or a systemd unit (<paramref name="serviceName"/> is then used; by hand it is not) and was not installed by a package manager or an image.
     /// </summary>
     public static UpgradeService MapUpgrade(this WebApplication app, string product, string version, string serviceName, int port, IAuditLog audit, Func<IReadOnlyList<PeerGeneration>>? peers = null)

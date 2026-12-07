@@ -59,7 +59,7 @@ COPY --from=build /app .
 # reaches it, `-p 7822:7822` publishes nothing, and no console can pair with it until its address is widened. To let a console in another container
 # pair with it, set DBDATAKIT_Gateway__Management__Listen=https://0.0.0.0:7822 on a private network and **never publish 7822** (dist/compose/gateway.yml does
 # exactly that); to pair from the host, publish it on loopback only (-p 127.0.0.1:7822:7822, with the address 0.0.0.0 inside). Every call needs a
-# token that `dbdatagateway server pair` issued, but the port itself is a listener of the admin API: keep it off public interfaces.
+# token that `dbdatakit-gateway server pair` issued, but the port itself is a listener of the admin API: keep it off public interfaces.
 # `DBDATAKIT_Gateway__Management__Enabled=false` turns it off. dist/tests checks this block and that no compose file publishes 7822 beyond loopback.
 ENV DBDATAKIT_DATA_GATEWAY=/data \
     DBDATAKIT_Gateway__FlightSql__Listen=https://0.0.0.0:7821 \
@@ -67,5 +67,5 @@ ENV DBDATAKIT_DATA_GATEWAY=/data \
 VOLUME /data
 EXPOSE 7821
 # a bare health check asks the Flight listener the settings above name, on the container's loopback address
-HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 CMD ["dotnet", "/app/dbdatagateway.dll", "health", "check"]
-ENTRYPOINT ["dotnet", "dbdatagateway.dll", "server", "run"]
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 CMD ["dotnet", "/app/dbdatakit-gateway.dll", "health", "check"]
+ENTRYPOINT ["dotnet", "dbdatakit-gateway.dll", "server", "run"]

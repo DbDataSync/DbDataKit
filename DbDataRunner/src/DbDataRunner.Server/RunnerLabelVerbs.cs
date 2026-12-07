@@ -8,7 +8,7 @@ using DbDataKit.State;
 namespace DbDataRunner.Server;
 
 /// <summary>
-/// <c>dbdatarunner label add|remove|list</c> (plan 28a R12): the administrator's labels on the instances of the group, kept in the state through <see cref="RunnerInstances"/> as source <c>admin</c>. A task that requires a label
+/// <c>dbdatakit-runner label add|remove|list</c> (plan 28a R12): the administrator's labels on the instances of the group, kept in the state through <see cref="RunnerInstances"/> as source <c>admin</c>. A task that requires a label
 /// is claimed only by a runner that has it; adding a label to a runner starts the tasks that waited for it within a tick. The labels a runner reports about itself (<c>network:outside</c>, <c>os:linux</c>, <c>memory_limit:watched</c>)
 /// are read-only. <c>--instance</c> is an instance id (see <c>label list</c>) or <c>this</c>, the one live runner on this machine. The verbs work on the state with the server stopped.
 /// </summary>

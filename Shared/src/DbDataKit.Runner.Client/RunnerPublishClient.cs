@@ -109,7 +109,7 @@ public sealed record ClientStep(string Key, DateTimeOffset Started, DateTimeOffs
 public sealed record ClientDecision(string Source, DateTimeOffset At, int Missed, bool Paused);
 
 /// <summary>
-/// Publishes a package to a runner over its management API as a paired server client with the role Publisher: pairs once (the single-use code from <c>dbdatarunner server pair --max-role publisher</c>), pins the
+/// Publishes a package to a runner over its management API as a paired server client with the role Publisher: pairs once (the single-use code from <c>dbdatakit-runner server pair --max-role publisher</c>), pins the
 /// runner's certificate, asks <c>HEAD /api/v1/artifacts/{sha256}</c> for every file and uploads only those the runner does not have, then publishes the version in one call (<c>PUT /api/v1/definitions/integration/{name}</c>).
 /// </summary>
 public sealed class RunnerPublishClient(RunnerClientStore store, Func<string, string?>? environment = null)
@@ -232,7 +232,7 @@ public sealed class RunnerPublishClient(RunnerClientStore store, Func<string, st
         var runner = store.Find(server);
         if (runner is null)
         {
-            if (code is null || !Uri.TryCreate(server, UriKind.Absolute, out var url)) throw new RunnerClientException($"This machine is not paired with a runner called or at '{server}'. Pair with --server <https address> --code <code> (made by 'dbdatarunner server pair --max-role publisher' on the runner).");
+            if (code is null || !Uri.TryCreate(server, UriKind.Absolute, out var url)) throw new RunnerClientException($"This machine is not paired with a runner called or at '{server}'. Pair with --server <https address> --code <code> (made by 'dbdatakit-runner server pair --max-role publisher' on the runner).");
             runner = await PairAsync(url, code, null, ct);
             log?.Invoke($"Paired with {runner.Url} (instance {runner.InstanceId}); its certificate is pinned: {runner.Fingerprint}");
         }

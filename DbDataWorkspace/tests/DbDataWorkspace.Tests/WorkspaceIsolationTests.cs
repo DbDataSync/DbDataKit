@@ -46,7 +46,7 @@ public sealed class WorkspaceIsolationTests
         var exit = await WorkspaceCli.RunAsync(["publisher", "pair", "edge", "--url", "https://gateway.example", "--code", "x"], new CliContext(TextWriter.Null, error, TextReader.Null));
 
         Assert.Equal(CliExit.Usage, exit);
-        Assert.Equal("dbdataworkspace: 'publisher' is not a command. Run 'dbdataworkspace help' for the list.", error.ToString().Trim());
+        Assert.Equal("dbdatakit-workspace: 'publisher' is not a command. Run 'dbdatakit-workspace help' for the list.", error.ToString().Trim());
     }
 
     [Fact]
@@ -92,7 +92,7 @@ public sealed class WorkspaceIsolationTests
     [Theory]
     [InlineData(typeof(WorkspaceManagement))]                     // DbDataKit.Authoring.Server
     [InlineData(typeof(DbDataKit.Authoring.WorkspaceApi))]         // DbDataKit.Authoring
-    [InlineData(typeof(WorkspaceServer))]                          // dbdataworkspace
+    [InlineData(typeof(WorkspaceServer))]                          // dbdatakit-workspace
     public void No_assembly_of_the_server_refers_to_a_client_of_a_runner_or_a_gateway(Type from)
     {
         using var stream = File.OpenRead(from.Assembly.Location);
