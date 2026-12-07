@@ -7,8 +7,8 @@ name: DbDataRunner release
 #
 # It releases the newest commit on main, or `sha` (which must be on main), and only if that exact commit has a green "DbDataRunner CI" run.
 # It packages the zips for win-x64 and linux-x64 (framework-dependent, so one Ubuntu job builds both; DbDataRunner/scripts/package.sh), builds the Windows installer from the
-# win-x64 one (dbdatarunner-v<version>-win-x64.msi, dist/msi.py, on Ubuntu),
-# tags the commit dbdatarunner/v<version> and publishes a GitHub Release in THIS repository (zip, msi, SHA256SUMS, and the standard install.ps1 /
+# win-x64 one (dbdatakit-runner-v<version>-win-x64.msi, dist/msi.py, on Ubuntu),
+# tags the commit dbdatakit-runner/v<version> and publishes a GitHub Release in THIS repository (zip, msi, SHA256SUMS, and the standard install.ps1 /
 # Scoop manifest, bound by .github/actions/publish-dist from DbDataRunner/dist.json). No branch is pushed or merged: a release is a tag and its
 # assets. Built-in GITHUB_TOKEN only.
 #
@@ -196,15 +196,15 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           mkdir "$RUNNER_TEMP/zip-smoke"
-          unzip -q "artifacts/release/dbdatarunner-v$VERSION-linux-x64.zip" -d "$RUNNER_TEMP/zip-smoke"
+          unzip -q "artifacts/release/dbdatakit-runner-v$VERSION-linux-x64.zip" -d "$RUNNER_TEMP/zip-smoke"
           test -f "$RUNNER_TEMP/zip-smoke/taskhost/dbdatakit-taskhost.dll"
           test -f "$RUNNER_TEMP/zip-smoke/runtimes/linux-x64/native/libpolyglot_sql_ffi.so"
-          "$RUNNER_TEMP/zip-smoke/dbdatarunner" help | grep -q 'dbdatarunner'
+          "$RUNNER_TEMP/zip-smoke/dbdatakit-runner" help | grep -q 'dbdatakit-runner'
 
       - uses: actions/upload-artifact@v7
         with:
-          name: dbdatarunner-package
-          path: DbDataRunner/artifacts/release/dbdatarunner-v*.zip
+          name: dbdatakit-runner-package
+          path: DbDataRunner/artifacts/release/dbdatakit-runner-v*.zip
           if-no-files-found: error
 
   # Ubuntu, because the installer is built with wixl (apt) and the rest is shell. Nothing is tagged or published until the package and the
@@ -225,15 +225,15 @@ jobs:
 
       - uses: actions/download-artifact@v8
         with:
-          name: dbdatarunner-package
+          name: dbdatakit-runner-package
           path: assets
 
       - uses: ./.github/actions/build-msi
         with:
-          product: dbdatarunner
+          product: dbdatakit-runner
           meta: DbDataRunner/dist.json
           version: ${{ env.VERSION }}
-          zip: assets/dbdatarunner-v${{ env.VERSION }}-win-x64.zip
+          zip: assets/dbdatakit-runner-v${{ env.VERSION }}-win-x64.zip
           out: assets
 
       - name: Checksums
@@ -244,7 +244,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: ${{ inputs.dry_run }}
         with:
-          name: release-dbdatarunner
+          name: release-dbdatakit-runner
           path: assets/*
           if-no-files-found: error
 
@@ -252,8 +252,8 @@ jobs:
         if: ${{ !inputs.dry_run }}
         working-directory: .
         run: |
-          git tag "dbdatarunner/v$VERSION"
-          git push origin "refs/tags/dbdatarunner/v$VERSION"
+          git tag "dbdatakit-runner/v$VERSION"
+          git push origin "refs/tags/dbdatakit-runner/v$VERSION"
 
       - name: Publish the GitHub Release
         if: ${{ !inputs.dry_run }}
@@ -262,7 +262,7 @@ jobs:
           prerelease_flag=()
           [ "$PRERELEASE" = "true" ] && prerelease_flag=(--prerelease)
           # --latest=false: "latest" is one marker for the whole repository, not one per product.
-          gh release create "dbdatarunner/v$VERSION" \
+          gh release create "dbdatakit-runner/v$VERSION" \
             --verify-tag \
             --latest=false \
             --title "DbDataRunner $VERSION" \
@@ -273,10 +273,10 @@ jobs:
       - uses: ./.github/actions/publish-dist
         if: ${{ !inputs.dry_run }}
         with:
-          product: dbdatarunner
+          product: dbdatakit-runner
           meta: DbDataRunner/dist.json
           version: ${{ env.VERSION }}
           prerelease: ${{ env.PRERELEASE }}
           sums: assets/SHA256SUMS
           sha: ${{ env.SHA }}
-          msi: assets/dbdatarunner-v${{ env.VERSION }}-win-x64.msi
+          msi: assets/dbdatakit-runner-v${{ env.VERSION }}-win-x64.msi

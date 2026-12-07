@@ -7,7 +7,7 @@ namespace DbDataKit.Runner;
 
 /// <summary>
 /// What a host of the runner engine (<see cref="RunnerHost"/>) is configured with: where it keeps what is its own, which group it belongs to, the channels it serves, how many tasks it runs at once and the timing of its loops.
-/// <c>dbdatarunner</c> builds it from its settings; the console's embedded runner builds it from the <c>runner:</c> section of its <c>settings.yaml</c>.
+/// <c>dbdatakit-runner</c> builds it from its settings; the console's embedded runner builds it from the <c>runner:</c> section of its <c>settings.yaml</c>.
 /// </summary>
 /// <param name="Directory">
 /// The host's directory for the runner's files: <c>cache/</c> (the materialized package versions), <c>scratch/</c> (a directory per run, removed after it) and <c>run/</c> (the socket the task processes talk to, mode 0700).

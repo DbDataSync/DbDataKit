@@ -3,6 +3,7 @@ using System.Net.Sockets;
 using System.Text.Json.Nodes;
 using DbDataKit.Cli;
 using DbDataKit.State;
+using DbDataKit.Testing.State;
 using DbDataKit.Web.Trust;
 using DbDataGateway.Server.Configuration;
 using DbDataGateway.Server.Hosting;
@@ -38,8 +39,6 @@ public sealed class GatewayStateSettingsTests : IAsyncLifetime
         }
 
         Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
-        Npgsql.NpgsqlConnection.ClearAllPools();
-        Microsoft.Data.SqlClient.SqlConnection.ClearAllPools();
         TestFolder.Delete(_dir);
     }
 
@@ -56,7 +55,15 @@ public sealed class GatewayStateSettingsTests : IAsyncLifetime
 
     private WebApplication Instance(params string[] more)
     {
-        var app = GatewayHost.Build([$"--Gateway:DataDirectory={_dir}", "--Gateway:FlightSql:Listen=https://127.0.0.1:0", "--Gateway:Management:Enabled=false", .. more]);
+        var app = TestGateway.Build([$"--Gateway:DataDirectory={_dir}", "--Gateway:FlightSql:Listen=https://127.0.0.1:0", "--Gateway:Management:Enabled=false", .. more]);
+        _apps.Add(app);
+        return app;
+    }
+
+    /// <summary>An instance on exactly the state its settings name, with no test database named for it: the default is what is tested.</summary>
+    private WebApplication InstanceOnItsDefault()
+    {
+        var app = GatewayHost.Build([$"--Gateway:DataDirectory={_dir}", "--Gateway:FlightSql:Listen=https://127.0.0.1:0", "--Gateway:Management:Enabled=false"]);
         _apps.Add(app);
         return app;
     }
@@ -79,6 +86,10 @@ public sealed class GatewayStateSettingsTests : IAsyncLifetime
         Assert.Contains(log.Read(), e => e.UserId == "grace");
     }
 
+    /// <summary>Whether the record <see cref="WriteAndRead"/> writes is in the state on <paramref name="database"/>.</summary>
+    private bool Audited(TestStateDatabase database) =>
+        new StateAuditLog(GatewayState.Open(_dir, database.ResolvedSettings)).Read().Any(e => e.UserId == "grace");
+
     private static string Id(string engine) => engine == "mssql" ? StateEngineIds.MsSql : StateEngineIds.Postgres;
 
     [Fact]
@@ -91,7 +102,7 @@ public sealed class GatewayStateSettingsTests : IAsyncLifetime
         Assert.Equal(0, shown.Exit);
         Assert.Contains($"engine       {StateEngineIds.Sqlite}", shown.Out);
         Assert.Equal("default", shown.Json["data"]!["sources"]!["engine"]!["kind"]!.GetValue<string>());
-        var app = Instance();
+        var app = InstanceOnItsDefault();
         await app.StartAsync();
         Assert.Equal(StateEngineIds.Sqlite, app.Services.GetRequiredService<StateDatabase>().Dialect.Engine);
         WriteAndRead(app);
@@ -102,7 +113,7 @@ public sealed class GatewayStateSettingsTests : IAsyncLifetime
     [InlineData("mssql")]
     public async Task A_state_section_with_a_secret_reference_starts_the_gateway_on_that_engine(string engine)
     {
-        using var db = ScratchStateDatabase.For(engine);
+        using var db = TestStateDatabase.Create(engine);
         WriteState(engine, db.Connection);
 
         var app = Instance();
@@ -121,27 +132,30 @@ public sealed class GatewayStateSettingsTests : IAsyncLifetime
     [InlineData("mssql")]
     public async Task The_environment_beats_the_file_and_the_flag_beats_the_environment_and_state_show_names_each(string engine)
     {
-        using var db = ScratchStateDatabase.For(engine);
-        WriteState(engine, db.Connection);
+        using var databases = new TestStateDatabases();
+        var (inFile, inEnvironment, onFlag) = (databases.Add("file", engine), databases.Add("environment", engine), databases.Add("flag", engine));
+        WriteState(engine, inFile.Connection);
 
-        // the environment beats the file: SQLite, from the variable the gateway has always read
-        using (new EnvScope(("DBDATAKIT_STATE_GATEWAY_ENGINE", "sqlite")))
+        // the environment beats the file: another database, from the variable the gateway has always read
+        using (new EnvScope(("DBDATAKIT_STATE_GATEWAY_CONNECTION", inEnvironment.Connection)))
         {
             var shown = await Run("state", "show", "--offline");
-            Assert.Contains($"engine       {StateEngineIds.Sqlite}", shown.Out);
-            Assert.Contains("environment variable DBDATAKIT_STATE_GATEWAY_ENGINE", shown.Out);
-            Assert.Equal("environment", shown.Json["data"]!["sources"]!["engine"]!["kind"]!.GetValue<string>());
+            Assert.Contains("environment variable DBDATAKIT_STATE_GATEWAY_CONNECTION", shown.Out);
+            Assert.Equal("environment", shown.Json["data"]!["sources"]!["connection"]!["kind"]!.GetValue<string>());
+            Assert.Equal("file", shown.Json["data"]!["sources"]!["engine"]!["kind"]!.GetValue<string>());
 
             var viaEnvironment = Instance();
             await viaEnvironment.StartAsync();
-            Assert.Equal(StateEngineIds.Sqlite, viaEnvironment.Services.GetRequiredService<StateDatabase>().Dialect.Engine);
-            await viaEnvironment.StopAsync();   // one instance at a time on a SQLite state
+            WriteAndRead(viaEnvironment);
+            Assert.True(Audited(inEnvironment), "the environment's database holds the state");
 
-            // the command line beats the environment: the server engine again, the connection still the file's
-            var viaFlag = Instance($"--Gateway:State:Engine={engine}");
+            // the command line beats the environment: a third database, the engine still the file's
+            var viaFlag = Instance($"--Gateway:State:Connection={onFlag.Connection}");
             await viaFlag.StartAsync();
             Assert.Equal(Id(engine), viaFlag.Services.GetRequiredService<StateDatabase>().Dialect.Engine);
             WriteAndRead(viaFlag);
+            Assert.True(Audited(onFlag), "the flag's database holds the state");
+            Assert.False(Audited(inFile), "the file's database was never the state");
         }
     }
 
@@ -152,7 +166,7 @@ public sealed class GatewayStateSettingsTests : IAsyncLifetime
         {
             WriteFile($"state:\n  engine: postgres\n  {key}: Host=db;Database=x;Username=u;Password=secret:state-db\n");
 
-            var refused = Assert.Throws<GatewayConfigException>(() => GatewayHost.Build([$"--Gateway:DataDirectory={_dir}", "--Gateway:FlightSql:Listen=https://127.0.0.1:0"]));
+            var refused = Assert.Throws<GatewayConfigException>(() => TestGateway.Build([$"--Gateway:DataDirectory={_dir}", "--Gateway:FlightSql:Listen=https://127.0.0.1:0"]));
             Assert.Contains(ServerYaml, refused.Message);
             Assert.Contains($"state.{key}", refused.Message);
             Assert.Contains("  connection: ", refused.Message);   // the new shape
@@ -164,7 +178,7 @@ public sealed class GatewayStateSettingsTests : IAsyncLifetime
         }
 
         WriteFile("state:\n  definitionPollSeconds: 1\n");
-        var moved = Assert.Throws<GatewayConfigException>(() => GatewayHost.Build([$"--Gateway:DataDirectory={_dir}", "--Gateway:FlightSql:Listen=https://127.0.0.1:0"]));
+        var moved = Assert.Throws<GatewayConfigException>(() => TestGateway.Build([$"--Gateway:DataDirectory={_dir}", "--Gateway:FlightSql:Listen=https://127.0.0.1:0"]));
         Assert.Contains(ServerYaml, moved.Message);
         Assert.Contains("top level", moved.Message);
     }
@@ -174,7 +188,7 @@ public sealed class GatewayStateSettingsTests : IAsyncLifetime
     {
         WriteFile("state:\n  engin: postgres\n");
 
-        var refused = Assert.Throws<GatewayConfigException>(() => GatewayHost.Build([$"--Gateway:DataDirectory={_dir}", "--Gateway:FlightSql:Listen=https://127.0.0.1:0"]));
+        var refused = Assert.Throws<GatewayConfigException>(() => TestGateway.Build([$"--Gateway:DataDirectory={_dir}", "--Gateway:FlightSql:Listen=https://127.0.0.1:0"]));
         Assert.Contains(ServerYaml, refused.Message);
         Assert.Contains("Did you mean `engine`", refused.Message, StringComparison.OrdinalIgnoreCase);
 
@@ -215,7 +229,7 @@ public sealed class GatewayStateSettingsTests : IAsyncLifetime
     [InlineData("mssql")]
     public async Task State_init_for_a_group_writes_the_gateways_own_file_and_the_gateway_then_uses_it(string engine)
     {
-        using var db = ScratchStateDatabase.For(engine);
+        using var db = TestStateDatabase.Create(engine);
 
         var init = await Run("state", "init", "--topology", "group", "--engine", engine, "--connection", db.Connection, "--admin-connection", db.Connection, "--apply");
 

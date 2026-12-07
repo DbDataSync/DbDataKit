@@ -45,7 +45,7 @@ public static class StartupSteps
     /// <summary>What a person looks at when the step fails and the server could not say more: the failure file adds it under the exception chain.</summary>
     internal static string WhatToCheck(this StartupStep step) => step switch
     {
-        StartupStep.Folder => "Check that the account above owns the data folder, or can write it; `dbdatakit setup single-server` sets the folders up.",
+        StartupStep.Folder => "Check that the account above owns the data folder, or can write it; `dbdatakit-console setup single-server` sets the folders up.",
         StartupStep.Keys => "Check the key ring and secret store files in the data folder: the account above must be able to open them, and no other account should be granted access.",
         StartupStep.Certificate => "Check the certificate file the server's settings name: the account above must be able to read it and its private key.",
         StartupStep.State => "Check the state database: that the engine answers, that the database exists and that the account the server signs in with may change it.",

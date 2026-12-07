@@ -36,7 +36,7 @@ public sealed class PassThroughThrottleTests : IAsyncLifetime
             ["Gateway:DataSources:pt:PassThrough"] = "true",
             ["Gateway:DataSources:pt:ConnectionString"] = "Driver={Fake};Server=s",
         };
-        _app = GatewayHost.Build([], b => b.Configuration.AddInMemoryCollection(settings),
+        _app = TestGateway.Build([], b => b.Configuration.AddInMemoryCollection(settings),
             services => services.AddSingleton(new ProviderRegistry([new RejectingProvider(() => Interlocked.Increment(ref _opens))])));
         await _app.StartAsync();
         _address = _app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.First().Replace("0.0.0.0", "127.0.0.1");

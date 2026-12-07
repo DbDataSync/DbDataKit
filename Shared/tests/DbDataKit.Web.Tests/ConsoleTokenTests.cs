@@ -1,3 +1,4 @@
+using DbDataKit.Testing.State;
 using System.Text;
 using System.Text.Json;
 using DbDataKit.Web.Trust;
@@ -205,7 +206,8 @@ public class ConsoleTokenTests
         var directory = Directory.CreateTempSubdirectory("replay-");
         try
         {
-            var state = new DbDataKit.State.StateDatabase(Path.Combine(directory.FullName, "state.db"), new DbDataKit.State.StateSchema([DbDataKit.State.OneTimeSchema.Values]));
+            using var states = new TestStateDatabases();
+            var state = states.Open("state.db", new DbDataKit.State.StateSchema([DbDataKit.State.OneTimeSchema.Values]));
             var consoles = new Consoles(new PairedClient(ConsoleId, "Operations", _key.PublicKey, ServerRole.Admin));
             ConsoleTokenValidator Instance() => new(Server, consoles, new StateReplayCache(new DbDataKit.State.OneTimeValues(state, _clock), "management:" + Server), _clock);
             var (a, b) = (Instance(), Instance());
@@ -219,7 +221,6 @@ public class ConsoleTokenTests
         }
         finally
         {
-            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
             directory.Delete(recursive: true);
         }
     }

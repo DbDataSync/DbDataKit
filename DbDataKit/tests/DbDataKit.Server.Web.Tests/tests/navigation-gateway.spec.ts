@@ -11,7 +11,7 @@ import { signInNewAdmin, signInNewPerson } from './people'
 // new people, so it sorts after `first-run` and `identity-home`.
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..')
-const gatewayDll = path.join(repoRoot, 'DbDataGateway/src/DbDataGateway.Server/bin/Debug/net10.0/dbdatagateway.dll')
+const gatewayDll = path.join(repoRoot, 'DbDataGateway/src/DbDataGateway.Server/bin/Debug/net10.0/dbdatakit-gateway.dll')
 
 const groups: [string, [string, string][]][] = [
   ['', [['Overview', 'rail-overview']]],

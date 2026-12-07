@@ -8,7 +8,7 @@ using DbDataKit.Web.Trust;
 namespace DbDataGateway.Server.Management;
 
 /// <summary>
-/// The export component on the management API (plan 32 DBR16): the console's "PDF export is not installed: Install" card calls the same <see cref="ExportInstaller"/> the command <c>dbdatagateway export install</c> runs.
+/// The export component on the management API (plan 32 DBR16): the console's "PDF export is not installed: Install" card calls the same <see cref="ExportInstaller"/> the command <c>dbdatakit-gateway export install</c> runs.
 /// <code>
 /// GET  /api/v1/views/export          {platform, supported, installed, whole, directory, release, chromium, fonts, mode, configured, pins_verified, pins_note, problems, summary, install: {state, step, bytes, total, message, restart_needed}}  (admin)
 /// POST /api/v1/views/export/install  {version?, force?}  starts the install in the background and answers 202 with the same body (admin); a second call while one runs answers the running one

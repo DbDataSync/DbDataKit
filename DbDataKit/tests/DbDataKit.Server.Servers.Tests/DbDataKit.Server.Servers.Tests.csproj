@@ -21,6 +21,8 @@
     <ProjectReference Include="..\..\..\DbDataGateway\src\DbDataGateway.Core\DbDataGateway.Core.csproj" />   <!-- the Flight client (a library; the Gateway itself is still the program) -->
     <DbDataKitReference Include="Secrets" />
     <DbDataKitReference Include="Testing.Ports" />
+    <DbDataKitReference Include="Testing.State" />
+    <Using Include="DbDataKit.Testing.State" />
     <DbDataKitReference Include="Runner.Client" />   <!-- the client that sends the replication set and asks a runner what only a paired client may (plan 33 SC23d2) -->
     <!-- the runner's sample package, built (not referenced) so a test can publish its files to a real runner -->
     <ProjectReference Include="..\..\..\Shared\tests\DbDataKit.Runner.TestPackage\DbDataKit.Runner.TestPackage.csproj" ReferenceOutputAssembly="false" />
@@ -31,5 +33,7 @@
     <Compile Include="..\..\..\DbDataWorkspace\tests\DbDataWorkspace.Tests\ScriptBuildEngine.cs" Link="Support\ScriptBuildEngine.cs" />
     <Compile Include="..\..\..\DbDataWorkspace\tests\DbDataWorkspace.Tests\FakeSync.cs" Link="Support\FakeSync.cs" />
     <Compile Include="..\DbDataKit.Server.Tests\TestFolders.cs" Link="Support\TestFolders.cs" />
+    <!-- the console, the identity host and a Workspace in this process on a PostgreSQL state of their directory, as the console's tests build them -->
+    <Compile Include="..\DbDataKit.Server.Tests\TestConsole.cs" Link="Support\TestConsole.cs" />
   </ItemGroup>
 </Project>

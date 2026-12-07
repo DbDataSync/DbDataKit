@@ -33,7 +33,7 @@ public sealed class GatewayDataChangedProducersTests : IAsyncLifetime
 
     private Uri ManagementUrl => new($"https://127.0.0.1:{managementPort}");
 
-    private PairingFiles Files => new(GatewayConfigFile.PathIn(DataDirectory), Path.Combine(DataDirectory, "pairing-codes.json"));
+    private PairingFiles Files => TestGateway.PairingFilesOf(DataDirectory);
 
     private StateDatabase State => app!.Services.GetRequiredService<StateDatabase>();
 
@@ -46,7 +46,7 @@ public sealed class GatewayDataChangedProducersTests : IAsyncLifetime
         for (var attempt = 1; ; attempt++)
         {
             managementPort = FreePort();
-            app = GatewayHost.Build([
+            app = TestGateway.Build([
                 $"--Gateway:DataDirectory={DataDirectory}", "--Gateway:FlightSql:Listen=https://127.0.0.1:0",
                 "--Gateway:Management:Enabled=true", $"--Gateway:Management:Listen=https://127.0.0.1:{managementPort}", "--Gateway:Management:LocalChannel=false",
                 "--Gateway:DataSources:erp:Provider=sqlserver", "--Gateway:DataSources:erp:ConnectionString=Server=Warehouse01,1433;Database=Sales;Integrated Security=true", "--Gateway:DataSources:erp:Everyone=true",
@@ -68,7 +68,6 @@ public sealed class GatewayDataChangedProducersTests : IAsyncLifetime
     public async ValueTask DisposeAsync()
     {
         if (app is not null) { await app.StopAsync(); await app.DisposeAsync(); }
-        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
         TestFolder.Delete(root);
     }
 

@@ -36,11 +36,12 @@ public sealed partial class ManagementTests
     public async Task Adopting_from_the_command_line_and_pairing_the_apps_host_with_a_store_are_unknown_commands(params string[] args)
     {
         var error = new StringWriter();
+        TestGateway.WriteState(dataDirectory);   // the command reads the state the server uses
         var exit = await Cli.RunAsync([.. args, "--repo", dataDirectory], new CliContext(TextWriter.Null, error, TextReader.Null));
 
         Assert.Equal(CliExit.Usage, exit);
         Assert.Equal(args[0] == "apps"
-            ? $"dbdatagateway apps: '{args[1]}' is not a verb. Run 'dbdatagateway apps help' for the list."
-            : $"dbdatagateway: '{args[0]}' is not a command. Run 'dbdatagateway help' for the list.", error.ToString().Trim());
+            ? $"dbdatakit-gateway apps: '{args[1]}' is not a verb. Run 'dbdatakit-gateway apps help' for the list."
+            : $"dbdatakit-gateway: '{args[0]}' is not a command. Run 'dbdatakit-gateway help' for the list.", error.ToString().Trim());
     }
 }

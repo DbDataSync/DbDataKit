@@ -117,7 +117,7 @@ public sealed record StartupResult(StartupStep? FailedStep, Exception? Error, st
 
     /// <summary>
     /// What the server says on standard error after a failed start, for a person at a terminal: the step, what failed, and where the full reason is.
-    /// "The start failed at the ports step: Port 7841 cannot be bound. The full reason is in C:\ProgramData\DbDataKit\logs\startup-failure-dbdatarunner.txt."
+    /// "The start failed at the ports step: Port 7841 cannot be bound. The full reason is in C:\ProgramData\DbDataKit\logs\startup-failure-dbdatakit-runner.txt."
     /// </summary>
     public string Summary()
     {

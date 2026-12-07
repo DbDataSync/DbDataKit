@@ -4,10 +4,10 @@ using DbDataKit.State.Tracking;
 
 namespace DbDataKit.Runner;
 
-/// <summary>The names the runner writes to a state database under, which every host of the engine shares (<c>dbdatarunner</c> and the console's embedded runner).</summary>
+/// <summary>The names the runner writes to a state database under, which every host of the engine shares (<c>dbdatakit-runner</c> and the console's embedded runner).</summary>
 public static class RunnerNames
 {
-    /// <summary>The service name recorded on what a <c>dbdatarunner</c> writes to a database it may share (the audit's <c>service_id</c>, the instance's service).</summary>
+    /// <summary>The service name recorded on what a <c>dbdatakit-runner</c> writes to a database it may share (the audit's <c>service_id</c>, the instance's service).</summary>
     public const string ServiceId = "dbdatarunner";
 
     /// <summary>The service name of the work queue, the run records and the job state: the engine's default, the same for every instance of a group.</summary>

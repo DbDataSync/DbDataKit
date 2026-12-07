@@ -95,7 +95,7 @@ describe('the Add a server form', () => {
 
 describe('the command just made', () => {
   const made: JoinTokenMade = {
-    command: 'dbdatarunner pair --host https://localhost:7800 --token k7d2mq4x5vbn6r3ta2wq4zj7pa --console-thumbprint sha256:3f0c',
+    command: 'dbdatakit-runner pair --host https://localhost:7800 --token k7d2mq4x5vbn6r3ta2wq4zj7pa --console-thumbprint sha256:3f0c',
     tokenId: 'jt-0123456789abcdef', product: 'runner', roles: ['admin'], group: null, expires: '2026-11-21T09:15:00Z', loopback: true,
   }
 

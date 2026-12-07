@@ -46,7 +46,7 @@ public sealed class ConsoleCatalogReadTests : IAsyncLifetime
     {
         workspace = await PairableServer.StartAsync(product: ServerProducts.Workspace, instanceId: WorkspaceId, map: MapWorkspace);
         runner = await PairableServer.StartAsync(product: ServerProducts.Runner, instanceId: RunnerId, map: MapRunner);
-        app = ConsoleHost.Build(new ConsoleSettings(directory, new Uri("https://localhost:0")), ConsoleHost.Certificate(directory), _ => { }, webRoot: Path.Combine(directory, "none"));
+        app = TestConsole.Build(new ConsoleSettings(directory, new Uri("https://localhost:0")), ConsoleHost.Certificate(directory), _ => { }, webRoot: Path.Combine(directory, "none"));
         await app.StartAsync();
         http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true, UseCookies = false }) { BaseAddress = new Uri(app.Urls.First()) };
         admin = app.Services.GetRequiredService<ISessionStore>().Create(app.Services.GetRequiredService<IUserAccounts>().CreateUser("Ada Admin", null, UserRole.Admin).Id).Id;

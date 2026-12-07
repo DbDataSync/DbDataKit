@@ -24,25 +24,25 @@ it the Administrators group as owner and grants the service's account Modify on 
 a Windows client would make the administrator who ran the install the owner, and Windows Server the Administrators group. The `logs` folder beside the
 top folders is made by the first service that starts ("Logs and the startup-failure file").
 
-Example: right after `dbdatagateway service install`, `C:\ProgramData\DbDataKit\gateway` is empty and owned by `BUILTIN\Administrators`. At its first
+Example: right after `dbdatakit-gateway service install`, `C:\ProgramData\DbDataKit\gateway` is empty and owned by `BUILTIN\Administrators`. At its first
 start the Gateway writes `config\server.yaml` (only `schemaVersion: 2`), its keys, its certificate and its state there, each owned by
 `NT SERVICE\DbDataGateway`.
 
-On Linux, `install.sh --system` makes a system user for the service, named as the program (`dbdatagateway`), in the group `dbdatakit`, and writes the
+On Linux, `install.sh --system` makes a system user for the service, named as its program (`dbdatakit-gateway`), in the group `dbdatakit`, and writes the
 service's unit to `/etc/systemd/system/<program>.service`. The unit runs as that user. At each start systemd makes the service's data folder
-(`StateDirectory=`, `/var/lib/dbdatakit/gateway`) and logs folder (`LogsDirectory=`, `/var/log/dbdatakit/dbdatagateway`), owned by that user with mode
+(`StateDirectory=`, `/var/lib/dbdatakit/gateway`) and logs folder (`LogsDirectory=`, `/var/log/dbdatakit/dbdatakit-gateway`), owned by that user with mode
 `0700`. The install itself makes nothing under `/var/lib/dbdatakit` or `/var/log/dbdatakit`. Running `install.sh --system` again changes no user,
 group or unit that is already right.
 
 ```
 $ sudo ./install.sh --system
-Installing DbDataGateway 2026.11.21.1200 to /opt/dbdatagateway
+Installing DbDataGateway 2026.11.21.1200 to /opt/dbdatakit-gateway
 Made the system group dbdatakit.
-Made the system user dbdatagateway in the group dbdatakit.
-Wrote the unit /etc/systemd/system/dbdatagateway.service: the service runs as dbdatagateway.
+Made the system user dbdatakit-gateway in the group dbdatakit.
+Wrote the unit /etc/systemd/system/dbdatakit-gateway.service: the service runs as dbdatakit-gateway.
 ```
 
-Example: `dbdatagateway secret set warehouse` with the service running asks the service to store the value; no file in its folder is touched by the
+Example: `dbdatakit-gateway secret set warehouse` with the service running asks the service to store the value; no file in its folder is touched by the
 administrator's account. With the service stopped, `secret set --recovery` writes the file and gives it the service's account as owner.
 
 ## The Gateway's configuration repository
@@ -66,7 +66,7 @@ step looks the same in every product, and a fix reaches all four. The library is
 
 | Step | What it does | What a failure says |
 | --- | --- | --- |
-| folder | the top folder exists and its owner and access list are as the install set them (or `--skip-folder-permissions-check` says otherwise); creates the subfolders it needs | the folder, its owner, the account the service runs as, and that `dbdatakit setup single-server` sets it up |
+| folder | the top folder exists and its owner and access list are as the install set them (or `--skip-folder-permissions-check` says otherwise); creates the subfolders it needs | the folder, its owner, the account the service runs as, and that `dbdatakit-console setup single-server` sets it up |
 | keys | opens or makes the key ring and secret store as itself | the key file and which grant is unexpected |
 | certificate | opens or makes its certificate | the file and the account |
 | state | opens or makes the state database and runs its migrations | the engine, the database and the migration |
@@ -83,13 +83,13 @@ The `logs` subfolder and the failure file come before the first step. A step tha
 service manager records the failure); `service check` and `setup single-server` print the file.
 
 Example: the Gateway's service starts on a folder an administrator's account made before this design. It stops at the folder step, and
-`C:\ProgramData\DbDataKit\logs\startup-failure-dbdatagateway.txt` names the folder, its owner, the account `NT SERVICE\DbDataGateway`, and that
-`dbdatakit setup single-server` sets it up; `services.msc` shows a failed start, and `setup single-server` prints the same file.
+`C:\ProgramData\DbDataKit\logs\startup-failure-dbdatakit-gateway.txt` names the folder, its owner, the account `NT SERVICE\DbDataGateway`, and that
+`dbdatakit-console setup single-server` sets it up; `services.msc` shows a failed start, and `setup single-server` prints the same file.
 
 ## Logs and the startup-failure file
 
-Logs are in one place: `C:\ProgramData\DbDataKit\logs\<service>\` (Linux `/var/log/dbdatakit/<service>/`). A failed start is reported in
-`C:\ProgramData\DbDataKit\logs\startup-failure-<service>.txt`: at each start the service writes "starting since <time>, step: <step>, not finished",
+Logs are in one place: `C:\ProgramData\DbDataKit\logs\<program>\` (Linux `/var/log/dbdatakit/<program>/`). A failed start is reported in
+`C:\ProgramData\DbDataKit\logs\startup-failure-<program>.txt`: at each start the service writes "starting since <time>, step: <step>, not finished",
 rewritten as each step begins ("starting since 2026-11-17T09:12:03Z, step: certificate, not finished"), so a crash says how far it got; it deletes the
 file when startup succeeds; when startup fails it writes the full reason (the account, the folders, the exception chain, hints such as Windows' excluded
 port ranges). No file means a clean start; a leftover "not finished" line means a crash the service could not report. The first service to start creates `logs` with the protection below; each
@@ -104,11 +104,47 @@ Where a server keeps its logs and its failure file depends on its data folder:
 - Any other data folder, such as a run from a terminal on a folder of its own or a test's folder: a `logs` folder inside it. Such a run never writes
   to the machine's logs folder.
 
-Example: when `dbdatarunner server run --repo C:\dev\runner-dev` fails at the ports step, it writes
-`C:\dev\runner-dev\logs\startup-failure-dbdatarunner.txt`. On Linux, `--repo /home/ana/runner-dev` writes
-`/home/ana/runner-dev/logs/dbdatarunner/startup-failure-dbdatarunner.txt`.
+Example: when `dbdatakit-runner server run --repo C:\dev\runner-dev` fails at the ports step, it writes
+`C:\dev\runner-dev\logs\startup-failure-dbdatakit-runner.txt`. On Linux, `--repo /home/ana/runner-dev` writes
+`/home/ana/runner-dev/logs/dbdatakit-runner/startup-failure-dbdatakit-runner.txt`.
 
-`<service>` in these names is the program in lower case (`dbdatagateway`), the same as its systemd unit. On Windows the `logs` folder gives Administrators and SYSTEM full control, each service account "create files" and "create folders" on that folder only, and CREATOR OWNER full control, so each service owns what it creates there and nothing else; on Linux systemd creates each service's `/var/log/dbdatakit/<service>/` when it starts the unit (`LogsDirectory=`), owned by the service's user with mode `0700`, and the failure file is `/var/log/dbdatakit/<service>/startup-failure-<service>.txt`, mode `0600`. A service that finds its own subfolder or failure file owned by another account writes nothing there and says so in the event log.
+`<program>` in these names is the service's program (`dbdatakit-gateway`), the same as its systemd unit. On Windows the `logs` folder gives Administrators and SYSTEM full control, each service account "create files" and "create folders" on that folder only, and CREATOR OWNER full control, so each service owns what it creates there and nothing else; on Linux systemd creates each service's `/var/log/dbdatakit/<service>/` when it starts the unit (`LogsDirectory=`), owned by the service's user with mode `0700`, and the failure file is `/var/log/dbdatakit/<service>/startup-failure-<service>.txt`, mode `0600`. A service that finds its own subfolder or failure file owned by another account writes nothing there and says so in the event log.
+
+## Program names
+
+Each of the four services has a program of its own. The program's name is what a person types and the name of its file. Its releases carry the
+same name: the release tag, the zips and MSIs, the image and the install folder.
+
+| Service | Program and release name | Product id (what the server reports and joins with) |
+| --- | --- | --- |
+| Console | `dbdatakit-console` | `dbdatakit` |
+| Gateway | `dbdatakit-gateway` | `dbdatagateway` |
+| Runner | `dbdatakit-runner` | `dbdatarunner` |
+| Workspace | `dbdatakit-workspace` | `dbdataworkspace` |
+
+No program is named `dbdatakit` on its own: the name is kept for the planned host service ([architecture.md](architecture.md), "Planned
+architecture changes").
+
+The Gateway's names, as an example:
+
+- The program is `dbdatakit-gateway.exe` on Windows and `dbdatakit-gateway` on Linux.
+- A release is tagged `dbdatakit-gateway/v<version>`. Its zips are `dbdatakit-gateway-v<version>-win-x64.zip` and
+  `dbdatakit-gateway-v<version>-linux-x64.zip`, and its MSI is `dbdatakit-gateway-v<version>-win-x64.msi`.
+- The image is `ghcr.io/<owner>/dbdatakit-gateway`.
+- `install.sh --system` installs it in `/opt/dbdatakit-gateway`. The MSI and `install.ps1` install it in `%ProgramFiles%\dbdatakit-gateway`.
+- On Linux the systemd unit is `dbdatakit-gateway.service`, it runs as the user `dbdatakit-gateway`, and its startup-failure file is
+  `/var/log/dbdatakit/dbdatakit-gateway/startup-failure-dbdatakit-gateway.txt`.
+- The Windows service is `DbDataGateway`.
+- The server reports the product `dbdatagateway` on `/version` and when it joins the console. `dbdatakit-console instance list` shows that product.
+
+Example: `dbdatakit-gateway server pair --max-role admin` prints a pairing code, and `systemctl status dbdatakit-gateway` shows the service that runs
+`/opt/dbdatakit-gateway/dbdatakit-gateway server run`.
+
+`SuiteServices` (`Shared/src/DbDataKit.Hosting.Startup/SuiteServices.cs`) holds each service's product id and program. `scripts/check_program_names.py`
+fails when a document, a script or the code still types an old program name with one of its commands, names an old program's file, or names an old
+release tag, zip, image or install folder. It also fails on an old program name in quotes where code uses it as a program, in any kind of file: a test
+that compares the first word of a printed command with it, a `program` or `BinaryPath` value, a process started by that name, or an image built or
+run under it with `docker build` or `docker run`. A product id in quotes, such as the `product` of a server, is not a hit.
 
 ## Service names, accounts and descriptions
 
@@ -122,14 +158,14 @@ descriptions:
 
 Each Windows service's display name, the name `services.msc` lists, is its service name (`DbDataRunner`).
 
-On Linux each service has a system user named as the program (`dbdatagateway`) in the group `dbdatakit`, made by `install.sh --system`. Its systemd
-unit is named as the program too (`dbdatarunner.service`), and the unit's `Description=` is the service's description above. Example: `systemctl
-status dbdatarunner` shows `dbdatarunner.service - DbDataKit runner: runs published tasks (data loads, replication, deployments and quality checks)
+On Linux each service has a system user named as its program (`dbdatakit-gateway`) in the group `dbdatakit`, made by `install.sh --system`. Its
+systemd unit is named as the program too (`dbdatakit-runner.service`), and the unit's `Description=` is the service's description above. Example: `systemctl
+status dbdatakit-runner` shows `dbdatakit-runner.service - DbDataKit runner: runs published tasks (data loads, replication, deployments and quality checks)
 on schedule or on demand.`
 
 Each server's `service install` registers its Windows service under that name and account, with that description. The names and descriptions are
 written once, in `SuiteServices` (`Shared/src/DbDataKit.Hosting.Startup/SuiteServices.cs`), and the MSI, `install.ps1` and the `dbdatakit-full` Scoop
-package take the service names from there too. Example: `sc qdescription DbDataRunner` prints the runner's description above, and `dbdatagateway service install` registers `DbDataGateway`
+package take the service names from there too. Example: `sc qdescription DbDataRunner` prints the runner's description above, and `dbdatakit-gateway service install` registers `DbDataGateway`
 running as `NT SERVICE\DbDataGateway`.
 
 Windows compares service names without case, and makes a virtual account's SID from the upper-case name. A Gateway registered as `dbdatagateway` by an
@@ -172,7 +208,7 @@ Where `health check` asks, with no `--url`:
 
 The Gateway's `health check` asks its Flight SQL address (`flightsql.listen`) from `config/server.yaml` in its data folder, which `--repo` names in the same way.
 
-Example: on a Runner whose `listen:` line is `https://127.0.0.1:7841`, `dbdatarunner health check` asks `https://127.0.0.1:7841/health/live` and
+Example: on a Runner whose `listen:` line is `https://127.0.0.1:7841`, `dbdatakit-runner health check` asks `https://127.0.0.1:7841/health/live` and
 prints `healthy: HTTP 200`. On Linux the Runner's folder is closed to every user but the service's, so the same command run by another user
 prints:
 
@@ -180,10 +216,10 @@ prints:
 The address the server listens on cannot be read: Access to the path '/var/lib/dbdatakit/runner/server.yaml' is denied. Fix the listen: line, or give the address with --url.
 ```
 
-Run it with `sudo`, or give the address: `dbdatarunner health check --url https://127.0.0.1:7841/health/live`.
+Run it with `sudo`, or give the address: `dbdatakit-runner health check --url https://127.0.0.1:7841/health/live`.
 
-`dbdatakit setup link` and `user invite` start their links with the console's `listen:` address when `--url` is not given. The identity home on its
-own (`dbdatakit identity run`) listens on 7819 unless `--listen` says otherwise.
+`dbdatakit-console setup link` and `user invite` start their links with the console's `listen:` address when `--url` is not given. The identity home on its
+own (`dbdatakit-console identity run`) listens on 7819 unless `--listen` says otherwise.
 
 Example: on a workstation with WSL, 7840 is inside a reserved range; the Runner takes 7841, pins it, and the console's Servers page shows
 `https://host:7841`.
@@ -217,7 +253,7 @@ The PostgreSQL wire listener (`pgwire.listen`) is reserved the same way: it has 
 its protocol is built. Its address is written like the others, such as `https://0.0.0.0:7823`. The wire protocol negotiates TLS on its own port, so
 `https` there means the listener requires TLS. Until the protocol is built, `pgwire` in `modules` is a configuration error:
 
-- `dbdatagateway config check` reports it, with exit code 2, before any start.
+- `dbdatakit-gateway config check` reports it, with exit code 2, before any start.
 - The Gateway does not start and exits with code 2 before it binds any port. The message reads "`pgwire` (the PostgreSQL wire listener) is in
   `modules`, and its protocol is not built in this version of the Gateway, so the Gateway does not start with it."
 - A misspelled module (`modules: [flighsql]`) is refused as "`flighsql` is not a module of this server", and the fix lists the modules a Gateway can
@@ -250,12 +286,12 @@ first instance joins again.
 Example: the first Gateway of group `sales` takes 7820, 7821 and 7822 for its public, Flight SQL and management listeners (or the next free values) and
 pins them, with Flight SQL on `https://10.0.0.5:7821`. A second instance joined to `sales` on another machine, with no settings, gets 7820, 7821 and 7822
 from its join and writes `flightsql: { listen: https://0.0.0.0:7821 }`. It does not write `https://10.0.0.5:7821`, because that is the first machine's address and the
-second machine cannot listen on it. If 7821 is held on the second machine, its `startup-failure-dbdatagateway.txt` names 7821 (and the program holding
+second machine cannot listen on it. If 7821 is held on the second machine, its `startup-failure-dbdatakit-gateway.txt` names 7821 (and the program holding
 it, if Windows says) and the instance does not start until the port is freed.
 
 ## Skipping the folder permissions check
 
-`--skip-folder-permissions-check` (on `server run`, `service install` and `dbdatakit setup single-server`, which record it in the registered service's
+`--skip-folder-permissions-check` (on `server run`, `service install` and `dbdatakit-console setup single-server`, which record it in the registered service's
 settings), and the setting `startup.skip_folder_permissions_check: true`, let the folder step accept a folder whose owner or
 access list is not the strict one: a test's temporary folder, a checkout, a test install. It is accepted everywhere, under a service manager too: the user
 decides. It is always visible: a warning at every start, a line in `service check`, and the server marked on the console's posture page. Without a named
@@ -283,14 +319,14 @@ wrong, and the flag and the setting.
 Example: a developer starts a Runner on a folder every account can write to.
 
 ```
-$ dbdatarunner server run --repo ~/work/runner-a
+$ dbdatakit-runner server run --repo ~/work/runner-a
 The start failed at the folder step: The folder '/home/ada/work/runner-a' is owned by ada, and the service runs as ada. Every account on the machine
-can write to it (mode 0777). `dbdatakit setup single-server` sets the folder up. To start on the folder as it is (a test's folder, a checkout), give
+can write to it (mode 0777). `dbdatakit-console setup single-server` sets the folder up. To start on the folder as it is (a test's folder, a checkout), give
 `server run` --skip-folder-permissions-check or set startup.skip_folder_permissions_check: true in /home/ada/work/runner-a/server.yaml. The full reason
-is in /home/ada/work/runner-a/logs/startup-failure-dbdatarunner.txt.
+is in /home/ada/work/runner-a/logs/startup-failure-dbdatakit-runner.txt.
 
-$ dbdatarunner server run --repo ~/work/runner-a --skip-folder-permissions-check
-Warning: dbdatarunner skips the folder permissions check (--skip-folder-permissions-check): the data folder '/home/ada/work/runner-a' is used whatever
+$ dbdatakit-runner server run --repo ~/work/runner-a --skip-folder-permissions-check
+Warning: dbdatakit-runner skips the folder permissions check (--skip-folder-permissions-check): the data folder '/home/ada/work/runner-a' is used whatever
 its owner and access list. The check would refuse it: Every account on the machine can write to it (mode 0777).
 Serving on https://127.0.0.1:7840 ...
 ```
@@ -301,7 +337,7 @@ The console is the only pairing host and the root of trust; every service uses o
 the web console, a command for the administrator to run on the remote machine:
 
 ```
-dbdatarunner pair --host https://console:7800 --token <single-use> --console-thumbprint sha256:<hex>
+dbdatakit-runner pair --host https://console:7800 --token <single-use> --console-thumbprint sha256:<hex>
 ```
 
 The token is 128 random bits, shown once when it is made, single-use, short-lived (15 minutes by default; `--minutes` sets up to 24 hours) and scoped to one product, a role ceiling and the group it joins; the thumbprint makes the
@@ -315,14 +351,14 @@ you start yourself on a machine that also has the suite installed, such as a bui
 its next `server run`, and the installed service keeps running. `scripts/dev-instance.sh start` pairs its development services this way.
 
 ```
-$ dbdatarunner pair --host https://localhost:7800 --token <single-use> --console-thumbprint sha256:<hex> --repo /srv/runner-dev --no-restart
+$ dbdatakit-runner pair --host https://localhost:7800 --token <single-use> --console-thumbprint sha256:<hex> --repo /srv/runner-dev --no-restart
 Wrote the join request /srv/runner-dev/join-request.yaml; the server joins https://localhost:7800 at its next start.
-Did not restart the service (--no-restart). Start the server to join: dbdatarunner server run --repo /srv/runner-dev
+Did not restart the service (--no-restart). Start the server to join: dbdatakit-runner server run --repo /srv/runner-dev
 ```
 
 ```
 console (CLI or Add a server screen)       remote machine (administrator)                 the service, as itself
- invite: product, role, group  ─────►  dbdatarunner pair --host ... --token ... --console-thumbprint ...
+ invite: product, role, group  ─────►  dbdatakit-runner pair --host ... --token ... --console-thumbprint ...
    keeps a verifier made from the token     writes join-request.yaml, (re)starts ─────►  startup step "join":
                                                                                            POST <host>/api/v1/join, TLS pinned to the thumbprint
                                                                                            {token proof, product, address, certificate fingerprint, public key}
@@ -343,7 +379,7 @@ signature and cannot make one, so a copy of the console's state is not enough to
 cancels them.
 
 **Groups.** The instances of a Gateway group or a Runner group share one state database, and with it one instance id. The token names the group
-(`dbdatakit setup invite gateway --group sales`). The console keeps one key per group in its own secret store and hands it over in the join's answer: it
+(`dbdatakit-console setup invite gateway --group sales`). The console keeps one key per group in its own secret store and hands it over in the join's answer: it
 makes the key at the first instance's join, and every further instance that joins with a token for the group gets the same key, so nobody copies a key
 by hand. The instance keeps the key in its own secret store. A key that does not open what the group's state already holds is refused, naming the
 secret, and the join step fails. A Gateway that starts with a join request waiting makes no key of its own until the join has given it the group's.
@@ -414,37 +450,37 @@ The command lines do not send a package or an app to a Runner or a Gateway; the 
 
 - `dbdatasync package publish --to runner --out <folder>` writes the package, and `--check` says what it would hold.
 - `dbdatabuild project publish --to runner --out <folder>` writes the package.
-- `dbdatagateway apps publish --dir <folder>` publishes an app into the Gateway whose data folder it is given.
+- `dbdatakit-gateway apps publish --dir <folder>` publishes an app into the Gateway whose data folder it is given.
 
 ## Setting up one machine, or inviting another
 
-`dbdatakit setup single-server` registers, starts and joins every suite service installed on the machine, through the shared service library (a library
+`dbdatakit-console setup single-server` registers, starts and joins every suite service installed on the machine, through the shared service library (a library
 call, not a command line), each with a single-use join token in its settings:
 
-1. It finds the suite's programs installed beside `dbdatakit` (the folders of the suite's table of services, the layout every package uses) and, for each,
+1. It finds the suite's programs installed beside `dbdatakit-console` (the folders of the suite's table of services, the layout every package uses) and, for each,
    the service it should register.
 2. For each, in start order: it registers the service if it is not registered (or registers it again when it points elsewhere); sets the top folder's
    owner and access list; sets the program folder's access list (Administrators and SYSTEM full control, everyone else read and execute, inheritance cut,
    so a user cannot plant a file beside a program a service runs); for a server the console does not list yet, mints a join token and writes the join request; starts the service.
 3. It waits for each to be listening and joined, printing `registered · started · listening · joined` per service and, for a service that fails, the
-   contents of its `startup-failure-<service>.txt`.
+   contents of its `startup-failure-<program>.txt`.
 4. It ends with a summary: what is ready, what is not, the console's address, and the first administrator's setup link from `FIRST-RUN.txt`. Run again,
    it skips what is done: a service registered here, running and joined is left alone, so it picks up where it stopped.
 
 `--skip-folder-permissions-check` given to `setup single-server` is passed on to the services it registers and recorded in their settings ("Skipping the
-folder permissions check" above). `dbdatakit setup single-server --stop` stops every suite service on the machine (before `scoop update`, for example).
+folder permissions check" above). `dbdatakit-console setup single-server --stop` stops every suite service on the machine (before `scoop update`, for example).
 
-Example: on a fresh machine `dbdatakit setup single-server` prints four lines that reach `joined`, then the console's address `https://host:7800` and the
-setup link; if the Runner's configured port is held, its line stops at `started`, the contents of `startup-failure-dbdatarunner.txt` follow, the summary
+Example: on a fresh machine `dbdatakit-console setup single-server` prints four lines that reach `joined`, then the console's address `https://host:7800` and the
+setup link; if the Runner's configured port is held, its line stops at `started`, the contents of `startup-failure-dbdatakit-runner.txt` follow, the summary
 names the Runner as not ready, and a second run after the port is freed finishes it and leaves the other three alone.
 
-`dbdatakit setup invite <gateway|runner|workspace> [--role <ceiling>] [--group <g>]` mints a join token and prints the pairing command for a remote
+`dbdatakit-console setup invite <gateway|runner|workspace> [--role <ceiling>] [--group <g>]` mints a join token and prints the pairing command for a remote
 machine; the console's Add a server screen makes the same call.
 
 ```
-$ dbdatakit setup invite runner --role operator --url https://console.example.com:7800
+$ dbdatakit-console setup invite runner --role operator --url https://console.example.com:7800
 Run this on the runner's machine, as an administrator, before 2026-11-21 09:27:03Z. It works once:
-    dbdatarunner pair --host https://console.example.com:7800 --token k7d2mq4x5vbn6r3ta2wq4zj7pa --console-thumbprint sha256:3f0c9a5e...
+    dbdatakit-runner pair --host https://console.example.com:7800 --token k7d2mq4x5vbn6r3ta2wq4zj7pa --console-thumbprint sha256:3f0c9a5e...
 ```
 
 `--url` is the address the server's machine reaches the console at; without it the command names the console's `listen:` address, and a
@@ -464,12 +500,12 @@ The console's **Add a server** screen (in the Servers group of the navigation, f
   on the screen (`join_token.create`) and who cancelled one (`join_token.cancel`); a token made with `setup invite` is recorded as `server.invite`.
 - **Joined.** Once the server has joined, its token leaves the list and the server is listed under All servers.
 
-Example: Ana opens Add a server, chooses Runner, keeps admin and presses Make the command. She copies `dbdatarunner pair --host
+Example: Ana opens Add a server, chooses Runner, keeps admin and presses Make the command. She copies `dbdatakit-runner pair --host
 https://console.example.com:7800 --token k7d2mq4x5vbn6r3ta2wq4zj7pa --console-thumbprint sha256:3f0c9a5e...` to the Runner's machine and runs it there
 as an administrator. The Runner restarts and joins, its token leaves the list, and All servers shows the Runner as Ready.
 
 When a join is refused, the server's start stops at the join step and its startup-failure file says what the console answered, for example
-`The console at https://console.example.com:7800 answered: The join token was already used. Make a new command on the console (dbdatakit setup
+`The console at https://console.example.com:7800 answered: The join token was already used. Make a new command on the console (dbdatakit-console setup
 invite).` The join request stays in the data folder, so the next `pair` command replaces it.
 
 **Docker Compose** uses the same path, with the tokens passed through a shared volume rather than environment variables (a variable would need the token
@@ -480,7 +516,7 @@ its start. A port in the compose file is configured, so it is never moved. The q
 ## Scoop
 
 Scoop installs no service by itself: the services are registered against Scoop's `current` folder, which Scoop repoints on update, and no program files
-are copied. `post_install` (and the manifest's notes) print the next commands: `dbdatakit setup single-server`, and how to update. On an uninstall
+are copied. `post_install` (and the manifest's notes) print the next commands: `dbdatakit-console setup single-server`, and how to update. On an uninstall
 `pre_uninstall` stops the services and prints the `sc.exe delete` commands that remove them. No other service command is run by the Scoop scripts: what
 runs as an elevated script inside another program cannot be tested like our own code, so the script stays this small.
 
@@ -489,9 +525,9 @@ any hook runs**; that refusal is why the package once copied the programs to `%P
 Copying the programs is not an option, so an update is three commands:
 
 ```
-dbdatakit setup single-server --stop     # or Stop-Service on each service
+dbdatakit-console setup single-server --stop     # or Stop-Service on each service
 scoop update -g dbdatakit-full
-dbdatakit setup single-server
+dbdatakit-console setup single-server
 ```
 
 Whether it can become one command depends on two facts about Scoop:
@@ -501,7 +537,7 @@ Whether it can become one command depends on two facts about Scoop:
 - **The running-process check.** Scoop looks for processes running from the app's folder before it runs the hooks, unless Scoop's setting
   `ignore_running_processes` is set.
 
-If both allow it, `pre_uninstall` stops the services itself and an update is `scoop update` followed by `dbdatakit setup single-server`; otherwise
+If both allow it, `pre_uninstall` stops the services itself and an update is `scoop update` followed by `dbdatakit-console setup single-server`; otherwise
 stopping the services stays the user's first step. What the check found, against the Scoop version CI installs, is recorded in `docs/ci-lessons.md`.
 
 ## Commands named `check`
@@ -519,9 +555,9 @@ by someone, who says what it found and what to do.
 
 | What is found | Who says it | What it says |
 | --- | --- | --- |
-| a file inside a service's top folder, other than `join-request.yaml`, owned by another account than the service (the old install made it) | the service, at the folder step | the file, its owner, and: stop the service, move the folder aside, run `dbdatakit setup single-server` (an install made before this design is set up again) |
+| a file inside a service's top folder, other than `join-request.yaml`, owned by another account than the service (the old install made it) | the service, at the folder step | the file, its owner, and: stop the service, move the folder aside, run `dbdatakit-console setup single-server` (an install made before this design is set up again) |
 | `server.yaml` listing a console paired the old way (a code, an announcement or the bundle) | the service at start (a warning), `service check`; the pairing is not used | the console and the command that pairs it again |
-| `instances.yaml` with entries paired the old way | `dbdatakit setup single-server` (it removes them, naming each, and pairs this machine's services again), the Servers page (the entry says "paired the old way" with the generated command) | the server and the command |
+| `instances.yaml` with entries paired the old way | `dbdatakit-console setup single-server` (it removes them, naming each, and pairs this machine's services again), the Servers page (the entry says "paired the old way" with the generated command) | the server and the command |
 | a service registered as `dbdatagateway` | `setup single-server` (it stops and removes it, registers `DbDataGateway` on the same folder, and says so) | both names |
 | services registered from `%ProgramData%\DbDataKit\bin\<version>` | `setup single-server` (it registers them against the program folder and removes the copy, saying so) | the old and the new path |
 | `bundle.json` in the console's folder, `--announce-listen` | the console refuses to start | the file or option and what replaced it (as the console refuses the removed `runner:` section) |
@@ -530,6 +566,6 @@ by someone, who says what it found and what to do.
 | `server pair`, `instance add --code`, `instance pending`, `instance confirm`, `publisher pair --code`, `bundle init` | the program, which answers each as an unknown command (exit 2) | the program's usual answer for an unknown command |
 
 Example: an administrator upgrades a machine whose Gateway was registered as `dbdatagateway` from `%ProgramData%\DbDataKit\bin\<version>` and paired by
-a code. `dbdatakit setup single-server` says it removed `dbdatagateway` and registered `DbDataGateway` on the same folder, registered it against the
+a code. `dbdatakit-console setup single-server` says it removed `dbdatagateway` and registered `DbDataGateway` on the same folder, registered it against the
 program folder and removed the copy, and removed the old `instances.yaml` entry and joined the Gateway again; the Gateway's folder step then names any file
 the old install's administrator made and says to move the folder aside and run `setup single-server` again.

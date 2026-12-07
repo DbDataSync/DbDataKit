@@ -5,7 +5,8 @@
 param(
   [Parameter(Mandatory)][string]$Msi1,          # the older version
   [Parameter(Mandatory)][string]$Msi2,          # a newer version of the same product (its package also holds UPGRADED.txt)
-  [Parameter(Mandatory)][string]$DisplayName,   # the Program Files folder and the Add/Remove Programs name
+  [Parameter(Mandatory)][string]$Folder,        # the Program Files folder: the release name (dbdatakit-gateway)
+  [Parameter(Mandatory)][string]$DisplayName,   # the Add/Remove Programs name
   [Parameter(Mandatory)][string]$Exe,
   [string]$ServiceName = '',
   [switch]$OnPath,
@@ -20,7 +21,7 @@ param(
   [ValidateSet('all', 'no-service', 'install', 'start', 'upgrade', 'downgrade', 'removal')][string]$Phase = 'all'
 )
 $ErrorActionPreference = 'Stop'
-$dir = Join-Path $env:ProgramFiles $DisplayName
+$dir = Join-Path $env:ProgramFiles $Folder
 $step = 0
 # The same lines go to a file in $LogDir, which the workflow uploads when the step fails or is cancelled: a cancelled job's own log cannot be read.
 Start-Transcript -Path (Join-Path $LogDir "$DisplayName-e2e-$Phase.log") -Force | Out-Null

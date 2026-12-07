@@ -53,13 +53,23 @@ internal sealed class RealProcess : IAsyncDisposable
 
     public string Output { get { lock (output) return output.ToString(); } }
 
+    /// <remarks>
+    /// A program run on a directory (<c>--repo</c>, or the Gateway's <c>--Gateway:DataDirectory=</c>) whose test names no state for it (no
+    /// <c>DBDATAKIT_STATE_*</c> variable in <paramref name="environment"/>, no <c>--Gateway:State:</c> argument) is given the state variables of that
+    /// directory's database on the run's engine (<see cref="TestFolderStates"/>), its password among them.
+    /// </remarks>
     public static RealProcess Start(string dll, IEnumerable<string> arguments, string? input = null, IReadOnlyDictionary<string, string>? environment = null)
     {
         var info = new ProcessStartInfo("dotnet") { RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = input is not null, UseShellExecute = false, CreateNoWindow = true };
         info.ArgumentList.Add("exec");
         info.ArgumentList.Add(dll);
-        foreach (var argument in arguments) info.ArgumentList.Add(argument);
-        foreach (var (name, value) in environment ?? new Dictionary<string, string>()) info.Environment[name] = value;
+        var listed = arguments.ToList();
+        foreach (var argument in listed) info.ArgumentList.Add(argument);
+        var variables = new Dictionary<string, string>(environment ?? new Dictionary<string, string>(), StringComparer.Ordinal);
+        if (DirectoryOf(listed) is { } directory && !variables.Keys.Any(k => k.StartsWith("DBDATAKIT_STATE_", StringComparison.Ordinal)) && !listed.Any(a => a.StartsWith("--Gateway:State:", StringComparison.Ordinal)))
+            foreach (var (name, value) in TestFolderStates.ChildVariables(directory)) variables[name] = value;
+
+        foreach (var (name, value) in variables) info.Environment[name] = value;
         var process = new Process { StartInfo = info };
         var started = new RealProcess(process);
         process.OutputDataReceived += (_, e) => { if (e.Data is not null) lock (started.output) started.output.AppendLine(e.Data); };
@@ -69,6 +79,15 @@ internal sealed class RealProcess : IAsyncDisposable
         process.BeginErrorReadLine();
         if (input is not null) { process.StandardInput.Write(input); process.StandardInput.Close(); }
         return started;
+    }
+
+    /// <summary>The directory a program runs on: what <c>--repo</c> or the Gateway's <c>--Gateway:DataDirectory=</c> names; null when neither is given.</summary>
+    private static string? DirectoryOf(IReadOnlyList<string> arguments)
+    {
+        var repo = arguments.ToList().IndexOf("--repo");
+        if (repo >= 0 && repo + 1 < arguments.Count) return arguments[repo + 1];
+        const string Gateway = "--Gateway:DataDirectory=";
+        return arguments.FirstOrDefault(a => a.StartsWith(Gateway, StringComparison.Ordinal))?[Gateway.Length..];
     }
 
     /// <summary>
@@ -247,11 +266,11 @@ internal static class Programs
         return path;
     }
 
-    public static string Gateway => Built("DbDataGateway/src/DbDataGateway.Server", "dbdatagateway.dll");
+    public static string Gateway => Built("DbDataGateway/src/DbDataGateway.Server", "dbdatakit-gateway.dll");
 
     public static string Sync => Built("DbDataSync/src/DbDataSync.Cli", "DbDataSync.Cli.dll");
 
-    public static string Runner => Built("DbDataRunner/src/DbDataRunner.Server", "dbdatarunner.dll");
+    public static string Runner => Built("DbDataRunner/src/DbDataRunner.Server", "dbdatakit-runner.dll");
 
     /// <summary>The dbdatastore program as built, the files of the runtime package <c>dbdatastore-runtime</c> in the tests (plan 33 SC24).</summary>
     public static string StoreBuildOutput

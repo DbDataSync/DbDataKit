@@ -32,7 +32,7 @@ public sealed class ConsoleReleasesTests : IAsyncLifetime
         prodServer = await PairableServer.StartAsync(product: ServerProducts.Runner, instanceId: "runner-prod", map: prod.Map);
         gwTestServer = await PairableServer.StartAsync(product: ServerProducts.Gateway, instanceId: "gateway-test", map: gwTest.Map);
         gwProdServer = await PairableServer.StartAsync(product: ServerProducts.Gateway, instanceId: "gateway-prod", map: gwProd.Map);
-        app = ConsoleHost.Build(new ConsoleSettings(directory, new Uri("https://localhost:0")), ConsoleHost.Certificate(directory), _ => { }, webRoot: Path.Combine(directory, "none"));
+        app = TestConsole.Build(new ConsoleSettings(directory, new Uri("https://localhost:0")), ConsoleHost.Certificate(directory), _ => { }, webRoot: Path.Combine(directory, "none"));
         await app.StartAsync();
         http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true, UseCookies = false }) { BaseAddress = new Uri(app.Urls.First()) };
         admin = Session(UserRole.Admin);

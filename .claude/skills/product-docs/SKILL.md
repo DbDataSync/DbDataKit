@@ -27,8 +27,8 @@ done. Every sentence has to help with that.
 
 - **Examples, whenever one applies.** A command with its output, a file with its contents, a screen with what to click. A reader copies an example
   before reading the paragraph around it.
-- **What it does, then how to use it, then an example** with real names, commands, files and values: `dbdatakit user invite --role admin --email
-  ana@example.com` prints a link that works once.
+- **What it does, then how to use it, then an example** with real names, commands, files and values: `dbdatakit-console user invite --role admin
+  --email ana@example.com` prints a link that works once.
 - **Who does what.** Name the person, the service or the program that acts: "the Runner runs the task in its own process", not "tasks are isolated".
 - **The reader's choices, and why they would make each one.** When something can be set up in more than one way, say what the reader can do and the
   reason to pick each way, then name the command or file that does it. People install, configure and choose. A program does not "install on its

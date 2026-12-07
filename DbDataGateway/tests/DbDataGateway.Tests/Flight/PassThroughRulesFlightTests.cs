@@ -131,7 +131,7 @@ public sealed class PassThroughRulesFlightTests : IAsyncLifetime
             ["Gateway:Semantic:Models:0:Sources:warehouse"] = "warehouse",
         };
         HomeSeed.Open(settings, ["warehouse", "plain"], group: "analysts");
-        _app = GatewayHost.Build([], b => b.Configuration.AddInMemoryCollection(settings));
+        _app = TestGateway.Build([], b => b.Configuration.AddInMemoryCollection(settings));
         await _app.StartAsync();
         _token = HomeSeed.ServiceAccount(_app.Services.GetRequiredService<DbDataKit.State.StateDatabase>(), "alice", "analysts");
         _address = _app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.First().Replace("0.0.0.0", "127.0.0.1");

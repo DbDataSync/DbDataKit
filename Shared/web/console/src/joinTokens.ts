@@ -2,9 +2,9 @@ import type { JoinTokenRequest } from './api'
 
 /** The servers that join the console with a token, as the console names them, and the program each runs `pair` with. */
 export const joinProducts = [
-  { id: 'runner', label: 'Runner', program: 'dbdatarunner' },
-  { id: 'gateway', label: 'Gateway', program: 'dbdatagateway' },
-  { id: 'workspace', label: 'Workspace', program: 'dbdataworkspace' },
+  { id: 'runner', label: 'Runner', program: 'dbdatakit-runner' },
+  { id: 'gateway', label: 'Gateway', program: 'dbdatakit-gateway' },
+  { id: 'workspace', label: 'Workspace', program: 'dbdatakit-workspace' },
 ] as const
 
 /** The roles a token's ceiling can hold: the most the console may grant itself on the server that joins. */

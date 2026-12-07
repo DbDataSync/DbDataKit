@@ -253,7 +253,7 @@ public sealed record RunnerLineageInput;
 /// </summary>
 public sealed record RunnerOperationCallers(Func<OperationCaller, RunnerActor> Actor, Func<OperationCaller, DefinitionsCaller> Publishing)
 {
-    /// <summary>The callers of a host whose management calls carry a token (<c>dbdatarunner</c>), read from the token of the call being run.</summary>
+    /// <summary>The callers of a host whose management calls carry a token (<c>dbdatakit-runner</c>), read from the token of the call being run.</summary>
     public static RunnerOperationCallers FromToken(Func<ValidatedToken?> token)
     {
         ArgumentNullException.ThrowIfNull(token);

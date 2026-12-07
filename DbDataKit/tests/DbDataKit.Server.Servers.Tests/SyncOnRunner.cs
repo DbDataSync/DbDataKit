@@ -17,7 +17,7 @@ namespace DbDataKit.Server.Servers.Tests;
 /// The end-to-end harness of plan 28c E12e, without a Sync server (plan 33 SC23d2): replications that really are run by a runner, SQL Server to PostgreSQL and SQL Server to SQL Server, with every piece the program it is.
 /// <list type="bullet">
 /// <item>the configuration repository is <b>files</b> (<c>config/connections</c>, <c>config/replications/&lt;name&gt;/task.yaml</c> and its mappings with their column cache), as a person or the Workspace writes them; no Sync server reads them;</item>
-/// <item>a <b>runner</b> (<c>dbdatarunner server run</c>, its own directory) with the engine as the runtime package <c>dbdatasync-runtime</c>, installed and active in the channel (the TaskRunner's build output with the manifest
+/// <item>a <b>runner</b> (<c>dbdatakit-runner server run</c>, its own directory) with the engine as the runtime package <c>dbdatasync-runtime</c>, installed and active in the channel (the TaskRunner's build output with the manifest
 /// <c>scripts/runtime-manifest.sh</c> prints);</item>
 /// <item>the replication set written as a package by the real <c>dbdatasync package publish --to runner --out</c> and sent with the runner client the console's deploy uses (the command line sends nothing), its slots
 /// bound to the connections the runner knows: <c>connection/2</c> files in the runner's <c>connections</c> directory and the
@@ -241,7 +241,7 @@ internal sealed class SyncOnRunner : IAsyncDisposable
 
         // the console, here: what a person reaches the runner's screens through
         var consoleDirectory = Path.Combine(Root, "console");
-        console = ConsoleHost.Build(new ConsoleSettings(consoleDirectory, new Uri("https://localhost:0")), ConsoleHost.Certificate(consoleDirectory), _ => { }, webRoot: Path.Combine(consoleDirectory, "none"));
+        console = TestConsole.Build(new ConsoleSettings(consoleDirectory, new Uri("https://localhost:0")), ConsoleHost.Certificate(consoleDirectory), _ => { }, webRoot: Path.Combine(consoleDirectory, "none"));
         await console.StartAsync();
         http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true, UseCookies = false }) { BaseAddress = new Uri(console.Urls.First()), Timeout = TimeSpan.FromMinutes(8) };
         var instances = console.Services.GetRequiredService<ConsoleInstances>();
@@ -510,7 +510,7 @@ internal sealed class SyncOnRunner : IAsyncDisposable
     {
         try
         {
-            var state = StateDatabase.OpenModules(Path.Combine(RunnerDirectory, "state.db"), DbDataKit.Runner.RunnerNames.EngineModules, new StateScope(Group: "main", Service: DbDataKit.Runner.RunnerNames.ServiceId));
+            var state = TestFolderStates.For(RunnerDirectory).Open(DbDataKit.Runner.RunnerNames.EngineModules, new StateScope(Group: "main", Service: DbDataKit.Runner.RunnerNames.ServiceId));
             var runs = new RunStore(state, DbDataKit.Runner.RunnerNames.EngineService);
             var text = new System.Text.StringBuilder();
             foreach (var run in runs.Read(new RunQuery(Service: DbDataKit.Runner.RunnerNames.EngineService, JobId: $"{Package}/{Channel}/{task}", Limit: 3)))

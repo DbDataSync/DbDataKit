@@ -29,7 +29,7 @@ public sealed class SyncPreviewDraftMappingTests : IAsyncLifetime
         h = await SyncOnRunner.StartAsync();
         var directory = Path.Combine(h.Root, "workspace");
         Directory.CreateDirectory(directory);
-        workspace = WorkspaceServer.Build(new WorkspaceSettings(directory, new Uri("https://127.0.0.1:0")), WorkspaceServer.Certificate(directory), _ => { });
+        workspace = TestConsole.Build(new WorkspaceSettings(directory, new Uri("https://127.0.0.1:0")), WorkspaceServer.Certificate(directory), _ => { });
         await workspace.StartAsync();
         var instances = h.Console.Services.GetRequiredService<ConsoleInstances>();
         var code = WorkspaceState.Pairing(directory).Codes().Create(ServerRoles.Close(ServerRole.Admin | ServerRole.Author | ServerRole.Approver));
@@ -160,7 +160,7 @@ public sealed class SyncPreviewDraftMappingTests : IAsyncLifetime
 
         // the run's record keeps the mapping's text as an input
         var run = Guid.Parse((string)body["run_id"]!);
-        var state = StateDatabase.OpenModules(Path.Combine(h.RunnerDirectory, "state.db"), DbDataKit.Runner.RunnerNames.EngineModules, new StateScope(Group: "main", Service: DbDataKit.Runner.RunnerNames.ServiceId));
+        var state = TestFolderStates.For(h.RunnerDirectory).Open(DbDataKit.Runner.RunnerNames.EngineModules, new StateScope(Group: "main", Service: DbDataKit.Runner.RunnerNames.ServiceId));
         var item = new ModuleWorkQueueStore(state, DbDataKit.Runner.RunnerNames.EngineService).FindByRun(run);
         Assert.NotNull(item);
         var inputs = JsonNode.Parse(item.PayloadJson!)!["inputs"]!;

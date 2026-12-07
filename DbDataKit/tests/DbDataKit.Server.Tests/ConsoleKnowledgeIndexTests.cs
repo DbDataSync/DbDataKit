@@ -44,13 +44,13 @@ public sealed class ConsoleKnowledgeIndexTests : IAsyncLifetime
 
     private readonly string directory = Path.Combine(Path.GetTempPath(), "ddk-console-index-" + Guid.NewGuid().ToString("N")[..8]);
     private readonly Embedder embedder = new();
-    private ScratchStateDatabase? scratch;
+    private TestStateDatabase? scratch;
     private WebApplication app = null!;
     private HttpClient http = null!;
     private string admin = "";
     private string viewer = "";
 
-    public static TheoryData<string> Engines => ["sqlite", "mssql", "postgres"];
+    public static TheoryData<string> Engines => ["mssql", "postgres"];
 
     public ValueTask InitializeAsync()
     {
@@ -62,13 +62,9 @@ public sealed class ConsoleKnowledgeIndexTests : IAsyncLifetime
 
     private async Task Start(string engine)
     {
-        StateSettings? state = null;
-        if (engine != "sqlite")
-        {
-            scratch = ScratchStateDatabase.For(engine);
-            state = new StateSettings(engine, scratch.Connection);
-        }
-        app = ConsoleHost.Build(new ConsoleSettings(directory, new Uri("https://localhost:0"), State: state), ConsoleHost.Certificate(directory), _ => { }, webRoot: Path.Combine(directory, "none"), configure: services => services.AddSingleton(new ModelHttp(embedder)));
+        scratch = TestStateDatabase.Create(engine);
+        var state = scratch.Settings;
+        app = TestConsole.Build(new ConsoleSettings(directory, new Uri("https://localhost:0"), State: state), ConsoleHost.Certificate(directory), _ => { }, webRoot: Path.Combine(directory, "none"), configure: services => services.AddSingleton(new ModelHttp(embedder)));
         await app.StartAsync();
         http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true, UseCookies = false }) { BaseAddress = new Uri(app.Urls.First()) };
         admin = SignIn("Ada", UserRole.Admin);

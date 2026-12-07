@@ -1,22 +1,25 @@
 using DbDataGateway.Server.Serving;
 using DbDataKit.State;
+using DbDataKit.Testing.State;
 
 namespace DbDataGateway.Tests.Serving;
 
 /// <summary>Plan 30 PB05 on the management API: the prune call of every serving kind.</summary>
 public sealed class DefinitionsManagementTests : IDisposable
 {
-    private readonly string file = Path.Combine(Path.GetTempPath(), "dbdata-defs-mgmt-" + Guid.NewGuid().ToString("N") + ".db");
+    private TestStateDatabase? _database;
+
+    private TestStateDatabase Database => _database ??= TestStateDatabase.Create();
 
     public void Dispose()
     {
-        foreach (var path in new[] { file, file + "-wal", file + "-shm" }.Where(File.Exists)) File.Delete(path);
+        _database?.Dispose();
     }
 
     [Fact]
     public void A_prune_is_a_dry_run_unless_it_says_otherwise_and_keeps_what_a_channel_serves()
     {
-        var database = new StateDatabase(file, StateLayout.Create(StateEngineIds.Sqlite, [DefinitionsModule.Module, PayloadStore.Module, DbDataKit.Web.Trust.TrustModule.Module], new StateScope(Group: "main")));
+        var database = Database.Open([DefinitionsModule.Module, PayloadStore.Module, DbDataKit.Web.Trust.TrustModule.Module], new StateScope(Group: "main"));
         var store = ServingKinds.StoreOf(database);
         var navigation = (string n) => "{\"title\":\"" + n + "\",\"entries\":[]}";
         for (var i = 1; i <= 5; i++) store.Publish("app-nav", "menu", navigation("v" + i), "ada");
@@ -41,17 +44,19 @@ public sealed class DefinitionsManagementTests : IDisposable
 
 public sealed class SharedPublishOnTheGatewayTests : IDisposable
 {
-    private readonly string file = Path.Combine(Path.GetTempPath(), "dbdata-shared-publish-" + Guid.NewGuid().ToString("N") + ".db");
+    private TestStateDatabase? _database;
+
+    private TestStateDatabase Database => _database ??= TestStateDatabase.Create();
 
     public void Dispose()
     {
-        foreach (var path in new[] { file, file + "-wal", file + "-shm" }.Where(File.Exists)) File.Delete(path);
+        _database?.Dispose();
     }
 
     [Fact]
     public void A_navigation_set_is_published_staged_read_and_rolled_back_through_the_shared_routes()
     {
-        var database = new StateDatabase(file, StateLayout.Create(StateEngineIds.Sqlite, [DefinitionsModule.Module, PayloadStore.Module, DbDataKit.Web.Trust.TrustModule.Module], new StateScope(Group: "main")));
+        var database = Database.Open([DefinitionsModule.Module, PayloadStore.Module, DbDataKit.Web.Trust.TrustModule.Module], new StateScope(Group: "main"));
         var api = new DbDataGateway.Server.Management.GatewayDefinitionsManagement(database);
         var caller = DbDataGateway.Server.Management.ManagementCaller.Local("root");
         string Menu(string t) => System.Text.Json.JsonSerializer.Serialize(new { manifest = "{\"title\":\"" + t + "\",\"entries\":[]}" });

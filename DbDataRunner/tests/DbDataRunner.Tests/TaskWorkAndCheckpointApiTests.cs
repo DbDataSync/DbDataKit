@@ -17,7 +17,7 @@ public sealed class TaskWorkAndCheckpointApiTests
     [Fact]
     public async Task A_checkpoint_is_read_as_text_by_an_operator_and_not_by_a_viewer()
     {
-        await using var h = new RunnerHarness(StateEngineIds.Sqlite);
+        await using var h = new RunnerHarness();
         h.Install(SamplePackage.Task("ok"));
         await h.StartAsync();
         var progress = new ProgressStore(h.State, new ProgressKey("sample", "dev", "ok"));
@@ -41,7 +41,7 @@ public sealed class TaskWorkAndCheckpointApiTests
     [Fact]
     public async Task Work_for_the_tasks_queue_is_queued_by_an_operator_under_the_tasks_own_owner_and_refused_when_it_is_not_one()
     {
-        await using var h = new RunnerHarness(StateEngineIds.Sqlite);
+        await using var h = new RunnerHarness();
         h.Install(SamplePackage.Task("ok"));
         await h.StartAsync();
 
@@ -61,7 +61,7 @@ public sealed class TaskWorkAndCheckpointApiTests
     [Fact]
     public async Task The_paired_client_reads_a_checkpoint_and_queues_work()
     {
-        await using var h = new RunnerHarness(StateEngineIds.Sqlite);
+        await using var h = new RunnerHarness();
         h.Install(SamplePackage.Task("ok"));
         await h.StartAsync();
         new ProgressStore(h.State, new ProgressKey("sample", "dev", "ok")).Advance("watermark", new Dictionary<string, ProgressValue> { ["position"] = ProgressValue.OfText("17") }, 0, itemKey: "k1");

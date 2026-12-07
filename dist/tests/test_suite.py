@@ -59,16 +59,17 @@ def check_balanced(text):
 
 
 def member(product, exe=None, service=None, vc=False, win=True, env=None):
+    program = product   # a suite service's release name is its program's name, as the real dist.json files say
     meta = {
         "product": product,
         "displayName": product,
         "description": f"The {product}.",
         "homepage": f"https://example.test/{product}",
         "license": "MIT",
-        "platforms": {"linux-x64": {"exe": product}},
+        "platforms": {"linux-x64": {"exe": program}},
     }
     if win:
-        meta["platforms"]["win-x64"] = {"exe": exe or product + ".exe"}
+        meta["platforms"]["win-x64"] = {"exe": exe or program + ".exe"}
     if service:
         meta["service"] = service
     if vc:
@@ -79,9 +80,9 @@ def member(product, exe=None, service=None, vc=False, win=True, env=None):
 
 
 MEMBERS = [
-    ("dbdatakit", "console", member("dbdatakit", service={"register": "service install"}, env=[{"name": "DBDATAKIT_DATA", "programData": "DbDataKit"}, {"name": "CONSOLE_DIR", "programData": "DbDataKit\\console"}])),
-    ("dbdatagateway", "gateway", member("dbdatagateway", service={"register": "service install --name {name}"}, vc=True, env=[{"name": "DBDATAKIT_DATA", "programData": "DbDataKit"}])),
-    ("dbdatarunner", "runner", member("dbdatarunner", env=[{"name": "DBDATAKIT_DATA", "programData": "DbDataKit"}, {"name": "RUNNER_DIR", "programData": "DbDataKit\\runner"}])),          # no service: it is paired but not registered
+    ("dbdatakit-console", "console", member("dbdatakit-console", service={"register": "service install"}, env=[{"name": "DBDATAKIT_DATA", "programData": "DbDataKit"}, {"name": "CONSOLE_DIR", "programData": "DbDataKit\\console"}])),
+    ("dbdatakit-gateway", "gateway", member("dbdatakit-gateway", service={"register": "service install --name {name}"}, vc=True, env=[{"name": "DBDATAKIT_DATA", "programData": "DbDataKit"}])),
+    ("dbdatakit-runner", "runner", member("dbdatakit-runner", env=[{"name": "DBDATAKIT_DATA", "programData": "DbDataKit"}, {"name": "RUNNER_DIR", "programData": "DbDataKit\\runner"}])),          # no service: it is paired but not registered
 ]
 
 
@@ -153,10 +154,12 @@ class SuiteManifestTests(unittest.TestCase):
         self.assertEqual(len(m["architecture"]["64bit"]["url"]), n)
         self.assertEqual(len(m["architecture"]["64bit"]["hash"]), n)
         self.assertEqual(m["extract_to"], ["console", "gateway", "runner"])
-        self.assertEqual(m["bin"], [["console\\dbdatakit.exe", "dbdatakit"], ["gateway\\dbdatagateway.exe", "dbdatagateway"], ["runner\\dbdatarunner.exe", "dbdatarunner"]])
-        for url, folder, (exe, alias) in zip(m["architecture"]["64bit"]["url"], m["extract_to"], m["bin"]):
+        # the alias is the program a person types (the shim's name); the release tag is the product's
+        self.assertEqual(m["bin"], [["console\\dbdatakit-console.exe", "dbdatakit-console"], ["gateway\\dbdatakit-gateway.exe", "dbdatakit-gateway"], ["runner\\dbdatakit-runner.exe", "dbdatakit-runner"]])
+        for url, folder, (exe, alias), (product, _, _) in zip(m["architecture"]["64bit"]["url"], m["extract_to"], m["bin"], MEMBERS):
             self.assertTrue(exe.startswith(folder + "\\"))
-            self.assertIn(f"/{alias}/v", url)
+            self.assertEqual(exe, f"{folder}\\{alias}.exe")
+            self.assertIn(f"/{product}/v", url)
 
     def test_per_member_sums_files_give_the_same_manifest(self):
         self.assertEqual(self.manifest(split=True), self.manifest(split=False))
@@ -170,8 +173,8 @@ class SuiteManifestTests(unittest.TestCase):
 
     def test_the_bound_member_list_is_in_start_order_with_each_services_commands(self):
         post = "\n".join(self.manifest()["post_install"])
-        self.assertLess(post.index("Product = 'dbdatakit'"), post.index("Product = 'dbdatagateway'"))
-        self.assertLess(post.index("Product = 'dbdatagateway'"), post.index("Product = 'dbdatarunner'"))
+        self.assertLess(post.index("Product = 'dbdatakit-console'"), post.index("Product = 'dbdatakit-gateway'"))
+        self.assertLess(post.index("Product = 'dbdatakit-gateway'"), post.index("Product = 'dbdatakit-runner'"))
         # a service of the suite is named by the suite's table (SuiteServices.cs), not by its dist.json
         self.assertIn("Service = 'DbDataKit'; Register = 'service install'; Unregister = ''", post)
         self.assertIn("Service = 'DbDataGateway'; Register = 'service install --name DbDataGateway'", post)       # {name} is substituted
@@ -315,17 +318,17 @@ class SuiteManifestTests(unittest.TestCase):
         self.assertIn("DBDATAKIT_DATA is left in place", m["notes"])
 
     def test_members_that_disagree_on_a_variable_are_refused_naming_it(self):
-        members = [(p, f, dict(meta, globalEnv=[{"name": "DBDATAKIT_DATA", "programData": "Elsewhere"}]) if p == "dbdatarunner" else meta) for p, f, meta in MEMBERS]
+        members = [(p, f, dict(meta, globalEnv=[{"name": "DBDATAKIT_DATA", "programData": "Elsewhere"}]) if p == "dbdatakit-runner" else meta) for p, f, meta in MEMBERS]
         self.suite = lay_out(self.tmp, members=members)
         r, _ = self.bind()
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("DBDATAKIT_DATA", r.stderr)
 
     def test_a_member_whose_dist_json_names_another_service_than_the_suites_table_is_refused_naming_both(self):
-        self.suite = lay_out(self.tmp, members=[(p, f, member(p, service={"name": "dbdatagateway", "register": "service install"}) if p == "dbdatagateway" else m) for p, f, m in MEMBERS])
+        self.suite = lay_out(self.tmp, members=[(p, f, member(p, service={"name": "dbdatakit-gateway", "register": "service install"}) if p == "dbdatakit-gateway" else m) for p, f, m in MEMBERS])
         r, _ = self.bind()
         self.assertNotEqual(r.returncode, 0)
-        self.assertIn("service.name 'dbdatagateway' is not the suite's name for dbdatagateway, 'DbDataGateway'", r.stderr)
+        self.assertIn("service.name 'dbdatakit-gateway' is not the suite's name for dbdatakit-gateway, 'DbDataGateway'", r.stderr)
         self.assertIn("SuiteServices.cs", r.stderr)
 
     def test_a_suite_with_no_global_env_has_scripts_but_no_variable_lines(self):
@@ -338,22 +341,22 @@ class SuiteManifestTests(unittest.TestCase):
 
     def test_the_notes_name_each_service_and_each_pairing_by_hand(self):
         notes = self.manifest()["notes"]
-        self.assertIn("dbdatakit service install", notes)
-        self.assertIn("dbdatagateway service install --name DbDataGateway", notes)
-        self.assertNotIn("dbdatarunner service install", notes)      # dbdatarunner lists no service here
-        self.assertIn("dbdatakit server run", notes)
-        self.assertIn("dbdatagateway server pair --max-role", notes)
-        self.assertIn("dbdatarunner server pair --max-role", notes)
-        self.assertNotIn("dbdatakit server pair", notes)             # the console is not paired with itself
+        self.assertIn("dbdatakit-console service install", notes)
+        self.assertIn("dbdatakit-gateway service install --name DbDataGateway", notes)
+        self.assertNotIn("dbdatakit-runner service install", notes)      # dbdatakit-runner lists no service here
+        self.assertIn("dbdatakit-console server run", notes)
+        self.assertIn("dbdatakit-gateway server pair --max-role", notes)
+        self.assertIn("dbdatakit-runner server pair --max-role", notes)
+        self.assertNotIn("dbdatakit-console server pair", notes)             # the console is not paired with itself
         # each member's management address is the product's default (the Gateway's is https://localhost:7822, on by default); a member this file knows no default for stays generic
-        self.assertIn("dbdatakit instance add https://localhost:7822 --code <code>", notes)
-        self.assertIn("dbdatakit instance add https://127.0.0.1:7840 --code <code>", notes)
+        self.assertIn("dbdatakit-console instance add https://localhost:7822 --code <code>", notes)
+        self.assertIn("dbdatakit-console instance add https://127.0.0.1:7840 --code <code>", notes)
         self.assertNotIn("<https address of that server>", notes)
-        self.assertLess(notes.index("dbdatagateway server pair"), notes.index("instance add https://localhost:7822"))
-        self.assertLess(notes.index("dbdatarunner server pair"), notes.index("instance add https://127.0.0.1:7840"))
+        self.assertLess(notes.index("dbdatakit-gateway server pair"), notes.index("instance add https://localhost:7822"))
+        self.assertLess(notes.index("dbdatakit-runner server pair"), notes.index("instance add https://127.0.0.1:7840"))
         self.assertIn("one install route per machine", notes)
-        self.assertLess(notes.index("dbdatakit service install"), notes.index("dbdatagateway service install"))
-        self.assertLess(notes.index("dbdatagateway service install"), notes.index("dbdatagateway server pair"))
+        self.assertLess(notes.index("dbdatakit-console service install"), notes.index("dbdatakit-gateway service install"))
+        self.assertLess(notes.index("dbdatakit-gateway service install"), notes.index("dbdatakit-gateway server pair"))
 
     def test_the_visual_cpp_runtime_is_suggested_when_any_member_needs_it(self):
         self.assertEqual(self.manifest()["suggest"], {"Visual C++ Redistributable": ["extras/vcredist2022"]})
@@ -363,28 +366,28 @@ class SuiteManifestTests(unittest.TestCase):
 
     def test_a_member_with_no_win_x64_zip_in_the_sums_is_refused_naming_it(self):
         table = hashes()
-        del table[f"dbdatagateway-v{VERSION}-win-x64.zip"]
+        del table[f"dbdatakit-gateway-v{VERSION}-win-x64.zip"]
         r, path = self.bind(table=table)
         self.assertNotEqual(r.returncode, 0)
-        self.assertIn("dbdatagateway", r.stderr)
-        self.assertNotIn("dbdatarunner (", r.stderr)
+        self.assertIn("dbdatakit-gateway", r.stderr)
+        self.assertNotIn("dbdatakit-runner (", r.stderr)
         self.assertFalse(path.exists())
 
     def test_a_member_with_no_win_x64_platform_is_refused_naming_it(self):
-        members = MEMBERS[:2] + [("dbdatarunner", "runner", member("dbdatarunner", win=False))]
+        members = MEMBERS[:2] + [("dbdatakit-runner", "runner", member("dbdatakit-runner", win=False))]
         self.suite = lay_out(self.tmp, members)
         r, _ = self.bind()
         self.assertNotEqual(r.returncode, 0)
-        self.assertIn("dbdatarunner", r.stderr)
+        self.assertIn("dbdatakit-runner", r.stderr)
         self.assertIn("win-x64", r.stderr)
 
     def test_a_missing_member_dist_json_is_refused_naming_it(self):
-        (self.tmp / "dbdatagateway" / "dist.json").unlink()
-        self.suite = lay_out(self.tmp, skip=("dbdatagateway",))
+        (self.tmp / "dbdatakit-gateway" / "dist.json").unlink()
+        self.suite = lay_out(self.tmp, skip=("dbdatakit-gateway",))
         r, path = self.bind()
         self.assertNotEqual(r.returncode, 0)
-        self.assertIn("dbdatagateway", r.stderr)
-        self.assertIn("dbdatagateway/dist.json", r.stderr)
+        self.assertIn("dbdatakit-gateway", r.stderr)
+        self.assertIn("dbdatakit-gateway/dist.json", r.stderr)
         self.assertFalse(path.exists())
 
     def test_stable_beta_and_snapshot_versions_pin_their_own_zips(self):
@@ -440,7 +443,7 @@ class SuiteInstallTestPlumbingTests(unittest.TestCase):
         self.assertIn("is listed by the console already", script)
         # plan 23a FQ19: the install prints the setup link, and says what to do when it ended
         self.assertIn("/invite#", script)
-        self.assertIn("dbdatakit setup link", script)
+        self.assertIn("dbdatakit-console setup link", script)
         self.assertNotIn("The first-run invitation is in", script)
         check_balanced(script)
 
@@ -486,7 +489,7 @@ class SuiteInstallTestPlumbingTests(unittest.TestCase):
             r = subprocess.run(["bash", "-n", str(script)], capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, r.stderr)
         text = script.read_text(encoding="utf-8")
-        for word in ("install.sh\" --system", "is up to date", "! -user", "startup-failure-dbdatarunner.txt", "fake_releases.py"):
+        for word in ("install.sh\" --system", "is up to date", "! -user", "startup-failure-dbdatakit-runner.txt", "fake_releases.py"):
             self.assertIn(word, text)
 
     def test_the_script_parses_in_powershell(self):
@@ -498,7 +501,7 @@ class SuiteInstallTestPlumbingTests(unittest.TestCase):
 
 
 class ShippedSuiteTests(unittest.TestCase):
-    PRODUCTS = ["dbdatakit", "dbdatagateway", "dbdatarunner", "dbdataworkspace"]   # the Store, Build and Sync servers were deleted (plan 33 SC23): four members
+    PRODUCTS = ["dbdatakit-console", "dbdatakit-gateway", "dbdatakit-runner", "dbdatakit-workspace"]   # the Store, Build and Sync servers were deleted (plan 33 SC23): four members
 
     def setUp(self):
         self.entries = json.loads((DIST / "suite.json").read_text())["members"]
@@ -512,6 +515,7 @@ class ShippedSuiteTests(unittest.TestCase):
     def test_the_members_are_the_services_of_the_suites_table_in_its_start_order(self):
         table = suite_services.load()
         self.assertEqual([s["program"] for s in table], [e["product"] for e in self.entries])
+        self.assertEqual([s["program"] for s in table], ["dbdatakit-console", "dbdatakit-gateway", "dbdatakit-runner", "dbdatakit-workspace"])
         self.assertEqual([s["windowsName"] for s in table], ["DbDataKit", "DbDataGateway", "DbDataRunner", "DbDataWorkspace"])
         self.assertEqual([s["account"] for s in table], ["NT SERVICE\\DbDataKit", "NT SERVICE\\DbDataGateway", "NT SERVICE\\DbDataRunner", "NT SERVICE\\DbDataWorkspace"])
 

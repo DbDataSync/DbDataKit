@@ -6,7 +6,7 @@ using DbDataKit.Web.Trust;
 namespace DbDataWorkspace.Tests;
 
 /// <summary>
-/// The <c>integration</c> kind (plan 27a IX20, docs/integrations.md): a new project is a manifest, a job class and a test; a draft is checked, tested and built by <c>dbdatarunner package build|test</c> as a child process (stand-ins here,
+/// The <c>integration</c> kind (plan 27a IX20, docs/integrations.md): a new project is a manifest, a job class and a test; a draft is checked, tested and built by <c>dbdatakit-runner package build|test</c> as a child process (stand-ins here,
 /// <see cref="FakeIntegrationTools"/>; the real program is the test of <c>DBDATAKIT_TEST_DBDATARUNNER</c>); a compiled project needs the SDK and a server without one says so; the package is staged on a channel of a (fake) Runner.
 /// </summary>
 [Collection(ServerCollection.Name)]
@@ -17,7 +17,7 @@ public sealed class WorkspaceIntegrationKindTests
     private static string Tool()
     {
         var path = FakeIntegrationTools.Runner();
-        if (path is null) Assert.Skip("the stand-in dbdatarunner is a shell script");
+        if (path is null) Assert.Skip("the stand-in dbdatakit-runner is a shell script");
         return path;
     }
 
@@ -122,12 +122,12 @@ public sealed class WorkspaceIntegrationKindTests
     }
 
     [Fact]
-    public async Task A_server_with_no_dbdatarunner_says_what_to_install()
+    public async Task A_server_with_no_runner_program_says_what_to_install()
     {
-        await using var server = await WorkspaceHarness.StartAsync(runnerExecutable: "/no/such/dbdatarunner");
+        await using var server = await WorkspaceHarness.StartAsync(runnerExecutable: "/no/such/dbdatakit-runner");
         var id = await DraftAsync(server);
         var finding = (await CheckAsync(server, id))["diagnostics"]!.AsArray().Single(d => (string)d!["severity"]! == "error")!;
-        Assert.Contains("dbdatarunner is not beside it or on its PATH", (string)finding["message"]!);
+        Assert.Contains("dbdatakit-runner is not beside it or on its PATH", (string)finding["message"]!);
     }
 
     [Fact]
@@ -180,7 +180,7 @@ public sealed class WorkspaceIntegrationKindTests
     public async Task The_real_program_checks_tests_and_builds_the_template_with_no_edits()
     {
         var real = Environment.GetEnvironmentVariable("DBDATAKIT_TEST_DBDATARUNNER");
-        Assert.False(string.IsNullOrEmpty(real) && string.Equals(Environment.GetEnvironmentVariable("DBDATAKIT_TEST_REQUIRE_RUNNER_TOOL"), "true", StringComparison.OrdinalIgnoreCase), "dbdatarunner is required and DBDATAKIT_TEST_DBDATARUNNER is not set");
+        Assert.False(string.IsNullOrEmpty(real) && string.Equals(Environment.GetEnvironmentVariable("DBDATAKIT_TEST_REQUIRE_RUNNER_TOOL"), "true", StringComparison.OrdinalIgnoreCase), "dbdatakit-runner is required and DBDATAKIT_TEST_DBDATARUNNER is not set");
         if (string.IsNullOrEmpty(real) || !File.Exists(real)) Assert.Skip("DBDATAKIT_TEST_DBDATARUNNER is not set (a build of DbDataRunner/src/DbDataRunner.Server)");
         await using var server = await WorkspaceHarness.StartAsync(runnerExecutable: real);
         var id = await DraftAsync(server);

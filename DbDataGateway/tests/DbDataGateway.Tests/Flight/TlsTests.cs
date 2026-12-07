@@ -81,7 +81,7 @@ public sealed class TlsTests : IDisposable
             ["Gateway:Tls:Mode"] = "SelfSigned",
             ["Gateway:Management:Enabled"] = "false",
         };
-        await using var app = GatewayHost.Build([], b => b.Configuration.AddInMemoryCollection(settings));
+        await using var app = TestGateway.Build([], b => b.Configuration.AddInMemoryCollection(settings));
         await app.StartAsync(TestContext.Current.CancellationToken);
         var aliceToken = HomeSeed.ServiceAccount(app.Services.GetRequiredService<DbDataKit.State.StateDatabase>(), "alice");
 
@@ -114,7 +114,7 @@ public sealed class TlsTests : IDisposable
             ["Gateway:Tls:Mode"] = "SelfSigned",
             ["Gateway:Management:Enabled"] = "false",
         };
-        await using var app = GatewayHost.Build([], b => b.Configuration.AddInMemoryCollection(settings));
+        await using var app = TestGateway.Build([], b => b.Configuration.AddInMemoryCollection(settings));
         await app.StartAsync(TestContext.Current.CancellationToken);
         string address = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.First()
             .Replace("0.0.0.0", "127.0.0.1");

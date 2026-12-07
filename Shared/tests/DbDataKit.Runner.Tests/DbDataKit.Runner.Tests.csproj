@@ -3,6 +3,7 @@
     <PackageReference Include="Microsoft.Data.SqlClient" />
     <PackageReference Include="Npgsql" />
     <Using Include="Xunit" />
+    <ProjectReference Include="..\..\src\DbDataKit.Testing.State\DbDataKit.Testing.State.csproj" />
     <ProjectReference Include="..\..\src\DbDataKit.Runner\DbDataKit.Runner.csproj" />
     <!-- file connections as the sources of the file trigger (plan 27a IX07) -->
     <ProjectReference Include="..\..\src\DbDataKit.Runner.FileConnections\DbDataKit.Runner.FileConnections.csproj" />

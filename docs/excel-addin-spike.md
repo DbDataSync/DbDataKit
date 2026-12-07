@@ -108,7 +108,7 @@ Then XL02 builds: the static site under the console, the generated manifest (XML
 
 ## Checklist for the machine with Excel
 
-1. `npx --yes office-addin-dev-certs install`; register a public client (`dbdatakit identity client-add --name excel-hello --public --redirect https://localhost:3000/auth-done.html`); put its id into `config.js`; run `docs/examples/excel-hello/serve.sh`.
+1. `npx --yes office-addin-dev-certs install`; register a public client (`dbdatakit-console identity client-add --name excel-hello --public --redirect https://localhost:3000/auth-done.html`); put its id into `config.js`; run `docs/examples/excel-hello/serve.sh`.
 2. Windows: trust the folder as a catalog and add the pane. Mac: copy `manifest.xml` to the `wef` folder. Web: upload the manifest. On each, press Sign in and note the result (dialog opened? which sign-in methods worked? name shown?).
 3. `npx office-addin-manifest validate` on a machine that reaches Microsoft's service; fix what it reports.
 4. Copy the same hello pane's `manifest.xml` into the unified format (by hand from the sample, or with a converter of the Office add-in tools: its name and flags are unverified) and sideload with `office-addin-debugging`.

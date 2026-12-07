@@ -56,7 +56,7 @@ public sealed class SemanticFlightTests : IAsyncLifetime
         // alice is in the group that uses the warehouse, bob in the one that uses the other source
         HomeSeed.Open(settings, ["warehouse"], group: "analysts");
         HomeSeed.Open(settings, ["other"], group: "others");
-        _app = GatewayHost.Build([], b => b.Configuration.AddInMemoryCollection(settings));
+        _app = TestGateway.Build([], b => b.Configuration.AddInMemoryCollection(settings));
         await _app.StartAsync();
         var state = _app.Services.GetRequiredService<DbDataKit.State.StateDatabase>();
         _tokens["alice"] = HomeSeed.ServiceAccount(state, "alice", "analysts");

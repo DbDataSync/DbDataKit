@@ -25,7 +25,7 @@ public sealed class ConsoleAnnouncementTests : IAsyncLifetime
         app = await TestPorts.StartAsync(() =>
         {
             announce = new Uri($"http://127.0.0.1:{TestPorts.Free()}");
-            return ConsoleHost.Build(new ConsoleSettings(directory, new Uri("https://localhost:0"), null, announce), ConsoleHost.Certificate(directory), _ => { }, webRoot: Path.Combine(directory, "none"));
+            return TestConsole.Build(new ConsoleSettings(directory, new Uri("https://localhost:0"), null, announce), ConsoleHost.Certificate(directory), _ => { }, webRoot: Path.Combine(directory, "none"));
         });
         http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true, UseCookies = false }) { BaseAddress = new Uri(app.Urls.First(u => u.StartsWith("https"))) };
     }

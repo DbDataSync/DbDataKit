@@ -8,7 +8,7 @@ using DbDataGateway.Server.Configuration;
 namespace DbDataGateway.Server.Hosting;
 
 /// <summary>
-/// <c>dbdatagateway apps ...</c> (plan 26, AP05f): the apps, instances and navigation sets the apps host serves, in the Gateway's state. An app's data is the models published to the group (plan 20 O08c).
+/// <c>dbdatakit-gateway apps ...</c> (plan 26, AP05f): the apps, instances and navigation sets the apps host serves, in the Gateway's state. An app's data is the models published to the group (plan 20 O08c).
 /// </summary>
 public static class AppsCommand
 {

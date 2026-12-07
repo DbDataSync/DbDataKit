@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <ProjectReference Include="..\..\src\DbDataKit.Testing.State\DbDataKit.Testing.State.csproj" />
     <ProjectReference Include="..\..\src\DbDataKit.Authoring\DbDataKit.Authoring.csproj" />
     <ProjectReference Include="..\..\src\DbDataKit.Authoring.Server\DbDataKit.Authoring.Server.csproj" />   <!-- the server's operations answer the calls of a draft beside WorkspaceApi -->
     <PackageReference Include="LibGit2Sharp" />

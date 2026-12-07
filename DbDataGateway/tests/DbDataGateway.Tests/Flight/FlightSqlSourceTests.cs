@@ -57,7 +57,7 @@ public sealed class FlightSqlSourceTests(GatewayFixture upstream) : IClassFixtur
         settings["Gateway:DataSources:fs_badpw:Classifier"] = "strict";
 
         HomeSeed.Open(settings, ["fs_strict", "fs_off", "fs_badpw"]);
-        _app = GatewayHost.Build([], b => b.Configuration.AddInMemoryCollection(settings));
+        _app = TestGateway.Build([], b => b.Configuration.AddInMemoryCollection(settings));
         await _app.StartAsync();
         _bobToken = HomeSeed.ServiceAccount(_app.Services.GetRequiredService<DbDataKit.State.StateDatabase>(), "bob");
         _address = _app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.First().Replace("0.0.0.0", "127.0.0.1");

@@ -43,7 +43,7 @@ public sealed class ManagementDefaultTests : IDisposable
         await using var app = await TestPorts.StartAsync(() =>
         {
             managementPort = FreePort();
-            return GatewayHost.Build([$"--Gateway:DataDirectory={dataDirectory}", "--Gateway:FlightSql:Listen=https://127.0.0.1:0", $"--Gateway:Management:Listen=https://127.0.0.1:{managementPort}"]);
+            return TestGateway.Build([$"--Gateway:DataDirectory={dataDirectory}", "--Gateway:FlightSql:Listen=https://127.0.0.1:0", $"--Gateway:Management:Listen=https://127.0.0.1:{managementPort}"]);
         });
         var flight = new Uri(app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.First(a => !a.Contains($":{managementPort}")));
         var management = new Uri($"https://127.0.0.1:{managementPort}");
@@ -61,7 +61,7 @@ public sealed class ManagementDefaultTests : IDisposable
     public async Task With_management_disabled_nothing_listens_on_the_management_port()
     {
         var managementPort = FreePort();
-        await using var app = GatewayHost.Build([$"--Gateway:DataDirectory={dataDirectory}", "--Gateway:FlightSql:Listen=https://127.0.0.1:0", "--Gateway:Management:Enabled=false", $"--Gateway:Management:Listen=https://127.0.0.1:{managementPort}"]);
+        await using var app = TestGateway.Build([$"--Gateway:DataDirectory={dataDirectory}", "--Gateway:FlightSql:Listen=https://127.0.0.1:0", "--Gateway:Management:Enabled=false", $"--Gateway:Management:Listen=https://127.0.0.1:{managementPort}"]);
         await app.StartAsync();
         var addresses = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses;
         Assert.DoesNotContain(addresses, a => a.Contains($":{managementPort}"));
@@ -89,6 +89,7 @@ public sealed class ManagementDefaultTests : IDisposable
     {
         Directory.CreateDirectory(GatewayConfigFile.DirectoryIn(dataDirectory));
         File.WriteAllText(GatewayConfigFile.PathIn(dataDirectory), serverYaml);
+        TestGateway.WriteState(dataDirectory);   // the command reads the state a server there would use
         var output = new StringWriter();
         var error = new StringWriter();
         var exit = await Cli.RunAsync(["server", "pair", "--repo", dataDirectory], new CliContext(output, error, TextReader.Null));

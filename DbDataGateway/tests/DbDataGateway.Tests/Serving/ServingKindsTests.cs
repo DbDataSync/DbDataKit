@@ -1,20 +1,23 @@
 using DbDataGateway.Server.Serving;
 using DbDataKit.Serving.Semantic;
 using DbDataKit.State;
+using DbDataKit.Testing.State;
 
 namespace DbDataGateway.Tests.Serving;
 
 /// <summary>Plan 30 PB01: the serving kinds are in the registry, and the stores publish through it.</summary>
 public sealed class ServingKindsTests : IDisposable
 {
-    private readonly string file = Path.Combine(Path.GetTempPath(), "dbdata-serving-kinds-" + Guid.NewGuid().ToString("N") + ".db");
+    private TestStateDatabase? _database;
+
+    private TestStateDatabase Database => _database ??= TestStateDatabase.Create();
 
     public void Dispose()
     {
-        foreach (var path in new[] { file, file + "-wal", file + "-shm" }.Where(File.Exists)) File.Delete(path);
+        _database?.Dispose();
     }
 
-    private StateDatabase Open() => new(file, StateLayout.Create(StateEngineIds.Sqlite, [DefinitionsModule.Module], new StateScope(Group: "main")));
+    private StateDatabase Open() => Database.Open([DefinitionsModule.Module], new StateScope(Group: "main"));
 
     [Fact]
     public void Every_serving_kind_is_registered_for_serving_targets_in_serve_mode()

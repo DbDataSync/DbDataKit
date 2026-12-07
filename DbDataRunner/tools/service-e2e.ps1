@@ -1,7 +1,7 @@
-# Installs the Windows service from a published dbdatarunner, starts it, checks it answers, restarts it, stops it and removes it again, all through
-# `dbdatarunner service ...` (the Service Control Manager, for real) and the account the runner is meant to run under, NT SERVICE\DbDataRunner (plan 28 section 5:
+# Installs the Windows service from a published dbdatakit-runner, starts it, checks it answers, restarts it, stops it and removes it again, all through
+# `dbdatakit-runner service ...` (the Service Control Manager, for real) and the account the runner is meant to run under, NT SERVICE\DbDataRunner (plan 28 section 5:
 # the tasks it starts run as that account). Run from an elevated prompt, as a windows-latest runner is. Plan 28a R27.
-# Usage: pwsh service-e2e.ps1 -Exe <path to the published dbdatarunner.exe>
+# Usage: pwsh service-e2e.ps1 -Exe <path to the published dbdatakit-runner.exe>
 # The directory the exe is in gets the install ACL (administrators and SYSTEM full, the service read and run): give it a copy, not the build output.
 # The install keeps what the directory inherits (as under Program Files, where Users may only read), and `service check` fails a binary directory that Users can write. A hosted runner's temp
 # folder gives Users write access, so the script does what Program Files does for a real install, right before each `service check`: cuts the inheritance and leaves Users read and run.
@@ -13,11 +13,11 @@ $Account = 'NT SERVICE\DbDataRunner'
 $Data = Join-Path $env:ProgramData 'DbDataKit\runner'
 
 function Run([string[]]$cliArgs, [int[]]$ok = @(0)) {
-  Write-Host "> dbdatarunner $($cliArgs -join ' ')"
+  Write-Host "> dbdatakit-runner $($cliArgs -join ' ')"
   & $Exe @cliArgs
   $code = $LASTEXITCODE
   Write-Host "  exit $code"
-  if ($ok -notcontains $code) { throw "dbdatarunner $($cliArgs -join ' ') exited $code (expected $($ok -join '/'))." }
+  if ($ok -notcontains $code) { throw "dbdatakit-runner $($cliArgs -join ' ') exited $code (expected $($ok -join '/'))." }
 }
 
 function Diagnose {

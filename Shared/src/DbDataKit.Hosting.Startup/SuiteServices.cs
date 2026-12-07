@@ -3,12 +3,16 @@ namespace DbDataKit.Hosting.Startup;
 /// <summary>
 /// One service of the suite, as the install, the service manager and the startup sequence name it.
 /// </summary>
-/// <param name="Program">The program in lower case (<c>dbdatagateway</c>): the systemd unit, the Linux system user, the folder of its logs and the name in <c>startup-failure-&lt;program&gt;.txt</c>.</param>
+/// <param name="Product">The service's product id (<c>dbdatagateway</c>): what the server reports on <c>/version</c> and joins the console with.</param>
+/// <param name="Program">The service's program in lower case (<c>dbdatakit-gateway</c>): what a person types, its file without <c>.exe</c>, the systemd
+/// unit, the Linux system user, the folder of its logs and the name in <c>startup-failure-&lt;program&gt;.txt</c>. It is also the release name: the
+/// <c>product</c> of its <c>dist.json</c>, the release tag <c>dbdatakit-gateway/v&lt;version&gt;</c>, the zips and the install folder
+/// (<c>/opt/dbdatakit-gateway</c>, <c>%ProgramFiles%\dbdatakit-gateway</c>).</param>
 /// <param name="WindowsName">The Windows service (<c>DbDataGateway</c>); the service runs as <c>NT SERVICE\&lt;WindowsName&gt;</c>.</param>
 /// <param name="Description">The description the service manager shows.</param>
 /// <param name="DataFolder">The service's folder under the data root (<c>gateway</c> in <c>C:\ProgramData\DbDataKit\gateway</c>).</param>
 /// <param name="StartOrder">The order a machine that runs several services starts them in: the console first, since the others join it.</param>
-public sealed record SuiteService(string Program, string WindowsName, string Description, string DataFolder, int StartOrder)
+public sealed record SuiteService(string Product, string Program, string WindowsName, string Description, string DataFolder, int StartOrder)
 {
     /// <summary>The name the service manager lists the Windows service under: the service's own name (<c>DbDataGateway</c>).</summary>
     public string DisplayName => WindowsName;
@@ -19,19 +23,25 @@ public sealed record SuiteService(string Program, string WindowsName, string Des
     /// <summary>The Linux system user the service runs as, in the group <see cref="SuiteServices.LinuxGroup"/>.</summary>
     public string LinuxUser => Program;
 
+    /// <summary>
+    /// The name its releases carry: the tag <c>dbdatakit-gateway/v&lt;version&gt;</c>, the zips (<c>dbdatakit-gateway-v&lt;version&gt;-&lt;rid&gt;.zip</c>), the
+    /// image and the install folder. It is the program's name, so a person meets one name for the program they type and the package they install.
+    /// </summary>
+    public string ReleaseName => Program;
+
     /// <summary>The account the service runs as on this operating system.</summary>
     public string Account => OperatingSystem.IsWindows() ? WindowsAccount : LinuxUser;
 
-    /// <summary>The name of the file a start of this service leaves: <c>startup-failure-dbdatagateway.txt</c>.</summary>
+    /// <summary>The name of the file a start of this service leaves: <c>startup-failure-dbdatakit-gateway.txt</c>.</summary>
     public string FailureFileName => $"startup-failure-{Program}.txt";
 
-    /// <summary>The service's own folder of logs under the shared logs folder: <c>dbdatagateway</c>.</summary>
+    /// <summary>The service's own folder of logs under the shared logs folder: <c>dbdatakit-gateway</c>.</summary>
     public string LogFolder => Program;
 
     /// <summary>
     /// The failure file of this service under the logs folder <paramref name="logsRoot"/>. On Windows it is in the shared folder
-    /// (<c>C:\ProgramData\DbDataKit\logs\startup-failure-dbdatagateway.txt</c>); on Linux and macOS in the service's own folder, which systemd makes for
-    /// the service's user (<c>/var/log/dbdatakit/dbdatagateway/startup-failure-dbdatagateway.txt</c>), since only root can create a file in
+    /// (<c>C:\ProgramData\DbDataKit\logs\startup-failure-dbdatakit-gateway.txt</c>); on Linux and macOS in the service's own folder, which systemd makes for
+    /// the service's user (<c>/var/log/dbdatakit/dbdatakit-gateway/startup-failure-dbdatakit-gateway.txt</c>), since only root can create a file in
     /// <c>/var/log/dbdatakit</c>.
     /// Design: docs/install.md#logs-and-the-startup-failure-file
     /// </summary>
@@ -44,8 +54,8 @@ public sealed record SuiteService(string Program, string WindowsName, string Des
     /// </summary>
     public string SettingsFile => Program switch
     {
-        "dbdatakit" => "settings.yaml",
-        "dbdatagateway" => Path.Combine("config", "server.yaml"),
+        "dbdatakit-console" => "settings.yaml",
+        "dbdatakit-gateway" => Path.Combine("config", "server.yaml"),
         _ => "server.yaml",
     };
 
@@ -64,16 +74,16 @@ public static class SuiteServices
     /// <summary>The Linux group every service's user is in; it owns the shared logs folder.</summary>
     public const string LinuxGroup = "dbdatakit";
 
-    public static SuiteService Console { get; } = new("dbdatakit", "DbDataKit",
+    public static SuiteService Console { get; } = new("dbdatakit", "dbdatakit-console", "DbDataKit",
         "DbDataKit console: sign-in, users and management of the Gateway, Runner and Workspace servers.", "server", 1);
 
-    public static SuiteService Gateway { get; } = new("dbdatagateway", "DbDataGateway",
+    public static SuiteService Gateway { get; } = new("dbdatagateway", "dbdatakit-gateway", "DbDataGateway",
         "DbDataKit gateway: serves data, semantic models, master data, apps, dashboards and reports to people, applications and agents.", "gateway", 2);
 
-    public static SuiteService Runner { get; } = new("dbdatarunner", "DbDataRunner",
+    public static SuiteService Runner { get; } = new("dbdatarunner", "dbdatakit-runner", "DbDataRunner",
         "DbDataKit runner: runs published tasks (data loads, replication, deployments and quality checks) on schedule or on demand.", "runner", 3);
 
-    public static SuiteService Workspace { get; } = new("dbdataworkspace", "DbDataWorkspace",
+    public static SuiteService Workspace { get; } = new("dbdataworkspace", "dbdatakit-workspace", "DbDataWorkspace",
         "DbDataKit workspace: where people and agents author, test and publish apps, data models, replications and master data.", "workspace", 4);
 
     /// <summary>
@@ -102,20 +112,21 @@ public static class SuiteServices
     /// <summary>The sub-block of <paramref name="service"/>.</summary>
     public static PortRange PortsOf(SuiteService service) => service.Program switch
     {
-        "dbdatakit" => ConsolePorts,
-        "dbdatagateway" => GatewayPorts,
-        "dbdatarunner" => RunnerPorts,
-        "dbdataworkspace" => WorkspacePorts,
+        "dbdatakit-console" => ConsolePorts,
+        "dbdatakit-gateway" => GatewayPorts,
+        "dbdatakit-runner" => RunnerPorts,
+        "dbdatakit-workspace" => WorkspacePorts,
         _ => throw new ArgumentException($"'{service.Program}' is not a service of the suite.", nameof(service)),
     };
 
     /// <summary>The four services in their start order.</summary>
     public static IReadOnlyList<SuiteService> All { get; } = [Console, Gateway, Runner, Workspace];
 
-    /// <summary>The service whose program is <paramref name="program"/> (any case), or null.</summary>
-    public static SuiteService? Find(string program) =>
-        All.FirstOrDefault(s => string.Equals(s.Program, program, StringComparison.OrdinalIgnoreCase)
-                                || string.Equals(s.WindowsName, program, StringComparison.OrdinalIgnoreCase));
+    /// <summary>The service whose program, product or Windows name is <paramref name="name"/> (any case), or null.</summary>
+    public static SuiteService? Find(string name) =>
+        All.FirstOrDefault(s => string.Equals(s.Product, name, StringComparison.OrdinalIgnoreCase)
+                                || string.Equals(s.Program, name, StringComparison.OrdinalIgnoreCase)
+                                || string.Equals(s.WindowsName, name, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>The data root of an install: <c>C:\ProgramData\DbDataKit</c> on Windows, <c>/var/lib/dbdatakit</c> elsewhere.</summary>
     public static string MachineDataRoot =>

@@ -145,7 +145,7 @@ A command you run by hand on a service's data folder needs the password too:
 
 ```
 $ export DBDATAKIT_DEV_STATE_PASSWORD="$(cat .dev/state/password)"
-$ dotnet DbDataKit/src/DbDataKit.Server/bin/Debug/net10.0/dbdatakit.dll instance list --repo .dev/server
+$ dotnet DbDataKit/src/DbDataKit.Server/bin/Debug/net10.0/dbdatakit-console.dll instance list --repo .dev/server
 ```
 
 When a service's data folder is new, `start` drops the schemas an earlier folder of that service left in the database, so the service starts empty.
@@ -250,9 +250,9 @@ master data models, and drafts dashboards, reports and changes. It cannot answer
 writes the token to `.dev/gateway-end-user-token`:
 
 ```
-dotnet DbDataGateway/src/DbDataGateway.Server/bin/Debug/net10.0/dbdatagateway.dll identity service-account-add --name development-end-user --repo .dev/gateway
-dotnet DbDataGateway/src/DbDataGateway.Server/bin/Debug/net10.0/dbdatagateway.dll identity assign --user <its id> --server <the Gateway's instanceId> --roles viewer,author --repo .dev/gateway
-dotnet DbDataGateway/src/DbDataGateway.Server/bin/Debug/net10.0/dbdatagateway.dll identity token-create --account development-end-user --name "development Gateway MCP proxy" --days 365 --repo .dev/gateway
+dotnet DbDataGateway/src/DbDataGateway.Server/bin/Debug/net10.0/dbdatakit-gateway.dll identity service-account-add --name development-end-user --repo .dev/gateway
+dotnet DbDataGateway/src/DbDataGateway.Server/bin/Debug/net10.0/dbdatakit-gateway.dll identity assign --user <its id> --server <the Gateway's instanceId> --roles viewer,author --repo .dev/gateway
+dotnet DbDataGateway/src/DbDataGateway.Server/bin/Debug/net10.0/dbdatakit-gateway.dll identity token-create --account development-end-user --name "development Gateway MCP proxy" --days 365 --repo .dev/gateway
 ```
 
 A read runs at once. A tool that changes something waits in the Gateway's own inbox, which the console's Approvals page shows. You approve it there

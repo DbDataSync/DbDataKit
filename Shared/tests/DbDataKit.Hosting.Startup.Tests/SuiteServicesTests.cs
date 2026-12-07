@@ -5,18 +5,20 @@ public sealed class SuiteServicesTests
     [Fact]
     public void The_table_holds_the_four_services_in_start_order_with_their_names_accounts_and_files()
     {
-        Assert.Equal(["dbdatakit", "dbdatagateway", "dbdatarunner", "dbdataworkspace"], SuiteServices.All.Select(s => s.Program));
+        Assert.Equal(["dbdatakit", "dbdatagateway", "dbdatarunner", "dbdataworkspace"], SuiteServices.All.Select(s => s.Product));
+        Assert.Equal(["dbdatakit-console", "dbdatakit-gateway", "dbdatakit-runner", "dbdatakit-workspace"], SuiteServices.All.Select(s => s.Program));
         Assert.Equal(["DbDataKit", "DbDataGateway", "DbDataRunner", "DbDataWorkspace"], SuiteServices.All.Select(s => s.WindowsName));
         Assert.Equal(["server", "gateway", "runner", "workspace"], SuiteServices.All.Select(s => s.DataFolder));
         Assert.Equal([1, 2, 3, 4], SuiteServices.All.Select(s => s.StartOrder));
         Assert.Equal(@"NT SERVICE\DbDataGateway", SuiteServices.Gateway.WindowsAccount);
-        Assert.Equal("dbdatagateway", SuiteServices.Gateway.LinuxUser);
-        Assert.Equal("startup-failure-dbdatagateway.txt", SuiteServices.Gateway.FailureFileName);
+        Assert.Equal("dbdatakit-gateway", SuiteServices.Gateway.LinuxUser);
+        Assert.Equal("startup-failure-dbdatakit-gateway.txt", SuiteServices.Gateway.FailureFileName);
         Assert.Equal([@"NT SERVICE\DbDataKit", @"NT SERVICE\DbDataGateway", @"NT SERVICE\DbDataRunner", @"NT SERVICE\DbDataWorkspace"],
             SuiteServices.All.Select(s => s.WindowsAccount));
         Assert.Equal(["DbDataKit", "DbDataGateway", "DbDataRunner", "DbDataWorkspace"], SuiteServices.All.Select(s => s.DisplayName));
         Assert.Same(SuiteServices.Workspace, SuiteServices.Find("DbDataWorkspace"));
         Assert.Same(SuiteServices.Runner, SuiteServices.Find("dbdatarunner"));
+        Assert.Same(SuiteServices.Runner, SuiteServices.Find("dbdatakit-runner"));
         Assert.Null(SuiteServices.Find("dbdatasync"));
     }
 
@@ -26,11 +28,11 @@ public sealed class SuiteServicesTests
         // systemd makes /var/log/dbdatakit/<program> for the service's user (LogsDirectory=); only root can create a file in /var/log/dbdatakit itself
         var logs = Path.Combine(Path.GetTempPath(), "logs");
         Assert.Equal(OperatingSystem.IsWindows()
-                ? Path.Combine(logs, "startup-failure-dbdatagateway.txt")
-                : Path.Combine(logs, "dbdatagateway", "startup-failure-dbdatagateway.txt"),
+                ? Path.Combine(logs, "startup-failure-dbdatakit-gateway.txt")
+                : Path.Combine(logs, "dbdatakit-gateway", "startup-failure-dbdatakit-gateway.txt"),
             SuiteServices.Gateway.FailureFileIn(logs));
         if (!OperatingSystem.IsWindows())
-            Assert.Equal("/var/log/dbdatakit/dbdatarunner/startup-failure-dbdatarunner.txt", SuiteServices.Runner.FailureFileIn(SuiteServices.MachineLogsRoot));
+            Assert.Equal("/var/log/dbdatakit/dbdatakit-runner/startup-failure-dbdatakit-runner.txt", SuiteServices.Runner.FailureFileIn(SuiteServices.MachineLogsRoot));
     }
 
     [Fact]

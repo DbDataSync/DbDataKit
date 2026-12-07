@@ -18,7 +18,7 @@ public sealed class RunCancelApiTests
     [Fact]
     public async Task A_run_in_flight_is_stopped_by_an_operator_is_not_retried_and_is_on_the_audit()
     {
-        await using var h = new RunnerHarness(StateEngineIds.Sqlite);
+        await using var h = new RunnerHarness();
         h.Install(SamplePackage.Task("waits", limits: new DbDataKit.Runner.TaskLimits(Attempts: 3)));
         await h.StartAsync();
         Assert.Equal(HttpStatusCode.Accepted, (await h.PostAsync("/api/v1/tasks/sample/dev/waits/run")).Status);
@@ -44,7 +44,7 @@ public sealed class RunCancelApiTests
     [Fact]
     public async Task The_paired_client_cancels_a_run_and_is_told_false_for_a_run_that_is_not_there()
     {
-        await using var h = new RunnerHarness(StateEngineIds.Sqlite);
+        await using var h = new RunnerHarness();
         h.Install(SamplePackage.Task("waits"));
         await h.StartAsync();
         var directory = Directory.CreateTempSubdirectory("dbdr-cancel-client-").FullName;

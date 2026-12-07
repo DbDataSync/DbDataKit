@@ -110,6 +110,56 @@ product's map in `testenv/env/` adds the few names a suite reads that this set d
 Left out on purpose: `DBDATASYNC_MSSQL_SA_PASSWORD` and `DBDATASYNC_POSTGRES_PASSWORD` (variables of a `docker-compose.yml` that is gone; the Sync dev
 harness no longer refuses them: the password is `DBDATAKIT_TEST_PASSWORD`). GitHub secrets and repository variables keep their names.
 
+## The state engine of a test run
+
+Every test that keeps a state gets a database of its own from the library `DbDataKit.Testing.State`, which drops it when the test ends
+(`Shared/src/DbDataKit.Testing.State/README.md` has the examples). One variable chooses the engine of a whole run:
+
+- `DBDATAKIT_TEST_STATE_ENGINE` not set, or `postgres`: a database on the PostgreSQL that `DBDATAKIT_TEST_POSTGRES` names.
+- `mssql`: a database on the SQL Server that `DBDATAKIT_TEST_SQLSERVER` names.
+- `sqlite`: a file in a temporary folder, or `state.db` in the folder of the service under test.
+
+A test that is about the engines runs once on each. Outside the state library's own suites such a test runs on PostgreSQL and SQL Server. A test
+of something a file cannot do, such as a group of two instances, runs on the run's engine when it is a server. In a SQLite run it takes
+PostgreSQL, or SQL Server when only SQL Server is up.
+
+When an engine is not running:
+
+- On a developer's machine, the test is skipped with a message that says how to start the engine.
+- With `DBDATAKIT_TEST_REQUIRE_STATE_ENGINE=true`, a test on the run's engine fails instead.
+- With `DBDATAKIT_TEST_REQUIRE_POSTGRES=true` (and `..._SQLSERVER`, `..._POSTGRES16`, `..._SQLSERVER2022`), a test on that engine fails.
+  `testenv/testenv.sh env` prints this variable for every engine it started.
+
+A CI job names its state engine once, on the step that starts its engines. `testenv/testenv.sh up state` starts the engine the variable names
+(nothing for `sqlite`), and `env` passes the variable and `DBDATAKIT_TEST_REQUIRE_STATE_ENGINE=true` to the steps after it:
+
+```yaml
+      - name: Start the state engine
+        working-directory: .
+        env:
+          DBDATAKIT_TEST_STATE_ENGINE: postgres
+        run: |
+          testenv/testenv.sh up state
+          testenv/testenv.sh env dbdatakit --dotenv >> "$GITHUB_ENV"
+```
+
+Which engine each CI job names:
+
+- A Linux job: `postgres`, which testenv starts in a container.
+- A Windows job: `sqlite`. A Windows runner cannot run the testenv containers, so its tests keep their state in SQLite files. The job sets the
+  two variables itself, in its `env:` section or in a step that writes them to `$GITHUB_ENV`. Without them, the tests ask for PostgreSQL, which
+  is not there.
+- A job that starts no engine because it tests something else, such as the PDF export job `views-export` of `shared-ci.yml`: `sqlite`, on both
+  systems.
+
+The Runner's suite also runs with its state on SQL Server and on SQLite, in the job `state-engines` of
+`dbdatarunner-ci.yml`, when a change touches the engines.
+
+A test that takes the run's engine passes on a server engine and on SQLite. Where a service behaves differently on the two, the test asks the
+database it was given (`IsServer`) and expects what that engine does. For example, a Gateway on a server engine is a group and keeps its
+pairing codes in its state, while a Gateway on SQLite runs alone and reads them from `pairing-codes.json`. The Gateway's tests make their codes
+with `TestGateway.PairingFilesOf(folder)`, which writes them where that Gateway reads them.
+
 ## The file servers and object stores (plan 27a IX04 to IX06)
 
 `testenv/testenv.sh up sftp ssh ftps` starts three small servers for `DbDataKit.Connections.Files.Tests` (not part of a bare `up`): `sftp` (`atmoz/sftp`, SFTP only, port 13022, folder `/upload`, a key pair made in the cache folder), `ssh` (`linuxserver/openssh-server`, commands and `scp` allowed, port 13023, folder `/config`) and `ftps` (`stilliard/pure-ftpd`, explicit TLS required, port 13021 and passive ports 30000 to 30009, a certificate it makes for `localhost`). Variables: `DBDATAKIT_TEST_SFTP_HOST/_PORT/_USER/_PASSWORD/_ROOT/_KEY_FILE`, `DBDATAKIT_TEST_SSH_HOST/_PORT/_USER/_PASSWORD/_ROOT`, `DBDATAKIT_TEST_FTPS_HOST/_PORT/_USER/_PASSWORD/_CERT_SHA256`. `testenv/testenv.sh up s3 azurite` adds the object stores (IX06): `s3` (Adobe's S3Mock, port 13090, bucket `dbkit`, it does not check signatures) and `azurite` (Microsoft's Azure Storage emulator, blob service on port 13100, the well-known account `devstoreaccount1`, it checks every Shared Key signature): `DBDATAKIT_TEST_S3_ENDPOINT/_ACCESS_KEY/_SECRET_KEY/_BUCKET`, `DBDATAKIT_TEST_AZURITE_ENDPOINT/_ACCOUNT/_KEY/_CONTAINER`. The tests skip (saying what to start) without them; `DBDATAKIT_TEST_REQUIRE_FILE_SERVERS=true` makes a missing variable a failure. In a cloud session pull each image through the mirror and tag it (`docker pull mirror.gcr.io/atmoz/sftp:alpine && docker tag mirror.gcr.io/atmoz/sftp:alpine atmoz/sftp:alpine`, the same for `linuxserver/openssh-server:latest` and `stilliard/pure-ftpd:latest`, `adobe/s3mock:latest`; Azurite pulls from `mcr.microsoft.com` directly), then `DBDATAKIT_TEST_PULL=false testenv/testenv.sh up sftp ssh ftps s3 azurite`. `testenv.sh down` removes every testenv container on the machine, other sessions' included: when sharing a machine remove only yours (`docker rm -f dbkit-test-sftp ...`).

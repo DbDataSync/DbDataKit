@@ -6,7 +6,7 @@ using DbDataKit.State;
 namespace DbDataWorkspace.Server;
 
 /// <summary>
-/// <c>dbdataworkspace project add|create|list</c> and <c>workspace list</c> on the server's directory, with the server stopped or running: the operator's way to give a new server its first project without a console (the management API
+/// <c>dbdatakit-workspace project add|create|list</c> and <c>workspace list</c> on the server's directory, with the server stopped or running: the operator's way to give a new server its first project without a console (the management API
 /// does the same for a console, with a token). The rules are the API's: a project's name is checked, a taken name is refused, and a project is a git repository.
 /// </summary>
 public static class WorkspaceAdminCommand

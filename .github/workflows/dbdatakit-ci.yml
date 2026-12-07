@@ -71,14 +71,24 @@ jobs:
           product: DbDataKit
           global-json: DbDataKit/global.json
       - run: dotnet build DbDataKit.slnf -c Release
-      # The host's state tests (ConsoleStateEngineTests, ConsoleActivityTests, the state verbs) run on SQL Server and PostgreSQL; without the engines they skip, 31 of them (docs/ci-lessons.md).
-      # Docker is on the Linux runner only.
-      - name: Start the test SQL Server and PostgreSQL
-        if: ${{ runner.os == 'Linux' && needs.changes.outputs.engines == 'true' }}
+      # Every test of a host keeps its state in a database of its own (DbDataKit.Testing.State): on Linux in PostgreSQL, which is always up, with the state tests' SQL Server
+      # rows (ConsoleStateEngineTests, the state verbs) joining it when the engines changed; on Windows, which has no containers, in SQLite files (the step after it).
+      - name: Start the state engine (and SQL Server)
+        if: ${{ runner.os == 'Linux' }}
         working-directory: .
+        env:
+          DBDATAKIT_TEST_STATE_ENGINE: postgres   # the state engine of this job's tests: testenv starts it and requires it (Shared/src/DbDataKit.Testing.State)
         run: |
-          testenv/testenv.sh up mssql postgres
+          testenv/testenv.sh up state ${{ needs.changes.outputs.engines == 'true' && 'mssql' || '' }}
           testenv/testenv.sh env dbdatakit --dotenv >> "$GITHUB_ENV"
+      # A Windows runner has no container for PostgreSQL or SQL Server, so there the tests keep their state in SQLite files, required
+      # (Shared/src/DbDataKit.Testing.State); without this they ask for PostgreSQL, the default, and skip or fail.
+      - name: Name the state engine (Windows, SQLite)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          echo "DBDATAKIT_TEST_STATE_ENGINE=sqlite" >> "$GITHUB_ENV"
+          echo "DBDATAKIT_TEST_REQUIRE_STATE_ENGINE=true" >> "$GITHUB_ENV"
       # On Windows a pull request leaves out the tests marked FullRunOnWindows (docs/ci-lessons.md, "How long a pull request's jobs may take").
       - run: dotnet test --project tests/DbDataKit.Server.Tests -c Release --no-build --minimum-expected-tests 10 --retry-failed-tests 1 --retry-failed-tests-max-tests 20 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results" ${{ matrix.os == 'windows-latest' && github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'ci:full') && '--filter-not-trait "Category=FullRunOnWindows"' || '' }}
       # the tests this job ran twice, in the artifact retry-report-...: docs/ci-lessons.md, "Retries and the retry report"
@@ -128,10 +138,12 @@ jobs:
           scripts/fetch-bun.sh
           echo "$GITHUB_WORKSPACE/.bun/linux-x64" >> "$GITHUB_PATH"
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
-      - name: Start the test SQL Server and PostgreSQL
+      - name: Start the state engine and SQL Server
         working-directory: .
+        env:
+          DBDATAKIT_TEST_STATE_ENGINE: postgres   # the state engine of this job's tests: testenv starts it and requires it (Shared/src/DbDataKit.Testing.State)
         run: |
-          testenv/testenv.sh up mssql postgres
+          testenv/testenv.sh up state mssql
           testenv/testenv.sh env dbdatakit --dotenv >> "$GITHUB_ENV"
       - run: dotnet test --project tests/DbDataKit.Server.Servers.Tests -c Debug --no-build --minimum-expected-tests 4 --retry-failed-tests 1 --retry-failed-tests-max-tests 20 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
         env:
@@ -290,10 +302,10 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Build the image
-        run: docker build -f DbDataKit/Dockerfile -t dbdatakit:ci .
+        run: docker build -f DbDataKit/Dockerfile -t dbdatakit-console:ci .
       - name: Start it and wait for its health check
         run: |
-          docker run -d --name ddk -p 7800:7800 dbdatakit:ci
+          docker run -d --name ddk -p 7800:7800 dbdatakit-console:ci
           for i in $(seq 1 40); do
             status="$(docker inspect -f '{{.State.Health.Status}}' ddk)"
             [ "$status" = healthy ] && break
@@ -306,7 +318,7 @@ jobs:
           curl -skf https://localhost:7800/version | grep -q '"product":"dbdatakit"'
           curl -skf https://localhost:7800/ | grep -q '<div id="root">'
           test "$(curl -sk -o /dev/null -w '%{http_code}' https://localhost:7800/api/users)" = 401
-          docker exec ddk dotnet /app/dbdatakit.dll user invite --email ci@example.invalid --url https://localhost:7800 | grep -q '/invite#'
+          docker exec ddk dotnet /app/dbdatakit-console.dll user invite --email ci@example.invalid --url https://localhost:7800 | grep -q '/invite#'
           test "$(docker exec ddk id -u)" != 0
 
   # Each compose file of dist/compose starts a product with the console: the product announces itself on the console's private port, waits as pending, and is paired when confirmed (plan 13a, L03).

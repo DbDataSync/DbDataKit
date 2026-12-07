@@ -22,7 +22,7 @@ public sealed class PgwireModuleTests : IDisposable
     {
         Directory.CreateDirectory(GatewayConfigFile.DirectoryIn(_dir));
         File.WriteAllText(GatewayConfigFile.PathIn(_dir), "modules: [flightsql, pgwire]\n");
-        var error = Assert.Throws<GatewayConfigException>(() => GatewayHost.Build([$"--Gateway:DataDirectory={_dir}"]));
+        var error = Assert.Throws<GatewayConfigException>(() => TestGateway.Build([$"--Gateway:DataDirectory={_dir}"]));
         Assert.Contains("`pgwire`", error.Message);
         Assert.Contains("modules", error.Message, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("not built", error.Message);

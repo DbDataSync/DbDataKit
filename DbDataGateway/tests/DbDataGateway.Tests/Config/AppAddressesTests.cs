@@ -38,7 +38,6 @@ public sealed class AppAddressesTests : IDisposable
 
     public void Dispose()
     {
-        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
         try { Directory.Delete(folder, true); } catch (IOException) { }
     }
 
@@ -183,7 +182,7 @@ public sealed class AppAddressesTests : IDisposable
     [Fact]
     public void A_binding_is_a_redirect_uri_of_the_instances_client_and_of_the_hosts_when_added_and_gone_when_removed()
     {
-        var database = GatewayState.Open(folder);
+        var database = TestGateway.StateOf(folder);
         var clients = new OidcClients(database);
         var apps = new Uri("https://apps.test:8818/");
         var primary = AppInstanceClients.CallbackOf(apps);

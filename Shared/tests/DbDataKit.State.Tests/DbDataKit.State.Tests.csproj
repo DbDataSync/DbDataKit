@@ -1,5 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
+    <!-- the state library's own suites run their store theories on SQLite too (StateEngines.Engines) -->
+    <DefineConstants>$(DefineConstants);SQLITE_STATE_ROWS</DefineConstants>
+  </PropertyGroup>
+  <PropertyGroup>
     <OutputType>Exe</OutputType>
     <IsPackable>false</IsPackable>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
@@ -11,6 +15,7 @@
     <PackageReference Include="Npgsql" />
     <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
     <Using Include="Xunit" />
+    <ProjectReference Include="..\..\src\DbDataKit.Testing.State\DbDataKit.Testing.State.csproj" />
     <ProjectReference Include="..\..\src\DbDataKit.State\DbDataKit.State.csproj" />
     <ProjectReference Include="..\..\src\DbDataKit.State.Engines\DbDataKit.State.Engines.csproj" />
     <ProjectReference Include="..\..\src\DbDataKit.Knowledge.Index\DbDataKit.Knowledge.Index.csproj" />   <!-- plan 27a KN07: the knowledge index on the knowledge module -->

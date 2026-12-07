@@ -82,7 +82,7 @@ public sealed class ServerStartTests : StartupTestBase
         await Sequence().Step(StartupStep.State, _ => throw new IOException("The state database cannot be opened.")).RunAsync();
         var text = StartupFailureFile.DescribeLastStart(Logs, SuiteServices.Runner);
         Assert.StartsWith($"Startup-failure file: {FailureFile} (the last start failed):", text);
-        Assert.Contains("  Startup of dbdatarunner 1.2.3 failed at the state step", text);
+        Assert.Contains("  Startup of dbdatakit-runner 1.2.3 failed at the state step", text);
         Assert.Contains("  The state database cannot be opened.", text);
 
         File.WriteAllText(FailureFile, StartupFailureFile.ProgressLine(DateTimeOffset.UnixEpoch, StartupStep.Certificate) + Environment.NewLine);

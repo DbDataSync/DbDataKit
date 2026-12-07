@@ -158,7 +158,7 @@ public sealed class OnnxEmbeddingTests : IDisposable
     public void The_files_are_published_as_an_artifact_and_restored_from_the_payload_store_by_hash()
     {
         var folder = ModelOrSkip();
-        var database = _engines.Provision("Sqlite").Open([DefinitionsModule.Module, PayloadStore.Module], new StateScope(Group: "main"), time: new StateTestClock(DateTimeOffset.Parse("2026-11-12T12:00:00Z")));
+        var database = _engines.Provision("Postgres").Open([DefinitionsModule.Module, PayloadStore.Module], new StateScope(Group: "main"), time: new StateTestClock(DateTimeOffset.Parse("2026-11-12T12:00:00Z")));
         var payloads = new PayloadStore(database);
         var publisher = new DefinitionPublisher(database, ModelFiles.Registry(), payloads, "serving");
 

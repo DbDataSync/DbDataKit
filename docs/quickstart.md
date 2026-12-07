@@ -27,13 +27,13 @@ The demo database `demo` holds `customers` (4 rows) and `orders` (5 rows). `demo
 The console has no user yet, so the first administrator comes in through a **setup link**: an address that works once and ends after 24 hours. Make it on the machine, with the address you will open the console at:
 
 ```
-docker compose -f dist/compose/quickstart.yml exec console dotnet /app/dbdatakit.dll setup link --url https://localhost:7800
+docker compose -f dist/compose/quickstart.yml exec console dotnet /app/dbdatakit-console.dll setup link --url https://localhost:7800
 ```
 
 Open the link it prints (`https://localhost:7800/invite#<code>`) and register a passkey: you are the first administrator. Your browser warns about the certificate (it is self-signed); accept it for `localhost`. If the link has ended or is lost, run the same command again: it makes a new one, and the old one stops working. Once someone has signed up there is no setup link to make; to let another person in, make an invitation:
 
 ```
-docker compose -f dist/compose/quickstart.yml exec console dotnet /app/dbdatakit.dll user invite --role admin --email you@example.com --url https://localhost:7800
+docker compose -f dist/compose/quickstart.yml exec console dotnet /app/dbdatakit-console.dll user invite --role admin --email you@example.com --url https://localhost:7800
 ```
 
 After you sign in, **Setup** (under **Settings** in the navigation on the left) lists the first steps (pair the servers, add a connection, make a first project in the Workspace) and finishes each one by what the console actually has.
@@ -43,8 +43,8 @@ After you sign in, **Setup** (under **Settings** in the navigation on the left) 
 Each server announces itself to the console and waits. In the web app open **Servers**: the waiting ones are listed above the paired ones, each with a Confirm button. Confirm each of them (`dbdatagateway`). The same from the command line:
 
 ```
-docker compose -f dist/compose/quickstart.yml exec console dotnet /app/dbdatakit.dll instance pending
-docker compose -f dist/compose/quickstart.yml exec console dotnet /app/dbdatakit.dll instance confirm dbdatagateway
+docker compose -f dist/compose/quickstart.yml exec console dotnet /app/dbdatakit-console.dll instance pending
+docker compose -f dist/compose/quickstart.yml exec console dotnet /app/dbdatakit-console.dll instance confirm dbdatagateway
 ```
 
 A confirmed server shows as ready, with its version, and its screens open from its entry in the list.

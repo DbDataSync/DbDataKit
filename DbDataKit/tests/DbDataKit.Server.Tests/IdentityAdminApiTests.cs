@@ -10,7 +10,7 @@ using Microsoft.AspNetCore.Builder;
 namespace DbDataKit.Server.Tests;
 
 /// <summary>
-/// Plan 13a U21: the identity home's admin API on the management API of <c>dbdatakit identity run</c>. A console pairs with the home like any server; each kind (people, groups, role assignments, app clients, external group
+/// Plan 13a U21: the identity home's admin API on the management API of <c>dbdatakit-console identity run</c>. A console pairs with the home like any server; each kind (people, groups, role assignments, app clients, external group
 /// mappings, personal access tokens, service accounts) is listed, created and removed by an administrator, and refused to anyone else. The home serves no web app of its own any more.
 /// </summary>
 public sealed class IdentityAdminApiTests : IAsyncLifetime
@@ -28,7 +28,7 @@ public sealed class IdentityAdminApiTests : IAsyncLifetime
         app = await TestPorts.StartAsync(() =>
         {
             port = TestPorts.Free();
-            return IdentityHost.Build(new IdentityHostSettings(directory, new Uri($"https://localhost:{port}")), ConsoleHost.Certificate(directory), _ => { });
+            return TestConsole.Build(new IdentityHostSettings(directory, new Uri($"https://localhost:{port}")), ConsoleHost.Certificate(directory), _ => { });
         });
         var url = new Uri($"https://127.0.0.1:{port}");   // the home listens on the IPv4 loopback for localhost
 
@@ -48,7 +48,6 @@ public sealed class IdentityAdminApiTests : IAsyncLifetime
         http.Dispose();
         await app.StopAsync();
         await app.DisposeAsync();
-        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
         TestFolders.Delete(directory);
     }
 
@@ -76,7 +75,7 @@ public sealed class IdentityAdminApiTests : IAsyncLifetime
         var invite = await Call(HttpMethod.Post, "people", new { email = "ada@example.invalid", role = "viewer" });
         Assert.Equal(HttpStatusCode.OK, invite.Status);
         Assert.Contains("/invite#", (string)invite.Body!["url"]!);
-        var state = IdentityHostState.Open(directory);
+        var state = TestConsole.IdentityStateOf(directory);
         var ada = new IdentityUserStore(state).CreateUser("Ada Lovelace", "ada@example.invalid", UserRole.Viewer, emailVerified: true);
         Assert.Contains(await List("people", "people"), p => (string)p!["id"]! == ada.Id);
         Assert.Equal(HttpStatusCode.NoContent, (await Call(HttpMethod.Delete, $"people/{ada.Id}")).Status);
@@ -156,7 +155,7 @@ public sealed class IdentityAdminApiTests : IAsyncLifetime
             Assert.Equal(HttpStatusCode.Unauthorized, (await Call(method, path, body, roles: null)).Status);
         }
         // nothing was made by any of them
-        var state = IdentityHostState.Open(directory);
+        var state = TestConsole.IdentityStateOf(directory);
         Assert.Empty(new HomeDirectory(state).Groups());
         Assert.Empty(new OidcClients(state).List());
         Assert.Empty(new AccessTokens(state, new IdentityUserStore(state)).ServiceAccounts());
@@ -190,7 +189,7 @@ public sealed class IdentityAdminApiTests : IAsyncLifetime
     [Fact]
     public async Task Adding_a_person_to_a_group_names_the_person_as_its_target_and_the_group_in_its_details()
     {
-        var bo = new IdentityUserStore(IdentityHostState.Open(directory)).CreateUser("Bo", "bo@example.invalid", UserRole.Viewer, emailVerified: true);
+        var bo = new IdentityUserStore(TestConsole.IdentityStateOf(directory)).CreateUser("Bo", "bo@example.invalid", UserRole.Viewer, emailVerified: true);
         var analysts = (string)(await Call(HttpMethod.Post, "groups", new { name = "Analysts" })).Body!["id"]!;
 
         Assert.Equal(HttpStatusCode.NoContent, (await Call(HttpMethod.Post, $"groups/{analysts}/members", new { user = bo.Id })).Status);
@@ -216,7 +215,7 @@ public sealed class IdentityAdminApiTests : IAsyncLifetime
         run.Headers.TryAddWithoutValidation(ManagementAuthentication.TokenHeader, Token(ServerRole.Admin));
         using var ran = await http.SendAsync(run);
         Assert.Equal(HttpStatusCode.OK, ran.StatusCode);
-        Assert.Contains(new HomeDirectory(IdentityHostState.Open(directory)).Groups(), g => g.Name == "Approvers");
+        Assert.Contains(new HomeDirectory(TestConsole.IdentityStateOf(directory)).Groups(), g => g.Name == "Approvers");
         Assert.Contains(AuditEntries(), e => (string)e["command"]! == "group.create" && (string?)e["target"] == "Approvers");
     }
 
@@ -232,7 +231,7 @@ public sealed class IdentityAdminApiTests : IAsyncLifetime
     {
         var audit = new Recorded();
         var pipeline = new DbDataKit.Operations.OperationPipeline(new DbDataKit.Operations.OperationPipelineOptions { Audit = audit });
-        var operations = new IdentityOperations(IdentityHostState.Open(directory), "https://identity.example.invalid/");
+        var operations = new IdentityOperations(TestConsole.IdentityStateOf(directory), "https://identity.example.invalid/");
         var roles = DbDataKit.Web.Trust.OperationEndpoints.RoleNames(ServerRole.Admin);
 
         var person = await pipeline.InvokeAsync(operations.GroupList, new DbDataKit.Operations.OperationCaller("grace", roles, DbDataKit.Operations.OperationConnection.Web), null);
@@ -257,7 +256,7 @@ public sealed class IdentityAdminApiTests : IAsyncLifetime
         Assert.Contains("identity-invite", await anonymous.GetStringAsync(IdentityHome.InvitePath));
 
         var e = new StringWriter();
-        var exit = await ConsoleCli.RunAsync(["identity", "run", "--repo", directory, "--web-root", webRoot], new DbDataKit.Cli.CliContext(new StringWriter(), e, TextReader.Null));
+        var exit = await TestConsole.RunAsync(["identity", "run", "--repo", directory, "--web-root", webRoot], new DbDataKit.Cli.CliContext(new StringWriter(), e, TextReader.Null));
         Assert.Equal(DbDataKit.Cli.CliExit.Usage, exit);
         Assert.Contains("--web-root is gone", e.ToString());
     }

@@ -11,7 +11,7 @@ import { signInNewAdmin } from './people'
 // directory of its own, port 8641: no other story or fixture uses it), and the Runner is listed ready; a second command is cancelled and is audited. The
 // story invites its own administrator, so it sorts after identity-home (docs/ci-lessons.md, "Playwright (console)").
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..')
-const runnerDll = path.join(repoRoot, 'DbDataRunner/src/DbDataRunner.Server/bin/Debug/net10.0/dbdatarunner.dll')
+const runnerDll = path.join(repoRoot, 'DbDataRunner/src/DbDataRunner.Server/bin/Debug/net10.0/dbdatakit-runner.dll')
 const runnerPort = 8641
 const runnerUrl = `https://localhost:${runnerPort}`
 const runnerDirectory = path.join(os.tmpdir(), 'ddk-e2e-join')
@@ -46,6 +46,15 @@ test.describe.serial('adding a server by the command the console makes', () => {
     await expect(page.getByTestId('add-server-page')).toBeVisible()
     await expect(page.getByTestId('rail-add-server')).toHaveClass(/active/)
 
+    // an earlier try of this story (a retry) may have left a token of its own waiting, which the counts below would see; no other story makes one
+    const waitingRows = page.locator('[data-testid^="waiting-token-jt-"]')
+    const leftBehind = waitingRows.filter({ hasText: 'Joining Admin' })
+    await expect(page.getByTestId('add-server-waiting-empty').or(waitingRows.first())).toBeVisible()
+    for (let left = await leftBehind.count(); left > 0; left--) {
+      await leftBehind.first().getByTestId('waiting-token-cancel-button').click()
+      await expect(leftBehind).toHaveCount(left - 1)
+    }
+
     // nothing is made until a server is chosen; the address is the one this browser reached the console at
     await page.getByTestId('add-server-make-button').click()
     await expect(page.getByTestId('add-server-problem-product')).toBeVisible()
@@ -56,8 +65,7 @@ test.describe.serial('adding a server by the command the console makes', () => {
     await page.getByTestId('add-server-product-gateway').check()
     await page.getByTestId('add-server-make-button').click()
     const gatewayCommand = await page.getByTestId('add-server-command').inputValue()
-    expect(gatewayCommand).toMatch(/^dbdatagateway pair --host /)
-    const waitingRows = page.locator('[data-testid^="waiting-token-jt-"]')
+    expect(gatewayCommand).toMatch(/^dbdatakit-gateway pair --host /)
     await expect(waitingRows).toHaveCount(1)
     await waitingRows.first().getByTestId('waiting-token-cancel-button').click()
     await expect(waitingRows).toHaveCount(0)
@@ -73,7 +81,7 @@ test.describe.serial('adding a server by the command the console makes', () => {
     await page.getByTestId('add-server-make-button').click()
     await expect(page.getByTestId('add-server-made')).toContainText("Run this on the runner's machine")
     const command = await page.getByTestId('add-server-command').inputValue()
-    expect(command).toMatch(new RegExp(`^dbdatarunner pair --host ${baseURL} --token [a-z2-7]{26} --console-thumbprint sha256:[0-9a-f]{64}$`))
+    expect(command).toMatch(new RegExp(`^dbdatakit-runner pair --host ${baseURL} --token [a-z2-7]{26} --console-thumbprint sha256:[0-9a-f]{64}$`))
     const token = command.split(' ')[5]
     // localhost: the screen says only a server on this machine reaches it, which is where this Runner is
     await expect(page.getByTestId('add-server-loopback')).toBeVisible()
@@ -85,7 +93,7 @@ test.describe.serial('adding a server by the command the console makes', () => {
 
     // run the command on the Runner's machine as printed: with no service registered it says to start the server, which then joins at its start
     const [program, ...args] = command.split(' ')
-    expect(program).toBe('dbdatarunner')
+    expect(program).toBe('dbdatakit-runner')
     const paired = execFileSync('dotnet', ['exec', runnerDll, ...args, '--repo', runnerDirectory], { encoding: 'utf8' })
     expect(paired).toContain('Start the server to join')
     runner = spawn('dotnet', ['exec', runnerDll, 'server', 'run', '--repo', runnerDirectory, '--listen', runnerUrl], { stdio: ['ignore', 'pipe', 'pipe'] })

@@ -56,7 +56,7 @@ public sealed class DeliveryServiceTests
     [Fact]
     public async Task A_message_for_a_channel_that_is_not_configured_is_refused_to_the_caller()
     {
-        using var h = new DeliveryHarness(StateEngineIds.Sqlite);
+        using var h = new DeliveryHarness();
         var service = h.Service(new ChannelSet(new ScriptedChannel("mail", _ => DeliveryResult.Sent())), "a");
         var ex = await Assert.ThrowsAsync<UnknownChannelException>(() => service.SendAsync(Request("teams")));
         Assert.Contains("'teams' is not configured", ex.Message);
@@ -244,7 +244,7 @@ public sealed class DeliveryServiceTests
     [Fact]
     public async Task A_secret_that_cannot_be_read_is_a_temporary_failure_naming_the_key_and_the_reference()
     {
-        using var h = new DeliveryHarness(StateEngineIds.Sqlite);
+        using var h = new DeliveryHarness();
         var scrubber = new SecretScrubber();
         var channels = EchoKind.Channels(new MapResolver([]), scrubber, h.Clock);
         var service = h.Service(channels, "a", scrubber: scrubber);

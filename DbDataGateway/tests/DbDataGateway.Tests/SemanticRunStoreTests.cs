@@ -1,36 +1,34 @@
 using System.Text.Json.Nodes;
 using DbDataKit.Serving.Semantic;
 using DbDataKit.State;
+using DbDataKit.Testing.State;
 using DbDataGateway.Server.State;
 using DbDataGateway.Tests.Config;
 
 namespace DbDataGateway.Tests;
 
 /// <summary>
-/// Plan 14a SL23 (D21): the <c>semantic_runs</c> module and its store, on SQLite always and on SQL Server and PostgreSQL when <c>DBDATAKIT_TEST_SQLSERVER</c> and <c>DBDATAKIT_TEST_POSTGRES</c> are set (testenv): the module's
+/// Plan 14a SL23 (D21): the <c>semantic_runs</c> module and its store, on SQL Server and PostgreSQL (<c>DBDATAKIT_TEST_SQLSERVER</c> and <c>DBDATAKIT_TEST_POSTGRES</c>, from testenv): the module's
 /// conventions, a record written and read back, a person reading only their own (an administrator everyone's), counts by error code, and the 30 days of retention.
 /// </summary>
 public sealed class SemanticRunStoreTests : IDisposable
 {
     private readonly string _dir = Directory.CreateTempSubdirectory("dbgateway-runs-").FullName;
-    private ScratchStateDatabase? _scratch;
+    private TestStateDatabase? _scratch;
 
     public void Dispose()
     {
-        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
         _scratch?.Dispose();
         Directory.Delete(_dir, recursive: true);
     }
 
     private StateDatabase Open(string engine)
     {
-        if (engine == "sqlite") return GatewayState.Open(_dir);
-        _scratch = ScratchStateDatabase.For(engine);
-        var scratch = _scratch;
-        return GatewayState.Open(_dir, new StateSettings(engine == "mssql" ? StateEngineIds.MsSql : "postgres", scratch.Connection), text => text.Replace("env:" + scratch.PasswordVariable, scratch.Environment(scratch.PasswordVariable)));
+        _scratch = TestStateDatabase.Create(engine);
+        return _scratch.Open(GatewayState.Modules, GatewayState.ScopeOf());
     }
 
-    public static IEnumerable<object[]> Engines => [["sqlite"], ["mssql"], ["postgres"]];
+    public static IEnumerable<object[]> Engines => [["mssql"], ["postgres"]];
 
     private static readonly DateTimeOffset Now = DateTimeOffset.UtcNow;
 

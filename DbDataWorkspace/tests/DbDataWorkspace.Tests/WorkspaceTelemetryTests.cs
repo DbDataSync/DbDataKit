@@ -1,3 +1,4 @@
+using DbDataKit.Testing.State;
 using System.Net;
 using DbDataKit.Telemetry;
 using DbDataKit.Web.Trust;
@@ -10,12 +11,14 @@ namespace DbDataWorkspace.Tests;
 public sealed class WorkspaceTelemetryTests : IAsyncLifetime
 {
     private readonly string directory = Directory.CreateTempSubdirectory("ddw-telemetry-").FullName;
+    private readonly TestStateDatabase state = TestStateDatabase.Create();
     private readonly ConsoleIdentity console = new("console-1", ConsoleSigningKey.Generate());
 
     public ValueTask InitializeAsync() => ValueTask.CompletedTask;
 
     public ValueTask DisposeAsync()
     {
+        state.Dispose();
         try { Directory.Delete(directory, true); } catch (IOException) { }
         return ValueTask.CompletedTask;
     }
@@ -23,11 +26,11 @@ public sealed class WorkspaceTelemetryTests : IAsyncLifetime
     private async Task<(WebApplication App, HttpClient Http, string Token)> StartAsync(bool telemetry)
     {
         if (telemetry) File.WriteAllText(Path.Combine(directory, "server.yaml"), "telemetry:\n  enabled: true\n  endpoint: http://127.0.0.1:1\n");
-        var settings = new WorkspaceSettings(directory, new Uri("https://127.0.0.1:0"));
+        var settings = new WorkspaceSettings(directory, new Uri("https://127.0.0.1:0")) { State = state.ResolvedSettings };
         var app = WorkspaceServer.Build(settings, WorkspaceServer.Certificate(directory), _ => { });
         await app.StartAsync();
         var url = new Uri(app.Urls.First());
-        var code = WorkspaceState.Pairing(directory).Codes().Create(ServerRoles.Close(ServerRole.Viewer));
+        var code = WorkspaceState.Pairing(directory, state.Environment).Codes().Create(ServerRoles.Close(ServerRole.Viewer));
         var paired = await PairingClient.PairAsync(url, code.Code, console, ClientKind.Console, "test console");
         var http = new HttpClient(PairingClient.Pinned(paired.CertificateFingerprint)) { BaseAddress = url };
         return (app, http, console.Issuer().Issue(new ConsoleTokenRequest(paired.InstanceId, "ada", "Ada", ServerRole.Viewer)));

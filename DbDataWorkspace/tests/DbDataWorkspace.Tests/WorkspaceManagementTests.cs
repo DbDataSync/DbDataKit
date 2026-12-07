@@ -1,3 +1,4 @@
+using DbDataKit.Testing.State;
 using System.Net;
 using DbDataKit.Web.Trust;
 using LibGit2Sharp;
@@ -6,7 +7,7 @@ namespace DbDataWorkspace.Tests;
 
 /// <summary>
 /// The Workspace server's management API (plan 22a, GP31): a console creates a project, a person makes a workspace in it and sees it listed, and what happens to it is recorded in the <c>workspace</c> state module. The done-when of the slice
-/// runs on SQLite, PostgreSQL and SQL Server; the roles are checked on every call.
+/// runs on PostgreSQL and SQL Server; the roles are checked on every call.
 /// </summary>
 [Collection(ServerCollection.Name)]
 public sealed class WorkspaceManagementTests
@@ -14,9 +15,7 @@ public sealed class WorkspaceManagementTests
     private const string Orders = """{"id":"orders","title":"Orders"}""";
 
     [Theory]
-    [InlineData("sqlite")]
-    [InlineData("postgres")]
-    [InlineData("mssql")]
+    [MemberData(nameof(TestEngines.Servers), MemberType = typeof(TestEngines))]
     public async Task A_server_starts_pairs_and_lists_a_workspace_made_in_a_project_and_the_state_module_records_it(string engine)
     {
         await using var server = await WorkspaceHarness.StartAsync(engine);

@@ -20,7 +20,7 @@ Other modes, for `scripts/dev-instance.sh` and for keeping the list current:
 
   python3 -I scripts/dev-gateway-mcp.py --end-user-token <program ...>
       makes `.dev/gateway-end-user-token` when it is missing or refused (start runs it); <program ...> runs the Gateway's command line, such as
-      `dotnet DbDataGateway/src/DbDataGateway.Server/bin/Debug/net10.0/dbdatagateway.dll`
+      `dotnet DbDataGateway/src/DbDataGateway.Server/bin/Debug/net10.0/dbdatakit-gateway.dll`
   python3 -I scripts/dev-gateway-mcp.py --write-tools
       writes `scripts/dev-gateway-mcp-tools.json` from the running module, with the checksum of the Gateway's golden of MCP tools it was made with
       (scripts/check_dev_mcp_tools.py fails when the golden changed since)

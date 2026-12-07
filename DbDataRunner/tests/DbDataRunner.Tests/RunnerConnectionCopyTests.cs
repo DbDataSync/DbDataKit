@@ -24,7 +24,7 @@ public sealed class RunnerConnectionCopyTests
         Environment.SetEnvironmentVariable(Variable, null);
         try
         {
-            await using var h = new RunnerHarness(StateEngineIds.Sqlite);
+            await using var h = new RunnerHarness();
             await h.StartAsync();
             var yaml = Yaml();
 
@@ -61,7 +61,7 @@ public sealed class RunnerConnectionCopyTests
     [Fact]
     public async Task A_secret_written_as_itself_a_wrong_name_and_a_caller_who_is_not_an_administrator_are_refused_and_the_secret_is_not_echoed()
     {
-        await using var h = new RunnerHarness(StateEngineIds.Sqlite);
+        await using var h = new RunnerHarness();
         await h.StartAsync();
         const string plain = "sk-live-plain-9d2f41";
         var bad = $"schema: connection/2\nname: crm\nkind: http\nendpoint: https://crm.example/api\nsign_in:\n  method: api_key\n  key_secret: {plain}\n";
@@ -83,7 +83,7 @@ public sealed class RunnerConnectionCopyTests
         Environment.SetEnvironmentVariable(Variable, null);
         try
         {
-            await using var h = new RunnerHarness(StateEngineIds.Sqlite);
+            await using var h = new RunnerHarness();
             h.Install(SamplePackage.Task("fails"));
             await h.StartAsync();
             await h.CallAsync(HttpMethod.Put, "/api/v1/bindings/dev/integration/sample", ServerRole.Admin, new { slots = new { source = "crm" } });
@@ -128,7 +128,7 @@ public sealed class RunnerConnectionCopyTests
     [Fact]
     public async Task A_file_of_the_runners_own_directory_answers_to_a_name_before_a_copy_and_the_list_says_so()
     {
-        await using var h = new RunnerHarness(StateEngineIds.Sqlite);
+        await using var h = new RunnerHarness();
         await h.StartAsync();
         Directory.CreateDirectory(Path.Combine(h.Directory, "connections"));
         File.WriteAllText(Path.Combine(h.Directory, "connections", "crm.yaml"), "schema: connection/1\nname: crm\nengine: postgres\naddress: { host: db.example, database: d }\n");
@@ -140,7 +140,7 @@ public sealed class RunnerConnectionCopyTests
     [Fact]
     public async Task A_non_production_channel_bound_to_the_connection_production_uses_is_refused_until_confirmed_then_recorded_in_the_runners_posture_table_and_taken_back_when_it_moves()
     {
-        await using var h = new RunnerHarness(StateEngineIds.Sqlite);
+        await using var h = new RunnerHarness();
         await h.StartAsync();
         const string prod = "/api/v1/bindings/prod/integration/sample";
         const string dev = "/api/v1/bindings/dev/integration/sample";
@@ -175,7 +175,7 @@ public sealed class RunnerConnectionCopyTests
     [Fact]
     public async Task A_channel_of_a_slot_can_be_emptied_the_choice_it_held_is_taken_back_and_a_slot_the_served_version_declares_is_refused()
     {
-        await using var h = new RunnerHarness(StateEngineIds.Sqlite);
+        await using var h = new RunnerHarness();
         h.Install(SamplePackage.Task("fails"));
         await h.StartAsync();
         await h.CallAsync(HttpMethod.Put, "/api/v1/bindings/prod/integration/other", ServerRole.Admin, new { slots = new { source = "crm" } });

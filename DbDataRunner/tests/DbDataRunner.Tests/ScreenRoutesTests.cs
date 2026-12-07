@@ -19,7 +19,7 @@ public sealed class ScreenRoutesTests
     [Fact]
     public async Task The_definition_detail_names_the_slots_each_channel_needs_from_the_served_and_the_staged_version()
     {
-        await using var h = new RunnerHarness(StateEngineIds.Sqlite);
+        await using var h = new RunnerHarness();
         await h.StartAsync();
         using var publisher = await PublisherClient.PairAsync(h, "builder-a");
 
@@ -50,7 +50,7 @@ public sealed class ScreenRoutesTests
     [Fact]
     public async Task Labels_of_an_instance_are_read_by_a_viewer_and_set_as_a_whole_by_an_administrator_with_every_change_audited()
     {
-        await using var h = new RunnerHarness(StateEngineIds.Sqlite);
+        await using var h = new RunnerHarness();
         await h.StartAsync();
         var path = $"/api/v1/instances/{h.Engine.InstanceId}/labels";
 
@@ -97,7 +97,7 @@ public sealed class ScreenRoutesTests
     [InlineData("""{}""", "The body is")]
     public async Task A_label_list_that_is_not_one_is_refused_with_the_reason_and_nothing_changes(string json, string reason)
     {
-        await using var h = new RunnerHarness(StateEngineIds.Sqlite);
+        await using var h = new RunnerHarness();
         await h.StartAsync();
         var path = $"/api/v1/instances/{h.Engine.InstanceId}/labels";
         await h.CallAsync(HttpMethod.Put, path, ServerRole.Admin, new { labels = new[] { "keep" } });
@@ -115,7 +115,7 @@ public sealed class ScreenRoutesTests
     [Fact]
     public async Task Too_many_labels_and_an_unknown_instance_are_refused()
     {
-        await using var h = new RunnerHarness(StateEngineIds.Sqlite);
+        await using var h = new RunnerHarness();
         await h.StartAsync();
         var path = $"/api/v1/instances/{h.Engine.InstanceId}/labels";
         var many = Enumerable.Range(0, RunnerGroupApi.MaxAdminLabels + 1).Select(i => "l" + i).ToArray();

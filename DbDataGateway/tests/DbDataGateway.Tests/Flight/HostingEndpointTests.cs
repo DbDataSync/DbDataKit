@@ -26,7 +26,7 @@ public sealed class HostingEndpointTests : IAsyncLifetime
             ["Gateway:Tls:Mode"] = "SelfSigned",
             ["Gateway:Management:Enabled"] = "false",
         };
-        _app = GatewayHost.Build([], b => b.Configuration.AddInMemoryCollection(settings));
+        _app = TestGateway.Build([], b => b.Configuration.AddInMemoryCollection(settings));
         await _app.StartAsync();
         _address = new Uri(_app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.First().Replace("0.0.0.0", "127.0.0.1"));
     }

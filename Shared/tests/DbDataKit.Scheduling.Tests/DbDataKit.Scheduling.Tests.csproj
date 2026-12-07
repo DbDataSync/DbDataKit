@@ -1,8 +1,13 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- the state library's own suites run their store theories on SQLite too (StateEngines.Engines) -->
+    <DefineConstants>$(DefineConstants);SQLITE_STATE_ROWS</DefineConstants>
+  </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.Data.SqlClient" />
     <PackageReference Include="Npgsql" />
     <Using Include="Xunit" />
+    <ProjectReference Include="..\..\src\DbDataKit.Testing.State\DbDataKit.Testing.State.csproj" />
     <ProjectReference Include="..\..\src\DbDataKit.Scheduling\DbDataKit.Scheduling.csproj" />
     <!-- the throwaway state database per engine, the same one the State tests use -->
     <Compile Include="..\DbDataKit.State.Tests\StateEngines.cs" Link="StateEngines.cs" />

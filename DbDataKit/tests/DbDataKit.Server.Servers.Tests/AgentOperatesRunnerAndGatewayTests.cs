@@ -58,7 +58,7 @@ public sealed class AgentOperatesRunnerAndGatewayTests : IAsyncLifetime
         // the agent is kept from reading data: starting, pausing and cancelling runs hand it no row, so the rule leaves them to the person's approval
         File.WriteAllText(Path.Combine(consoleDirectory, "agent-policy.yml"),
             "agent-policy: 1\ndata-rules:\n  - { match: { model-provider: outside-agents }, actions: { reads-data: refuse } }\n");
-        console = ConsoleHost.Build(new ConsoleSettings(consoleDirectory, new Uri("https://localhost:0")), ConsoleHost.Certificate(consoleDirectory), _ => { }, webRoot: Path.Combine(consoleDirectory, "none"));
+        console = TestConsole.Build(new ConsoleSettings(consoleDirectory, new Uri("https://localhost:0")), ConsoleHost.Certificate(consoleDirectory), _ => { }, webRoot: Path.Combine(consoleDirectory, "none"));
         await console.StartAsync();
         await console.Services.GetRequiredService<ConsoleInstances>().PairAsync(gatewayUrl, gatewayCode, "Edge gateway");
         await console.Services.GetRequiredService<ConsoleInstances>().PairAsync(runnerUrl, runnerCode, "Plant");

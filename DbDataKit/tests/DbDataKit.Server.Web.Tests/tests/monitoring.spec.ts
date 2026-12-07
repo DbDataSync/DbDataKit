@@ -10,7 +10,7 @@ import { monitorGateway, scratchDirectory } from '../playwright.config'
 // server's lagging replication went with those servers, plan 33 SC23: a scheduled refresh and a replication's drain are runner tasks, paused and resumed on the runner's screens, runner-schedule.spec.ts.) The Gateway is the one
 // playwright.config.ts starts for this file.
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..')
-const consoleDll = path.join(repoRoot, 'DbDataKit/src/DbDataKit.Server/bin/Debug/net10.0/dbdatakit.dll')
+const consoleDll = path.join(repoRoot, 'DbDataKit/src/DbDataKit.Server/bin/Debug/net10.0/dbdatakit-console.dll')
 
 const gatewayName = 'Monitor gateway'
 

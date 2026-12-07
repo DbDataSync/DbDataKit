@@ -30,7 +30,7 @@ public sealed class Noun(string name, string summary, IReadOnlyList<Verb> verbs)
     public Noun With(params Verb[] more) => new(Name, Summary, [.. Verbs, .. more]);
 
     /// <summary>
-    /// A command of one word (<c>dbdatarunner pair --host ...</c>): a noun whose only verb has no name, run with every argument after the noun.
+    /// A command of one word (<c>dbdatakit-runner pair --host ...</c>): a noun whose only verb has no name, run with every argument after the noun.
     /// </summary>
     public static Noun Command(string name, Verb verb) => new(name, verb.Summary, [verb with { Name = "" }]);
 

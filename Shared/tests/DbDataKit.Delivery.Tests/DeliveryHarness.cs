@@ -72,7 +72,7 @@ public sealed class DeliveryHarness : IDisposable
 
     public StateEngines.Location Location { get; }
 
-    public DeliveryHarness(string engine)
+    public DeliveryHarness(string? engine = null)
     {
         Location = _engines.Provision(engine);
         Database = Location.Open(DeliverySetup.Modules, time: Clock);

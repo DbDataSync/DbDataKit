@@ -7,17 +7,17 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { signInNewAdmin } from './people'
 
-// Plan 13a U21: the identity home is administered through the management API of whatever hosts it, and the console shows its screens through the relay. An identity home that runs on its own (`dbdatakit identity run`)
+// Plan 13a U21: the identity home is administered through the management API of whatever hosts it, and the console shows its screens through the relay. An identity home that runs on its own (`dbdatakit-console identity run`)
 // is paired with the console like any server; an administrator lists and removes a role assignment and an external group mapping on it from the console. The home itself serves none of the console's screens.
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..')
-const consoleDll = path.join(repoRoot, 'DbDataKit/src/DbDataKit.Server/bin/Debug/net10.0/dbdatakit.dll')
+const consoleDll = path.join(repoRoot, 'DbDataKit/src/DbDataKit.Server/bin/Debug/net10.0/dbdatakit-console.dll')
 const homeDirectory = path.join(os.tmpdir(), 'dbdatakit-console-e2e-identity-admin')
 const homePort = 8499
 const homeUrl = `https://localhost:${homePort}`
 
 let home: ChildProcess | undefined
 
-/** `dbdatakit identity ...` on the home's directory, as its operator runs it; the JSON document's data. */
+/** `dbdatakit-console identity ...` on the home's directory, as its operator runs it; the JSON document's data. */
 function identity(...args: string[]): Record<string, any> {
   return JSON.parse(execFileSync('dotnet', ['exec', consoleDll, 'identity', ...args, '--repo', homeDirectory, '--format', 'json'], { encoding: 'utf8' })).data
 }

@@ -52,7 +52,7 @@ public sealed class ConsoleEvaluationTests : IAsyncLifetime
         File.WriteAllText(Path.Combine(agent, "tests", "evaluation", "widget.yml"), "evaluation: 2\ntask: What is the widget?\nfixtures:\n  thing_show: { thing: widget, is: a widget }\npass-at: 0.8\nexpect:\n  - tools-called: thing_show\n  - answer-contains: widget\n  - rubric: The answer says what the widget is.\n");
         File.WriteAllText(Path.Combine(agent, "tests", "evaluation", "gadget.yml"), "evaluation: 2\ntask: What is the gadget?\nexpect:\n  - answer-contains: gadget\n");
 
-        app = ConsoleHost.Build(new ConsoleSettings(directory, new Uri("https://localhost:0")), ConsoleHost.Certificate(directory), _ => { }, webRoot: Path.Combine(directory, "none"), configure: services =>
+        app = TestConsole.Build(new ConsoleSettings(directory, new Uri("https://localhost:0")), ConsoleHost.Certificate(directory), _ => { }, webRoot: Path.Combine(directory, "none"), configure: services =>
         {
             services.AddSingleton<IAgentModels>(models);
             services.AddSingleton<IAgentOperations, DemoAgentOperations>();

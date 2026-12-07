@@ -6,7 +6,7 @@ using DbDataGateway.Server.Configuration;
 namespace DbDataGateway.Server.Hosting;
 
 /// <summary>
-/// <c>dbdatagateway health check [--url url]</c>: exit code 0 when a running gateway answers <c>/health/live</c>, for Docker
+/// <c>dbdatakit-gateway health check [--url url]</c>: exit code 0 when a running gateway answers <c>/health/live</c>, for Docker
 /// HEALTHCHECK and watchdog scripts. The gateway listens for HTTP/2 only and (by default) with a self-signed
 /// certificate, so the probe speaks HTTP/2 and accepts the certificate for a loopback address only.
 /// </summary>

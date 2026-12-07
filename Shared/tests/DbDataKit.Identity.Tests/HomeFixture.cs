@@ -1,3 +1,4 @@
+using DbDataKit.Testing.State;
 using DbDataKit.State;
 
 namespace DbDataKit.Identity.Tests;
@@ -5,6 +6,7 @@ namespace DbDataKit.Identity.Tests;
 /// <summary>A home on a throwaway SQLite state database, with the host's key protection stood in for by a reversible mask.</summary>
 internal sealed class HomeFixture : IDisposable
 {
+    private readonly TestStateDatabases states = new();
     private readonly string _directory = Path.Combine(Path.GetTempPath(), "ddk-identity-" + Guid.NewGuid().ToString("N"));
 
     public StateDatabase Database { get; }
@@ -16,7 +18,7 @@ internal sealed class HomeFixture : IDisposable
     public HomeFixture()
     {
         System.IO.Directory.CreateDirectory(_directory);
-        Database = StateDatabase.OpenModules(Path.Combine(_directory, "state.db"), IdentityHomeState.Modules);
+        Database = states.Open("state.db", IdentityHomeState.Modules);
         Users = new IdentityUserStore(Database);
         Directory = new HomeDirectory(Database);
         Clients = new OidcClients(Database);
@@ -25,7 +27,7 @@ internal sealed class HomeFixture : IDisposable
 
     public void Dispose()
     {
-        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        states.Dispose();
         try { System.IO.Directory.Delete(_directory, true); } catch (IOException) { /* the file is still released by the runtime */ }
     }
 

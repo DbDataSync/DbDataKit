@@ -34,7 +34,7 @@ public sealed class AgentAdministersIdentityHomeTests : IAsyncLifetime
         home = await TestPorts.StartAsync(() =>
         {
             port = TestPorts.Free();
-            return IdentityHost.Build(new IdentityHostSettings(homeDirectory, new Uri($"https://localhost:{port}")), ConsoleHost.Certificate(homeDirectory), _ => { });
+            return TestConsole.Build(new IdentityHostSettings(homeDirectory, new Uri($"https://localhost:{port}")), ConsoleHost.Certificate(homeDirectory), _ => { });
         });
         var code = new PairingFiles(Path.Combine(homeDirectory, "server.yaml")).Codes().Create(ServerRoles.Close(ServerRole.Admin));
 
@@ -42,7 +42,7 @@ public sealed class AgentAdministersIdentityHomeTests : IAsyncLifetime
         Directory.CreateDirectory(Path.Combine(consoleDirectory, "connections"));
         File.WriteAllText(Path.Combine(consoleDirectory, "connections", "outside-agents.yml"),
             "schema: connection/2\nkind: model-provider\nname: outside-agents\nmodel_provider:\n  provider: external\n  locality: cloud\n");
-        console = ConsoleHost.Build(new ConsoleSettings(consoleDirectory, new Uri("https://localhost:0")), ConsoleHost.Certificate(consoleDirectory), _ => { }, webRoot: Path.Combine(consoleDirectory, "none"));
+        console = TestConsole.Build(new ConsoleSettings(consoleDirectory, new Uri("https://localhost:0")), ConsoleHost.Certificate(consoleDirectory), _ => { }, webRoot: Path.Combine(consoleDirectory, "none"));
         await console.StartAsync();
         // the home listens on the IPv4 loopback for localhost
         await console.Services.GetRequiredService<ConsoleInstances>().PairAsync(new Uri($"https://127.0.0.1:{port}"), code.Code, "Identity home");
@@ -63,7 +63,6 @@ public sealed class AgentAdministersIdentityHomeTests : IAsyncLifetime
             await app.StopAsync();
             await app.DisposeAsync();
         }
-        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
         TestFolders.Delete(root);
     }
 
@@ -117,20 +116,20 @@ public sealed class AgentAdministersIdentityHomeTests : IAsyncLifetime
         var asked = await Call("group_create_on_identity_home", new JsonObject { ["name"] = "Auditors" });
         Assert.True((bool)asked["isError"]!);
         Assert.Contains("waits for", Text(asked));
-        Assert.Empty(new HomeDirectory(IdentityHostState.Open(homeDirectory)).Groups());
+        Assert.Empty(new HomeDirectory(TestConsole.IdentityStateOf(homeDirectory)).Groups());
         var waiting = Assert.Single((await Send(HttpMethod.Get, "/api/agents/approvals")).Body!.AsArray())!;
         Assert.Equal("group_create_on_identity_home", (string)waiting["tool"]!);
         var (answered, answer) = await Send(HttpMethod.Post, $"/api/agents/approvals/{(string)waiting["id"]!}", new AnswerBody(true));
         Assert.Equal(HttpStatusCode.OK, answered);
         Assert.True((bool)answer!["ran"]!, answer.ToJsonString());
-        Assert.Contains(new HomeDirectory(IdentityHostState.Open(homeDirectory)).Groups(), g => g.Name == "Auditors");
+        Assert.Contains(new HomeDirectory(TestConsole.IdentityStateOf(homeDirectory)).Groups(), g => g.Name == "Auditors");
         var ana = console.Services.GetRequiredService<IUserAccounts>().FindByEmail("ana@example.com")!;
         var made = Assert.Single(HomeRecord());
         Assert.Equal(("group.create", "Auditors", ana.Id, "ok"), ((string)made["command"]!, (string?)made["target"], (string)made["userId"]!, (string)made["outcome"]!));
         Assert.Contains("MCP client 'claude-code'", (string)made["detail"]!);
 
         // giving roles asks every time, as any agent's change to who may do what
-        var group = new HomeDirectory(IdentityHostState.Open(homeDirectory)).Groups().Single().Id;
+        var group = new HomeDirectory(TestConsole.IdentityStateOf(homeDirectory)).Groups().Single().Id;
         var assign = await Call("role_assignment_set_on_identity_home", new JsonObject { ["group"] = group, ["server"] = "build-1", ["roles"] = new JsonArray("viewer") });
         Assert.Contains("waits for", Text(assign));
     }

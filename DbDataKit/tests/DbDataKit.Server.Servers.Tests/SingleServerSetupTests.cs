@@ -7,7 +7,7 @@ using DbDataKit.Web.Trust;
 namespace DbDataKit.Server.Servers.Tests;
 
 /// <summary>
-/// <c>dbdatakit setup single-server</c> with the real programs: the console, a Gateway, a Runner and a Workspace started from their built output by a
+/// <c>dbdatakit-console setup single-server</c> with the real programs: the console, a Gateway, a Runner and a Workspace started from their built output by a
 /// service manager that runs each registered command line as a process of this test (the Windows service manager and systemd legs are the
 /// <c>suite-release.yml</c> dry run's). One run registers, starts and joins the four, and the console lists the three servers; a second run has nothing
 /// to do; a Runner whose configured port another program holds stops at its start, its startup-failure file is printed and the summary names it; a run
@@ -87,13 +87,13 @@ public sealed class SingleServerSetupTests
     [Fact]
     public async Task One_run_registers_starts_and_joins_the_four_services_a_second_has_nothing_to_do_and_a_failed_start_is_named_and_finished_later()
     {
-        var console = Built("DbDataKit/src/DbDataKit.Server", "dbdatakit.dll");
+        var console = Built("DbDataKit/src/DbDataKit.Server", "dbdatakit-console.dll");
         var programs = new Dictionary<SuiteService, string>
         {
             [SuiteServices.Console] = console,
             [SuiteServices.Gateway] = Programs.Gateway,
             [SuiteServices.Runner] = Programs.Runner,
-            [SuiteServices.Workspace] = Built("DbDataWorkspace/src/DbDataWorkspace.Server", "dbdataworkspace.dll"),
+            [SuiteServices.Workspace] = Built("DbDataWorkspace/src/DbDataWorkspace.Server", "dbdatakit-workspace.dll"),
         };
 
         // one run: the four reach their last stage, the console lists the three servers, the summary has the console's address and the setup link.
@@ -112,7 +112,7 @@ public sealed class SingleServerSetupTests
             {
                 (root, members, ports) = await ArrangeAsync(programs);
                 host = new ProcessHost();
-                setup = new SingleServerSetup(host, new ConsoleSingleServer(members[0].DataFolder));
+                setup = new SingleServerSetup(host, new ConsoleSingleServer(members[0].DataFolder, TestConsole.Environment(members[0].DataFolder, System.Environment.GetEnvironmentVariable)));
                 (exit, output) = await SetUpAsync(setup, members);
                 if (exit == 0 || attempt == DbDataKit.Testing.TestPorts.Attempts || !LostAPort(output, host)) break;
                 await host.DisposeAsync();
@@ -122,9 +122,9 @@ public sealed class SingleServerSetupTests
             var consoleFolder = members[0].DataFolder;
             Assert.True(exit == 0, Diagnose(output, host));
             var lines = output.ReplaceLineEndings("\n");
-            Assert.Contains("dbdatakit        registered · started · listening\n", lines);
-            foreach (var program in new[] { "dbdatagateway", "dbdatarunner", "dbdataworkspace" })
-                Assert.Contains($"{program.PadRight(15)}  registered · started · listening · joined\n", lines);
+            Assert.Contains("dbdatakit-console    registered · started · listening\n", lines);
+            foreach (var program in new[] { "dbdatakit-gateway", "dbdatakit-runner", "dbdatakit-workspace" })
+                Assert.Contains($"{program.PadRight(19)}  registered · started · listening · joined\n", lines);
             Assert.Contains($"The console is on https://127.0.0.1:{ports[SuiteServices.Console]}.", output);
             Assert.Matches(@"https://\S+/invite#\S+", output);
             var registry = new InstanceRegistry(Path.Combine(consoleFolder, "instances.yaml"));
@@ -150,12 +150,12 @@ public sealed class SingleServerSetupTests
             {
                 (exit, output) = await SetUpAsync(setup, members);
                 Assert.True(exit == 1, Diagnose(output, host));
-                Assert.Contains("dbdatarunner     registered · started\n", output.ReplaceLineEndings("\n"));
+                Assert.Contains("dbdatakit-runner     registered · started\n", output.ReplaceLineEndings("\n"));
                 Assert.Contains("(the last start failed):", output);
                 Assert.Contains("ports step", output);
                 Assert.Contains(ports[SuiteServices.Runner].ToString(System.Globalization.CultureInfo.InvariantCulture), output);
-                Assert.Contains("Not ready: dbdatarunner (its start failed", output);
-                Assert.Contains("dbdataworkspace  registered · started · listening · joined (already)", output);
+                Assert.Contains("Not ready: dbdatakit-runner (its start failed", output);
+                Assert.Contains("dbdatakit-workspace  registered · started · listening · joined (already)", output);
             }
             finally
             {
@@ -166,8 +166,8 @@ public sealed class SingleServerSetupTests
             host.Calls.Clear();
             (exit, output) = await SetUpAsync(setup, members);
             Assert.True(exit == 0, Diagnose(output, host));
-            Assert.Contains("dbdatarunner     registered · started · listening · joined\n", output.ReplaceLineEndings("\n"));
-            Assert.Equal(["start dbdatarunner"], host.Calls);
+            Assert.Contains("dbdatakit-runner     registered · started · listening · joined\n", output.ReplaceLineEndings("\n"));
+            Assert.Equal(["start dbdatakit-runner"], host.Calls);
             Assert.Equal(3, registry.All().Count);
 
             // the switch: every service registered again with it on its command line, started again and still joined

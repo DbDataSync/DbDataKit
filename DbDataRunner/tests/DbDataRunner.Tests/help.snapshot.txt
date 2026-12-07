@@ -1,5 +1,5 @@
-$ dbdatarunner help
-Usage: dbdatarunner <noun> <verb> [options]
+$ dbdatakit-runner help
+Usage: dbdatakit-runner <noun> <verb> [options]
 
 Commands:
   server    The long-running process
@@ -16,11 +16,11 @@ Commands:
   cert      The server's TLS certificate
   health    Is a running server answering
 
-Run 'dbdatarunner <noun> help' for the verbs of one.
+Run 'dbdatakit-runner <noun> help' for the verbs of one.
 Add --format json to any command for a JSON document instead of text.
 
-$ dbdatarunner server help
-dbdatarunner server: The long-running process
+$ dbdatakit-runner server help
+dbdatakit-runner server: The long-running process
 
 Verbs:
   server run [options]
@@ -32,15 +32,15 @@ Verbs:
   server unpair <client> [--repo <path>]
       Remove a pairing, effective on the client's next call [Repo files only (no target connection)]
 
-$ dbdatarunner runs help
-dbdatarunner runs: The run history of the tasks
+$ dbdatakit-runner runs help
+dbdatakit-runner runs: The run history of the tasks
 
 Verbs:
   runs list [--package <name>] [--channel <name>] [--task <name>] [--outcome <outcome>] [--limit <n>] [--repo <server directory>]
       The runs, newest first: when, how it ended, which task and version, the attempt and why it failed [Offline only]
 
-$ dbdatarunner tasks help
-dbdatarunner tasks: The scheduled tasks of the installed packages
+$ dbdatakit-runner tasks help
+dbdatakit-runner tasks: The scheduled tasks of the installed packages
 
 Verbs:
   tasks list [--repo <server directory>]
@@ -52,8 +52,8 @@ Verbs:
   tasks resume <package>/<channel>/<task> [--repo <server directory>]
       Let a paused task be queued at its scheduled times again [Target writes (data only)]
 
-$ dbdatarunner label help
-dbdatarunner label: Labels on the runners of the group: an administrator's labels route tasks that require them; reported capabilities are labels too, read-only
+$ dbdatakit-runner label help
+dbdatakit-runner label: Labels on the runners of the group: an administrator's labels route tasks that require them; reported capabilities are labels too, read-only
 
 Verbs:
   label add <label> --instance <id|this> [--repo <server directory>] [--group <name>]
@@ -63,8 +63,8 @@ Verbs:
   label list [--instance <id|this>] [--repo <server directory>] [--group <name>]
       The labels of the live runners of the group, or of one runner, each with who set it (admin or reported) [Offline only]
 
-$ dbdatarunner lineage help
-dbdatarunner lineage: What feeds what: the lineage graph, the impact of a change, the provenance of a result
+$ dbdatakit-runner lineage help
+dbdatakit-runner lineage: What feeds what: the lineage graph, the impact of a change, the provenance of a result
 
 Verbs:
   lineage graph [--kind <kind>] [--repo <server directory>] [--group <name>]
@@ -80,8 +80,8 @@ Verbs:
   lineage runs <definition> <version> [--repo <server directory>] [--group <name>]
       The runs that named a version of a definition [Offline only]
 
-$ dbdatarunner package help
-dbdatarunner package: Packages in a runner: install into this runner's own state (the development path), build and test an integration, and the publishing settings
+$ dbdatakit-runner package help
+dbdatakit-runner package: Packages in a runner: install into this runner's own state (the development path), build and test an integration, and the publishing settings
 
 Verbs:
   package require-signatures [on|off] [--repo <server directory>]
@@ -99,8 +99,8 @@ Verbs:
   package test <project directory> [--source <folder or v3 index address>]... [--cache <directory>] [--offline] [--locked] [--no-lock-write]
       Build an integration project and run the scripts of its tests/ folder against the built package with the DbDataKit.Jobs library's RunSimulator (a script passes when it finishes and fails when it throws); no SDK, nothing is published [Repo files only (no target connection)]
 
-$ dbdatarunner state help
-dbdatarunner state: The state database: where it is, whether it works, and the rights it needs
+$ dbdatakit-runner state help
+dbdatakit-runner state: The state database: where it is, whether it works, and the rights it needs
 
 Verbs:
   state export --to <directory> [--include-secrets-check] [--engine mssql|postgres] [--repo <server directory>]
@@ -124,8 +124,8 @@ Verbs:
   state init --topology service|group|install [--engine mssql|postgres --connection <connection with Password=secret:NAME or env:NAME>] [--login <role or user> [--migrate]] [--admin-connection <reference> --apply] [--group <name>] [--settings <file>] [--repo <server directory>]
       Put the state in one of the three places: a SQLite file per service, one database per group, or one for the whole install; writes the settings, and for a database prints (or with --apply creates) the schemas and the service's rights, then runs 'state test' [Target writes (DDL and/or data, as the plan states)]
 
-$ dbdatarunner service help
-dbdatarunner service: Registration of 'server run' with Windows or systemd
+$ dbdatakit-runner service help
+dbdatakit-runner service: Registration of 'server run' with Windows or systemd
 
 Verbs:
   service install [--account <account>] [--password-stdin] [--data-dir <path>] [--skip-folder-permissions-check] [--dry-run]
@@ -145,8 +145,8 @@ Verbs:
   service unit
       Print a hardened systemd unit that runs 'server run' (Linux) [Offline only]
 
-$ dbdatarunner cert help
-dbdatarunner cert: The server's TLS certificate
+$ dbdatakit-runner cert help
+dbdatakit-runner cert: The server's TLS certificate
 
 Verbs:
   cert show [--repo <server directory>]
@@ -158,8 +158,8 @@ Verbs:
   cert renew [--repo <server directory>]
       Replace the managed self-signed certificate now [Repo files only (no target connection)]
 
-$ dbdatarunner health help
-dbdatarunner health: Is a running server answering
+$ dbdatakit-runner health help
+dbdatakit-runner health: Is a running server answering
 
 Verbs:
   health check [--url <url>] [--repo <server directory>] [--timeout <seconds>]

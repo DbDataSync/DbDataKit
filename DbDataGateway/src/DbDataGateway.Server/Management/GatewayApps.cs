@@ -56,10 +56,10 @@ public sealed class GatewayApps(DefinitionStore definitions, Func<IAppApprovers>
 
     /// <summary>The refusal for a caller without the role the call needs; it says which pairing makes it.</summary>
     public static ManagementResult NeedsPublisher() =>
-        ManagementResult.Problem(403, "This call needs the publisher role (or admin). Pair this client with a code made by 'dbdatagateway server pair --max-role publisher' on the gateway.");
+        ManagementResult.Problem(403, "This call needs the publisher role (or admin). Pair this client with a code made by 'dbdatakit-gateway server pair --max-role publisher' on the gateway.");
 
     public static ManagementResult NeedsApprover() =>
-        ManagementResult.Problem(403, "Approving an app needs the approver role, which this client's pairing does not allow. Pair again with a code made by 'dbdatagateway server pair --max-role approver' on the gateway, and name a user of the identity home who holds the Approver role with --by.");
+        ManagementResult.Problem(403, "Approving an app needs the approver role, which this client's pairing does not allow. Pair again with a code made by 'dbdatakit-gateway server pair --max-role approver' on the gateway, and name a user of the identity home who holds the Approver role with --by.");
 
     public static ManagementResult NeedsViewer() =>
         ManagementResult.Problem(403, "This call needs the viewer role (or publisher).");

@@ -11,15 +11,15 @@ import { scratchDirectory, upgradeRunner } from '../playwright.config'
 // swap, health, rollback) needs a service, so it is the library's tests (`DbDataKit.Upgrade.Tests`), not this story.
 // Sorts after `identity-home` (it invites an administrator, which uses the first-run invitation up): see docs/ci-lessons.md.
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..')
-const consoleDll = path.join(repoRoot, 'DbDataKit/src/DbDataKit.Server/bin/Debug/net10.0/dbdatakit.dll')
+const consoleDll = path.join(repoRoot, 'DbDataKit/src/DbDataKit.Server/bin/Debug/net10.0/dbdatakit-console.dll')
 const serverName = 'Upgrade runner'
 const mirror = upgradeRunner.mirror
 const newest = '2099.1.1.1200'
 
 function release(version: string) {
-  const folder = path.join(mirror, 'dbdatarunner', `v${version}`)
+  const folder = path.join(mirror, 'dbdatakit-runner', `v${version}`)
   fs.mkdirSync(folder, { recursive: true })
-  const zip = path.join(folder, `dbdatarunner-v${version}-linux-x64.zip`)
+  const zip = path.join(folder, `dbdatakit-runner-v${version}-linux-x64.zip`)
   fs.writeFileSync(zip, `zip ${version}`)
   fs.writeFileSync(path.join(folder, 'SHA256SUMS'), `${crypto.createHash('sha256').update(fs.readFileSync(zip)).digest('hex')} *${path.basename(zip)}\n`)
 }

@@ -41,7 +41,7 @@ public sealed class AgentReadsOnGatewayTests : IAsyncLifetime
         Directory.CreateDirectory(Path.Combine(consoleDirectory, "connections"));
         File.WriteAllText(Path.Combine(consoleDirectory, "connections", "outside-agents.yml"),
             "schema: connection/2\nkind: model-provider\nname: outside-agents\nmodel_provider:\n  provider: external\n  locality: cloud\n");
-        console = ConsoleHost.Build(new ConsoleSettings(consoleDirectory, new Uri("https://localhost:0")), ConsoleHost.Certificate(consoleDirectory), _ => { }, webRoot: Path.Combine(consoleDirectory, "none"));
+        console = TestConsole.Build(new ConsoleSettings(consoleDirectory, new Uri("https://localhost:0")), ConsoleHost.Certificate(consoleDirectory), _ => { }, webRoot: Path.Combine(consoleDirectory, "none"));
         await console.StartAsync();
         await console.Services.GetRequiredService<ConsoleInstances>().PairAsync(gatewayUrl, code, "Edge gateway");
         http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true, UseCookies = false }) { BaseAddress = new Uri(console.Urls.First()) };
@@ -86,7 +86,7 @@ public sealed class AgentReadsOnGatewayTests : IAsyncLifetime
     /// <summary>The Gateway's record of an operation's calls, oldest first, read from its state as the management audit wrote it.</summary>
     private List<AuditEntry> GatewayRecord(string command)
     {
-        var state = StateDatabase.OpenModules(Path.Combine(gatewayDirectory, "state.db"), [AuditModule.Module], new StateScope(Group: "main", Service: "dbdatagateway"));
+        var state = TestFolderStates.For(gatewayDirectory).Open([AuditModule.Module], new StateScope(Group: "main", Service: "dbdatagateway"));
         var json = new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web);
         var entries = new AuditLog(state, "dbdatagateway").Read(new AuditQuery(ServiceId: "dbdatagateway", VerbPrefix: "management.", Limit: 1000))
             .Select(r => System.Text.Json.JsonSerializer.Deserialize<AuditEntry>(r.Entry.Detail!, json)!).Where(e => e.Command == command).ToList();

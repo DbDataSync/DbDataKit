@@ -1,3 +1,4 @@
+using DbDataKit.Testing.State;
 using System.Data.Common;
 using System.Net;
 using System.Net.Sockets;
@@ -20,9 +21,7 @@ using DbDataGateway.Tests.Config;
 using DbDataGateway.Tests.Support;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
-using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.Options;
-using Npgsql;
 
 namespace DbDataGateway.Tests.Serving;
 
@@ -57,7 +56,7 @@ internal sealed class ModuleAccessRig : IAsyncDisposable
     public const string DataGroup = "analysts";
 
     private readonly string _dir = Directory.CreateTempSubdirectory("dbgateway-conformance-").FullName;
-    private ScratchStateDatabase? _scratch;
+    private TestStateDatabase? _scratch;
     private WebApplication? _app;
 
     public string Engine { get; private set; } = "";
@@ -251,8 +250,8 @@ internal sealed class ModuleAccessRig : IAsyncDisposable
 
     private async Task BeginAsync(string cache)
     {
-        _scratch = ScratchStateDatabase.For(Engine);
-        _connection = _scratch.Connection.Replace("env:" + _scratch.PasswordVariable, _scratch.Environment(_scratch.PasswordVariable));
+        _scratch = TestStateDatabase.Create(Engine);
+        _connection = _scratch.RealConnection;
         if (Engine == "postgres") _connection += ";SSL Mode=Disable";
         foreach (var statement in Seed) Execute(statement);
 
@@ -283,7 +282,7 @@ internal sealed class ModuleAccessRig : IAsyncDisposable
             File.WriteAllText(Path.Combine(assets, "print.css"), "body { }");
             File.WriteAllText(Path.Combine(assets, "print.js"), "window.__reportReady = true;");
             settings["Gateway:Views:Export:PageAssets"] = assets;
-            _app = GatewayHost.Build([], b => b.Configuration.AddInMemoryCollection(settings), services => services.AddSingleton<DbDataKit.Views.Export.IReportExporter>(new PageAsPdfExporter()));
+            _app = TestGateway.Build([], b => b.Configuration.AddInMemoryCollection(settings), services => services.AddSingleton<DbDataKit.Views.Export.IReportExporter>(new PageAsPdfExporter()));
             try
             {
                 await _app.StartAsync();
@@ -336,10 +335,9 @@ internal sealed class ModuleAccessRig : IAsyncDisposable
         var models = Get<PublishedEntityModels>();
         models.Publish("sales", EntityModelText(columnRules), Source, null, "test", format: 2);
         var served = models.Find("sales") ?? throw new InvalidOperationException("The entity model was not served.");
-        DbConnection data = Engine == "mssql" ? new SqlConnection(_connection) : new NpgsqlConnection(_connection);
+        var data = _scratch!.OpenConnection();
         await using (data)
         {
-            await data.OpenAsync();
             var engine = Engine == "mssql" ? "sqlserver" : "postgres";
             await DbDataKit.DataModel.Storage.ModelStorage.CreateAsync(data, DbDataKit.DataModel.Storage.ModelStorage.Plan(served.Model, engine));
             foreach (var statement in new[]
@@ -390,17 +388,10 @@ internal sealed class ModuleAccessRig : IAsyncDisposable
         return Get<GatewayCache>().Invalidator.Apply(notice).Removed;
     }
 
-    public void Execute(string sql)
-    {
-        DbConnection connection = Engine == "mssql" ? new SqlConnection(_connection) : new NpgsqlConnection(_connection);
-        using (connection)
-        {
-            connection.Open();
-            using var command = connection.CreateCommand();
-            command.CommandText = sql;
-            command.ExecuteNonQuery();
-        }
-    }
+    public void Execute(string sql) => _scratch!.Execute(sql);
+
+    /// <summary>An open connection to the database behind the data source.</summary>
+    public DbConnection OpenData() => _scratch!.OpenConnection();
 
     public ServingContext ContextOf(string person)
     {
@@ -413,9 +404,6 @@ internal sealed class ModuleAccessRig : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         if (_app is not null) { await _app.StopAsync(); await _app.DisposeAsync(); }
-        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
-        NpgsqlConnection.ClearAllPools();
-        SqlConnection.ClearAllPools();
         _scratch?.Dispose();
         TestFolder.Delete(_dir);
     }

@@ -6,6 +6,7 @@
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="xunit.runner.visualstudio" />
     <Using Include="Xunit" />
+    <ProjectReference Include="..\..\src\DbDataKit.Testing.State\DbDataKit.Testing.State.csproj" />
     <ProjectReference Include="..\..\src\DbDataKit.Runner.Connectors\DbDataKit.Runner.Connectors.csproj" />
     <ProjectReference Include="..\..\src\DbDataKit.Sql.Polyglot\DbDataKit.Sql.Polyglot.csproj" />
   </ItemGroup>

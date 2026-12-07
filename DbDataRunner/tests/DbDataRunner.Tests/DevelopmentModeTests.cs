@@ -29,7 +29,7 @@ public sealed class DevelopmentModeTests : IDisposable
     [Fact]
     public async Task With_the_flag_a_call_without_a_token_is_the_development_administrator()
     {
-        await using var h = new RunnerHarness(StateEngineIds.Sqlite);
+        await using var h = new RunnerHarness();
         h.Settings = h.Settings with { Development = true };
         h.Install(SamplePackage.Task("ok"));
         await h.StartAsync();
@@ -44,7 +44,7 @@ public sealed class DevelopmentModeTests : IDisposable
     [Fact]
     public async Task Without_the_flag_a_call_without_a_token_is_refused()
     {
-        await using var h = new RunnerHarness(StateEngineIds.Sqlite);
+        await using var h = new RunnerHarness();
         h.Install(SamplePackage.Task("ok"));
         await h.StartAsync();
 

@@ -32,7 +32,7 @@ public sealed class GroupSessionKey
     /// <summary>The Gateway's group key on an instance that joins no console at this start: made by the first instance when none is held.</summary>
     public static GroupKeySpec Spec { get; } = new(Secret, CheckName, CheckText, MakeWhenMissing: true,
         WrongKey: () => $"The sessions in the state database are protected with another key than the one in {Secret}. Every instance that shares the state needs the same key: join this instance to the group " +
-            $"from the console that manages it (dbdatakit setup invite gateway --group <group>, then the pair command it prints), which hands the group's key over.",
+            $"from the console that manages it (dbdatakit-console setup invite gateway --group <group>, then the pair command it prints), which hands the group's key over.",
         NotAKey: reason => $"The secret {Secret} is not a key: {reason} Remove it to have one made, if this group has no shared sessions yet.");
 
     /// <summary>The key on an instance that joins a console at this start: never made here, since the console hands the group's key over in the join's answer.</summary>

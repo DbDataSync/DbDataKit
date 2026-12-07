@@ -8,7 +8,7 @@ namespace DbDataGateway.Server.Export;
 
 /// <summary>What one install of the export component is asked to do (plan 32 DBR16, owner decision 2026-11-12).</summary>
 /// <param name="Version">The release whose component is installed; null is this program's own version (the print page and the program are one release).</param>
-/// <param name="Source">Where the release's files are: a folder (an offline copy: the asset files directly in it, or in <c>dbdatagateway/v&lt;version&gt;/</c> as a mirror lays them out), a <c>file://</c> address of one, or an https address that serves them; null reads the product's GitHub release (<c>DBDATAKIT_EXPORT_RELEASE_BASE</c> or the upgrade mirror when set).</param>
+/// <param name="Source">Where the release's files are: a folder (an offline copy: the asset files directly in it, or in <c>dbdatakit-gateway/v&lt;version&gt;/</c> as a mirror lays them out), a <c>file://</c> address of one, or an https address that serves them; null reads the product's GitHub release (<c>DBDATAKIT_EXPORT_RELEASE_BASE</c> or the upgrade mirror when set).</param>
 /// <param name="Directory">Where the component is put; null is <c>export-component</c> in the data directory (an upgrade of the program leaves it).</param>
 /// <param name="Rid">The platform; null is this machine's.</param>
 /// <param name="Force">Install again although the same version is installed and whole.</param>
@@ -30,9 +30,9 @@ public sealed class ExportProgressSink(Action<ExportInstallProgress> report) : I
 }
 
 /// <summary>
-/// Installs the export component from a release (plan 32 DBR16): downloads <c>dbdatagateway-export-v&lt;version&gt;-&lt;rid&gt;.zip</c> and the release's <c>SHA256SUMS</c> from the release address, a folder or a mirror,
+/// Installs the export component from a release (plan 32 DBR16): downloads <c>dbdatakit-gateway-export-v&lt;version&gt;-&lt;rid&gt;.zip</c> and the release's <c>SHA256SUMS</c> from the release address, a folder or a mirror,
 /// refuses an archive whose SHA-256 is not the one the checksums name, extracts it beside the host (never into the program folder, so an upgrade keeps it), runs <see cref="ExportComponent.Verify"/> over the result
-/// (the browser, every font and licence against the pins inside it, the print files against the manifest) and only then moves it into place, replacing an older one. The command <c>dbdatagateway export install</c> and the
+/// (the browser, every font and licence against the pins inside it, the print files against the manifest) and only then moves it into place, replacing an older one. The command <c>dbdatakit-gateway export install</c> and the
 /// console's button both call this one class. It changes nothing in <c>server.yaml</c>: the caller does, with <see cref="ExportComponent.SettingsFor"/>.
 /// </summary>
 public sealed class ExportInstaller(IContentFetcher fetcher, string dataDirectory, string programVersion, Func<string?>? environment = null)
@@ -45,11 +45,14 @@ public sealed class ExportInstaller(IContentFetcher fetcher, string dataDirector
     public static IContentFetcher DefaultFetcher()
     {
         var http = new HttpClient { Timeout = TimeSpan.FromMinutes(30) };
-        http.DefaultRequestHeaders.UserAgent.ParseAdd("dbdatagateway-export-install");
+        http.DefaultRequestHeaders.UserAgent.ParseAdd(Release + "-export-install");
         return new CompositeContentFetcher(new HttpContentFetcher(http), new FileContentFetcher());
     }
 
-    public static string ZipName(string version, string rid) => $"dbdatagateway-export-v{version}-{rid}.zip";
+    /// <summary>The Gateway's release name, the prefix of its tags and of the component's zip (<c>dbdatakit-gateway</c>).</summary>
+    public static string Release => DbDataKit.Hosting.Startup.SuiteServices.Gateway.ReleaseName;
+
+    public static string ZipName(string version, string rid) => $"{Release}-export-v{version}-{rid}.zip";
 
     /// <summary>The folder an install without <c>--dir</c> uses.</summary>
     public static string DefaultDirectory(string dataDirectory) => Path.Combine(Path.GetFullPath(dataDirectory), DefaultFolder);
@@ -134,7 +137,7 @@ public sealed class ExportInstaller(IContentFetcher fetcher, string dataDirector
         if (source is null)
         {
             var repo = UpgradeFeedSettings.FromEnvironment().Repo;
-            source = $"https://github.com/{repo}/releases/download/dbdatagateway/v{version}";
+            source = $"https://github.com/{repo}/releases/download/{Release}/v{version}";
         }
 
         if (Uri.TryCreate(source, UriKind.Absolute, out var address) && address.Scheme is "http" or "https")
@@ -146,7 +149,7 @@ public sealed class ExportInstaller(IContentFetcher fetcher, string dataDirector
 
         var folder = address is { IsFile: true } ? address.LocalPath : Path.GetFullPath(source);
         if (!Directory.Exists(folder)) throw new ExportInstallException($"The release folder '{folder}' does not exist.");
-        var mirrored = Path.Combine(folder, "dbdatagateway", "v" + version);
+        var mirrored = Path.Combine(folder, Release, "v" + version);
         if (File.Exists(Path.Combine(mirrored, "SHA256SUMS")) || File.Exists(Path.Combine(mirrored, zip))) folder = mirrored;
         if (!File.Exists(Path.Combine(folder, "SHA256SUMS"))) throw new ExportInstallException($"{Path.Combine(folder, "SHA256SUMS")} does not exist: the folder holds the release's files (SHA256SUMS and {zip}), as the release has them.");
         return (new Uri(Path.Combine(folder, "SHA256SUMS")), new Uri(Path.Combine(folder, zip)));

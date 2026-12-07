@@ -45,7 +45,7 @@ public sealed class ExportInstallerTests : IDisposable
     {
         using var release = new FakeExportRelease();
         var mirror = Path.Combine(data, "mirror");
-        var inside = Path.Combine(mirror, "dbdatagateway", "v" + FakeExportRelease.Version);
+        var inside = Path.Combine(mirror, "dbdatakit-gateway", "v" + FakeExportRelease.Version);
         Directory.CreateDirectory(inside);
         foreach (var file in Directory.GetFiles(release.Folder)) File.Copy(file, Path.Combine(inside, Path.GetFileName(file)));
         var result = await Installer().InstallAsync(new ExportInstallRequest(null, new Uri(mirror).AbsoluteUri, null, release.Rid, false));
@@ -60,7 +60,7 @@ public sealed class ExportInstallerTests : IDisposable
     {
         using var release = new FakeExportRelease(changeArchiveAfterChecksums: true);
         var ex = await Assert.ThrowsAsync<ExportInstallException>(() => Installer().InstallAsync(new ExportInstallRequest(null, release.Folder, null, release.Rid, false)));
-        Assert.Contains($"dbdatagateway-export-v{FakeExportRelease.Version}-{release.Rid}.zip", ex.Message);
+        Assert.Contains($"dbdatakit-gateway-export-v{FakeExportRelease.Version}-{release.Rid}.zip", ex.Message);
         Assert.Contains("SHA256SUMS", ex.Message);
         Assert.Contains("Nothing was installed", ex.Message);
         Assert.False(Directory.Exists(Path.Combine(data, "export-component")));

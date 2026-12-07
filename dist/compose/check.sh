@@ -3,7 +3,7 @@
 # usage: dist/compose/check.sh <compose file> <service name as announced>...
 set -euo pipefail
 file=$1; shift
-console() { docker compose -f "$file" exec -T console dotnet /app/dbdatakit.dll "$@"; }
+console() { docker compose -f "$file" exec -T console dotnet /app/dbdatakit-console.dll "$@"; }
 trap 'docker compose -f "$file" logs --no-color | tail -60; docker compose -f "$file" down -v -t 2' EXIT
 docker compose -f "$file" up -d --build --wait
 # Output is captured and matched in the shell: with pipefail, "cmd | grep -q" fails when grep exits on its first match and the writer is cut off by SIGPIPE.

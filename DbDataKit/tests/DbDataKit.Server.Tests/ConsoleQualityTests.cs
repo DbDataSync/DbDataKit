@@ -32,7 +32,7 @@ public sealed class ConsoleQualityTests : IAsyncLifetime
         runner = await PairedRunner.StartAsync("runner-1");
         gateway = await PairableServer.StartAsync(product: "dbdatagateway", instanceId: "gateway-1", map: (server, _, _) =>
             server.MapGet("/api/v1/quality", () => { Interlocked.Increment(ref gatewayAsked); return Results.Json(new { datasets = Array.Empty<object>() }); }));
-        app = ConsoleHost.Build(new ConsoleSettings(directory, new Uri("https://localhost:0")), ConsoleHost.Certificate(directory), _ => { }, webRoot: Path.Combine(directory, "none"));
+        app = TestConsole.Build(new ConsoleSettings(directory, new Uri("https://localhost:0")), ConsoleHost.Certificate(directory), _ => { }, webRoot: Path.Combine(directory, "none"));
         await app.StartAsync();
         http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true, UseCookies = false }) { BaseAddress = new Uri(app.Urls.First()) };
         await runner.PairAsync(app, "Runner one");

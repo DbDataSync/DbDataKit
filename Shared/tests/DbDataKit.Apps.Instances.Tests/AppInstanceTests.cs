@@ -1,3 +1,4 @@
+using DbDataKit.Testing.State;
 using DbDataKit.State;
 using DbDataKit.Web.Trust;
 
@@ -6,19 +7,20 @@ namespace DbDataKit.Apps.Tests;
 /// <summary>Instances of an app (plan 26, AP04): two run different versions and settings, bindings follow the manifest, and a token for one is refused by the other.</summary>
 public sealed class AppInstanceTests : IDisposable
 {
+    private readonly TestStateDatabases states = new();
     private readonly string folder = Path.Combine(Path.GetTempPath(), "app-instances-" + Guid.NewGuid().ToString("N")[..8]);
     private readonly AppInstanceStore store;
 
     public AppInstanceTests()
     {
         Directory.CreateDirectory(folder);
-        var database = StateDatabase.OpenModules(Path.Combine(folder, "state.db"), [DefinitionsModule.Module]);
+        var database = states.Open("state.db", [DefinitionsModule.Module]);
         store = new AppInstanceStore(new DefinitionStore(database));
     }
 
     public void Dispose()
     {
-        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        states.Dispose();
         try { Directory.Delete(folder, true); } catch (IOException) { }
     }
 
@@ -98,7 +100,7 @@ public sealed class AppInstanceTests : IDisposable
     [Fact]
     public void A_change_to_an_instance_is_a_new_version_that_rolls_back()
     {
-        var definitions = new DefinitionStore(StateDatabase.OpenModules(Path.Combine(folder, "other.db"), [DefinitionsModule.Module]));
+        var definitions = new DefinitionStore(states.Open("other.db", [DefinitionsModule.Module]));
         var instances = new AppInstanceStore(definitions);
         instances.PublishApp(Manifest("1.0.0"), "ada");
         instances.Save(new AppInstance("acme", "sales-planning", Settings: Map(("theme", "blue"))), "ada");

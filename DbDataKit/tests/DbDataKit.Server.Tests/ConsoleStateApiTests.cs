@@ -15,32 +15,24 @@ public sealed class ConsoleStateApiTests : IDisposable
     private readonly string directory = Directory.CreateTempSubdirectory("ddk-console-c05").FullName;
     private WebApplication? app;
     private HttpClient? http;
-    private ScratchStateDatabase? scratch;
+    private TestStateDatabase? scratch;
 
     public void Dispose()
     {
         http?.Dispose();
         if (app is not null) { app.StopAsync().GetAwaiter().GetResult(); app.DisposeAsync().AsTask().GetAwaiter().GetResult(); }
         scratch?.Dispose();
-        Npgsql.NpgsqlConnection.ClearAllPools();
-        Microsoft.Data.SqlClient.SqlConnection.ClearAllPools();
-        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
         TestFolders.Delete(directory);
     }
 
     private async Task Start(string engine)
     {
-        StateSettings? state = null;
-        StateSources? sources = null;
-        if (engine != "sqlite")
-        {
-            scratch = ScratchStateDatabase.For(engine);
-            state = new StateSettings(scratch.Engine, scratch.Connection);
-            sources = new StateSources(new StateSource(StateSourceKind.Environment, "TEST_ENGINE"), StateSource.Default, StateSource.Default, StateSource.Default);
-        }
+        scratch = TestStateDatabase.Create(engine);
+        var state = scratch.Settings;
+        var sources = new StateSources(new StateSource(StateSourceKind.Environment, "TEST_ENGINE"), StateSource.Default, StateSource.Default, StateSource.Default);
 
         var settings = new ConsoleSettings(directory, new Uri("https://localhost:0"), State: state) { StateSources = sources };
-        app = ConsoleHost.Build(settings, ConsoleHost.Certificate(directory), _ => { }, webRoot: Path.Combine(directory, "none"));
+        app = TestConsole.Build(settings, ConsoleHost.Certificate(directory), _ => { }, webRoot: Path.Combine(directory, "none"));
         await app.StartAsync();
         http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true, UseCookies = false }) { BaseAddress = new Uri(app.Urls.First()) };
     }
@@ -60,7 +52,6 @@ public sealed class ConsoleStateApiTests : IDisposable
     private IReadOnlyList<AuditRecord> Audited() => new AuditLog(app!.Services.GetRequiredService<StateDatabase>(), ConsoleState.ServiceId).Read(new AuditQuery(Verb: "state.maintenance"));
 
     [Theory]
-    [InlineData("sqlite")]
     [InlineData("postgres")]
     [InlineData("mssql")]
     public async Task A_viewer_reads_the_state_with_a_masked_connection_and_the_module_versions(string engine)
@@ -73,19 +64,16 @@ public sealed class ConsoleStateApiTests : IDisposable
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var state = JsonNode.Parse(text)!;
         Assert.Equal("dbdatakit", (string?)state["product"]);
-        Assert.Equal(engine == "sqlite" ? StateEngineIds.Sqlite : engine == "mssql" ? StateEngineIds.MsSql : StateEngineIds.Postgres, (string?)state["engine"]);
+        Assert.Equal(engine == "mssql" ? StateEngineIds.MsSql : StateEngineIds.Postgres, (string?)state["engine"]);
         Assert.True((bool)state["connected"]!);
         Assert.Equal(0, (int)state["pending_migrations"]!);
         var modules = state["modules"]!.AsArray();
         Assert.Contains(modules, m => (string?)m!["module"] == "identity" && (int)m["binary_version"]! == (int)m["registered_version"]!);
         Assert.Contains(modules, m => (string?)m!["module"] == "audit");
         Assert.False((bool)state["maintenance"]!["enabled"]!);
-        if (scratch is not null)
-        {
-            Assert.Contains("env:" + scratch.PasswordVariable, (string?)state["connection"]);
-            Assert.Equal("environment", (string?)state["sources"]!["engine"]!["kind"]);
-            Assert.DoesNotContain(scratch.Environment(scratch.PasswordVariable)!, text);
-        }
+        Assert.Contains("env:" + scratch!.PasswordVariable, (string?)state["connection"]);
+        Assert.Equal("environment", (string?)state["sources"]!["engine"]!["kind"]);
+        Assert.DoesNotContain(scratch.Environment(scratch.PasswordVariable)!, text);
 
         // nobody signed in reads nothing
         Assert.NotEqual(HttpStatusCode.OK, (await Send(HttpMethod.Get, "/api/v1/state", null)).Response.StatusCode);
@@ -94,7 +82,7 @@ public sealed class ConsoleStateApiTests : IDisposable
     [Fact]
     public async Task A_viewer_cannot_enable_maintenance_and_the_refusal_is_in_the_audit()
     {
-        await Start("sqlite");
+        await Start("postgres");
         var viewer = SessionOf("vera", UserRole.Viewer);
 
         var (response, _) = await Send(HttpMethod.Post, "/api/v1/state/maintenance", viewer, """{"enabled": true, "reason": "no"}""");
@@ -108,7 +96,7 @@ public sealed class ConsoleStateApiTests : IDisposable
     [Fact]
     public async Task An_admin_puts_the_console_into_maintenance_and_ordinary_requests_get_503_while_the_state_and_the_admin_still_work()
     {
-        await Start("sqlite");
+        await Start("postgres");
         var viewer = SessionOf("vera", UserRole.Viewer);
         var admin = SessionOf("ada", UserRole.Admin);
 

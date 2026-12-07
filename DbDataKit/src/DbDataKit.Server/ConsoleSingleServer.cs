@@ -56,7 +56,7 @@ public sealed partial class ConsoleSingleServer(string directory, Func<string, s
         {
             var state = ConsoleState.Open(Directory, ConsoleState.Resolve(Directory, environment).Settings, environment);
             if (new IdentityUserStore(state).Any())
-                return "The console has a user already, so it made no setup link. To let someone in: dbdatakit user invite --email <address>.";
+                return "The console has a user already, so it made no setup link. To let someone in: dbdatakit-console user invite --email <address>.";
         }
         catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException)
         {
@@ -65,8 +65,8 @@ public sealed partial class ConsoleSingleServer(string directory, Func<string, s
         var link = File.Exists(file) ? SetupLinkIn().Match(File.ReadAllText(file)) : Match.Empty;
         return link.Success
             ? $"Open this link once to create the first administrator. It works once and ends after its lifetime (it is also in {file}): {link.Value}{Environment.NewLine}" +
-              "If it ended or was lost, make a new one on this machine with: dbdatakit setup link"
-            : $"The console wrote no setup link to {file}. Make one on this machine with: dbdatakit setup link";
+              "If it ended or was lost, make a new one on this machine with: dbdatakit-console setup link"
+            : $"The console wrote no setup link to {file}. Make one on this machine with: dbdatakit-console setup link";
     }
 
     [GeneratedRegex(@"https://\S+/invite#\S+")]

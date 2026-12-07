@@ -1,15 +1,15 @@
 {
-  "product": "dbdataworkspace",
+  "product": "dbdatakit-workspace",
   "displayName": "DbDataWorkspace",
   "description": "The workspace server: the projects people and agents author in git workspaces (an app today) and a record of what was done, over a management API a console pairs with. Needs the .NET 10 runtime (ASP.NET Core) and git.",
   "homepage": "https://github.com/DbDataSync/DbDataKit/tree/main/DbDataWorkspace",
   "license": "MIT",
   "platforms": {
     "win-x64": {
-      "exe": "dbdataworkspace.exe"
+      "exe": "dbdatakit-workspace.exe"
     },
     "linux-x64": {
-      "exe": "dbdataworkspace"
+      "exe": "dbdatakit-workspace"
     }
   },
   "windowsScope": "machine",
@@ -22,7 +22,7 @@
     "unregister": "service uninstall"
   },
   "requiresDotnet": "10.0",
-  "notes": "The state, projects and workspaces live in the server's data directory, away from the program files. The state database is a SQLite file in that directory; to put it in a database shared by a group or the install run: dbdataworkspace state init. Start it with: dbdataworkspace server run. Pair a console with it: dbdataworkspace server pair --max-role admin. This package carries the pinned Bun in bun/ beside the program, and builds refuse any other Bun unless its SHA-256 is listed in apps.allowedBunSha256 in server.yaml. It carries no package store: a Workspace with no apps.packageStore set in server.yaml does not build apps; it still creates projects and workspaces, edits, commits and merges. See the apps: section of the Workspace README.",
+  "notes": "The state, projects and workspaces live in the server's data directory, away from the program files. The state database is a SQLite file in that directory; to put it in a database shared by a group or the install run: dbdatakit-workspace state init. Start it with: dbdatakit-workspace server run. Pair a console with it: dbdatakit-workspace server pair --max-role admin. This package carries the pinned Bun in bun/ beside the program, and builds refuse any other Bun unless its SHA-256 is listed in apps.allowedBunSha256 in server.yaml. It carries no package store: a Workspace with no apps.packageStore set in server.yaml does not build apps; it still creates projects and workspaces, edits, commits and merges. See the apps: section of the Workspace README.",
   "msi": {
     "upgradeCode": "01887CA2-7BD5-48F6-AC09-F04F5DC0191A"
   }

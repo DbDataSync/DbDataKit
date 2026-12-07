@@ -32,7 +32,7 @@ public sealed class RunnerHttpSlotTests
         Environment.SetEnvironmentVariable(ClientSecretVariable, FakeOAuthServer.ClientSecret);
         try
         {
-            await using var h = new RunnerHarness(StateEngineIds.Sqlite);
+            await using var h = new RunnerHarness();
             await h.StartAsync();
             var yaml = $"schema: connection/2\nname: crm\nkind: http\nendpoint: {oauth.BaseAddress}\nsign_in:\n  method: oauth2_client_credentials\n  token_url: {oauth.BaseAddress}/token\n  client_id: {FakeOAuthServer.ClientId}\n  client_secret_secret: 'env:{ClientSecretVariable}'\n";
             var grant = await GrantAsync(h, "crm", yaml);
@@ -64,7 +64,7 @@ public sealed class RunnerHttpSlotTests
         Environment.SetEnvironmentVariable(RefreshVariable, "refresh-held");
         try
         {
-            await using var h = new RunnerHarness(StateEngineIds.Sqlite);
+            await using var h = new RunnerHarness();
             await h.StartAsync();
             var yaml = $"schema: connection/2\nname: crm\nkind: http\nendpoint: {oauth.BaseAddress}\nsign_in:\n  method: oauth2_authorization_code\n  authorize_url: {oauth.BaseAddress}/authorize\n  token_url: {oauth.BaseAddress}/token\n  client_id: {FakeOAuthServer.ClientId}\n  client_secret_secret: 'env:{ClientSecretVariable}'\n  refresh_token_secret: 'env:{RefreshVariable}'\n";
             var grant = await GrantAsync(h, "crm", yaml);
@@ -96,7 +96,7 @@ public sealed class RunnerHttpSlotTests
         Environment.SetEnvironmentVariable(PasswordVariable, "pw-value-77cd");
         try
         {
-            await using var h = new RunnerHarness(StateEngineIds.Sqlite);
+            await using var h = new RunnerHarness();
             await h.StartAsync();
             var key = await GrantAsync(h, "keyed", $"schema: connection/2\nname: keyed\nkind: http\nendpoint: https://api.example/v1\nsign_in:\n  method: api_key\n  in: query\n  name: k\n  key_secret: 'env:{KeyVariable}'\n");
             var seen = new List<HttpRequestMessage>();
@@ -132,7 +132,7 @@ public sealed class RunnerHttpSlotTests
         Environment.SetEnvironmentVariable(variable, Convert.ToBase64String(cert.Export(System.Security.Cryptography.X509Certificates.X509ContentType.Pfx)));
         try
         {
-            await using var h = new RunnerHarness(StateEngineIds.Sqlite);
+            await using var h = new RunnerHarness();
             await h.StartAsync();
             var grant = await GrantAsync(h, "mtls", $"schema: connection/2\nname: mtls\nkind: http\nendpoint: https://api.example/v1\nsign_in:\n  method: client_certificate\n  certificate_secret: 'env:{variable}'\n");
             Assert.Single(grant.HttpSecrets);

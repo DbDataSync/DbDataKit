@@ -1,3 +1,4 @@
+using DbDataKit.Testing.State;
 using System.Net;
 using System.Net.Sockets;
 using DbDataKit.Cli;
@@ -7,7 +8,7 @@ using DbDataWorkspace.Server;
 namespace DbDataWorkspace.Tests;
 
 /// <summary>
-/// <c>server run</c> starts through the shared startup sequence: a start that fails leaves <c>startup-failure-dbdataworkspace.txt</c> in the logs folder
+/// <c>server run</c> starts through the shared startup sequence: a start that fails leaves <c>startup-failure-dbdatakit-workspace.txt</c> in the logs folder
 /// of the data folder (<see cref="SuiteServices.LogsRootFor"/>) and exits non-zero; a clean start leaves none.
 /// </summary>
 public sealed class ServerStartupTests : IDisposable
@@ -16,8 +17,14 @@ public sealed class ServerStartupTests : IDisposable
 
     private string FailureFile => SuiteServices.Workspace.FailureFileIn(SuiteServices.LogsRootFor(SuiteServices.Workspace, _directory));
 
+    private TestStateDatabase? _state;
+
+    /// <summary>The state the server of a test runs on, made the first time a test starts one.</summary>
+    private Func<string, string?> StateVariables => (_state ??= TestStateDatabase.Create()).Environment;
+
     public void Dispose()
     {
+        _state?.Dispose();
         try { Directory.Delete(_directory, recursive: true); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* temp */ }
     }
@@ -28,12 +35,12 @@ public sealed class ServerStartupTests : IDisposable
         using var held = Hold(out var port);
         var (output, error) = (new StringWriter(), new StringWriter());
 
-        // no variable of the environment reaches the command: SQLite in the directory
-        var exit = await WorkspaceCli.Router(_ => null).RunAsync(["server", "run", "--repo", _directory, "--listen", $"https://127.0.0.1:{port}"], new CliContext(output, error, TextReader.Null));
+        // only the state's variables reach the command, nothing of the process's environment
+        var exit = await WorkspaceCli.Router(StateVariables).RunAsync(["server", "run", "--repo", _directory, "--listen", $"https://127.0.0.1:{port}"], new CliContext(output, error, TextReader.Null));
 
         Assert.NotEqual(0, exit);
         var text = File.ReadAllText(FailureFile);
-        Assert.Contains("Startup of dbdataworkspace", text);
+        Assert.Contains("Startup of dbdatakit-workspace", text);
         Assert.Contains("failed at the ports step", text);
         Assert.Contains($"Port {port} cannot be bound", text);
         Assert.Contains($"Port: {port}", text);
@@ -51,7 +58,7 @@ public sealed class ServerStartupTests : IDisposable
     {
         LetEveryoneWrite(_directory);
         var error = new StringWriter();
-        var exit = await WorkspaceCli.Router(_ => null).RunAsync(["server", "run", "--repo", _directory, "--listen", "https://127.0.0.1:0"], new CliContext(TextWriter.Null, error, TextReader.Null));
+        var exit = await WorkspaceCli.Router(StateVariables).RunAsync(["server", "run", "--repo", _directory, "--listen", "https://127.0.0.1:0"], new CliContext(TextWriter.Null, error, TextReader.Null));
 
         Assert.NotEqual(0, exit);
         var text = File.ReadAllText(FailureFile);
@@ -61,7 +68,7 @@ public sealed class ServerStartupTests : IDisposable
 
         // the same folder with the flag: the server starts, says so on standard error, and leaves no failure file
         var warning = await StartWarnedAndStop(["--skip-folder-permissions-check"]);
-        Assert.Contains("Warning: dbdataworkspace skips the folder permissions check (--skip-folder-permissions-check)", warning);
+        Assert.Contains("Warning: dbdatakit-workspace skips the folder permissions check (--skip-folder-permissions-check)", warning);
         Assert.Contains("The check would refuse it: ", warning);
     }
 
@@ -71,7 +78,7 @@ public sealed class ServerStartupTests : IDisposable
         var (written, warned) = (new StringWriter(), new StringWriter());
         var (output, errors) = (TextWriter.Synchronized(written), TextWriter.Synchronized(warned));
         using var stop = new CancellationTokenSource();
-        var run = WorkspaceCli.Router(_ => null).RunAsync(["server", "run", "--repo", _directory, "--listen", "https://127.0.0.1:0", .. extra], new CliContext(output, errors, TextReader.Null, stop.Token));
+        var run = WorkspaceCli.Router(StateVariables).RunAsync(["server", "run", "--repo", _directory, "--listen", "https://127.0.0.1:0", .. extra], new CliContext(output, errors, TextReader.Null, stop.Token));
         await Until(() => Text(output, written).Contains("Serving on", StringComparison.Ordinal) || run.IsCompleted);
         Assert.False(run.IsCompleted, "the server stopped instead of serving " + (File.Exists(FailureFile) ? File.ReadAllText(FailureFile) : "") + Text(errors, warned));
         Assert.False(File.Exists(FailureFile));
@@ -117,7 +124,7 @@ public sealed class ServerStartupTests : IDisposable
             var synchronized = output = TextWriter.Synchronized(written);
             var started = written;
             stop = new CancellationTokenSource();
-            run = WorkspaceCli.Router(_ => null).RunAsync(["server", "run", "--repo", _directory], new CliContext(output, TextWriter.Null, TextReader.Null, stop.Token));
+            run = WorkspaceCli.Router(StateVariables).RunAsync(["server", "run", "--repo", _directory], new CliContext(output, TextWriter.Null, TextReader.Null, stop.Token));
             var running = run;
             await Until(() => Text(synchronized, started).Contains("Serving on", StringComparison.Ordinal) || running.IsCompleted);
             if (!run.IsCompleted || attempt == TestPorts.Attempts || !File.Exists(FailureFile) || !File.ReadAllText(FailureFile).Contains("ports step", StringComparison.Ordinal)) break;
@@ -142,7 +149,7 @@ public sealed class ServerStartupTests : IDisposable
     public async Task A_listen_flag_that_is_a_list_is_read_and_a_bad_address_in_it_is_refused()
     {
         var error = new StringWriter();
-        var exit = await WorkspaceCli.Router(_ => null).RunAsync(["server", "run", "--repo", _directory, "--listen", "https://127.0.0.1:0;7841"], new CliContext(TextWriter.Null, error, TextReader.Null));
+        var exit = await WorkspaceCli.Router(StateVariables).RunAsync(["server", "run", "--repo", _directory, "--listen", "https://127.0.0.1:0;7841"], new CliContext(TextWriter.Null, error, TextReader.Null));
         Assert.NotEqual(0, exit);
         Assert.Contains("--listen", error.ToString());
         Assert.Contains("'7841'", error.ToString());
@@ -154,11 +161,11 @@ public sealed class ServerStartupTests : IDisposable
         var written = new StringWriter();
         var output = TextWriter.Synchronized(written);
         using var stop = new CancellationTokenSource();
-        var run = WorkspaceCli.Router(_ => null).RunAsync(["server", "run", "--repo", _directory, "--listen", "https://127.0.0.1:0"], new CliContext(output, TextWriter.Null, TextReader.Null, stop.Token));
+        var run = WorkspaceCli.Router(StateVariables).RunAsync(["server", "run", "--repo", _directory, "--listen", "https://127.0.0.1:0"], new CliContext(output, TextWriter.Null, TextReader.Null, stop.Token));
 
         await Until(() => Text(output, written).Contains("Serving on", StringComparison.Ordinal) || run.IsCompleted);
         Assert.False(run.IsCompleted, "the server stopped instead of serving " + (File.Exists(FailureFile) ? File.ReadAllText(FailureFile) : ""));
-        Assert.True(Directory.Exists(Path.Combine(SuiteServices.LogsRootFor(SuiteServices.Workspace, _directory), "dbdataworkspace")));
+        Assert.True(Directory.Exists(Path.Combine(SuiteServices.LogsRootFor(SuiteServices.Workspace, _directory), "dbdatakit-workspace")));
         Assert.False(File.Exists(FailureFile));
         Assert.False(File.Exists(Path.Combine(_directory, "start-failure.txt")));
         stop.Cancel();
@@ -182,7 +189,7 @@ public sealed class ServerStartupTests : IDisposable
         var written = new StringWriter();
         var output = TextWriter.Synchronized(written);
         using var stop = new CancellationTokenSource();
-        var run = WorkspaceCli.Router(_ => null).RunAsync(["server", "run", "--repo", _directory], new CliContext(output, TextWriter.Null, TextReader.Null, stop.Token));
+        var run = WorkspaceCli.Router(StateVariables).RunAsync(["server", "run", "--repo", _directory], new CliContext(output, TextWriter.Null, TextReader.Null, stop.Token));
         await Until(() => Text(output, written).Contains("Serving on", StringComparison.Ordinal) || run.IsCompleted);
         Assert.False(run.IsCompleted, "the server stopped instead of serving " + (File.Exists(FailureFile) ? File.ReadAllText(FailureFile) : ""));
         var match = System.Text.RegularExpressions.Regex.Match(Text(output, written), @"Serving on https://127\.0\.0\.1:(\d+)/");

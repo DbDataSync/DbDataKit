@@ -36,7 +36,7 @@ public sealed class ConsoleMcpTests : IAsyncLifetime
         Directory.CreateDirectory(Path.Combine(directory, "connections"));
         File.WriteAllText(Path.Combine(directory, "connections", "outside-agents.yml"), McpClientsTests.OutsideAgents);
         File.WriteAllText(Path.Combine(directory, "agent-policy.yml"), "agent-policy: 1\ndata-rules:\n  - match: { agent: built-in }\n    actions: { reads-data: refuse }\n");
-        app = ConsoleHost.Build(new ConsoleSettings(directory, new Uri("https://localhost:0")), ConsoleHost.Certificate(directory), _ => { }, webRoot: Path.Combine(directory, "none"),
+        app = TestConsole.Build(new ConsoleSettings(directory, new Uri("https://localhost:0")), ConsoleHost.Certificate(directory), _ => { }, webRoot: Path.Combine(directory, "none"),
             configure: services => services.AddSingleton<TimeProvider>(clock));
         await app.StartAsync();
         http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true, UseCookies = false }) { BaseAddress = new Uri(app.Urls.First()) };
@@ -385,7 +385,7 @@ public sealed class ConsoleMcpTests : IAsyncLifetime
             var policy = Path.Combine(other, "agent-policy.yml");
             File.WriteAllText(policy, BrokenPolicy);
             var refused = Assert.Throws<InvalidOperationException>(() =>
-                ConsoleHost.Build(new ConsoleSettings(other, new Uri("https://localhost:0")), ConsoleHost.Certificate(other), _ => { }, webRoot: Path.Combine(other, "none")));
+                TestConsole.Build(new ConsoleSettings(other, new Uri("https://localhost:0")), ConsoleHost.Certificate(other), _ => { }, webRoot: Path.Combine(other, "none")));
             Assert.Equal($"{policy} does not read, and the console does not start until it is fixed: {FirstError}", refused.Message);
             Assert.StartsWith("agent-policy.yml:", FirstError);
         }

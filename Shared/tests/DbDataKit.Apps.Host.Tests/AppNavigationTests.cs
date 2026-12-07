@@ -1,3 +1,4 @@
+using DbDataKit.Testing.State;
 using System.Text;
 using DbDataKit.Identity;
 using DbDataKit.State;
@@ -7,13 +8,14 @@ namespace DbDataKit.Apps.Tests;
 /// <summary>Navigation sets and the shell's header (plan 26, AP06): a menu lists only what the person may open, the header is the host's, and the address follows the app's route.</summary>
 public sealed class AppNavigationTests : IDisposable
 {
+    private readonly TestStateDatabase state = TestStateDatabase.Create();
     private readonly string folder = Path.Combine(Path.GetTempPath(), "app-nav-" + Guid.NewGuid().ToString("N")[..8]);
     private readonly AppInstanceStore store;
 
     public AppNavigationTests()
     {
         Directory.CreateDirectory(folder);
-        store = new AppInstanceStore(new DefinitionStore(StateDatabase.OpenModules(Path.Combine(folder, "state.db"), [DefinitionsModule.Module])));
+        store = new AppInstanceStore(new DefinitionStore(state.Open([DefinitionsModule.Module])));
         Publish("notes", "none");
         Publish("tasks", "shell");
         foreach (var name in new[] { "alpha", "beta", "gamma" }) store.Save(new AppInstance(name, name == "gamma" ? "tasks" : "notes", Title: name.ToUpperInvariant()), "ada");
@@ -21,7 +23,7 @@ public sealed class AppNavigationTests : IDisposable
 
     public void Dispose()
     {
-        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        state.Dispose();
         try { Directory.Delete(folder, true); } catch (IOException) { }
     }
 

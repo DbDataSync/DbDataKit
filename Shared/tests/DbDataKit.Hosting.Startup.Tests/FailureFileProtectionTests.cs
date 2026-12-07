@@ -22,7 +22,7 @@ public sealed class FailureFileProtectionTests : StartupTestBase
         await Fail();
 
         Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(FailureFile));
-        Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute, File.GetUnixFileMode(Path.Combine(Logs, "dbdatarunner")));
+        Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute, File.GetUnixFileMode(Path.Combine(Logs, "dbdatakit-runner")));
         Assert.Equal(SharedLogsFolder.LinuxMode, File.GetUnixFileMode(Logs));
     }
 
@@ -39,7 +39,7 @@ public sealed class FailureFileProtectionTests : StartupTestBase
             new(WellKnownSidType.LocalSystemSid, null),
             new(WellKnownSidType.BuiltinAdministratorsSid, null),
         };
-        foreach (var path in new[] { FailureFile, Path.Combine(Logs, "dbdatarunner") })
+        foreach (var path in new[] { FailureFile, Path.Combine(Logs, "dbdatakit-runner") })
         {
             FileSystemSecurity security = Directory.Exists(path)
                 ? new DirectoryInfo(path).GetAccessControl(AccessControlSections.Access)
@@ -111,7 +111,7 @@ public sealed class FailureFileProtectionTests : StartupTestBase
     [Fact]
     public void A_logs_subfolder_another_account_owns_is_not_written()
     {
-        var own = Path.Combine(Logs, "dbdatarunner");
+        var own = Path.Combine(Logs, "dbdatakit-runner");
         Directory.CreateDirectory(own);
         var file = new StartupFailureFile(Logs, SuiteServices.Runner, Unreported.Add) { IsOwned = p => p != own };
 

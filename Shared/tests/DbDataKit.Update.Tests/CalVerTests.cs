@@ -27,7 +27,7 @@ public class CalVerTests
     [Fact]
     public void A_manifest_for_a_calendar_version_validates()
     {
-        var m = new ReleaseManifest { Product = "dbdatagateway", Version = "2026.11.9.1430", Channel = "stable" };
+        var m = new ReleaseManifest { Product = "dbdatakit-gateway", Version = "2026.11.9.1430", Channel = "stable" };
         m.Validate();
         Assert.Equal("2026.11.9.1430", ReleaseManifest.Parse(System.Text.Encoding.UTF8.GetBytes(m.ToJson())).Version);
     }

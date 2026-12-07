@@ -102,6 +102,9 @@ services:
     # is run by whatever uses it.
     image: ${DBDATAKIT_TEST_POSTGRES_IMAGE:-pgvector/pgvector:pg17}
     container_name: dbkit-test-postgres
+    # every suite keeps its state here, a database per test: Docker's default /dev/shm (64 MB) runs out under the parallel queries of a whole
+    # suite (53100: could not resize shared memory segment ... No space left on device; docs/ci-lessons.md)
+    shm_size: 256mb
     # TLS on with a throwaway self-signed certificate, like SQL Server's container, so the libraries' secure default
     # (encrypt, with verification switched off for the self-signed cert) is what the live tests exercise.
     entrypoint:
@@ -258,6 +261,7 @@ services:
     profiles: [postgres16]
     image: ${DBDATAKIT_TEST_POSTGRES16_IMAGE:-pgvector/pgvector:pg16}
     container_name: dbkit-test-postgres16
+    shm_size: 256mb   # as postgres: the state suites run here too
     entrypoint:
       - sh
       - -c

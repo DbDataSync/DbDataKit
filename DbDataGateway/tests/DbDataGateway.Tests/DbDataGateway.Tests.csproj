@@ -20,7 +20,10 @@
     <DbDataKitReference Include="Deploy" />   <!-- the deploy of models and data source documents (GatewayDefinitionsPublish) run against a real Gateway: plan 33 SW01 -->
     <DbDataKitReference Include="Serving.Notify" />   <!-- the producer side of data.changed, run against a real Gateway; plan 24a UC13 -->
     <DbDataKitReference Include="Testing.Ports" />
+    <DbDataKitReference Include="Testing.State" />
     <Using Include="DbDataKit.Testing" />
+    <Using Include="DbDataGateway.Tests.Support" />
+    <Using Include="DbDataKit.Testing.State" />
     <None Include="Config\Golden\*" CopyToOutputDirectory="PreserveNewest" />
     <!-- the sample semantic model and its data, as the semantic engine's own conformance suite runs on them -->
     <None Include="..\..\..\Shared\tests\DbDataKit.Semantic.Tests\conformance\catalog\**;..\..\..\Shared\tests\DbDataKit.Semantic.Tests\conformance\data\**" Link="semantic\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />

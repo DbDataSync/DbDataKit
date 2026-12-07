@@ -111,7 +111,7 @@ public sealed class GroupOutboundRefresh(GroupOutboundList store, OutboundGate g
 }
 
 /// <summary>What <see cref="OutboundCommand"/> needs from its service.</summary>
-/// <param name="Program">The program's name, for the usage lines (<c>dbdatarunner</c>).</param>
+/// <param name="Program">The program's name, for the usage lines (<c>dbdatakit-runner</c>).</param>
 /// <param name="Options">The options every verb takes besides its own (<c>repo</c>, <c>group</c>).</param>
 /// <param name="Where">The usage of those options (<c>[--repo &lt;server directory&gt;] [--group &lt;name&gt;]</c>).</param>
 /// <param name="Open">Opens the group's settings for the arguments given.</param>

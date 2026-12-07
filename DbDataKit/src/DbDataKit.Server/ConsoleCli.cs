@@ -11,12 +11,12 @@ using Microsoft.Extensions.DependencyInjection;
 namespace DbDataKit.Server;
 
 /// <summary>
-/// The command line, in the grammar every DbData product shares (plan 13, C02): <c>dbdatakit server run</c>, <c>service</c>, <c>health check</c>, and the console's own <c>user list|invite</c>. <c>--repo</c> names the console's directory
+/// The command line, in the grammar every DbData product shares (plan 13, C02): <c>dbdatakit-console server run</c>, <c>service</c>, <c>health check</c>, and the console's own <c>user list|invite</c>. <c>--repo</c> names the console's directory
 /// (<see cref="ConsoleSettings.DirectoryVariable"/> by default).
 /// </summary>
 public static class ConsoleCli
 {
-    public const string Program = "dbdatakit";
+    public const string Program = "dbdatakit-console";
 
     /// <summary>Where <c>health check</c> asks when the console's settings file pins no address: the console's default address, as a container sees it.</summary>
     public const string HealthUrl = "https://localhost:7800/health/live";
@@ -174,7 +174,7 @@ public static class ConsoleCli
 
         try
         {
-            await context.Out.WriteLineAsync($"The console is on {listen!.Address} (people open it at {settings!.Public}). The first administrator opens the setup link in {Path.Combine(settings.Directory, "FIRST-RUN.txt")} (it is in the log too; `dbdatakit setup link` makes a new one).");
+            await context.Out.WriteLineAsync($"The console is on {listen!.Address} (people open it at {settings!.Public}). The first administrator opens the setup link in {Path.Combine(settings.Directory, "FIRST-RUN.txt")} (it is in the log too; `dbdatakit-console setup link` makes a new one).");
             // the host's own lifetime: Ctrl+C, SIGTERM, systemd and the Windows service manager all stop it the same way
             await Microsoft.Extensions.Hosting.HostingAbstractionsHostExtensions.WaitForShutdownAsync(app!, context.Cancellation);
         }
@@ -516,7 +516,7 @@ public static class ConsoleCli
         if (bundle is not null) context.Data["token_file"] = bundle.TokenFile;
         if (problem is not null) context.Data["problem"] = problem;
         await context.Out.WriteLineAsync(bundle is not null ? $"Servers of this machine that hold the bundle token ({(bundle.Members.Count == 0 ? "any product" : string.Join(", ", bundle.Members))}) are paired by the console by themselves; the token is in {bundle.TokenFile}."
-            : problem ?? "There is no bundle: every announced server waits for an administrator's Confirm. `dbdatakit bundle init` makes one.");
+            : problem ?? "There is no bundle: every announced server waits for an administrator's Confirm. `dbdatakit-console bundle init` makes one.");
         return problem is null ? CliExit.Ok : CliExit.Failure;
     }
 
@@ -562,7 +562,7 @@ public static class ConsoleCli
         var binary = Environment.ProcessPath ?? "";
         if (Path.GetFileNameWithoutExtension(binary).Equals("dotnet", StringComparison.OrdinalIgnoreCase))
         {
-            await context.Error.WriteLineAsync("Run setup single-server from the dbdatakit program (not 'dotnet dbdatakit.dll'): the services are registered to run the programs beside it.");
+            await context.Error.WriteLineAsync("Run setup single-server from the dbdatakit-console program (not 'dotnet dbdatakit-console.dll'): the services are registered to run the programs beside it.");
             return CliExit.Failure;
         }
         var (members, missing) = SuiteDiscovery.Find(binary, service => SuiteEnvironment.ResolveServiceFolder(service.DataFolder, environment));
@@ -603,7 +603,7 @@ public static class ConsoleCli
         // the console makes its certificate at its first start, as its own account; this command only reads it
         if (!File.Exists(Path.Combine(directory, DbDataKit.Hosting.Certificates.DirectoryCertificate.PfxFileName)))
         {
-            await context.Error.WriteLineAsync($"The console in {directory} has no certificate yet. Start it once (dbdatakit server run), then make the command.");
+            await context.Error.WriteLineAsync($"The console in {directory} has no certificate yet. Start it once (dbdatakit-console server run), then make the command.");
             return CliExit.Failure;
         }
         string fingerprint;
@@ -652,7 +652,7 @@ public static class ConsoleCli
         var database = OpenState(parsed, environment);
         if (new IdentityUserStore(database).Any())
         {
-            await context.Error.WriteLineAsync("The console has a user already, so there is no setup link to make. To let someone in, make an invitation: dbdatakit user invite --email <address>.");
+            await context.Error.WriteLineAsync("The console has a user already, so there is no setup link to make. To let someone in, make an invitation: dbdatakit-console user invite --email <address>.");
             return CliExit.Failure;
         }
         var baseUrl = (parsed.Get("url") ?? AddressOf(directory)).TrimEnd('/');

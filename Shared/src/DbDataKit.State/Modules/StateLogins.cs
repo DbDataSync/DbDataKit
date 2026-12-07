@@ -15,13 +15,18 @@ public static partial class StateLogins
     [GeneratedRegex("[^a-z0-9_]")]
     private static partial Regex NotNameChars { get; }
 
-    /// <summary>The login's name for a service and a group. A service is named by its program (<c>dbdatagateway</c>) without the <c>dbdata</c> in front; the console's program, <c>dbdatakit</c>, is <c>console</c>.</summary>
+    /// <summary>
+    /// The login's name for a service and a group. A service is named by its service name (<c>dbdatagateway</c>) without the <c>dbdata</c> in front, or by
+    /// its program (<c>dbdatakit-gateway</c>) without the <c>dbdatakit-</c> in front, so both give <c>gateway</c>; the console (<c>dbdatakit</c>,
+    /// <c>dbdatakit-console</c>) is <c>console</c>.
+    /// </summary>
     /// <param name="service">The service name the process records (<see cref="StateScope.Service"/>); null or empty: <paramref name="program"/>.</param>
     /// <param name="group">The group; null or empty: the login is the service's alone. The console's login never names one.</param>
     /// <param name="program">The command's name, used when the scope names no service.</param>
     public static string Name(string? service, string? group, string program)
     {
         var name = Slug(string.IsNullOrWhiteSpace(service) ? program : service);
+        if (name.StartsWith("dbdatakit_", StringComparison.Ordinal)) name = name["dbdatakit_".Length..];
         if (name == "dbdatakit") name = "console";
         if (name.StartsWith("dbdata", StringComparison.Ordinal)) name = name["dbdata".Length..];
         if (name == "") name = "console";

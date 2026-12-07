@@ -382,7 +382,7 @@ it can be found and paged back through the API.
 ## Telling a serving group that a table changed
 
 A Gateway can keep the answers of queries in a result cache. It empties the entries that read a table when it is told the table changed, and otherwise when their time-to-live ends. The Runner tells it: when a run of a
-replication's drain ends having written rows, the Runner sends a `data.changed` message for each target table the run reported writing to every serving group it is paired with (`dbdatarunner gateway add`). The message names
+replication's drain ends having written rows, the Runner sends a `data.changed` message for each target table the run reported writing to every serving group it is paired with (`dbdatakit-runner gateway add`). The message names
 the table the way the lineage graph does (`engine://server/database.schema.table`) and carries the run's id and time, never rows or statement text. A failed delivery never changes the run.
 
 ## Where the tracking state lives

@@ -1,3 +1,4 @@
+using DbDataKit.Testing.State;
 using DbDataKit.Runner.Api;
 using System.Net;
 using System.Text.Json.Nodes;
@@ -14,9 +15,9 @@ namespace DbDataRunner.Tests;
 /// <summary>Plan 28a R11 and R12 with real servers and real task processes: runners of a group on one database, a runner that goes silent and comes back, labels and routing, and a second server on SQLite.</summary>
 public sealed class GroupTests
 {
-    public static TheoryData<string> ServerEngines => [StateEngineIds.MsSql, StateEngineIds.Postgres];
+    public static TheoryData<string> ServerEngines => [.. TestEngines.ServerIds];
 
-    public static TheoryData<string> Engines => StateEngines.Engines;
+    public static TheoryData<string> Engines => [.. TestEngines.ServerIds];
 
     private static string Text(JsonNode? node, string name) => (string)node![name]!;
 
@@ -143,11 +144,11 @@ public sealed class GroupTests
     [Fact]
     public async Task SQLite_refuses_a_second_server_naming_the_first_and_a_stopped_one_leaves_nothing_behind()
     {
-        await using var first = new RunnerHarness(StateEngineIds.Sqlite);
+        await using var first = new RunnerHarness(TestEngines.Sqlite);
         await first.StartAsync();
         var firstId = first.Engine.InstanceId!.Value;
 
-        await using var second = new RunnerHarness(StateEngineIds.Sqlite, sharedState: first.Settings.State, directory: first.Directory);
+        await using var second = new RunnerHarness(TestEngines.Sqlite, sharedState: first.Settings.State, directory: first.Directory);
         var refused = await Assert.ThrowsAsync<SecondInstanceException>(second.StartAsync);
         Assert.Contains(firstId.ToString(), refused.Message);
         Assert.Contains("SQLite", refused.Message);
@@ -155,7 +156,7 @@ public sealed class GroupTests
         Assert.Single(new RunnerInstances(first.State).ListLive(first.Settings.InstanceLease));             // the refused one wrote no row
 
         await first.StopAsync();
-        await using var third = new RunnerHarness(StateEngineIds.Sqlite, sharedState: first.Settings.State, directory: first.Directory);
+        await using var third = new RunnerHarness(TestEngines.Sqlite, sharedState: first.Settings.State, directory: first.Directory);
         await third.StartAsync();
         var instances = new RunnerInstances(third.State);
         Assert.Equal([third.Engine.InstanceId!.Value], instances.ListLive(third.Settings.InstanceLease).Select(i => i.Id));

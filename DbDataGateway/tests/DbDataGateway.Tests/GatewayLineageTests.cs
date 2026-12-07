@@ -3,6 +3,7 @@ using DbDataKit.Lineage;
 using DbDataKit.Semantic;
 using DbDataKit.Serving.Semantic;
 using DbDataKit.State;
+using DbDataKit.Testing.State;
 using DbDataGateway.Server.Configuration;
 using DbDataGateway.Server.Data;
 using DbDataGateway.Server.Management;
@@ -19,23 +20,20 @@ namespace DbDataGateway.Tests;
 public sealed class GatewayLineageTests : IDisposable
 {
     private readonly string _dir = Directory.CreateTempSubdirectory("dbgateway-lineage-").FullName;
-    private ScratchStateDatabase? _scratch;
+    private TestStateDatabase? _scratch;
 
     public void Dispose()
     {
-        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
         _scratch?.Dispose();
         Directory.Delete(_dir, recursive: true);
     }
 
-    public static IEnumerable<object[]> Engines => [["sqlite"], ["mssql"], ["postgres"]];
+    public static IEnumerable<object[]> Engines => [["mssql"], ["postgres"]];
 
     private StateDatabase Open(string engine)
     {
-        if (engine == "sqlite") return GatewayState.Open(_dir);
-        _scratch = ScratchStateDatabase.For(engine);
-        var scratch = _scratch;
-        return GatewayState.Open(_dir, new StateSettings(engine == "mssql" ? StateEngineIds.MsSql : "postgres", scratch.Connection), text => text.Replace("env:" + scratch.PasswordVariable, scratch.Environment(scratch.PasswordVariable)));
+        _scratch = TestStateDatabase.Create(engine);
+        return _scratch.Open(GatewayState.Modules, GatewayState.ScopeOf());
     }
 
     private static string Names(string sql) => string.Join(" ", SqlTableReferences.Find(sql).Select(t => t.Schema is null ? t.Table : t.Schema + "." + t.Table));

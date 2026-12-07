@@ -1,3 +1,4 @@
+using DbDataKit.Testing.State;
 using System.Buffers.Text;
 using System.Net;
 using System.Security.Cryptography;
@@ -18,6 +19,7 @@ namespace DbDataKit.Identity.Tests;
 /// </summary>
 public sealed class PasskeyChallengeTests : IAsyncLifetime
 {
+    private readonly TestStateDatabases states = new();
     private const string Origin = "https://home.example.invalid";
 
     private static readonly AuthProduct Product = new("DbDataHomePasskeyTest", "identity invite");
@@ -32,7 +34,7 @@ public sealed class PasskeyChallengeTests : IAsyncLifetime
     public async ValueTask InitializeAsync()
     {
         Directory.CreateDirectory(_directory);
-        _database = StateDatabase.OpenModules(Path.Combine(_directory, "state.db"), IdentityHomeState.Modules);
+        _database = states.Open("state.db", IdentityHomeState.Modules);
         var users = new IdentityUserStore(_database);
         _ada = users.CreateUser("Ada Lovelace", "ada@example.invalid", UserRole.Admin, emailVerified: true);
         users.AddCredential(_ada.Id, CredentialMethods.Passkey, Base64Url.EncodeToString(_credentialId), Convert.ToBase64String(CosePublicKey()), label: "Passkey");
@@ -43,7 +45,7 @@ public sealed class PasskeyChallengeTests : IAsyncLifetime
     {
         foreach (var home in _homes) await home.DisposeAsync();
         _key.Dispose();
-        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        states.Dispose();
         try { Directory.Delete(_directory, true); } catch (IOException) { /* released later */ }
     }
 

@@ -301,11 +301,11 @@ public sealed class OutboundTests
             File.WriteAllText(path, "listen: https://0.0.0.0:7840\n");
             OutboundSettings.RefuseInFile(path, "on the settings screen");
             File.WriteAllText(path, "listen: https://0.0.0.0:7840\noutbound:\n  - https://api.nuget.org\n");
-            var refused = Assert.Throws<OutboundSettingsException>(() => OutboundSettings.RefuseInFile(path, "on the Runner's Packages page or with `dbdatarunner outbound set`"));
+            var refused = Assert.Throws<OutboundSettingsException>(() => OutboundSettings.RefuseInFile(path, "on the Runner's Packages page or with `dbdatakit-runner outbound set`"));
             Assert.Contains("server.yaml", refused.Message);
             Assert.Contains("line 2", refused.Message);
             Assert.Contains("group's state", refused.Message);
-            Assert.Contains("dbdatarunner outbound set", refused.Message);
+            Assert.Contains("dbdatakit-runner outbound set", refused.Message);
         }
         finally
         {

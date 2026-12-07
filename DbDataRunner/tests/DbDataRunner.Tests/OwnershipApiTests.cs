@@ -1,3 +1,4 @@
+using DbDataKit.Testing.State;
 using System.Net;
 using System.Text.Json.Nodes;
 using DbDataKit.Monitoring;
@@ -14,7 +15,7 @@ namespace DbDataRunner.Tests;
 /// </summary>
 public sealed class OwnershipApiTests
 {
-    public static TheoryData<string> Engines => StateEngines.Engines;
+    public static TheoryData<string> Engines => [.. TestEngines.ServerIds];
 
     private const string Schedule = "/api/v1/tasks/sample/dev/ok/schedule";
     private const string Owner = "/api/v1/tasks/sample/dev/ok/owner";
@@ -47,7 +48,7 @@ public sealed class OwnershipApiTests
     [Fact]
     public async Task A_viewer_reads_but_cannot_change_and_a_bad_body_is_refused_with_the_reason()
     {
-        await using var h = new RunnerHarness(StateEngineIds.Sqlite);
+        await using var h = new RunnerHarness();
         h.Install(SamplePackage.Task("ok"));
         await h.StartAsync();
 
@@ -71,7 +72,7 @@ public sealed class OwnershipApiTests
     [Fact]
     public async Task A_task_can_be_named_before_it_has_a_version_and_says_so()
     {
-        await using var h = new RunnerHarness(StateEngineIds.Sqlite);
+        await using var h = new RunnerHarness();
         await h.StartAsync();
 
         var (put, _) = await h.CallAsync(HttpMethod.Put, "/api/v1/tasks/future/dev/job/owner", ServerRole.Operator, new { owner = "old", reason = "published by project publish" });
@@ -97,7 +98,9 @@ public sealed class OwnershipApiTests
             var first = await client.ScheduleOfAsync(server, code, "sample", "dev", "ok");
             Assert.Equal(("runner", "1"), (first.Owner, first.Version));
 
-            var handed = new DateTimeOffset(2026, 11, 7, 12, 0, 0, TimeSpan.Zero);
+            // a day back on the clock the server runs on, to the minute: the runner keeps a task's decisions for a while only (TaskDecisions.Retention), so a fixed date drops out of it
+            var today = DateTimeOffset.UtcNow;
+            var handed = new DateTimeOffset(today.Year, today.Month, today.Day, today.Hour, today.Minute, 0, TimeSpan.Zero).AddDays(-1);
             await client.SetOwnerAsync(server, null, "sample", "dev", "ok", "observe", "to compare", new ClientSeed(handed, "bob", handed.AddHours(-1)));
             await client.ReportDecisionAsync(server, null, "sample", "dev", "ok", handed.AddMinutes(15), 0, false);
             var decisions = await client.DecisionsAsync(server, null, "sample", "dev", "ok", handed);

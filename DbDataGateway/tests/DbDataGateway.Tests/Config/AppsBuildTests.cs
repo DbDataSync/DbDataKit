@@ -27,7 +27,6 @@ public sealed class AppsBuildTests : IDisposable
 
     public void Dispose()
     {
-        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
         TestFolder.Delete(root);
     }
 
@@ -47,6 +46,7 @@ public sealed class AppsBuildTests : IDisposable
     {
         var output = new StringWriter();
         var error = new StringWriter();
+        TestGateway.WriteState(DataDirectory);   // the command reads the state the server uses
         var exit = await Cli.Router().RunAsync([.. args, "--repo", DataDirectory], new CliContext(output, error, TextReader.Null));
         return (exit, output.ToString(), error.ToString());
     }

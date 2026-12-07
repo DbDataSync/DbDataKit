@@ -17,7 +17,7 @@ public static class WindowsServiceAccounts
     /// <summary>The executables of the suite and the folder each keeps under the data root (<c>SuiteEnvironment.Services</c>; the console's is <c>server</c>).</summary>
     private static readonly Dictionary<string, string> ProductFolders = new(StringComparer.OrdinalIgnoreCase)
     {
-        ["dbdatakit"] = "server", ["dbdatagateway"] = "gateway", ["dbdatarunner"] = "runner", ["dbdataworkspace"] = "workspace",
+        ["dbdatakit-console"] = "server", ["dbdatakit-gateway"] = "gateway", ["dbdatakit-runner"] = "runner", ["dbdatakit-workspace"] = "workspace",
         ["dbdatasync"] = "sync", ["dbdatabuild"] = "build", ["dbdatastore"] = "store",
     };
 

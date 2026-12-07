@@ -108,7 +108,7 @@ function Listing({ kind, source, sources, unknown, keep }: { kind: ViewKind; sou
       {list.data && list.data.length === 0 && (
         <div className="empty" data-testid="views-empty">
           {source.published
-            ? `No ${area.plural.toLowerCase()} are published to this group yet, or none you may open. Publish one with \`dbdatagateway views publish --file <document>\`, or with New ${area.singular} here.`
+            ? `No ${area.plural.toLowerCase()} are published to this group yet, or none you may open. Publish one with \`dbdatakit-gateway views publish --file <document>\`, or with New ${area.singular} here.`
             : `No ${area.plural.toLowerCase()} in the fixture source. Open a file to see one.`}
         </div>
       )}

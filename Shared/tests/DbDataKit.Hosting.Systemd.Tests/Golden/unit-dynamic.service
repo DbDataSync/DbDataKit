@@ -5,8 +5,8 @@ Wants=network-online.target
 
 [Service]
 Type=notify
-ExecStart=/opt/dbdatagateway/current/DbDataGateway.Server --urls https://0.0.0.0:8443
-WorkingDirectory=/opt/dbdatagateway/current
+ExecStart=/opt/dbdatakit-gateway/current/DbDataGateway.Server --urls https://0.0.0.0:8443
+WorkingDirectory=/opt/dbdatakit-gateway/current
 Restart=on-failure
 RestartSec=5
 TimeoutStopSec=45
@@ -14,11 +14,11 @@ WatchdogSec=30
 
 # Identity
 DynamicUser=yes
-StateDirectory=dbdatagateway
-ConfigurationDirectory=dbdatagateway
-LogsDirectory=dbdatagateway
-LoadCredential=api-key:/etc/dbdatagateway/secrets/api-key
-LoadCredential=pfx-password:/etc/dbdatagateway/secrets/pfx-password
+StateDirectory=dbdatakit-gateway
+ConfigurationDirectory=dbdatakit-gateway
+LogsDirectory=dbdatakit-gateway
+LoadCredential=api-key:/etc/dbdatakit-gateway/secrets/api-key
+LoadCredential=pfx-password:/etc/dbdatakit-gateway/secrets/pfx-password
 Environment="DOTNET_ENVIRONMENT=Production"
 
 # Hardening

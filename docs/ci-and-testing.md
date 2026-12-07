@@ -30,6 +30,8 @@ Branching and releases are in [releases.md](releases.md).
   the console with a Runner. Nothing starts it automatically: Pull request and Promotion do not call it, and a pull request that changes an MSI file
   prints no reminder. Distribution files still builds the MSIs and tests `dist/msi.py` on Linux. After a change to how an MSI is made or installed, start it on the branch with `gh workflow run dist-msi-ci.yml --ref <branch>`
   (`ci-lessons.md`, "Workflow files").
+  Its Gateway package comes from the Gateway's newest stable release (`dbdatakit-gateway/v...`), since that package is built on Windows; until the
+  first release under that name exists, the job stops and says so.
 - **Playwright:** the console's suite (`DbDataKit.Server.Web.Tests`, 12 specs, which also walks Build and Proxy through the console) and Sync's
   (`DbDataSync.Web.Tests`, 24 specs). Build's own suite (`DbDataBuild.Web.Tests`, 4 specs) is not run in CI: no command starts Build's page. Specs run one at a time in the order of their file names.
 - **ODBC:** installed by steps in the workflows (`unixodbc`, `msodbcsql18`); `scripts/install-odbc.sh` does the same on a Debian or Ubuntu machine (a cloud session) and the workflows could call it.

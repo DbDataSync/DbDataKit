@@ -116,7 +116,7 @@ public sealed class VerifiedRecheckModuleTests : IDisposable
     [Fact]
     public async Task A_catalog_that_cannot_be_read_holds_nothing_up_and_marks_nothing()
     {
-        var w = await Served("Sqlite");
+        var w = await Served("Postgres");
 
         w.Module.SemanticModels.Apply("Sales", new DefinitionVersion("semantic-model", "Sales", 2, "h", "{ not json", [], "ada", Start, null));
 
@@ -127,7 +127,7 @@ public sealed class VerifiedRecheckModuleTests : IDisposable
     [Fact]
     public async Task A_version_of_the_project_staged_later_keeps_the_mark_of_a_query_that_did_not_change()
     {
-        var w = await Served("Sqlite");
+        var w = await Served("Postgres");
         w.Module.SemanticModels.Apply("Sales", Model("""{"margin":{}}"""));
 
         var folder = new Folder();

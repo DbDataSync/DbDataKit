@@ -14,7 +14,7 @@ public static class ServiceRestarter
     public static readonly string[] UnitFolders = ["/etc/systemd/system", "/lib/systemd/system", "/usr/lib/systemd/system"];
 
     /// <param name="windowsName">The Windows service's name (<c>DbDataRunner</c>).</param>
-    /// <param name="unit">The systemd unit's name without <c>.service</c> (<c>dbdatarunner</c>).</param>
+    /// <param name="unit">The systemd unit's name without <c>.service</c> (<c>dbdatakit-runner</c>).</param>
     /// <param name="scm">The service control manager; the machine's on Windows.</param>
     /// <param name="timeout">How long stopping the Windows service may take.</param>
     public static async Task<(bool Registered, string? Problem)> RestartAsync(string windowsName, string unit, IServiceControlManager? scm = null, TimeSpan? timeout = null)

@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
   <PropertyGroup>
-    <AssemblyName>dbdatakit</AssemblyName>
+    <AssemblyName>dbdatakit-console</AssemblyName>
     <Description>The dbdatakit console: the one web interface for the DbData servers (plan 13, U07).</Description>
   </PropertyGroup>
   <ItemGroup>

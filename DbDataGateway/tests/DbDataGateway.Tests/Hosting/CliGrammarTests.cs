@@ -4,7 +4,7 @@ using DbDataGateway.Server.Hosting;
 
 namespace DbDataGateway.Tests.Hosting;
 
-/// <summary>The command line is <c>dbdatagateway &lt;noun&gt; &lt;verb&gt;</c> (plan 13, C04): no default command, and the old forms are gone, not aliased.</summary>
+/// <summary>The command line is <c>dbdatakit-gateway &lt;noun&gt; &lt;verb&gt;</c> (plan 13, C04): no default command, and the old forms are gone, not aliased.</summary>
 public sealed class CliGrammarTests
 {
     private static async Task<(int Exit, string Out, string Error)> Run(params string[] args)
@@ -33,7 +33,7 @@ public sealed class CliGrammarTests
 
         Assert.Equal(0, result.Exit);
         Assert.Equal("""
-            Usage: dbdatagateway <noun> <verb> [options]
+            Usage: dbdatakit-gateway <noun> <verb> [options]
 
             Commands:
               server    The long-running process
@@ -53,7 +53,7 @@ public sealed class CliGrammarTests
               lineage   What feeds what: the lineage graph, the impact of a change, the provenance of a result
               health    Is a running gateway answering
 
-            Run 'dbdatagateway <noun> help' for the verbs of one.
+            Run 'dbdatakit-gateway <noun> help' for the verbs of one.
             Add --format json to any command for a JSON document instead of text.
 
             """.Replace("\r\n", "\n"), result.Out);
@@ -72,20 +72,28 @@ public sealed class CliGrammarTests
         var directory = Path.Combine(Path.GetTempPath(), "ddk-gateway-state-" + Guid.NewGuid().ToString("N")[..8]);
         try
         {
+            TestGateway.WriteState(directory);
             var before = await Run("state", "show", "--repo", directory);
             Assert.Equal(0, before.Exit);
             Assert.Contains("not created yet", before.Out);
             Assert.Contains("serving", before.Out);   // the gateway's own module
-            Assert.False(File.Exists(Path.Combine(directory, "state.db")));
+            Assert.Equal(0L, TestFolderStates.For(directory).Tables("%"));
 
-            Directory.CreateDirectory(directory);
-            DbDataGateway.Server.State.GatewayState.Open(directory).OpenConnection().Dispose();
+            TestGateway.StateOf(directory).OpenConnection().Dispose();
             var tested = await Run("state", "test", "--repo", directory);
             Assert.Equal(0, tested.Exit);
             Assert.Contains("nothing is pending", tested.Out);
 
-            var grants = await Run("state", "grants", "--login", "svc");
-            Assert.Equal(CliExit.Usage, grants.Exit);   // SQLite: nothing to grant
+            var grants = await Run("state", "grants", "--login", "svc", "--repo", directory);
+            if (TestFolderStates.For(directory).IsServer)
+            {
+                Assert.Equal(0, grants.Exit);
+                Assert.Contains("svc", grants.Out);   // what the login needs on the database the gateway names
+            }
+            else
+            {
+                Assert.Equal(CliExit.Usage, grants.Exit);   // SQLite: nothing to grant
+            }
         }
         finally { try { Directory.Delete(directory, true); } catch (IOException) { } }
     }
@@ -96,7 +104,7 @@ public sealed class CliGrammarTests
         var result = await Run();
 
         Assert.Equal(CliExit.Usage, result.Exit);
-        Assert.Contains("Usage: dbdatagateway <noun> <verb>", result.Out);
+        Assert.Contains("Usage: dbdatakit-gateway <noun> <verb>", result.Out);
     }
 
     [Theory]
@@ -142,7 +150,7 @@ public sealed class CliGrammarTests
         var result = await Run("query", "run");
 
         Assert.Equal(CliExit.Usage, result.Exit);
-        Assert.Contains("dbdatagateway query run --user", result.Error);
+        Assert.Contains("dbdatakit-gateway query run --user", result.Error);
     }
 
     [Fact]

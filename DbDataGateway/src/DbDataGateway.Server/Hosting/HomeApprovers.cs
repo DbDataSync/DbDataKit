@@ -25,6 +25,6 @@ public sealed class HomeApprovers(IdentityUserStore users, HomeDirectory directo
         if (!user.Enabled) return new AppApproverLookup(null, $"The user '{user.DisplayName}' is disabled and cannot approve an app.");
         return directory.RolesOn(user.Id, serverId).Roles.HasFlag(ServerRole.Approver)
             ? new AppApproverLookup(new AppApprover(user.Id, user.DisplayName), null)
-            : new AppApproverLookup(null, $"The user '{user.DisplayName}' does not hold the Approver role on this server, so cannot approve an app. Give it with: dbdatagateway identity (assign the Approver role).");
+            : new AppApproverLookup(null, $"The user '{user.DisplayName}' does not hold the Approver role on this server, so cannot approve an app. Give it with: dbdatakit-gateway identity (assign the Approver role).");
     }
 }

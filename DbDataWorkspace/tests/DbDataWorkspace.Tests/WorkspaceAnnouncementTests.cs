@@ -1,3 +1,4 @@
+using DbDataKit.Testing.State;
 using System.Net;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -34,18 +35,19 @@ public sealed class WorkspaceAnnouncementTests
         await console.StartAsync();
         var announceUrl = console.Urls.First();
 
+        using var state = TestStateDatabase.Create();
         var directory = Directory.CreateTempSubdirectory("ddw-announce-").FullName;
         WebApplication? server = null;
         try
         {
             // the variables reach this server alone: one set for the whole process would reach every server other tests build meanwhile, and the first of them to announce would be the one this console heard
             var variables = new Dictionary<string, string?> { [ConsoleAnnouncer.UrlVariable] = announceUrl, [ConsoleAnnouncer.NameVariable] = "Workspaces on the lab box" };
-            server = await TestPorts.StartAsync(() => WorkspaceServer.Build(new WorkspaceSettings(directory, new Uri($"https://127.0.0.1:{TestPorts.Free()}")) { Variables = variables.GetValueOrDefault }, WorkspaceServer.Certificate(directory), _ => { }));
+            server = await TestPorts.StartAsync(() => WorkspaceServer.Build(new WorkspaceSettings(directory, new Uri($"https://127.0.0.1:{TestPorts.Free()}")) { Variables = variables.GetValueOrDefault, State = state.ResolvedSettings }, WorkspaceServer.Certificate(directory), _ => { }));
 
             var announcement = await received.Task.WaitAsync(TimeSpan.FromSeconds(30));
             Assert.Equal("dbdataworkspace", (string)announcement["product"]!);
             Assert.Equal("Workspaces on the lab box", (string)announcement["name"]!);
-            Assert.Equal(WorkspaceServer.InstanceId(directory), (string)announcement["instanceId"]!);
+            Assert.Equal(WorkspaceServer.InstanceId(directory, state.ResolvedSettings), (string)announcement["instanceId"]!);
             Assert.StartsWith("workspace-", (string)announcement["instanceId"]!);
 
             // the code is the server's own, single use: it pairs a console, which is then told apart from an announcement by the server's clients
@@ -62,7 +64,6 @@ public sealed class WorkspaceAnnouncementTests
         finally
         {
             if (server is not null) { await server.StopAsync(); await server.DisposeAsync(); }
-            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
             try { Directory.Delete(directory, true); } catch (IOException) { }
         }
     }

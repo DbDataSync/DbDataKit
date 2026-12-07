@@ -59,7 +59,7 @@ public static class RunnerServer
 
     /// <summary><c>GET /api/v1/state</c> and the maintenance and move calls over this runner's state (plan 29b C05, C06): the audit is the runner's own (<c>audit</c> module), the instances are the group's live runners.</summary>
     private static DbDataKit.State.Api.StateManagement StateApi(RunnerSettings settings, string instanceId, DbDataKit.State.Api.IMaintenanceGate gate, StateDatabase state) => new(new DbDataKit.State.Api.StateManagementOptions(
-        RunnerSettings.Product, RunnerSettings.Product, "the runner",
+        RunnerSettings.Product, RunnerCli.Program, "the runner",
         () =>
         {
             var resolved = RunnerState.Resolve(settings.Directory);
@@ -175,7 +175,7 @@ public static class RunnerServer
         app.MapState(StateApi(settings, instanceId, maintenance, state));
         app.MapCertificateStatus(() => certificate);   // days left and subject, for the console's Monitoring (UI10)
         // the server upgrades itself when the console says so (plan 24a UC09)
-        DbDataKit.Upgrade.UpgradeSetup.MapUpgrade(app, RunnerSettings.Product, Version, RunnerService.RegistrationName, settings.Listen.Port, new FileAuditLog(Path.Combine(settings.Directory, "management-audit.log")), () => [.. clients.All().Select(c => new DbDataKit.Upgrade.PeerGeneration(c.Name, c.Generation))]);
+        DbDataKit.Upgrade.UpgradeSetup.MapUpgrade(app, DbDataKit.Hosting.Startup.SuiteServices.Runner.ReleaseName, Version, RunnerService.RegistrationName, settings.Listen.Port, new FileAuditLog(Path.Combine(settings.Directory, "management-audit.log")), () => [.. clients.All().Select(c => new DbDataKit.Upgrade.PeerGeneration(c.Name, c.Generation))]);
         RunnerApi.Map(app, state, () => app.Services.GetRequiredService<RunnerEngine>(), instanceId, new RunnerApiOptions("/api/v1", RunnerCallers.TokenResolver, RunnerSettings.Product, Version)
         {
             ControlApprovals = new ControlRunApprovalVerifier(instanceId, clients, new MemoryReplayCache()),

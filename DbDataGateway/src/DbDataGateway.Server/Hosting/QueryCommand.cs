@@ -6,7 +6,7 @@ using Grpc.Net.Client;
 namespace DbDataGateway.Server.Hosting;
 
 /// <summary>
-/// "dbdatagateway query": a small built-in client for smoke-testing a running gateway (connectivity, credentials, data
+/// "dbdatakit-gateway query": a small built-in client for smoke-testing a running gateway (connectivity, credentials, data
 /// sources, compression) without any other tooling.
 /// </summary>
 public static class QueryCommand
@@ -21,7 +21,7 @@ public static class QueryCommand
         string? sql = Option(args, "--sql");
         if (user is null || password is null || sql is null)
         {
-            error.WriteLine("Usage: dbdatagateway query run --user U --password P --sql \"SELECT ...\" [--address URL] " +
+            error.WriteLine("Usage: dbdatakit-gateway query run --user U --password P --sql \"SELECT ...\" [--address URL] " +
                                     "[--datasource NAME] [--compression none|gzip|zstd|lz4] [--max-rows N] [--insecure]");
             return 2;
         }

@@ -4,11 +4,11 @@ using DbDataKit.Monitoring;
 using DbDataKit.State;
 using DbDataKit.State.Engines.Housekeeping;
 using DbDataKit.State.Engines.Snapshots;
+using DbDataKit.Testing.State;
 using DbDataGateway.Server.Configuration;
 using DbDataGateway.Server.Hosting;
 using DbDataGateway.Server.State;
 using Microsoft.AspNetCore.Builder;
-using Microsoft.Data.SqlClient;
 
 namespace DbDataGateway.Tests.Config;
 
@@ -17,7 +17,7 @@ namespace DbDataGateway.Tests.Config;
 public sealed class GatewayHousekeepingTests : IAsyncLifetime
 {
     private readonly string _root = Path.Combine(Path.GetTempPath(), "dbgateway-housekeeping-" + Guid.NewGuid().ToString("N")[..8]);
-    private readonly List<Action> _drops = [];
+    private readonly List<TestStateDatabase> _databases = [];
 
     public ValueTask InitializeAsync()
     {
@@ -27,23 +27,22 @@ public sealed class GatewayHousekeepingTests : IAsyncLifetime
 
     public ValueTask DisposeAsync()
     {
-        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
-        foreach (var drop in _drops) drop();
+        foreach (var database in _databases) database.Dispose();
         TestFolder.Delete(_root);
         return ValueTask.CompletedTask;
     }
 
-    public static TheoryData<string> Engines => ["sqlite", "postgres", "mssql"];
+    public static TheoryData<string> Engines => ["postgres", "mssql"];
 
     [Theory]
     [MemberData(nameof(Engines))]
     public async Task The_gateway_runs_retention_and_a_snapshot_of_its_state_on_its_interval_and_records_each_run(string engine)
     {
-        string[] state = engine == "sqlite" ? [] : Scratch(engine);
+        string[] state = Scratch(engine);
         Directory.CreateDirectory(GatewayConfigFile.DirectoryIn(_root));
         File.WriteAllText(Path.Combine(GatewayConfigFile.DirectoryIn(_root), "server.yaml"),
             "schemaVersion: 2\ntls: { mode: selfSigned }\nstate:\n  housekeeping:\n    retention_every_minutes: 0.02\n    backup_directory: backups\n    backup_every_hours: 0.0003\n    backup_keep: 2\n");
-        var app = GatewayHost.Build([$"--Gateway:DataDirectory={_root}", "--Gateway:FlightSql:Listen=https://127.0.0.1:0", "--Gateway:Management:Enabled=false", .. state]);
+        var app = TestGateway.Build([$"--Gateway:DataDirectory={_root}", "--Gateway:FlightSql:Listen=https://127.0.0.1:0", "--Gateway:Management:Enabled=false", .. state]);
         await app.StartAsync();
         try
         {
@@ -75,26 +74,8 @@ public sealed class GatewayHousekeepingTests : IAsyncLifetime
 
     private string[] Scratch(string engine)
     {
-        var server = Environment.GetEnvironmentVariable(engine == "mssql" ? "DBDATAKIT_TEST_SQLSERVER" : "DBDATAKIT_TEST_POSTGRES");
-        if (server is null) Assert.Skip($"set DBDATAKIT_TEST_{(engine == "mssql" ? "SQLSERVER" : "POSTGRES")} to run on {engine}");
-        var name = $"dbgateway_hk_{Guid.NewGuid():N}";
-        void Admin(string sql)
-        {
-            using System.Data.Common.DbConnection admin = engine == "mssql" ? new SqlConnection(server) : new Npgsql.NpgsqlConnection(server);
-            admin.Open();
-            using var cmd = admin.CreateCommand();
-            cmd.CommandText = sql;
-            cmd.ExecuteNonQuery();
-        }
-
-        Admin(engine == "mssql" ? $"CREATE DATABASE [{name}];" : $"CREATE DATABASE {name};");
-        _drops.Add(() =>
-        {
-            SqlConnection.ClearAllPools();
-            Npgsql.NpgsqlConnection.ClearAllPools();
-            Admin(engine == "mssql" ? $"ALTER DATABASE [{name}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{name}];" : $"DROP DATABASE IF EXISTS {name} WITH (FORCE);");
-        });
-        var connection = engine == "mssql" ? new SqlConnectionStringBuilder(server) { InitialCatalog = name }.ConnectionString : new Npgsql.NpgsqlConnectionStringBuilder(server) { Database = name }.ConnectionString;
-        return [$"--Gateway:State:Engine={engine}", $"--Gateway:State:Connection={connection}"];
+        var database = TestStateDatabase.Create(engine);
+        _databases.Add(database);
+        return [$"--Gateway:State:Engine={database.Engine}", $"--Gateway:State:Connection={database.Connection}"];
     }
 }

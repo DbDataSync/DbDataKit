@@ -7,8 +7,8 @@ namespace DbDataKit.Web.Auth;
 /// cookie, a configuration section or a claim: <c>DbDataKit</c> reads <c>DbDataKit:Auth</c> and sets the cookie <c>dbdatakit.session</c>.
 /// </summary>
 /// <param name="Name">The product's name; the cookie, scheme, section and claim derive from it.</param>
-/// <param name="InviteCommandText">The command that prints a fresh invitation when it is not <c>&lt;name&gt; invite</c> (the console's is <c>dbdatakit user invite</c>).</param>
-/// <param name="SetupLinkCommandText">The command that makes a new setup link for a host that has no user yet (the console's is <c>dbdatakit setup link</c>); without one it is <see cref="InviteCommand"/>.</param>
+/// <param name="InviteCommandText">The command that prints a fresh invitation when it is not <c>&lt;name&gt; invite</c> (the console's is <c>dbdatakit-console user invite</c>).</param>
+/// <param name="SetupLinkCommandText">The command that makes a new setup link for a host that has no user yet (the console's is <c>dbdatakit-console setup link</c>); without one it is <see cref="InviteCommand"/>.</param>
 public sealed record AuthProduct(string Name, string? InviteCommandText = null, string? SetupLinkCommandText = null)
 {
     private string Lower => Name.ToLowerInvariant();

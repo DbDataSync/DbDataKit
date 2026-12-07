@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
 # Publishes the three sample apps and makes their instances and a navigation set, on the Gateway whose data directory this machine can reach.
-#   DBDATAGATEWAY="dotnet dbdatagateway.dll"  ./publish-samples.sh [<samples folder, default: this script's folder>] [-- <extra args for every command, e.g. --repo /data>]
+#   DBDATAGATEWAY="dotnet dbdatakit-gateway.dll"  ./publish-samples.sh [<samples folder, default: this script's folder>] [-- <extra args for every command, e.g. --repo /data>]
 # In the quickstart (docs/apps-testing.md): docker compose -f dist/compose/quickstart.yml -f dist/compose/quickstart-apps.yml exec gateway /samples/apps/publish-samples.sh
 set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 samples="${1:-$here}"
 shift || true
 [ "${1:-}" = "--" ] && shift
-gateway=${DBDATAGATEWAY:-dotnet /app/dbdatagateway.dll}
+gateway=${DBDATAGATEWAY:-dotnet /app/dbdatakit-gateway.dll}
 
-apps() { echo "+ dbdatagateway apps $*"; $gateway apps "$@" ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"}; }
+apps() { echo "+ dbdatakit-gateway apps $*"; $gateway apps "$@" ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"}; }
 EXTRA_ARGS=("$@")
 
 apps validate --dir "$samples/territory-notes"
