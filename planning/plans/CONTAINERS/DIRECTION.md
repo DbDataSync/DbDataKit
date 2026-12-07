@@ -80,6 +80,8 @@ Windows sign-in for people is kept on both platforms; it is not removed without 
 - **Run folders:** each sandboxed run gets a volume of its own, and the host brokers it, the same way on both platforms (owner, 2026-12-06): the
   caller sends the run's inputs through its endpoint and the host copies them in; each package version's shared files are a read-only volume the
   host made and sealed once; the run's first process is the relay, whose frames the host carries to the caller; the host hands the outputs back.
+  The host copies a run's files with `tar` run in the run's container as the run's user, before its command starts and after it ends, and fills a
+  package version's volume once with a container of its own (owner, 2026-12-07).
   A running container cannot be given a new mount, so this is how a Runner in a container reaches a run that starts after it. On wslc a 256 MiB volume takes about 0.27 s to make and 0.1 s to remove, and a run
   with its own volume about 0.7 s; a socket in a per-run host folder cannot be reached from another container (the spike's CI run, 2026-12-06).
 - **The state database** is SQL Server or PostgreSQL: an external server, or a container the host starts, with a login per service
@@ -98,11 +100,20 @@ Windows sign-in for people is kept on both platforms; it is not removed without 
   variable. The secret store already wraps its keys with a protector (`IKeyProtector`); the new protector asks the host. The master key has a backup
   and a rotation, through the console's key backup (BACKUPRESTORE).
 - **The host API.** Each container reaches the host through an endpoint of its own, so the endpoint names the caller: a Unix socket inside the
-  container on both platforms. On Linux it is the host's socket, mounted only into that container. On Windows, where a Windows program cannot connect
-  to a socket in the VM and host loopback stays off, the host starts a relay process in each container through wslc's process calls; the relay
-  serves the socket and carries its frames over the process's standard streams (the framing of `DbDataKit.Sandbox.Relay`) (owner, 2026-12-06).
+  container on both platforms. The host starts a relay process in each container (through Docker's or Podman's exec on Linux, through wslc's process
+  calls on Windows); the relay serves the socket and carries its frames over the process's standard streams (the framing of
+  `DbDataKit.Sandbox.Relay`) (owner, 2026-12-06). On Windows this is needed: a Windows program cannot connect to a socket in the VM, and host
+  loopback stays off. On Linux the host's socket could be mounted instead, but the relay is used there too, so every Linux CI run tests the path
+  Windows depends on (owner, 2026-12-07).
   What each may ask is fixed: every service its own key; the Runner and the Workspace sandboxed runs; no container starts, stops, upgrades or reads
   the logs of another. The console's answers are data the host checks, never commands it runs.
+  The spike's CI run checked this transport in a wslc session with host loopback off, and the same code under Docker on Linux (S25, 2026-12-06,
+  [SPIKE.md](SPIKE.md)). The host told two containers apart by the relay that carried each call, whatever the call claimed. A relay started in
+  about 0.1 s, and a call through it took about 2 ms on wslc once its connection was open. 64 MiB passed at 85 MiB/s on wslc and at 270 MiB/s under
+  Docker. A run with no network, on its own volume, reached the Runner's socket inside the Runner's container. The host carried the run's
+  connections from the run's relay to a second relay in the Runner's container, because a relay channel carries connections opened from one end
+  only. The relay will carry connections opened from either end, so one relay per container serves both directions (owner, 2026-12-07; CTRHOST-13). On wslc the host's steps for one run (its volume, its container and relay, copying its inputs in, taking its outputs back, removing it)
+  took about 1.2 s beside the run's own command, and the run's calls to the Runner about 3 ms each.
 - **Service containers** start with every capability dropped, a read-only root and `no-new-privileges` where the platform sets them, no platform
   socket and only their own mounts. wslc sets none of the three: a container there has a seccomp filter, no AppArmor label and `no_new_privs` unset,
   so the images carry no setuid or setgid file (the spike's base image had 13). wslc limits memory and CPU only for the whole session, and a

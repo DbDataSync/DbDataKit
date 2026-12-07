@@ -20,6 +20,10 @@ using DbDataKit.Containers.Spike.Probe;
 //   hog [--step-mb N]                         takes memory until it is stopped
 //   time                                      the container's clock
 //   kerberos (check | sql | pg | http | ldap | as-user | negotiate-serve) ...   Kerberos.cs
+//   relay (--socket PATH | --connect PATH)    a relay whose frames go over its standard input and output (Relay.cs)
+//   run-task --socket S --in D --package D --out D [--mb N]
+//                                             a sandboxed run's command in the host channel check (Relay.cs)
+//   host-check [--out FILE]                   the host channel check (S25) under Docker, run on the machine, not in a container (DockerHost.cs)
 if (args.Length == 0)
 {
     Console.Error.WriteLine("usage: spike-probe <command> [options]; see Program.cs");
@@ -63,6 +67,16 @@ try
             return 0;
         case "kerberos":
             return await Kerberos.RunAsync(options);
+        case "relay":
+            return await Relay.RunAsync(options);
+        case "run-task":
+            {
+                var result = await RunTask.RunAsync(options);
+                Output.Write(result);
+                return result["ok"]!.GetValue<bool>() ? 0 : 1;
+            }
+        case "host-check":
+            return await HostCheck.RunAsync(options);
         default:
             Console.Error.WriteLine($"spike-probe: no command '{args[0]}'");
             return 2;

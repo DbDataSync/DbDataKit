@@ -28,6 +28,7 @@ public static class CheckTitles
         ["S21"] = "A Negotiate endpoint in a container accepting a person's ticket for HTTP/<name>, with groups from LDAP",
         ["S23"] = "S19 to S21 under Docker on Linux",
         ["S24"] = "The soak: health, clock difference and memory, every minute",
+        ["S25"] = "The host channel with host loopback off: a relay per container, two networks, and a run reaching the Runner through the host",
     };
 
     public static string Of(string id) => All.TryGetValue(id, out var title) ? title : id;

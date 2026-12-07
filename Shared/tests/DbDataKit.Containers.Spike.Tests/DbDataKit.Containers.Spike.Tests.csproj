@@ -8,5 +8,7 @@
     <Compile Include="..\DbDataKit.Containers.Spike.Probe\Net.cs" Link="Probe\Net.cs" />
     <Compile Include="..\DbDataKit.Containers.Spike.Probe\Options.cs" Link="Probe\Options.cs" />
     <Compile Include="..\DbDataKit.Containers.Spike.Probe\Sids.cs" Link="Probe\Sids.cs" />
+    <Compile Include="..\DbDataKit.Containers.Spike.Probe\HostChannel.cs" Link="Probe\HostChannel.cs" />
+    <ProjectReference Include="..\..\src\DbDataKit.Sandbox.Relay\DbDataKit.Sandbox.Relay.csproj" />
   </ItemGroup>
 </Project>
