@@ -37,6 +37,9 @@ public sealed class SetupLinkTests : IDisposable
         Assert.Equal(TimeSpan.FromHours(24), SetupLinkSettingsFile.Load(Settings("session:\n  length_hours: 8\n")).Lifetime);
         Assert.Equal(TimeSpan.FromHours(6), SetupLinkSettingsFile.Load(Settings("session:\n  length_hours: 8\nsetup:\n  link_lifetime_hours: 6\nrunner:\n  enabled: false\n")).Lifetime);
         Assert.Equal(TimeSpan.FromMinutes(90), SetupLinkSettingsFile.Load(Settings("setup:\n  link_lifetime_hours: 1.5\n")).Lifetime);
+        // a setting of the section another part of the host reads is left to it when named, and refused when not
+        Assert.Equal(TimeSpan.FromHours(2), SetupLinkSettingsFile.Load(Settings("setup:\n  link_lifetime_hours: 2\n  members:\n    - server: gateway\n"), ["members"]).Lifetime);
+        Assert.Contains("'members' is not a setup setting (link_lifetime_hours)", Assert.Throws<InvalidOperationException>(() => SetupLinkSettingsFile.Load(Settings("setup:\n  members: []\n"))).Message);
     }
 
     [Theory]
