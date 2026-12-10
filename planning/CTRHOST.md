@@ -45,6 +45,14 @@ On Linux the services listen on their own published ports, which see the client'
 with a keytab (KERBEROS-5). A front on Linux (a reverse proxy the host runs) would give one place for certificates and NTLM; not needed for the first
 release.
 
+### The host as a container
+
+The host service could itself run as a container image, given the Docker socket, so that a machine needs only Docker to install the suite. It would
+do the same work as the systemd service: start the services' containers, join them, give each its own key and run sandboxed runs. It alone would hold
+the socket, so no service container ever gets it. The same image would run on Kubernetes, starting the services as pods through the Kubernetes API
+instead of the Docker socket. Not needed for the first release; the host's work is written behind one interface for starting containers, so a second
+way of starting them can be added later.
+
 ## Needs from other subjects
 
 - The Gateway believes `X-Forwarded-For`, `-Proto` and `-Host` only from the addresses in `public.trustedProxies` (`docs/serving-layer.md`, "Behind a
