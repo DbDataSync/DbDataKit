@@ -29,7 +29,6 @@ Before any of it is built, a spike proves the parts the design rests on, on Wind
 | CTRIMAGE-8 | SQLite is no longer a service's state engine: a service's configuration (and `state move`, and the console's state connections) that names SQLite fails at start or is refused, naming the setting; the services' state suites run on SQL Server and PostgreSQL only. The SQLite engine stays in `DbDataKit.State` for local, single-process uses, which a production state engine never is: Sync's own run state (`DbDataSync.State`), `RunSimulator` in `DbDataKit.Jobs.Testing` (an author's job tests with no server) and `dbdatabuild connection refresh --results` (owner, 2026-12-06: the reasons for removing SQLite were its locking and its tests on Windows, and that no production state is SQLite; both are avoided this way). Tests of SQLite-only service behaviour go with it; SQLite may stay in tests wherever it helps, during the transition or for good (owner, 2026-12-06). The quickstart uses a PostgreSQL container. It lists what it voids (CI-21, CI-24, the SQLite rows of the docs, among them the write-ahead log setting in `Shared/src/DbDataKit.State/README.md`) and updates them. The places found by the audit of the tests' move to PostgreSQL: behaviour tied to "SQLite is one instance's state" (`GatewayState.IsGroup`, `RunnerNames.IsGroup`, `ServingInstanceLease`, `RunnerHost`, `ConsoleActivitySource`, the SQLite path of `ConsoleKnowledgeIndex`; with SQLite gone every state is a group's); `StateConnections.tsx`, `stateApi.ts`, `StateConnectionsController`, `ConsoleStateConnections`; `state move --to-sqlite` and the API's `sqlite_path`; `StateEndpoint.SqliteFile`; `EngineSupport` (SQLite 3.35); the four `dist.json` notes, `scripts/check_dist_state.py`, `dist/README.md`; `scripts/affected.py`'s SQLite patterns; the Playwright story `runner.spec.ts` that writes the Runner's `state.db`; the tests that stay on SQLite until this task (the Gateway's `ManagementTests` started `Alone`, `GroupStateTests.A_second_instance_against_a_sqlite_state...`, `GatewayStateSettingsTests.Nothing_named_is_sqlite...`; the console's `ConsoleStateEngineTests`, `ConsoleStateSettingsFileTests`, `ConsoleActivityTests.On_its_own_sqlite_file...`, `ConsoleScaleOutTests`, `ConsoleStateSnapshotVerbTests.On_sqlite_...`; the Runner's `GroupTests.SQLite_refuses_a_second_server...`, `RunnerServerTests.A_restart_marks_the_runs...`, the `StateApiTests` dry run to a SQLite file) | none | M | the services' state suites pass with no SQLite rows; a test starts a service with `engine: sqlite` and checks the message; Sync's, `RunSimulator`'s and Build's SQLite uses still pass their tests |
 | CTRIMAGE-10 | The release builds and pushes the service images and the runtime image in place of the two image rows of `suite-release.yml`, writes their digests into the release's metadata (which the host service checks, CTRHOST-4), and releases the host service as a product (its `dist.json`) | CTRIMAGE-9, CTRHOST-1 | M | a release dry run in CI builds the images and the metadata lists a digest for each; the old image rows are gone |
 | CTRIMAGE-12 | The owner's run of the spike in the test-domain lab (CTRIMAGE-7), the half of the spike CI cannot run, and the check before a release that is not for testing (owner, 2026-12-06: it does not gate phase 2): the checks that need the domain, a second machine, a restart and a soak; a session writes the results into the plan's direction file and changes the tasks they decide. The spike package and its CI half are built: `Shared/tests/DbDataKit.Containers.Spike` (its `package/README.md` has the owner's steps), the jobs `spike` and `spike-images` of `sandbox-wslc.yml`, and what CI found in SPIKE.md | CTRIMAGE-7 | S | the owner's `results.zip` is recorded in the direction file, with the tasks it changes |
-| CTRIMAGE-14 | The rest of the tests' move to the run's state engine (`DbDataKit.Testing.State`, `DBDATAKIT_TEST_STATE_ENGINE`; `Shared/src/DbDataKit.Testing.State/README.md`). The Servers suite's tests that open a provider type on a test database (`StoreDeployOnRunnerTests`, `CatalogReadFromRunnerTests`, `DraftReadBeforePublishTests`, `GroupJoinByTokenTests`) reach it through the library. `StateCliHarness` (State.Cli), `StateApiHarness` (State.Api) and `StateVerbDatabases` (the Gateway's and the console's suites, identical; its `EverythingUnder` moves to the library) fold into the library. Removes the adapter of CTRIMAGE-4: the State suite's `StateEngines`, which 14 Shared test projects link, is replaced at its call sites by `TestStateDatabase` and deleted. `ConsoleStateConnectionsTests` and the Gateway's tests of a group take `TestEngines.AnyServer`, so the Gateway's suite passes on any run engine. A check (or a test of the library that reads the test projects) fails when a test outside the library opens a provider type on a test database or calls `ClearAllPools`. The library gets a core without xunit, then Build's `ScratchStateDatabase` and Sync's `RunnerRig` and `StateEngineFixture` use it where they open a service's state (Sync's own run state, `RunSimulator` and Build's local results stay on SQLite). CI shows the console's `test` job within its limit and the Runner's `state-engines` job green | none | M | the check passes; no file links `StateEngines.cs`; the Gateway's suite passes with `DBDATAKIT_TEST_STATE_ENGINE=mssql` and `=sqlite`; the console's `test` job and the Runner's `state-engines` job pass in CI |
 
 ## Open designs
 
@@ -40,6 +39,58 @@ Before any of it is built, a spike proves the parts the design rests on, on Wind
   leg.
 
 ## Proposed decisions
+
+### CTRIMAGE-P24: Sync's `StateEngineFixture` keeps its own way to its databases (default, awaiting the owner)
+
+**Context.** The test state library has a core without xunit (`DbDataKit.Testing.State.Core`), which Sync's `RunnerRig` now uses to make the
+Runner's state database. Sync's `StateEngineFixture` makes the databases of Sync's cross-engine state tests itself.
+
+**Scenario.** `CrossEngineStateTests` runs on SQL Server: it makes its database on `DBDATAKIT_TEST_SQLSERVER`, and its PostgreSQL one on the
+`postgres-logical` server, and opens Sync's own run state through the driver libraries Sync installs (`dbdatasync` loads them the same way in
+production). Moved to the core, the fixture would make its databases on the plain `postgres` server through the SqlClient and Npgsql factories the
+library registers, so the test would no longer cover the drivers Sync installs.
+
+**Options.**
+
+1. As built (the default): `StateEngineFixture` stays as it is; only `RunnerRig`, which opens a service's state, uses the core.
+2. The fixture uses the core to make and drop its databases, and keeps opening them through Sync's drivers. The core then needs a way to name the
+   `postgres-logical` server as an engine of its own.
+
+**Recommendation.** Option 1: the fixture tests Sync's drivers, not a service's state, which is what the core is for.
+
+### CTRIMAGE-P25: what the check of test databases looks for (default, awaiting the owner)
+
+**Context.** `scripts/check_test_state_access.py` fails when a test file that makes a test database through the library also opens a provider type
+itself or calls `ClearAllPools`. It looks for the SQL Server and PostgreSQL types only.
+
+**Scenario.** `ConsoleScaleOutTests` moves a SQLite state to a server and calls `SqliteConnection.ClearAllPools()` before it deletes the folder
+of the SQLite file. The check passes it. A test that writes `new NpgsqlConnection(db.RealConnection)` fails the check, naming the file and the
+line, and the test uses `db.OpenConnection()` instead.
+
+**Options.**
+
+1. As built (the default): the server providers only. A test may still clear SQLite's pools before it deletes a file it made.
+2. SQLite's types too, with the library offering a call that releases a SQLite file. The tests that would change are those CTRIMAGE-8 moves off
+   SQLite, so this waits for it.
+
+**Recommendation.** Option 1 now; option 2 is not needed once CTRIMAGE-8 has moved those tests.
+
+### CTRIMAGE-P26: the Gateway's tests of how its state is chosen still name each server engine (default, awaiting the owner)
+
+**Context.** `GroupStateTests` runs its group tests on `TestEngines.AnyServer`: the run's engine when it is a server, otherwise a server that is
+up. `GatewayStateSettingsTests` keeps three theories over `postgres` and `mssql`, which check that the Gateway starts on the engine its settings
+name.
+
+**Scenario.** The Gateway's CI job runs with `DBDATAKIT_TEST_STATE_ENGINE=sqlite` and no server: the group tests and the three theories skip. A
+developer runs the suite with `=mssql` on a machine with both servers up: the group tests run once, on SQL Server, and the three theories run on
+both engines.
+
+**Options.**
+
+1. As built (the default): the theories stay, since what they check is the choice of engine.
+2. They also take `AnyServer`, and the choice of engine is checked only on the run's engine.
+
+**Recommendation.** Option 1.
 
 ## Shared areas touched
 
