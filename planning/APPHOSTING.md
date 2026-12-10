@@ -164,21 +164,6 @@ with a keytab is untested.
 
 ## Proposed decisions
 
-### APPHOSTING-P3: a change of a mark or of `publicPort` reaches the issuer and the apps host's sign-in at the next start (default, awaiting the owner)
-
-**Scenario.** An administrator marks `home.example.com` as the sign-in host in place of `data.example.com`. Certificates and the subdomain check use
-the new list within seconds; the identity home keeps issuing tokens as `https://data.example.com/identity` until each instance starts again, and the
-Host names card says so under Save.
-
-**Options.**
-
-1. As built (the default): at the next start of each instance.
-2. At once: the identity home and the apps host's OpenID client read the issuer on every request. This changes the identity module's start-up and the
-   apps host's client registration, more than this task's size, so it would be a task of its own.
-
-**Recommendation.** Option 1 for now: moving the sign-in host is rare and makes every person register their passkeys again, so a restart is a small
-part of that change.
-
 ### APPHOSTING-P4: the list holds DNS names only; an IP address is refused (default, awaiting the owner)
 
 **Scenario.** An administrator types `10.0.0.5` on the list. The card says "10.0.0.5 is an IP address; the list holds DNS names." and Save stays off;
