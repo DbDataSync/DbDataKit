@@ -100,47 +100,14 @@ public sealed class AppCertificates(AppBindings bindings, Func<X509Certificate2?
     }
 }
 
-/// <summary>The addresses that may say, with <c>X-Forwarded-Host</c> and <c>X-Forwarded-Prefix</c>, what name and path the browser used: a reverse proxy's. A header from anyone else is ignored. Entries are an IP address or a CIDR range.</summary>
-public sealed class TrustedProxies(IEnumerable<string> entries)
-{
-    private readonly List<(IPAddress Network, int Bits)> _ranges = [.. entries.Select(Parse)];
-
-    public static readonly TrustedProxies None = new([]);
-
-    private static (IPAddress, int) Parse(string entry)
-    {
-        var parts = entry.Trim().Split('/', 2);
-        if (!IPAddress.TryParse(parts[0], out var address)) throw new ArgumentException($"'{entry}' is not an IP address or a CIDR range.", nameof(entry));
-        var max = address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork ? 32 : 128;
-        var bits = parts.Length == 2 && int.TryParse(parts[1], out var b) && b >= 0 && b <= max ? b : parts.Length == 2 ? throw new ArgumentException($"'{entry}' is not a CIDR range.", nameof(entry)) : max;
-        return (address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address, bits);
-    }
-
-    public bool Trusts(IPAddress? remote)
-    {
-        if (remote is null) return false;
-        if (remote.IsIPv4MappedToIPv6) remote = remote.MapToIPv4();
-        foreach (var (network, bits) in _ranges)
-        {
-            if (network.AddressFamily != remote.AddressFamily) continue;
-            var a = network.GetAddressBytes();
-            var b = remote.GetAddressBytes();
-            var full = bits / 8;
-            var rest = bits % 8;
-            if (!a.AsSpan(0, full).SequenceEqual(b.AsSpan(0, full))) continue;
-            if (rest == 0 || ((a[full] ^ b[full]) >> (8 - rest)) == 0) return true;
-        }
-        return false;
-    }
-}
-
 /// <summary>What the host worked out about a request that came in at a bound name: set by <see cref="AppAddressing.UseAppAddresses"/>, read by the endpoints.</summary>
 public sealed record AppAddressContext(AppBinding? Binding, string Host, string PublicPath, string Authority);
 
 /// <summary>
 /// Routing by <c>Host</c> and path (plan 26 AP08). A request for a bound name is rewritten to the instance's own address (<c>/apps/&lt;instance&gt;/...</c>) before the routes see it, so one set of routes serves both; on a bound name the host's other
 /// pages are not served (a name's page cannot reach another instance's address or the catalog), and an app that asked for <c>origin: own</c> is served only at its names, never at the host's own origin. A name that is not bound is served as before.
-/// Behind a reverse proxy the name and the prefix come from <c>X-Forwarded-Host</c> and <c>X-Forwarded-Prefix</c>, only when the request comes from a trusted proxy.
+/// Behind a reverse proxy the name is the one the listener in front took from a trusted proxy's <c>X-Forwarded-Host</c>, and the prefix is <c>X-Forwarded-Prefix</c>: the listener in front removes that header
+/// from every request that did not come from a trusted proxy (<c>DbDataKit.Hosting.TrustedProxies</c>), so a request that still has it came through one.
 /// </summary>
 public static class AppAddressing
 {
@@ -155,21 +122,15 @@ public static class AppAddressing
     public static string PublicPath(HttpContext context) => Of(context)?.PublicPath ?? AppsPaths.ToPublic(context.Request.Path.Value ?? "/");
 
     /// <summary>Adds the routing to the pipeline. Call it before <c>UseRouting</c> (the rewritten path is what the routes match).</summary>
-    public static IApplicationBuilder UseAppAddresses(this IApplicationBuilder app, AppBindings bindings, AppInstanceStore instances, TrustedProxies? proxies = null)
+    public static IApplicationBuilder UseAppAddresses(this IApplicationBuilder app, AppBindings bindings, AppInstanceStore instances)
     {
-        proxies ??= TrustedProxies.None;
         return app.Use(async (context, next) =>
         {
             var request = context.Request;
-            var trusted = proxies.Trusts(context.Connection.RemoteIpAddress);
             var authority = request.Host.Value ?? "";
             var prefix = "";
-            if (trusted)
-            {
-                if (First(request.Headers["X-Forwarded-Host"]) is { Length: > 0 } forwardedHost && HostString.FromUriComponent(forwardedHost) is var hs && hs.Host.Length > 0) authority = forwardedHost;
-                if (First(request.Headers["X-Forwarded-Prefix"]) is { Length: > 0 } forwardedPrefix && forwardedPrefix.StartsWith('/') && !forwardedPrefix.Contains("..", StringComparison.Ordinal))
-                    prefix = forwardedPrefix.TrimEnd('/');
-            }
+            if (First(request.Headers["X-Forwarded-Prefix"]) is { Length: > 0 } forwardedPrefix && forwardedPrefix.StartsWith('/') && !forwardedPrefix.Contains("..", StringComparison.Ordinal))
+                prefix = forwardedPrefix.TrimEnd('/');
             var host = HostString.FromUriComponent(authority).Host.ToLowerInvariant();
             var path = request.Path.Value ?? "/";
             var publicPath = prefix + AppsPaths.ToPublic(path);
