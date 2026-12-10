@@ -67,6 +67,7 @@ EXEMPT_FILES = {
     "docs/ci-flakes.md": "the flakes quote the jobs and messages of their day",
     "scripts/check_program_names.py": "this script holds the patterns",
     "scripts/tests/test_check_program_names.py": "the test of this script",
+    "scripts/branches-to-delete.txt": "the names of branches pushed before the rename",
 }
 EXEMPT_PREFIXES = ("planning/", "docs/release-notes/", "scripts/rename_", "scripts/tests/test_rename_")
 EXEMPT_NAMES = {"CHANGELOG.md"}
@@ -139,9 +140,11 @@ def patterns(root):
         found.append((re.compile(r"\brelease-" + name + r"(?![\w-])"), old, None))
         found.append((re.compile(r"\bghcr\.io/[^/\s]+/" + name + r"(?![\w-])"), old, None))
         found.append((re.compile(r'"product"\s*:\s*"' + name + '"'), old, ("dist.json", "suite.json")))
-    # the product ids: an old server id as a word of its own, and the console's old id as a quoted product
+    # the product ids: an old server id as a word of its own, or at the end of a name built from it (a test id such as
+    # `upgrades-versions-<old>`), and the console's old id as a quoted product; the bare `dbdatakit` after a dash is the suite's name in
+    # other names (`svc-dbdatakit`), so only its quoted product is a hit
     for old in SERVERS:
-        found.append((re.compile(r"(?<![\w@.$/\\-])" + old + r"(?![\w-])"), old, None))
+        found.append((re.compile(r"(?<![\w@.$/\\])" + old + r"(?![\w-])"), old, None))
     found.append((re.compile(r"""(?i:\bproduct\b)["']?\s*(?:[:=]|===|==)\s*["']dbdatakit["']"""), "dbdatakit", None))
     # the install folders
     for old in SERVERS:

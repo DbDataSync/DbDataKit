@@ -112,8 +112,10 @@ class CheckProgramNames(unittest.TestCase):
             "e.sh": f"eval \"$(testenv/testenv.sh env {GATEWAY})\"\n",
             "f.md": f"The server reports the product `{RUNNER}` on `/version`.\n",
             "g.json": f'{{"product":"{CONSOLE}"}}\n',
+            "tests/h.spec.ts": f"await expect(page.getByTestId('upgrades-versions-{RUNNER}')).toContainText(newest)\n",
         })
-        self.assertEqual(["c.cs", "c.cs", "d.yml", "e.sh", "f.md", "g.json", "src/a.ts", "src/a.ts", "tests/a.spec.ts", "tests/a.spec.ts"],
+        self.assertEqual(["c.cs", "c.cs", "d.yml", "e.sh", "f.md", "g.json", "src/a.ts", "src/a.ts", "tests/a.spec.ts", "tests/a.spec.ts",
+                          "tests/h.spec.ts"],
                          sorted(p.split(":")[0] for p in problems))
 
     def test_a_word_joined_to_an_old_id_and_the_suites_own_names_are_not_hits(self):
@@ -122,6 +124,8 @@ class CheckProgramNames(unittest.TestCase):
             "b.cs": f'public const string ServiceName = "DbDataGateway";\nUser = "x", Group = "{CONSOLE}",\nconst string Root = "{CONSOLE}";\n',
             "d.md": f"No program is named `{CONSOLE}` on its own. The system user is named as the program, in the group `{CONSOLE}`.\n",
             "e.sh": f"docker compose -f q.yml exec console dotnet /app/dbdatakit-console.dll instance confirm dbdatakit-gateway\n",
+            "f.sql": f"CREATE ROLE \"svc-{CONSOLE}\" LOGIN\n",
+            "scripts/branches-to-delete.txt": f"suite/r10-{RUNNER}\n",
         })
         self.assertEqual(([], []), (problems, warnings))
 
