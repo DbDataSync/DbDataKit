@@ -360,6 +360,16 @@
       "note": "read by DbDataKit.SampleData (SeedGuards): a mapping of a seed's table (schema.table) to its guard, `mode: none` or `mode: ratio` with `maxRatio` (0 to 1, 0.5 when left out), the YAML shape of Sync's reconcile guard; a seed not listed has the default guard (half of its table's rows); no version key in the file. Shared/src/DbDataKit.SampleData/README.md, Seeds",
       "version_source": { "file": "Shared/src/DbDataKit.SampleData/SeedGuards.cs", "pattern": "public const int Version = (\\d+);" },
       "files": [ { "path": "Shared/src/DbDataKit.SampleData/SeedGuards.cs", "sha256": null } ]
+    },
+    {
+      "id": "relay-framing",
+      "title": "The relay's framing (frames of the connections a container's relay carries over its standard input and output)",
+      "current": 2,
+      "previous": 1,
+      "status": "open",
+      "note": "spoken by DbDataKit.Sandbox.Relay (RelayChannel) on both ends: the relay program inside a container and the program that starts it (the sandbox launcher on wslc). A frame is a type byte (1 Ready, 2 Open, 3 Data, 4 Close), a big-endian connection number and a big-endian length, then at most 65,536 bytes. Version 2 carries connections opened from either end: the starter numbers its connections odd and the relay even, and the relay's Ready frame carries the version as one byte. Version 1 carried connections opened inside the container only, and its Ready frame had no byte; an end of version 2 refuses a Ready frame of another version, naming both. The relay program ships with its starter (the launcher's `relay` folder), so a change is made on both ends at once and the number moves. Design: docs/sandbox.md#the-relays-framing",
+      "version_source": { "file": "Shared/src/DbDataKit.Sandbox.Relay/RelayChannel.cs", "pattern": "public const int Version = (\\d+);" },
+      "files": [ { "path": "Shared/src/DbDataKit.Sandbox.Relay/RelayChannel.cs", "sha256": null } ]
     }
   ]
 }

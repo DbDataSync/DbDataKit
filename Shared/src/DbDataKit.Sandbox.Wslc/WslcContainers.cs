@@ -366,7 +366,7 @@ public sealed class WslcContainers : ISandboxContainers, IDisposable
                 var output = relayOutput = new WslcReadStream(relay.GetOutputStream(ProcessOutputHandle.StandardOutput), RelayChannel.MaxPayload);
                 var input = relayInput = relay.GetInputStream().AsStreamForWrite(0);
                 _ = CopyErrorsAsync(new WslcReadStream(relay.GetOutputStream(ProcessOutputHandle.StandardError), 1));
-                channel = new RelayChannel(output, input, ConnectAsync);
+                channel = new RelayChannel(output, input, RelayEnd.Starter, ConnectAsync);
                 _ = channel.Start();
             }
             catch (Exception e) when (e is not OperationCanceledException)
@@ -384,7 +384,7 @@ public sealed class WslcContainers : ISandboxContainers, IDisposable
                 string said;
                 lock (this) said = Encoding.UTF8.GetString(relayErrors.ToArray()).Trim();
                 var why = channel.Broken is { } broken
-                    ? $"{broken}, so the run's command did not start"
+                    ? $"{broken.TrimEnd('.')}, so the run's command did not start"
                     : $"The relay in the container of the image {image} did not listen within {wait.TotalSeconds:0} seconds ({e.Message}), so the run's command did not start. The image needs dotnet to run the relay";
                 throw new InvalidOperationException(why + (said.Length > 0 ? "; the relay wrote: " + said : "."), e);
             }

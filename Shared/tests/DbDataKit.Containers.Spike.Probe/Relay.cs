@@ -21,9 +21,9 @@ internal static class Relay
     {
         var input = Console.OpenStandardInput();
         var output = Console.OpenStandardOutput();
-        if (options.Get("socket") is { } socket) return await ContainerRelay.RunAsync(socket, input, output, Console.Error, CancellationToken.None);
+        if (options.Get("socket") is { } socket) return await ContainerRelay.RunAsync(socket, null, input, output, Console.Error, CancellationToken.None);
         var target = options.Require("connect");
-        await using var channel = new RelayChannel(input, output, async cancel =>
+        await using var channel = new RelayChannel(input, output, RelayEnd.Relay, async cancel =>
         {
             var client = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
             try
