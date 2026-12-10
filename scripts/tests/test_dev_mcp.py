@@ -111,7 +111,7 @@ class Fake(http.server.BaseHTTPRequestHandler):
 
 
 @unittest.skipUnless(shutil.which("openssl"), "openssl makes the fake endpoints' certificates")
-class Forwarding(unittest.TestCase):
+class FakeInstance(unittest.TestCase):
     """A development instance of fake endpoints: the console on one port, the Gateway's public listener on another (which no call may reach), with the
     settings files, the console's instances.yaml and the tokens start writes."""
 
@@ -127,8 +127,8 @@ class Forwarding(unittest.TestCase):
     def tearDownClass(cls):
         shutil.rmtree(cls.certs, True)
 
-    def serve(self, label: str, cert: str):
-        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Fake)
+    def serve(self, label: str, cert: str, handler=Fake):
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         context.load_cert_chain(self.certs / f"{cert}.pem", self.certs / f"{cert}.key")
         server.socket = context.wrap_socket(server.socket, server_side=True)
@@ -143,10 +143,12 @@ class Forwarding(unittest.TestCase):
         der = ssl.PEM_cert_to_DER_cert((self.certs / f"{cert}.pem").read_text(encoding="ascii"))
         return hashlib.sha256(der).hexdigest()
 
+    CONSOLE = Fake  # the handler of the console's fake endpoint
+
     def setUp(self):
         self.root = checkout()
         self.addCleanup(shutil.rmtree, self.root, True)
-        self.console = self.serve("console", "console")
+        self.console = self.serve("console", "console", self.CONSOLE)
         self.gateway = self.serve("gateway", "gateway")
         dev = self.root / ".dev"
         console_port, gateway_port = self.console.server_address[1], self.gateway.server_address[1]
@@ -185,6 +187,8 @@ class Forwarding(unittest.TestCase):
     def text(self, answer: dict) -> str:
         return answer["result"]["content"][0]["text"]
 
+
+class Forwarding(FakeInstance):
     def test_a_console_tool_is_forwarded_with_the_console_token(self):
         answers = converse(self.root, *initialize(), call(1, "user_list", {"limit": 5}))
         self.assertFalse(answers[1]["result"]["isError"])
@@ -238,6 +242,165 @@ class Forwarding(unittest.TestCase):
         self.console.server_close()
         answers = converse(self.root, *initialize(), call(1, "user_list", {}))
         self.assertEqual(NOT_RUNNING, self.text(answers[1]))
+
+
+class FakeInbox(http.server.BaseHTTPRequestHandler):
+    """The console with its inbox, as far as approvals from the session's chat use it. A tool call on `/mcp` with the MCP client's token waits for the
+    development administrator, and `approval_status` says where it stands. `GET /api/agents/approvals` lists the pending steps and
+    `POST /api/agents/approvals/{id}` answers one, which runs an approved step; both take a request without credentials (the development administrator in
+    development mode) and refuse the MCP client's token, as the console does."""
+
+    def answer(self, status: int, value) -> None:
+        data = json.dumps(value).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def inbox_route(self) -> bool:
+        self.server.seen.append({"path": self.path, "authorization": self.headers.get("Authorization")})
+        if self.headers.get("Authorization"):
+            self.answer(403, {"error": "A token made for an outside agent reaches only what an outside agent needs. Sign in to use the rest of the console."})
+            return False
+        return True
+
+    @staticmethod
+    def row(step: dict) -> dict:
+        return {key: step[key] for key in ("id", "person", "agent", "tool", "preview", "status", "requestedAt")}
+
+    def do_GET(self):
+        if not self.inbox_route():
+            return
+        steps = self.server.steps.values()
+        self.answer(200, [self.row(s) for s in steps if s["status"] == "pending"])
+
+    def do_POST(self):
+        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])) or b"{}")
+        if self.path == "/mcp":
+            self.mcp(body)
+            return
+        if not self.inbox_route():
+            return
+        step = self.server.steps.get(self.path.rsplit("/", 1)[-1])
+        if step is None or step["status"] != "pending":
+            self.answer(409, {"error": "That step is not waiting for you (it was answered, it expired, or it is another person's)."})
+            return
+        step["status"] = "approved" if body["approve"] else "denied"
+        if not body["approve"]:
+            self.answer(200, self.row(step))
+            return
+        step["ran"] = True
+        self.server.ran.append(step["arguments"])
+        self.answer(200, {**self.row(step), "ran": True, "error": None})
+
+    def mcp(self, body: dict) -> None:
+        self.server.seen.append({"path": self.path, "authorization": self.headers.get("Authorization")})
+        if self.headers.get("Authorization") != "Bearer ddka_console":
+            self.answer(401, {"error": "The token is not valid."})
+            return
+        name, arguments = body["params"]["name"], body["params"]["arguments"]
+        if name == "approval_status":
+            step = self.server.steps[arguments["id"]]
+            value = {"id": step["id"], "status": step["status"], "tool": step["tool"], "preview": step["preview"], "ran": step["ran"]}
+            result = {"content": [{"type": "text", "text": json.dumps(value)}], "structuredContent": value, "isError": False}
+        else:
+            self.server.counter += 1
+            step_id = f"01a26199-e8ab-786b-803e-{self.server.counter:012d}"
+            preview = f"{name.replace('_', ' ')} {json.dumps(arguments)}  [writes-definitions]"
+            self.server.steps[step_id] = {"id": step_id, "person": "00000000000000000000000000000d0a", "agent": "development-session", "tool": name,
+                                          "preview": preview, "status": "pending", "requestedAt": f"2026-12-10T20:16:{self.server.counter:02d}+00:00",
+                                          "arguments": arguments, "ran": None}
+            text = f"'{name}' waits for 00000000000000000000000000000d0a's approval (request {step_id}). It runs once when they approve it. Nothing ran yet."
+            result = {"content": [{"type": "text", "text": text}], "isError": True}
+        self.answer(200, {"jsonrpc": "2.0", "id": body["id"], "result": result})
+
+    def log_message(self, *args):
+        pass
+
+
+@unittest.skipUnless(shutil.which("bash"), "bash runs scripts/dev-instance.sh")
+class ApprovalsFromTheChat(FakeInstance):
+    """`scripts/dev-instance.sh approvals | approve <id> | deny <id>`: a tool call through the development MCP server waits, `approvals` lists it,
+    `approve` runs it and `approval_status` says it ran; `deny` leaves it not run. The answers go as the development administrator, never with the MCP
+    client's token."""
+
+    CONSOLE = FakeInbox
+
+    def setUp(self):
+        super().setUp()
+        self.console.steps, self.console.ran, self.console.counter = {}, [], 0
+        shutil.copy(ROOT / "scripts" / "dev-instance.sh", self.root / "scripts" / "dev-instance.sh")
+        listing = {"goldens": {}, "tools": [
+            {"route": "console", "remote": "approval_status", "tool": {"name": "approval_status", "description": "d", "inputSchema": {"type": "object"}}},
+            {"route": "console", "service": "workspace", "operation": "project_create",
+             "tool": {"name": "project_create_on_workspace", "description": "d", "inputSchema": {"type": "object"}}},
+        ]}
+        (self.root / "scripts" / "dev-mcp-tools.json").write_text(json.dumps(listing), encoding="utf-8")
+
+    def instance(self, *args: str) -> subprocess.CompletedProcess:
+        return subprocess.run(["bash", str(self.root / "scripts" / "dev-instance.sh"), *args], capture_output=True, text=True, timeout=60)
+
+    def ask(self, project: str) -> str:
+        answers = converse(self.root, *initialize(), call(1, "project_create_on_workspace", {"project": project}))
+        text = self.text(answers[1])
+        self.assertIn("waits for", text)
+        return text.split("(request ", 1)[1].split(")", 1)[0]
+
+    def status(self, step_id: str) -> dict:
+        return converse(self.root, *initialize(), call(1, "approval_status", {"id": step_id}))[1]["result"]["structuredContent"]
+
+    def test_a_waiting_call_is_listed_approve_runs_it_and_deny_leaves_it_not_run(self):
+        sales, other = self.ask("sales"), self.ask("other")
+        self.assertEqual([], self.console.ran, "nothing runs before the person's answer")
+
+        listed = self.instance("approvals")
+        self.assertEqual(0, listed.returncode, listed.stderr)
+        self.assertIn(f"{sales}  project_create on the workspace (server-9f8e7d)", listed.stdout)
+        self.assertIn(f"{other}  project_create on the workspace (server-9f8e7d)", listed.stdout)
+        self.assertIn('{"project": "sales"}', listed.stdout)
+        self.assertIn("by development-session", listed.stdout)
+
+        approved = self.instance("approve", sales)
+        self.assertEqual(0, approved.returncode, approved.stderr)
+        self.assertIn(f"approved {sales}", approved.stdout)
+        self.assertIn("it ran", approved.stdout)
+        self.assertEqual([{"project": "sales"}], self.console.ran)
+        self.assertEqual({"status": "approved", "ran": True}, {k: self.status(sales)[k] for k in ("status", "ran")})
+
+        denied = self.instance("deny", other)
+        self.assertEqual(0, denied.returncode, denied.stderr)
+        self.assertIn(f"denied {other}", denied.stdout)
+        self.assertEqual([{"project": "sales"}], self.console.ran, "a denied step never runs")
+        self.assertEqual({"status": "denied", "ran": None}, {k: self.status(other)[k] for k in ("status", "ran")})
+
+        self.assertIn("no step waits", self.instance("approvals").stdout)
+        inbox = [s for s in self.console.seen if s["path"] != "/mcp"]
+        self.assertTrue(inbox)
+        self.assertTrue(all(s["authorization"] is None for s in inbox), "the inbox is read and answered as the person, never with the MCP client's token")
+
+    def test_an_id_that_does_not_wait_answers_nothing(self):
+        sales = self.ask("sales")
+        self.instance("deny", sales)
+        again = self.instance("approve", sales)
+        self.assertEqual(1, again.returncode)
+        self.assertIn(f"no step {sales} waits", again.stderr)
+        self.assertEqual([], self.console.ran)
+        self.assertEqual(1, len([s for s in self.console.seen if s["path"] == f"/api/agents/approvals/{sales}"]), "only the deny was sent")
+
+    def test_a_word_that_is_not_an_id_and_a_missing_id_are_refused_before_anything_is_sent(self):
+        wrong = self.instance("approve", "sales")
+        self.assertEqual(2, wrong.returncode)
+        self.assertIn("not a step's id", wrong.stderr)
+        self.assertEqual(2, self.instance("deny").returncode)
+        self.assertEqual([], self.console.seen)
+
+    def test_a_stopped_console_is_the_not_running_error(self):
+        self.console.shutdown()
+        self.console.server_close()
+        stopped = self.instance("approvals")
+        self.assertEqual(1, stopped.returncode)
+        self.assertIn(NOT_RUNNING, stopped.stderr)
 
 
 class TheCheck(unittest.TestCase):
