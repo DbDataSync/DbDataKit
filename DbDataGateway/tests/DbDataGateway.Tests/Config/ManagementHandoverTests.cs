@@ -22,7 +22,7 @@ public sealed partial class ManagementTests
     [Fact]
     public async Task An_administrator_hands_what_a_workspace_key_published_to_the_console_which_then_publishes_over_it_as_the_person_with_no_adoption()
     {
-        await StartAsync(extra: Alone);
+        await StartAsync();
         var console1 = await PairAsync(ServerRole.Admin | ServerRole.Publisher);
         var workspace = await PairPublisherAsync(workspaceKey);
         Assert.True((await DefineAsync(workspaceKey, workspace, "data-source", "sales-ro", DefinitionBody(StampedSales("sales-ro", workspaceKey.Id)))).Status == HttpStatusCode.OK);
@@ -54,7 +54,7 @@ public sealed partial class ManagementTests
         var source = await AsConsoleAsync(console1, HttpMethod.Put, "/api/v1/definitions/data-source/sales-ro", ServerRole.Publisher, DefinitionBody(StampedSales("sales-ro", "console-1"), expected: 1));
         Assert.True(source.Status == HttpStatusCode.OK, source.Body.ToJsonString());
         Assert.Equal((2, false), ((int)source.Body["version"]!, (bool)source.Body["adopted"]!));
-        Assert.Contains("managed_by: console-1", File.ReadAllText(ConnectionFile("sales-ro")));
+        Assert.Contains("managed_by: console-1", File.ReadAllText(PublishedFile("sales-ro")));
         var republished = await AsConsoleAsync(console1, HttpMethod.Put, "/api/v1/definitions/semantic-model/sales_catalog", ServerRole.Publisher,
             DefinitionBody(ModelManifest(CatalogText, "console-1", "sales-ro"), expected: 1, dependsOn: ["data-source:sales-ro"]));
         Assert.True(republished.Status == HttpStatusCode.OK, republished.Body.ToJsonString());

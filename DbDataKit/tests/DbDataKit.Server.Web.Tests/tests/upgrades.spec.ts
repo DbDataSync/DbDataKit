@@ -40,7 +40,10 @@ async function signInAsAdmin(page: Page, context: BrowserContext, baseURL: strin
 test('the Servers page and the Upgrades screen show what is available, and a server started by hand is told how to upgrade', async ({ page, context, baseURL }) => {
   release('2098.1.1.1000')
   release(newest)
-  fs.writeFileSync(path.join(scratchDirectory, 'settings.yaml'), `upgrade:\n  feed:\n    mirror: ${mirror.replace(/\\/g, '/')}\n`)
+  // the mirror goes beside the state: section the run wrote (e2e-state.ts), which the console and its commands need
+  const settings = path.join(scratchDirectory, 'settings.yaml')
+  const state = fs.readFileSync(settings, 'utf8').split(/\n(?=\S)/).filter((block) => block.startsWith('state:')).join('\n').trimEnd()
+  fs.writeFileSync(settings, `${state}\nupgrade:\n  feed:\n    mirror: ${mirror.replace(/\\/g, '/')}\n`)
   await signInAsAdmin(page, context, baseURL!)
 
   await page.goto('/instances')

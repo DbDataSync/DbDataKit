@@ -6,6 +6,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { signInNewAdmin } from './people'
+import { useStateDatabase } from '../e2e-state'
 
 // Plan 26 AP08 (and AP27): an instance is served at a name of its own. The Addresses section of the instance editor (the console's Gateway Apps screen, through its relay) adds a subdomain of the host's apps domain, the apps host
 // routes by `Host` from then on (the same listener, no restart), a name that is not the instance's subdomain is refused in the Gateway's words, and removing the address stops the routing. The apps domain is `localhost`
@@ -60,6 +61,7 @@ test.beforeAll(async ({ browser, baseURL }) => {
     `identity: { listen: https://127.0.0.1:${homePort} }`,
     `apps: { listen: https://127.0.0.1:${appsPort}, home: { clientId: '__CLIENT__' } }`, '',
   ].join('\n'))
+  useStateDatabase(config, 'views_apps_addresses_gateway')   // the Gateway's state: a PostgreSQL database of its own (e2e-state.ts)
   const registered = run(['identity', 'client-add', '--name', 'Apps host', '--public', '--redirect', `https://localhost:${appsPort}/apps/-/callback`])
   fs.writeFileSync(config, fs.readFileSync(config, 'utf8').replace('__CLIENT__', registered.client_id))
   const folder = path.join(os.tmpdir(), 'dbdatakit-console-e2e-views-apps-addresses-notes')

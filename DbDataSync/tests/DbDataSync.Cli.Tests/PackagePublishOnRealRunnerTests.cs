@@ -14,10 +14,10 @@ namespace DbDataSync.Cli.Tests;
 
 /// <summary>
 /// Plan 28c E08, the staging proof: the package `dbdatasync package publish --to runner --out` writes, sent with the runner client the console's deploy uses (<see cref="RunnerPublishClient"/>; the command line no longer sends it),
-/// against a real runner host (DbDataRunner.Server in this process, SQLite state, its own HTTPS listener and pairing; the `dbdatasync-runtime` package a stand-in file, because staging
+/// against a real runner host (DbDataRunner.Server in this process, its state in a database of its own on the run's PostgreSQL or SQL Server (<see cref="RunnerStateDatabase"/>), its own HTTPS listener and pairing; the `dbdatasync-runtime` package a stand-in file, because staging
 /// only materializes it). A replication set of three replications is published and the version stages, is prepared and goes ready and is served; the manifest the runner stored declares each task's checkpoint and
 /// <see cref="ProgressMigration.Plan"/> reads it; a change to one replication sends only its files; a repository with a library script, its `library.lock` and a `.csx` script stages with the locked closure in the version; and a slot nobody bound
-/// refuses the publish naming the slot and the channel. No database engine is needed (nothing reads or writes a database), so it runs on Windows as well; the library closure comes from the machine's NuGet folder, as the loader tests' does.
+/// refuses the publish naming the slot and the channel. Nothing else reads or writes a database, so it runs on Windows as well, on the runner image's PostgreSQL; the library closure comes from the machine's NuGet folder, as the loader tests' does.
 /// </summary>
 public sealed class PackagePublishOnRealRunnerTests : IDisposable
 {
@@ -37,6 +37,7 @@ public sealed class PackagePublishOnRealRunnerTests : IDisposable
     private sealed class Runner : IAsyncDisposable
     {
         private readonly string _root = Directory.CreateTempSubdirectory("dbdr-e08-").FullName;
+        private readonly RunnerStateDatabase _state = RunnerStateDatabase.Create();
         private readonly List<string> _log = [];
         private WebApplication? _app;
 
@@ -55,6 +56,7 @@ public sealed class PackagePublishOnRealRunnerTests : IDisposable
                 Channels = [Channel],
                 Staging = true,
                 TaskHostPath = RunnerTaskHost.Require(null, File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "server-output.txt")).Trim()),
+                State = runner._state.Settings,
             };
             runner.State = RunnerState.Open(data, runner.Settings.State, null, runner.Settings.Group);
 
@@ -110,6 +112,7 @@ public sealed class PackagePublishOnRealRunnerTests : IDisposable
         public async ValueTask DisposeAsync()
         {
             if (_app is not null) { await _app.StopAsync(); await _app.DisposeAsync(); }
+            _state.Dispose();
             try
             {
                 foreach (var path in Directory.EnumerateFileSystemEntries(_root, "*", SearchOption.AllDirectories))

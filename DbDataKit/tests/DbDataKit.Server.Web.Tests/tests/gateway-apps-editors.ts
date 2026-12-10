@@ -5,6 +5,7 @@ import https from 'node:https'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { useStateDatabase } from '../e2e-state'
 
 // The fixture of `gateway-apps-editors.spec.ts` (plan 33, UE01 to UE03): a real Gateway with its identity home and its apps host, in a directory and on ports of its own (8520 is reserved for its Flight SQL listener, which its
 // modules do not start; 8521 is the management API, 8522 the identity home, 8523 the apps host), and the pairing of the console with it as a person who may publish and approve.
@@ -60,6 +61,7 @@ export async function startGateway() {
     `identity: { listen: https://127.0.0.1:${homePort} }`,
     `apps: { listen: https://127.0.0.1:${appsPort}, home: { clientId: '__CLIENT__' } }`, '',
   ].join('\n'))
+  useStateDatabase(config, 'gateway_apps_editors_gateway')   // the Gateway's state: a PostgreSQL database of its own (e2e-state.ts)
   const registered = run(['identity', 'client-add', '--name', 'Apps host', '--public', '--redirect', `${appsUrl}/apps/-/callback`])
   fs.writeFileSync(config, fs.readFileSync(config, 'utf8').replace('__CLIENT__', registered.client_id))
   run(['apps', 'publish', '--dir', writeFolder('notes-1', { 'app.yaml': manifest('1.0.0'), 'index.html': page('notes one') }), '--note', 'first build'])

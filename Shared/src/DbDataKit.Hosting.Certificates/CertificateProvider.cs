@@ -86,7 +86,7 @@ public sealed class CertificateProvider(
         {
             try
             {
-                var existing = X509CertificateLoader.LoadPkcs12FromFile(o.Path, password);
+                var existing = X509CertificateLoader.LoadPkcs12FromFile(o.Path, password, X509KeyStorageFlags.Exportable);
                 var status = CertificateExpiry.Evaluate(existing, _time.GetUtcNow(), o.RenewBeforeDays);
                 if (!status.NeedsRotation && CoversNames(existing, request))
                 {

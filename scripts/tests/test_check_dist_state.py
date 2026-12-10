@@ -29,6 +29,12 @@ class CheckDistState(unittest.TestCase):
         self.assertEqual(1, len(found))
         self.assertIn("dbdatakit-gateway state init", found[0])
 
+    def test_a_note_that_mentions_sqlite_is_named(self):
+        found = check.problems(tree({**GOOD, "DbDataRunner": "The state database is a SQLite file; for a group run: dbdatakit-runner state init"}))
+        self.assertEqual(1, len(found))
+        self.assertIn("DbDataRunner/dist.json", found[0])
+        self.assertIn("SQLite", found[0])
+
     def test_the_repository_itself_passes(self):
         root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
         self.assertEqual([], check.problems(root))

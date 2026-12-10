@@ -26,7 +26,7 @@ public static class WorkspaceCli
         ConsoleCancelEventHandler onCancel = (_, e) => { e.Cancel = true; stop.Cancel(); };
         Console.CancelKeyPress += onCancel;
         using var terminate = System.Runtime.InteropServices.PosixSignalRegistration.Create(System.Runtime.InteropServices.PosixSignal.SIGTERM, c => { c.Cancel = true; stop.Cancel(); });
-        try { return await Router(invocation: args).RunAsync(args, context with { Cancellation = context.Cancellation.CanBeCanceled ? context.Cancellation : stop.Token }); }
+        try { return await DbDataKit.State.ServiceStateEngine.RunRefusingCleanlyAsync(() => Router(invocation: args).RunAsync(args, context with { Cancellation = context.Cancellation.CanBeCanceled ? context.Cancellation : stop.Token }), context.Error); }
         finally { Console.CancelKeyPress -= onCancel; }
     }
 
@@ -84,7 +84,7 @@ public static class WorkspaceCli
         public string? ReadSecret(string prompt) => OwnTerminal ? new DbDataKit.Secrets.Cli.SystemConsole().ReadSecret(prompt) : null;
     }
 
-    /// <summary>The shared <c>state show|test|grants|init</c> verbs over the server's state: its settings come from <c>--engine</c>, the environment (<see cref="WorkspaceState.EngineVariable"/>) and the <c>state:</c> section of <c>server.yaml</c> in its directory, else SQLite in <c>state.db</c>; built from <see cref="WorkspaceState.Modules"/>.</summary>
+    /// <summary>The shared <c>state show|test|grants|init</c> verbs over the server's state: its settings come from <c>--engine</c>, the environment (<see cref="WorkspaceState.EngineVariable"/>) and the <c>state:</c> section of <c>server.yaml</c> in its directory; built from <see cref="WorkspaceState.Modules"/>.</summary>
     private static Noun StateNoun(Func<string, string?>? environment) => DbDataKit.State.Cli.StateVerbs.Create(new DbDataKit.State.Cli.StateVerbContext(
         Program, "the server",
         args =>
@@ -92,7 +92,7 @@ public static class WorkspaceCli
             var directory = Path.GetFullPath(args.Get("repo") ?? WorkspaceSettings.DefaultDirectory(environment));
             return DbDataKit.State.Cli.StateTarget.From(WorkspaceState.Resolve(directory, environment, args.Get("engine"), engineFlagName: "--engine"), Path.Combine(directory, WorkspaceState.FileName), () => WorkspaceState.Secrets(directory, environment), WorkspaceState.SettingsFile(directory));
         },
-        WorkspaceState.Modules, WorkspaceState.Scope, ["engine", "repo"], "[--engine mssql|postgres] [--repo <server directory>]"));
+        WorkspaceState.Modules, WorkspaceState.Scope, ["engine", "repo"], "[--engine mssql|postgres] [--repo <server directory>]") { ServerEnginesOnly = true });
 
     /// <summary>The server's certificate is self-signed, so a probe of its own address cannot validate it; it is accepted for a loopback address only, where the answer is this machine and the probe reads a status code and no body.</summary>
     private static HttpClient LoopbackTolerantClient() => new(new HttpClientHandler
@@ -122,7 +122,7 @@ public static class WorkspaceCli
         var parsed = CliArgs.Parse(args, new HashSet<string> { FolderPermissions.FlagName, DevelopmentFlag.FlagName }, new HashSet<string> { "repo", "listen", "state-engine", "state-connection" });
         if (parsed.Unknown.Count > 0 || parsed.Words.Count > 0)
         {
-            await context.Error.WriteLineAsync($"Unexpected: {string.Join(' ', parsed.Unknown.Concat(parsed.Words))}. Usage: server run [--repo <server directory>] [--listen https://<address>:<port>] [--state-engine sqlite|mssql|postgres --state-connection <connection string>] [--skip-folder-permissions-check] [--development].");
+            await context.Error.WriteLineAsync($"Unexpected: {string.Join(' ', parsed.Unknown.Concat(parsed.Words))}. Usage: server run [--repo <server directory>] [--listen https://<address>:<port>] [--state-engine mssql|postgres --state-connection <connection string>] [--skip-folder-permissions-check] [--development].");
             return CliExit.Usage;
         }
         IReadOnlyList<Uri>? listenFlag = null;
@@ -163,6 +163,7 @@ public static class WorkspaceCli
                     skip = SkipFolderPermissions.Read(parsed.Has(FolderPermissions.FlagName), settingsFile);
                     _ = DbDataKit.Sandbox.SandboxServiceSettings.Load(settingsFile);   // the sandbox: section, read strictly before anything starts
                     (state, sources) = WorkspaceState.Resolve(directory, environment, parsed.Get("state-engine"), parsed.Get("state-connection"));
+                    DbDataKit.State.ServiceStateEngine.Require(state, WorkspaceSettings.ServiceName, "Workspace", settingsFile, sources.Engine);
                     // --listen, else the port pinned in server.yaml, else a free port of the Workspace's sub-block (pinned once the server listens on it)
                     listen = ListenPorts.ResolveAll(service, listenFlag, Path.Combine(directory, "server.yaml"), new Uri(WorkspaceSettings.DefaultListen), step.Options.ExcludedPorts());
                 }

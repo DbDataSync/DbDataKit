@@ -19,6 +19,8 @@
          now excludes runtime assets. A real gap beyond the phase doc's own "two driver test projects"
          framing, found by running the full suite. -->
     <PackageReference Include="Microsoft.Data.SqlClient" />
+    <!-- PackagePublishOnRealRunnerTests makes the state database of the runner it starts (RunnerStateDatabase) on the run's PostgreSQL -->
+    <PackageReference Include="Npgsql" />
   </ItemGroup>
 
   <ItemGroup>

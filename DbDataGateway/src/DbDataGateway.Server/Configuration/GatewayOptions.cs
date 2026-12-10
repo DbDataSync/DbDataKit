@@ -113,7 +113,7 @@ public sealed class GatewayOptions
     /// <summary>Semantic models served as sources named <c>semantic:&lt;model&gt;</c> (plan 19, J10). Read at start; a change needs a restart.</summary>
     public SemanticOptions Semantic { get; set; } = new();
 
-    /// <summary>Where the server keeps its state (notifications and what later slices add, such as saved queries). SQLite in the data directory unless an engine is named. Read at start; a change needs a restart.</summary>
+    /// <summary>Where the server keeps its state (notifications and what later slices add, such as saved queries): a SQL Server or PostgreSQL database. Read at start; a change needs a restart.</summary>
     public GatewayStateOptions State { get; set; } = new();
 
     /// <summary>How often, in seconds, the instance looks for definitions published to its group (plan 20 O03): a publish through another instance is served here this long after at most. (It was <c>state.definitionPollSeconds</c> until the state section became the one every DbData product shares.)</summary>
@@ -134,8 +134,8 @@ public sealed class GatewayOptions
 /// </summary>
 public sealed class GatewayStateOptions
 {
-    /// <summary><c>sqlite</c> (the default: <c>state.db</c> in the data directory), <c>mssql</c> or <c>postgres</c> (a database server you name in <see cref="Connection"/>).</summary>
-    public string Engine { get; set; } = "sqlite";
+    /// <summary><c>mssql</c> or <c>postgres</c>: the database server you name in <see cref="Connection"/>. Nothing named is refused at start.</summary>
+    public string Engine { get; set; } = "";
 
     /// <summary>For <c>mssql</c> and <c>postgres</c>: the connection string, with the password as a secret reference (<c>Password=secret:state-db</c>). The Gateway needs a database of its own; a console on the same server uses another.</summary>
     public string Connection { get; set; } = "";
@@ -166,7 +166,7 @@ public sealed class GatewayStateOptions
     }
 }
 
-/// <summary>Where one module's tables are: a schema, a table-name prefix, or (SQLite) a file of its own.</summary>
+/// <summary>Where one module's tables are: a schema or a table-name prefix.</summary>
 public sealed class GatewayStateNamespace
 {
     public string? Schema { get; set; }

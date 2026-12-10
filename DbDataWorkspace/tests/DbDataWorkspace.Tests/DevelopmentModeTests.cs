@@ -1,6 +1,7 @@
 using System.Net;
 using DbDataKit.Cli;
 using DbDataKit.Hosting.Startup;
+using DbDataKit.Testing.State;
 using DbDataKit.Web.Trust;
 using DbDataWorkspace.Server;
 
@@ -19,6 +20,7 @@ public sealed class DevelopmentModeTests : IDisposable
 
     public void Dispose()
     {
+        TestFolderStates.Release(_directory);
         try { Directory.Delete(_directory, recursive: true); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* temp */ }
     }
@@ -54,7 +56,7 @@ public sealed class DevelopmentModeTests : IDisposable
     {
         var (output, error) = (new StringWriter(), new StringWriter());
 
-        var exit = await WorkspaceCli.Router(_ => null).RunAsync(["server", "run", "--repo", _directory, "--listen", "https://0.0.0.0:0", DevelopmentFlag.Flag],
+        var exit = await WorkspaceCli.Router(TestFolderStates.Environment(_directory)).RunAsync(["server", "run", "--repo", _directory, "--listen", "https://0.0.0.0:0", DevelopmentFlag.Flag],
             new CliContext(output, error, TextReader.Null));
 
         Assert.NotEqual(0, exit);

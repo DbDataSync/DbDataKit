@@ -6,7 +6,7 @@ namespace DbDataKit.Server;
 /// <param name="Directory">The console's directory: <c>state.db</c> (users, sessions, invitations, notifications), `instances.yaml` (the servers it manages), `secrets/` (the key it signs for them with), its certificate, and <c>FIRST-RUN.txt</c> until the first administrator exists.</param>
 /// <param name="Listen">The address it listens on; HTTPS. A passkey is bound to the host name, so a name such as <c>localhost</c> works and a bare IP address does not.</param>
 /// <param name="AnnounceListen">A private address (plain HTTP) where servers on the network the console shares with them announce themselves, to wait for an administrator to confirm them; null: none. It serves nothing else, and must not be published outside that network.</param>
-/// <param name="State">The engine of the state database; null is SQLite in <see cref="Directory"/>. A server engine is a database of its own (the Gateway uses another), named by a connection string whose password is a secret reference.</param>
+/// <param name="State">The engine of the state database, SQL Server or PostgreSQL; null: the environment and <c>settings.yaml</c> in <see cref="Directory"/> say. It is a database of its own (the Gateway uses another), named by a connection string whose password is a secret reference.</param>
 /// <param name="Home">The identity home this console signs people in through, when it keeps no users of its own (plan 13a U14); null: the console is its own home and signs people in itself.</param>
 /// <param name="PublicUrl">The address people open it at, when that is not the address it listens on (a container listens on every address; a gateway answers on a name of its own). A passkey is bound to this name and port, and an invitation link is made from it, so it has to be the one in the browser's address bar. Null: the address it listens on, or <c>localhost</c> on the same port where that is every address.</param>
 public sealed record ConsoleSettings(string Directory, Uri Listen, Uri? PublicUrl = null, Uri? AnnounceListen = null, StateSettings? State = null, IdentityHomeSettings? Home = null)
@@ -95,13 +95,13 @@ public static class ConsoleState
 
     /// <summary>
     /// The state settings of a console whose directory is <paramref name="directory"/>, from the first place that names each setting (plan 29b C07): the flags (<c>--state-engine</c> and <c>--state-connection</c>, or whatever <paramref name="engineFlagName"/>
-    /// says they are called), then <see cref="EngineVariable"/> and <see cref="ConnectionVariable"/>, then the <c>state:</c> section of <c>settings.yaml</c> in the directory, then SQLite. A file with a setting that is not one is refused with
+    /// says they are called), then <see cref="EngineVariable"/> and <see cref="ConnectionVariable"/>, then the <c>state:</c> section of <c>settings.yaml</c> in the directory; nothing named is refused when the state is opened. A file with a setting that is not one is refused with
     /// a message naming the file and the nearest setting that is.
     /// </summary>
     public static ResolvedState Resolve(string directory, Func<string, string?>? environment = null, string? engineFlag = null, string? connectionFlag = null, string engineFlagName = "--state-engine", string connectionFlagName = "--state-connection") =>
         StateSettingsResolver.Resolve(SuiteEnvironment.StateInputs(ConsoleSettings.ServiceName, SettingsFileIn(directory), engineFlag, engineFlagName, connectionFlag, connectionFlagName, environment));
 
-    /// <summary>The state settings the flags, the environment and (when <paramref name="directory"/> is given) the settings file name, as <see cref="Resolve"/> finds them; null when nothing names any, which is SQLite in the console's directory.</summary>
+    /// <summary>The state settings the flags, the environment and (when <paramref name="directory"/> is given) the settings file name, as <see cref="Resolve"/> finds them; null when nothing names any, which a start refuses.</summary>
     public static StateSettings? SettingsFrom(Func<string, string?>? environment, string? engineFlag = null, string? connectionFlag = null, string? directory = null)
     {
         if (directory is not null)
@@ -113,13 +113,20 @@ public static class ConsoleState
         return SuiteEnvironment.ResolveState(ConsoleSettings.ServiceName, environment, engineFlag, connectionFlag);
     }
 
+    /// <summary>Opens the console's state on SQL Server or PostgreSQL; settings that name SQLite, or none, are refused naming the setting (<see cref="ServiceStateEngine"/>).</summary>
+    /// <param name="settings">Where the state is; null: <see cref="Resolve"/> without flags.</param>
     public static StateDatabase Open(string directory, StateSettings? settings = null, Func<string, string?>? environment = null)
     {
         System.IO.Directory.CreateDirectory(directory);
-        settings ??= new StateSettings();
+        StateSource? source = null;
+        if (settings is null)
+        {
+            var resolved = Resolve(directory, environment);
+            (settings, source) = (resolved.Settings, resolved.Sources.Engine);
+        }
+        ServiceStateEngine.Require(settings, ConsoleSettings.ServiceName, "console", SettingsFileIn(directory), source);
         var modules = Modules;
         var scope = Scope;
-        if (settings.IsSqlite) return StateOpener.Open(settings, System.IO.Path.Combine(directory, "state.db"), modules, scope, appliedBy: AppliedBy);
         // the password of a server engine is a secret reference: the console's store, then the environment
         var secrets = new DbDataKit.Secrets.SecretResolverChain([ConsoleSecrets.Open(directory, environment), new DbDataKit.Secrets.EnvSecretProvider(environment)]);
         return StateOpener.Open(settings, System.IO.Path.Combine(directory, "state.db"), modules, scope, secrets, AppliedBy);

@@ -29,11 +29,11 @@ The install creates only the folder itself:
   systemd creates the folder and the service's logs folder, `/var/log/dbdatakit/<program>`, each time it starts the unit (`StateDirectory=`,
   `LogsDirectory=`).
 
-When the service starts, it creates whatever is missing inside its folder, as its own account: its keys, its certificate, its state database, its
-configuration repository and its logs. Each file it creates is owned by the service's account and inherits the folder's access list.
+When the service starts, it creates whatever is missing inside its folder, as its own account: its keys, its certificate, its
+configuration repository and its logs. Its state is in the SQL Server or PostgreSQL database its settings name, not in the folder. Each file it creates is owned by the service's account and inherits the folder's access list.
 
-Example: on a new Windows server, after the install and the first start of the Runner, `C:\ProgramData\DbDataKit\runner\state.db` is owned by
-`NT SERVICE\DbDataRunner`, and a user who is not an administrator cannot open the folder.
+Example: on a new Windows server, after the install and the first start of the Runner, the keys, the certificate and the logs under
+`C:\ProgramData\DbDataKit\runner` are owned by `NT SERVICE\DbDataRunner`, and a user who is not an administrator cannot open the folder.
 
 ## The service checks its folder at every start
 

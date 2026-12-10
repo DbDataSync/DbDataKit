@@ -76,6 +76,12 @@ try {
   if ($qc -notmatch 'AUTO_START' -or $qc -match 'DELAYED') { throw 'The service should start automatically (not delayed).' }
   if ((RunsAs) -ne $Account) { throw "The service should run as $Account, it runs as '$(RunsAs)'." }
 
+  # a runner's state is on SQL Server or PostgreSQL: the job's PostgreSQL (.github/actions/windows-postgres), named in the state: section of server.yaml in
+  # the data directory. The service account cannot read the job's variables, so the connection is written out whole.
+  if (-not $env:DBDATAKIT_TEST_POSTGRES) { throw 'Set DBDATAKIT_TEST_POSTGRES to the PostgreSQL the service keeps its state in (.github/actions/windows-postgres starts one).' }
+  New-Item -ItemType Directory -Force -Path $Data | Out-Null
+  Add-Content -Path (Join-Path $Data 'server.yaml') -Value "state:`n  engine: postgres`n  connection: '$($env:DBDATAKIT_TEST_POSTGRES)'"
+
   Run @('service', 'start')
   WaitHealthy
   Run @('service', 'status')

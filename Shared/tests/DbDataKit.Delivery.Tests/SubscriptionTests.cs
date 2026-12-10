@@ -19,11 +19,17 @@ public sealed class FakeDirectory : ISubscriberDirectory
 
 public sealed class FakeRenderer(Func<SubscriptionRender, RenderResult> render) : ISubscriptionRenderer
 {
-    public List<SubscriptionRender> Asked { get; } = [];
+    private readonly List<SubscriptionRender> _asked = [];
+
+    /// <summary>A copy of the requests so far, taken under the lock they are written under, so a read never meets a write from a task of the service.</summary>
+    public IReadOnlyList<SubscriptionRender> Asked
+    {
+        get { lock (_asked) return [.. _asked]; }
+    }
 
     public Task<RenderResult> RenderAsync(SubscriptionRender request, CancellationToken cancellationToken)
     {
-        lock (Asked) Asked.Add(request);
+        lock (_asked) _asked.Add(request);
         return Task.FromResult(render(request));
     }
 }
@@ -437,9 +443,18 @@ public sealed class SubscriptionTests
 /// <summary>A notification feed that remembers what was raised (the console's feed is the real one).</summary>
 internal sealed class RecordingFeed : DbDataKit.Monitoring.INotificationFeed
 {
-    public List<(string Kind, string Message, string? Mapping)> Raised { get; } = [];
+    private readonly List<(string Kind, string Message, string? Mapping)> _raised = [];
 
-    public void Raise(string kind, string message, string? taskName = null, string? mappingName = null, Guid? runId = null) => Raised.Add((kind, message, mappingName));
+    /// <summary>A copy of the notices so far, taken under the lock they are written under, so a read never meets a write from a task of the service.</summary>
+    public IReadOnlyList<(string Kind, string Message, string? Mapping)> Raised
+    {
+        get { lock (_raised) return [.. _raised]; }
+    }
+
+    public void Raise(string kind, string message, string? taskName = null, string? mappingName = null, Guid? runId = null)
+    {
+        lock (_raised) _raised.Add((kind, message, mappingName));
+    }
 
     public IReadOnlyList<DbDataKit.Monitoring.NotificationRecord> List(long? sinceId = null) => [];
 

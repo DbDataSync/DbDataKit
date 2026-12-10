@@ -39,6 +39,12 @@ public sealed record StateVerbContext(
     /// <summary>How a sentence names one of the verbs: <c>dbdatakit-console state move</c>. A product whose command line has the verbs under another noun (the identity home: <c>dbdatakit-console identity state-move</c>) sets it.</summary>
     public Func<string, string>? CommandOf { get; init; }
 
+    /// <summary>
+    /// The product is a service, whose state is on SQL Server or PostgreSQL: the verbs that read the state (show, test, export, import, verify, move) refuse a SQLite one, naming the setting, and
+    /// <c>state init</c> names the database. False for a command line whose own state may be a SQLite file.
+    /// </summary>
+    public bool ServerEnginesOnly { get; init; }
+
     /// <summary>The command an operator types for <paramref name="verb"/> (<c>export</c>, <c>show</c>), for the sentences that name a fix.</summary>
     public string StateCommand(string verb) => CommandOf is { } of ? of(verb) : $"{Program} state {verb}";
 

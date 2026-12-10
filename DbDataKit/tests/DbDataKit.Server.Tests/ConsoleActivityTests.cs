@@ -9,7 +9,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace DbDataKit.Server.Tests;
 
-/// <summary>Plan 29a Q19: with the state on a server database the console reads every service's runs, audit entries and notifications from it; on its own SQLite file it says it is not shared.</summary>
+/// <summary>Plan 29a Q19: the console reads every service's runs, audit entries and notifications from the state database they share.</summary>
 public sealed class ConsoleActivityTests : IAsyncLifetime
 {
     private readonly string directory = Directory.CreateTempSubdirectory("ddk-console-activity").FullName;
@@ -43,26 +43,8 @@ public sealed class ConsoleActivityTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task On_its_own_sqlite_file_the_console_says_nothing_is_shared()
-    {
-        // what only a SQLite state does: the state is one console's
-        var (app, http) = await Start(new StateSettings());
-        using (http) await using (app)
-        {
-            foreach (var path in new[] { "/api/activity/runs", "/api/activity/audit", "/api/activity/notifications" })
-            {
-                var (status, body) = await Get(app, http, path, UserRole.Admin);
-                Assert.Equal(HttpStatusCode.OK, status);
-                Assert.False((bool)body["shared"]!);
-            }
-        }
-    }
-
-    [Fact]
     public async Task On_a_shared_server_database_one_query_returns_what_every_service_wrote()
     {
-        // a SQLite state is one console's and is never shared: what this test reads needs a server engine
-        Assert.SkipUnless(databases["shared"].IsServer, "a SQLite state is never shared between services");
         var (app, http) = await Start(databases["shared"].Settings);
         using (http) await using (app)
         {
@@ -82,7 +64,6 @@ public sealed class ConsoleActivityTests : IAsyncLifetime
             new NotificationFeedStore(db, "dbdatabuild").Raise("failure", "build failed");
 
             var runs = (await Get(app, http, "/api/activity/runs", UserRole.Viewer)).Body;
-            Assert.True((bool)runs["shared"]!);
             Assert.Equal(["dbdatabuild", "dbdatasync", "runner.engine"], runs["runs"]!.AsArray().Select(r => (string)r!["service"]!).Order().ToArray());
             var failed = runs["runs"]!.AsArray().Single(r => (string)r!["service"]! == "runner.engine")!;
             Assert.Equal(("failed", "orders#1a2b3c4d", "Permanent"), (((string)failed["outcome"]!).ToLowerInvariant(), (string)failed["failedItem"]!, (string)failed["failureKind"]!));

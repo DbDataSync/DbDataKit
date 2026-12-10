@@ -104,7 +104,7 @@ class TheRepositoryTests(unittest.TestCase):
         self.assertFalse(any(legs["windows"] for legs in result["suites"].values()))
 
     def test_a_root_change_to_a_windows_sensitive_line_runs_every_windows_leg(self):
-        bump = {"Directory.Packages.props": ['    <PackageVersion Include="Microsoft.Data.Sqlite" Version="10.0.1" />']}
+        bump = {"Directory.Packages.props": ['    <PackageVersion Include="System.Security.Cryptography.ProtectedData" Version="10.0.1" />']}
         result = affected.affected(REPO, ["Directory.Packages.props"], changed_lines=bump)
         self.assertTrue(all(legs["run"] and legs["windows"] for legs in result["suites"].values()))
 
@@ -131,7 +131,7 @@ class TheRepositoryTests(unittest.TestCase):
         self.assertFalse(result["windows"])
 
     def test_windows_sensitive_libraries_run_the_windows_legs_of_their_dependents(self):
-        for path in ("Shared/src/DbDataKit.Config.Yaml/YamlConfig.cs", "Shared/src/DbDataKit.State/SqliteStateDialect.cs",
+        for path in ("Shared/src/DbDataKit.Config.Yaml/YamlConfig.cs", "Shared/src/DbDataKit.Hosting.Children/JobObject.cs",
                      "Shared/src/DbDataKit.Runner.Limits/JobObject.cs", "Shared/src/DbDataKit.Sandbox.Wslc/Session.cs"):
             result = affected.affected(REPO, [path], changed_lines={path: ["// a comment"]})
             self.assertTrue(result["suites"]["shared"]["windows"], path)
@@ -166,8 +166,14 @@ class TheRepositoryTests(unittest.TestCase):
         path = ".github/workflows/pull-request.yml"
         self.assertFalse(affected.affected(REPO, [path], changed_lines={path: ["    timeout-minutes: 5"]})["windows"])
 
+    def test_a_change_to_sqlite_code_runs_no_windows_leg(self):
+        path = "Shared/src/DbDataKit.State/SqliteStateDialect.cs"
+        result = affected.affected(REPO, [path], changed_lines={path: ["        using var connection = new SqliteConnection(text);"]})
+        self.assertTrue(result["suites"]["shared"]["run"])
+        self.assertFalse(result["windows"])
+
     def test_with_no_diff_a_file_is_judged_by_its_whole_text(self):
-        # Directory.Packages.props names Microsoft.Data.Sqlite, so without its changed lines every Windows leg runs
+        # Directory.Packages.props names System.Security.Cryptography.ProtectedData, so without its changed lines every Windows leg runs
         result = affected.affected(REPO, ["Directory.Packages.props"])
         self.assertTrue(result["suites"]["shared"]["windows"])
 

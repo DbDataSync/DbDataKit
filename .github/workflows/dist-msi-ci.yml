@@ -88,7 +88,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { product: dbdatakit-gateway, display: DbDataGateway, exe: dbdatakit-gateway.exe, service: dbdatagateway, runs: true,  path: false }
+          # no service starts with no configuration: its state is on SQL Server or PostgreSQL, which an install names first
+          - { product: dbdatakit-gateway, display: DbDataGateway, exe: dbdatakit-gateway.exe, service: dbdatagateway, runs: false, path: false }
           - { product: dbdatakit-console, display: DbDataKit,     exe: dbdatakit-console.exe, service: DbDataKit,     runs: false, path: false }
           - { product: dbdatakit-runner,  display: DbDataRunner,  exe: dbdatakit-runner.exe,  service: DbDataRunner,  runs: false, path: false }
     name: windows (${{ matrix.product }})

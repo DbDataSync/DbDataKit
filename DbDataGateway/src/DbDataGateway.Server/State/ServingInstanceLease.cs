@@ -5,12 +5,9 @@ using Microsoft.Extensions.Logging;
 
 namespace DbDataGateway.Server.State;
 
-/// <summary>The state already has a running instance and is SQLite, which one instance at a time may use.</summary>
-public sealed class SecondInstanceException(string message) : InvalidOperationException(message);
-
 /// <summary>
-/// Each running instance's row in the state (plan 20 O02), refreshed while it runs and removed when it stops. A group of instances shares a SQL Server or PostgreSQL state; SQLite is one instance's, so an instance that finds
-/// another live one on a SQLite state refuses to start, saying so. A row is live while it was refreshed in the last <see cref="Stale"/> and, on this machine, its process is still running; a crashed instance's row is not.
+/// Each running instance's row in the state (plan 20 O02), refreshed while it runs and removed when it stops: the instances of a group share a SQL Server or PostgreSQL state and
+/// find each other here. A row is live while it was refreshed in the last <see cref="Stale"/> and, on this machine, its process is still running; a crashed instance's row is not.
 /// </summary>
 public sealed class ServingInstanceLease(StateDatabase state, ILogger<ServingInstanceLease> log, TimeProvider? clock = null, DefinitionFollower? follower = null) : IHostedLifecycleService, IDisposable, DbDataKit.State.Api.IInstanceDirectory
 {
@@ -32,13 +29,6 @@ public sealed class ServingInstanceLease(StateDatabase state, ILogger<ServingIns
     {
         var now = _clock.GetUtcNow();
         var others = Live(now).Where(i => i.Key != _key).ToList();
-        if (state.Dialect.Engine == StateEngineIds.Sqlite && others.Count > 0)
-        {
-            var other = others[0];
-            throw new SecondInstanceException(
-                $"Another instance (process {other.ProcessId} on {other.Host}, started {other.Started:u}) is running against this state database, which is SQLite: one instance at a time may use it. " +
-                "Stop that one, or run a group of instances against a SQL Server or PostgreSQL state (state: { engine: mssql|postgres, connection: ... } in server.yaml).");
-        }
         Write(now, insert: true);
         _registered = true;
         if (others.Count > 0) log.LogInformation("{Count} other instance(s) share this state.", others.Count);

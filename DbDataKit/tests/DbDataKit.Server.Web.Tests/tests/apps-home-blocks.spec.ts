@@ -5,10 +5,11 @@ import https from 'node:https'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { useStateDatabase } from '../e2e-state'
 
 // Plan 26 AP30 (and AP27): a portal's home draws blocks for the viewer. The home view has a dashboard block (the mounted app `sales`, drawn as a frame of its own for a person who holds a role on it), a second one for `hr`, a text only
 // the portal's `operator` role sees, a table and an image of the portal's package. Two people open the same home: Ada (roles on the portal, `viewer` and `operator`, and on `sales`) sees the sales frame, which really loads and answers from the sales app, the lead
-// text, the table and the image, and no `hr` frame; Bob (a role on the portal only) sees the table and the image and neither frame nor the operator line. No PostgreSQL and no Store: the mounted apps are pages of text.
+// text, the table and the image, and no `hr` frame; Bob (a role on the portal only) sees the table and the image and neither frame nor the operator line. No Store: the mounted apps are pages of text; the Gateway keeps its state in a PostgreSQL database of its own (e2e-state.ts).
 // Needs the built Gateway (the same as `apps-policy.spec.ts`), ports 8681 (identity home), 8682 (apps) and 8683 (management). Written for plan 26 AP30/AP27.
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -113,6 +114,7 @@ test.beforeAll(async () => {
     `identity: { listen: https://127.0.0.1:${homePort} }`,
     `apps: { listen: https://127.0.0.1:${appsPort}, home: { clientId: '__CLIENT__' } }`, '',
   ].join('\n'))
+  useStateDatabase(settings, 'apps_home_blocks_gateway')   // the Gateway's state: a PostgreSQL database of its own (e2e-state.ts)
   const registered = run(['identity', 'client-add', '--name', 'Apps host', '--public', '--redirect', `${appsUrl}/apps/-/callback`])
   fs.writeFileSync(settings, fs.readFileSync(settings, 'utf8').replace('__CLIENT__', registered.client_id))
 

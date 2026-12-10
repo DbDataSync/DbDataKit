@@ -1,14 +1,16 @@
 #!/usr/bin/env bash
 # The shared Flight SQL client (DbDataKit.Connections.FlightSql) against a real `dbdatakit-gateway server` in front of SQL Server and DuckDB (plan 13, A18).
 #
-# Needs: the .NET SDK, curl, and a SQL Server connection string in DBDATAKIT_TEST_MSSQL (testenv/testenv.sh up mssql; eval "$(testenv/testenv.sh env dbdatakit)").
-# Builds the gateway, starts it on a free port with a throwaway data directory and a writable DuckDB file, waits for it to be ready, runs DbDataKit.Connections.FlightSql.Tests
+# Needs: the .NET SDK, curl, psql, a SQL Server connection string in DBDATAKIT_TEST_MSSQL and a PostgreSQL for the gateway's state in DBDATAKIT_TEST_POSTGRES_HOST,
+# _PORT, _USER and _PASSWORD (testenv/testenv.sh up mssql postgres; eval "$(testenv/testenv.sh env dbdatakit)").
+# Builds the gateway, starts it on a free port with a throwaway data directory, a state database of its own and a writable DuckDB file, waits for it to be ready, runs DbDataKit.Connections.FlightSql.Tests
 # with DBDATAKIT_TEST_E2E_* set (so its end-to-end class runs and may not skip), and stops the gateway.
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 config="${CONFIGURATION:-Release}"
 : "${DBDATAKIT_TEST_MSSQL:?set DBDATAKIT_TEST_MSSQL to a SQL Server connection string (eval \"\$(testenv/testenv.sh env dbdatakit)\")}"
+: "${DBDATAKIT_TEST_POSTGRES_HOST:?set DBDATAKIT_TEST_POSTGRES_HOST, _PORT, _USER and _PASSWORD to the PostgreSQL that keeps the state of the gateway (eval \"\$(testenv/testenv.sh env dbdatakit)\")}"
 port="${DBDATAKIT_TEST_E2E_PORT:-18815}"
 user=e2e
 
@@ -17,6 +19,8 @@ dll="$(ls "$root"/DbDataGateway/src/DbDataGateway.Server/bin/"$config"/net*/dbda
 
 tmp="$(mktemp -d)"
 gateway_pid=""
+state_db=""
+state_sql() { PGPASSWORD="$DBDATAKIT_TEST_POSTGRES_PASSWORD" psql -h "$DBDATAKIT_TEST_POSTGRES_HOST" -p "${DBDATAKIT_TEST_POSTGRES_PORT:-5432}" -U "${DBDATAKIT_TEST_POSTGRES_USER:-postgres}" -d postgres -v ON_ERROR_STOP=1 -qc "$1"; }
 cleanup() {
   status=$?
   if [ -n "$gateway_pid" ]; then
@@ -28,9 +32,17 @@ cleanup() {
   fi
   if [ "$status" -ne 0 ] && [ -f "$tmp/gateway.log" ]; then echo "---- gateway log ----"; tail -n "${DBDATAKIT_TEST_E2E_LOG_LINES:-60}" "$tmp/gateway.log"; fi
   rm -rf "$tmp" || { sleep 2; rm -rf "$tmp" || true; }   # a leftover temp directory is not a failure of the test
+  if [ -n "$state_db" ]; then state_sql "DROP DATABASE IF EXISTS $state_db WITH (FORCE)" || true; fi   # nor is a database left on the test engine
   exit "$status"
 }
 trap cleanup EXIT
+
+# the gateway's state is on PostgreSQL or SQL Server: a database of its own on the test PostgreSQL, its password a reference to the variable that holds it
+state_db="flightsql_e2e_$(date +%s)_$$"
+state_sql "CREATE DATABASE $state_db"
+export DBDATAKIT_STATE_GATEWAY_ENGINE=postgres
+export DBDATAKIT_STATE_GATEWAY_CONNECTION="Host=$DBDATAKIT_TEST_POSTGRES_HOST;Port=${DBDATAKIT_TEST_POSTGRES_PORT:-5432};Username=${DBDATAKIT_TEST_POSTGRES_USER:-postgres};Password=env:DBDATAKIT_TEST_POSTGRES_PASSWORD;Database=$state_db"
+export DBDATAKIT_TEST_POSTGRES_PASSWORD
 
 export DBDATAKIT_Gateway__SchemaVersion=2
 export DBDATAKIT_DATA_GATEWAY="$tmp"

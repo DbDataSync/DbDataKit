@@ -10,7 +10,7 @@ namespace DbDataKit.Server.Tests;
 
 /// <summary>
 /// The routes of the Add a server screen: an administrator makes a token and gets the command once, lists the waiting tokens (never a value) and cancels
-/// one, audited; a viewer can do none of it. The console's own SQLite state: no engine needed.
+/// one, audited; a viewer can do none of it. The console's own state, on the run's test engine.
 /// </summary>
 public sealed class JoinTokensApiTests : IAsyncLifetime
 {

@@ -530,7 +530,6 @@ DbDataKit/tests/DbDataKit.Server.Tests/ConsoleRelayTests.cs: 1
 DbDataKit/tests/DbDataKit.Server.Tests/ConsoleReleasesTests.cs: 1
 DbDataKit/tests/DbDataKit.Server.Tests/ConsoleRunnerBindingsTests.cs: 2
 DbDataKit/tests/DbDataKit.Server.Tests/ConsoleRunnerTests.cs: 10
-DbDataKit/tests/DbDataKit.Server.Tests/ConsoleScaleOutTests.cs: 1
 DbDataKit/tests/DbDataKit.Server.Tests/ConsoleSetupItemsTests.cs: 1
 DbDataKit/tests/DbDataKit.Server.Tests/ConsoleSetupLinkTests.cs: 2
 DbDataKit/tests/DbDataKit.Server.Tests/ConsoleStateApiTests.cs: 1
@@ -675,7 +674,7 @@ DbDataKit/tests/DbDataKit.Server.Web.Tests/tests/x-gateway-access.spec.ts: 3
 DbDataKit/tests/DbDataKit.Server.Web.Tests/tests/x-inventory-runner.spec.ts: 2
 DbDataKit/tests/DbDataKit.Server.Web.Tests/tests/x-outside-connections.spec.ts: 1
 DbDataKit/tests/DbDataKit.Server.Web.Tests/tests/x-outside-report-catalog.spec.ts: 1
-DbDataRunner/CLAUDE.md: 6
+DbDataRunner/CLAUDE.md: 5
 DbDataRunner/README.md: 39
 DbDataRunner/scripts/package.sh: 1
 DbDataRunner/src/DbDataRunner.Server/DbDataRunner.Server.csproj: 9
@@ -1404,7 +1403,7 @@ Shared/src/DbDataKit.Runner/Execution/TaskRunRequest.cs: 6
 Shared/src/DbDataKit.Runner/FileLinks.cs: 2
 Shared/src/DbDataKit.Runner/Hosting/RunnerContracts.cs: 3
 Shared/src/DbDataKit.Runner/Hosting/RunnerControl.cs: 13
-Shared/src/DbDataKit.Runner/Hosting/RunnerHost.cs: 7
+Shared/src/DbDataKit.Runner/Hosting/RunnerHost.cs: 6
 Shared/src/DbDataKit.Runner/Hosting/RunnerHostSettings.cs: 9
 Shared/src/DbDataKit.Runner/Hosting/RunnerNames.cs: 2
 Shared/src/DbDataKit.Runner/Hosting/RunnerPackages.cs: 6
@@ -1515,11 +1514,11 @@ Shared/src/DbDataKit.State.Api/DefinitionsClient.cs: 1
 Shared/src/DbDataKit.State.Api/IInstanceDirectory.cs: 2
 Shared/src/DbDataKit.State.Api/MaintenanceGate.cs: 1
 Shared/src/DbDataKit.State.Api/MaintenanceMiddleware.cs: 1
-Shared/src/DbDataKit.State.Api/README.md: 5
+Shared/src/DbDataKit.State.Api/README.md: 4
 Shared/src/DbDataKit.State.Api/StateCaller.cs: 1
 Shared/src/DbDataKit.State.Api/StateEndpoints.cs: 1
 Shared/src/DbDataKit.State.Api/StateManagement.cs: 5
-Shared/src/DbDataKit.State.Api/StateMoveRunner.cs: 3
+Shared/src/DbDataKit.State.Api/StateMoveRunner.cs: 2
 Shared/src/DbDataKit.State.Api/VersionSignatureGate.cs: 2
 Shared/src/DbDataKit.State.Cli/README.md: 4
 Shared/src/DbDataKit.State.Cli/StateBackupVerb.cs: 1
@@ -2600,7 +2599,7 @@ Shared/web/workspace/src/syncSchemas.ts: 1
 Shared/web/workspace/src/useLiveCheck.ts: 2
 bun.pin: 1
 chromium.pin: 1
-dist/README.md: 13
+dist/README.md: 12
 dist/compose/quickstart/apps-bootstrap.sh: 1
 dist/dist.py: 7
 dist/export/Dockerfile: 1
@@ -2655,7 +2654,7 @@ duckdb.pin: 1
 fonts.pin: 2
 scripts/bundle_views_schemas.py: 1
 scripts/check_compatibility.py: 3
-scripts/check_dist_state.py: 2
+scripts/check_dist_state.py: 1
 scripts/check_docs_commands.py: 1
 scripts/check_env_names.py: 4
 scripts/check_formats.py: 1

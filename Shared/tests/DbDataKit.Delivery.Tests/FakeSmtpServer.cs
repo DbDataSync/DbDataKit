@@ -40,6 +40,11 @@ public static class TestCertificates
 /// An SMTP server in the test's own process (a <see cref="TcpListener"/> on the loopback address): EHLO, STARTTLS or implicit TLS, AUTH PLAIN and LOGIN, MAIL, RCPT, DATA, RSET, QUIT. It refuses the recipients it is told to with the
 /// replies it is told to, and keeps what it received.
 /// </summary>
+/// <remarks>
+/// Each connection is served on a task of its own while the test runs, so what it records is written under a lock and read as a copy. A client may
+/// write its last line (QUIT after a refusal) and close without waiting for the reply, so a test that asserts on the commands a session sent first
+/// awaits <see cref="SessionsEndedAsync"/>: before then, the session can still be adding to them.
+/// </remarks>
 public sealed class FakeSmtpServer : IDisposable
 {
     private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
@@ -47,6 +52,10 @@ public sealed class FakeSmtpServer : IDisposable
     private readonly bool _implicitTls;
     private readonly CancellationTokenSource _stop = new();
     private readonly Task _loop;
+    private readonly object _gate = new();
+    private readonly List<ReceivedMail> _received = [];
+    private readonly List<string> _commands = [];
+    private readonly List<Task> _sessions = [];
 
     public FakeSmtpServer(X509Certificate2? certificate = null, bool implicitTls = false, bool offerStartTls = true)
     {
@@ -70,9 +79,32 @@ public sealed class FakeSmtpServer : IDisposable
     /// <summary>A reply to give to DATA's end instead of 250 (a mailbox that is full: <c>452 4.2.2 mailbox full</c>).</summary>
     public string? EndOfDataReply { get; set; }
 
-    public List<ReceivedMail> Received { get; } = [];
+    /// <summary>A copy of the messages taken so far. A message is recorded before its 250 reply is sent, so a client that saw the reply finds it here.</summary>
+    public IReadOnlyList<ReceivedMail> Received
+    {
+        get { lock (_gate) return [.. _received]; }
+    }
 
-    public List<string> Commands { get; } = [];
+    /// <summary>A copy of the command lines read so far, from every session; <see cref="SessionsEndedAsync"/> first, for all of them.</summary>
+    public IReadOnlyList<string> Commands
+    {
+        get { lock (_gate) return [.. _commands]; }
+    }
+
+    /// <summary>Completes when every connection accepted so far has ended (the client closed it or sent QUIT); fails after 30 seconds.</summary>
+    public async Task SessionsEndedAsync()
+    {
+        Task[] sessions;
+        lock (_gate) sessions = [.. _sessions];
+        try
+        {
+            await Task.WhenAll(sessions).WaitAsync(TimeSpan.FromSeconds(30));
+        }
+        catch (TimeoutException e)
+        {
+            throw new TimeoutException($"A session of the fake SMTP server was still open after 30 seconds; commands so far: {string.Join(" | ", Commands)}", e);
+        }
+    }
 
     private async Task AcceptAsync()
     {
@@ -81,7 +113,14 @@ public sealed class FakeSmtpServer : IDisposable
             TcpClient client;
             try { client = await _listener.AcceptTcpClientAsync(_stop.Token); }
             catch (Exception) { return; }
-            _ = Task.Run(() => ServeAsync(client));
+            // registered before the session starts, so a client that already had the greeting is always waited for
+            var ended = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            lock (_gate) _sessions.Add(ended.Task);
+            _ = Task.Run(async () =>
+            {
+                try { await ServeAsync(client); }
+                finally { ended.TrySetResult(); }
+            });
         }
     }
 
@@ -112,7 +151,7 @@ public sealed class FakeSmtpServer : IDisposable
             string? login = null;
             while (await reader.ReadLineAsync() is { } line)
             {
-                lock (Commands) Commands.Add(line);
+                lock (_gate) _commands.Add(line);
                 var verb = line.Split(' ')[0].ToUpperInvariant();
                 switch (verb)
                 {
@@ -162,7 +201,7 @@ public sealed class FakeSmtpServer : IDisposable
                         var raw = new StringBuilder();
                         while (await reader.ReadLineAsync() is { } data && data != ".") raw.Append(data.StartsWith("..") ? data[1..] : data).Append("\r\n");
                         if (EndOfDataReply is { } refusal) { await Say(refusal); break; }
-                        lock (Received) Received.Add(new ReceivedMail(from ?? "", [.. to], raw.ToString(), tls, login));
+                        lock (_gate) _received.Add(new ReceivedMail(from ?? "", [.. to], raw.ToString(), tls, login));
                         await Say("250 2.0.0 queued");
                         break;
                     case "RSET":

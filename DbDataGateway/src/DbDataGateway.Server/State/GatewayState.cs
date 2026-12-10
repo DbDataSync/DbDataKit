@@ -5,8 +5,8 @@ using Microsoft.Extensions.Logging;
 namespace DbDataGateway.Server.State;
 
 /// <summary>
-/// The gateway's own state database (plan 13, P02; decision D18; plan 29a Q16): SQLite through <c>DbDataKit.State</c>, in the data directory beside the certificate, created on first start; or SQL Server
-/// or PostgreSQL when the operator names one (P11). It is built from modules, each applied and versioned on its own: <c>identity</c> (the identity home, plan 20 O06: its tables are there whether or not
+/// The gateway's own state database (plan 13, P02; decision D18; plan 29a Q16): a SQL Server or PostgreSQL database the operator names in the <c>state:</c> section of <c>server.yaml</c> (P11),
+/// through <c>DbDataKit.State</c>; its tables are created on first start. It is built from modules, each applied and versioned on its own: <c>identity</c> (the identity home, plan 20 O06: its tables are there whether or not
 /// the home is on), <c>notifications</c>, <c>audit</c> (the management audit), and the modules kept per group: <c>definitions</c>, <c>app_storage</c>, <c>trust</c> (the group's instance id, paired clients,
 /// pairing codes, key check and secrets) and the gateway's own <see cref="ServingModule"/> (client sessions, running instances, saved queries). A state database made by the earlier structure, one schema
 /// version for the whole database with the gateway's tables interleaved among the home's, is refused with a message naming it.
@@ -33,15 +33,13 @@ public static class GatewayState
 
     public static string PathIn(string dataDirectory) => Path.Combine(dataDirectory, FileName);
 
-    /// <summary>Whether the state is a group's (SQL Server or PostgreSQL), whose instances share their identity and pairings; a SQLite state is one instance's.</summary>
-    public static bool IsGroup(StateDatabase state) => !string.Equals(state.Dialect.Engine, DbDataKit.State.StateEngineIds.Sqlite, StringComparison.OrdinalIgnoreCase);
-
+    /// <summary>Opens the state on SQL Server or PostgreSQL; settings that name SQLite, or none, are refused naming the setting (<see cref="ServiceStateEngine"/>).</summary>
     public static StateDatabase Open(string dataDirectory, StateSettings? settings = null, Func<string, string>? resolveConnectionString = null, string? group = null, TimeProvider? time = null)
     {
         Directory.CreateDirectory(dataDirectory);
-        settings ??= new StateSettings();
-        // the secret reference in a server engine's connection string is resolved here, so the password is read when the store is opened and never written to the settings
-        if (!settings.IsSqlite && settings.ConnectionString is { Length: > 0 } text && resolveConnectionString is not null)
+        settings = ServiceStateEngine.Require(settings, "gateway", "Gateway", DbDataGateway.Server.Configuration.GatewayConfigFile.PathIn(dataDirectory));
+        // the secret reference in the connection string is resolved here, so the password is read when the store is opened and never written to the settings
+        if (settings.ConnectionString is { Length: > 0 } text && resolveConnectionString is not null)
             settings = settings with { ConnectionString = resolveConnectionString(text) };
         return StateOpener.Open(settings, PathIn(dataDirectory), Modules, ScopeOf(group), appliedBy: $"{ServiceId} {typeof(GatewayState).Assembly.GetName().Version}", time: time, groupInstances: new StandardGroupInstanceSource());
     }
