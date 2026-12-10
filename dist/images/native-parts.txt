@@ -10,4 +10,6 @@
 /opt/dbdatakit/workspace/bun/bun              bun/LICENSE.md            2c6160ec8fb853f7e8f97d9b249e756c9b0ac44860a68b6bf4f1b0bcbc5c3741  MIT AND LGPL-2.0-only
 /opt/dbdatakit/*/libgit2-*.so                 libgit2/COPYING           e0938121c0554985fe17196ac38fc590d149268e9c46e0c0e7a2eae1354fae71  GPL-2.0-only WITH GCC-exception-2.0
 /opt/dbdatakit/*/libe_sqlite3.so              sqlitepclraw/LICENSE.TXT  cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30  Apache-2.0 AND blessing
+/opt/dbdatakit/*/libsodium.so                 libsodium/LICENSE         43964d976a6db3fb986af689d05f8ca0e9971878bccae709750dac8fdc4a99cf  ISC
+/opt/dbdatakit/*/libmsalruntime.so            msalruntime/LICENSE       dbb5f7e1f01ae94f958cc1bf6b5c0315e4d43f0684c4f8a0f44291774a17d1a2  MIT
 /opt/dbdatakit/*/dbdatakit-*                  DbDataKit/LICENSE         -                                                                 MIT
