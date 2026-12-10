@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Checks an image of the suite from the inside: no file has its setuid or setgid bit, every installed package of the distribution has its copyright
-# file, and, given the list of native parts (native-parts.txt), every native file under /opt/dbdatakit is one the list names, with its licence
+# file, and, given the list of native parts (native-parts.txt), every native file under /opt/dbdatakit/ is one the list names, with its licence
 # file present and, where the list records one, of that SHA-256. Run as root in a container of the image, with this folder mounted:
 #   docker run --rm --user 0 --entrypoint /bin/bash -v "$PWD/dist/images:/check:ro" dbdatakit-base:dev /check/check-image.sh /check/native-parts.txt
 # Prints one line per problem and exits 1 when there is one.
@@ -29,7 +29,7 @@ if [ -n "$parts" ]; then
   [ ${#patterns[@]} -gt 0 ] || problem "$parts lists no native part"
   matched=()
   for i in "${!patterns[@]}"; do matched[i]=0; done
-  # every ELF file under /opt/dbdatakit: a library, a program of our own or of a part
+  # every ELF file under /opt/dbdatakit/: a library, a program of our own or of a part
   while IFS= read -r -d '' file; do
     [ "$(head -c 4 "$file" | od -An -tx1 | tr -d ' \n')" = 7f454c46 ] || continue
     found=
@@ -38,7 +38,7 @@ if [ -n "$parts" ]; then
       case "$file" in ${patterns[i]}) found=$i; break ;; esac
     done
     if [ -z "$found" ]; then problem "$file is a native file that $parts does not list, so its licence is not known"; else matched[found]=1; fi
-  done < <(find /opt/dbdatakit -type f -print0)
+  done < <(find /opt/dbdatakit/ -type f -print0)
   for i in "${!patterns[@]}"; do
     [ "${matched[i]}" = 1 ] || problem "no file of the image is ${patterns[i]}, which $parts lists"
     licence="$licences/${files[i]}"

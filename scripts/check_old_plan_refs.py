@@ -81,6 +81,7 @@ EXEMPT_PREFIXES = (
     "DbDataBuild/docs/research/",  # research notes, history of what was tried
     "scripts/rename_",  # the scripts of earlier renames
     "scripts/tests/test_rename_",
+    "licenses/",  # third-party licence texts, kept byte for byte as their authors wrote them ('the RC4, RSA, ...' in libgit2's)
 )
 
 

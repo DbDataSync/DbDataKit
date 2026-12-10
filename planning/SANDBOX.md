@@ -126,7 +126,7 @@ ships wslc, so the Windows checks run in CI there; CI has no Windows 11 runner, 
 ## What exists today
 
 - **The plan CONTAINERS** (`planning/plans/CONTAINERS/DIRECTION.md`) makes the launcher part of the host service, which runs the services as
-  containers and starts runs beside them (CTRSANDBOX); its runtime image becomes the minimal runtime image of CTRIMAGE-2, and the review of how the
+  containers and starts runs beside them (CTRSANDBOX); its runtime image becomes the minimal runtime image of CTRIMAGE-9, and the review of how the
   launcher is installed and updated is answered by the host service (CTRHOST-1, CTRHOST-2). The relay stays as the run's channel on both platforms, carried by the host service (CTRSANDBOX-1); its path through a
   folder shared from Windows goes with CTRSANDBOX-4.
 

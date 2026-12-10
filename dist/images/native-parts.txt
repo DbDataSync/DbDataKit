@@ -1,5 +1,5 @@
-# The native files the base image carries in /opt/dbdatakit, each with its licence (dist/images/Dockerfile.base copies licenses/native to
-# /usr/share/licenses/dbdatakit). dist/images/check-image.sh fails when the image holds a native file (ELF) under /opt/dbdatakit that no line names,
+# The native files the base image carries in /opt/dbdatakit/, each with its licence (dist/images/Dockerfile.base copies licenses/native to
+# /usr/share/licenses/dbdatakit). dist/images/check-image.sh fails when the image holds a native file (ELF) under /opt/dbdatakit/ that no line names,
 # when a line names no file of the image, or when a licence file is missing or is not the text whose SHA-256 is recorded here. The packages of the
 # distribution (unixODBC, its drivers, Kerberos, the LDAP client) bring their own copyright files in /usr/share/doc.
 # A new native part is a new line here and its licence text under licenses/native/<part>/, from the release the pin names.
