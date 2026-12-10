@@ -7,7 +7,7 @@ using DbDataRunner.Server;
 namespace DbDataRunner.Tests;
 
 /// <summary>
-/// Every verb of <c>dbdatarunner</c> has a summary, a usage, a schema and a trait, and what the Runner offers to an agent is a file, <c>golden/mcp-tools.txt</c>, that changes only when an operation
+/// Every verb of <c>dbdatakit-runner</c> has a summary, a usage, a schema and a trait, and what the Runner offers to an agent is a file, <c>golden/mcp-tools.txt</c>, that changes only when an operation
 /// does: the Runner's operations (<see cref="RunnerOperations"/>), which the console offers to agents on its MCP endpoint, each with its traits, so a new operation, or one whose traits change, is a
 /// line in the review of the change. <c>DBDATAKIT_UPDATE_GOLDEN=true</c> writes the file again.
 /// </summary>

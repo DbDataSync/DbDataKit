@@ -65,7 +65,7 @@ public sealed class SqlServerMetadataTests : IAsyncLifetime
             ["Gateway:DataSources:sql:Classifier"] = "off",
         };
         HomeSeed.Open(settings, ["sql"]);
-        _app = GatewayHost.Build([], b => b.Configuration.AddInMemoryCollection(settings));
+        _app = TestGateway.Build([], b => b.Configuration.AddInMemoryCollection(settings));
         await _app.StartAsync();
         _aliceToken = HomeSeed.ServiceAccount(_app.Services.GetRequiredService<DbDataKit.State.StateDatabase>(), "alice");
         _address = _app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.First().Replace("0.0.0.0", "127.0.0.1");

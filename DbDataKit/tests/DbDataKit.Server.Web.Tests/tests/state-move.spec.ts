@@ -11,8 +11,8 @@ import pg from 'pg'
 // the panel shows the new engine. Needs a PostgreSQL to make a fresh database on (`DBDATAKIT_TEST_E2E_PG`, an Npgsql connection string to any database of it with the right to create one; CI starts one). The Workspace server is started and restarted by the test itself
 // (a restart is what the move asks the operator for), in a directory of its own. The console is the one of playwright.config.ts (its directory is the same temporary folder).
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..')
-const consoleDll = path.join(repoRoot, 'DbDataKit/src/DbDataKit.Server/bin/Debug/net10.0/dbdatakit.dll')
-const storeDll = path.join(repoRoot, 'DbDataWorkspace/src/DbDataWorkspace.Server/bin/Debug/net10.0/dbdataworkspace.dll')
+const consoleDll = path.join(repoRoot, 'DbDataKit/src/DbDataKit.Server/bin/Debug/net10.0/dbdatakit-console.dll')
+const storeDll = path.join(repoRoot, 'DbDataWorkspace/src/DbDataWorkspace.Server/bin/Debug/net10.0/dbdatakit-workspace.dll')
 const scratchDirectory = process.env.DBDATAKIT_E2E_CONSOLE_DIR ?? path.join(os.tmpdir(), 'dbdatakit-console-e2e')
 const storeDirectory = path.join(os.tmpdir(), 'dbdatakit-console-e2e-state-workspace')
 const storePort = Number(process.env.DBDATAKIT_E2E_STATE_STORE_PORT ?? 8495)
@@ -151,7 +151,7 @@ test.describe.serial('moving a server\'s state from the console', () => {
     // the wizard: the server cannot yet resolve the password, and says which command sets it on that machine
     await page.getByTestId('move-target').selectOption(connectionName)
     await page.getByTestId('move-check').click()
-    await expect(page.getByTestId('move-checks')).toContainText(`dbdataworkspace secret set dbdatakit:server:state:${connectionName}`)
+    await expect(page.getByTestId('move-checks')).toContainText(`dbdatakit-workspace secret set dbdatakit:server:state:${connectionName}`)
     await expect(page.getByTestId('move-start')).toHaveCount(0)
 
     // the operator sets it there, then the checks pass

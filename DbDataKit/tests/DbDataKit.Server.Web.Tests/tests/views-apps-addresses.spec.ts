@@ -14,7 +14,7 @@ import { signInNewAdmin } from './people'
 // `identity-home` (`views-` does). Written for plan 26 AP08/AP27; run in plan 26 AP27 (green). Its step 3 is the DNS challenge of a custom domain (the record Verify shows).
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..')
-const gatewayDll = path.join(repoRoot, 'DbDataGateway/src/DbDataGateway.Server/bin/Debug/net10.0/dbdatagateway.dll')
+const gatewayDll = path.join(repoRoot, 'DbDataGateway/src/DbDataGateway.Server/bin/Debug/net10.0/dbdatakit-gateway.dll')
 const gatewayDirectory = path.join(os.tmpdir(), 'dbdatakit-console-e2e-views-apps-addresses')
 const managementPort = 8671
 const homePort = 8672

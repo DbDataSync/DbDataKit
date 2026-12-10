@@ -4,7 +4,7 @@ of FORBIDDEN_WORDS.
 
 Three checks over the same files, and one over every tracked file:
   1. the retired forms, listed in RETIRED with what replaced them;
-  2. every `dbdatasync|dbdatagateway|dbdatakit|dbdatastore|dbdatarunner|dbdataworkspace|dbdatabuild <words>` that is typed must be a command that exists. The commands are read from the
+  2. every `dbdatasync|dbdatakit-gateway|dbdatakit-console|dbdatastore|dbdatakit-runner|dbdatakit-workspace|dbdatabuild <words>` that is typed must be a command that exists. The commands are read from the
      sources, not listed by hand: the nouns and verbs of each product's command line (the shared ones in Shared/src, the product's own under its src) and,
      for Build, its generated command reference (DbDataBuild/docs/commands.md, which a test keeps current);
   3. no DbDataSync document says its server serves a web app at its own address (SYNC_WEB_APP): since U11 the screens are the dbdatakit console's;
@@ -29,12 +29,12 @@ RETIRED = [
     (r"\bdbdatasync(?:\.exe)?\s+serve\b", "dbdatasync server run"),
     (r"\bdbdatasync(?:\.exe)?\s+setup\b", "dbdatasync server setup"),
     (r"\bdbdatasync(?:\.exe)?\s+config\s+(cert|secret|library|driver)\b", "dbdatasync <cert|secret|library|driver> ... (no longer under config)"),
-    (r"\bdbdatagateway(?:\.exe)?\s+(?:hash-password|secret\s+hash)\b", "a home token: dbdatagateway identity service-account-add / token-create (Gateway has no users of its own to hash a password for)"),
-    (r"\bdbdatagateway(?:\.exe)?\s+protect-secret\b", "dbdatagateway secret protect"),
-    (r"\bdbdatagateway(?:\.exe)?\s+(install|uninstall)\b", "dbdatagateway service install|uninstall"),
-    (r"\bdbdatagateway(?:\.exe)?\s+query(?!\s+run)\b", "dbdatagateway query run"),
-    (r"\bdbdatagateway(?:\.exe)?\s+--healthcheck\b", "dbdatagateway health check"),
-    (r"\bDbDataGateway(?:\.Worker)?\.exe\b", "dbdatagateway.exe / dbdatagateway-worker.exe (lower case)"),
+    (r"\bdbdatakit-gateway(?:\.exe)?\s+(?:hash-password|secret\s+hash)\b", "a home token: dbdatakit-gateway identity service-account-add / token-create (Gateway has no users of its own to hash a password for)"),
+    (r"\bdbdatakit-gateway(?:\.exe)?\s+protect-secret\b", "dbdatakit-gateway secret protect"),
+    (r"\bdbdatakit-gateway(?:\.exe)?\s+(install|uninstall)\b", "dbdatakit-gateway service install|uninstall"),
+    (r"\bdbdatakit-gateway(?:\.exe)?\s+query(?!\s+run)\b", "dbdatakit-gateway query run"),
+    (r"\bdbdatakit-gateway(?:\.exe)?\s+--healthcheck\b", "dbdatakit-gateway health check"),
+    (r"\bDbDataGateway(?:\.Worker)?\.exe\b", "dbdatakit-gateway.exe / dbdatagateway-worker.exe (lower case)"),
 ]
 
 # Words no tracked file may contain, in any case, alone or inside an identifier, with the word to use instead.
@@ -59,14 +59,14 @@ SYNC_WEB_APP = [
     (r"\bsrc/DbDataSync\.Web\b", "the screens are `Shared/web/sync`"),
 ]
 
-# The program each product's command line is called by, and the folder whose sources define it (the console is `dbdatakit`).
+# The program each product's command line is called by, and the folder whose sources define it (the console is `dbdatakit-console`).
 PRODUCTS = {
     "dbdatasync": "DbDataSync",
-    "dbdatagateway": "DbDataGateway",
-    "dbdatakit": "DbDataKit",
+    "dbdatakit-gateway": "DbDataGateway",
+    "dbdatakit-console": "DbDataKit",
     "dbdatastore": "DbDataStore",
-    "dbdatarunner": "DbDataRunner",
-    "dbdataworkspace": "DbDataWorkspace",
+    "dbdatakit-runner": "DbDataRunner",
+    "dbdatakit-workspace": "DbDataWorkspace",
     "dbdatabuild": "DbDataBuild",
 }
 # a product whose commands are partly written in shared libraries (Build's commands, which the Workspace runs in process too): their folders under Shared/src
@@ -265,7 +265,7 @@ def check_exist(root):
 
 
 # Products whose README is the whole command reference (they are small and new): every noun of their command line must appear in it.
-README_COMPLETE = ("dbdatakit", "dbdatastore", "dbdatarunner", "dbdataworkspace")
+README_COMPLETE = ("dbdatakit-console", "dbdatastore", "dbdatakit-runner", "dbdatakit-workspace")
 
 
 def check_readmes(root):

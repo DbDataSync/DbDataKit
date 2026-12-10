@@ -13,7 +13,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace DbDataKit.Server.Tests;
 
 /// <summary>
-/// Plan 13a U15: the identity home run on its own (<c>dbdatakit identity run</c>), and moved out of wherever it ran. A console signs in through it; the home is stopped and started again from a copy of its directory at the same
+/// Plan 13a U15: the identity home run on its own (<c>dbdatakit-console identity run</c>), and moved out of wherever it ran. A console signs in through it; the home is stopped and started again from a copy of its directory at the same
 /// address (a different process, a different folder, as a move to another machine is); the console's session, its refresh token, its client, the roles and the tokens all keep working.
 /// </summary>
 public sealed class IdentityHostTests : IAsyncLifetime
@@ -43,7 +43,7 @@ public sealed class IdentityHostTests : IAsyncLifetime
         var o = new StringWriter();
         var e = new StringWriter();
         var context = new CliContext(o, e, TextReader.Null);
-        var exit = await ConsoleCli.RunAsync(args, context);
+        var exit = await TestConsole.RunAsync(args, context);
         return (exit, o.ToString(), e.ToString(), context.Data);
     }
 
@@ -52,7 +52,7 @@ public sealed class IdentityHostTests : IAsyncLifetime
 
     /// <summary>The home of <paramref name="directory"/> at the home's address (<see cref="homePort"/>), not started.</summary>
     private WebApplication BuildHome(string directory) =>
-        IdentityHost.Build(new IdentityHostSettings(directory, new Uri($"https://localhost:{homePort}")), ConsoleHost.Certificate(directory), _ => { });
+        TestConsole.Build(new IdentityHostSettings(directory, new Uri($"https://localhost:{homePort}")), ConsoleHost.Certificate(directory), _ => { });
 
     /// <summary>The home of <paramref name="directory"/> started again at the address it had (a move keeps the address, so this start takes no new port).</summary>
     private async Task<WebApplication> StartHome(string directory)
@@ -78,7 +78,7 @@ public sealed class IdentityHostTests : IAsyncLifetime
         browser = Trusting();
 
         // the operator's commands, offline, before the home has ever run
-        var db = IdentityHostState.Open(homeDirectory);
+        var db = TestConsole.IdentityStateOf(homeDirectory);
         ada = new IdentityUserStore(db).CreateUser("Ada Lovelace", "ada@example.invalid", UserRole.Viewer).Id;
         Assert.Equal(0, (await Cli("identity", "assign", "--repo", homeDirectory, "--user", ada, "--app", "console", "--roles", "admin")).Exit);
         Assert.Equal(0, (await Cli("identity", "assign", "--repo", homeDirectory, "--user", ada, "--server", ServerId, "--roles", "admin,operator")).Exit);
@@ -104,7 +104,7 @@ public sealed class IdentityHostTests : IAsyncLifetime
                 Assert.Equal(0, registered.Exit);
                 var (clientId, secret) = ((string)registered.Data["client_id"]!, (string)registered.Data["secret"]!);
                 attempt.ClientId = clientId;
-                attempt.App = ConsoleHost.Build(
+                attempt.App = TestConsole.Build(
                     new ConsoleSettings(consoleDirectory, new Uri(consoleUrl), Home: new IdentityHomeSettings(new Uri(homeUrl), clientId, secret, "console")),
                     ConsoleHost.Certificate(consoleDirectory), _ => { }, webRoot: Path.Combine(consoleDirectory, "none"),
                     configure: services =>
@@ -170,11 +170,28 @@ public sealed class IdentityHostTests : IAsyncLifetime
 
     private static string[] Roles(JsonNode echo) => [.. echo["roles"]!.AsArray().Select(r => (string)r!)];
 
+    /// <summary>
+    /// Copies the home's folder as an operator moving it does (<c>cp -a</c>: the key ring keeps its 700 mode, which the secret store checks); the
+    /// state stays on its database server, which the moved home names as before.
+    /// </summary>
     private static void Copy(string from, string to)
     {
+        CopyFolder(from, to);
+        TestFolderStates.Move(from, to);
+    }
+
+    private static void CopyFolder(string from, string to)
+    {
         Directory.CreateDirectory(to);
-        foreach (var file in Directory.GetFiles(from)) File.Copy(file, Path.Combine(to, Path.GetFileName(file)));
-        foreach (var directory in Directory.GetDirectories(from)) Copy(directory, Path.Combine(to, Path.GetFileName(directory)));
+        if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(to, File.GetUnixFileMode(from));
+        foreach (var file in Directory.GetFiles(from))
+        {
+            var target = Path.Combine(to, Path.GetFileName(file));
+            File.Copy(file, target);
+            if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(target, File.GetUnixFileMode(file));
+        }
+
+        foreach (var directory in Directory.GetDirectories(from)) CopyFolder(directory, Path.Combine(to, Path.GetFileName(directory)));
     }
 
     private static readonly TimeSpan PastTheInterval = FederationPolicy.DefaultRefreshInterval + TimeSpan.FromSeconds(5);
@@ -282,7 +299,7 @@ public sealed class IdentityHostTests : IAsyncLifetime
         // (the person made in the test exists, so the invitation is removed at start; a fresh directory writes one)
         var fresh = Path.Combine(root, "fresh");
         Directory.CreateDirectory(fresh);
-        await using var other = await TestPorts.StartAsync(() => IdentityHost.Build(new IdentityHostSettings(fresh, new Uri($"https://localhost:{FreePort()}")), ConsoleHost.Certificate(fresh), _ => { }));
+        await using var other = await TestPorts.StartAsync(() => TestConsole.Build(new IdentityHostSettings(fresh, new Uri($"https://localhost:{FreePort()}")), ConsoleHost.Certificate(fresh), _ => { }));
         Assert.Contains("/invite#", await File.ReadAllTextAsync(Path.Combine(fresh, "FIRST-RUN.txt")));
         Assert.False(File.Exists(Path.Combine(homeDirectory, "FIRST-RUN.txt")));
 
@@ -330,7 +347,7 @@ public sealed class IdentityHostTests : IAsyncLifetime
     public async Task An_external_group_is_mapped_and_unmapped_from_the_command_line()
     {
         var directory = Path.Combine(root, "cli-map");
-        var db = IdentityHostState.Open(directory);
+        var db = TestConsole.IdentityStateOf(directory);
         var entra = new IdentityUserStore(db).CreateUser("Grace", "grace@example.invalid", UserRole.Viewer);
         var homeDirectory = new HomeDirectory(db);
         homeDirectory.SetExternalGroups(entra.Id, ExternalSources.Entra, ["Group-1"]);

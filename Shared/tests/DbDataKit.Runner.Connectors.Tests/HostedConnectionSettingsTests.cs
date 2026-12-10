@@ -1,3 +1,4 @@
+using DbDataKit.Testing.State;
 using DbDataKit.Connections.Api.Http;
 using DbDataKit.Jobs;
 using DbDataKit.State;
@@ -7,11 +8,12 @@ namespace DbDataKit.Runner.Connectors.Tests;
 /// <summary>The <c>connections:</c> section of the Runner's <c>server.yaml</c>: read strictly, and what each value changes.</summary>
 public sealed class HostedConnectionSettingsTests : IDisposable
 {
+    private readonly TestStateDatabases states = new();
     private readonly string _root = Directory.CreateTempSubdirectory("dbdatakit-hosted-settings-").FullName;
 
     public void Dispose()
     {
-        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        states.Dispose();
         try { Directory.Delete(_root, recursive: true); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* temp */ }
     }
@@ -75,7 +77,7 @@ public sealed class HostedConnectionSettingsTests : IDisposable
     [Fact]
     public void At_refusals_the_audit_keeps_the_opening_every_refusal_and_every_failure_and_leaves_the_calls_that_succeed_to_the_trace()
     {
-        var state = StateDatabase.OpenModules(Path.Combine(_root, "state.db"), [AuditModule.Module], StateScope.Standalone);
+        var state = states.Open("state.db", [AuditModule.Module], StateScope.Standalone);
         var log = new AuditLog(state, "runner");
         var binding = new HostedBinding(Guid.NewGuid(), new TaskRef("orders", "prod", "pull"), "supplier", "supplier_api", HttpApi.Id, "http", ReadOnly: false);
         HostedCall Call(string operation, HostedCallOutcome outcome, string? code = null) =>

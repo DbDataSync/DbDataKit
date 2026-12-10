@@ -1,42 +1,28 @@
 using DbDataGateway.Server.Serving;
-using DbDataGateway.Tests.Config;
 using DbDataKit.State;
+using DbDataKit.Testing.State;
 using System.Text.Json;
 
 namespace DbDataGateway.Tests.Serving;
 
 /// <summary>
-/// Plan 22a GP02, on SQLite, SQL Server and PostgreSQL: a definition with an `access` section is stored with its rules (the version row carries the format and the text), the hash covers the rules, the same rules are no new version, a rollback
+/// Plan 22a GP02, on SQL Server and PostgreSQL: a definition with an `access` section is stored with its rules (the version row carries the format and the text), the hash covers the rules, the same rules are no new version, a rollback
 /// returns the old rules with the old version, and a promotion between channels moves definition and rules together. The Store's entity model carries its section the same way. A section the loaders refuse is refused by the kind's validator.
 /// </summary>
 public sealed class AccessRulesDefinitionTests : IDisposable
 {
-    private readonly List<IDisposable> _cleanups = [];
-    private readonly List<string> _files = [];
+    private readonly List<TestStateDatabase> _databases = [];
 
     public void Dispose()
     {
-        foreach (var cleanup in _cleanups) cleanup.Dispose();
-        foreach (var path in _files.SelectMany(f => new[] { f, f + "-wal", f + "-shm" }).Where(File.Exists)) File.Delete(path);
+        foreach (var database in _databases) database.Dispose();
     }
 
     private DefinitionStore Open(string engine)
     {
-        StateDatabase database;
-        if (engine == "sqlite")
-        {
-            var file = Path.Combine(Path.GetTempPath(), "dbdata-access-rules-" + Guid.NewGuid().ToString("N") + ".db");
-            _files.Add(file);
-            database = new StateDatabase(file, StateLayout.Create(StateEngineIds.Sqlite, [DefinitionsModule.Module], new StateScope(Group: "main")));
-        }
-        else
-        {
-            var scratch = ScratchStateDatabase.For(engine);
-            _cleanups.Add(scratch);
-            database = scratch.OpenState(DefinitionsModule.Module);
-        }
-
-        return ServingKinds.StoreOf(database);
+        var database = TestStateDatabase.Create(engine);
+        _databases.Add(database);
+        return ServingKinds.StoreOf(database.Open([DefinitionsModule.Module], new StateScope(Group: "main")));
     }
 
     private static string Catalog(string effect = "include", bool access = true)
@@ -52,7 +38,6 @@ public sealed class AccessRulesDefinitionTests : IDisposable
     private static string EntityManifest(string model) => JsonSerializer.Serialize(new { model, dataSource = "mdm_sql" });
 
     [Theory]
-    [InlineData("sqlite")]
     [InlineData("mssql")]
     [InlineData("postgres")]
     public void The_version_carries_the_rules_the_hash_covers_them_and_a_rollback_returns_the_old_ones(string engine)
@@ -78,7 +63,6 @@ public sealed class AccessRulesDefinitionTests : IDisposable
     }
 
     [Theory]
-    [InlineData("sqlite")]
     [InlineData("mssql")]
     [InlineData("postgres")]
     public void A_promotion_between_channels_moves_the_definition_and_its_rules_together(string engine)
@@ -97,7 +81,6 @@ public sealed class AccessRulesDefinitionTests : IDisposable
     }
 
     [Theory]
-    [InlineData("sqlite")]
     [InlineData("mssql")]
     [InlineData("postgres")]
     public void An_entity_model_carries_its_section_in_format_2_and_a_bad_section_is_refused_by_the_validator(string engine)
@@ -118,7 +101,6 @@ public sealed class AccessRulesDefinitionTests : IDisposable
 
     /// <summary>The done-when of plan 23a FQ05: the sections `checks` (and `cache`) of format 2 are stored and carried as the `access` section is.</summary>
     [Theory]
-    [InlineData("sqlite")]
     [InlineData("mssql")]
     [InlineData("postgres")]
     public void A_definition_with_checks_publishes_its_version_carries_them_and_a_rollback_restores_the_old_checks(string engine)

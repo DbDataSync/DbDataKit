@@ -38,7 +38,7 @@ public sealed class GatewayTelemetryTests : IAsyncLifetime
             ["Gateway:DataSources:erp:Classifier"] = "off",
             ["Gateway:DataSources:erp:Groups:0"] = "finance",
         };
-        _app = GatewayHost.Build([], b => b.Configuration.AddInMemoryCollection(settings));
+        _app = TestGateway.Build([], b => b.Configuration.AddInMemoryCollection(settings));
         await _app.StartAsync();
         _address = _app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.First().Replace("0.0.0.0", "127.0.0.1");
         _state = _app.Services.GetRequiredService<StateDatabase>();
@@ -48,7 +48,6 @@ public sealed class GatewayTelemetryTests : IAsyncLifetime
     {
         _capture.Dispose();
         if (_app is not null) await _app.DisposeAsync();
-        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
         try { Directory.Delete(_dir, true); } catch (IOException) { }
     }
 

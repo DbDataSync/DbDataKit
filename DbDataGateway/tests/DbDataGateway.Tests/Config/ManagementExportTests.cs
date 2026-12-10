@@ -7,7 +7,7 @@ using DbDataGateway.Tests.Support;
 
 namespace DbDataGateway.Tests.Config;
 
-/// <summary>Plan 32 DBR16: the console's "PDF export is not installed: Install" card on the management API. It runs the installer of <c>dbdatagateway export install</c> against a release folder holding a tiny fake component (the real Chromium is never downloaded).</summary>
+/// <summary>Plan 32 DBR16: the console's "PDF export is not installed: Install" card on the management API. It runs the installer of <c>dbdatakit-gateway export install</c> against a release folder holding a tiny fake component (the real Chromium is never downloaded).</summary>
 public sealed partial class ManagementTests
 {
     private async Task<(HttpStatusCode Status, JsonNode Body)> ExportAsync(PairedServer admin, HttpMethod method, string suffix = "", object? body = null, ServerRole roles = ServerRole.Admin)
@@ -102,7 +102,7 @@ public sealed partial class ManagementTests
             Assert.Equal(HttpStatusCode.Accepted, (await ExportAsync(admin, HttpMethod.Post, "/install", new { version = FakeExportRelease.Version })).Status);
             var done = await WaitForInstallAsync(admin);
             Assert.Equal("failed", (string)done["install"]!["state"]!);
-            Assert.Contains($"dbdatagateway-export-v{FakeExportRelease.Version}-{release.Rid}.zip", (string)done["install"]!["message"]!);
+            Assert.Contains($"dbdatakit-gateway-export-v{FakeExportRelease.Version}-{release.Rid}.zip", (string)done["install"]!["message"]!);
             Assert.False((bool)done["installed"]!);
             Assert.Equal(before, File.ReadAllText(ServerFile));
             Assert.Contains(ConfigTestSupport.AuditEntries(dataDirectory).Select(e => e.ToJsonString()), e => e.Contains("export.install", StringComparison.Ordinal) && e.Contains("failed", StringComparison.Ordinal));

@@ -10,7 +10,7 @@ using DbDataGateway.Server.Configuration;
 namespace DbDataGateway.Server.Hosting;
 
 /// <summary>
-/// <c>dbdatagateway lineage graph|impact|provenance</c> (plan 18, G08): the Gateway's lineage (its data sources, the tables they serve with their run summary, the semantic models it serves), asked of the running gateway on this machine over its
+/// <c>dbdatakit-gateway lineage graph|impact|provenance</c> (plan 18, G08): the Gateway's lineage (its data sources, the tables they serve with their run summary, the semantic models it serves), asked of the running gateway on this machine over its
 /// local channel (<c>GET /api/v1/lineage</c>), as the operating system's user with every role, so the names of the readers are in it. <c>--repo</c> is the data directory whose local channel to ask, as the other local verbs take it.
 /// </summary>
 public static class LineageCommand
@@ -57,7 +57,7 @@ public static class LineageCommand
         catch (UnauthorizedAccessException) { throw new InvalidOperationException("The operating system does not let this user reach the gateway's local channel; run the command as the gateway's account or as an administrator."); }
         catch (Exception ex) when (ex is IOException or SocketException or TimeoutException or JsonException)
         {
-            throw new InvalidOperationException($"The running gateway did not answer on its local channel ({ex.Message}). Is `dbdatagateway server run` running with the local channel on?");
+            throw new InvalidOperationException($"The running gateway did not answer on its local channel ({ex.Message}). Is `dbdatakit-gateway server run` running with the local channel on?");
         }
         var status = (int?)answer?["status"] ?? 0;
         if (status != 200) throw new InvalidOperationException($"The gateway refused ({status}): {(string?)answer?["body"]?["error"] ?? "no reason given"}");

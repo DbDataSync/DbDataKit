@@ -279,7 +279,7 @@ public sealed class ManagementOptions
     [ConfigKey(ScalarOrList = true)]
     public List<string> Listen { get; set; } = [];
 
-    /// <summary>The local channel for <c>dbdatagateway config show</c> and the like on this machine: a named pipe on Windows and a Unix socket elsewhere, reachable only by the service's account and administrators. Off by default.</summary>
+    /// <summary>The local channel for <c>dbdatakit-gateway config show</c> and the like on this machine: a named pipe on Windows and a Unix socket elsewhere, reachable only by the service's account and administrators. Off by default.</summary>
     public bool LocalChannel { get; set; }
 
     /// <summary>Unix only: the folder that holds the local channel's socket. Empty: the platform's runtime folder for this account.</summary>
@@ -507,7 +507,7 @@ public sealed class IdentityOptions
 
 /// <summary>
 /// The home as a client of an Entra tenant: an app registered there for it, with the redirect URI <c>&lt;the home's address&gt;/identity/upstream/entra/callback</c> and the <c>groups</c> claim in its id token. The groups map to roles with
-/// <c>dbdatagateway identity map-group --source entra</c>.
+/// <c>dbdatakit-gateway identity map-group --source entra</c>.
 /// </summary>
 [ConfigSchema(Naming = KeyNaming.Verbatim)]
 public sealed class IdentityEntraOptions
@@ -526,7 +526,7 @@ public sealed class IdentityEntraOptions
     public bool TrustEmail { get; set; }
 }
 
-/// <summary>The home's Windows sign-in: the account's SID is the credential, its user principal name the account key, its groups what <c>dbdatagateway identity map-group --source windows</c> mappings match.</summary>
+/// <summary>The home's Windows sign-in: the account's SID is the credential, its user principal name the account key, its groups what <c>dbdatakit-gateway identity map-group --source windows</c> mappings match.</summary>
 [ConfigSchema(Naming = KeyNaming.Verbatim)]
 public sealed class IdentityWindowsOptions
 {

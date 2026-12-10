@@ -8,6 +8,7 @@ using System.Text.Json.Nodes;
 using DbDataKit.Identity;
 using DbDataKit.Secrets;
 using DbDataKit.State;
+using DbDataKit.Testing.State;
 using DbDataKit.Web.Trust;
 using DbDataGateway.Server.Auth;
 using DbDataGateway.Server.Configuration;
@@ -19,7 +20,6 @@ using DbDataGateway.Server.State;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
-using Microsoft.Data.SqlClient;
 
 namespace DbDataGateway.Tests.Config;
 
@@ -47,11 +47,13 @@ public sealed class GroupStateTests : IAsyncLifetime
             await app.DisposeAsync();
         }
         Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
-        SqlConnection.ClearAllPools();
         TestFolder.Delete(_root);
     }
 
     private static int FreePort() => TestPorts.Free();
+
+    /// <summary>The state of one instance in a SQLite file in its data directory: what only a SQLite state does is tested on it.</summary>
+    private static readonly string[] Sqlite = ["--Gateway:State:Engine=sqlite"];
 
     /// <summary>An instance in a data directory of its own (or a shared one), on the state the arguments name.</summary>
     private WebApplication Instance(string dataDirectory, params string[] state)
@@ -59,7 +61,7 @@ public sealed class GroupStateTests : IAsyncLifetime
         Directory.CreateDirectory(GatewayConfigFile.DirectoryIn(dataDirectory));
         var serverYaml = Path.Combine(GatewayConfigFile.DirectoryIn(dataDirectory), "server.yaml");
         if (!File.Exists(serverYaml)) File.WriteAllText(serverYaml, "schemaVersion: 2\ntls: { mode: selfSigned }\n");
-        var app = GatewayHost.Build([$"--Gateway:DataDirectory={dataDirectory}", "--Gateway:FlightSql:Listen=https://127.0.0.1:0", "--Gateway:Management:Enabled=false", .. state]);
+        var app = TestGateway.Build([$"--Gateway:DataDirectory={dataDirectory}", "--Gateway:FlightSql:Listen=https://127.0.0.1:0", "--Gateway:Management:Enabled=false", .. state]);
         _apps.Add(app);
         return app;
     }
@@ -68,42 +70,27 @@ public sealed class GroupStateTests : IAsyncLifetime
     public async Task A_second_instance_against_a_sqlite_state_is_refused_and_starts_once_the_first_has_stopped()
     {
         var shared = Path.Combine(_root, "one");
-        var first = Instance(shared);
+        var first = Instance(shared, Sqlite);
         await first.StartAsync();
 
-        var second = Instance(shared);
+        var second = Instance(shared, Sqlite);
         var refused = await Assert.ThrowsAsync<SecondInstanceException>(() => second.StartAsync());
         Assert.Contains("SQLite", refused.Message);
         Assert.Contains("SQL Server or PostgreSQL", refused.Message);
 
         await first.StopAsync();
-        var third = Instance(shared);
+        var third = Instance(shared, Sqlite);
         await third.StartAsync();   // the first one's row went when it stopped
     }
 
     [Theory]
-    [InlineData("mssql", "DBDATAKIT_TEST_MSSQL")]
-    [InlineData("postgres", "DBDATAKIT_TEST_POSTGRES")]
-    public async Task Two_instances_on_a_server_state_share_sessions_and_audit_and_one_with_another_key_refuses_to_start(string engine, string variable)
+    [InlineData("mssql")]
+    [InlineData("postgres")]
+    public async Task Two_instances_on_a_server_state_share_sessions_and_audit_and_one_with_another_key_refuses_to_start(string engine)
     {
-        var server = Environment.GetEnvironmentVariable(variable) ?? Environment.GetEnvironmentVariable(engine == "mssql" ? "DBDATAKIT_TEST_SQLSERVER" : "DBDATAKIT_TEST_POSTGRES");
-        if (server is null) Assert.Skip($"set {variable} to run on {engine}");
-
-        var name = $"dbgateway_group_{Guid.NewGuid():N}";
-        void Admin(string sql)
-        {
-            using System.Data.Common.DbConnection admin = engine == "mssql" ? new SqlConnection(server) : new Npgsql.NpgsqlConnection(server);
-            admin.Open();
-            using var cmd = admin.CreateCommand();
-            cmd.CommandText = sql;
-            cmd.ExecuteNonQuery();
-        }
-        Admin(engine == "mssql" ? $"CREATE DATABASE [{name}];" : $"CREATE DATABASE {name};");
+        var (state, drop) = ScratchState(engine);
         try
         {
-            var connection = engine == "mssql" ? new SqlConnectionStringBuilder(server) { InitialCatalog = name }.ConnectionString : new Npgsql.NpgsqlConnectionStringBuilder(server) { Database = name }.ConnectionString;
-            string[] state = [$"--Gateway:State:Engine={engine}", $"--Gateway:State:Connection={connection}"];
-
             // the first instance makes the group's key; the second is given a copy of it, as an operator would
             var (dirA, dirB) = (Path.Combine(_root, "a"), Path.Combine(_root, "b"));
             var a = Instance(dirA, state);
@@ -157,35 +144,26 @@ public sealed class GroupStateTests : IAsyncLifetime
             {
                 try { await app.StopAsync(); } catch (Exception ex) when (ex is OperationCanceledException or InvalidOperationException) { }
             }
-            SqlConnection.ClearAllPools();
-            Npgsql.NpgsqlConnection.ClearAllPools();
-            Admin(engine == "mssql" ? $"ALTER DATABASE [{name}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{name}];" : $"DROP DATABASE IF EXISTS {name} WITH (FORCE);");
+            drop();
         }
     }
 
-    /// <summary>A scratch database on <paramref name="engine"/>'s server, the state arguments that name it, and its removal; null (the test skipped) when the engine is not set up.</summary>
-    private static (string[] State, Action Drop) ScratchState(string engine, string variable)
+    /// <summary>A database of the test's own on <paramref name="engine"/>'s server (skipped when the engine is not set up), the state arguments that name it with its password, and its removal.</summary>
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, TestStateDatabase> Scratches = new(StringComparer.Ordinal);
+
+    private static (string[] State, Action Drop) ScratchState(string engine)
     {
-        var server = Environment.GetEnvironmentVariable(variable) ?? Environment.GetEnvironmentVariable(engine == "mssql" ? "DBDATAKIT_TEST_SQLSERVER" : "DBDATAKIT_TEST_POSTGRES");
-        if (server is null) Assert.Skip($"set {variable} to run on {engine}");
-        var name = $"dbgateway_group_{Guid.NewGuid():N}";
-        void Admin(string sql)
+        var database = TestStateDatabase.Create(engine);
+        Scratches[database.RealConnection] = database;
+        return ([$"--Gateway:State:Engine={database.Engine}", $"--Gateway:State:Connection={database.RealConnection}"], () =>
         {
-            using System.Data.Common.DbConnection admin = engine == "mssql" ? new SqlConnection(server) : new Npgsql.NpgsqlConnection(server);
-            admin.Open();
-            using var cmd = admin.CreateCommand();
-            cmd.CommandText = sql;
-            cmd.ExecuteNonQuery();
-        }
-        Admin(engine == "mssql" ? $"CREATE DATABASE [{name}];" : $"CREATE DATABASE {name};");
-        var connection = engine == "mssql" ? new SqlConnectionStringBuilder(server) { InitialCatalog = name }.ConnectionString : new Npgsql.NpgsqlConnectionStringBuilder(server) { Database = name }.ConnectionString;
-        return ([$"--Gateway:State:Engine={engine}", $"--Gateway:State:Connection={connection}"], () =>
-        {
-            SqlConnection.ClearAllPools();
-            Npgsql.NpgsqlConnection.ClearAllPools();
-            Admin(engine == "mssql" ? $"ALTER DATABASE [{name}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{name}];" : $"DROP DATABASE IF EXISTS {name} WITH (FORCE);");
+            Scratches.TryRemove(database.RealConnection, out _);
+            database.Dispose();
         });
     }
+
+    /// <summary>An open connection to the scratch database whose connection string is <paramref name="connection"/>, outside the state layer.</summary>
+    private static System.Data.Common.DbConnection OpenScratch(string connection) => Scratches[connection].OpenConnection();
 
     private const string HomeUrl = "https://home.example.invalid";
 
@@ -243,12 +221,12 @@ public sealed class GroupStateTests : IAsyncLifetime
     }
 
     [Theory]
-    [InlineData("mssql", "DBDATAKIT_TEST_MSSQL")]
-    [InlineData("postgres", "DBDATAKIT_TEST_POSTGRES")]
-    public async Task Two_instances_on_a_server_state_serve_one_identity_home_whichever_one_a_browser_or_console_reaches(string engine, string variable)
+    [InlineData("mssql")]
+    [InlineData("postgres")]
+    public async Task Two_instances_on_a_server_state_serve_one_identity_home_whichever_one_a_browser_or_console_reaches(string engine)
     {
         // plan 20 O02b: nothing a sign-in or a management call holds between two requests is one instance's
-        var (state, drop) = ScratchState(engine, variable);
+        var (state, drop) = ScratchState(engine);
         try
         {
             // a stand-in Entra tenant, as IdentityModuleTests has it
@@ -369,12 +347,12 @@ public sealed class GroupStateTests : IAsyncLifetime
     }
 
     [Theory]
-    [InlineData("mssql", "DBDATAKIT_TEST_MSSQL")]
-    [InlineData("postgres", "DBDATAKIT_TEST_POSTGRES")]
-    public async Task A_model_published_through_one_instance_is_served_by_every_one_and_by_one_started_after_the_publisher_stopped(string engine, string variable)
+    [InlineData("mssql")]
+    [InlineData("postgres")]
+    public async Task A_model_published_through_one_instance_is_served_by_every_one_and_by_one_started_after_the_publisher_stopped(string engine)
     {
         // plan 20 O03: the published definitions are the group's; each instance follows them and keeps the last version it could load
-        var (state, drop) = ScratchState(engine, variable);
+        var (state, drop) = ScratchState(engine);
         try
         {
             string[] poll = [.. state, "--Gateway:DefinitionPollSeconds=1"];
@@ -471,12 +449,12 @@ public sealed class GroupStateTests : IAsyncLifetime
     }
 
     [Theory]
-    [InlineData("mssql", "DBDATAKIT_TEST_MSSQL")]
-    [InlineData("postgres", "DBDATAKIT_TEST_POSTGRES")]
-    public async Task A_console_pairs_once_through_any_instance_of_a_group_and_every_instance_is_that_server_with_one_certificate(string engine, string variable)
+    [InlineData("mssql")]
+    [InlineData("postgres")]
+    public async Task A_console_pairs_once_through_any_instance_of_a_group_and_every_instance_is_that_server_with_one_certificate(string engine)
     {
         // plan 20 O04: the group's instance id, paired clients, pairing codes and self-signed certificate are in its state
-        var (state, drop) = ScratchState(engine, variable);
+        var (state, drop) = ScratchState(engine);
         try
         {
             // the state in server.yaml, as an operator sets a group up, so the command line finds it too
@@ -534,21 +512,20 @@ public sealed class GroupStateTests : IAsyncLifetime
     }
 
     [Theory]
-    [InlineData("mssql", "DBDATAKIT_TEST_MSSQL")]
-    [InlineData("postgres", "DBDATAKIT_TEST_POSTGRES")]
-    public async Task A_semantic_package_a_build_server_deploys_once_through_one_instance_is_served_by_every_instance(string engine, string variable)
+    [InlineData("mssql")]
+    [InlineData("postgres")]
+    public async Task A_semantic_package_a_build_server_deploys_once_through_one_instance_is_served_by_every_instance(string engine)
     {
         // plan 20 O04: the login, the data source and the model a publishing client sends through one instance are the group's
-        var (state, drop) = ScratchState(engine, variable);
+        var (state, drop) = ScratchState(engine);
         try
         {
             string[] poll = [.. state, "--Gateway:DefinitionPollSeconds=1"];
             var database = state[1]["--Gateway:State:Connection=".Length..];
             var catalog = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "semantic", "catalog.yaml"));
             // the database behind the model: the tables its SQL source names, in the scratch database (the publish checks each can be read)
-            using (System.Data.Common.DbConnection db = engine == "mssql" ? new SqlConnection(database) : new Npgsql.NpgsqlConnection(database))
+            using (System.Data.Common.DbConnection db = OpenScratch(database))
             {
-                db.Open();
                 foreach (var ddl in SalesSchema.Tables(catalog, "CREATE TABLE"))
                 {
                     using var create = db.CreateCommand();
@@ -633,12 +610,12 @@ public sealed class GroupStateTests : IAsyncLifetime
     }
 
     [Theory]
-    [InlineData("mssql", "DBDATAKIT_TEST_MSSQL")]
-    [InlineData("postgres", "DBDATAKIT_TEST_POSTGRES")]
-    public async Task A_rule_a_store_server_publishes_is_enforced_by_every_instance_of_the_group(string engine, string variable)
+    [InlineData("mssql")]
+    [InlineData("postgres")]
+    public async Task A_rule_a_store_server_publishes_is_enforced_by_every_instance_of_the_group(string engine)
     {
         // plan 20 O10: the master data models a DbDataStore server publishes, with their rules, are the group's; each instance loads the version published and keeps the last one it could
-        var (state, drop) = ScratchState(engine, variable);
+        var (state, drop) = ScratchState(engine);
         try
         {
             string[] poll = [.. state, "--Gateway:DefinitionPollSeconds=1"];
@@ -657,12 +634,7 @@ public sealed class GroupStateTests : IAsyncLifetime
                 """;
             // the model's tables, as the store's server creates them (the structure is the store's to change)
             var v1 = DbDataKit.DataModel.DataModelLoader.Load(Territories(null)).Model!;
-            async Task<System.Data.Common.DbConnection> Open()
-            {
-                System.Data.Common.DbConnection db = engine == "mssql" ? new SqlConnection(database) : new Npgsql.NpgsqlConnection(database);
-                await db.OpenAsync();
-                return db;
-            }
+            Task<System.Data.Common.DbConnection> Open() => Task.FromResult(OpenScratch(database));
             await using (var db = await Open())
                 await DbDataKit.DataModel.Storage.ModelStorage.CreateAsync(db, DbDataKit.DataModel.Storage.ModelStorage.Plan(v1, storageEngine, v1.Name));
 
@@ -750,8 +722,7 @@ public sealed class GroupStateTests : IAsyncLifetime
     private static async Task CreateTablesAsync(string engine, string database, string modelText)
     {
         var model = DbDataKit.DataModel.DataModelLoader.Load(modelText).Model!;
-        await using System.Data.Common.DbConnection db = engine == "mssql" ? new SqlConnection(database) : new Npgsql.NpgsqlConnection(database);
-        await db.OpenAsync();
+        await using System.Data.Common.DbConnection db = OpenScratch(database);
         await DbDataKit.DataModel.Storage.ModelStorage.CreateAsync(db, DbDataKit.DataModel.Storage.ModelStorage.Plan(model, engine == "mssql" ? "sqlserver" : "postgres", model.Name));
     }
 
@@ -784,12 +755,12 @@ public sealed class GroupStateTests : IAsyncLifetime
     }
 
     [Theory]
-    [InlineData("mssql", "DBDATAKIT_TEST_MSSQL")]
-    [InlineData("postgres", "DBDATAKIT_TEST_POSTGRES")]
-    public async Task The_store_module_reads_and_writes_master_data_through_any_instance_with_no_store_server_running(string engine, string variable)
+    [InlineData("mssql")]
+    [InlineData("postgres")]
+    public async Task The_store_module_reads_and_writes_master_data_through_any_instance_with_no_store_server_running(string engine)
     {
         // plan 20 O08a: the serving layer's store module, called with identity home tokens, reads and writes through the model the store's server published; that server is not running here at all
-        var (state, drop) = ScratchState(engine, variable);
+        var (state, drop) = ScratchState(engine);
         try
         {
             var database = state[1]["--Gateway:State:Connection=".Length..];
@@ -899,12 +870,12 @@ public sealed class GroupStateTests : IAsyncLifetime
     }
 
     [Theory]
-    [InlineData("mssql", "DBDATAKIT_TEST_MSSQL")]
-    [InlineData("postgres", "DBDATAKIT_TEST_POSTGRES")]
-    public async Task An_app_reads_and_writes_the_groups_published_model_through_the_apps_host_with_no_store_module_or_store_server(string engine, string variable)
+    [InlineData("mssql")]
+    [InlineData("postgres")]
+    public async Task An_app_reads_and_writes_the_groups_published_model_through_the_apps_host_with_no_store_module_or_store_server(string engine)
     {
         // plan 20 O08c: the apps host answers an app's data calls from the model published to the group, in its own process; no store module listens and no DbDataStore server runs
-        var (state, drop) = ScratchState(engine, variable);
+        var (state, drop) = ScratchState(engine);
         try
         {
             var database = state[1]["--Gateway:State:Connection=".Length..];
@@ -992,9 +963,8 @@ public sealed class GroupStateTests : IAsyncLifetime
             Assert.True(written.Status == HttpStatusCode.OK, written.Body?.ToJsonString());
             Assert.Equal("North", (string)(await Data(HttpMethod.Get, Territories + "/entities/territory/row?key.code=NO", viewer)).Body!["values"]!["name"]!);
             Assert.Single((await Data(HttpMethod.Get, Territories + "/entities/territory/rows", viewer)).Body!["rows"]!.AsArray());
-            await using (System.Data.Common.DbConnection db = engine == "mssql" ? new SqlConnection(database) : new Npgsql.NpgsqlConnection(database))
+            await using (System.Data.Common.DbConnection db = OpenScratch(database))
             {
-                await db.OpenAsync();
                 using var cmd = db.CreateCommand();
                 cmd.CommandText = "SELECT name FROM territories.territory WHERE code = 'NO'";
                 Assert.Equal("North", (string?)await cmd.ExecuteScalarAsync());
@@ -1074,7 +1044,7 @@ public sealed class GroupStateTests : IAsyncLifetime
             """{"at":"2026-10-01T10:00:00+00:00","consoleId":"c1","consoleName":"Console","userId":"ada","userName":"Ada","byConsole":true,"command":"data-source.write","target":"erp","outcome":"ok","tokenId":"t1"}""",
             """{"at":"2026-10-02T10:00:00+00:00","consoleId":"c1","consoleName":"Console","userId":"ada","userName":"Ada","byConsole":true,"command":"secret.set","target":"x","outcome":"ok","tokenId":"t2"}""",
         ]);
-        var log = new StateAuditLog(GatewayState.Open(directory));
+        var log = new StateAuditLog(TestGateway.StateOf(directory));
 
         Assert.Equal(2, log.ImportFile(directory));
         Assert.Equal(["data-source.write", "secret.set"], log.Read().Select(e => e.Command));

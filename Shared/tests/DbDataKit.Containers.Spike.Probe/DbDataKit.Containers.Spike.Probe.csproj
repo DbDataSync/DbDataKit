@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- spike-probe: the Linux program inside the container spike's images. Each command checks one thing from inside a container (its account,
+       capabilities and profile, its volumes, the network, the front's signed header, Kerberos) and prints what it saw as JSON. The Windows
+       program dbdatakit-spike runs it in containers through wslc, and linux-check.sh runs it under Docker. It is a spike: no service uses it. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>spike-probe</AssemblyName>
+    <RootNamespace>DbDataKit.Containers.Spike.Probe</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <UseMicrosoftTestingPlatformRunner>false</UseMicrosoftTestingPlatformRunner>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Remove="xunit.v3" />
+    <PackageReference Remove="Microsoft.Testing.Extensions.Retry" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.Negotiate" />
+    <PackageReference Include="Microsoft.Data.SqlClient" />
+    <PackageReference Include="Npgsql" />
+    <PackageReference Include="System.DirectoryServices.Protocols" />
+    <InternalsVisibleTo Include="DbDataKit.Containers.Spike.Tests" />
+    <!-- the relay's framing, as the sandbox launcher's relay carries it (relay, host-check) -->
+    <ProjectReference Include="..\..\src\DbDataKit.Sandbox.Relay\DbDataKit.Sandbox.Relay.csproj" />
+  </ItemGroup>
+</Project>

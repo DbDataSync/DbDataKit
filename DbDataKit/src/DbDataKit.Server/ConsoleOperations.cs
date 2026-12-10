@@ -20,7 +20,7 @@ public static class ConsoleOperations
 
     /// <summary>
     /// The same operations as <see cref="All"/>, in the same order, for describing them with no console running: their names, summaries, schemas and traits, which is what an agent is given of a tool.
-    /// The console's command line counts them in an agent's fixed part as the running console does (<c>dbdatakit knowledge check</c>). They hold none of the console's services, so none of them may be
+    /// The console's command line counts them in an agent's fixed part as the running console does (<c>dbdatakit-console knowledge check</c>). They hold none of the console's services, so none of them may be
     /// run; a handler called anyway fails.
     /// </summary>
     public static IReadOnlyList<Operation> Described() =>

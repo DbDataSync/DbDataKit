@@ -7,7 +7,7 @@ using DbDataKit.Server;
 namespace DbDataKit.Server.Tests;
 
 /// <summary>
-/// <c>server run</c> starts through the shared startup sequence: a start that fails leaves <c>startup-failure-dbdatakit.txt</c> in the logs folder
+/// <c>server run</c> starts through the shared startup sequence: a start that fails leaves <c>startup-failure-dbdatakit-console.txt</c> in the logs folder
 /// of the data folder (<see cref="SuiteServices.LogsRootFor"/>) and exits non-zero; a clean start leaves none.
 /// </summary>
 public sealed class ServerStartupTests : IDisposable
@@ -27,12 +27,12 @@ public sealed class ServerStartupTests : IDisposable
         using var held = Hold(out var port);
         var (output, error) = (new StringWriter(), new StringWriter());
 
-        // no variable of the environment reaches the command: SQLite in the directory
-        var exit = await ConsoleCli.Router(_ => null).RunAsync(["server", "run", "--repo", _directory, "--listen", $"https://127.0.0.1:{port}"], new CliContext(output, error, TextReader.Null));
+        // no variable of the process reaches the command: only the state variables of the directory's test database
+        var exit = await ConsoleCli.Router(TestConsole.Environment(_directory)).RunAsync(["server", "run", "--repo", _directory, "--listen", $"https://127.0.0.1:{port}"], new CliContext(output, error, TextReader.Null));
 
         Assert.NotEqual(0, exit);
         var text = File.ReadAllText(FailureFile);
-        Assert.Contains("Startup of dbdatakit", text);
+        Assert.Contains("Startup of dbdatakit-console", text);
         Assert.Contains("failed at the ports step", text);
         Assert.Contains($"Port {port} cannot be bound", text);
         Assert.Contains($"Port: {port}", text);
@@ -50,7 +50,7 @@ public sealed class ServerStartupTests : IDisposable
     {
         LetEveryoneWrite(_directory);
         var error = new StringWriter();
-        var exit = await ConsoleCli.Router(_ => null).RunAsync(["server", "run", "--repo", _directory, "--listen", "https://127.0.0.1:0"], new CliContext(TextWriter.Null, error, TextReader.Null));
+        var exit = await ConsoleCli.Router(TestConsole.Environment(_directory)).RunAsync(["server", "run", "--repo", _directory, "--listen", "https://127.0.0.1:0"], new CliContext(TextWriter.Null, error, TextReader.Null));
 
         Assert.NotEqual(0, exit);
         var text = File.ReadAllText(FailureFile);
@@ -60,7 +60,7 @@ public sealed class ServerStartupTests : IDisposable
 
         // the same folder with the flag: the server starts, says so on standard error, and leaves no failure file
         var warning = await StartWarnedAndStop(["--skip-folder-permissions-check"]);
-        Assert.Contains("Warning: dbdatakit skips the folder permissions check (--skip-folder-permissions-check)", warning);
+        Assert.Contains("Warning: dbdatakit-console skips the folder permissions check (--skip-folder-permissions-check)", warning);
         Assert.Contains("The check would refuse it: ", warning);
 
         // the setting in the settings file does the same, and the warning names the file
@@ -75,7 +75,7 @@ public sealed class ServerStartupTests : IDisposable
         var (written, warned) = (new StringWriter(), new StringWriter());
         var (output, errors) = (TextWriter.Synchronized(written), TextWriter.Synchronized(warned));
         using var stop = new CancellationTokenSource();
-        var run = ConsoleCli.Router(_ => null).RunAsync(["server", "run", "--repo", _directory, "--listen", "https://127.0.0.1:0", .. extra], new CliContext(output, errors, TextReader.Null, stop.Token));
+        var run = ConsoleCli.Router(TestConsole.Environment(_directory)).RunAsync(["server", "run", "--repo", _directory, "--listen", "https://127.0.0.1:0", .. extra], new CliContext(output, errors, TextReader.Null, stop.Token));
         await Until(() => Text(output, written).Contains("The console is on", StringComparison.Ordinal) || run.IsCompleted);
         Assert.False(run.IsCompleted, "the server stopped instead of serving " + (File.Exists(FailureFile) ? File.ReadAllText(FailureFile) : "") + Text(errors, warned));
         Assert.False(File.Exists(FailureFile));
@@ -121,7 +121,7 @@ public sealed class ServerStartupTests : IDisposable
             var synchronized = output = TextWriter.Synchronized(written);
             var started = written;
             stop = new CancellationTokenSource();
-            run = ConsoleCli.Router(_ => null).RunAsync(["server", "run", "--repo", _directory], new CliContext(output, TextWriter.Null, TextReader.Null, stop.Token));
+            run = ConsoleCli.Router(TestConsole.Environment(_directory)).RunAsync(["server", "run", "--repo", _directory], new CliContext(output, TextWriter.Null, TextReader.Null, stop.Token));
             var running = run;
             await Until(() => Text(synchronized, started).Contains("The console is on", StringComparison.Ordinal) || running.IsCompleted);
             if (!run.IsCompleted || attempt == TestPorts.Attempts || !File.Exists(FailureFile) || !File.ReadAllText(FailureFile).Contains("ports step", StringComparison.Ordinal)) break;
@@ -146,7 +146,7 @@ public sealed class ServerStartupTests : IDisposable
     public async Task A_listen_flag_that_is_a_list_is_read_and_a_bad_address_in_it_is_refused()
     {
         var error = new StringWriter();
-        var exit = await ConsoleCli.Router(_ => null).RunAsync(["server", "run", "--repo", _directory, "--listen", "https://127.0.0.1:0;7841"], new CliContext(TextWriter.Null, error, TextReader.Null));
+        var exit = await ConsoleCli.Router(TestConsole.Environment(_directory)).RunAsync(["server", "run", "--repo", _directory, "--listen", "https://127.0.0.1:0;7841"], new CliContext(TextWriter.Null, error, TextReader.Null));
         Assert.NotEqual(0, exit);
         Assert.Contains("--listen", error.ToString());
         Assert.Contains("'7841'", error.ToString());
@@ -158,11 +158,11 @@ public sealed class ServerStartupTests : IDisposable
         var written = new StringWriter();
         var output = TextWriter.Synchronized(written);
         using var stop = new CancellationTokenSource();
-        var run = ConsoleCli.Router(_ => null).RunAsync(["server", "run", "--repo", _directory, "--listen", "https://127.0.0.1:0"], new CliContext(output, TextWriter.Null, TextReader.Null, stop.Token));
+        var run = ConsoleCli.Router(TestConsole.Environment(_directory)).RunAsync(["server", "run", "--repo", _directory, "--listen", "https://127.0.0.1:0"], new CliContext(output, TextWriter.Null, TextReader.Null, stop.Token));
 
         await Until(() => Text(output, written).Contains("The console is on", StringComparison.Ordinal) || run.IsCompleted);
         Assert.False(run.IsCompleted, "the server stopped instead of serving " + (File.Exists(FailureFile) ? File.ReadAllText(FailureFile) : ""));
-        Assert.True(Directory.Exists(Path.Combine(SuiteServices.LogsRootFor(SuiteServices.Console, _directory), "dbdatakit")));
+        Assert.True(Directory.Exists(Path.Combine(SuiteServices.LogsRootFor(SuiteServices.Console, _directory), "dbdatakit-console")));
         Assert.False(File.Exists(FailureFile));
         Assert.False(File.Exists(Path.Combine(_directory, "start-failure.txt")));
         stop.Cancel();
@@ -186,7 +186,7 @@ public sealed class ServerStartupTests : IDisposable
         var written = new StringWriter();
         var output = TextWriter.Synchronized(written);
         using var stop = new CancellationTokenSource();
-        var run = ConsoleCli.Router(_ => null).RunAsync(["server", "run", "--repo", _directory], new CliContext(output, TextWriter.Null, TextReader.Null, stop.Token));
+        var run = ConsoleCli.Router(TestConsole.Environment(_directory)).RunAsync(["server", "run", "--repo", _directory], new CliContext(output, TextWriter.Null, TextReader.Null, stop.Token));
         await Until(() => Text(output, written).Contains("The console is on", StringComparison.Ordinal) || run.IsCompleted);
         Assert.False(run.IsCompleted, "the server stopped instead of serving " + (File.Exists(FailureFile) ? File.ReadAllText(FailureFile) : ""));
         var match = System.Text.RegularExpressions.Regex.Match(Text(output, written), @"The console is on https://localhost:(\d+)/");

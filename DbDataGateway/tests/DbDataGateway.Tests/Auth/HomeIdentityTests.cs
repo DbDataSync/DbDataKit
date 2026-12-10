@@ -39,13 +39,12 @@ public sealed class HomeIdentityTests : IDisposable
             },
         };
         _monitor = new StaticMonitor(_options);
-        _state = DbDataGateway.Server.State.GatewayState.Open(_directory);
+        _state = TestGateway.StateOf(_directory);
         _callers = new HomeCallers(_monitor, _state);
     }
 
     public void Dispose()
     {
-        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
         DbDataGateway.Tests.Config.TestFolder.Delete(_directory);
     }
 

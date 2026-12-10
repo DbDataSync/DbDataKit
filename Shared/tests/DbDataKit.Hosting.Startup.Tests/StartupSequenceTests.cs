@@ -67,7 +67,7 @@ public sealed class StartupSequenceTests : StartupTestBase
         Assert.Equal(0, result.ExitCode);
         Assert.Equal(StartupSteps.InOrder, ran);
         Assert.False(File.Exists(FailureFile));
-        Assert.True(Directory.Exists(Path.Combine(Logs, "dbdatarunner")));
+        Assert.True(Directory.Exists(Path.Combine(Logs, "dbdatakit-runner")));
         Assert.Empty(Unreported);
     }
 
@@ -119,12 +119,12 @@ public sealed class StartupSequenceTests : StartupTestBase
         Assert.Equal([StartupStep.Folder, StartupStep.Keys, StartupStep.Certificate], ran);
         var text = Read(FailureFile);
         Assert.Equal(result.Report, text);
-        Assert.StartsWith("Startup of dbdatarunner 1.2.3 failed at the certificate step, at ", text);
+        Assert.StartsWith("Startup of dbdatakit-runner 1.2.3 failed at the certificate step, at ", text);
         Assert.Contains("Step: certificate", text);
         Assert.Contains($"Account: {StartupAccount.Current()}", text);
         Assert.Contains(Environment.UserName, text);
         Assert.Contains($"Data folder: {Data}", text);
-        Assert.Contains($"Logs folder: {Path.Combine(Logs, "dbdatarunner")}", text);
+        Assert.Contains($"Logs folder: {Path.Combine(Logs, "dbdatakit-runner")}", text);
         Assert.Contains($"Configuration repository: {Path.Combine(Data, "config")}", text);
         Assert.Contains("System.InvalidOperationException: outer problem", text);
         Assert.Contains("System.IO.FileNotFoundException: inner problem", text);
@@ -141,7 +141,7 @@ public sealed class StartupSequenceTests : StartupTestBase
         Assert.Contains($"Folder: {Data}", text);
         Assert.Contains($"Owner: {FileOwnership.DescribeOwner(Data)}", text);
         Assert.Contains($"Account: {StartupAccount.Current()}", text);
-        Assert.Contains("`dbdatakit setup single-server` sets the folder up", text);
+        Assert.Contains("`dbdatakit-console setup single-server` sets the folder up", text);
     }
 
     [Fact]

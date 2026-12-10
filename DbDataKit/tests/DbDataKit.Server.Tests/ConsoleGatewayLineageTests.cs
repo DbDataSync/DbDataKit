@@ -54,7 +54,7 @@ public sealed class ConsoleGatewayLineageTests : IAsyncLifetime
             document["runs"] = LineageJson.WriteRuns([new EdgeRun(Model, Source, EdgeKind.Serves, new DateTimeOffset(2026, 11, 12, 9, 30, 0, TimeSpan.Zero), RunOutcome.Succeeded, Late: true)]);
             return Results.Json(document);
         }));
-        app = ConsoleHost.Build(new ConsoleSettings(directory, new Uri("https://localhost:0")), ConsoleHost.Certificate(directory), _ => { }, webRoot: Path.Combine(directory, "none"));
+        app = TestConsole.Build(new ConsoleSettings(directory, new Uri("https://localhost:0")), ConsoleHost.Certificate(directory), _ => { }, webRoot: Path.Combine(directory, "none"));
         await app.StartAsync();
         http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true, UseCookies = false }) { BaseAddress = new Uri(app.Urls.First()) };
         var instances = app.Services.GetRequiredService<ConsoleInstances>();

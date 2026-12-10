@@ -22,7 +22,7 @@ public sealed class RunnerSecretsApiTests
     [Fact]
     public async Task An_administrator_stores_a_login_that_the_runner_resolves_and_that_is_in_no_file_in_the_clear_and_no_audit_line()
     {
-        await using var h = new RunnerHarness(StateEngineIds.Sqlite);
+        await using var h = new RunnerHarness();
         await h.StartAsync();
 
         var (status, body) = await h.CallAsync(HttpMethod.Put, $"/api/v1/secrets/{Uri.EscapeDataString(Name)}", ServerRole.Admin, new { value = Value });
@@ -55,7 +55,7 @@ public sealed class RunnerSecretsApiTests
     [Fact]
     public async Task Only_an_administrator_stores_lists_or_removes_and_a_refusal_is_audited_and_stores_nothing()
     {
-        await using var h = new RunnerHarness(StateEngineIds.Sqlite);
+        await using var h = new RunnerHarness();
         await h.StartAsync();
         var path = $"/api/v1/secrets/{Uri.EscapeDataString(Name)}";
 
@@ -71,7 +71,7 @@ public sealed class RunnerSecretsApiTests
     [Fact]
     public async Task A_bad_name_or_value_is_refused_a_removed_secret_no_longer_resolves_and_the_paired_client_sends_it()
     {
-        await using var h = new RunnerHarness(StateEngineIds.Sqlite);
+        await using var h = new RunnerHarness();
         await h.StartAsync();
         Assert.Equal(HttpStatusCode.BadRequest, (await h.CallAsync(HttpMethod.Put, "/api/v1/secrets/not-a-name", ServerRole.Admin, new { value = Value })).Status);
         Assert.Equal(HttpStatusCode.BadRequest, (await h.CallAsync(HttpMethod.Put, $"/api/v1/secrets/{Uri.EscapeDataString(Name)}", ServerRole.Admin, new { value = "" })).Status);

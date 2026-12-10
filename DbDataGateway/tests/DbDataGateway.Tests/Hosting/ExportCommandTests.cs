@@ -8,7 +8,7 @@ using DbDataKit.Views.Export;
 namespace DbDataGateway.Tests.Hosting;
 
 /// <summary>
-/// <c>dbdatagateway export install|status</c> (plan 32 DBR16): a person (or an installer script) installs the component from a release folder and the command sets <c>views.export</c>; the output document follows the schema. A tiny fake
+/// <c>dbdatakit-gateway export install|status</c> (plan 32 DBR16): a person (or an installer script) installs the component from a release folder and the command sets <c>views.export</c>; the output document follows the schema. A tiny fake
 /// component stands in for the real one.
 /// </summary>
 public sealed class ExportCommandTests : IDisposable
@@ -94,7 +94,7 @@ public sealed class ExportCommandTests : IDisposable
         File.WriteAllText(GatewayConfigFile.PathIn(data), "schemaVersion: 2\n");
         var run = await Run("export", "install", "--source", release.Folder, "--version", FakeExportRelease.Version, "--repo", data);
         Assert.Equal(1, run.Exit);
-        Assert.Contains($"dbdatagateway-export-v{FakeExportRelease.Version}-{release.Rid}.zip", run.Json!["errors"]!.ToJsonString());
+        Assert.Contains($"dbdatakit-gateway-export-v{FakeExportRelease.Version}-{release.Rid}.zip", run.Json!["errors"]!.ToJsonString());
         Assert.Equal("schemaVersion: 2\n", File.ReadAllText(GatewayConfigFile.PathIn(data)));
         Assert.False(Directory.Exists(Path.Combine(data, "export-component")));
     }

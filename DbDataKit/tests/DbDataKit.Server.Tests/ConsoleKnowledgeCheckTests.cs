@@ -10,7 +10,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace DbDataKit.Server.Tests;
 
 /// <summary>
-/// Plan 27a KN10 and KN17 in the console: what a publish would check is shown first (the Knowledge page's Check tab, <c>GET /api/knowledge/check</c>) and is the same as <c>dbdatakit knowledge check</c> says on the command line: a bad item with file and line, a subject nobody knows,
+/// Plan 27a KN10 and KN17 in the console: what a publish would check is shown first (the Knowledge page's Check tab, <c>GET /api/knowledge/check</c>) and is the same as <c>dbdatakit-console knowledge check</c> says on the command line: a bad item with file and line, a subject nobody knows,
 /// and an instruction that would push an agent over its budget, naming the agent. The budget is read from the agent's files in the console's directory.
 /// </summary>
 public sealed class ConsoleKnowledgeCheckTests : IAsyncLifetime
@@ -28,7 +28,7 @@ public sealed class ConsoleKnowledgeCheckTests : IAsyncLifetime
         Write("knowledge/small.md", Item("Small", "Revenue means net revenue.", "about:\n  - semantic-model: Sales"));
         // the external model connection an outside agent's MCP client is registered through
         Write("connections/outside-agents.yml", McpClientsTests.OutsideAgents);
-        app = ConsoleHost.Build(new ConsoleSettings(directory, new Uri("https://localhost:0")), ConsoleHost.Certificate(directory), _ => { }, webRoot: Path.Combine(directory, "none"));
+        app = TestConsole.Build(new ConsoleSettings(directory, new Uri("https://localhost:0")), ConsoleHost.Certificate(directory), _ => { }, webRoot: Path.Combine(directory, "none"));
         await app.StartAsync();
         http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true, UseCookies = false }) { BaseAddress = new Uri(app.Urls.First()) };
         viewer = app.Services.GetRequiredService<ISessionStore>().Create(app.Services.GetRequiredService<IUserAccounts>().CreateUser("Vic", null, UserRole.Viewer).Id).Id;
@@ -151,7 +151,7 @@ public sealed class ConsoleKnowledgeCheckTests : IAsyncLifetime
         Write("knowledge/big.md", Item("Big", string.Join(' ', Enumerable.Repeat("Revenue is net of returns and discounts and is booked when the order ships.", 1800)), "about:\n  - semantic-model: Sales"));
         var (output, error) = (new StringWriter(), new StringWriter());
 
-        var exit = await ConsoleCli.RunAsync(["knowledge", "check", "--repo", directory], new CliContext(output, error, TextReader.Null));
+        var exit = await TestConsole.RunAsync(["knowledge", "check", "--repo", directory], new CliContext(output, error, TextReader.Null));
 
         Assert.NotEqual(0, exit);
         Assert.Contains("DBD-KNW-040", error.ToString());
@@ -160,7 +160,7 @@ public sealed class ConsoleKnowledgeCheckTests : IAsyncLifetime
 
         var (cleanOut, cleanErr) = (new StringWriter(), new StringWriter());
         File.Delete(Path.Combine(directory, "knowledge", "big.md"));
-        Assert.Equal(0, await ConsoleCli.RunAsync(["knowledge", "check", "--repo", directory], new CliContext(cleanOut, cleanErr, TextReader.Null)));
+        Assert.Equal(0, await TestConsole.RunAsync(["knowledge", "check", "--repo", directory], new CliContext(cleanOut, cleanErr, TextReader.Null)));
         Assert.Contains("1 item(s) checked", cleanOut.ToString());
     }
 
@@ -173,7 +173,7 @@ public sealed class ConsoleKnowledgeCheckTests : IAsyncLifetime
         var screen = (await Check())["projects"]!.AsArray().Single()!["reaches"]!.AsArray().ToDictionary(r => (string)r!["agent"]!, r => (int)r!["used"]!);
         var (output, error) = (new StringWriter(), new StringWriter());
 
-        Assert.Equal(0, await ConsoleCli.RunAsync(["knowledge", "check", "--repo", directory], new CliContext(output, error, TextReader.Null)));
+        Assert.Equal(0, await TestConsole.RunAsync(["knowledge", "check", "--repo", directory], new CliContext(output, error, TextReader.Null)));
 
         var cli = System.Text.RegularExpressions.Regex.Matches(output.ToString(), @"^(\w+): the project adds \d+ tokens to (\d+) of", System.Text.RegularExpressions.RegexOptions.Multiline)
             .ToDictionary(m => m.Groups[1].Value, m => int.Parse(m.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture));

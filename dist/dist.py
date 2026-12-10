@@ -50,7 +50,7 @@ def service_of(meta, path, services=None):
     service = meta.get("service")
     if not service:
         return
-    services = suite_services.by_program() if services is None else services
+    services = suite_services.by_release() if services is None else services
     suite = services.get(meta["product"])
     if suite:
         if service.get("name") not in (None, suite["windowsName"]):
@@ -66,8 +66,8 @@ def load_meta(path, services=None):
     for key in ("product", "displayName", "description", "homepage", "license", "platforms"):
         if not meta.get(key):
             raise SystemExit(f"{path}: '{key}' is required")
-    if not re.fullmatch(r"[a-z][a-z0-9]*", meta["product"]):
-        raise SystemExit(f"{path}: 'product' must be a lowercase name (it is the tag prefix)")
+    if not re.fullmatch(r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*", meta["product"]):
+        raise SystemExit(f"{path}: 'product' must be a lowercase name, words joined by '-' (it is the tag prefix, the zips' prefix and the install folder)")
     for rid, p in meta["platforms"].items():
         if not p.get("exe"):
             raise SystemExit(f"{path}: platform {rid} needs an 'exe'")
@@ -221,15 +221,15 @@ def _alias(meta):
 
 
 # The ceiling a console administrator may use on each server (plans 13 W12, 28a R19): what the pairing allows, never what anyone holds.
-_PAIR_ROLES = {"dbdataworkspace": "viewer,operator,author,admin"}
+_PAIR_ROLES = {"dbdatakit-workspace": "viewer,operator,author,admin"}
 _PAIR_ROLES_DEFAULT = "viewer,operator,admin"
 # The address a console pairs with, as each product's README gives its default listen address (the Gateway's is its management API, on by default and on this machine only, plan 33 D15; on a machine with no other Gateway its first start takes 7822, the third port of its block after the public and Flight SQL listeners).
 # A product not listed has no default this file can name, so the notes stay generic for it and the install script leaves it unpaired.
 _MANAGEMENT_ADDRESS = {
-    "dbdatakit": "https://localhost:7800",
-    "dbdatagateway": "https://localhost:7822",
-    "dbdatarunner": "https://127.0.0.1:7840",
-    "dbdataworkspace": "https://127.0.0.1:7860",
+    "dbdatakit-console": "https://localhost:7800",
+    "dbdatakit-gateway": "https://localhost:7822",
+    "dbdatakit-runner": "https://127.0.0.1:7840",
+    "dbdatakit-workspace": "https://127.0.0.1:7860",
 }
 
 
@@ -260,7 +260,7 @@ def suite_notes(members):
             f"{n}. Pair {_alias(meta)}: run '{_alias(meta)} server pair --max-role {_PAIR_ROLES.get(meta['product'], _PAIR_ROLES_DEFAULT)}' (it prints a single-use code), then "
             f"'{console} instance add {target} --code <code> --name {meta['product']}'{note}."
         )
-    lines.append("The first administrator opens the setup link the console wrote to %ProgramData%\\DbDataKit\\server\\FIRST-RUN.txt; 'dbdatakit setup link' on the machine prints a new one.")
+    lines.append("The first administrator opens the setup link the console wrote to %ProgramData%\\DbDataKit\\server\\FIRST-RUN.txt; 'dbdatakit-console setup link' on the machine prints a new one.")
     return "\n".join(lines)
 
 

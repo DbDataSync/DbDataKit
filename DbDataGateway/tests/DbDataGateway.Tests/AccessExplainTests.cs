@@ -1,3 +1,4 @@
+using DbDataKit.Testing.State;
 using System.Text.Json.Nodes;
 using DbDataKit.Identity;
 using DbDataKit.Semantic;
@@ -11,10 +12,8 @@ using DbDataGateway.Server.Management;
 using DbDataGateway.Server.Serving;
 using DbDataGateway.Server.State;
 using DbDataGateway.Tests.Config;
-using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
-using Npgsql;
 
 namespace DbDataGateway.Tests;
 
@@ -25,12 +24,11 @@ namespace DbDataGateway.Tests;
 public sealed class AccessExplainTests : IDisposable
 {
     private readonly string _dir = Directory.CreateTempSubdirectory("dbgateway-explain-").FullName;
-    private ScratchStateDatabase? _scratch;
+    private TestStateDatabase? _scratch;
     private StateDatabase? _state;
 
     public void Dispose()
     {
-        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
         _scratch?.Dispose();
         Directory.Delete(_dir, recursive: true);
     }
@@ -175,11 +173,9 @@ public sealed class AccessExplainTests : IDisposable
         public required ListAudit Audit { get; init; }
         public required StateDatabase State { get; init; }
 
-        public void Execute(string sql)
-        {
-            if (Engine == "mssql") { using var c = new SqlConnection(Connection); c.Open(); using var cmd = c.CreateCommand(); cmd.CommandText = sql; cmd.ExecuteNonQuery(); }
-            else { using var c = new NpgsqlConnection(Connection); c.Open(); using var cmd = c.CreateCommand(); cmd.CommandText = sql; cmd.ExecuteNonQuery(); }
-        }
+        public required TestStateDatabase Database { get; init; }
+
+        public void Execute(string sql) => Database.Execute(sql);
 
         /// <summary>The producer says a rules table was refreshed (what the management call for <c>data.changed</c> does).</summary>
         public void Refreshed(string table) =>
@@ -203,14 +199,14 @@ public sealed class AccessExplainTests : IDisposable
 
     private Fixture Make(string engine)
     {
-        _scratch = ScratchStateDatabase.For(engine);
-        var connection = _scratch.Connection.Replace("env:" + _scratch.PasswordVariable, _scratch.Environment(_scratch.PasswordVariable));
+        _scratch = TestStateDatabase.Create(engine);
+        var connection = _scratch.RealConnection;
         var options = new GatewayOptions();
         options.DataSources["warehouse"] = new DataSourceOptions { Provider = engine == "mssql" ? "sqlserver" : "postgres", ConnectionString = engine == "mssql" ? connection : connection + ";SSL Mode=Disable", Everyone = true };
         var clock = new Clock(DateTimeOffset.Parse("2026-11-12T10:00:00Z"));
         var monitor = new Monitor(options);
         var sources = new DataSourceCatalog(monitor, GatewaySources.Providers());
-        _state = GatewayState.Open(_dir);
+        _state = TestGateway.StateOf(_dir);
         var models = new SemanticModels();
         models.Add(CatalogLoader.LoadText(Catalog, "orders.catalog.yaml"));
         var access = new GatewayAccess(sources, () => options, () => models, new RulesTableLedger(_state, clock),
@@ -220,7 +216,7 @@ public sealed class AccessExplainTests : IDisposable
         var key = new GroupMaskKey(_state, new GroupSessionKey(_state, monitor), clock);
         var audit = new ListAudit();
         var inspector = new GatewayAccessInspector(access, () => models, new PublishedEntityModels(new DefinitionStore(_state)), _state, null!, () => options);
-        var fixture = new Fixture { Engine = engine, Connection = connection, Options = options, Time = clock, Access = access, Audit = audit, State = _state, Api = new GatewayAccessManagement(key, cache, audit, clock, inspector) };
+        var fixture = new Fixture { Engine = engine, Connection = connection, Database = _scratch, Options = options, Time = clock, Access = access, Audit = audit, State = _state, Api = new GatewayAccessManagement(key, cache, audit, clock, inspector) };
         foreach (var statement in Seed) fixture.Execute(statement);
         // people of the identity home: Ann is in east, Bob in emea, Cy in no group that a rules table names
         var users = new IdentityUserStore(_state);
@@ -406,6 +402,7 @@ public sealed class AccessExplainTests : IDisposable
         {
             var output = new StringWriter();
             var error = new StringWriter();
+            TestGateway.WriteState(_dir);   // the command reads the state the store tests use
             var exit = await DbDataGateway.Server.Hosting.Cli.RunAsync([.. args, "--repo", _dir], new DbDataKit.Cli.CliContext(output, error, TextReader.Null));
             return (exit, output.ToString(), error.ToString());
         }

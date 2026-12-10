@@ -41,7 +41,7 @@ public sealed class ViewsCatalogTests : IDisposable
     [Fact]
     public async Task The_root_holds_two_folders_and_each_folder_the_documents_of_its_kind_with_their_version()
     {
-        await using var h = await ViewsHarness.StartAsync(engines, StateEngineIds.Sqlite);
+        await using var h = await ViewsHarness.StartAsync(engines);
         var catalog = Catalog(h);
         var all = Viewer(h, "all");
 
@@ -75,7 +75,7 @@ public sealed class ViewsCatalogTests : IDisposable
     [Fact]
     public async Task A_search_finds_documents_of_both_kinds_by_name_title_or_path_and_a_type_narrows_it()
     {
-        await using var h = await ViewsHarness.StartAsync(engines, StateEngineIds.Sqlite);
+        await using var h = await ViewsHarness.StartAsync(engines);
         var catalog = Catalog(h);
         var all = Viewer(h, "all");
 
@@ -93,7 +93,7 @@ public sealed class ViewsCatalogTests : IDisposable
     [Fact]
     public async Task An_app_is_narrowed_to_the_models_its_manifest_names_so_a_document_outside_them_is_neither_listed_found_nor_opened()
     {
-        await using var h = await ViewsHarness.StartAsync(engines, StateEngineIds.Sqlite);
+        await using var h = await ViewsHarness.StartAsync(engines);
         var catalog = Catalog(h);
 
         Assert.Equal(["dashboard/sales", "report/summary"], (await catalog.BrowseAsync(Viewer(h, "app-sales"), new ReportCatalogQuery(Search: "/"))).Select(i => i.Id));
@@ -117,7 +117,7 @@ public sealed class ViewsCatalogTests : IDisposable
     [Fact]
     public async Task The_parameters_of_a_document_are_listed_with_their_type_default_and_the_attribute_their_values_come_from()
     {
-        await using var h = await ViewsHarness.StartAsync(engines, StateEngineIds.Sqlite);
+        await using var h = await ViewsHarness.StartAsync(engines);
         var catalog = Catalog(h);
         var all = Viewer(h, "all");
 
@@ -135,7 +135,7 @@ public sealed class ViewsCatalogTests : IDisposable
     [Fact]
     public async Task Open_says_which_document_to_render_with_its_layouts_and_checks_the_layout_and_the_parameters_against_the_document_and_is_audited()
     {
-        await using var h = await ViewsHarness.StartAsync(engines, StateEngineIds.Sqlite);
+        await using var h = await ViewsHarness.StartAsync(engines);
         var catalog = Catalog(h);
         var west = Viewer(h, "west");
 
@@ -179,7 +179,7 @@ public sealed class ViewsCatalogTests : IDisposable
     [Fact]
     public async Task A_browse_is_audited_with_its_count_and_never_the_search_text_and_an_audit_that_cannot_be_written_stops_the_answer()
     {
-        await using var h = await ViewsHarness.StartAsync(engines, StateEngineIds.Sqlite);
+        await using var h = await ViewsHarness.StartAsync(engines);
         var catalog = Catalog(h);
         await catalog.BrowseAsync(Viewer(h, "all"), new ReportCatalogQuery(Search: "confidential words"));
         await catalog.BrowseAsync(Viewer(h, "all"), new ReportCatalogQuery("/Dashboards"));
@@ -200,7 +200,7 @@ public sealed class ViewsCatalogTests : IDisposable
     [Fact]
     public async Task The_formats_a_document_can_be_taken_in_say_what_this_host_can_make_now_and_the_permissions_are_stated_as_unknown()
     {
-        await using var h = await ViewsHarness.StartAsync(engines, StateEngineIds.Sqlite);
+        await using var h = await ViewsHarness.StartAsync(engines);
         var all = Viewer(h, "all");
 
         // no exporter: the data formats are there and the two that need the browser say why not
@@ -227,7 +227,7 @@ public sealed class ViewsCatalogTests : IDisposable
     [Fact]
     public async Task Beside_a_fake_external_provider_the_merged_catalog_lists_both_opens_ours_as_a_document_and_an_unapproved_origin_as_a_link()
     {
-        await using var h = await ViewsHarness.StartAsync(engines, StateEngineIds.Sqlite);
+        await using var h = await ViewsHarness.StartAsync(engines);
         var external = new FakeCatalogProvider("ssrs", new ReportCatalogItem("{guid-7}", "/Dashboards/Finance margin", "Finance margin", ReportItemTypes.External, "ssrs"))
         {
             Opens = _ => new ReportCatalogOpening("x", ReportOpenModes.Frame, "Finance margin", Url: "https://reports.example.com/report/7?rs:Embed=true"),

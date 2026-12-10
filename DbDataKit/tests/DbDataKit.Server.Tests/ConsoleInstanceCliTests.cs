@@ -23,7 +23,7 @@ public sealed class ConsoleInstanceCliTests : IAsyncLifetime
         var o = new StringWriter();
         var e = new StringWriter();
         var context = new CliContext(o, e, TextReader.Null);
-        var exit = await ConsoleCli.RunAsync([.. args, "--repo", directory], context);
+        var exit = await TestConsole.RunAsync([.. args, "--repo", directory], context);
         return (exit, o.ToString(), e.ToString(), context.Data);
     }
 

@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { scratchDirectory } from '../playwright.config'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..')
-const consoleDll = path.join(repoRoot, 'DbDataKit/src/DbDataKit.Server/bin/Debug/net10.0/dbdatakit.dll')
+const consoleDll = path.join(repoRoot, 'DbDataKit/src/DbDataKit.Server/bin/Debug/net10.0/dbdatakit-console.dll')
 
 /**
  * Makes a new administrator the way an installer would (an invitation from the command line) and signs them in on `page` with a passkey held by a virtual authenticator of that page's browser context. Each person needs a

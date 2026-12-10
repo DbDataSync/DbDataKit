@@ -4,9 +4,12 @@ set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 fail=0
 check() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1"; fail=$((fail+1)); fi; }
-t() { TESTENV_ASSUME_RUNNING="$1" "$here/testenv.sh" env "${@:2}"; }
+t() { TESTENV_ASSUME_RUNNING="$1" env -u DBDATAKIT_TEST_STATE_ENGINE "$here/testenv.sh" env "${@:2}"; }
 
 check "nothing running prints nothing" '[ -z "$(t "" )" ]'
+check "a job's state engine is printed and required" '[[ "$(TESTENV_ASSUME_RUNNING=mssql DBDATAKIT_TEST_STATE_ENGINE=mssql "$here/testenv.sh" env --dotenv)" == *"DBDATAKIT_TEST_STATE_ENGINE=mssql"*"DBDATAKIT_TEST_REQUIRE_STATE_ENGINE=true"* ]]'
+check "a state engine that is not one is refused" '! DBDATAKIT_TEST_STATE_ENGINE=oracle "$here/testenv.sh" env > /dev/null 2>&1'
+check "up state starts nothing for sqlite" '[[ "$(DBDATAKIT_TEST_STATE_ENGINE=sqlite "$here/testenv.sh" up state)" == *"nothing to start"* ]]'
 check "mssql gives the canonical SQL Server variables" '[[ "$(t mssql)" == *"DBDATAKIT_TEST_MSSQL_SERVER"* && "$(t mssql)" != *POSTGRES* ]]'
 check "postgres gives the canonical PostgreSQL variables" '[[ "$(t postgres)" == *"DBDATAKIT_TEST_POSTGRES="* && "$(t postgres)" != *MSSQL* ]]'
 check "the ADO string is complete" '[[ "$(t mssql --dotenv)" == *"DBDATAKIT_TEST_MSSQL=Server=127.0.0.1,14330;User Id=sa;Password=DbKit_Test_Pw1;TrustServerCertificate=True;Encrypt=False"* ]]'
@@ -34,6 +37,10 @@ out="$(t "mssql postgres" dbdatabuild --dotenv)"
 check "build: SQL Server and PostgreSQL connection strings" '[[ "$out" == *"DBDATAKIT_TEST_MSSQL=Server=127.0.0.1,14330;"* && "$out" == *"DBDATAKIT_TEST_POSTGRES=Host=127.0.0.1;Port=15432;"* ]]'
 out="$(t postgres dbdatabuild --dotenv)"
 check "build: only PostgreSQL when only it runs" '[[ "$out" == *"DBDATAKIT_TEST_POSTGRES="* && "$out" != *DBDATAKIT_TEST_MSSQL* ]]'
+
+# The test domain
+out="$(t samba-ad --dotenv)"
+check "samba-ad: the realm, the KDC from the host, the accounts and the DC's name on the network" '[[ "$out" == *"DBDATAKIT_TEST_SAMBA_AD_REALM=DBKIT.TEST"* && "$out" == *"DBDATAKIT_TEST_SAMBA_AD_KDC=127.0.0.1:10088"* && "$out" == *"DBDATAKIT_TEST_SAMBA_AD_SERVICE_ACCOUNT=svc-dbdatakit"* && "$out" == *"DBDATAKIT_TEST_SAMBA_AD_DC_NAME=dc1.dbkit.test"* && "$out" != *MSSQL* ]]'
 
 # MySQL, MariaDB and Oracle
 out="$(t mysql --dotenv)"

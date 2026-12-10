@@ -1,3 +1,4 @@
+using DbDataKit.Testing.State;
 using DbDataKit.State;
 using DbDataKit.Web.Trust;
 using DbDataGateway.Server.Serving;
@@ -33,11 +34,9 @@ public sealed class StoreCallerAuditTests
     [Fact]
     public void A_change_request_a_trusted_app_proposes_carries_the_approval_label_in_the_stores_list()
     {
-        var folder = Path.Combine(Path.GetTempPath(), "cr-via-" + Guid.NewGuid().ToString("N")[..8]);
-        Directory.CreateDirectory(folder);
-        try
+        using var database = TestStateDatabase.Create();
         {
-            var requests = new GroupChangeRequests(StateDatabase.OpenModules(Path.Combine(folder, "state.db"), [DbDataGateway.Server.State.ServingModule.Module]));
+            var requests = new GroupChangeRequests(database.Open([DbDataGateway.Server.State.ServingModule.Module]));
             var changes = new System.Text.Json.Nodes.JsonArray();
             var direct = requests.Propose("territories", new StoreCaller("u1", "Ada", false, ServerRole.Author), "by hand", changes);
             var through = requests.Propose("territories", new StoreCaller("u1", "Ada", false, ServerRole.Author, "sales-portal 3, approved by grace (apr_1)"), "from the app", changes);
@@ -47,11 +46,6 @@ public sealed class StoreCallerAuditTests
             Assert.Equal("Ada, through sales-portal 3, approved by grace (apr_1)", listed[through.Id].ProposedByName);
             Assert.Equal("Ada, through sales-portal 3, approved by grace (apr_1)", (string?)listed[through.Id].ToJson()["proposed_by_name"]);
             Assert.Equal("u1", listed[through.Id].ProposedBy);
-        }
-        finally
-        {
-            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
-            try { Directory.Delete(folder, true); } catch (IOException) { }
         }
     }
 }

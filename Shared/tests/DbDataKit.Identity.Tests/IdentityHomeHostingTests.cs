@@ -1,3 +1,4 @@
+using DbDataKit.Testing.State;
 using System.Net;
 using System.Security.Cryptography;
 using System.Text.Json.Nodes;
@@ -17,17 +18,18 @@ namespace DbDataKit.Identity.Tests;
 /// </summary>
 public sealed class IdentityHomeHostingTests : IDisposable
 {
+    private readonly TestStateDatabases states = new();
     private readonly string _directory = Path.Combine(Path.GetTempPath(), "ddk-idhome-" + Guid.NewGuid().ToString("N")[..8]);
 
     public IdentityHomeHostingTests() => Directory.CreateDirectory(_directory);
 
     public void Dispose()
     {
-        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        states.Dispose();
         try { Directory.Delete(_directory, true); } catch (IOException) { /* released later */ }
     }
 
-    private StateDatabase NewDatabase(string name = "state.db") => StateDatabase.OpenModules(Path.Combine(_directory, name), IdentityHomeState.Modules);
+    private StateDatabase NewDatabase(string name = "state.db") => states.Open(name, IdentityHomeState.Modules);
 
     [Fact]
     public void Instances_given_the_same_key_share_the_signing_keys_and_another_key_cannot_read_them()

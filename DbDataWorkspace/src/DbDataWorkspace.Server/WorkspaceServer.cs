@@ -57,7 +57,7 @@ public static class WorkspaceServer
         try { WorkspaceSecrets.ForgetPublisherKeysAsync(settings.Directory, log).GetAwaiter().GetResult(); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or System.Security.Cryptography.CryptographicException)
         {
-            log($"The publisher keys of an earlier version could not be deleted from the secret store ({ex.Message}); delete them with `dbdataworkspace secret delete <name>`.");
+            log($"The publisher keys of an earlier version could not be deleted from the secret store ({ex.Message}); delete them with `dbdatakit-workspace secret delete <name>`.");
         }
         var instanceId = InstanceId(new GroupSettings(state));
         var files = new PairingFiles(settings.ServerYaml, Group: state);
@@ -160,7 +160,7 @@ public static class WorkspaceServer
 
     /// <summary>The state endpoints (<c>GET /api/v1/state</c>, the maintenance mode) over this server's state: the settings it was started with, the audit in a file beside <c>server.yaml</c> (the state has no audit module).</summary>
     private static StateManagement StateApi(WorkspaceSettings settings, string instanceId, IMaintenanceGate gate) => new(new StateManagementOptions(
-        WorkspaceSettings.Product, WorkspaceSettings.Product, "the server",
+        WorkspaceSettings.Product, WorkspaceCli.Program, "the server",
         () =>
         {
             var resolved = WorkspaceState.Resolve(settings.Directory);

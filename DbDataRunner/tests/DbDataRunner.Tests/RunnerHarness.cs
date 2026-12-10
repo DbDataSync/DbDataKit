@@ -5,6 +5,7 @@ using System.Text.Json.Nodes;
 using DbDataKit.Monitoring;
 using DbDataKit.Runner;
 using DbDataKit.State;
+using DbDataKit.Testing.State;
 using DbDataKit.Web.Trust;
 using DbDataRunner.Server;
 using Microsoft.AspNetCore.Builder;
@@ -13,12 +14,12 @@ using Microsoft.Extensions.DependencyInjection;
 namespace DbDataRunner.Tests;
 
 /// <summary>
-/// A real DbDataRunner server in a directory of its own (HTTPS on a free port, the real task host from the server project's build output, the task processes real), over a state on the engine the test names, with a console
+/// A real DbDataRunner server in a directory of its own (HTTPS on a free port, the real task host from the server project's build output, the task processes real), over a state on the run's engine (or the one the test names), with a console
 /// pairing and calling its management API the way a console does.
 /// </summary>
 public sealed class RunnerHarness : IAsyncDisposable
 {
-    private readonly StateEngines _engines = new();
+    private readonly TestStateDatabase? _database;
     private readonly ConsoleIdentity _console;
     private readonly List<string> _log = [];
     private PairedServer? _paired;
@@ -29,16 +30,17 @@ public sealed class RunnerHarness : IAsyncDisposable
     /// <param name="staging">Whether this runner follows staged versions and activates them (R17). Off by default: the older tests drive the manual publish API and expect a staged version to stay staged until they activate it.</param>
     /// <param name="allowEveryVersion">Every version of every package runs unsandboxed, allowed by "test" (the tests of the sandbox rule turn it off).</param>
     /// <param name="sharedState">The state of another harness: a second runner of the same group (or, on SQLite, a second server on the same file, which needs that harness's <paramref name="directory"/> too).</param>
-    public RunnerHarness(string engine, TimeSpan? tick = null, TimeSpan? grace = null, IReadOnlyList<string>? channels = null, StateSettings? sharedState = null, string? directory = null, long? maxArtifactBytes = null, TimeSpan? lease = null, bool staging = false, Func<PackageManifest, string?>? stagingContracts = null, TimeSpan? activationMaxWait = null, bool allowEveryVersion = true)
+    public RunnerHarness(string? engine = null, TimeSpan? tick = null, TimeSpan? grace = null, IReadOnlyList<string>? channels = null, StateSettings? sharedState = null, string? directory = null, long? maxArtifactBytes = null, TimeSpan? lease = null, bool staging = false, Func<PackageManifest, string?>? stagingContracts = null, TimeSpan? activationMaxWait = null, bool allowEveryVersion = true)
     {
         // a short path: the socket's directory is in it, and a Unix socket's path has a small limit
         Directory = directory ?? System.IO.Directory.CreateTempSubdirectory("dbdr-").FullName;
         _ownsDirectory = directory is null;
         // runners of one group share their paired clients, so each harness is a console of its own
         _console = new(sharedState is null ? "console-1" : "console-" + Guid.NewGuid().ToString("N")[..8], ConsoleSigningKey.Generate());
+        _database = sharedState is null ? TestStateDatabase.CreateFor(Directory, engine) : null;
         Settings = new RunnerSettings(Directory, new Uri("https://127.0.0.1:0"))
         {
-            State = sharedState ?? _engines.Provision(engine),
+            State = sharedState ?? _database!.ResolvedSettings,
             Tick = tick ?? TimeSpan.FromMilliseconds(100),
             CancellationGrace = grace ?? TimeSpan.FromSeconds(10),
             InstanceHeartbeat = TimeSpan.FromSeconds(1),
@@ -63,6 +65,17 @@ public sealed class RunnerHarness : IAsyncDisposable
     public const string WebhookSecret = "s3cret-for-tests";
 
     public string Directory { get; }
+
+    /// <summary>An environment for a command on this runner's directory: the state variables name the runner's state, every other name is unset.</summary>
+    public Func<string, string?> StateVariables => name => name switch
+    {
+        SuiteEnvironment.StateEngineVariable => Settings.State.Engine,
+        SuiteEnvironment.StateConnectionVariable => Settings.State.ConnectionString,
+        _ => null,
+    };
+
+    /// <summary>The test database the runner's state is on; null when the harness shares another harness's state.</summary>
+    public TestStateDatabase? Database => _database;
 
     /// <summary>The console the harness pairs as: what signs its tokens and, in a test of a DDL run, the control service's approval.</summary>
     public ConsoleIdentity Console => _console;
@@ -187,7 +200,7 @@ public sealed class RunnerHarness : IAsyncDisposable
     {
         await StopAsync();
         _http?.Dispose();
-        _engines.Dispose();
+        _database?.Dispose();
         if (_ownsDirectory)
             try { System.IO.Directory.Delete(Directory, recursive: true); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* temp */ }

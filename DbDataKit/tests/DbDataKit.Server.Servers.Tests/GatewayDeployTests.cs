@@ -115,7 +115,7 @@ public sealed class GatewayDeployTests : IAsyncLifetime
         // the Workspace server: Bun from the vendored store for an app, the stand-in for a Build project
         var workspaceDirectory = Path.Combine(root, "workspace");
         Directory.CreateDirectory(workspaceDirectory);
-        workspace = WorkspaceServer.Build(new WorkspaceSettings(workspaceDirectory, new Uri("https://127.0.0.1:0"))
+        workspace = TestConsole.Build(new WorkspaceSettings(workspaceDirectory, new Uri("https://127.0.0.1:0"))
         {
             BuildEngine = new DbDataWorkspace.Tests.ScriptBuildEngine(tool),
             Apps = new WorkspaceAppSettings(store, null, null, NetworkIsolator.IsAvailable ? NetworkIsolation.Required : NetworkIsolation.IfAvailable, 180),
@@ -125,7 +125,7 @@ public sealed class GatewayDeployTests : IAsyncLifetime
         await workspace.StartAsync();
 
         var consoleDirectory = Path.Combine(root, "console");
-        console = ConsoleHost.Build(new ConsoleSettings(consoleDirectory, new Uri("https://localhost:0")), ConsoleHost.Certificate(consoleDirectory), _ => { }, webRoot: Path.Combine(consoleDirectory, "none"));
+        console = TestConsole.Build(new ConsoleSettings(consoleDirectory, new Uri("https://localhost:0")), ConsoleHost.Certificate(consoleDirectory), _ => { }, webRoot: Path.Combine(consoleDirectory, "none"));
         await console.StartAsync();
         http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true, UseCookies = false }) { BaseAddress = new Uri(console.Urls.First()), Timeout = TimeSpan.FromMinutes(4) };
         personId = console.Services.GetRequiredService<IUserAccounts>().CreateUser("Ada Admin", null, UserRole.Admin).Id;

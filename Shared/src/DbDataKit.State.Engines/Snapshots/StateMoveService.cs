@@ -79,7 +79,7 @@ public sealed record MoveOptions
     /// <summary>The encrypted columns to try to decrypt in the target before the settings are written; empty: none is checked (a product that keeps no encrypted value in its state, or that has not named them).</summary>
     public IReadOnlyList<StateSecretSample> SecretSamples { get; init; } = [];
 
-    /// <summary>The command that restarts this product's service (<c>dbdatakit service restart</c>), named in the instruction after a move; null: the instruction says to restart the service without naming a command.</summary>
+    /// <summary>The command that restarts this product's service (<c>dbdatakit-console service restart</c>), named in the instruction after a move; null: the instruction says to restart the service without naming a command.</summary>
     public string? RestartCommand { get; init; }
 
     /// <summary>The name added to the settings file for the copy of its previous content (<c>.before-state-move</c>).</summary>

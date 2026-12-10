@@ -17,7 +17,7 @@ public sealed class ConsoleHousekeepingTests : IDisposable
     private readonly List<string> _directories = [];
     private readonly List<IDisposable> _databases = [];
 
-    public static TheoryData<string> Engines => ["sqlite", "postgres", "mssql"];
+    public static TheoryData<string> Engines => ["postgres", "mssql"];
 
     public void Dispose()
     {
@@ -31,17 +31,13 @@ public sealed class ConsoleHousekeepingTests : IDisposable
     {
         var directory = Path.Combine(Path.GetTempPath(), "ddk-console-housekeeping-" + Guid.NewGuid().ToString("N")[..8]);
         _directories.Add(directory);
-        var state = new StateSettings();
-        if (engine != "sqlite")
-        {
-            var scratch = ScratchStateDatabase.For(engine);
-            _databases.Add(scratch);
-            state = new StateSettings(engine, scratch.Connection);
-        }
+        var scratch = TestStateDatabase.Create(engine);
+        _databases.Add(scratch);
+        var state = scratch.Settings;
 
         state = state with { Housekeeping = new StateHousekeepingSettings { RetentionEvery = TimeSpan.FromSeconds(1), BackupDirectory = "backups", BackupEvery = TimeSpan.FromSeconds(1), BackupKeep = 2 } };
         var settings = new ConsoleSettings(directory, new Uri("https://localhost:0"), State: state);
-        var app = ConsoleHost.Build(settings, ConsoleHost.Certificate(directory), _ => { }, webRoot: directory);
+        var app = TestConsole.Build(settings, ConsoleHost.Certificate(directory), _ => { }, webRoot: directory);
         await app.StartAsync();
         try
         {
@@ -78,7 +74,7 @@ public sealed class ConsoleHousekeepingTests : IDisposable
         var file = ConsoleState.SettingsFileIn(directory);
         File.WriteAllText(file, "runner:\n  enabled: true\n  backup_directory: backups\n");
 
-        var refused = Assert.Throws<InvalidOperationException>(() => ConsoleHost.Build(new ConsoleSettings(directory, new Uri("https://localhost:0")), ConsoleHost.Certificate(directory), _ => { }, webRoot: directory));
+        var refused = Assert.Throws<InvalidOperationException>(() => TestConsole.Build(new ConsoleSettings(directory, new Uri("https://localhost:0")), ConsoleHost.Certificate(directory), _ => { }, webRoot: directory));
 
         Assert.Contains(file, refused.Message, StringComparison.Ordinal);
         Assert.Contains("state.housekeeping", refused.Message, StringComparison.Ordinal);
@@ -91,10 +87,10 @@ public sealed class ConsoleHousekeepingTests : IDisposable
         var output = new StringWriter();
         var error = new StringWriter();
 
-        var exit = await ConsoleCli.RunAsync(["runner", "accept-production", "--yes"], new DbDataKit.Cli.CliContext(output, error, TextReader.Null));
+        var exit = await TestConsole.RunAsync(["runner", "accept-production", "--yes"], new DbDataKit.Cli.CliContext(output, error, TextReader.Null));
 
         Assert.Equal(DbDataKit.Cli.CliExit.Usage, exit);
-        Assert.Contains("dbdatakit: 'runner' is not a command.", error.ToString(), StringComparison.Ordinal);
+        Assert.Contains("dbdatakit-console: 'runner' is not a command.", error.ToString(), StringComparison.Ordinal);
         Assert.Empty(output.ToString());
     }
 }

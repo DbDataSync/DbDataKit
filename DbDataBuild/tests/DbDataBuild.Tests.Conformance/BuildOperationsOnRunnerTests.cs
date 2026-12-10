@@ -4,7 +4,7 @@ using Xunit;
 namespace DbDataBuild.Tests.Conformance;
 
 /// <summary>
-/// (A part of the apply group.) Plan 28c E21, Build's half through a real runner process: `project publish --to runner --operations` publishes the project's person-driven writes to a real dbdatarunner (in process, its task process real,
+/// (A part of the apply group.) Plan 28c E21, Build's half through a real runner process: `project publish --to runner --operations` publishes the project's person-driven writes to a real dbdatakit-runner (in process, its task process real,
 /// the published tool as the runtime package, <see cref="BuildRuntimePackage"/>), the write login is the runner's own secret behind the channel's binding, and a run of `apply_plan` asked for on a person's behalf applies a plan that
 /// person made: the tracking tables name the person as the runner recorded them, and nobody else. What the in-process proof (<c>ApplyOnRunnerConformanceTests</c>) does not reach is this process path: the package as published, the slot's
 /// login resolved by the runner, the requester carried into the task process.

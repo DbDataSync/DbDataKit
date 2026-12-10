@@ -3,30 +3,40 @@ using DbDataKit.Runner.Api;
 using DbDataKit.Cli;
 using DbDataKit.Monitoring;
 using DbDataKit.State;
+using DbDataKit.Testing.State;
 using DbDataRunner.Server;
 
 namespace DbDataRunner.Tests;
 
-/// <summary>The command line of <c>dbdatarunner</c>: its help as a snapshot, the shared nouns, and the runner's own verbs (<c>package install</c>, <c>tasks</c>, <c>runs</c>) on the state a server shares.</summary>
+/// <summary>The command line of <c>dbdatakit-runner</c>: its help as a snapshot, the shared nouns, and the runner's own verbs (<c>package install</c>, <c>tasks</c>, <c>runs</c>) on the state a server shares.</summary>
 public sealed class RunnerCliTests : IDisposable
 {
     private readonly string _directory = Directory.CreateTempSubdirectory("dbdr-cli-").FullName;
 
     public void Dispose()
     {
+        _state?.Dispose();
         try { Directory.Delete(_directory, recursive: true); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* temp */ }
     }
 
-    private static async Task<(int Exit, string Out, string Error)> RunIn(string directory, params string[] args)
+    private TestStateDatabase? _state;
+
+    /// <summary>The state the commands of a test share, made the first time a test runs a command on the directory.</summary>
+    private TestStateDatabase State => _state ??= TestStateDatabase.Create();
+
+    private static async Task<(int Exit, string Out, string Error)> RunIn(string directory, Func<string, string?> environment, params string[] args)
     {
         var (output, error) = (new StringWriter(), new StringWriter());
-        // no variable of the environment reaches the command: SQLite in the directory
-        var exit = await RunnerCli.Router(_ => null).RunAsync([.. args, "--repo", directory], new CliContext(output, error, TextReader.Null));
+        // only the state's variables reach the command, nothing of the process's environment
+        var exit = await RunnerCli.Router(environment).RunAsync([.. args, "--repo", directory], new CliContext(output, error, TextReader.Null));
         return (exit, output.ToString(), error.ToString());
     }
 
-    private Task<(int Exit, string Out, string Error)> Run(params string[] args) => RunIn(_directory, args);
+    /// <summary>A command on the state of a running harness, as the variables of its service would name it.</summary>
+    private static Task<(int Exit, string Out, string Error)> RunIn(RunnerHarness h, params string[] args) => RunIn(h.Directory, h.StateVariables, args);
+
+    private Task<(int Exit, string Out, string Error)> Run(params string[] args) => RunIn(_directory, State.Environment, args);
 
     private static string Help()
     {
@@ -36,7 +46,7 @@ public sealed class RunnerCliTests : IDisposable
         {
             var output = new StringWriter();
             router.RunAsync(words, new CliContext(output, TextWriter.Null, TextReader.Null)).GetAwaiter().GetResult();
-            text.WriteLine($"$ dbdatarunner {string.Join(' ', words)}");
+            text.WriteLine($"$ {RunnerCli.Program} {string.Join(' ', words)}");
             text.WriteLine(output.ToString().ReplaceLineEndings("\n").TrimEnd());
             text.WriteLine();
         }
@@ -53,7 +63,7 @@ public sealed class RunnerCliTests : IDisposable
         var (output, error) = (new StringWriter(), new StringWriter());
         var exit = await RunnerCli.RunAsync(["package", verb, .. rest], new CliContext(output, error, TextReader.Null));
         Assert.Equal(CliExit.Usage, exit);
-        Assert.Equal($"dbdatarunner package: '{verb}' is not a verb. Run 'dbdatarunner package help' for the list.", error.ToString().Trim());
+        Assert.Equal($"dbdatakit-runner package: '{verb}' is not a verb. Run 'dbdatakit-runner package help' for the list.", error.ToString().Trim());
         Assert.Empty(output.ToString());
         Assert.DoesNotContain(RunnerCli.Router(_ => null).Nouns.Single(n => n.Name == "package").Verbs, v => v.Name == verb);
     }
@@ -72,7 +82,7 @@ public sealed class RunnerCliTests : IDisposable
         var (chosen, said, _) = await Run("package", "allow-production-binding", "orders", "dst", "dev", "--confirm", "--note", "load test");
         Assert.Equal(CliExit.Ok, chosen);
         Assert.Contains("Recorded: dev may use production's connection for dst of orders", said);
-        var state = RunnerState.Open(_directory);
+        var state = RunnerState.Open(_directory, State.ResolvedSettings);
         Assert.True(new PostureChoices(state).IsChosen("bindings/runner/orders/dst/dev", "production_binding_on_non_production"));
         Assert.False(new PostureChoices(state).IsChosen("bindings/runner/orders/dst/test", "production_binding_on_non_production"));
 
@@ -150,7 +160,7 @@ public sealed class RunnerCliTests : IDisposable
         Assert.Equal(2, (await Run("tasks", "run", "sample-dev-ok")).Exit);
         Assert.Equal(2, (await Run("tasks", "run", "sample/dev/ok", "noequals")).Exit);
 
-        var entries = new AuditLog(RunnerState.Open(_directory), RunnerState.ServiceId).Read(new AuditQuery(VerbPrefix: "runner.")).Select(e => e.Entry.Verb).Reverse().ToList();
+        var entries = new AuditLog(RunnerState.Open(_directory, State.ResolvedSettings), RunnerState.ServiceId).Read(new AuditQuery(VerbPrefix: "runner.")).Select(e => e.Entry.Verb).Reverse().ToList();
         Assert.Equal(["runner.package.install", "runner.task.pause", "runner.task.resume", "runner.task.run"], entries.Distinct());
 
         Assert.Contains("No run yet.", (await Run("runs", "list")).Out);
@@ -161,18 +171,18 @@ public sealed class RunnerCliTests : IDisposable
     [Fact]
     public async Task A_task_queued_from_the_command_line_is_run_by_a_server_on_the_same_state_and_listed_with_its_runs()
     {
-        await using var h = new RunnerHarness(StateEngineIds.Sqlite);
+        await using var h = new RunnerHarness();
         h.Install(SamplePackage.Task("ok"));
         await h.StartAsync();
 
-        var queued = await RunIn(h.Directory, "tasks", "run", "sample/dev/ok");
+        var queued = await RunIn(h, "tasks", "run", "sample/dev/ok");
         Assert.True(queued.Exit == 0, queued.Error);
         await h.WaitAsync(async () => (await h.RunsAsync("?package=sample&outcome=succeeded")).Count == 1 ? "done" : null, "the server to run what the command queued");
 
-        var runs = await RunIn(h.Directory, "runs", "list", "--package", "sample", "--channel", "dev", "--task", "ok", "--outcome", "succeeded");
+        var runs = await RunIn(h, "runs", "list", "--package", "sample", "--channel", "dev", "--task", "ok", "--outcome", "succeeded");
         Assert.Equal(0, runs.Exit);
         Assert.Contains("succeeded  sample/dev/ok  v1  attempt 1", runs.Out);
-        Assert.Contains("sample/dev/ok  v1", (await RunIn(h.Directory, "tasks", "list")).Out);
+        Assert.Contains("sample/dev/ok  v1", (await RunIn(h, "tasks", "list")).Out);
     }
 
     [Fact]

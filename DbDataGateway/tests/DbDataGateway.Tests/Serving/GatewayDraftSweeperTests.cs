@@ -1,4 +1,5 @@
 using DbDataKit.State;
+using DbDataKit.Testing.State;
 using DbDataGateway.Server.Configuration;
 using DbDataGateway.Server.Serving;
 
@@ -7,11 +8,13 @@ namespace DbDataGateway.Tests.Serving;
 /// <summary>Plan 21 CH07: the Gateway's expiry of idle drafts reads <c>store.idleDays</c> and <c>store.noticeDays</c> at each pass and has the defaults the Store has. The sweep itself is the shared <c>DraftSweep</c>, tested on both engines in DraftTests.</summary>
 public sealed class GatewayDraftSweeperTests : IDisposable
 {
-    private readonly string file = Path.Combine(Path.GetTempPath(), "dbdata-draft-sweeper-" + Guid.NewGuid().ToString("N") + ".db");
+    private TestStateDatabase? _database;
+
+    private TestStateDatabase Database => _database ??= TestStateDatabase.Create();
 
     public void Dispose()
     {
-        foreach (var path in new[] { file, file + "-wal", file + "-shm" }.Where(File.Exists)) File.Delete(path);
+        _database?.Dispose();
     }
 
     [Fact]
@@ -20,8 +23,7 @@ public sealed class GatewayDraftSweeperTests : IDisposable
         var defaults = new StoreModuleOptions();
         Assert.Equal((30, 7), (defaults.IdleDays, defaults.NoticeDays));
 
-        var layout = StateLayout.Create(StateEngineIds.Sqlite, [DefinitionsModule.Module], new StateScope(Group: "main"));
-        var models = new PublishedEntityModels(new DefinitionStore(new StateDatabase(file, layout)));
+        var models = new PublishedEntityModels(new DefinitionStore(Database.Open([DefinitionsModule.Module], new StateScope(Group: "main"))));
         var api = new GroupStoreApi(() => new GatewayOptions(), null!, models, null!);
         var asked = 0;
         var sweeper = new GatewayDraftSweeper(api, null!, () => { asked++; return new StoreModuleOptions { IdleDays = 10 + asked }; }, Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance);

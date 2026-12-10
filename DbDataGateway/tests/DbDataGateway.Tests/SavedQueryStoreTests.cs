@@ -2,11 +2,11 @@ using DbDataKit.Semantic;
 using DbDataKit.Serving;
 using DbDataKit.State;
 using DbDataGateway.Server.State;
-using Npgsql;
+using DbDataKit.Testing.State;
 
 namespace DbDataGateway.Tests;
 
-/// <summary>User-owned saved queries in the Gateway's state database (plan 19, J27): saved with history, shared by user, group or everyone, and found by the model source for whoever may see them. On SQLite, and on PostgreSQL when the shared engines are up.</summary>
+/// <summary>User-owned saved queries in the Gateway's state database (plan 19, J27): saved with history, shared by user, group or everyone, and found by the model source for whoever may see them. On PostgreSQL, and on SQL Server when the shared engines are up.</summary>
 public sealed class SavedQueryStoreTests : IDisposable
 {
     private readonly string _dir = Directory.CreateTempSubdirectory("dbgateway-saved-").FullName;
@@ -69,35 +69,12 @@ public sealed class SavedQueryStoreTests : IDisposable
 
     [Fact]
     public void Saved_queries_are_kept_with_history_and_seen_only_by_whoever_they_are_shared_with() =>
-        Exercise(new SavedQueryStore(GatewayState.Open(_dir)));
+        Exercise(new SavedQueryStore(TestGateway.StateOf(_dir)));
 
     [Fact]
-    public void The_same_on_a_postgresql_database_the_operator_names()
+    public void The_same_on_a_sql_server_database_the_operator_names()
     {
-        var server = Environment.GetEnvironmentVariable("DBDATAKIT_TEST_POSTGRES");
-        if (server is null) Assert.Skip("set DBDATAKIT_TEST_POSTGRES to run on PostgreSQL");
-
-        var name = $"gateway_saved_{Guid.NewGuid():N}";
-        using (var admin = new NpgsqlConnection(server))
-        {
-            admin.Open();
-            using var create = admin.CreateCommand();
-            create.CommandText = $"CREATE DATABASE {name}";
-            create.ExecuteNonQuery();
-        }
-        try
-        {
-            var connection = new NpgsqlConnectionStringBuilder(server) { Database = name }.ConnectionString;
-            Exercise(new SavedQueryStore(GatewayState.Open(_dir, new StateSettings("postgres", connection))));
-        }
-        finally
-        {
-            NpgsqlConnection.ClearAllPools();
-            using var admin = new NpgsqlConnection(server);
-            admin.Open();
-            using var drop = admin.CreateCommand();
-            drop.CommandText = $"DROP DATABASE IF EXISTS {name} WITH (FORCE)";
-            drop.ExecuteNonQuery();
-        }
+        using var database = TestStateDatabase.Create("mssql");
+        Exercise(new SavedQueryStore(GatewayState.Open(_dir, database.ResolvedSettings)));
     }
 }

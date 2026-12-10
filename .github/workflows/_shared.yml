@@ -69,11 +69,6 @@ jobs:
         with:
           # the pull request's history, for scripts/affected.py
           fetch-depth: ${{ inputs.affected-only && '0' || '1' }}
-      - uses: actions/setup-dotnet@v6
-        with:
-          dotnet-version: "10.0.x"
-          cache: true
-          cache-dependency-path: "Shared/**/*.csproj"
       # The solution filter of the affected projects (only on a pull request), then this job's part of it (or of the whole solution) in
       # part.slnf; `count` is 0 when the part holds no project (the change affects only DbDataSandbox/, say), and nothing is built here.
       - name: Choose the affected projects
@@ -97,6 +92,12 @@ jobs:
           out=$("$py" -I scripts/solution_part.py "$SOURCE" Shared/part.slnf "$WHICH" "$STATE_TESTS")
           echo "$out"
           echo "count=$(echo "$out" | sed -E 's/.*: ([0-9]+) project.*/\1/')" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: "10.0.x"
+          # a part with no project builds nothing, so no NuGet folder is made and the post step would fail saving it
+          cache: ${{ steps.pick.outputs.count != '0' }}
+          cache-dependency-path: "Shared/**/*.csproj"
       - name: Install unixODBC
         if: runner.os == 'Linux'
         uses: ./.github/actions/apt-cache
@@ -118,7 +119,28 @@ jobs:
       - name: Start the shared engines (SQL Server, PostgreSQL)
         if: runner.os == 'Linux' && inputs.engines
         working-directory: .
-        run: testenv/testenv.sh up mssql postgres
+        env:
+          DBDATAKIT_TEST_STATE_ENGINE: postgres   # the state engine of this job's tests: testenv starts it and requires it (Shared/src/DbDataKit.Testing.State)
+        run: |
+          testenv/testenv.sh up state mssql postgres
+          testenv/testenv.sh env --dotenv | grep '^DBDATAKIT_TEST_\(STATE_ENGINE\|REQUIRE_STATE_ENGINE\)=' >> "$GITHUB_ENV"
+      # the suites' tests keep their state in a database of their own on the job's state engine (DbDataKit.Testing.State), so it runs on every Linux leg
+      - name: Start the state engine
+        if: runner.os == 'Linux' && !inputs.engines
+        working-directory: .
+        env:
+          DBDATAKIT_TEST_STATE_ENGINE: postgres   # the state engine of this job's tests: testenv starts it and requires it (Shared/src/DbDataKit.Testing.State)
+        run: |
+          testenv/testenv.sh up state
+          testenv/testenv.sh env --dotenv | grep '^DBDATAKIT_TEST_\(STATE_ENGINE\|REQUIRE_STATE_ENGINE\)=' >> "$GITHUB_ENV"
+      # A Windows runner has no container for PostgreSQL or SQL Server, so there the tests keep their state in SQLite files, required
+      # (Shared/src/DbDataKit.Testing.State); without this they ask for PostgreSQL, the default, and skip or fail.
+      - name: Name the state engine (Windows, SQLite)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          echo "DBDATAKIT_TEST_STATE_ENGINE=sqlite" >> "$GITHUB_ENV"
+          echo "DBDATAKIT_TEST_REQUIRE_STATE_ENGINE=true" >> "$GITHUB_ENV"
       - name: Add Microsoft's package source
         if: runner.os == 'Linux' && inputs.engines
         run: |
@@ -133,7 +155,7 @@ jobs:
           name: shared-msodbcsql18
           packages: msodbcsql18
       - name: Point the suite at the engines
-        if: runner.os == 'Linux' && inputs.engines
+        if: runner.os == 'Linux'
         working-directory: .
         run: testenv/testenv.sh env dbdatakit --dotenv >> "$GITHUB_ENV"
 

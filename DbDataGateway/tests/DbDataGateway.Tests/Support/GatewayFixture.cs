@@ -75,7 +75,7 @@ public sealed class GatewayFixture : IAsyncLifetime
         };
         HomeSeed.Open(settings, ["duck", "duck_ro", "duck_strict", "duck_off", "duck_lake"], defaultSource: "duck");
 
-        _app = GatewayHost.Build([], b => b.Configuration.AddInMemoryCollection(settings));
+        _app = TestGateway.Build([], b => b.Configuration.AddInMemoryCollection(settings));
         await _app.StartAsync();
         AliceToken = HomeSeed.ServiceAccount(_app.Services.GetRequiredService<DbDataKit.State.StateDatabase>(), "alice");
         var feature = _app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!;

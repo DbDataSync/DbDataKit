@@ -2,7 +2,7 @@
 # The Store runtime package for a platform (plan 33 SC24): the dbdatastore program as files a runner stores by hash, and the manifest that says how to start it (`dbdatastore --runner`).
 #   scripts/publish-runtime.sh [rid] [outdir]     rid is win-x64 or linux-x64 (default linux-x64), outdir defaults to ./publish/runtime-<rid>
 # Writes <outdir>/package.yaml and <outdir>/files/bin/..., then checks the sizes (Build's scripts/runtime-sizes.sh: a file above 400 MiB fails).
-# Install for a try:   dbdatarunner package install <outdir>/package.yaml <outdir>/files --channel <channel>
+# Install for a try:   dbdatakit-runner package install <outdir>/package.yaml <outdir>/files --channel <channel>
 # VERSION=1.2.3 stamps the build and the manifest; otherwise the version of src/DbDataStore.Server.
 set -euo pipefail
 cd "$(dirname "$0")/.."

@@ -6,7 +6,7 @@ namespace DbDataWorkspace.Server;
 /// <summary>
 /// The Workspace server's outbound list, kept in its state (<see cref="GroupOutboundList"/>), which names the package sources and the projects' git remotes. The server registers one
 /// <see cref="OutboundGate"/> for the code of its own process; a destination that is not listed is refused before anything connects, and the refusal is written to the management audit.
-/// Programs the server starts (<c>dbdatarunner</c>, <c>dotnet</c>, Bun) open their own connections, which the gate does not see; the restore of a Sync set's libraries in this process does not go through the gate either.
+/// Programs the server starts (<c>dbdatakit-runner</c>, <c>dotnet</c>, Bun) open their own connections, which the gate does not see; the restore of a Sync set's libraries in this process does not go through the gate either.
 /// </summary>
 public static class WorkspaceOutbound
 {
@@ -17,7 +17,7 @@ public static class WorkspaceOutbound
     public const string AuditCommand = "outbound.refused";
 
     /// <summary>Where an administrator edits the list, for a refusal of an <c>outbound:</c> line left in <c>server.yaml</c>.</summary>
-    public const string WhereEdited = "on the Workspace's page of projects in the console, or with `dbdataworkspace outbound set`";
+    public const string WhereEdited = "on the Workspace's page of projects in the console, or with `dbdatakit-workspace outbound set`";
 
     /// <summary>
     /// Writes a refusal to the management audit, as the server itself: the command <c>outbound.refused</c>, the destination (host and port) as the target and the operation in the outcome.

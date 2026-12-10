@@ -75,7 +75,6 @@ public sealed class SessionStoreTests : IDisposable
 
     public void Dispose()
     {
-        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
         DbDataGateway.Tests.Config.TestFolder.Delete(_directory);
     }
 
@@ -84,7 +83,7 @@ public sealed class SessionStoreTests : IDisposable
     {
         options.DataDirectory = _directory;
         var monitor = new StaticMonitor(options);
-        var state = DbDataGateway.Server.State.GatewayState.Open(_directory);
+        var state = TestGateway.StateOf(_directory);
         return new SessionStore(monitor, clock, state, new DbDataGateway.Server.State.GroupSessionKey(state, monitor));
     }
 

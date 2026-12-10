@@ -43,6 +43,8 @@ $binThis = Join-Path $binRoot $versionName
 $base = $binThis
 function UnderFolder([string]$path, [string]$folder) { return ($path -and $path.StartsWith($folder.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase)) }
 function ExeOf($member, [string]$root) { return (Join-Path (Join-Path $root $member.Folder) $member.Exe) }
+# the command a person types for a member (its program file without .exe, dbdatakit-gateway), which messages name
+function ProgramOf($member) { return [IO.Path]::GetFileNameWithoutExtension($member.Exe) }
 $consoleMember = $Members[0]
 #endregion
 
@@ -54,7 +56,7 @@ foreach ($m in $Members) {
   if (-not $m.Service) { continue }
   $registered = ServicePath $m.Service
   if ($registered -and -not (UnderFolder $registered $appDir) -and -not (UnderFolder $registered $binRoot)) {
-    Fail "the service $($m.Service) is registered from '$registered', not from this package. Use one install route per machine: remove that one first ($($m.Product) service uninstall, then uninstall the product)."
+    Fail "the service $($m.Service) is registered from '$registered', not from this package. Use one install route per machine: remove that one first ($(ProgramOf $m) service uninstall, then uninstall the product)."
   }
 }
 #endregion
@@ -79,7 +81,7 @@ function WaitHealthy($member) {
     if ((Run $exe @('health', 'check')).Code -eq 0) { return }
     Start-Sleep -Seconds 2
   }
-  Fail "$($member.Product) did not answer its health check in two minutes (the service is $((Get-Service -Name $member.Service).Status)); look at the Application event log and run: $($member.Product) service check"
+  Fail "$($member.Product) did not answer its health check in two minutes (the service is $((Get-Service -Name $member.Service).Status)); look at the Application event log and run: $(ProgramOf $member) service check"
 }
 function Registered($member) {
   $exe = ExeOf $member $base
@@ -93,7 +95,7 @@ function Registered($member) {
     Say "re-pointing $($member.Service) from $path"
   }
   $result = Run $exe (@($member.Register -split ' ') | Where-Object { $_ })
-  if ($result.Code -ne 0) { Fail "$($member.Product) $($member.Register) exited $($result.Code): $($result.Output.Trim())" }
+  if ($result.Code -ne 0) { Fail "$(ProgramOf $member) $($member.Register) exited $($result.Code): $($result.Output.Trim())" }
   Say "registered $($member.Service)"
 }
 function Started($member) {
@@ -112,10 +114,10 @@ function Paired($member) {
   Started $member
   $made = Run $exe @('server', 'pair', '--max-role', $member.Roles)
   $found = [regex]::Match($made.Output, 'Pairing code: (\S+)')
-  if ($made.Code -ne 0 -or -not $found.Success) { Fail "$($member.Product) server pair failed (exit $($made.Code))." }
+  if ($made.Code -ne 0 -or -not $found.Success) { Fail "$(ProgramOf $member) server pair failed (exit $($made.Code))." }
   $code = $found.Groups[1].Value
   $added = Run $consoleExe @('instance', 'add', $member.Address, '--code', $code, '--name', $member.Product)
-  if ($added.Code -ne 0) { Fail "the console could not pair $($member.Product) at $($member.Address): $((Scrub $added.Output $code).Trim()). Make a new code with '$($member.Product) server pair --max-role $($member.Roles)' and run: dbdatakit instance add $($member.Address) --code <code>" }
+  if ($added.Code -ne 0) { Fail "the console could not pair $($member.Product) at $($member.Address): $((Scrub $added.Output $code).Trim()). Make a new code with '$(ProgramOf $member) server pair --max-role $($member.Roles)' and run: dbdatakit-console instance add $($member.Address) --code <code>" }
   $code = $null
   Say "paired $($member.Product) with the console"
 }
@@ -142,9 +144,9 @@ $setupLink = $null
 if (Test-Path $firstRun) { $found = Select-String -Path $firstRun -Pattern 'https://\S+/invite#\S+' | Select-Object -First 1; if ($found) { $setupLink = $found.Matches[0].Value } }
 if ($setupLink) {
   Say "Open this link once to create the first administrator. It works once and ends after 24 hours: $setupLink"
-  Say "If it ended or was lost, make a new one on this machine with: dbdatakit setup link --url $($consoleMember.Address) (it is also in $firstRun)."
+  Say "If it ended or was lost, make a new one on this machine with: dbdatakit-console setup link --url $($consoleMember.Address) (it is also in $firstRun)."
 } else {
-  Say "The console has a user already, so it made no setup link. To let someone in: dbdatakit user invite --email <address>."
+  Say "The console has a user already, so it made no setup link. To let someone in: dbdatakit-console user invite --email <address>."
 }
 Say 'Settings and data stay under %ProgramData%\DbDataKit when the package is uninstalled.'
 #endregion
@@ -185,7 +187,7 @@ if ($global) {
           $own = ServicePath $m.Service
           if (-not $own -or -not (Test-Path -LiteralPath $own)) { $own = $exe }
           $removed = Run $own (@($m.Unregister -split ' ') | Where-Object { $_ })
-          if ($removed.Code -ne 0) { Write-Warning "dbdatakit-full: $($m.Product) $($m.Unregister) exited $($removed.Code): $($removed.Output.Trim())" }
+          if ($removed.Code -ne 0) { Write-Warning "dbdatakit-full: $(ProgramOf $m) $($m.Unregister) exited $($removed.Code): $($removed.Output.Trim())" }
         }
       } catch { Write-Warning "dbdatakit-full: $($m.Product): $($_.Exception.Message)" }
     }

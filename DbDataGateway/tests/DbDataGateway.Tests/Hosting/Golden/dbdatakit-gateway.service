@@ -5,18 +5,18 @@ Wants=network-online.target
 
 [Service]
 Type=notify
-ExecStart=/opt/dbdatagateway/dbdatagateway server run
-WorkingDirectory=/opt/dbdatagateway
+ExecStart=/opt/dbdatakit-gateway/dbdatakit-gateway server run
+WorkingDirectory=/opt/dbdatakit-gateway
 Restart=on-failure
 RestartSec=5
 TimeoutStopSec=45
 
 # Identity
-User=dbdatagateway
+User=dbdatakit-gateway
 Group=dbdatakit
 StateDirectory=dbdatakit/gateway
 StateDirectoryMode=0700
-LogsDirectory=dbdatakit/dbdatagateway
+LogsDirectory=dbdatakit/dbdatakit-gateway
 LogsDirectoryMode=0700
 Environment="DBDATAKIT_DATA_GATEWAY=/var/lib/dbdatakit/gateway"
 

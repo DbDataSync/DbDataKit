@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url'
 import { scratchDirectory, workspacePublish } from '../playwright.config'
 
 // Plan 22a GP35 (the done-when of the row): a person makes an app from the template in a workspace, edits one of its spec files, builds it, previews the build, commits, merges and publishes it to a Gateway, and then opens the
-// instance's address on that Gateway and sees the change. The whole workflow is on the console's pages as the signed-in administrator: the Workspace server (`dbdataworkspace`, port 8631) hosts the project `sales`, which is the app
+// instance's address on that Gateway and sees the change. The whole workflow is on the console's pages as the signed-in administrator: the Workspace server (`dbdatakit-workspace`, port 8631) hosts the project `sales`, which is the app
 // template; the build runs Bun from the vendored package store (made here with `app-store/build.mjs`: `npm ci` in Shared/web first) and the server's `apps:` section; the Gateway (identity home 8632, apps host 8633, management 8634) is
 // started by the story and paired with the console, which deploys the build to it as the signed-in person (docs/publishing.md, "Deploying a build from the control service"), and sends the same build as the preview of an instance.
 // The Workspace server has no publisher key and calls no Gateway. The instance is made with the Gateway's own command. It also shows what the screens
@@ -15,8 +15,8 @@ import { scratchDirectory, workspacePublish } from '../playwright.config'
 // It invites an administrator, so it sorts after identity-home (`workspace-files` before it, `workspaces` after, the order of the file names). `DBDATAKIT_TEST_E2E_GATEWAY_DLL` names a Gateway build outside its own bin folder.
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..')
-const consoleDll = path.join(repoRoot, 'DbDataKit/src/DbDataKit.Server/bin/Debug/net10.0/dbdatakit.dll')
-const gatewayDll = process.env.DBDATAKIT_TEST_E2E_GATEWAY_DLL ?? path.join(repoRoot, 'DbDataGateway/src/DbDataGateway.Server/bin/Debug/net10.0/dbdatagateway.dll')
+const consoleDll = path.join(repoRoot, 'DbDataKit/src/DbDataKit.Server/bin/Debug/net10.0/dbdatakit-console.dll')
+const gatewayDll = process.env.DBDATAKIT_TEST_E2E_GATEWAY_DLL ?? path.join(repoRoot, 'DbDataGateway/src/DbDataGateway.Server/bin/Debug/net10.0/dbdatakit-gateway.dll')
 const serverName = 'Workspace publish e2e'
 const gatewayName = 'Workspace publish gateway'
 const { gateway } = workspacePublish

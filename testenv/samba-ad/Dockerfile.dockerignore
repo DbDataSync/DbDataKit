@@ -1,0 +1,5 @@
+# The build context of this image is the repository root; it needs only the install script, its start script and the saved packages CI fills.
+*
+!scripts/apt-install.sh
+!testenv/samba-ad/start.sh
+!.apt-archives/samba-ad

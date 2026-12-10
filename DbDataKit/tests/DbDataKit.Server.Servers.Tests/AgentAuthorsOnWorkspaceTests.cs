@@ -32,7 +32,7 @@ public sealed class AgentAuthorsOnWorkspaceTests : IAsyncLifetime
         if (OperatingSystem.IsWindows()) Assert.Skip("the stand-in dbdatabuild is a shell script");
         var workspaceDirectory = Path.Combine(root, "workspace");
         Directory.CreateDirectory(workspaceDirectory);
-        workspace = WorkspaceServer.Build(new WorkspaceSettings(workspaceDirectory, new Uri("https://127.0.0.1:0")) { BuildEngine = DbDataWorkspace.Tests.ScriptBuildEngine.Of(FakeBuild.Create()) },
+        workspace = TestConsole.Build(new WorkspaceSettings(workspaceDirectory, new Uri("https://127.0.0.1:0")) { BuildEngine = DbDataWorkspace.Tests.ScriptBuildEngine.Of(FakeBuild.Create()) },
             WorkspaceServer.Certificate(workspaceDirectory), _ => { });
         await workspace.StartAsync();
 
@@ -41,7 +41,7 @@ public sealed class AgentAuthorsOnWorkspaceTests : IAsyncLifetime
         Directory.CreateDirectory(Path.Combine(consoleDirectory, "connections"));
         File.WriteAllText(Path.Combine(consoleDirectory, "connections", "outside-agents.yml"),
             "schema: connection/2\nkind: model-provider\nname: outside-agents\nmodel_provider:\n  provider: external\n  locality: cloud\n");
-        console = ConsoleHost.Build(new ConsoleSettings(consoleDirectory, new Uri("https://localhost:0")), ConsoleHost.Certificate(consoleDirectory), _ => { }, webRoot: Path.Combine(consoleDirectory, "none"));
+        console = TestConsole.Build(new ConsoleSettings(consoleDirectory, new Uri("https://localhost:0")), ConsoleHost.Certificate(consoleDirectory), _ => { }, webRoot: Path.Combine(consoleDirectory, "none"));
         await console.StartAsync();
         var code = WorkspaceState.Pairing(workspaceDirectory).Codes().Create(ServerRoles.Close(ServerRole.Admin | ServerRole.Author | ServerRole.Approver));
         await console.Services.GetRequiredService<ConsoleInstances>().PairAsync(new Uri(workspace.Urls.First()), code.Code, "Workspace", default);

@@ -65,6 +65,11 @@ jobs:
     # old 20-minute limit. The limit keeps about half again the slowest run, so a hung test still fails.
     # Design: docs/ci-lessons.md#timing-two-core-runners
     timeout-minutes: ${{ github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'ci:full') && 20 || 30 }}
+    # A Windows runner has no container for PostgreSQL or SQL Server, so the tests keep their state in SQLite files, required
+    # (Shared/src/DbDataKit.Testing.State); without this they ask for PostgreSQL, the default, and skip or fail.
+    env:
+      DBDATAKIT_TEST_STATE_ENGINE: sqlite
+      DBDATAKIT_TEST_REQUIRE_STATE_ENGINE: 'true'
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-product
@@ -112,13 +117,17 @@ jobs:
       - name: Test the test-environment scripts
         working-directory: .
         run: testenv/selftest.sh
-      - name: Start SQL Server and PostgreSQL (shared test engines)
-        if: ${{ needs.changes.outputs.engines == 'true' }}
+      # every test of a gateway keeps its state in a database of its own on the job's state engine (DbDataKit.Testing.State), so it is always up; SQL Server
+      # joins it for the ODBC and SqlClient paths when the engines changed
+      - name: Start the state engine (and SQL Server) (shared test engines)
         working-directory: .
-        run: testenv/testenv.sh up mssql postgres
+        env:
+          DBDATAKIT_TEST_STATE_ENGINE: postgres   # the state engine of this job's tests: testenv starts it and requires it (Shared/src/DbDataKit.Testing.State)
+        run: testenv/testenv.sh up state ${{ needs.changes.outputs.engines == 'true' && 'mssql' || '' }}
       - name: Point the suite at them
-        if: ${{ needs.changes.outputs.engines == 'true' }}
         working-directory: .
+        env:
+          DBDATAKIT_TEST_STATE_ENGINE: postgres   # the state engine of this job's tests: testenv starts it and requires it (Shared/src/DbDataKit.Testing.State)
         run: testenv/testenv.sh env dbdatagateway --dotenv >> "$GITHUB_ENV"
       # the suite starts many hosts in one process, each with file watchers: the runner's 128 inotify instances ran out once (ConfigWatchTests)
       - name: Raise the inotify instance limit
@@ -165,9 +174,9 @@ jobs:
         run: |
           scripts/package.sh linux-x64 0.0.0-ci "$RUNNER_TEMP/package"
           mkdir "$RUNNER_TEMP/zip-smoke"
-          unzip -q "$RUNNER_TEMP/package/dbdatagateway-v0.0.0-ci-linux-x64.zip" -d "$RUNNER_TEMP/zip-smoke"
+          unzip -q "$RUNNER_TEMP/package/dbdatakit-gateway-v0.0.0-ci-linux-x64.zip" -d "$RUNNER_TEMP/zip-smoke"
           test ! -e "$RUNNER_TEMP/zip-smoke/worker"
-          "$RUNNER_TEMP/zip-smoke/dbdatagateway" help | grep -q 'dbdatagateway'
+          "$RUNNER_TEMP/zip-smoke/dbdatakit-gateway" help | grep -q 'dbdatakit-gateway'
       - name: Stop the shared engines
         if: ${{ always() && needs.changes.outputs.engines == 'true' }}
         working-directory: .
@@ -179,7 +188,7 @@ jobs:
         with:
           name: gateway-linux
 
-  # The shared Flight SQL client (DbDataKit.Connections.FlightSql) against a real `dbdatagateway server` in front of SQL Server and DuckDB: queries, every
+  # The shared Flight SQL client (DbDataKit.Connections.FlightSql) against a real `dbdatakit-gateway server` in front of SQL Server and DuckDB: queries, every
   # compression, prepared and inline parameters, login failures, and the read-only checks. The script builds and starts the gateway; see its header.
   flightsql-e2e:
     needs: changes

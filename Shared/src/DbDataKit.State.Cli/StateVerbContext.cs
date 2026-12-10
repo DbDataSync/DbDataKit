@@ -36,7 +36,7 @@ public sealed record StateVerbContext(
     IReadOnlyList<string> Options,
     string OptionsUsage)
 {
-    /// <summary>How a sentence names one of the verbs: <c>dbdatakit state move</c>. A product whose command line has the verbs under another noun (the identity home: <c>dbdatakit identity state-move</c>) sets it.</summary>
+    /// <summary>How a sentence names one of the verbs: <c>dbdatakit-console state move</c>. A product whose command line has the verbs under another noun (the identity home: <c>dbdatakit-console identity state-move</c>) sets it.</summary>
     public Func<string, string>? CommandOf { get; init; }
 
     /// <summary>The command an operator types for <paramref name="verb"/> (<c>export</c>, <c>show</c>), for the sentences that name a fix.</summary>

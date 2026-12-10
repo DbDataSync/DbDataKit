@@ -1,7 +1,7 @@
 #!/bin/sh
 # The Gateway container's entry point when the apps host is on (quickstart-apps.yml): register the apps host as a client of the identity home once, then start the server.
 set -eu
-dll=${DBDATAKIT_GATEWAY_DLL:-/app/dbdatagateway.dll}
+dll=${DBDATAKIT_GATEWAY_DLL:-/app/dbdatakit-gateway.dll}
 data=${DBDATAKIT_DATA_GATEWAY:-/data}
 if [ ! -s "$data/apps-client-id" ]; then
   dotnet "$dll" identity client-add --name "Apps host" --public --redirect "https://localhost:7824/apps/-/callback" --format json \

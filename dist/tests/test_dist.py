@@ -600,7 +600,7 @@ class ShippedGatewayTests(unittest.TestCase):
     """The Gateway ships a win-x64 zip (self-contained, MSI and Scoop) and a linux-x64 zip (framework-dependent, install.sh; plan 33 SC01, SC02): its real
     dist.json is bound and installed from a fake release that has both zips, the way a two-platform dist.json is."""
 
-    PRODUCT = "dbdatagateway"
+    PRODUCT = "dbdatakit-gateway"
     VERSION = "2026.11.11.1200"
 
     @classmethod
@@ -621,7 +621,7 @@ class ShippedGatewayTests(unittest.TestCase):
 
     def test_it_lists_both_platforms_and_the_linux_zip_needs_the_runtime(self):
         self.assertEqual(sorted(self.meta["platforms"]), ["linux-x64", "win-x64"])
-        self.assertEqual(self.meta["platforms"]["linux-x64"]["exe"], "dbdatagateway")
+        self.assertEqual(self.meta["platforms"]["linux-x64"]["exe"], "dbdatakit-gateway")
         self.assertNotIn("requiresDotnet", self.meta)   # the Windows zip is self-contained: no .NET check in its MSI or install.ps1
         self.assertEqual(self.meta["platforms"]["linux-x64"]["requiresDotnet"], "10.0")
 
@@ -629,15 +629,15 @@ class ShippedGatewayTests(unittest.TestCase):
         manifest = json.loads((self.bound / f"{self.PRODUCT}.json").read_text())
         url = manifest["architecture"]["64bit"]["url"]
         self.assertTrue(url.endswith(f"{self.PRODUCT}-v{self.VERSION}-win-x64.zip"), url)
-        self.assertEqual(manifest["bin"], "dbdatagateway.exe")
+        self.assertEqual(manifest["bin"], "dbdatakit-gateway.exe")
         self.assertNotIn("linux", json.dumps(manifest))
         ps1 = (self.bound / "install.ps1").read_text().replace('"', "'")
-        self.assertIn("Exe = 'dbdatagateway.exe'", ps1)
+        self.assertIn("Exe = 'dbdatakit-gateway.exe'", ps1)
         self.assertIn("RequiresDotnet = ''", ps1)
 
     def test_the_shell_installer_takes_only_the_linux_zip(self):
         sh = (self.bound / "install.sh").read_text()
-        self.assertIn("PLATFORMS='linux-x64=dbdatagateway'", sh)
+        self.assertIn("PLATFORMS='linux-x64=dbdatakit-gateway'", sh)
         self.assertIn("REQUIRES_DOTNET='10.0'", sh)
 
     def test_install_sh_installs_the_linux_zip_and_not_the_windows_one(self):
@@ -652,9 +652,9 @@ class ShippedGatewayTests(unittest.TestCase):
         r = subprocess.run(["bash", str(out / "install.sh"), "--api-base", self.gh.base], capture_output=True, text=True, env=env)
         self.assertEqual(r.returncode, 0, r.stderr)
         target = home / "data" / self.PRODUCT
-        self.assertTrue(os.access(target / "dbdatagateway", os.X_OK))
-        self.assertEqual(os.readlink(home / ".local" / "bin" / "dbdatagateway"), str(target / "dbdatagateway"))
-        self.assertFalse((target / "dbdatagateway.exe").exists())
+        self.assertTrue(os.access(target / "dbdatakit-gateway", os.X_OK))     # the product's folder holds the program
+        self.assertEqual(os.readlink(home / ".local" / "bin" / "dbdatakit-gateway"), str(target / "dbdatakit-gateway"))
+        self.assertFalse((target / "dbdatakit-gateway.exe").exists())
         self.assertIn("/var/lib/dbdatakit/gateway", r.stdout)             # the notes: where the data lives on Linux, and the unit
         self.assertIn("service unit", r.stdout)
 

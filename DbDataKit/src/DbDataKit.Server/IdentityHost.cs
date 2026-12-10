@@ -78,9 +78,9 @@ public static class IdentityHostState
         System.IO.Directory.CreateDirectory(directory);
         settings ??= new StateSettings();
         var path = Path.Combine(directory, "state.db");
-        if (settings.IsSqlite) return StateOpener.Open(settings, path, DbDataKit.Identity.IdentityHomeState.Modules, StateScope.Install, appliedBy: "dbdatakit identity");
+        if (settings.IsSqlite) return StateOpener.Open(settings, path, DbDataKit.Identity.IdentityHomeState.Modules, StateScope.Install, appliedBy: "dbdatakit-console identity");
         // the password of a server engine is a secret reference: the home's store, then the environment
-        return StateOpener.Open(settings, path, DbDataKit.Identity.IdentityHomeState.Modules, StateScope.Install, Secrets(directory, environment), "dbdatakit identity");
+        return StateOpener.Open(settings, path, DbDataKit.Identity.IdentityHomeState.Modules, StateScope.Install, Secrets(directory, environment), "dbdatakit-console identity");
     }
 
     /// <summary>The resolver for the references in a server engine's connection string: the home's secret store, then the environment.</summary>
@@ -118,17 +118,17 @@ public sealed class DataProtectionSigningKeyProtector(IDataProtector protector) 
 }
 
 /// <summary>
-/// The identity home on its own (plan 13a U15, <c>dbdatakit identity run</c>): <see cref="DbDataKit.Identity"/>'s OpenID Connect provider and the shared sign-in (passkeys, sessions, invitations, users) in a host that is
+/// The identity home on its own (plan 13a U15, <c>dbdatakit-console identity run</c>): <see cref="DbDataKit.Identity"/>'s OpenID Connect provider and the shared sign-in (passkeys, sessions, invitations, users) in a host that is
 /// nothing else, so it can sit behind the firewall with the serving layer forwarding its public endpoints (plan 20, O07), or run beside the consoles until the serving layer hosts it (O06).
 /// Every console, app and token keeps working when the home moves here from anywhere, as long as the address (the issuer), the state and the key ring move with it: the signing keys, the refresh tokens, the clients and
 /// the roles are all in the state.
 /// </summary>
 public static class IdentityHost
 {
-    public static readonly AuthProduct Auth = new("DbDataIdentity", "dbdatakit identity run (it writes FIRST-RUN.txt again while there is no user)");
+    public static readonly AuthProduct Auth = new("DbDataIdentity", "dbdatakit-console identity run (it writes FIRST-RUN.txt again while there is no user)");
 
     /// <summary>The server's instance id: made and written to <c>server.yaml</c> in the home's directory the first time, read from it after. A console pairs with it like any server (plan 13a U21).</summary>
-    public static string InstanceId(string directory) => ServerIdentity.InstanceId(Path.Combine(directory, "server.yaml"), "identity", "dbdatakit identity pair");
+    public static string InstanceId(string directory) => ServerIdentity.InstanceId(Path.Combine(directory, "server.yaml"), "identity", "dbdatakit-console identity pair");
 
     /// <summary>
     /// The home, and the management API a console administers it through (plan 13a U21): pairing, key rotation, the version header and the token check that every server has, with the identity home's admin API
@@ -204,14 +204,14 @@ public static class IdentityHost
         }).AllowAnonymous();   // the token check above is this API's authentication; the home's session policy is for people at the home
 
         app.MapFallback(() => Results.Text(
-            "The dbdatakit identity home is running. Its endpoints are under /.well-known/openid-configuration and /identity/; pair a console with it (dbdatakit identity pair) to administer it.", "text/plain; charset=utf-8"))
+            "The dbdatakit-console identity home is running. Its endpoints are under /.well-known/openid-configuration and /identity/; pair a console with it (dbdatakit-console identity pair) to administer it.", "text/plain; charset=utf-8"))
             .AllowAnonymous();
         return app;
     }
 
     /// <summary>The state endpoints over the home's state: the settings it was started with, the audit in a file beside <c>server.yaml</c> (the home's state has no audit module), which the home's operations write too.</summary>
     private static StateManagement StateApi(IdentityHostSettings settings, string instanceId, IMaintenanceGate gate, IAuditLog audit) => new(new StateManagementOptions(
-        IdentityHostSettings.Product, "dbdatakit identity", "the identity home",
+        IdentityHostSettings.Product, "dbdatakit-console identity", "the identity home",
         () =>
         {
             var resolved = IdentityHostSettings.ResolveState(settings.Directory);

@@ -98,7 +98,7 @@ namespace DbDataKit.Jobs.Tests
         [Fact]
         public async Task A_run_in_this_process_records_in_the_quality_module_of_its_own_state_under_its_run()
         {
-            using var h = new Harness(DbDataKit.State.StateEngineIds.Sqlite);
+            using var h = new Harness();
             QualityRecorder.Last = null;
             var result = await h.Run<QualityRecorder>();
             Assert.Equal(TaskEndState.Succeeded, result.End.State);

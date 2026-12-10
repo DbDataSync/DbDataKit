@@ -13,7 +13,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace DbDataKit.Runner;
 
 /// <summary>
-/// The runner engine inside a host process (plan 28a R10, R20): <c>dbdatarunner</c> wraps it as a hosted service, the console hosts a copy of it. At start it finds the task host, listens on the socket tasks talk to (in <c>run/</c> in the server's directory, mode 0700), registers this instance in the
+/// The runner engine inside a host process (plan 28a R10, R20): <c>dbdatakit-runner</c> wraps it as a hosted service, the console hosts a copy of it. At start it finds the task host, listens on the socket tasks talk to (in <c>run/</c> in the server's directory, mode 0700), registers this instance in the
 /// <c>runner</c> module with what the machine can enforce (<see cref="LimitCapabilities"/>), marks the runs a dead process left as interrupted, and starts the scheduler loop on the materialization cache under <c>cache/</c>. It
 /// renews the registration every <see cref="RunnerHostSettings.InstanceHeartbeat"/> (and registers again if the group marked it gone). At stop it ends the loop with its grace period (running tasks are cancelled, their items go back to
 /// the queue), marks the instance gone and closes the socket, so a stop leaves no instance live and no run running.

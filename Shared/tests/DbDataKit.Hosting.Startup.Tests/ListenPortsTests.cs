@@ -93,12 +93,12 @@ public sealed class ListenPortsTests : StartupTestBase
     [Fact]
     public async Task A_chosen_port_is_pinned_once_the_server_listens_on_it_and_a_configured_one_never()
     {
-        File.WriteAllText(SettingsFile, "# the runner's settings\nstate:\n  engine: sqlite\n");
+        File.WriteAllText(SettingsFile, "# the runner's settings\nstate:\n  engine: postgres\n");
         var chosen = ListenPorts.Resolve(SuiteServices.Runner, null, SettingsFile, RunnerDefault, [], (_, port) => port != 7840);
         var result = await Sequence().Step(StartupStep.Ports, (context, ct) => context.BindAsync(chosen, _ => Task.CompletedTask, cancellationToken: ct)).RunAsync();
         Assert.True(result.Succeeded);
         var text = File.ReadAllText(SettingsFile);
-        Assert.StartsWith("# the runner's settings\nstate:\n  engine: sqlite\n", text);
+        Assert.StartsWith("# the runner's settings\nstate:\n  engine: postgres\n", text);
         Assert.Contains("\nlisten: https://127.0.0.1:7841\n", text);
 
         // a flag is used as given and written nowhere

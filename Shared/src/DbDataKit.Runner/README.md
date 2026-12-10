@@ -52,7 +52,7 @@ A label is `name` or `name:value`. A task's `requires` list rides in the project
 A version is a list of files (`ArtifactFile`: path, SHA-256, size, media type, payload id). An `IArtifactSource` lists them and opens one as a stream; `PayloadArtifactSource` is the implementation over `PayloadStore` (`DbDataKit.State` README, payloads), and the definitions module's artifact table can implement the same interface later.
 
 ```csharp
-var cache = new ArtifactCache("/var/lib/dbdatarunner/cache", source);
+var cache = new ArtifactCache("/var/lib/dbdatakit/runner/cache", source);
 using var view = await cache.MaterializeAsync("orders-sync@7", files, ct);   // or without files: the source lists them
 // view.Directory is this run's read-only copy; view.PathOf("bin/Orders.dll") a file in it
 await cache.EvictAsync(hashesOfEveryServedVersion, ct);                        // removes the rest, never what a live view holds
@@ -83,4 +83,4 @@ Retries (`RetryPolicy`, `RetryPlanner`, `WorkItemRetries`): a retryable failure 
 
 ## Hosting the engine
 
-`RunnerHost` (namespace `DbDataKit.Runner`, with `RunnerHostSettings`) is what `dbdatarunner` hosts (and a test that needs a runner in its process): it finds the task host (`RunnerTaskHost`), listens on the protocol socket, registers the instance with what the machine can enforce, marks the runs a dead process left as interrupted, runs the scheduler loop and the staging follower, renews the registration, and at `StopAsync` ends the loop with its grace period and marks the instance gone. `RunnerHostSettings.Channels` may be a collection that changes while the host runs, `MaxConcurrentRuns` is the cap, `WrapRunner` lets a host run some tasks itself and hand the rest to the executor. `RunnerControl` (run now, pause, resume, audited), `RunnerPackages` (the `integration` kind), `RunnerContracts` and `RunnerNames` are here too; the management API over them is the library `DbDataKit.Runner.Api`.
+`RunnerHost` (namespace `DbDataKit.Runner`, with `RunnerHostSettings`) is what `dbdatakit-runner` hosts (and a test that needs a runner in its process): it finds the task host (`RunnerTaskHost`), listens on the protocol socket, registers the instance with what the machine can enforce, marks the runs a dead process left as interrupted, runs the scheduler loop and the staging follower, renews the registration, and at `StopAsync` ends the loop with its grace period and marks the instance gone. `RunnerHostSettings.Channels` may be a collection that changes while the host runs, `MaxConcurrentRuns` is the cap, `WrapRunner` lets a host run some tasks itself and hand the rest to the executor. `RunnerControl` (run now, pause, resume, audited), `RunnerPackages` (the `integration` kind), `RunnerContracts` and `RunnerNames` are here too; the management API over them is the library `DbDataKit.Runner.Api`.

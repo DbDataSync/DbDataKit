@@ -42,7 +42,7 @@ public sealed class ConsoleOneAccountTests : IAsyncLifetime
     public async ValueTask InitializeAsync()
     {
         Directory.CreateDirectory(root);
-        var db = StateDatabase.OpenModules(Path.Combine(root, "home.db"), DbDataKit.Identity.IdentityHomeState.Modules);
+        var db = TestFolderStates.For(Path.Combine(root, "home")).Open(DbDataKit.Identity.IdentityHomeState.Modules);
         homeUsers = new IdentityUserStore(db);
         directory = new HomeDirectory(db);
         var clients = new OidcClients(db);
@@ -70,7 +70,7 @@ public sealed class ConsoleOneAccountTests : IAsyncLifetime
             {
                 var port = FreePort();
                 var made = clients.Register("Console", [$"https://localhost:{port}" + ConsoleFederation.CallbackPath], confidential: true);
-                var built = ConsoleHost.Build(
+                var built = TestConsole.Build(
                     new ConsoleSettings(consoleDirectory, new Uri($"https://localhost:{port}"), Home: new IdentityHomeSettings(new Uri(homeUrl), made.Client.ClientId, made.Secret, "console-a")),
                     ConsoleHost.Certificate(consoleDirectory), _ => { }, webRoot: Path.Combine(consoleDirectory, "none"));
                 return (App: built, Port: port, made.Client.ClientId);
@@ -191,12 +191,11 @@ public sealed class ConsoleOneAccountTests : IAsyncLifetime
         Assert.Single(users.List());
 
         // the home gives the same address to a second person (its own unique key is bypassed here by writing the row as a stale one would be)
-        using (var connection = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={Path.Combine(root, "home.db")};Pooling=False"))
+        var homeState = TestFolderStates.For(Path.Combine(root, "home")).Open(DbDataKit.Identity.IdentityHomeState.Modules);
+        using (var connection = homeState.OpenConnection())
         {
-            connection.Open();
-            using var cmd = connection.CreateCommand();
-            cmd.CommandText = "UPDATE dbdatakit_identity_account SET email_key = NULL WHERE id = $id;";
-            cmd.Parameters.AddWithValue("$id", first.Id);
+            using var cmd = homeState.Command("identity", connection, "UPDATE {table:account} SET email_key = NULL WHERE id = $id;");
+            cmd.Bind(homeState, "id", first.Id);
             cmd.ExecuteNonQuery();
         }
         var second = HomePerson("Grace Two", "Grace@Example.com", verified: true);

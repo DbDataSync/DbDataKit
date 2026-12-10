@@ -41,7 +41,7 @@ public static class GatewayStateConfig
             var message = key == "connectionstring"
                 ? $"{where}: state.{child.Key} is the key of an earlier release and is no longer read; the gateway's state settings are the section every DbData product shares. Replace it with:\n" +
                   "state:\n  engine: postgres            # or mssql; sqlite is the default\n  connection: Host=db;Database=dbdatagateway_state;Username=gateway;Password=secret:state-db   # what state.connectionString held\n" +
-                  "(namespaces and retention are optional; 'dbdatagateway state init --topology service|group|install' writes the section.)"
+                  "(namespaces and retention are optional; 'dbdatakit-gateway state init --topology service|group|install' writes the section.)"
                 : $"{where}: state.{child.Key} moved out of the state section, which is now the one every DbData product shares (engine, connection, namespaces, retention). Write it at the top level of the file as definitionPollSeconds: <seconds>.";
             return (message, file, line, column);
         }

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# `dbdatakit setup single-server` on a real Linux machine with systemd (docs/install.md, "Setting up one machine, or inviting another"), after
+# `dbdatakit-console setup single-server` on a real Linux machine with systemd (docs/install.md, "Setting up one machine, or inviting another"), after
 # suite-systemd-e2e.sh installed the four programs with install.sh --system (/opt/<program>/<program>) and left their services stopped:
 #   - one run registers (each unit enabled), starts and joins every service: four progress lines reach their last stage, the console lists the three
 #     servers in its instances.yaml, and the summary prints the console's address and the first administrator's setup link;
@@ -15,10 +15,11 @@
 set -euo pipefail
 
 WORK="${RUNNER_TEMP:-/tmp}/suite-single-server"
-DBDATAKIT=/opt/dbdatakit/dbdatakit
-# program, data folder under /var/lib/dbdatakit; in start order (SuiteServices)
-SERVICES=("dbdatakit server" "dbdatagateway gateway" "dbdatarunner runner" "dbdataworkspace workspace")
-MEMBERS=(dbdatagateway dbdatarunner dbdataworkspace)
+DBDATAKIT=/opt/dbdatakit-console/dbdatakit-console
+# program (the service's unit, its user, its logs folder and its folder under /opt), data folder under /var/lib/dbdatakit, and the release name (its folder
+# under /opt, the same as the program); in start order (SuiteServices)
+SERVICES=("dbdatakit-console server dbdatakit-console" "dbdatakit-gateway gateway dbdatakit-gateway" "dbdatakit-runner runner dbdatakit-runner" "dbdatakit-workspace workspace dbdatakit-workspace")
+MEMBERS=(dbdatakit-gateway dbdatakit-runner dbdatakit-workspace)
 
 ok() { echo "ok: $*"; }
 fail() { echo "FAILED: $*" >&2; exit 1; }
@@ -49,7 +50,7 @@ listen_port() { # listen_port <settings file>: the port of its listen: line
 echo '=== one run registers, starts and joins every service'
 setup first
 [ "$CODE" = 0 ] || fail "setup single-server exits 0 (it exited $CODE)"
-grep -qE '^dbdatakit +registered · started · listening$' "$WORK/first.txt" || fail "the console's line reaches listening"
+grep -qE '^dbdatakit-console +registered · started · listening$' "$WORK/first.txt" || fail "the console's line reaches listening"
 for m in "${MEMBERS[@]}"; do
   grep -qE "^$m +registered · started · listening · joined$" "$WORK/first.txt" || fail "$m's line reaches joined"
 done
@@ -66,13 +67,13 @@ for s in runner workspace; do
   port="$(listen_port "/var/lib/dbdatakit/$s/server.yaml")"
   sudo grep -q ":$port" /var/lib/dbdatakit/server/instances.yaml || fail "the console lists the $s at its port $port"
 done
-for m in "${MEMBERS[@]}"; do sudo test ! -e "/var/lib/dbdatakit/${m#dbdata}/join-request.yaml" || fail "$m consumed its join request"; done
+for m in "${MEMBERS[@]}"; do sudo test ! -e "/var/lib/dbdatakit/${m#dbdatakit-}/join-request.yaml" || fail "$m consumed its join request"; done
 ok 'every service is registered, running and joined, and the console lists the three servers'
 
 echo '=== the program folders are root'"'"'s and nobody else can write to them'
 for s in "${SERVICES[@]}"; do
   set -- $s
-  folder="/opt/$1"
+  folder="/opt/$3"
   [ "$(stat -c '%U' "$folder")" = root ] || fail "$folder is owned by root"
   writable="$(find "$folder" -perm /022 -printf '%m %p\n' | head -5)"
   [ -z "$writable" ] || fail "nothing under $folder is writable by its group or others; these are: $writable"
@@ -90,7 +91,7 @@ ok 'the second run has nothing to do'
 echo '=== a service whose configured port is held'
 port="$(listen_port /var/lib/dbdatakit/runner/server.yaml)"
 [ -n "$port" ] || fail 'the Runner pinned its port'
-sudo systemctl stop dbdatarunner
+sudo systemctl stop dbdatakit-runner
 python3 -I -c 'import socket, sys, time
 s = socket.socket(socket.AF_INET6, socket.SOCK_STREAM)
 s.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 0)
@@ -99,17 +100,17 @@ HOLDER_PID=$!
 sleep 1
 setup held
 [ "$CODE" = 1 ] || fail "the run with the Runner's port held exits 1 (it exited $CODE)"
-grep -qE '^dbdatarunner +registered · started$' "$WORK/held.txt" || fail "the Runner's line stops at started"
-grep -q 'startup-failure-dbdatarunner.txt (the last start failed):' "$WORK/held.txt" || fail "the Runner's startup-failure file is printed"
+grep -qE '^dbdatakit-runner +registered · started$' "$WORK/held.txt" || fail "the Runner's line stops at started"
+grep -q 'startup-failure-dbdatakit-runner.txt (the last start failed):' "$WORK/held.txt" || fail "the Runner's startup-failure file is printed"
 grep -q "$port" "$WORK/held.txt" || fail "the printed file names the port $port"
-grep -q 'Not ready: dbdatarunner' "$WORK/held.txt" || fail 'the summary names the Runner as not ready'
-grep -qE '^dbdataworkspace +registered · started · listening · joined \(already\)$' "$WORK/held.txt" || fail 'the Workspace is left alone'
+grep -q 'Not ready: dbdatakit-runner' "$WORK/held.txt" || fail 'the summary names the Runner as not ready'
+grep -qE '^dbdatakit-workspace +registered · started · listening · joined \(already\)$' "$WORK/held.txt" || fail 'the Workspace is left alone'
 ok 'the failed start is printed and named'
 kill "$HOLDER_PID"; wait "$HOLDER_PID" 2>/dev/null || true; HOLDER_PID=
-sudo systemctl reset-failed dbdatarunner || true
+sudo systemctl reset-failed dbdatakit-runner || true
 setup fixed
 [ "$CODE" = 0 ] || fail "the run after the fix exits 0 (it exited $CODE)"
-grep -qE '^dbdatarunner +registered · started · listening · joined' "$WORK/fixed.txt" || fail "the run after the fix finishes the Runner"
+grep -qE '^dbdatakit-runner +registered · started · listening · joined' "$WORK/fixed.txt" || fail "the run after the fix finishes the Runner"
 ok 'the run after the fix finishes the Runner'
 
 echo '=== --skip-folder-permissions-check is put on each unit'

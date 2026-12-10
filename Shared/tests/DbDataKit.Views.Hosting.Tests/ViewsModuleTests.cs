@@ -66,7 +66,7 @@ public sealed class ViewsModuleTests : IDisposable
     [Fact]
     public async Task A_call_without_a_token_or_with_one_nobody_holds_is_refused_and_says_nothing_of_why()
     {
-        await using var h = await ViewsHarness.StartAsync(engines, StateEngineIds.Sqlite);
+        await using var h = await ViewsHarness.StartAsync(engines);
         foreach (var token in new string?[] { null, "nobody" })
         {
             var reply = await h.GetAsync("/api/v1/dashboards/sales", token);
@@ -118,7 +118,7 @@ public sealed class ViewsModuleTests : IDisposable
     [Fact]
     public async Task A_parameter_a_layout_and_a_narrowed_widget_list_are_honoured()
     {
-        await using var h = await ViewsHarness.StartAsync(engines, StateEngineIds.Sqlite);
+        await using var h = await ViewsHarness.StartAsync(engines);
 
         var west = await h.RenderAsync("all", Region("West"));
         Assert.Contains("900", MetricText(west));
@@ -152,7 +152,7 @@ public sealed class ViewsModuleTests : IDisposable
     [Fact]
     public async Task A_request_that_is_not_one_is_refused_in_words()
     {
-        await using var h = await ViewsHarness.StartAsync(engines, StateEngineIds.Sqlite);
+        await using var h = await ViewsHarness.StartAsync(engines);
         var unknownLayout = await h.RenderAsync("all", new JsonObject { ["layout"] = "wall" });
         Assert.Equal((400, "DBD-VIEW-057"), (unknownLayout.Status, unknownLayout.Object["code"]!.GetValue<string>()));
         Assert.Contains("`desk`", unknownLayout.Object["message"]!.GetValue<string>());
@@ -186,7 +186,7 @@ public sealed class ViewsModuleTests : IDisposable
     [Fact]
     public async Task A_widget_the_core_refuses_is_an_error_entry_and_the_others_render()
     {
-        await using var h = await ViewsHarness.StartAsync(engines, StateEngineIds.Sqlite);
+        await using var h = await ViewsHarness.StartAsync(engines);
         h.Host.Before = (context, request) => context.Caller.Id == "u-west" && request.Text.Contains("fact_sales", StringComparison.Ordinal) && !request.Text.Contains("GROUP BY", StringComparison.Ordinal)
             ? throw new ServingDeniedException("Source 'warehouse' is not available to wendy.") : Task.CompletedTask;
 
@@ -209,7 +209,7 @@ public sealed class ViewsModuleTests : IDisposable
     [Fact]
     public async Task The_cache_answers_the_same_viewer_again_and_never_another_viewer_or_an_app()
     {
-        await using var h = await ViewsHarness.StartAsync(engines, StateEngineIds.Sqlite, cacheTtl: TimeSpan.FromSeconds(30), useModuleClock: true);
+        await using var h = await ViewsHarness.StartAsync(engines, cacheTtl: TimeSpan.FromSeconds(30), useModuleClock: true);
         var cache = h.Module.Api!.Cache!;
 
         var first = await h.RenderAsync("west");
@@ -309,7 +309,7 @@ public sealed class ViewsModuleTests : IDisposable
     [Fact]
     public async Task An_answer_that_cannot_be_audited_is_not_given()
     {
-        await using var h = await ViewsHarness.StartAsync(engines, StateEngineIds.Sqlite, audit: new ThrowingAudit());
+        await using var h = await ViewsHarness.StartAsync(engines, audit: new ThrowingAudit());
         foreach (var reply in new[] { await h.GetAsync("/api/v1/dashboards/sales", "all"), await h.RenderAsync("all"), await h.GetAsync("/api/v1/dashboards", "all") })
         {
             Assert.Equal((500, "audit_unavailable"), (reply.Status, reply.Object["code"]!.GetValue<string>()));
@@ -351,7 +351,7 @@ public sealed class ViewsModuleTests : IDisposable
     [Fact]
     public async Task The_module_drains_it_refuses_new_requests_finishes_the_one_in_flight_and_reports_it()
     {
-        await using var h = await ViewsHarness.StartAsync(engines, StateEngineIds.Sqlite);
+        await using var h = await ViewsHarness.StartAsync(engines);
         Assert.Equal(ServingHealthState.Ok, h.Module.Health().State);
 
         var held = new TaskCompletionSource();
@@ -390,7 +390,7 @@ public sealed class ViewsModuleTests : IDisposable
     [Fact]
     public async Task The_health_reports_what_is_served_the_cache_and_that_export_is_unavailable()
     {
-        await using var h = await ViewsHarness.StartAsync(engines, StateEngineIds.Sqlite, cacheTtl: TimeSpan.FromSeconds(30));
+        await using var h = await ViewsHarness.StartAsync(engines, cacheTtl: TimeSpan.FromSeconds(30));
         await h.RenderAsync("all");
         await h.RenderAsync("all");
         var health = await h.GetAsync("/health", null);
@@ -412,7 +412,7 @@ public sealed class ViewsModuleTests : IDisposable
     [Fact]
     public void A_models_dependency_on_its_data_source_reads_as_kind_colon_name_which_the_registry_accepts()
     {
-        var database = engines.Provision(StateEngineIds.Sqlite).Open([DefinitionsModule.Module, PayloadStore.Module], new StateScope(Group: "main"), time: new StateTestClock(ViewsHarness.Start));
+        var database = engines.Provision().Open([DefinitionsModule.Module, PayloadStore.Module], new StateScope(Group: "main"), time: new StateTestClock(ViewsHarness.Start));
         var kinds = new DefinitionKinds()
             .Register(new DefinitionKind("data-source", ["serving"], PublishMode.Serve))
             .Register(new DefinitionKind("semantic-model", ["serving"], PublishMode.Serve) { Formats = DefinitionFormats.Of(2) });

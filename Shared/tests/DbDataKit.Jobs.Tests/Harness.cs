@@ -21,7 +21,7 @@ public sealed class Harness : IDisposable
     /// <paramref name="remote"/>: every job runs through the runner protocol on a real Unix socket (a <see cref="RunnerProtocolHost"/> over this database and <see cref="RemoteJobHost"/> in the same process, which is the
     /// task side), with the same assertions as in-process. On Windows the host listens on a named pipe instead, so the same suite tests that path there.
     /// </summary>
-    public Harness(string engine, bool remote = false, TimeProvider? time = null)
+    public Harness(string? engine = null, bool remote = false, TimeProvider? time = null)
     {
         Database = _engines.Open(engine, time);
         World = World.Begin();

@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The tests of the container spike's parts that later work adapts: the front's signed header, the AES keys and keytab made from a password,
+       and the SRV lookup. The sources are compiled in from the probe, which runs only on Linux, so these tests run on every system. -->
+  <ItemGroup>
+    <Using Include="Xunit" />
+    <Compile Include="..\DbDataKit.Containers.Spike.Probe\FrontHeader.cs" Link="Probe\FrontHeader.cs" />
+    <Compile Include="..\DbDataKit.Containers.Spike.Probe\Keytab.cs" Link="Probe\Keytab.cs" />
+    <Compile Include="..\DbDataKit.Containers.Spike.Probe\Net.cs" Link="Probe\Net.cs" />
+    <Compile Include="..\DbDataKit.Containers.Spike.Probe\Options.cs" Link="Probe\Options.cs" />
+    <Compile Include="..\DbDataKit.Containers.Spike.Probe\Sids.cs" Link="Probe\Sids.cs" />
+    <Compile Include="..\DbDataKit.Containers.Spike.Probe\HostChannel.cs" Link="Probe\HostChannel.cs" />
+    <ProjectReference Include="..\..\src\DbDataKit.Sandbox.Relay\DbDataKit.Sandbox.Relay.csproj" />
+  </ItemGroup>
+</Project>

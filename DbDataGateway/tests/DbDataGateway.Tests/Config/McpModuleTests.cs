@@ -48,7 +48,6 @@ public sealed class McpModuleTests : IAsyncLifetime
     public async ValueTask DisposeAsync()
     {
         if (app is not null) { await app.StopAsync(); await app.DisposeAsync(); }
-        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
         TestFolder.Delete(dataDirectory);
     }
 
@@ -77,7 +76,7 @@ public sealed class McpModuleTests : IAsyncLifetime
         {
             port = FreePort();
             settings["Gateway:Mcp:Listen"] = $"https://127.0.0.1:{port}";
-            return GatewayHost.Build([], b => b.Configuration.AddInMemoryCollection(settings));
+            return TestGateway.Build([], b => b.Configuration.AddInMemoryCollection(settings));
         });
 
         var state = app.Services.GetRequiredService<StateDatabase>();

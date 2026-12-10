@@ -68,7 +68,7 @@ public sealed class ConsoleDeployTests : IAsyncLifetime
         runner = await PairedRunner.StartAsync(tasks: state => tasks = new InProcessTasks(state, StepsOf, Answer));
         var workspaceDirectory = Path.Combine(directory, "workspace");
         Directory.CreateDirectory(workspaceDirectory);
-        workspace = WorkspaceServer.Build(new WorkspaceSettings(workspaceDirectory, new Uri("https://127.0.0.1:0"))
+        workspace = TestConsole.Build(new WorkspaceSettings(workspaceDirectory, new Uri("https://127.0.0.1:0"))
         {
             SyncKind = new StandInSyncKind(),
             BuildEngine = DbDataWorkspace.Tests.ScriptBuildEngine.Of(tools is null ? null : Path.Combine(tools, "dbdatabuild")),
@@ -77,7 +77,7 @@ public sealed class ConsoleDeployTests : IAsyncLifetime
 
         var consoleDirectory = Path.Combine(directory, "console");
         // people who sign in through an identity home hold the roles it gives them on each server and project, which is how a person reads one project of a Workspace server and publishes on a Runner
-        console = ConsoleHost.Build(new ConsoleSettings(consoleDirectory, new Uri("https://localhost:0")), ConsoleHost.Certificate(consoleDirectory), _ => { }, webRoot: Path.Combine(consoleDirectory, "none"),
+        console = TestConsole.Build(new ConsoleSettings(consoleDirectory, new Uri("https://localhost:0")), ConsoleHost.Certificate(consoleDirectory), _ => { }, webRoot: Path.Combine(consoleDirectory, "none"),
             services => services.AddSingleton(sp => new FederatedUsers(sp.GetRequiredService<StateDatabase>(), sp.GetRequiredService<IUserAccounts>(), sp.GetRequiredService<ISessionStore>(), HomeApp, FederationPolicy.With(t => t, t => t))));
         await console.StartAsync();
         http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true, UseCookies = false }) { BaseAddress = new Uri(console.Urls.First()), Timeout = TimeSpan.FromMinutes(3) };
@@ -102,7 +102,6 @@ public sealed class ConsoleDeployTests : IAsyncLifetime
         await workspace.StopAsync();
         await workspace.DisposeAsync();
         await runner.DisposeAsync();
-        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
         TestFolders.Delete(directory);
     }
 

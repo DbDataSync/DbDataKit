@@ -10,7 +10,7 @@ namespace DbDataGateway.Server.Management;
 
 /// <summary>
 /// The server certificate and the recent failures through the management API (plan 13, P07). The certificate is described (never its key), and a self-signed one can be renewed now: the new one is made the way
-/// <c>dbdatagateway cert renew</c> makes it and put in use at once. <b>Renewing replaces the certificate every paired console has pinned</b>, so each of them must be paired again; the call therefore asks for <c>{"confirm": true}</c>.
+/// <c>dbdatakit-gateway cert renew</c> makes it and put in use at once. <b>Renewing replaces the certificate every paired console has pinned</b>, so each of them must be paired again; the call therefore asks for <c>{"confirm": true}</c>.
 /// </summary>
 public sealed class GatewayCertificate(TlsCertificateHolder holder, Func<GatewayOptions> options, string dataDirectory, RecentFailures failures, IAuditLog audit, TimeProvider? clock = null, GroupCertificate? group = null)
 {

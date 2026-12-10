@@ -7,7 +7,7 @@ using Microsoft.AspNetCore.Builder;
 namespace DbDataKit.Server;
 
 /// <summary>
-/// <c>dbdatakit identity run|pair|clients|unpair</c> and the shared administration verbs (plan 13a U15, U21): the identity home on its own, the pairing a console administers it through (its screens, through the relay), and what an
+/// <c>dbdatakit-console identity run|pair|clients|unpair</c> and the shared administration verbs (plan 13a U15, U21): the identity home on its own, the pairing a console administers it through (its screens, through the relay), and what an
 /// operator does at the command line when no console answers. <c>--repo</c> names the home's directory
 /// (<see cref="IdentityHostSettings.DirectoryVariable"/> by default).
 /// </summary>
@@ -20,7 +20,7 @@ public static class IdentityCli
             (args, context) => RunAsync(args, context, environment), DataSchemas.None),
         // a console pairs with the home like any server and administers it through its screens (13a U21): pair, clients, unpair
         .. PairingVerbs.Create(args => new PairingFiles(Path.Combine(DirectoryOf(CliArgs.Parse(args, new HashSet<string>(), new HashSet<string> { "repo" }), environment), "server.yaml"))),
-        // the rest are the shared administration verbs (the serving layer's home has the same ones, as dbdatagateway identity)
+        // the rest are the shared administration verbs (the serving layer's home has the same ones, as dbdatakit-gateway identity)
         // the shared state verbs over the home's state, as identity state-show, state-test, state-move ... (plan 29b C07): the home is a server of its own with its own directory and settings
         .. StateVerbs(environment),
         .. IdentityVerbs.Admin(new IdentityAdminLocation("[--repo <identity directory>]", parsed => OpenState(parsed, environment), _ => IdentityHostSettings.DefaultListen)),
@@ -30,7 +30,7 @@ public static class IdentityCli
     private static IEnumerable<Verb> StateVerbs(Func<string, string?>? environment)
     {
         var context = new DbDataKit.State.Cli.StateVerbContext(
-            "dbdatakit", "the identity home",
+            ConsoleCli.Program, "the identity home",
             args =>
             {
                 var directory = DirectoryOf(args, environment);
@@ -38,7 +38,7 @@ public static class IdentityCli
             },
             IdentityHomeState.Modules, StateScope.Install, ["engine", "repo"], "[--engine mssql|postgres] [--repo <identity directory>]")
         {
-            CommandOf = verb => $"dbdatakit identity state-{verb}",
+            CommandOf = verb => $"dbdatakit-console identity state-{verb}",
             SecretSamplesFor = args => IdentityHostSecrets.Samples(DirectoryOf(args, environment)),
         };
         return DbDataKit.State.Cli.StateVerbs.Create(context).Verbs.Select(v => v with { Name = "state-" + v.Name });
@@ -56,7 +56,7 @@ public static class IdentityCli
         if (parsed.Get("web-root") is not null)
         {
             // a clean break, said so: the home no longer serves the console's screens (13a U21)
-            await context.Error.WriteLineAsync("--web-root is gone: the identity home serves no web app of its own any more. Pair a console with it (dbdatakit identity pair) and administer it from the console's screens.");
+            await context.Error.WriteLineAsync("--web-root is gone: the identity home serves no web app of its own any more. Pair a console with it (dbdatakit-console identity pair) and administer it from the console's screens.");
             return CliExit.Usage;
         }
         if (parsed.Unknown.Count > 0 || parsed.Words.Count > 0)
@@ -82,7 +82,7 @@ public static class IdentityCli
         var settings = new IdentityHostSettings(directory, listen, publicUrl, resolvedState.Sources == StateSources.Defaults ? null : resolvedState.Settings, resolvedState.Sources);
         Directory.CreateDirectory(settings.Directory);
         var app = IdentityHost.Build(settings, ConsoleHost.Certificate(settings.Directory), line => context.Error.WriteLine(line));
-        await context.Out.WriteLineAsync($"The identity home is on {listen}; its issuer is {settings.Issuer}. The first administrator redeems the invitation in {Path.Combine(settings.Directory, "FIRST-RUN.txt")}; pair a console to administer it: dbdatakit identity pair --max-role admin.");
+        await context.Out.WriteLineAsync($"The identity home is on {listen}; its issuer is {settings.Issuer}. The first administrator redeems the invitation in {Path.Combine(settings.Directory, "FIRST-RUN.txt")}; pair a console to administer it: dbdatakit-console identity pair --max-role admin.");
         await Microsoft.Extensions.Hosting.HostingAbstractionsHostExtensions.RunAsync(app, context.Cancellation);
         return CliExit.Ok;
     }

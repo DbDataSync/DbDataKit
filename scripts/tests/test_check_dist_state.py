@@ -17,7 +17,7 @@ def tree(notes):
     return root
 
 
-GOOD = {"DbDataKit": "see dbdatakit state init", "DbDataGateway": "dbdatagateway state init", "DbDataBuild": "run dbdatabuild state init", "DbDataRunner": "dbdatarunner state init", "DbDataStore": "dbdatastore state init", "DbDataWorkspace": "dbdataworkspace state init"}
+GOOD = {"DbDataKit": "see dbdatakit-console state init", "DbDataGateway": "dbdatakit-gateway state init", "DbDataBuild": "run dbdatabuild state init", "DbDataRunner": "dbdatakit-runner state init", "DbDataStore": "dbdatastore state init", "DbDataWorkspace": "dbdatakit-workspace state init"}
 
 
 class CheckDistState(unittest.TestCase):
@@ -27,7 +27,7 @@ class CheckDistState(unittest.TestCase):
     def test_a_missing_note_is_named(self):
         found = check.problems(tree({**GOOD, "DbDataGateway": "nothing"}))
         self.assertEqual(1, len(found))
-        self.assertIn("dbdatagateway state init", found[0])
+        self.assertIn("dbdatakit-gateway state init", found[0])
 
     def test_the_repository_itself_passes(self):
         root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))

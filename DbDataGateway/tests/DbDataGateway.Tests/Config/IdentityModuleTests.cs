@@ -46,6 +46,7 @@ public sealed class IdentityModuleTests : IAsyncLifetime
         var config = GatewayConfigFile.DirectoryIn(dataDirectory);
         Directory.CreateDirectory(config);
         File.WriteAllText(Path.Combine(config, "server.yaml"), "schemaVersion: 2\ntls: { mode: selfSigned }\n");
+        TestGateway.WriteState(dataDirectory);   // the identity verbs on the folder find the state the server uses
         return ValueTask.CompletedTask;
     }
 
@@ -55,7 +56,7 @@ public sealed class IdentityModuleTests : IAsyncLifetime
         for (var attempt = 1; ; attempt++)
         {
             (flightPort, managementPort, identityPort) = (FreePort(), FreePort(), FreePort());
-            app = GatewayHost.Build([
+            app = TestGateway.Build([
                 $"--Gateway:DataDirectory={dataDirectory}", $"--Gateway:FlightSql:Listen=https://127.0.0.1:{flightPort}",
                 "--Gateway:Management:Enabled=true", $"--Gateway:Management:Listen=https://127.0.0.1:{managementPort}",
                 "--Gateway:Identity:Enabled=true", $"--Gateway:Identity:Listen=https://127.0.0.1:{identityPort}", .. more,
@@ -84,7 +85,6 @@ public sealed class IdentityModuleTests : IAsyncLifetime
     public async ValueTask DisposeAsync()
     {
         await StopAsync();
-        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
         TestFolder.Delete(dataDirectory);
     }
 
@@ -137,7 +137,7 @@ public sealed class IdentityModuleTests : IAsyncLifetime
 
         var firstRun = File.ReadAllText(Path.Combine(GatewayIdentityModule.DirectoryOf(new GatewayOptions { DataDirectory = dataDirectory }), DbDataKit.Web.Auth.BootstrapInvite.FileName));
         Assert.Contains("/invite#", firstRun);
-        Assert.Contains("dbdatagateway identity invite", firstRun);
+        Assert.Contains("dbdatakit-gateway identity invite", firstRun);
     }
 
     [Fact]
@@ -206,7 +206,7 @@ public sealed class IdentityModuleTests : IAsyncLifetime
     [Fact]
     public async Task The_command_line_reads_the_settings_without_keeping_a_watch_on_the_folder()
     {
-        // every `dbdatagateway identity` verb reads the settings; a watcher left behind each time is an inotify instance on Linux, and a user has 128 of them
+        // every `dbdatakit-gateway identity` verb reads the settings; a watcher left behind each time is an inotify instance on Linux, and a user has 128 of them
         if (!OperatingSystem.IsLinux()) return;
         static int Watches() => new DirectoryInfo("/proc/self/fd").GetFileSystemInfos().Count(f => f.LinkTarget?.Contains("inotify", StringComparison.Ordinal) == true);
         var before = Watches();
@@ -311,7 +311,7 @@ public sealed class IdentityModuleTests : IAsyncLifetime
     public async Task The_management_api_administers_the_home_this_gateway_serves_and_says_so_when_it_serves_none()
     {
         // the same admin API as identity run's (13a U21), under the management API's prefix; the local channel's caller holds every role
-        var database = StateDatabase.OpenModules(Path.Combine(dataDirectory, "admin-test.db"), DbDataKit.Identity.IdentityHomeState.Modules);
+        var database = TestFolderStates.For(Path.Combine(dataDirectory, "admin-test")).Open(DbDataKit.Identity.IdentityHomeState.Modules);
         Directory.CreateDirectory(dataDirectory);
         var configuration = new ConfigurationBuilder().Build();
         var served = new DbDataGateway.Server.Management.GatewayManagement(configuration, dataDirectory, "gateway-1", "test", identityAdmin: new IdentityAdminApi(database, "https://identity.example.invalid/"));
@@ -348,7 +348,7 @@ public sealed class IdentityModuleTests : IAsyncLifetime
     public async Task Attribute_mappings_are_made_listed_and_removed_through_the_management_api_by_an_administrator_only_and_every_change_is_audited()
     {
         // plan 33 UE15: a directory group gives its members an attribute value (plan 22a GP04); the admin API of the identity home, behind the management API's roles and audit
-        var database = StateDatabase.OpenModules(Path.Combine(dataDirectory, "attributes-test.db"), DbDataKit.Identity.IdentityHomeState.Modules);
+        var database = TestFolderStates.For(Path.Combine(dataDirectory, "attributes-test")).Open(DbDataKit.Identity.IdentityHomeState.Modules);
         Directory.CreateDirectory(dataDirectory);
         var audit = new ListAudit();
         var served = new DbDataGateway.Server.Management.GatewayManagement(new ConfigurationBuilder().Build(), dataDirectory, "gateway-1", "test",

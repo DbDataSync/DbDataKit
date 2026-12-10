@@ -22,7 +22,7 @@ public sealed class OperatorApiTests
     [Fact]
     public async Task An_in_doubt_step_is_listed_and_answered_once_by_an_operator_and_the_answer_is_audited()
     {
-        await using var h = new RunnerHarness(StateEngineIds.Sqlite);
+        await using var h = new RunnerHarness();
         h.Install(SamplePackage.Task("ok"));
         await h.StartAsync();
         var steps = new StepStore(h.State, Key);
@@ -60,7 +60,7 @@ public sealed class OperatorApiTests
     [Fact]
     public async Task A_dead_letter_is_replayed_into_the_inbox_exactly_once_or_discarded()
     {
-        await using var h = new RunnerHarness(StateEngineIds.Sqlite);
+        await using var h = new RunnerHarness();
         h.Install(SamplePackage.Task("ok"));
         await h.StartAsync();
         var progress = new ProgressStore(h.State, Key);
@@ -110,7 +110,7 @@ public sealed class OperatorApiTests
     [Fact]
     public async Task The_units_and_steps_of_a_run_are_read_from_its_attempt_chain()
     {
-        await using var h = new RunnerHarness(StateEngineIds.Sqlite);
+        await using var h = new RunnerHarness();
         h.Install(SamplePackage.Task("ok"));
         await h.StartAsync();
         // an item of an owner this runner does not serve, so no loop picks it up; it carries the chain the way every item does
@@ -143,7 +143,7 @@ public sealed class OperatorApiTests
     [Fact]
     public async Task The_posture_is_read_with_its_effects_and_chosen_by_an_administrator_who_confirms_it()
     {
-        await using var h = new RunnerHarness(StateEngineIds.Sqlite);
+        await using var h = new RunnerHarness();
         await h.StartAsync();
 
         var (status, posture) = await h.GetAsync("/api/v1/posture-choices");

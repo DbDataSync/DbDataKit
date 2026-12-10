@@ -59,7 +59,7 @@ public sealed partial class ManagementTests
     [Fact]
     public async Task A_publishing_client_creates_data_sources_stamped_with_its_id_and_changes_and_removes_only_those()
     {
-        await StartAsync();
+        await StartAsync(extra: Alone);
         var admin = await PairAsync();
         var publisher = await PairPublisherAsync(build1);
 
@@ -89,7 +89,7 @@ public sealed partial class ManagementTests
     [Fact]
     public async Task A_publishing_client_cannot_touch_what_was_made_by_hand_or_by_another_client_nor_the_serving_policy()
     {
-        await StartAsync();
+        await StartAsync(extra: Alone);
         var admin = await PairAsync();
         var first = await PairPublisherAsync(build1);
         var second = await PairPublisherAsync(build2);
@@ -206,7 +206,7 @@ public sealed partial class ManagementTests
     [Fact]
     public async Task An_administrator_can_hand_a_data_source_of_one_client_to_another_and_cannot_adopt_for_a_client_that_is_not_paired_as_a_server()
     {
-        await StartAsync();
+        await StartAsync(extra: Alone);
         var admin = await PairAsync();
         var first = await PairPublisherAsync(build1);
         var second = await PairPublisherAsync(build2);
@@ -287,7 +287,7 @@ public sealed partial class ManagementTests
     {
         // UI06
         const string value = "SENTINEL-overview-pw-7c3a";
-        await StartAsync();
+        await StartAsync(extra: Alone);
         var admin = await PairAsync(ServerRole.Admin | ServerRole.Author | ServerRole.Approver);
         var stored = JsonNode.Parse(await (await CallAsync(admin, HttpMethod.Put, "/api/v1/secrets/erp-login", ServerRole.Admin, SecretBody(value))).Content.ReadAsStringAsync())!;
         var reference = (string)stored["reference"]!;

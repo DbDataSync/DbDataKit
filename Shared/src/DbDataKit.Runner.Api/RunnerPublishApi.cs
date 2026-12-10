@@ -25,7 +25,7 @@ public static partial class RunnerPublishApi
 {
     private const int MaxJsonBytes = 4 * 1024 * 1024;
 
-    /// <summary>Every call, for a host that pairs clients and reads their tokens (<c>dbdatarunner</c>).</summary>
+    /// <summary>Every call, for a host that pairs clients and reads their tokens (<c>dbdatakit-runner</c>).</summary>
     public static void Map(IEndpointRouteBuilder app, RunnerPublishing publishing)
     {
         MapReadAndLifecycle(app, publishing, "/api/v1", RunnerCallers.TokenResolver);

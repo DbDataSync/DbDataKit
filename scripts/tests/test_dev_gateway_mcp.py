@@ -130,7 +130,7 @@ elif verb == "assign":
 elif verb == "token-create":
     ok = not os.environ.get("FAKE_FAIL_TOKEN")
     data = {"id": "t-1", "token": "ddk_end_user", "user_name": "development-end-user"} if ok else {}
-print(json.dumps({"schema": "dbdatagateway.output/1", "command": "identity " + verb, "ok": ok, "exit_code": 0 if ok else 1, "data": data,
+print(json.dumps({"schema": "dbdatakit-gateway.output/1", "command": "identity " + verb, "ok": ok, "exit_code": 0 if ok else 1, "data": data,
                   "messages": [], "errors": [] if ok else ["The home refused the token."]}))
 sys.exit(0 if ok else 1)
 """

@@ -2,7 +2,7 @@ name: Suite release
 
 # One release of the whole suite from one commit (plan 13a, L06): the console's zips, MSI and image, and each product's own release (its zips, MSI and
 # install files), which this workflow calls: dbdatabuild-release.yml, dbdatagateway-release.yml, dbdatarunner-release.yml, dbdatastore-release.yml, dbdataworkspace-release.yml and dbdatasync-release.yml. Container images are
-# built for every product here and pushed to ghcr.io/<owner>/<product> (dbdatakit, dbdatagateway); DbDataSync has no image since plan 33 SC23 deleted its server.
+# built for every product here and pushed to ghcr.io/<owner>/<product> (dbdatakit-console, dbdatakit-gateway); DbDataSync has no image since plan 33 SC23 deleted its server.
 #
 #   gh workflow run suite-release.yml --ref main -f dry_run=true                 build everything, tag and publish nothing
 #   gh workflow run suite-release.yml --ref main -f beta=true                    a beta release of every product
@@ -146,15 +146,15 @@ jobs:
       - name: Smoke test the linux-x64 zip
         run: |
           mkdir "$RUNNER_TEMP/zip-smoke"
-          unzip -q "assets/dbdatakit-v$VERSION-linux-x64.zip" -d "$RUNNER_TEMP/zip-smoke"
+          unzip -q "assets/dbdatakit-console-v$VERSION-linux-x64.zip" -d "$RUNNER_TEMP/zip-smoke"
           test -f "$RUNNER_TEMP/zip-smoke/wwwroot/index.html"
-          "$RUNNER_TEMP/zip-smoke/dbdatakit" help | grep -q 'Usage: dbdatakit'
+          "$RUNNER_TEMP/zip-smoke/dbdatakit-console" help | grep -q 'Usage: dbdatakit-console'
       - uses: ./.github/actions/build-msi
         with:
-          product: dbdatakit
+          product: dbdatakit-console
           meta: DbDataKit/dist.json
           version: ${{ env.VERSION }}
-          zip: assets/dbdatakit-v${{ env.VERSION }}-win-x64.zip
+          zip: assets/dbdatakit-console-v${{ env.VERSION }}-win-x64.zip
           out: assets
       - name: Checksums
         working-directory: assets
@@ -162,36 +162,36 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: ${{ inputs.dry_run }}
         with:
-          name: release-dbdatakit
+          name: release-dbdatakit-console
           path: assets/*
           if-no-files-found: error
       - name: Tag this commit with the released version
         if: ${{ !inputs.dry_run }}
         run: |
-          git tag "dbdatakit/v$VERSION" "$SHA"
-          git push origin "refs/tags/dbdatakit/v$VERSION"
+          git tag "dbdatakit-console/v$VERSION" "$SHA"
+          git push origin "refs/tags/dbdatakit-console/v$VERSION"
       - name: Publish the GitHub Release
         if: ${{ !inputs.dry_run }}
         run: |
           prerelease_flag=()
           [ "$PRERELEASE" = "true" ] && prerelease_flag=(--prerelease)
-          gh release create "dbdatakit/v$VERSION" \
+          gh release create "dbdatakit-console/v$VERSION" \
             --verify-tag \
             --latest=false \
-            --title "dbdatakit console $VERSION" \
-            --notes "The dbdatakit console $VERSION, built from $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/commit/$SHA. The zips need the .NET 10 runtime. The version is the UTC date and time this release was built." \
+            --title "dbdatakit-console $VERSION" \
+            --notes "The console, dbdatakit-console $VERSION, built from $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/commit/$SHA. The zips need the .NET 10 runtime. The version is the UTC date and time this release was built." \
             "${prerelease_flag[@]}" \
             assets/*
       - uses: ./.github/actions/publish-dist
         if: ${{ !inputs.dry_run }}
         with:
-          product: dbdatakit
+          product: dbdatakit-console
           meta: DbDataKit/dist.json
           version: ${{ env.VERSION }}
           prerelease: ${{ env.PRERELEASE }}
           sums: assets/SHA256SUMS
           sha: ${{ env.SHA }}
-          msi: assets/dbdatakit-v${{ env.VERSION }}-win-x64.msi
+          msi: assets/dbdatakit-console-v${{ env.VERSION }}-win-x64.msi
 
   # Each product's own release, on the same commit.
   build:
@@ -278,8 +278,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { image: dbdatakit,   dockerfile: DbDataKit/Dockerfile, health: true,  push: true, apt: '' }
-          - { image: dbdatagateway, dockerfile: DbDataGateway/Dockerfile,   health: false, push: true, apt: gateway }
+          - { image: dbdatakit-console, dockerfile: DbDataKit/Dockerfile,     health: true,  push: true, apt: '' }
+          - { image: dbdatakit-gateway, dockerfile: DbDataGateway/Dockerfile, health: false, push: true, apt: gateway }
     name: image (${{ matrix.image }})
     env:
       VERSION: ${{ needs.guard.outputs.version }}
@@ -332,7 +332,7 @@ jobs:
             docker push "$ref:latest"
           fi
 
-  # The Gateway image with PDF export (plan 32 DBR16, owner decision 2026-11-12): the variant tag <version>-export (and `latest-export` for a stable release) of ghcr.io/<owner>/dbdatagateway, the Gateway image
+  # The Gateway image with PDF export (plan 32 DBR16, owner decision 2026-11-12): the variant tag <version>-export (and `latest-export` for a stable release) of ghcr.io/<owner>/dbdatakit-gateway, the Gateway image
   # plus the export layer (dist/export/Dockerfile: Chromium's shared libraries and the staged component, views.export on). The plain image stays small; this one is for a deployment that exports PDFs. The base is built here
   # again (an image of the job above is not shared between jobs), the component is staged by dist/export_component.py, and the layer's own build fails when the browser cannot start. Untested until a release runs.
   image-export:
@@ -371,14 +371,14 @@ jobs:
           dockerfile: DbDataGateway/Dockerfile
       - name: Build the base image
         if: ${{ steps.layer.outputs.present == 'true' }}
-        run: docker build -f DbDataGateway/Dockerfile -t dbdatagateway:release .
+        run: docker build -f DbDataGateway/Dockerfile -t dbdatakit-gateway:release .
       # the export layer's packages (Chromium's libraries) are filled on the base just built
       - if: ${{ steps.layer.outputs.present == 'true' && hashFiles('.github/actions/apt-cache/action.yml') != '' }}
         uses: ./.github/actions/apt-cache
         with:
           name: export
           dockerfile: dist/export/Dockerfile
-          build-args: BASE_IMAGE=dbdatagateway:release
+          build-args: BASE_IMAGE=dbdatakit-gateway:release
       - name: Stage the export component
         if: ${{ steps.layer.outputs.present == 'true' }}
         run: |
@@ -388,11 +388,11 @@ jobs:
           python3 -I dist/export_component.py stage --rid linux-x64 --out .export-component
       - name: Build the export layer
         if: ${{ steps.layer.outputs.present == 'true' }}
-        run: docker build -f dist/export/Dockerfile --build-arg BASE_IMAGE=dbdatagateway:release -t dbdatagateway-export:release .
+        run: docker build -f dist/export/Dockerfile --build-arg BASE_IMAGE=dbdatakit-gateway:release -t dbdatakit-gateway-export:release .
       - name: The browser in the image starts and is the pinned one
         if: ${{ steps.layer.outputs.present == 'true' }}
         run: |
-          got="$(docker run --rm --entrypoint /opt/dbdatakit/export/.chromium/linux-x64/chrome-linux64/chrome dbdatagateway-export:release --no-sandbox --version | sed 's/[[:space:]]*$//')"
+          got="$(docker run --rm --entrypoint /opt/dbdatakit/export/.chromium/linux-x64/chrome-linux64/chrome dbdatakit-gateway-export:release --no-sandbox --version | sed 's/[[:space:]]*$//')"
           want="Google Chrome for Testing $(grep '^VERSION=' chromium.pin | cut -d= -f2)"
           echo "got:  [$got]"; echo "want: [$want]"
           test "$got" = "$want"
@@ -402,12 +402,12 @@ jobs:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           owner="${GITHUB_REPOSITORY_OWNER,,}"
-          ref="ghcr.io/$owner/dbdatagateway"
+          ref="ghcr.io/$owner/dbdatakit-gateway"
           echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          docker tag dbdatagateway-export:release "$ref:$VERSION-export"
+          docker tag dbdatakit-gateway-export:release "$ref:$VERSION-export"
           docker push "$ref:$VERSION-export"
           if [ "$PRERELEASE" != "true" ]; then
-            docker tag dbdatagateway-export:release "$ref:latest-export"
+            docker tag dbdatakit-gateway-export:release "$ref:latest-export"
             docker push "$ref:latest-export"
           fi
 
@@ -446,7 +446,7 @@ jobs:
       - name: Every artifact has its checksum
         run: |
           set -euo pipefail
-          for product in dbdatakit dbdatabuild dbdatagateway dbdatarunner dbdatastore dbdataworkspace dbdatasync; do
+          for product in dbdatakit-console dbdatabuild dbdatakit-gateway dbdatakit-runner dbdatastore dbdatakit-workspace dbdatasync; do
             dir="release/release-$product"
             sums="$dir/SHA256SUMS"
             [ -f "$sums" ] || { echo "::error::$product has no SHA256SUMS"; exit 1; }
@@ -460,12 +460,12 @@ jobs:
             done
             # the products that also ship a Linux zip (plan 33 SC01)
             case "$product" in
-              dbdatagateway)
+              dbdatakit-gateway)
                 ls "$dir"/*-linux-x64.zip > /dev/null || { echo "::error::$product has no *-linux-x64.zip"; exit 1; }
                 grep -q -- '-linux-x64.zip' "$sums" || { echo "::error::$product's SHA256SUMS does not list *-linux-x64.zip"; exit 1; }
                 # the export component, one per platform (plan 32 DBR16): an optional asset the product downloads
                 for rid in win-x64 linux-x64; do
-                  ls "$dir"/dbdatagateway-export-v*-"$rid".zip > /dev/null || { echo "::error::$product has no export component for $rid"; exit 1; }
+                  ls "$dir"/dbdatakit-gateway-export-v*-"$rid".zip > /dev/null || { echo "::error::$product has no export component for $rid"; exit 1; }
                   grep -q -- "-export-v.*-$rid.zip" "$sums" || { echo "::error::$product's SHA256SUMS does not list the export component for $rid"; exit 1; }
                 done ;;
             esac
@@ -509,7 +509,7 @@ jobs:
           path: ${{ runner.temp }}/suite-scoop/logs/*.txt
 
   suite-single-server-windows:
-    # `dbdatakit setup single-server` on a real Windows machine from this dry run's zips, extracted with no Scoop and no MSI: every service registered as
+    # `dbdatakit-console setup single-server` on a real Windows machine from this dry run's zips, extracted with no Scoop and no MSI: every service registered as
     # NT SERVICE\<name>, started and joined, the program folders closed to writes by Users, a second run with nothing to do, a failed start (a held port)
     # printed and named and finished by the next run, the switch on each registered command line, and --stop (dist/tests/suite-single-server-e2e.ps1).
     # Written without a Windows machine: its first run is its proof.
@@ -530,7 +530,7 @@ jobs:
         with:
           pattern: release-*
           path: release
-      - name: Set up the machine with dbdatakit setup single-server
+      - name: Set up the machine with dbdatakit-console setup single-server
         shell: pwsh
         run: ./dist/tests/suite-single-server-e2e.ps1 -Packages "$PWD\release" -Version "${{ needs.guard.outputs.version }}"
       - uses: actions/upload-artifact@v7
@@ -561,5 +561,5 @@ jobs:
           path: release
       - name: Install, start and check the four services with install.sh --system
         run: dist/tests/suite-systemd-e2e.sh "$PWD/release" "${{ needs.guard.outputs.version }}"
-      - name: Set up the machine with dbdatakit setup single-server (registered, joined, a failed start named, --stop)
+      - name: Set up the machine with dbdatakit-console setup single-server (registered, joined, a failed start named, --stop)
         run: dist/tests/suite-single-server-e2e.sh

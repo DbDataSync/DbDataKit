@@ -23,7 +23,7 @@ public sealed class StartupStepException : Exception
     /// <summary>What the failure file lists under the message, in this order.</summary>
     public IReadOnlyList<StartupFact> Facts { get; }
 
-    /// <summary>The folder step: the folder, its owner and the account the service runs as, and that <c>dbdatakit setup single-server</c> sets it up.</summary>
+    /// <summary>The folder step: the folder, its owner and the account the service runs as, and that <c>dbdatakit-console setup single-server</c> sets it up.</summary>
     /// <param name="folder">The folder that is not as the install set it.</param>
     /// <param name="owner">Its owner, or null to read it from the folder.</param>
     /// <param name="account">The account the service runs as, or null for the account of this process.</param>
@@ -34,7 +34,7 @@ public sealed class StartupStepException : Exception
         owner ??= FileOwnership.DescribeOwner(folder) ?? "(could not be read)";
         account ??= StartupAccount.Current();
         return new(StartupStep.Folder,
-            $"The folder '{folder}' is owned by {owner}, and the service runs as {account}. {problem} `dbdatakit setup single-server` sets the folder up.",
+            $"The folder '{folder}' is owned by {owner}, and the service runs as {account}. {problem} `dbdatakit-console setup single-server` sets the folder up.",
             [new("Folder", folder), new("Owner", owner)], inner);
     }
 
@@ -52,7 +52,7 @@ public sealed class StartupStepException : Exception
         var skip = $"{Startup.FolderPermissions.Flag} or {Startup.FolderPermissions.Setting}: true in {settingsFile}";
         return new(StartupStep.Folder,
             $"The folder '{folder}' is owned by {owner}, and the service runs as {account}. {string.Join(" ", problems)} "
-            + "`dbdatakit setup single-server` sets the folder up. To start on the folder as it is (a test's folder, a checkout), give `server run` "
+            + "`dbdatakit-console setup single-server` sets the folder up. To start on the folder as it is (a test's folder, a checkout), give `server run` "
             + $"{Startup.FolderPermissions.Flag} or set {Startup.FolderPermissions.Setting}: true in {settingsFile}.",
             [new("Folder", folder), new("Owner", owner), new("Skip the check with", skip)], null);
     }

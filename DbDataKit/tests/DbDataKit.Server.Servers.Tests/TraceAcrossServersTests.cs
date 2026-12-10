@@ -36,10 +36,10 @@ public sealed class TraceAcrossServersTests : IAsyncLifetime
         File.WriteAllText(Path.Combine(consoleDirectory, ConsoleSettings.SettingsFileName), section);
 
         var storeSettings = new WorkspaceSettings(storeDirectory, new Uri("https://127.0.0.1:0"));
-        store = WorkspaceServer.Build(storeSettings, WorkspaceServer.Certificate(storeDirectory), _ => { });
+        store = TestConsole.Build(storeSettings, WorkspaceServer.Certificate(storeDirectory), _ => { });
         await store.StartAsync();
         var consoleSettings = new ConsoleSettings(consoleDirectory, new Uri("https://localhost:0"));
-        console = ConsoleHost.Build(consoleSettings, ConsoleHost.Certificate(consoleDirectory), _ => { }, webRoot: Path.Combine(consoleDirectory, "none"));
+        console = TestConsole.Build(consoleSettings, ConsoleHost.Certificate(consoleDirectory), _ => { }, webRoot: Path.Combine(consoleDirectory, "none"));
         await console.StartAsync();
         http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true, UseCookies = false }) { BaseAddress = new Uri(console.Urls.First()) };
         session = console.Services.GetRequiredService<ISessionStore>().Create(console.Services.GetRequiredService<IUserAccounts>().CreateUser("Admin person", null, UserRole.Admin).Id).Id;

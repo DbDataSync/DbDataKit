@@ -8,7 +8,7 @@ namespace DbDataKit.Hosting.Cli;
 /// <summary>
 /// How each service of the suite is registered with the service manager: the Windows service (its command line, start mode, failure actions and the
 /// folders it is given) and the systemd unit. Each server's <c>service install</c> and <c>service unit</c> take them from here, and so does
-/// <c>dbdatakit setup single-server</c>, which registers every service of the machine by calling this library rather than each program's command line.
+/// <c>dbdatakit-console setup single-server</c>, which registers every service of the machine by calling this library rather than each program's command line.
 /// Design: docs/install.md#setting-up-one-machine-or-inviting-another
 /// </summary>
 public static class SuiteServiceRegistration
@@ -67,7 +67,7 @@ public static class SuiteServiceRegistration
                 : ["server", "run", "--repo", dataFolder],
             Layout = layout,
             PrincipalResolver = principals,
-            SystemdUnit = () => UnitOptions(service, binaryPath.StartsWith('/') ? binaryPath : $"/opt/{service.Program}/{service.Program}"),
+            SystemdUnit = () => UnitOptions(service, binaryPath.StartsWith('/') ? binaryPath : $"/opt/{service.ReleaseName}/{service.Program}"),
             // start at boot (not delayed); restart after a crash after 5s, 5s, then 60s; reset after a day
             StartMode = ServiceStartMode.Automatic,
             Failure = new FailurePolicy([TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(60)], TimeSpan.FromDays(1)),
@@ -119,13 +119,13 @@ public static class SuiteServiceRegistration
     // what the service install's plan says each folder is for
     private static (string Binaries, string Data) Purposes(SuiteService service) => service.Program switch
     {
-        "dbdatakit" => ("Binaries and the web app; the service can read and run them but not change them.",
+        "dbdatakit-console" => ("Binaries and the web app; the service can read and run them but not change them.",
             "The users, sessions, invitations and the certificate; Users have no access."),
-        "dbdatagateway" => ("Binaries; the service can read and run them but not change them.",
+        "dbdatakit-gateway" => ("Binaries; the service can read and run them but not change them.",
             "Settings (config/), the generated TLS certificate and its protected password; Users have no access."),
-        "dbdatarunner" => ("Binaries and the task host; the service can read and run them but not change them.",
+        "dbdatakit-runner" => ("Binaries and the task host; the service can read and run them but not change them.",
             "The server's state, certificate, package cache and scratch space; Users have no access."),
-        "dbdataworkspace" => ("Binaries; the service can read and run them but not change them.",
+        "dbdatakit-workspace" => ("Binaries; the service can read and run them but not change them.",
             "The server's identity, paired clients, certificate, projects and workspaces; Users have no access."),
         _ => throw new ArgumentException($"'{service.Program}' is not a service of the suite.", nameof(service)),
     };

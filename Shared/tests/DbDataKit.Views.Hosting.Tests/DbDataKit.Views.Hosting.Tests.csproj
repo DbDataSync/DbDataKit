@@ -6,6 +6,7 @@
     <PackageReference Include="DuckDB.NET.Data" />
     <PackageReference Include="Apache.Arrow" />
     <PackageReference Include="PdfPig" />
+    <ProjectReference Include="..\..\src\DbDataKit.Testing.State\DbDataKit.Testing.State.csproj" />
     <ProjectReference Include="..\..\src\DbDataKit.Views.Hosting\DbDataKit.Views.Hosting.csproj" />
     <ProjectReference Include="..\..\src\DbDataKit.ReportCatalogs\DbDataKit.ReportCatalogs.csproj" />
     <!-- the semantic module over a host that runs SQL: the engine answers a widget's request from the host's data -->

@@ -51,7 +51,8 @@ jobs:
       suite: runner
       paths: '^(DbDataRunner/|DbDataSandbox/|Shared/|DbDataBuild/scripts/(polyglot\.pin|fetch-native\.sh)$|Directory\.(Build|Packages)\.props|global\.json|\.github/(workflows/(dbdatarunner-|_)|actions/(setup-product|native-cache)))'
 
-  # The server, its management API, the scheduler and real task processes, on SQLite (the engines job adds PostgreSQL and SQL Server). The `windows` job below runs the same on Windows.
+  # The server, its management API, the scheduler and real task processes, on PostgreSQL (the engines job adds SQL Server). The `windows` job below runs the same on Windows,
+  # on SQLite files.
   test:
     needs: changes
     if: ${{ needs.changes.outputs.build == 'true' && needs.changes.outputs.dotnet == 'true' }}
@@ -64,6 +65,14 @@ jobs:
           product: DbDataRunner
           global-json: DbDataRunner/global.json
           duckdb: 'false'
+      # every test of a server keeps its state in a database of its own on the job's state engine (DbDataKit.Testing.State)
+      - name: Start the state engine
+        working-directory: .
+        env:
+          DBDATAKIT_TEST_STATE_ENGINE: postgres   # the state engine of this job's tests: testenv starts it and requires it (Shared/src/DbDataKit.Testing.State)
+        run: |
+          testenv/testenv.sh up state
+          testenv/testenv.sh env dbdatakit --dotenv >> "$GITHUB_ENV"
       # the polyglot-sql library, which the runner's read-only check of a hosted database connection parses with; the build copies it beside the program
       - uses: ./.github/actions/native-cache
       - name: Fetch the pinned polyglot library
@@ -95,8 +104,10 @@ jobs:
           duckdb: 'false'
       - name: Start the test engines
         working-directory: .
+        env:
+          DBDATAKIT_TEST_STATE_ENGINE: postgres   # the state engine of this job's tests: testenv starts it and requires it (Shared/src/DbDataKit.Testing.State)
         run: |
-          testenv/testenv.sh up mssql postgres
+          testenv/testenv.sh up state mssql postgres
           testenv/testenv.sh env dbdatakit --dotenv >> "$GITHUB_ENV"
           echo "DBDATAKIT_TEST_REQUIRE_POSTGRES=true" >> "$GITHUB_ENV"
           echo "DBDATAKIT_TEST_REQUIRE_SQLSERVER=true" >> "$GITHUB_ENV"
@@ -108,6 +119,44 @@ jobs:
         uses: ./.github/actions/retry-report
         with:
           name: runner-engines
+
+  # The same suite with its state on SQL Server, then on SQLite files: the tests take the run's engine (DBDATAKIT_TEST_STATE_ENGINE), so nothing in them
+  # names PostgreSQL. A test that needs a server engine takes PostgreSQL in the SQLite leg, so both servers are up.
+  state-engines:
+    needs: changes
+    if: ${{ needs.changes.outputs.build == 'true' && needs.changes.outputs.engines == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        state: [mssql, sqlite]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-product
+        with:
+          product: DbDataRunner
+          global-json: DbDataRunner/global.json
+          duckdb: 'false'
+      - name: Start the test engines
+        working-directory: .
+        env:
+          DBDATAKIT_TEST_STATE_ENGINE: ${{ matrix.state }}   # the state engine of this job's tests: testenv starts it and requires it (Shared/src/DbDataKit.Testing.State)
+        run: |
+          testenv/testenv.sh up state mssql postgres
+          testenv/testenv.sh env dbdatakit --dotenv >> "$GITHUB_ENV"
+      - uses: ./.github/actions/native-cache
+      - name: Fetch the pinned polyglot library
+        working-directory: DbDataBuild
+        run: scripts/fetch-native.sh
+      - run: dotnet build DbDataRunner.slnf -c Release
+      - run: dotnet test --project tests/DbDataRunner.Tests -c Release --no-build --minimum-expected-tests 27 --retry-failed-tests 1 --retry-failed-tests-max-tests 20 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
+      # the tests this job ran twice, in the artifact retry-report-...: docs/ci-lessons.md, "Retries and the retry report"
+      - name: Report the retried tests
+        if: ${{ always() }}
+        uses: ./.github/actions/retry-report
+        with:
+          name: runner-state-${{ matrix.state }}
 
   # The runner on Windows (plan 28a R27): the hosts the Linux jobs cannot prove. The server and its real task processes on SQLite; the shared libraries' runner suites (the artifact cache's hard-link views and
   # their long paths, the job object limits, the executor's task host); the program published as it ships (framework-dependent, and once single-file, the layout the IL3000 analyzer checks), and the real Service
@@ -130,6 +179,11 @@ jobs:
           - { part: servers-3, classes: "--filter-not-class DbDataRunner.Tests.RunnerServerTests --filter-not-class DbDataRunner.Tests.StagingServerTests --filter-not-class DbDataRunner.Tests.RunnerMetadataTests --filter-not-class DbDataRunner.Tests.WebhookTests --filter-not-class DbDataRunner.Tests.ServerStartupTests --filter-not-class DbDataRunner.Tests.GroupTests --filter-not-class DbDataRunner.Tests.RunReadApiTests --filter-not-class DbDataRunner.Tests.RunnerBindingTestTests --filter-not-class DbDataRunner.Tests.PublishApiTests --filter-not-class DbDataRunner.Tests.DdlRunApprovalTests --filter-not-class DbDataRunner.Tests.RunnerCliTests --filter-not-class DbDataRunner.Tests.DryRunAndSandboxTests --filter-not-class DbDataRunner.Tests.ConnectionInventoryTests --filter-not-class DbDataRunner.Tests.OwnershipApiTests" }
           - { part: host,      classes: "" }
     name: windows (${{ matrix.part }})
+    # A Windows runner has no container for PostgreSQL or SQL Server, so the tests keep their state in SQLite files, required
+    # (Shared/src/DbDataKit.Testing.State); without this they ask for PostgreSQL, the default, and skip or fail.
+    env:
+      DBDATAKIT_TEST_STATE_ENGINE: sqlite
+      DBDATAKIT_TEST_REQUIRE_STATE_ENGINE: 'true'
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-product
@@ -177,13 +231,13 @@ jobs:
       - name: The program starts and finds its task host
         if: ${{ !cancelled() && matrix.part == 'host' }}
         run: |
-          & "$env:RUNNER_TEMP\runner-install\dbdatarunner.exe" help
+          & "$env:RUNNER_TEMP\runner-install\dbdatakit-runner.exe" help
           if (-not (Test-Path "$env:RUNNER_TEMP\runner-install\taskhost\dbdatakit-taskhost.dll")) { throw 'the published program has no taskhost\dbdatakit-taskhost.dll' }
           if (-not (Test-Path "$env:RUNNER_TEMP\runner-install\runtimes\win-x64\native\polyglot_sql_ffi.dll")) { throw 'the published program has no runtimes\win-x64\native\polyglot_sql_ffi.dll' }
       - name: Service end-to-end (install, start, restart, stop, uninstall, as NT SERVICE\DbDataRunner)
         if: ${{ !cancelled() && matrix.part == 'host' }}
         shell: pwsh
-        run: ./tools/service-e2e.ps1 -Exe "$env:RUNNER_TEMP\runner-install\dbdatarunner.exe"
+        run: ./tools/service-e2e.ps1 -Exe "$env:RUNNER_TEMP\runner-install\dbdatakit-runner.exe"
       # the tests this job ran twice, in the artifact retry-report-...: docs/ci-lessons.md, "Retries and the retry report"
       - name: Report the retried tests
         if: ${{ always() }}

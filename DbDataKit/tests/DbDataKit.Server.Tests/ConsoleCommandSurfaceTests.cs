@@ -18,7 +18,7 @@ public sealed class ConsoleCommandSurfaceTests
     [Fact]
     public void Every_operation_of_the_identity_home_passes_the_audit_and_the_ones_that_store_roles_are_listed()
     {
-        Assert.Empty(DbDataKit.Operations.OperationSurface.Audit("dbdatakit identity", IdentityHomeOperations));
+        Assert.Empty(DbDataKit.Operations.OperationSurface.Audit("dbdatakit-console identity", IdentityHomeOperations));
         // the roles an administrator assigns to people and groups, and maps to external groups, are data to these; no other operation of the home uses the type of a role
         Assert.Equal(["role-assignment list", "role-assignment set", "group-mapping list", "group-mapping set"], DbDataKit.Operations.OperationSurface.RoleStoring(IdentityHomeOperations));
         Assert.All(IdentityHomeOperations, o => Assert.Equal(["admin"], o.Needs.Select(n => n.Role)));
@@ -35,7 +35,7 @@ public sealed class ConsoleCommandSurfaceTests
     {
         await using var host = new ConsoleOperationsHost();
         // every operation an agent reaches as its person, writes included, and no command runs with the console's own authority: the console's own, then the identity home's,
-        // which the console offers through its relay from the home it is paired with (dbdatakit identity run, or a Gateway that serves one)
+        // which the console offers through its relay from the home it is paired with (dbdatakit-console identity run, or a Gateway that serves one)
         var offered = DbDataKit.Operations.OperationSurface.Golden(host.Operations) + DbDataKit.Operations.OperationSurface.Golden(IdentityHomeOperations);
         if (string.Equals(Environment.GetEnvironmentVariable("DBDATAKIT_UPDATE_GOLDEN"), "true", StringComparison.OrdinalIgnoreCase))
         {

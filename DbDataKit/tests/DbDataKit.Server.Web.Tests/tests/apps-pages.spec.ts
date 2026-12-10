@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const repoRoot = path.resolve(__dirname, '../../../..')
-const gatewayDll = path.join(repoRoot, 'DbDataGateway/src/DbDataGateway.Server/bin/Debug/net10.0/dbdatagateway.dll')
+const gatewayDll = path.join(repoRoot, 'DbDataGateway/src/DbDataGateway.Server/bin/Debug/net10.0/dbdatakit-gateway.dll')
 const fixtureApp = process.env.DBDATAKIT_TEST_FIXTURE_APP ?? path.join(repoRoot, 'Shared/web/visuals/dist/fixture-app')
 
 const root = path.join(os.tmpdir(), 'dbdatakit-e2e-apps-pages')

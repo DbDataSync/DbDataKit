@@ -6,7 +6,6 @@ using DbDataKit.State;
 using DbDataKit.Web.Auth;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
-using Npgsql;
 
 namespace DbDataKit.Server.Tests;
 
@@ -14,40 +13,20 @@ namespace DbDataKit.Server.Tests;
 public sealed class ConsoleActivityTests : IAsyncLifetime
 {
     private readonly string directory = Directory.CreateTempSubdirectory("ddk-console-activity").FullName;
-    private readonly string? server = Environment.GetEnvironmentVariable("DBDATAKIT_TEST_POSTGRES");
-    private readonly string database = $"console_activity_{Guid.NewGuid():N}";
-    private string? connection;
+    private readonly TestStateDatabases databases = new();
 
-    public ValueTask InitializeAsync()
-    {
-        if (server is null) return ValueTask.CompletedTask;
-        using var admin = new NpgsqlConnection(server);
-        admin.Open();
-        using var create = admin.CreateCommand();
-        create.CommandText = $"CREATE DATABASE {database}";
-        create.ExecuteNonQuery();
-        connection = new NpgsqlConnectionStringBuilder(server) { Database = database }.ConnectionString;
-        return ValueTask.CompletedTask;
-    }
+    public ValueTask InitializeAsync() => ValueTask.CompletedTask;
 
     public ValueTask DisposeAsync()
     {
-        NpgsqlConnection.ClearAllPools();
-        if (server is not null)
-        {
-            using var admin = new NpgsqlConnection(server);
-            admin.Open();
-            using var drop = admin.CreateCommand();
-            drop.CommandText = $"DROP DATABASE IF EXISTS {database} WITH (FORCE)";
-            drop.ExecuteNonQuery();
-        }
+        databases.Dispose();
         TestFolders.Delete(directory);
         return ValueTask.CompletedTask;
     }
 
     private async Task<(WebApplication App, HttpClient Http)> Start(StateSettings? state)
     {
-        var app = ConsoleHost.Build(new ConsoleSettings(directory, new Uri("https://localhost:0"), State: state), ConsoleHost.Certificate(directory), _ => { }, webRoot: Path.Combine(directory, "none"));
+        var app = TestConsole.Build(new ConsoleSettings(directory, new Uri("https://localhost:0"), State: state), ConsoleHost.Certificate(directory), _ => { }, webRoot: Path.Combine(directory, "none"));
         await app.StartAsync();
         var http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true, UseCookies = false }) { BaseAddress = new Uri(app.Urls.First()) };
         return (app, http);
@@ -66,7 +45,8 @@ public sealed class ConsoleActivityTests : IAsyncLifetime
     [Fact]
     public async Task On_its_own_sqlite_file_the_console_says_nothing_is_shared()
     {
-        var (app, http) = await Start(null);
+        // what only a SQLite state does: the state is one console's
+        var (app, http) = await Start(new StateSettings());
         using (http) await using (app)
         {
             foreach (var path in new[] { "/api/activity/runs", "/api/activity/audit", "/api/activity/notifications" })
@@ -81,8 +61,9 @@ public sealed class ConsoleActivityTests : IAsyncLifetime
     [Fact]
     public async Task On_a_shared_server_database_one_query_returns_what_every_service_wrote()
     {
-        if (connection is null) Assert.Skip("set DBDATAKIT_TEST_POSTGRES to run on PostgreSQL");
-        var (app, http) = await Start(new StateSettings("postgres", connection));
+        // a SQLite state is one console's and is never shared: what this test reads needs a server engine
+        Assert.SkipUnless(databases["shared"].IsServer, "a SQLite state is never shared between services");
+        var (app, http) = await Start(databases["shared"].Settings);
         using (http) await using (app)
         {
             // two other services write to the same database, as they would in topology C

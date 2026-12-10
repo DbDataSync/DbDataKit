@@ -11,8 +11,8 @@ import { fileURLToPath } from 'node:url'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const repoRoot = path.resolve(__dirname, '../../../..')
-const gatewayDll = path.join(repoRoot, 'DbDataGateway/src/DbDataGateway.Server/bin/Debug/net10.0/dbdatagateway.dll')
-const consoleDll = path.join(repoRoot, 'DbDataKit/src/DbDataKit.Server/bin/Debug/net10.0/dbdatakit.dll')
+const gatewayDll = path.join(repoRoot, 'DbDataGateway/src/DbDataGateway.Server/bin/Debug/net10.0/dbdatakit-gateway.dll')
+const consoleDll = path.join(repoRoot, 'DbDataKit/src/DbDataKit.Server/bin/Debug/net10.0/dbdatakit-console.dll')
 const webRoot = path.join(repoRoot, 'Shared/web/console/dist')
 
 const gatewayDirectory = path.join(os.tmpdir(), 'dbdatakit-console-e2e-identity-gateway')
@@ -49,7 +49,7 @@ async function waitFor(url: string, what: () => string) {
   throw new Error(`${url} did not answer. Output:\n${what()}`)
 }
 
-/** `dbdatagateway identity ...` on the Gateway's data directory, as an operator runs it; the JSON document's data. */
+/** `dbdatakit-gateway identity ...` on the Gateway's data directory, as an operator runs it; the JSON document's data. */
 function identity(...args: string[]): Record<string, any> {
   const text = execFileSync('dotnet', ['exec', gatewayDll, 'identity', ...args, '--repo', gatewayDirectory, '--format', 'json'], { encoding: 'utf8' })
   return JSON.parse(text).data

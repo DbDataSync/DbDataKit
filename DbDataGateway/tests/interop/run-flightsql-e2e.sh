@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The shared Flight SQL client (DbDataKit.Connections.FlightSql) against a real `dbdatagateway server` in front of SQL Server and DuckDB (plan 13, A18).
+# The shared Flight SQL client (DbDataKit.Connections.FlightSql) against a real `dbdatakit-gateway server` in front of SQL Server and DuckDB (plan 13, A18).
 #
 # Needs: the .NET SDK, curl, and a SQL Server connection string in DBDATAKIT_TEST_MSSQL (testenv/testenv.sh up mssql; eval "$(testenv/testenv.sh env dbdatakit)").
 # Builds the gateway, starts it on a free port with a throwaway data directory and a writable DuckDB file, waits for it to be ready, runs DbDataKit.Connections.FlightSql.Tests
@@ -13,7 +13,7 @@ port="${DBDATAKIT_TEST_E2E_PORT:-18815}"
 user=e2e
 
 dotnet build "$root/DbDataGateway/src/DbDataGateway.Server" -c "$config" --nologo -v q
-dll="$(ls "$root"/DbDataGateway/src/DbDataGateway.Server/bin/"$config"/net*/dbdatagateway.dll | head -1)"
+dll="$(ls "$root"/DbDataGateway/src/DbDataGateway.Server/bin/"$config"/net*/dbdatakit-gateway.dll | head -1)"
 
 tmp="$(mktemp -d)"
 gateway_pid=""

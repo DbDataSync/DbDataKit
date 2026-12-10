@@ -35,7 +35,7 @@ public sealed class VerifiedQueryNounTests : IDisposable
 
     private StateKnowledgeIndex Index(params KnowledgeItem[] items)
     {
-        var index = new StateKnowledgeIndex(new KnowledgeStore(_engines.Provision("Sqlite").Open([KnowledgeModule.Module], time: new StateTestClock(DateTimeOffset.Parse("2026-11-12T09:00:00Z")))), "prod");
+        var index = new StateKnowledgeIndex(new KnowledgeStore(_engines.Provision("Postgres").Open([KnowledgeModule.Module], time: new StateTestClock(DateTimeOffset.Parse("2026-11-12T09:00:00Z")))), "prod");
         foreach (var item in items) index.Put(item, Chunker.Split(item), "project", item.Hash[..12]);
         return index;
     }

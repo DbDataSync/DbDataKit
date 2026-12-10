@@ -47,7 +47,7 @@ if ($p.Code -notin 0, 3010) { Get-Content $p.Log -Tail 120 | Write-Host; throw "
 Assert ([Environment]::GetEnvironmentVariable($var, 'Machine') -eq $announceUrl) "the machine variable $var is $announceUrl"
 
 Write-Host '=== the product announces itself and waits in the pending list'
-$console = Join-Path $env:ProgramFiles 'DbDataKit\dbdatakit.exe'
+$console = Join-Path $env:ProgramFiles 'dbdatakit-console\dbdatakit-console.exe'
 # the work folder is under the runner's temporary folder, whose access list lets Users write: a test's folder, so the servers skip the folder
 # permissions check (docs/install.md, "Skipping the folder permissions check")
 $consoleData = Join-Path $work 'console'; $productData = Join-Path $work 'product'

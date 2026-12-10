@@ -8,7 +8,7 @@ namespace DbDataGateway.Tests.Support;
 
 /// <summary>
 /// A release folder with a tiny fake export component (plan 32 DBR16): the files <c>dist/export_component.py stage</c> puts together (the pins, a "browser" that is a few bytes, two font families with their licences, the print
-/// page, the manifest), zipped as <c>dbdatagateway-export-v&lt;version&gt;-&lt;rid&gt;.zip</c> beside a <c>SHA256SUMS</c>. The real Chromium is never downloaded in a test.
+/// page, the manifest), zipped as <c>dbdatakit-gateway-export-v&lt;version&gt;-&lt;rid&gt;.zip</c> beside a <c>SHA256SUMS</c>. The real Chromium is never downloaded in a test.
 /// </summary>
 public sealed class FakeExportRelease : IDisposable
 {
@@ -25,7 +25,7 @@ public sealed class FakeExportRelease : IDisposable
         var component = Path.Combine(root, "component");
         Stage(component, Rid, testedPins);
         tamperWithComponent?.Invoke(component);
-        var zip = Path.Combine(Folder, $"dbdatagateway-export-v{version}-{Rid}.zip");
+        var zip = Path.Combine(Folder, $"dbdatakit-gateway-export-v{version}-{Rid}.zip");
         ZipFile.CreateFromDirectory(component, zip, CompressionLevel.Fastest, false);
         tamperWithZip?.Invoke(zip);
         // the checksums are those of the zip as the release built it, so a zip changed after this is refused
@@ -33,7 +33,7 @@ public sealed class FakeExportRelease : IDisposable
         if (listInSums) sums.Append(Sha(File.ReadAllBytes(zip))).Append("  ").Append(Path.GetFileName(zip)).Append('\n');
         // a release whose archive was changed after the checksums were made (a corrupt or tampered download)
         if (changeArchiveAfterChecksums) File.AppendAllText(zip, "x");
-        sums.Append(new string('a', 64)).Append("  dbdatagateway-v").Append(version).Append("-").Append(Rid).Append(".zip\n");
+        sums.Append(new string('a', 64)).Append("  dbdatakit-gateway-v").Append(version).Append("-").Append(Rid).Append(".zip\n");
         File.WriteAllText(Path.Combine(Folder, "SHA256SUMS"), sums.ToString());
     }
 

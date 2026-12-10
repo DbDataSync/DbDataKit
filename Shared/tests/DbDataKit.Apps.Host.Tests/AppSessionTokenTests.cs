@@ -1,3 +1,4 @@
+using DbDataKit.Testing.State;
 using System.Text;
 using DbDataKit.Identity;
 using DbDataKit.Identity.Tests;
@@ -12,6 +13,7 @@ namespace DbDataKit.Apps.Tests;
 /// </summary>
 public sealed class AppSessionTokenTests : IDisposable
 {
+    private readonly TestStateDatabase state = TestStateDatabase.Create();
     private const string Redirect = "https://apps.example.invalid/apps/-/callback";
     private const string Issuer = "https://home.example.invalid";
 
@@ -26,7 +28,7 @@ public sealed class AppSessionTokenTests : IDisposable
     public AppSessionTokenTests()
     {
         Directory.CreateDirectory(folder);
-        var definitions = new DefinitionStore(StateDatabase.OpenModules(Path.Combine(folder, "state.db"), [DefinitionsModule.Module]));
+        var definitions = new DefinitionStore(state.Open([DefinitionsModule.Module]));
         instances = new AppInstanceStore(definitions);
         instances.PublishApp("schemaVersion: 1\nname: notes\nversion: 1.0.0\nentry: index.html\nroles: [viewer]\nmodels:\n  - model: territories\n    entities: {territory: [read, write]}\n", "ada");
         instances.Save(new AppInstance("acme", "notes"), "ada");
@@ -40,7 +42,7 @@ public sealed class AppSessionTokenTests : IDisposable
     public void Dispose()
     {
         home.Dispose();
-        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        state.Dispose();
         try { Directory.Delete(folder, true); } catch (IOException) { }
     }
 

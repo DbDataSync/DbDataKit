@@ -11,7 +11,7 @@ namespace DbDataGateway.Tests.Hosting;
 /// </summary>
 public sealed class ServiceCliTests
 {
-    private const string Exe = @"C:\Program Files\DbDataGateway\dbdatagateway.exe";
+    private const string Exe = @"C:\Program Files\dbdatakit-gateway\dbdatakit-gateway.exe";
     private const string DataDir = @"C:\ProgramData\DbDataGateway";
 
     private sealed class Elevated(bool value) : IElevationChecker
@@ -104,7 +104,7 @@ public sealed class ServiceCliTests
         Assert.DoesNotContain(data.Entries, e => WellKnownPrincipalResolver.IsBroadGroup(e.Sid));
 
         // Binaries: the service reads and runs them but cannot change them.
-        var install = Assert.Single(rig.Acl.Applied, a => a.Path == @"C:\Program Files\DbDataGateway").Spec;
+        var install = Assert.Single(rig.Acl.Applied, a => a.Path == @"C:\Program Files\dbdatakit-gateway").Spec;
         Assert.Contains(install.Entries, e => e.Sid == serviceSid && e.Rights == AccessRights.ReadExecute);
     }
 
@@ -284,7 +284,7 @@ public sealed class ServiceCliTests
         Assert.Equal(ExitCodes.Failure, rig.Run("install"));
         Assert.Contains("only available on Windows", rig.Err);
         Assert.Equal(0, rig.Run("unit"));
-        Assert.Contains("ExecStart=/opt/dbdatagateway/dbdatagateway server run", rig.Out);
+        Assert.Contains("ExecStart=/opt/dbdatakit-gateway/dbdatakit-gateway server run", rig.Out);
     }
 
     [Fact]
@@ -317,11 +317,11 @@ public sealed class ServiceCliTests
     public void Systemd_unit_matches_the_golden_file()
     {
         var rig = new Rig { Windows = false };
-        Assert.Equal(0, rig.Run("--systemd", "--exec", "/opt/dbdatagateway/dbdatagateway"));
+        Assert.Equal(0, rig.Run("--systemd", "--exec", "/opt/dbdatakit-gateway/dbdatakit-gateway"));
         string actual = rig.Out.Replace("\r\n", "\n");
 
-        string golden = Path.Combine(AppContext.BaseDirectory, "Hosting", "Golden", "dbdatagateway.service");
-        string source = Path.Combine(Support.WorkerBuild.RepositoryRoot(), "tests", "DbDataGateway.Tests", "Hosting", "Golden", "dbdatagateway.service");
+        string golden = Path.Combine(AppContext.BaseDirectory, "Hosting", "Golden", "dbdatakit-gateway.service");
+        string source = Path.Combine(Support.WorkerBuild.RepositoryRoot(), "tests", "DbDataGateway.Tests", "Hosting", "Golden", "dbdatakit-gateway.service");
         if (Environment.GetEnvironmentVariable("UPDATE_GOLDEN") == "1") File.WriteAllText(source, actual);
         Assert.Equal(File.ReadAllText(golden).Replace("\r\n", "\n"), actual);
     }
@@ -332,12 +332,12 @@ public sealed class ServiceCliTests
         var rig = new Rig { Windows = false };
         rig.Run("unit", "--name", "GatewayB", "--exec", "/srv/gateway/DbDataGateway");
         Assert.DoesNotContain("DynamicUser", rig.Out);
-        Assert.Contains("\nUser=dbdatagateway\n", rig.Out.Replace("\r\n", "\n"));
+        Assert.Contains("\nUser=dbdatakit-gateway\n", rig.Out.Replace("\r\n", "\n"));
         Assert.Contains("\nGroup=dbdatakit\n", rig.Out.Replace("\r\n", "\n"));
         Assert.Contains("NoNewPrivileges=yes", rig.Out);
         Assert.Contains("StateDirectory=dbdatakit/gatewayb", rig.Out);
         Assert.Contains("StateDirectoryMode=0700", rig.Out);
-        Assert.Contains("LogsDirectory=dbdatakit/dbdatagateway", rig.Out);
+        Assert.Contains("LogsDirectory=dbdatakit/dbdatakit-gateway", rig.Out);
         Assert.Contains("LogsDirectoryMode=0700", rig.Out);
         Assert.Contains("DBDATAKIT_DATA_GATEWAY=/var/lib/dbdatakit/gatewayb", rig.Out);
         Assert.DoesNotContain("User=root", rig.Out);

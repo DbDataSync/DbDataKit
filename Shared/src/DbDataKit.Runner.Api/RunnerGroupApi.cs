@@ -14,7 +14,7 @@ namespace DbDataKit.Runner.Api;
 /// <c>GET /api/v1/instances</c> returns them; <c>GET /api/v1/status</c> carries the same list as <c>instances</c>. A viewer may read.
 /// <para>
 /// <b>Labels (plan 33, UE11).</b> <c>GET /api/v1/instances/{id}/labels</c> (a viewer) lists an instance's labels with who set each; <c>PUT /api/v1/instances/{id}/labels</c> with <c>{"labels": ["gpu", "site:oslo"]}</c> sets the administrator's labels of a
-/// running instance to exactly that list (an administrator; <c>dbdatarunner label add|remove</c> over the same store calls). A label that is not written as a label, one the machine reports about itself, more than <see cref="MaxAdminLabels"/> labels, or
+/// running instance to exactly that list (an administrator; <c>dbdatakit-runner label add|remove</c> over the same store calls). A label that is not written as a label, one the machine reports about itself, more than <see cref="MaxAdminLabels"/> labels, or
 /// an instance that is not running is refused with the reason and nothing changes. Each label added or removed is audited (<c>runner.label.add</c>, <c>runner.label.remove</c>) and so is a refusal by role.
 /// </para>
 /// </summary>

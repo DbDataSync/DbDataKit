@@ -4,3 +4,4 @@
 DBDATAKIT_TEST_SQLSERVER           <- DBDATAKIT_TEST_MSSQL
 # Engines the job started are required: a server that does not answer fails the run instead of skipping its tests.
 DBDATAKIT_TEST_REQUIRE_SQLSERVER = true if DBDATAKIT_TEST_MSSQL
+DBDATAKIT_TEST_REQUIRE_POSTGRES = true if DBDATAKIT_TEST_POSTGRES

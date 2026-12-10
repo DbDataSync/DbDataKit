@@ -22,20 +22,38 @@ Kerberos on Linux is in the spike (S23).
 
 **The gate:** phase 1 is Linux work and starts now (owner, 2026-12-06): the spike's CI run already answered what phase 1 needed from Windows
 (a volume per run, no host loopback, users per image), and phase 1's images and Linux host service are needed whichever way the Windows run goes
-(the fallback, a Linux VM the host service manages, runs the same images). Phase 2 waits for the owner's run in the test-domain lab.
+(the fallback, a Linux VM the host service manages, runs the same images). Phase 2 does not wait for the owner's run in the test-domain lab either (owner, 2026-12-06): the owner's installs are for testing, and the lab can
+change only CTRHOST-2's start at boot and CTRHOST-8's path from another machine, as small follow-ups. The lab run (CTRIMAGE-12) is the check before
+a release that is not for testing. KERBEROS-2, -3 and -5 come after phase 2's core, since test installs need neither SQL Server nor Kerberos sign-in
+to other services; people's Windows sign-in on Windows is the front's (CTRHOST-8).
 
 ## Phases
 
 | Phase | Outcome | Tasks | New points |
 | --- | --- | --- | --- |
-| 0. Prove | The design's risks checked on Windows with wslc and in a test domain | CTRIMAGE-1 (L); CTRIMAGE-7, the test-domain lab (M) | 11 |
-| 1. Linux base | The four services run from their images under the host service on Linux, each with its own user, volume, key and endpoint; runs from their own image, each with its own folder; SQLite gone | CLOUDDEV-8 (S), CTRIMAGE-2, CTRIMAGE-6, CTRIMAGE-3, CTRIMAGE-4, CTRHOST-1, CTRHOST-3, CTRSANDBOX-1, CTRSANDBOX-2 (M each); INSTALLER-21 rewritten (M, existing) | 25 |
-| 2. Windows and sign-in | The same on Windows with wslc; the front with Windows sign-in and client addresses; Kerberos to databases and HTTP; Windows sign-in on Linux; the old install paths removed | CTRHOST-2, CTRHOST-8, KERBEROS-2, KERBEROS-3, KERBEROS-5, CTRIMAGE-5 (M each); APPHOSTING-5 (S, existing, moved earlier) | 18 |
+| 0. Prove | The design's risks checked on Windows with wslc and in a test domain | CTRIMAGE-1 (L); CTRIMAGE-7, the lab (M); CTRIMAGE-11, check S25 (S); CTRIMAGE-12, the owner's run (S) | 13 |
+| 1. Linux base | The four services run from their images under the host service on Linux, each with its own user, volume, key and endpoint; runs with a volume each; every suite on PostgreSQL and SQLite gone; the images released | CLOUDDEV-8, CTRHOST-9, CTRHOST-12, CLOUDDEV-9 (S); CTRIMAGE-6, -2, -9, -3, -8, -10, CTRHOST-1, -3, -10, -11, CTRSANDBOX-1, -2 (M); CTRIMAGE-4 (L); INSTALLER-18 (S) and INSTALLER-21 (M) existing | 48 |
+| 2. Windows and sign-in | The same on Windows with wslc; the front with Windows sign-in and client addresses; Kerberos to databases and HTTP; Windows sign-in on Linux; the old install paths removed | CTRHOST-2, CTRSANDBOX-4, CTRHOST-8, KERBEROS-2, KERBEROS-3, KERBEROS-5, CTRIMAGE-5 (M each); APPHOSTING-5 (S, existing, moved earlier) | 21 |
 | 3. Windows-only drivers | Windows-only and 32-bit ODBC drivers, and SSAS with ADOMD.NET, read through the proxy | ODBCPROXY-1 to ODBCPROXY-5 (M each) | 15 |
 | 4. Operations | Upgrades by image with a way back, the host API frozen, the event log and commands, gVisor, the protected files | CTRHOST-4, CTRHOST-5 (M); CTRHOST-6, CTRSANDBOX-3, CTRHOST-7 (S) | 9 |
-| **Total** | | 27 new tasks | **78** |
+| **Total** | | 38 new tasks | **106** |
 
 Phases 3 and 4 do not depend on each other and can run side by side. Within a phase, the order of the plan file is the order of the work.
+
+Phase 1 grew from 25 to 48 points after its readiness review ([PHASE1-REVIEW.md](PHASE1-REVIEW.md)) checked each row against the code: SQLite is
+the state engine of every product's tests, not only of the state library (CTRIMAGE-4 became L, and removing the engine became CTRIMAGE-8); the
+images, the host service and the release were each more than one task; and the run's files and the host's transport need designs (CTRHOST-P1,
+CTRHOST-P2, CTRSANDBOX-P2) and a check on wslc (CTRIMAGE-11).
+
+**Lanes in phase 1.** Three lanes, each one worker at a time, since the tasks of a lane edit the same files:
+
+- **A, state:** CLOUDDEV-8, then CTRIMAGE-4, then CTRIMAGE-8. It touches nearly every test project.
+- **B, images:** CTRIMAGE-6 alone in a batch of its own after CLOUDDEV-8 (both edit `scripts/dev-instance.sh`), then INSTALLER-18, CTRIMAGE-2,
+  CTRIMAGE-9 and CTRIMAGE-3 in order (all edit `dist/compose` and the Dockerfiles).
+- **C, host:** CTRIMAGE-11 now (Windows CI only); after lane B's CTRIMAGE-3: CTRHOST-1, CTRHOST-9, CTRHOST-3, INSTALLER-21, CTRHOST-10, CTRIMAGE-10,
+  CTRHOST-11, CLOUDDEV-9, CTRSANDBOX-1, CTRSANDBOX-2 (all edit `DbDataKit.Sandbox*` and the host's library).
+
+Lanes A and B meet only at CTRIMAGE-6; lane C does not touch the test harnesses.
 
 ## What the plan retires, defers and changes
 
@@ -69,7 +87,7 @@ These stay until SQLite and the Windows legs are gone, then go with them (noted 
 | --- | --- | --- |
 | CI-21, CI-22, CI-24, CI-27, CI-44 (Windows and SQLite flakes) | 5 points (5 S) | CTRIMAGE-4, CTRIMAGE-5 |
 | CI-45's Windows and SQLite groups (about half of an L) | about 4 points | CTRIMAGE-4, CTRIMAGE-5 |
-| CI-P49 (SQLite's write-ahead log) and the open design on Windows legs | a proposal and an open design | CTRIMAGE-4, CTRIMAGE-5 |
+| The open design on Windows legs | an open design | CTRIMAGE-4, CTRIMAGE-5 |
 | RUNNER-3 (an account per task, a `setuid` helper, L) and RUNNER-2 (cgroup limits, S) | rewritten against containers per run; most of RUNNER-3 goes | CTRSANDBOX-1 |
 | PAGEFORMAT-12 (the export component as zips, an image and a Windows leg, M) | shrinks to Chromium and fonts in the base image | CTRIMAGE-2 |
 | **Total** | **about 9 points of CI work, and most of an L in RUNNER** | |
@@ -93,11 +111,11 @@ These stay until SQLite and the Windows legs are gone, then go with them (noted 
 
 | | Points | Tasks |
 | --- | --- | --- |
-| New planned work (phases 0 to 4) | 78 | 27 |
+| New planned work (phases 0 to 4) | 106 | 38 |
 | Retired | 16 | 8 |
 | Deferred to open designs | 23 | 9 |
 | To retire as phases land (CI, and most of RUNNER-3) | about 15 | about 7 |
-| **Net added to planned work** | **about 24** | |
+| **Net added to planned work** | **about 52** | |
 
 **What the numbers leave out**, and what decides the plan more than they do: the work the suite stops carrying. That is:
 
@@ -106,14 +124,15 @@ These stay until SQLite and the Windows legs are gone, then go with them (noted 
 - the Windows runs of four suites;
 - about 30 rows of the flake backlog;
 - SQLite as a third state engine;
-- the relay for runs on Windows;
+- the relay's path through a folder shared from Windows (the relay itself stays, as the run's channel on both platforms);
 - each install-path bug that comes from those.
 
 These are ongoing costs, not tasks, and they shrink every later subject that touches installs, state or CI.
 
 ### Compared with the plan as first written
 
-Earlier today the plan had 24 tasks. It now has 27 and CLOUDDEV-8.
+Earlier today the plan had 24 tasks. It now has 38 new ones; phase 1's readiness review added eleven of them (CTRIMAGE-8 to -12, CTRHOST-9 to -12,
+CTRSANDBOX-4 and CLOUDDEV-9).
 
 - **Added:**
   - CTRHOST-8 (the Windows front, which keeps Windows sign-in and real client addresses on Windows);
@@ -171,3 +190,25 @@ Split these:
 - KNOWLEDGE-2 and -10;
 - PAGEFORMAT-1, -2, -4, -7 and -16;
 - TRUSTZONES-12 and -17.
+
+## Where the work stands (end of the planning session, 2026-12-06)
+
+For the next session to pick up. `python3 -I scripts/plan_status.py CONTAINERS` shows the same from the branches.
+
+- **Merged into `next`:** CTRIMAGE-1 (the spike's CI half, PR #596) and CLOUDDEV-8 (the development instance on PostgreSQL, PR #597). Both reach
+  `main` with the daily promotion run.
+- **Ready for a batch:** `backup/ctrimage-11` (spike check S25, passed on wslc and Docker). The owner answered its CTRIMAGE-P13 to P15 on 2026-12-07:
+  one relay per container for both directions (the new task CTRHOST-13, before CTRHOST-3), a run's files copied with `tar` in the run's container,
+  and the relay on Linux too (CTRHOST-3 and DIRECTION changed).
+- **Ready for a batch, too:** `backup/ctrimage-6` (the program rename, head cbc095710; 312 files). It carries CTRIMAGE-P16 to P20 for the owner. It
+  and CTRIMAGE-4 change some of the same test files (its report lists them), so the reviewer combines them with care.
+- **In progress, with a wip file to resume from:** `backup/ctrimage-4` (every suite on PostgreSQL). Done: the Runner, the Workspace, about 25
+  Shared suites and the console's suite (810 tests pass on PostgreSQL and SQL Server, in 1,240 s against about 690 s on SQLite: watch the console
+  job's 20-minute limit). Left, in order: the Servers suite (`SingleServerSetupTests` to fix), one clean whole Gateway run (the last one was spoiled
+  by testenv's PostgreSQL crashing with Docker's default 64 MB of shared memory; `postgres` now asks for 256 MB, which a recreated container picks
+  up), Build's and Sync's tests by the owner's SQLite answer, then making the branch ready. Its five defaults are approved by the owner.
+- **Waiting for the owner's run:** `backup/ctrimage-7` (the test-domain lab); its run is CTRIMAGE-12, the check before a release not for testing.
+- **For a session after the promotion run:** carry CLOUDDEV-P21 to P24's outcomes (accepted by the owner, recorded under each proposal in
+  `planning/CLOUDDEV.md`) into `docs/cloud-dev.md` and remove the proposals.
+- **Next in each lane:** A: CTRIMAGE-4, then CTRIMAGE-8. B: CTRIMAGE-6, then INSTALLER-18, CTRIMAGE-2, CTRIMAGE-9, CTRIMAGE-3. C: after CTRIMAGE-3,
+  CTRHOST-1 and the rest of lane C; then phase 2 (CTRHOST-2, CTRSANDBOX-4, APPHOSTING-5, CTRHOST-8, CTRIMAGE-5), which no longer waits for the lab.

@@ -23,143 +23,32 @@ namespace DbDataKit.Server.Tests;
 [Trait("Category", "FullRunOnWindows")]
 public sealed class ConsoleRunnerTests : IAsyncLifetime
 {
-    private const string Id = "runner-1";
-    private readonly string directory = Path.Combine(Path.GetTempPath(), "ddk-console-" + Guid.NewGuid().ToString("N")[..8]);
-    private readonly ConcurrentQueue<string> reached = new();
-    private WebApplication app = null!;
-    private HttpClient http = null!;
-    private PairableServer runner = null!;
-    private string admin = null!;
-    private string viewer = null!;
+    private readonly ConsoleRunnerRelay rig = new();
 
-    public async ValueTask InitializeAsync()
-    {
-        runner = await PairableServer.StartAsync(product: ServerProducts.Runner, instanceId: Id, map: Map);
-        app = ConsoleHost.Build(new ConsoleSettings(directory, new Uri("https://localhost:0")), ConsoleHost.Certificate(directory), _ => { }, webRoot: Path.Combine(directory, "none"));
-        await app.StartAsync();
-        http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true, UseCookies = false }) { BaseAddress = new Uri(app.Urls.First()) };
-        admin = Session(UserRole.Admin);
-        viewer = Session(UserRole.Viewer);
-        // the runner lets this console grant what its administrators hold (what `server pair --max-role viewer,operator,admin` makes)
-        await app.Services.GetRequiredService<ConsoleInstances>().PairAsync(runner.Url, runner.NewCodeWith(ServerRole.Admin | ServerRole.Operator), "Runner", default);
-    }
+    public ValueTask InitializeAsync() => rig.InitializeAsync();
 
-    public async ValueTask DisposeAsync()
-    {
-        http.Dispose();
-        await app.StopAsync();
-        await app.DisposeAsync();
-        await runner.DisposeAsync();
-        TestFolders.Delete(directory);
-    }
+    public ValueTask DisposeAsync() => rig.DisposeAsync();
 
-    /// <summary>The management calls of a runner as the screens use them, with its role rules, and the calls a console must never reach (they record that they were reached).</summary>
-    private void Map(WebApplication server, PairingCodes codes, PairedClientsFile clients)
-    {
-        IResult Needs(HttpContext context, ServerRole role, Func<IResult> then)
-        {
-            reached.Enqueue($"{context.Request.Method} {context.Request.Path} as {string.Join('+', ServerRoles.Names(context.ManagementToken().Roles))} by {context.ManagementToken().SubjectName}");
-            return ManagementAuthorization.Authorize(context.ManagementToken(), role).Allowed ? then() : Results.Json(new { error = $"This needs the {role.ToString().ToLowerInvariant()} role." }, statusCode: 403);
-        }
+    private string directory => rig.Directory;
+    private WebApplication app => rig.App;
+    private HttpClient http => rig.Http;
+    private PairableServer runner => rig.Runner;
+    private string admin => rig.Admin;
+    private string viewer => rig.Viewer;
+    private ConcurrentQueue<string> reached => rig.Reached;
+    private const string Id = ConsoleRunnerRelay.Id;
 
-        server.MapGet("/api/v1/status", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Json(new { product = "dbdatarunner", group = "main", tasks = new[] { new { package = "sample", channel = "dev", task = "ok", paused = false } } })));
-        server.MapGet("/api/v1/instances", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Json(new { all = c.Request.Query["all"].ToString(), instances = Array.Empty<object>() })));
-        server.MapGet("/api/v1/runs", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Json(new { query = c.Request.QueryString.Value, runs = Array.Empty<object>() })));
-        server.MapGet("/api/v1/runs/{id}", (HttpContext c, string id) => Needs(c, ServerRole.Viewer, () => Results.Json(new { id })));
-        server.MapGet("/api/v1/posture-choices", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Json(new { settings = Array.Empty<object>(), choices = Array.Empty<object>() })));
-        server.MapPut("/api/v1/posture-choices", (HttpContext c) => Needs(c, ServerRole.Admin, () => Results.Json(new { chosen = true })));
-        server.MapGet("/api/v1/runs/{id}/units", (HttpContext c, string id) => Needs(c, ServerRole.Viewer, () => Results.Json(new { run_id = id, units = Array.Empty<object>() })));
-        server.MapGet("/api/v1/runs/{id}/steps", (HttpContext c, string id) => Needs(c, ServerRole.Viewer, () => Results.Json(new { run_id = id, steps = Array.Empty<object>() })));
-        server.MapGet("/api/v1/runs/{id}/answer", (HttpContext c, string id) => Needs(c, ServerRole.Operator, () => Results.Json(new { state = "gone", run = new { id } }, statusCode: 410)));
-        server.MapGet("/api/v1/tasks/{package}/{channel}/{task}/steps/{name}", (HttpContext c, string name) => Needs(c, ServerRole.Viewer, () => Results.Json(new { step = name, steps = Array.Empty<object>() })));
-        server.MapGet("/api/v1/tasks/{package}/{channel}/{task}/in-doubt", (HttpContext c) => Needs(c, ServerRole.Operator, () => Results.Json(new { steps = Array.Empty<object>() })));
-        server.MapGet("/api/v1/tasks/{package}/{channel}/{task}/dead-letters", (HttpContext c) => Needs(c, ServerRole.Operator, () => Results.Json(new { dead_letters = Array.Empty<object>() })));
-        server.MapGet("/api/v1/tasks/{package}/{channel}/{task}/checkpoints", (HttpContext c) => Needs(c, ServerRole.Operator, () => Results.Json(new { checkpoints = Array.Empty<object>() })));
-        server.MapGet("/api/v1/tasks/{package}/{channel}/{task}/checkpoints/{name}/history", (HttpContext c) => Needs(c, ServerRole.Operator, () => Results.Json(new { changes = Array.Empty<object>() })));
-        server.MapPost("/api/v1/tasks/{package}/{channel}/{task}/steps/{name}/resolve", (HttpContext c) => Needs(c, ServerRole.Operator, () => Results.Json(new { resolved = true })));
-        server.MapPost("/api/v1/tasks/{package}/{channel}/{task}/dead-letters/{id}/{act}", (HttpContext c) => Needs(c, ServerRole.Operator, () => Results.Json(new { done = true })));
-        server.MapPost("/api/v1/tasks/{package}/{channel}/{task}/checkpoints/{name}/rewind", (HttpContext c) => Needs(c, ServerRole.Operator, () => Results.Json(new { version = 1 })));
-        server.MapGet("/api/v1/runs/{id}/logs", (HttpContext c, string id) => Needs(c, ServerRole.Viewer, () => Results.Json(new { run = id, lines = Array.Empty<object>() })));
-        server.MapGet("/api/v1/definitions/integration", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Json(new { kind = "integration", definitions = Array.Empty<object>() })));
-        server.MapGet("/api/v1/definitions/integration/{name}", (HttpContext c, string name) => Needs(c, ServerRole.Viewer, () => Results.Json(new { name })));
-        server.MapPost("/api/v1/tasks/{package}/{channel}/{task}/{act}", (HttpContext c, string act) =>
-        {
-            if (c.Request.Headers.TryGetValue(DbDataKit.Runner.Api.ControlRunApprovals.Header, out var approval)) reached.Enqueue("approval " + approval);
-            return Needs(c, ServerRole.Operator, () => Results.Json(new { act }, statusCode: act == "run" ? 202 : 200));
-        });
-        server.MapPost("/api/v1/definitions/integration/{name}/{act}", async (HttpContext c, string act) =>
-        {
-            var body = await new StreamReader(c.Request.Body).ReadToEndAsync();
-            return Needs(c, ServerRole.Admin, () => Results.Json(new { act, body }));
-        });
-        // the rest of the table (RunnerRoutes), each with the role the real runner asks for (RunnerRoleTests pins them to the real runner)
-        server.MapGet("/api/v1/connections", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Json(new { connections = Array.Empty<object>() })));
-        server.MapDelete("/api/v1/bindings/{channel}/integration/{name}/{slot}", (HttpContext c) => Needs(c, ServerRole.Admin, () => Results.Json(new { unbound = true })));
-        server.MapGet("/api/v1/connection-copies", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Json(new { copies = Array.Empty<object>() })));
-        server.MapPut("/api/v1/connection-copies/{name}", (HttpContext c, string name) => Needs(c, ServerRole.Admin, () => Results.Json(new { name })));
-        server.MapGet("/api/v1/settings", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Json(new { require_signatures = false })));
-        server.MapGet("/api/v1/lineage", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Json(new { edges = Array.Empty<object>() })));
-        server.MapGet("/api/v1/tracking", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Json(new { holder = "runner", copies = Array.Empty<object>(), divergences = Array.Empty<object>() })));
-        // the state endpoints every server has (plan 29b C05, C06)
-        server.MapGet("/api/v1/state", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Json(new { product = "dbdatarunner" })));
-        server.MapGet("/api/v1/state/maintenance", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Json(new { enabled = false })));
-        server.MapGet("/api/v1/state/move", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Json(new { state = "none" })));
-        server.MapPost("/api/v1/state/maintenance", (HttpContext c) => Needs(c, ServerRole.Admin, () => Results.Json(new { enabled = true })));
-        server.MapPost("/api/v1/state/move", (HttpContext c) => Needs(c, ServerRole.Admin, () => Results.Json(new { state = "running" })));
-        server.MapPost("/api/v1/tracking/divergences/{id}/resolve", (HttpContext c) => Needs(c, ServerRole.Admin, () => Results.Json(new { resolved = true })));
-        server.MapGet("/api/v1/quality", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Json(new { datasets = Array.Empty<object>(), can_run = false, can_release = true })));
-        server.MapGet("/api/v1/quality/history", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Json(new { results = Array.Empty<object>() })));
-        server.MapPost("/api/v1/quality/release", (HttpContext c) => Needs(c, ServerRole.Admin, () => Results.Json(new { released = true })));
-        server.MapPost("/api/v1/quality/run", (HttpContext c) => Needs(c, ServerRole.Operator, () => Results.Json(new { queued = true })));
-        server.MapGet("/api/v1/secrets/overview", (HttpContext c) => Needs(c, ServerRole.Admin, () => Results.Json(new { secrets = Array.Empty<object>() })));
-        server.MapGet("/api/v1/certificate", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Json(new { present = true })));
-        server.MapPut("/api/v1/secrets/{name}", (HttpContext c) => Needs(c, ServerRole.Admin, () => Results.Json(new { name = "set" })));
-        server.MapGet("/api/v1/group/key", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Json(new { held = true })));
-        // a server upgrades itself when the console says so (plan 24a UC09): the status is a viewer's, prepare and apply an administrator's
-        server.MapGet("/api/v1/upgrade", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Json(new { state = "none" })));
-        server.MapPost("/api/v1/upgrade", (HttpContext c) => Needs(c, ServerRole.Admin, () => Results.Json(new { state = "prepared" })));
-        server.MapGet("/api/v1/instances/{id}/labels", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Json(new { labels = Array.Empty<object>() })));
-        server.MapGet("/api/v1/tasks/{package}/{channel}/{task}/schedule", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Json(new { owner = "runner" })));
-        server.MapGet("/api/v1/tasks/{package}/{channel}/{task}/decisions", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Json(new { decisions = Array.Empty<object>() })));
-        server.MapMethods("/api/v1/artifacts/{sha}", ["HEAD"], (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.NotFound()));
-        server.MapGet("/api/v1/artifacts/{sha}", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Bytes([1, 2, 3], "application/octet-stream")));
-        server.MapGet("/api/v1/trust/integration", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Json(new { kind = "integration", required = false, keys = Array.Empty<object>() })));
-        // the console's own pass over its servers (ConsoleTrustService, 15 s after it starts, and again after a failure) lists the kinds a runner trusts and adds its publisher key, as
-        // itself: a runner of this release answers both, so the pass ends at once; its add of a key is made with the console's own token and is not recorded, so the calls recorded are the relay's alone
-        server.MapGet("/api/v1/trust", () => Results.Json(new { kinds = new[] { new { kind = "integration", required = false, keys = Array.Empty<object>() } } }));
-        // a person's add of a key comes through the relay (the Publishing card) and is recorded like any row of the table
-        server.MapPut("/api/v1/trust/{kind}/keys", (HttpContext c) => c.ManagementToken().IsConsole ? Results.Json(new { added = true }) : Needs(c, ServerRole.Admin, () => Results.Json(new { added = true })));
-        server.MapPost("/api/v1/trust/{kind}/{keyId}/revoke", (HttpContext c) => Needs(c, ServerRole.Admin, () => Results.Json(new { revoked = true })));
-        // the outbound list of the runner's group (the Outbound list card of the Packages page)
-        server.MapGet("/api/v1/outbound", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Json(new { restricted = false, entries = (string[]?)null })));
-        server.MapPost("/api/v1/outbound/check", (HttpContext c) => Needs(c, ServerRole.Admin, () => Results.Json(new { cut_off = Array.Empty<object>() })));
-        server.MapPut("/api/v1/outbound", (HttpContext c) => Needs(c, ServerRole.Admin, () => Results.Json(new { restricted = false, entries = (string[]?)null })));
-        server.MapGet("/api/v1/definitions/integration/{name}/versions/{n}", (HttpContext c, string name, string n) => Needs(c, ServerRole.Viewer, () => Results.Json(new { name, version = n })));
-        server.MapPut("/api/v1/tasks/{package}/{channel}/{task}/owner", (HttpContext c) => Needs(c, ServerRole.Operator, () => Results.Json(new { owner = "runner" })));
-        server.MapPut("/api/v1/instances/{id}/labels", (HttpContext c) => Needs(c, ServerRole.Admin, () => Results.Json(new { added = Array.Empty<string>() })));
-        server.MapPut("/api/v1/artifacts/{sha}", (HttpContext c) => Needs(c, ServerRole.Admin, () => Results.Ok()));
-        server.MapPut("/api/v1/definitions/integration/{name}", (HttpContext c) => Needs(c, ServerRole.Admin, () => Results.Ok()));
-        server.MapPost("/api/v1/bindings/{channel}/integration/{name}/test", (HttpContext c) => Needs(c, ServerRole.Admin, () => Results.Json(new { ok = true })));
-        server.MapPut("/api/v1/bindings/{channel}/integration/{name}", (HttpContext c) => Needs(c, ServerRole.Admin, () => Results.Ok()));
-        server.MapPut("/api/v1/settings/require_signatures", (HttpContext c) => Needs(c, ServerRole.Admin, () => Results.Ok()));
-        server.MapPut("/api/v1/settings/require_trial_run", (HttpContext c) => Needs(c, ServerRole.Admin, () => Results.Ok()));
-        // what a product reports and the serving layer calls: a console never reaches these, whoever is signed in
-        server.MapPut("/api/v1/settings/max_artifact_bytes", (HttpContext c) => Needs(c, ServerRole.Admin, () => Results.Ok()));
-        server.MapPost("/api/v1/webhooks/{package}/{channel}/{source}", (HttpContext c) => Needs(c, ServerRole.Operator, () => Results.Ok()));
-    }
+    private string Session(UserRole role) => rig.Session(role);
 
-    private string Session(UserRole role) =>
-        app.Services.GetRequiredService<ISessionStore>().Create(app.Services.GetRequiredService<IUserAccounts>().CreateUser(role + " person", null, role).Id).Id;
+    private Task<HttpResponseMessage> Send(HttpMethod method, string path, string session, string? body = null) => rig.Send(method, path, session, body);
 
-    private Task<HttpResponseMessage> Send(HttpMethod method, string path, string session, string? body = null)
-    {
-        var request = new HttpRequestMessage(method, path);
-        request.Headers.Add("Cookie", $"{ConsoleHost.Auth.SessionCookie}={session}");
-        if (body is not null) request.Content = new StringContent(body, Encoding.UTF8, "application/json");
-        return http.SendAsync(request);
-    }
+    private static string Relay(string path) => ConsoleRunnerRelay.Relay(path);
 
-    private static string Relay(string path) => $"/relay/{Id}/{path}";
+    private static string Sample(ServerProducts.RunnerRoute route) => ConsoleRunnerRelay.Sample(route);
+
+    private static ServerProducts.RunnerRoute RouteOf(string row) => ConsoleRunnerRelay.RouteOf(row);
+
+    private Task HoldOnly(ServerRole ceiling) => rig.HoldOnly(ceiling);
 
     [Fact]
     public async Task A_runner_is_listed_with_its_product_and_its_health_like_any_server()
@@ -266,26 +155,6 @@ public sealed class ConsoleRunnerTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Get, Relay("api/v1/status"), admin)).StatusCode);
     }
 
-    [Theory]
-    [InlineData("PUT", "api/v1/artifacts/0123456789abcdef")]            // a hash is 64 digits
-    [InlineData("PUT", "api/v1/settings/max_artifact_bytes")]
-    [InlineData("PUT", "api/v1/definitions/integration/sample/activate")]
-    [InlineData("DELETE", "api/v1/bindings/dev/integration/sample")]
-    [InlineData("POST", "api/v1/tasks/sample/dev/ok/decisions")]       // what a product reports to a runner is not a console's call
-    [InlineData("POST", "api/v1/webhooks/sample/dev/shop")]
-    [InlineData("POST", "api/v1/definitions/integration/sample/publish")]
-    [InlineData("POST", "api/v1/tasks/sample/dev/ok/delete")]
-    [InlineData("DELETE", "api/v1/tasks/sample/dev/ok/run")]
-    [InlineData("GET", "api/v1/artifacts/0123456789abcdef")]
-    [InlineData("GET", "hubs/echo")]
-    public async Task Only_the_documented_management_calls_of_a_runner_are_relayed_even_for_an_administrator(string method, string path)
-    {
-        var response = await Send(new HttpMethod(method), Relay(path), admin, method is "PUT" or "POST" ? "{}" : null);
-        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
-        if (method != "HEAD") Assert.Contains("relays only its management calls", await response.Content.ReadAsStringAsync());
-        Assert.Empty(reached);   // the runner was never asked
-    }
-
     [Fact]
     public void The_allowlist_is_for_a_runner_alone_and_is_a_table_of_method_and_route()
     {
@@ -340,18 +209,6 @@ public sealed class ConsoleRunnerTests : IAsyncLifetime
         ("POST", "api/v1/state/maintenance", ServerRole.Admin, ServerRole.None), ("POST", "api/v1/state/move", ServerRole.Admin, ServerRole.None), ("POST", "api/v1/upgrade", ServerRole.Admin, ServerRole.None),
     ];
 
-    public static TheoryData<string> Rows => [.. ServerProducts.RunnerRoutes.Select(r => $"{r.Method} {r.Pattern}")];
-
-    /// <summary>A path the route's pattern matches (the fake runner answers any name).</summary>
-    private static string Sample(ServerProducts.RunnerRoute route) =>
-        route.Pattern.Replace("{name}", "sample").Replace("{secret}", "dbdatakit:sync:connection:sample:run").Replace("{sha}", new string('a', 64)).Replace("{id}", "6f1c0f1e-1111-4222-8333-444455556666");
-
-    private static ServerProducts.RunnerRoute RouteOf(string row) => ServerProducts.RunnerRoutes.Single(r => $"{r.Method} {r.Pattern}" == row);
-
-    /// <summary>Pairs the runner again so that this console may grant at most <paramref name="ceiling"/>; the administrator then holds what both allow, so it stands for a person with exactly that role.</summary>
-    private Task HoldOnly(ServerRole ceiling) =>
-        app.Services.GetRequiredService<ConsoleInstances>().PairAsync(runner.Url, runner.NewCodeWith(ceiling), "Runner", default);
-
     [Fact]
     public async Task A_registered_runners_slot_is_changed_through_the_relay_the_definition_goes_first_an_empty_channel_is_unbound_and_only_an_administrator_does_it()
     {
@@ -386,9 +243,66 @@ public sealed class ConsoleRunnerTests : IAsyncLifetime
         foreach (var route in ServerProducts.RunnerRoutes)
             Assert.Same(route, ServerProducts.RunnerRouteOf(route.Method, Sample(route)));
     }
+}
+
+/// <summary>
+/// The relay's table, row by row, and the calls that are not rows: each test asks the one console and fake runner of the class
+/// (<see cref="ConsoleRunnerRelay"/>), paired again with the ceiling it needs, and reads only what the runner recorded during the test.
+/// </summary>
+[Trait("Category", "FullRunOnWindows")]
+public sealed class ConsoleRunnerRouteTests : IClassFixture<ConsoleRunnerRelay>
+{
+    private readonly ConsoleRunnerRelay rig;
+
+    public ConsoleRunnerRouteTests(ConsoleRunnerRelay rig)
+    {
+        this.rig = rig;
+        rig.Reached.Clear();
+    }
+
+    private string directory => rig.Directory;
+    private WebApplication app => rig.App;
+    private HttpClient http => rig.Http;
+    private PairableServer runner => rig.Runner;
+    private string admin => rig.Admin;
+    private string viewer => rig.Viewer;
+    private ConcurrentQueue<string> reached => rig.Reached;
+    private const string Id = ConsoleRunnerRelay.Id;
+
+    private string Session(UserRole role) => rig.Session(role);
+
+    private Task<HttpResponseMessage> Send(HttpMethod method, string path, string session, string? body = null) => rig.Send(method, path, session, body);
+
+    private static string Relay(string path) => ConsoleRunnerRelay.Relay(path);
+
+    private static string Sample(ServerProducts.RunnerRoute route) => ConsoleRunnerRelay.Sample(route);
+
+    private static ServerProducts.RunnerRoute RouteOf(string row) => ConsoleRunnerRelay.RouteOf(row);
+
+    private Task HoldOnly(ServerRole ceiling) => rig.HoldOnly(ceiling);
 
     [Theory]
-    [MemberData(nameof(Rows))]
+    [InlineData("PUT", "api/v1/artifacts/0123456789abcdef")]            // a hash is 64 digits
+    [InlineData("PUT", "api/v1/settings/max_artifact_bytes")]
+    [InlineData("PUT", "api/v1/definitions/integration/sample/activate")]
+    [InlineData("DELETE", "api/v1/bindings/dev/integration/sample")]
+    [InlineData("POST", "api/v1/tasks/sample/dev/ok/decisions")]       // what a product reports to a runner is not a console's call
+    [InlineData("POST", "api/v1/webhooks/sample/dev/shop")]
+    [InlineData("POST", "api/v1/definitions/integration/sample/publish")]
+    [InlineData("POST", "api/v1/tasks/sample/dev/ok/delete")]
+    [InlineData("DELETE", "api/v1/tasks/sample/dev/ok/run")]
+    [InlineData("GET", "api/v1/artifacts/0123456789abcdef")]
+    [InlineData("GET", "hubs/echo")]
+    public async Task Only_the_documented_management_calls_of_a_runner_are_relayed_even_for_an_administrator(string method, string path)
+    {
+        var response = await Send(new HttpMethod(method), Relay(path), admin, method is "PUT" or "POST" ? "{}" : null);
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        if (method != "HEAD") Assert.Contains("relays only its management calls", await response.Content.ReadAsStringAsync());
+        Assert.Empty(reached);   // the runner was never asked
+    }
+
+    [Theory]
+    [MemberData(nameof(ConsoleRunnerRelay.Rows), MemberType = typeof(ConsoleRunnerRelay))]
     public async Task A_person_who_holds_the_role_of_a_route_passes_as_themselves(string row)
     {
         var route = RouteOf(row);
@@ -402,7 +316,7 @@ public sealed class ConsoleRunnerTests : IAsyncLifetime
     }
 
     [Theory]
-    [MemberData(nameof(Rows))]
+    [MemberData(nameof(ConsoleRunnerRelay.Rows), MemberType = typeof(ConsoleRunnerRelay))]
     public async Task A_person_without_the_role_of_a_route_is_refused_at_the_relay_naming_the_role_and_the_runner_is_not_asked(string row)
     {
         var route = RouteOf(row);
@@ -418,7 +332,7 @@ public sealed class ConsoleRunnerTests : IAsyncLifetime
     }
 
     [Theory]
-    [MemberData(nameof(Rows))]
+    [MemberData(nameof(ConsoleRunnerRelay.Rows), MemberType = typeof(ConsoleRunnerRelay))]
     public async Task A_viewer_of_the_console_is_refused_by_the_relay_on_every_route_above_reading(string row)
     {
         var route = RouteOf(row);
@@ -452,4 +366,158 @@ public sealed class ConsoleRunnerTests : IAsyncLifetime
         if (method != "HEAD") Assert.Contains("relays only its management calls", await response.Content.ReadAsStringAsync());
         Assert.Empty(reached);
     }
+}
+
+/// <summary>A console and a fake runner paired with it: the runner records each call it is asked, with the roles of the token and the person named.</summary>
+public sealed class ConsoleRunnerRelay : IAsyncLifetime
+{
+    public const string Id = "runner-1";
+    public string Directory { get; } = Path.Combine(Path.GetTempPath(), "ddk-console-" + Guid.NewGuid().ToString("N")[..8]);
+    public ConcurrentQueue<string> Reached { get; } = new();
+    public WebApplication App { get; private set; } = null!;
+    public HttpClient Http { get; private set; } = null!;
+    internal PairableServer Runner { get; private set; } = null!;
+    public string Admin { get; private set; } = null!;
+    public string Viewer { get; private set; } = null!;
+
+    public async ValueTask InitializeAsync()
+    {
+        Runner = await PairableServer.StartAsync(product: ServerProducts.Runner, instanceId: Id, map: Map);
+        App = TestConsole.Build(new ConsoleSettings(Directory, new Uri("https://localhost:0")), ConsoleHost.Certificate(Directory), _ => { }, webRoot: Path.Combine(Directory, "none"));
+        await App.StartAsync();
+        Http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true, UseCookies = false }) { BaseAddress = new Uri(App.Urls.First()) };
+        Admin = Session(UserRole.Admin);
+        Viewer = Session(UserRole.Viewer);
+        // the runner lets this console grant what its administrators hold (what `server pair --max-role viewer,operator,admin` makes)
+        await App.Services.GetRequiredService<ConsoleInstances>().PairAsync(Runner.Url, Runner.NewCodeWith(ServerRole.Admin | ServerRole.Operator), "Runner", default);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        Http.Dispose();
+        await App.StopAsync();
+        await App.DisposeAsync();
+        await Runner.DisposeAsync();
+        TestFolders.Delete(Directory);
+    }
+
+    /// <summary>The management calls of a runner as the screens use them, with its role rules, and the calls a console must never reach (they record that they were reached).</summary>
+    private void Map(WebApplication server, PairingCodes codes, PairedClientsFile clients)
+    {
+        IResult Needs(HttpContext context, ServerRole role, Func<IResult> then)
+        {
+            Reached.Enqueue($"{context.Request.Method} {context.Request.Path} as {string.Join('+', ServerRoles.Names(context.ManagementToken().Roles))} by {context.ManagementToken().SubjectName}");
+            return ManagementAuthorization.Authorize(context.ManagementToken(), role).Allowed ? then() : Results.Json(new { error = $"This needs the {role.ToString().ToLowerInvariant()} role." }, statusCode: 403);
+        }
+
+        server.MapGet("/api/v1/status", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Json(new { product = "dbdatarunner", group = "main", tasks = new[] { new { package = "sample", channel = "dev", task = "ok", paused = false } } })));
+        server.MapGet("/api/v1/instances", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Json(new { all = c.Request.Query["all"].ToString(), instances = Array.Empty<object>() })));
+        server.MapGet("/api/v1/runs", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Json(new { query = c.Request.QueryString.Value, runs = Array.Empty<object>() })));
+        server.MapGet("/api/v1/runs/{id}", (HttpContext c, string id) => Needs(c, ServerRole.Viewer, () => Results.Json(new { id })));
+        server.MapGet("/api/v1/posture-choices", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Json(new { settings = Array.Empty<object>(), choices = Array.Empty<object>() })));
+        server.MapPut("/api/v1/posture-choices", (HttpContext c) => Needs(c, ServerRole.Admin, () => Results.Json(new { chosen = true })));
+        server.MapGet("/api/v1/runs/{id}/units", (HttpContext c, string id) => Needs(c, ServerRole.Viewer, () => Results.Json(new { run_id = id, units = Array.Empty<object>() })));
+        server.MapGet("/api/v1/runs/{id}/steps", (HttpContext c, string id) => Needs(c, ServerRole.Viewer, () => Results.Json(new { run_id = id, steps = Array.Empty<object>() })));
+        server.MapGet("/api/v1/runs/{id}/answer", (HttpContext c, string id) => Needs(c, ServerRole.Operator, () => Results.Json(new { state = "gone", run = new { id } }, statusCode: 410)));
+        server.MapGet("/api/v1/tasks/{package}/{channel}/{task}/steps/{name}", (HttpContext c, string name) => Needs(c, ServerRole.Viewer, () => Results.Json(new { step = name, steps = Array.Empty<object>() })));
+        server.MapGet("/api/v1/tasks/{package}/{channel}/{task}/in-doubt", (HttpContext c) => Needs(c, ServerRole.Operator, () => Results.Json(new { steps = Array.Empty<object>() })));
+        server.MapGet("/api/v1/tasks/{package}/{channel}/{task}/dead-letters", (HttpContext c) => Needs(c, ServerRole.Operator, () => Results.Json(new { dead_letters = Array.Empty<object>() })));
+        server.MapGet("/api/v1/tasks/{package}/{channel}/{task}/checkpoints", (HttpContext c) => Needs(c, ServerRole.Operator, () => Results.Json(new { checkpoints = Array.Empty<object>() })));
+        server.MapGet("/api/v1/tasks/{package}/{channel}/{task}/checkpoints/{name}/history", (HttpContext c) => Needs(c, ServerRole.Operator, () => Results.Json(new { changes = Array.Empty<object>() })));
+        server.MapPost("/api/v1/tasks/{package}/{channel}/{task}/steps/{name}/resolve", (HttpContext c) => Needs(c, ServerRole.Operator, () => Results.Json(new { resolved = true })));
+        server.MapPost("/api/v1/tasks/{package}/{channel}/{task}/dead-letters/{id}/{act}", (HttpContext c) => Needs(c, ServerRole.Operator, () => Results.Json(new { done = true })));
+        server.MapPost("/api/v1/tasks/{package}/{channel}/{task}/checkpoints/{name}/rewind", (HttpContext c) => Needs(c, ServerRole.Operator, () => Results.Json(new { version = 1 })));
+        server.MapGet("/api/v1/runs/{id}/logs", (HttpContext c, string id) => Needs(c, ServerRole.Viewer, () => Results.Json(new { run = id, lines = Array.Empty<object>() })));
+        server.MapGet("/api/v1/definitions/integration", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Json(new { kind = "integration", definitions = Array.Empty<object>() })));
+        server.MapGet("/api/v1/definitions/integration/{name}", (HttpContext c, string name) => Needs(c, ServerRole.Viewer, () => Results.Json(new { name })));
+        server.MapPost("/api/v1/tasks/{package}/{channel}/{task}/{act}", (HttpContext c, string act) =>
+        {
+            if (c.Request.Headers.TryGetValue(DbDataKit.Runner.Api.ControlRunApprovals.Header, out var approval)) Reached.Enqueue("approval " + approval);
+            return Needs(c, ServerRole.Operator, () => Results.Json(new { act }, statusCode: act == "run" ? 202 : 200));
+        });
+        server.MapPost("/api/v1/definitions/integration/{name}/{act}", async (HttpContext c, string act) =>
+        {
+            var body = await new StreamReader(c.Request.Body).ReadToEndAsync();
+            return Needs(c, ServerRole.Admin, () => Results.Json(new { act, body }));
+        });
+        // the rest of the table (RunnerRoutes), each with the role the real runner asks for (RunnerRoleTests pins them to the real runner)
+        server.MapGet("/api/v1/connections", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Json(new { connections = Array.Empty<object>() })));
+        server.MapDelete("/api/v1/bindings/{channel}/integration/{name}/{slot}", (HttpContext c) => Needs(c, ServerRole.Admin, () => Results.Json(new { unbound = true })));
+        server.MapGet("/api/v1/connection-copies", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Json(new { copies = Array.Empty<object>() })));
+        server.MapPut("/api/v1/connection-copies/{name}", (HttpContext c, string name) => Needs(c, ServerRole.Admin, () => Results.Json(new { name })));
+        server.MapGet("/api/v1/settings", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Json(new { require_signatures = false })));
+        server.MapGet("/api/v1/lineage", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Json(new { edges = Array.Empty<object>() })));
+        server.MapGet("/api/v1/tracking", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Json(new { holder = "runner", copies = Array.Empty<object>(), divergences = Array.Empty<object>() })));
+        // the state endpoints every server has (plan 29b C05, C06)
+        server.MapGet("/api/v1/state", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Json(new { product = "dbdatarunner" })));
+        server.MapGet("/api/v1/state/maintenance", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Json(new { enabled = false })));
+        server.MapGet("/api/v1/state/move", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Json(new { state = "none" })));
+        server.MapPost("/api/v1/state/maintenance", (HttpContext c) => Needs(c, ServerRole.Admin, () => Results.Json(new { enabled = true })));
+        server.MapPost("/api/v1/state/move", (HttpContext c) => Needs(c, ServerRole.Admin, () => Results.Json(new { state = "running" })));
+        server.MapPost("/api/v1/tracking/divergences/{id}/resolve", (HttpContext c) => Needs(c, ServerRole.Admin, () => Results.Json(new { resolved = true })));
+        server.MapGet("/api/v1/quality", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Json(new { datasets = Array.Empty<object>(), can_run = false, can_release = true })));
+        server.MapGet("/api/v1/quality/history", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Json(new { results = Array.Empty<object>() })));
+        server.MapPost("/api/v1/quality/release", (HttpContext c) => Needs(c, ServerRole.Admin, () => Results.Json(new { released = true })));
+        server.MapPost("/api/v1/quality/run", (HttpContext c) => Needs(c, ServerRole.Operator, () => Results.Json(new { queued = true })));
+        server.MapGet("/api/v1/secrets/overview", (HttpContext c) => Needs(c, ServerRole.Admin, () => Results.Json(new { secrets = Array.Empty<object>() })));
+        server.MapGet("/api/v1/certificate", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Json(new { present = true })));
+        server.MapPut("/api/v1/secrets/{name}", (HttpContext c) => Needs(c, ServerRole.Admin, () => Results.Json(new { name = "set" })));
+        server.MapGet("/api/v1/group/key", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Json(new { held = true })));
+        // a server upgrades itself when the console says so (plan 24a UC09): the status is a viewer's, prepare and apply an administrator's
+        server.MapGet("/api/v1/upgrade", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Json(new { state = "none" })));
+        server.MapPost("/api/v1/upgrade", (HttpContext c) => Needs(c, ServerRole.Admin, () => Results.Json(new { state = "prepared" })));
+        server.MapGet("/api/v1/instances/{id}/labels", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Json(new { labels = Array.Empty<object>() })));
+        server.MapGet("/api/v1/tasks/{package}/{channel}/{task}/schedule", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Json(new { owner = "runner" })));
+        server.MapGet("/api/v1/tasks/{package}/{channel}/{task}/decisions", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Json(new { decisions = Array.Empty<object>() })));
+        server.MapMethods("/api/v1/artifacts/{sha}", ["HEAD"], (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.NotFound()));
+        server.MapGet("/api/v1/artifacts/{sha}", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Bytes([1, 2, 3], "application/octet-stream")));
+        server.MapGet("/api/v1/trust/integration", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Json(new { kind = "integration", required = false, keys = Array.Empty<object>() })));
+        // the console's own pass over its servers (ConsoleTrustService, 15 s after it starts, and again after a failure) lists the kinds a runner trusts and adds its publisher key, as
+        // itself: a runner of this release answers both, so the pass ends at once; its add of a key is made with the console's own token and is not recorded, so the calls recorded are the relay's alone
+        server.MapGet("/api/v1/trust", () => Results.Json(new { kinds = new[] { new { kind = "integration", required = false, keys = Array.Empty<object>() } } }));
+        // a person's add of a key comes through the relay (the Publishing card) and is recorded like any row of the table
+        server.MapPut("/api/v1/trust/{kind}/keys", (HttpContext c) => c.ManagementToken().IsConsole ? Results.Json(new { added = true }) : Needs(c, ServerRole.Admin, () => Results.Json(new { added = true })));
+        server.MapPost("/api/v1/trust/{kind}/{keyId}/revoke", (HttpContext c) => Needs(c, ServerRole.Admin, () => Results.Json(new { revoked = true })));
+        // the outbound list of the runner's group (the Outbound list card of the Packages page)
+        server.MapGet("/api/v1/outbound", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Json(new { restricted = false, entries = (string[]?)null })));
+        server.MapPost("/api/v1/outbound/check", (HttpContext c) => Needs(c, ServerRole.Admin, () => Results.Json(new { cut_off = Array.Empty<object>() })));
+        server.MapPut("/api/v1/outbound", (HttpContext c) => Needs(c, ServerRole.Admin, () => Results.Json(new { restricted = false, entries = (string[]?)null })));
+        server.MapGet("/api/v1/definitions/integration/{name}/versions/{n}", (HttpContext c, string name, string n) => Needs(c, ServerRole.Viewer, () => Results.Json(new { name, version = n })));
+        server.MapPut("/api/v1/tasks/{package}/{channel}/{task}/owner", (HttpContext c) => Needs(c, ServerRole.Operator, () => Results.Json(new { owner = "runner" })));
+        server.MapPut("/api/v1/instances/{id}/labels", (HttpContext c) => Needs(c, ServerRole.Admin, () => Results.Json(new { added = Array.Empty<string>() })));
+        server.MapPut("/api/v1/artifacts/{sha}", (HttpContext c) => Needs(c, ServerRole.Admin, () => Results.Ok()));
+        server.MapPut("/api/v1/definitions/integration/{name}", (HttpContext c) => Needs(c, ServerRole.Admin, () => Results.Ok()));
+        server.MapPost("/api/v1/bindings/{channel}/integration/{name}/test", (HttpContext c) => Needs(c, ServerRole.Admin, () => Results.Json(new { ok = true })));
+        server.MapPut("/api/v1/bindings/{channel}/integration/{name}", (HttpContext c) => Needs(c, ServerRole.Admin, () => Results.Ok()));
+        server.MapPut("/api/v1/settings/require_signatures", (HttpContext c) => Needs(c, ServerRole.Admin, () => Results.Ok()));
+        server.MapPut("/api/v1/settings/require_trial_run", (HttpContext c) => Needs(c, ServerRole.Admin, () => Results.Ok()));
+        // what a product reports and the serving layer calls: a console never reaches these, whoever is signed in
+        server.MapPut("/api/v1/settings/max_artifact_bytes", (HttpContext c) => Needs(c, ServerRole.Admin, () => Results.Ok()));
+        server.MapPost("/api/v1/webhooks/{package}/{channel}/{source}", (HttpContext c) => Needs(c, ServerRole.Operator, () => Results.Ok()));
+    }
+
+    public string Session(UserRole role) =>
+        App.Services.GetRequiredService<ISessionStore>().Create(App.Services.GetRequiredService<IUserAccounts>().CreateUser(role + " person", null, role).Id).Id;
+
+    public Task<HttpResponseMessage> Send(HttpMethod method, string path, string session, string? body = null)
+    {
+        var request = new HttpRequestMessage(method, path);
+        request.Headers.Add("Cookie", $"{ConsoleHost.Auth.SessionCookie}={session}");
+        if (body is not null) request.Content = new StringContent(body, Encoding.UTF8, "application/json");
+        return Http.SendAsync(request);
+    }
+
+    public static string Relay(string path) => $"/relay/{Id}/{path}";
+
+    public static TheoryData<string> Rows => [.. ServerProducts.RunnerRoutes.Select(r => $"{r.Method} {r.Pattern}")];
+
+    /// <summary>A path the route's pattern matches (the fake runner answers any name).</summary>
+    public static string Sample(ServerProducts.RunnerRoute route) =>
+        route.Pattern.Replace("{name}", "sample").Replace("{secret}", "dbdatakit:sync:connection:sample:run").Replace("{sha}", new string('a', 64)).Replace("{id}", "6f1c0f1e-1111-4222-8333-444455556666");
+
+    public static ServerProducts.RunnerRoute RouteOf(string row) => ServerProducts.RunnerRoutes.Single(r => $"{r.Method} {r.Pattern}" == row);
+
+    /// <summary>Pairs the runner again so that this console may grant at most <paramref name="ceiling"/>; the administrator then holds what both allow, so it stands for a person with exactly that role.</summary>
+    public Task HoldOnly(ServerRole ceiling) =>
+        App.Services.GetRequiredService<ConsoleInstances>().PairAsync(Runner.Url, Runner.NewCodeWith(ceiling), "Runner", default);
 }

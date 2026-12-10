@@ -3,7 +3,7 @@
 #
 # Configuration schema version (optional; absent means 1). 2 makes each data source's classifier default to "strict" instead of "warn".
 # Keys are case-insensitive. A misspelt or unknown key stops the service at startup with exit code 2
-# (check a folder with: dbdatagateway config check --file <this folder>).
+# (check a folder with: dbdatakit-gateway config check --file <this folder>).
 schemaVersion: 2
 
 # Secrets are references, not literals: env:NAME, file:PATH, secret:dbdatakit:gateway:..., dpapi:<base64> (see README, "Secrets").
@@ -45,14 +45,14 @@ tls:
 compression: { mode: arrow, codec: zstd, level: 3, allowClientOverride: true }
 
 # The management API a console uses (on by default, on this machine only): https on a port of its own, never the Flight port, with the pairing every DbData server has.
-# Pair a console with:  dbdatagateway server pair   (it prints a single-use code); list and remove pairings with  server clients  and  server unpair.
+# Pair a console with:  dbdatakit-gateway server pair   (it prints a single-use code); list and remove pairings with  server clients  and  server unpair.
 # The localChannel is for the command line on this machine only: a named pipe (Windows) or a Unix socket reachable by the service's account and administrators.
 # `enabled: false` turns it off, and a `listen` on 0.0.0.0 lets a console on another machine reach it; with no `listen` it takes a free port of the block on 127.0.0.1. With `tls.mode: none` set `enabled: false` (the API is https only).
 # management: { enabled: true, listen: https://127.0.0.1:7822, localChannel: false }
 
 # The identity home (off unless asked for): the OpenID Connect provider every console and app signs people in through, with passkeys and invitations, on an https port of its own.
 # Its address (the token issuer) is the sign-in host of the host-name list; it must not change once people have signed in. The first administrator redeems identity/FIRST-RUN.txt in the data directory.
-# Administer it with:  dbdatagateway identity invite | user-list | client-add | client-list | assign | map-group
+# Administer it with:  dbdatakit-gateway identity invite | user-list | client-add | client-list | assign | map-group
 # modules: [flightsql, identity, apps]   # what this instance serves; flightsql is the default
 # Each module on the public listener has a path, set by its `path` (identity, apps, store, views, rest for feeds, mcp); these are the defaults, and a module with a `listen` of its own has none:
 # identity: { path: /identity }   # the issuer is <public address>/identity; discovery is at <issuer>/.well-known/openid-configuration
@@ -75,7 +75,7 @@ compression: { mode: arrow, codec: zstd, level: 3, allowClientOverride: true }
 #   accessTokenMaxDays: 90
 
 # The state database: the same section every DbData product reads (plan 29b). SQLite in the data directory (state.db) unless an engine is named.
-# 'dbdatagateway state init --topology service|group|install' writes it; 'dbdatagateway state show' says where each value came from.
+# 'dbdatakit-gateway state init --topology service|group|install' writes it; 'dbdatakit-gateway state show' says where each value came from.
 # state:
 #   engine: postgres                     # sqlite (the default), mssql or postgres
 #   connection: Host=db;Database=dbdatagateway_state;Username=gateway;Password=secret:state-db

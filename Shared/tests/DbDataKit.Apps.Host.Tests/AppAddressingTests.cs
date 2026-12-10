@@ -1,3 +1,4 @@
+using DbDataKit.Testing.State;
 using System.Net;
 using System.Net.Security;
 using System.Net.Sockets;
@@ -20,6 +21,7 @@ namespace DbDataKit.Apps.Tests;
 /// </summary>
 public sealed class AppAddressingTests : IAsyncLifetime
 {
+    private readonly TestStateDatabase state = TestStateDatabase.Create();
     private readonly string folder = Path.Combine(Path.GetTempPath(), "app-addressing-" + Guid.NewGuid().ToString("N")[..8]);
     private readonly FakeTimeProvider clock = new();
     private AppInstanceStore store = null!;
@@ -45,7 +47,7 @@ public sealed class AppAddressingTests : IAsyncLifetime
     public async ValueTask InitializeAsync()
     {
         Directory.CreateDirectory(folder);
-        var definitions = new DefinitionStore(StateDatabase.OpenModules(Path.Combine(folder, "state.db"), [DefinitionsModule.Module]));
+        var definitions = new DefinitionStore(state.Open([DefinitionsModule.Module]));
         store = new AppInstanceStore(definitions);
         store.PublishApp("schemaVersion: 1\nname: notes\nversion: 1.0.0\nviews: [views/home.yaml]\n", "ada");
         store.PublishApp("schemaVersion: 1\nname: sovereign\nversion: 1.0.0\nentry: src/main.ts\norigin: own\n", "ada");
@@ -78,7 +80,7 @@ public sealed class AppAddressingTests : IAsyncLifetime
     public async ValueTask DisposeAsync()
     {
         await app.DisposeAsync();
-        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        state.Dispose();
         try { Directory.Delete(folder, true); } catch (IOException) { }
     }
 

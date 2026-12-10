@@ -1,3 +1,4 @@
+using DbDataKit.Testing.State;
 using DbDataKit.State;
 
 namespace DbDataKit.Apps.Tests;
@@ -5,6 +6,7 @@ namespace DbDataKit.Apps.Tests;
 /// <summary>Plan 26 AP08: the addresses of an instance. The store keeps them in format 2 of the definition, refuses a name another instance holds, a subdomain that is not the instance's, a custom domain with no certificate and an `origin: own` app with no address.</summary>
 public sealed class AppAddressTests : IDisposable
 {
+    private readonly TestStateDatabases states = new();
     private readonly string folder = Path.Combine(Path.GetTempPath(), "app-addresses-" + Guid.NewGuid().ToString("N")[..8]);
     private readonly AppInstanceStore store;
     private readonly DefinitionStore definitions;
@@ -12,7 +14,7 @@ public sealed class AppAddressTests : IDisposable
     public AppAddressTests()
     {
         Directory.CreateDirectory(folder);
-        definitions = new DefinitionStore(StateDatabase.OpenModules(Path.Combine(folder, "state.db"), [DefinitionsModule.Module]));
+        definitions = new DefinitionStore(states.Open("state.db", [DefinitionsModule.Module]));
         store = new AppInstanceStore(definitions);
         store.PublishApp("schemaVersion: 1\nname: plain\nversion: 1.0.0\nviews: [views/home.yaml]\n", "ada");
         store.PublishApp("schemaVersion: 1\nname: sovereign\nversion: 1.0.0\nentry: src/main.ts\norigin: own\n", "ada");
@@ -22,7 +24,7 @@ public sealed class AppAddressTests : IDisposable
 
     public void Dispose()
     {
-        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        states.Dispose();
         try { Directory.Delete(folder, true); } catch (IOException) { }
     }
 

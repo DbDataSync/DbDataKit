@@ -1,5 +1,6 @@
 using DbDataKit.Serving.Semantic;
 using DbDataKit.State;
+using DbDataKit.Testing.State;
 using DbDataGateway.Server.Serving;
 
 namespace DbDataGateway.Tests.Serving;
@@ -10,18 +11,19 @@ namespace DbDataGateway.Tests.Serving;
 /// </summary>
 public sealed class PublishedModelDependencyTests : IDisposable
 {
-    private readonly string file = Path.Combine(Path.GetTempPath(), "dbdata-model-deps-" + Guid.NewGuid().ToString("N") + ".db");
+    private TestStateDatabase? _database;
+
+    private TestStateDatabase Database => _database ??= TestStateDatabase.Create();
 
     public void Dispose()
     {
-        foreach (var path in new[] { file, file + "-wal", file + "-shm" }.Where(File.Exists)) File.Delete(path);
+        _database?.Dispose();
     }
 
     [Fact]
     public void A_models_dependency_on_its_sources_is_written_kind_colon_name_and_the_registry_accepts_it()
     {
-        var layout = StateLayout.Create(StateEngineIds.Sqlite, [DefinitionsModule.Module], new StateScope(Group: "main"));
-        var database = new StateDatabase(file, layout);
+        var database = Database.Open([DefinitionsModule.Module], new StateScope(Group: "main"));
         var store = new DefinitionStore(database);
         var models = new PublishedSemanticModels(store, new SemanticModels());
 
@@ -49,8 +51,7 @@ public sealed class PublishedModelDependencyTests : IDisposable
     [Fact]
     public void An_entity_models_dependency_on_its_data_source_is_written_the_same_way_and_the_registry_accepts_it()
     {
-        var layout = StateLayout.Create(StateEngineIds.Sqlite, [DefinitionsModule.Module], new StateScope(Group: "main"));
-        var database = new StateDatabase(file, layout);
+        var database = Database.Open([DefinitionsModule.Module], new StateScope(Group: "main"));
         var store = new DefinitionStore(database);
         var models = new PublishedEntityModels(store);
 

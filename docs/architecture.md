@@ -9,7 +9,7 @@ How the four services fit together, what runs where, and the changes planned. De
 - **Service**: one of the four running server programs: the control service, the Workspace service, the Runner service and the Gateway service. Each
   has its own process, state database, keys and network rules.
 - **Console**: the browser UI people work in. The control service serves it.
-- **Control service**: the `dbdatakit` server program. It serves the console, relays its calls and deploys packages.
+- **Control service**: the `dbdatakit-console` program. It serves the console, relays its calls and deploys packages.
 - **Screens**: parts of the console, grouped by the work they are for: the Workspace screens, the Runner screens, the Gateway screens and the
   administration screens. A screen is not a service: a Workspace screen is served by the control service and reaches any service through the relay.
 - **Relay**: the control service passing a call from the console to one named service, as the signed-in person. The browser never calls a service
@@ -19,17 +19,17 @@ How the four services fit together, what runs where, and the changes planned. De
   is reached through a connection, with a login that a Runner or Gateway holds.
 - **Holds a secret**: a service stores the plain value to use it. **Handles a secret**: the plain value is in a service's memory, state, log or audit,
   even briefly.
-- **"Kit" is not a name on its own.** DbDataKit is the whole suite, and `dbdatakit` is the control service's program. Name the one you mean:
+- **"Kit" is not a name on its own.** DbDataKit is the whole suite, `dbdatakit-console` is the control service's program, and `dbdatakit` is the host service's. Name the one you mean:
   "the control service's tests", not "Kit's tests".
 
 ## The four services
 
 | Service | Program | What it does | Secrets it holds |
 | --- | --- | --- | --- |
-| Control | `dbdatakit` | Serves the console, signs people in, manages the other services, relays the console's calls, pulls built packages from the Workspace service and deploys them to Runners and Gateways. The root of trust: it pairs every service and makes every group key. | its own keys and the group keys; no login to an external system |
-| Workspace | `dbdataworkspace` | Keeps the projects people and agents author, in git workspaces. Pulls dependencies, builds and checks projects. Never executes code from a project: a project's scripts and tests run on a Runner. Never publishes, binds, approves or starts a run: the control service does those. | none, ever |
-| Runner | `dbdatarunner` | Runs the tasks of deployed packages, each in its own process: Build refreshes, Sync replications, Store deploys, integrations, tests, DDL. Runs in groups. | the bulk-write, DDL and integration logins its tasks use |
-| Gateway | `dbdatagateway` | Serves end users: Flight SQL, semantic models, apps, store reads and writes, MCP for end users. Hosts the identity home by default. Runs in groups. | read logins and the Store's row-write login |
+| Control | `dbdatakit-console` | Serves the console, signs people in, manages the other services, relays the console's calls, pulls built packages from the Workspace service and deploys them to Runners and Gateways. The root of trust: it pairs every service and makes every group key. | its own keys and the group keys; no login to an external system |
+| Workspace | `dbdatakit-workspace` | Keeps the projects people and agents author, in git workspaces. Pulls dependencies, builds and checks projects. Never executes code from a project: a project's scripts and tests run on a Runner. Never publishes, binds, approves or starts a run: the control service does those. | none, ever |
+| Runner | `dbdatakit-runner` | Runs the tasks of deployed packages, each in its own process: Build refreshes, Sync replications, Store deploys, integrations, tests, DDL. Runs in groups. | the bulk-write, DDL and integration logins its tasks use |
+| Gateway | `dbdatakit-gateway` | Serves end users: Flight SQL, semantic models, apps, store reads and writes, MCP for end users. Hosts the identity home by default. Runs in groups. | read logins and the Store's row-write login |
 
 - **Each service keeps running when the control service is down**: schedules, replications and queries go on. Only the console is unavailable.
 - **One control service manages several services of each kind**, and one service can be paired with several control services.
@@ -81,7 +81,7 @@ secret store as that person. The Workspace service never sees the login.
 ## Sign-in
 
 - **The identity home** keeps people, groups and role assignments, and signs people in (OpenID Connect). The Gateway hosts it by default, so end users
-  sign in without reaching the control service. It can also run on its own (`dbdatakit identity run`).
+  sign in without reaching the control service. It can also run on its own (`dbdatakit-console identity run`).
 - **The console, apps and agents sign people in through the identity home.**
 - **Services do not keep user accounts.** A service accepts a token from a paired client that names the person and their roles.
 

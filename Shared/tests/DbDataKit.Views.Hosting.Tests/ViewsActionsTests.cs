@@ -81,7 +81,7 @@ public sealed class ViewsActionsTests : IDisposable
     private async Task<(ViewsHarness H, FakeActions Fake)> StartAsync(bool withActions = true)
     {
         var fake = new FakeActions();
-        var h = await ViewsHarness.StartAsync(engines, StateEngineIds.Sqlite, actions: withActions ? fake : null);
+        var h = await ViewsHarness.StartAsync(engines, actions: withActions ? fake : null);
         h.Publisher.Publish(new PublishRequest("dashboard", "orders", OrdersDashboard(), "ada", "prod", PublishMode.Serve, [$"semantic-model:{ViewsHarness.Model}@1"]));
         h.Module.Refresh();
         return (h, fake);

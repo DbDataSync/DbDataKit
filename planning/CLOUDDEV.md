@@ -21,7 +21,15 @@ offers the running instance's MCP endpoints to the session through a development
 - `scripts/dev-instance.sh start|stop|status [service ...]` and `restart <service ...>` run the four services as processes from that build output
   (`dotnet <program>.dll server run`, each in a process group of its own, its output in `.dev/run/<service>.log`), on the data folders `.dev/server`,
   `.dev/gateway`, `.dev/runner` and `.dev/workspace` (the folder names of `SuiteServices`, so the logs and startup-failure files go to `.dev/logs`),
-  with SQLite state and the port each service takes from its block and pins. `start` prepares first (a failed prepare starts nothing), starts the console, then the others; a service
+  with PostgreSQL state and the port each service takes from its block and pins. The state is one database of the checkout,
+  `dbdatakit_dev_<checksum of its path>`, with a login per service, made through `DBDATAKIT_TEST_POSTGRES` (in a cloud session, when the
+  variable is not set, the session-start hook's `postgres` role on localhost); each service's own `state init --topology install --apply` puts its
+  state there before its first start and after each build; the logins' password is `.dev/state/password`, given to the services as
+  `DBDATAKIT_DEV_STATE_PASSWORD`; `start` with no PostgreSQL answering builds and starts nothing and says how to start one (`docs/cloud-dev.md`,
+  "The state in PostgreSQL"). Checked in a cloud session (2026-12-06): the four started on the machine's PostgreSQL 16 (`dbdatakit_dev_935841298`,
+  no SQLite file under `.dev/`), the Gateway's login was refused the Runner's registry, a restart after a build ran `state init` again, and with
+  the cluster stopped `start` said how to start it. A new `.dev/server` alone makes the Runner refuse to join the new console (its group secrets
+  are under the old console's group key); a new instance deletes the four folders. `start` prepares first (a failed prepare starts nothing), starts the console, then the others; a service
   that has not joined this console gets a token from `dbdatakit setup invite <service>` and runs its own `pair` command, then joins at its start.
   The script records a finished join in `.dev/run/<service>.joined` (the checksum of the console's certificate file at the join) and does not ask
   the console: a service joins again when that file is missing, when its settings file is gone, or when the console's certificate changed
@@ -106,13 +114,17 @@ offers the running instance's MCP endpoints to the session through a development
   it renames them out of the cache at once and deletes them in the background, so the hook still returns at once. `DBDATAKIT_KEEP_IKVM=true` keeps
   them, for a session that builds JDBC on purpose; `DBDATAKIT_DEV_PREPARE_ON_START` does not change it. Its tests are
   `scripts/tests/test_session_start.py`.
+  In a cloud session the hook also starts the machine's PostgreSQL cluster in the background (the first of `pg_lsclusters`, as root; 16/main on port
+  5432 in the cloud environment, without pgvector), sets the `postgres` role's password from `~/.config/dbdatakit/postgres-password` (made once,
+  0600) and writes `DBDATAKIT_TEST_POSTGRES` and its parts to `CLAUDE_ENV_FILE`, also with `DBDATAKIT_DEV_PREPARE_ON_START=0`; its log is
+  `.dev/postgres.log`.
 
 ## Tasks
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
 | CLOUDDEV-4 | The preview, checked by hand: what is left of the task is the check in the Claude app. `start` prints the console's port for the preview and `DBDATAKIT_DEV_PUBLIC_URL` sets the console's public address (What exists today); the check finds out what the preview opens (a plain http or an https connection to the port, and its address), and CLOUDDEV-P15 decides what changes if it is plain http | none | S | by hand: the console's page in the preview of the Claude app, as the development administrator, with the development mode banner |
-| CLOUDDEV-8 | The development instance on PostgreSQL: `scripts/dev-instance.sh` gives each of the four services a database (or schema) and a login of its own on the cloud session's installed PostgreSQL, started automatically at session start (the work on another branch, merged or finished here), and on a developer's machine on `testenv`'s `postgres`; `docs/cloud-dev.md` says so in place of SQLite. It comes before SQLite leaves the state library (CTRIMAGE-4) | none | S | `scripts/tests/` start the development instance in a cloud session with PostgreSQL state for each service; `dev-instance.sh start` with no PostgreSQL reachable fails naming how to start it |
+| CLOUDDEV-9 | `docs/cloud-dev.md`: how a developer builds the images and starts them under the host service from a checkout, and what a cloud session cannot do (an `apt-get` in a build; Docker Hub pulls go through the mirror) | CTRHOST-1 | S | `check_docs_commands.py` passes, and the steps were run once and recorded in the task's report |
 
 ## Needs from other subjects
 
@@ -149,6 +161,72 @@ person's personal access token, so the Gateway sees a person, with that person's
   task does not change, so it would be a task of its own.
 
 Recommendation: option 1 for now; option 2 as its own task when a session needs to try group rules as an end user.
+
+### CLOUDDEV-P21: one password for the four logins of the development instance (default, awaiting the owner)
+
+`scripts/dev-instance.sh start` gives the console, the Gateway, the Runner and the Workspace a login each on the checkout's database
+(`dbdatakit_dev_935841298_runner` and so on), and the four logins have the same password, `.dev/state/password`. Each service's settings say
+`Password=env:DBDATAKIT_DEV_STATE_PASSWORD`, and `start` sets that variable for every program it runs. A person who runs `dbdatakit instance list
+--repo .dev/server` by hand first runs `export DBDATAKIT_DEV_STATE_PASSWORD="$(cat .dev/state/password)"`. The logins still keep the services
+apart: the Gateway's login is refused the Runner's schemas whatever its password.
+
+- Option 1 (built): one password and one variable for the four logins. No product code changes.
+- Option 2: a password per login and four variables (`DBDATAKIT_DEV_STATE_PASSWORD_RUNNER` ...). Every service then has all four in its
+  environment anyway, since `start` runs the others' commands too, so nothing is kept apart that option 1 shares.
+- Option 3: each password in the service's own secret store (`Password=secret:state-db`, set with `<program> secret set state-db`), so a command
+  run by hand needs no variable. The console and the Runner have no `secret` command today, and the Runner reads a state password only from the
+  environment: it changes both products, so it would be a task of its own.
+
+Recommendation: option 1.
+
+Answer from the owner, 2026-12-06: "the 4 new proposals seem fine"
+
+### CLOUDDEV-P22: where the development instance finds its PostgreSQL (default, awaiting the owner)
+
+A developer runs `scripts/dev-instance.sh start`. The script signs in as the administrator with `DBDATAKIT_TEST_POSTGRES`, the variable the state
+suites read, which `eval "$(testenv/testenv.sh env dbdatakit)"` sets on a developer's machine and the session-start hook sets in a cloud session.
+A worker started by a cloud session may not have the variable in its shell (the shell of the worker that built this had no `CLAUDE_ENV_FILE`), so in a cloud session
+(`CLAUDE_CODE_REMOTE=true`) with no variable the script uses the hook's server: `postgres` on localhost, the port `pg_lsclusters` lists first, the
+password in `~/.config/dbdatakit/postgres-password`.
+
+- Option 1 (built): `DBDATAKIT_TEST_POSTGRES`, then the hook's server in a cloud session. No new variable.
+- Option 2: a variable of its own, `DBDATAKIT_DEV_POSTGRES`, so the instance can be on another server than the suites. A new setting for a case
+  nobody has asked for.
+- Option 3: no cloud fallback: a worker's shell must get the variable from the session (an `export` line in the worker's prompt).
+
+Recommendation: option 1.
+
+Answer from the owner, 2026-12-06: "the 4 new proposals seem fine"
+
+### CLOUDDEV-P23: pgvector in the cloud environment (question, awaiting the owner)
+
+The cloud environment's PostgreSQL 16 has no pgvector (`postgresql-16-pgvector` 0.6.0 is available from apt but not installed). The console's
+knowledge index then keeps words only, without the vectors module (`ConsoleKnowledgeIndex` opens it only when the engine has the
+feature). testenv's `postgres` image has pgvector.
+
+- Option 1: the cloud environment's setup script installs `postgresql-16-pgvector` (`apt-get install -y postgresql-16-pgvector`), set in the
+  environment's settings by the owner, so every session has it from its start.
+- Option 2: the session-start hook installs it in the background when it is missing. It takes an apt download at every new container's start, and a
+  hook that changes the machine's packages is harder to see than the environment's script.
+- Option 3: nothing; a session that works on the knowledge index's vectors uses testenv's `postgres`.
+
+Recommendation: option 1.
+
+Answer from the owner, 2026-12-06: "the 4 new proposals seem fine"
+
+### CLOUDDEV-P24: a new data folder empties that service's schemas (default, awaiting the owner)
+
+A developer deletes `.dev/workspace` and runs `start`. Before the new Workspace's `state init`, `start` drops every schema of the checkout's
+database whose name starts with `dbdatakit_workspace_main_`, so the new Workspace starts empty, as a new SQLite folder did. The drop needs no
+confirmation: it is the checkout's own database.
+
+- Option 1 (built): drop the service's schemas when its settings file is gone.
+- Option 2: keep the schemas, so a deleted folder finds its old state again; a developer who wants a new service then drops the schemas by hand,
+  and a new console's certificate meets services that remember the old console.
+
+Recommendation: option 1.
+
+Answer from the owner, 2026-12-06: "the 4 new proposals seem fine"
 
 ## Shared areas touched
 

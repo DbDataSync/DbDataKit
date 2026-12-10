@@ -1,3 +1,4 @@
+using DbDataKit.Testing.State;
 using System.Text;
 using System.Text.Json.Nodes;
 using DbDataKit.State;
@@ -7,6 +8,7 @@ namespace DbDataKit.Apps.Tests;
 /// <summary>An app of views only (plan 26, AP25): the host generates its page and the specs as one JSON file, and serves its own runtime, under the policy any app of the instance gets.</summary>
 public sealed class ViewsAppTests : IDisposable
 {
+    private readonly TestStateDatabase state = TestStateDatabase.Create();
     private readonly string folder = Path.Combine(Path.GetTempPath(), "views-app-" + Guid.NewGuid().ToString("N")[..8]);
     private readonly AppInstanceStore store;
     private static readonly ViewsRuntime Runtime = new("console.log('runtime')"u8.ToArray(), "body{}"u8.ToArray());
@@ -14,12 +16,12 @@ public sealed class ViewsAppTests : IDisposable
     public ViewsAppTests()
     {
         Directory.CreateDirectory(folder);
-        store = new AppInstanceStore(new DefinitionStore(StateDatabase.OpenModules(Path.Combine(folder, "state.db"), [DefinitionsModule.Module])));
+        store = new AppInstanceStore(new DefinitionStore(state.Open([DefinitionsModule.Module])));
     }
 
     public void Dispose()
     {
-        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        state.Dispose();
         try { Directory.Delete(folder, true); } catch (IOException) { }
     }
 

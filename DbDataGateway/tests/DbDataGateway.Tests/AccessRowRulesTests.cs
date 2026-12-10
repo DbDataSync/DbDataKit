@@ -1,3 +1,4 @@
+using DbDataKit.Testing.State;
 using System.Globalization;
 using Apache.Arrow;
 using DbDataKit.Semantic;
@@ -11,10 +12,8 @@ using DbDataGateway.Server.Management;
 using DbDataGateway.Server.Serving;
 using DbDataGateway.Server.State;
 using DbDataGateway.Tests.Config;
-using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
-using Npgsql;
 
 namespace DbDataGateway.Tests;
 
@@ -26,12 +25,11 @@ namespace DbDataGateway.Tests;
 public sealed class AccessRowRulesTests : IDisposable
 {
     private readonly string _dir = Directory.CreateTempSubdirectory("dbgateway-access-").FullName;
-    private ScratchStateDatabase? _scratch;
+    private TestStateDatabase? _scratch;
     private StateDatabase? _state;
 
     public void Dispose()
     {
-        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
         _scratch?.Dispose();
         Directory.Delete(_dir, recursive: true);
     }
@@ -171,11 +169,9 @@ public sealed class AccessRowRulesTests : IDisposable
         public required List<string> Alerts { get; init; }
         public string Identity => GatewayLineageGraph.DatasetIdentity(Options.DataSources, (_, text) => text, "warehouse", "region_access")!;
 
-        public void Execute(string sql)
-        {
-            if (Engine == "mssql") { using var c = new SqlConnection(Connection); c.Open(); using var cmd = c.CreateCommand(); cmd.CommandText = sql; cmd.ExecuteNonQuery(); }
-            else { using var c = new NpgsqlConnection(Connection); c.Open(); using var cmd = c.CreateCommand(); cmd.CommandText = sql; cmd.ExecuteNonQuery(); }
-        }
+        public required TestStateDatabase Database { get; init; }
+
+        public void Execute(string sql) => Database.Execute(sql);
 
         /// <summary>The producer says the rules table was refreshed: what the management call does (the table's age starts again, what read it goes).</summary>
         public int RulesRefreshed()
@@ -188,14 +184,14 @@ public sealed class AccessRowRulesTests : IDisposable
 
     private Fixture Make(string engine, string? catalog = null)
     {
-        _scratch = ScratchStateDatabase.For(engine);
-        var connection = _scratch.Connection.Replace("env:" + _scratch.PasswordVariable, _scratch.Environment(_scratch.PasswordVariable));
+        _scratch = TestStateDatabase.Create(engine);
+        var connection = _scratch.RealConnection;
         var options = new GatewayOptions();
         options.DataSources["warehouse"] = new DataSourceOptions { Provider = engine == "mssql" ? "sqlserver" : "postgres", ConnectionString = engine == "mssql" ? connection : connection + ";SSL Mode=Disable", Everyone = true };
         var clock = new Clock(DateTimeOffset.Parse("2026-11-12T10:00:00Z"));
         var monitor = new Monitor(options);
         var sources = new DataSourceCatalog(monitor, GatewaySources.Providers());
-        _state = GatewayState.Open(_dir);
+        _state = TestGateway.StateOf(_dir);
         var models = new SemanticModels();
         models.Add(CatalogLoader.LoadText(catalog ?? Catalog, "orders.catalog.yaml"));
         var alerts = new List<string>();
@@ -205,7 +201,7 @@ public sealed class AccessRowRulesTests : IDisposable
         var cache = new GatewayCache(sources, () => options, () => models, null, clock, access: access);
         var serving = new GatewayServing(sources, new ChainedCredentialValidator([]), null!, null!, monitor, NullLogger<GatewayServing>.Instance, clock);
         cache.Resolve = new GatewayCacheManagement(cache, () => null, "gw", access: access).Resolve;
-        var fixture = new Fixture { Engine = engine, Connection = connection, Options = options, Time = clock, Access = access, Cache = cache, Models = models, Alerts = alerts, Services = serving.WithSemantic(models).WithCache(cache.Store, cache.Policy).WithPassThroughGuard(new RuledTables(() => models, () => []), sources) };
+        var fixture = new Fixture { Engine = engine, Connection = connection, Database = _scratch, Options = options, Time = clock, Access = access, Cache = cache, Models = models, Alerts = alerts, Services = serving.WithSemantic(models).WithCache(cache.Store, cache.Policy).WithPassThroughGuard(new RuledTables(() => models, () => []), sources) };
         foreach (var statement in Seed) fixture.Execute(statement);
         return fixture;
     }

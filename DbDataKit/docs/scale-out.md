@@ -7,19 +7,19 @@ A single-machine install keeps every service's state in SQLite on that machine. 
 Stop the console (the move works offline and refuses a console that is running), then on the machine:
 
 ```
-dbdatakit state move --to-engine postgres --to-connection "Host=db;Database=dbdatakit;Username=dbdatakit;Password=env:DBDATAKIT_STATE_PASSWORD" --yes
-dbdatakit service restart
+dbdatakit-console state move --to-engine postgres --to-connection "Host=db;Database=dbdatakit;Username=dbdatakit;Password=env:DBDATAKIT_STATE_PASSWORD" --yes
+dbdatakit-console service restart
 ```
 
 (`--to-engine mssql` for SQL Server.) The move copies every table, checks the copy against a snapshot and against the old database, and only then writes the `state:` section of `settings.yaml`; the old SQLite file is left as it was, and the command prints the way back. The password stays a reference (`env:`, `secret:` or `file:`); a written-out password is refused.
 
 What moves is everything the console keeps in its state: people and sessions, the setup checklist, delivery messages, the results of data quality checks and which of them were alerted (a failure alerted before the move is not alerted again after it), and the audit. What does **not** move is files, because they were never state: the servers the console is paired with, the console's certificate and secrets, `settings.yaml`, `bundle.json` and the bundle token. They stay where they are, and the console on the new engine still pairs with the servers of this machine by itself (see *First run*, the bundle).
 
-Do the same for each server of the machine (`dbdatarunner state move`, ...) when it should share a database; `state show` and `state test` say where each one is.
+Do the same for each server of the machine (`dbdatakit-runner state move`, ...) when it should share a database; `state show` and `state test` say where each one is.
 
 ## 2. Put a server on another machine
 
-Install the product there and pair it as any server is paired: it announces itself to the console (`--announce-url`), and an administrator confirms it (the Servers page, or `dbdatakit instance pending` and `dbdatakit instance confirm`). A server on another machine has no bundle token and is never paired by itself: that is the line the bundle draws between *this machine* and *another one*.
+Install the product there and pair it as any server is paired: it announces itself to the console (`--announce-url`), and an administrator confirms it (the Servers page, or `dbdatakit-console instance pending` and `dbdatakit-console instance confirm`). A server on another machine has no bundle token and is never paired by itself: that is the line the bundle draws between *this machine* and *another one*.
 
 ## 3. Add an instance to a serving group
 

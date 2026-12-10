@@ -27,7 +27,7 @@ public sealed class RemovedSettingsTests
         Assert.NotNull(refusal);
         Assert.Contains($"'{key}'", refusal);
         Assert.Contains("in 'server.yaml'", refusal);
-        Assert.Contains("dbdatakit user invite", refusal);
+        Assert.Contains("dbdatakit-console user invite", refusal);
     }
 
     [Fact]

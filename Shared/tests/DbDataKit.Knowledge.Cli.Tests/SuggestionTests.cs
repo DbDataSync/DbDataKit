@@ -67,7 +67,7 @@ public sealed class SuggestionTests : IDisposable
 
     private const string RequestJson = """{"kind":"query","query":{"measures":["revenue"],"attributes":["region.name"],"limit":10}}""";
 
-    private (StateKnowledgeIndex Index, SuggestionStore Store) Open(string engine = "Sqlite")
+    private (StateKnowledgeIndex Index, SuggestionStore Store) Open(string engine = "Postgres")
     {
         var database = _engines.Provision(engine).Open([KnowledgeModule.Module], time: new StateTestClock(Start));
         var index = new StateKnowledgeIndex(new KnowledgeStore(database), "prod");

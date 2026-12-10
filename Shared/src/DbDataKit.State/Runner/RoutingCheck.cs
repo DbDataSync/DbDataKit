@@ -64,11 +64,11 @@ public static class RoutingCheck
     public static string Reason(IReadOnlyList<string> missing, int liveRunners) =>
         missing.Count == 0 ? ""
         : liveRunners == 0 ? $"No runner is live; the task requires {Quote(missing)}."
-        : $"No live runner has the label {Quote(missing)}; add it to a runner (dbdatarunner label add) or start one that reports it.";
+        : $"No live runner has the label {Quote(missing)}; add it to a runner (dbdatakit-runner label add) or start one that reports it.";
 
     /// <summary>The refusal message of an activation that <see cref="CanActivate"/> turned down.</summary>
     public static string ActivationRefusal(string package, string version, IReadOnlyList<string> missing) =>
-        $"Version {version} of '{package}' is not activated: it requires {Quote(missing)} and no live runner has {(missing.Count == 1 ? "that label" : "those labels")}. Add the label to a runner (dbdatarunner label add) or start a runner that reports it, then activate again.";
+        $"Version {version} of '{package}' is not activated: it requires {Quote(missing)} and no live runner has {(missing.Count == 1 ? "that label" : "those labels")}. Add the label to a runner (dbdatakit-runner label add) or start a runner that reports it, then activate again.";
 
     private static string Quote(IReadOnlyList<string> labels) => string.Join(", ", labels.Select(l => $"'{l}'"));
 }

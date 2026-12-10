@@ -39,7 +39,7 @@ public sealed class ListenerPinningTests : IDisposable
     {
         using var stop = new CancellationTokenSource();
         var error = new StringWriter();
-        var run = Cli.RunAsync(["server", "run", $"--Gateway:DataDirectory={_dir}", "--Gateway:Tls:Mode=SelfSigned", .. extra], new CliContext(TextWriter.Null, TextWriter.Synchronized(error), TextReader.Null, stop.Token));
+        var run = Cli.RunAsync(["server", "run", $"--Gateway:DataDirectory={_dir}", "--Gateway:Tls:Mode=SelfSigned", .. TestGateway.StateArguments(_dir), .. extra], new CliContext(TextWriter.Null, TextWriter.Synchronized(error), TextReader.Null, stop.Token));
         var deadline = DateTime.UtcNow.AddSeconds(90);
         string[] found = [];
         while (!run.IsCompleted && DateTime.UtcNow < deadline)
@@ -132,7 +132,7 @@ public sealed class ListenerPinningTests : IDisposable
             try
             {
                 var error = new StringWriter();
-                var exit = await Cli.RunAsync(["server", "run", $"--Gateway:DataDirectory={dir}", $"{setting}=https://127.0.0.1:{port}"], new CliContext(TextWriter.Null, error, TextReader.Null));
+                var exit = await Cli.RunAsync(["server", "run", $"--Gateway:DataDirectory={dir}", $"{setting}=https://127.0.0.1:{port}", .. TestGateway.StateArguments(dir)], new CliContext(TextWriter.Null, error, TextReader.Null));
                 Assert.NotEqual(0, exit);
                 var text = File.ReadAllText(SuiteServices.Gateway.FailureFileIn(SuiteServices.LogsRootFor(SuiteServices.Gateway, dir)));
                 Assert.Contains("failed at the ports step", text);
@@ -156,7 +156,7 @@ public sealed class ListenerPinningTests : IDisposable
     {
         Directory.CreateDirectory(GatewayConfigFile.DirectoryIn(_dir));
         File.WriteAllText(Settings, text);
-        var error = Assert.Throws<GatewayConfigException>(() => GatewayHost.Build([$"--Gateway:DataDirectory={_dir}"]));
+        var error = Assert.Throws<GatewayConfigException>(() => TestGateway.Build([$"--Gateway:DataDirectory={_dir}"]));
         Assert.Contains(setting, error.Message);
         Assert.Contains("server.yaml", error.Message);
         Assert.Contains("`listen`", error.Message);
@@ -169,7 +169,7 @@ public sealed class ListenerPinningTests : IDisposable
     {
         Directory.CreateDirectory(GatewayConfigFile.DirectoryIn(_dir));
         File.WriteAllText(Settings, text);
-        var error = Assert.Throws<GatewayConfigException>(() => GatewayHost.Build([$"--Gateway:DataDirectory={_dir}"]));
+        var error = Assert.Throws<GatewayConfigException>(() => TestGateway.Build([$"--Gateway:DataDirectory={_dir}"]));
         Assert.Contains("flightsql.listen", error.Message);
         Assert.Contains("server.yaml", error.Message);
         Assert.DoesNotContain(_dir, error.Message);
@@ -178,7 +178,7 @@ public sealed class ListenerPinningTests : IDisposable
     [Fact]
     public void A_top_level_listen_flag_is_refused_naming_flightsql_listen()
     {
-        var error = Assert.Throws<GatewayConfigException>(() => GatewayHost.Build([$"--Gateway:DataDirectory={_dir}", "--Gateway:Listen=http://127.0.0.1:0"]));
+        var error = Assert.Throws<GatewayConfigException>(() => TestGateway.Build([$"--Gateway:DataDirectory={_dir}", "--Gateway:Listen=http://127.0.0.1:0"]));
         Assert.Contains("flightsql.listen", error.Message);
         Assert.Contains("the command line", error.Message);
     }
@@ -189,7 +189,7 @@ public sealed class ListenerPinningTests : IDisposable
         var port = TestPorts.Free();
         Directory.CreateDirectory(GatewayConfigFile.DirectoryIn(_dir));
         File.WriteAllText(Settings, $"tls: {{ mode: none }}\nflightsql: {{ listen: http://127.0.0.1:{port} }}\nmanagement: {{ enabled: false }}\n");
-        await using var app = GatewayHost.Build([$"--Gateway:DataDirectory={_dir}", "--Gateway:Public:Listen=https://127.0.0.1:0"]);
+        await using var app = TestGateway.Build([$"--Gateway:DataDirectory={_dir}", "--Gateway:Public:Listen=https://127.0.0.1:0"]);
         await app.StartAsync();
         using var client = new System.Net.Sockets.TcpClient();
         await client.ConnectAsync(System.Net.IPAddress.Loopback, port);
@@ -201,7 +201,7 @@ public sealed class ListenerPinningTests : IDisposable
     public void An_old_environment_variable_or_flag_is_refused_naming_where_it_came_from()
     {
         using var env = new EnvScope(("DBDATAKIT_Gateway__Management__Port", "8816"));
-        var fromEnvironment = Assert.Throws<GatewayConfigException>(() => GatewayHost.Build([$"--Gateway:DataDirectory={_dir}"]));
+        var fromEnvironment = Assert.Throws<GatewayConfigException>(() => TestGateway.Build([$"--Gateway:DataDirectory={_dir}"]));
         Assert.Contains("the environment variables", fromEnvironment.Message);
         Assert.Contains("Management:Port", fromEnvironment.Message);
     }

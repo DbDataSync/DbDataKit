@@ -1,8 +1,8 @@
 {
   "members": [
-    { "product": "dbdatakit", "meta": "DbDataKit/dist.json", "folder": "console" },
-    { "product": "dbdatagateway", "meta": "DbDataGateway/dist.json", "folder": "gateway" },
-    { "product": "dbdatarunner", "meta": "DbDataRunner/dist.json", "folder": "runner" },
-    { "product": "dbdataworkspace", "meta": "DbDataWorkspace/dist.json", "folder": "workspace" }
+    { "product": "dbdatakit-console", "meta": "DbDataKit/dist.json", "folder": "console" },
+    { "product": "dbdatakit-gateway", "meta": "DbDataGateway/dist.json", "folder": "gateway" },
+    { "product": "dbdatakit-runner", "meta": "DbDataRunner/dist.json", "folder": "runner" },
+    { "product": "dbdatakit-workspace", "meta": "DbDataWorkspace/dist.json", "folder": "workspace" }
   ]
 }

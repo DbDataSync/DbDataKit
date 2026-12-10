@@ -13,7 +13,7 @@ import { signInNewAdmin } from './people'
 // approves the same files again, refused as long as the approver is the author. Needs no PostgreSQL and no Store (nothing here reads data).
 // It invites a console administrator (`user invite`), so it must sort after `identity-home.spec.ts`: the specs run one at a time in the order of their file names, and `gateway-apps` does (`pending-servers`, `gateway-apps`, `runner`).
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..')
-const gatewayDll = path.join(repoRoot, 'DbDataGateway/src/DbDataGateway.Server/bin/Debug/net10.0/dbdatagateway.dll')
+const gatewayDll = path.join(repoRoot, 'DbDataGateway/src/DbDataGateway.Server/bin/Debug/net10.0/dbdatakit-gateway.dll')
 
 const gatewayDirectory = path.join(os.tmpdir(), 'dbdatakit-console-e2e-gateway-apps')
 // 8516 is reserved for this Gateway's Flight SQL listener, which its modules (identity, apps) do not start

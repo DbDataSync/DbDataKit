@@ -66,7 +66,7 @@ public static class ConsolePrompt
 }
 
 /// <summary>
-/// <c>dbdatagateway service install|uninstall|start|stop|restart|status|check|unit</c> on top of the shared service
+/// <c>dbdatakit-gateway service install|uninstall|start|stop|restart|status|check|unit</c> on top of the shared service
 /// command (SCM API, no sc.exe). <c>install</c> and <c>uninstall</c> keep working as top-level verbs.
 /// <para>
 /// The service runs as the virtual account <c>NT SERVICE\DbDataGateway</c> unless <c>--account</c> says otherwise
@@ -81,14 +81,14 @@ public static class ServiceCli
     public static readonly string Description = SuiteServices.Gateway.Description;
 
     public const string Usage = """
-        Usage: dbdatagateway service <install|uninstall|start|stop|restart|status|check|unit> [options]
+        Usage: dbdatakit-gateway service <install|uninstall|start|stop|restart|status|check|unit> [options]
           install   [--name N] [--account virtual|DOMAIN\user|DOMAIN\gmsa$] [--allow-localsystem]
                     [--password-secret env:NAME|file:PATH | --password-stdin] [--data-dir PATH]
                     [--skip-folder-permissions-check] [--dry-run]
                     Register the Windows service (run elevated). Default account: NT SERVICE\<name>.
           uninstall [--name N]            Stop and remove the service
           start|stop|restart|status|check [--name N]
-          unit      (or --systemd) [--name N] [--exec /path/to/dbdatagateway]
+          unit      (or --systemd) [--name N] [--exec /path/to/dbdatakit-gateway]
                                           Print a hardened systemd unit
         """;
 
@@ -124,7 +124,7 @@ public static class ServiceCli
 
         if (verb == "install" && Path.GetFileNameWithoutExtension(env.BinaryPath).Equals("dotnet", StringComparison.OrdinalIgnoreCase))
         {
-            console.Error.WriteLine("Run the service command from dbdatagateway.exe (not 'dotnet dbdatagateway.dll'): the service registers the executable it is started from.");
+            console.Error.WriteLine("Run the service command from dbdatakit-gateway.exe (not 'dotnet dbdatakit-gateway.dll'): the service registers the executable it is started from.");
             return ExitCodes.Failure;
         }
 
@@ -164,7 +164,7 @@ public static class ServiceCli
         if (rc == 0 && verb == "install" && !forwarded.Contains("--dry-run"))
         {
             // the install makes only the data folder; the service writes its settings file there at its first start, as its own account
-            console.Out.WriteLine($"Settings: {GatewayConfigFile.PathIn(dataDirectory)}, written by the service at its first start (config.example/ beside {env.BinaryPath} shows every option). Then run: dbdatagateway service start --name {name}");
+            console.Out.WriteLine($"Settings: {GatewayConfigFile.PathIn(dataDirectory)}, written by the service at its first start (config.example/ beside {env.BinaryPath} shows every option). Then run: dbdatakit-gateway service start --name {name}");
             console.Out.WriteLine("Open the listening port in the Windows firewall if clients connect from other machines.");
         }
 
@@ -177,10 +177,10 @@ public static class ServiceCli
 
     private static int Unit(ServiceCliEnvironment env, ExtractedArgs args)
     {
-        string name = (args.Name ?? "dbdatagateway").ToLowerInvariant();
+        string name = (args.Name ?? DbDataKit.Hosting.Startup.SuiteServices.Gateway.Program).ToLowerInvariant();
         // On Linux the unit runs the executable it is generated from; elsewhere (a unit written on a Windows
         // machine) --exec gives the path on the target, defaulting to the conventional /opt location.
-        string exe = args.Exec ?? (env.BinaryPath.StartsWith('/') ? env.BinaryPath : "/opt/dbdatagateway/dbdatagateway");
+        string exe = args.Exec ?? (env.BinaryPath.StartsWith('/') ? env.BinaryPath : $"/opt/{DbDataKit.Hosting.Startup.SuiteServices.Gateway.ReleaseName}/{DbDataKit.Hosting.Startup.SuiteServices.Gateway.Program}");
         try
         {
             env.Console.Out.Write(SystemdUnitGenerator.Generate(UnitOptions(name, exe)));

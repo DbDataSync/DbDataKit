@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
   <PropertyGroup>
-    <AssemblyName>dbdataworkspace</AssemblyName>
+    <AssemblyName>dbdatakit-workspace</AssemblyName>
     <Description>DbDataWorkspace: the server where people and agents author projects (apps today) in git workspaces, with a record of what was done (plan 22a GP31, plan 27).</Description>
   </PropertyGroup>
   <ItemGroup>

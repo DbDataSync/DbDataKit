@@ -1,3 +1,4 @@
+using DbDataKit.Testing.State;
 using System.Text;
 using System.Text.Json.Nodes;
 using DbDataKit.Identity;
@@ -13,6 +14,7 @@ namespace DbDataKit.Apps.Tests;
 /// </summary>
 public sealed class AppViewsRouteTests : IDisposable
 {
+    private readonly TestStateDatabase state = TestStateDatabase.Create();
     private readonly string folder = Path.Combine(Path.GetTempPath(), "app-views-" + Guid.NewGuid().ToString("N")[..8]);
     private readonly Renderer renderer = new();
     private readonly AppInstanceStore instances;
@@ -28,7 +30,7 @@ public sealed class AppViewsRouteTests : IDisposable
     public AppViewsRouteTests()
     {
         Directory.CreateDirectory(folder);
-        var definitions = new DefinitionStore(StateDatabase.OpenModules(Path.Combine(folder, "state.db"), [DefinitionsModule.Module]));
+        var definitions = new DefinitionStore(state.Open([DefinitionsModule.Module]));
         instances = new AppInstanceStore(definitions);
         home = new TestHome(new AppInstanceGrants(instances, new AppApprovalStore(definitions)));
         ada = home.Person("Ada", ("sales", ServerRole.Viewer));
@@ -45,7 +47,7 @@ public sealed class AppViewsRouteTests : IDisposable
     public void Dispose()
     {
         home.Dispose();
-        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        state.Dispose();
         try { Directory.Delete(folder, true); } catch (IOException) { }
     }
 

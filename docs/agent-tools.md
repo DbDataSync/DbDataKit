@@ -383,7 +383,7 @@ An agent definition names them as commands. Example: an agent whose `tools:` has
 conversation with Vic it checks the knowledge as Vic. `knowledge_orphans` needs the catalog of what exists, which the Knowledge page's subjects
 tab makes. Without it the tool fails with an error that says how to make the catalog, rather than answering an empty list, because an empty list would read as "nothing is orphaned" when nothing could be checked.
 
-`dbdatakit knowledge check` and `dbdatakit knowledge context` on the command line count an agent's tools as the running console counts the
+`dbdatakit-console knowledge check` and `dbdatakit-console knowledge context` on the command line count an agent's tools as the running console counts the
 console's own operations. The command line runs without the console, so it does not know the operations of the servers the console manages: it leaves
 them out of an agent's fixed part and prints a line that says so. Example: for an agent whose `tools:` names `user update` and `file write on
 workspace`, the command line counts the description of `user update` only; the Knowledge page's Check tab counts both.
@@ -603,7 +603,7 @@ matching the same value masked after. Example: Ana's agent publishes `sales_cata
 ### The identity home's tools
 
 An agent administers an identity home with these tools: the people who sign in through it, their groups and roles, the apps that sign in
-through it, and access tokens. The home is `dbdatakit identity run`, or a Gateway with its `identity` module on. The console offers the tools
+through it, and access tokens. The home is `dbdatakit-console identity run`, or a Gateway with its `identity` module on. The console offers the tools
 of each home it is paired with. The tool names below are for a home paired under the name `Identity home`; each name ends with the name the home
 was paired under, so a Gateway named `Edge gateway` that serves a home offers `group_create_on_edge_gateway`.
 
@@ -637,7 +637,7 @@ so they carry the trait `outward` and ask every time too. Example: Ana asks her 
 Workspace. The agent calls `group_list_on_identity_home` to find the group's id, which runs at once, then `role_assignment_set_on_identity_home`,
 which waits in Ana's inbox until she approves it.
 
-The home records each change and each refusal as yours: `dbdatakit identity run` in `management-audit.log` in its directory, a Gateway in the
+The home records each change and each refusal as yours: `dbdatakit-console identity run` in `management-audit.log` in its directory, a Gateway in the
 audit of its state. The entry names the operation (`role-assignment.set`) and what it acted on as its target (the person or group, a group's
 name, an attribute, an id), with the agent's MCP client in its details, and nothing else of the input. Adding a person to a group or taking
 them out names the person as its target and the group in its details, so an auditor finds every entry about Bo by Bo's id: adding Bo to

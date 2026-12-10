@@ -27,7 +27,7 @@ public sealed class ConsoleKnowledgeSuggestionsTests : IAsyncLifetime
     {
         Directory.CreateDirectory(Path.Combine(directory, "knowledge"));
         File.WriteAllText(Path.Combine(directory, "knowledge", "revenue.md"), Revenue);
-        app = ConsoleHost.Build(new ConsoleSettings(directory, new Uri("https://localhost:0")), ConsoleHost.Certificate(directory), _ => { }, webRoot: Path.Combine(directory, "none"), configure: _ => { });
+        app = TestConsole.Build(new ConsoleSettings(directory, new Uri("https://localhost:0")), ConsoleHost.Certificate(directory), _ => { }, webRoot: Path.Combine(directory, "none"), configure: _ => { });
         await app.StartAsync();
         http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true, UseCookies = false }) { BaseAddress = new Uri(app.Urls.First()) };
         admin = SignIn("Ada", UserRole.Admin);

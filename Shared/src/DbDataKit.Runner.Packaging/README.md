@@ -10,4 +10,4 @@ Builds and tests an **integration project** into a runner package **without the 
 | `DotnetSdk` | whether an SDK is on the machine, and the words to say when a compiled project needs one and there is none |
 | `BuildDiagnostic` | one finding with its file (relative to the project) and line |
 
-Only the .NET runtime is needed to build a csx project: no `dotnet`, no MSBuild. Limits (reference assemblies, native packages, analyzers, debugging) are in section 7 of the page above. The command line is `dbdatarunner package build` and `package test`; the Workspace server runs them as a child process.
+Only the .NET runtime is needed to build a csx project: no `dotnet`, no MSBuild. Limits (reference assemblies, native packages, analyzers, debugging) are in section 7 of the page above. The command line is `dbdatakit-runner package build` and `package test`; the Workspace server runs them as a child process.
