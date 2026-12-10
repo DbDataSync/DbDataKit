@@ -5,7 +5,7 @@ using DbDataKit.Sandbox.Wslc;
 /// <summary>
 /// The sandbox launcher itself on wslc, checked the way a service calls it: <c>launcher</c> serves a named pipe of its own as the job's account and
 /// sends runs through <see cref="SandboxClient"/>; <c>client</c> sends the same runs to the launcher installed as the Windows service
-/// <c>DbDataSandbox</c>. The runtime <c>dotnet</c> is our runtime image (DbDataSandbox/runtime-image), given as a saved image file.
+/// <c>DbDataSandbox</c>. The runtime <c>dotnet</c> is our runtime image (dist/images/Dockerfile.runtime), given as a saved image file.
 /// </summary>
 static class LauncherProbe
 {

@@ -599,8 +599,8 @@ class GatewayContainerManagementTests(unittest.TestCase):
 
 
 class ServiceImageTests(unittest.TestCase):
-    """The images of the services (dist/images): each service's image runs as its own user, and the licence texts the base image carries are the
-    ones dist/images/native-parts.txt records."""
+    """The images of dist/images: each service's image, and the runtime image of sandboxed runs, run as a user of their own, and the licence texts
+    the base image carries are the ones dist/images/native-parts.txt records."""
 
     def test_each_service_image_runs_as_its_own_user_and_none_as_root(self):
         import re
@@ -615,8 +615,8 @@ class ServiceImageTests(unittest.TestCase):
             self.assertRegex(user, r"^[1-9]\d+:[1-9]\d+$", f"{path.name} runs as a numeric user and group that are not root")
             self.assertNotIn(user, users.values(), f"{path.name} shares its user with another image")
             users[path.name] = user
-        self.assertIn("Dockerfile.console", users)
-        self.assertIn("Dockerfile.gateway", users)
+        self.assertEqual({"Dockerfile.console": "10101:10101", "Dockerfile.gateway": "10102:10102", "Dockerfile.runner": "10103:10103",
+                          "Dockerfile.workspace": "10104:10104", "Dockerfile.runtime": "65534:65534"}, users)
 
     def test_the_licence_texts_are_the_recorded_ones(self):
         import hashlib

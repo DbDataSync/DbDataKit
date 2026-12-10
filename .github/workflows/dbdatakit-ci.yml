@@ -289,12 +289,13 @@ jobs:
           name: console-playwright
           playwright: DbDataKit/tests/DbDataKit.Server.Web.Tests/results/playwright.json
 
-  # The images the services are delivered as (dist/images): the base image with the four services' programs and their native parts, and the console's
-  # and the Gateway's images on it. Each image has no setuid or setgid file and every package and native part has its licence (check-image.sh); each
-  # service's image runs as its own user. The console's image becomes healthy on its own and serves its web app. Then each compose file of
-  # dist/compose starts the images with the console: the console's settings list the Gateway under setup.members, and it joins the console at its first
-  # start through the shared volume `join`, with no command typed, each service running as its own user (docs/install.md, "Members the console joins
-  # at its start").
+  # The images the services are delivered as (dist/images): the base image with the four services' programs and their native parts, the image of
+  # each service on it, and the runtime image of sandboxed runs. Each image has no setuid or setgid file and every package and native part has its
+  # licence (check-image.sh); each service's image runs as its own user; the runtime image has tar, its own unprivileged user, no entry point and none
+  # of the services' programs. The console's image becomes healthy on its own and serves its web app. Then each compose file of dist/compose starts the
+  # images with the console: the console's settings list its members under setup.members, and each joins the console at its first start through the
+  # shared volume `join`, with no command typed, each service running as its own user (docs/install.md, "Members the console joins at its start").
+  # In services.yml a Build refresh then runs as a task of the Runner's container, with the Build runtime package this job publishes.
   images:
     needs: changes
     if: ${{ needs.changes.outputs.build == 'true' && needs.changes.outputs.own == 'true' }}
@@ -320,19 +321,38 @@ jobs:
         with:
           name: images-base
           dockerfile: dist/images/Dockerfile.base
+      # The Build runtime package a Runner runs a Build refresh with (the compose test below), published before the images are built and its build
+      # output removed, so the disk holds the images
+      - uses: ./.github/actions/setup-product
+        with:
+          product: DbDataBuild
+      - name: The Build runtime package
+        working-directory: DbDataBuild
+        run: |
+          scripts/fetch-native.sh linux-x64
+          scripts/publish-runtime.sh linux-x64 "$RUNNER_TEMP/build-runtime"
+          find "$GITHUB_WORKSPACE/Shared" "$GITHUB_WORKSPACE/DbDataBuild" -type d \( -name bin -o -name obj \) -prune -exec rm -rf {} +
       - name: Build the images
         run: |
           docker build -f dist/images/Dockerfile.base -t dbdatakit-base:dev .
-          docker build -f dist/images/Dockerfile.console -t dbdatakit-console:dev dist/images
-          docker build -f dist/images/Dockerfile.gateway -t dbdatakit-gateway:dev dist/images
-      - name: No setuid or setgid file, every licence, each service its own user
+          for image in console gateway runner workspace; do
+            docker build -f "dist/images/Dockerfile.$image" -t "dbdatakit-$image:dev" dist/images
+          done
+          docker build -f dist/images/Dockerfile.runtime -t dbdatakit-runtime:dev dist/images
+      - name: No setuid or setgid file, every licence, each service its own user, the runtime image without the services
         run: |
           docker run --rm --user 0 --entrypoint /bin/bash -v "$PWD/dist/images:/check:ro" dbdatakit-base:dev /check/check-image.sh /check/native-parts.txt
-          for image in console gateway; do
+          for image in console gateway runner workspace runtime; do
             docker run --rm --user 0 --entrypoint /bin/bash -v "$PWD/dist/images:/check:ro" "dbdatakit-$image:dev" /check/check-image.sh
           done
           test "$(docker inspect -f '{{.Config.User}}' dbdatakit-console:dev)" = 10101:10101
           test "$(docker inspect -f '{{.Config.User}}' dbdatakit-gateway:dev)" = 10102:10102
+          test "$(docker inspect -f '{{.Config.User}}' dbdatakit-runner:dev)" = 10103:10103
+          test "$(docker inspect -f '{{.Config.User}}' dbdatakit-workspace:dev)" = 10104:10104
+          # a run's command is the program that runs (wslc refuses an image with an entry point), as the run's own account, never root
+          test "$(docker inspect -f '{{.Config.User}}' dbdatakit-runtime:dev)" = 65534:65534
+          test "$(docker inspect -f '{{json .Config.Entrypoint}}' dbdatakit-runtime:dev)" = null
+          docker run --rm dbdatakit-runtime:dev sh -c 'id -u; command -v tar; test ! -e /opt/dbdatakit/; found=$(find / -xdev -name "dbdatakit-*" -print -quit); test -z "$found" || { echo "the runtime image has $found"; exit 1; }'
       # the console's state is on SQL Server or PostgreSQL: a PostgreSQL container beside it, named by the console's state variables
       - name: Start the console's image alone and wait for its health check
         run: |
@@ -357,7 +377,7 @@ jobs:
           docker exec ddk dbdatakit-console user invite --email ci@example.invalid --url https://localhost:7800 | grep -q '/invite#'
           test "$(docker exec ddk id -u)" = 10101
           docker rm -f ddk ddk-state
-      - name: The Gateway joins the console (gateway.yml)
-        run: dist/compose/check.sh dist/compose/gateway.yml dbdatakit-gateway
+      - name: The Gateway, the Runner and the Workspace join the console, and a Build refresh runs on the Runner (services.yml)
+        run: dist/compose/check.sh --build-refresh "$RUNNER_TEMP/build-runtime" dist/compose/services.yml dbdatakit-gateway dbdatakit-runner dbdatakit-workspace
       - name: The apps test's setup (quickstart.yml, docs/apps-testing.md)
         run: dist/compose/check.sh dist/compose/quickstart.yml dbdatakit-gateway

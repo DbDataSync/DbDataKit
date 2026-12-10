@@ -537,11 +537,12 @@ The request names the console by its host name, and the console calls each membe
 A `setup` section that cannot be used fails the console's start at the join step, naming `settings.yaml` and the setting: a server that does not join
 the console (`'store' is not a server that joins the console`), a folder that is not a full path, or a folder two members name.
 
-CI's test of the service images uses this join: `dist/compose/gateway.yml` starts the console's and the Gateway's images, each as its own user. The
-console writes the Gateway's request into the shared volume `join`. A one-off container of the Gateway's image, run as root, moves the request into
-the Gateway's data volume (`dist/compose/take-join-request.sh`), and the Gateway then starts as its own user and joins.
-`dist/compose/check.sh` checks that the console lists the Gateway as ready with no command typed, that each service runs as its own user, that the
-request is gone from the volume, and that a restart of the console writes no new one. The compose files are a test, not a way to install the suite.
+CI's test of the service images uses this join: `dist/compose/services.yml` starts the images of the console, the Gateway, the Runner and the
+Workspace, each as its own user. The console writes each member's request into its folder of the shared volume `join`. For each member, a one-off
+container of the member's image, run as root, moves the request into the member's data volume (`dist/compose/take-join-request.sh`), and the member
+then starts as its own user and joins. `dist/compose/check.sh` checks that the console lists each member as ready with no command typed, that each
+service runs as its own user, that the requests are gone from the volume, and that a restart of the console writes no new one. It then runs a Build
+refresh as a task of the Runner's container (`dist/compose/build-refresh.sh`). The compose files are a test, not a way to install the suite.
 
 ## Scoop
 

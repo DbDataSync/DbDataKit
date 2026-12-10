@@ -1,6 +1,6 @@
 # The console and a Gateway from their images, with a PostgreSQL of demo data: the setup of the apps test (docs/apps-testing.md, with
 # quickstart-apps.yml) and a second case of CI's test of the join (dist/compose/check.sh). It is not a way to install the suite. The images are built
-# first (dist/images/Dockerfile.base names the commands). The Gateway joins the console at its first start with no command typed, as in gateway.yml:
+# first (dist/images/Dockerfile.base names the commands). The Gateway joins the console at its first start with no command typed, as in services.yml:
 # the console writes its join request into the shared volume `join`, and gateway-join moves it into the Gateway's data volume (take-join-request.sh).
 # Run from the repository root:
 #   docker compose -f dist/compose/quickstart.yml up -d --wait

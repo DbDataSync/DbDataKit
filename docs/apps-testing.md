@@ -5,7 +5,7 @@ How to walk an app through its whole life on one machine: write, validate, publi
 ## Prerequisites
 
 * Docker with Compose, a browser (Chromium, Edge or Chrome) and a checkout of this repository. A passkey is needed to sign in: a platform authenticator, a security key, or Chromium's virtual authenticator (DevTools, WebAuthn).
-* The console's and the Gateway's images, built first with the three `docker build` commands at the top of `dist/images/Dockerfile.base` (about ten minutes the first time). Everything is self-signed: accept the browser's certificate warning for `localhost`, on 7823 (the identity home) and 7824 (the apps host).
+* The console's and the Gateway's images, built first with the first three `docker build` commands at the top of `dist/images/Dockerfile.base` (about ten minutes the first time). Everything is self-signed: accept the browser's certificate warning for `localhost`, on 7823 (the identity home) and 7824 (the apps host).
 * The sample apps in [DbDataGateway/templates/apps](../DbDataGateway/templates/apps/README.md): `territory-notes` (a code app over the Store model `territories`), `front-portal` (a declared portal) and `territory-views` (an app of views only).
 * Without Docker: run a Gateway yourself with `modules: [flightsql, identity, apps]` (see the Gateway's README, "Modules") and replace the `DP` and `DS` shorthands below with `dotnet dbdatakit-gateway.dll` and `dotnet dbdatastore.dll`. The Store's half (steps 1 and 2) needs a PostgreSQL for the model's tables.
 
