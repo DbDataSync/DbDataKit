@@ -64,7 +64,7 @@ internal static class BuildRuntimePackage
 }
 
 /// <summary>
-/// A runner of its own directory over SQLite, serving the channel `dev`, with the Build runtime package (<see cref="BuildRuntimePackage"/>, installed as `dbdatabuild-runtime`) and a definition package `build-proof` that holds the project's
+/// A runner of its own directory, its state in a database of its own (<see cref="RunnerStateDatabase"/>), serving the channel `dev`, with the Build runtime package (<see cref="BuildRuntimePackage"/>, installed as `dbdatabuild-runtime`) and a definition package `build-proof` that holds the project's
 /// committed files and names the runtime by range, and a task `refresh` for the plan `p` (plan 28c E01, E05).
 /// </summary>
 internal sealed class BuildOnRunner : IAsyncDisposable
@@ -74,6 +74,7 @@ internal sealed class BuildOnRunner : IAsyncDisposable
     private readonly string _root = Directory.CreateTempSubdirectory("ddb-e01-").FullName;
     private readonly List<string> _log = [];
     private readonly Dictionary<string, string?> _env = [];
+    private readonly RunnerStateDatabase _state = RunnerStateDatabase.Create();
     private WebApplication? _app;
 
     public StateDatabase State { get; private set; } = null!;
@@ -126,6 +127,7 @@ internal sealed class BuildOnRunner : IAsyncDisposable
             Staging = false,
             TaskHostPath = TaskHost(),
             TaskEnvironment = connectionString is null ? [] : variables,
+            State = _state.Settings,
         };
         State = RunnerState.Open(data, settings.State, null, settings.Group);
 
@@ -228,6 +230,7 @@ internal sealed class BuildOnRunner : IAsyncDisposable
             await _app.DisposeAsync();
         }
 
+        _state.Dispose();
         foreach (var (variable, value) in _env) Environment.SetEnvironmentVariable(variable, value);
         try
         {

@@ -14,8 +14,8 @@ namespace DbDataBuild.Tests.Conformance;
 
 /// <summary>
 /// The package `dbdatabuild project publish --to runner --out` writes, sent to real runners with the client library the console's deploy uses (the command line no longer sends it; see <see cref="Publish"/>). The runners run in
-/// process, with SQLite state and a stand-in file as the runtime package (staging only materializes it). No database engine and no published tool are needed, so it runs on
-/// Windows as well. Publishing the same project twice sends no file the second time, two runners both end with the version, a channel's slots are bound before the first version is published and promotion moves one stored version to another
+/// process, each with its state in a database of its own on the run's PostgreSQL or SQL Server (<see cref="RunnerStateDatabase"/>), and a stand-in file as the runtime package (staging only materializes it). No published
+/// tool is needed, so it runs on Windows as well, on the runner image's PostgreSQL. Publishing the same project twice sends no file the second time, two runners both end with the version, a channel's slots are bound before the first version is published and promotion moves one stored version to another
 /// channel with that channel's own bindings.
 /// </summary>
 [Trait("Group", "runtime-package")]
@@ -44,6 +44,7 @@ public class ProjectPublishOnRunnerTests
     internal sealed class Runner : IAsyncDisposable
     {
         private readonly string _root = Directory.CreateTempSubdirectory("dbdr-e07-").FullName;
+        private readonly RunnerStateDatabase _state = RunnerStateDatabase.Create();
         private readonly List<string> _log = [];
         private WebApplication? _app;
 
@@ -63,6 +64,7 @@ public class ProjectPublishOnRunnerTests
                 Channels = ["dev", "test"],
                 Staging = true,
                 TaskHostPath = RunnerTaskHost.Require(null, File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "server-output.txt")).Trim()),
+                State = runner._state.Settings,
             };
             runner.State = RunnerState.Open(data, runner.Settings.State, null, runner.Settings.Group);
 
@@ -109,6 +111,7 @@ public class ProjectPublishOnRunnerTests
         public async ValueTask DisposeAsync()
         {
             if (_app is not null) { await _app.StopAsync(); await _app.DisposeAsync(); }
+            _state.Dispose();
             try
             {
                 foreach (var path in Directory.EnumerateFileSystemEntries(_root, "*", SearchOption.AllDirectories))

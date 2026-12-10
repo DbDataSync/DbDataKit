@@ -151,6 +151,16 @@ jobs:
       - name: Publish the runtime package
         shell: bash
         run: scripts/publish-runtime.sh ${{ matrix.rid }} "$RUNNER_TEMP/runtime" --no-dependencies
+      # The runners these tests start keep their state on PostgreSQL (DBDATAKIT_TEST_POSTGRES): testenv's on Linux, the runner image's own on Windows.
+      - name: PostgreSQL for the runners' state (Linux)
+        if: ${{ runner.os == 'Linux' }}
+        working-directory: .
+        run: |
+          testenv/testenv.sh up postgres
+          testenv/testenv.sh env dbdatakit --dotenv | grep '^DBDATAKIT_TEST_POSTGRES=' >> "$GITHUB_ENV"
+      - name: PostgreSQL for the runners' state (Windows)
+        if: ${{ runner.os == 'Windows' }}
+        uses: ./.github/actions/windows-postgres
       - name: Runtime package tests
         shell: bash
         env:
