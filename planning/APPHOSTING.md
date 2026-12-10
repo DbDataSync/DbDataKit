@@ -164,20 +164,6 @@ with a keytab is untested.
 
 ## Proposed decisions
 
-### APPHOSTING-P2: with no sign-in host marked, the issuer is `localhost` (default, awaiting the owner)
-
-**Scenario.** An administrator adds `data.example.com` and `*.apps.example.com` to the list and marks nothing. The identity home's issuer stays
-`https://localhost:<port>/identity`, and the Host names card and the answer of `PUT /api/v1/host-names` warn that no sign-in host is marked. Reordering
-the list never moves the issuer.
-
-**Options.**
-
-1. As built (the default): `localhost` until a name is marked, with a warning.
-2. The first name of the list that is not a wildcard: a list in a new order moves the issuer and people's passkeys stop working.
-3. A Gateway with the identity module on refuses to start until a sign-in host is marked: a fresh install could not start without the console.
-
-**Recommendation.** Option 1: the issuer moves only when an administrator marks a name.
-
 ### APPHOSTING-P3: a change of a mark or of `publicPort` reaches the issuer and the apps host's sign-in at the next start (default, awaiting the owner)
 
 **Scenario.** An administrator marks `home.example.com` as the sign-in host in place of `data.example.com`. Certificates and the subdomain check use
