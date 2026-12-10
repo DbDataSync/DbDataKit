@@ -124,6 +124,7 @@ offers the running instance's MCP endpoints to the session through a development
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
 | CLOUDDEV-9 | `docs/cloud-dev.md`: how a developer builds the images and starts them under the host service from a checkout, and what a cloud session cannot do (an `apt-get` in a build; Docker Hub pulls go through the mirror) | CTRHOST-1 | S | `check_docs_commands.py` passes, and the steps were run once and recorded in the task's report |
+| CLOUDDEV-12 | Approvals from the session's chat: in a cloud session nobody reaches the console's Approvals page, so `scripts/dev-instance.sh approvals` lists the steps waiting for the development administrator (what each does, on which server, its id), and `approve <id>` and `deny <id>` answer one, through the console's own approvals route (`api/agents/approvals`) as the development administrator, never as the agent's MCP client. The session runs `approve` only on the person's word in the chat, for the id the person named; `docs/cloud-dev.md` says so where it describes the inbox | none | S | a test of the script: a tool call through the development MCP server waits, `approvals` lists it, `approve` runs it and `approval_status` says it ran; `deny` leaves it not run |
 
 ## Needs from other subjects
 
