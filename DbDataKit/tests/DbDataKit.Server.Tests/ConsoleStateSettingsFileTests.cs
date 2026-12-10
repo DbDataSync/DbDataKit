@@ -5,6 +5,7 @@ using DbDataKit.State;
 namespace DbDataKit.Server.Tests;
 
 /// <summary>Plan 29b C07: the console reads the <c>state:</c> section of <c>settings.yaml</c> in its directory, with the flag first, then the environment, then the file; nothing named is refused.</summary>
+[Trait("Category", "WindowsSensitive")]   // the settings file written and read, with Windows paths in it
 public sealed class ConsoleStateSettingsFileTests : IDisposable
 {
     private readonly string directory = Directory.CreateTempSubdirectory("ddk-console-c07").FullName;

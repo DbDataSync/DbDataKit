@@ -6,6 +6,7 @@ using DbDataKit.Security.Acl;
 namespace DbDataKit.Server.Tests;
 
 /// <summary>The service registration takes its name, account, display name and description from the suite's table (docs/install.md, "Service names, accounts and descriptions").</summary>
+[Trait("Category", "WindowsSensitive")]   // the Windows service's name and account
 public sealed class ConsoleServiceNameTests
 {
     [Fact]

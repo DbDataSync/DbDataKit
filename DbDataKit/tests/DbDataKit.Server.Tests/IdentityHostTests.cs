@@ -16,6 +16,7 @@ namespace DbDataKit.Server.Tests;
 /// Plan 13a U15: the identity home run on its own (<c>dbdatakit-console identity run</c>), and moved out of wherever it ran. A console signs in through it; the home is stopped and started again from a copy of its directory at the same
 /// address (a different process, a different folder, as a move to another machine is); the console's session, its refresh token, its client, the roles and the tokens all keep working.
 /// </summary>
+[Trait("Category", "WindowsSensitive")]   // the key ring's access lists, which Windows keeps apart from the file modes
 public sealed class IdentityHostTests : IAsyncLifetime
 {
     private readonly string root = Path.Combine(Path.GetTempPath(), "ddk-idhost-" + Guid.NewGuid().ToString("N")[..8]);
