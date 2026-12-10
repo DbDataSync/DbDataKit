@@ -17,6 +17,7 @@ public sealed class LocalHttp : IDisposable
     private readonly HttpListener _listener;
     private readonly CancellationTokenSource _stop = new();
     private readonly Task _loop;
+    private readonly List<HttpSeen> _seen = [];
 
     public LocalHttp(Func<HttpSeen, (int Status, string Body, Dictionary<string, string>? Headers)>? answer = null)
     {
@@ -32,7 +33,7 @@ public sealed class LocalHttp : IDisposable
                 var request = context.Request;
                 var body = await new StreamReader(request.InputStream, Encoding.UTF8).ReadToEndAsync();
                 var seen = new HttpSeen(request.HttpMethod, request.Url!.AbsolutePath, body, request.Headers.AllKeys.ToDictionary(k => k!, k => request.Headers[k]!, StringComparer.OrdinalIgnoreCase));
-                lock (Seen) Seen.Add(seen);
+                lock (_seen) _seen.Add(seen);
                 var (status, text, headers) = Answer(seen);
                 if (status == 599)
                 {
@@ -55,7 +56,12 @@ public sealed class LocalHttp : IDisposable
 
     public Func<HttpSeen, (int Status, string Body, Dictionary<string, string>? Headers)> Answer { get; set; }
 
-    public List<HttpSeen> Seen { get; } = [];
+    /// <summary>A copy of the requests taken so far. A request is recorded before it is answered, so a client that has its answer finds it here; the copy is
+    /// taken under the lock the listener writes under, so a read never meets a write.</summary>
+    public IReadOnlyList<HttpSeen> Seen
+    {
+        get { lock (_seen) return [.. _seen]; }
+    }
 
     public string Url(string path = "/hook/T000/B000/XXXXtokenXXXX") => $"http://127.0.0.1:{Port}{path}";
 
