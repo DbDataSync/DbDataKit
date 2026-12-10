@@ -47,7 +47,7 @@ docker compose -f dist/compose/quickstart.yml exec console dotnet /app/dbdatakit
 ```
 
 ```
-gateway  https://gateway:7822/  dbdatagateway 2026.12.10.1200  ready  id 5f0c...
+gateway  https://gateway:7822/  dbdatagateway 2026.12.10.1200  ready  generation 1  id gateway-e9ae098dd9634c2ba1ee9a9a8755fab1
 ```
 
 ## 4. Try something
