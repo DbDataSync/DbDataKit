@@ -72,7 +72,7 @@ step looks the same in every product, and a fix reaches all four. The library is
 | state | opens or makes the state database and runs its migrations | the engine, the database and the migration |
 | ports | binds each listener: the configured port, or a pinned one, or a free one of its sub-block ("Ports" below) | the port, who holds it if Windows says, the excluded ranges |
 | join | consumes `join-request.yaml` if there is one and joins the console ("Pairing" below); otherwise checks it is paired | the console's address, what it answered |
-| join, in the console | writes the join request of each member its `setup.members` lists that needs one ("Docker Compose" below) | `settings.yaml` and the setting that cannot be used |
+| join, in the console | writes the join request of each member its `setup.members` lists that needs one ("Members the console joins at its start" below) | `settings.yaml` and the setting that cannot be used |
 
 A Gateway with a join request waiting joins at the start of its ports step, before its listeners start: a listener of its own on the management API's
 address, with the certificate the management API presents, answers the console's call back and then stops. The Gateway then starts its listeners on the
@@ -181,7 +181,7 @@ range 49152 to 65535) and common developer ports. Each service has a sub-block: 
 Runner 7840 to 7859 (default 7840), the Workspace 7860 to 7879 (default 7860); 7880 to 7899 are spare. With no port configured, a service takes a free
 port of its sub-block at first start and pins it in its own settings. Windows' excluded port ranges (Hyper-V and WinNAT reserve ranges that move at boot)
 are still skipped, because a machine whose dynamic range was lowered can reserve inside any range; when the whole sub-block is excluded the service fails
-and the failure file names the ranges. A configured port (Docker Compose, for example) is never moved. A free port is found by binding it, which skips a port another program holds. The service reads the excluded ranges from Windows at each start, because Windows can let a loopback listener bind inside an excluded range. The identity home, when it runs on its own, keeps a port in the console's sub-block. The service reports its address to the console
+and the failure file names the ranges. A configured port is never moved. A free port is found by binding it, which skips a port another program holds. The service reads the excluded ranges from Windows at each start, because Windows can let a loopback listener bind inside an excluded range. The identity home, when it runs on its own, keeps a port in the console's sub-block. The service reports its address to the console
 when it joins.
 
 Where the console, the Runner and the Workspace take their port from, at each start:
@@ -510,10 +510,10 @@ When a join is refused, the server's start stops at the join step and its startu
 `The console at https://console.example.com:7800 answered: The join token was already used. Make a new command on the console (dbdatakit-console setup
 invite).` The join request stays in the data folder, so the next `pair` command replaces it.
 
-## Docker Compose
+## Members the console joins at its start
 
-In a compose file the console joins its servers at their first start, with nothing typed. The console's `settings.yaml` lists the servers under
-`setup.members`; each member names its server and the folder the console writes its join request into, a folder of the shared volume `join`:
+The console can join servers at their first start, with nothing typed. Its `settings.yaml` lists the servers under `setup.members`. Each member names
+its server and the folder the console writes its join request into, a folder that the console and the member's machine or container both reach:
 
 ```
 setup:
@@ -523,23 +523,25 @@ setup:
 ```
 
 1. At its start, the console's join step writes `join-request.yaml` into each member's folder, with a single-use token of the administrator ceiling. A
-   member of a Gateway or Runner group adds `group: <name>`. The token is in the console's audit as `server.invite`, made by the console itself.
-2. Each member's container starts once the console is healthy. Its entry point (`dist/compose/take-join-request.sh`) moves its request from the shared
-   volume into its data folder and starts the server.
+   member of a Gateway or Runner group adds `group: <name>`. The token is in the console's audit as `server.invite`, made by the console itself. On
+   Linux, only the console's own user can read the file.
+2. Before the member starts, something with the right to read the file moves it into the member's data folder, owned by the member's user.
 3. The server's join step joins the console named in the request and deletes the request. The console lists the server as ready.
 
 The console writes a member's request again at a later start in one case: the member's last token ended unused. A member that joined gets none, a
-member whose request is still waiting gets none, and a member whose token a person cancelled on the Add a server screen gets none. When a Gateway did
-not start within the token's 15 minutes, restart the console, then the Gateway: the console writes a new request, and the Gateway takes it.
+member whose request is still waiting gets none, and a member whose token a person cancelled on the Add a server screen gets none. When a member did
+not start within the token's 15 minutes, restart the console, then the member: the console writes a new request, and the member takes it.
 
-The members address the console by its container's host name (`hostname: console`), and the console calls each member back at the member's host
-name. The token passes through a volume only the console and its members mount, so the compose file holds no secret. A port in the compose file is
-configured, so it is never moved. `dist/compose/gateway.yml` and the quickstart (`dist/compose/quickstart.yml`) join their Gateway this way, and
-`dist/compose/check.sh` checks it: the console lists the Gateway as ready with no command typed, the request is gone from the volume, and a restart
-of the console writes no new one.
+The request names the console by its host name, and the console calls each member back at the member's host name.
 
 A `setup` section that cannot be used fails the console's start at the join step, naming `settings.yaml` and the setting: a server that does not join
 the console (`'store' is not a server that joins the console`), a folder that is not a full path, or a folder two members name.
+
+CI's test of the service images uses this join: `dist/compose/gateway.yml` starts the console's and the Gateway's images, each as its own user. The
+console writes the Gateway's request into the shared volume `join`. A one-off container of the Gateway's image, run as root, moves the request into
+the Gateway's data volume (`dist/compose/take-join-request.sh`), and the Gateway then starts as its own user and joins.
+`dist/compose/check.sh` checks that the console lists the Gateway as ready with no command typed, that each service runs as its own user, that the
+request is gone from the volume, and that a restart of the console writes no new one. The compose files are a test, not a way to install the suite.
 
 ## Scoop
 

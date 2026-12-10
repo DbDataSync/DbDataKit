@@ -49,7 +49,7 @@ jobs:
     with:
       selection: ${{ inputs.selection }}
       suite: console
-      paths: '^(DbDataKit/|Shared/|DbDataBuild/|DbDataSync/|DbDataGateway/|DbDataStore/|DbDataWorkspace/|dist/compose/|Directory\.(Build|Packages)\.props|global\.json|scripts/apt-install\.sh|\.github/(workflows/(dbdatakit-|_)|actions/(setup-product|apt-cache|playwright-chromium)))'
+      paths: '^(DbDataKit/|Shared/|DbDataBuild/|DbDataSync/|DbDataGateway/|DbDataStore/|DbDataWorkspace/|DbDataRunner/|DbDataSandbox/|dist/compose/|dist/images/|licenses/native/|bun\.pin|duckdb\.pin|Directory\.(Build|Packages)\.props|global\.json|scripts/apt-install\.sh|\.github/(workflows/(dbdatakit-|_)|actions/(setup-product|apt-cache|duckdb-cache|native-cache|bun-cache|playwright-chromium)))'
 
   # The host, its sign-in and its command line run on both systems; the Windows service registration is only exercised here against fakes.
   test:
@@ -289,28 +289,59 @@ jobs:
           name: console-playwright
           playwright: DbDataKit/tests/DbDataKit.Server.Web.Tests/results/playwright.json
 
-  # The image the console is delivered as: it builds, becomes healthy, serves its web app, and does not run as root.
-  image:
+  # The images the services are delivered as (dist/images): the base image with the four services' programs and their native parts, and the console's
+  # and the Gateway's images on it. Each image has no setuid or setgid file and every package and native part has its licence (check-image.sh); each
+  # service's image runs as its own user. The console's image becomes healthy on its own and serves its web app. Then each compose file of
+  # dist/compose starts the images with the console: the console's settings list the Gateway under setup.members, and it joins the console at its first
+  # start through the shared volume `join`, with no command typed, each service running as its own user (docs/install.md, "Members the console joins
+  # at its start").
+  images:
     needs: changes
     if: ${{ needs.changes.outputs.build == 'true' && needs.changes.outputs.own == 'true' }}
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'ci:full') && 20 || 25 }}
+    timeout-minutes: ${{ github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'ci:full') && 20 || 40 }}
     defaults:
       run:
         working-directory: .
     steps:
       - uses: actions/checkout@v7
-      - name: Build the image
-        run: docker build -f DbDataKit/Dockerfile -t dbdatakit-console:ci .
+      # the base image's native parts come from the build context's .duckdb-archives, .native-archives and .bun-archives, filled by these caches
+      - uses: ./.github/actions/duckdb-cache
+        with:
+          rids: linux-x64
+      - uses: ./.github/actions/native-cache
+        with:
+          rids: linux-x64
+      - uses: ./.github/actions/bun-cache
+        with:
+          rids: linux-x64
+      # the base image's packages come from .apt-archives/images-base, inside its build context, not from Ubuntu's servers
+      - uses: ./.github/actions/apt-cache
+        with:
+          name: images-base
+          dockerfile: dist/images/Dockerfile.base
+      - name: Build the images
+        run: |
+          docker build -f dist/images/Dockerfile.base -t dbdatakit-base:dev .
+          docker build -f dist/images/Dockerfile.console -t dbdatakit-console:dev dist/images
+          docker build -f dist/images/Dockerfile.gateway -t dbdatakit-gateway:dev dist/images
+      - name: No setuid or setgid file, every licence, each service its own user
+        run: |
+          docker run --rm --user 0 --entrypoint /bin/bash -v "$PWD/dist/images:/check:ro" dbdatakit-base:dev /check/check-image.sh /check/native-parts.txt
+          for image in console gateway; do
+            docker run --rm --user 0 --entrypoint /bin/bash -v "$PWD/dist/images:/check:ro" "dbdatakit-$image:dev" /check/check-image.sh
+          done
+          test "$(docker inspect -f '{{.Config.User}}' dbdatakit-console:dev)" = 10101:10101
+          test "$(docker inspect -f '{{.Config.User}}' dbdatakit-gateway:dev)" = 10102:10102
       # the console's state is on SQL Server or PostgreSQL: a PostgreSQL container beside it, named by the console's state variables
-      - name: Start it and wait for its health check
+      - name: Start the console's image alone and wait for its health check
         run: |
           docker network create ddk
           docker run -d --name ddk-state --network ddk -e POSTGRES_PASSWORD=ci-state -e POSTGRES_DB=console postgres:17
           for i in $(seq 1 30); do docker exec ddk-state pg_isready -h 127.0.0.1 -U postgres -d console && break; sleep 2; done
           docker run -d --name ddk --network ddk -p 7800:7800 -e DBDATAKIT_STATE_SERVER_ENGINE=postgres \
             -e 'DBDATAKIT_STATE_SERVER_CONNECTION=Host=ddk-state;Database=console;Username=postgres;Password=env:DDK_STATE_PASSWORD' \
-            -e DDK_STATE_PASSWORD=ci-state dbdatakit-console:ci
+            -e DDK_STATE_PASSWORD=ci-state dbdatakit-console:dev
           for i in $(seq 1 40); do
             status="$(docker inspect -f '{{.State.Health.Status}}' ddk)"
             [ "$status" = healthy ] && break
@@ -323,31 +354,10 @@ jobs:
           curl -skf https://localhost:7800/version | grep -q '"product":"dbdatakit-console"'
           curl -skf https://localhost:7800/ | grep -q '<div id="root">'
           test "$(curl -sk -o /dev/null -w '%{http_code}' https://localhost:7800/api/users)" = 401
-          docker exec ddk dotnet /app/dbdatakit-console.dll user invite --email ci@example.invalid --url https://localhost:7800 | grep -q '/invite#'
-          test "$(docker exec ddk id -u)" != 0
-
-  # Each compose file of dist/compose starts a product with the console: the console's settings list it under setup.members, and it joins the console at its
-  # first start through the shared volume `join`, with no command typed (docs/install.md, "Docker Compose").
-  compose:
-    needs: changes
-    if: ${{ needs.changes.outputs.build == 'true' && needs.changes.outputs.own == 'true' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: ${{ github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'ci:full') && 20 || 30 }}
-    defaults:
-      run:
-        working-directory: .
-    steps:
-      - uses: actions/checkout@v7
-      # the Gateway's image fetches the DuckDB engine; .duckdb-archives/ is inside its build context
-      - uses: ./.github/actions/duckdb-cache
-        with:
-          rids: linux-x64
-      # the Gateway image's packages (unixodbc) come from .apt-archives/gateway, inside its build context, not from Ubuntu's servers
-      - uses: ./.github/actions/apt-cache
-        with:
-          name: gateway
-          dockerfile: DbDataGateway/Dockerfile
-      - name: Gateway and console
+          docker exec ddk dbdatakit-console user invite --email ci@example.invalid --url https://localhost:7800 | grep -q '/invite#'
+          test "$(docker exec ddk id -u)" = 10101
+          docker rm -f ddk ddk-state
+      - name: The Gateway joins the console (gateway.yml)
         run: dist/compose/check.sh dist/compose/gateway.yml dbdatakit-gateway
-      - name: The whole suite (docs/quickstart.md)
+      - name: The apps test's setup (quickstart.yml, docs/apps-testing.md)
         run: dist/compose/check.sh dist/compose/quickstart.yml dbdatakit-gateway

@@ -9,7 +9,7 @@ by a single-use command the console generates. No pairing code is read out of a 
 How the suite is installed and hosted moves to the plan [CONTAINERS](plans/CONTAINERS.md) (owner, 2026-12-06): the host service and the service
 images replace the MSI, the per-service installs and the per-service Windows and systemd hosting. The tasks that served those paths left this subject
 for CONTAINERS: the Scoop scripts' rewrite (now CTRHOST-2), the Runner's MSI and Windows service (no replacement), images for the Runner and the
-Workspace (now CTRIMAGE-2), and the clean-break rows about Windows registrations and folders, which CTRIMAGE-5 removes with the code they check
+Workspace (now CTRIMAGE-9), and the clean-break rows about Windows registrations and folders, which CTRIMAGE-5 removes with the code they check
 (`planning/plans/CONTAINERS/PHASES.md`, "Retired"). "What exists today" still describes the Windows and systemd paths until CTRIMAGE-5 removes them.
 
 ## What exists today
@@ -142,13 +142,13 @@ Workspace (now CTRIMAGE-2), and the clean-break rows about Windows registrations
 
 ### From the Gateway's listeners: the clean break for old ports, and traces
 
-Moved from ENDPOINTS, whose listeners are built, because each overlaps this subject's work: the quickstart's compose files change with CTRIMAGE-2, and which console calls carry `traceparent` depends on what INSTALLER-20 leaves. Each keeps its task text and test so it can become a task of this subject once those land.
+Moved from ENDPOINTS, whose listeners are built, because each overlaps this subject's work: the compose files of `dist/compose` are now only CI's test of the service images, until CTRHOST-11 deletes them, and which console calls carry `traceparent` depends on what INSTALLER-20 leaves. Each keeps its task text and test so it can become a task of this subject once those land.
 
 **Clean break for clients on the old ports.** Clean break for clients: the release notes, `docs/suite-listeners-and-auth.md` and `docs/quickstart.md` list each old port and where its new one is read (the console's Servers page, or the Gateway's pinned settings); the app manifest's and the views' absolute addresses, the identity issuer and the redirect URIs follow the public listener; `dist/compose/quickstart-apps.yml` and its scripts move to the public listener, dropping the two module `listen` settings (identity 8817, apps 8818) for one published port with the modules under their prefixes, and the redirect URI they register becomes `https://localhost:<public port>/apps/-/callback`
 
 *Its test was:* a test signs in through the public listener and an app's redirect URI resolves under it; a test reads the quickstart: no module has a `listen` of its own, one port is published and the registered redirect URI is under the apps prefix; `check_docs_commands.py` passes; no doc names 8817 to 8822 as a current port
 
-*Why here:* `dist/compose` is also changed by CTRIMAGE-2; the quickstart should change once, in an order the two agree.
+*Why here:* the clean break would change `dist/compose`, which is now only CI's test of the images and goes with CTRHOST-11; what is left of it for the quickstart is decided once the container install exists.
 
 **Traces through the public listener and a module.** Traces through the public listener and a module: the serving contract's `TraceId` is the W3C trace id; a request through the public listener and into a module is one trace; spans carry the person's user id (never a name, a secret or a parameter value); the console's status and pairing calls to a server carry `traceparent` like its relayed calls
 

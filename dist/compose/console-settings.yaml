@@ -1,6 +1,6 @@
 # The console's settings.yaml in the compose files of this folder (mounted read-only at /data/settings.yaml). setup.members lists the servers the
-# console joins: at its first start it writes each one's join request into the member's folder of the shared volume `join`, and the member's container
-# takes it from there at its start (take-join-request.sh). See docs/install.md, "Docker Compose".
+# console joins: at its first start it writes each one's join request into the member's folder of the shared volume `join`, and a one-off container
+# moves it into the member's data volume before the member starts (take-join-request.sh). See docs/install.md, "Members the console joins at its start".
 setup:
   members:
     - server: gateway

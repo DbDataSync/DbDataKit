@@ -1,0 +1,106 @@
+# The base image of the four services: ASP.NET Core's runtime, the programs of the console, the Gateway, the Runner and the Workspace in
+# /opt/dbdatakit/<service>, and the native parts they need: the DuckDB engine, the polyglot-sql library, Bun (in the Workspace's bun/), the ODBC driver
+# manager with the PostgreSQL and MariaDB drivers, and MIT Kerberos with the SASL GSSAPI module and the LDAP client. It has a user for each service, each
+# in a group of its own, and no setuid or setgid file. Each service's image is built on it and sets its own USER and entry point
+# (dist/images/Dockerfile.console, Dockerfile.gateway). The licence of each part is in /usr/share/licenses/dbdatakit (dist/images/native-parts.txt
+# lists them; dist/images/check-image.sh checks the image against that list).
+# Built from the root of the repository, before the service images:
+#   docker build -f dist/images/Dockerfile.base -t dbdatakit-base:dev .
+#   docker build -f dist/images/Dockerfile.console -t dbdatakit-console:dev dist/images
+#   docker build -f dist/images/Dockerfile.gateway -t dbdatakit-gateway:dev dist/images
+# The DuckDB engine, the polyglot-sql library and Bun come from the build context's .duckdb-archives, .native-archives and .bun-archives when CI's
+# caches filled them (.github/actions/duckdb-cache, native-cache, bun-cache), and from their releases otherwise; each is checked against its pin either
+# way. The packages (APT_PACKAGES) are installed by scripts/apt-install.sh from .apt-archives/images-base when CI saved them there
+# (.github/actions/apt-cache fills it from the stage apt-archives below), and from the package mirror with retries otherwise. docs/ci-lessons.md,
+# "GitHub release downloads fail" and "Package mirror outages".
+ARG RUNTIME_BASE=mcr.microsoft.com/dotnet/aspnet:10.0
+ARG APT_PACKAGES="unixodbc odbc-postgresql odbc-mariadb krb5-user libsasl2-modules-gssapi-mit ldap-utils"
+
+# The web apps: the console's, and the runtime the Gateway draws an app of views with.
+FROM node:24 AS web
+WORKDIR /src/Shared/web
+COPY Shared/web .
+RUN npm ci
+# The docs of every module the console serves (a module registers its folder in its package.json); the console's build fails without them.
+COPY DbDataKit/docs /src/DbDataKit/docs
+COPY DbDataSync/docs /src/DbDataSync/docs
+COPY DbDataSync/screenshots /src/DbDataSync/screenshots
+COPY DbDataBuild/docs /src/DbDataBuild/docs
+RUN npm run build -w @dbdatakit/console && npm run build -w @dbdatakit/view-app
+
+# The pinned Bun, checked against bun.pin (the SDK image has no unzip, the node image has).
+FROM node:24 AS bun
+WORKDIR /src
+COPY bun.pin ./
+COPY scripts/fetch-bun.sh scripts/fetch-bun.sh
+COPY bun.pin .bun-archive[s] /bun-archives/
+RUN BUN_RELEASE_BASE=file:///bun-archives BUN_DEST=/bun scripts/fetch-bun.sh linux-x64
+
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+WORKDIR /src
+COPY Directory.Build.props Directory.Packages.props global.json bun.pin duckdb.pin ./
+# the export library embeds the repository's browser and font pins (DbDataKit.Views.Export), from the root of the repository
+COPY chromium.pin fonts.pin ./
+COPY scripts/fetch-duckdb.sh scripts/fetch-duckdb.sh
+COPY DbDataBuild/scripts/fetch-native.sh DbDataBuild/scripts/polyglot.pin DbDataBuild/scripts/
+# CI's caches of the archives are inside the build context; a local build has none and downloads from the pins' addresses (the patterns then match
+# nothing and the pin alone is copied). An archive missing there is downloaded.
+COPY duckdb.pin .duckdb-archive[s] /duckdb-archives/
+COPY DbDataBuild/scripts/polyglot.pin .native-archive[s] /native-archives/
+RUN DUCKDB_RELEASE_BASE=file:///duckdb-archives scripts/fetch-duckdb.sh linux-x64 \
+ && POLYGLOT_RELEASE_BASE=file:///native-archives DbDataBuild/scripts/fetch-native.sh linux-x64
+COPY Shared Shared
+COPY DbDataKit DbDataKit
+COPY DbDataGateway DbDataGateway
+COPY DbDataRunner DbDataRunner
+COPY DbDataWorkspace DbDataWorkspace
+# the Runner and the Workspace build the sandbox launcher beside them; Build's libraries embed its matrix and templates
+COPY DbDataSandbox DbDataSandbox
+COPY DbDataBuild/matrix DbDataBuild/matrix
+COPY DbDataBuild/templates DbDataBuild/templates
+# Each program in a folder of its own, framework-dependent for linux-x64; the web apps are built in the stage above.
+RUN set -e; \
+    publish() { dotnet publish "$1" -c Release -r linux-x64 --self-contained false -p:SkipWebBuild=true -p:DebugType=none -p:DebugSymbols=false -o "$2"; }; \
+    publish DbDataKit/src/DbDataKit.Server /out/console; \
+    publish DbDataGateway/src/DbDataGateway.Server /out/gateway; \
+    publish DbDataRunner/src/DbDataRunner.Server /out/runner; \
+    publish DbDataWorkspace/src/DbDataWorkspace.Server /out/workspace; \
+    rm -f /out/*/web.config /out/*/runtimes/*/native/.polyglot-commit
+COPY --from=web /src/Shared/web/console/dist /out/console/wwwroot
+COPY --from=web /src/Shared/web/view-app/dist /out/gateway/apps-views
+# the Workspace's app builds run the pinned Bun from bun/ beside the program, checked against the copy of bun.pin there (as its release package has it)
+COPY --from=bun /bun/linux-x64/bun /out/workspace/bun/bun
+COPY bun.pin /out/workspace/bun/bun.pin
+# The licences of the parts that no package of the distribution installs (dist/images/native-parts.txt), and the suite's own
+COPY licenses/native /licenses
+COPY LICENSE /licenses/DbDataKit/LICENSE
+RUN set -e; for program in console/dbdatakit-console gateway/dbdatakit-gateway runner/dbdatakit-runner workspace/dbdatakit-workspace; do \
+      [ -x "/out/$program" ] || { echo "the base image has no /opt/dbdatakit/$program" >&2; exit 1; }; done; \
+    [ -f /out/gateway/libduckdb.so ] && [ -f /out/workspace/libduckdb.so ] || { echo "the DuckDB engine is missing beside the Gateway or the Workspace" >&2; exit 1; }; \
+    [ -f /out/runner/runtimes/linux-x64/native/libpolyglot_sql_ffi.so ] || { echo "the polyglot-sql library is missing beside the Runner" >&2; exit 1; }
+
+# The saved packages, as files: `docker build -f dist/images/Dockerfile.base --target apt-archives --output type=local,dest=.apt-archives/images-base .`
+FROM ${RUNTIME_BASE} AS apt-fill
+ARG APT_PACKAGES
+RUN --mount=type=bind,source=scripts/apt-install.sh,target=/tmp/apt-install.sh bash /tmp/apt-install.sh --fill /out $APT_PACKAGES
+FROM scratch AS apt-archives
+COPY --from=apt-fill /out /
+
+FROM ${RUNTIME_BASE}
+ARG APT_PACKAGES
+# The whole build context is mounted, not copied: the saved packages are no layer of the image, and a context without them is not an error.
+# A user per service, each in a group of its own (the console 10101, the Gateway 10102, the Runner 10103, the Workspace 10104); the base image's own
+# user (app, 1654) is left as it is. No file keeps its setuid or setgid bit: a container started where no-new-privileges cannot be set (wslc) has
+# nothing to gain privileges through.
+RUN --mount=type=bind,target=/ctx bash /ctx/scripts/apt-install.sh --archives /ctx/.apt-archives/images-base --clean $APT_PACKAGES \
+ && for service in console:10101 gateway:10102 runner:10103 workspace:10104; do \
+      name="dbdatakit-${service%%:*}" id="${service##*:}"; \
+      groupadd -g "$id" "$name" && useradd -u "$id" -g "$id" -M -d /nonexistent -s /usr/sbin/nologin "$name"; \
+    done \
+ && find / -xdev -type f -perm /6000 -exec chmod ug-s {} +
+COPY --from=build /out/ /opt/dbdatakit/
+COPY --from=build /licenses/ /usr/share/licenses/dbdatakit/
+ENV DOTNET_ROOT=/usr/share/dotnet \
+    DOTNET_BUNDLE_EXTRACT_BASE_DIR=/tmp/.net \
+    HOME=/tmp \
+    ASPNETCORE_HTTP_PORTS=

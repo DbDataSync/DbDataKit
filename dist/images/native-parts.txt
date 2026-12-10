@@ -1,0 +1,15 @@
+# The native files the base image carries in /opt/dbdatakit/, each with its licence (dist/images/Dockerfile.base copies licenses/native to
+# /usr/share/licenses/dbdatakit). dist/images/check-image.sh fails when the image holds a native file (ELF) under /opt/dbdatakit/ that no line names,
+# when a line names no file of the image, or when a licence file is missing or is not the text whose SHA-256 is recorded here. The packages of the
+# distribution (unixODBC, its drivers, Kerberos, the LDAP client) bring their own copyright files in /usr/share/doc.
+# A new native part is a new line here and its licence text under licenses/native/<part>/, from the release the pin names.
+#
+# <file in the image: a shell pattern, * matches across folders>  <licence file under /usr/share/licenses/dbdatakit>  <its SHA-256, or - for the suite's own>  <SPDX expression>
+/opt/dbdatakit/*/libduckdb.so                 duckdb/LICENSE            075c33400ffcb0c586dd106a029d3e733e9da3693f8fcb9cebfc651c8a2f14e3  MIT
+/opt/dbdatakit/*/libpolyglot_sql_ffi.so       polyglot-sql/LICENSE      1e63f135949fa11c4557ca23d40cc0d6ad944be21ecfa665284c35b87dbdd709  MIT
+/opt/dbdatakit/workspace/bun/bun              bun/LICENSE.md            2c6160ec8fb853f7e8f97d9b249e756c9b0ac44860a68b6bf4f1b0bcbc5c3741  MIT AND LGPL-2.0-only
+/opt/dbdatakit/*/libgit2-*.so                 libgit2/COPYING           e0938121c0554985fe17196ac38fc590d149268e9c46e0c0e7a2eae1354fae71  GPL-2.0-only WITH GCC-exception-2.0
+/opt/dbdatakit/*/libe_sqlite3.so              sqlitepclraw/LICENSE.TXT  cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30  Apache-2.0 AND blessing
+/opt/dbdatakit/*/libsodium.so                 libsodium/LICENSE         43964d976a6db3fb986af689d05f8ca0e9971878bccae709750dac8fdc4a99cf  ISC
+/opt/dbdatakit/*/libmsalruntime.so            msalruntime/LICENSE       dbb5f7e1f01ae94f958cc1bf6b5c0315e4d43f0684c4f8a0f44291774a17d1a2  MIT
+/opt/dbdatakit/*/dbdatakit-*                  DbDataKit/LICENSE         -                                                                 MIT

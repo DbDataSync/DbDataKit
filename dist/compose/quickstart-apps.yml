@@ -1,12 +1,12 @@
 # The quickstart's Gateway also serving the identity home and the apps host, with the sample apps mounted (docs/apps-testing.md). Add it to the quickstart's file:
-#   docker compose -f dist/compose/quickstart.yml -f dist/compose/quickstart-apps.yml up -d --build --wait
+#   docker compose -f dist/compose/quickstart.yml -f dist/compose/quickstart-apps.yml up -d --wait
 #   dist/compose/quickstart/apps-bootstrap.sh        # publishes the sample apps (run from the repository root)
 # People sign in at https://localhost:7823 (the identity home), apps are at https://localhost:7824/apps/<instance>/. Self-signed certificates; not for production.
 # The apps host signs in through a public client registered at the home: apps-gateway.sh makes it the first time the container starts and keeps its id in /data.
 services:
   gateway:
-    # the join request first (quickstart.yml), then the apps host's registration and the server
-    entrypoint: ["/bin/sh", "/compose/take-join-request.sh", "/join/gateway", "/data", "/bin/sh", "/quickstart/apps-gateway.sh"]
+    # the apps host's registration, then the server (gateway-join of quickstart.yml has handed over the join request by then)
+    entrypoint: ["/bin/sh", "/quickstart/apps-gateway.sh"]
     environment:
       DBDATAKIT_Gateway__Modules__0: flightsql
       DBDATAKIT_Gateway__Modules__1: identity

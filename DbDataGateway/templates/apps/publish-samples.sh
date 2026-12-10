@@ -7,7 +7,7 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 samples="${1:-$here}"
 shift || true
 [ "${1:-}" = "--" ] && shift
-gateway=${DBDATAGATEWAY:-dotnet /app/dbdatakit-gateway.dll}
+gateway=${DBDATAGATEWAY:-/opt/dbdatakit/gateway/dbdatakit-gateway}
 
 apps() { echo "+ dbdatakit-gateway apps $*"; $gateway apps "$@" ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"}; }
 EXTRA_ARGS=("$@")

@@ -1,0 +1,19 @@
+# The console's image: the base image (Dockerfile.base) as the console's own user, 10101, with its data in /data.
+#   docker build -f dist/images/Dockerfile.console -t dbdatakit-console:dev dist/images      (after the base image, dbdatakit-base:dev)
+#   docker run -p 7800:7800 -v console-data:/data -e DBDATAKIT_STATE_SERVER_ENGINE=postgres -e DBDATAKIT_STATE_SERVER_CONNECTION=... dbdatakit-console:dev
+# /data holds its settings, its users, the servers it manages, its keys and its certificate. The first administrator comes in through the setup link
+# `dbdatakit-console setup link --url https://<the address people use>` prints. A passkey is bound to the address people open the console at, so tell
+# it that address: add --public-url https://<name>:7800 to the run command (the image says https://localhost:7800).
+# /join is where a member's join request is written when the console's settings list members under setup.members (dist/compose/console-settings.yaml).
+ARG BASE=dbdatakit-base:dev
+FROM ${BASE}
+RUN install -d -o 10101 -g 10101 -m 0700 /data /join
+USER 10101:10101
+WORKDIR /opt/dbdatakit/console
+ENV PATH="/opt/dbdatakit/console:${PATH}" \
+    DBDATAKIT_DATA_SERVER=/data
+VOLUME /data
+EXPOSE 7800
+# the image listens on the console's default port, which a bare health check asks when the settings file pins no other
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 CMD ["/opt/dbdatakit/console/dbdatakit-console", "health", "check"]
+ENTRYPOINT ["/opt/dbdatakit/console/dbdatakit-console", "server", "run", "--listen", "https://0.0.0.0:7800", "--public-url", "https://localhost:7800"]
