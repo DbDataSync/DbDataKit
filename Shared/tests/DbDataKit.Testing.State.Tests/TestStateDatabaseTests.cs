@@ -215,6 +215,18 @@ public sealed class TestStateDatabaseTests
 
     [Theory]
     [MemberData(nameof(TestEngines.Servers), MemberType = typeof(TestEngines))]
+    public void A_connection_string_made_from_the_database_s_own_opens_on_its_engine(string engine)
+    {
+        using var database = TestStateDatabase.Create(engine);
+        // a setting both providers read, added the way a test adds one to the string it hands on
+        using var connection = database.OpenConnection(database.RealConnection + ";Application Name=dbdatakit-test");
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT 1";
+        Assert.Equal(1L, Convert.ToInt64(command.ExecuteScalar()));
+    }
+
+    [Theory]
+    [MemberData(nameof(TestEngines.Servers), MemberType = typeof(TestEngines))]
     public void A_login_made_on_a_test_database_connects_to_it_and_is_dropped_with_it(string engine)
     {
         string login;

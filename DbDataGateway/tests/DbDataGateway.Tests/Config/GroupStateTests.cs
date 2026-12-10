@@ -170,7 +170,7 @@ public sealed class GroupStateTests : IAsyncLifetime
     {
         if (engine != "postgres") return database;
         var login = database + ";SSL Mode=Require";
-        try { using var probe = new Npgsql.NpgsqlConnection(login); probe.Open(); }
+        try { using var probe = Scratches[database].OpenConnection(login); }
         catch (Exception ex) when (ex is Npgsql.NpgsqlException or InvalidOperationException or System.Security.Authentication.AuthenticationException)
         {
             if (DbDataGateway.Tests.Support.PostgresEnv.Required) throw new InvalidOperationException("The test's PostgreSQL does not take an encrypted connection, which a PostgreSQL data source asks for.", ex);

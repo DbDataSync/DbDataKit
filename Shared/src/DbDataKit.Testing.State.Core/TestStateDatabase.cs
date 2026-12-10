@@ -201,6 +201,25 @@ public sealed class TestStateDatabase : IDisposable
     }
 
     /// <summary>
+    /// An open connection on the database's engine with <paramref name="connectionString"/>, a connection string the test made from this
+    /// database's own (<see cref="RealConnection"/> with a setting added, such as PostgreSQL's <c>SSL Mode=Require</c>), for a test that checks the
+    /// server takes such a connection before it hands the string to the code under test. Fails on SQLite.
+    /// </summary>
+    public DbConnection OpenConnection(string connectionString)
+    {
+        if (!IsServer) throw new InvalidOperationException("A connection string of its own opens a server test database only; this one is SQLite.");
+        TestStateProviders.Register();
+        var connection = StateDialect.For(EngineId).CreateConnection(connectionString);
+        try { connection.Open(); }
+        catch
+        {
+            connection.Dispose();
+            throw;
+        }
+        return connection;
+    }
+
+    /// <summary>
     /// Runs <paramref name="sql"/> outside the state layer and returns the first value. Each public property of <paramref name="parameters"/> (an
     /// anonymous object, say) is a parameter <c>@name</c>.
     /// </summary>

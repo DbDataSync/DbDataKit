@@ -27,7 +27,7 @@ Before any of it is built, a spike proves the parts the design rests on, on Wind
 | CTRIMAGE-5 | The old install paths removed: the MSI and its jobs, the per-service installs and the per-service Windows and systemd hosting of the four services, and the Windows CI runs of their suites. The code the direction lists under "Kept through the removals" stays, with its tests and the Windows CI jobs that run them (the Gateway's 32-bit worker, the SSAS executor and the `semantic-ssas` job), so the ODBC proxy (ODBCPROXY-4, ODBCPROXY-5) takes them over later and nothing is lost for good: 32-bit ODBC sources and SSAS have no path from the containers until then (owner, 2026-12-06: a gap in features is fine, losing one is not). It lists the tasks and documents it voids and updates them | CTRHOST-1, CTRHOST-8 | M | CI passes with those jobs gone, `scripts/checks.py` passes, and the kept code's tests still run |
 | CTRIMAGE-10 | The release builds and pushes the service images and the runtime image in place of the two image rows of `suite-release.yml`, writes their digests into the release's metadata (which the host service checks, CTRHOST-4), and releases the host service as a product (its `dist.json`) | CTRIMAGE-9, CTRHOST-1 | M | a release dry run in CI builds the images and the metadata lists a digest for each; the old image rows are gone |
 | CTRIMAGE-12 | The owner's first run of the test-domain lab (`testenv/windows-domain/`, its README has the steps from a bare Ubuntu machine to `results.zip`, and what to send back when a step fails) on the owner's Ubuntu machine with KVM, with the fixes to `testenv/windows-domain/` that run finds; then the owner's run of the spike in that lab, the half of the spike CI cannot run, and the check before a release that is not for testing (owner, 2026-12-06: it does not gate phase 2): the checks that need the domain, a second machine, a restart and a soak; a session writes the results into the plan's direction file and changes the tasks they decide. The spike package and its CI half are built: `Shared/tests/DbDataKit.Containers.Spike` (its `package/README.md` has the owner's steps), the jobs `spike` and `spike-images` of `sandbox-wslc.yml`, and what CI found in SPIKE.md | none | S | the lab is built from its README's steps and `spike.ps1 check` passes on `srv1`, with the README changed for every fix the run needed; the owner's `results.zip` is recorded in the direction file, with the tasks it changes |
-| CTRIMAGE-14 | What is left of the tests' move to the run's state engine: CI shows that the test changes hold there. The changes are built (the Servers suite's four tests and the State CLI's, State API's and verb tests reach their databases through `DbDataKit.Testing.State`; `StateEngines.cs` is gone; the library has a core without xunit, `DbDataKit.Testing.State.Core`, which Sync's `RunnerRig` and State.Engines' `ServiceScratch` use; `scripts/check_test_state_access.py`; the Gateway's group tests on `TestEngines.AnyServer`). The services' suites run on SQL Server and PostgreSQL only, since services refuse SQLite at start (CTRIMAGE-8) | none | S | in CI: the Gateway's suite passes with `DBDATAKIT_TEST_STATE_ENGINE=mssql` and `=postgres`, the console's `test` job passes within its 20 minutes, and the Runner's `state-engines` job passes |
+| CTRIMAGE-14 | What is left of the tests' move to the run's state engine: CI shows that the test changes hold there. The changes are built (the Servers suite's four tests and the State CLI's, State API's and verb tests reach their databases through `DbDataKit.Testing.State`; `StateEngines.cs` is gone; the library has a core without xunit, `DbDataKit.Testing.State.Core`, which Sync's `RunnerRig` and State.Engines' `ServiceScratch` use; `scripts/check_test_state_access.py`; the Gateway's group tests on `TestEngines.AnyServer`). The services' suites run on SQL Server and PostgreSQL only, since services refuse SQLite at start | none | S | in CI: the Gateway's suite passes with `DBDATAKIT_TEST_STATE_ENGINE=mssql` and `=postgres`, the console's `test` job passes within its 20 minutes, and the Runner's `state-engines` job passes |
 
 ## Open designs
 
@@ -195,19 +195,26 @@ up: the group tests run once, on SQL Server, and the three theories run on both 
 ### CTRIMAGE-P37: what the check of test databases looks for (default, awaiting the owner)
 
 **Context.** `scripts/check_test_state_access.py` fails when a test file that makes a test database through the library also opens a provider type
-itself or calls `ClearAllPools`. It looks for the SQL Server and PostgreSQL types only.
+itself or calls `ClearAllPools`. It looks for the SQL Server and PostgreSQL types only. The services now refuse SQLite as their state engine, so
+their suites make server databases only; SQLite state databases are left in the suites of the state library and the command lines, which test
+that engine on purpose (a lock it holds, a file it deletes).
 
-**Scenario.** `ConsoleScaleOutTests` moves a SQLite state to a server and calls `SqliteConnection.ClearAllPools()` before it deletes the folder
-of the SQLite file. The check passes it. A test that writes `new NpgsqlConnection(db.RealConnection)` fails the check, naming the file and the
-line, and the test uses `db.OpenConnection()` instead.
+**Scenario.** The Gateway's `GroupStateTests` and the console's `ConsoleStateSnapshotVerbTests` still call `SqliteConnection.ClearAllPools()` in
+their cleanup before they delete their folders. The check passes them. A test that writes `new NpgsqlConnection(db.RealConnection)` fails the
+check, naming the file and the line, and the test uses `db.OpenConnection()` (or `db.OpenConnection(connectionString)` for a string it made from
+`RealConnection`) instead.
 
 **Options.**
 
-1. As built (the default): the server providers only. A test may still clear SQLite's pools before it deletes a file it made.
-2. SQLite's types too, with the library offering a call that releases a SQLite file. The tests that would change are those CTRIMAGE-8 moves off
-   SQLite, so this waits for it.
+1. As built (the default): the server providers only, in every suite. A service's test may still clear SQLite's pools in its cleanup, and the
+   state library's and command lines' tests keep naming SQLite's types.
+2. SQLite's types too, in the services' suites only (the Gateway, the console, the Runner, the Workspace): a service's test that names
+   `SqliteConnection` or clears its pools fails the check, and the cleanup calls above go. The state library's and command lines' suites keep
+   SQLite's types, as they test that engine. The earlier form of this option, a library call that releases a SQLite file for the tests a service
+   ran on SQLite, is dropped: no service test runs on SQLite any more.
 
-**Recommendation.** Option 1 now; option 2 is not needed once CTRIMAGE-8 has moved those tests.
+**Recommendation.** Option 1. Option 2 would only remove a few cleanup calls that do no harm on a server run; it is worth it only if SQLite
+code starts to come back into the services' suites.
 
 ### CTRIMAGE-P38: the console's default folders under `%LOCALAPPDATA%` (default, awaiting the owner)
 
