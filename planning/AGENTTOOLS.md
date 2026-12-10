@@ -159,28 +159,6 @@ keep that model from being a rework (R1 to R8).
 
 ## Proposed decisions
 
-### AGENTTOOLS-P127: how a failure's problems reach an agent and a screen (default, awaiting the owner)
-
-**Context.** A failure carries its code and its problems (`OperationFailedException.Code`, `Diagnostics`). Each way of calling an operation passes
-them on in its own form, and `connection write` no longer answers `saved`.
-
-**Scenario.** Ana's agent saves `crm.yml` with a key typed into it through `/mcp`, and Ana approves the step. `approval_status` answers
-`connections/crm.yml has errors, so it was not saved.` and, on the next line, `connections/crm.yml:8:3: error DBD-CONN-006: ...`. The Connections
-screen gets 422 with `{"error": "...", "diagnostics": [{"file": "connections/crm.yml", "line": 8, ...}]}` and shows the error on line 8. The
-console's audit holds `connection.write crm failed`, with the sentence and never the problems. A save that works answers `{"diagnostics": [...]}`
-(warnings), without `saved`.
-
-**Options.**
-
-1. As built (the default): the web answers JSON; MCP, the agent's tool, the command line and an approved step's status give the problems as lines
-   of text after the sentence. An MCP error has no `structuredContent`, because an MCP client checks `structuredContent` against the tool's output
-   schema. The Gateway's publishing operations, which share the helper of `data-source write`, fail the same way. A failure with problems and no
-   reason answers 422 on a console screen too, as on a server.
-2. Also give MCP clients the failure as JSON: a second text item holding `{error, code, diagnostics}`, so an agent's program can read the lines
-   without parsing text.
-
-**Recommendation.** Option 1. An agent reads text well, and one form per caller keeps every adapter's answer the same as the command line's.
-
 ### AGENTTOOLS-P128: a failure that carries other data than its problems (awaiting the owner)
 
 **Context.** AGENTTOOLS-7 makes operations of the deploys and the copy of a connection between servers. Their refusals carry data the screens read
