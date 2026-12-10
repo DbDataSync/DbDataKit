@@ -159,25 +159,6 @@ keep that model from being a rework (R1 to R8).
 
 ## Proposed decisions
 
-### AGENTTOOLS-P126: what `can_decide` says when an agent lists change requests (default, awaiting the owner)
-
-**Context.** `change-request list` answers `can_decide` beside `decision_needs`. A result stage adds it after the handler, from the roles the person
-the call is made as holds on the Gateway. The store module's own route answers `can_decide: false` to an agent's token, whatever its person's roles.
-
-**Scenario.** Ada, an administrator of the Gateway, asks her agent which change requests of `territories` wait. Through the `mcp` module or the
-console's `/mcp`, the answer says `can_decide: true`: Ada may approve them on the console's Approvals page. The agent still has no tool that decides
-one. Through the store module's route with an agent's token, the same list says `can_decide: false`.
-
-**Options.**
-
-1. As built (the default): `can_decide` says whether the person may decide, for a person's call and an agent's alike. The agent can tell Ada "you
-   can approve these on the Approvals page", and tell Bo, an author, that an administrator must.
-2. `can_decide` is false for every agent's call, as the store module's route answers. On the console's `/mcp` the Gateway cannot tell an agent's
-   call from its person's (the console relays it as the person), so the console would add a second stage of its own.
-
-**Recommendation.** Option 1: the field answers the question an agent is asked ("may I approve these?"), and `decision_needs` already says an agent
-never may.
-
 ### AGENTTOOLS-P127: how a failure's problems reach an agent and a screen (default, awaiting the owner)
 
 **Context.** A failure carries its code and its problems (`OperationFailedException.Code`, `Diagnostics`). Each way of calling an operation passes
