@@ -1,0 +1,3 @@
+---
+# The IIS site that signs people in with Windows authentication only.
+iis_windows_auth_site: Default Web Site

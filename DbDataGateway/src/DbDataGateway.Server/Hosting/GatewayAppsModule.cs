@@ -101,6 +101,8 @@ public sealed class GatewayAppsModule(IOptionsMonitor<GatewayOptions> options, S
             }
         }
         var app = builder.Build();
+        // on the public listener the listener has applied the trusted proxies' headers already; on a port of its own the module applies the same list
+        if (inProcess is null) DbDataKit.Hosting.TrustedProxies.UseTrustedProxies(app, DbDataKit.Hosting.ForwardedHeadersPolicy.Parse(current.Public.TrustedProxies));
         app.MapGet("/health/live", () => Results.Text("Healthy"));
         // a name bound to an instance is routed to it by Host and path, before the routes see the request (plan 26 AP08)
         // the host's own routes are /apps/...; under another prefix (apps.path) a request is taken to them here, and every address the host writes is the prefix's
@@ -120,7 +122,7 @@ public sealed class GatewayAppsModule(IOptionsMonitor<GatewayOptions> options, S
             }
             await next(context);
         });
-        app.UseAppAddresses(bindings, instances, new TrustedProxies(current.Apps.TrustedProxies));
+        app.UseAppAddresses(bindings, instances);
         app.UseRouting();
         app.MapApps(instances, new AppSite(instances, name => instances.Resolve(name) is { } r ? approvals.ApprovedEgress(r) : AppEgress.None, views: ViewsRuntime.FromDirectory(Path.Combine(AppContext.BaseDirectory, ViewsRuntimeFolder)), documents: DbDataKit.Views.AppViewDocuments.Instance), client, new AppSessions(refresh: client.RefreshAsync, refreshAfter: TimeSpan.FromSeconds(current.Apps.RolesRefreshSeconds), store: new AppSessionStore(state, sessionKey), exchange: ExchangeAsync),
             new AppDataGateway(instances, new GroupAppData(GatewayStoreModule.ApiOf(options, state, secrets, models, servingCache)), new AppTokenValidator(jwks), jwks, approvals: approvals, semantic: new GroupAppSemantic(serving, semanticModels, homeCallers, options), views: new GroupAppViews(serving, semanticModels, homeCallers, options)), new AppStorage(state), approvals, () => options.CurrentValue.Apps.StorageCapMb * 1024L * 1024L, new GroupCustomPageRows(serving, homeCallers, options));

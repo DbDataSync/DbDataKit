@@ -1,0 +1,47 @@
+---
+- name: Wait for WinRM
+  ansible.builtin.wait_for_connection:
+    timeout: 1800
+
+- name: Turn off Basic authentication and unencrypted traffic in WinRM
+  ansible.windows.win_powershell:
+    error_action: stop
+    script: |
+      $changed = $false
+      foreach ($setting in 'WSMan:\localhost\Service\Auth\Basic', 'WSMan:\localhost\Service\AllowUnencrypted') {
+          if ((Get-Item $setting).Value -ne 'false') { Set-Item $setting -Value $false; $changed = $true }
+      }
+      $Ansible.Changed = $changed
+
+- name: Name the computer after its inventory name
+  ansible.windows.win_hostname:
+    name: "{{ inventory_hostname }}"
+  register: base_hostname
+
+- name: Restart for the new name
+  ansible.windows.win_reboot:
+    reboot_timeout: 1800
+  when: base_hostname.reboot_required
+
+- name: Give drive C the whole virtual disk
+  ansible.windows.win_powershell:
+    error_action: stop
+    script: |
+      $max = (Get-PartitionSupportedSize -DriveLetter C).SizeMax
+      if ($max - (Get-Partition -DriveLetter C).Size -gt 1MB) { Resize-Partition -DriveLetter C -Size $max; $Ansible.Changed = $true }
+      else { $Ansible.Changed = $false }
+
+- name: Answer ping
+  ansible.windows.win_firewall_rule:
+    name: Lab ICMPv4 echo
+    direction: in
+    action: allow
+    protocol: icmpv4
+    icmp_type_code:
+      - "8:*"
+    profiles:
+      - domain
+      - private
+      - public
+    enabled: true
+    state: present

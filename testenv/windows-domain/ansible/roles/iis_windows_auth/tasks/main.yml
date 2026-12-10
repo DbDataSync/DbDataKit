@@ -1,0 +1,35 @@
+---
+- name: Install IIS with Windows authentication
+  ansible.windows.win_feature:
+    name:
+      - Web-Server
+      - Web-Windows-Auth
+    include_management_tools: true
+  register: iis_windows_auth_features
+
+- name: Restart for the features
+  ansible.windows.win_reboot:
+    reboot_timeout: 1800
+  when: iis_windows_auth_features.reboot_required
+
+- name: Sign people in with Windows authentication, never anonymously
+  ansible.windows.win_powershell:
+    error_action: stop
+    parameters:
+      Site: "{{ iis_windows_auth_site }}"
+    script: |
+      param([string] $Site)
+      Import-Module WebAdministration
+      $sections = @{
+          '/system.webServer/security/authentication/windowsAuthentication' = $true
+          '/system.webServer/security/authentication/anonymousAuthentication' = $false
+      }
+      $changed = $false
+      foreach ($section in $sections.Keys) {
+          $current = (Get-WebConfigurationProperty -PSPath 'IIS:\' -Location $Site -Filter $section -Name enabled).Value
+          if ($current -ne $sections[$section]) {
+              Set-WebConfigurationProperty -PSPath 'IIS:\' -Location $Site -Filter $section -Name enabled -Value $sections[$section]
+              $changed = $true
+          }
+      }
+      $Ansible.Changed = $changed

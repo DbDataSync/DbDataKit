@@ -1,0 +1,3 @@
+---
+# The DNS servers a member uses: every domain controller of the inventory.
+domain_member_dns_servers: "{{ groups['domain_controller'] | map('extract', hostvars, 'ansible_host') | list }}"

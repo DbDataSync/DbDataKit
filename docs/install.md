@@ -72,6 +72,7 @@ step looks the same in every product, and a fix reaches all four. The library is
 | state | opens or makes the state database and runs its migrations | the engine, the database and the migration |
 | ports | binds each listener: the configured port, or a pinned one, or a free one of its sub-block ("Ports" below) | the port, who holds it if Windows says, the excluded ranges |
 | join | consumes `join-request.yaml` if there is one and joins the console ("Pairing" below); otherwise checks it is paired | the console's address, what it answered |
+| join, in the console | writes the join request of each member its `setup.members` lists that needs one ("Docker Compose" below) | `settings.yaml` and the setting that cannot be used |
 
 A Gateway with a join request waiting joins at the start of its ports step, before its listeners start: a listener of its own on the management API's
 address, with the certificate the management API presents, answers the console's call back and then stops. The Gateway then starts its listeners on the
@@ -508,10 +509,36 @@ When a join is refused, the server's start stops at the join step and its startu
 `The console at https://console.example.com:7800 answered: The join token was already used. Make a new command on the console (dbdatakit-console setup
 invite).` The join request stays in the data folder, so the next `pair` command replaces it.
 
-**Docker Compose** uses the same path, with the tokens passed through a shared volume rather than environment variables (a variable would need the token
-before the console exists, so it would have to be a long-lived secret written in the compose file). The console's container lists its members in its
-settings (`setup.members`), writes their join requests into the shared volume `join` at its first start, and each member's container consumes its own at
-its start. A port in the compose file is configured, so it is never moved. The quickstart has no `instance pending` and `instance confirm` steps.
+## Docker Compose
+
+In a compose file the console joins its servers at their first start, with nothing typed. The console's `settings.yaml` lists the servers under
+`setup.members`; each member names its server and the folder the console writes its join request into, a folder of the shared volume `join`:
+
+```
+setup:
+  members:
+    - server: gateway
+      folder: /join/gateway
+```
+
+1. At its start, the console's join step writes `join-request.yaml` into each member's folder, with a single-use token of the administrator ceiling. A
+   member of a Gateway or Runner group adds `group: <name>`. The token is in the console's audit as `server.invite`, made by the console itself.
+2. Each member's container starts once the console is healthy. Its entry point (`dist/compose/take-join-request.sh`) moves its request from the shared
+   volume into its data folder and starts the server.
+3. The server's join step joins the console named in the request and deletes the request. The console lists the server as ready.
+
+The console writes a member's request again at a later start in one case: the member's last token ended unused. A member that joined gets none, a
+member whose request is still waiting gets none, and a member whose token a person cancelled on the Add a server screen gets none. When a Gateway did
+not start within the token's 15 minutes, restart the console, then the Gateway: the console writes a new request, and the Gateway takes it.
+
+The members address the console by its container's host name (`hostname: console`), and the console calls each member back at the member's host
+name. The token passes through a volume only the console and its members mount, so the compose file holds no secret. A port in the compose file is
+configured, so it is never moved. `dist/compose/gateway.yml` and the quickstart (`dist/compose/quickstart.yml`) join their Gateway this way, and
+`dist/compose/check.sh` checks it: the console lists the Gateway as ready with no command typed, the request is gone from the volume, and a restart
+of the console writes no new one.
+
+A `setup` section that cannot be used fails the console's start at the join step, naming `settings.yaml` and the setting: a server that does not join
+the console (`'store' is not a server that joins the console`), a folder that is not a full path, or a folder two members name.
 
 ## Scoop
 
