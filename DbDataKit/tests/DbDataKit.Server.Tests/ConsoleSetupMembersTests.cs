@@ -11,6 +11,7 @@ namespace DbDataKit.Server.Tests;
 /// The members a console's settings list (<c>setup.members</c>): the console writes each one's join request into the member's folder at its start,
 /// once per member, and again only when the member's last token ended unused. A section that cannot be used is refused naming the file.
 /// </summary>
+[Trait("Category", "WindowsSensitive")]   // Windows paths in the settings file and the files written for each member
 public sealed class ConsoleSetupMembersTests : IDisposable
 {
     private readonly string _directory = Directory.CreateTempSubdirectory("dbdk-members-").FullName;

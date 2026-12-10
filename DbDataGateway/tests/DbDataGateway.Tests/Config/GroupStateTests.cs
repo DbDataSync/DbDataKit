@@ -52,7 +52,7 @@ public sealed class GroupStateTests : IAsyncLifetime
 
     private static int FreePort() => TestPorts.Free();
 
-    /// <summary>The state of one instance in a SQLite file in its data directory: what only a SQLite state does is tested on it.</summary>
+    /// <summary>The settings of an earlier release's single instance: its state in a SQLite file in its data directory.</summary>
     private static readonly string[] Sqlite = ["--Gateway:State:Engine=sqlite"];
 
     /// <summary>An instance in a data directory of its own (or a shared one), on the state the arguments name.</summary>
@@ -67,20 +67,13 @@ public sealed class GroupStateTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task A_second_instance_against_a_sqlite_state_is_refused_and_starts_once_the_first_has_stopped()
+    public void A_gateway_whose_state_names_sqlite_is_refused_naming_the_setting()
     {
-        var shared = Path.Combine(_root, "one");
-        var first = Instance(shared, Sqlite);
-        await first.StartAsync();
-
-        var second = Instance(shared, Sqlite);
-        var refused = await Assert.ThrowsAsync<SecondInstanceException>(() => second.StartAsync());
-        Assert.Contains("SQLite", refused.Message);
-        Assert.Contains("SQL Server or PostgreSQL", refused.Message);
-
-        await first.StopAsync();
-        var third = Instance(shared, Sqlite);
-        await third.StartAsync();   // the first one's row went when it stopped
+        var refused = Assert.Throws<GatewayConfigException>(() => Instance(Path.Combine(_root, "one"), Sqlite));
+        Assert.Contains("The state engine is `sqlite`", refused.Message);
+        Assert.Contains("SQLite is no longer a service's state engine", refused.Message);
+        Assert.Contains("`postgres` or `mssql`", refused.Message);
+        Assert.False(File.Exists(Path.Combine(_root, "one", "state.db")));
     }
 
     [Fact]
@@ -167,6 +160,24 @@ public sealed class GroupStateTests : IAsyncLifetime
 
     /// <summary>An open connection to the scratch database whose connection string is <paramref name="connection"/>, outside the state layer.</summary>
     private static System.Data.Common.DbConnection OpenScratch(string connection) => Scratches[connection].OpenConnection();
+
+    /// <summary>
+    /// The login of a data source on the scratch database, as its administrator writes it: on PostgreSQL the engine's certificate is a throwaway one,
+    /// so the login asks for encryption without verifying it (<c>SSL Mode=Require</c>). A PostgreSQL that takes no TLS (the Windows runner image's
+    /// own) cannot serve such a data source: the test skips there, or fails when the run requires PostgreSQL (<c>DBDATAKIT_TEST_REQUIRE_POSTGRES</c>).
+    /// </summary>
+    private static string DataSourceLogin(string engine, string database)
+    {
+        if (engine != "postgres") return database;
+        var login = database + ";SSL Mode=Require";
+        try { using var probe = new Npgsql.NpgsqlConnection(login); probe.Open(); }
+        catch (Exception ex) when (ex is Npgsql.NpgsqlException or InvalidOperationException or System.Security.Authentication.AuthenticationException)
+        {
+            if (DbDataGateway.Tests.Support.PostgresEnv.Required) throw new InvalidOperationException("The test's PostgreSQL does not take an encrypted connection, which a PostgreSQL data source asks for.", ex);
+            Assert.Skip($"This PostgreSQL takes no encrypted connection, which a PostgreSQL data source asks for: {ex.Message}");
+        }
+        return login;
+    }
 
     private const string HomeUrl = "https://home.example.invalid";
 
@@ -554,7 +565,7 @@ public sealed class GroupStateTests : IAsyncLifetime
                 return response;
             }
             // the test engine's TLS certificate is a throwaway one, so a PostgreSQL source asks for encryption without verifying it, as its administrator would write it (PostgresEnv)
-            var login = JsonNode.Parse(await (await Call(HttpMethod.Put, "/api/v1/secrets/sales-login", new { value = engine == "postgres" ? database + ";SSL Mode=Require" : database })).Content.ReadAsStringAsync())!;
+            var login = JsonNode.Parse(await (await Call(HttpMethod.Put, "/api/v1/secrets/sales-login", new { value = DataSourceLogin(engine, database) })).Content.ReadAsStringAsync())!;
             var reference = (string)login["reference"]!;
             // plan 30 PB02: the secret the data source names is bound in production before the data source is written (its own secret, so the client binds it)
             await Call(HttpMethod.Put, "/api/v1/bindings/prod/data-source/sales-ro", new { slots = new Dictionary<string, string> { [reference["secret:".Length..]] = reference["secret:".Length..] } });
@@ -588,7 +599,7 @@ public sealed class GroupStateTests : IAsyncLifetime
             await Serves(c, "an instance started after");
 
             // the client takes the data source away: no instance serves it any more
-            var retire = new PublishedDataSources(new DefinitionStore(c.Services.GetRequiredService<StateDatabase>()), c.Services.GetRequiredService<StateDatabase>(), Path.Combine(_root, "unused"), () => { });
+            var retire = new PublishedDataSources(new DefinitionStore(c.Services.GetRequiredService<StateDatabase>()), Path.Combine(_root, "unused"), () => { });
             retire.Retire("sales-ro", "ada");
             for (var i = 0; i < 100 && b.Services.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<GatewayOptions>>().CurrentValue.DataSources.ContainsKey("sales-ro"); i++) await Task.Delay(100);
             Assert.False(b.Services.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<GatewayOptions>>().CurrentValue.DataSources.ContainsKey("sales-ro"));
@@ -739,7 +750,7 @@ public sealed class GroupStateTests : IAsyncLifetime
         }
         var storageEngine = engine == "mssql" ? "sqlserver" : "postgres";
         var name = DbDataKit.DataModel.DataModelLoader.Load(modelText).Model!.Name;
-        var reference = (string)(await Manage(HttpMethod.Put, "/api/v1/secrets/mdm-write", new { value = engine == "postgres" ? database + ";SSL Mode=Require" : database }))["reference"]!;
+        var reference = (string)(await Manage(HttpMethod.Put, "/api/v1/secrets/mdm-write", new { value = DataSourceLogin(engine, database) }))["reference"]!;
         // plan 30 PB02: the secret the data source names is bound in production before the data source is written (its own secret, so the client binds it)
         await Manage(HttpMethod.Put, "/api/v1/bindings/prod/data-source/mdm", new { slots = new Dictionary<string, string> { [reference["secret:".Length..]] = reference["secret:".Length..] } });
         await Manage(HttpMethod.Put, "/api/v1/data-sources/mdm", new { text = $"schema: connection/1\nname: mdm\nengine: {storageEngine}\nconnection_string_secret: '{reference}'\n", expected_version = (string?)null });

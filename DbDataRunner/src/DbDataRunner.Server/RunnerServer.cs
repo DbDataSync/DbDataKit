@@ -51,7 +51,7 @@ public static class RunnerServer
 
     public static string InstanceId(StateDatabase state) => GroupIdentity.InstanceId(new GroupSettings(state), "runner");
 
-    /// <summary>The server's instance id as the directory's state holds it (opens the state, so it is the SQLite file of the directory unless the environment names another).</summary>
+    /// <summary>The server's instance id as the directory's state holds it (opens the state the settings name).</summary>
     public static string InstanceId(string directory, StateSettings? settings = null, Func<string, string?>? environment = null)
     {
         return InstanceId(RunnerState.Open(directory, settings, environment));

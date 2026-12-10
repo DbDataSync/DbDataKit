@@ -15,9 +15,6 @@ public static class RunnerNames
 
     public const string DefaultGroup = "main";
 
-    /// <summary>True for a state on a database server (SQL Server, PostgreSQL), where several runners may form a group; SQLite is one runner's.</summary>
-    public static bool IsGroup(StateDatabase state) => !string.Equals(state.Dialect.Engine, "sqlite", StringComparison.OrdinalIgnoreCase);
-
     /// <summary>The modules the runner needs of a state database besides the ones its host brings (<c>identity</c>, <c>trust</c>, ...): the engine's own.</summary>
     public static IReadOnlyList<StateModule> EngineModules { get; } =
     [

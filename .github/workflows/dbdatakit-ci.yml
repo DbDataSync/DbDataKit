@@ -72,7 +72,7 @@ jobs:
           global-json: DbDataKit/global.json
       - run: dotnet build DbDataKit.slnf -c Release
       # Every test of a host keeps its state in a database of its own (DbDataKit.Testing.State): on Linux in PostgreSQL, which is always up, with the state tests' SQL Server
-      # rows (ConsoleStateEngineTests, the state verbs) joining it when the engines changed; on Windows, which has no containers, in SQLite files (the step after it).
+      # rows (ConsoleStateEngineTests, the state verbs) joining it when the engines changed; on Windows, which has no containers, in the runner image's PostgreSQL (the step after it).
       - name: Start the state engine (and SQL Server)
         if: ${{ runner.os == 'Linux' }}
         working-directory: .
@@ -81,16 +81,15 @@ jobs:
         run: |
           testenv/testenv.sh up state ${{ needs.changes.outputs.engines == 'true' && 'mssql' || '' }}
           testenv/testenv.sh env dbdatakit --dotenv >> "$GITHUB_ENV"
-      # A Windows runner has no container for PostgreSQL or SQL Server, so there the tests keep their state in SQLite files, required
-      # (Shared/src/DbDataKit.Testing.State); without this they ask for PostgreSQL, the default, and skip or fail.
-      - name: Name the state engine (Windows, SQLite)
+      # A Windows runner has no container for PostgreSQL or SQL Server, and a service's state is on one of them: there the tests keep their state in
+      # the runner image's own PostgreSQL (Shared/src/DbDataKit.Testing.State).
+      - name: Start the state engine (Windows, the image's PostgreSQL)
         if: runner.os == 'Windows'
-        shell: bash
-        run: |
-          echo "DBDATAKIT_TEST_STATE_ENGINE=sqlite" >> "$GITHUB_ENV"
-          echo "DBDATAKIT_TEST_REQUIRE_STATE_ENGINE=true" >> "$GITHUB_ENV"
-      # On Windows a pull request leaves out the tests marked FullRunOnWindows (docs/ci-lessons.md, "How long a pull request's jobs may take").
-      - run: dotnet test --project tests/DbDataKit.Server.Tests -c Release --no-build --minimum-expected-tests 10 --retry-failed-tests 1 --retry-failed-tests-max-tests 20 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results" ${{ matrix.os == 'windows-latest' && github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'ci:full') && '--filter-not-trait "Category=FullRunOnWindows"' || '' }}
+        uses: ./.github/actions/windows-postgres
+      # On Windows only the test classes marked Category=WindowsSensitive run (access lists, the Windows service, the settings files); Linux runs the
+      # whole suite (docs/ci-lessons.md, "How long a pull request's jobs may take"). Every Windows test is listed with its time as it ends, so a run stopped at the
+      # job's limit still says where the time went (the report needs the end).
+      - run: dotnet test --project tests/DbDataKit.Server.Tests -c Release --no-build --minimum-expected-tests 10 --retry-failed-tests 1 --retry-failed-tests-max-tests 20 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results" ${{ matrix.os == 'windows-latest' && '--show-test-results all --filter-trait "Category=WindowsSensitive"' || '' }}
       # the tests this job ran twice, in the artifact retry-report-...: docs/ci-lessons.md, "Retries and the retry report"
       - name: Report the retried tests
         if: ${{ always() }}
@@ -303,9 +302,15 @@ jobs:
       - uses: actions/checkout@v7
       - name: Build the image
         run: docker build -f DbDataKit/Dockerfile -t dbdatakit-console:ci .
+      # the console's state is on SQL Server or PostgreSQL: a PostgreSQL container beside it, named by the console's state variables
       - name: Start it and wait for its health check
         run: |
-          docker run -d --name ddk -p 7800:7800 dbdatakit-console:ci
+          docker network create ddk
+          docker run -d --name ddk-state --network ddk -e POSTGRES_PASSWORD=ci-state -e POSTGRES_DB=console postgres:17
+          for i in $(seq 1 30); do docker exec ddk-state pg_isready -h 127.0.0.1 -U postgres -d console && break; sleep 2; done
+          docker run -d --name ddk --network ddk -p 7800:7800 -e DBDATAKIT_STATE_SERVER_ENGINE=postgres \
+            -e 'DBDATAKIT_STATE_SERVER_CONNECTION=Host=ddk-state;Database=console;Username=postgres;Password=env:DDK_STATE_PASSWORD' \
+            -e DDK_STATE_PASSWORD=ci-state dbdatakit-console:ci
           for i in $(seq 1 40); do
             status="$(docker inspect -f '{{.State.Health.Status}}' ddk)"
             [ "$status" = healthy ] && break

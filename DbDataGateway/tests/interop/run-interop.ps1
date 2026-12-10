@@ -4,6 +4,8 @@
 .DESCRIPTION
   Needs Python 3.10-3.13 with: pip install pyarrow duckdb adbc-driver-flightsql adbc-driver-manager
   (very new Python versions may lack wheels for duckdb/adbc). Build first with ./build/publish.ps1.
+  The gateway keeps its state on PostgreSQL or SQL Server: set DBDATAKIT_STATE_GATEWAY_ENGINE (postgres or mssql) and
+  DBDATAKIT_STATE_GATEWAY_CONNECTION to an empty database of its own before running this.
 .EXAMPLE
   ./tests/interop/run-interop.ps1 -Python C:\path\to\venv\Scripts\python.exe
 #>
@@ -13,6 +15,9 @@ param(
   [int]$Port = 18817
 )
 $ErrorActionPreference = 'Stop'
+if (-not $env:DBDATAKIT_STATE_GATEWAY_ENGINE -or -not $env:DBDATAKIT_STATE_GATEWAY_CONNECTION) {
+  throw 'Set DBDATAKIT_STATE_GATEWAY_ENGINE (postgres or mssql) and DBDATAKIT_STATE_GATEWAY_CONNECTION to an empty database for the gateway''s state.'
+}
 $exe = Join-Path (Resolve-Path $Published) 'dbdatakit-gateway.exe'
 $tmp = Join-Path ([IO.Path]::GetTempPath()) ('dbgateway-interop-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory $tmp | Out-Null

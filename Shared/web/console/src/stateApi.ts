@@ -9,8 +9,8 @@ export interface StateUser { id: string; name: string; product: string }
 /** A state database the console knows by name (plan 29b, C06): a connection of kind `state`. */
 export interface StateConnectionRow {
   name: string
-  engine: 'postgres' | 'mssql' | 'sqlite'
-  /** The connection string with the password as the secret reference, or the SQLite file. */
+  engine: 'postgres' | 'mssql'
+  /** The connection string with the password as the secret reference. */
   connection: string | null
   note: string | null
   /** The name of the secret that holds the password, in this console's store and in any server's. */
@@ -28,7 +28,7 @@ export interface StateTestStep { name: string; status: string; message: string }
 
 export interface StateTestResult { ok: boolean; reachable: boolean; empty: boolean; sentence: string; steps: StateTestStep[]; modules: FoundModule[] }
 
-export interface SaveStateConnection { engine: string; connection: string | null; path: string | null; password: string | null; note: string | null }
+export interface SaveStateConnection { engine: string; connection: string | null; password: string | null; note: string | null }
 
 export interface PreflightCheck { name: string; ok: boolean; sentence: string }
 export interface Preflight { ok: boolean; checks: PreflightCheck[]; program: string | null; old?: boolean; maintenance?: Maintenance }
@@ -111,7 +111,7 @@ export const MOVABLE_PRODUCTS = ['dbdatagateway', 'dbdatarunner', 'dbdataworkspa
 export const offersState = (product: string | null) => (MOVABLE_PRODUCTS as readonly (string | null)[]).includes(product)
 
 /** The engine as a person says it. */
-export const engineName = (engine: string | undefined) => ({ postgres: 'PostgreSQL', mssql: 'SQL Server', sqlite: 'SQLite' } as Record<string, string>)[(engine ?? '').toLowerCase()] ?? engine ?? '?'
+export const engineName = (engine: string | undefined) => ({ postgres: 'PostgreSQL', mssql: 'SQL Server' } as Record<string, string>)[(engine ?? '').toLowerCase()] ?? engine ?? '?'
 
 /** The module versions of a state connection in one line: `identity 3, audit 1`. */
 export const versionsLine = (modules: FoundModule[]) => (modules.length === 0 ? 'none' : modules.map((m) => `${m.module} ${m.version}`).join(', '))

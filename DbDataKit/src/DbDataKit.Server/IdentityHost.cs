@@ -22,10 +22,10 @@ using Microsoft.Extensions.Logging;
 namespace DbDataKit.Server;
 
 /// <summary>Where an identity home that runs on its own keeps what is its own, and where it listens (plan 13a U15).</summary>
-/// <param name="Directory">The home's directory: <c>state.db</c> (users, sessions, invitations, groups, role assignments, clients, signing keys; with SQLite), <c>dataprotection/</c> (the key ring that protects the signing keys at rest), <c>secrets/</c>, its certificate, and <c>FIRST-RUN.txt</c> until the first administrator exists. <b>Moving the home is moving this directory and the state database</b> (the directory alone when the state is SQLite).</param>
+/// <param name="Directory">The home's directory: <c>dataprotection/</c> (the key ring that protects the signing keys at rest), <c>secrets/</c>, its certificate, and <c>FIRST-RUN.txt</c> until the first administrator exists. <b>Moving the home is moving this directory and the state database</b>, which holds users, sessions, invitations, groups, role assignments, clients and signing keys.</param>
 /// <param name="Listen">The address it listens on; HTTPS (a passkey needs a secure origin).</param>
 /// <param name="PublicUrl">The address every console, app and browser reaches the home at, which is the token issuer: it has to be the same before and after the home moves. Null: the address it listens on, or <c>localhost</c> on the same port where that is every address.</param>
-/// <param name="State">The engine of the state database; null is SQLite in <see cref="Directory"/>.</param>
+/// <param name="State">The engine of the state database, SQL Server or PostgreSQL; null: the environment and <c>server.yaml</c> in <see cref="Directory"/> say.</param>
 /// <param name="StateSources">Where each state setting came from (the flags, the environment, the <c>state:</c> section of <c>server.yaml</c>, the default), for <c>GET /api/v1/state</c>; null: it is worked out from the directory when asked.</param>
 public sealed record IdentityHostSettings(string Directory, Uri Listen, Uri? PublicUrl = null, StateSettings? State = null, StateSources? StateSources = null)
 {
@@ -56,12 +56,12 @@ public sealed record IdentityHostSettings(string Directory, Uri Listen, Uri? Pub
 
     /// <summary>
     /// The state settings and where each came from (plan 29b C07): the flags, then <see cref="EngineVariable"/> and <see cref="ConnectionVariable"/> (then the install's), then the <c>state:</c> section of <c>server.yaml</c> in
-    /// <paramref name="directory"/>, then SQLite in the directory. The file is read strictly and never created.
+    /// <paramref name="directory"/>; nothing named is refused when the state is opened. The file is read strictly and never created.
     /// </summary>
     public static ResolvedState ResolveState(string directory, Func<string, string?>? environment = null, string? engineFlag = null, string? connectionFlag = null) =>
         StateSettingsResolver.Resolve(SuiteEnvironment.StateInputs(ServiceName, SettingsFileIn(directory), engineFlag, "--state-engine", connectionFlag, "--state-connection", environment));
 
-    /// <summary>The settings <see cref="ResolveState"/> finds; null when nothing names any, which is SQLite in the directory.</summary>
+    /// <summary>The settings <see cref="ResolveState"/> finds; null when nothing names any, which a start refuses.</summary>
     public static StateSettings? StateFrom(Func<string, string?>? environment, string? engineFlag = null, string? connectionFlag = null, string? directory = null)
     {
         if (directory is null) return SuiteEnvironment.ResolveState(ServiceName, environment, engineFlag, connectionFlag);
@@ -73,12 +73,19 @@ public sealed record IdentityHostSettings(string Directory, Uri Listen, Uri? Pub
 /// <summary>The home's state database: the <c>identity</c> module (<see cref="DbDataKit.Identity.IdentityHomeState"/>), which holds everything an install's people are. A database made by the earlier structure is refused naming it (plan 29a Q16).</summary>
 public static class IdentityHostState
 {
+    /// <summary>Opens the home's state on SQL Server or PostgreSQL; settings that name SQLite, or none, are refused naming the setting (<see cref="ServiceStateEngine"/>).</summary>
+    /// <param name="settings">Where the state is; null: <see cref="IdentityHostSettings.ResolveState"/> without flags.</param>
     public static StateDatabase Open(string directory, StateSettings? settings = null, Func<string, string?>? environment = null)
     {
         System.IO.Directory.CreateDirectory(directory);
-        settings ??= new StateSettings();
+        StateSource? source = null;
+        if (settings is null)
+        {
+            var resolved = IdentityHostSettings.ResolveState(directory, environment);
+            (settings, source) = (resolved.Settings, resolved.Sources.Engine);
+        }
+        ServiceStateEngine.Require(settings, IdentityHostSettings.ServiceName, "identity home", IdentityHostSettings.SettingsFileIn(directory), source);
         var path = Path.Combine(directory, "state.db");
-        if (settings.IsSqlite) return StateOpener.Open(settings, path, DbDataKit.Identity.IdentityHomeState.Modules, StateScope.Install, appliedBy: "dbdatakit-console identity");
         // the password of a server engine is a secret reference: the home's store, then the environment
         return StateOpener.Open(settings, path, DbDataKit.Identity.IdentityHomeState.Modules, StateScope.Install, Secrets(directory, environment), "dbdatakit-console identity");
     }

@@ -149,7 +149,7 @@ public sealed class ConsoleBindingCompareTests : IAsyncLifetime
     private async Task<JsonArray> Items(string server = "Gateway")
     {
         var (status, view) = await Call(HttpMethod.Get, $"/api/bindings/compare?server={server}", _viewer);
-        Assert.Equal(HttpStatusCode.OK, status);
+        Assert.True(status == HttpStatusCode.OK, $"compare with {server}: {status} {view?.ToJsonString()}");
         return view!["items"]!.AsArray();
     }
 

@@ -208,7 +208,7 @@ public static class GatewayHost
         services.AddSingleton(sp => new PublishedSemanticModels(sp.GetRequiredService<DbDataKit.State.DefinitionStore>(), sp.GetRequiredService<SemanticModels>(),
             problem => sp.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataGateway.Semantic").LogWarning("{Problem}", problem)));
         // the data sources a client publishes to a group (O04b), written where the configuration reads them, which is then read again
-        services.AddSingleton(sp => new PublishedDataSources(sp.GetRequiredService<DbDataKit.State.DefinitionStore>(), sp.GetRequiredService<DbDataKit.State.StateDatabase>(),
+        services.AddSingleton(sp => new PublishedDataSources(sp.GetRequiredService<DbDataKit.State.DefinitionStore>(),
             ResolveDataDirectory(sp.GetRequiredService<IOptionsMonitor<GatewayOptions>>().CurrentValue),
             () => ((IConfigurationRoot)sp.GetRequiredService<IConfiguration>()).Providers.OfType<GatewayConfigDirectoryProvider>().FirstOrDefault()?.ReloadNow(),
             problem => sp.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataGateway.Definitions").LogWarning("{Problem}", problem)));
@@ -251,7 +251,7 @@ public static class GatewayHost
             var current = sp.GetRequiredService<IOptionsMonitor<GatewayOptions>>();
             var state = sp.GetRequiredService<DbDataKit.State.StateDatabase>();
             return new GatewayCache(sp.GetRequiredService<DataSourceCatalog>(), () => current.CurrentValue, () => sp.GetRequiredService<SemanticModels>(),
-                DbDataGateway.Server.State.GatewayState.IsGroup(state) ? sp.GetRequiredService<DbDataGateway.Server.State.ServingCacheEpochStore>() : null, sp.GetRequiredService<TimeProvider>(), access: sp.GetRequiredService<GatewayAccess>());
+                sp.GetRequiredService<DbDataGateway.Server.State.ServingCacheEpochStore>(), sp.GetRequiredService<TimeProvider>(), access: sp.GetRequiredService<GatewayAccess>());
         });
         services.AddHostedService(sp => new ServingCacheSyncService(sp.GetRequiredService<GatewayCache>()));
         // the physical tables the served models put access rules on (plan 22a GP12): one index for the pass-through refusal and the catalog listing, rebuilt when the set of served definitions changes
@@ -388,7 +388,7 @@ public static class GatewayHost
         builder.Services.AddHostedService(sp => new DbDataKit.State.Engines.Housekeeping.StateHousekeeping(sp.GetRequiredService<DbDataKit.State.StateDatabase>(), DbDataGateway.Server.State.GatewayState.Modules,
             DbDataGateway.Server.State.GatewayState.ScopeOf(), DbDataGateway.Server.State.GatewayState.ServiceId, options.State.ToSettings(), dataDirectory,
             sp.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataGateway.Housekeeping")));
-        // this instance's row in the state; a second instance on a SQLite state is refused (plan 20 O02)
+        // this instance's row in the state, where the instances of its group find each other (plan 20 O02)
         builder.Services.AddSingleton<DbDataGateway.Server.State.ServingInstanceLease>();
         builder.Services.AddHostedService(sp => sp.GetRequiredService<DbDataGateway.Server.State.ServingInstanceLease>());
         builder.Services.AddSingleton<IReadinessProbe>(new CertificateReadinessProbe(() => holder.Current, CertificateProvider.RenewBeforeDays));

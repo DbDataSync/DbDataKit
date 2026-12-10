@@ -3,7 +3,7 @@ using DbDataKit.State;
 
 namespace DbDataKit.Server.Tests;
 
-/// <summary>The console keeps its state on the engine its operator names (plan 13a, P11): SQLite unless flags or the environment say otherwise, and a PostgreSQL database when one is named, with the password a secret reference.</summary>
+/// <summary>The console keeps its state on the SQL Server or PostgreSQL database its operator names (plan 13a, P11), with the password a secret reference; SQLite, or nothing named, is refused naming the setting.</summary>
 public sealed class ConsoleStateEngineTests : IDisposable
 {
     private readonly string directory = Directory.CreateTempSubdirectory("ddk-console-state").FullName;
@@ -13,7 +13,6 @@ public sealed class ConsoleStateEngineTests : IDisposable
     [Fact]
     public void A_state_database_from_before_the_modules_is_refused_naming_the_database_and_is_left_as_it_was()
     {
-        // the console's own database: on SQLite the file in its directory, which the console opens there
         using var database = TestStateDatabase.CreateFor(directory);
         // what an earlier console wrote: one schema version for the whole database
         var old = database.Open(new StateSchema([IdentitySchema.Accounts, IdentitySchema.Invites, NotificationSchema.Feed, IdentitySchema.AccountKeys]));
@@ -21,13 +20,13 @@ public sealed class ConsoleStateEngineTests : IDisposable
 
         var refused = Assert.Throws<InvalidOperationException>(() => ConsoleState.Open(directory, database.ResolvedSettings));
 
-        Assert.Contains(database.IsServer ? database.Name : "state.db", refused.Message);
+        Assert.Contains(database.Name, refused.Message);
         Assert.Contains("one schema version", refused.Message);
         Assert.Single(new UserStore(old).List());   // refused, not converted and not damaged
     }
 
     [Fact]
-    public void Nothing_named_is_sqlite_in_the_console_directory_and_the_flags_win_over_the_environment()
+    public void Nothing_named_is_refused_naming_the_settings_and_the_flags_win_over_the_environment()
     {
         Assert.Null(ConsoleState.SettingsFrom(_ => null));
 
@@ -37,9 +36,20 @@ public sealed class ConsoleStateEngineTests : IDisposable
         var flagged = ConsoleState.SettingsFrom(name => name == ConsoleState.EngineVariable ? "mssql" : null, "postgres", "Host=b");
         Assert.Equal(("postgres", "Host=b"), (flagged!.Engine, flagged.ConnectionString));
 
-        var database = ConsoleState.Open(directory);
-        Assert.Equal(StateEngineIds.Sqlite, database.Dialect.Engine);
-        Assert.True(File.Exists(Path.Combine(directory, "state.db")));
+        var refused = Assert.Throws<ServiceStateEngineException>(() => ConsoleState.Open(directory, environment: _ => null));
+        Assert.Contains("No state engine is named for the console", refused.Message);
+        Assert.Contains(ConsoleState.SettingsFileIn(directory), refused.Message);
+        Assert.Contains("DBDATAKIT_STATE_SERVER_ENGINE", refused.Message);
+        Assert.False(File.Exists(Path.Combine(directory, "state.db")));
+    }
+
+    [Fact]
+    public void A_state_that_names_sqlite_is_refused_naming_where_it_was_named()
+    {
+        var refused = Assert.Throws<ServiceStateEngineException>(() => ConsoleState.Open(directory, environment: name => name == "DBDATAKIT_STATE_ENGINE" ? "sqlite" : null));
+        Assert.Contains("The state engine of the console is 'sqlite' (named by environment variable DBDATAKIT_STATE_ENGINE)", refused.Message);
+        Assert.Contains("SQLite is no longer a service's state engine", refused.Message);
+        Assert.False(File.Exists(Path.Combine(directory, "state.db")));
     }
 
     [Fact]
@@ -55,7 +65,6 @@ public sealed class ConsoleStateEngineTests : IDisposable
         var users = new IdentityUserStore(opened);
         var made = users.CreateUser("Pat", null, UserRole.Admin);
         Assert.Equal(made.Id, users.List().Single().Id);
-        // a server engine keeps no SQLite file; on SQLite the users are in the console directory's own file
-        Assert.Equal(!database.IsServer, File.Exists(Path.Combine(directory, "state.db")));
+        Assert.False(File.Exists(Path.Combine(directory, "state.db")));
     }
 }

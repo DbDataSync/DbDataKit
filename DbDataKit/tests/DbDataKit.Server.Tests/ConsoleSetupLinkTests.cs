@@ -8,6 +8,7 @@ namespace DbDataKit.Server.Tests;
 /// The setup link of a new install (plan 23a FQ19): <c>dbdatakit-console setup link</c> on the machine makes the first-run invitation again, as an address that works once and ends, replaces the unused links, rewrites <c>FIRST-RUN.txt</c>, is
 /// recorded in the audit, and is refused once the console has a user. The link's lifetime is the setting <c>setup.link_lifetime_hours</c> of <c>settings.yaml</c>.
 /// </summary>
+[Trait("Category", "WindowsSensitive")]   // the settings file read, with its line numbers in the error
 public sealed class ConsoleSetupLinkTests : IDisposable
 {
     private readonly string directory = Path.Combine(Path.GetTempPath(), "ddk-setup-link-" + Guid.NewGuid().ToString("N")[..8]);

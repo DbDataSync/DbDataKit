@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Text.RegularExpressions;
 using DbDataKit.Hosting.Cli;
 using DbDataKit.Hosting.Startup;
@@ -39,7 +38,6 @@ public sealed partial class ConsoleSingleServer(string directory, Func<string, s
         var state = ConsoleState.Open(Directory, ConsoleState.Resolve(Directory, environment).Settings, environment);
         var account = Environment.UserName;
         var minted = new ConsoleJoins(state).Mint(new JoinScope(product, ServerRole.Admin), account, $"{account} (setup single-server)", actorKind: "command");
-        GiveBackToFolderOwner(Directory);
         var path = ServerJoin.RequestPath(member.DataFolder);
         JoinRequestFile.From(address.GetLeftPart(UriPartial.Authority), Thumbprints.Format(fingerprint), minted.Token).Write(path);
         return path;
@@ -71,20 +69,4 @@ public sealed partial class ConsoleSingleServer(string directory, Func<string, s
 
     [GeneratedRegex(@"https://\S+/invite#\S+")]
     private static partial Regex SetupLinkIn();
-
-    // Opening the console's SQLite state as root can make its journal files (state.db-wal, state.db-shm) root's, which the console's own user then
-    // cannot write: what this command made in the console's folder goes back to the folder's owner
-    private static void GiveBackToFolderOwner(string folder)
-    {
-        if (OperatingSystem.IsWindows() || !Environment.IsPrivilegedProcess) return;
-        foreach (var file in System.IO.Directory.EnumerateFiles(folder, "state.db*"))
-        {
-            try
-            {
-                using var chown = Process.Start(new ProcessStartInfo("chown", ["--reference=" + folder, file]) { UseShellExecute = false, RedirectStandardError = true });
-                chown?.WaitForExit(10_000);
-            }
-            catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException) { /* the console's start says which file it cannot open */ }
-        }
-    }
 }

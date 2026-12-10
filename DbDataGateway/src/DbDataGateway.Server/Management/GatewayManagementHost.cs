@@ -149,7 +149,7 @@ public static class GatewayManagementHost
         var serverYaml = GatewayConfigFile.PathIn(dataDirectory);
         // the pairing codes wait in the data directory, not in the configuration folder a person keeps under version control; a group keeps them, its paired clients and its instance id in its state (plan 20 O04)
         var state = app.Services.GetRequiredService<DbDataKit.State.StateDatabase>();
-        var files = new PairingFiles(serverYaml, Path.Combine(dataDirectory, "pairing-codes.json"), DbDataGateway.Server.State.GatewayState.IsGroup(state) ? state : null);
+        var files = new PairingFiles(serverYaml, Path.Combine(dataDirectory, "pairing-codes.json"), state);
         var instanceId = files.InstanceId("gateway", "dbdatakit-gateway server");
         if (files.Group is not null && GroupIdentity.Differs(instanceId, serverYaml) is { } own)
             app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataGateway.Management").LogWarning(

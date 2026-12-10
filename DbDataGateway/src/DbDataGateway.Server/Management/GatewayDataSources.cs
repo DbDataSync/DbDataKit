@@ -408,6 +408,7 @@ public sealed partial class GatewayDataSources(
             return ManagementResult.Problem(404, $"There is no paired server client '{request.Client}'; only a Build server (or another server client) can take a data source over.");
 
         var file = FileOf(name);
+        if (!File.Exists(file) && published?.Text(name) is not null) return await AdoptInGroupAsync(name, client, caller, cancellationToken);
         if (!File.Exists(file)) return ManagementResult.Problem(404, $"There is no data source '{name}'.");
         var text = File.ReadAllText(file);
         var current = DbDataKit.Connections.ConnectionDefinitionLoader.LoadDatabaseConnection(text, file).Definition;
@@ -446,6 +447,50 @@ public sealed partial class GatewayDataSources(
         {
             ["name"] = name, ["managed_by"] = client.Id, ["adopted"] = true, ["previous_owner"] = current?.ManagedBy, ["version"] = result.Value,
             ["replaced_by_next_publish"] = new JsonArray([.. policyFields.Select(f => (JsonNode?)JsonValue.Create(f))]),
+        });
+    }
+
+    /// <summary>
+    /// Hands a data source a client published to the group to another server client: the group's next version is the same file with the new owner
+    /// in its <c>managed_by</c> line, served here at once and by every other instance when it next looks. A published file never carries a serving
+    /// policy, so nothing else changes.
+    /// </summary>
+    private async Task<ManagementResult> AdoptInGroupAsync(string name, PairedClient client, ManagementCaller caller, CancellationToken cancellationToken)
+    {
+        var text = published!.Text(name)!;
+        var current = DbDataKit.Connections.ConnectionDefinitionLoader.LoadDatabaseConnection(text, name + ".yaml").Definition;
+        if (string.Equals(current?.ManagedBy, client.Id, StringComparison.Ordinal))
+            return ManagementResult.Ok(new JsonObject { ["name"] = name, ["managed_by"] = client.Id, ["adopted"] = false, ["version"] = VersionOf(text), ["group"] = true });
+
+        var adopted = ManagedByLine().IsMatch(text) ? ManagedByLine().Replace(text, $"managed_by: {client.Id}", 1) : (text.EndsWith('\n') ? text : text + "\n") + $"managed_by: {client.Id}\n";
+        var candidate = validation.ValidateFiles(new Dictionary<string, string> { [$"connections/{name}.yaml"] = adopted });
+        if (candidate.Body["valid"]?.GetValue<bool>() != true)
+            return new ManagementResult(400, new JsonObject { ["error"] = "The data source with that owner is not valid, so nothing was written.", ["valid"] = false, ["diagnostics"] = candidate.Body["diagnostics"]!.DeepClone() });
+
+        WriteResult<string> result;
+        try
+        {
+            result = await _guard.RunAsync(name, VersionOf(text), () => Task.FromResult(published.Text(name) is { } now ? VersionOf(now) : null), () =>
+            {
+                published.Publish(name, adopted, Who(caller));
+                return Task.FromResult(VersionOf(adopted));
+            }, cancellationToken);
+        }
+        catch (PublishRefusedException refused)
+        {
+            Record(caller, "data-source adopt", name, "refused");
+            return new ManagementResult(409, new JsonObject { ["error"] = refused.Message });
+        }
+        if (!result.Applied)
+        {
+            Record(caller, "data-source adopt", name, "stale");
+            return new ManagementResult(409, new JsonObject { ["error"] = "The data source changed while it was being adopted; try again.", ["current_version"] = result.CurrentVersion });
+        }
+        Record(caller, "data-source adopt", name, $"adopted by {client.Id}");
+        return ManagementResult.Ok(new JsonObject
+        {
+            ["name"] = name, ["managed_by"] = client.Id, ["adopted"] = true, ["previous_owner"] = current?.ManagedBy, ["version"] = result.Value, ["group"] = true,
+            ["replaced_by_next_publish"] = new JsonArray(),
         });
     }
 

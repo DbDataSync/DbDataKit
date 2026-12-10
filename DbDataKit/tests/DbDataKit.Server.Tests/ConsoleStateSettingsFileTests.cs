@@ -4,7 +4,8 @@ using DbDataKit.State;
 
 namespace DbDataKit.Server.Tests;
 
-/// <summary>Plan 29b C07: the console reads the <c>state:</c> section of <c>settings.yaml</c> in its directory, with the flag first, then the environment, then the file, then SQLite.</summary>
+/// <summary>Plan 29b C07: the console reads the <c>state:</c> section of <c>settings.yaml</c> in its directory, with the flag first, then the environment, then the file; nothing named is refused.</summary>
+[Trait("Category", "WindowsSensitive")]   // the settings file written and read, with Windows paths in it
 public sealed class ConsoleStateSettingsFileTests : IDisposable
 {
     private readonly string directory = Directory.CreateTempSubdirectory("ddk-console-c07").FullName;
@@ -37,16 +38,30 @@ public sealed class ConsoleStateSettingsFileTests : IDisposable
     }
 
     [Fact]
-    public void Nothing_named_is_sqlite_and_no_settings_file_is_created()
+    public async Task Nothing_named_stops_the_start_naming_the_setting_and_no_file_is_created()
     {
         var resolved = ConsoleState.Resolve(directory, _ => null);
-
-        Assert.True(resolved.Settings.IsSqlite);
         Assert.Equal(StateSources.Defaults, resolved.Sources);
-        var database = ConsoleState.Open(directory, resolved.Settings);
-        WriteAndRead(database);
-        Assert.True(File.Exists(Path.Combine(directory, "state.db")));
+
+        var run = await Run(_ => null, "server", "run", "--listen", "https://localhost:0");
+
+        Assert.Equal(DbDataKit.State.Cli.StateExit.Settings, run.Exit);
+        Assert.Contains("No state engine is named for the console", run.Err);
+        Assert.Contains(SettingsFile, run.Err);
+        Assert.False(File.Exists(Path.Combine(directory, "state.db")));
         Assert.False(File.Exists(SettingsFile));
+    }
+
+    [Fact]
+    public async Task A_settings_file_that_names_sqlite_stops_the_start_naming_the_file()
+    {
+        new StateSettingsWriter().Write(SettingsFile, new StateSettings("sqlite"));
+
+        var run = await Run(_ => null, "server", "run", "--listen", "https://localhost:0");
+
+        Assert.Equal(DbDataKit.State.Cli.StateExit.Settings, run.Exit);
+        Assert.Contains($"The state engine of the console is 'sqlite' (named by file {SettingsFile})", run.Err);
+        Assert.False(File.Exists(Path.Combine(directory, "state.db")));
     }
 
     [Theory]
@@ -146,12 +161,12 @@ public sealed class ConsoleStateSettingsFileTests : IDisposable
     }
 
     [Fact]
-    public async Task State_init_for_a_service_writes_nothing_and_the_console_stays_on_its_file()
+    public async Task State_init_for_a_service_needs_a_server_engine()
     {
         var init = await Run(_ => null, "state", "init", "--topology", "service");
 
-        Assert.Equal(0, init.Exit);
-        var database = ConsoleState.Open(directory, ConsoleState.Resolve(directory, _ => null).Settings);
-        Assert.Equal(StateEngineIds.Sqlite, database.Dialect.Engine);
+        Assert.Equal(CliExit.Usage, init.Exit);
+        Assert.Contains("--topology service needs --engine mssql or --engine postgres", init.Out + init.Err);
+        Assert.False(File.Exists(SettingsFile));
     }
 }

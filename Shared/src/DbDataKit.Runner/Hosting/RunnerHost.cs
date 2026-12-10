@@ -18,9 +18,6 @@ namespace DbDataKit.Runner;
 /// renews the registration every <see cref="RunnerHostSettings.InstanceHeartbeat"/> (and registers again if the group marked it gone). At stop it ends the loop with its grace period (running tasks are cancelled, their items go back to
 /// the queue), marks the instance gone and closes the socket, so a stop leaves no instance live and no run running.
 /// </summary>
-/// <summary>The state is SQLite, which one runner at a time may use, and another instance is live on it (plan 28a R11).</summary>
-public sealed class SecondInstanceException(string message) : InvalidOperationException(message);
-
 public class RunnerHost(RunnerHostSettings settings, StateDatabase state, ILogger? logger = null) : IAsyncDisposable
 {
     private readonly ILogger _log = logger ?? NullLogger.Instance;
@@ -133,14 +130,6 @@ public class RunnerHost(RunnerHostSettings settings, StateDatabase state, ILogge
         Directory.CreateDirectory(settings.ScratchDirectory);
 
         var instances = new RunnerInstances(state);
-        var others = LiveOthers(instances);
-        if (!RunnerNames.IsGroup(state) && others.Count > 0)
-        {
-            var first = others[0];
-            throw new SecondInstanceException(
-                $"Another runner instance ({first.Instance.Id}, host {first.Instance.Host}, started {first.Instance.StartedAt:u}, last heartbeat {first.Instance.HeartbeatAt:u}) is running against this state database, which is SQLite: one runner may use it. " +
-                "Stop that one, or run a group of runners against a SQL Server or PostgreSQL state (DBDATAKIT_STATE_RUNNER_ENGINE and DBDATAKIT_STATE_RUNNER_CONNECTION).");
-        }
 
         _host = await RunnerProtocolHost.StartAsync(new RunnerProtocolHostOptions { Directory = settings.SocketDirectory }, cancellationToken).ConfigureAwait(false);
         var payloads = new PayloadStore(state);
@@ -166,8 +155,8 @@ public class RunnerHost(RunnerHostSettings settings, StateDatabase state, ILogge
             AuthorCode = settings.Sandbox is { } sandbox ? AuthorCodeOf(sandbox) : null,
         });
 
-        // the runs a process that died left behind: those of a SQLite state are this runner's alone; a group's are only marked when no instance of it is live (another one may be running them)
-        if (!RunnerNames.IsGroup(state) || instances.ListLive(settings.InstanceLease).Count == 0)
+        // the runs a process that died left behind: only marked when no instance of the group is live (another one may be running them)
+        if (instances.ListLive(settings.InstanceLease).Count == 0)
         {
             var interrupted = executor.InterruptStaleRuns(state.Time.GetUtcNow());
             if (interrupted > 0) _log.LogWarning("{Count} run(s) of an earlier process were still marked running and are now marked interrupted.", interrupted);
@@ -209,10 +198,6 @@ public class RunnerHost(RunnerHostSettings settings, StateDatabase state, ILogge
         _log.LogInformation("Runner {Instance} serving the channels {Channels} (task host {TaskHost}).", _instance, string.Join(", ", settings.Channels), TaskHostPath);
     }
 
-    /// <summary>The live instances of the group other than this process: a row inside its lease whose process, when it is on this machine, still runs (a crashed process's row stays inside its lease for a while).</summary>
-    private List<LiveInstance> LiveOthers(RunnerInstances instances) =>
-        [.. instances.LiveInstances(settings.InstanceLease).Where(i => i.Instance.Id != _instance && !(i.Instance.Host == Environment.MachineName && !ProcessRuns(i)))];
-
     private static bool ProcessRuns(LiveInstance instance)
     {
         if (!instance.Capabilities.TryGetValue("process_id", out var text) || !int.TryParse(text, out var pid)) return true;
@@ -243,7 +228,7 @@ public class RunnerHost(RunnerHostSettings settings, StateDatabase state, ILogge
             instances.Remove(dead.Instance.Id);
         }
 
-        inherited.AddRange(instances.RemoveLapsed(settings.ServiceId, Environment.MachineName, id, settings.InstanceLease, anyHost: !RunnerNames.IsGroup(state)));
+        inherited.AddRange(instances.RemoveLapsed(settings.ServiceId, Environment.MachineName, id, settings.InstanceLease));
         foreach (var label in inherited.Distinct(StringComparer.Ordinal)) instances.SetLabel(id, label, InstanceLabel.Admin);
         lock (_gate) _instance = id;
     }

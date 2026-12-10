@@ -10,6 +10,7 @@ namespace DbDataKit.Server.Tests;
 /// <c>server run</c> starts through the shared startup sequence: a start that fails leaves <c>startup-failure-dbdatakit-console.txt</c> in the logs folder
 /// of the data folder (<see cref="SuiteServices.LogsRootFor"/>) and exits non-zero; a clean start leaves none.
 /// </summary>
+[Trait("Category", "WindowsSensitive")]   // a folder's access list and the settings file read at start
 public sealed class ServerStartupTests : IDisposable
 {
     private readonly string _directory = Directory.CreateTempSubdirectory("dbdk-start-").FullName;

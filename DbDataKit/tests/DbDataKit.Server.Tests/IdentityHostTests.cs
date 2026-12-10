@@ -16,6 +16,7 @@ namespace DbDataKit.Server.Tests;
 /// Plan 13a U15: the identity home run on its own (<c>dbdatakit-console identity run</c>), and moved out of wherever it ran. A console signs in through it; the home is stopped and started again from a copy of its directory at the same
 /// address (a different process, a different folder, as a move to another machine is); the console's session, its refresh token, its client, the roles and the tokens all keep working.
 /// </summary>
+[Trait("Category", "WindowsSensitive")]   // the key ring's access lists, which Windows keeps apart from the file modes
 public sealed class IdentityHostTests : IAsyncLifetime
 {
     private readonly string root = Path.Combine(Path.GetTempPath(), "ddk-idhost-" + Guid.NewGuid().ToString("N")[..8]);
@@ -171,8 +172,9 @@ public sealed class IdentityHostTests : IAsyncLifetime
     private static string[] Roles(JsonNode echo) => [.. echo["roles"]!.AsArray().Select(r => (string)r!)];
 
     /// <summary>
-    /// Copies the home's folder as an operator moving it does (<c>cp -a</c>: the key ring keeps its 700 mode, which the secret store checks); the
-    /// state stays on its database server, which the moved home names as before.
+    /// Copies the home's folder as an operator moving it does (<c>cp -a</c>, or <c>robocopy /COPYALL</c> on Windows: the key ring keeps its 700 mode or
+    /// its access list, which the secret store that reads the state's password checks); the state stays on its database server, which the moved home
+    /// names as before.
     /// </summary>
     private static void Copy(string from, string to)
     {
@@ -183,15 +185,41 @@ public sealed class IdentityHostTests : IAsyncLifetime
     private static void CopyFolder(string from, string to)
     {
         Directory.CreateDirectory(to);
-        if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(to, File.GetUnixFileMode(from));
+        if (OperatingSystem.IsWindows()) CopyAccessList(new DirectoryInfo(from), new DirectoryInfo(to));
+        else File.SetUnixFileMode(to, File.GetUnixFileMode(from));
         foreach (var file in Directory.GetFiles(from))
         {
             var target = Path.Combine(to, Path.GetFileName(file));
             File.Copy(file, target);
-            if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(target, File.GetUnixFileMode(file));
+            if (OperatingSystem.IsWindows()) CopyAccessList(new FileInfo(file), new FileInfo(target));
+            else File.SetUnixFileMode(target, File.GetUnixFileMode(file));
         }
 
         foreach (var directory in Directory.GetDirectories(from)) CopyFolder(directory, Path.Combine(to, Path.GetFileName(directory)));
+    }
+
+    /// <summary>
+    /// Gives <paramref name="to"/> the access list of <paramref name="from"/> when that one is restricted (inheritance off, as the secret store makes the
+    /// key ring); a copy otherwise inherits its new folder's list. A security object read and written back unchanged is not written at all, so the
+    /// protection is set on it again, which marks its rules for writing.
+    /// </summary>
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    private static void CopyAccessList(FileSystemInfo from, FileSystemInfo to)
+    {
+        if (from is DirectoryInfo directory)
+        {
+            var list = directory.GetAccessControl(System.Security.AccessControl.AccessControlSections.Access);
+            if (!list.AreAccessRulesProtected) return;
+            list.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
+            ((DirectoryInfo)to).SetAccessControl(list);
+        }
+        else
+        {
+            var list = ((FileInfo)from).GetAccessControl(System.Security.AccessControl.AccessControlSections.Access);
+            if (!list.AreAccessRulesProtected) return;
+            list.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
+            ((FileInfo)to).SetAccessControl(list);
+        }
     }
 
     private static readonly TimeSpan PastTheInterval = FederationPolicy.DefaultRefreshInterval + TimeSpan.FromSeconds(5);

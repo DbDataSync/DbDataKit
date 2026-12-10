@@ -12,7 +12,8 @@ Before any of it is built, a spike proves the parts the design rests on, on Wind
 - Docker Compose quickstart (`dist/compose`) with one image per service for the console and the Gateway.
 - The sandbox runtime image and wslc support (`DbDataKit.Sandbox.Wslc`), with the probe `Shared/tests/DbDataKit.Sandbox.WslcProbe` (a session from a
   service, under a local and a virtual account, and the policy check), run in CI by `sandbox-wslc.yml` on Windows Server 2025.
-- State engines: SQLite, SQL Server and PostgreSQL (`DbDataKit.State*`, about 90 files touch SQLite).
+- State engines: a service's state is on SQL Server or PostgreSQL; SQLite stays for state one program keeps for itself (`dbdatasync`'s run state,
+  `RunSimulator`, `dbdatabuild connection refresh --check-results`).
 - Installs: MSI (`dist/msi.py`, `dist-msi-ci.yml`), `install.sh`, `install.ps1 -InstallService`, Scoop; Windows and systemd hosting per service.
 - The development instance runs the four services as processes (`scripts/dev-instance.sh`), with SQLite state.
 
@@ -25,7 +26,6 @@ Before any of it is built, a spike proves the parts the design rests on, on Wind
 | CTRIMAGE-9 | The Runner's and the Workspace's images (neither has a Dockerfile today) and the minimal runtime image for sandboxed runs, with its own user, `tar` (the host copies a run's files in and out with it) and none of the services' programs, which replaces `DbDataSandbox/runtime-image` and is named by the launcher's `runtimes` setting. Until CTRSANDBOX-1, a Runner in a container has no sandbox and runs author code only with `sandbox.missing: allow` | CTRIMAGE-2 | M | CI builds the three images and the setuid check passes; `dist/compose/check.sh` starts the four services, each as its own user ID, joined, and a Build refresh task runs on the Runner's container |
 | CTRIMAGE-3 | A service's files split between a host folder and a volume. Today a service has one folder (`DBDATAKIT_DATA_<X>`, `/data` in the images) with its settings, secrets, certificate and state. On the host folder: `server.yaml` or `settings.yaml`, `join-request.yaml`, `FIRST-RUN.txt`, `startup-failure-*.txt` and backups. On the volume: the secret store and its key ring, the certificate, git workspaces, packages, caches and DuckDB files, under a second folder setting beside `DBDATAKIT_DATA_<X>`. Every path comes from configuration, so no service code depends on running in a container. The Gateway's local admin channel (the only one today; the other three get theirs with INSTALLER-7) is a socket in a folder inside its own container (a tmpfs or the volume, since the root is read-only), which no other container mounts. The development docs say Windows development runs in WSL with the checkout in the distro's file system | CTRIMAGE-9 | M | the image test starts each service with its host folder and volume and finds each file where the list puts it; no container sees another's volume or admin channel; `scripts/dev-instance.sh start` still runs the four services as processes |
 | CTRIMAGE-5 | The old install paths removed: the MSI and its jobs, the per-service installs and the per-service Windows and systemd hosting of the four services, and the Windows CI runs of their suites. The code the direction lists under "Kept through the removals" stays, with its tests and the Windows CI jobs that run them (the Gateway's 32-bit worker, the SSAS executor and the `semantic-ssas` job), so the ODBC proxy (ODBCPROXY-4, ODBCPROXY-5) takes them over later and nothing is lost for good: 32-bit ODBC sources and SSAS have no path from the containers until then (owner, 2026-12-06: a gap in features is fine, losing one is not). It lists the tasks and documents it voids and updates them | CTRHOST-1, CTRHOST-8 | M | CI passes with those jobs gone, `scripts/checks.py` passes, and the kept code's tests still run |
-| CTRIMAGE-8 | SQLite is no longer a service's state engine: a service's configuration (and `state move`, and the console's state connections) that names SQLite fails at start or is refused, naming the setting; the services' state suites run on SQL Server and PostgreSQL only. The SQLite engine stays in `DbDataKit.State` for local, single-process uses, which a production state engine never is: Sync's own run state (`DbDataSync.State`), `RunSimulator` in `DbDataKit.Jobs.Testing` (an author's job tests with no server) and `dbdatabuild connection refresh --results` (owner, 2026-12-06: the reasons for removing SQLite were its locking and its tests on Windows, and that no production state is SQLite; both are avoided this way). Tests of SQLite-only service behaviour go with it; SQLite may stay in tests wherever it helps, during the transition or for good (owner, 2026-12-06). The quickstart uses a PostgreSQL container. It lists what it voids (CI-21, CI-24, the SQLite rows of the docs, among them the write-ahead log setting in `Shared/src/DbDataKit.State/README.md`) and updates them. The places found by the audit of the tests' move to PostgreSQL: behaviour tied to "SQLite is one instance's state" (`GatewayState.IsGroup`, `RunnerNames.IsGroup`, `ServingInstanceLease`, `RunnerHost`, `ConsoleActivitySource`, the SQLite path of `ConsoleKnowledgeIndex`; with SQLite gone every state is a group's); `StateConnections.tsx`, `stateApi.ts`, `StateConnectionsController`, `ConsoleStateConnections`; `state move --to-sqlite` and the API's `sqlite_path`; `StateEndpoint.SqliteFile`; `EngineSupport` (SQLite 3.35); the four `dist.json` notes, `scripts/check_dist_state.py`, `dist/README.md`; `scripts/affected.py`'s SQLite patterns; the Playwright story `runner.spec.ts` that writes the Runner's `state.db`; the tests that stay on SQLite until this task (the Gateway's `ManagementTests` started `Alone`, `GroupStateTests.A_second_instance_against_a_sqlite_state...`, `GatewayStateSettingsTests.Nothing_named_is_sqlite...`; the console's `ConsoleStateEngineTests`, `ConsoleStateSettingsFileTests`, `ConsoleActivityTests.On_its_own_sqlite_file...`, `ConsoleScaleOutTests`, `ConsoleStateSnapshotVerbTests.On_sqlite_...`; the Runner's `GroupTests.SQLite_refuses_a_second_server...`, `RunnerServerTests.A_restart_marks_the_runs...`, the `StateApiTests` dry run to a SQLite file) | none | M | the services' state suites pass with no SQLite rows; a test starts a service with `engine: sqlite` and checks the message; Sync's, `RunSimulator`'s and Build's SQLite uses still pass their tests |
 | CTRIMAGE-10 | The release builds and pushes the service images and the runtime image in place of the two image rows of `suite-release.yml`, writes their digests into the release's metadata (which the host service checks, CTRHOST-4), and releases the host service as a product (its `dist.json`) | CTRIMAGE-9, CTRHOST-1 | M | a release dry run in CI builds the images and the metadata lists a digest for each; the old image rows are gone |
 | CTRIMAGE-12 | The owner's first run of the test-domain lab (`testenv/windows-domain/`, its README has the steps from a bare Ubuntu machine to `results.zip`, and what to send back when a step fails) on the owner's Ubuntu machine with KVM, with the fixes to `testenv/windows-domain/` that run finds; then the owner's run of the spike in that lab, the half of the spike CI cannot run, and the check before a release that is not for testing (owner, 2026-12-06: it does not gate phase 2): the checks that need the domain, a second machine, a restart and a soak; a session writes the results into the plan's direction file and changes the tasks they decide. The spike package and its CI half are built: `Shared/tests/DbDataKit.Containers.Spike` (its `package/README.md` has the owner's steps), the jobs `spike` and `spike-images` of `sandbox-wslc.yml`, and what CI found in SPIKE.md | none | S | the lab is built from its README's steps and `spike.ps1 check` passes on `srv1`, with the README changed for every fix the run needed; the owner's `results.zip` is recorded in the direction file, with the tasks it changes |
 | CTRIMAGE-14 | What is left of the tests' move to the run's state engine: CI shows that the test changes hold there. The changes are built (the Servers suite's four tests and the State CLI's, State API's and verb tests reach their databases through `DbDataKit.Testing.State`; `StateEngines.cs` is gone; the library has a core without xunit, `DbDataKit.Testing.State.Core`, which Sync's `RunnerRig` and State.Engines' `ServiceScratch` use; `scripts/check_test_state_access.py`; the Gateway's group tests on `TestEngines.AnyServer`). The services' suites run on SQL Server and PostgreSQL only, since services refuse SQLite at start (CTRIMAGE-8) | none | S | in CI: the Gateway's suite passes with `DBDATAKIT_TEST_STATE_ENGINE=mssql` and `=postgres`, the console's `test` job passes within its 20 minutes, and the Runner's `state-engines` job passes |
@@ -40,7 +40,7 @@ Before any of it is built, a spike proves the parts the design rests on, on Wind
 
 ## Proposed decisions
 
-### CTRIMAGE-P24: Sync's `StateEngineFixture` keeps its own way to its databases (default, awaiting the owner)
+### CTRIMAGE-P35: Sync's `StateEngineFixture` keeps its own way to its databases (default, awaiting the owner)
 
 **Context.** The test state library has a core without xunit (`DbDataKit.Testing.State.Core`), which Sync's `RunnerRig` now uses to make the
 Runner's state database. Sync's `StateEngineFixture` makes the databases of Sync's cross-engine state tests itself.
@@ -80,7 +80,103 @@ machine with Docker and a PostgreSQL with GSSAPI in the domain. The test-domain 
 password, an SPN on the account), and CI checks it on every run. Option 3 is the one to take if the owner's run finds a difference between the
 two domains in S19 to S21; it would be a task of its own.
 
-### CTRIMAGE-P26: the Gateway's tests of how its state is chosen still name each server engine (default, awaiting the owner)
+### CTRIMAGE-P26: a service with no state named stops at start (default, awaiting the owner)
+
+Ana installs the Runner and types `dbdatakit-runner server run` with no `state:` section and no `DBDATAKIT_STATE_*` variable. Before, that meant a
+SQLite `state.db` in the runner's folder. Now the runner exits with exit code 10 and says: "No state engine is named for the Runner: its state is
+on SQL Server or PostgreSQL. Name the database in the state: section of <folder>/server.yaml (engine: postgres or mssql, and connection), or in
+DBDATAKIT_STATE_RUNNER_ENGINE and DBDATAKIT_STATE_RUNNER_CONNECTION ...". The same holds for the console, its identity home, the Gateway and the
+Workspace server, and for their `state` verbs other than `state init`.
+
+- A (built): refuse, naming the setting; there is no default database.
+- B: default to a PostgreSQL on `localhost:5432` with a database named after the service, refusing only when it does not answer.
+
+Recommendation: A. A default address would start a service on a database nobody chose; the container host (CTRHOST) is the place that brings a
+PostgreSQL for a single machine.
+
+### CTRIMAGE-P27: `state init --topology service` is a database of the service's own (default, awaiting the owner)
+
+`--topology service` was "a SQLite file per service". Now `dbdatakit-gateway state init --topology service --engine postgres --connection
+"Host=db;Database=gateway;Username=gateway;Password=secret:state-db"` writes the `state:` section for a SQL Server or PostgreSQL database that only
+this service uses, with the built-in schema names; without `--engine` and `--connection` it is refused with exit 2.
+
+- A (built): keep the name `service` with that meaning.
+- B: remove `service`, leaving `group` and `install`.
+
+Recommendation: A. A service of its own on its own database is the common case of one machine, and it is what the `dist.json` notes and the
+release note tell an administrator to run.
+
+### CTRIMAGE-P29: the old install paths start no service until someone names a database (default, awaiting the owner)
+
+No installer writes a `state:` section. After an MSI, Scoop, `install.sh` or `setup single-server` install, each service stops at its first start
+until an administrator runs `<program> state init --topology service --engine postgres --connection ...` (the `dist.json` notes and
+`dist/README.md` say so). The tests of those paths that start services with no database fail when run: `dist-msi-ci.yml`'s pairing and announce
+tests (run by hand), and the suite release's install tests (`suite-scoop-e2e.ps1`, `suite-single-server-e2e.*`, `suite-systemd-e2e.sh`, dry runs
+only). The Gateway's MSI test no longer expects its service to run with no configuration.
+
+- A (built): leave the installers and their tests as they are; CTRIMAGE-5 removes them and the container host brings the database.
+- B: give `setup single-server` a `--state-connection` that names each service's database, and give the install tests a PostgreSQL (a task of
+  INSTALLER, about M).
+
+Recommendation: A. B builds on code that CTRIMAGE-5 deletes.
+
+### CTRIMAGE-P30: a SQLite change no longer runs the Windows legs of a pull request (default, awaiting the owner)
+
+`scripts/affected.py` treated SQLite's files and lines (`*Sqlite*`, `journal_mode`, `Microsoft.Data.Sqlite`) as Windows-sensitive, because the
+services' Windows tests ran on SQLite. A pull request that changes `SqliteStateDialect.cs` now runs the Linux legs only; the Windows legs run in
+the full run.
+
+- A (built): SQLite is not Windows-sensitive.
+- B: keep the patterns, since `dbdatasync` and `RunSimulator` still keep a SQLite file on Windows.
+
+Recommendation: A. The locking trouble SQLite had on Windows came from a service's many writers; a local state has one program.
+
+### CTRIMAGE-P31: the SQLite code of the state library stays for the local uses (default, awaiting the owner)
+
+The audit named `StateEndpoint.SqliteFile` and the SQLite row of `EngineSupport` (3.35). Both stay: `dbdatasync`, `RunSimulator` and
+`dbdatabuild connection refresh --check-results` open their SQLite files through them, and `state verify --other-sqlite` compares one. A service
+never reaches them, since its start and its `state` verbs refuse SQLite first.
+
+- A (built): keep them.
+- B: move the local uses to an API of their own and delete them from the services' path.
+
+Recommendation: A; B is a refactoring with no behaviour to show for it.
+
+### CTRIMAGE-P32: CI-21 stays until CTRIMAGE-5 (question, awaiting the owner)
+
+The task that removed SQLite as a service's state engine was written to void CI-21, the Windows flake of `ProtocolTests.A_job_that_ignores_the_cancel...(engine: "Sqlite")`. That theory row is
+a local use (the Jobs library's own store) and still runs on Windows in the shared libraries' job, so the flake can still happen after this task.
+`planning/CI.md` now says CI-21 goes with CTRIMAGE-5, as `planning/plans/CONTAINERS/PHASES.md` already did.
+
+- A (written): CI-21 stays until the Windows runs it serves are gone.
+- B: drop CI-21 now and accept the flake on the shared job.
+
+Recommendation: A.
+
+### CTRIMAGE-P33: an administrator hands a group's data source to another client (default, awaiting the owner)
+
+Every Gateway now keeps its state on a server engine, so a data source a client publishes is the group's, kept in the state and served from
+`group/connections/`. `POST /api/v1/data-sources/{name}/adopt` only knew a file in the configuration folder: an administrator who hands the
+data source `sales-ro` from the Workspace key `build-2` to `build-1` got "There is no data source 'sales-ro'".
+
+- A (built): the call publishes the group's next version of the file with `managed_by: build-1`, served at once by this instance and by the
+  others when they next look; the answer and the audit are the ones a file in the configuration folder gives.
+- B: refuse it and send the administrator to the hand-over of a whole client (`PUT /api/v1/settings/handovers/{client}`).
+
+Recommendation: A; without it the hand-over of one data source that worked on a single Gateway is gone.
+
+### CTRIMAGE-P34: the secrets overview gives no date on the Gateway (question, awaiting the owner)
+
+The secrets overview (`GET /api/v1/secrets/overview`) lists when each secret was last changed (`updated`). The encrypted file store gives that
+date; the store a Gateway group keeps in its state does not. Since every Gateway is now a group, the overview shows `updated: null` for every
+secret, and the test now checks only that the field is there.
+
+- A (as built): `updated` stays null on the Gateway.
+- B: a task that has the state's secret store keep and report the date of each change.
+
+Recommendation: B, as a task of its own; it adds a column to a state module and is outside this task.
+
+### CTRIMAGE-P36: the Gateway's tests of how its state is chosen still name each server engine (default, awaiting the owner)
 
 **Context.** `GroupStateTests` runs its group tests on `TestEngines.AnyServer`: the run's engine when it is a server, otherwise a server that is
 up. `GatewayStateSettingsTests` keeps three theories over `postgres` and `mssql`, which check that the Gateway starts on the engine its settings
@@ -97,7 +193,7 @@ up: the group tests run once, on SQL Server, and the three theories run on both 
 
 **Recommendation.** Option 1.
 
-### CTRIMAGE-P27: what the check of test databases looks for (default, awaiting the owner)
+### CTRIMAGE-P37: what the check of test databases looks for (default, awaiting the owner)
 
 **Context.** `scripts/check_test_state_access.py` fails when a test file that makes a test database through the library also opens a provider type
 itself or calls `ClearAllPools`. It looks for the SQL Server and PostgreSQL types only.

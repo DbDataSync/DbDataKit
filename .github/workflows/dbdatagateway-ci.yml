@@ -65,13 +65,11 @@ jobs:
     # old 20-minute limit. The limit keeps about half again the slowest run, so a hung test still fails.
     # Design: docs/ci-lessons.md#timing-two-core-runners
     timeout-minutes: ${{ github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'ci:full') && 20 || 30 }}
-    # A Windows runner has no container for PostgreSQL or SQL Server, so the tests keep their state in SQLite files, required
-    # (Shared/src/DbDataKit.Testing.State); without this they ask for PostgreSQL, the default, and skip or fail.
-    env:
-      DBDATAKIT_TEST_STATE_ENGINE: sqlite
-      DBDATAKIT_TEST_REQUIRE_STATE_ENGINE: 'true'
     steps:
       - uses: actions/checkout@v7
+      # A Windows runner has no container for PostgreSQL or SQL Server, and a Gateway's state is on one of them: the tests keep their state in the
+      # runner image's own PostgreSQL (Shared/src/DbDataKit.Testing.State).
+      - uses: ./.github/actions/windows-postgres
       - uses: ./.github/actions/setup-product
         with:
           product: DbDataGateway
@@ -201,9 +199,10 @@ jobs:
         with:
           product: DbDataGateway
           global-json: DbDataGateway/global.json
-      - name: Start SQL Server (shared test engines)
+      # SQL Server is a data source of the gateway; PostgreSQL keeps its state
+      - name: Start SQL Server and PostgreSQL (shared test engines)
         working-directory: .
-        run: testenv/testenv.sh up mssql
+        run: testenv/testenv.sh up mssql postgres
       - name: Point the script at it
         working-directory: .
         run: testenv/testenv.sh env dbdatakit --dotenv >> "$GITHUB_ENV"

@@ -2,8 +2,9 @@ import { expect, test, type APIRequestContext, type BrowserContext, type Page } 
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
-import { DatabaseSync } from 'node:sqlite'
 import { fileURLToPath } from 'node:url'
+import pg from 'pg'
+import { stateClientConfig } from '../e2e-state'
 import { runnerServer, scratchDirectory } from '../playwright.config'
 import { publishThroughConsole } from './runner-publish'
 
@@ -40,13 +41,14 @@ test('the console pairs with a runner, runs, pauses and resumes a task, shows a 
   test.setTimeout(240_000)
   await signInAsAdmin(page, context, baseURL!)
 
-  // a runner of the group that is gone: its row says so (a second live runner needs a server database; the row is what one leaves behind)
-  const db = new DatabaseSync(path.join(runnerServer.directory, 'state.db'))
+  // a runner of the group that is gone: its row says so (the row is what one leaves behind in the group's PostgreSQL state)
+  const db = new pg.Client(stateClientConfig('runner'))
+  await db.connect()
   try {
     const now = new Date().toISOString()
-    db.prepare('INSERT INTO dbdatakit_runner_main_instance (id, runner, host, version, started_at, heartbeat_at, state) VALUES (?, ?, ?, ?, ?, ?, ?)')
-      .run('2d1f0f7a-0000-4000-8000-000000000001', 'dbdatarunner', goneHost, '0.1.0.0', now, now, 'Gone')
-  } finally { db.close() }
+    await db.query('INSERT INTO dbdatakit_runner_main.instance (id, runner, host, version, started_at, heartbeat_at, state) VALUES ($1, $2, $3, $4, $5, $6, $7)',
+      ['2d1f0f7a-0000-4000-8000-000000000001', 'dbdatarunner', goneHost, '0.1.0.0', now, now, 'Gone'])
+  } finally { await db.end() }
 
   // ---- pair it like any server
   await page.goto('/instances')

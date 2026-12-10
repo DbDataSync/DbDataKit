@@ -86,7 +86,7 @@ public sealed class GatewayStoreModule(IOptionsMonitor<GatewayOptions> options, 
     public static string ServerIdOf(GatewayOptions options, StateDatabase state)
     {
         var dataDirectory = GatewayHost.ResolveDataDirectory(options);
-        return new PairingFiles(GatewayConfigFile.PathIn(dataDirectory), Path.Combine(dataDirectory, "pairing-codes.json"), State.GatewayState.IsGroup(state) ? state : null).InstanceId("gateway", "dbdatakit-gateway server");
+        return new PairingFiles(GatewayConfigFile.PathIn(dataDirectory), Path.Combine(dataDirectory, "pairing-codes.json"), state).InstanceId("gateway", "dbdatakit-gateway server");
     }
 
     private void Map(WebApplication app, GroupStoreApi api)

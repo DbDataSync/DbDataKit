@@ -6,6 +6,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { signInNewAdmin } from './people'
+import { settingsFileOf, useStateDatabase } from '../e2e-state'
 
 // Plan 13a U21: the identity home is administered through the management API of whatever hosts it, and the console shows its screens through the relay. An identity home that runs on its own (`dbdatakit-console identity run`)
 // is paired with the console like any server; an administrator lists and removes a role assignment and an external group mapping on it from the console. The home itself serves none of the console's screens.
@@ -35,6 +36,7 @@ function get(url: string) {
 test.beforeAll(async () => {
   fs.rmSync(homeDirectory, { recursive: true, force: true })
   fs.mkdirSync(homeDirectory, { recursive: true })
+  useStateDatabase(settingsFileOf.server(homeDirectory), 'identity_admin_home')   // the identity home's state: a PostgreSQL database of its own (e2e-state.ts)
   // what there is to administer: a service account with a role on a server, and an Entra group mapped to a role on another
   const account = identity('service-account-add', '--name', 'nightly-refresh')
   identity('assign', '--user', account.id, '--server', 'build-1', '--roles', 'operator')

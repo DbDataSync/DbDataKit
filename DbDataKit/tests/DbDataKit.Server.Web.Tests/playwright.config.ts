@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { settingsFileOf, useStateDatabase } from './e2e-state'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const repoRoot = path.resolve(__dirname, '../../..')
@@ -15,6 +16,7 @@ const isWorker = process.env.TEST_WORKER_INDEX !== undefined
 if (!isWorker) {
   fs.rmSync(scratchDirectory, { recursive: true, force: true })
   fs.mkdirSync(scratchDirectory, { recursive: true })
+  useStateDatabase(settingsFileOf.console(scratchDirectory), 'console')   // each server's state is a PostgreSQL database of its own (e2e-state.ts)
   // the console's delivery channel for subscriptions-delivery.spec.ts (plan 22a GP18 fold: a channel is a connection): `e2e-hook` is bound to the connection `e2e-hook-conn`, a signed webhook whose whole address is a secret read from a file that story writes
   // (a local listener, so its port is not known yet: the address stays a secret reference, shown as "address hidden") and whose signing secret is a file too; a console reads settings.yaml and connections/ when it starts
   const fileRef = (name: string) => `file:${path.join(scratchDirectory, name).replace(/\\/g, '/')}`
@@ -29,6 +31,7 @@ export const firstRunRunner = { directory: path.join(os.tmpdir(), 'ddk-e2e-first
 if (!isWorker) {
   fs.rmSync(firstRunRunner.directory, { recursive: true, force: true })
   fs.mkdirSync(firstRunRunner.directory, { recursive: true })
+  useStateDatabase(settingsFileOf.server(firstRunRunner.directory), 'first_run_runner')
   const made = execFileSync('dotnet', ['exec', firstRunRunner.dll, 'server', 'pair', '--minutes', '120', '--repo', firstRunRunner.directory, '--max-role', 'viewer,operator,admin'], { encoding: 'utf8' })
   fs.writeFileSync(path.join(scratchDirectory, 'first-run-runner-pairing-code.txt'), /Pairing code: (\S+)/.exec(made)![1])
 }
@@ -44,6 +47,7 @@ if (!isWorker) {
   fs.rmSync(gatewayDirectory, { recursive: true, force: true })
   fs.mkdirSync(path.join(gatewayDirectory, 'config', 'connections'), { recursive: true })
   fs.writeFileSync(path.join(gatewayDirectory, 'config', 'server.yaml'), 'schemaVersion: 2\ntls: { mode: selfSigned }\n')
+  useStateDatabase(settingsFileOf.gateway(gatewayDirectory), 'gateway')
   fs.mkdirSync(path.join(gatewayDirectory, 'config', 'gateway'), { recursive: true })
   fs.writeFileSync(path.join(gatewayDirectory, 'config', 'gateway', 'auth.yaml'), 'jwt:\n  signingKey: console-e2e-signing-key-0123456789abcdef\n  audience: api://console-e2e\n')
   fs.writeFileSync(path.join(gatewayDirectory, 'config', 'connections', 'erp.yaml'), [
@@ -73,6 +77,7 @@ if (!isWorker) {
   for (const announcer of announcers) {
     fs.rmSync(announcer.directory, { recursive: true, force: true })
     fs.mkdirSync(announcer.directory, { recursive: true })
+    useStateDatabase(settingsFileOf.server(announcer.directory), `announcer_${announcer.port}`)
   }
 }
 
@@ -84,6 +89,7 @@ if (!isWorker) {
   fs.mkdirSync(path.join(monitorGateway.directory, 'config', 'gateway'), { recursive: true })
   fs.mkdirSync(path.join(monitorGateway.directory, 'config', 'connections'), { recursive: true })
   fs.writeFileSync(path.join(monitorGateway.directory, 'config', 'server.yaml'), 'schemaVersion: 2\ntls: { mode: selfSigned }\n')
+  useStateDatabase(settingsFileOf.gateway(monitorGateway.directory), 'monitor_gateway')
   fs.writeFileSync(path.join(monitorGateway.directory, 'config', 'gateway', 'auth.yaml'), 'jwt:\n  signingKey: console-e2e-signing-key-0123456789abcdef\n  audience: api://console-e2e\n')
   fs.copyFileSync(path.join(gatewayDirectory, 'config', 'connections', 'erp.yaml'), path.join(monitorGateway.directory, 'config', 'connections', 'erp.yaml'))
   const madeGateway = execFileSync('dotnet', ['exec', gatewayDll, 'server', 'pair', '--minutes', '120', '--repo', monitorGateway.directory, '--max-role', 'admin'], { encoding: 'utf8' })
@@ -106,6 +112,7 @@ if (!isWorker) {
     fs.rmSync(directory, { recursive: true, force: true })
     fs.mkdirSync(directory, { recursive: true })
   }
+  useStateDatabase(settingsFileOf.server(runnerServer.directory), 'runner')
   execFileSync('dotnet', ['publish', path.join(repoRoot, 'Shared/tests/DbDataKit.Runner.TestPackage/DbDataKit.Runner.TestPackage.csproj'), '-c', 'Debug', '-o', runnerServer.package, '--nologo', '-v', 'q'], { stdio: 'ignore' })
   const manifest = (seenReset: boolean) => [
     'schema: package/1', 'name: sample',
@@ -133,6 +140,7 @@ export const publishRunner = {
 if (!isWorker) {
   fs.rmSync(publishRunner.directory, { recursive: true, force: true })
   fs.mkdirSync(publishRunner.directory, { recursive: true })
+  useStateDatabase(settingsFileOf.server(publishRunner.directory), 'publish_runner')
   const made = execFileSync('dotnet', ['exec', publishRunner.dll, 'server', 'pair', '--minutes', '120', '--minutes', '120', '--repo', publishRunner.directory, '--max-role', 'viewer,operator,admin'], { encoding: 'utf8' })
   fs.writeFileSync(path.join(scratchDirectory, 'publish-runner-console-code.txt'), /Pairing code: (\S+)/.exec(made)![1])
 }
@@ -149,6 +157,7 @@ export const upgradeRunner = { directory: path.join(os.tmpdir(), 'ddk-e2e-upgrad
 if (!isWorker) {
   fs.rmSync(upgradeRunner.directory, { recursive: true, force: true })
   fs.mkdirSync(upgradeRunner.directory, { recursive: true })
+  useStateDatabase(settingsFileOf.server(upgradeRunner.directory), 'upgrade_runner')
   const made = execFileSync('dotnet', ['exec', upgradeRunner.dll, 'server', 'pair', '--minutes', '120', '--repo', upgradeRunner.directory, '--max-role', 'viewer,operator,admin'], { encoding: 'utf8' })
   fs.writeFileSync(path.join(scratchDirectory, 'upgrade-runner-pairing-code.txt'), /Pairing code: (\S+)/.exec(made)![1])
 }
@@ -165,6 +174,7 @@ export const workspaceServer = {
 if (!isWorker) {
   fs.rmSync(workspaceServer.directory, { recursive: true, force: true })
   fs.mkdirSync(workspaceServer.directory, { recursive: true })
+  useStateDatabase(settingsFileOf.server(workspaceServer.directory), 'workspace')
   execFileSync('dotnet', ['exec', workspaceServer.dll, 'project', 'create', workspaceServer.project, '--title', 'Orders', '--repo', workspaceServer.directory], { stdio: 'ignore' })
   const made = execFileSync('dotnet', ['exec', workspaceServer.dll, 'server', 'pair', '--minutes', '120', '--repo', workspaceServer.directory, '--max-role', 'viewer,author,approver,admin'], { encoding: 'utf8' })
   fs.writeFileSync(path.join(scratchDirectory, 'workspace-pairing-code.txt'), /Pairing code: (\S+)/.exec(made)![1])
@@ -182,6 +192,7 @@ export const workspaceEditServer = {
 if (!isWorker) {
   fs.rmSync(workspaceEditServer.directory, { recursive: true, force: true })
   fs.mkdirSync(workspaceEditServer.directory, { recursive: true })
+  useStateDatabase(settingsFileOf.server(workspaceEditServer.directory), 'workspace_edit')
   execFileSync('dotnet', ['exec', workspaceEditServer.dll, 'project', 'create', workspaceEditServer.project, '--title', 'Orders', '--repo', workspaceEditServer.directory], { stdio: 'ignore' })
   const made = execFileSync('dotnet', ['exec', workspaceEditServer.dll, 'server', 'pair', '--minutes', '120', '--repo', workspaceEditServer.directory, '--max-role', 'viewer,author,approver,admin'], { encoding: 'utf8' })
   fs.writeFileSync(path.join(scratchDirectory, 'workspace-edit-pairing-code.txt'), /Pairing code: (\S+)/.exec(made)![1])
@@ -204,6 +215,7 @@ export const workspacePublish = {
 if (!isWorker) {
   for (const directory of [workspacePublish.directory, workspacePublish.packageStore, workspacePublish.gateway.directory]) fs.rmSync(directory, { recursive: true, force: true })
   fs.mkdirSync(workspacePublish.directory, { recursive: true })
+  useStateDatabase(settingsFileOf.server(workspacePublish.directory), 'workspace_publish')
   execFileSync('dotnet', ['exec', workspacePublish.dll, 'project', 'create', workspacePublish.project, '--title', 'Sales', '--repo', workspacePublish.directory], { stdio: 'ignore' })
   const made = execFileSync('dotnet', ['exec', workspacePublish.dll, 'server', 'pair', '--minutes', '120', '--repo', workspacePublish.directory, '--max-role', 'viewer,author,approver,admin'], { encoding: 'utf8' })
   fs.writeFileSync(path.join(scratchDirectory, 'workspace-publish-pairing-code.txt'), /Pairing code: (\S+)/.exec(made)![1])

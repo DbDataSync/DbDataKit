@@ -26,8 +26,11 @@ public sealed class ConsoleStateConnectionsTests : IAsyncLifetime
     private TestStateDatabase? own;
 
     // what the stand-in server says about itself and its move call
-    private string serverEngine = "Sqlite";
-    private string? serverConnection;
+    private string serverEngine = "Postgres";
+    private string? serverConnection = ElsewhereConnection;
+
+    /// <summary>The database the stand-in server is on when a test does not say: none of the test's own.</summary>
+    private const string ElsewhereConnection = "Host=store-db;Database=store_state;Username=store;Password=secret:state-db";
     private int dryRunStatus = 200;
     private string dryRunReason = "";
     private bool offersMove = true;
@@ -38,7 +41,7 @@ public sealed class ConsoleStateConnectionsTests : IAsyncLifetime
         {
             server.MapGet("/api/v1/state", () => Results.Json(new JsonObject
             {
-                ["product"] = "dbdataworkspace", ["engine"] = serverEngine, ["connection"] = serverConnection, ["file"] = serverEngine == "Sqlite" ? "/var/store/state.db" : null,
+                ["product"] = "dbdataworkspace", ["engine"] = serverEngine, ["connection"] = serverConnection,
                 ["maintenance"] = new JsonObject { ["enabled"] = false, ["idle"] = false },
             }));
             server.MapPost("/api/v1/state/move", async (HttpContext context) =>
@@ -165,15 +168,17 @@ public sealed class ConsoleStateConnectionsTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task A_sqlite_state_connection_is_a_path_on_the_console_machine()
+    public async Task A_sqlite_state_connection_is_refused_and_a_file_that_lists_one_names_it()
     {
-        var file = Path.Combine(directory, "other-state.db");
-        var (status, _, _) = await Call(HttpMethod.Put, "/api/state-connections/lite", new { engine = "sqlite", path = file });
-        Assert.Equal(HttpStatusCode.OK, status);
-        var (_, test, _) = await Call(HttpMethod.Post, "/api/state-connections/lite/test");
-        Assert.True((bool)test!["ok"]!);
-        Assert.True((bool)test["empty"]!);
-        Assert.Equal(HttpStatusCode.BadRequest, (await Call(HttpMethod.Put, "/api/state-connections/relative", new { engine = "sqlite", path = "state.db" })).Status);
+        var (status, body, _) = await Call(HttpMethod.Put, "/api/state-connections/lite", new { engine = "sqlite", path = Path.Combine(directory, "other-state.db") });
+        Assert.Equal(HttpStatusCode.BadRequest, status);
+        Assert.Contains("never on SQLite", (string?)body!["error"]);
+
+        // a list an earlier release wrote, with a SQLite entry in it
+        File.WriteAllText(Path.Combine(directory, "state-connections.json"), """[{ "name": "lite", "engine": "sqlite", "path": "/var/state.db" }]""");
+        var refused = Assert.Throws<InvalidOperationException>(() => new ConsoleStateConnections(directory, ConsoleSecrets.Open(directory)).All());
+        Assert.Contains("'lite', a SQLite state", refused.Message);
+        Assert.Contains("state-connections.json", refused.Message);
     }
 
     [Fact]
@@ -238,7 +243,7 @@ public sealed class ConsoleStateConnectionsTests : IAsyncLifetime
         own = TestStateDatabase.Create(scratch.EngineId);
         _ = ConsoleState.Open(Path.Combine(directory, "other"), new StateSettings(own.Engine, own.Connection));
         await Add("used", own);
-        serverEngine = "Sqlite";
+        (serverEngine, serverConnection) = ("Postgres", ElsewhereConnection);
         var used = (await Call(HttpMethod.Post, "/api/state-moves/preflight", new { server = "Store one", connection = "used" })).Body!;
         Assert.False((bool)used["ok"]!);
         Assert.Contains(used["checks"]!.AsArray(), c => (string?)c!["name"] == "target empty" && !(bool)c["ok"]! && ((string?)c["sentence"])!.Contains("empty database"));

@@ -13,7 +13,7 @@ namespace DbDataKit.Server.Tests;
 /// <summary>
 /// Plan 27a KN28 with KN05, KN07 and KN08 on a real console: the Knowledge page's index over the console's own knowledge folder. An embedding provider (Ollama's embed API, answered here by a handler that embeds with the deterministic fake and a few synonyms, so
 /// "turnover" is near "revenue") is added as a connection, Test reports the dimensions, the <c>embeddings</c> slot binds it, the index is built (words at once, vectors by the background step), a search finds by words, vectors and both, an edited item is embedded
-/// again alone, another model builds beside the first which keeps answering until it is complete, and a failing model is shown in the failures. On SQLite the console's index has words only and the page says why; on SQL Server 2025 and PostgreSQL with pgvector (the shared test engines) it has vectors too.
+/// again alone, another model builds beside the first which keeps answering until it is complete, and a failing model is shown in the failures. The shared test engines, SQL Server 2025 and PostgreSQL with pgvector, have the vector feature.
 /// </summary>
 public sealed class ConsoleKnowledgeIndexTests : IAsyncLifetime
 {
@@ -110,7 +110,7 @@ public sealed class ConsoleKnowledgeIndexTests : IAsyncLifetime
     public async Task The_index_is_built_over_the_files_searched_by_words_and_meaning_and_follows_an_edit_and_a_model_change(string engine)
     {
         await Start(engine);
-        var vectors = engine != "sqlite";
+        var vectors = true;
 
         // nothing is created by looking: the index is not built, and the model is not bound
         var before = await State();

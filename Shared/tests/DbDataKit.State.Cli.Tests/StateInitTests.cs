@@ -48,63 +48,27 @@ public sealed class StateInitTests : IDisposable
 
     // ---- service
 
-    [Fact]
-    public async Task Service_topology_on_a_fresh_machine_writes_nothing_and_the_test_passes()
+    [Theory]
+    [MemberData(nameof(ServerEngines), MemberType = typeof(StateCliHarness))]
+    public async Task A_setting_an_environment_variable_still_decides_is_named_after_init_wrote_the_file(string engine)
     {
-        var db = _h.Provision(StateEngineIds.Sqlite);
-
-        var ran = await RunAsync(Product(db, [Module("alpha")]), "init", "--topology", "service");
-
-        Assert.Equal(0, ran.Exit);
-        Assert.False(File.Exists(SettingsFile), "the defaults are the service topology: nothing to write");
-        Assert.DoesNotContain("CHANGED", ran.Out);
-        Assert.True((bool)ran.Data["ok"]!);
-        Assert.Contains("OK      test:settings", ran.Out);
-        Assert.False(File.Exists(db.RealConnection), "init creates no database file; the first start does");
-    }
-
-    [Fact]
-    public async Task Service_topology_returns_an_unpopulated_server_setting_to_a_file_and_keeps_the_rest_of_the_settings_file()
-    {
-        var db = _h.Provision(StateEngineIds.Sqlite);
-        File.WriteAllText(SettingsFile, Yaml + "state:\n  engine: postgres\n  connection: Host=nowhere;Database=x;Password=env:INIT_PW\n  retention:\n    days: 7\n");
-
-        var ran = await RunAsync(Product(db, [Module("alpha")]), "init", "--topology", "service");
-
-        Assert.Equal(0, ran.Exit);
-        Assert.Contains("CHANGED settings", ran.Out);   // the harness runs the verb twice (text, then JSON): the document is the second run's
-        var text = File.ReadAllText(SettingsFile);
-        Assert.StartsWith(Yaml, text);   // everything before the section is byte for byte
-        var written = StateSettingsWriter.Load(SettingsFile);
-        Assert.Equal("sqlite", written.Engine);
-        Assert.Null(written.ConnectionString);
-        Assert.Equal(7, written.Retention.Days);
-
-        var again = await RunAsync(Product(db, [Module("alpha")]), "init", "--topology", "service");
-        Assert.Equal(0, again.Exit);
-        Assert.DoesNotContain("CHANGED", again.Out);
-        Assert.Equal(text, File.ReadAllText(SettingsFile));
-    }
-
-    [Fact]
-    public async Task A_setting_an_environment_variable_still_decides_is_named_after_init_wrote_the_file()
-    {
-        var db = _h.Provision(StateEngineIds.Sqlite);
-        File.WriteAllText(SettingsFile, Yaml + "state:\n  engine: postgres\n  connection: Host=nowhere;Database=x;Password=env:INIT_PW\n");
-        var plain = Product(db, [Module("alpha")]);
+        var db = _h.Provision(engine);
+        File.WriteAllText(SettingsFile, Yaml);
+        string[] init = ["init", "--topology", "service", "--engine", EngineWord(db), "--connection", Referenced(db, AdminLogin(db))];
+        var plain = Product(db, [Module("alpha")], StateScope.Standalone);
         var overridden = plain with
         {
             Locate = args => plain.Locate(args) with { Sources = new StateSources(new StateSource(StateSourceKind.Environment, "TOOL_STATE_ENGINE"), StateSource.Default, StateSource.Default, StateSource.Default) },
         };
 
-        var ran = await RunAsync(overridden, "init", "--topology", "service");
+        var ran = await RunAsync(overridden, init);
 
         Assert.Equal(0, ran.Exit);
         Assert.Contains("NOTE    override", ran.Out);
         Assert.Contains("the engine still comes from environment variable TOOL_STATE_ENGINE", ran.Out);
         Assert.Equal(["engine"], ran.Data["overridden_by_environment"]!.AsArray().Select(n => n!.GetValue<string>()).ToArray());
 
-        var quiet = await RunAsync(plain, "init", "--topology", "service");
+        var quiet = await RunAsync(plain, init);
         Assert.DoesNotContain("override", quiet.Out);
     }
 
@@ -373,6 +337,8 @@ public sealed class StateInitTests : IDisposable
     [InlineData("init --topology group")]
     [InlineData("init --topology group --engine sqlite --connection x")]
     [InlineData("init --topology group --engine postgres")]
+    [InlineData("init --topology service")]
+    [InlineData("init --topology service --engine sqlite --connection x")]
     [InlineData("init --topology service --apply")]
     [InlineData("init --topology service --migrate")]
     public async Task A_wrong_use_is_exit_2_and_changes_nothing(string line)
@@ -397,7 +363,7 @@ public sealed class StateInitTests : IDisposable
         var context = Product(db, modules);
         var args = engine == StateEngineIds.Sqlite
             ? new[] { "init", "--topology", "group", "--engine", "postgres", "--connection", "Host=other;Database=d;Username=svc;Password=env:INIT_PW" }
-            : ["init", "--topology", "service"];
+            : ["init", "--topology", "service", "--engine", "postgres", "--connection", "Host=other;Database=d;Username=svc;Password=env:INIT_PW"];
 
         var ran = await RunAsync(context, args);
 

@@ -6,6 +6,7 @@ using DbDataKit.Outbound;
 using DbDataKit.Jobs;
 using DbDataKit.Serving.Notify;
 using DbDataKit.State;
+using DbDataKit.Testing.State;
 using DbDataKit.Web.Trust;
 using DbDataRunner.Server;
 using Microsoft.AspNetCore.Builder;
@@ -181,14 +182,14 @@ public sealed class RunnerOutboundTests : IAsyncDisposable
         try
         {
             File.WriteAllText(Path.Combine(directory, "server.yaml"), "outbound:\n  - https://api.nuget.org\n");
-            var failure = Assert.Throws<OutboundSettingsException>(() => RunnerServer.Build(new RunnerSettings(directory, new Uri("https://127.0.0.1:0")), RunnerServer.Certificate(directory), _ => { }));
+            var failure = Assert.Throws<OutboundSettingsException>(() => RunnerServer.Build(new RunnerSettings(directory, new Uri("https://127.0.0.1:0")) { State = TestFolderStates.For(directory).Settings }, RunnerServer.Certificate(directory), _ => { }, TestFolderStates.Environment(directory)));
             Assert.Contains("server.yaml", failure.Message);
             Assert.Contains("group's state", failure.Message);
             Assert.Contains("dbdatakit-runner outbound set", failure.Message);
         }
         finally
         {
-            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+            TestFolderStates.Release(directory);
             try { Directory.Delete(directory, true); } catch (IOException) { }
         }
     }

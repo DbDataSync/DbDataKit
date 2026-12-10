@@ -6,7 +6,7 @@ namespace DbDataKit.State.Cli;
 /// <summary>The three places a suite's state databases can be (plan 29 section 5).</summary>
 public enum StateTopologyKind
 {
-    /// <summary>Each service its own SQLite file in its own directory: what a single machine gets with no settings at all.</summary>
+    /// <summary>Each service a SQL Server or PostgreSQL database of its own.</summary>
     Service,
 
     /// <summary>One SQL Server or PostgreSQL database for a serving group's or a runner group's instances.</summary>
@@ -23,9 +23,8 @@ public sealed class StateTopologyException(string message, Exception? inner = nu
 /// What each topology means as a service's <see cref="StateSettings"/> (plan 29b C03). The presets are data and pure functions: <see cref="Settings"/> works out the <c>state</c> section one service should have,
 /// <see cref="ScopeFor"/> the group and service names the layout and the grants use. Nothing here opens a connection or writes a file; <c>state init</c> does, and the installers call that.
 /// <list type="bullet">
-/// <item><c>service</c>: <c>engine: sqlite</c> and nothing else, the namespaces and retention the file already had.</item>
-/// <item><c>group</c> and <c>install</c>: a server engine and a connection whose password is a secret reference, with the namespaces of the layout's defaults (a schema per module, <c>dbdatakit_&lt;module&gt;</c>, and the scope's
-/// name added for a module kept per group or per service); namespaces the operator already customised for the same engine are kept. They differ in what the scope says: a group database is one group's, an install database
+/// <item><c>service</c>, <c>group</c> and <c>install</c>: a server engine and a connection whose password is a secret reference, with the namespaces of the layout's defaults (a schema per module, <c>dbdatakit_&lt;module&gt;</c>, and the scope's
+/// name added for a module kept per group or per service); namespaces the operator already customised for the same engine are kept. They differ in what the scope says: a service database is one service's, a group database is one group's, an install database
 /// holds every service's modules, which the service name in the service-scoped namespaces keeps apart.</item>
 /// </list>
 /// </summary>
@@ -58,9 +57,6 @@ public static class StateTopology
     /// <param name="ownNamespaces">For <c>install</c>: the namespaces of the service's own login (<see cref="StateLogins.Namespaces"/>), used when the current settings name none of their own. Null: the built-in names.</param>
     public static StateSettings Settings(StateTopologyKind kind, StateSettings current, string? engine, string? connection, string program, StateNamespaceSettings? ownNamespaces = null)
     {
-        if (kind == StateTopologyKind.Service)
-            return new StateSettings("sqlite") { Namespaces = current.IsSqlite ? current.Namespaces : StateNamespaceSettings.Defaults, Retention = current.Retention, Housekeeping = current.Housekeeping };
-
         var which = kind.ToString().ToLowerInvariant();
         if (string.IsNullOrWhiteSpace(engine))
             throw new StateTopologyException($"--topology {which} needs --engine mssql or --engine postgres.");
@@ -68,7 +64,7 @@ public static class StateTopology
         try { id = new StateSettings(engine).EngineId; }
         catch (InvalidOperationException ex) { throw new StateTopologyException($"--engine '{engine}' is not one of mssql or postgres.", ex); }
         if (id == StateEngineIds.Sqlite)
-            throw new StateTopologyException($"--topology {which} is a SQL Server or PostgreSQL database shared by several instances: use --engine mssql or --engine postgres (a SQLite file for each service is --topology service).");
+            throw new StateTopologyException($"--topology {which} is a SQL Server or PostgreSQL database: use --engine mssql or --engine postgres. A service's state is never on SQLite.");
         if (string.IsNullOrWhiteSpace(connection))
             throw new StateTopologyException($"--topology {which} needs --connection: the connection string of the database, with its password as a secret reference, for example --connection \"Host=db;Database=dbdatakit;Username=svc;Password=secret:state-db\" or --connection env:DBDATAKIT_STATE_CONNECTION.");
         RequireReferencedPassword(connection, "--connection", program);

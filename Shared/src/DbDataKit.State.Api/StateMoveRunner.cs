@@ -128,18 +128,18 @@ internal sealed class StateMoveRunner(StateManagementOptions options, Action<Sta
         catch (System.Text.Json.JsonException) { return Refuse(400, "The body is not JSON."); }
         if (parsed is not JsonObject request) return Refuse(400, "The body is {\"engine\": \"postgres|mssql\", \"connection\": \"... Password=secret:name\", \"dry_run\": false}.");
         foreach (var (key, value) in request)
-            if (key is not ("engine" or "connection" or "schema" or "prefix" or "dry_run" or "sqlite_path"))
-                return Refuse(400, $"'{key}' is not a setting of the call (engine, connection, schema, prefix, sqlite_path, dry_run).");
+            if (key is not ("engine" or "connection" or "schema" or "prefix" or "dry_run"))
+                return Refuse(400, $"'{key}' is not a setting of the call (engine, connection, schema, prefix, dry_run).");
 
         string? Text(string key) => request[key] is JsonValue v && v.TryGetValue<string>(out var s) ? s : null;
         var dryRun = request["dry_run"] is JsonValue d && d.TryGetValue<bool>(out var flag) && flag;
 
         StateEndpoint to;
-        try { to = ParseTarget(Text("engine"), Text("connection"), Text("schema"), Text("prefix"), Text("sqlite_path"), options.Target().Settings); }
+        try { to = ParseTarget(Text("engine"), Text("connection"), Text("schema"), Text("prefix"), options.Target().Settings); }
         catch (ArgumentException ex) { return Refuse(400, ex.Message); }
         catch (InvalidOperationException ex) { return Refuse(409, "This server's own state settings cannot be read: " + ex.Message); }
 
-        var masked = to.Settings.IsSqlite ? to.SqliteFile ?? "" : ConnectionStringReferences.Mask(to.Settings.ConnectionString);
+        var masked = ConnectionStringReferences.Mask(to.Settings.ConnectionString);
 
         // ---- the server has to be frozen: maintenance, and idle
         var gate = options.Gate.Status();
@@ -293,19 +293,13 @@ internal sealed class StateMoveRunner(StateManagementOptions options, Action<Sta
     }
 
     /// <summary>The target of the body as an endpoint: SQL Server or PostgreSQL, a connection string whose credentials are secret references (a password written out is refused, it would be in the audit and the log).</summary>
-    private static StateEndpoint ParseTarget(string? engine, string? connection, string? schema, string? prefix, string? sqlitePath, StateSettings basis)
+    private static StateEndpoint ParseTarget(string? engine, string? connection, string? schema, string? prefix, StateSettings basis)
     {
         if (string.IsNullOrWhiteSpace(engine)) throw new ArgumentException("The engine is needed: mssql or postgres.");
         var settings = new StateSettings(engine, connection) { Namespaces = basis.Namespaces, Retention = basis.Retention, Housekeeping = basis.Housekeeping };
         try { _ = settings.EngineId; }
         catch (InvalidOperationException ex) { throw new ArgumentException(ex.Message, ex); }
-        if (settings.IsSqlite)
-        {
-            // a SQLite state is a file on this server's machine (plan 29b C06): the path is as this server sees it
-            if (string.IsNullOrWhiteSpace(sqlitePath) || !Path.IsPathRooted(sqlitePath)) throw new ArgumentException("A move to SQLite needs sqlite_path: the full path of the file, on this server's machine.");
-            if (!string.IsNullOrWhiteSpace(connection)) throw new ArgumentException("A SQLite state has no connection string: send sqlite_path.");
-            return new StateEndpoint(settings with { Namespaces = basis.Namespaces, Retention = basis.Retention, Housekeeping = basis.Housekeeping }, Path.GetFullPath(sqlitePath));
-        }
+        if (settings.IsSqlite) throw new ArgumentException($"The engine is {engine}: a service's state is on SQL Server or PostgreSQL, never on SQLite; send mssql or postgres.");
 
         if (string.IsNullOrWhiteSpace(connection)) throw new ArgumentException($"The connection is needed for {engine}: a connection string whose password is a secret reference (Password=secret:state-db).");
         if (ConnectionStringReferences.CredentialValues(connection).Count > 0)
