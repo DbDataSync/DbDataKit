@@ -164,32 +164,6 @@ with a keytab is untested.
 
 ## Proposed decisions
 
-### APPHOSTING-P4: the list holds DNS names only; an IP address is refused (default, awaiting the owner)
-
-**Scenario.** An administrator types `10.0.0.5` on the list. The card says "10.0.0.5 is an IP address; the list holds DNS names." and Save stays off;
-`PUT /api/v1/host-names` answers 400 with the same words and adds that a client that connects by address gets the Gateway's own certificate. A client that connects by IP address gets the Gateway's own certificate, which covers the
-loopback addresses and the machine's names.
-
-**Options.**
-
-1. As built (the default): DNS names and wildcards only.
-2. IP addresses too, each with a certificate whose subject alternative names hold the address.
-
-**Recommendation.** Option 1: a passkey and a cookie are tied to a name, and public certificates are issued for names.
-
-### APPHOSTING-P5: how a wildcard entry is checked on save (default, awaiting the owner)
-
-**Scenario.** An administrator adds `*.apps.example.com`. The Gateway resolves `dbdatakit-check.apps.example.com` (a name nobody binds) and warns when it
-does not resolve to this Gateway (a local address or one of `apps.addresses`); with a wildcard DNS record it resolves, without one it does not. The
-check waits at most 3 seconds per name.
-
-**Options.**
-
-1. As built (the default): resolve one made-up name under the wildcard.
-2. Do not check wildcards: a missing wildcard DNS record is found only when an instance is bound.
-
-**Recommendation.** Option 1: it finds a missing wildcard record when the list is saved, and a warning never stops the save.
-
 ## Open designs
 
 ### Docs and code that disagree about app instances
