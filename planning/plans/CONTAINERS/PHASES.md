@@ -85,7 +85,7 @@ These stay until SQLite and the Windows legs are gone, then go with them (noted 
 
 | Work | Size | When |
 | --- | --- | --- |
-| CI-21, CI-22, CI-24, CI-27, CI-44 (Windows and SQLite flakes) | 5 points (5 S) | CTRIMAGE-4, CTRIMAGE-5 |
+| CI-27 (a flake on any platform; CI-21, CI-22, CI-24 and CI-44 were dropped on 2026-12-10) | 1 point (1 S) | CTRIMAGE-4, CTRIMAGE-5 |
 | CI-45's Windows and SQLite groups (about half of an L) | about 4 points | CTRIMAGE-4, CTRIMAGE-5 |
 | The open design on Windows legs | an open design | CTRIMAGE-4, CTRIMAGE-5 |
 | RUNNER-3 (an account per task, a `setuid` helper, L) and RUNNER-2 (cgroup limits, S) | rewritten against containers per run; most of RUNNER-3 goes | CTRSANDBOX-1 |

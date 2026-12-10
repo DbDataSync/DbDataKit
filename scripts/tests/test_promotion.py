@@ -266,9 +266,9 @@ class WorkflowTests(unittest.TestCase):
         text = workflow("_shared.yml")
         self.assertIn("      - name: Choose this job's part of the projects\n        id: pick\n        shell: bash\n", text)
         self.assertIn("SOURCE: ${{ inputs.affected-only && 'Shared/affected.slnf' || 'Shared/DbDataKit.Shared.slnx' }}", text)
-        for step in ("Restore", "Build", "Test"):
+        for step, output in (("Restore", "count"), ("Build", "count"), ("Test", "tests")):
             with self.subTest(step=step):
-                self.assertIn(f"      - name: {step}\n        if: ${{{{ steps.pick.outputs.count != '0' }}}}\n", text)
+                self.assertIn(f"      - name: {step}\n        if: ${{{{ steps.pick.outputs.{output} != '0' }}}}\n", text)
 
     def test_build_conformance_is_no_longer_scheduled(self):
         self.assertNotIn("schedule:", workflow("dbdatabuild-conformance-full.yml"))

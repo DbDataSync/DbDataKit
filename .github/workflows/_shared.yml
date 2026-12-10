@@ -71,6 +71,8 @@ jobs:
           fetch-depth: ${{ inputs.affected-only && '0' || '1' }}
       # The solution filter of the affected projects (only on a pull request), then this job's part of it (or of the whole solution) in
       # part.slnf; `count` is 0 when the part holds no project (the change affects only DbDataSandbox/, say), and nothing is built here.
+      # `tests` is 0 when it holds projects but no test project (only a program a test starts, such as DbDataKit.Sandbox.WslcProbe): it is
+      # built, and the Test step is skipped, since `dotnet test` fails with "No test projects were found" on it.
       - name: Choose the affected projects
         if: ${{ inputs.affected-only }}
         shell: bash
@@ -92,6 +94,7 @@ jobs:
           out=$("$py" -I scripts/solution_part.py "$SOURCE" Shared/part.slnf "$WHICH" "$STATE_TESTS")
           echo "$out"
           echo "count=$(echo "$out" | sed -E 's/.*: ([0-9]+) project.*/\1/')" >> "$GITHUB_OUTPUT"
+          echo "tests=$(echo "$out" | sed -E 's/.*, ([0-9]+) test project.*/\1/')" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: "10.0.x"
@@ -214,7 +217,7 @@ jobs:
         if: ${{ steps.pick.outputs.count != '0' }}
         run: dotnet build part.slnf --no-restore -c Release
       - name: Test
-        if: ${{ steps.pick.outputs.count != '0' }}
+        if: ${{ steps.pick.outputs.tests != '0' }}
         run: dotnet test --solution part.slnf --no-build -c Release --retry-failed-tests 1 --retry-failed-tests-max-tests 20 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
 
       - name: Stop the shared engines
