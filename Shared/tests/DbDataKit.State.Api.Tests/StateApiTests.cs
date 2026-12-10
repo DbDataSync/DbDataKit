@@ -98,7 +98,7 @@ public sealed class StateApiTests : IDisposable
     public async Task A_literal_password_in_the_connection_never_appears_in_any_answer()
     {
         // a server that is not there: the connection fails, and neither the masked connection nor the failure may show the password
-                var connection = $"Host=127.0.0.1;Port=1;Database=nothing;Username=somebody;Password={Password};Timeout=2;Pooling=false";
+        var connection = $"Host=127.0.0.1;Port=1;Database=nothing;Username=somebody;Password={Password};Timeout=2;Pooling=false";
         await using var host = new StateApiHost(StateApiHost.Options(StateEngineIds.Postgres, "unused", [Module("alpha")], connection, audit: new MemoryAudit()), new MaintenanceGate());
 
         foreach (var path in new[] { "/api/v1/state", "/api/v1/state/maintenance" })
