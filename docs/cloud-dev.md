@@ -1,8 +1,8 @@
 # Developing the suite in a Claude Code session
 
 A Claude Code session on this repository builds the four services (the console, the Gateway, the Runner and the Workspace) from the checkout and runs
-them as one development instance. The session shows the console in its preview pane and calls the instance's MCP tools through two development MCP
-servers: the console's tools as its administrator, and the Gateway's `mcp` module as an end user. The instance and the MCP servers work the same in a
+them as one development instance. You see the console through screenshots from the session or on a local run ("Seeing the console"),
+and the session calls the instance's MCP tools through two development MCP servers: the console's tools as its administrator, and the Gateway's `mcp` module as an end user. The instance and the MCP servers work the same in a
 cloud session and on a developer's own machine. None of it ships in a release.
 
 ## The loop
@@ -11,7 +11,7 @@ cloud session and on a developer's own machine. None of it ships in a release.
 2. You change code.
 3. `scripts/dev-instance.sh restart <service>` rebuilds that service and serves the new build. `scripts/dev-instance.sh start` starts what is not
    running.
-4. You look at the result in the preview, or call the instance's tools from the session.
+4. You look at the result in the console ("Seeing the console"), or call the instance's tools from the session.
 
 Example, after a change to the Workspace's code:
 
@@ -152,19 +152,25 @@ $ dotnet DbDataKit/src/DbDataKit.Server/bin/Debug/net10.0/dbdatakit-console.dll 
 
 When a service's data folder is new, `start` drops the schemas an earlier folder of that service left in the database, so the service starts empty.
 
-## The preview
+## Seeing the console
 
-Each time `start` starts the console, it prints the port to show in the session's preview pane:
+A cloud session shows no preview pane, and no tunnel can carry the console out of it: the session's network proxy passes no WebSocket or
+HTTP/2-only connections and breaks clients that pin certificates, so dev tunnels, ngrok, cloudflared and Tailscale cannot host one there. See the
+console in one of two ways:
+
+- From the session: open its pages with Playwright (Chromium is installed in the session) and take screenshots. The pages open as the development
+  administrator, with no sign-in.
+- On your own machine: run the same `scripts/dev-instance.sh start` in a local Claude Code session and open `https://localhost:7800` in your
+  browser, accepting the console's self-signed certificate.
+
+Each time `start` starts the console, it prints the console's port:
 
 ```
 dev-instance: preview: port 7800 (the console, https://localhost:7800)
 ```
 
-The session reports that port as its preview, and the console's pages open there as the development administrator, with no sign-in. Not every
-Claude client shows a preview pane.
-
-The console makes invitation links, setup links and passkeys from its public address. Unset, that is the address it listens on. When the preview
-opens the console at another address, set `DBDATAKIT_DEV_PUBLIC_URL` to that https address before `start`:
+The console makes invitation links, setup links and passkeys from its public address. Unset, that is the address it listens on. When you open
+the console at another address (a proxy of your own, for example), set `DBDATAKIT_DEV_PUBLIC_URL` to that https address before `start`:
 
 ```
 $ DBDATAKIT_DEV_PUBLIC_URL=https://7800-preview.example scripts/dev-instance.sh restart console
@@ -201,7 +207,7 @@ It lists its tools from the session's start, before the instance runs. They come
 | `<operation>_on_<service>` (`project_list_on_workspace`, `semantic_model_list_on_gateway`) | that service's operation, through the console's MCP endpoint |
 
 Every tool runs as the development administrator. A tool that changes something does not run at once: it waits in the console's inbox, the
-Agents page, Approvals, in the preview. You approve it there as the development administrator, and the agent asks `approval_status` with the
+Agents page, Approvals. You approve it there as the development administrator, and the agent asks `approval_status` with the
 request's id. A Gateway operation such as `dashboard_draft_on_gateway` waits there too.
 
 Example:
@@ -259,7 +265,7 @@ dotnet DbDataGateway/src/DbDataGateway.Server/bin/Debug/net10.0/dbdatakit-gatewa
 ```
 
 A read runs at once. A tool that changes something waits in the Gateway's own inbox, which the console's Approvals page shows. You approve it there
-in the preview, as the development administrator, and the agent asks `approval_status` with the request's id.
+as the development administrator, and the agent asks `approval_status` with the request's id.
 
 Example:
 
