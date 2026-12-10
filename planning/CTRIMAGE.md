@@ -88,18 +88,6 @@ this service uses, with the built-in schema names; without `--engine` and `--con
 Recommendation: A. A service of its own on its own database is the common case of one machine, and it is what the `dist.json` notes and the
 release note tell an administrator to run.
 
-### CTRIMAGE-P28: the Windows legs of the services' suites run on the runner image's PostgreSQL until CTRIMAGE-5 (default, awaiting the owner)
-
-The Windows jobs of the console, Gateway, Runner and Workspace suites kept their state in SQLite files. With SQLite refused, each now starts the
-PostgreSQL that GitHub's Windows image comes with (`.github/actions/windows-postgres`), and the Runner's service test names it in `server.yaml`.
-The Gateway's Windows job has to keep running anyway: its 32-bit worker tests start a Gateway, and CTRIMAGE-5 keeps that code and its job. Not yet
-seen running on Windows: the first run is its proof (the image's PostgreSQL version must be 16 or newer, and it has no pgvector).
-
-- A (built): the action in every Windows job that starts a service.
-- B: remove the Windows legs of the console, Runner and Workspace suites now (part of CTRIMAGE-5 early) and keep the action only for the Gateway.
-
-Recommendation: A, until CTRIMAGE-5 removes those legs; it is one step per job and keeps the Windows hosting code tested until then.
-
 ### CTRIMAGE-P29: the old install paths start no service until someone names a database (default, awaiting the owner)
 
 No installer writes a `state:` section. After an MSI, Scoop, `install.sh` or `setup single-server` install, each service stops at its first start
