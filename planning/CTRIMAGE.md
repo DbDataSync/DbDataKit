@@ -126,6 +126,29 @@ a local use (the Jobs library's own store) and still runs on Windows in the shar
 
 Recommendation: A.
 
+### CTRIMAGE-P33: an administrator hands a group's data source to another client (default, awaiting the owner)
+
+Every Gateway now keeps its state on a server engine, so a data source a client publishes is the group's, kept in the state and served from
+`group/connections/`. `POST /api/v1/data-sources/{name}/adopt` only knew a file in the configuration folder: an administrator who hands the
+data source `sales-ro` from the Workspace key `build-2` to `build-1` got "There is no data source 'sales-ro'".
+
+- A (built): the call publishes the group's next version of the file with `managed_by: build-1`, served at once by this instance and by the
+  others when they next look; the answer and the audit are the ones a file in the configuration folder gives.
+- B: refuse it and send the administrator to the hand-over of a whole client (`PUT /api/v1/settings/handovers/{client}`).
+
+Recommendation: A; without it the hand-over of one data source that worked on a single Gateway is gone.
+
+### CTRIMAGE-P34: the secrets overview gives no date on the Gateway (question, awaiting the owner)
+
+The secrets overview (`GET /api/v1/secrets/overview`) lists when each secret was last changed (`updated`). The encrypted file store gives that
+date; the store a Gateway group keeps in its state does not. Since every Gateway is now a group, the overview shows `updated: null` for every
+secret, and the test now checks only that the field is there.
+
+- A (as built): `updated` stays null on the Gateway.
+- B: a task that has the state's secret store keep and report the date of each change.
+
+Recommendation: B, as a task of its own; it adds a column to a state module and is outside this task.
+
 ## Shared areas touched
 
 - `dist/`, `testenv/`, `scripts/dev-instance.sh`, `DbDataKit.State*`, `DbDataKit.Hosting*`, `.github/workflows/`, `Shared/tests/DbDataKit.Sandbox.WslcProbe`.
