@@ -7,7 +7,7 @@ namespace DbDataKit.Testing.State;
 
 /// <summary>
 /// What a server engine shares: its server is named by an environment variable of the test environment, a missing server skips the test unless
-/// its require variable (or <see cref="TestEngines.RequireVariable"/>, for the run's engine) is <c>true</c>, and each database gets a unique name
+/// its require variable (or <see cref="TestStateEngines.RequireVariable"/>, for the run's engine) is <c>true</c>, and each database gets a unique name
 /// and a password variable of its own.
 /// </summary>
 public abstract class ServerTestEngine(string name, string id, string setting, string variable, string requireVariable, string testenvProfile) : ITestStateEngine
@@ -28,7 +28,7 @@ public abstract class ServerTestEngine(string name, string id, string setting, s
 
     public bool Required =>
         IsTrue(System.Environment.GetEnvironmentVariable(RequireVariable))
-        || (IsTrue(System.Environment.GetEnvironmentVariable(TestEngines.RequireVariable)) && TestEngines.RunEngine.Name == Name);
+        || (IsTrue(System.Environment.GetEnvironmentVariable(TestStateEngines.RequireVariable)) && TestStateEngines.RunEngine.Name == Name);
 
     public string? Unavailable() => string.IsNullOrWhiteSpace(Server)
         ? $"{Name} is not available: {Variable} is not set (testenv/testenv.sh up {testenvProfile}, then eval \"$(testenv/testenv.sh env dbdatakit)\")"

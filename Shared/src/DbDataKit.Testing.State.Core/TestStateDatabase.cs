@@ -1,15 +1,14 @@
 using System.Data.Common;
 using System.Reflection;
 using DbDataKit.State;
-using Xunit;
 
 namespace DbDataKit.Testing.State;
 
 /// <summary>
-/// A new, empty state database for one test, on the run's engine (<see cref="TestEngines.RunVariable"/>, PostgreSQL when it is not set) or the
+/// A new, empty state database for one test, on the run's engine (<see cref="TestStateEngines.RunVariable"/>, PostgreSQL when it is not set) or the
 /// one the test asks for, dropped by <see cref="Dispose"/>. A server engine's server is the one the test environment names
 /// (<c>testenv/testenv.sh up postgres</c>, then <c>eval "$(testenv/testenv.sh env dbdatakit)"</c>); when it is not named the test is skipped, or
-/// fails when the engine is required. SQLite is a file and needs nothing.
+/// fails when the engine is required (<see cref="TestStateEngineUnavailableException"/>). SQLite is a file and needs nothing.
 /// <para>
 /// <see cref="Connection"/> is the connection string a product's settings take: its password is a reference to the environment variable
 /// <see cref="PasswordVariable"/>, set for the process while the database lives, so a settings file written from it holds no password and a host
@@ -39,16 +38,27 @@ public sealed class TestStateDatabase : IDisposable
     public static TestStateDatabase Create() => Create(null);
 
     /// <summary>
-    /// A new database on <paramref name="engine"/> (as <see cref="TestEngines.For"/> takes it; null is the run's engine). Skips the test when the
+    /// A new database on <paramref name="engine"/> (as <see cref="TestStateEngines.For"/> takes it; null is the run's engine). Skips the test when the
     /// engine is not available here, or fails it when the engine is required.
     /// </summary>
-    public static TestStateDatabase Create(string? engine) => Available(TestEngines.For(engine)).Create(null);
+    public static TestStateDatabase Create(string? engine) => Available(TestStateEngines.For(engine)).Create(null);
+
+    /// <summary>
+    /// A new database on <paramref name="engine"/>, or null when the engine is not available here and not required: for a test framework that
+    /// cannot skip a test while it runs (xunit v2), whose test then returns. Throws when the engine is required and not available.
+    /// </summary>
+    public static TestStateDatabase? TryCreate(string? engine = null)
+    {
+        var found = TestStateEngines.For(engine);
+        if (found.Unavailable() is not null && !found.Required) return null;
+        return Available(found).Create(null);
+    }
 
     /// <summary>
     /// The database of a service's <paramref name="folder"/> on <paramref name="engine"/> (null is the run's engine): on SQLite the folder's own
     /// <c>state.db</c>, which the service makes and which stays with the folder; on a server a new database.
     /// </summary>
-    public static TestStateDatabase CreateFor(string folder, string? engine = null) => Available(TestEngines.For(engine)).Create(folder);
+    public static TestStateDatabase CreateFor(string folder, string? engine = null) => Available(TestStateEngines.For(engine)).Create(folder);
 
     /// <summary>The engine the database is on.</summary>
     public ITestStateEngine TestEngine { get; }
@@ -82,10 +92,10 @@ public sealed class TestStateDatabase : IDisposable
 
     /// <summary>
     /// The server's address, the database and its login, for a test that writes them into a file of another format or hands them to a program.
-    /// Fails on SQLite, which has no server: such a test asks for <see cref="TestEngines.AnyServer"/>.
+    /// Fails on SQLite, which has no server: such a test asks for <see cref="TestStateEngines.AnyServer"/>.
     /// </summary>
     public TestStateLogin Login => TestEngine.Login(this)
-        ?? throw new InvalidOperationException($"The test database {Name} is on {TestEngine.Name}, which has no server and no login: create it on {TestEngines.AnyServer}.");
+        ?? throw new InvalidOperationException($"The test database {Name} is on {TestEngine.Name}, which has no server and no login: create it on {TestStateEngines.AnyServer}.");
 
     /// <summary>
     /// The connection string of this database with another database on the same server (<paramref name="database"/>), another user or another
@@ -242,9 +252,7 @@ public sealed class TestStateDatabase : IDisposable
     private static ITestStateEngine Available(ITestStateEngine engine)
     {
         if (engine.Unavailable() is not { } why) return engine;
-        Assert.False(engine.Required, $"{engine.Name} is required but not available. {why}");
-        Assert.Skip(why);
-        return engine;
+        throw new TestStateEngineUnavailableException(engine.Name, why, engine.Required);
     }
 
     private static DbCommand Command(DbConnection connection, string sql, object? parameters)

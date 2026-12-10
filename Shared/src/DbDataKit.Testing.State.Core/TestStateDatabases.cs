@@ -13,7 +13,7 @@ public sealed class TestStateDatabases : IDisposable
     /// <summary>The database of <paramref name="name"/>, made on the run's engine the first time.</summary>
     public TestStateDatabase this[string name] => _databases.TryGetValue(name, out var database) ? database : _databases[name] = TestStateDatabase.Create();
 
-    /// <summary>A new database of <paramref name="name"/> on <paramref name="engine"/> (as <see cref="TestEngines.For"/> takes it), for a test that runs on each engine.</summary>
+    /// <summary>A new database of <paramref name="name"/> on <paramref name="engine"/> (as <see cref="TestStateEngines.For"/> takes it), for a test that runs on each engine.</summary>
     public TestStateDatabase Add(string name, string? engine)
     {
         if (_databases.ContainsKey(name)) throw new ArgumentException($"The test database '{name}' was made already.", nameof(name));
@@ -21,7 +21,7 @@ public sealed class TestStateDatabases : IDisposable
     }
 
     /// <summary>
-    /// A new database on <paramref name="engine"/> (as <see cref="TestEngines.For"/> takes it; null is the run's engine), dropped with the others:
+    /// A new database on <paramref name="engine"/> (as <see cref="TestStateEngines.For"/> takes it; null is the run's engine), dropped with the others:
     /// for a theory over the engines whose test makes one or more databases.
     /// </summary>
     public TestStateDatabase Create(string? engine = null)

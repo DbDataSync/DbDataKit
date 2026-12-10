@@ -36,6 +36,8 @@
     <!-- the runner a drain is run by in DrainOnTheRunnerTests (plan 28c, E03): its executor and the listener tasks speak to -->
     <DbDataKitReference Include="Runner" />
     <DbDataKitReference Include="Runner.Protocol.Server" />
+    <!-- the runner's state database on each engine that is up (RunnerRig) -->
+    <DbDataKitReference Include="Testing.State.Core" />
     <Using Include="DbDataKit.State" />
     <Using Include="DbDataKit.Monitoring" />   <!-- plan 13, U04 -->
     <Using Include="DbDataSync.State.StateDatabase" Alias="StateDatabase" />

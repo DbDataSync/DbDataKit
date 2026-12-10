@@ -113,6 +113,20 @@ a suite of hundreds of folders keeps few databases at once. A suite that uses fo
 [assembly: AssemblyFixture(typeof(TestFolderStates))]
 ```
 
+## A suite on another test framework
+
+The library is two packages. `DbDataKit.Testing.State.Core` has no test framework in it: the engines (`TestStateEngines`), `TestStateDatabase`,
+`TestStateDatabases`, `TestFolderStates`, `TestFiles` and `StateTestClock`. `DbDataKit.Testing.State` adds `TestEngines`, the theory data of an
+xunit v3 suite, and is what an xunit v3 suite references.
+
+When an engine is not available, `TestStateDatabase.Create` throws `TestStateEngineUnavailableException`. Its message starts with the token by which
+xunit v3 reports a skip, so an xunit v3 test is skipped with the reason. When the engine is required, the test fails instead.
+
+xunit v2 cannot skip a test while it runs. A Sync or Build suite, which tests on xunit v2, references the core and does one of these:
+
+- It lists only the engines that are up in its theory: `TestStateEngines.AllIds.Where(TestStateEngines.Available)`. Sync's `RunnerRig` does this.
+- It calls `TestStateDatabase.TryCreate(engine)`, which returns null when the engine is not up and not required, and returns from the test.
+
 ## The engines behind it
 
 Each engine is a class behind `ITestStateEngine`: `PostgresTestEngine`, `MsSqlTestEngine` and `SqliteTestEngine`. It makes, connects to and drops

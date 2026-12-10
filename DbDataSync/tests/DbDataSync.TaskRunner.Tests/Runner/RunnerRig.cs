@@ -1,4 +1,3 @@
-using System.Data.Common;
 using System.Security.Cryptography;
 using DbDataKit.Monitoring;
 using DbDataKit.Runner;
@@ -6,8 +5,7 @@ using DbDataKit.Runner.Execution;
 using DbDataKit.Jobs;
 using DbDataKit.Runner.Protocol.Server;
 using DbDataSync.TaskRunner.Runner;
-using Microsoft.Data.SqlClient;
-using Npgsql;
+using DbDataKit.Testing.State;
 using StateDb = DbDataKit.State.StateDatabase;
 
 namespace DbDataSync.TaskRunner.Tests.Runner;
@@ -33,8 +31,8 @@ internal sealed class DirectorySource(string directory) : IArtifactSource
 }
 
 /// <summary>
-/// A runner in a test (plan 28c E03): a state database of the runner's modules on SQLite and, when the shared engines are up (<c>DBDATAKIT_TEST_SQLSERVER</c>, <c>DBDATAKIT_TEST_POSTGRES</c> from
-/// <c>testenv.sh env dbdatakit</c>), on SQL Server and PostgreSQL; the protocol host on a real socket; and the executor that starts the engine as the process of an executable package. What is real is what the
+/// A runner in a test (plan 28c E03): a state database of the runner's modules, made by the test state library (<see cref="TestStateDatabase"/>), on SQLite and, when the shared engines are up
+/// (<c>DBDATAKIT_TEST_SQLSERVER</c>, <c>DBDATAKIT_TEST_POSTGRES</c> from <c>testenv.sh env dbdatakit</c>), on SQL Server and PostgreSQL; the protocol host on a real socket; and the executor that starts the engine as the process of an executable package. What is real is what the
 /// runner does for a task: the token, the scratch directory, the environment, the read-only view of the package and the protocol; what is not is the scheduler, which E08 and E11 move.
 /// </summary>
 internal sealed class RunnerRig : IDisposable
@@ -42,7 +40,6 @@ internal sealed class RunnerRig : IDisposable
     public const string Package = "sync-e03";
     public const string Channel = "prod";
     public const string Chain = "0197f0e0-0000-7000-8000-00000000d0e3";
-    private static readonly object Registration = new();
     private readonly List<Action> _cleanups = [];
 
     private RunnerRig(StateDb database, RunnerProtocolHost host, TaskExecutor executor, string dataDirectory)
@@ -70,72 +67,30 @@ internal sealed class RunnerRig : IDisposable
 
     public const string WorkOwner = $"{Package}/{Channel}/drain";
 
-    /// <summary>The engines this machine has: SQLite always, the others when their variable is set.</summary>
+    /// <summary>
+    /// The engines this machine has: SQLite always, the servers when their variable is set. xunit v2 cannot skip a test while it runs, so an
+    /// engine that is not up is left out of the theory.
+    /// </summary>
     public static TheoryData<string> Engines
     {
         get
         {
-            var engines = new TheoryData<string> { DbDataKit.State.StateEngineIds.Sqlite };
-            if (Server(DbDataKit.State.StateEngineIds.MsSql) is not null) engines.Add(DbDataKit.State.StateEngineIds.MsSql);
-            if (Server(DbDataKit.State.StateEngineIds.Postgres) is not null) engines.Add(DbDataKit.State.StateEngineIds.Postgres);
+            var engines = new TheoryData<string>();
+            foreach (var engine in TestStateEngines.AllIds.Where(TestStateEngines.Available)) engines.Add(engine);
             return engines;
         }
     }
-
-    private static string? Server(string engine) => engine switch
-    {
-        DbDataKit.State.StateEngineIds.MsSql => System.Environment.GetEnvironmentVariable("DBDATAKIT_TEST_SQLSERVER"),
-        DbDataKit.State.StateEngineIds.Postgres => System.Environment.GetEnvironmentVariable("DBDATAKIT_TEST_POSTGRES"),
-        _ => null,
-    };
-
-    private static DbProviderFactory Factory(string libraryId) => libraryId switch
-    {
-        DbDataKit.State.MsSqlStateDialect.LibraryId => SqlClientFactory.Instance,
-        DbDataKit.State.PostgresStateDialect.LibraryId => NpgsqlFactory.Instance,
-        _ => throw new InvalidOperationException($"no provider for '{libraryId}'"),
-    };
 
     /// <param name="engine">The runner's state engine.</param>
     /// <param name="taskEnvironment">What the executor adds to the engine process's environment (the logins, <c>DBDATAKIT_SECRET_...</c>, as ED11 has them); never argv.</param>
     public static async Task<RunnerRig> StartAsync(string engine, IReadOnlyDictionary<string, string> taskEnvironment)
     {
         var cleanups = new List<Action>();
-        var layout = DbDataKit.State.StateLayout.Create(
-            engine,
-            [DbDataKit.State.ProgressModule.Module, DbDataKit.State.RunsModule.Module, DbDataKit.Scheduling.SchedulingModule.Module, DbDataKit.State.RunnerModule.Module, DbDataKit.State.DefinitionsModule.Module, DbDataKit.State.Tracking.TrackingModule.Module],
-            DbDataKit.State.StateScope.Standalone);
-        StateDb database;
-        if (engine == DbDataKit.State.StateEngineIds.Sqlite)
-        {
-            var directory = Directory.CreateTempSubdirectory("dbdatasync-e03-state-");
-            cleanups.Add(() => Directory.Delete(directory.FullName, recursive: true));
-            database = new StateDb(Path.Combine(directory.FullName, "state.db"), layout, null, null);
-        }
-        else
-        {
-            var server = Server(engine) ?? throw new InvalidOperationException($"the state engine {engine} needs its DBDATAKIT_TEST_* variable");
-            lock (Registration) DbDataKit.State.StateDialectRegistry.Default.RegisterLibraryBackedEngines(Factory);
-            var name = $"dbdatasync_e03_{Guid.NewGuid():N}";
-            ExecuteOn(engine, server, engine == DbDataKit.State.StateEngineIds.MsSql ? $"CREATE DATABASE [{name}];" : $"CREATE DATABASE {name};");
-            cleanups.Add(() =>
-            {
-                if (engine == DbDataKit.State.StateEngineIds.MsSql)
-                {
-                    SqlConnection.ClearAllPools();
-                    ExecuteOn(engine, server, $"ALTER DATABASE [{name}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{name}];");
-                }
-                else
-                {
-                    NpgsqlConnection.ClearAllPools();
-                    ExecuteOn(engine, server, $"DROP DATABASE IF EXISTS {name} WITH (FORCE);");
-                }
-            });
-            var connectionString = engine == DbDataKit.State.StateEngineIds.MsSql
-                ? new SqlConnectionStringBuilder(server) { InitialCatalog = name }.ConnectionString
-                : new NpgsqlConnectionStringBuilder(server) { Database = name }.ConnectionString;
-            database = new StateDb(engine, connectionString, layout, null, null);
-        }
+        DbDataKit.State.StateModule[] modules =
+            [DbDataKit.State.ProgressModule.Module, DbDataKit.State.RunsModule.Module, DbDataKit.Scheduling.SchedulingModule.Module, DbDataKit.State.RunnerModule.Module, DbDataKit.State.DefinitionsModule.Module, DbDataKit.State.Tracking.TrackingModule.Module];
+        var test = TestStateDatabase.Create(engine);
+        cleanups.Add(test.Dispose);
+        var database = test.Open(modules, DbDataKit.State.StateScope.Standalone);
 
         var data = Directory.CreateTempSubdirectory("dbdatasync-e03-data-").FullName;
         cleanups.Add(() => Directory.Delete(data, recursive: true));
@@ -150,16 +105,6 @@ internal sealed class RunnerRig : IDisposable
         var rig = new RunnerRig(database, host, executor, data);
         rig._cleanups.AddRange(cleanups);
         return rig;
-    }
-
-    private static void ExecuteOn(string engine, string connectionString, string sql)
-    {
-        lock (Registration) DbDataKit.State.StateDialectRegistry.Default.RegisterLibraryBackedEngines(Factory);
-        using var connection = DbDataKit.State.StateDialect.For(engine).CreateConnection(connectionString);
-        connection.Open();
-        using var command = connection.CreateCommand();
-        command.CommandText = sql;
-        command.ExecuteNonQuery();
     }
 
     /// <summary>
