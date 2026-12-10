@@ -22,8 +22,7 @@ session reduces to a link here once `next` has been promoted to `main`. Updated 
 - **The lab run** (`backup/ctrimage-7`, then CTRIMAGE-12): when the owner has the Ubuntu machine, they build the lab and run the spike package. A
   session writes the results into DIRECTION and changes the tasks they decide. It does not hold up phases 1 to 3; it is the check before a release
   that is not for testing, and KERBEROS-2 waits for it.
-- **After `next` is promoted to `main`:** carry CLOUDDEV-P21 to P24's outcomes (accepted, recorded under each proposal in `planning/CLOUDDEV.md`)
-  into `docs/cloud-dev.md` and remove the proposals; reduce PHASES.md's "Where the work stands" to a link to this file.
+- **After `next` is promoted to `main`:** reduce PHASES.md's "Where the work stands" to a link to this file.
 - **CTRHOST-12, at the end of phase 1:** the owner approves the protected files' text.
 
 ## 3. Which model and effort for each task

@@ -105,6 +105,8 @@ database ([state-logins.md](state-logins.md)). `start` needs a PostgreSQL that a
 - In a cloud session, the session-start hook starts the machine's PostgreSQL and sets the variable for the session's commands. The role is
   `postgres` on `localhost`, and its password is in `~/.config/dbdatakit/postgres-password`. A command whose shell lacks the variable, such as one
   of a worker the session started, still finds the server: `start` reads the same file.
+  The cloud environment's setup script installs pgvector (`postgresql-16-pgvector`) when a session's machine is built, so the console's
+  knowledge index keeps its vectors there too. A machine resumed from before that line was added has none, and the index keeps words only.
 - On your own machine, start testenv's PostgreSQL and set the variable in the shell that runs `start`:
 
   ```
