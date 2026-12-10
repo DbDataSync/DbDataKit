@@ -242,7 +242,7 @@ the profile too (`scripts/tests/test_affected.py` covers the rule).
 
 ### Self-hosted runners from the test-domain lab
 
-**What.** Runners of the suite's own, built from the parts of the test-domain lab (CTRIMAGE-7) on a Linux machine with KVM:
+**What.** Runners of the suite's own, built from the parts of the test-domain lab (`testenv/windows-domain/`) on a Linux machine with KVM:
 
 - **Windows runners in a test domain**, rebuilt on a schedule from the lab's Packer image with the runner's role of the playbook added, joined to
   the lab's domain controller. They run what GitHub's hosted runners cannot: Kerberos and Windows sign-in against a real domain controller,
