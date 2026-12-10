@@ -100,6 +100,7 @@ Where each is set:
 
 - Bound names: `addresses` in `PUT /api/v1/app-instances/{name}`, or the instance editor of the console's Gateway Apps screen. The command `apps instance-save` has the flags `--name`, `--app`, `--pin`, `--title`, `--setting` and `--bind` (data bindings, not addresses); it cannot set an address.
 - The domains of subdomains: the wildcard entries of the host-name list, on the console's Gateway Server settings screen or `PUT /api/v1/host-names` ([serving-layer.md](serving-layer.md#host-names)).
-- `apps.addresses`, `apps.trustedProxies` (the addresses whose `X-Forwarded-Host` and `X-Forwarded-Prefix` are believed): `apps:` in `server.yaml`.
+- `apps.addresses`: `apps:` in `server.yaml`.
+- `public.trustedProxies` (the addresses whose `X-Forwarded-Host`, `X-Forwarded-Proto`, `X-Forwarded-For` and, for the apps module, `X-Forwarded-Prefix` are believed): `public:` in `server.yaml`.
 - An instance of an app that declares `origin: own` is served only at its bound names, and saving it with no address is refused.
 - Each bound name is a redirect URI of the instance's OpenID client: `https://<name>[:<port>]/apps/-/callback`.

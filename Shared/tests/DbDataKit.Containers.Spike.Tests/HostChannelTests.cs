@@ -12,8 +12,8 @@ public class HostChannelTests
     private static (RelayChannel Container, RelayChannel Host) Relay(Func<CancellationToken, Task<Stream>>? hostConnect, Func<CancellationToken, Task<Stream>>? containerConnect = null)
     {
         var (containerEnd, hostEnd) = PipeEnd.Pair();
-        var container = new RelayChannel(containerEnd, containerEnd, containerConnect);
-        var host = new RelayChannel(hostEnd, hostEnd, hostConnect);
+        var container = new RelayChannel(containerEnd, containerEnd, RelayEnd.Relay, containerConnect);
+        var host = new RelayChannel(hostEnd, hostEnd, RelayEnd.Starter, hostConnect);
         _ = container.Start();
         _ = host.Start();
         return (container, host);

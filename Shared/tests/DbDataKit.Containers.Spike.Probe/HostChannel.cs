@@ -430,7 +430,7 @@ internal sealed class HostChannelCheck(IHostContainers containers, IHostReport r
         var watch = Stopwatch.StartNew();
         var process = await containers.StartProcessAsync(container, ["spike-probe", "relay", .. arguments]);
         processes.Add(process);
-        var channel = new RelayChannel(process.Output, process.Input, connect);
+        var channel = new RelayChannel(process.Output, process.Input, RelayEnd.Starter, connect);
         channels.Add(channel);
         _ = channel.Start();
         try
@@ -512,7 +512,7 @@ internal sealed class HostChannelCheck(IHostContainers containers, IHostReport r
         madeContainers.Add(Run);
         processes.Add(relay);
         var carried = 0;
-        var channel = new RelayChannel(relay.Output, relay.Input, async cancel =>
+        var channel = new RelayChannel(relay.Output, relay.Input, RelayEnd.Starter, async cancel =>
         {
             // a connection the run opened, carried by the host into the Runner's container
             Interlocked.Increment(ref carried);

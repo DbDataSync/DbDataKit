@@ -140,26 +140,6 @@ since wslc becomes the production path on Windows; it belongs beside the spike's
 
 ## Proposed decisions
 
-### CI-P48: a program a test starts as a process starts again on new ports when its ports step fails (default, awaiting the owner)
-
-**Context.** The console's server tests (`DbDataKit.Server.Servers.Tests`) start the Gateway, the Runner and the Workspace as processes on ports
-from `TestPorts.Free()`. Another program could bind such a port first, and the start then failed the test.
-
-**Scenario.** A test starts a Runner with `--listen https://127.0.0.1:21043`. Another test process binds 21043 a moment before. The Runner prints
-"The start failed at the ports step: Port 21043 cannot be bound" and exits 1. `RealProcess.StartOnFreePortsAsync` sees that line, takes a new
-port and starts the Runner again, up to five times; any other end fails the test with the Runner's output. `SingleServerSetupTests` makes its
-first setup run again in a new folder on new ports when a service's start failed at the ports step.
-
-**Options.**
-
-1. As built (the default): the test reads the program's output and starts it again on new ports when the ports step failed.
-2. The programs start on port 0 and the test reads each bound port from their output. A Gateway of a group must listen on the group's ports, and
-   `SingleServerSetupTests` and the join tests compare the ports written in the settings with what the console lists, so these tests would
-   still need option 1; the programs would also need to print every listener's port in a form the tests can read.
-
-**Recommendation.** Option 1: it covers every test that starts a program, with no change to the programs.
-
-
 ## Open designs
 
 ### Replacing the Microsoft retry package
@@ -262,7 +242,7 @@ the profile too (`scripts/tests/test_affected.py` covers the rule).
 
 ### Self-hosted runners from the test-domain lab
 
-**What.** Runners of the suite's own, built from the parts of the test-domain lab (CTRIMAGE-7) on a Linux machine with KVM:
+**What.** Runners of the suite's own, built from the parts of the test-domain lab (`testenv/windows-domain/`) on a Linux machine with KVM:
 
 - **Windows runners in a test domain**, rebuilt on a schedule from the lab's Packer image with the runner's role of the playbook added, joined to
   the lab's domain controller. They run what GitHub's hosted runners cannot: Kerberos and Windows sign-in against a real domain controller,
@@ -286,6 +266,13 @@ checks in CI rather than by hand, and engines that do not have to be pulled and 
   before runners use it.
 - Which suites move to the Linux runners first, and what stays on GitHub's hosted runners so a lab outage does not stop CI.
 - The machine's capacity: how many Windows and Linux runners at once, with nested virtualization for wslc.
+
+### The test-domain lab's files and the engine jobs
+
+`scripts/affected.py` selects every product suite's build, tests and engine jobs for a change under `testenv/**`, and so for a change under
+`testenv/windows-domain/**` (the test-domain lab on a KVM machine), which no suite reads; the repository checks read its README. A known
+follow-up: add `testenv/windows-domain/**` to `TIER1_ONLY` in `scripts/affected.py` and leave it out of the product workflows' `testenv/` path
+filters, so such a change runs the repository checks only (`scripts/tests/test_affected.py` covers the rule).
 
 ## Shared areas touched
 

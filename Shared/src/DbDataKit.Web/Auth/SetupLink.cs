@@ -24,21 +24,25 @@ public static class SetupLinkSettingsFile
 {
     public const string Section = "setup";
 
-    public static SetupLinkSettings Load(string path)
+    /// <summary>The section's settings for <paramref name="path"/>; <paramref name="others"/> are the settings of the section another part of the host reads (the console's <c>members</c>), left to it.</summary>
+    public static SetupLinkSettings Load(string path, IReadOnlyCollection<string>? others = null)
     {
+        others ??= [];
+        var known = string.Join(", ", others.Prepend("link_lifetime_hours"));
         if (!File.Exists(path)) return SetupLinkSettings.Default;
         var diagnostics = new List<ConfigDiagnostic>();
         var root = StrictYamlReader.Read(File.ReadAllText(path), path, diagnostics);
         // the file also holds what other parts read: only this section is judged here
         if (root is not YamlMapping mapping || mapping.GetEntry(Section) is not { } entry) return SetupLinkSettings.Default;
         if (entry.Value is not YamlMapping section)
-            return entry.Value is YamlScalar { Value.Length: 0 } ? SetupLinkSettings.Default : throw new InvalidOperationException($"{path}, line {entry.Key.Line}: setup is a set of settings (link_lifetime_hours).");
+            return entry.Value is YamlScalar { Value.Length: 0 } ? SetupLinkSettings.Default : throw new InvalidOperationException($"{path}, line {entry.Key.Line}: setup is a set of settings ({known}).");
 
         var result = SetupLinkSettings.Default;
         foreach (var item in section.Entries)
         {
             var key = item.Key.Value;
-            if (key != "link_lifetime_hours") throw new InvalidOperationException($"{path}, line {item.Key.Line}: '{key}' is not a setup setting (link_lifetime_hours).");
+            if (others.Contains(key)) continue;
+            if (key != "link_lifetime_hours") throw new InvalidOperationException($"{path}, line {item.Key.Line}: '{key}' is not a setup setting ({known}).");
             var text = item.Value is YamlScalar s ? s.Value : throw new InvalidOperationException($"{path}, line {item.Key.Line}: setup.link_lifetime_hours is a single number.");
             if (!double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var hours) || !double.IsFinite(hours) || hours < SetupLinkSettings.MinimumLifetime.TotalHours || hours > SetupLinkSettings.MaximumLifetime.TotalHours)
                 throw new InvalidOperationException($"{path}, line {item.Key.Line}: setup.link_lifetime_hours is a number of hours from 1 to 168, not '{text}'.");

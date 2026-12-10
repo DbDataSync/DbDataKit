@@ -1,36 +1,44 @@
 # The console and a Gateway on one machine, for trying the suite out, and a PostgreSQL with demo data. The Workspace and the Runner have no image yet: they are installed from their packages (docs/quickstart.md).
-# Every server announces itself to the console and waits to be confirmed. See docs/quickstart.md. Run from the repository root:
+# The Gateway joins the console at its first start with no command typed: the console's settings (console-settings.yaml) list it under setup.members, the
+# console writes its join request into the shared volume `join`, and the Gateway's container takes it from there (take-join-request.sh). See docs/quickstart.md. Run from the repository root:
 #   docker compose -f dist/compose/quickstart.yml up -d --build --wait
 # Not for production: the demo database has a published password and a published port.
 name: dbdatakit-quickstart
-x-announce: &announce
-  DBDATAKIT_ANNOUNCE_URL: http://console:7801
 services:
   console:
     build:
       context: ../..
       dockerfile: DbDataKit/Dockerfile
-    environment: *announce
+    # the Gateway reaches the console at this name: the join request names the console by its host name
+    hostname: console
     ports:
       - "7800:7800"
     volumes:
       - console-data:/data
+      - ./console-settings.yaml:/data/settings.yaml:ro
+      - join:/join
+    # the Gateway starts once the console is healthy, by which time it has written the Gateway's join request
+    healthcheck:
+      start_period: 60s
+      start_interval: 2s
   gateway:
     build:
       context: ../..
       dockerfile: DbDataGateway/Dockerfile
+    # the name the console calls the Gateway's management API back at
     hostname: gateway
+    entrypoint: ["/bin/sh", "/compose/take-join-request.sh", "/join/gateway", "/data", "dotnet", "/app/dbdatakit-gateway.dll", "server", "run"]
     environment:
-      <<: *announce
       DBDATAKIT_Gateway__Management__Listen: https://0.0.0.0:7822
-      DBDATAKIT_ADVERTISE_URL: https://gateway:7822
-      DBDATAKIT_INSTANCE_NAME: dbdatakit-gateway
     ports:
       - "7821:7821"
     volumes:
       - gateway-data:/data
+      - join:/join
+      - ./take-join-request.sh:/compose/take-join-request.sh:ro
     depends_on:
-      - console
+      console:
+        condition: service_healthy
   # Demo data to point the servers at: host demo-db, port 5432, user demo, password demo, databases demo, demo_target and mdm. From the machine: localhost:15434.
   demo-db:
     image: postgres:17
@@ -51,4 +59,5 @@ services:
 volumes:
   console-data:
   gateway-data:
+  join:
   demo-data:

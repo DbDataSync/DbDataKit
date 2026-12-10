@@ -1,0 +1,60 @@
+---
+- name: Read the installed WSL
+  ansible.windows.win_powershell:
+    error_action: stop
+    script: "{{ lookup('ansible.builtin.file', 'Get-WslState.ps1') }}"
+  become: true
+  register: wsl_first
+
+- name: Install WSL without a distribution
+  ansible.windows.win_command: wsl.exe --install --no-distribution
+  become: true
+  register: wsl_install
+  changed_when: true
+  # 3010: installed, and Windows has to restart.
+  failed_when: wsl_install.rc not in [0, 3010]
+  when: wsl_first.result.version == '' and wsl_msi == ''
+
+- name: Install WSL from the MSI
+  ansible.windows.win_package:
+    path: "{{ wsl_msi }}"
+    arguments: /qn /norestart
+    state: present
+  register: wsl_install_msi
+  when: wsl_msi != '' and (wsl_first.result.version == '' or wsl_first.result.version is version(wsl_min_version, '<'))
+
+- name: Restart to finish the install
+  ansible.windows.win_reboot:
+    reboot_timeout: 1800
+  when: wsl_install is changed or wsl_install_msi is changed
+
+- name: Read the installed WSL again
+  ansible.windows.win_powershell:
+    error_action: stop
+    script: "{{ lookup('ansible.builtin.file', 'Get-WslState.ps1') }}"
+  become: true
+  register: wsl_second
+
+- name: Update WSL when it is older than {{ wsl_min_version }}
+  ansible.windows.win_command: wsl.exe --update
+  become: true
+  changed_when: true
+  when: wsl_msi == '' and wsl_second.result.version != '' and wsl_second.result.version is version(wsl_min_version, '<')
+
+- name: Read the WSL the spike will find
+  ansible.windows.win_powershell:
+    error_action: stop
+    script: "{{ lookup('ansible.builtin.file', 'Get-WslState.ps1') }}"
+  become: true
+  register: wsl_final
+
+- name: Check WSL's version and wslc
+  ansible.builtin.assert:
+    that:
+      - wsl_final.result.version != ''
+      - wsl_final.result.version is version(wsl_min_version, '>=')
+      - wsl_final.result.wslc != ''
+    fail_msg: >-
+      {{ inventory_hostname }} has WSL '{{ wsl_final.result.version }}' and wslc '{{ wsl_final.result.wslc }}'; the spike needs WSL
+      {{ wsl_min_version }} or later with wslc. Set wsl_msi to a newer WSL MSI, or update WSL on the VM (wsl --update).
+    success_msg: "{{ inventory_hostname }}: WSL {{ wsl_final.result.version }}, wslc {{ wsl_final.result.wslc }}"

@@ -208,7 +208,5 @@ For the next session to pick up. `python3 -I scripts/plan_status.py CONTAINERS` 
   by testenv's PostgreSQL crashing with Docker's default 64 MB of shared memory; `postgres` now asks for 256 MB, which a recreated container picks
   up), Build's and Sync's tests by the owner's SQLite answer, then making the branch ready. Its five defaults are approved by the owner.
 - **Waiting for the owner's run:** `backup/ctrimage-7` (the test-domain lab); its run is CTRIMAGE-12, the check before a release not for testing.
-- **For a session after the promotion run:** carry CLOUDDEV-P21 to P24's outcomes (accepted by the owner, recorded under each proposal in
-  `planning/CLOUDDEV.md`) into `docs/cloud-dev.md` and remove the proposals.
 - **Next in each lane:** A: CTRIMAGE-4, then CTRIMAGE-8. B: CTRIMAGE-6, then INSTALLER-18, CTRIMAGE-2, CTRIMAGE-9, CTRIMAGE-3. C: after CTRIMAGE-3,
   CTRHOST-1 and the rest of lane C; then phase 2 (CTRHOST-2, CTRSANDBOX-4, APPHOSTING-5, CTRHOST-8, CTRIMAGE-5), which no longer waits for the lab.

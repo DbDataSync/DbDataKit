@@ -6,8 +6,8 @@ using Microsoft.Extensions.Configuration;
 namespace DbDataGateway.Server.Configuration;
 
 /// <summary>
-/// The names the Gateway answers for are the group's host-name list, kept in the group's state, so <c>tls.hostnames</c>, <c>apps.domain</c>, <c>identity.publicUrl</c> and <c>apps.publicUrl</c> are gone with no alias. A configuration that still
-/// has one is refused naming the file, the setting and the list that replaces it, never read in part.
+/// The names the Gateway answers for are the group's host-name list, kept in the group's state, so <c>tls.hostnames</c>, <c>apps.domain</c>, <c>identity.publicUrl</c> and <c>apps.publicUrl</c> are gone with no alias; the trusted proxies
+/// are the public listener's, so <c>apps.trustedProxies</c> is gone too. A configuration that still has one is refused naming the file, the setting and what replaces it, never read in part.
 /// Design: docs/serving-layer.md#host-names
 /// </summary>
 internal static class GatewayRetiredHostSettings
@@ -26,6 +26,9 @@ internal static class GatewayRetiredHostSettings
         ("Apps:PublicUrl", "Apps.PublicUrl",
             "`apps.publicUrl` is gone: where links to apps point is the default app host, the name of the group's host-name list marked as such.",
             $"Remove `publicUrl` from `apps`, add its name to {HostNames.WhereEdited} and mark it as the default app host."),
+        ("Apps:TrustedProxies", "Apps.TrustedProxies",
+            "`apps.trustedProxies` is gone: the proxies whose forwarded headers are believed are the public listener's, `public.trustedProxies`, and apply to every module.",
+            "Move the list from `apps` to `public`: `public: { trustedProxies: [10.0.0.0/8] }`."),
     ];
 
     /// <summary>The first of the retired settings the configuration has, as a diagnostic; null when it has none.</summary>

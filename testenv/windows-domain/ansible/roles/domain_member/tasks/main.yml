@@ -1,0 +1,14 @@
+---
+- name: Use the domain controllers for DNS
+  ansible.windows.win_dns_client:
+    adapter_names: "*"
+    dns_servers: "{{ domain_member_dns_servers }}"
+
+- name: Join the domain
+  microsoft.ad.membership:
+    dns_domain_name: "{{ lab_domain }}"
+    domain_admin_user: "Administrator@{{ lab_domain }}"
+    domain_admin_password: "{{ lab_admin_password }}"
+    state: domain
+    reboot: true
+    reboot_timeout: 1800

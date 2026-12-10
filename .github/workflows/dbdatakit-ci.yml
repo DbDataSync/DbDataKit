@@ -321,7 +321,8 @@ jobs:
           docker exec ddk dotnet /app/dbdatakit-console.dll user invite --email ci@example.invalid --url https://localhost:7800 | grep -q '/invite#'
           test "$(docker exec ddk id -u)" != 0
 
-  # Each compose file of dist/compose starts a product with the console: the product announces itself on the console's private port, waits as pending, and is paired when confirmed (plan 13a, L03).
+  # Each compose file of dist/compose starts a product with the console: the console's settings list it under setup.members, and it joins the console at its
+  # first start through the shared volume `join`, with no command typed (docs/install.md, "Docker Compose").
   compose:
     needs: changes
     if: ${{ needs.changes.outputs.build == 'true' && needs.changes.outputs.own == 'true' }}

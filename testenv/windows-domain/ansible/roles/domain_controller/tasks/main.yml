@@ -1,0 +1,86 @@
+---
+- name: Install Active Directory Domain Services and DNS
+  ansible.windows.win_feature:
+    name:
+      - AD-Domain-Services
+      - DNS
+    include_management_tools: true
+  register: domain_controller_features
+
+- name: Restart for the features
+  ansible.windows.win_reboot:
+    reboot_timeout: 1800
+  when: domain_controller_features.reboot_required
+
+- name: Make the forest
+  microsoft.ad.domain:
+    dns_domain_name: "{{ lab_domain }}"
+    domain_netbios_name: "{{ lab_netbios_name }}"
+    safe_mode_password: "{{ lab_safe_mode_password }}"
+    install_dns: true
+    reboot: true
+    reboot_timeout: 3600
+  when: inventory_hostname == groups['domain_controller'][0]
+
+- name: Use the first domain controller for DNS before joining it
+  ansible.windows.win_dns_client:
+    adapter_names: "*"
+    dns_servers:
+      - "{{ hostvars[groups['domain_controller'][0]].ansible_host }}"
+  when: inventory_hostname != groups['domain_controller'][0]
+
+- name: Become another domain controller of the domain
+  microsoft.ad.domain_controller:
+    dns_domain_name: "{{ lab_domain }}"
+    domain_admin_user: "Administrator@{{ lab_domain }}"
+    domain_admin_password: "{{ lab_admin_password }}"
+    safe_mode_password: "{{ lab_safe_mode_password }}"
+    install_dns: true
+    state: domain_controller
+    reboot: true
+    reboot_timeout: 3600
+  when: inventory_hostname != groups['domain_controller'][0]
+
+- name: Wait for Active Directory Web Services
+  ansible.windows.win_powershell:
+    error_action: stop
+    script: |
+      $deadline = (Get-Date).AddMinutes(15)
+      while ($true) {
+          try { Get-ADDomain | Out-Null; break }
+          catch { if ((Get-Date) -gt $deadline) { throw }; Start-Sleep -Seconds 10 }
+      }
+      $Ansible.Changed = $false
+
+- name: Send the names the domain does not hold to the lab network's DNS
+  ansible.windows.win_powershell:
+    error_action: stop
+    parameters:
+      Forwarder: "{{ domain_controller_forwarder }}"
+    script: |
+      param([string] $Forwarder)
+      $current = @((Get-DnsServerForwarder).IPAddress | ForEach-Object { $_.IPAddressToString })
+      if ($current.Count -eq 1 -and $current[0] -eq $Forwarder) { $Ansible.Changed = $false; return }
+      Set-DnsServerForwarder -IPAddress $Forwarder
+      $Ansible.Changed = $true
+
+- name: Use this domain controller for DNS, then the others
+  ansible.windows.win_dns_client:
+    adapter_names: "*"
+    dns_servers: "{{ ['127.0.0.1'] + (groups['domain_controller'] | difference([inventory_hostname]) | map('extract', hostvars, 'ansible_host') | list) }}"
+
+- name: Take the domain's time from the lab's time source
+  ansible.windows.win_powershell:
+    error_action: stop
+    parameters:
+      Source: "{{ domain_controller_time_source }}"
+    script: |
+      param([string] $Source)
+      $parameters = Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\W32Time\Parameters'
+      if ($parameters.NtpServer -eq "$Source,0x8" -and $parameters.Type -eq 'NTP') { $Ansible.Changed = $false; return }
+      & w32tm.exe /config "/manualpeerlist:$Source,0x8" /syncfromflags:manual /reliable:yes /update
+      if ($LASTEXITCODE -ne 0) { throw "w32tm /config ended with $LASTEXITCODE" }
+      # The first resync after a change can fail while the service reads its new settings; the service retries on its own.
+      & w32tm.exe /resync /rediscover
+      $Ansible.Changed = $true
+  when: inventory_hostname == groups['domain_controller'][0]

@@ -36,18 +36,19 @@ Open the link it prints (`https://localhost:7800/invite#<code>`) and register a 
 docker compose -f dist/compose/quickstart.yml exec console dotnet /app/dbdatakit-console.dll user invite --role admin --email you@example.com --url https://localhost:7800
 ```
 
-After you sign in, **Setup** (under **Settings** in the navigation on the left) lists the first steps (pair the servers, add a connection, make a first project in the Workspace) and finishes each one by what the console actually has.
+After you sign in, **Setup** (under **Settings** in the navigation on the left) lists the first steps (join the servers, add a connection, make a first project in the Workspace) and finishes each one by what the console actually has.
 
-## 3. Confirm the servers
+## 3. Check the servers
 
-Each server announces itself to the console and waits. In the web app open **Servers**: the waiting ones are listed above the paired ones, each with a Confirm button. Confirm each of them (`dbdatakit-gateway`). The same from the command line:
+The Gateway joins the console when it starts, with nothing to type or confirm. The console's settings (`dist/compose/console-settings.yaml`) list the Gateway under `setup.members`; at its first start the console writes the Gateway's join request into the shared volume `join`, and the Gateway takes it from there when it starts. In the web app open **Servers**: the Gateway is listed as ready, with its version, and its screens open from its entry in the list. The same from the command line:
 
 ```
-docker compose -f dist/compose/quickstart.yml exec console dotnet /app/dbdatakit-console.dll instance pending
-docker compose -f dist/compose/quickstart.yml exec console dotnet /app/dbdatakit-console.dll instance confirm dbdatakit-gateway
+docker compose -f dist/compose/quickstart.yml exec console dotnet /app/dbdatakit-console.dll instance list
 ```
 
-A confirmed server shows as ready, with its version, and its screens open from its entry in the list.
+```
+gateway  https://gateway:7822/  dbdatakit-gateway 2026.12.10.1200  ready  generation 1  id gateway-e9ae098dd9634c2ba1ee9a9a8755fab1
+```
 
 ## 4. Try something
 
@@ -55,7 +56,7 @@ Use the demo database from any of the products. From inside the network it is ho
 
 * **Look at the data** with any PostgreSQL client: `psql "host=localhost port=15434 user=demo password=demo dbname=demo" -c "select * from orders"`.
 * **Serve it** through the Gateway: add `demo` as a data source (the Gateway's **Data sources** screen, from **Servers**) and connect an Arrow Flight SQL client to `localhost:7821`.
-* **Replicate, model or keep master data**: a replication (a sync project), SQL models (a build project) or a master data model (a store project) is authored in the Workspace and published to a Runner, which runs it; a model's rows are written through a Gateway. Neither the Workspace nor the Runner is in this quickstart: add them from their packages, pair them with this console, and point them at `demo-db` (from your machine, `localhost:15434`).
+* **Replicate, model or keep master data**: a replication (a sync project), SQL models (a build project) or a master data model (a store project) is authored in the Workspace and published to a Runner, which runs it; a model's rows are written through a Gateway. Neither the Workspace nor the Runner is in this quickstart: add them from their packages, join them to this console with the command its **Add a server** screen prints, and point them at `demo-db` (from your machine, `localhost:15434`).
 
 ## 5. Stop it
 
@@ -67,7 +68,12 @@ docker compose -f dist/compose/quickstart.yml down -v     # starts from nothing 
 ## If something does not work
 
 * `docker compose -f dist/compose/quickstart.yml ps` shows which service is not healthy; `logs <service>` says why.
-* A server missing from the waiting list: it announces every half minute, so wait a little, then check its log.
+* The Gateway is not listed: its log (`logs gateway`) says why its join failed. A join request ends 15 minutes after the console wrote it; when the Gateway did not start in that time, restart the console, which writes a new request at its start, and then the Gateway:
+
+  ```
+  docker compose -f dist/compose/quickstart.yml restart console
+  docker compose -f dist/compose/quickstart.yml restart gateway
+  ```
 * Ports 7800, 7821 and 15434 must be free on the machine. Change the left-hand number of the `ports:` entry in `dist/compose/quickstart.yml` to move one.
 * The test engines of this repository use 15434 for `postgres16`: run `testenv/testenv.sh down` before you start the quickstart (it also deletes the test engines' volumes, so their databases are gone), or move the demo database's port.
-* `dist/compose/check.sh dist/compose/quickstart.yml dbdatakit-gateway` starts a fresh copy, confirms every server and checks the console lists them as ready, then removes it; CI runs the same.
+* `dist/compose/check.sh dist/compose/quickstart.yml dbdatakit-gateway` starts a fresh copy, checks that the console lists the Gateway as ready with nothing typed, then removes it; CI runs the same.
