@@ -87,7 +87,7 @@ These stay until SQLite and the Windows legs are gone, then go with them (noted 
 | --- | --- | --- |
 | CI-21, CI-22, CI-24, CI-27, CI-44 (Windows and SQLite flakes) | 5 points (5 S) | CTRIMAGE-4, CTRIMAGE-5 |
 | CI-45's Windows and SQLite groups (about half of an L) | about 4 points | CTRIMAGE-4, CTRIMAGE-5 |
-| CI-P49 (SQLite's write-ahead log) and the open design on Windows legs | a proposal and an open design | CTRIMAGE-4, CTRIMAGE-5 |
+| The open design on Windows legs | an open design | CTRIMAGE-4, CTRIMAGE-5 |
 | RUNNER-3 (an account per task, a `setuid` helper, L) and RUNNER-2 (cgroup limits, S) | rewritten against containers per run; most of RUNNER-3 goes | CTRSANDBOX-1 |
 | PAGEFORMAT-12 (the export component as zips, an image and a Windows leg, M) | shrinks to Chromium and fonts in the base image | CTRIMAGE-2 |
 | **Total** | **about 9 points of CI work, and most of an L in RUNNER** | |

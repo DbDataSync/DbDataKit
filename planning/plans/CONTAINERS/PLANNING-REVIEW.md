@@ -12,7 +12,7 @@ owner's word. [PHASES.md](PHASES.md) has the summary.
 1. **SSAS is Windows-only, and CONTAINERS did not mention it.** The SSAS executor runs only on Windows (`DbDataKit.Semantic.Ssas.csproj`: "The
    ADOMD.NET client runs only on Windows"; the CI job `semantic-ssas` runs on `windows-2022`). A Gateway in a Linux container cannot reach SSAS.
    SEMANTICS-6, -8 and -9 depend on it. **Applied:** the proposed decision ODBCPROXY-P1 (carry SSAS through the Windows proxy).
-2. **Half of CI's flake backlog goes with CONTAINERS.** CI-21, -22, -24, -27, -44, most of CI-45 and CI-P49 are Windows or SQLite work that
+2. **Half of CI's flake backlog goes with CONTAINERS.** CI-21, -22, -24, -27, -44, most of CI-45 and the SQLite write-ahead log setting are Windows or SQLite work that
    CTRIMAGE-4 and -5 delete; 30 of the 58 rows of `docs/ci-flakes.md` name Windows or SQLite. Keep CI-28 (the wslc probe hanging under a service
    account), which becomes the production path. **Applied:** noted in CI; the rows are retired when CTRIMAGE-4 and -5 land.
 3. **SQLite is used for more than the suite's state.** SAMPLEDATA-4 runs Sync's `RunExecutor` with a SQLite state in a temporary folder, and
@@ -44,7 +44,7 @@ owner's word. [PHASES.md](PHASES.md) has the summary.
     - CI-24 (the story writes the Runner's SQLite `state.db`);
     - CI-44 (a Windows loop over suites that lose their Windows leg);
     - CI-45: groups 2, 3 and 4, and the Windows half of 6;
-    - CI-P49 (SQLite WAL);
+    - the SQLite write-ahead log setting (`Shared/src/DbDataKit.State/README.md`);
     - the open design "Windows legs for projects with Windows-only code paths".
   - CI-28 becomes more important; move it beside CTRIMAGE-1.
   - The "Three tiers" text names SQLite, the MSI and the 32-bit worker.
