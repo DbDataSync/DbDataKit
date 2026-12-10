@@ -150,7 +150,7 @@ with a keytab is untested.
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
-| APPHOSTING-2 | Modules under `/-/`: every module at `/-/<module>` with a fixed name; health at `/-/health/live` and `/-/health/ready` on the public listener; one base path for the whole listener; the identity home's API at `/-/identity/api/v1/...`; the per-module `path` settings go; every caller moves (the console's relay, the `health check` commands, install scripts, Compose files, docs) | none | L | each module answers under `/-/` on every name and under a base path; an old `path` setting is refused at start naming it; the console reaches every module; in CI |
+| APPHOSTING-2 | Modules under `/-/`: every module at `/-/<module>` with a fixed name; health at `/-/health/live` and `/-/health/ready` on the public listener; one base path for the whole listener (and whether every module also takes a listed proxy's `X-Forwarded-Prefix` as its base path, which only the apps module reads today); the identity home's API at `/-/identity/api/v1/...`; the per-module `path` settings go; every caller moves (the console's relay, the `health check` commands, install scripts, Compose files, docs) | none | L | each module answers under `/-/` on every name and under a base path; an old `path` setting is refused at start naming it; the console reaches every module; in CI |
 | APPHOSTING-3 | Apps under `/-/apps/`: instances at `/-/apps/<instance>/`, the frame's calls at `/-/apps/<instance>/api/v1/token`, `/data/...`, `/storage`, `/about`, the app's files at `/-/apps/<instance>/_app/...`, the module's own paths at `/-/apps/-/`; the session cookie limited to the instance's path | APPHOSTING-2 | M | an app and a portal with a mounted instance work end to end at the new paths (the apps browser stories); the old paths answer 404 |
 | APPHOSTING-4 | Host bindings: an instance bound to a name on the list, or one a wildcard covers, answers at that name's root, and only `/-/` stays the Gateway's there; an unbound name's root redirects to the default app host, otherwise 404 (HTML or JSON); the address kinds `subdomain` and `custom`, the DNS-TXT check and `primary` go; a portal manifest with `addresses` is refused naming the field; `app-instance` gets its `docs/formats.json` entry | APPHOSTING-3 | M | two names reach two instances, every `/-/` path answers on both, an unbound name redirects or answers 404 as configured, a name not on the list is refused when bound, an old manifest is refused; a person signed in on one name is not asked again on another; in CI |
 | APPHOSTING-6 | Sign-in return addresses: each bound name's `https://<name>/-/apps/-/callback`, registered at this Gateway's identity home whenever bindings change; with the identity home on another server, the console lists each address to add there and warns while any is missing | APPHOSTING-4 | S | binding and unbinding a name adds and removes its return address at this home; with a home elsewhere the console shows the missing address until it is registered |
@@ -163,22 +163,6 @@ with a keytab is untested.
 - CERTIFICATES (an open design): renewing the certificate of a name on the list is its part 8; importing one uses its part 3, the importer.
 
 ## Proposed decisions
-
-### APPHOSTING-P6: `X-Forwarded-Prefix` is believed by the apps module only (default, awaiting the owner)
-
-**Scenario.** A proxy at 10.0.0.5, listed in `public.trustedProxies`, serves the Gateway at `https://www.contoso.test/planning/` and sends
-`X-Forwarded-Prefix: /planning`. The apps module routes `/planning/a` to the instance bound at `www.contoso.test/planning`, as it did with
-`apps.trustedProxies`. The store, views, feeds, identity and MCP modules ignore the header: their links do not carry `/planning`. A client that is
-not a listed proxy cannot send the header to any module, because the listener removes it.
-
-**Options.**
-
-1. As built (the default): the listener applies `X-Forwarded-Host`, `-Proto` and `-For`, and leaves `X-Forwarded-Prefix` from a listed proxy for the
-   apps module, which needs it for app addresses with a path.
-2. The listener also applies `X-Forwarded-Prefix` as every module's base path: every module's links work behind a proxy at a sub-path. This overlaps
-   the listener's base path setting of APPHOSTING-2, so it is better decided with that task.
-
-**Recommendation.** Option 1 until APPHOSTING-2 lands; then the base path setting, or option 2, gives every module the prefix.
 
 ### APPHOSTING-P7: a `/0` range in `public.trustedProxies` is refused (default, awaiting the owner)
 
