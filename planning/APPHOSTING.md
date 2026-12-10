@@ -164,19 +164,6 @@ with a keytab is untested.
 
 ## Proposed decisions
 
-### APPHOSTING-P5: how a wildcard entry is checked on save (default, awaiting the owner)
-
-**Scenario.** An administrator adds `*.apps.example.com`. The Gateway resolves `dbdatakit-check.apps.example.com` (a name nobody binds) and warns when it
-does not resolve to this Gateway (a local address or one of `apps.addresses`); with a wildcard DNS record it resolves, without one it does not. The
-check waits at most 3 seconds per name.
-
-**Options.**
-
-1. As built (the default): resolve one made-up name under the wildcard.
-2. Do not check wildcards: a missing wildcard DNS record is found only when an instance is bound.
-
-**Recommendation.** Option 1: it finds a missing wildcard record when the list is saved, and a warning never stops the save.
-
 ## Open designs
 
 ### Docs and code that disagree about app instances
