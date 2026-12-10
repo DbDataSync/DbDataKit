@@ -1,0 +1,6 @@
+# The collections the lab's roles use; lab.sh init installs them into the lab's folder.
+collections:
+  - name: ansible.windows
+    version: ">=3.0.0,<4.0.0"
+  - name: microsoft.ad
+    version: ">=1.9.0,<2.0.0"

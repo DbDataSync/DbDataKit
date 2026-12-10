@@ -242,7 +242,7 @@ the profile too (`scripts/tests/test_affected.py` covers the rule).
 
 ### Self-hosted runners from the test-domain lab
 
-**What.** Runners of the suite's own, built from the parts of the test-domain lab (CTRIMAGE-7) on a Linux machine with KVM:
+**What.** Runners of the suite's own, built from the parts of the test-domain lab (`testenv/windows-domain/`) on a Linux machine with KVM:
 
 - **Windows runners in a test domain**, rebuilt on a schedule from the lab's Packer image with the runner's role of the playbook added, joined to
   the lab's domain controller. They run what GitHub's hosted runners cannot: Kerberos and Windows sign-in against a real domain controller,
@@ -266,6 +266,13 @@ checks in CI rather than by hand, and engines that do not have to be pulled and 
   before runners use it.
 - Which suites move to the Linux runners first, and what stays on GitHub's hosted runners so a lab outage does not stop CI.
 - The machine's capacity: how many Windows and Linux runners at once, with nested virtualization for wslc.
+
+### The test-domain lab's files and the engine jobs
+
+`scripts/affected.py` selects every product suite's build, tests and engine jobs for a change under `testenv/**`, and so for a change under
+`testenv/windows-domain/**` (the test-domain lab on a KVM machine), which no suite reads; the repository checks read its README. A known
+follow-up: add `testenv/windows-domain/**` to `TIER1_ONLY` in `scripts/affected.py` and leave it out of the product workflows' `testenv/` path
+filters, so such a change runs the repository checks only (`scripts/tests/test_affected.py` covers the rule).
 
 ## Shared areas touched
 
