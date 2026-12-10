@@ -38,30 +38,6 @@ Before any of it is built, a spike proves the parts the design rests on, on Wind
 - PAGEFORMAT-12: whether the export component's Chromium and fonts go in the base image, in place of its release zips, `-export` image and Windows
   leg.
 
-## Proposed decisions
-
-### CTRIMAGE-P25: the test-domain lab leaves S23 and S20's PostgreSQL sign-in to CI (default, awaiting the owner)
-
-**Context.** The spike's `linux-check.sh` (S23: S19 to S21 in a container under Docker on Linux) and S20's PostgreSQL sign-in need a Linux
-machine with Docker and a PostgreSQL with GSSAPI in the domain. The test-domain lab has two Windows VMs and neither of those. The Linux job of
-"Sandbox wslc check" runs both on every run, against testenv's Samba AD domain and `testenv/samba-ad/postgres-gss.sh`.
-
-**Scenario.** The owner builds the lab, runs the spike on `srv1` and sends back `results.zip`. Its `results.md` shows S20's PostgreSQL part as
-`skipped` (no `PostgresHost` in the settings) and has no S23 record. The S23 and PostgreSQL results come from CI's artifacts
-`spike-linux-results` instead, signed in to Samba, not to a Windows domain controller.
-
-**Options.**
-
-1. As built (the default): the lab leaves both out, and its README says that CI runs them against the Samba domain.
-2. The Ubuntu host runs `linux-check.sh` against the lab: Docker on the host, and its resolver pointed at `dc1` for `lab.test`, plus a second
-   SPN on the service account for the host's name. About a day of work in `lab.sh` and the README; PostgreSQL stays out.
-3. A Linux VM in the lab, joined to the domain, with Docker and PostgreSQL with GSSAPI: S23 and S20's PostgreSQL part run against Windows.
-   A third kind of image (a Linux Packer build) and about 4 GB more memory, which still fits 32 GB beside `dc1` and `srv1`.
-
-**Recommendation.** Option 1. The Kerberos path from a Linux container is the same against Samba and against Windows (AES keys, a keytab from the
-password, an SPN on the account), and CI checks it on every run. Option 3 is the one to take if the owner's run finds a difference between the
-two domains in S19 to S21; it would be a task of its own.
-
 ## Shared areas touched
 
 - `dist/`, `testenv/`, `scripts/dev-instance.sh`, `DbDataKit.State*`, `DbDataKit.Hosting*`, `.github/workflows/`, `Shared/tests/DbDataKit.Sandbox.WslcProbe`.
