@@ -9,7 +9,11 @@ Before any of it is built, a spike proves the parts the design rests on, on Wind
 
 ## What exists today
 
-- Docker Compose quickstart (`dist/compose`) with one image per service for the console and the Gateway.
+- The base image and the console's and the Gateway's images (`dist/images`): the four services' programs in `/opt/dbdatakit/<service>`, DuckDB,
+  the polyglot-sql library, Bun, unixODBC with the PostgreSQL and MariaDB drivers, Kerberos and the LDAP client, a user per service (the console 10101,
+  the Gateway 10102, the Runner 10103, the Workspace 10104), no setuid or setgid file, and each native part's licence (`native-parts.txt`,
+  `licenses/native`), checked by `check-image.sh` in the `images` job of `dbdatakit-ci.yml`. `dist/compose` starts the two images and joins the
+  Gateway (CI's test only, until CTRHOST-11). The release still builds the older `DbDataKit/Dockerfile` and `DbDataGateway/Dockerfile`.
 - The sandbox runtime image and wslc support (`DbDataKit.Sandbox.Wslc`), with the probe `Shared/tests/DbDataKit.Sandbox.WslcProbe` (a session from a
   service, under a local and a virtual account, and the policy check), run in CI by `sandbox-wslc.yml` on Windows Server 2025.
 - State engines: a service's state is on SQL Server or PostgreSQL; SQLite stays for state one program keeps for itself (`dbdatasync`'s run state,
@@ -21,11 +25,10 @@ Before any of it is built, a spike proves the parts the design rests on, on Wind
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
-| CTRIMAGE-2 | The base image and the console's and the Gateway's images, started from the spike's Dockerfiles: a base image with every file of the four services and every native part they need (DuckDB, the Build library, Bun, Linux ODBC drivers, krb5, the knowledge module's embedding model); one image per service built on it, each with its own unprivileged `USER` and entry point; packages installed with `scripts/apt-install.sh --archives`, DuckDB and the Build library from `duckdb-cache` and `native-cache`, as the Gateway's Dockerfile does today (an `apt-get` in a build fails in a cloud session); each image's health check calls the program's `health check` command, as today's images do; a CI job builds them; a CI check finds no setuid or setgid file in any image; the licence of each native part is checked and shipped in the image, as Bun's is. The images join the console the way the quickstart joins (`setup.members` and the shared volume `join`, `docs/install.md`, "Docker Compose"), not by announcement | none | M | CI builds the base, console and Gateway images and the setuid check passes; `dist/compose/check.sh` starts the two, each running as its own user ID, and the Gateway joins the console with no `instance confirm` |
-| CTRIMAGE-9 | The Runner's and the Workspace's images (neither has a Dockerfile today) and the minimal runtime image for sandboxed runs, with its own user, `tar` (the host copies a run's files in and out with it) and none of the services' programs, which replaces `DbDataSandbox/runtime-image` and is named by the launcher's `runtimes` setting. Until CTRSANDBOX-1, a Runner in a container has no sandbox and runs author code only with `sandbox.missing: allow` | CTRIMAGE-2 | M | CI builds the three images and the setuid check passes; `dist/compose/check.sh` starts the four services, each as its own user ID, joined, and a Build refresh task runs on the Runner's container |
+| CTRIMAGE-9 | The Runner's and the Workspace's images on the base image (`dist/images/Dockerfile.base` already holds both programs, a user for each, 10103 and 10104, Bun and the polyglot-sql library; each needs its `Dockerfile.<service>` with its `USER`, entry point and health check, a `gateway-join`-style hand-over in `dist/compose`, and its line in the `images` job of `dbdatakit-ci.yml`) and the minimal runtime image for sandboxed runs, with its own user, `tar` (the host copies a run's files in and out with it) and none of the services' programs, which replaces `DbDataSandbox/runtime-image` and is named by the launcher's `runtimes` setting. Until CTRSANDBOX-1, a Runner in a container has no sandbox and runs author code only with `sandbox.missing: allow` | none | M | CI builds the three images and the setuid check passes; `dist/compose/check.sh` starts the four services, each as its own user ID, joined, and a Build refresh task runs on the Runner's container |
 | CTRIMAGE-3 | A service's files split between a host folder and a volume. Today a service has one folder (`DBDATAKIT_DATA_<X>`, `/data` in the images) with its settings, secrets, certificate and state. On the host folder: `server.yaml` or `settings.yaml`, `join-request.yaml`, `FIRST-RUN.txt`, `startup-failure-*.txt` and backups. On the volume: the secret store and its key ring, the certificate, git workspaces, packages, caches and DuckDB files, under a second folder setting beside `DBDATAKIT_DATA_<X>`. Every path comes from configuration, so no service code depends on running in a container. The Gateway's local admin channel (the only one today; the other three get theirs with INSTALLER-7) is a socket in a folder inside its own container (a tmpfs or the volume, since the root is read-only), which no other container mounts. The development docs say Windows development runs in WSL with the checkout in the distro's file system | CTRIMAGE-9 | M | the image test starts each service with its host folder and volume and finds each file where the list puts it; no container sees another's volume or admin channel; `scripts/dev-instance.sh start` still runs the four services as processes |
 | CTRIMAGE-5 | The old install paths removed: the MSI and its jobs, the per-service installs and the per-service Windows and systemd hosting of the four services, and the Windows CI runs of their suites. The code the direction lists under "Kept through the removals" stays, with its tests and the Windows CI jobs that run them (the Gateway's 32-bit worker, the SSAS executor and the `semantic-ssas` job), so the ODBC proxy (ODBCPROXY-4, ODBCPROXY-5) takes them over later and nothing is lost for good: 32-bit ODBC sources and SSAS have no path from the containers until then (owner, 2026-12-06: a gap in features is fine, losing one is not). It lists the tasks and documents it voids and updates them | CTRHOST-1, CTRHOST-8 | M | CI passes with those jobs gone, `scripts/checks.py` passes, and the kept code's tests still run |
-| CTRIMAGE-10 | The release builds and pushes the service images and the runtime image in place of the two image rows of `suite-release.yml`, writes their digests into the release's metadata (which the host service checks, CTRHOST-4), and releases the host service as a product (its `dist.json`) | CTRIMAGE-9, CTRHOST-1 | M | a release dry run in CI builds the images and the metadata lists a digest for each; the old image rows are gone |
+| CTRIMAGE-10 | The release builds and pushes the service images (`dist/images`) and the runtime image in place of the two image rows of `suite-release.yml`, deletes `DbDataKit/Dockerfile` and `DbDataGateway/Dockerfile` with their `.dockerignore` files (only those rows build them; the export layer `dist/export/Dockerfile` then builds on the Gateway's image of `dist/images`), and removes the second Dockerfile from the management-port test of `dist/tests/test_dist.py`, writes their digests into the release's metadata (which the host service checks, CTRHOST-4), and releases the host service as a product (its `dist.json`) | CTRIMAGE-9, CTRHOST-1 | M | a release dry run in CI builds the images and the metadata lists a digest for each; the old image rows are gone |
 | CTRIMAGE-12 | The owner's first run of the test-domain lab (`testenv/windows-domain/`, its README has the steps from a bare Ubuntu machine to `results.zip`, and what to send back when a step fails) on the owner's Ubuntu machine with KVM, with the fixes to `testenv/windows-domain/` that run finds; then the owner's run of the spike in that lab, the half of the spike CI cannot run, and the check before a release that is not for testing (owner, 2026-12-06: it does not gate phase 2): the checks that need the domain, a second machine, a restart and a soak; a session writes the results into the plan's direction file and changes the tasks they decide. The spike package and its CI half are built: `Shared/tests/DbDataKit.Containers.Spike` (its `package/README.md` has the owner's steps), the jobs `spike` and `spike-images` of `sandbox-wslc.yml`, and what CI found in SPIKE.md | none | S | the lab is built from its README's steps and `spike.ps1 check` passes on `srv1`, with the README changed for every fix the run needed; the owner's `results.zip` is recorded in the direction file, with the tasks it changes |
 
 ## Open designs
@@ -33,6 +36,8 @@ Before any of it is built, a spike proves the parts the design rests on, on Wind
 ## Needs from other subjects
 
 - CTRHOST-1: the host service starts the images on Linux, so the install tests use it.
+- SANDBOX-32: what the LGPL asks of a redistributed Bun (it includes JavaScriptCore), checked for the base image too, which carries Bun in
+  `/opt/dbdatakit/workspace/bun` with its `LICENSE.md` in `/usr/share/licenses/dbdatakit/bun`.
 - PAGEFORMAT-12: whether the export component's Chromium and fonts go in the base image, in place of its release zips, `-export` image and Windows
   leg.
 
@@ -238,6 +243,125 @@ takes a service name with dashes (`dbdatakit-gateway`, which becomes `dbdatakit_
 
 **Recommendation.** Option 1: the suite is upgraded as a whole before its first stable release and the release notes say what breaks. Option 2 is
 three lines and a test if the owner wants the message.
+
+### CTRIMAGE-P41: the base image leaves out the built-in embedding model (default, awaiting the owner)
+
+**Scenario.** An administrator pulls the console's image. It has no `all-MiniLM-L6-v2` files: no service loads the built-in model today (only
+`DbDataKit.Knowledge.Onnx`, which no service references, can run it), and the model reaches an offline install as a published artifact
+(`ModelFiles.Publish` and `Restore`), not as a file of the program.
+
+**Options.**
+
+1. As built (the default): the model stays out of the image; the image that first runs it (the service that can bind `builtin`, KN06's wire)
+   adds it.
+2. Put the two files (about 90 MB) in the base image now, fetched by hash at build time. CI then needs a cache for them, like `bun-cache`, since
+   Hugging Face fails as GitHub's releases do; that is a new action and check (a task of its own, about S), and every image grows by 90 MB for
+   files nothing loads.
+
+**Recommendation.** Option 1.
+
+### CTRIMAGE-P42: the ODBC drivers in the base image (default, awaiting the owner)
+
+**Scenario.** An administrator adds an ODBC data source on the Gateway's container. The image has unixODBC and Ubuntu's PostgreSQL and MariaDB
+drivers (`odbc-postgresql`, `odbc-mariadb`, registered in `/etc/odbcinst.ini` by their packages). A source that needs Microsoft's "ODBC Driver 18
+for SQL Server" is refused with the driver manager's "Can't open lib" message; SQL Server itself is reached through the Gateway's own SqlClient
+connection, which needs no ODBC driver.
+
+**Options.**
+
+1. As built (the default): the drivers Ubuntu ships, under their own licences (copyright files in `/usr/share/doc`).
+2. Add `msodbcsql18`: its packages come from packages.microsoft.com with Microsoft's signing key and need `ACCEPT_EULA=Y`, so the release accepts
+   Microsoft's licence terms for everyone who pulls the image, and the apt cache needs a second source (a task of its own, about S).
+
+**Recommendation.** Option 1; a person who needs Microsoft's driver builds an image on the Gateway's with it.
+
+### CTRIMAGE-P43: a one-off root container hands a member its join request in the compose files (default, awaiting the owner)
+
+**Scenario.** `dist/compose/check.sh dist/compose/gateway.yml dbdatakit-gateway` starts the console (user 10101), which writes
+`/join/gateway/join-request.yaml` readable by its own user only. Once the console is healthy, the service `gateway-join` (the Gateway's image,
+`user: "0"`) runs `take-join-request.sh /join/gateway /data 10102:10102`: it copies the request into the Gateway's data volume, owned by 10102,
+mode 0600, removes it from `join` and exits. The Gateway then starts with its image's own entry point, as 10102, and joins.
+
+**Options.**
+
+1. As built (the default): the hand-over in the test's setup; no product code changes, and the Gateway's container never runs as root.
+2. Every image shares a group (10100, as the spike's did) and the console writes the request group-readable: a product change that lets every
+   service's user read every other member's token in a shared folder.
+3. The member's entry point starts as root, takes the request and drops to its user (`setpriv`): the Gateway's container then runs as root first,
+   and the check that each service runs as its own user can no longer read it from the image.
+
+**Recommendation.** Option 1. The host service does the same job later (CTRHOST-9 writes the request into the service's host folder), so the
+product stays as it is.
+
+### CTRIMAGE-P44: the user of each service (default, awaiting the owner)
+
+**Scenario.** `docker inspect -f '{{.Config.User}}' dbdatakit-gateway:dev` says `10102:10102`. The base image makes `dbdatakit-console` 10101,
+`dbdatakit-gateway` 10102, `dbdatakit-runner` 10103 and `dbdatakit-workspace` 10104, in the order of their port blocks, each in a group of its own
+number. A volume written by an earlier image (the console's ran as 1654, the Gateway's as root) needs a `chown` before the new image opens it (the
+release notes say so).
+
+**Options.**
+
+1. As built (the default): these IDs, a group per service.
+2. One group for the four (the spike's 10100), so a folder can be shared by group.
+
+**Recommendation.** Option 1: no folder is shared between services, and the host service gives each container only its own.
+
+### CTRIMAGE-P45: the release keeps the older Dockerfiles until it moves to the new images (default, awaiting the owner)
+
+**Scenario.** A pull request builds and tests the images of `dist/images` in the `images` job of `dbdatakit-ci.yml`, which replaces the jobs
+`image` and `compose`. `suite-release.yml` still builds and pushes `DbDataKit/Dockerfile` and `DbDataGateway/Dockerfile`, and the export layer
+still builds on the latter, so no pull request builds those two files any more; a change that breaks them shows in the release's dry run.
+
+**Options.**
+
+1. As built (the default): CTRIMAGE-10 moves the release to `dist/images` and deletes the two files.
+2. Keep the old `image` job building `DbDataKit/Dockerfile` until then: about ten more minutes of CI on each pull request that changes the console.
+
+**Recommendation.** Option 1.
+
+### CTRIMAGE-P46: the compose files kept as the apps test's setup, and what the quickstart page says (default, awaiting the owner)
+
+**Scenario.** A developer follows `docs/apps-testing.md`: builds the images, runs `docker compose -f dist/compose/quickstart.yml -f
+dist/compose/quickstart-apps.yml up -d --wait` and publishes the sample apps. `quickstart.yml` and `quickstart-apps.yml` stay for that manual test
+and CI checks `quickstart.yml`'s join beside `gateway.yml`'s. `docs/quickstart.md` now names the single-server install, a `state init` per service,
+the setup link and the Servers page, and says the container install is planned.
+
+**Options.**
+
+1. As built (the default): the two files stay until CTRHOST-11 deletes `dist/compose`; the quickstart page starts from the single-server install.
+2. Delete `quickstart.yml`, `quickstart-apps.yml` and `quickstart/` now, and move the apps test to a Gateway the developer runs from the checkout.
+
+**Recommendation.** Option 1: the apps test keeps working until the host service starts the same images.
+
+### CTRIMAGE-P47: a change to the Gateway, the Runner or the Workspace alone builds the images in the full run only (question, awaiting the owner)
+
+**Scenario.** A pull request changes only `DbDataRunner/src`. The base image holds the Runner's program, but the `images` job runs with the
+console's own leg (`scripts/affected.py`: the console's files, `dist/images`, `dist/compose`, `licenses/native`), so the pull request does not
+build it; the full run on `next` does, and a Runner change that breaks the image's build shows there.
+
+**Options.**
+
+1. As built: the images are built on a pull request when the console's own files or the images' files change.
+2. A rule in `scripts/affected.py` that selects the console's `own` leg for any change in the four services' folders: every such pull request then
+   also runs the console's other own jobs (its engine and server tests).
+3. As 2, but with a leg of its own for the images (a change to `_changes.yml` and the suites' legs).
+
+**Recommendation.** Option 1 until the Runner's and the Workspace's images exist (CTRIMAGE-9); then option 3.
+
+### CTRIMAGE-P48: licence texts for native parts whose package carries none (default, awaiting the owner)
+
+**Scenario.** `check-image.sh` finds `libmsalruntime.so` (from `Microsoft.Identity.Client.NativeInterop`, through SqlClient's Azure sign-in) in
+the Gateway's folder. Its package declares the licence `MIT` and "© Microsoft Corporation" in its metadata and carries no licence file, so
+`licenses/native/msalruntime/LICENSE` is the MIT text with that copyright and a line saying where it was taken from. The other texts are the
+projects' own files at the pinned versions (DuckDB, polyglot-sql, Bun, SQLitePCLRaw) or the files inside the NuGet packages (libgit2, libsodium).
+
+**Options.**
+
+1. As built (the default): the MIT text with the declared copyright.
+2. Leave the file out and record only the SPDX expression for such a part.
+
+**Recommendation.** Option 1: the image then carries a text for every native file.
 
 ## Shared areas touched
 

@@ -5,7 +5,7 @@ How to walk an app through its whole life on one machine: write, validate, publi
 ## Prerequisites
 
 * Docker with Compose, a browser (Chromium, Edge or Chrome) and a checkout of this repository. A passkey is needed to sign in: a platform authenticator, a security key, or Chromium's virtual authenticator (DevTools, WebAuthn).
-* About ten minutes for the first build (the quickstart's five images). Everything is self-signed: accept the browser's certificate warning for `localhost`, on 7823 (the identity home) and 7824 (the apps host).
+* The console's and the Gateway's images, built first with the three `docker build` commands at the top of `dist/images/Dockerfile.base` (about ten minutes the first time). Everything is self-signed: accept the browser's certificate warning for `localhost`, on 7823 (the identity home) and 7824 (the apps host).
 * The sample apps in [DbDataGateway/templates/apps](../DbDataGateway/templates/apps/README.md): `territory-notes` (a code app over the Store model `territories`), `front-portal` (a declared portal) and `territory-views` (an app of views only).
 * Without Docker: run a Gateway yourself with `modules: [flightsql, identity, apps]` (see the Gateway's README, "Modules") and replace the `DP` and `DS` shorthands below with `dotnet dbdatakit-gateway.dll` and `dotnet dbdatastore.dll`. The Store's half (steps 1 and 2) needs a PostgreSQL for the model's tables.
 
@@ -15,12 +15,12 @@ Run from the repository root. Two shorthands:
 
 ```
 DC="docker compose -f dist/compose/quickstart.yml -f dist/compose/quickstart-apps.yml"
-DP="$DC exec -T gateway dotnet /app/dbdatakit-gateway.dll"        # the Gateway's command line, on its own data directory (/data)
+DP="$DC exec -T gateway dbdatakit-gateway"        # the Gateway's command line, on its own data directory (/data)
 ```
 
 | # | Step | Command or screen | Expected |
 | --- | --- | --- | --- |
-| 1 | Start the suite with the apps host | `$DC up -d --build --wait` | five services healthy; the Gateway also listens on 7823 (identity home) and 7824 (apps host). `curl -k https://localhost:7824/health/live` answers 200 |
+| 1 | Start the suite with the apps host | `$DC up -d --wait` | four services healthy, and `gateway-join` has exited after handing the Gateway its join request; the Gateway also listens on 7823 (identity home) and 7824 (apps host). `curl -k https://localhost:7824/health/live` answers 200 |
 | 2 | Publish the sample model and apps | `dist/compose/quickstart/apps-bootstrap.sh` | the Store is paired with the Gateway as a publisher, the model `territories` is published to the group (its tables made in the `mdm` database), and the script prints `apps validate` and `apps publish` lines for both samples and `instance-list` showing `front` and `notes` |
 | 3 | Make yourself a person at the identity home | `$DC exec gateway cat /data/identity/FIRST-RUN.txt`, open `https://localhost:7823/invite#<code>`, register a passkey | "Signed in as ..." (the home has its own first administrator, not the console's) |
 | 4 | Give yourself roles | `$DP identity user-list` (note your id), then `$DP identity assign --user <id> --app notes --roles author`, `... --app front --roles viewer`, and `... --server <server id> --roles approver` (the server id is the `instanceId:` line of `/data/config/server.yaml`, written when the server first pairs, so after step 2; `$DC exec gateway cat /data/config/server.yaml`) | the assignments are listed. The app's roles are the home's role names (`viewer` reads, `author` writes); a person with no role on an instance gets 403 |

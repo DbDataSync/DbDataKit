@@ -560,13 +560,16 @@ class GatewayContainerManagementTests(unittest.TestCase):
     """The Gateway's management API is the administration API: its container image binds it to loopback, and no compose file publishes it beyond the host's loopback (plan 33 D15)."""
 
     def test_the_image_binds_management_to_loopback_and_exposes_only_flight(self):
-        text = (REPO_ROOT / "DbDataGateway/Dockerfile").read_text(encoding="utf-8")
-        lines = [line for line in text.splitlines() if not line.lstrip().startswith("#")]
-        code = "\n".join(lines)
-        self.assertIn("DBDATAKIT_Gateway__Management__Listen=https://127.0.0.1:7822", code)
-        self.assertIn("DBDATAKIT_Gateway__FlightSql__Listen=https://0.0.0.0:7821", code)
-        self.assertNotIn("Management__Enabled=false", code)         # on by default is the owner's decision (D15)
-        self.assertEqual([line for line in lines if line.startswith("EXPOSE")], ["EXPOSE 7821"])
+        # the Gateway's image on the base image, and the one the release still builds from the Gateway's folder
+        for dockerfile in ("dist/images/Dockerfile.gateway", "DbDataGateway/Dockerfile"):
+            with self.subTest(dockerfile=dockerfile):
+                text = (REPO_ROOT / dockerfile).read_text(encoding="utf-8")
+                lines = [line for line in text.splitlines() if not line.lstrip().startswith("#")]
+                code = "\n".join(lines)
+                self.assertIn("DBDATAKIT_Gateway__Management__Listen=https://127.0.0.1:7822", code)
+                self.assertIn("DBDATAKIT_Gateway__FlightSql__Listen=https://0.0.0.0:7821", code)
+                self.assertNotIn("Management__Enabled=false", code)         # on by default is the owner's decision (D15)
+                self.assertEqual([line for line in lines if line.startswith("EXPOSE")], ["EXPOSE 7821"])
 
     def test_no_compose_file_publishes_the_management_port_beyond_loopback(self):
         import re
@@ -593,6 +596,42 @@ class GatewayContainerManagementTests(unittest.TestCase):
             text = path.read_text(encoding="utf-8")
             if "Management__Listen: https://0.0.0.0:7822" in text:
                 self.assertNotIn('- "7822:7822"', text, path.name)
+
+
+class ServiceImageTests(unittest.TestCase):
+    """The images of the services (dist/images): each service's image runs as its own user, and the licence texts the base image carries are the
+    ones dist/images/native-parts.txt records."""
+
+    def test_each_service_image_runs_as_its_own_user_and_none_as_root(self):
+        import re
+        users = {}
+        for path in sorted((REPO_ROOT / "dist/images").glob("Dockerfile.*")):
+            if path.name.endswith(".dockerignore") or path.name == "Dockerfile.base":
+                continue
+            code = [line for line in path.read_text(encoding="utf-8").splitlines() if not line.lstrip().startswith("#")]
+            found = [m.group(1) for line in code if (m := re.match(r"USER\s+(\S+)$", line.strip()))]
+            self.assertEqual(1, len(found), f"{path.name} sets its USER once")
+            user = found[0]
+            self.assertRegex(user, r"^[1-9]\d+:[1-9]\d+$", f"{path.name} runs as a numeric user and group that are not root")
+            self.assertNotIn(user, users.values(), f"{path.name} shares its user with another image")
+            users[path.name] = user
+        self.assertIn("Dockerfile.console", users)
+        self.assertIn("Dockerfile.gateway", users)
+
+    def test_the_licence_texts_are_the_recorded_ones(self):
+        import hashlib
+        lines = [line.split() for line in (REPO_ROOT / "dist/images/native-parts.txt").read_text(encoding="utf-8").splitlines()
+                 if line.strip() and not line.lstrip().startswith("#")]
+        self.assertTrue(lines)
+        for pattern, licence, sha, *spdx in lines:
+            with self.subTest(part=pattern):
+                self.assertTrue(spdx, "every part names its licence as an SPDX expression")
+                if licence == "DbDataKit/LICENSE":
+                    self.assertEqual("-", sha)
+                    continue
+                path = REPO_ROOT / "licenses/native" / licence
+                self.assertTrue(path.is_file(), f"{licence} is under licenses/native")
+                self.assertEqual(sha, hashlib.sha256(path.read_bytes()).hexdigest(), f"licenses/native/{licence} is not the text native-parts.txt records")
 
 
 @unittest.skipIf(os.name == "nt", "install.sh is for Linux and macOS")

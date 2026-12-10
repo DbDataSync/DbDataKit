@@ -1,2 +1,4 @@
 # Shared libraries: source contains line-ending-sensitive test literals
 Shared/** text eol=lf
+# Third-party licence texts: kept byte for byte as their authors published them, so their recorded SHA-256 holds on every checkout (no CRLF on Windows)
+licenses/** -text

@@ -1,0 +1,28 @@
+# The Gateway's image: the base image (Dockerfile.base) as the Gateway's own user, 10102, with its data in /data (its configuration and certificate).
+#   docker build -f dist/images/Dockerfile.gateway -t dbdatakit-gateway:dev dist/images      (after the base image, dbdatakit-base:dev)
+#   docker run -p 7821:7821 -v gateway-data:/data -e DBDATAKIT_STATE_GATEWAY_ENGINE=postgres -e DBDATAKIT_STATE_GATEWAY_CONNECTION=... dbdatakit-gateway:dev
+# ODBC sources use the drivers of the base image (PostgreSQL, MariaDB); the 32-bit worker is Windows-only, so "Bitness": "x86" data sources are not
+# available in a container. The runtime that draws an app of views only is in apps-views/ beside the program.
+ARG BASE=dbdatakit-base:dev
+FROM ${BASE}
+RUN install -d -o 10102 -g 10102 -m 0700 /data
+USER 10102:10102
+WORKDIR /opt/dbdatakit/gateway
+# The Flight port listens on every address of the container (it is what clients connect to) and is the only port the image exposes. A container has
+# ports of its own, so the image sets the two listeners it publishes or keeps private instead of taking free ports of the Gateway's block (a setting of
+# the container, set again by any file or variable that names the listener).
+# The management API (https, port 7822) is on by default but bound to the container's loopback address: nothing outside the container reaches it,
+# `-p 7822:7822` publishes nothing, and no console can pair with it until its address is widened. To let a console in another container reach it, set
+# DBDATAKIT_Gateway__Management__Listen=https://0.0.0.0:7822 on a private network and **never publish 7822** (dist/compose/gateway.yml does exactly
+# that); from the host, publish it on loopback only (-p 127.0.0.1:7822:7822, with the address 0.0.0.0 inside). Every call needs a token, but the port
+# itself is a listener of the admin API: keep it off public interfaces. `DBDATAKIT_Gateway__Management__Enabled=false` turns it off. dist/tests checks
+# this block and that no compose file publishes 7822 beyond loopback.
+ENV PATH="/opt/dbdatakit/gateway:${PATH}" \
+    DBDATAKIT_DATA_GATEWAY=/data \
+    DBDATAKIT_Gateway__FlightSql__Listen=https://0.0.0.0:7821 \
+    DBDATAKIT_Gateway__Management__Listen=https://127.0.0.1:7822
+VOLUME /data
+EXPOSE 7821
+# a bare health check asks the Flight listener the settings above name, on the container's loopback address
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 CMD ["/opt/dbdatakit/gateway/dbdatakit-gateway", "health", "check"]
+ENTRYPOINT ["/opt/dbdatakit/gateway/dbdatakit-gateway", "server", "run"]
