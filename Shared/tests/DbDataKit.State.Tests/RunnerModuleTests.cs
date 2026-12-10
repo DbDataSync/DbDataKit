@@ -55,7 +55,7 @@ public sealed class RunnerModuleTests : IDisposable
         var instances = new RunnerInstances(Open(engine));
         var a = instances.Register("console", "host-a", "1.0.0");
         _clock.Advance(TimeSpan.FromSeconds(20));
-        var b = instances.Register("dbdatarunner", "host-b", "1.0.1");
+        var b = instances.Register("dbdatakit-runner", "host-b", "1.0.1");
 
         var stored = instances.Get(a)!;
         Assert.Equal(("console", "host-a", "1.0.0", RunnerInstance.Running), (stored.Runner, stored.Host, stored.Version, stored.State));
@@ -76,8 +76,8 @@ public sealed class RunnerModuleTests : IDisposable
     public void An_instance_marked_gone_is_not_live_and_cannot_heartbeat_again(string engine)
     {
         var instances = new RunnerInstances(Open(engine));
-        var a = instances.Register("dbdatarunner", "host-a", "1.0.0");
-        var b = instances.Register("dbdatarunner", "host-b", "1.0.0");
+        var a = instances.Register("dbdatakit-runner", "host-a", "1.0.0");
+        var b = instances.Register("dbdatakit-runner", "host-b", "1.0.0");
 
         Assert.True(instances.MarkGone(a));
         Assert.False(instances.MarkGone(a));
@@ -92,8 +92,8 @@ public sealed class RunnerModuleTests : IDisposable
     public void Labels_are_set_replaced_and_removed_with_their_source(string engine)
     {
         var instances = new RunnerInstances(Open(engine));
-        var id = instances.Register("dbdatarunner", "host-a", "1.0.0");
-        var other = instances.Register("dbdatarunner", "host-b", "1.0.0");
+        var id = instances.Register("dbdatakit-runner", "host-a", "1.0.0");
+        var other = instances.Register("dbdatakit-runner", "host-b", "1.0.0");
 
         instances.SetLabel(id, "gpu", InstanceLabel.Admin);
         instances.SetLabel(id, "windows", InstanceLabel.Reported);
@@ -113,8 +113,8 @@ public sealed class RunnerModuleTests : IDisposable
     public void Capabilities_are_replaced_as_a_whole(string engine)
     {
         var instances = new RunnerInstances(Open(engine));
-        var id = instances.Register("dbdatarunner", "host-a", "1.0.0");
-        var other = instances.Register("dbdatarunner", "host-b", "1.0.0");
+        var id = instances.Register("dbdatakit-runner", "host-a", "1.0.0");
+        var other = instances.Register("dbdatakit-runner", "host-b", "1.0.0");
         instances.ReplaceCapabilities(other, new Dictionary<string, string> { ["network"] = "inside" });
 
         instances.ReplaceCapabilities(id, new Dictionary<string, string> { ["network"] = "outside", ["memory_limit"] = "watched" });
@@ -234,11 +234,11 @@ public sealed class RunnerModuleTests : IDisposable
     {
         var database = Open(engine);
         var instances = new RunnerInstances(database);
-        var old = instances.Register("dbdatarunner", "old-host", "1.0.0");
+        var old = instances.Register("dbdatakit-runner", "old-host", "1.0.0");
         instances.SetLabel(old, "gpu", InstanceLabel.Admin);
         instances.ReplaceCapabilities(old, new Dictionary<string, string> { ["network"] = "outside" });
         _clock.Advance(TimeSpan.FromDays(40));
-        var live = instances.Register("dbdatarunner", "new-host", "1.0.0");
+        var live = instances.Register("dbdatakit-runner", "new-host", "1.0.0");
         instances.SetLabel(live, "gpu", InstanceLabel.Admin);
         new PostureChoices(database).Record("*", "longer_limits", "alice");
         new TaskProjections(database).Replace("orders", "prod", [Row("sync")]);
@@ -261,7 +261,7 @@ public sealed class RunnerModuleTests : IDisposable
     [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void A_run_keeps_its_package_version_channel_and_attempt_and_reads_back_by_package_and_channel(string engine)
     {
-        var runs = new RunStore(Open(engine), "dbdatarunner");
+        var runs = new RunStore(Open(engine), "dbdatakit-runner");
         var first = runs.Start("sync-orders", package: "orders", packageVersion: "1.2.0", channel: "prod", attempt: 1);
         _clock.Advance(TimeSpan.FromMinutes(1));
         var retry = runs.Start("sync-orders", package: "orders", packageVersion: "1.2.0", channel: "prod", attempt: 2);

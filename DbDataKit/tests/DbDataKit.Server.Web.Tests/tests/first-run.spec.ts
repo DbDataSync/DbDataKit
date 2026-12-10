@@ -91,7 +91,7 @@ test('first run: invitation, passkey, sign-in, users, servers', async ({ page, c
   const instance = page.getByTestId('instance-row-Runner one')
   await expect(instance).toBeVisible()
   await expect(instance.getByTestId('instance-status')).toHaveText('Ready')
-  await expect(instance).toContainText('dbdatarunner')
+  await expect(instance).toContainText('dbdatakit-runner')
 
   // Its screens open inside the console, under the server's address, through the relay: the tasks it runs (none yet).
   await instance.getByTestId('instance-open-link').click()
@@ -111,7 +111,7 @@ test('first run: invitation, passkey, sign-in, users, servers', async ({ page, c
   await page.getByTestId('pair-button').click()
   const gateway = page.getByTestId('instance-row-Gateway one')
   await expect(gateway.getByTestId('instance-status')).toHaveText('Ready')
-  await expect(gateway).toContainText('dbdatagateway')
+  await expect(gateway).toContainText('dbdatakit-gateway')
   await gateway.getByTestId('instance-open-link').click()
   await expect(page.getByTestId('gateway-overview')).toBeVisible()
 

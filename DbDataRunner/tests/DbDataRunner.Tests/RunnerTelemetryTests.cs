@@ -24,8 +24,8 @@ public sealed class RunnerTelemetryTests
         capture.Flush(h.Services);
 
         Assert.Equal(1, capture.Sum("dbdatakit.runner.task_starts", (HostTelemetry.NameTag, "ok")));
-        Assert.Equal(1, capture.Sum("dbdatakit.runs", (HostTelemetry.ProductTag, "dbdatarunner"), (HostTelemetry.OutcomeTag, "succeeded")));
-        Assert.Equal(1, capture.Count("dbdatakit.run.duration", (HostTelemetry.ProductTag, "dbdatarunner")));
+        Assert.Equal(1, capture.Sum("dbdatakit.runs", (HostTelemetry.ProductTag, "dbdatakit-runner"), (HostTelemetry.OutcomeTag, "succeeded")));
+        Assert.Equal(1, capture.Count("dbdatakit.run.duration", (HostTelemetry.ProductTag, "dbdatakit-runner")));
         Assert.Contains(capture.Spans, s => (string?)s.GetTagItem("http.route") == "/api/v1/tasks/{package}/{channel}/{task}/run" || ((string?)s.GetTagItem("http.route"))?.EndsWith("/run", StringComparison.Ordinal) == true);
         var run = Assert.Single(capture.Spans, s => s.OperationName == "run task");
         Assert.Equal("succeeded", run.GetTagItem(HostTelemetry.OutcomeTag));

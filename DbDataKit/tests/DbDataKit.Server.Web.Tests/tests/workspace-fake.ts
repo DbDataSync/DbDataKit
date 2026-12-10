@@ -285,7 +285,7 @@ export async function mockWorkspace(page: Page, options: FakeOptions = {}): Prom
   const server = (id: string, name: string, product: string, url: string) => ({ id, name, url, product, version: '1', apiVersion: 1, reachable: true, ready: true, problem: null, pairedAt: null })
 
   await page.route('**/api/instances', (route) => route.request().method() === 'GET'
-    ? json(route, [server(SERVER, 'Workspace server', 'dbdataworkspace', 'https://workspace.invalid'), server(RUNNER, RUNNER, 'dbdatarunner', 'https://runner.invalid'), server(GATEWAY, GATEWAY, 'dbdatagateway', 'https://gateway.invalid')])
+    ? json(route, [server(SERVER, 'Workspace server', 'dbdatakit-workspace', 'https://workspace.invalid'), server(RUNNER, RUNNER, 'dbdatakit-runner', 'https://runner.invalid'), server(GATEWAY, GATEWAY, 'dbdatakit-gateway', 'https://gateway.invalid')])
     : route.fallback())
 
   // the console's deploy of a build: what the target answers by its product, a refusal for a data source made by hand until `adopt` names it, and the record of each deploy, taken or refused

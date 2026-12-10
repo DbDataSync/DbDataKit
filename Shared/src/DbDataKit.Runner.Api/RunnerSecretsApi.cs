@@ -114,7 +114,7 @@ public static class RunnerSecretsApi
                     if (SecretRef.TryParse((string?)c[key], out var reference))
                         uses.AddRange((users.Count == 0 ? [(string)c["name"]!] : users).Select(u => new ReferenceUse(u, reference)));
             }
-            return Results.Json(SecretsOverview.Build("dbdatarunner", "runner-store", held, uses));
+            return Results.Json(SecretsOverview.Build("dbdatakit-runner", "runner-store", held, uses));
         });
 
         app.MapGet($"{root}/secrets", async (HttpContext context) =>

@@ -49,7 +49,7 @@ public sealed record IdentityHostSettings(string Directory, Uri Listen, Uri? Pub
     public string Issuer => Public.GetLeftPart(UriPartial.Authority);
 
     public static string DefaultDirectory(Func<string, string?>? environment = null) =>
-        SuiteEnvironment.ResolveDataFolder(ServiceName, environment, Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "dbdatakit", "identity"));
+        SuiteEnvironment.ResolveDataFolder(ServiceName, environment, Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "dbdatakit-console", "identity"));
 
     /// <summary>The home's settings file: <c>server.yaml</c> in its directory, whose <c>state:</c> section is the one every product reads (plan 29b C07).</summary>
     public static string SettingsFileIn(string directory) => Path.Combine(directory, "server.yaml");

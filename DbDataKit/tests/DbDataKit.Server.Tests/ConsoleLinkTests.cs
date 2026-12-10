@@ -24,7 +24,7 @@ public sealed class ConsoleLinkTests : IAsyncLifetime
 
     public async ValueTask InitializeAsync()
     {
-        gateway = await PairableServer.StartAsync(product: "dbdatagateway", instanceId: "gateway-1", map: (server, codes, _) =>
+        gateway = await PairableServer.StartAsync(product: "dbdatakit-gateway", instanceId: "gateway-1", map: (server, codes, _) =>
             server.MapPost(PairingCodeIssuer.Path, (HttpContext context) =>
             {
                 var token = context.ManagementToken();
@@ -32,7 +32,7 @@ public sealed class ConsoleLinkTests : IAsyncLifetime
                 var (status, body) = PairingCodeIssuer.Issue(codes, ManagementAuthorization.Authorize(token, ServerRole.Admin).Allowed, null);
                 return Results.Json(body, statusCode: status);
             }));
-        runner = await PairableServer.StartAsync(product: "dbdatarunner", instanceId: "runner-1", map: (server, _, _) =>
+        runner = await PairableServer.StartAsync(product: "dbdatakit-runner", instanceId: "runner-1", map: (server, _, _) =>
             server.MapPost("/api/v1/gateways", async (HttpContext context) =>
             {
                 if (!ManagementAuthorization.Authorize(context.ManagementToken(), ServerRole.Admin).Allowed) return Results.Json(new { error = "needs admin" }, statusCode: 403);
@@ -40,7 +40,7 @@ public sealed class ConsoleLinkTests : IAsyncLifetime
                 tellers.Add(("/api/v1/gateways", body));
                 return Results.Json(new { name = (string?)body["name"] });
             }));
-        workspace = await PairableServer.StartAsync(product: "dbdataworkspace", instanceId: "workspace-1");
+        workspace = await PairableServer.StartAsync(product: "dbdatakit-workspace", instanceId: "workspace-1");
         app = TestConsole.Build(new ConsoleSettings(directory, new Uri("https://localhost:0")), ConsoleHost.Certificate(directory), _ => { }, webRoot: Path.Combine(directory, "none"));
         await app.StartAsync();
         http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true, UseCookies = false }) { BaseAddress = new Uri(app.Urls.First()) };

@@ -10,7 +10,7 @@ public sealed class SandboxSettingsFileTests
         var diagnostics = new List<ConfigDiagnostic>();
         var node = StrictYamlReader.Read(yaml, "sandbox.yaml", diagnostics);
         Assert.Empty(diagnostics);
-        return SandboxSettingsFile.Read(node, "sandbox.yaml", name => name == "dbdatarunner" ? 998 : null);
+        return SandboxSettingsFile.Read(node, "sandbox.yaml", name => name == "dbdatakit-runner" ? 998 : null);
     }
 
     [Fact]
@@ -41,7 +41,7 @@ public sealed class SandboxSettingsFileTests
             runtimes:
               dotnet: img@sha256:1
               shell: img2@sha256:2
-            serve: [dbdatarunner, 1001]
+            serve: [dbdatakit-runner, 1001]
             sandbox_uid: 60000
             limits:
               memory_mb: 4096
@@ -135,10 +135,10 @@ public sealed class SandboxInstallTests
     [Fact]
     public void A_new_file_serves_the_account_with_the_releases_runtimes_and_every_default()
     {
-        var text = SandboxInstall.Settings(null, "sandbox.yaml", "dbdatarunner", Runtimes, null);
+        var text = SandboxInstall.Settings(null, "sandbox.yaml", "dbdatakit-runner", Runtimes, null);
 
         var diagnostics = new List<DbDataKit.Config.Yaml.ConfigDiagnostic>();
-        var read = SandboxSettingsFile.Read(DbDataKit.Config.Yaml.StrictYamlReader.Read(text, "sandbox.yaml", diagnostics), "sandbox.yaml", n => n == "dbdatarunner" ? 998 : null);
+        var read = SandboxSettingsFile.Read(DbDataKit.Config.Yaml.StrictYamlReader.Read(text, "sandbox.yaml", diagnostics), "sandbox.yaml", n => n == "dbdatakit-runner" ? 998 : null);
         Assert.Empty(diagnostics);
         Assert.Equal([998L], read.Launcher.ServedAccounts);
         Assert.Equal("runc", read.Launcher.ContainerRuntime);
@@ -148,13 +148,13 @@ public sealed class SandboxInstallTests
     [Fact]
     public void A_second_service_joins_serve_a_new_release_replaces_its_runtimes_image_and_the_runtime_is_set_when_asked()
     {
-        var first = SandboxInstall.Settings(null, "sandbox.yaml", "dbdatarunner", new Dictionary<string, string> { ["dotnet"] = "old@sha256:1" }, null);
+        var first = SandboxInstall.Settings(null, "sandbox.yaml", "dbdatakit-runner", new Dictionary<string, string> { ["dotnet"] = "old@sha256:1" }, null);
 
-        var second = SandboxInstall.Settings(first, "sandbox.yaml", "dbdataworkspace", Runtimes, "runsc");
-        var again = SandboxInstall.Settings(second, "sandbox.yaml", "dbdataworkspace", Runtimes, null);
+        var second = SandboxInstall.Settings(first, "sandbox.yaml", "dbdatakit-workspace", Runtimes, "runsc");
+        var again = SandboxInstall.Settings(second, "sandbox.yaml", "dbdatakit-workspace", Runtimes, null);
 
         Assert.Equal(second, again);
-        Assert.Contains("serve: [dbdatarunner, dbdataworkspace]", second, StringComparison.Ordinal);
+        Assert.Contains("serve: [dbdatakit-runner, dbdatakit-workspace]", second, StringComparison.Ordinal);
         Assert.Contains("mcr.microsoft.com/dotnet/runtime:10.0@sha256:ab", second, StringComparison.Ordinal);
         Assert.Contains("runtime: runsc", second, StringComparison.Ordinal);
         Assert.DoesNotContain("old@sha256:1", second, StringComparison.Ordinal);

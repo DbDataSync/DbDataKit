@@ -3,8 +3,8 @@ import { certificateRow, serverRow, duration, loadRows, NOTICE_WINDOW_MS, gatewa
 import type { InstanceSummary } from './api'
 
 const server = (id: string, name: string, product: string): InstanceSummary => ({ id, name, url: 'https://x', product, version: '1', apiVersion: 1, reachable: true, ready: true, problem: null, pairedAt: null })
-const gateway = server('p1', 'Gateway prod', 'dbdatagateway')
-const runner = server('r1', 'Runner prod', 'dbdatarunner')
+const gateway = server('p1', 'Gateway prod', 'dbdatakit-gateway')
+const runner = server('r1', 'Runner prod', 'dbdatakit-runner')
 const task = { package: 'orders', channel: 'prod', task: 'extract', paused: false, running: 0, last_run: { outcome: 'succeeded' } }
 
 describe('monitoring rows', () => {
@@ -17,7 +17,7 @@ describe('monitoring rows', () => {
 
   it('shows a Gateway notice as a row of its own, with no buttons to act on, after what failed', () => {
     const notice = gatewayRow(gateway, { id: 7, kind: 'LoginLockedOut', created: '2026-10-30T10:00:00Z', message: 'The user reader from 10.0.0.5 is locked out for 15 minutes.' })
-    expect(notice).toMatchObject({ state: 'event', kind: 'event', product: 'dbdatagateway', subject: 'Login locked out', target: null, key: 'p1/notice/7' })
+    expect(notice).toMatchObject({ state: 'event', kind: 'event', product: 'dbdatakit-gateway', subject: 'Login locked out', target: null, key: 'p1/notice/7' })
     expect(gatewayRow(gateway, { id: 8, kind: 'SomethingNew', created: '', message: 'm' }).subject).toBe('SomethingNew')
     const rows = sortRows([
       runnerTaskRow(runner, task),
@@ -66,7 +66,7 @@ describe('certificate rows', () => {
   it('shows a certificate that is inside its renewal window or has expired, and nothing for one that is fine', () => {
     const fine = { present: true, subject: 'gw.example', days_left: 80, needs_renewal: false, renew_before_days: 30 }
     expect(certificateRow(gateway, fine)).toBeNull()
-    expect(certificateRow(gateway, { ...fine, days_left: 12, needs_renewal: true })).toMatchObject({ state: 'expiring', kind: 'certificate', target: null, product: 'dbdatagateway', detail: 'The certificate for gw.example ends in 12 days' })
+    expect(certificateRow(gateway, { ...fine, days_left: 12, needs_renewal: true })).toMatchObject({ state: 'expiring', kind: 'certificate', target: null, product: 'dbdatakit-gateway', detail: 'The certificate for gw.example ends in 12 days' })
     expect(certificateRow(gateway, { ...fine, days_left: 1, needs_renewal: true })?.detail).toBe('The certificate for gw.example ends in 1 day')
     expect(certificateRow(gateway, { ...fine, days_left: -3, needs_renewal: true })).toMatchObject({ state: 'failed', detail: 'The certificate for gw.example expired 3 days ago' })
     expect(certificateRow(gateway, { present: false, renew_before_days: 30 })).toBeNull()
@@ -80,8 +80,8 @@ describe('certificate rows', () => {
 
 describe('a server that is down', () => {
   it('is a failure row with the reason, for any kind of server, and a server that answers and is ready is none', () => {
-    const workspace = server('w1', 'Authoring', 'dbdataworkspace')
-    expect(serverRow({ ...workspace, reachable: false, problem: 'connection refused' })).toMatchObject({ state: 'failed', product: 'dbdataworkspace', kind: 'server', target: null, detail: 'The server does not answer: connection refused' })
+    const workspace = server('w1', 'Authoring', 'dbdatakit-workspace')
+    expect(serverRow({ ...workspace, reachable: false, problem: 'connection refused' })).toMatchObject({ state: 'failed', product: 'dbdatakit-workspace', kind: 'server', target: null, detail: 'The server does not answer: connection refused' })
     expect(serverRow({ ...workspace, reachable: false, problem: null })?.detail).toBe('The server does not answer: no answer')
     expect(serverRow({ ...workspace, ready: false, problem: 'state database missing' })?.detail).toBe('The server answers that it is not ready: state database missing')
     expect(serverRow({ ...workspace, product: null, reachable: false })?.product).toBe('unknown')
@@ -127,7 +127,7 @@ describe('the certificate of every kind of server and of the console (UI10)', ()
   }
 
   it('shows a Runner, a Workspace and a Gateway near the end of its certificate, with the product it is, and the subject without CN=', () => {
-    for (const product of ['dbdatarunner', 'dbdataworkspace', 'dbdatagateway'] as const)
+    for (const product of ['dbdatakit-runner', 'dbdatakit-workspace', 'dbdatakit-gateway'] as const)
       expect(certificateRow(server('x1', 'S', product), near)).toMatchObject({ product, state: 'expiring', kind: 'certificate', detail: 'The certificate for runner.example ends in 9 days' })
   })
 
@@ -136,11 +136,11 @@ describe('the certificate of every kind of server and of the console (UI10)', ()
     const real = globalThis.fetch
     globalThis.fetch = (async (url: string) => { asked.push(String(url)); return answering(near)(url) }) as typeof fetch
     try {
-      const servers = [server('w1', 'Workspace', 'dbdataworkspace'), server('r1', 'Runner', 'dbdatarunner')]
+      const servers = [server('w1', 'Workspace', 'dbdatakit-workspace'), server('r1', 'Runner', 'dbdatakit-runner')]
       const { rows } = await loadRows(servers, Date.now(), true)
       expect(asked.filter((u) => u.endsWith('/api/v1/certificate')).sort()).toEqual(['/api/v1/certificate', '/relay/r1/api/v1/certificate', '/relay/w1/api/v1/certificate'])
       expect(rows.filter((r) => r.kind === 'certificate').map((r) => r.serverName).sort()).toEqual(['Runner', 'This console', 'Workspace'])
-      expect(rows.find((r) => r.server === 'console')).toMatchObject({ product: 'dbdatakit', key: 'console/certificate' })
+      expect(rows.find((r) => r.server === 'console')).toMatchObject({ product: 'dbdatakit-console', key: 'console/certificate' })
     } finally { globalThis.fetch = real }
   })
 
@@ -148,7 +148,7 @@ describe('the certificate of every kind of server and of the console (UI10)', ()
     const real = globalThis.fetch
     globalThis.fetch = answering(null) as unknown as typeof fetch
     try {
-      const { rows, problems } = await loadRows([server('w1', 'Workspace', 'dbdataworkspace')], Date.now(), true)
+      const { rows, problems } = await loadRows([server('w1', 'Workspace', 'dbdatakit-workspace')], Date.now(), true)
       expect(rows).toEqual([])
       expect(problems).toEqual([])
     } finally { globalThis.fetch = real }

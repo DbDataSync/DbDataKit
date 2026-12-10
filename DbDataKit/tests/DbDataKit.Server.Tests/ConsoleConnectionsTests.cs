@@ -55,7 +55,7 @@ public sealed class ConsoleConnectionsTests : IAsyncLifetime
     private PairableServer runner = null!;
 
     /// <summary>A Gateway as it is for data sources: <c>/api/v1/data-sources/{name}</c>, the file read back with the shared strict loader, a name that is taken a conflict, a person without the admin role refused.</summary>
-    private Task<PairableServer> GatewayAsync(string id, ConcurrentDictionary<string, string> files) => PairableServer.StartAsync(product: "dbdatagateway", instanceId: id, map: (server, _, _) =>
+    private Task<PairableServer> GatewayAsync(string id, ConcurrentDictionary<string, string> files) => PairableServer.StartAsync(product: "dbdatakit-gateway", instanceId: id, map: (server, _, _) =>
     {
         server.MapGet("/api/v1/data-sources/{name}", (string name) =>
             files.TryGetValue(name, out var text) ? Results.Json(new { name, text, version = Version(text) }) : Results.Json(new { error = $"There is no data source '{name}'." }, statusCode: 404));
@@ -84,7 +84,7 @@ public sealed class ConsoleConnectionsTests : IAsyncLifetime
         gatewayFiles["erp"] = GatewayFile;
         source = await GatewayAsync("gateway-src", sourceFiles);
         gateway = await GatewayAsync("gateway-1", gatewayFiles);
-        runner = await PairableServer.StartAsync(product: "dbdatarunner", instanceId: "runner-1");
+        runner = await PairableServer.StartAsync(product: "dbdatakit-runner", instanceId: "runner-1");
         app = TestConsole.Build(new ConsoleSettings(directory, new Uri("https://localhost:0")), ConsoleHost.Certificate(directory), _ => { }, webRoot: Path.Combine(directory, "none"));
         await app.StartAsync();
         http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true, UseCookies = false }) { BaseAddress = new Uri(app.Urls.First()) };

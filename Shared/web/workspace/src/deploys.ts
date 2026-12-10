@@ -109,7 +109,7 @@ export function hostedServer(apiBase: string): string | null {
   return m ? decodeURIComponent(m[1]!) : null
 }
 
-const productOf = (server: string | null): 'runner' | 'gateway' | null => (server === 'dbdatarunner' ? 'runner' : server === 'dbdatagateway' ? 'gateway' : null)
+const productOf = (server: string | null): 'runner' | 'gateway' | null => (server === 'dbdatakit-runner' ? 'runner' : server === 'dbdatakit-gateway' ? 'gateway' : null)
 
 /**
  * The Runners and Gateways a build can be deployed to: every server the console manages that is one, by name; `accepts` says whether the kind's routes

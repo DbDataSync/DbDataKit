@@ -19,7 +19,7 @@ public sealed class GroupSessionKey
     public const string Secret = "dbdatakit:gateway:state:session-key";
 
     private const string CheckName = "session-key";
-    private const string CheckText = "dbdatagateway group session key";
+    private const string CheckText = "dbdatakit-gateway group session key";
 
     private readonly GroupKey _key;
 

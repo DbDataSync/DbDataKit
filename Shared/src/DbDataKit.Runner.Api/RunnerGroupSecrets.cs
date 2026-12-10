@@ -31,7 +31,7 @@ public sealed class RunnerGroupSecrets(StateDatabase state, Func<ISecretStore> l
     public const string JoinVerb = "runner.group.join";
 
     /// <summary>The runner group's key: made by the console, handed to each instance it joins.</summary>
-    public static GroupKeySpec Spec { get; } = new(KeySecret, CheckName, "dbdatarunner group key", MakeWhenMissing: false,
+    public static GroupKeySpec Spec { get; } = new(KeySecret, CheckName, "dbdatakit-runner group key", MakeWhenMissing: false,
         Missing: () => $"This runner instance has not been joined to its group: the group's key {KeySecret} is not in its store. Join it from the console (Servers, the runner, Join an instance), which hands it the key.",
         WrongKey: () => $"The group's secrets are protected with another key than the one in {KeySecret} (or the one sent). Join the instance again from the console that manages the group; a key copied by hand from another group does not open them.",
         NotAKey: reason => $"The secret {KeySecret} is not a key: {reason}");

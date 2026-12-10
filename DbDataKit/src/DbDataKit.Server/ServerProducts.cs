@@ -10,11 +10,11 @@ namespace DbDataKit.Server;
 /// </summary>
 public static class ServerProducts
 {
-    public const string Gateway = "dbdatagateway";
+    public const string Gateway = "dbdatakit-gateway";
     /// <summary>The runner (plan 28): scheduled and batch work, the tasks of published packages.</summary>
-    public const string Runner = "dbdatarunner";
+    public const string Runner = "dbdatakit-runner";
     /// <summary>The Workspace server (plan 22a GP31): projects and the git workspaces people author them in.</summary>
-    public const string Workspace = "dbdataworkspace";
+    public const string Workspace = "dbdatakit-workspace";
 
     /// <summary>The products a server may announce itself as (the four services of the suite but the console itself).</summary>
     public static readonly IReadOnlyList<string> Announced = [Gateway, Runner, Workspace];

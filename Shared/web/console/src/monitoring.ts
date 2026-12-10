@@ -7,7 +7,7 @@ export interface MonitorRow {
   serverName: string
   /** Unique among the rows: the server and what the row is about (for a notice, its number). */
   key: string
-  product: 'dbdatagateway' | 'dbdatarunner' | 'dbdataworkspace' | 'dbdatakit' | 'unknown'
+  product: 'dbdatakit-gateway' | 'dbdatakit-runner' | 'dbdatakit-workspace' | 'dbdatakit-console' | 'unknown'
   kind: 'event' | 'task' | 'instance' | 'certificate' | 'server'
   subject: string
   /** What to look at first: a failed last run, a runner that is gone, a certificate near its end, a notice from a Gateway, a hold, a run going, or nothing. */
@@ -59,11 +59,11 @@ function certificateLine(subject: string, days: number): { state: 'failed' | 'ex
   return { state: 'expiring', detail: `The certificate for ${subject} ends in ${days} day${days === 1 ? '' : 's'}` }
 }
 
-const products = ['dbdatagateway', 'dbdatarunner', 'dbdataworkspace', 'dbdatakit'] as const
+const products = ['dbdatakit-gateway', 'dbdatakit-runner', 'dbdatakit-workspace', 'dbdatakit-console'] as const
 const productOf = (product: string | null): MonitorRow['product'] => products.find((k) => k === product) ?? 'unknown'
 
 /** The console's own certificate as a server of its own for the rows: `GET /api/v1/certificate` of the console, not through the relay (UI10). */
-export const consoleServer: InstanceSummary = { id: 'console', name: 'This console', url: '', product: 'dbdatakit', version: null, apiVersion: null, reachable: true, ready: true, problem: null, pairedAt: null }
+export const consoleServer: InstanceSummary = { id: 'console', name: 'This console', url: '', product: 'dbdatakit-console', version: null, apiVersion: null, reachable: true, ready: true, problem: null, pairedAt: null }
 
 /** A certificate of a server that is expired (a failure) or within its warning window (expiring); null when it is fine, when the server has none, or when it cannot say. A valid certificate is no row. It has no buttons: renewing is on the server's own certificate screen. */
 export function certificateRow(server: InstanceSummary, cert: GatewayCertificate): MonitorRow | null {
@@ -98,17 +98,17 @@ export function runnerTaskRow(server: InstanceSummary, task: RunnerTask): Monito
   // a task the runner does not schedule is the publishing product's to run: say so beside what is known of it
   if (owner === 'old') detail = `${detail}. Scheduled by the publishing product, not by this runner`
   else if (owner === 'observe') detail = `${detail}. Scheduled by the publishing product, observed by this runner`
-  return { owner, key: `${server.id}/${key}`, server: server.id, serverName: server.name, product: 'dbdatarunner', kind: 'task', subject: key, state, detail, held: task.paused, target: { runnerTask: ref } }
+  return { owner, key: `${server.id}/${key}`, server: server.id, serverName: server.name, product: 'dbdatakit-runner', kind: 'task', subject: key, state, detail, held: task.paused, target: { runnerTask: ref } }
 }
 
 /** A runner of the group that is not live: it left (marked gone) or went silent past its lease. It has no buttons; what to do is the administrator's. */
 export function runnerGoneRow(server: InstanceSummary, instance: RunnerInstanceRow): MonitorRow {
-  return { key: `${server.id}/instance/${instance.id}`, server: server.id, serverName: server.name, product: 'dbdatarunner', kind: 'instance', subject: `runner on ${instance.host}`, state: 'gone', detail: instance.state === 'Gone' ? 'The runner stopped' : 'The runner stopped reporting', held: false, target: null }
+  return { key: `${server.id}/instance/${instance.id}`, server: server.id, serverName: server.name, product: 'dbdatakit-runner', kind: 'instance', subject: `runner on ${instance.host}`, state: 'gone', detail: instance.state === 'Gone' ? 'The runner stopped' : 'The runner stopped reporting', held: false, target: null }
 }
 
 /** A server of any kind that does not answer, or answers that it is not ready: a failure, since none of its screens can be read or acted on until someone looks. The servers that answer are read for their own rows. It has no buttons: the Servers page is where it is looked at. */
 export function serverRow(server: InstanceSummary): MonitorRow | null {
-  const known = ['dbdatagateway', 'dbdatarunner', 'dbdataworkspace'] as const
+  const known = ['dbdatakit-gateway', 'dbdatakit-runner', 'dbdatakit-workspace'] as const
   const product = known.find((k) => k === server.product) ?? 'unknown'
   const detail = !server.reachable ? `The server does not answer: ${server.problem ?? 'no answer'}` : server.ready === false ? `The server answers that it is not ready${server.problem ? `: ${server.problem}` : ''}` : null
   return detail === null ? null : { key: `${server.id}/server`, server: server.id, serverName: server.name, product, kind: 'server', subject: 'Server', state: 'failed', detail, held: false, target: null }
@@ -135,20 +135,20 @@ export async function loadRows(servers: InstanceSummary[], now: number = Date.no
   rows.push(...servers.map(serverRow).filter((r): r is MonitorRow => r !== null))
   await Promise.all(servers.filter((s) => s.reachable).map(async (server) => {
     try {
-      if (server.product === 'dbdatagateway') {
+      if (server.product === 'dbdatakit-gateway') {
         const cert = await request<GatewayCertificate>(relay(server, '/api/v1/certificate')).then((c) => certificateRow(server, c), () => null)
         if (cert) rows.push(cert)
         const { notifications } = await request<{ notifications: GatewayNotification[] }>(relay(server, '/api/v1/notifications'))
         // the feed lists the oldest first; the newest are what matters here
         rows.push(...notifications.filter((n) => now - Date.parse(n.created) <= NOTICE_WINDOW_MS).reverse().slice(0, 20).map((n) => gatewayRow(server, n)))
-      } else if (server.product === 'dbdatarunner') {
+      } else if (server.product === 'dbdatakit-runner') {
         await certificateOf(server, rows)
         const [status, group] = await Promise.all([
           request<{ tasks: RunnerTask[] }>(relay(server, '/api/v1/status')),
           request<{ instances: RunnerInstanceRow[] }>(relay(server, '/api/v1/instances?all=true')),
         ])
         rows.push(...status.tasks.map((t) => runnerTaskRow(server, t)), ...group.instances.filter((i) => i.live === false).map((i) => runnerGoneRow(server, i)))
-      } else if (server.product === 'dbdataworkspace') {
+      } else if (server.product === 'dbdatakit-workspace') {
         await certificateOf(server, rows)
       }
     } catch (error) {

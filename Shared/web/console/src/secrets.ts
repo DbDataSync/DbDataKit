@@ -35,9 +35,9 @@ export interface SecretFinding {
 }
 
 /** The products that keep secrets and answer the overview. */
-export const HOLDS_SECRETS = ['dbdatagateway', 'dbdatarunner']
+export const HOLDS_SECRETS = ['dbdatakit-gateway', 'dbdatakit-runner']
 
-const where = (server: Pick<ServerSecrets, 'server' | 'product'>) => (server.product === 'dbdatagateway' ? `/servers/${server.server}/secrets` : `/servers/${server.server}/packages`)
+const where = (server: Pick<ServerSecrets, 'server' | 'product'>) => (server.product === 'dbdatakit-gateway' ? `/servers/${server.server}/secrets` : `/servers/${server.server}/packages`)
 
 /** The findings of every server's overview, the ones that need somebody first: missing, then unused, then outside, server by server. */
 export function findings(all: ServerSecrets[]): SecretFinding[] {

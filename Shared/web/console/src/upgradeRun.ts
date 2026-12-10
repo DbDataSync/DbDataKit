@@ -45,7 +45,7 @@ export const upgradeBase = (id: string) => `/relay/${encodeURIComponent(id)}/api
 
 /** The products whose servers mount the upgrade endpoints: the Gateway and the Runner (the Workspace server does not yet). */
 export function offersUpgrade(product: string | null): boolean {
-  return product === 'dbdatagateway' || product === 'dbdatarunner'
+  return product === 'dbdatakit-gateway' || product === 'dbdatakit-runner'
 }
 
 export const upgradeRunApi = {

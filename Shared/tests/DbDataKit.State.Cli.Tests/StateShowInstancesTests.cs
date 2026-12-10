@@ -19,7 +19,7 @@ public sealed class StateShowInstancesTests : IDisposable
         var layout = StateLayout.Create(engine, [RunnerModule.Module], StateScope.Standalone);
         var database = engine == StateEngineIds.Sqlite ? new StateDatabase(db.RealConnection, layout) : new StateDatabase(engine, db.RealConnection, layout);
         var instances = new RunnerInstances(database);
-        var current = instances.Register("dbdatarunner", "host-new", "2.0.0");
+        var current = instances.Register("dbdatakit-runner", "host-new", "2.0.0");
         using (var connection = database.OpenConnection())
         {
             Insert(database, connection, Guid.NewGuid(), "host-old", "1.9.0", "runner=1", DateTimeOffset.UtcNow);
@@ -57,9 +57,9 @@ public sealed class StateShowInstancesTests : IDisposable
         var layout = StateLayout.Create(engine, [RunnerModule.Module], StateScope.Standalone);
         var database = engine == StateEngineIds.Sqlite ? new StateDatabase(db.RealConnection, layout) : new StateDatabase(engine, db.RealConnection, layout);
         var instances = new RunnerInstances(database);
-        var newest = instances.Register("dbdatarunner", "host-new", "2026.11.7.1200", generation: 3, definitionFormats: "integration=1-2");
-        var behind = instances.Register("dbdatarunner", "host-behind", "2026.9.1.0900", generation: 1);
-        var one = instances.Register("dbdatarunner", "host-one-back", "2026.10.1.0900", generation: 2);
+        var newest = instances.Register("dbdatakit-runner", "host-new", "2026.11.7.1200", generation: 3, definitionFormats: "integration=1-2");
+        var behind = instances.Register("dbdatakit-runner", "host-behind", "2026.9.1.0900", generation: 1);
+        var one = instances.Register("dbdatakit-runner", "host-one-back", "2026.10.1.0900", generation: 2);
 
         var shown = await RunAsync(Context(db, [RunnerModule.Module]) with { Scope = StateScope.Standalone }, "show");
 
@@ -81,7 +81,7 @@ public sealed class StateShowInstancesTests : IDisposable
 
     private static void Insert(StateDatabase database, System.Data.Common.DbConnection connection, Guid id, string host, string software, string modules, DateTimeOffset heartbeat)
     {
-        using var insert = database.Command("runner", connection, "INSERT INTO {table:instance} (id, runner, host, version, started_at, heartbeat_at, state, software_version, module_versions) VALUES ($id, 'dbdatarunner', $host, $software, $at, $at, 'Running', $software, $modules);");
+        using var insert = database.Command("runner", connection, "INSERT INTO {table:instance} (id, runner, host, version, started_at, heartbeat_at, state, software_version, module_versions) VALUES ($id, 'dbdatakit-runner', $host, $software, $at, $at, 'Running', $software, $modules);");
         insert.Bind(database, "id", id).Bind(database, "host", host).Bind(database, "software", software).Bind(database, "at", heartbeat).Bind(database, "modules", modules);
         insert.ExecuteNonQuery();
     }

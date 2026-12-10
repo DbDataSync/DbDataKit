@@ -77,7 +77,7 @@ public sealed class ConsoleMcp(IServiceProvider services, OperationPipeline pipe
         {
             try
             {
-                var mcp = new OperationMcp(new OperationCatalog(await OfferedAsync(cancellation)), pipeline, "dbdatakit", ConsoleHost.Version)
+                var mcp = new OperationMcp(new OperationCatalog(await OfferedAsync(cancellation)), pipeline, ConsoleSettings.Product, ConsoleHost.Version)
                 {
                     CallerFor = servers.CallerOn,
                     Instructions = "Each tool is one operation of the dbdatakit console, or of a server it manages (the tool's name ends with 'on' and the server), run as the person who connected you, "

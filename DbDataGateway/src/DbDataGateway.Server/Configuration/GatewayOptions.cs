@@ -127,7 +127,7 @@ public sealed class GatewayOptions
 /// state:
 ///   engine: postgres
 ///   connection: Host=db;Database=dbdatagateway_state;Username=gateway;Password=secret:state-db
-///   namespaces: { default: { schema: dbdatagateway } }
+///   namespaces: { default: { schema: dbdatakit_gateway } }
 ///   retention: { days: 30 }
 ///   housekeeping: { retention_every_minutes: 60, backup_directory: backups, backup_every_hours: 24, backup_keep: 7 }
 /// </code>

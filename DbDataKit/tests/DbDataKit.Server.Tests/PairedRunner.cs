@@ -9,7 +9,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace DbDataKit.Server.Tests;
 
 /// <summary>
-/// A runner a console pairs with, in this process (plan 35 I2: the console embeds none): a <see cref="PairableServer"/> of the product <c>dbdatarunner</c> serving the real runner engine and its management, publish and connection-copy
+/// A runner a console pairs with, in this process (plan 35 I2: the console embeds none): a <see cref="PairableServer"/> of the product <c>dbdatakit-runner</c> serving the real runner engine and its management, publish and connection-copy
 /// calls over a state of its own (SQLite), with the token check of a real server. What it runs is <see cref="Tasks"/> (nothing, by default). The runner's own server is tested in <c>DbDataRunner.Tests</c>.
 /// </summary>
 internal sealed class PairedRunner : IAsyncDisposable

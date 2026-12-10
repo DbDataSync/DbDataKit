@@ -180,7 +180,7 @@ public static class ServiceCli
         string name = (args.Name ?? DbDataKit.Hosting.Startup.SuiteServices.Gateway.Program).ToLowerInvariant();
         // On Linux the unit runs the executable it is generated from; elsewhere (a unit written on a Windows
         // machine) --exec gives the path on the target, defaulting to the conventional /opt location.
-        string exe = args.Exec ?? (env.BinaryPath.StartsWith('/') ? env.BinaryPath : $"/opt/{DbDataKit.Hosting.Startup.SuiteServices.Gateway.ReleaseName}/{DbDataKit.Hosting.Startup.SuiteServices.Gateway.Program}");
+        string exe = args.Exec ?? (env.BinaryPath.StartsWith('/') ? env.BinaryPath : $"/opt/{DbDataKit.Hosting.Startup.SuiteServices.Gateway.Program}/{DbDataKit.Hosting.Startup.SuiteServices.Gateway.Program}");
         try
         {
             env.Console.Out.Write(SystemdUnitGenerator.Generate(UnitOptions(name, exe)));

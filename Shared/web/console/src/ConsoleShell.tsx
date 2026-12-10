@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Shell, type Crumb, type NavGroup, type RailItem } from '@dbdatakit/shell'
 import { consoleApi, instancesKey, type InstanceSummary } from './api'
 
+// the name the shell and the sign-in screen show, not the console's product id (retired-name-ok)
 export const PRODUCT = 'dbdatakit'
 
 const HomeIcon = () => (
@@ -161,8 +162,8 @@ export const consoleNav: NavGroup[] = [
 ]
 
 /** What a paired server's product is called in the navigation, beside its name. */
-const productWord: Record<string, string> = { dbdatagateway: 'Gateway', dbdatarunner: 'Runner', dbdataworkspace: 'Workspace', 'dbdatakit-identity': 'Identity home' }
-const productIcon: Record<string, () => ReactNode> = { dbdatagateway: GatewayIcon, dbdatarunner: RunnerIcon, dbdataworkspace: WorkspaceIcon, 'dbdatakit-identity': IdentityIcon }
+const productWord: Record<string, string> = { 'dbdatakit-gateway': 'Gateway', 'dbdatakit-runner': 'Runner', 'dbdatakit-workspace': 'Workspace', 'dbdatakit-identity': 'Identity home' }
+const productIcon: Record<string, () => ReactNode> = { 'dbdatakit-gateway': GatewayIcon, 'dbdatakit-runner': RunnerIcon, 'dbdatakit-workspace': WorkspaceIcon, 'dbdatakit-identity': IdentityIcon }
 
 /**
  * The console's navigation with the paired servers in it: each server under Servers by its name and product (marked when it does not answer), and
@@ -171,7 +172,7 @@ const productIcon: Record<string, () => ReactNode> = { dbdatagateway: GatewayIco
  */
 export function navWithServers(servers: InstanceSummary[]): NavGroup[] {
   const sorted = [...servers].sort((a, b) => a.name.localeCompare(b.name))
-  const workspaces = sorted.filter((s) => s.product === 'dbdataworkspace')
+  const workspaces = sorted.filter((s) => s.product === 'dbdatakit-workspace')
   const projects: RailItem[] = workspaces.map((w) => workspaces.length === 1
     ? { to: `/servers/${w.id}`, title: 'Projects', icon: <ProjectsIcon />, testId: 'rail-projects' }
     : { to: `/servers/${w.id}`, title: `Projects on ${w.name}`, icon: <ProjectsIcon />, testId: `rail-projects-${w.id}` })

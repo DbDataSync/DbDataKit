@@ -26,7 +26,7 @@ public static class GatewayHost
     public const string ServiceName = "DbDataGateway";
 
     /// <summary>The name the Windows service is registered under by default, <c>DbDataGateway</c>, from the suite's table (<see cref="DbDataKit.Hosting.Startup.SuiteServices.Gateway"/>). The service
-    /// control manager compares names without case, and a virtual account's SID is made from the upper-case name, so a service registered earlier as <c>dbdatagateway</c> is the same
+    /// control manager compares names without case, and a virtual account's SID is made from the upper-case name, so a service registered earlier under the same name in lower case is the same
     /// service: <c>service install</c> updates it in place and <c>NT SERVICE\DbDataGateway</c> is the account it already had.</summary>
     public static readonly string RegistrationName = DbDataKit.Hosting.Startup.SuiteServices.Gateway.WindowsName;
 
@@ -147,7 +147,7 @@ public static class GatewayHost
     private static void UseSharedHost(WebApplicationBuilder builder, GatewayOptions options, string[] args) =>
         builder.UseDbDataHost(host =>
         {
-            host.Product = "dbdatagateway";
+            host.Product = "dbdatakit-gateway";
             host.Version = Version;
             host.Telemetry = options.Telemetry.ToSettings("server.yaml");   // off unless telemetry.enabled (plan 22a GP28)
             if (options.Startup.SkipFolderPermissionsCheck) host.Loosened.Add(DbDataKit.Hosting.Startup.FolderPermissions.Setting);

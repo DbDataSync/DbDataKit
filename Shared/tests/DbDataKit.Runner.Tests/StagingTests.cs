@@ -54,7 +54,7 @@ public sealed class StagingTests
         /// <summary>An instance of the group (live: its heartbeat is now) and the staging follower of it.</summary>
         public (Guid Id, StagingFollower Follower) Instance(Func<PackageManifest, string?>? contracts = null, Func<DefinitionVersion, string?>? gate = null)
         {
-            var id = Instances.Register("dbdatarunner", "host-" + Guid.NewGuid().ToString("N")[..4], "1.0");
+            var id = Instances.Register("dbdatakit-runner", "host-" + Guid.NewGuid().ToString("N")[..4], "1.0");
             return (id, new StagingFollower(Database, Publisher, Cache, Activator, new StagingOptions { Instance = () => id, Contracts = contracts, Gate = gate }));
         }
 

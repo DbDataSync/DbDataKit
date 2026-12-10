@@ -47,7 +47,7 @@ test('the console pairs with a runner, runs, pauses and resumes a task, shows a 
   try {
     const now = new Date().toISOString()
     await db.query('INSERT INTO dbdatakit_runner_main.instance (id, runner, host, version, started_at, heartbeat_at, state) VALUES ($1, $2, $3, $4, $5, $6, $7)',
-      ['2d1f0f7a-0000-4000-8000-000000000001', 'dbdatarunner', goneHost, '0.1.0.0', now, now, 'Gone'])
+      ['2d1f0f7a-0000-4000-8000-000000000001', 'dbdatakit-runner', goneHost, '0.1.0.0', now, now, 'Gone'])
   } finally { await db.end() }
 
   // ---- pair it like any server
@@ -59,7 +59,7 @@ test('the console pairs with a runner, runs, pauses and resumes a task, shows a 
   const row = page.getByTestId(`instance-row-${name}`)
   await expect(row.getByTestId('instance-status')).toHaveText('Ready', { timeout: 30_000 })
   const id = await instanceId(request)
-  expect(((await (await request.get('/api/instances')).json()) as { id: string; product: string }[]).find((i) => i.id === id)!.product).toBe('dbdatarunner')
+  expect(((await (await request.get('/api/instances')).json()) as { id: string; product: string }[]).find((i) => i.id === id)!.product).toBe('dbdatakit-runner')
 
   // the sample package is author code whose tasks are not written for hosted connections, so a version runs only once an administrator allowed it to run unsandboxed. Version 1 is allowed before it is
   // published, with the call the Packages screen's "Allow unsandboxed" makes, so that the first run of `ok` (when the runner first sees it) is not refused; version 2 is allowed on that screen below

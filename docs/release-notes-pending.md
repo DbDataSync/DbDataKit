@@ -822,6 +822,19 @@ example the variable names of plan 33 SC31a).
   The console is `dbdatakit-console` in each of these (`dbdatakit-console/v<version>`, `/opt/dbdatakit-console`, `ghcr.io/<owner>/dbdatakit-console`), the Runner `dbdatakit-runner` and the Workspace `dbdatakit-workspace`. The servers' upgrade from the console reads the new tags. The Scoop package `dbdatakit-full`, the Windows services and the data folders (`%ProgramData%\DbDataKit`, `/var/lib/dbdatakit`) keep their names. What to do:
   - Install this release from the new names: `https://github.com/<owner>/DbDataKit/releases/download/dbdatakit-gateway/dist/install.sh`, `scoop install .../dbdatakit-gateway/dist/dbdatakit-gateway.json`, or `docker pull ghcr.io/<owner>/dbdatakit-gateway`. The fixed releases and images under the old names are not updated any more, and a server of an earlier release finds no upgrade from the console.
   - An install made by an earlier release stays in its old folder (`/opt/dbdatagateway`, `%ProgramFiles%\DbDataGateway`): uninstall it and install this release. A script, a mirror folder (`<mirror>/dbdatakit-gateway/v<version>/`) or a firewall rule that names an old tag, zip or folder needs the new one.
+- **Renamed: the servers' product ids are the programs' names.** A server reports `dbdatakit-gateway`, `dbdatakit-runner`, `dbdatakit-workspace` or
+  `dbdatakit-console` on `/version`, when it joins the console and when it announces itself, in place of `dbdatagateway`, `dbdatarunner`,
+  `dbdataworkspace` and `dbdatakit`. Nothing reads the old ids any more:
+  - The console's list of servers (`instances.yaml`) and every state database written by an earlier release key their rows by the old ids, and this
+    release does not read them. Set the console and the servers up again on new state databases and join each server again
+    (`dbdatakit-console setup invite <gateway|runner|workspace>`).
+  - The default data and client folders for a run from a terminal are named as the programs: `%LOCALAPPDATA%\dbdatakit-runner\server`,
+    `%LOCALAPPDATA%\dbdatakit-workspace\server`, `%LOCALAPPDATA%\dbdatakit-console\console` (and `\identity`), and the client folders
+    `%LOCALAPPDATA%\dbdatakit-gateway\client` and `%LOCALAPPDATA%\dbdatakit-runner\client` (`~/.local/share/...` on Linux). Move a folder you want to
+    keep, or name it with `--repo`.
+  - The Gateway's local admin channel is named `dbdatakit-gateway`; a script that reaches it by its socket or pipe name uses the new name.
+  - A script that compares the `product` of `/version` or of `dbdatakit-console instance list --format json` reads the new values.
+  - For the repository's tests: the test environment's Gateway profile is `testenv/testenv.sh env dbdatakit-gateway`.
 
 ## The Gateway's trusted proxies are the public listener's
 

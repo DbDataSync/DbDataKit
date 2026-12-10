@@ -32,7 +32,7 @@ public sealed partial class ManagementTests
 
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
             var state = JsonNode.Parse(text)!;
-            Assert.Equal("dbdatagateway", (string?)state["product"]);
+            Assert.Equal("dbdatakit-gateway", (string?)state["product"]);
             Assert.Equal(server.InstanceId, (string?)state["instance_id"]);
             Assert.Equal(engine == "mssql" ? StateEngineIds.MsSql : StateEngineIds.Postgres, (string?)state["engine"]);
             Assert.True((bool)state["connected"]!);

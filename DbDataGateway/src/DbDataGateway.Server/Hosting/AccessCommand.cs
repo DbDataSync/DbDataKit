@@ -191,7 +191,7 @@ public static class AccessCommand
         JsonNode? answer;
         try
         {
-            await using var channel = await LocalChannelClient.ConnectAsync(new LocalChannelOptions("dbdatagateway") { Directory = string.IsNullOrWhiteSpace(management.LocalChannelDirectory) ? null : management.LocalChannelDirectory }, ct: context.Cancellation);
+            await using var channel = await LocalChannelClient.ConnectAsync(new LocalChannelOptions("dbdatakit-gateway") { Directory = string.IsNullOrWhiteSpace(management.LocalChannelDirectory) ? null : management.LocalChannelDirectory }, ct: context.Cancellation);
             answer = JsonNode.Parse(await channel.SendAsync(message, context.Cancellation));
         }
         catch (UnauthorizedAccessException)

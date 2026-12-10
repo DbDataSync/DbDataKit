@@ -23,11 +23,11 @@ test('the console compares its bindings with a Gateway, adopts one value and pub
 
   await page.route('**/api/bindings', (route) => json(route, { file: 'bindings.yml', yaml: '', diagnostics: [], earlier: null, releaseChannels: ['prod'], connections: [], slots: [], postureSetting: 'production_binding_on_non_production', postureEffect: '' }))
   await page.route('**/api/delivery', (route) => json(route, { problem: null }))
-  await page.route('**/api/instances', (route) => json(route, [{ id: 'gateway-1', name: 'Gateway', url: 'https://gw', product: 'dbdatagateway', version: '1', apiVersion: 1, reachable: true, ready: true, problem: null, pairedAt: null }]))
+  await page.route('**/api/instances', (route) => json(route, [{ id: 'gateway-1', name: 'Gateway', url: 'https://gw', product: 'dbdatakit-gateway', version: '1', apiVersion: 1, reachable: true, ready: true, problem: null, pairedAt: null }]))
   await page.route(/\/api\/bindings\/compare\?/, (route) => {
     const server = new URL(route.request().url()).searchParams.get('server')
     return json(route, {
-      server, serverName: server === 'gateway-1' ? 'Gateway' : "Runner one", product: server === 'gateway-1' ? 'dbdatagateway' : 'dbdatarunner', problems: [],
+      server, serverName: server === 'gateway-1' ? 'Gateway' : "Runner one", product: server === 'gateway-1' ? 'dbdatakit-gateway' : 'dbdatakit-runner', problems: [],
       items: server === 'gateway-1' ? Object.entries(values).map(([channel, v]) => item(channel, state(v), v.here, v.there)) : [],
     })
   })

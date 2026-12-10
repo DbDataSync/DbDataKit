@@ -48,7 +48,7 @@ function fakeConsole(workspace: string, files: Record<string, string>, { onlyPro
     const url = new URL(String(input), 'http://localhost')
     const full = decodeURIComponent(url.pathname)
     calls.push(`${init?.method ?? 'GET'} ${full}`)
-    if (full === '/api/instances') return reply([{ id: 'r-1', name: 'runners-eu', product: 'dbdatarunner' }, { id: workspace, name: 'Workspace', product: 'dbdataworkspace' }])
+    if (full === '/api/instances') return reply([{ id: 'r-1', name: 'runners-eu', product: 'dbdatakit-runner' }, { id: workspace, name: 'Workspace', product: 'dbdatakit-workspace' }])
     const catalog = `/api/workspace-catalog/${workspace}/plant`
     if (full === `${catalog}/channels`) {
       // a Runner whose only channel is prod has no default: the person picks prod, and the reads say it is production

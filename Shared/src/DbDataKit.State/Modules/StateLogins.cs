@@ -16,9 +16,9 @@ public static partial class StateLogins
     private static partial Regex NotNameChars { get; }
 
     /// <summary>
-    /// The login's name for a service and a group. A service is named by its service name (<c>dbdatagateway</c>) without the <c>dbdata</c> in front, or by
-    /// its program (<c>dbdatakit-gateway</c>) without the <c>dbdatakit-</c> in front, so both give <c>gateway</c>; the console (<c>dbdatakit</c>,
-    /// <c>dbdatakit-console</c>) is <c>console</c>.
+    /// The login's name for a service and a group. A service is named by its service name, which is its program (<c>dbdatakit-gateway</c>), without the
+    /// <c>dbdatakit-</c> in front, so it gives <c>gateway</c>; another service's name loses the <c>dbdata</c> in front (<c>dbdatasync</c> gives
+    /// <c>sync</c>); the console (<c>dbdatakit-console</c>) is <c>console</c>.
     /// </summary>
     /// <param name="service">The service name the process records (<see cref="StateScope.Service"/>); null or empty: <paramref name="program"/>.</param>
     /// <param name="group">The group; null or empty: the login is the service's alone. The console's login never names one.</param>

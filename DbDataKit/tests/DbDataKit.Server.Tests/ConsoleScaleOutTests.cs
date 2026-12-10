@@ -40,7 +40,7 @@ public sealed class ConsoleScaleOutTests : IDisposable
         Directory.CreateDirectory(directory);
         File.WriteAllText(ConsoleState.SettingsFileIn(directory), source.Yaml);
         Func<string, string?> environment = name => source.PasswordOnly(name) ?? target.PasswordOnly(name);
-        Assert.Equal(0, (await Run(environment, "bundle", "init", "--members", "dbdatarunner,dbdataworkspace", "--repo", directory)).Exit);
+        Assert.Equal(0, (await Run(environment, "bundle", "init", "--members", "dbdatakit-runner,dbdatakit-workspace", "--repo", directory)).Exit);
 
         // a console that has been in use: a person, a skipped step, a failing block check and the alert it sent
         var dataset = "mssql://sales/dbo.orders";
@@ -69,6 +69,6 @@ public sealed class ConsoleScaleOutTests : IDisposable
         // the bundle is files, not state: the token and the pairing stay where they were, and the console still pairs the servers of this machine by itself
         var (bundle, problem) = ConsoleBundle.Load(directory);
         Assert.Null(problem);
-        Assert.Equal(["dbdatarunner", "dbdataworkspace"], bundle!.Members);
+        Assert.Equal(["dbdatakit-runner", "dbdatakit-workspace"], bundle!.Members);
     }
 }

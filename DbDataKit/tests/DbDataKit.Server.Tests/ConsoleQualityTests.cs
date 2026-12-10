@@ -30,7 +30,7 @@ public sealed class ConsoleQualityTests : IAsyncLifetime
     public async ValueTask InitializeAsync()
     {
         runner = await PairedRunner.StartAsync("runner-1");
-        gateway = await PairableServer.StartAsync(product: "dbdatagateway", instanceId: "gateway-1", map: (server, _, _) =>
+        gateway = await PairableServer.StartAsync(product: "dbdatakit-gateway", instanceId: "gateway-1", map: (server, _, _) =>
             server.MapGet("/api/v1/quality", () => { Interlocked.Increment(ref gatewayAsked); return Results.Json(new { datasets = Array.Empty<object>() }); }));
         app = TestConsole.Build(new ConsoleSettings(directory, new Uri("https://localhost:0")), ConsoleHost.Certificate(directory), _ => { }, webRoot: Path.Combine(directory, "none"));
         await app.StartAsync();
@@ -80,7 +80,7 @@ public sealed class ConsoleQualityTests : IAsyncLifetime
         Assert.Equal(Dataset, (string?)dataset!["dataset"]);
         Assert.Equal(1, (int)dataset["blocking"]!);
         var failing = dataset["checks"]!.AsArray().Single(c => (string?)c!["check_id"] == "orders_customer_present")!;
-        Assert.Equal(("fail", true, "Runner one", "runner-1", "dbdatarunner"), ((string?)failing["status"], (bool)failing["blocking"]!, (string?)failing["server"], (string?)failing["server_id"], (string?)failing["product"]));
+        Assert.Equal(("fail", true, "Runner one", "runner-1", "dbdatakit-runner"), ((string?)failing["status"], (bool)failing["blocking"]!, (string?)failing["server"], (string?)failing["server_id"], (string?)failing["product"]));
         var server = Assert.Single(body["servers"]!.AsArray());
         Assert.Equal(("Runner one", 2, true, true), ((string?)server!["server"], (int)server["checks"]!, (bool)server["can_run"]!, (bool)server["can_release"]!));   // plan 35 I3a: a re-check is offered
         Assert.Null((string?)server["error"]);

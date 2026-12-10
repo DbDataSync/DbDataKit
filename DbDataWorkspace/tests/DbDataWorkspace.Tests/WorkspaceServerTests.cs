@@ -22,7 +22,7 @@ public sealed class WorkspaceServerTests : IAsyncLifetime
         var (response, info) = await server.Send("ada", ServerRole.Viewer, HttpMethod.Get, "/api/v1/info");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal("dbdataworkspace", (string)info!["product"]!);
+        Assert.Equal("dbdatakit-workspace", (string)info!["product"]!);
         Assert.Equal(WorkspaceServer.Version, (string)info["version"]!);
         Assert.Equal(server.Paired.InstanceId, (string)info["instance_id"]!);
         Assert.StartsWith("workspace-", server.Paired.InstanceId);
@@ -48,7 +48,7 @@ public sealed class WorkspaceServerTests : IAsyncLifetime
         }
 
         Assert.Equal(HttpStatusCode.OK, await Get("/health/live", null));
-        using (var version = await server.Http.GetAsync("/version")) Assert.Equal("dbdataworkspace", (string)JsonNode.Parse(await version.Content.ReadAsStringAsync())!["product"]!);
+        using (var version = await server.Http.GetAsync("/version")) Assert.Equal("dbdatakit-workspace", (string)JsonNode.Parse(await version.Content.ReadAsStringAsync())!["product"]!);
         Assert.Equal(HttpStatusCode.Unauthorized, await Get("/api/v1/projects", null));
         Assert.Equal(HttpStatusCode.Unauthorized, await Get("/api/v1/projects", "garbage"));
         Assert.NotEmpty(server.Log);

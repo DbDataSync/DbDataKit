@@ -50,7 +50,7 @@ public sealed class ExportInstaller(IContentFetcher fetcher, string dataDirector
     }
 
     /// <summary>The Gateway's release name, the prefix of its tags and of the component's zip (<c>dbdatakit-gateway</c>).</summary>
-    public static string Release => DbDataKit.Hosting.Startup.SuiteServices.Gateway.ReleaseName;
+    public static string Release => DbDataKit.Hosting.Startup.SuiteServices.Gateway.Program;
 
     public static string ZipName(string version, string rid) => $"{Release}-export-v{version}-{rid}.zip";
 

@@ -9,7 +9,7 @@ import { OutsideConnections } from './OutsideConnections'
 import { StateConnections } from './StateConnections'
 
 const columns = '1.2fr 1.6fr 0.8fr 1fr 2.2fr 1fr'
-const product: Record<ConnectionRow['product'], string> = { dbdatagateway: 'Gateway' }
+const product: Record<ConnectionRow['product'], string> = { 'dbdatakit-gateway': 'Gateway' }
 
 /**
  * The data sources of every Gateway, in one list (plan 13a, E05): each is a `connection/1` file, so one can be copied to another Gateway (or the same one under another name). The copy is made by the console as the signed-in person: it reads

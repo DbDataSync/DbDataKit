@@ -95,7 +95,7 @@ public sealed partial class WorkspaceApiTests : IAsyncLifetime
         var projects = new WorkspaceProjects(ServerDir, store);
         // the routes mapped here start no build
         WorkspaceScreenRoutes.Map(app, new WorkspaceOperations(store, projects, workspaces, builds: null!, changed: changes.Add, ending: ending.Add), new OperationPipeline());
-        WorkspaceApi.Map(app, new WithRemotes(projects, remotes), workspaces, new WorkspaceApiOptions("dbdataworkspace.local", ending.Add, changes.Add,
+        WorkspaceApi.Map(app, new WithRemotes(projects, remotes), workspaces, new WorkspaceApiOptions("dbdatakit-workspace.local", ending.Add, changes.Add,
             new OutboundGate(OutboundList.Parse(["https://git.example.com"], "server.yaml"), "workspace", outboundAudit)));
         await app.StartAsync();
         http = new HttpClient { BaseAddress = new Uri(app.Urls.First()) };
@@ -238,7 +238,7 @@ public sealed partial class WorkspaceApiTests : IAsyncLifetime
         var commits = (await Json(await AsAda(HttpMethod.Get, $"/api/v1/projects/orders/workspaces/{id}/history")))["commits"]!.AsArray();
         Assert.Equal(("Title the grid", "ada"), ((string)commits.Single()!["message"]!, (string)commits[0]!["author"]!));
         using var repo = new Repository(FolderOf(id));
-        Assert.Equal("ada@dbdataworkspace.local", repo.Head.Tip.Author.Email);
+        Assert.Equal("ada@dbdatakit-workspace.local", repo.Head.Tip.Author.Email);
     }
 
     [Fact]

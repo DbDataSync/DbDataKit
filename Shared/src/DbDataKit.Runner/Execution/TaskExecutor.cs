@@ -31,7 +31,7 @@ public sealed partial class TaskExecutor : ITaskRunner
     private static readonly Task Never = new TaskCompletionSource().Task;
 
     /// <summary>The product label of the runner's telemetry (plan 22a GP28).</summary>
-    public const string RunnerProduct = "dbdatarunner";
+    public const string RunnerProduct = "dbdatakit-runner";
 
     private readonly StateDatabase _database;
     private readonly RunnerProtocolHost _host;

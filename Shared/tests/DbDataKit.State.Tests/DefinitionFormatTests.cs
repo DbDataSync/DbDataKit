@@ -281,8 +281,8 @@ public sealed class DefinitionFormatTests : IDisposable
         var location = _engines.Create(engine);
         var database = location.Open([RunnerModule.Module], StateScope.Standalone, time: _clock);
         var instances = new RunnerInstances(database);
-        var id = instances.Register("dbdatarunner", "host-r", "2.0.0", definitionFormats: "integration=1-2");
-        var without = instances.Register("dbdatarunner", "host-s", "1.0.0");
+        var id = instances.Register("dbdatakit-runner", "host-r", "2.0.0", definitionFormats: "integration=1-2");
+        var without = instances.Register("dbdatakit-runner", "host-s", "1.0.0");
 
         Assert.Equal("integration=1-2", instances.Get(id)!.DefinitionFormats);
         Assert.Null(instances.Get(without)!.DefinitionFormats);
@@ -300,8 +300,8 @@ public sealed class DefinitionFormatTests : IDisposable
         var location = _engines.Create(engine);
         var database = location.Open([DefinitionsModule.Module, PayloadStore.Module, RunnerModule.Module], new StateScope(Group: "main"), time: _clock, groupInstances: new StandardGroupInstanceSource());
         var instances = new RunnerInstances(database);
-        instances.Register("dbdatarunner", "host-old", "2026.10.1.0900", definitionFormats: "integration=1-1");
-        instances.Register("dbdatarunner", "host-new", "2026.11.7.1200", definitionFormats: "integration=1-2");
+        instances.Register("dbdatakit-runner", "host-old", "2026.10.1.0900", definitionFormats: "integration=1-1");
+        instances.Register("dbdatakit-runner", "host-new", "2026.11.7.1200", definitionFormats: "integration=1-2");
         var publisher = new DefinitionPublisher(database, Kinds(), new PayloadStore(database), "runner");
 
         var refused = Assert.Throws<PublishRefusedException>(() => publisher.Publish(new PublishRequest("integration", "etl", "package/2 one", "ada", Mode: PublishMode.Stage)));

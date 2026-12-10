@@ -26,10 +26,10 @@ public sealed class GroupRoutingTests
         using var h = new SchedulerHarness(engine);
         var instances = new RunnerInstances(h.Database);
         var lease = TimeSpan.FromSeconds(90);
-        var old = instances.Register("dbdatarunner", "host-1", "1.0");
+        var old = instances.Register("dbdatakit-runner", "host-1", "1.0");
         instances.SetLabel(old, "gpu", InstanceLabel.Admin);
         instances.ReplaceReportedLabels(old, ["network: outside"]);
-        var other = instances.Register("dbdatarunner", "host-2", "1.0");
+        var other = instances.Register("dbdatakit-runner", "host-2", "1.0");
 
         h.Clock.Advance(TimeSpan.FromSeconds(60));
         instances.Heartbeat(other);
@@ -39,8 +39,8 @@ public sealed class GroupRoutingTests
         instances.Heartbeat(other);
         Assert.Equal([other], instances.ListLive(lease).Select(i => i.Id));
 
-        var fresh = instances.Register("dbdatarunner", "host-1", "1.0");
-        var inherited = instances.RemoveLapsed("dbdatarunner", "host-1", fresh, lease);
+        var fresh = instances.Register("dbdatakit-runner", "host-1", "1.0");
+        var inherited = instances.RemoveLapsed("dbdatakit-runner", "host-1", fresh, lease);
 
         Assert.Equal(["gpu"], inherited);                                  // the administrator's label, not the reported one
         Assert.Null(instances.Get(old));
@@ -85,7 +85,7 @@ public sealed class GroupRoutingTests
         using var h = new SchedulerHarness(engine);
         h.Activate(Manifest(Package, Def("render", Schedule.Interval(TimeSpan.FromHours(1)), requires: ["network:outside", "gpu"])), "1");
         var instances = new RunnerInstances(h.Database);
-        var me = instances.Register("dbdatarunner", "host-1", "1.0");
+        var me = instances.Register("dbdatakit-runner", "host-1", "1.0");
         instances.ReplaceReportedLabels(me, RunnerLabels.FromCapabilities(new Dictionary<string, string> { ["network"] = "outside", ["os"] = "linux", ["memory_limit"] = "watched", ["limit_mechanism"] = "watchdog" }));
         var runner = new FakeRunner(h.Database);
         var scheduler = h.NewScheduler(runner, instance: () => me);
@@ -118,8 +118,8 @@ public sealed class GroupRoutingTests
         using var h = new SchedulerHarness(engine);
         h.Activate(Manifest(Package, Def("render", Schedule.Interval(TimeSpan.FromHours(1)), requires: ["gpu"]), Def("plain", Schedule.Interval(TimeSpan.FromHours(1)))), "1");
         var instances = new RunnerInstances(h.Database);
-        var plain = instances.Register("dbdatarunner", "host-1", "1.0");
-        var gpu = instances.Register("dbdatarunner", "host-2", "1.0");
+        var plain = instances.Register("dbdatakit-runner", "host-1", "1.0");
+        var gpu = instances.Register("dbdatakit-runner", "host-2", "1.0");
         instances.SetLabel(gpu, "gpu", InstanceLabel.Admin);
         var runnerA = new FakeRunner(h.Database);
         var runnerB = new FakeRunner(h.Database);
@@ -140,7 +140,7 @@ public sealed class GroupRoutingTests
     // ---- the activation guard
 
     private static LiveInstance Live(params string[] labels) =>
-        new(new RunnerInstance(Guid.NewGuid(), "dbdatarunner", "h", "1", DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch, RunnerInstance.Running), labels.ToHashSet(), new Dictionary<string, string>());
+        new(new RunnerInstance(Guid.NewGuid(), "dbdatakit-runner", "h", "1", DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch, RunnerInstance.Running), labels.ToHashSet(), new Dictionary<string, string>());
 
     [Fact]
     public void CanActivate_names_the_missing_label_and_nothing_when_some_runner_has_them_all()

@@ -163,7 +163,7 @@ public sealed record BuildSummary(string Project, string Workspace, string Id, s
 /// <param name="ending">Told before a draft's folder goes, so a process that has it open lets go.</param>
 /// <param name="mailDomain">The domain of the address a commit carries for the person.</param>
 public sealed class WorkspaceOperations(WorkspaceStore store, WorkspaceProjects projects, Workspaces workspaces, WorkspaceBuilds builds, Func<OperationCaller, string>? nameOf = null,
-    Action<WorkspaceChange>? changed = null, Action<string>? ending = null, string mailDomain = "dbdataworkspace.local")
+    Action<WorkspaceChange>? changed = null, Action<string>? ending = null, string mailDomain = "dbdatakit-workspace.local")
 {
     /// <summary>The input property every operation in a project names it in.</summary>
     public const string ProjectInput = "project";

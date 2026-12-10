@@ -40,7 +40,7 @@ public sealed class WorkspaceOutboundTests
         {
             Assert.Equal("runner.internal:7840", e.Target);
             Assert.Equal("refused: runner.call", e.Outcome);
-            Assert.Equal("dbdataworkspace", e.UserId);
+            Assert.Equal("dbdatakit-workspace", e.UserId);
         });
         Assert.DoesNotContain("/api/v1/runs", File.ReadAllText(Path.Combine(server.Directory, "management-audit.log")));
     }

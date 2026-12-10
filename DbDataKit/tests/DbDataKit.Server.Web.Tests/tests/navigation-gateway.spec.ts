@@ -24,7 +24,7 @@ const adminOnly = new Set(['rail-data-sources', 'rail-identities', 'rail-identit
 /** The test Gateway's id in this console: the one paired already, or paired now with a new code. */
 async function testGateway(request: APIRequestContext): Promise<string> {
   type Server = { id: string; url: string; product: string | null }
-  const at = (list: Server[]) => list.find((s) => s.product === 'dbdatagateway' && s.url.replace(/\/+$/, '') === gatewayUrl)
+  const at = (list: Server[]) => list.find((s) => s.product === 'dbdatakit-gateway' && s.url.replace(/\/+$/, '') === gatewayUrl)
   const paired = at(await (await request.get('/api/instances')).json())
   if (paired) return paired.id
   const made = execFileSync('dotnet', ['exec', gatewayDll, 'server', 'pair', '--minutes', '120', '--repo', gatewayDirectory, '--max-role', 'admin'], { encoding: 'utf8' })

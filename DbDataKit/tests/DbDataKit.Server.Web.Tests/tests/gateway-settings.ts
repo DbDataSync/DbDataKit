@@ -42,7 +42,7 @@ export async function mockSettings(page: Page): Promise<SettingsMock> {
     return n > 3600 ? [{ code: 'DBP-110', severity: 'error', key: 'Views.CacheSeconds', file: '/data/config/server.yaml', line: at + 1, column: 3, message: `Value ${n} is above the maximum 3600.`, fix: 'Use 3600 or less.' }] : []
   }
   await page.route('**/api/instances', (route) => route.request().method() === 'GET'
-    ? json(route, [{ id: SERVER, name: 'Settings gateway', url: 'https://gateway.invalid', product: 'dbdatagateway', version: '1', apiVersion: 1, reachable: true, ready: true, problem: null, pairedAt: null }])
+    ? json(route, [{ id: SERVER, name: 'Settings gateway', url: 'https://gateway.invalid', product: 'dbdatakit-gateway', version: '1', apiVersion: 1, reachable: true, ready: true, problem: null, pairedAt: null }])
     : route.fallback())
   await page.route(`**/relay/${SERVER}/api/v1/**`, async (route) => {
     const request = route.request()

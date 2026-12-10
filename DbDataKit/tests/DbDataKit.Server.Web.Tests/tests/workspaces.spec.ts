@@ -38,7 +38,7 @@ test('the console pairs with a Workspace server, makes a workspace, reads its hi
   const row = page.getByTestId(`instance-row-${name}`)
   await expect(row.getByTestId('instance-status')).toHaveText('Ready', { timeout: 30_000 })
   const list = await (await context.request.get('/api/instances')).json() as { name: string; product: string }[]
-  expect(list.find((i) => i.name === name)!.product).toBe('dbdataworkspace')
+  expect(list.find((i) => i.name === name)!.product).toBe('dbdatakit-workspace')
   await row.getByTestId('instance-open-link').click()
 
   // ---- the screen: the project the server hosts, with no workspace yet

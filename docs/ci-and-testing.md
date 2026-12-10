@@ -11,7 +11,7 @@ Branching and releases are in [releases.md](releases.md).
   (the previous release of each state engine, N-1, left out of a bare `up`). `testenv/testenv.sh` has `up`, `down`, `status`, `env`;
   `testenv/selftest.sh` checks the generation without Docker.
 - **Connection variables.** `testenv.sh env <product>` emits canonical `DBDATAKIT_TEST_*` variables for what is running and applies the
-  product's mapping file in `testenv/env/` (`dbdatakit`, `dbdatakit-older` for the N-1 engines, `dbdatagateway`, `dbdatasync`, `dbdatabuild`),
+  product's mapping file in `testenv/env/` (`dbdatakit`, `dbdatakit-older` for the N-1 engines, `dbdatakit-gateway`, `dbdatasync`, `dbdatabuild`),
   which adds the few names that suite reads and `env` does not print (the State suites' `DBDATAKIT_TEST_SQLSERVER`, the `DBDATAKIT_TEST_REQUIRE_*`
   switches). Every variable of a test, harness or CI step is `DBDATAKIT_TEST_<NAME>` (`docs/testing-environment.md` has the table).
 - **Build's engines live in `testenv/`** (SQL Server 2022 and 2025, PostgreSQL, Oracle, Spark, the BigQuery emulator, Arrow Flight with and

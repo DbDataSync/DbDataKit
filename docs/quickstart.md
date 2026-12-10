@@ -50,7 +50,7 @@ docker compose -f dist/compose/quickstart.yml exec console dotnet /app/dbdatakit
 ```
 
 ```
-gateway  https://gateway:7822/  dbdatagateway 2026.12.10.1200  ready  generation 1  id gateway-e9ae098dd9634c2ba1ee9a9a8755fab1
+gateway  https://gateway:7822/  dbdatakit-gateway 2026.12.10.1200  ready  generation 1  id gateway-e9ae098dd9634c2ba1ee9a9a8755fab1
 ```
 
 ## 4. Try something
@@ -79,4 +79,4 @@ docker compose -f dist/compose/quickstart.yml down -v     # starts from nothing 
   ```
 * Ports 7800, 7821 and 15434 must be free on the machine. Change the left-hand number of the `ports:` entry in `dist/compose/quickstart.yml` to move one.
 * The test engines of this repository use 15434 for `postgres16`: run `testenv/testenv.sh down` before you start the quickstart (it also deletes the test engines' volumes, so their databases are gone), or move the demo database's port.
-* `dist/compose/check.sh dist/compose/quickstart.yml dbdatagateway` starts a fresh copy, checks that the console lists the Gateway as ready with nothing typed, then removes it; CI runs the same.
+* `dist/compose/check.sh dist/compose/quickstart.yml dbdatakit-gateway` starts a fresh copy, checks that the console lists the Gateway as ready with nothing typed, then removes it; CI runs the same.

@@ -139,7 +139,7 @@ public sealed class MixedVersionGroupTests : IDisposable
     private void InsertOldRunner(StateDatabase old)
     {
         using var connection = old.OpenConnection();
-        using var insert = old.Command("runner", connection, "INSERT INTO {table:instance} (id, runner, host, version, started_at, heartbeat_at, state) VALUES ($id, 'dbdatarunner', 'host-old', '1.0.0', $at, $at, 'Running');");
+        using var insert = old.Command("runner", connection, "INSERT INTO {table:instance} (id, runner, host, version, started_at, heartbeat_at, state) VALUES ($id, 'dbdatakit-runner', 'host-old', '1.0.0', $at, $at, 'Running');");
         insert.Bind(old, "id", Guid.NewGuid()).Bind(old, "at", _clock.GetUtcNow());
         insert.ExecuteNonQuery();
     }
@@ -151,7 +151,7 @@ public sealed class MixedVersionGroupTests : IDisposable
         var location = _engines.Create(engine);
         var database = location.Open([RunnerModule.Module], StateScope.Standalone, time: _clock);
         var instances = new RunnerInstances(database);
-        var id = instances.Register("dbdatarunner", "host-r", "2.0.0");
+        var id = instances.Register("dbdatakit-runner", "host-r", "2.0.0");
 
         var stored = instances.Get(id)!;
         Assert.Equal("2.0.0", stored.SoftwareVersion);

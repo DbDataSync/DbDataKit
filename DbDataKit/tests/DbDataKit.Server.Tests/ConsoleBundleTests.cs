@@ -38,7 +38,7 @@ public sealed class ConsoleBundleTests : IAsyncLifetime
     }
 
     private ConsoleAnnouncer Announcer(string? tokenFile) =>
-        new("dbdatagateway", PairableServer.InstanceId, "Test gateway", () => server.Url.Port, server.Url, announce, server.Clients, server.Codes, bundleTokenFile: tokenFile);
+        new("dbdatakit-gateway", PairableServer.InstanceId, "Test gateway", () => server.Url.Port, server.Url, announce, server.Clients, server.Codes, bundleTokenFile: tokenFile);
 
     private string MakeBundle(params string[] members) => ConsoleBundle.Init(directory, members, rotate: false);
 
@@ -91,10 +91,10 @@ public sealed class ConsoleBundleTests : IAsyncLifetime
     [Fact]
     public async Task A_product_that_is_not_a_member_waits()
     {
-        var tokenFile = MakeBundle("dbdatarunner");
+        var tokenFile = MakeBundle("dbdatakit-runner");
         using var client = new HttpClient();
 
-        Assert.True(await Announcer(tokenFile).AnnounceOnceAsync(client));       // this one announces as dbdatagateway
+        Assert.True(await Announcer(tokenFile).AnnounceOnceAsync(client));       // this one announces as dbdatakit-gateway
 
         Assert.Single(app.Services.GetRequiredService<PendingInstances>().All());
         Assert.Empty(server.Clients.All());
@@ -108,13 +108,13 @@ public sealed class ConsoleBundleTests : IAsyncLifetime
         Assert.Null(problem);
         var token = File.ReadAllText(bundle!.TokenFile).Trim();
 
-        Assert.True(bundle.Accepts(token, "dbdatarunner", IPAddress.Loopback));
-        Assert.True(bundle.Accepts(token, "dbdatarunner", IPAddress.IPv6Loopback));
-        Assert.True(bundle.Accepts(token, "dbdatarunner", IPAddress.Loopback.MapToIPv6()));
-        Assert.False(bundle.Accepts(token, "dbdatarunner", IPAddress.Parse("10.1.2.3")));       // another machine, even with the token
-        Assert.False(bundle.Accepts(token + "x", "dbdatarunner", IPAddress.Loopback));
-        Assert.False(bundle.Accepts(null, "dbdatarunner", IPAddress.Loopback));
-        Assert.False(bundle.Accepts(token, "dbdatarunner", null));
+        Assert.True(bundle.Accepts(token, "dbdatakit-runner", IPAddress.Loopback));
+        Assert.True(bundle.Accepts(token, "dbdatakit-runner", IPAddress.IPv6Loopback));
+        Assert.True(bundle.Accepts(token, "dbdatakit-runner", IPAddress.Loopback.MapToIPv6()));
+        Assert.False(bundle.Accepts(token, "dbdatakit-runner", IPAddress.Parse("10.1.2.3")));       // another machine, even with the token
+        Assert.False(bundle.Accepts(token + "x", "dbdatakit-runner", IPAddress.Loopback));
+        Assert.False(bundle.Accepts(null, "dbdatakit-runner", IPAddress.Loopback));
+        Assert.False(bundle.Accepts(token, "dbdatakit-runner", null));
     }
 
     [Fact]
@@ -141,7 +141,7 @@ public sealed class ConsoleBundleTests : IAsyncLifetime
             return (await TestConsole.RunAsync(args, context), context.Data);
         }
 
-        var first = await Run("bundle", "init", "--members", "dbdatarunner,dbdataworkspace", "--repo", directory);
+        var first = await Run("bundle", "init", "--members", "dbdatakit-runner,dbdatakit-workspace", "--repo", directory);
         Assert.Equal(0, first.Exit);
         var tokenFile = (string)first.Data["token_file"]!;
         var token = File.ReadAllText(tokenFile);

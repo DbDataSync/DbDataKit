@@ -120,7 +120,7 @@ public sealed partial class ManagementTests : IAsyncLifetime
         var server = await PairAsync();
 
         var about = JsonNode.Parse(await (await CallAsync(server, HttpMethod.Get, "/api/v1/about", ServerRole.Viewer)).Content.ReadAsStringAsync())!;
-        Assert.Equal("dbdatagateway", (string)about["product"]!);
+        Assert.Equal("dbdatakit-gateway", (string)about["product"]!);
         Assert.Equal(server.InstanceId, (string)about["instance_id"]!);
 
         Assert.Equal(HttpStatusCode.Forbidden, (await CallAsync(server, HttpMethod.Get, "/api/v1/config", ServerRole.Viewer)).StatusCode);
@@ -244,7 +244,7 @@ public sealed partial class ManagementTests : IAsyncLifetime
         var socketDirectory = Path.Combine(dataDirectory, "run");
         await StartAsync(localChannel: true, localDirectory: socketDirectory);
 
-        await using var client = await LocalChannelClient.ConnectAsync(new LocalChannelOptions("dbdatagateway") { Directory = socketDirectory });
+        await using var client = await LocalChannelClient.ConnectAsync(new LocalChannelOptions("dbdatakit-gateway") { Directory = socketDirectory });
         var answer = JsonNode.Parse(await client.SendAsync(Encoding.UTF8.GetBytes("""{"method":"GET","path":"/api/v1/config"}""")))!;
         Assert.Equal(200, (int)answer["status"]!);
         Assert.NotEmpty(answer["body"]!["values"]!.AsArray());
@@ -409,7 +409,7 @@ public sealed partial class ManagementTests : IAsyncLifetime
         Assert.SkipWhen(OperatingSystem.IsWindows(), "The Unix socket's folder is chosen here");
         var socketDirectory = Path.Combine(dataDirectory, "run");
         await StartAsync(localChannel: true, localDirectory: socketDirectory);
-        await using var client = await LocalChannelClient.ConnectAsync(new LocalChannelOptions("dbdatagateway") { Directory = socketDirectory });
+        await using var client = await LocalChannelClient.ConnectAsync(new LocalChannelOptions("dbdatakit-gateway") { Directory = socketDirectory });
 
         var message = System.Text.Json.JsonSerializer.Serialize(new { method = "PUT", path = "/api/v1/data-sources/scratch", body = Put(Scratch("scratch"), null) });
         var answer = JsonNode.Parse(await client.SendAsync(Encoding.UTF8.GetBytes(message)))!;

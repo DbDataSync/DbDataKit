@@ -56,7 +56,7 @@ public sealed class ConsoleHostTests : IAsyncLifetime
     {
         Assert.Equal(HttpStatusCode.OK, (await http.GetAsync("/health")).StatusCode);
         var version = JsonNode.Parse(await http.GetStringAsync("/version"))!;
-        Assert.Equal("dbdatakit", (string)version["product"]!);
+        Assert.Equal("dbdatakit-console", (string)version["product"]!);
         Assert.Equal(ConsoleHost.Version, (string)version["version"]!);
     }
 

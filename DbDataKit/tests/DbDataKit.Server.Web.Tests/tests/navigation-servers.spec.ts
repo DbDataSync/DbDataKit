@@ -7,11 +7,11 @@ import { signInNewAdmin } from './people'
 // needs the signed-in console only and takes no port. It signs in a new administrator, so it sorts after `first-run` and `identity-home`.
 
 const servers = [
-  { id: 'runner-a', name: 'runner-a', product: 'dbdatarunner' },
-  { id: 'gateway-east', name: 'gateway-east', product: 'dbdatagateway' },
-  { id: 'gateway-west', name: 'gateway-west', product: 'dbdatagateway' },
-  { id: 'gateway-down', name: 'gateway-down', product: 'dbdatagateway', reachable: false },
-  { id: 'workspace-a', name: 'workspace-a', product: 'dbdataworkspace' },
+  { id: 'runner-a', name: 'runner-a', product: 'dbdatakit-runner' },
+  { id: 'gateway-east', name: 'gateway-east', product: 'dbdatakit-gateway' },
+  { id: 'gateway-west', name: 'gateway-west', product: 'dbdatakit-gateway' },
+  { id: 'gateway-down', name: 'gateway-down', product: 'dbdatakit-gateway', reachable: false },
+  { id: 'workspace-a', name: 'workspace-a', product: 'dbdatakit-workspace' },
 ].map((s) => ({
   url: `https://${s.id}.example`, version: '1.0.0', apiVersion: 1, pairedAt: '2026-11-18T00:00:00Z', reachable: true, ...s,
   ready: s.reachable !== false, problem: s.reachable === false ? 'connection refused' : null,

@@ -78,9 +78,9 @@ public sealed class TraceAcrossServersTests : IAsyncLifetime
         capture.Flush(store.Services);
 
         var spans = Spans().Where(s => s.TraceId == callerTrace).ToList();
-        var consoleSpan = Assert.Single(spans, s => Product(s) == "dbdatakit" && s.Kind == ActivityKind.Server);
+        var consoleSpan = Assert.Single(spans, s => Product(s) == "dbdatakit-console" && s.Kind == ActivityKind.Server);
         // the server's spans of this trace (the console also asks what the server is, on the same trace)
-        var storeSpans = spans.Where(s => Product(s) == "dbdataworkspace" && s.Kind == ActivityKind.Server).ToList();
+        var storeSpans = spans.Where(s => Product(s) == "dbdatakit-workspace" && s.Kind == ActivityKind.Server).ToList();
         Assert.NotEmpty(storeSpans);
         Assert.Equal(callerSpan, consoleSpan.ParentSpanId);            // the caller's traceparent is the root
         Assert.All(storeSpans, s => Assert.Equal(consoleSpan.SpanId, s.ParentSpanId));   // the relay passed the console's span on: W3C traceparent across the relay
@@ -104,8 +104,8 @@ public sealed class TraceAcrossServersTests : IAsyncLifetime
         capture.Flush(console.Services);
         capture.Flush(store.Services);
 
-        var infos = Spans().Where(s => Product(s) == "dbdataworkspace" && (string?)s.GetTagItem("http.route") == "/api/v1/projects").ToList();
-        var relayed = infos.First(s => s.ParentSpanId != default && Spans().Any(c => c.SpanId == s.ParentSpanId && Product(c) == "dbdatakit"));
+        var infos = Spans().Where(s => Product(s) == "dbdatakit-workspace" && (string?)s.GetTagItem("http.route") == "/api/v1/projects").ToList();
+        var relayed = infos.First(s => s.ParentSpanId != default && Spans().Any(c => c.SpanId == s.ParentSpanId && Product(c) == "dbdatakit-console"));
         var parent = Spans().Single(s => s.SpanId == relayed.ParentSpanId);
         Assert.Equal(parent.TraceId, relayed.TraceId);
     }

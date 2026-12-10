@@ -11,7 +11,7 @@ public class SecretsOverviewTests
     [Fact]
     public void A_reference_with_no_secret_is_missing_a_secret_nobody_names_is_unused_and_one_outside_is_neither()
     {
-        var overview = SecretsOverview.Build("dbdatagateway", "store",
+        var overview = SecretsOverview.Build("dbdatakit-gateway", "store",
             [Held("dbdatakit:gateway:ds:erp", new DateTimeOffset(2026, 11, 1, 0, 0, 0, TimeSpan.Zero)), Held("dbdatakit:gateway:ds:old")],
             [Use("erp", "secret:dbdatakit:gateway:ds:erp"), Use("crm", "secret:dbdatakit:gateway:ds:crm"), Use("hr", "env:HR_PASSWORD"), Use("erp-read", "secret:dbdatakit:gateway:ds:erp")]);
 

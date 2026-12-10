@@ -6,7 +6,7 @@ import { PromoteDialogView, type PromoteDialogViewProps } from './PromoteDialog'
 
 function props(over: Partial<PromoteDialogViewProps> = {}): PromoteDialogViewProps {
   return {
-    name: 'orders', servers: [{ id: 'runner-2', name: 'Prod runner', product: 'dbdatarunner', reachable: true }], channels: ['test', 'prod'], versions: [1, 2], form: { ...emptyPromoteForm, fromChannel: 'test', toChannel: 'test' },
+    name: 'orders', servers: [{ id: 'runner-2', name: 'Prod runner', product: 'dbdatakit-runner', reachable: true }], channels: ['test', 'prod'], versions: [1, 2], form: { ...emptyPromoteForm, fromChannel: 'test', toChannel: 'test' },
     busy: false, failure: null, result: null, onForm: () => {}, onSend: () => {}, onCancel: () => {}, ...over,
   }
 }

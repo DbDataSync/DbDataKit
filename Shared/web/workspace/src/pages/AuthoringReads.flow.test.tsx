@@ -27,7 +27,7 @@ function fakeConsole() {
     const draft = '/relay/ws-1/api/v1/projects/crm-to-dw/workspaces/ws'
     if (path === `${draft}/files`) return reply({ files: [{ path: 'config/connections/crm.yaml', size: 1 }], truncated: false, max_file_bytes: 1 })
     if (path === `${draft}/files/catalog-cache.yaml`) return reply({ error: 'no such file' }, 404)
-    if (path === '/api/instances') return reply([{ id: 'r-1', name: 'runners-eu', product: 'dbdatarunner' }, { id: 'ws-1', name: 'Workspace', product: 'dbdataworkspace' }])
+    if (path === '/api/instances') return reply([{ id: 'r-1', name: 'runners-eu', product: 'dbdatakit-runner' }, { id: 'ws-1', name: 'Workspace', product: 'dbdatakit-workspace' }])
     const project = '/api/workspace-catalog/ws-1/crm-to-dw'
     if (path === `${project}/channels`) {
       // a Runner that holds no version of the package lists every channel it serves, with the bindings it holds for the package

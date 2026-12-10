@@ -55,7 +55,7 @@ public static class WorkspaceAdminCommand
         try
         {
             var (_, projects) = Open(directory, environment);
-            var made = projects.Create(parsed.Words[0], parsed.Get("kind") ?? "app", parsed.Get("title"), new GitAuthor(Environment.UserName, $"{Environment.UserName}@dbdataworkspace.local"), Operator, parsed.Get("template"));
+            var made = projects.Create(parsed.Words[0], parsed.Get("kind") ?? "app", parsed.Get("title"), new GitAuthor(Environment.UserName, $"{Environment.UserName}@dbdatakit-workspace.local"), Operator, parsed.Get("template"));
             await context.Out.WriteLineAsync($"Made the {made.Kind} project {made.Id} in {projects.RootOf(made)}.");
             context.Data["id"] = made.Id;
             context.Data["kind"] = made.Kind;

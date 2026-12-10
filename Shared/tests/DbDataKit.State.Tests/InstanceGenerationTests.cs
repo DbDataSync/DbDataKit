@@ -36,9 +36,9 @@ public sealed class InstanceGenerationTests : IDisposable
         var location = _engines.Create(engine);
         var database = location.Open([RunnerModule.Module], StateScope.Standalone, time: _clock);
         var instances = new RunnerInstances(database);
-        var current = instances.Register("dbdatarunner", "host-new", "2026.11.7.1200", generation: 3);
-        var behind = instances.Register("dbdatarunner", "host-old", "2026.9.1.0900", generation: 1);
-        var unknown = instances.Register("dbdatarunner", "host-unknown", "2026.1.1.0900");
+        var current = instances.Register("dbdatakit-runner", "host-new", "2026.11.7.1200", generation: 3);
+        var behind = instances.Register("dbdatakit-runner", "host-old", "2026.9.1.0900", generation: 1);
+        var unknown = instances.Register("dbdatakit-runner", "host-unknown", "2026.1.1.0900");
 
         Assert.Equal(3, instances.Get(current)!.Generation);
         Assert.Equal(1, instances.Get(behind)!.Generation);
@@ -75,7 +75,7 @@ public sealed class InstanceGenerationTests : IDisposable
         var old = location.Open([Cut(2, 1)], StateScope.Standalone, time: _clock);
         using (var connection = old.OpenConnection())
         {
-            using var insert = old.Command("runner", connection, "INSERT INTO {table:instance} (id, runner, host, version, started_at, heartbeat_at, state, software_version, module_versions) VALUES ($id, 'dbdatarunner', 'host-old', '1.0.0', $at, $at, 'Running', '1.0.0', 'runner=2');");
+            using var insert = old.Command("runner", connection, "INSERT INTO {table:instance} (id, runner, host, version, started_at, heartbeat_at, state, software_version, module_versions) VALUES ($id, 'dbdatakit-runner', 'host-old', '1.0.0', $at, $at, 'Running', '1.0.0', 'runner=2');");
             insert.Bind(old, "id", Guid.NewGuid()).Bind(old, "at", _clock.GetUtcNow()).ExecuteNonQuery();
         }
 
@@ -90,7 +90,7 @@ public sealed class InstanceGenerationTests : IDisposable
         var formats = Guid.NewGuid();
         using (var connection = three.OpenConnection())
         {
-            using var insert = three.Command("runner", connection, "INSERT INTO {table:instance} (id, runner, host, version, started_at, heartbeat_at, state, software_version, module_versions, definition_formats) VALUES ($id, 'dbdatarunner', 'host-three', '3.0.0', $at, $at, 'Running', '3.0.0', 'runner=3', 'integration=1-1');");
+            using var insert = three.Command("runner", connection, "INSERT INTO {table:instance} (id, runner, host, version, started_at, heartbeat_at, state, software_version, module_versions, definition_formats) VALUES ($id, 'dbdatakit-runner', 'host-three', '3.0.0', $at, $at, 'Running', '3.0.0', 'runner=3', 'integration=1-1');");
             insert.Bind(three, "id", formats).Bind(three, "at", _clock.GetUtcNow()).ExecuteNonQuery();
         }
 

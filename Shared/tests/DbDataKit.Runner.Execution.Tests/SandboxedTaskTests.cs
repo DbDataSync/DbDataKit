@@ -55,14 +55,14 @@ public sealed class SandboxedTaskTests : IClassFixture<SandboxedTaskTests.Engine
             Launcher = new SandboxClient(socket, _engine.WindowsLauncher is { } windows && socket == windows.Pipe ? windows.Root : Launcher),
             Missing = missing,
             Allowance = (package, version) => choices.Find(PostureSetting.VersionScope(package, version), PostureSetting.Unsandboxed.Name),
-            AuditService = "dbdatarunner",
+            AuditService = "dbdatakit-runner",
         };
     };
 
     private string NoLauncher => Path.Combine(_root, "no-launcher.sock");
 
     private static IReadOnlyList<AuditRecord> Unsandboxed(ExecutorHarness h) =>
-        new AuditLog(h.Database, "dbdatarunner").Read(new AuditQuery(Verb: AuthorCodePolicy.UnsandboxedRunVerb, Limit: 20));
+        new AuditLog(h.Database, "dbdatakit-runner").Read(new AuditQuery(Verb: AuthorCodePolicy.UnsandboxedRunVerb, Limit: 20));
 
     private static string Text(ExecutorHarness h, Guid run) => string.Join("\n", h.Log(run).Select(l => l.Message));
 
@@ -89,7 +89,7 @@ public sealed class SandboxedTaskTests : IClassFixture<SandboxedTaskTests.Engine
     public async Task An_allowed_version_runs_in_a_process_of_its_own_with_its_label_and_an_audit_row(string engine)
     {
         using var h = new ExecutorHarness(engine, s => s.AuthorCode = Policy(NoLauncher, SandboxMissing.Refuse));
-        new PostureGuard(h.Database, "dbdatarunner").Choose(PostureSetting.Unsandboxed, PostureSetting.VersionScope(ExecutorHarness.Package, "1.0.0"), "ana", "opens its own SFTP connection", confirmed: true);
+        new PostureGuard(h.Database, "dbdatakit-runner").Choose(PostureSetting.Unsandboxed, PostureSetting.VersionScope(ExecutorHarness.Package, "1.0.0"), "ana", "opens its own SFTP connection", confirmed: true);
         var request = await h.SampleRequest("ok") with { Code = RunCode.Author };
 
         var result = await h.Executor.RunAsync(request, Cancel);
@@ -106,7 +106,7 @@ public sealed class SandboxedTaskTests : IClassFixture<SandboxedTaskTests.Engine
         var detail = System.Text.Json.Nodes.JsonNode.Parse(row.Entry.Detail!)!;
         Assert.Equal(("allowed", "ana", "1.0.0"), ((string)detail["reason"]!, (string)detail["allowed_by"]!, (string)detail["version"]!));
         // the allowance itself is in the audit too, with who chose it
-        Assert.Contains(new AuditLog(h.Database, "dbdatarunner").Read(new AuditQuery(Verb: PostureGuard.ChooseVerb, Limit: 20)), r => r.Entry.ActorId == "ana");
+        Assert.Contains(new AuditLog(h.Database, "dbdatakit-runner").Read(new AuditQuery(Verb: PostureGuard.ChooseVerb, Limit: 20)), r => r.Entry.ActorId == "ana");
 
         // another version of the same package is not allowed by it
         var next = await h.SampleRequest("ok") with { Code = RunCode.Author, PackageVersion = "1.0.1" };

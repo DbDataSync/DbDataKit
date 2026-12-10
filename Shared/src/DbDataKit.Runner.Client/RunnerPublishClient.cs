@@ -43,7 +43,7 @@ public sealed class RunnerClientStore(string directory)
     public static string DefaultDirectory(Func<string, string?>? environment = null) =>
         (environment ?? Environment.GetEnvironmentVariable)(DirectoryVariable) is { Length: > 0 } named
             ? named
-            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "dbdatarunner", "client");
+            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "dbdatakit-runner", "client");
 
     public IReadOnlyList<PairedRunner> All()
     {

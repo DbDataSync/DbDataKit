@@ -27,7 +27,7 @@ public static class SuiteDiscovery
         if (parent is not null)
         {
             found.Add(Path.Combine(parent, service.DataFolder, file));
-            found.Add(Path.Combine(parent, service.ReleaseName, file));
+            found.Add(Path.Combine(parent, service.Program, file));
         }
         found.Add(Path.Combine(consoleFolder, file));
         return [.. found.Distinct(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal)];

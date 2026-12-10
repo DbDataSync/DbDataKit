@@ -55,7 +55,7 @@ public sealed class ConsoleRunnerTests : IAsyncLifetime
     {
         var list = JsonNode.Parse(await (await Send(HttpMethod.Get, "/api/instances", admin)).Content.ReadAsStringAsync())!.AsArray();
         var row = Assert.Single(list)!;
-        Assert.Equal("dbdatarunner", (string)row["product"]!);
+        Assert.Equal("dbdatakit-runner", (string)row["product"]!);
         Assert.Equal("Runner", (string)row["name"]!);
         Assert.True((bool)row["reachable"]!);
         Assert.True((bool)row["ready"]!);
@@ -160,18 +160,18 @@ public sealed class ConsoleRunnerTests : IAsyncLifetime
     {
         Assert.True(ServerProducts.Relayable("dbdatabuild", "PUT", "api/v1/anything"));
         Assert.True(ServerProducts.Relayable(null, "DELETE", "api/anything"));
-        Assert.True(ServerProducts.Relayable("dbdatarunner", "GET", "api/v1/runs"));
-        Assert.True(ServerProducts.Relayable("dbdatarunner", "GET", "api/v1/connections"));   // plan 28c E23: the inventory is read, never written
-        Assert.False(ServerProducts.Relayable("dbdatarunner", "DELETE", "api/v1/connections"));
-        Assert.True(ServerProducts.Relayable("dbdatarunner", "POST", "api/v1/tasks/orders-sync/prod/extract/run"));
-        Assert.False(ServerProducts.Relayable("dbdatarunner", "GET", "api/v1/tasks/orders-sync/prod/extract/run"));
-        Assert.False(ServerProducts.Relayable("dbdatarunner", "POST", "api/v1/runs"));
-        Assert.False(ServerProducts.Relayable("dbdatarunner", "POST", "api/v1/tasks/orders/prod/extract/decisions"));   // the product reports decisions, not a console
-        Assert.False(ServerProducts.Relayable("dbdatarunner", "PUT", "api/v1/tasks/orders/prod/extract/schedule"));
-        Assert.False(ServerProducts.Relayable("dbdatarunner", "PUT", "api/v1/artifacts/abc"));                           // a hash is 64 digits
-        Assert.False(ServerProducts.Relayable("dbdatarunner", "GET", "api/v1/runs/../artifacts/x"));
-        Assert.False(ServerProducts.Relayable("dbdatarunner", "HEAD", "api/v1/status"));                                   // HEAD is the one artifact route, not a pass for every read
-        Assert.False(ServerProducts.Relayable("dbdatarunner", "PUT", "api/v1/settings/max_artifact_bytes"));
+        Assert.True(ServerProducts.Relayable("dbdatakit-runner", "GET", "api/v1/runs"));
+        Assert.True(ServerProducts.Relayable("dbdatakit-runner", "GET", "api/v1/connections"));   // plan 28c E23: the inventory is read, never written
+        Assert.False(ServerProducts.Relayable("dbdatakit-runner", "DELETE", "api/v1/connections"));
+        Assert.True(ServerProducts.Relayable("dbdatakit-runner", "POST", "api/v1/tasks/orders-sync/prod/extract/run"));
+        Assert.False(ServerProducts.Relayable("dbdatakit-runner", "GET", "api/v1/tasks/orders-sync/prod/extract/run"));
+        Assert.False(ServerProducts.Relayable("dbdatakit-runner", "POST", "api/v1/runs"));
+        Assert.False(ServerProducts.Relayable("dbdatakit-runner", "POST", "api/v1/tasks/orders/prod/extract/decisions"));   // the product reports decisions, not a console
+        Assert.False(ServerProducts.Relayable("dbdatakit-runner", "PUT", "api/v1/tasks/orders/prod/extract/schedule"));
+        Assert.False(ServerProducts.Relayable("dbdatakit-runner", "PUT", "api/v1/artifacts/abc"));                           // a hash is 64 digits
+        Assert.False(ServerProducts.Relayable("dbdatakit-runner", "GET", "api/v1/runs/../artifacts/x"));
+        Assert.False(ServerProducts.Relayable("dbdatakit-runner", "HEAD", "api/v1/status"));                                   // HEAD is the one artifact route, not a pass for every read
+        Assert.False(ServerProducts.Relayable("dbdatakit-runner", "PUT", "api/v1/settings/max_artifact_bytes"));
     }
 
     /// <summary>The table, as the owner decision of 2026-11-08 fixed it: the routes UE06 and the screens before it use, and what UE08, UE10 and UE11 add, with the runner's own role for each. A route added or a role changed fails here until this list says so.</summary>
@@ -410,7 +410,7 @@ public sealed class ConsoleRunnerRelay : IAsyncLifetime
             return ManagementAuthorization.Authorize(context.ManagementToken(), role).Allowed ? then() : Results.Json(new { error = $"This needs the {role.ToString().ToLowerInvariant()} role." }, statusCode: 403);
         }
 
-        server.MapGet("/api/v1/status", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Json(new { product = "dbdatarunner", group = "main", tasks = new[] { new { package = "sample", channel = "dev", task = "ok", paused = false } } })));
+        server.MapGet("/api/v1/status", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Json(new { product = "dbdatakit-runner", group = "main", tasks = new[] { new { package = "sample", channel = "dev", task = "ok", paused = false } } })));
         server.MapGet("/api/v1/instances", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Json(new { all = c.Request.Query["all"].ToString(), instances = Array.Empty<object>() })));
         server.MapGet("/api/v1/runs", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Json(new { query = c.Request.QueryString.Value, runs = Array.Empty<object>() })));
         server.MapGet("/api/v1/runs/{id}", (HttpContext c, string id) => Needs(c, ServerRole.Viewer, () => Results.Json(new { id })));
@@ -449,7 +449,7 @@ public sealed class ConsoleRunnerRelay : IAsyncLifetime
         server.MapGet("/api/v1/lineage", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Json(new { edges = Array.Empty<object>() })));
         server.MapGet("/api/v1/tracking", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Json(new { holder = "runner", copies = Array.Empty<object>(), divergences = Array.Empty<object>() })));
         // the state endpoints every server has (plan 29b C05, C06)
-        server.MapGet("/api/v1/state", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Json(new { product = "dbdatarunner" })));
+        server.MapGet("/api/v1/state", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Json(new { product = "dbdatakit-runner" })));
         server.MapGet("/api/v1/state/maintenance", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Json(new { enabled = false })));
         server.MapGet("/api/v1/state/move", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Json(new { state = "none" })));
         server.MapPost("/api/v1/state/maintenance", (HttpContext c) => Needs(c, ServerRole.Admin, () => Results.Json(new { enabled = true })));

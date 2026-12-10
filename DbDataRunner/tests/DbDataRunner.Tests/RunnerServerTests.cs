@@ -81,7 +81,7 @@ public sealed class RunnerServerTests
         var (code, status) = await h.GetAsync("/api/v1/status");
 
         Assert.Equal(HttpStatusCode.OK, code);
-        Assert.Equal(("dbdatarunner", RunnerServer.Version, engine, h.InstanceId), (Text(status, "product"), Text(status, "version"), Text(status, "state_engine"), Text(status, "instance_id")));
+        Assert.Equal(("dbdatakit-runner", RunnerServer.Version, engine, h.InstanceId), (Text(status, "product"), Text(status, "version"), Text(status, "state_engine"), Text(status, "instance_id")));
         Assert.Equal(["dev"], status!["channels"]!.AsArray().Select(c => (string)c!));
         var detected = LimitCapabilities.Detect();
         var reported = status["capabilities"]!.AsObject();
