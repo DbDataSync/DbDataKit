@@ -359,6 +359,52 @@ to run the relay; the relay wrote: …
 The launcher reads what comes from the container as untrusted: a frame it does not take ends the run's channel, and a run may have at most 64
 connections open at once.
 
+### The relay's framing
+
+The relay and the program that started it, the launcher here, talk over the relay's standard input and output. One channel carries connections
+opened from either end: the connections a program inside the container makes to the relay's socket, and connections the launcher opens into the
+container. Every byte travels in a frame:
+
+| Bytes | What they hold |
+| --- | --- |
+| 1 | The frame's type: 1 Ready, 2 Open, 3 Data, 4 Close. |
+| 4 | The connection's number, big-endian. |
+| 4 | The length of the bytes that follow, big-endian, at most 65,536. |
+| the length | A Data frame's bytes of the connection, or a Ready frame's one byte. Open and Close frames have a length of 0. |
+
+What each frame does:
+
+- **Ready**: the relay sends it once it listens. Its one byte is the framing's version, 2.
+- **Open**: one end opened a connection, under a number of its own. The launcher numbers the connections it opens 1, 3, 5 and on, and the relay
+  numbers its own 2, 4, 6 and on, so both ends can open connections at the same time.
+- **Data**: bytes of one connection, in either direction.
+- **Close**: one end closed the connection, and the other end closes its own side.
+
+The end that receives an Open connects it to its target. The launcher connects it to the socket the caller named. The relay connects it to the
+second socket on its command line, as in `dbdatakit-sandbox-relay /tmp/dbdatakit-relay/runner.sock /tmp/service/service.sock`. When the target
+does not answer, that end sends Close, and the program that opened the connection sees it closed. The launcher starts a run's relay with one
+socket only, so a run's relay never connects anything inside the container, and the launcher never opens a connection into a run.
+
+Each end reads what the other sends as untrusted. Each of these ends the channel and every connection on it:
+
+- a frame of an unknown type, a frame longer than 65,536 bytes, or a stream that ends inside a frame;
+- an Open whose number the other end does not give, or whose connection is open;
+- an Open to an end that was given no target;
+- a Ready of another version.
+
+When the other end already has 64 connections open, its next Open is closed as it opens, and the channel goes on. The connections an end
+opens itself do not count toward the other end's 64.
+
+The relay program comes from the launcher's own `relay` folder, so the relay and the launcher are of the same release. When the folder holds a
+relay of another release, the run fails before its command starts:
+
+```
+The other end of the relay speaks version 1 of the relay's framing and this end version 2; the relay program and the program that started it come
+from different releases, so the run's command did not start.
+```
+
+Copy the `relay` folder of the launcher's release into place again, or set `relay.program` to the folder that holds it.
+
 ### Hardening a machine used only by the suite
 
 wslc has two machine-wide policies under `HKLM\Software\Policies\WSL`, also offered through Intune. They hold for every account and every

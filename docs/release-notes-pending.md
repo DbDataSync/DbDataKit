@@ -553,6 +553,11 @@ example the variable names of plan 33 SC31a).
   `start_seconds`); the accounts under `serve` may now read the launcher's `shared` folder. Without the launcher, the refusal on Windows names the
   service `DbDataSandbox` on wslc in place of Docker and Podman. What to do: on a Windows development Runner, set up the launcher's service
   (above); its runtime image needs `dotnet`, as our runtime image has. Until then, `sandbox.missing` decides as before.
+- **Changed: the relay's framing is version 2, and one relay carries connections opened from either end.** The launcher and its relay program
+  number the connections they open apart (the launcher odd, the relay even), and `dbdatakit-sandbox-relay` takes an optional second socket that the
+  launcher's connections go to; a run's relay is still started with one socket. The relay's Ready frame names the version, and a launcher refuses
+  a relay of another release: the run fails before its command starts, saying which version each end speaks. What to do: install the launcher
+  and its `relay` folder from the same release (docs/sandbox.md, "The relay's framing").
 
 ## The Gateway's agent tools are its operations
 
