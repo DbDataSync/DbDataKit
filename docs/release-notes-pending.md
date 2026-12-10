@@ -816,3 +816,13 @@ example the variable names of plan 33 SC31a).
   The console is `dbdatakit-console` in each of these (`dbdatakit-console/v<version>`, `/opt/dbdatakit-console`, `ghcr.io/<owner>/dbdatakit-console`), the Runner `dbdatakit-runner` and the Workspace `dbdatakit-workspace`. The servers' upgrade from the console reads the new tags. The Scoop package `dbdatakit-full`, the Windows services and the data folders (`%ProgramData%\DbDataKit`, `/var/lib/dbdatakit`) keep their names. What to do:
   - Install this release from the new names: `https://github.com/<owner>/DbDataKit/releases/download/dbdatakit-gateway/dist/install.sh`, `scoop install .../dbdatakit-gateway/dist/dbdatakit-gateway.json`, or `docker pull ghcr.io/<owner>/dbdatakit-gateway`. The fixed releases and images under the old names are not updated any more, and a server of an earlier release finds no upgrade from the console.
   - An install made by an earlier release stays in its old folder (`/opt/dbdatagateway`, `%ProgramFiles%\DbDataGateway`): uninstall it and install this release. A script, a mirror folder (`<mirror>/dbdatakit-gateway/v<version>/`) or a firewall rule that names an old tag, zip or folder needs the new one.
+
+## The Gateway's trusted proxies are the public listener's
+
+- **Changed: the proxies whose forwarded headers a Gateway believes are listed in `public.trustedProxies` of `server.yaml`, and every module on the
+  public listener uses them.** From a listed address, the listener takes the host name from `X-Forwarded-Host`, the scheme from `X-Forwarded-Proto`
+  and the client's address from `X-Forwarded-For` before it routes the request, so a name bound to an app is found behind a balancer and every
+  module sees the browser's address. From any other address it removes those headers (`docs/serving-layer.md`, "Behind a proxy or load balancer").
+- **Removed: `apps.trustedProxies` in `server.yaml`.** A Gateway whose `server.yaml` (or environment, as `DBDATAKIT_Gateway__Apps__TrustedProxies__0`)
+  still has it does not start, and the message names the file and the setting. What to do: move the list to `public`, as
+  `public: { trustedProxies: [10.0.0.0/8] }`.

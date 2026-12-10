@@ -72,6 +72,33 @@ Each module is still a web application of its own with its own pipeline and sign
 
 The console's Gateway overview lists every listener with its addresses: the public listener with the host-name list, Flight SQL, management, and each module that has a `listen` of its own. The management API gives the same in `GET /api/v1/overview`, named like the settings (`public`, `flightsql`, `management`, `identity`, `apps`, `store`, `views`, `rest` for feeds, `mcp`), each with its `listen` addresses.
 
+### Behind a proxy or load balancer
+
+A proxy or load balancer in front of the Gateway opens its own connection to the public listener, so the listener sees the proxy's address, and the
+host name and scheme the proxy used. The proxy says what the browser used in the headers `X-Forwarded-Host`, `X-Forwarded-Proto` and
+`X-Forwarded-For`. The Gateway believes those headers only from the addresses listed in `public.trustedProxies` in `server.yaml`: IP addresses or
+CIDR ranges.
+
+```yaml
+public:
+  listen: https://0.0.0.0:7820
+  trustedProxies: [10.0.0.5, 10.1.0.0/16]
+```
+
+The listener applies the headers before it routes the request, so the routing by host name and every module see the browser's host name, scheme and
+address:
+
+- A request from a listed address: the host name is `X-Forwarded-Host`, the scheme is `X-Forwarded-Proto` and the client's address is the last
+  entry of `X-Forwarded-For`. A balancer at 10.0.0.5 that forwards a request for `https://sales.example.com/` with
+  `X-Forwarded-Host: sales.example.com` reaches the app bound to `sales.example.com`, and the modules see the browser's address as the client's.
+- A request from any other address: the listener removes every `X-Forwarded-*` header, so a client cannot claim another name, scheme or address.
+- An empty list (the default): no address is trusted.
+
+The apps module also reads `X-Forwarded-Prefix` from a listed proxy, for an app address with a path ([apps.md](apps.md#names-bound-to-an-instance-ap08)). An entry that
+is neither an address nor a range, or a `/0` range, which would trust every client, stops the start and names the entry. The list is read at start:
+a change needs a restart. Edit it in the YAML view of the console's Gateway **Server settings** screen or in `server.yaml`. The apps module on a
+`listen` of its own applies the same list; the other modules on a `listen` of their own do not read forwarded headers.
+
 ## Host names
 
 The host-name list is the set of names a Gateway group answers for on its public listener, its Flight SQL listener and every module listener. It is kept in the group's state, so every instance of the group reads the same list and picks up a change within a few seconds, without a restart. An administrator edits it on the console's Gateway **Server settings** screen, in the **Host names** card, or with the management API (`GET` and `PUT /api/v1/host-names`). A save is recorded in the audit as `host-names set`.

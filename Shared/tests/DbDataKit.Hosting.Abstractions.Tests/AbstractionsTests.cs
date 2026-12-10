@@ -103,6 +103,22 @@ public class ModelTests
     }
 
     [Fact]
+    public void Forwarded_policy_trusts_a_listed_address_and_every_address_of_a_listed_range_only()
+    {
+        var p = ForwardedHeadersPolicy.Parse(["10.4.5.6/8", "192.168.1.7", "fd00::/8"]);
+        Assert.True(p.Trusts(IPAddress.Parse("10.200.0.1")));
+        Assert.True(p.Trusts(IPAddress.Parse("::ffff:10.1.2.3")));
+        Assert.True(p.Trusts(IPAddress.Parse("192.168.1.7")));
+        Assert.True(p.Trusts(IPAddress.Parse("fd12::1")));
+        Assert.False(p.Trusts(IPAddress.Parse("192.168.1.8")));
+        Assert.False(p.Trusts(IPAddress.Parse("11.0.0.1")));
+        Assert.False(p.Trusts(IPAddress.Loopback));
+        Assert.False(p.Trusts(null));
+        Assert.Equal(IPAddress.Parse("10.0.0.0"), p.TrustedNetworks[0].Prefix);
+        Assert.False(new ForwardedHeadersPolicy().Trusts(IPAddress.Loopback));
+    }
+
+    [Fact]
     public async Task Health_probe_client_maps_status()
     {
         var ok = new StubHandler(HttpStatusCode.OK);
