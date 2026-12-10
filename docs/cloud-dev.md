@@ -248,7 +248,8 @@ user, so the session sees what an end user's agent sees on the Gateway, under th
 
 The end user is the Gateway's service account `development-end-user`, with the roles viewer and author on the Gateway. It reads the semantic and
 master data models, and drafts dashboards, reports and changes. It cannot answer an approval, and it never holds the administrator's token
-(`.dev/token`). `start` makes the account the first time with the Gateway's own commands, gives it its roles again each time it makes a token, and
+(`.dev/token`). It is a service account, not a person: `start` puts it in no home group, so the data sources and row rules a group gives
+cannot be tried through it, while an end user's own agent signs in with the person's token and gets the person's groups. `start` makes the account the first time with the Gateway's own commands, gives it its roles again each time it makes a token, and
 writes the token to `.dev/gateway-end-user-token`:
 
 ```

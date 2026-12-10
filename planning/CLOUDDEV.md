@@ -147,21 +147,6 @@ Recommendation: option 2 if the check shows plain http (no product change, devel
 
 The by-hand check was tried from a phone: the Claude app on a phone shows no preview pane, so the check needs the desktop app or the web.
 
-### CLOUDDEV-P20: who the end user of the development Gateway MCP proxy is (default, awaiting the owner)
-
-A session calls `dashboard_draft` through `dbdatakit-dev-gateway`. The Gateway sees the call from the service account `development-end-user`, with
-the roles viewer and author, and the draft waits in the Gateway's inbox under that account's name. An end user's own agent usually signs in with that
-person's personal access token, so the Gateway sees a person, with that person's home groups.
-
-- Option 1 (built): a service account, made by `start` with the Gateway's `identity` commands on `.dev/gateway`. No product code changes. It
-  is not a person: it is not put in a home group by `start`, so the data sources and row rules a group gives cannot be tried through it as made.
-- Option 2: a second person, "Development end user", which the Gateway makes in development mode beside the development administrator (in
-  `GatewayDevelopment`), with viewer and author and a personal access token written to its data folder; `start` copies it. It is what an end user's
-  agent really sends, and a person can be put in a home group. It changes the Gateway's development mode (Gateway code and its tests), which this
-  task does not change, so it would be a task of its own.
-
-Recommendation: option 1 for now; option 2 as its own task when a session needs to try group rules as an end user.
-
 ## Shared areas touched
 
 `.claude/settings.json` (new), `.mcp.json` (new; two servers), `.gitignore` (`.dev/`), `scripts/` (the scripts, the forwarder's tool list, their tests and check),
