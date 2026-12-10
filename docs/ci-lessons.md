@@ -815,6 +815,13 @@ Jobs that are long even without those tests run as several jobs side by side, ea
   run in `runner-pairs`, every other integration test in `rest`. Both start every engine.
 - The Sandbox wslc check's step Discover (an inventory of the runner image, about 7 minutes) runs only in a full run.
 
+The console's suite (`kit / test`) runs whole on Linux only. Its Windows leg runs, in every run, the test classes marked
+`[Trait("Category", "WindowsSensitive")]` (`--filter-trait "Category=WindowsSensitive"`): those that test access lists, the Windows service,
+and the settings files with Windows paths in them (`grep -rn WindowsSensitive DbDataKit/tests` lists them). The rest of the suite tests HTTP
+and the state, which behave the same on both systems, and with the state on PostgreSQL the whole suite took more than the job's 20 minutes on
+Windows (10 minutes on SQLite). A new test that depends on the system marks its class where it is written. The `FullRunOnWindows` row of
+`ConsoleRunnerTests` above no longer applies to the console: its Windows leg does not run that class at all.
+
 A job that builds a test project and publishes a program compiles each project once. Build's `runtime package` job (both platforms) does it
 this way. Almost all of its time is compiling: about 125 projects, the tool's references and the in-process Runner the tests start. It has two
 steps:

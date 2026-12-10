@@ -86,9 +86,10 @@ jobs:
       - name: Start the state engine (Windows, the image's PostgreSQL)
         if: runner.os == 'Windows'
         uses: ./.github/actions/windows-postgres
-      # On Windows a pull request leaves out the tests marked FullRunOnWindows (docs/ci-lessons.md, "How long a pull request's jobs may take"), and
-      # every test is listed with its time as it ends, so a run stopped at the job's limit still says where the time went (the report needs the end).
-      - run: dotnet test --project tests/DbDataKit.Server.Tests -c Release --no-build --minimum-expected-tests 10 --retry-failed-tests 1 --retry-failed-tests-max-tests 20 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results" ${{ matrix.os == 'windows-latest' && '--show-test-results all' || '' }} ${{ matrix.os == 'windows-latest' && github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'ci:full') && '--filter-not-trait "Category=FullRunOnWindows"' || '' }}
+      # On Windows only the test classes marked Category=WindowsSensitive run (access lists, the Windows service, the settings files); Linux runs the
+      # whole suite (docs/ci-lessons.md, "How long a pull request's jobs may take"). Every Windows test is listed with its time as it ends, so a run stopped at the
+      # job's limit still says where the time went (the report needs the end).
+      - run: dotnet test --project tests/DbDataKit.Server.Tests -c Release --no-build --minimum-expected-tests 10 --retry-failed-tests 1 --retry-failed-tests-max-tests 20 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results" ${{ matrix.os == 'windows-latest' && '--show-test-results all --filter-trait "Category=WindowsSensitive"' || '' }}
       # the tests this job ran twice, in the artifact retry-report-...: docs/ci-lessons.md, "Retries and the retry report"
       - name: Report the retried tests
         if: ${{ always() }}
