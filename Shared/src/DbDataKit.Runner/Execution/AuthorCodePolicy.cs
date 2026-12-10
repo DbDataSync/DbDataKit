@@ -22,8 +22,8 @@ public sealed class AuthorCodePolicy
     /// </summary>
     public required Func<string, string, PostureChoice?> Allowance { get; init; }
 
-    /// <summary>The service the audit rows of unsandboxed runs are written under (<c>dbdatarunner</c>).</summary>
-    public string AuditService { get; init; } = "dbdatarunner";
+    /// <summary>The service the audit rows of unsandboxed runs are written under (<c>dbdatakit-runner</c>).</summary>
+    public string AuditService { get; init; } = "dbdatakit-runner";
 
     /// <summary>The runtime of the launcher's settings file a sandboxed task runs in: an image with the .NET runtime the task host needs.</summary>
     public string Runtime { get; init; } = "dotnet";

@@ -81,7 +81,7 @@ public sealed class RunnerOutboundTests : IAsyncDisposable
 
         await h.WaitAsync(() => Task.FromResult(Snapshot().Count > 0 ? Snapshot() : null), "the listed Gateway to be told");
         var refused = await h.WaitAsync(() => Task.FromResult(h.Audit.Read(new AuditQuery(Verb: StateOutboundAudit.Verb, Limit: 20)).FirstOrDefault()), "the refusal to be audited");
-        Assert.Equal(($"localhost:{port}", AuditEvent.Refused, "system", "dbdatarunner"), (refused.Entry.TargetId, refused.Entry.Outcome, refused.Entry.ActorKind, refused.Entry.ActorId));
+        Assert.Equal(($"localhost:{port}", AuditEvent.Refused, "system", "dbdatakit-runner"), (refused.Entry.TargetId, refused.Entry.Outcome, refused.Entry.ActorKind, refused.Entry.ActorId));
         Assert.Equal(RunnerOutbound.GatewayNotifyOperation, (string)JsonNode.Parse(refused.Entry.Detail!)!["operation"]!);
         Assert.Single(Snapshot());   // only the listed address was reached
         Assert.Contains(h.Log, l => l.Contains($"may not connect to localhost:{port}", StringComparison.Ordinal));

@@ -61,8 +61,8 @@ public sealed class GatewayTelemetryTests : IAsyncLifetime
         await foreach (var batch in result) Assert.True(batch.Length > 0);
         _capture.Flush(_app!.Services);
 
-        Assert.Contains(_capture.Spans, s => (string?)s.GetTagItem(HostTelemetry.ProductTag) == "dbdatagateway" && s.Kind == System.Diagnostics.ActivityKind.Server);
-        Assert.True(_capture.Sum("dbdatakit.http.server.requests", (HostTelemetry.ProductTag, "dbdatagateway")) >= 1);
+        Assert.Contains(_capture.Spans, s => (string?)s.GetTagItem(HostTelemetry.ProductTag) == "dbdatakit-gateway" && s.Kind == System.Diagnostics.ActivityKind.Server);
+        Assert.True(_capture.Sum("dbdatakit.http.server.requests", (HostTelemetry.ProductTag, "dbdatakit-gateway")) >= 1);
         var everything = string.Join('\n', _capture.AllAttributes());
         Assert.DoesNotContain(token, everything);
         Assert.DoesNotContain("ROW-SENTINEL", everything);

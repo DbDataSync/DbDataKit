@@ -17,7 +17,7 @@ public sealed class StateApiTests
 
         var (status, state) = await h.GetAsync("/api/v1/state");
         Assert.Equal(HttpStatusCode.OK, status);
-        Assert.Equal("dbdatarunner", (string?)state!["product"]);
+        Assert.Equal("dbdatakit-runner", (string?)state!["product"]);
         Assert.Equal(h.Database!.Engine, (string?)state["engine"], ignoreCase: true);
         Assert.Contains(state["modules"]!.AsArray(), m => (string?)m!["module"] == "runner");
 

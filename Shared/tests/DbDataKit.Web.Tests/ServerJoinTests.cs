@@ -209,7 +209,7 @@ public sealed class ServerJoinStepTests : IAsyncLifetime
     {
         var audit = new OutboundAudit();
         var gate = new DbDataKit.Outbound.OutboundGate(DbDataKit.Outbound.OutboundList.Nothing, "runner", audit);
-        var announcer = new ConsoleAnnouncer("dbdatarunner", "runner-1", "Runner one", () => 7840, null, new Uri("http://127.0.0.1:1"),
+        var announcer = new ConsoleAnnouncer("dbdatakit-runner", "runner-1", "Runner one", () => 7840, null, new Uri("http://127.0.0.1:1"),
             new PairedClientsFile(Path.Combine(_folder.FullName, "server.yaml")), new PairingCodes(Path.Combine(_folder.FullName, "pairing-codes.json")), hostName: "runner-host");
         using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(1));
         await announcer.RunAsync(stop.Token, gate);

@@ -22,7 +22,7 @@ describe('the fixture source of the Views page', () => {
 })
 
 const server = (id: string, extra: Partial<InstanceSummary> = {}): InstanceSummary =>
-  ({ id, name: `Gateway ${id}`, url: `https://${id}.example`, product: 'dbdatagateway', version: '1', apiVersion: 1, reachable: true, ready: true, problem: null, pairedAt: null, ...extra })
+  ({ id, name: `Gateway ${id}`, url: `https://${id}.example`, product: 'dbdatakit-gateway', version: '1', apiVersion: 1, reachable: true, ready: true, problem: null, pairedAt: null, ...extra })
 
 const answer = (body: unknown, status = 200) => Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } }))
 

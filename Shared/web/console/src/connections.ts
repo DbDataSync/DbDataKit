@@ -2,7 +2,7 @@ import { ApiError, request } from '@dbdatakit/shell'
 import type { InstanceSummary } from './api'
 
 /** The products whose servers keep connections the console lists and copies between: a Gateway's data sources, each a `connection/1` file. */
-export const CONNECTION_PRODUCTS = ['dbdatagateway'] as const
+export const CONNECTION_PRODUCTS = ['dbdatakit-gateway'] as const
 export type ConnectionProduct = (typeof CONNECTION_PRODUCTS)[number]
 
 export const keepsConnections = (server: InstanceSummary): boolean => server.reachable && (CONNECTION_PRODUCTS as readonly (string | null)[]).includes(server.product)
@@ -33,7 +33,7 @@ const relay = (server: InstanceSummary, path: string) => `/relay/${enc(server.id
 export function gatewayConnectionRow(server: InstanceSummary, d: GatewayDataSource): ConnectionRow {
   const owner = d.managed_by ? `managed by ${d.managed_by}` : 'by hand'
   return {
-    key: `${server.id}/${d.name}`, server: server.id, serverName: server.name, product: 'dbdatagateway', name: d.name, kind: 'database', engine: d.engine ?? 'unreadable',
+    key: `${server.id}/${d.name}`, server: server.id, serverName: server.name, product: 'dbdatakit-gateway', name: d.name, kind: 'database', engine: d.engine ?? 'unreadable',
     detail: d.valid ? `${d.access ?? 'readwrite'}, ${owner}` : 'the file is not valid', valid: d.valid,
   }
 }

@@ -11,5 +11,5 @@ Decision: set `WatchdogSec` only when the host really pings the watchdog, otherw
 `/tmp`, so a Kerberos ticket cache another account left in `/tmp` (the default `FILE:/tmp/krb5cc_<uid>`) is invisible to it. A Linux Runner whose tasks
 sign in to SQL Server with integrated authentication therefore needs its ticket cache where the service can read it: a keytab the service uses itself
 (`KRB5_CLIENT_KTNAME`, renewed by the service's own `kinit`), or a `KRB5CCNAME` pointing into the service's state directory. For example, a Runner
-unit with `Environment=KRB5CCNAME=FILE:/var/lib/dbdatakit/dbdatarunner/krb5cc` and a timer that runs `kinit -k` as the service's user keeps a ticket
+unit with `Environment=KRB5CCNAME=FILE:/var/lib/dbdatakit/runner/krb5cc` and a timer that runs `kinit -k` as the service's user keeps a ticket
 the tasks can use, without lifting the sandbox. The same holds for `UMask=0077`: files the service writes are readable by its user only.

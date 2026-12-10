@@ -5,7 +5,7 @@ public sealed class SuiteServicesTests
     [Fact]
     public void The_table_holds_the_four_services_in_start_order_with_their_names_accounts_and_files()
     {
-        Assert.Equal(["dbdatakit", "dbdatagateway", "dbdatarunner", "dbdataworkspace"], SuiteServices.All.Select(s => s.Product));
+        Assert.Equal(["dbdatakit-console", "dbdatakit-gateway", "dbdatakit-runner", "dbdatakit-workspace"], SuiteServices.All.Select(s => s.Product));
         Assert.Equal(["dbdatakit-console", "dbdatakit-gateway", "dbdatakit-runner", "dbdatakit-workspace"], SuiteServices.All.Select(s => s.Program));
         Assert.Equal(["DbDataKit", "DbDataGateway", "DbDataRunner", "DbDataWorkspace"], SuiteServices.All.Select(s => s.WindowsName));
         Assert.Equal(["server", "gateway", "runner", "workspace"], SuiteServices.All.Select(s => s.DataFolder));
@@ -17,7 +17,6 @@ public sealed class SuiteServicesTests
             SuiteServices.All.Select(s => s.WindowsAccount));
         Assert.Equal(["DbDataKit", "DbDataGateway", "DbDataRunner", "DbDataWorkspace"], SuiteServices.All.Select(s => s.DisplayName));
         Assert.Same(SuiteServices.Workspace, SuiteServices.Find("DbDataWorkspace"));
-        Assert.Same(SuiteServices.Runner, SuiteServices.Find("dbdatarunner"));
         Assert.Same(SuiteServices.Runner, SuiteServices.Find("dbdatakit-runner"));
         Assert.Null(SuiteServices.Find("dbdatasync"));
     }

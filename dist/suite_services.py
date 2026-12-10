@@ -17,16 +17,16 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 TABLE = pathlib.Path("Shared") / "src" / "DbDataKit.Hosting.Startup" / "SuiteServices.cs"
 
-# public static SuiteService Gateway { get; } = new("dbdatagateway", "dbdatakit-gateway", "DbDataGateway", "<description>", "gateway", 2);
+# public static SuiteService Gateway { get; } = new("dbdatakit-gateway", "dbdatakit-gateway", "DbDataGateway", "<description>", "gateway", 2);
 _ENTRY = re.compile(
     r'public\s+static\s+SuiteService\s+(\w+)\s*\{\s*get;\s*\}\s*=\s*new\(\s*'
-    r'"([a-z][a-z0-9]*)"\s*,\s*"([a-z][a-z0-9-]*)"\s*,\s*"(\w+)"\s*,\s*"([^"\\]+)"\s*,\s*"([a-z][a-z0-9]*)"\s*,\s*(\d+)\s*\)\s*;'
+    r'"([a-z][a-z0-9-]*)"\s*,\s*"([a-z][a-z0-9-]*)"\s*,\s*"(\w+)"\s*,\s*"([^"\\]+)"\s*,\s*"([a-z][a-z0-9]*)"\s*,\s*(\d+)\s*\)\s*;'
 )
 
 
 def load(root=ROOT):
     """The services in start order: [{key, product, program, windowsName, account, displayName, description, dataFolder, startOrder}]; `product` is the
-    product's id (`dbdatagateway`), `program` the program, its systemd unit, its Linux user and its release name (`dbdatakit-gateway`)."""
+    product's id, `program` the program, its systemd unit, its Linux user and its release name; the two are one name (`dbdatakit-gateway`)."""
     path = pathlib.Path(root) / TABLE
     try:
         text = path.read_text(encoding="utf-8")

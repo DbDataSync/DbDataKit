@@ -17,10 +17,18 @@ file and the line, for any tracked text file that still uses an old program name
   * an old install folder: `/opt/dbdatagateway`, `/opt/dbdatakit` and `/opt/dbdatakit/dbdatakit-console` (the console's), `/etc/dbdatarunner`,
     `/var/lib/dbdataworkspace`, `%ProgramFiles%\DbDataGateway`, `C:\Program Files\DbDataKit\dbdatakit-console`.
 
-The old names stay where they name something that is not the program or a release: the product id a server reports on `/version` and joins the
-console with (`dbdatagateway` in a join, in `ServerProducts`, in `SuiteServices`), the Windows service names (`DbDataGateway`), the suite's folders
-(`/var/lib/dbdatakit/<service>`, `%ProgramData%\DbDataKit`, `/opt/dbdatakit/export` in the Gateway's export image) and the test environment's
-profiles (`testenv.sh env dbdatagateway`). Those are never followed by a command or written in one of the forms above, so they are not hits.
+The four services' product ids are their programs' names too: what a server reports on `/version`, joins and announces itself with, the console's keys
+for its servers, the ids the state keeps, the default folders under `%LOCALAPPDATA%`, the compose files' instance names and the test environment's
+profile (`testenv.sh env dbdatakit-gateway`). So the check also fails for:
+
+  * an old server id as a word of its own, anywhere: `"dbdatagateway"`, `product === 'dbdatarunner'`, `DBDATAKIT_INSTANCE_NAME: dbdataworkspace`,
+    `testenv.sh env dbdatagateway` (a word joined to more, such as `dbdatagateway_state` or `dbdatagateway-ci.yml`, is not a hit);
+  * the console's old id `dbdatakit` as a quoted product: `"product":"dbdatakit"`, `Product = "dbdatakit"`, `product: 'dbdatakit'`.
+
+The old names stay where they name something that is not a program, a release or a product id: the Windows service names (`DbDataGateway`), the
+suite's folders (`/var/lib/dbdatakit/<service>`, `%ProgramData%\DbDataKit`, `/opt/dbdatakit/export` in the Gateway's export image) and the
+test environment's profile of the suite's own suites (`testenv.sh env dbdatakit`). An earlier release's lower-case Windows service name
+(`dbdatagateway`), which Windows takes for `DbDataGateway`, is marked where a doc or a test names it.
 
 Exempt:
   * for good (`EXEMPT_FILES`, `EXEMPT_PREFIXES`): the history (planning/, the release notes, CHANGELOG.md, docs/ci-lessons.md and
@@ -131,6 +139,10 @@ def patterns(root):
         found.append((re.compile(r"\brelease-" + name + r"(?![\w-])"), old, None))
         found.append((re.compile(r"\bghcr\.io/[^/\s]+/" + name + r"(?![\w-])"), old, None))
         found.append((re.compile(r'"product"\s*:\s*"' + name + '"'), old, ("dist.json", "suite.json")))
+    # the product ids: an old server id as a word of its own, and the console's old id as a quoted product
+    for old in SERVERS:
+        found.append((re.compile(r"(?<![\w@.$/\\-])" + old + r"(?![\w-])"), old, None))
+    found.append((re.compile(r"""(?i:\bproduct\b)["']?\s*(?:[:=]|===|==)\s*["']dbdatakit["']"""), "dbdatakit", None))
     # the install folders
     for old in SERVERS:
         found.append((re.compile(r"/(?:opt|etc|var/lib|var/log)/" + old + r"(?![\w-])"), old, None))
@@ -199,7 +211,7 @@ def check(root):
         allowed = baseline.get(rel, 0)
         if allowed == 0:
             for number, old, text in lines:
-                problems.append(f"{rel}:{number}: the program `{old}` is now `{RENAMED[old][0]}`, and so are its release tags, packages and install folders: {text}")
+                problems.append(f"{rel}:{number}: the program `{old}` is now `{RENAMED[old][0]}`, and so are its release tags, packages, install folders and product id: {text}")
         elif len(lines) > allowed:
             problems.append(f"{rel}: {len(lines)} lines name an old program, the baseline allows {allowed}")
         elif len(lines) < allowed:

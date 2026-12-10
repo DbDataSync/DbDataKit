@@ -36,9 +36,9 @@ class CheckProgramNames(unittest.TestCase):
             "docs/a.md": "Run `dbdatakit-gateway server run`, then `dotnet dbdatakit-console.dll instance list`.\n",
             "dist/suite.json": '{ "product": "dbdatakit-gateway", "folder": "gateway" }\n',
             "docs/b.md": "The release `dbdatakit-gateway/v2026.12.1` has `dbdatakit-gateway-v2026.12.1-win-x64.zip`, in `/opt/dbdatakit-gateway`.\n",
-            "docs/c.md": f"The Gateway reports the product `{GATEWAY}`; `systemctl status dbdatakit-runner`; data in `/var/lib/{CONSOLE}/gateway`.\n",
+            "docs/c.md": f"The Gateway reports the product `dbdatakit-gateway`; `systemctl status dbdatakit-runner`; data in `/var/lib/{CONSOLE}/gateway`.\n",
             "scripts/c.sh": f"eval \"$(testenv/testenv.sh env {CONSOLE})\"\nscoop install {CONSOLE}-full\nnpm run build -w @{CONSOLE}/visuals\n",
-            "a.yml": f"curl -s https://localhost:7800/version | grep -q '\"product\":\"{CONSOLE}\"'\ncp x /opt/{CONSOLE}/export/x\n",
+            "a.yml": f"curl -s https://localhost:7800/version | grep -q '\"product\":\"dbdatakit-console\"'\ncp x /opt/{CONSOLE}/export/x\n",
             "b.ps1": f"$data = Join-Path $env:ProgramData 'DbDataKit'\n$programs = Join-Path $env:ProgramFiles 'DbDataKit'\n",
         })
         self.assertEqual(([], []), (problems, warnings))
@@ -102,18 +102,26 @@ class CheckProgramNames(unittest.TestCase):
         })
         self.assertEqual(["Dockerfile", "Dockerfile", "a.ts", "b.cs", "c.js", "d.cs", "e.py"], sorted(p.split(":")[0] for p in problems))
 
-    def test_a_product_id_in_a_spec_or_the_console_web_code_is_not_a_hit(self):
-        problems, warnings = self.run_check({
+    def test_an_old_product_id_is_found_wherever_it_is_a_word_of_its_own(self):
+        problems, _ = self.run_check({
             "tests/a.spec.ts": f"await expect(row).toContainText('{RUNNER}')\n"
-                               f"json(route, [{{ id: 'gw', url: 'https://gw', product: '{GATEWAY}', version: '1' }}])\n"
-                               f"expect(list.find((i) => i.id === id)!.product).toBe('{RUNNER}')\n"
-                               f"expect(offersState('{GATEWAY}')).toBe(true)\n",
-            "src/a.ts": f"export const PRODUCT = '{CONSOLE}'\nconst COMPARABLE = new Set(['{RUNNER}', '{GATEWAY}'])\n"
-                        f"if (server.product === '{GATEWAY}') {{}}\n",
-            "c.cs": f'new LocalChannelOptions("{GATEWAY}") {{ Directory = socket }};\nvar id = instances.Register("{RUNNER}", "host-1", "1.0");\n'
-                    f'Launch = new PackageLaunch(LaunchKind.Executable, Command: "{CONSOLE}")\n',
+                               f"json(route, [{{ id: 'gw', url: 'https://gw', product: '{GATEWAY}', version: '1' }}])\n",
+            "src/a.ts": f"const COMPARABLE = new Set(['{RUNNER}', '{GATEWAY}'])\nexport const PRODUCT = '{CONSOLE}'\n",
+            "c.cs": f'new LocalChannelOptions("{GATEWAY}") {{ Directory = socket }};\npublic const string Product = "{CONSOLE}";\n',
+            "d.yml": f"      DBDATAKIT_INSTANCE_NAME: {GATEWAY}\n",
+            "e.sh": f"eval \"$(testenv/testenv.sh env {GATEWAY})\"\n",
+            "f.md": f"The server reports the product `{RUNNER}` on `/version`.\n",
+            "g.json": f'{{"product":"{CONSOLE}"}}\n',
+        })
+        self.assertEqual(["c.cs", "c.cs", "d.yml", "e.sh", "f.md", "g.json", "src/a.ts", "src/a.ts", "tests/a.spec.ts", "tests/a.spec.ts"],
+                         sorted(p.split(":")[0] for p in problems))
+
+    def test_a_word_joined_to_an_old_id_and_the_suites_own_names_are_not_hits(self):
+        problems, warnings = self.run_check({
+            "a.yml": f"connection: Host=db;Database={GATEWAY}_state\nuses: ./.github/workflows/{GATEWAY}-ci.yml\nDB{GATEWAY.upper()[2:]}_X: 1\n",
+            "b.cs": f'public const string ServiceName = "DbDataGateway";\nUser = "x", Group = "{CONSOLE}",\nconst string Root = "{CONSOLE}";\n',
             "d.md": f"No program is named `{CONSOLE}` on its own. The system user is named as the program, in the group `{CONSOLE}`.\n",
-            "e.sh": f"docker compose -f q.yml exec console dotnet /app/dbdatakit-console.dll instance confirm {GATEWAY}\n",
+            "e.sh": f"docker compose -f q.yml exec console dotnet /app/dbdatakit-console.dll instance confirm dbdatakit-gateway\n",
         })
         self.assertEqual(([], []), (problems, warnings))
 

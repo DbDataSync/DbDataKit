@@ -161,7 +161,7 @@ public static class GatewayManagementHost
         var git = new GitRepositoryOwnership().Open(configDirectory);
         // The history starts with the configuration as it was found, so the first change made through the API reads as a change to something.
         if (git.GetHistory("", 1).Count == 0 && Directory.EnumerateFiles(configDirectory, "*.yaml", SearchOption.AllDirectories).ToList() is { Count: > 0 } found)
-            git.CommitChanges(found, "Configuration as found", new GitAuthor("dbdatagateway", "dbdatagateway@local.invalid"));
+            git.CommitChanges(found, "Configuration as found", new GitAuthor("dbdatakit-gateway", "dbdatakit-gateway@local.invalid"));
         // the data sources need the management object's validation, and it needs them to route to: made in two steps
         GatewayDataSources? dataSources = null;
         // while in maintenance the instance's own row in the state stops being refreshed, so a move's comparison against the source sees no change in it (plan 29b C06)
@@ -203,7 +203,7 @@ public static class GatewayManagementHost
         var certificate = new GatewayCertificate(holder, () => app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<GatewayOptions>>().CurrentValue, dataDirectory, app.Services.GetRequiredService<RecentFailures>(), audit, group: app.Services.GetRequiredService<GroupCertificate>());
         // the state endpoints and the maintenance mode (plan 29b, C05). The Gateway has no loop that claims work (its serving is requests), so the gate has no hook: refusing requests is all it stops.
         var stateApi = new StateManagement(new StateManagementOptions(
-            "dbdatagateway", DbDataGateway.Server.Hosting.Cli.Program, "the gateway",
+            "dbdatakit-gateway", DbDataGateway.Server.Hosting.Cli.Program, "the gateway",
             () =>
             {
                 try
@@ -284,7 +284,7 @@ public static class GatewayManagementHost
         app.MapPairing(new PairingService(instanceId,
             () => holder.Current is { } certificate ? PairingProof.CertificateFingerprint(certificate) : throw new InvalidOperationException("This server has no certificate to pair against."),
             clients, files.Codes()));
-        app.AnnounceToConsole("dbdatagateway", instanceId, GatewayListeners.Parsed(options.Management.Listen).FirstOrDefault()?.Port ?? 0, clients, files.Codes());
+        app.AnnounceToConsole("dbdatakit-gateway", instanceId, GatewayListeners.Parsed(options.Management.Listen).FirstOrDefault()?.Port ?? 0, clients, files.Codes());
         app.MapKeyRotation(new KeyRotationService(instanceId, clients, new StateReplayCache(used, "key-rotation:" + instanceId)));
         // the console's callback during the join step, on the management listener the join names
         app.MapJoinCallback(app.Services.GetRequiredService<PendingJoins>());
@@ -292,7 +292,7 @@ public static class GatewayManagementHost
         (joinTarget.State, joinTarget.Clients, joinTarget.InstanceId) = (state, clients, instanceId);
 
         // the server upgrades itself when the console says so (plan 24a UC09); its own route wins over the catch-all below
-        DbDataKit.Upgrade.UpgradeSetup.MapUpgrade(app, DbDataKit.Hosting.Startup.SuiteServices.Gateway.ReleaseName, GatewayHost.Version, GatewayHost.RegistrationName, GatewayListeners.Parsed(options.Management.Listen).FirstOrDefault()?.Port ?? 0, audit, () => [.. clients.All().Select(c => new DbDataKit.Upgrade.PeerGeneration(c.Name, c.Generation))]);
+        DbDataKit.Upgrade.UpgradeSetup.MapUpgrade(app, DbDataKit.Hosting.Startup.SuiteServices.Gateway.Program, GatewayHost.Version, GatewayHost.RegistrationName, GatewayListeners.Parsed(options.Management.Listen).FirstOrDefault()?.Port ?? 0, audit, () => [.. clients.All().Select(c => new DbDataKit.Upgrade.PeerGeneration(c.Name, c.Generation))]);
         // the shared publish API's uploads (plan 30 PB02): streamed, so they are not the JSON calls below
         var definitionsApi = new DbDataGateway.Server.Management.GatewayDefinitionsManagement(state, audit);
         app.MapMethods($"{GatewayManagement.Prefix}/artifacts/{{sha256}}", ["HEAD", "GET", "PUT"], async (string sha256, HttpContext context) =>
@@ -343,7 +343,7 @@ public static class GatewayManagementHost
 
         if (options.Management.LocalChannel)
         {
-            var channel = new LocalChannelServer(new LocalChannelOptions("dbdatagateway") { Directory = string.IsNullOrWhiteSpace(options.Management.LocalChannelDirectory) ? null : options.Management.LocalChannelDirectory }, (request, ct) => HandleLocalAsync(management, request, ct));
+            var channel = new LocalChannelServer(new LocalChannelOptions("dbdatakit-gateway") { Directory = string.IsNullOrWhiteSpace(options.Management.LocalChannelDirectory) ? null : options.Management.LocalChannelDirectory }, (request, ct) => HandleLocalAsync(management, request, ct));
             channel.Start();
             app.Lifetime.ApplicationStopping.Register(() => channel.DisposeAsync().AsTask().GetAwaiter().GetResult());
             log.LogInformation("The local channel is {Endpoint}.", channel.Endpoint);

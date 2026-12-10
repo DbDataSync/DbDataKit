@@ -214,7 +214,7 @@ public sealed partial class GatewayManagement(IConfigurationRoot configuration, 
     [System.Text.RegularExpressions.GeneratedRegex(@"(?<key>\b(?:passwordHash|signingKey|certificatePassword)\b)(?<sep>\s*:\s*)(?:'[^']*'|""[^""]*""|[^,}\r\n]+)", System.Text.RegularExpressions.RegexOptions.IgnoreCase)]
     private static partial System.Text.RegularExpressions.Regex SecretLine();
 
-    private JsonObject About() => new() { ["product"] = "dbdatagateway", ["version"] = version, ["instance_id"] = instanceId, ["api_version"] = ManagementApi.Version };
+    private JsonObject About() => new() { ["product"] = "dbdatakit-gateway", ["version"] = version, ["instance_id"] = instanceId, ["api_version"] = ManagementApi.Version };
 
     private JsonObject Config()
     {

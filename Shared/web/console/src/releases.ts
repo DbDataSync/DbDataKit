@@ -39,7 +39,7 @@ export const gatewayKinds = ['semantic-model', 'data-source', 'entity-model', 'd
 export function productOfKind(kind: string): 'runner' | 'gateway' { return kind === runnerKind ? 'runner' : 'gateway' }
 
 /** The product name a server reports for the kind of item (what the servers list filters by). */
-export function serverProductOfKind(kind: string): string { return kind === runnerKind ? 'dbdatarunner' : 'dbdatagateway' }
+export function serverProductOfKind(kind: string): string { return kind === runnerKind ? 'dbdatakit-runner' : 'dbdatakit-gateway' }
 
 /** One row of the form that makes a draft; the version is text until it is checked. */
 export interface ItemDraft { kind: string; target: string; source: string; name: string; version: string; fromChannel: string; toChannel: string }

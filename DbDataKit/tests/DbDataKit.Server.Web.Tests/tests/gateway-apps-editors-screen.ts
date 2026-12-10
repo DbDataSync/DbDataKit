@@ -87,7 +87,7 @@ export async function mockGateway(page: Page, caller: MockCaller = { can_publish
   const decode = (files: Record<string, string> | undefined) => files ?? {}
 
   await page.route('**/api/instances', (route) => route.request().method() === 'GET'
-    ? json(route, [{ id: SERVER, name: 'Apps gateway', url: 'https://gateway.invalid', product: 'dbdatagateway', version: '1', apiVersion: 1, reachable: true, ready: true, problem: null, pairedAt: null }])
+    ? json(route, [{ id: SERVER, name: 'Apps gateway', url: 'https://gateway.invalid', product: 'dbdatakit-gateway', version: '1', apiVersion: 1, reachable: true, ready: true, problem: null, pairedAt: null }])
     : route.fallback())
   await page.route(`**/relay/${SERVER}/api/v1/**`, async (route) => {
     const request = route.request()

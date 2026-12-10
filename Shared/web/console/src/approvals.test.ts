@@ -3,7 +3,7 @@ import { appRows, decideRequest, gatewayStoreRows, mcpDecisionPath, mcpRows, dec
 import type { InstanceSummary } from './api'
 
 const server = (id: string, name: string, product: string): InstanceSummary => ({ id, name, url: 'https://x', product, version: '1', apiVersion: 1, reachable: true, ready: true, problem: null, pairedAt: null })
-const gateway = server('gw1', 'Gateway prod', 'dbdatagateway')
+const gateway = server('gw1', 'Gateway prod', 'dbdatakit-gateway')
 
 const request = (over: Partial<StoreRequestList['requests'][number]> = {}) => ({
   id: 'r1', model: 'budgets', instance: 'default', state: 'pending', proposed_by: 'u1', proposed_by_name: 'Ada', by_agent: false, proposed_at: '2026-11-10T10:00:00Z', description: 'Add B1', change_count: 1, ...over,
@@ -13,7 +13,7 @@ const list = (...requests: StoreRequestList['requests']): StoreRequestList => ({
 describe('a Gateway store model\'s change requests (plan 33 SC24)', () => {
   it('shows each pending request with who proposed it, how many changes, and the Gateway as the screen to open', () => {
     const [row] = gatewayStoreRows(gateway, 'budgets', list(request()))
-    expect(row).toMatchObject({ product: 'dbdatagateway', kind: 'change-request', subject: 'budgets', detail: 'Add B1 (1 change)', by: 'Ada', byAgent: false, canDecide: true, link: '/servers/gw1' })
+    expect(row).toMatchObject({ product: 'dbdatakit-gateway', kind: 'change-request', subject: 'budgets', detail: 'Add B1 (1 change)', by: 'Ada', byAgent: false, canDecide: true, link: '/servers/gw1' })
   })
 
   it('leaves out a decided request and falls back to the subject id when no name is known', () => {
@@ -48,7 +48,7 @@ describe('a Gateway app asking to be trusted', () => {
 })
 
 describe('the order and the wait', () => {
-  const row = (over: Partial<ApprovalRow>): ApprovalRow => ({ key: 'k', server: 's', serverName: 'A', product: 'dbdatagateway', kind: 'change-request', subject: 's', detail: '', by: null, byAgent: false, since: null, canDecide: true, link: '/', ...over })
+  const row = (over: Partial<ApprovalRow>): ApprovalRow => ({ key: 'k', server: 's', serverName: 'A', product: 'dbdatakit-gateway', kind: 'change-request', subject: 's', detail: '', by: null, byAgent: false, since: null, canDecide: true, link: '/', ...over })
 
   it('puts the longest wait first, an agent before a person of the same age, and an unknown time last', () => {
     const sorted = sortApprovals([
@@ -127,7 +127,7 @@ describe('the steps agents asked through a Gateway\'s mcp module (AG33)', () => 
   it('lists each waiting step as an agent\'s, with the module\'s sentence, and leaves out an answered one', () => {
     const rows = mcpRows(gateway, { approvals: [step(), step({ id: 'a2', status: 'approved' })] })
     expect(rows).toHaveLength(1)
-    expect(rows[0]).toMatchObject({ kind: 'mcp-step', subject: 'entity_row_write', by: 'loader', byAgent: true, canDecide: true, mcp: { id: 'a1' }, product: 'dbdatagateway' })
+    expect(rows[0]).toMatchObject({ kind: 'mcp-step', subject: 'entity_row_write', by: 'loader', byAgent: true, canDecide: true, mcp: { id: 'a1' }, product: 'dbdatakit-gateway' })
     expect(rows[0]!.detail).toContain('budgets')
   })
 

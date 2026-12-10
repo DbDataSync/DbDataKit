@@ -8,8 +8,8 @@ const json = (route: Route, body: unknown, status = 200) => route.fulfill({ stat
 
 const identity = 'buildtracking:mssql://sql01/wh.dbdatabuild.tracking@sales'
 const point = (key: string, time: string) => ({ order: 1, key, time })
-const BUILD = { id: 'b-track', name: 'Tracking build', url: 'https://runner-b.example', product: 'dbdatarunner', version: '1', apiVersion: 1, reachable: true, ready: true, problem: null, pairedAt: '2026-11-11T09:00:00Z' }
-const RUNNER = { id: 'r-track', name: 'Tracking runner', url: 'https://runner.example', product: 'dbdatarunner', version: '1', apiVersion: 1, reachable: true, ready: true, problem: null, pairedAt: '2026-11-11T09:00:00Z' }
+const BUILD = { id: 'b-track', name: 'Tracking build', url: 'https://runner-b.example', product: 'dbdatakit-runner', version: '1', apiVersion: 1, reachable: true, ready: true, problem: null, pairedAt: '2026-11-11T09:00:00Z' }
+const RUNNER = { id: 'r-track', name: 'Tracking runner', url: 'https://runner.example', product: 'dbdatakit-runner', version: '1', apiVersion: 1, reachable: true, ready: true, problem: null, pairedAt: '2026-11-11T09:00:00Z' }
 
 function document(holder: string, divergence: 'open' | 'archived' | 'none', primary: 'target' | 'state' = 'target') {
   const diverged = divergence === 'open'

@@ -71,7 +71,7 @@ export async function discoverSources(deps: { list?: () => Promise<InstanceSumma
   let servers: InstanceSummary[] = []
   try { servers = await (deps.list ?? consoleApi.instances.list)() } catch { /* no list: the fixtures */ }
   const doFetch = deps.fetch ?? ((input, init) => fetch(input, init))
-  const gateways = servers.filter((s) => s.product === 'dbdatagateway' && s.reachable)
+  const gateways = servers.filter((s) => s.product === 'dbdatakit-gateway' && s.reachable)
   const enabled = await Promise.all(gateways.map((s) => moduleEnabled(s, doFetch)))
   const served = gateways.filter((_, i) => enabled[i])
   // each server that runs the module also keeps a person's own documents (DBR12): a source beside the published ones, after them, so the automatic choice is still the first published source

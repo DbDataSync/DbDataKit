@@ -147,7 +147,7 @@ public sealed class JoinByTokenTests
             var gatewayListed = await ListedAsync(registry, i => i.Url.Port == management.Port, gateway);
 
             // each listed with the address and certificate it reported, and the console's calls succeed through that pin
-            foreach (var (listed, product) in new[] { (runnerListed, "dbdatarunner"), (workspaceListed, "dbdataworkspace"), (gatewayListed, "dbdatagateway") })
+            foreach (var (listed, product) in new[] { (runnerListed, "dbdatakit-runner"), (workspaceListed, "dbdatakit-workspace"), (gatewayListed, "dbdatakit-gateway") })
             {
                 Assert.Equal("127.0.0.1", listed.Url.Host);
                 Assert.Matches("^[0-9a-f]{64}$", listed.CertificateFingerprint);

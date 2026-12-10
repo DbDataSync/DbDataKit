@@ -121,7 +121,7 @@ public sealed class ConsoleWorkspaceTests : IAsyncLifetime
     public async Task A_workspace_server_is_listed_with_its_product_and_may_announce_itself()
     {
         var row = Assert.Single(JsonNode.Parse(await (await Send(HttpMethod.Get, "/api/instances", admin)).Content.ReadAsStringAsync())!.AsArray())!;
-        Assert.Equal("dbdataworkspace", (string)row["product"]!);
+        Assert.Equal("dbdatakit-workspace", (string)row["product"]!);
         Assert.True((bool)row["reachable"]!);
 
         var pending = app.Services.GetRequiredService<PendingInstances>();
@@ -163,9 +163,9 @@ public sealed class ConsoleWorkspaceTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Forbidden, (await Send(HttpMethod.Delete, Relay("api/v1/projects/orders/workspaces/ada-draft"), viewer)).StatusCode);
 
         Assert.Equal(["POST /api/v1/projects/orders/workspaces by Viewer person", "DELETE /api/v1/projects/orders/workspaces/ada-draft by Viewer person"], reached);
-        Assert.True(ServerProducts.ServerDecides("dbdataworkspace", "PUT", "api/v1/projects/orders/workspaces/ada-draft/files/views/orders.yaml"));
-        Assert.False(ServerProducts.ServerDecides("dbdataworkspace", "POST", "api/v1/projects/orders/workspaces/ada-draft/merge"));
-        Assert.False(ServerProducts.ServerDecides("dbdatarunner", "GET", "api/v1/projects/orders/workspaces"));
+        Assert.True(ServerProducts.ServerDecides("dbdatakit-workspace", "PUT", "api/v1/projects/orders/workspaces/ada-draft/files/views/orders.yaml"));
+        Assert.False(ServerProducts.ServerDecides("dbdatakit-workspace", "POST", "api/v1/projects/orders/workspaces/ada-draft/merge"));
+        Assert.False(ServerProducts.ServerDecides("dbdatakit-runner", "GET", "api/v1/projects/orders/workspaces"));
         Assert.All(ServerProducts.WorkspaceOperationRoutes, r => Assert.Contains((r.Method, r.Route), ServerProducts.WorkspaceRoutes.Select(w => (w.Method, w.Route))));
     }
 
@@ -223,7 +223,7 @@ public sealed class ConsoleWorkspaceTests : IAsyncLifetime
             Assert.Equal(HttpStatusCode.Forbidden, viewed.StatusCode);
             Assert.Equal($"This needs the {needed} role.", (string)JsonNode.Parse(await viewed.Content.ReadAsStringAsync())!["error"]!);
             // refused at the relay, the server not asked; a call the server answers through its operations reaches it, and the server refuses it
-            Assert.Equal(calls + (ServerProducts.ServerDecides("dbdataworkspace", method, path) ? 1 : 0), reached.Count);
+            Assert.Equal(calls + (ServerProducts.ServerDecides("dbdatakit-workspace", method, path) ? 1 : 0), reached.Count);
         }
     }
 
@@ -304,39 +304,39 @@ public sealed class ConsoleWorkspaceTests : IAsyncLifetime
     [Fact]
     public void The_table_names_each_route_with_its_method_and_role_and_the_project_it_is_in()
     {
-        Assert.Equal(ServerRole.Viewer, ServerProducts.RoleNeeded("dbdataworkspace", "GET", "api/v1/projects"));
-        Assert.Equal(ServerRole.Admin, ServerProducts.RoleNeeded("dbdataworkspace", "POST", "api/v1/projects/"));
-        Assert.Equal(ServerRole.Author, ServerProducts.RoleNeeded("dbdataworkspace", "post", "api/v1/projects/orders/workspaces?x=1"));
-        Assert.Equal(ServerRole.Author, ServerProducts.RoleNeeded("dbdataworkspace", "DELETE", "api/v1/projects/orders/workspaces/ada-draft"));
-        Assert.Equal("orders", ServerProducts.ProjectOf("dbdataworkspace", "GET", "api/v1/projects/orders/workspaces/ada-draft/events"));
-        Assert.Null(ServerProducts.ProjectOf("dbdataworkspace", "GET", "api/v1/projects"));
-        Assert.Equal(ServerRole.Approver, ServerProducts.RoleNeeded("dbdataworkspace", "POST", "api/v1/projects/orders/workspaces/ada-draft/merge"));
-        Assert.Equal(ServerRole.Author, ServerProducts.RoleNeeded("dbdataworkspace", "PUT", "api/v1/projects/orders/workspaces/ada-draft/files/views/orders.yaml"));
-        Assert.Equal("orders", ServerProducts.ProjectOf("dbdataworkspace", "GET", "api/v1/projects/orders/workspaces/ada-draft/builds/" + Build + "/preview/x.js"));
-        Assert.Null(ServerProducts.RoleNeeded("dbdataworkspace", "GET", "api/v1/projects/orders/workspaces/a/b/events"));
-        Assert.Null(ServerProducts.RoleNeeded("dbdatarunner", "GET", "api/v1/projects"));      // another product's table is its own
+        Assert.Equal(ServerRole.Viewer, ServerProducts.RoleNeeded("dbdatakit-workspace", "GET", "api/v1/projects"));
+        Assert.Equal(ServerRole.Admin, ServerProducts.RoleNeeded("dbdatakit-workspace", "POST", "api/v1/projects/"));
+        Assert.Equal(ServerRole.Author, ServerProducts.RoleNeeded("dbdatakit-workspace", "post", "api/v1/projects/orders/workspaces?x=1"));
+        Assert.Equal(ServerRole.Author, ServerProducts.RoleNeeded("dbdatakit-workspace", "DELETE", "api/v1/projects/orders/workspaces/ada-draft"));
+        Assert.Equal("orders", ServerProducts.ProjectOf("dbdatakit-workspace", "GET", "api/v1/projects/orders/workspaces/ada-draft/events"));
+        Assert.Null(ServerProducts.ProjectOf("dbdatakit-workspace", "GET", "api/v1/projects"));
+        Assert.Equal(ServerRole.Approver, ServerProducts.RoleNeeded("dbdatakit-workspace", "POST", "api/v1/projects/orders/workspaces/ada-draft/merge"));
+        Assert.Equal(ServerRole.Author, ServerProducts.RoleNeeded("dbdatakit-workspace", "PUT", "api/v1/projects/orders/workspaces/ada-draft/files/views/orders.yaml"));
+        Assert.Equal("orders", ServerProducts.ProjectOf("dbdatakit-workspace", "GET", "api/v1/projects/orders/workspaces/ada-draft/builds/" + Build + "/preview/x.js"));
+        Assert.Null(ServerProducts.RoleNeeded("dbdatakit-workspace", "GET", "api/v1/projects/orders/workspaces/a/b/events"));
+        Assert.Null(ServerProducts.RoleNeeded("dbdatakit-runner", "GET", "api/v1/projects"));      // another product's table is its own
         Assert.True(ServerProducts.Relayable("dbdatabuild", "DELETE", "api/v1/projects/x"));   // a product with no table is not limited
         // every route of the table is a call a screen makes: the list is the whole of what passes
         Assert.Equal(59, ServerProducts.WorkspaceRoutes.Count);
-        Assert.Equal(ServerRole.Viewer, ServerProducts.RoleNeeded("dbdataworkspace", "POST", "api/v1/projects/orders/workspaces/ada-draft/seeds"));
+        Assert.Equal(ServerRole.Viewer, ServerProducts.RoleNeeded("dbdatakit-workspace", "POST", "api/v1/projects/orders/workspaces/ada-draft/seeds"));
         // the sync Designer's questions: reading them is the viewer's, Create mappings the author's
-        Assert.Equal(ServerRole.Viewer, ServerProducts.RoleNeeded("dbdataworkspace", "GET", "api/v1/projects/orders/workspaces/ada-draft/sync/script-slots"));
-        Assert.Equal(ServerRole.Viewer, ServerProducts.RoleNeeded("dbdataworkspace", "POST", "api/v1/projects/orders/workspaces/ada-draft/sync/capabilities"));
-        Assert.Equal(ServerRole.Viewer, ServerProducts.RoleNeeded("dbdataworkspace", "POST", "api/v1/projects/orders/workspaces/ada-draft/sync/inferred-columns"));
-        Assert.Equal(ServerRole.Author, ServerProducts.RoleNeeded("dbdataworkspace", "POST", "api/v1/projects/orders/workspaces/ada-draft/sync/bulk-create"));
-        Assert.Null(ServerProducts.RoleNeeded("dbdataworkspace", "GET", "api/v1/projects/orders/workspaces/ada-draft/sync/connections"));   // no metadata route: the browser reads catalog-cache.yaml
+        Assert.Equal(ServerRole.Viewer, ServerProducts.RoleNeeded("dbdatakit-workspace", "GET", "api/v1/projects/orders/workspaces/ada-draft/sync/script-slots"));
+        Assert.Equal(ServerRole.Viewer, ServerProducts.RoleNeeded("dbdatakit-workspace", "POST", "api/v1/projects/orders/workspaces/ada-draft/sync/capabilities"));
+        Assert.Equal(ServerRole.Viewer, ServerProducts.RoleNeeded("dbdatakit-workspace", "POST", "api/v1/projects/orders/workspaces/ada-draft/sync/inferred-columns"));
+        Assert.Equal(ServerRole.Author, ServerProducts.RoleNeeded("dbdatakit-workspace", "POST", "api/v1/projects/orders/workspaces/ada-draft/sync/bulk-create"));
+        Assert.Null(ServerProducts.RoleNeeded("dbdatakit-workspace", "GET", "api/v1/projects/orders/workspaces/ada-draft/sync/connections"));   // no metadata route: the browser reads catalog-cache.yaml
         // a Sync draft's libraries, drivers and lineage: reading them is the viewer's, installing and removing the author's
-        Assert.Equal(ServerRole.Viewer, ServerProducts.RoleNeeded("dbdataworkspace", "GET", "api/v1/projects/orders/workspaces/ada-draft/sync/libraries"));
-        Assert.Equal(ServerRole.Author, ServerProducts.RoleNeeded("dbdataworkspace", "POST", "api/v1/projects/orders/workspaces/ada-draft/sync/libraries/install"));
-        Assert.Equal(ServerRole.Author, ServerProducts.RoleNeeded("dbdataworkspace", "POST", "api/v1/projects/orders/workspaces/ada-draft/sync/drivers/uninstall"));
-        Assert.Equal(ServerRole.Viewer, ServerProducts.RoleNeeded("dbdataworkspace", "POST", "api/v1/projects/orders/workspaces/ada-draft/sync/lineage"));
+        Assert.Equal(ServerRole.Viewer, ServerProducts.RoleNeeded("dbdatakit-workspace", "GET", "api/v1/projects/orders/workspaces/ada-draft/sync/libraries"));
+        Assert.Equal(ServerRole.Author, ServerProducts.RoleNeeded("dbdatakit-workspace", "POST", "api/v1/projects/orders/workspaces/ada-draft/sync/libraries/install"));
+        Assert.Equal(ServerRole.Author, ServerProducts.RoleNeeded("dbdatakit-workspace", "POST", "api/v1/projects/orders/workspaces/ada-draft/sync/drivers/uninstall"));
+        Assert.Equal(ServerRole.Viewer, ServerProducts.RoleNeeded("dbdatakit-workspace", "POST", "api/v1/projects/orders/workspaces/ada-draft/sync/lineage"));
         // what a build holds to send and each file by hash: read by the console's deploy, as the person, with the viewer role
-        Assert.Equal(ServerRole.Viewer, ServerProducts.RoleNeeded("dbdataworkspace", "GET", "api/v1/projects/orders/workspaces/ada-draft/builds/" + Build + "/contents"));
-        Assert.Equal(ServerRole.Viewer, ServerProducts.RoleNeeded("dbdataworkspace", "GET", "api/v1/projects/orders/workspaces/ada-draft/builds/" + Build + "/files/" + new string('a', 64)));
+        Assert.Equal(ServerRole.Viewer, ServerProducts.RoleNeeded("dbdatakit-workspace", "GET", "api/v1/projects/orders/workspaces/ada-draft/builds/" + Build + "/contents"));
+        Assert.Equal(ServerRole.Viewer, ServerProducts.RoleNeeded("dbdatakit-workspace", "GET", "api/v1/projects/orders/workspaces/ada-draft/builds/" + Build + "/files/" + new string('a', 64)));
         // the Workspace server's own publish, run, contract and catalog calls are gone: the console makes them itself (/api/deploys, /api/workspace-catalog)
         foreach (var gone in new[] { "/publish", "/run", "/binding-test", "/contract", "/preview-data" })
-            Assert.Null(ServerProducts.RoleNeeded("dbdataworkspace", "POST", "api/v1/projects/orders/workspaces/ada-draft/builds/" + Build + gone));
-        Assert.Null(ServerProducts.RoleNeeded("dbdataworkspace", "GET", "api/v1/publisher-keys"));
-        Assert.All(ServerProducts.WorkspaceRoutes, r => Assert.True(ServerProducts.Relayable("dbdataworkspace", r.Method, r.Route.Replace("{p}", "orders").Replace("{id}", "ada-draft").Replace("{b}", Build).Replace("{sha}", "abc1234").Replace("{name}", "edge").Replace("{path}", "views/orders.yaml"))));
+            Assert.Null(ServerProducts.RoleNeeded("dbdatakit-workspace", "POST", "api/v1/projects/orders/workspaces/ada-draft/builds/" + Build + gone));
+        Assert.Null(ServerProducts.RoleNeeded("dbdatakit-workspace", "GET", "api/v1/publisher-keys"));
+        Assert.All(ServerProducts.WorkspaceRoutes, r => Assert.True(ServerProducts.Relayable("dbdatakit-workspace", r.Method, r.Route.Replace("{p}", "orders").Replace("{id}", "ada-draft").Replace("{b}", Build).Replace("{sha}", "abc1234").Replace("{name}", "edge").Replace("{path}", "views/orders.yaml"))));
     }
 }

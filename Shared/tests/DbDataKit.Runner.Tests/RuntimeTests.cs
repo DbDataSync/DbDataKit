@@ -68,7 +68,7 @@ public sealed class RuntimeTests
 
         public (Guid Id, StagingFollower Follower) Instance(Func<PackageManifest, string?>? contracts = null, string platform = Linux)
         {
-            var id = Instances.Register("dbdatarunner", "host-" + Guid.NewGuid().ToString("N")[..4], "1.0");
+            var id = Instances.Register("dbdatakit-runner", "host-" + Guid.NewGuid().ToString("N")[..4], "1.0");
             return (id, new StagingFollower(Database, Publisher, Cache, Activator, new StagingOptions { Instance = () => id, Contracts = contracts, Platform = platform }));
         }
 

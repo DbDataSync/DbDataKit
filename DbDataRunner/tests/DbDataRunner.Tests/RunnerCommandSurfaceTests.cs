@@ -13,7 +13,7 @@ namespace DbDataRunner.Tests;
 /// </summary>
 public sealed class RunnerCommandSurfaceTests
 {
-    private const string Product = "dbdatarunner";
+    private const string Product = "dbdatakit-runner";
 
     private static string GoldenFile([CallerFilePath] string source = "") => Path.Combine(Path.GetDirectoryName(source)!, "golden", "mcp-tools.txt");
 

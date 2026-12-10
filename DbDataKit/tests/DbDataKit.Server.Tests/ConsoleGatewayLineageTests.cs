@@ -45,9 +45,9 @@ public sealed class ConsoleGatewayLineageTests : IAsyncLifetime
 
     public async ValueTask InitializeAsync()
     {
-        sync = await PairableServer.StartAsync(product: "dbdatarunner", instanceId: "sync-1", map: (server, _, _) => server.MapGet("/api/v1/lineage", () => Results.Json(LineageJson.Write(SyncGraph()))));
-        build = await PairableServer.StartAsync(product: "dbdatarunner", instanceId: "build-1", map: (server, _, _) => server.MapGet("/api/v1/lineage", () => Results.Json(LineageJson.Write(BuildGraph()))));
-        gateway = await PairableServer.StartAsync(product: "dbdatagateway", instanceId: "gateway-1", map: (server, _, _) => server.MapGet("/api/v1/lineage", () =>
+        sync = await PairableServer.StartAsync(product: "dbdatakit-runner", instanceId: "sync-1", map: (server, _, _) => server.MapGet("/api/v1/lineage", () => Results.Json(LineageJson.Write(SyncGraph()))));
+        build = await PairableServer.StartAsync(product: "dbdatakit-runner", instanceId: "build-1", map: (server, _, _) => server.MapGet("/api/v1/lineage", () => Results.Json(LineageJson.Write(BuildGraph()))));
+        gateway = await PairableServer.StartAsync(product: "dbdatakit-gateway", instanceId: "gateway-1", map: (server, _, _) => server.MapGet("/api/v1/lineage", () =>
         {
             // what the Gateway sends: its graph and the last read of a served table as a run along its edge, with the lateness its product says (G10b)
             var document = LineageJson.Write(GatewayGraph());

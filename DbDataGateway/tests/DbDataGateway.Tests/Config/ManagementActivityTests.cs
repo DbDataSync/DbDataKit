@@ -313,7 +313,7 @@ public sealed partial class ManagementTests
         await StartAsync();
         var server = await PairAsync();
         var overview = JsonNode.Parse(await (await CallAsync(server, HttpMethod.Get, "/api/v1/overview", ServerRole.Viewer)).Content.ReadAsStringAsync())!;
-        Assert.Equal("dbdatagateway", (string)overview["product"]!);
+        Assert.Equal("dbdatakit-gateway", (string)overview["product"]!);
         Assert.Equal(server.InstanceId, (string)overview["instance_id"]!);
         Assert.Equal(1, (int)overview["data_sources"]!);
         Assert.Equal(0, (int)overview["users"]!);   // Gateway has no users of its own (P13); the field stays for a console of the release before

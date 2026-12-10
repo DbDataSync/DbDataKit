@@ -20,8 +20,8 @@ public static class DeployProducts
 
     public static IReadOnlyList<string> All { get; } = [Gateway, Runner];
 
-    /// <summary>The product a server name stands for, or null when it is neither (<c>dbdatagateway</c>, <c>dbdatarunner</c>).</summary>
-    public static string? OfServer(string? serverName) => serverName switch { "dbdatagateway" => Gateway, "dbdatarunner" => Runner, _ => null };
+    /// <summary>The product a server name stands for, or null when it is neither (<c>dbdatakit-gateway</c>, <c>dbdatakit-runner</c>).</summary>
+    public static string? OfServer(string? serverName) => serverName switch { "dbdatakit-gateway" => Gateway, "dbdatakit-runner" => Runner, _ => null };
 }
 
 /// <summary>

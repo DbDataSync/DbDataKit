@@ -216,24 +216,24 @@ public sealed class StateInitTests : IDisposable
     [Fact]
     public void A_login_is_named_after_its_service_and_group()
     {
-        Assert.Equal("dbdatakit_gateway_sales", StateLogins.Name("dbdatagateway", "sales", "dbdatagateway"));
-        Assert.Equal("dbdatakit_runner_main", StateLogins.Name("dbdatarunner", "main", "dbdatarunner"));
-        Assert.Equal("dbdatakit_workspace_main", StateLogins.Name("dbdataworkspace", "main", "dbdataworkspace"));
+        Assert.Equal("dbdatakit_gateway_sales", StateLogins.Name("dbdatakit-gateway", "sales", "dbdatakit-gateway"));
+        Assert.Equal("dbdatakit_runner_main", StateLogins.Name("dbdatakit-runner", "main", "dbdatakit-runner"));
+        Assert.Equal("dbdatakit_workspace_main", StateLogins.Name("dbdatakit-workspace", "main", "dbdatakit-workspace"));
         Assert.Equal("dbdatakit_console", StateLogins.Name(null, null, "dbdatakit"));
         Assert.Equal("dbdatakit_console", StateLogins.Name(null, "console", "dbdatakit"));   // the group the console keeps its join tokens under names no other login
         // a scope that names no service falls back to the program, whose login is the service's
         Assert.Equal("dbdatakit_console", StateLogins.Name(null, null, "dbdatakit-console"));
         Assert.Equal("dbdatakit_gateway_sales", StateLogins.Name(null, "sales", "dbdatakit-gateway"));
         Assert.Equal("dbdatakit_runner", StateLogins.Name("", null, "dbdatakit-runner"));
-        Assert.Equal("dbdatakit_gateway_north_east", StateLogins.Name("dbdatagateway", "North East", "x"));
-        Assert.NotEqual(StateLogins.Name("dbdatagateway", "sales", "g"), StateLogins.Name("dbdatagateway", "finance", "g"));
+        Assert.Equal("dbdatakit_gateway_north_east", StateLogins.Name("dbdatakit-gateway", "North East", "x"));
+        Assert.NotEqual(StateLogins.Name("dbdatakit-gateway", "sales", "g"), StateLogins.Name("dbdatakit-gateway", "finance", "g"));
     }
 
     [Fact]
     public void A_program_that_names_no_service_lays_out_its_state_under_the_service_it_runs()
     {
-        Assert.Equal("dbdatakit", StateTopology.ScopeFor(StateTopologyKind.Install, new StateScope(Group: "console"), null, "dbdatakit-console").Service);
-        Assert.Equal("dbdatagateway", StateTopology.ServiceOf("dbdatakit-gateway"));
+        Assert.Equal("dbdatakit-console", StateTopology.ScopeFor(StateTopologyKind.Install, new StateScope(Group: "console"), null, "dbdatakit-console").Service);
+        Assert.Equal("dbdatakit-gateway", StateTopology.ServiceOf("dbdatakit-gateway"));
         Assert.Equal("dbdatastore", StateTopology.ServiceOf("dbdatastore"));
     }
 
@@ -243,9 +243,9 @@ public sealed class StateInitTests : IDisposable
     {
         var db = _h.Provision(engine);
         var file = Path.Combine(_dir.FullName, "g.yaml");
-        var gateway = Product(db, Service("work"), new StateScope("sales", "dbdatagateway"), settingsFile: file);
+        var gateway = Product(db, Service("work"), new StateScope("sales", "dbdatakit-gateway"), settingsFile: file);
         var runnerFile = Path.Combine(_dir.FullName, "r.yaml");
-        var runner = Product(db, Service("work"), new StateScope("main", "dbdatarunner"), settingsFile: runnerFile);
+        var runner = Product(db, Service("work"), new StateScope("main", "dbdatakit-runner"), settingsFile: runnerFile);
         var login = db.CreateLogin(_h.OnDispose);
         foreach (var (context, settingsFile) in new[] { (gateway, file), (runner, runnerFile) })
             Assert.Equal(0, (await RunAsync(context, "init", "--topology", "install", "--engine", EngineWord(db), "--connection", Referenced(db, login))).Exit);
@@ -277,16 +277,16 @@ public sealed class StateInitTests : IDisposable
         var runnerFile = Path.Combine(_dir.FullName, "rn.yaml");
         // both services keep the same modules, one of them per install: in one database that module used to be one set of tables
         var modules = Service("work");
-        var gateway = Product(db, modules, new StateScope("main", "dbdatagateway"), settingsFile: gatewayFile);
-        var runner = Product(db, modules, new StateScope("main", "dbdatarunner"), settingsFile: runnerFile);
+        var gateway = Product(db, modules, new StateScope("main", "dbdatakit-gateway"), settingsFile: gatewayFile);
+        var runner = Product(db, modules, new StateScope("main", "dbdatakit-runner"), settingsFile: runnerFile);
         foreach (var (context, login) in new[] { (gateway, gatewayLogin), (runner, runnerLogin) })
         {
             var ran = await RunAsync(context, "init", "--topology", "install", "--engine", EngineWord(db), "--connection", Referenced(db, login), "--login", login, "--admin-connection", AdminReference(db), "--apply");
             Assert.True(ran.Exit == 0, ran.All);
         }
 
-        var gatewayLayout = StateLayout.Create(db.Engine, modules, new StateScope("main", "dbdatagateway"), StateSettingsWriter.Load(gatewayFile).Namespaces);
-        var runnerLayout = StateLayout.Create(db.Engine, modules, new StateScope("main", "dbdatarunner"), StateSettingsWriter.Load(runnerFile).Namespaces);
+        var gatewayLayout = StateLayout.Create(db.Engine, modules, new StateScope("main", "dbdatakit-gateway"), StateSettingsWriter.Load(gatewayFile).Namespaces);
+        var runnerLayout = StateLayout.Create(db.Engine, modules, new StateScope("main", "dbdatakit-runner"), StateSettingsWriter.Load(runnerFile).Namespaces);
         var asGateway = new Db(db.Engine, db.As(gatewayLogin, Password));
         var asRunner = new Db(db.Engine, db.As(runnerLogin, Password));
         foreach (var module in new[] { "work", "shared" })
@@ -314,7 +314,7 @@ public sealed class StateInitTests : IDisposable
         var db = _h.Provision(engine);
         var login = db.CreateLogin(_h.OnDispose);
         var file = Path.Combine(_dir.FullName, "k.yaml");
-        var context = Product(db, Service("work"), new StateScope("main", "dbdatarunner"), settingsFile: file);
+        var context = Product(db, Service("work"), new StateScope("main", "dbdatakit-runner"), settingsFile: file);
         string[] args = ["init", "--topology", "install", "--engine", EngineWord(db), "--connection", Referenced(db, login)];
 
         Assert.Equal(0, (await RunAsync(context, args)).Exit);

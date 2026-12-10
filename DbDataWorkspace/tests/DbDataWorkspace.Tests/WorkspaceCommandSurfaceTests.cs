@@ -14,7 +14,7 @@ namespace DbDataWorkspace.Tests;
 /// </summary>
 public sealed class WorkspaceCommandSurfaceTests
 {
-    private const string Product = "dbdataworkspace";
+    private const string Product = "dbdatakit-workspace";
 
     private static string GoldenFile([CallerFilePath] string source = "") => Path.Combine(Path.GetDirectoryName(source)!, "golden", "mcp-tools.txt");
 

@@ -376,7 +376,7 @@ What `DbDataKit.Jobs` leaves to a person is answered on the runner's task screen
 
 ## No runner in the console
 
-The console embeds no copy of the engine (plan 35 I2): a single-machine install has a DbDataRunner beside it (`dbdatakit-full`), every package runs on a Runner, and the console's own housekeeping (retention and a snapshot of its state) runs in the console's process on the shared `StateHousekeeping`, as this server's does in this process (`Shared/src/DbDataKit.State.Engines/README.md`, "Housekeeping"; the runs are recorded as `state-retention` and `state-backup` under the service `dbdatarunner`, apart from the tasks' runs).
+The console embeds no copy of the engine (plan 35 I2): a single-machine install has a DbDataRunner beside it (`dbdatakit-full`), every package runs on a Runner, and the console's own housekeeping (retention and a snapshot of its state) runs in the console's process on the shared `StateHousekeeping`, as this server's does in this process (`Shared/src/DbDataKit.State.Engines/README.md`, "Housekeeping"; the runs are recorded as `state-retention` and `state-backup` under the service `dbdatakit-runner`, apart from the tasks' runs).
 
 ## What the process does
 

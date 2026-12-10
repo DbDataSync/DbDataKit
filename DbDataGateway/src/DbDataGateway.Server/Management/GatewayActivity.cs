@@ -69,7 +69,7 @@ public sealed class GatewayActivity(SessionStore sessions, ActiveQueries queries
         var gates = limits.Gates.Values;
         var overview = new JsonObject
         {
-            ["product"] = "dbdatagateway", ["version"] = version, ["instance_id"] = instanceId,
+            ["product"] = "dbdatakit-gateway", ["version"] = version, ["instance_id"] = instanceId,
             ["started"] = _started, ["uptime_seconds"] = (long)(now - _started).TotalSeconds,
             ["public"] = new JsonObject { ["listen"] = Addresses(o.Public.Listen), ["hostNames"] = (hostNames?.Invoke() ?? DbDataGateway.Server.Tls.HostNameList.Empty).ToJson() },
             ["management"] = new JsonObject { ["listen"] = Addresses(o.Management.Enabled ? o.Management.Listen : []) },

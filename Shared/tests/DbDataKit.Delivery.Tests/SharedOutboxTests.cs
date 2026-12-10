@@ -22,7 +22,7 @@ public sealed class SharedOutboxTests
     private static (SubscriptionService Gateway, SubscriptionStore Store) GatewaySide(DeliveryHarness h)
     {
         var store = new SubscriptionStore(h.Database);
-        var delivery = h.Service(new EnqueueOnlyChannels(() => store.ChannelKinds()), "dbdatagateway");
+        var delivery = h.Service(new EnqueueOnlyChannels(() => store.ChannelKinds()), "dbdatakit-gateway");
         return (new SubscriptionService(store, delivery, Renderer(), new FakeDirectory(), h.Clock), store);
     }
 

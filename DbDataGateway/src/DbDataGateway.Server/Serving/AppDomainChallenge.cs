@@ -23,7 +23,7 @@ public static class AppDomainChallenge
     /// <summary>The value the TXT record must hold.</summary>
     public static string Value(string? serverId, string instance, string host)
     {
-        var key = Encoding.UTF8.GetBytes(string.IsNullOrWhiteSpace(serverId) ? "dbdatagateway" : serverId);
+        var key = Encoding.UTF8.GetBytes(string.IsNullOrWhiteSpace(serverId) ? "dbdatakit-gateway" : serverId);
         var hash = HMACSHA256.HashData(key, Encoding.UTF8.GetBytes($"app-domain|{instance}|{host}"));
         return ValuePrefix + Convert.ToHexString(hash.AsSpan(0, 16)).ToLowerInvariant();
     }

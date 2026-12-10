@@ -12,7 +12,7 @@ namespace DbDataRunner.Server;
 /// <param name="Listen">The address of the management API; HTTPS, and a name or address of this machine.</param>
 public sealed record RunnerSettings(string Directory, Uri Listen)
 {
-    public const string Product = "dbdatarunner";
+    public const string Product = "dbdatakit-runner";
 
     /// <summary>Every address it listens on (<c>listen</c> as a list): <see cref="Listen"/> is the first, the one reported to the console. Empty: <see cref="Listen"/> alone.</summary>
     public IReadOnlyList<Uri> ListenAll { get; init; } = [];
@@ -173,7 +173,7 @@ public sealed record RunnerSettings(string Directory, Uri Listen)
 
     /// <summary>What <c>--repo</c> defaults to: <see cref="DirectoryVariable"/> or the runner's folder under <c>DBDATAKIT_DATA</c>, else a folder under the user's local application data (an interactive run; the registered service names its folder, <see cref="SuiteEnvironment.ResolveServiceFolder"/>).</summary>
     public static string DefaultDirectory(Func<string, string?>? environment = null) =>
-        SuiteEnvironment.ResolveDataFolder(ServiceName, environment, Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "dbdatarunner", "server"));
+        SuiteEnvironment.ResolveDataFolder(ServiceName, environment, Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "dbdatakit-runner", "server"));
 
     /// <summary>The state settings the environment names; SQLite in the directory when it names none.</summary>
     public static StateSettings StateFrom(Func<string, string?>? environment, string? engineFlag = null) =>

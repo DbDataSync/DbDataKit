@@ -5,7 +5,7 @@ namespace DbDataGateway.Tests.Auth;
 
 /// <summary>
 /// Pins the stored password format. The golden hashes were produced by the previous, Gateway-owned
-/// <c>PasswordHasher</c> (<c>dbdatagateway hash-password</c> before the shared hasher was adopted); the shared
+/// <c>PasswordHasher</c> (<c>dbdatakit-gateway hash-password</c> before the shared hasher was adopted); the shared
 /// <c>DbDataKit.Secrets.PasswordHasher</c> behind the adapter must keep verifying them.
 /// </summary>
 public class PasswordHasherCompatibilityTests

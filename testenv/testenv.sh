@@ -14,8 +14,8 @@
 # extended by testenv/env/<product>.map with the few names that suite reads and the canonical set does not have (every name starts DBDATAKIT_TEST_,
 # docs/testing-environment.md):
 #
-#   eval "$(testenv/testenv.sh env dbdatagateway)"                         in a shell
-#   testenv/testenv.sh env dbdatagateway --dotenv >> "$GITHUB_ENV"         in a GitHub Actions job, for the steps after it
+#   eval "$(testenv/testenv.sh env dbdatakit-gateway)"                         in a shell
+#   testenv/testenv.sh env dbdatakit-gateway --dotenv >> "$GITHUB_ENV"         in a GitHub Actions job, for the steps after it
 #
 # Canonical variables, each only when its engine is running:
 #   mssql     DBDATAKIT_TEST_MSSQL            ADO.NET connection string (SqlClient)

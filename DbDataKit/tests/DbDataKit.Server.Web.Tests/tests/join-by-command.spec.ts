@@ -110,7 +110,7 @@ test.describe.serial('adding a server by the command the console makes', () => {
     await page.getByTestId('rail-instances').click()
     const row = page.locator('[data-testid^="instance-row-"]').filter({ hasText: runnerUrl })
     await expect(row.getByTestId('instance-status')).toHaveText('Ready', { timeout: 30_000 })
-    await expect(row).toContainText('dbdatarunner')
+    await expect(row).toContainText('dbdatakit-runner')
 
     // tidy: forget it, so the console's list is as the other stories expect it
     await row.getByTestId('instance-forget-button').click()

@@ -33,7 +33,7 @@ public sealed class DeploymentLineageTests
         public DefinitionPublisher Publisher { get; }
         public RunnerInstances Instances { get; }
 
-        public Guid Runner(string host) => Instances.Register("dbdatarunner", host, "1.0", moduleVersions: null);
+        public Guid Runner(string host) => Instances.Register("dbdatakit-runner", host, "1.0", moduleVersions: null);
 
         private int _published;
 

@@ -40,11 +40,11 @@ After you sign in, **Setup** (under **Settings** in the navigation on the left) 
 
 ## 3. Confirm the servers
 
-Each server announces itself to the console and waits. In the web app open **Servers**: the waiting ones are listed above the paired ones, each with a Confirm button. Confirm each of them (`dbdatagateway`). The same from the command line:
+Each server announces itself to the console and waits. In the web app open **Servers**: the waiting ones are listed above the paired ones, each with a Confirm button. Confirm each of them (`dbdatakit-gateway`). The same from the command line:
 
 ```
 docker compose -f dist/compose/quickstart.yml exec console dotnet /app/dbdatakit-console.dll instance pending
-docker compose -f dist/compose/quickstart.yml exec console dotnet /app/dbdatakit-console.dll instance confirm dbdatagateway
+docker compose -f dist/compose/quickstart.yml exec console dotnet /app/dbdatakit-console.dll instance confirm dbdatakit-gateway
 ```
 
 A confirmed server shows as ready, with its version, and its screens open from its entry in the list.
@@ -70,4 +70,4 @@ docker compose -f dist/compose/quickstart.yml down -v     # starts from nothing 
 * A server missing from the waiting list: it announces every half minute, so wait a little, then check its log.
 * Ports 7800, 7821 and 15434 must be free on the machine. Change the left-hand number of the `ports:` entry in `dist/compose/quickstart.yml` to move one.
 * The test engines of this repository use 15434 for `postgres16`: run `testenv/testenv.sh down` before you start the quickstart (it also deletes the test engines' volumes, so their databases are gone), or move the demo database's port.
-* `dist/compose/check.sh dist/compose/quickstart.yml dbdatagateway` starts a fresh copy, confirms every server and checks the console lists them as ready, then removes it; CI runs the same.
+* `dist/compose/check.sh dist/compose/quickstart.yml dbdatakit-gateway` starts a fresh copy, confirms every server and checks the console lists them as ready, then removes it; CI runs the same.

@@ -7,7 +7,7 @@ export interface ApprovalRow {
   key: string
   server: string
   serverName: string
-  product: 'dbdatagateway'
+  product: 'dbdatakit-gateway'
   kind: 'change-request' | 'app-trust' | 'mcp-step'
   /** What waits, as the owning screen names it: the model, the agent's tool, or `<app> version <n>`. */
   subject: string
@@ -36,7 +36,7 @@ export interface McpApprovalList {
 /** The waiting steps of a Gateway's `mcp` module as rows: always an agent's step, with the sentence the module wrote about it. The server refuses an answer from anyone who may not give it (the requester, a token), and says so. */
 export function mcpRows(server: InstanceSummary, list: McpApprovalList): ApprovalRow[] {
   return list.approvals.filter((a) => a.status === 'pending').map((a) => ({
-    key: `${server.id}/mcp/${a.id}`, server: server.id, serverName: server.name, product: 'dbdatagateway', kind: 'mcp-step',
+    key: `${server.id}/mcp/${a.id}`, server: server.id, serverName: server.name, product: 'dbdatakit-gateway', kind: 'mcp-step',
     subject: a.tool, detail: a.summary, by: a.agent, byAgent: true, since: a.asked_at, canDecide: true,
     link: `/servers/${server.id}`, mcp: { id: a.id },
   }))
@@ -60,7 +60,7 @@ export function gatewayStoreRows(server: InstanceSummary, model: string, list: S
   return list.requests.filter((r) => r.state === 'pending').map((r) => {
     const changes = `${r.change_count} change${r.change_count === 1 ? '' : 's'}`
     return {
-      key: `${server.id}/${model}/${r.id}`, server: server.id, serverName: server.name, product: 'dbdatagateway', kind: 'change-request',
+      key: `${server.id}/${model}/${r.id}`, server: server.id, serverName: server.name, product: 'dbdatakit-gateway', kind: 'change-request',
       subject: model, detail: r.description ? `${r.description} (${changes})` : changes,
       by: r.proposed_by_name ?? r.proposed_by, byAgent: r.by_agent, since: r.proposed_at, canDecide: list.can_decide,
       link: `/servers/${server.id}`,
@@ -84,7 +84,7 @@ export interface GatewayAppDetail {
 export function appRows(server: InstanceSummary, detail: GatewayAppDetail): ApprovalRow[] {
   const served = detail.serving ?? 0
   return detail.versions.filter((v) => v.trust === 'trusted' && !v.approval_id && v.version >= served).map((v) => ({
-    key: `${server.id}/app/${detail.name}/${v.version}`, server: server.id, serverName: server.name, product: 'dbdatagateway', kind: 'app-trust',
+    key: `${server.id}/app/${detail.name}/${v.version}`, server: server.id, serverName: server.name, product: 'dbdatakit-gateway', kind: 'app-trust',
     subject: `${detail.name} version ${v.version}`,
     detail: v.serving ? 'Served now and asks to be trusted, with no approval for these files: it runs sandboxed or not at all' : 'Asks to be trusted: it needs an approval for these exact files before it is served as trusted',
     by: v.published_by, byAgent: false, since: v.published_at, canDecide: detail.caller.can_approve,
@@ -145,7 +145,7 @@ export async function loadApprovals(servers: InstanceSummary[]): Promise<{ rows:
   const problems: { server: string; message: string }[] = []
   await Promise.all(servers.filter((s) => s.reachable).map(async (server) => {
     try {
-      if (server.product === 'dbdatagateway') {
+      if (server.product === 'dbdatakit-gateway') {
         const { apps } = await request<{ apps: GatewayAppSummary[] }>(relay(server, '/api/v1/apps'))
         const details = await Promise.all(apps.map((a) => request<GatewayAppDetail>(relay(server, `/api/v1/apps/${enc(a.name)}`))))
         details.forEach((d) => rows.push(...appRows(server, d)))

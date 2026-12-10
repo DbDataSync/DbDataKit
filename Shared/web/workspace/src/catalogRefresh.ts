@@ -57,8 +57,8 @@ const serversOf = (product: string) => () =>
 
 /** The console's routes of a read. They are the console's own, whatever server the module talks to (`HOST_OWN` in the shell). */
 export const catalogReadApi = {
-  runners: serversOf('dbdatarunner'),
-  gateways: serversOf('dbdatagateway'),
+  runners: serversOf('dbdatakit-runner'),
+  gateways: serversOf('dbdatakit-gateway'),
   gatewayRead: (workspace: string, project: string, body: GatewayReadRequest) =>
     request<GatewayReadAnswer>(`${base(workspace, project)}/gateway-read`, { method: 'POST', body: JSON.stringify(body) }),
   channels: (workspace: string, project: string, runner: string, connection: string) =>

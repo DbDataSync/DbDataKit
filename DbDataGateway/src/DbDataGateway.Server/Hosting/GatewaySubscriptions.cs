@@ -31,7 +31,7 @@ public sealed class HomeSubscriberDirectory(GatewayViews views) : ISubscriberDir
 /// </summary>
 public sealed class GatewaySubscriptions : BackgroundService
 {
-    public const string RunService = "dbdatagateway";
+    public const string RunService = "dbdatakit-gateway";
 
     private readonly GatewayViews _views;
     private readonly StateDatabase _state;

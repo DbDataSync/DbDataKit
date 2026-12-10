@@ -285,7 +285,7 @@ public sealed class ConfigStartupTests
     public async Task A_clean_start_leaves_no_failure_file_and_removes_the_one_earlier_releases_wrote()
     {
         var dir = NewDataDirectory(null);
-        File.WriteAllText(Path.Combine(dir, "start-failure.txt"), "dbdatagateway did not start (an earlier release)");
+        File.WriteAllText(Path.Combine(dir, "start-failure.txt"), "dbdatakit-gateway did not start (an earlier release)");
         using var stop = new CancellationTokenSource();
         var run = Cli.RunAsync(["server", "run", $"--Gateway:DataDirectory={dir}", "--Gateway:FlightSql:Listen=http://127.0.0.1:0", "--Gateway:Public:Listen=https://127.0.0.1:0", "--Gateway:Tls:Mode=None", "--Gateway:Management:Enabled=false", .. TestGateway.StateArguments(dir)],
             new DbDataKit.Cli.CliContext(TextWriter.Null, TextWriter.Null, TextReader.Null, stop.Token));

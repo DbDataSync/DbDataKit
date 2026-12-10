@@ -34,11 +34,11 @@ public sealed class ConsoleStateConnectionsTests : IAsyncLifetime
 
     public async ValueTask InitializeAsync()
     {
-        store = await PairableServer.StartAsync(product: "dbdataworkspace", instanceId: "store-1", map: (server, _, _) =>
+        store = await PairableServer.StartAsync(product: "dbdatakit-workspace", instanceId: "store-1", map: (server, _, _) =>
         {
             server.MapGet("/api/v1/state", () => Results.Json(new JsonObject
             {
-                ["product"] = "dbdataworkspace", ["engine"] = serverEngine, ["connection"] = serverConnection, ["file"] = serverEngine == "Sqlite" ? "/var/store/state.db" : null,
+                ["product"] = "dbdatakit-workspace", ["engine"] = serverEngine, ["connection"] = serverConnection, ["file"] = serverEngine == "Sqlite" ? "/var/store/state.db" : null,
                 ["maintenance"] = new JsonObject { ["enabled"] = false, ["idle"] = false },
             }));
             server.MapPost("/api/v1/state/move", async (HttpContext context) =>

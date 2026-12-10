@@ -93,7 +93,7 @@ public sealed class ConnectionCopyTests
         Assert.Contains("not a connection name", ConnectionCopy.Plan(Base, ConnectionCopy.Gateway, ConnectionCopy.Gateway, "../x").Problem);
         Assert.Contains("not a connection name", ConnectionCopy.Plan(Base, ConnectionCopy.Gateway, ConnectionCopy.Gateway, new string('a', 65)).Problem);
         Assert.Contains("dbdatasync", ConnectionCopy.Plan(Base, ConnectionCopy.Gateway, "dbdatasync", "a").Problem);   // the deleted Sync server keeps none
-        Assert.Contains("dbdatarunner", ConnectionCopy.Plan(Base, ConnectionCopy.Gateway, "dbdatarunner", "a").Problem);
+        Assert.Contains("dbdatakit-runner", ConnectionCopy.Plan(Base, ConnectionCopy.Gateway, "dbdatakit-runner", "a").Problem);
         Assert.Null(ConnectionCopy.Plan(Base, ConnectionCopy.Gateway, ConnectionCopy.Gateway, "a").Problem);
     }
 

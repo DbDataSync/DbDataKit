@@ -28,7 +28,7 @@ Use `dist` instead of `dist-beta` for the newest stable release, and `dist-snaps
 
 When it returns:
 
-- every service is registered, running and paired with the console: `DbDataKit` (the console), `dbdatagateway`, `DbDataRunner` and
+- every service is registered, running and paired with the console: `DbDataKit` (the console), `DbDataGateway`, `DbDataRunner` and
   `DbDataWorkspace`;
 - the console's address and a **setup link** for the first administrator are printed. The link is also in
   `C:\ProgramData\DbDataKit\server\FIRST-RUN.txt`.

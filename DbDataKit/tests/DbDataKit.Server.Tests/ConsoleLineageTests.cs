@@ -36,7 +36,7 @@ public sealed class ConsoleLineageTests : IAsyncLifetime
 
     public async ValueTask InitializeAsync()
     {
-        sync = await PairableServer.StartAsync(product: "dbdatarunner", instanceId: "sync-1", map: (server, _, _) =>
+        sync = await PairableServer.StartAsync(product: "dbdatakit-runner", instanceId: "sync-1", map: (server, _, _) =>
         {
             server.MapGet("/api/v1/lineage", () =>
             {
@@ -53,9 +53,9 @@ public sealed class ConsoleLineageTests : IAsyncLifetime
                 return Results.Json(document);
             });
         });
-        build = await PairableServer.StartAsync(product: "dbdatarunner", instanceId: "build-1", map: (server, _, _) =>
+        build = await PairableServer.StartAsync(product: "dbdatakit-runner", instanceId: "build-1", map: (server, _, _) =>
             server.MapGet("/api/v1/lineage", () => { var document = LineageJson.Write(BuildGraph()); document["problems"] = new JsonArray(); return Results.Json(document); }));
-        gateway = await PairableServer.StartAsync(product: "dbdatagateway", instanceId: "gateway-1", map: (server, _, _) =>
+        gateway = await PairableServer.StartAsync(product: "dbdatakit-gateway", instanceId: "gateway-1", map: (server, _, _) =>
             server.MapGet("/api/v1/lineage", () => Results.Json(LineageJson.Write(LineageGraph.Empty))));
         app = TestConsole.Build(new ConsoleSettings(directory, new Uri("https://localhost:0")), ConsoleHost.Certificate(directory), _ => { }, webRoot: Path.Combine(directory, "none"));
         await app.StartAsync();

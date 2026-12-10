@@ -95,25 +95,21 @@ public static class StateTopology
     public static StateScope ScopeFor(StateTopologyKind kind, StateScope product, string? group, string program) =>
         kind switch
         {
-            StateTopologyKind.Install => new StateScope(Valid(group ?? product.Group ?? "main", "--group"), Valid(product.Service ?? ServiceOf(program), "the service name")),
+            StateTopologyKind.Install => new StateScope(Valid(group ?? product.Group ?? "main", "--group"), Valid(product.Service ?? ServiceOf(program), "the service name", dashes: true)),
             _ => new StateScope(Valid(group ?? product.Group ?? "main", "--group"), product.Service ?? "main"),
         };
 
     /// <summary>
-    /// The service a program of the suite runs, by the service's name: <c>dbdatakit-gateway</c> runs <c>dbdatagateway</c>, and the console's
-    /// <c>dbdatakit-console</c> runs <c>dbdatakit</c>. Any other program is its own service's name.
+    /// The service a program of the suite runs, by the service's name: a program is its own service's name (<c>dbdatakit-gateway</c> runs
+    /// <c>dbdatakit-gateway</c>).
     /// </summary>
-    public static string ServiceOf(string program) => program switch
-    {
-        "dbdatakit-console" => "dbdatakit",
-        _ when program.StartsWith("dbdatakit-", StringComparison.Ordinal) => "dbdata" + program["dbdatakit-".Length..],
-        _ => program,
-    };
+    public static string ServiceOf(string program) => program;
 
-    private static string Valid(string name, string what) =>
-        name.Length > 0 && name.All(c => char.IsAsciiLetterOrDigit(c) || c == '_') && !char.IsAsciiDigit(name[0])
+    // A service's name is its program (dbdatakit-gateway), whose dashes become underscores where it is part of a schema name.
+    private static string Valid(string name, string what, bool dashes = false) =>
+        name.Length > 0 && name.All(c => char.IsAsciiLetterOrDigit(c) || c == '_' || (dashes && c == '-')) && !char.IsAsciiDigit(name[0]) && name[0] != '-'
             ? name
-            : throw new StateTopologyException($"{what} '{name}' is not a plain name (letters, digits and underscores, not starting with a digit): it becomes part of a schema name.");
+            : throw new StateTopologyException($"{what} '{name}' is not a plain name (letters, digits and underscores{(dashes ? ", and dashes" : "")}, not starting with a digit): it becomes part of a schema name.");
 
     /// <summary>True when two settings put the state in the same place with the same namespaces (what <c>state init</c> calls "nothing to change").</summary>
     public static bool Same(StateSettings a, StateSettings b) =>

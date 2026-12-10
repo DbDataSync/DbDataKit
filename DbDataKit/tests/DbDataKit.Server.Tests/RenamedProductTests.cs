@@ -16,11 +16,11 @@ public sealed class RenamedProductTests
         var why = pending.Announce(Announced("dbdataproxy"), null);
         Assert.NotNull(why);
         Assert.Contains("DbDataProxy is now DbDataGateway", why);
-        Assert.Contains("dbdatagateway", why);
-        Assert.Null(pending.Announce(Announced("dbdatagateway"), null));
+        Assert.Contains("dbdatakit-gateway", why);
+        Assert.Null(pending.Announce(Announced("dbdatakit-gateway"), null));
         File.Delete(path);
     }
 
     [Fact]
-    public void Only_the_old_name_has_a_message() => Assert.Null(RenamedProducts.Message("dbdatagateway"));
+    public void Only_the_old_name_has_a_message() => Assert.Null(RenamedProducts.Message("dbdatakit-gateway"));
 }

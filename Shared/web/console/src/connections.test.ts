@@ -4,8 +4,8 @@ import { canCopy, copyFailure, keepsConnections, loadConnections, gatewayConnect
 import type { InstanceSummary } from './api'
 
 const server = (id: string, name: string, product: string, reachable = true): InstanceSummary => ({ id, name, url: 'https://x', product, version: '1', apiVersion: 1, reachable, ready: true, problem: null, pairedAt: null })
-const second = server('p2', 'Gateway core', 'dbdatagateway')
-const gateway = server('p1', 'Gateway edge', 'dbdatagateway')
+const second = server('p2', 'Gateway core', 'dbdatakit-gateway')
+const gateway = server('p1', 'Gateway edge', 'dbdatakit-gateway')
 const build = server('b1', 'Build', 'dbdatabuild')
 
 afterEach(() => vi.unstubAllGlobals())
@@ -20,7 +20,7 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 
 describe('the connections view', () => {
   it('describes a Gateway data source by what it may do and who manages it', () => {
-    expect(gatewayConnectionRow(gateway, { name: 'erp', engine: 'sqlserver', access: 'readonly', valid: true, managed_by: null })).toMatchObject({ detail: 'readonly, by hand', product: 'dbdatagateway' })
+    expect(gatewayConnectionRow(gateway, { name: 'erp', engine: 'sqlserver', access: 'readonly', valid: true, managed_by: null })).toMatchObject({ detail: 'readonly, by hand', product: 'dbdatakit-gateway' })
     expect(gatewayConnectionRow(gateway, { name: 'wh', engine: 'sqlserver', access: 'readwrite', valid: true, managed_by: 'build-1' }).detail).toBe('readwrite, managed by build-1')
     expect(gatewayConnectionRow(gateway, { name: 'bad', engine: null, access: null, valid: false, managed_by: null })).toMatchObject({ valid: false, detail: 'the file is not valid' })
   })
@@ -31,7 +31,7 @@ describe('the connections view', () => {
       '/relay/p1/api/v1/data-sources': () => json({ data_sources: [{ name: 'erp', engine: 'sqlserver', access: 'readonly', valid: true, managed_by: null }] }),
     })
 
-    const { rows, problems } = await loadConnections([second, gateway, build, server('s1', 'Sync', 'dbdatasync'), server('x', 'Down', 'dbdatagateway', false)])
+    const { rows, problems } = await loadConnections([second, gateway, build, server('s1', 'Sync', 'dbdatasync'), server('x', 'Down', 'dbdatakit-gateway', false)])
 
     expect(problems).toEqual([])
     expect(rows.map((r) => `${r.serverName}/${r.name}`)).toEqual(['Gateway core/alpha', 'Gateway core/zeta', 'Gateway edge/erp'])
@@ -50,7 +50,7 @@ describe('the connections view', () => {
   })
 
   it('keeps connections on Gateways that answer, and nowhere else', () => {
-    expect([second, gateway, build, server('s1', 'Sync', 'dbdatasync'), server('x', 'Down', 'dbdatagateway', false)].map(keepsConnections)).toEqual([true, true, false, false, false])
+    expect([second, gateway, build, server('s1', 'Sync', 'dbdatasync'), server('x', 'Down', 'dbdatakit-gateway', false)].map(keepsConnections)).toEqual([true, true, false, false, false])
     const ds = (name: string) => gatewayConnectionRow(gateway, { name, engine: 'x', access: null, valid: true, managed_by: null })
     expect(sortConnections([ds('b'), ds('a')]).map((r) => r.name)).toEqual(['a', 'b'])
   })
