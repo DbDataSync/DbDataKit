@@ -242,3 +242,5 @@ backup/ci-23-try
 backup/owner-answers
 # --- group 37: pull request #447's branch (2026-12-06): the session-start hook starting PostgreSQL, closed by the owner; CLOUDDEV-8 ported what still fit onto today's hook (backup/clouddev-8, batch 23)
 claude/gifted-wozniak-8lddde
+# --- group 38: the S12 flake entry and CI-50 (2026-12-10): backup/ci-flake-s12 held one commit, put on main by cherry-pick as c78d907eb
+backup/ci-flake-s12
