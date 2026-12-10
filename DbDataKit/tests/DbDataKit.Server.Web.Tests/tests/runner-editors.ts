@@ -79,7 +79,7 @@ export async function mockRunner(page: Page): Promise<MockRunner> {
     const task = { package: 'orders', channel: 'prod', task: 'load', version: 1, next_due: null, last_run: null, running: 0, queued: gpu ? 0 : 1, next_attempt_at: null, paused: false, paused_by: null, problem: null, required_labels: ['gpu'], owner: 'runner',
       waiting_reason: gpu ? null : "No live runner has the label 'gpu' that the task requires." }
     if (method === 'GET' && tail === 'status') {
-      return json(route, { product: 'dbdatarunner', version: '1', group: 'main', running: true, state_engine: 'sqlite', channels: ['prod', 'test'], capabilities: {}, tasks: [task], instances: mock.instances.filter((i) => i.live).map(instanceRow), problems: [] })
+      return json(route, { product: 'dbdatarunner', version: '1', group: 'main', running: true, state_engine: 'postgres', channels: ['prod', 'test'], capabilities: {}, tasks: [task], instances: mock.instances.filter((i) => i.live).map(instanceRow), problems: [] })
     }
     if (method === 'GET' && tail === 'instances') return json(route, { group: 'main', this: mock.instances[0]!.id, instances: mock.instances.map(instanceRow) })
     if (method === 'PUT' && parts[0] === 'instances' && parts[2] === 'labels') {

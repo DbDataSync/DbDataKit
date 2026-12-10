@@ -6,11 +6,12 @@ import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { useStateDatabase } from '../e2e-state'
 
 // Plan 26 AP17 (and AP27): a report server embedded in an app of views. The app's dashboard has three `embed` widgets: one at an origin the manifest asked for and an administrator approved (a frame), one at an origin the
 // manifest asked for and nobody approved (only the link, and the document's `frame-src` does not list it), and one at an approved origin that never answers (a server that accepts the connection and says nothing, as a report
 // server that wants a Windows sign-in this browser cannot give does: after 15 seconds the frame is replaced by the link and "Cannot show this report here"). The identity home's own origin stands in for the report server
-// that answers (`/health/live`), as `apps-policy.spec.ts` does. Needs the built Gateway with the views runtime next to it (`Shared/web/view-app` built and copied to `apps-views`), no PostgreSQL and no Store: the dashboard reads no data.
+// that answers (`/health/live`), as `apps-policy.spec.ts` does. Needs the built Gateway with the views runtime next to it (`Shared/web/view-app` built and copied to `apps-views`), no Store: the dashboard reads no data (the Gateway keeps its state in a PostgreSQL database of its own, e2e-state.ts).
 // It enrols a person at the home with an invitation, so it sorts after `first-run` and `identity-home` (`views-` does). Written for plan 26 AP17/AP27; not run where it was written (no browser, no Gateway build there).
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -93,6 +94,7 @@ test.beforeAll(async () => {
     `identity: { listen: https://127.0.0.1:${homePort} }`,
     `apps: { listen: https://127.0.0.1:${appsPort}, home: { clientId: '__CLIENT__' } }`, '',
   ].join('\n'))
+  useStateDatabase(settings, 'views_apps_embed_gateway')   // the Gateway's state: a PostgreSQL database of its own (e2e-state.ts)
   const registered = run(['identity', 'client-add', '--name', 'Apps host', '--public', '--redirect', `${appsUrl}/apps/-/callback`])
   fs.writeFileSync(settings, fs.readFileSync(settings, 'utf8').replace('__CLIENT__', registered.client_id))
 

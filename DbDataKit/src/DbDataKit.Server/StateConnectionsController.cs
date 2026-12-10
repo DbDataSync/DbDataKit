@@ -129,7 +129,7 @@ public sealed class StateConnectionsController(ConsoleStateConnections connectio
             // an older server answers without the steps: the checks the console can make itself
             if (dryCode != 404)
             {
-                var report = await TestAsync(connection);
+                var report = await TestAsync(connection!);
                 foreach (var step in report.Steps) Add($"target {step.Name}", step.Status != "failed", step.Message);
                 if (report.Ok) Add("target empty", report.Empty, report.Empty ? "The target holds no module: it can take the state." : EmptySentence(report));
             }

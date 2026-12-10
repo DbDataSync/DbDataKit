@@ -18,7 +18,7 @@ const current = (d: Stored) => d.versions.find((v) => v.version === d.version)!
 const titleOf = (text: string) => /^title: (.*)$/m.exec(text)?.[1]?.trim() ?? /"title"\s*:\s*"([^"]*)"/.exec(text)?.[1] ?? 'Untitled'
 
 /**
- * The module's routes for a person's own documents as the console's relay shows them: a **fake of the module's rules** (the real ones are `ViewsUserDocumentsTests`, through the real host on SQLite, SQL Server and PostgreSQL): who owns
+ * The module's routes for a person's own documents as the console's relay shows them: a **fake of the module's rules** (the real ones are `ViewsUserDocumentsTests`, through the real host on SQL Server and PostgreSQL): who owns
  * what, who may open what (own, or shared to them by name, role or everyone), a stale save is a 409, every save is a version, restore is a new version. The person is the one the story names (`as`), so one page shows two people;
  * the rows follow the person (the fake gives each its own number for the same widget). `bump` is a save made behind the page's back, for the conflict.
  */

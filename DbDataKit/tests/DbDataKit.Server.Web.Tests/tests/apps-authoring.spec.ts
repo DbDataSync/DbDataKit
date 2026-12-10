@@ -6,6 +6,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import pg from 'pg'
+import { useStateDatabase } from '../e2e-state'
 
 // Plan 22a GP34: an app made from the template (`apps new`), built from the vendored package store (`apps build`, GP32 and GP33) and served by the apps host, whose screens are three view-spec/1 files drawn by the
 // library's components: a grid that lists, a form that edits (a rule violation of the model is shown against its field) and a dashboard. Then the dashboard's spec is replaced by a page of code (a component
@@ -128,6 +129,7 @@ test.beforeAll(async () => {
     `identity: { listen: https://127.0.0.1:${homePort} }`,
     `apps: { listen: https://127.0.0.1:${appsPort}, home: { clientId: '__CLIENT__' }, packageStore: '${packageStore}', allowedPackages: [] }`, '',
   ].join('\n'))
+  useStateDatabase(settings, 'apps_authoring_gateway')   // the Gateway's state: a PostgreSQL database of its own (e2e-state.ts)
   const registered = run(gatewayDll, gatewayDirectory, ['identity', 'client-add', '--name', 'Apps host', '--public', '--redirect', `${appsUrl}/apps/-/callback`])
   fs.writeFileSync(settings, fs.readFileSync(settings, 'utf8').replace('__CLIENT__', registered.client_id))
 
