@@ -1327,6 +1327,8 @@ A test project adds `<DbDataKitReference Include="Testing.Ports" />`; a product'
   ports step ("The start failed at the ports step: Port 21043 cannot be bound"), the helper starts it again on new ports, up to five times. A
   program the test expects to end, such as a start refused at its join step, starts through `RealProcess.StartUntilItEndsAsync`, which does the
   same for an end at the ports step.
+  The programs are not started on port 0 with the test reading the bound port back: a Gateway of a group must listen on the group's ports,
+  and the setup and join tests compare the ports written in the settings with what the console lists, so they would need the restart anyway.
 - `TestPorts.Free()` hands out ports between 20000 and 30000, below the range the system gives outgoing connections and port-0 binds (32768 and up
   on Linux, 49152 and up on Windows), each once per test process.
 
