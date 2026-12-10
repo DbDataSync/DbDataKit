@@ -8,7 +8,7 @@ using DbDataKit.Web.Trust;
 namespace DbDataRunner.Server;
 
 /// <summary>
-/// The runner's state database (plan 28a R10, plan 29): SQLite in <c>state.db</c> in the server's directory by default, or SQL Server or PostgreSQL when the operator names one
+/// The runner's state database (plan 28a R10, plan 29): SQL Server or PostgreSQL, as the operator names it
 /// (<see cref="RunnerSettings.StateEngineVariable"/>, <see cref="RunnerSettings.StateConnectionVariable"/>; the same two settings the console reads, until the shared <c>state</c> section of plan 29b C07 replaces them). It is built from
 /// the modules a runner needs: <c>runner</c> (its instances, capabilities, posture choices and the task projection), <c>runs</c> (the run history and logs), <c>runner_progress</c> (what a task got to), <c>scheduling</c> (the work queue,
 /// leases, run locks, job state and pauses), <c>definitions</c> and <c>payloads</c> (the published package versions and their files), <c>audit</c> (who paused, resumed and started what), <c>notifications</c> and <c>trust</c> (the
@@ -35,21 +35,29 @@ public static class RunnerState
 
     /// <summary>
     /// The state settings and where each came from (plan 29b C07): the flags, then <see cref="RunnerSettings.StateEngineVariable"/> and <see cref="RunnerSettings.StateConnectionVariable"/> (then the install's), then the <c>state:</c> section of
-    /// <c>server.yaml</c> in the directory, then SQLite in <c>state.db</c>. The file is read strictly and never created.
+    /// <c>server.yaml</c> in the directory; nothing named is refused when the state is opened. The file is read strictly and never created.
     /// </summary>
     public static ResolvedState Resolve(string directory, Func<string, string?>? environment = null, string? engineFlag = null, string engineFlagName = "--state-engine") =>
         StateSettingsResolver.Resolve(SuiteEnvironment.StateInputs(RunnerSettings.ServiceName, SettingsFile(directory), engineFlag, engineFlagName, null, "--state-connection", environment));
 
     public static string PathIn(string directory) => Path.Combine(directory, FileName);
 
-    public static bool IsGroup(StateDatabase state) => DbDataKit.Runner.RunnerNames.IsGroup(state);
-
-    /// <summary>Opens the state (and makes or migrates it). A server engine's connection string may name secrets, looked up in the environment (<c>DBDATAKIT_SECRET_*</c>).</summary>
+    /// <summary>
+    /// Opens the state (and makes or migrates it) on SQL Server or PostgreSQL; settings that name SQLite, or none, are refused naming the setting (<see cref="ServiceStateEngine"/>). The connection string may
+    /// name secrets, looked up in the environment (<c>DBDATAKIT_SECRET_*</c>).
+    /// </summary>
+    /// <param name="settings">Where the state is; null: <see cref="Resolve"/> without flags.</param>
     public static StateDatabase Open(string directory, StateSettings? settings = null, Func<string, string?>? environment = null, string? group = null, TimeProvider? time = null)
     {
         Directory.CreateDirectory(directory);
-        settings ??= new StateSettings();
-        var secrets = settings.IsSqlite ? null : Secrets(environment);
+        StateSource? source = null;
+        if (settings is null)
+        {
+            var resolved = Resolve(directory, environment);
+            (settings, source) = (resolved.Settings, resolved.Sources.Engine);
+        }
+        ServiceStateEngine.Require(settings, RunnerSettings.ServiceName, "Runner", SettingsFile(directory), source);
+        var secrets = Secrets(environment);
         return StateOpener.Open(settings, PathIn(directory), Modules, ScopeOf(group), secrets, $"{ServiceId} {typeof(RunnerState).Assembly.GetName().Version}", time, new StandardGroupInstanceSource());
     }
 

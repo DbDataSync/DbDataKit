@@ -593,7 +593,7 @@ public sealed class GroupStateTests : IAsyncLifetime
             await Serves(c, "an instance started after");
 
             // the client takes the data source away: no instance serves it any more
-            var retire = new PublishedDataSources(new DefinitionStore(c.Services.GetRequiredService<StateDatabase>()), c.Services.GetRequiredService<StateDatabase>(), Path.Combine(_root, "unused"), () => { });
+            var retire = new PublishedDataSources(new DefinitionStore(c.Services.GetRequiredService<StateDatabase>()), Path.Combine(_root, "unused"), () => { });
             retire.Retire("sales-ro", "ada");
             for (var i = 0; i < 100 && b.Services.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<GatewayOptions>>().CurrentValue.DataSources.ContainsKey("sales-ro"); i++) await Task.Delay(100);
             Assert.False(b.Services.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<GatewayOptions>>().CurrentValue.DataSources.ContainsKey("sales-ro"));

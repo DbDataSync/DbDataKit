@@ -93,7 +93,7 @@ public static class RunnerCli
             }));
     }
 
-    /// <summary>The shared <c>state show|test|grants</c> verbs over the runner's state: SQLite in <c>state.db</c> in its directory unless the environment names a server engine (<c>--engine</c> overrides the engine), built from <see cref="RunnerState.Modules"/>.</summary>
+    /// <summary>The shared <c>state show|test|grants</c> verbs over the runner's state: the database the environment or <c>server.yaml</c> names (<c>--engine</c> overrides the engine), built from <see cref="RunnerState.Modules"/>.</summary>
     private static Noun StateNoun(Func<string, string?>? environment) => DbDataKit.State.Cli.StateVerbs.Create(new DbDataKit.State.Cli.StateVerbContext(
         Program, "the runner",
         args =>
@@ -101,7 +101,7 @@ public static class RunnerCli
             var directory = DirectoryOf(args, environment);
             return DbDataKit.State.Cli.StateTarget.From(RunnerState.Resolve(directory, environment, args.Get("engine"), "--engine"), RunnerState.PathIn(directory), () => RunnerState.Secrets(environment), RunnerState.SettingsFile(directory));
         },
-        RunnerState.Modules, RunnerState.ScopeOf(), ["engine", "repo"], "[--engine mssql|postgres] [--repo <server directory>]"));
+        RunnerState.Modules, RunnerState.ScopeOf(), ["engine", "repo"], "[--engine mssql|postgres] [--repo <server directory>]") { ServerEnginesOnly = true });
 
     /// <summary>The server's certificate is self-signed, so a probe of its own address cannot validate it; it is accepted for a loopback address only, where the answer is this machine and the probe reads a status code and no body.</summary>
     private static HttpClient LoopbackTolerantClient() => new(new HttpClientHandler
@@ -168,6 +168,7 @@ public static class RunnerCli
                     DbDataKit.Outbound.OutboundSettings.RefuseInFile(settingsFile, RunnerOutbound.WhereEdited);   // the outbound list is the group's, in its state: a line left in the file stops the start
                     _ = DbDataKit.Outbound.OutboundSettings.ReadRefresh(settingsFile);   // how often the list is read again, read strictly before anything starts
                     var resolvedState = RunnerState.Resolve(directory, environment);
+                    ServiceStateEngine.Require(resolvedState.Settings, RunnerSettings.ServiceName, "Runner", RunnerState.SettingsFile(directory), resolvedState.Sources.Engine);
                     // --listen, else the port pinned in server.yaml, else a free port of the Runner's sub-block (pinned once the server listens on it)
                     listen = ListenPorts.ResolveAll(service, listenFlag, Path.Combine(directory, "server.yaml"), new Uri(RunnerSettings.DefaultListen), step.Options.ExcludedPorts());
                     settings = new RunnerSettings(directory, listen.Address) { ListenAll = listen.Addresses, State = resolvedState.Settings, StateSources = resolvedState.Sources, Channels = RunnerSettings.ChannelsFrom(environment, parsed.Get("channels")), MaxArtifactBytes = RunnerSettings.MaxArtifactBytesFrom(environment), ActivationMaxWait = RunnerSettings.ActivationMaxWaitFrom(environment), Group = RunnerSettings.GroupFrom(environment, parsed.Get("group")), TaskEnvironment = RunnerSettings.TaskEnvironmentFrom(environment), SkipFolderPermissionsCheck = skip.IsOn, Development = parsed.Has(DevelopmentFlag.FlagName) };

@@ -15,7 +15,7 @@ public sealed class GroupSecretStore(Func<StateDatabase> state, Func<GroupSessio
 {
     public const string ManagedPrefix = "dbdatakit:gateway:managed-";
 
-    private readonly DbDataKit.Web.Trust.GroupStateSecretStore _store = new(state, () => key().Key, ManagedPrefix, () => GatewayState.IsGroup(state()));
+    private readonly DbDataKit.Web.Trust.GroupStateSecretStore _store = new(state, () => key().Key, ManagedPrefix);
 
     // the listing has always named every row of the group's table, whatever its prefix
     private readonly DbDataKit.Web.Trust.GroupStateSecretStore _all = new(state, () => key().Key, "");

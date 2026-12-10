@@ -5,11 +5,10 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace DbDataKit.Server;
 
-/// <param name="Engine"><c>postgres</c>, <c>mssql</c> or <c>sqlite</c>.</param>
+/// <param name="Engine"><c>postgres</c> or <c>mssql</c>.</param>
 /// <param name="Connection">Server, database and login, without the password.</param>
-/// <param name="Path">The file of a SQLite state (in a move, a path on the server that is moved).</param>
 /// <param name="Password">Stored in the console's secret store; empty on an edit keeps the stored one.</param>
-public sealed record SaveStateConnectionRequest(string Engine, string? Connection, string? Path, string? Password, string? Note);
+public sealed record SaveStateConnectionRequest(string Engine, string? Connection, string? Password, string? Note);
 
 /// <param name="Server">The paired server whose state is moved: its id or name.</param>
 /// <param name="Connection">The name of the state connection that is the target.</param>
@@ -35,12 +34,12 @@ public sealed class StateConnectionsController(ConsoleStateConnections connectio
         var uses = await ServerStatesAsync(cancellationToken);
         var rows = await Task.WhenAll(connections.All().Select(async c =>
         {
-            var identity = ConsoleStateConnections.IdentityOf(c.Engine, c.Connection, c.Path);
+            var identity = ConsoleStateConnections.IdentityOf(c.Engine, c.Connection);
             var report = await TestAsync(c);
             return new
             {
-                name = c.Name, engine = c.Engine, connection = c.Engine == "sqlite" ? c.Path : DbDataKit.Secrets.ConnectionStringReferences.Mask(c.Connection), note = c.Note,
-                secret = c.Engine == "sqlite" ? null : ConsoleStateConnections.SecretNameOf(c.Name).ToString(),
+                name = c.Name, engine = c.Engine, connection = DbDataKit.Secrets.ConnectionStringReferences.Mask(c.Connection), note = c.Note,
+                secret = ConsoleStateConnections.SecretNameOf(c.Name).ToString(),
                 reachable = report.Reachable, empty = report.Empty, ok = report.Ok, sentence = report.Sentence,
                 modules = report.Modules.Select(m => new { m.Module, m.Scope, m.Version }),
                 usedBy = uses.Where(u => u.Identity == identity).Select(u => new { u.Id, u.Name, u.Product }).ToList(),
@@ -54,8 +53,8 @@ public sealed class StateConnectionsController(ConsoleStateConnections connectio
     {
         try
         {
-            var saved = await connections.SaveAsync(name, request.Engine, request.Connection, request.Path, request.Password, request.Note, cancellationToken);
-            return Ok(new { name = saved.Name, engine = saved.Engine, connection = saved.Connection is null ? saved.Path : DbDataKit.Secrets.ConnectionStringReferences.Mask(saved.Connection) });
+            var saved = await connections.SaveAsync(name, request.Engine, request.Connection, request.Password, request.Note, cancellationToken);
+            return Ok(new { name = saved.Name, engine = saved.Engine, connection = DbDataKit.Secrets.ConnectionStringReferences.Mask(saved.Connection) });
         }
         catch (ArgumentException ex) { return BadRequest(new { error = ex.Message }); }
     }
@@ -64,7 +63,7 @@ public sealed class StateConnectionsController(ConsoleStateConnections connectio
     public async Task<IActionResult> Remove(string name, CancellationToken cancellationToken)
     {
         if (connections.Find(name) is not { } found) return NotFound(new { error = "No such state connection." });
-        var identity = ConsoleStateConnections.IdentityOf(found.Engine, found.Connection, found.Path);
+        var identity = ConsoleStateConnections.IdentityOf(found.Engine, found.Connection);
         if ((await ServerStatesAsync(cancellationToken)).Where(u => u.Identity == identity).Select(u => u.Name).ToList() is { Count: > 0 } users)
             return Conflict(new { error = $"{string.Join(", ", users)} use{(users.Count == 1 ? "s" : "")} this state database: move {(users.Count == 1 ? "it" : "them")} elsewhere first, then remove the connection." });
         await connections.RemoveAsync(name, cancellationToken);
@@ -110,7 +109,7 @@ public sealed class StateConnectionsController(ConsoleStateConnections connectio
             return Ok(new { ok, checks, program, old = code == 404 });
         }
 
-        Add("server", true, $"{server!.Name} ({status.Product} {status.Version}) reports its state: engine {state["engine"]?.GetValue<string>() ?? "?"}, connection {state["connection"]?.GetValue<string>() ?? "its own file"}.");
+        Add("server", true, $"{server!.Name} ({status.Product} {status.Version}) reports its state: engine {state["engine"]?.GetValue<string>() ?? "?"}, connection {state["connection"]?.GetValue<string>() ?? "?"}.");
 
         // the target's checks are the server's own, made with its own modules (their tables, their engine features) and its own secret store: the dry run of the move answers them (plan 29b C06)
         var (dryCode, dry) = await relay.CallAsync(server, HttpMethod.Post, "/api/v1/state/move", Payload(connection!, dryRun: true), cancellationToken);
@@ -120,15 +119,15 @@ public sealed class StateConnectionsController(ConsoleStateConnections connectio
                 foreach (var step in steps.OfType<JsonObject>())
                     Add($"target {step["name"]?.GetValue<string>()}", step["status"]?.GetValue<string>() != "failed", step["message"]?.GetValue<string>() ?? "");
             Add("server can open the target", true, dry?["message"]?.GetValue<string>() ?? "The server can open the target.");
-            // the server's own preflight refuses a target that holds a module (409); the console adds what it sees itself when it can reach the target (never a SQLite file, which is on the server's machine)
-            var seen = connection!.Engine == "sqlite" ? null : await TestAsync(connection);
+            // the server's own preflight refuses a target that holds a module (409); the console adds what it sees itself when it can reach the target
+            var seen = await TestAsync(connection!);
             if (seen is { Ok: true, Empty: false }) Add("target empty", false, EmptySentence(seen));
             else Add("target empty", true, "The target holds no module: it can take the state.");
         }
         else
         {
-            // an older server answers without the steps: the checks the console can make itself (never for a SQLite file, which is on the server's machine)
-            if (connection!.Engine != "sqlite" && dryCode != 404)
+            // an older server answers without the steps: the checks the console can make itself
+            if (dryCode != 404)
             {
                 var report = await TestAsync(connection);
                 foreach (var step in report.Steps) Add($"target {step.Name}", step.Status != "failed", step.Message);
@@ -149,8 +148,8 @@ public sealed class StateConnectionsController(ConsoleStateConnections connectio
         }
 
         // never the server's own database
-        var own = ConsoleStateConnections.IdentityOf(state["engine"]?.GetValue<string>(), state["connection"]?.GetValue<string>(), state["file"]?.GetValue<string>());
-        var target = ConsoleStateConnections.IdentityOf(connection!.Engine, connection.Connection, connection.Path);
+        var own = ConsoleStateConnections.IdentityOf(state["engine"]?.GetValue<string>(), state["connection"]?.GetValue<string>());
+        var target = ConsoleStateConnections.IdentityOf(connection!.Engine, connection.Connection);
         Add("not the same database", own != target, own != target ? "The target is not the database the server uses now." : "The target is the database this server already uses: name another.");
 
         return Ok(new { ok, checks, program, maintenance = state["maintenance"] });
@@ -175,7 +174,7 @@ public sealed class StateConnectionsController(ConsoleStateConnections connectio
         return StatusCode(code is >= 200 and < 600 ? code : 502, body ?? new JsonObject { ["error"] = "No answer." });
     }
 
-    private static object Payload(StateConnection connection, bool dryRun) => new { engine = connection.Engine, connection = connection.Connection, sqlite_path = connection.Path, dry_run = dryRun };
+    private static object Payload(StateConnection connection, bool dryRun) => new { engine = connection.Engine, connection = connection.Connection, dry_run = dryRun };
 
     private static string OldServer(string program, StateConnection connection) =>
         $"This server is too old to move its state from the console. On its machine, stop it and run: {program} state move --to-engine {connection.Engine} --to-connection \"{connection.Connection}\" --yes " +
@@ -208,7 +207,7 @@ public sealed class StateConnectionsController(ConsoleStateConnections connectio
         try
         {
             var own = ConsoleState.Resolve(settings.Directory).Settings;
-            uses.Add(new ServerUse("", "this console", ConsoleSettings.Product, ConsoleStateConnections.IdentityOf(own.EngineId, own.ConnectionString, settings.StatePath)));
+            uses.Add(new ServerUse("", "this console", ConsoleSettings.Product, ConsoleStateConnections.IdentityOf(own.EngineId, own.ConnectionString)));
         }
         catch (Exception ex) when (ex is InvalidOperationException or IOException) { /* the console's own settings are not readable: it uses nothing we can name */ }
 
@@ -218,7 +217,7 @@ public sealed class StateConnectionsController(ConsoleStateConnections connectio
             if (!status.Reachable || status.Product is null || !Programs.ContainsKey(status.Product)) return null;
             var (code, state) = await relay.CallAsync(instance, HttpMethod.Get, "/api/v1/state", null, cancellationToken);
             if (code != 200 || state?["engine"]?.GetValue<string>() is not { } engine) return null;
-            return new ServerUse(instance.InstanceId, instance.Name, status.Product, ConsoleStateConnections.IdentityOf(engine, state["connection"]?.GetValue<string>(), state["file"]?.GetValue<string>()));
+            return new ServerUse(instance.InstanceId, instance.Name, status.Product, ConsoleStateConnections.IdentityOf(engine, state["connection"]?.GetValue<string>()));
         }));
         uses.AddRange(asked.OfType<ServerUse>());
         return uses;
