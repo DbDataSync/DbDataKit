@@ -384,7 +384,7 @@ public sealed class WslcContainers : ISandboxContainers, IDisposable
                 string said;
                 lock (this) said = Encoding.UTF8.GetString(relayErrors.ToArray()).Trim();
                 var why = channel.Broken is { } broken
-                    ? $"{broken}, so the run's command did not start"
+                    ? $"{broken.TrimEnd('.')}, so the run's command did not start"
                     : $"The relay in the container of the image {image} did not listen within {wait.TotalSeconds:0} seconds ({e.Message}), so the run's command did not start. The image needs dotnet to run the relay";
                 throw new InvalidOperationException(why + (said.Length > 0 ? "; the relay wrote: " + said : "."), e);
             }

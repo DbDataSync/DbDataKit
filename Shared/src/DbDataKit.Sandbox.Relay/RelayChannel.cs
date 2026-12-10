@@ -36,7 +36,7 @@ public enum RelayEnd
 /// The two ends number the connections they open apart, the starter odd and the relay even, so both can open at once without asking each other.
 /// Each end reads what the other sends as untrusted: a frame it does not expect, one longer than <see cref="MaxPayload"/>, an Open for a number the
 /// other end does not give or for one that is open, or an Open to an end with no target ends the channel and every connection on it, and a
-/// connection over <c>maxConnections</c> is closed as it opens. The relay's Ready frame names the framing's version, and the starter refuses a
+/// connection the other end opens beyond <c>maxConnections</c> of its own is closed as it opens. The relay's Ready frame names the framing's version, and the starter refuses a
 /// relay of another version.
 /// Design: docs/sandbox.md#the-relays-framing
 /// </summary>
@@ -67,7 +67,7 @@ public sealed class RelayChannel : IAsyncDisposable
     /// <param name="output">Where this end's frames go.</param>
     /// <param name="end">Which end this is: the starter numbers the connections it opens odd, the relay even.</param>
     /// <param name="connect">Opens this end's target for each connection the other end opens (on the launcher's end, the caller's socket); null for an end that takes no connections, where an Open from the other end breaks the channel.</param>
-    /// <param name="maxConnections">The most connections open at once, opened by either end; one more opened by the other end is closed as it opens.</param>
+    /// <param name="maxConnections">The most connections the other end may have open at once; one more is closed as it opens. Connections this end opens do not count.</param>
     public RelayChannel(Stream input, Stream output, RelayEnd end, Func<CancellationToken, Task<Stream>>? connect = null, int maxConnections = 64)
     {
         this.input = input;
@@ -281,7 +281,8 @@ public sealed class RelayChannel : IAsyncDisposable
         if (id == 0 || OpensItself(id) || connections.ContainsKey(id))
             throw new InvalidDataException($"an Open frame for the connection {id}, which is open or not a number the other end gives");
         if (connect is null) throw new InvalidDataException("an Open frame to an end that takes no connections");
-        if (connections.Count >= maxConnections)
+        // only the other end's connections count, so connections this end opens never use up what the other end may open
+        if (connections.Keys.Count(c => !OpensItself(c)) >= maxConnections)
         {
             await WriteAsync(RelayFrameType.Close, id, ReadOnlyMemory<byte>.Empty, stop.Token).ConfigureAwait(false);
             return;

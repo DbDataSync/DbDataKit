@@ -203,6 +203,44 @@ public sealed class RelayChannelTests : IDisposable
     }
 
     [Fact]
+    public async Task Connections_this_end_opens_leave_the_other_end_its_whole_allowance()
+    {
+        var callerSocket = Path.Combine(root, "runner.sock");
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(Cancel);
+        var (listener, serving) = Caller(callerSocket, stop.Token);
+        // the relay opens 2 and 4 after the launcher opened three of its own
+        var opens = new Pipe();
+        var back = new MemoryStream();
+        var opened = 0;
+        var launcher = new RelayChannel(opens.Reader.AsStream(), back, RelayEnd.Starter, async c =>
+        {
+            Interlocked.Increment(ref opened);
+            return await ConnectUnix(callerSocket, c);
+        }, maxConnections: 2);
+        // connections that stay open until the channel ends
+        var mine = new List<Stream>();
+        for (var i = 0; i < 3; i++)
+        {
+            var (here, carried) = await SocketPairAsync();
+            mine.Add(here);
+            await launcher.AddAsync(carried, Cancel);
+        }
+        Assert.Equal(3, launcher.OpenConnections);
+        await opens.Writer.WriteAsync(new byte[] { 2, 0, 0, 0, 2, 0, 0, 0, 0, 2, 0, 0, 0, 4, 0, 0, 0, 0 }, Cancel);
+        await opens.Writer.CompleteAsync();
+
+        await launcher.Start().WaitAsync(TimeSpan.FromSeconds(10), Cancel);
+        await launcher.DisposeAsync();
+
+        Assert.Null(launcher.Broken);
+        Assert.Equal(2, opened);
+        foreach (var stream in mine) await stream.DisposeAsync();
+        await stop.CancelAsync();
+        listener.Dispose();
+        await serving;
+    }
+
+    [Fact]
     public async Task Inside_a_container_with_no_target_an_open_from_the_launcher_is_refused()
     {
         await using var inside = new RelayChannel(new MemoryStream([2, 0, 0, 0, 1, 0, 0, 0, 0]), Stream.Null, RelayEnd.Relay);
