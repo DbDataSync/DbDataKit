@@ -14,8 +14,10 @@ mkdir -p "$work"
 cd "$work"
 "$build" project create starter cafe
 cd cafe
-# the starter project is made for SQL Server; its dbdatabuild.yml says what to change for PostgreSQL
+# the starter project is made for SQL Server; its dbdatabuild.yml says what to change for PostgreSQL. The test's PostgreSQL has no TLS, so the
+# connection's file says so (the package carries it to the Runner's task).
 rm connections/sqlserver.yaml
+printf 'schema: connection/1\nname: postgres\nengine: postgres\ntls:\n  encrypt: false\n' > connections/postgres.yaml
 sed -i -e 's/^defaults: {connections: \[sqlserver\]}/defaults: {connections: [postgres]}/' \
        -e 's/^tracking: { connection: sqlserver }/tracking: { connection: postgres }/' \
        -e '/^string_semantics:$/,/^    default: { duckdb: NFC, sqlserver: Latin1_General_100_CS_AS }$/d' dbdatabuild.yml
