@@ -199,9 +199,10 @@ jobs:
         with:
           product: DbDataGateway
           global-json: DbDataGateway/global.json
-      - name: Start SQL Server (shared test engines)
+      # SQL Server is a data source of the gateway; PostgreSQL keeps its state
+      - name: Start SQL Server and PostgreSQL (shared test engines)
         working-directory: .
-        run: testenv/testenv.sh up mssql
+        run: testenv/testenv.sh up mssql postgres
       - name: Point the script at it
         working-directory: .
         run: testenv/testenv.sh env dbdatakit --dotenv >> "$GITHUB_ENV"

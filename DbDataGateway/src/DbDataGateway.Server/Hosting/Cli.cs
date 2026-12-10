@@ -25,7 +25,7 @@ public static class Cli
             foreach (var problem in renamed) await context.Error.WriteLineAsync(problem);
             return GatewayConfigException.ExitCode;
         }
-        return await Router().RunAsync(args, context);
+        return await DbDataKit.State.ServiceStateEngine.RunRefusingCleanlyAsync(() => Router().RunAsync(args, context), context.Error);
     }
 
     public static NounRouter Router(Func<string, string?>? environment = null) => new(Program,
