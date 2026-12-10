@@ -1,0 +1,29 @@
+name: Start the Windows runner's PostgreSQL
+description: >
+  Starts the PostgreSQL that GitHub's Windows runner image comes with (installed as a stopped service; PGBIN, PGUSER and PGPASSWORD name it) and makes
+  it the state engine of the job's tests: DBDATAKIT_TEST_STATE_ENGINE=postgres, required, and DBDATAKIT_TEST_POSTGRES for the rest of the job. A
+  Windows runner cannot run the testenv containers, and a service's state is on SQL Server or PostgreSQL, so a Windows job that starts the console,
+  the Gateway, the Runner or the Workspace server uses this. The image's PostgreSQL has no pgvector: a test that needs vectors skips or fails there as
+  it does on any PostgreSQL without the extension.
+
+runs:
+  using: composite
+  steps:
+    - name: Start PostgreSQL
+      shell: pwsh
+      run: |
+        $service = Get-Service -Name 'postgresql*' -ErrorAction SilentlyContinue | Select-Object -First 1
+        if (-not $service) { throw 'This Windows runner image has no PostgreSQL service (postgresql*): the job needs one for the services'' state.' }
+        Set-Service -Name $service.Name -StartupType Manual
+        Start-Service -Name $service.Name
+        $ready = Join-Path $env:PGBIN 'pg_isready.exe'
+        for ($i = 0; $i -lt 60; $i++) {
+          & $ready -h 127.0.0.1 -p 5432 | Out-Host
+          if ($LASTEXITCODE -eq 0) { break }
+          Start-Sleep -Seconds 1
+        }
+        if ($LASTEXITCODE -ne 0) { throw "PostgreSQL ($($service.Name)) did not answer on 127.0.0.1:5432 within a minute." }
+        $user = if ($env:PGUSER) { $env:PGUSER } else { 'postgres' }
+        "DBDATAKIT_TEST_STATE_ENGINE=postgres" | Add-Content -Path $env:GITHUB_ENV
+        "DBDATAKIT_TEST_REQUIRE_STATE_ENGINE=true" | Add-Content -Path $env:GITHUB_ENV
+        "DBDATAKIT_TEST_POSTGRES=Host=127.0.0.1;Port=5432;Username=$user;Password=$($env:PGPASSWORD);Database=postgres" | Add-Content -Path $env:GITHUB_ENV

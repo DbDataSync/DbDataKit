@@ -22,7 +22,7 @@ A namespace is one copy of one module in one scope. Its `schema` and `prefix` ar
 * The layout checks names when the database is opened: valid for the engine (63 characters on PostgreSQL, 128 on SQL Server), not reserved on any engine (`ReservedWords`: a table called `checkpoint` is refused on SQL Server), and no two namespaces rendering to the same table. A clash stops the start with a message naming the setting.
 * Because every namespace is recorded in the registry, a service that shares the database finds another's modules without being told (the console reading every service's runs, audit and notifications with one query).
 * **Rights per namespace:** `state grants` writes the `GRANT`s a login needs for the namespaces a service uses, so sharing a database does not mean sharing everything. With `state init --topology install` each service and group gets a login of its own and schemas and a registry that start with that login's name (`StateLogins`, `docs/state-logins.md`).
-* SQLite: one file per service by default. A namespace may name its own `file:`, attached when the database is opened, for a module that writes heavily; modules that must commit together (a checkpoint and its run's outcome) stay in one file and a split is refused. Every state file, the main one and each attached file, is opened in the write-ahead log with `synchronous = NORMAL` and without connection pooling, in the services and in tests alike, so a service's loops, its API calls and the tasks it starts no longer wait seconds on each other's locks. While a service has the file open, `state.db-wal` and `state.db-shm` sit beside `state.db`. If the machine loses power, the last commits before the cut can be missing when it starts again, but the file is never damaged; a state that must not lose a commit runs on SQL Server or PostgreSQL. Connections are not pooled because a pooled connection keeps the file open after the call, and on Windows a folder holding an open state file cannot be deleted or replaced.
+* SQLite (a local state only, see [Choosing an engine](#choosing-an-engine)): one file per program. A namespace may name its own `file:`, attached when the database is opened, for a module that writes heavily; modules that must commit together (a checkpoint and its run's outcome) stay in one file and a split is refused. Every state file, the main one and each attached file, is opened in the write-ahead log with `synchronous = NORMAL` and without connection pooling, so the program's own threads do not wait on each other's locks. While the file is open, `state.db-wal` and `state.db-shm` sit beside `state.db`. If the machine loses power, the last commits before the cut can be missing when the program starts again, but the file is never damaged. Connections are not pooled because a pooled connection keeps the file open after the call, and on Windows a folder holding an open state file cannot be deleted or replaced.
 
 ## Details that are easy to get wrong
 
@@ -88,13 +88,40 @@ Build keeps its tracking tables on the target by design: they travel with a rest
 
 The same pattern (a primary where the product needs it, a follower, divergence detected) is the intended way for any product to keep state with its work and still appear in the unified state; Sync's change-tracking state is the next user.
 
+## Choosing an engine
+
+The state of a service is on SQL Server or PostgreSQL. The console, its identity home, the Gateway, the Runner and the Workspace server each name their database in the `state:` section of their settings file, or in `DBDATAKIT_STATE_<SERVICE>_ENGINE` and `DBDATAKIT_STATE_<SERVICE>_CONNECTION` (`DbDataKit.State.Engines` README):
+
+```yaml
+# server.yaml of a Runner
+state:
+  engine: postgres
+  connection: Host=db;Database=runner;Username=runner;Password=secret:state-db
+```
+
+A service whose settings name SQLite, or name no engine, stops at start, and its `state` commands are refused. The message names the setting to change:
+
+```
+The state engine of the Runner is 'sqlite' (named by /srv/runner/server.yaml), and a service's state is on SQL Server or PostgreSQL: SQLite is no longer a service's state engine. Name the database in the state: section of /srv/runner/server.yaml (engine: postgres or mssql, and connection), or in DBDATAKIT_STATE_RUNNER_ENGINE and DBDATAKIT_STATE_RUNNER_CONNECTION (or DBDATAKIT_STATE_ENGINE and DBDATAKIT_STATE_CONNECTION); 'state move' cannot read a SQLite state, so a state kept in SQLite is started again on the new database.
+```
+
+`state move` cannot read a SQLite state. A service that kept its state in a SQLite file in an earlier release starts again with an empty state on the new database. `state init --topology service --engine postgres --connection <connection>` names the database in the settings file.
+
+SQLite is the engine of state that one program keeps for itself on one machine:
+
+- `dbdatasync` keeps its run state in a SQLite file unless its settings name SQL Server or PostgreSQL (`DbDataSync.State`).
+- `RunSimulator` (`DbDataKit.Jobs.Testing`) keeps the state of an author's job tests in a SQLite file, so the tests run with no server.
+- `dbdatabuild connection refresh --check-results <directory>` records the results of a model's checks in a SQLite state database in that directory (`DbDataBuild/docs/models.md`).
+
+A SQLite file has one writer at a time. A service's instances, its housekeeping and its commands write the state at once, so a service's state is on a server engine.
+
 ## Where the databases are
 
 The structure is the same whatever the topology; which services share a database is the administrator's choice (`state init --topology`, `DbDataKit.State.Cli` README).
 
 | Topology | What it is | For | Against |
 | --- | --- | --- | --- |
-| One per service (the default for a single instance) | each service its own SQLite file | nothing to set up; a failure stays its own | cross-product views are pulled and merged; several files to back up |
+| One per service | each service its own SQL Server or PostgreSQL database | a failure stays its own | cross-product views are pulled and merged; several databases to back up |
 | One per group (required for a serving or runner group) | the group's instances share one SQL Server or PostgreSQL database | scale-out and availability | one more database per group |
 | One per install (an option) | every service uses one database, each in its own modules | one backup; the console reads runs, audit and notifications of every service with one query; one identity module | that database's outage stops every service; a module upgrade must suit every service that uses it (N and N-1 per module) |
 
@@ -108,9 +135,9 @@ Moving is **offline**: the service is stopped (a restart is accepted, it is rare
 * **Import goes into an empty target only** (a target holding any module is refused naming it): each module's migrations are applied up to the snapshot's version, then rows load in dependency order. A snapshot **newer than the binary** is refused naming the module; an older one is imported at its version and migrated up by the normal migrator.
 * **Every move is verified** (`StateVerifier`): row counts and per-table digests computed in key order over the logical values, so two engines holding the same data compare equal; payload hashes; the first differences are reported.
 * **Secrets stay secrets:** encrypted values (group secrets, signing keys) are copied as stored; the keys that decrypt them live in the secret store and are not part of a snapshot. `state export --include-secrets-check` searches a snapshot for the connection's resolved credentials.
-* **A live instance refuses an export** (a `serving_instance` or runner `instance` row inside its lease, or a SQLite file held by another process), so there is nothing to capture while running.
+* **A live instance refuses an export** (a `serving_instance` or runner `instance` row inside its lease, or a local SQLite file held by another process), so there is nothing to capture while running.
 * The console's own state is moved from the command line (it cannot stop itself); other servers' moves can be started from the console (`DbDataKit.State.Api`).
 * **The old database is left behind** and the tool never offers to remove it; it prints how to go back (a settings change) and the administrator removes it. Native per-engine backups stay the administrator's tool: the snapshot is engine-neutral, not a backup of one engine's files.
-* **Known limits:** a payload file's hash is checked while it is read on import, so a tampered payload is found after the modules before it committed (they stay, named, and `ResetOnFailure` removes them); a blob outside the payloads module is read as one array; the SQLite check for a file held open does not see a process that only reads it, since the state is in the write-ahead log (a running service is still refused by its instance row); a decimal wider than .NET's 28 digits is not covered; identity columns of the older kind are reseeded on import.
+* **Known limits:** a payload file's hash is checked while it is read on import, so a tampered payload is found after the modules before it committed (they stay, named, and `ResetOnFailure` removes them); the check for a local SQLite file held open does not see a process that only reads it, since the file is in the write-ahead log; a blob outside the payloads module is read as one array; a decimal wider than .NET's 28 digits is not covered; identity columns of the older kind are reseeded on import.
 
 Engine support, the features a module may need, rolling upgrades of a group and the settings order are in the `DbDataKit.State.Engines` README.

@@ -19,6 +19,9 @@ The first build takes several minutes (two images). It starts:
 | `console` | the web app that manages the others | https://localhost:7800 |
 | `gateway` | DbDataGateway, the Arrow Flight SQL gateway | `localhost:7821` (Flight), management inside the network |
 | `demo-db` | PostgreSQL 17 with demo data | `localhost:15434`, user `demo`, password `demo` |
+| `state` | PostgreSQL 17 holding the state of the console (database `console`) and of the Gateway (database `gateway`) | inside the network only |
+
+Each server keeps its state (users, pairings, audit, runs) on SQL Server or PostgreSQL. Here the console and the Gateway each have a database of their own on `state`, named by `DBDATAKIT_STATE_SERVER_CONNECTION` and `DBDATAKIT_STATE_GATEWAY_CONNECTION` in `dist/compose/quickstart.yml`.
 
 The demo database `demo` holds `customers` (4 rows) and `orders` (5 rows). `demo_target` is empty, for a replication to write into; `mdm` is for a master data model.
 

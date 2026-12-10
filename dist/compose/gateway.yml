@@ -9,16 +9,42 @@
 name: dbdatakit-gateway
 x-announce: &announce
   DBDATAKIT_ANNOUNCE_URL: http://console:7801
+x-state-password: &state-password
+  # the password of the state's login, which the connections below name as env:STATE_DB_PASSWORD
+  STATE_DB_PASSWORD: compose-state
 services:
+  # The servers' state: a service's state is on SQL Server or PostgreSQL, here one PostgreSQL with a database per server (state.sql makes the
+  # Gateway's). Its port is not published: only the containers of this network reach it.
+  state:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: dbdatakit
+      POSTGRES_PASSWORD: compose-state
+      POSTGRES_DB: console
+    volumes:
+      - state-data:/var/lib/postgresql/data
+      - ./state.sql:/docker-entrypoint-initdb.d/state.sql:ro
+    # over TCP: while the image makes the databases its server answers only on its socket
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U dbdatakit -d gateway"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
   console:
     build:
       context: ../..
       dockerfile: DbDataKit/Dockerfile
-    environment: *announce
+    environment:
+      <<: [*announce, *state-password]
+      DBDATAKIT_STATE_SERVER_ENGINE: postgres
+      DBDATAKIT_STATE_SERVER_CONNECTION: Host=state;Database=console;Username=dbdatakit;Password=env:STATE_DB_PASSWORD
     ports:
       - "7800:7800"
     volumes:
       - console-data:/data
+    depends_on:
+      state:
+        condition: service_healthy
   gateway:
     build:
       context: ../..
@@ -26,17 +52,23 @@ services:
     # the name the server announces; the service name is already a name of it on this network
     hostname: gateway
     environment:
-      <<: *announce
+      <<: [*announce, *state-password]
       DBDATAKIT_Gateway__Management__Listen: https://0.0.0.0:7822
       # the console reaches the management API here, by name, whatever address the container gets
       DBDATAKIT_ADVERTISE_URL: https://gateway:7822
       DBDATAKIT_INSTANCE_NAME: dbdatagateway
+      DBDATAKIT_STATE_GATEWAY_ENGINE: postgres
+      DBDATAKIT_STATE_GATEWAY_CONNECTION: Host=state;Database=gateway;Username=dbdatakit;Password=env:STATE_DB_PASSWORD
     ports:
       - "7821:7821"
     volumes:
       - gateway-data:/data
     depends_on:
-      - console
+      console:
+        condition: service_started
+      state:
+        condition: service_healthy
 volumes:
+  state-data:
   console-data:
   gateway-data:
