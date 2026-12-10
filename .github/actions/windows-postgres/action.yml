@@ -39,7 +39,7 @@ runs:
           Start-Sleep -Seconds 1
         }
         if ($LASTEXITCODE -ne 0) { throw "PostgreSQL ($($service.Name)) did not answer on 127.0.0.1:5432 within a minute of its restart." }
-        & $psql -h 127.0.0.1 -p 5432 -U $user -d postgres -qtAc "SELECT name || '=' || setting FROM pg_settings WHERE name IN ('fsync', 'synchronous_commit', 'full_page_writes', 'max_connections')" | Out-Host
+        & $psql -h 127.0.0.1 -p 5432 -U $user -d postgres -qtAc "SELECT name || '=' || setting FROM pg_settings WHERE name IN ('server_version', 'fsync', 'synchronous_commit', 'full_page_writes', 'max_connections', 'shared_buffers')" | Out-Host
         "DBDATAKIT_TEST_STATE_ENGINE=postgres" | Add-Content -Path $env:GITHUB_ENV
         "DBDATAKIT_TEST_REQUIRE_STATE_ENGINE=true" | Add-Content -Path $env:GITHUB_ENV
         "DBDATAKIT_TEST_POSTGRES=Host=127.0.0.1;Port=5432;Username=$user;Password=$($env:PGPASSWORD);Database=postgres" | Add-Content -Path $env:GITHUB_ENV

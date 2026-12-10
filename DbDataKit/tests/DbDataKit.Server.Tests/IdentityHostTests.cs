@@ -184,17 +184,41 @@ public sealed class IdentityHostTests : IAsyncLifetime
     private static void CopyFolder(string from, string to)
     {
         Directory.CreateDirectory(to);
-        if (OperatingSystem.IsWindows()) new DirectoryInfo(to).SetAccessControl(new DirectoryInfo(from).GetAccessControl(System.Security.AccessControl.AccessControlSections.Access));
+        if (OperatingSystem.IsWindows()) CopyAccessList(new DirectoryInfo(from), new DirectoryInfo(to));
         else File.SetUnixFileMode(to, File.GetUnixFileMode(from));
         foreach (var file in Directory.GetFiles(from))
         {
             var target = Path.Combine(to, Path.GetFileName(file));
             File.Copy(file, target);
-            if (OperatingSystem.IsWindows()) new FileInfo(target).SetAccessControl(new FileInfo(file).GetAccessControl(System.Security.AccessControl.AccessControlSections.Access));
+            if (OperatingSystem.IsWindows()) CopyAccessList(new FileInfo(file), new FileInfo(target));
             else File.SetUnixFileMode(target, File.GetUnixFileMode(file));
         }
 
         foreach (var directory in Directory.GetDirectories(from)) CopyFolder(directory, Path.Combine(to, Path.GetFileName(directory)));
+    }
+
+    /// <summary>
+    /// Gives <paramref name="to"/> the access list of <paramref name="from"/> when that one is restricted (inheritance off, as the secret store makes the
+    /// key ring); a copy otherwise inherits its new folder's list. A security object read and written back unchanged is not written at all, so the
+    /// protection is set on it again, which marks its rules for writing.
+    /// </summary>
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    private static void CopyAccessList(FileSystemInfo from, FileSystemInfo to)
+    {
+        if (from is DirectoryInfo directory)
+        {
+            var list = directory.GetAccessControl(System.Security.AccessControl.AccessControlSections.Access);
+            if (!list.AreAccessRulesProtected) return;
+            list.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
+            ((DirectoryInfo)to).SetAccessControl(list);
+        }
+        else
+        {
+            var list = ((FileInfo)from).GetAccessControl(System.Security.AccessControl.AccessControlSections.Access);
+            if (!list.AreAccessRulesProtected) return;
+            list.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
+            ((FileInfo)to).SetAccessControl(list);
+        }
     }
 
     private static readonly TimeSpan PastTheInterval = FederationPolicy.DefaultRefreshInterval + TimeSpan.FromSeconds(5);
