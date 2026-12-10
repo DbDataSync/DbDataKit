@@ -156,6 +156,7 @@ with a keytab is untested.
 | APPHOSTING-6 | Sign-in return addresses: each bound name's `https://<name>/-/apps/-/callback`, registered at this Gateway's identity home whenever bindings change; with the identity home on another server, the console lists each address to add there and warns while any is missing | APPHOSTING-4 | S | binding and unbinding a name adds and removes its return address at this home; with a home elsewhere the console shows the missing address until it is registered |
 | APPHOSTING-7 | App code in child processes, and the apps module's calls to `semantic` in process as the signed-in user | none | L | a crash of one app's process does not stop another app; a semantic call from an app runs as the person |
 | APPHOSTING-8 | Sign-in on real hosts: Entra on a tenant; Entra group overage handled as `Shared/src/DbDataKit.Identity/README.md` says; the identity home on its own offers the upstream sign-ins (Entra, Windows) as the Gateway's identity module does; a group of identity homes protects its signing keys with the group's key instead of a data-protection folder copied between them. Windows sign-in moves to the plan CONTAINERS: on Windows through the front (CTRHOST-8), on Linux with a keytab (KERBEROS-5), both checked first in the spike's test domain (CTRIMAGE-12) | none | M | checked by hand (no tenant in CI): the steps and results in the Identity README; in CI: the identity home on its own signs a person in through a stand-in Entra tenant, and two homes of one group read each other's signing keys with no folder copied |
+| APPHOSTING-9 | The trusted proxies' note where they are set: the Gateway's **Server settings** screen shows, beside `public.trustedProxies`, that only the public listener and the apps module's own `listen` believe the list, and that a module on a `listen` of its own ignores forwarded headers even from a listed proxy | none | S | a test of the Server settings screen finds the note beside `public.trustedProxies` |
 
 ## Needs from other subjects
 
@@ -163,20 +164,6 @@ with a keytab is untested.
 - CERTIFICATES (an open design): renewing the certificate of a name on the list is its part 8; importing one uses its part 3, the importer.
 
 ## Proposed decisions
-
-### APPHOSTING-P8: only the public listener and the apps module's own listener apply the trusted proxies (default, awaiting the owner)
-
-**Scenario.** `store: { listen: https://0.0.0.0:9443 }` puts the store module on a port of its own, behind the same balancer at 10.0.0.5. Requests
-on 9443 keep the balancer's address and the scheme and host it connected with, and their `X-Forwarded-*` headers are not read. The apps module on a
-`listen` of its own applies `public.trustedProxies`, as it applied `apps.trustedProxies` before.
-
-**Options.**
-
-1. As built (the default): the public listener, and the apps module's own listener.
-2. Every module listener applies `public.trustedProxies`: each module's start adds the same step, a change in five modules.
-
-**Recommendation.** Option 1: a proxy is put in front of the public listener, and option 2 can follow if a site runs a module on its own port behind a
-proxy.
 
 ### APPHOSTING-P9: `public.trustedProxies` is edited as text on the Server settings screen (default, awaiting the owner)
 
