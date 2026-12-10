@@ -23,6 +23,8 @@ Other modes, for `scripts/dev-instance.sh` and for keeping the list current:
   python3 -I scripts/dev-mcp.py --console-token   makes `.dev/console-token` when it is missing or refused (start runs it)
   python3 -I scripts/dev-mcp.py --write-tools     writes `scripts/dev-mcp-tools.json` from the running instance, with the checksums of the goldens of
                                                   MCP tools it was made with (scripts/check_dev_mcp_tools.py fails when a golden changed since)
+  python3 -I scripts/dev-mcp.py --approvals       lists the steps that wait for the development administrator (`scripts/dev-instance.sh approvals`)
+  python3 -I scripts/dev-mcp.py --approve <id>    answers one as that person (`approve`, and `deny` with --deny), never with the MCP client's token
 """
 import hashlib
 import http.client
@@ -396,6 +398,90 @@ def console_token(root: Path = ROOT) -> int:
     return 0
 
 
+# ---- the inbox, for `scripts/dev-instance.sh approvals|approve|deny` ----
+#
+# The steps that wait for the development administrator in the console's inbox (`GET api/agents/approvals`: the steps asked on the console's MCP
+# endpoint, a server's operation among them), for a session where nobody reaches the console's Approvals page. Every request goes without
+# credentials, so the console in development mode takes it as the development administrator, a person, and the answer is that person's. The MCP
+# client's token (`.dev/console-token`) is never sent: an answer is a person's, and the console refuses that token on these routes anyway.
+
+GUID = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
+
+
+def service_words(root: Path) -> dict[str, str]:
+    """The word the console names each joined server by in its tools (`workspace_cb25`) -> the service."""
+    words = {}
+    for service in ("gateway", "runner", "workspace"):
+        try:
+            words[server_of(root, service)] = service
+        except (NotRunning, Refused):
+            pass
+    return words
+
+
+def where(tool: str, words: dict[str, str]) -> tuple[str, str]:
+    """A step's operation and the server it runs on, from its tool's name (`project_create_on_workspace_cb25`)."""
+    operation, _, word = tool.rpartition("_on_")
+    if operation and word in words:
+        return operation, f"the {words[word]} ({word.replace('_', '-')})"
+    if operation:
+        return operation, f"the server {word.replace('_', '-')}"
+    return tool, "the console"
+
+
+def inbox(root: Path) -> list[dict]:
+    """The pending steps, oldest first: {id, operation, server, what, asked, by}."""
+    status, rows = get(address(root, "console") + "/api/agents/approvals?pending=true", fingerprints(root))
+    if status != 200 or not isinstance(rows, list):
+        raise Refused(f"the console answered its inbox (api/agents/approvals) with {status}: {rows}")
+    words = service_words(root)
+    steps = []
+    for row in rows:
+        operation, server = where(row.get("tool") or "", words)
+        steps.append({"id": row.get("id") or "", "operation": operation, "server": server, "what": row.get("preview") or "",
+                      "asked": row.get("requestedAt") or "", "by": row.get("agent") or ""})
+    return sorted(steps, key=lambda s: s["asked"])
+
+
+def list_approvals(root: Path = ROOT) -> int:
+    steps = inbox(root)
+    if not steps:
+        print("dev-instance: no step waits for the development administrator")
+        return 0
+    for step in steps:
+        print(f"{step['id']}  {step['operation']} on {step['server']}")
+        print(f"  {step['what']}")
+        print(f"  asked {step['asked']}{' by ' + step['by'] if step['by'] else ''}")
+    print(f"dev-instance: {len(steps)} waiting; scripts/dev-instance.sh approve <id> or deny <id> answers one, on the person's word")
+    return 0
+
+
+def answer(root: Path, step_id: str, approve: bool) -> int:
+    """Answers one pending step of the console's inbox as the development administrator; an approved step of the console's MCP endpoint runs then."""
+    if not GUID.fullmatch(step_id or ""):
+        print(f"dev-instance: '{step_id}' is not a step's id; scripts/dev-instance.sh approvals lists them", file=sys.stderr)
+        return 2
+    step = next((s for s in inbox(root) if s["id"].lower() == step_id.lower()), None)
+    if step is None:
+        print(f"dev-instance: no step {step_id} waits for the development administrator (it was answered, it expired, or it is not in "
+              "scripts/dev-instance.sh approvals); nothing was answered", file=sys.stderr)
+        return 1
+    status, result = post(f"{address(root, 'console')}/api/agents/approvals/{step['id']}", {"approve": approve}, None, fingerprints(root))
+    if status != 200 or not isinstance(result, dict):
+        why = result.get("error") if isinstance(result, dict) else result
+        print(f"dev-instance: the console did not take the answer ({status}: {why}); nothing was answered", file=sys.stderr)
+        return 1
+    done = f"{step['id']}, {step['operation']} on {step['server']}"
+    if not approve:
+        print(f"dev-instance: denied {done}: it does not run")
+        return 0
+    if result.get("ran") is False:
+        print(f"dev-instance: approved {done}, and it did not run: {result.get('error')}", file=sys.stderr)
+        return 1
+    print(f"dev-instance: approved {done}{': it ran' if result.get('ran') else ''}")
+    return 0
+
+
 # ---- the committed list ----
 
 def golden_lines(root: Path, service: str) -> list[str]:
@@ -459,8 +545,17 @@ def main(argv: list[str]) -> int:
         except (NotRunning, Refused) as error:
             print(f"dev-mcp: {error}; start the instance first (scripts/dev-instance.sh start)", file=sys.stderr)
             return 1
+    if argv == ["--approvals"] or (len(argv) == 2 and argv[0] in ("--approve", "--deny")):
+        try:
+            return list_approvals() if len(argv) == 1 else answer(ROOT, argv[1], argv[0] == "--approve")
+        except NotRunning as error:
+            print(f"dev-instance: {NOT_RUNNING} ({error})", file=sys.stderr)
+            return 1
+        except Refused as error:
+            print(f"dev-instance: {error}", file=sys.stderr)
+            return 1
     if argv:
-        print("usage: python3 -I scripts/dev-mcp.py [--console-token | --write-tools]", file=sys.stderr)
+        print("usage: python3 -I scripts/dev-mcp.py [--console-token | --write-tools | --approvals | --approve <id> | --deny <id>]", file=sys.stderr)
         return 2
     serve(Forwarder())
     return 0

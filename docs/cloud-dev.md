@@ -67,6 +67,8 @@ What the variables change:
 | `stop [service ...]` | Stops the services, the Workspace first and the console last. |
 | `status [service ...]` | Shows each service's process and address. |
 | `restart <service ...>` | Prepares the services named, then stops and starts only them. |
+| `approvals` | Lists the steps that wait for the development administrator in the console's inbox ([below](#answering-a-step-from-the-sessions-chat)). |
+| `approve <id>`, `deny <id>` | Answers one of those steps as the development administrator. An approved step runs then. |
 
 The services and their addresses:
 
@@ -216,6 +218,35 @@ Example:
 project_create_on_workspace {"project": "sales", "kind": "build"}
 -> 'project create on workspace-cb25...' waits for 00000000000000000000000000000d0a's approval (request 01a238ec-...). It runs once when they approve it. Nothing ran yet.
 ```
+
+### Answering a step from the session's chat
+
+In a cloud session nobody can open the console's Approvals page, so the session answers the inbox for you, on your word in the chat:
+
+1. The session runs `scripts/dev-instance.sh approvals` and shows you each step that waits: its id, the operation, the server it runs on and what it
+   does.
+2. You name the id of the step to answer in the chat: "approve 01a26199-e8ab-...", or "deny" it.
+3. The session runs `scripts/dev-instance.sh approve <id>` or `deny <id>` for that id. It answers only the steps you name.
+
+Example:
+
+```
+$ scripts/dev-instance.sh approvals
+01a26199-e8ab-786b-803e-4d127addf323  project_create on the workspace (workspace-29b8e5355b8841b7ad81fa2ebb294de1)
+  project create on workspace-29b8e5355b8841b7ad81fa2ebb294de1 {"project":"sales","kind":"build"}  [reads-definitions, writes-definitions]
+  asked 2026-12-10T20:16:46.251014+00:00 by development-session
+dev-instance: 1 waiting; scripts/dev-instance.sh approve <id> or deny <id> answers one, on the person's word
+$ scripts/dev-instance.sh approve 01a26199-e8ab-786b-803e-4d127addf323
+dev-instance: approved 01a26199-e8ab-786b-803e-4d127addf323, project_create on the workspace (workspace-29b8e5355b8841b7ad81fa2ebb294de1): it ran
+```
+
+The agent then asks `approval_status` with the id and gets what the step returned. A denied step never runs, and `approval_status` says it was
+denied.
+
+`approvals`, `approve` and `deny` read the console's inbox, `api/agents/approvals`, and answer on the same route the Approvals page uses. They
+send no credentials, so the console takes each request as the development administrator, the person the steps wait for. They never send the MCP
+client's token (`.dev/console-token`), and the console refuses that token on these routes. A step of the Gateway's `mcp` module waits in the
+Gateway's own inbox, and these commands do not list it.
 
 The console names a server's tools after the server, and in the development instance every server has the machine's name. The forwarder finds
 each service's server in the console's list of servers (`.dev/server/instances.yaml`) by its port, and calls the console's name for the tool, so

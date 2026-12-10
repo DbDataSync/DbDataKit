@@ -3,6 +3,7 @@
 #
 # Usage: scripts/dev-instance.sh prepare|start|stop|status [console|workspace|runner|gateway ...]
 #        scripts/dev-instance.sh restart console|workspace|runner|gateway ...
+#        scripts/dev-instance.sh approvals | approve <id> | deny <id>
 #   prepare   installs the web packages and builds what the instance runs: the four services, or the ones named. The console brings its web app
 #             (Shared/web/console/dist), the Gateway and the Workspace the DuckDB engine their builds copy (scripts/fetch-duckdb.sh). Each build runs through
 #             scripts/build-slot.sh, so it waits for a free slot when other builds run. A step is skipped when it finished after the last change to its
@@ -18,6 +19,11 @@
 #   stop      stops the services, or the ones named (the Workspace first, the console last), each with the processes it started.
 #   status    one line per service: running, with its process and address, or stopped. The exit code is 0 when every service named runs, 1 otherwise.
 #   restart   prepares the services named, then stops and starts each of them, and only them.
+#   approvals lists the steps that wait for the development administrator in the console's inbox, the agents' steps of the console's
+#             Approvals page: one block per step, with its id, the operation and the server it runs on, and what it does.
+#   approve   answers one step yes as the development administrator (a person), and says whether it ran; deny answers it no, and it never runs.
+#             Both send no credentials, which the console in development mode takes as that person; never the MCP client's token (.dev/console-token).
+#             A session runs approve only when the person names the id in the chat.
 #
 # The preview: when start starts the console it prints a line `dev-instance: preview: port <port> ...`, the port a session reports as its preview, so
 # the console's web app shows in the harness's preview pane. The console's public address (its `--public-url`: the address passkeys, invitation and
@@ -55,6 +61,7 @@ START_SECONDS="${DBDATAKIT_DEV_START_SECONDS:-180}"
 usage() {
   echo "usage: scripts/dev-instance.sh prepare|start|stop|status [console|workspace|runner|gateway ...]" >&2
   echo "       scripts/dev-instance.sh restart console|workspace|runner|gateway ..." >&2
+  echo "       scripts/dev-instance.sh approvals | approve <id> | deny <id>" >&2
   exit 2
 }
 
@@ -659,6 +666,16 @@ restart() {
   start $services
 }
 
+# The steps that wait for the development administrator, and the answer to one: scripts/dev-mcp.py reads the console as that person, with the
+# console's certificate pinned the way its forwarder pins it.
+inbox() { # --approvals | --approve <id> | --deny <id>
+  if ! command -v python3 >/dev/null 2>&1; then
+    echo "dev-instance: python3 is not on the PATH; the inbox is read with scripts/dev-mcp.py" >&2
+    exit 1
+  fi
+  exec python3 -I "$ROOT/scripts/dev-mcp.py" "$@"
+}
+
 [ $# -gt 0 ] || usage
 command=$1
 shift
@@ -668,5 +685,7 @@ case "$command" in
   stop) stop "$@" ;;
   status) status "$@" ;;
   restart) restart "$@" ;;
+  approvals) [ $# -eq 0 ] || usage; inbox --approvals ;;
+  approve|deny) [ $# -eq 1 ] || usage; inbox "--$command" "$1" ;;
   *) usage ;;
 esac
