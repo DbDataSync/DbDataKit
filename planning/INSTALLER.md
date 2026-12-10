@@ -109,7 +109,7 @@ which CTRIMAGE-5 removes with the code they check (`planning/plans/CONTAINERS/PH
 - Docker Compose joins through the join request (`docs/install.md`, "Docker Compose"): the console's `settings.yaml` lists its members under `setup.members`
   (`ConsoleSetupMembers`: each member's server, the folder its request is written to, its group; `link_lifetime_hours` shares the section), and the
   console's join step writes a request for each member with no token yet or whose last token ended unused, with an admin token audited as
-  `server.invite`. `dist/compose/gateway.yml` and `quickstart.yml` mount `console-settings.yaml` as the console's settings and a shared volume `join`;
+  `server.invite`. `dist/compose/services.yml` and `quickstart.yml` mount `console-settings-services.yaml` and `console-settings.yaml` as the console's settings and a shared volume `join`;
   the Gateway starts once the console is healthy, through `dist/compose/take-join-request.sh`, which moves its request into its data folder. The
   compose files no longer announce. `dist/compose/check.sh` (CI's `compose` job) checks the Gateway is listed as ready with nothing typed, the request
   is gone from the volume and a restart of the console writes none (`ConsoleSetupMembersTests`).
