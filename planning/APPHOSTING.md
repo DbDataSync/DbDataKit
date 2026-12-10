@@ -164,20 +164,6 @@ with a keytab is untested.
 
 ## Proposed decisions
 
-### APPHOSTING-P7: a `/0` range in `public.trustedProxies` is refused (default, awaiting the owner)
-
-**Scenario.** An administrator writes `public: { trustedProxies: [0.0.0.0/0] }` to trust "every proxy on the network". The Gateway does not start:
-the diagnostic on `Public.TrustedProxies[0]` says the entry is not taken because a `/0` range would trust every client. With it, any client could
-claim another client address, host name or scheme by sending the headers.
-
-**Options.**
-
-1. As built (the default): refused, by the parser the suite's other hosts already use for forwarded headers (`ForwardedHeadersPolicy`).
-2. Taken, with a warning at start.
-
-**Recommendation.** Option 1: the administrator controls the file, but `/0` is never what a site with a proxy means, and listing the proxy's address
-or network is as quick as writing `/0`.
-
 ### APPHOSTING-P8: only the public listener and the apps module's own listener apply the trusted proxies (default, awaiting the owner)
 
 **Scenario.** `store: { listen: https://0.0.0.0:9443 }` puts the store module on a port of its own, behind the same balancer at 10.0.0.5. Requests
