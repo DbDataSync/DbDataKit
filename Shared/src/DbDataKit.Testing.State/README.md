@@ -78,6 +78,8 @@ public sealed class RunStoreTests : IDisposable
   such as `env:STATE_TEST_PASSWORD`. Each part not given stays as it is.
 - `CreateLogin(password)`: a new login that may connect to the database and holds no rights in it yet. The test grants it what it needs, and
   `OpenConnection(login, password)` connects as it. The login is dropped with the database.
+- `OpenConnection(connectionString)`: connects with a connection string the test made from `RealConnection`, such as one that adds PostgreSQL's
+  `SSL Mode=Require`, so the test can see whether the server takes it before handing it to the code under test. It fails on SQLite.
 - `Dispose()`: drops the database and the logins made on it, and clears the connection pool of that database alone.
 
 ```csharp
