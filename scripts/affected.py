@@ -156,7 +156,8 @@ PATH_RULES = [
 
 # Windows-sensitive code, whose change runs the Windows legs of the suites it reaches; everything else is tested on Linux in a pull request and on
 # both systems in the full run. Windows hosting and installers, the sandbox's wslc and Windows code, the code that reads and writes configuration
-# and secret files, SQLite's own files, child processes and their limits, and scripts that only Windows runs.
+# and secret files, child processes and their limits, and scripts that only Windows runs. SQLite is not among them: no service keeps its state in it,
+# and its local, single-process uses are tested on Linux in a pull request and on both systems in the full run.
 WINDOWS_PROJECTS = [
     "Hosting.WindowsService", "Hosting.Certificates.Windows", "Secrets.Windows", "Security.Acl",
     "Sandbox", "Sandbox.Wslc", "Sandbox.Relay",
@@ -165,9 +166,6 @@ WINDOWS_PROJECTS = [
     "Update.Service", "Update.Updater",
 ]
 WINDOWS = [f"Shared/src/DbDataKit.{name}/**" for name in WINDOWS_PROJECTS] + [f"Shared/tests/DbDataKit.{name}.Tests/**" for name in WINDOWS_PROJECTS] + SANDBOX_WSLC + [
-    "**/*Sqlite*",                                        # SQLite's dialects and stores
-    "Shared/src/DbDataKit.State/StateDatabase.cs",        # opens the SQLite state file
-    "Shared/src/DbDataKit.State.Engines/StateOpener.cs",
     "DbDataGateway/src/DbDataGateway.Worker/**",          # the 32-bit ODBC worker
     "DbDataGateway/build/**",                             # the Windows package script
     "dist/msi.py",
@@ -185,12 +183,12 @@ LINUX_ONLY = [
 ]
 
 # A changed line (added or removed) with one of these makes its file's change Windows-sensitive: an operating-system check or attribute, a native
-# call, SQLite's own connection, a path separator, a named pipe or mutex, the Windows registry or services; in an action, a Windows condition or
+# call, a path separator, a named pipe or mutex, the Windows registry or services; in an action, a Windows condition or
 # a PowerShell shell. A workflow change is Windows-sensitive when a job it changes names a Windows runner, a Windows condition or a PowerShell
 # shell.
 PLATFORM_LINE = re.compile(
     r"OperatingSystem\.IsWindows|RuntimeInformation\.IsOSPlatform|OSPlatform\.Windows|SupportedOSPlatform|#if\s+WINDOWS|DllImport|LibraryImport"
-    r"|Microsoft\.Data\.Sqlite|Sqlite(Connection|OpenMode)|journal_mode|busy_timeout|FileShare\.|DirectorySeparatorChar|NamedPipe|\bMutex\b"
+    r"|FileShare\.|DirectorySeparatorChar|NamedPipe|\bMutex\b"
     r"|Microsoft\.Win32|RegistryKey|ServiceController|ProtectedData|DataProtectionScope|runner\.os\s*==\s*'Windows'|windows-(latest|20\d\d)|shell:\s*(pwsh|powershell|cmd)\b")
 
 # Tests that read the sources of another folder (a scan, a list compared with a registry): a change there makes them changed.
