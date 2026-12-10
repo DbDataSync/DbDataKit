@@ -1,0 +1,5 @@
+---
+# Where the domain's DNS sends the names it does not hold: the lab network's gateway, which is this machine's dnsmasq for the network.
+domain_controller_forwarder: "{{ lab_gateway }}"
+# Where the first domain controller (the PDC emulator, which every other machine takes its time from) takes its time.
+domain_controller_time_source: "{{ lab_time_source }}"

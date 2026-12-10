@@ -1,0 +1,16 @@
+---
+# The Developer edition's installer, the small program that downloads the media: a path on the Ansible machine, or empty to download
+# sql_server_installer_url on the VM. The default address is SQL Server 2022 Developer's.
+sql_server_installer: "{{ lab_sql_server_installer | default('') }}"
+sql_server_installer_url: "{{ lab_sql_server_installer_url | default('https://go.microsoft.com/fwlink/p/?linkid=2215158') }}"
+sql_server_work_dir: C:\lab\sql
+# The default instance, so a client names the machine alone (srv1.lab.test).
+sql_server_instance: MSSQLSERVER
+sql_server_sysadmins:
+  - BUILTIN\Administrators
+  - "{{ lab_netbios_name }}\\Domain Admins"
+# The most memory SQL Server takes, in MB. Without a limit it grows into the memory the spike's wslc sessions need on the same VM.
+sql_server_max_memory_mb: 4096
+# Windows logins made on the instance.
+sql_server_windows_logins:
+  - "{{ lab_netbios_name }}\\{{ spike_service_account }}"
