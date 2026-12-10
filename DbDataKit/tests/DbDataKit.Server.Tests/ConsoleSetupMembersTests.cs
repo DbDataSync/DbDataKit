@@ -1,0 +1,154 @@
+using DbDataKit.Cli;
+using DbDataKit.Hosting.Startup;
+using DbDataKit.State;
+using DbDataKit.Web.Auth;
+using DbDataKit.Web.Trust;
+using Microsoft.Extensions.Time.Testing;
+
+namespace DbDataKit.Server.Tests;
+
+/// <summary>
+/// The members a console's settings list (<c>setup.members</c>): the console writes each one's join request into the member's folder at its start,
+/// once per member, and again only when the member's last token ended unused. A section that cannot be used is refused naming the file.
+/// </summary>
+public sealed class ConsoleSetupMembersTests : IDisposable
+{
+    private readonly string _directory = Directory.CreateTempSubdirectory("dbdk-members-").FullName;
+
+    private string Settings => Path.Combine(_directory, "settings.yaml");
+
+    private string Join => Path.Combine(_directory, "join");
+
+    public void Dispose()
+    {
+        TestFolders.Delete(_directory);
+    }
+
+    [Fact]
+    public void The_members_are_read_from_the_setup_section()
+    {
+        Assert.Empty(ConsoleSetupMembers.Read(Settings));
+        File.WriteAllText(Settings, "listen: https://0.0.0.0:7800\n");
+        Assert.Empty(ConsoleSetupMembers.Read(Settings));
+
+        File.WriteAllText(Settings, $"setup:\n  members:\n    - server: gateway\n      folder: {Join}/gateway/\n    - server: runner\n      folder: {Join}/runner\n      group: night\n");
+        Assert.Equal(
+            [new ConsoleSetupMembers.Member("gateway", $"{Join}/gateway"), new ConsoleSetupMembers.Member("runner", $"{Join}/runner", "night")],
+            ConsoleSetupMembers.Read(Settings));
+    }
+
+    [Theory]
+    [InlineData("setup:\n  member: []\n", "setup.member is not a setting")]
+    [InlineData("setup:\n  members: gateway\n", "setup.members is a list of servers")]
+    [InlineData("setup:\n  members:\n    - gateway\n", "has server and folder")]
+    [InlineData("setup:\n  members:\n    - server: store\n      folder: /join/store\n", "'store' is not a server that joins the console")]
+    [InlineData("setup:\n  members:\n    - server: gateway\n", "names no folder")]
+    [InlineData("setup:\n  members:\n    - server: gateway\n      folder: join/gateway\n", "is not a full path")]
+    [InlineData("setup:\n  members:\n    - server: gateway\n      folder: /join/gateway\n      role: admin\n", "role is not a setting of a member")]
+    [InlineData("setup:\n  members:\n    - server: gateway\n      folder: /join/a\n    - server: runner\n      folder: /join/a\n", "is named by two members")]
+    public void A_section_that_cannot_be_used_is_refused_naming_the_file(string text, string message)
+    {
+        if (OperatingSystem.IsWindows()) text = text.Replace("/join/", "C:/join/", StringComparison.Ordinal);
+        File.WriteAllText(Settings, text);
+        var refused = Assert.Throws<InvalidOperationException>(() => ConsoleSetupMembers.Read(Settings));
+        Assert.Contains(Settings, refused.Message);
+        Assert.Contains(message, refused.Message);
+    }
+
+    [Fact]
+    public void A_member_gets_one_request_until_its_token_ends_unused()
+    {
+        var clock = new FakeTimeProvider(DateTimeOffset.Parse("2026-12-10T10:00:00Z", System.Globalization.CultureInfo.InvariantCulture));
+        var state = TestConsole.StateOf(_directory);
+        var joins = new ConsoleJoins(state, clock: clock);
+        var certificate = ConsoleHost.Certificate(_directory);
+        var fingerprint = PairingProof.CertificateFingerprint(certificate);
+        var gateway = new ConsoleSetupMembers.Member("gateway", Path.Combine(Join, "gateway"));
+        var runner = new ConsoleSetupMembers.Member("runner", Path.Combine(Join, "runner"), "night");
+        var console = new Uri("https://console:7800");
+
+        // the first start: a request for each member, with an admin token for its server, audited as the console's own
+        var written = ConsoleSetupMembers.WriteRequests([gateway, runner], joins, console, fingerprint, clock);
+        Assert.Equal([ServerJoin.RequestPath(gateway.Folder), ServerJoin.RequestPath(runner.Folder)], written);
+        var request = JoinRequestFile.Read(written[0])!;
+        Assert.Equal(("https://console:7800", fingerprint, (Uri?)null), (request.Console.GetLeftPart(UriPartial.Authority), request.ConsoleThumbprint, request.Address));
+        var tokens = joins.Tokens.All();
+        Assert.Equal(["gateway", "runner"], tokens.Select(t => t.Product).Order());
+        Assert.All(tokens, t => Assert.True(ServerRoles.Allows(t.Ceiling, ServerRole.Admin)));
+        Assert.Equal("night", tokens.Single(t => t.Product == "runner").Group);
+        Assert.Equal(JoinTokens.VerifierFor(request.Token), tokens.Single(t => t.Product == "gateway").Verifier);
+        var audit = new AuditLog(state, ConsoleState.ServiceId).Read(new AuditQuery(VerbPrefix: ConsoleJoins.InviteVerb));
+        Assert.Equal(2, audit.Count);
+        Assert.All(audit, a => Assert.DoesNotContain(request.Token, a.Entry.Detail));
+        if (!OperatingSystem.IsWindows()) Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(written[0]));
+
+        // a start while the tokens wait writes nothing, even when a member took its request already
+        File.Delete(written[0]);
+        Assert.Empty(ConsoleSetupMembers.WriteRequests([gateway, runner], joins, console, fingerprint, clock));
+        Assert.False(File.Exists(written[0]));
+
+        // the Gateway joined (its token is spent) and the Runner's token was cancelled on the Add a server screen: neither gets another
+        joins.Tokens.Update(tokens.Single(t => t.Product == "gateway").Id, t => t with { SpentAt = clock.GetUtcNow() });
+        joins.Cancel(tokens.Single(t => t.Product == "runner").Id);
+        clock.Advance(TimeSpan.FromHours(1));
+        Assert.Empty(ConsoleSetupMembers.WriteRequests([gateway, runner], joins, console, fingerprint, clock));
+
+        // a member whose token ended unused gets a new request at the next start, replacing the one that ended
+        var workspace = new ConsoleSetupMembers.Member("workspace", Path.Combine(Join, "workspace"));
+        var first = Assert.Single(ConsoleSetupMembers.WriteRequests([workspace], joins, console, fingerprint, clock));
+        var ended = JoinRequestFile.Read(first)!.Token;
+        clock.Advance(JoinTokens.DefaultLifetime + TimeSpan.FromMinutes(1));
+        Assert.Single(ConsoleSetupMembers.WriteRequests([gateway, runner, workspace], joins, console, fingerprint, clock));
+        Assert.NotEqual(ended, JoinRequestFile.Read(first)!.Token);
+    }
+
+    [Fact]
+    public async Task The_console_s_start_writes_the_requests_and_a_section_that_cannot_be_used_fails_the_join_step()
+    {
+        var folder = Path.Combine(Join, "gateway");
+        File.WriteAllText(Settings, $"setup:\n  members:\n    - server: gateway\n      folder: {folder}\n");
+        var port = TestPorts.Free();
+        var (exit, output) = await StartAndStop(port);
+        Assert.Equal(0, exit);
+        var path = ServerJoin.RequestPath(folder);
+        Assert.Contains($"Wrote the join request {path}", output);
+        var request = JoinRequestFile.Read(path)!;
+        Assert.Equal($"https://127.0.0.1:{port}", request.Console.GetLeftPart(UriPartial.Authority));
+        Assert.Equal(PairingProof.CertificateFingerprint(ConsoleHost.Certificate(_directory)), request.ConsoleThumbprint);
+
+        // the next start leaves the waiting request as it is
+        (exit, output) = await StartAndStop(TestPorts.Free());
+        Assert.Equal(0, exit);
+        Assert.DoesNotContain("Wrote the join request", output);
+        Assert.Equal(request.Token, JoinRequestFile.Read(path)!.Token);
+
+        File.WriteAllText(Settings, "setup:\n  members:\n    - server: store\n      folder: /join/store\n");
+        var error = new StringWriter();
+        exit = await ConsoleCli.Router(TestConsole.Environment(_directory)).RunAsync(["server", "run", "--repo", _directory, "--listen", $"https://127.0.0.1:{TestPorts.Free()}"],
+            new CliContext(TextWriter.Null, error, TextReader.Null));
+        Assert.NotEqual(0, exit);
+        var failure = File.ReadAllText(SuiteServices.Console.FailureFileIn(SuiteServices.LogsRootFor(SuiteServices.Console, _directory)));
+        Assert.Contains("failed at the join step", failure);
+        Assert.Contains("'store' is not a server that joins the console", failure);
+    }
+
+    /// <summary>Starts <c>server run</c> on <paramref name="port"/>, waits until it serves, stops it, and returns its exit code and what it wrote.</summary>
+    private async Task<(int Exit, string Output)> StartAndStop(int port)
+    {
+        var written = new StringWriter();
+        var output = TextWriter.Synchronized(written);
+        using var stop = new CancellationTokenSource();
+        var run = ConsoleCli.Router(TestConsole.Environment(_directory)).RunAsync(["server", "run", "--repo", _directory, "--listen", $"https://127.0.0.1:{port}"],
+            new CliContext(output, TextWriter.Null, TextReader.Null, stop.Token));
+        var until = DateTime.UtcNow + TimeSpan.FromSeconds(60);
+        while (!run.IsCompleted && DateTime.UtcNow < until && !Text().Contains("The console is on", StringComparison.Ordinal)) await Task.Delay(100);
+        Assert.False(run.IsCompleted, "the server stopped instead of serving: " + Text());
+        stop.Cancel();
+        return (await run, Text());
+
+        string Text()
+        {
+            lock (output) return written.ToString();
+        }
+    }
+}

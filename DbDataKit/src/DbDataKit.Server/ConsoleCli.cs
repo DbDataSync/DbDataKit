@@ -164,6 +164,14 @@ public static class ConsoleCli
                 app.Services.GetRequiredService<StateDatabase>();
             })
             .Step(StartupStep.Ports, (step, ct) => step.BindAsync(listen!, app!.StartAsync, announce is null ? null : [announce.Port], ct))
+            // the console joins no console: its join step writes the join requests of the members its settings list
+            .Step(StartupStep.Join, _ =>
+            {
+                var members = ConsoleSetupMembers.Read(settings!.SettingsPath);
+                var written = ConsoleSetupMembers.WriteRequests(members, app!.Services.GetRequiredService<ConsoleJoins>(), ServerJoin.AddressFor(listen!.Address),
+                    PairingProof.CertificateFingerprint(certificate!), app.Services.GetService<TimeProvider>());
+                foreach (var path in written) context.Out.WriteLine($"Wrote the join request {path}; the server that takes it joins this console at its start.");
+            })
             .RunAsync(context.Cancellation);
         if (!result.Succeeded)
         {

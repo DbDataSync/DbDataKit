@@ -1,42 +1,48 @@
-# The console and a Gateway, paired by announcement. One setting is shared by the whole file: where the console takes announcements.
-# The console listens there (on a port that is not published, so only containers of this network reach it) and every server announces there;
-# the server announces its host name, which the console resolves on this network (so a server that gets a new IP address stays paired; its address is used when the name does not resolve). A server waits as pending until an administrator confirms it
-# (or in the web app); another server is another service with `environment: *announce`:
-#   docker compose -f dist/compose/gateway.yml exec console dotnet /app/dbdatakit-console.dll instance confirm dbdatagateway
+# The console and a Gateway, joined at their first start with no command typed. The console's settings (console-settings.yaml) list the Gateway under
+# setup.members: at its first start the console writes the Gateway's join request into the shared volume `join`, and the Gateway's container takes it from
+# there when it starts (take-join-request.sh), after the console is healthy. The Gateway joins at its start, and the console lists it as ready:
+#   docker compose -f dist/compose/gateway.yml exec console dotnet /app/dbdatakit-console.dll instance list
+# Another server is another member: a line under setup.members, and a service that mounts `join` and starts through take-join-request.sh.
 # The Gateway's management API is on by default and listens on the loopback address; here its `listen` is every address of the container (port 7822, not
-# published: only the console, on this network, reaches it) and the address the console is told to use is fixed in this file. The Flight port (7821) is published for clients.
+# published: only the console, on this network, reaches it). The console calls it back at the container's host name, gateway. The Flight port (7821) is published for clients.
 # Run from the repository root.
 name: dbdatakit-gateway
-x-announce: &announce
-  DBDATAKIT_ANNOUNCE_URL: http://console:7801
 services:
   console:
     build:
       context: ../..
       dockerfile: DbDataKit/Dockerfile
-    environment: *announce
+    # the members reach the console at this name: the join request names the console by its host name
+    hostname: console
     ports:
       - "7800:7800"
     volumes:
       - console-data:/data
+      - ./console-settings.yaml:/data/settings.yaml:ro
+      - join:/join
+    # the members start once the console is healthy, by which time it has written their join requests
+    healthcheck:
+      start_period: 60s
+      start_interval: 2s
   gateway:
     build:
       context: ../..
       dockerfile: DbDataGateway/Dockerfile
-    # the name the server announces; the service name is already a name of it on this network
+    # the name the console calls the Gateway back at; the service name is already a name of it on this network
     hostname: gateway
+    entrypoint: ["/bin/sh", "/compose/take-join-request.sh", "/join/gateway", "/data", "dotnet", "/app/dbdatakit-gateway.dll", "server", "run"]
     environment:
-      <<: *announce
       DBDATAKIT_Gateway__Management__Listen: https://0.0.0.0:7822
-      # the console reaches the management API here, by name, whatever address the container gets
-      DBDATAKIT_ADVERTISE_URL: https://gateway:7822
-      DBDATAKIT_INSTANCE_NAME: dbdatagateway
     ports:
       - "7821:7821"
     volumes:
       - gateway-data:/data
+      - join:/join
+      - ./take-join-request.sh:/compose/take-join-request.sh:ro
     depends_on:
-      - console
+      console:
+        condition: service_healthy
 volumes:
   console-data:
   gateway-data:
+  join:
