@@ -31,12 +31,17 @@ public sealed class SpikeSession : BackgroundService
     // HRESULT_FROM_WIN32(ERROR_ALREADY_EXISTS), which wslc answers for a network or a volume whose name the session has
     private const int AlreadyExists = unchecked((int)0x800700B7);
 
+    // How long a service container's server may take to answer after the container started: a .NET process start in the session takes about
+    // two seconds, longer right after WSL itself started again.
+    private static readonly TimeSpan ServeLimit = TimeSpan.FromSeconds(90);
+
     private readonly SpikeSettings settings;
     private readonly ILogger log;
     private readonly object gate = new();
     private readonly TaskCompletionSource ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly Dictionary<string, Container> containers = new(StringComparer.Ordinal);
     private readonly Dictionary<string, StringBuilder> containerOutput = new(StringComparer.Ordinal);
+    private readonly List<string> left = [];
     private Running? running;
 
     /// <summary>One start of the session: the session, and its end, which the watchdog waits for unless the service ended it on purpose.</summary>
@@ -229,11 +234,82 @@ public sealed class SpikeSession : BackgroundService
                 var state = OpenOrCreate(name);
                 if (first) FoundAtStart[name] = state;
             }
+            // A started container is not yet serving: its server binds its ports a second or two later. spike.ps1 asks one service to call the
+            // other as soon as the generation changes, so the generation counts only once both answer.
+            foreach (var name in new[] { ServiceA, ServiceB }) WaitUntilServing(name);
             LastStartMs = watch.ElapsedMilliseconds;
             LastStarted = DateTimeOffset.UtcNow;
             // counted once the containers are back, so a caller that waits for a new generation finds them running
             Generation++;
             log.LogInformation("The wslc session started (generation {Generation}) in {Ms} ms.", Generation, LastStartMs);
+        }
+    }
+
+    /// <summary>
+    /// Waits until a service container's server answers <c>/health</c> on its own port, asked from inside the container, trying every half second
+    /// for at most <see cref="ServeLimit"/>. Throws, naming the container, what the last try answered and what the server wrote, when the container
+    /// ended first or the limit passed.
+    /// </summary>
+    private void WaitUntilServing(string name)
+    {
+        var watch = Stopwatch.StartNew();
+        while (true)
+        {
+            var exec = ExecAsync(containers[name], ["spike-probe", "call", "--url", "http://localhost:8080/health", "--no-proxy"], TimeSpan.FromSeconds(20))
+                .GetAwaiter().GetResult();
+            if (exec.ExitCode == 0) return;
+            var output = ServiceOutput(name);
+            if (output.Contains("[exited", StringComparison.Ordinal))
+                throw new InvalidOperationException($"The container {name} ended before its server answered; what it wrote: {Tail(output)}");
+            if (watch.Elapsed > ServeLimit)
+                throw new InvalidOperationException($"The container {name} was started {watch.Elapsed.TotalSeconds:F0} s ago and its server does not answer " +
+                    $"http://localhost:8080/health (state {containers[name].State}); the last try: {Tail(exec.ToString())}; what the server wrote: {Tail(output)}");
+            Thread.Sleep(500);
+        }
+    }
+
+    private static string Tail(string text) => (text.Length <= 1500 ? text : "..." + text[^1500..]).ReplaceLineEndings(" | ");
+
+    /// <summary>
+    /// Asks the session for its images, as the watchdog does. A session that does not answer is counted as ended at once, so the watchdog starts it
+    /// again without waiting for its next look. Answers whether the session answered.
+    /// </summary>
+    public bool Answers()
+    {
+        var current = running;
+        if (current is null) return false;
+        if (Alive(current)) return true;
+        Ended(current, "seen by a call to the session that failed");
+        return false;
+    }
+
+    /// <summary>
+    /// Waits until the session has started again after generation <paramref name="generation"/> (its containers serving); answers false when it
+    /// has not within <paramref name="limit"/>.
+    /// </summary>
+    public async Task<bool> WaitForGenerationAfterAsync(int generation, TimeSpan limit)
+    {
+        var watch = Stopwatch.StartNew();
+        while (Generation <= generation)
+        {
+            if (watch.Elapsed > limit) return false;
+            await Task.Delay(250);
+        }
+        return true;
+    }
+
+    /// <summary>Notes a wslc session the service started and could not end (its end did not return), for <c>status</c> and <c>spike.ps1 remove</c>.</summary>
+    public void Leave(string what)
+    {
+        lock (left) left.Add(what);
+    }
+
+    /// <summary>The wslc sessions the service could not end, each with why.</summary>
+    public string[] Left
+    {
+        get
+        {
+            lock (left) return [.. left];
         }
     }
 

@@ -87,6 +87,11 @@ The spike is a test: nothing in it is used by the suite's services. `.\spike.ps1
     .\spike.ps1 remove
     ```
 
+    `remove` deletes the data folder only after the wslc sessions' disks in it are released. A session whose end did not return (S25 records
+    when) keeps its disk after the service stopped. When a disk is still held 30 seconds after the service stopped, `remove` restarts
+    WSLService to end that session. When the disk is still held two minutes later, `remove` stops, names the processes that hold it and leaves
+    the data folder in place.
+
 ## The checks
 
 Each check writes a record with one of these results:

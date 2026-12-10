@@ -405,6 +405,7 @@ public sealed class Checks(SpikeSettings settings, SpikeSession session, ILogger
             CapabilityDrops = new List<string> { "ALL" },
             InitProcess = new ProcessSettings { CommandLine = ["spike-probe", "hog", "--step-mb", "64"] },
         };
+        var generation = session.Generation;
         var run = await session.RunAsync(options, TimeSpan.FromMinutes(2));
         var last = run.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries).LastOrDefault(l => l.StartsWith('{')) ?? "";
         r.Raw(settings.Results, "the memory hog", $"exit {run.ExitCode} in {run.Milliseconds} ms\n{string.Join('\n', run.Output.Split('\n').TakeLast(20))}");
@@ -412,6 +413,23 @@ public sealed class Checks(SpikeSettings settings, SpikeSession session, ILogger
             .Measure("the hog held before it ended", Parse(last) is { } json ? S(json, "heldMb") + " MiB" : "(no line)");
         var duringMb = Soak.VmMemoryMb();
         r.Measure("VM memory MB seen by the service after", duringMb?.ToString() ?? "not readable");
+
+        // Whether the session itself outlived the hog is part of what this check finds. In some runs the session's VM stopped answering when the
+        // hog reached the session's memory: the container ended with 137 and every object of that session answered "disconnected" afterwards.
+        // The watchdog then starts the session again with new containers, and the services are asked in that session.
+        if (session.Answers() && session.Generation == generation)
+        {
+            r.Measure("the session outlived the hog", "yes");
+        }
+        else
+        {
+            r.Measure("the session outlived the hog", "no: " + (session.LastEnd ?? "it ended"));
+            var watch = Stopwatch.StartNew();
+            var back = await session.WaitForGenerationAfterAsync(generation, TimeSpan.FromMinutes(3));
+            r.Measure("the session and its services back after the hog ms", back ? watch.ElapsedMilliseconds : "not within 3 minutes: " + (session.StartError ?? "no start error"));
+            r.Require(back, "the service started the session again within 3 minutes after it ended with the hog");
+            if (!back) return;
+        }
         foreach (var name in new[] { A, B })
         {
             string state;
@@ -499,8 +517,10 @@ public sealed class Checks(SpikeSettings settings, SpikeSession session, ILogger
         {
             report.Progress("end the second session");
             var ended = await host.EndAsync(TimeSpan.FromSeconds(60));
-            r.Measure("0. end the second session ms", ended?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "it did not end within 60 s");
-            report.Progress("the second session " + (ended is null ? "did not end" : "ended"));
+            var stuck = $"it did not end within 60 s: its {host.EndStuckIn} had not returned, so the session is left with its disk attached";
+            r.Measure("0. end the second session ms", ended?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? stuck);
+            if (ended is null) session.Leave($"{session.SessionName}-s25 in {settings.Storage}-s25: {stuck} (S25)");
+            report.Progress("the second session " + (ended is null ? $"did not end: its {host.EndStuckIn} had not returned" : "ended"));
         }
     }
 

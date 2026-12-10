@@ -193,7 +193,8 @@ internal sealed class WslcHostContainers : IHostContainers, IAsyncDisposable
 
     /// <summary>
     /// Removes what is left and ends the session, on a thread of its own: a session whose end does not come back within <paramref name="limit"/>
-    /// is left (the first CI run of this check saw <c>Terminate</c> not return). Returns how long the end took, or null when it did not end in time.
+    /// is left, and <see cref="EndStuckIn"/> names the call that had not returned (<c>Terminate</c> or <c>Dispose</c>). A session left this way
+    /// keeps its disk in its storage folder attached after the service stops. Returns how long the end took, or null when it did not end in time.
     /// </summary>
     public async Task<long?> EndAsync(TimeSpan limit)
     {
@@ -211,6 +212,7 @@ internal sealed class WslcHostContainers : IHostContainers, IAsyncDisposable
         }
         containers.Clear();
         var watch = Stopwatch.StartNew();
+        endingIn = "Terminate";
         var ending = Task.Run(() =>
         {
             try
@@ -221,15 +223,24 @@ internal sealed class WslcHostContainers : IHostContainers, IAsyncDisposable
             {
                 log.LogWarning(e, "The host channel session did not end cleanly.");
             }
+            log.LogInformation("The host channel session's Terminate returned after {Ms} ms.", watch.ElapsedMilliseconds);
+            endingIn = "Dispose";
             session.Dispose();
+            endingIn = null;
         });
         if (await Task.WhenAny(ending, Task.Delay(limit)) != ending)
         {
-            log.LogWarning("The host channel session did not end within {Seconds} seconds; it is left.", limit.TotalSeconds);
+            EndStuckIn = endingIn;
+            log.LogWarning("The host channel session did not end within {Seconds} seconds: its {Call} had not returned. It is left.", limit.TotalSeconds, EndStuckIn);
             return null;
         }
         return watch.ElapsedMilliseconds;
     }
+
+    private volatile string? endingIn;
+
+    /// <summary>The call of the session's end that had not returned when <see cref="EndAsync"/> gave up, or null.</summary>
+    public string? EndStuckIn { get; private set; }
 
     public async ValueTask DisposeAsync()
     {

@@ -491,12 +491,122 @@ function Invoke-Collect {
     Say "The results are in $zip. Send it back; results.md inside it is the summary."
 }
 
+# The processes that hold any of the files, as Windows' Restart Manager names them (the holder of an attached virtual disk can be the system itself,
+# which it does not name).
+function Get-FileHolders([string[]] $files) {
+    if (-not ('SpikeRestartManager' -as [type])) {
+        Add-Type -TypeDefinition @'
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.Text;
+public static class SpikeRestartManager {
+    [StructLayout(LayoutKind.Sequential)]
+    struct UniqueProcess { public int ProcessId; public System.Runtime.InteropServices.ComTypes.FILETIME StartTime; }
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    struct ProcessInfo {
+        public UniqueProcess Process;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 256)] public string AppName;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 64)] public string ServiceShortName;
+        public int ApplicationType; public uint AppStatus; public uint TSSessionId;
+        [MarshalAs(UnmanagedType.Bool)] public bool Restartable;
+    }
+    [DllImport("rstrtmgr.dll", CharSet = CharSet.Unicode)] static extern int RmStartSession(out uint handle, int flags, StringBuilder key);
+    [DllImport("rstrtmgr.dll")] static extern int RmEndSession(uint handle);
+    [DllImport("rstrtmgr.dll", CharSet = CharSet.Unicode)] static extern int RmRegisterResources(uint handle, uint files, string[] names, uint applications, UniqueProcess[] processes, uint services, string[] serviceNames);
+    [DllImport("rstrtmgr.dll")] static extern int RmGetList(uint handle, out uint needed, ref uint count, [In, Out] ProcessInfo[] info, ref uint reasons);
+    public static string[] Holders(string[] files) {
+        uint handle;
+        int rc = RmStartSession(out handle, 0, new StringBuilder(64));
+        if (rc != 0) return new[] { "(Restart Manager did not start: error " + rc + ")" };
+        try {
+            rc = RmRegisterResources(handle, (uint)files.Length, files, 0, null, 0, null);
+            if (rc != 0) return new[] { "(Restart Manager did not take the files: error " + rc + ")" };
+            uint needed, count = 0, reasons = 0;
+            ProcessInfo[] info = null;
+            rc = RmGetList(handle, out needed, ref count, null, ref reasons);
+            if (rc == 234) { info = new ProcessInfo[needed]; count = needed; rc = RmGetList(handle, out needed, ref count, info, ref reasons); }
+            if (rc != 0) return new[] { "(Restart Manager did not list the holders: error " + rc + ")" };
+            var list = new List<string>();
+            for (int i = 0; i < count; i++) {
+                var p = info[i];
+                list.Add(p.AppName + " (process " + p.Process.ProcessId + (string.IsNullOrEmpty(p.ServiceShortName) ? "" : ", service " + p.ServiceShortName) + ")");
+            }
+            return list.ToArray();
+        } finally { RmEndSession(handle); }
+    }
+}
+'@
+    }
+    try { $holders = @([SpikeRestartManager]::Holders($files)) } catch { $holders = @("(Restart Manager failed: $($_.Exception.GetBaseException().Message))") }
+    $vms = @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -like 'vmmem*' -or $_.ProcessName -eq 'vmwp' } | ForEach-Object { "$($_.ProcessName) ($($_.Id))" })
+    $named = if ($holders.Count) { $holders -join ', ' } else { 'no process Restart Manager can name' }
+    return "held by $named; virtual machine processes running: $(if ($vms.Count) { $vms -join ', ' } else { 'none' })"
+}
+
+# The files of the wslc sessions' storage folders (their disks) that a process still holds open: each is opened for writing with no sharing.
+function Get-HeldSessionFiles {
+    $held = @()
+    foreach ($folder in @(Get-ChildItem $Data -Directory -Filter 'WslcData*' -ErrorAction SilentlyContinue)) {
+        foreach ($file in @(Get-ChildItem $folder.FullName -File -Recurse -Force -ErrorAction SilentlyContinue)) {
+            try { [IO.File]::Open($file.FullName, 'Open', 'ReadWrite', 'None').Dispose() }
+            catch {
+                $e = $_.Exception.GetBaseException()
+                # a sharing or lock violation: another process has the file open
+                if (($e -is [IO.IOException]) -and (($e.HResult -band 0xFFFF) -in @(32, 33))) { $held += $file.FullName }
+            }
+        }
+    }
+    return , $held
+}
+
+# Waits until no wslc session's disk in the data folder is held, looking every two seconds; answers the files still held after $seconds.
+function Wait-SessionFilesReleased([int] $seconds) {
+    $deadline = (Get-Date).AddSeconds($seconds)
+    while ($true) {
+        $held = Get-HeldSessionFiles
+        if (-not $held.Count -or (Get-Date) -ge $deadline) { return , $held }
+        Start-Sleep -Seconds 2
+    }
+}
+
+# Stops and starts a service, waiting at most $seconds for each (Restart-Service waits for as long as the service says it is stopping).
+function Restart-ServiceWithin([string] $name, [int] $seconds) {
+    $service = Get-Service $name
+    $limit = [TimeSpan]::FromSeconds($seconds)
+    try {
+        if ($service.Status -ne 'Stopped') { Stop-Service $name -Force -NoWait; $service.WaitForStatus('Stopped', $limit) }
+        $service.Start()
+        $service.WaitForStatus('Running', $limit)
+    } catch {
+        $service.Refresh()
+        throw "$name did not stop and start again within $seconds s each (it is $($service.Status)): $($_.Exception.GetBaseException().Message)"
+    }
+}
+
 function Invoke-Remove {
     Assert-Administrator
     if (Get-Service $ServiceName -ErrorAction SilentlyContinue) {
-        if (Get-Status) { Invoke-Spike @('control', 'remove', '--data', $Data) | Out-Null }
+        $status = Get-Status
+        if ($status) {
+            Invoke-Spike @('control', 'remove', '--data', $Data) | Out-Null
+            if ($status.PSObject.Properties['left']) { foreach ($session in @($status.left)) { Say "The service could not end a wslc session: $session" } }
+        }
         Stop-Service $ServiceName -Force -ErrorAction SilentlyContinue
         sc.exe delete $ServiceName | Out-Host
+    }
+    # A wslc session keeps its disk (storage.vhdx in its storage folder) attached until the session has ended, and the folder cannot be deleted
+    # before. A session whose end did not return (S25 records when) is still running after the service stopped; a restart of WSLService ends it,
+    # as S04 and S05 record.
+    $held = Wait-SessionFilesReleased 30
+    if ($held.Count) {
+        Say "Still held 30 s after the service stopped: $($held -join ', '), $(Get-FileHolders $held). WSLService is restarted to end the wslc sessions left behind."
+        Restart-ServiceWithin 'WSLService' 120
+        $held = Wait-SessionFilesReleased 120
+        if ($held.Count) {
+            throw "The wslc sessions' disks are still held 120 s after WSLService started again: $($held -join ', '), $(Get-FileHolders $held). $Data is left in place; remove it once they are released."
+        }
+        Say 'The wslc sessions left behind ended with the restart of WSLService, and their disks are released.'
     }
     $s = Import-PowerShellDataFile $Settings
     $ports = $s.Ports
