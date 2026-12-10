@@ -53,7 +53,7 @@ public sealed class AppSessionStoreTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateVerbDatabases.Engines), MemberType = typeof(StateVerbDatabases))]
+    [MemberData(nameof(TestEngines.ServerNames), MemberType = typeof(TestEngines))]
     public async Task A_session_made_at_one_instance_is_accepted_at_another_and_ends_for_the_group(string engine)
     {
         var database = databases.Add(engine, engine);

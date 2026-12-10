@@ -19,6 +19,7 @@ namespace DbDataKit.Testing.State;
 public sealed class TestStateDatabase : IDisposable
 {
     private readonly string? _password;
+    private readonly List<string> _logins = [];
     private bool _disposed;
 
     internal TestStateDatabase(ITestStateEngine engine, string name, string connection, string realConnection, string? password, string? file, string? temporaryFolder)
@@ -78,6 +79,31 @@ public sealed class TestStateDatabase : IDisposable
 
     /// <summary>The environment variable that holds the password while the database lives.</summary>
     public string PasswordVariable { get; }
+
+    /// <summary>
+    /// The server's address, the database and its login, for a test that writes them into a file of another format or hands them to a program.
+    /// Fails on SQLite, which has no server: such a test asks for <see cref="TestEngines.AnyServer"/>.
+    /// </summary>
+    public TestStateLogin Login => TestEngine.Login(this)
+        ?? throw new InvalidOperationException($"The test database {Name} is on {TestEngine.Name}, which has no server and no login: create it on {TestEngines.AnyServer}.");
+
+    /// <summary>
+    /// The connection string of this database with another database on the same server (<paramref name="database"/>), another user or another
+    /// password (a reference such as <c>env:NAME</c>, say), each left as it is when null; the real password unless one is given. Fails on SQLite.
+    /// </summary>
+    public string ConnectionWith(string? database = null, string? user = null, string? password = null) => TestEngine.ConnectionWith(this, database, user, password);
+
+    /// <summary>
+    /// A new login with <paramref name="password"/> that may connect to this database and holds no rights in it yet, dropped with the database. Its
+    /// connection string is <c>ConnectionWith(user: login, password: password)</c>. Fails on SQLite.
+    /// </summary>
+    public string CreateLogin(string password)
+    {
+        var login = "test_" + Guid.NewGuid().ToString("N")[..12];
+        TestEngine.CreateLogin(this, login, password);
+        lock (_logins) _logins.Add(login);
+        return login;
+    }
 
     /// <summary>The settings a product's state takes for this database; on SQLite the engine alone, so the product opens the file in its folder.</summary>
     public StateSettings Settings => IsServer ? new(Engine, Connection) : new(Engine);
@@ -153,6 +179,18 @@ public sealed class TestStateDatabase : IDisposable
     }
 
     /// <summary>
+    /// An open connection to the database as another login (one <see cref="CreateLogin"/> made, say), for a test of what that login may read.
+    /// Fails on SQLite.
+    /// </summary>
+    public DbConnection OpenConnection(string user, string password)
+    {
+        TestStateProviders.Register();
+        var connection = StateDialect.For(EngineId).CreateConnection(ConnectionWith(user: user, password: password));
+        connection.Open();
+        return connection;
+    }
+
+    /// <summary>
     /// Runs <paramref name="sql"/> outside the state layer and returns the first value. Each public property of <paramref name="parameters"/> (an
     /// anonymous object, say) is a parameter <c>@name</c>.
     /// </summary>
@@ -187,6 +225,9 @@ public sealed class TestStateDatabase : IDisposable
         try
         {
             TestEngine.Drop(this);
+            string[] logins;
+            lock (_logins) logins = [.. _logins];
+            foreach (var login in logins) TestEngine.DropLogin(this, login);
         }
         catch (Exception ex) when (ex is DbException or IOException or UnauthorizedAccessException)
         {

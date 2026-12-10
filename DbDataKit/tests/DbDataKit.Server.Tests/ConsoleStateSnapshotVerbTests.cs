@@ -67,7 +67,7 @@ public sealed class ConsoleStateSnapshotVerbTests : IDisposable
     private Func<string, string?> Passwords(params TestStateDatabase[] all) => name => all.Select(d => d.PasswordOnly(name)).FirstOrDefault(p => p is not null);
 
     [Theory]
-    [MemberData(nameof(StateVerbDatabases.Engines), MemberType = typeof(StateVerbDatabases))]
+    [MemberData(nameof(TestEngines.ServerNames), MemberType = typeof(TestEngines))]
     public async Task Export_then_import_into_a_fresh_database_starts_the_console_with_the_same_users_sessions_and_notifications(string engine)
     {
         var source = databases.Add("source", engine);
@@ -103,7 +103,7 @@ public sealed class ConsoleStateSnapshotVerbTests : IDisposable
         Assert.True(other.Exit == 0, other.Out + other.Err);
 
         // secrets never appear: not in any output, not in the snapshot
-        var everything = string.Join("\n", export.Out, export.Err, import.Out, import.Err, against.Out, other.Out, StateVerbDatabases.EverythingUnder(Dir("snapshot")));
+        var everything = string.Join("\n", export.Out, export.Err, import.Out, import.Err, against.Out, other.Out, TestFiles.EverythingUnder(Dir("snapshot")));
         Assert.DoesNotContain(Password(source), everything);
         Assert.DoesNotContain(Password(target), everything);
     }
@@ -193,7 +193,7 @@ public sealed class ConsoleStateSnapshotVerbTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateVerbDatabases.Engines), MemberType = typeof(StateVerbDatabases))]
+    [MemberData(nameof(TestEngines.ServerNames), MemberType = typeof(TestEngines))]
     public async Task Move_to_another_database_writes_the_settings_and_the_restarted_console_shows_the_same_data(string engine)
     {
         var source = databases.Add("source", "postgres");

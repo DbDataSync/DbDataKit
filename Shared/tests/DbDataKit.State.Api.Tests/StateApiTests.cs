@@ -1,14 +1,15 @@
+using DbDataKit.Testing.State;
 using System.Net;
 using DbDataKit.Secrets;
 using DbDataKit.Web.Trust;
-using static DbDataKit.State.Api.Tests.ScratchDatabases;
+using static DbDataKit.State.Api.Tests.StateApiData;
 
 namespace DbDataKit.State.Api.Tests;
 
 /// <summary>The state endpoints (plan 29b, C05): <c>GET /api/v1/state</c>, and the maintenance mode with its middleware.</summary>
 public sealed class StateApiTests : IDisposable
 {
-    private readonly ScratchDatabases _databases = new();
+    private readonly TestStateDatabases _databases = new();
     private readonly List<StateApiHost> _hosts = [];
 
     public void Dispose()
@@ -24,19 +25,19 @@ public sealed class StateApiTests : IDisposable
         return host;
     }
 
-    private StateApiHost SqliteHost(out ScratchDatabases.Db db, IMaintenanceGate? gate = null)
+    private StateApiHost SqliteHost(out TestStateDatabase db, IMaintenanceGate? gate = null)
     {
-        db = _databases.Provision(StateEngineIds.Sqlite);
-        db.Open([Module("alpha")]);
+        db = _databases.Create(StateEngineIds.Sqlite);
+        db.Open([Module("alpha")], StateScope.Install);
         return Host(StateApiHost.Options(db, [Module("alpha")], gate: gate, audit: new MemoryAudit()));
     }
 
     [Theory]
-    [MemberData(nameof(Engines), MemberType = typeof(ScratchDatabases))]
+    [MemberData(nameof(Engines), MemberType = typeof(StateApiData))]
     public async Task A_viewer_reads_the_state_with_a_masked_connection_and_the_pending_migration(string engine)
     {
-        var db = _databases.Provision(engine);
-        db.Open([Module("alpha", 1)]);   // the database as an older binary made it
+        var db = _databases.Create(engine);
+        db.Open([Module("alpha", 1)], StateScope.Install);   // the database as an older binary made it
         await using var host = new StateApiHost(StateApiHost.Options(db, [Module("alpha")], audit: new MemoryAudit()), new MaintenanceGate());
 
         var (response, text) = await host.SendAsync(HttpMethod.Get, "/api/v1/state", "viewer");
@@ -65,7 +66,7 @@ public sealed class StateApiTests : IDisposable
 
         if (engine != StateEngineIds.Sqlite)
         {
-            var password = db.PasswordOf();
+            var password = db.Login.Password;
             Assert.False(string.IsNullOrEmpty(password));
             Assert.DoesNotContain(password!, text);
             Assert.Contains("***", (string?)state["connection"]);
@@ -73,15 +74,15 @@ public sealed class StateApiTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(Engines), MemberType = typeof(ScratchDatabases))]
+    [MemberData(nameof(Engines), MemberType = typeof(StateApiData))]
     public async Task A_secret_reference_in_the_connection_is_shown_as_written_and_never_resolved(string engine)
     {
         if (engine == StateEngineIds.Sqlite) return;   // no connection string
-        var db = _databases.Provision(engine);
-        db.Open([Module("alpha")]);
-        var password = db.PasswordOf()!;
+        var db = _databases.Create(engine);
+        db.Open([Module("alpha")], StateScope.Install);
+        var password = db.Login.Password;
         var resolver = new SecretResolverChain([new EnvSecretProvider(name => name == "STATE_TEST_PASSWORD" ? password : null)]);
-        await using var host = new StateApiHost(StateApiHost.Options(db, [Module("alpha")], db.WithPasswordReference(), () => resolver, audit: new MemoryAudit()), new MaintenanceGate());
+        await using var host = new StateApiHost(StateApiHost.Options(db, [Module("alpha")], WithPasswordReference(db), () => resolver, audit: new MemoryAudit()), new MaintenanceGate());
 
         var (response, text) = await host.SendAsync(HttpMethod.Get, "/api/v1/state", "viewer");
 
@@ -97,9 +98,8 @@ public sealed class StateApiTests : IDisposable
     public async Task A_literal_password_in_the_connection_never_appears_in_any_answer()
     {
         // a server that is not there: the connection fails, and neither the masked connection nor the failure may show the password
-        var db = new ScratchDatabases.Db(StateEngineIds.Postgres, "unused");
-        var connection = $"Host=127.0.0.1;Port=1;Database=nothing;Username=somebody;Password={Password};Timeout=2;Pooling=false";
-        await using var host = new StateApiHost(StateApiHost.Options(db, [Module("alpha")], connection, audit: new MemoryAudit()), new MaintenanceGate());
+                var connection = $"Host=127.0.0.1;Port=1;Database=nothing;Username=somebody;Password={Password};Timeout=2;Pooling=false";
+        await using var host = new StateApiHost(StateApiHost.Options(StateEngineIds.Postgres, "unused", [Module("alpha")], connection, audit: new MemoryAudit()), new MaintenanceGate());
 
         foreach (var path in new[] { "/api/v1/state", "/api/v1/state/maintenance" })
         {
@@ -279,8 +279,8 @@ public sealed class StateApiTests : IDisposable
     [Fact]
     public async Task The_other_live_instances_come_from_the_products_directory()
     {
-        var db = _databases.Provision(StateEngineIds.Sqlite);
-        db.Open([Module("alpha")]);
+        var db = _databases.Create(StateEngineIds.Sqlite);
+        db.Open([Module("alpha")], StateScope.Install);
         var instances = new FixedInstances(
             new StateInstance("a", IsSelf: true, Host: "machine-1", ProcessId: 10),
             new StateInstance("b", IsSelf: false, Host: "machine-2", ProcessId: 20, Version: "1.2.2", Modules: new Dictionary<string, int> { ["alpha"] = 1 }));
@@ -299,8 +299,7 @@ public sealed class StateApiTests : IDisposable
     [Fact]
     public async Task Settings_that_cannot_be_used_are_said_in_the_answer()
     {
-        var db = new ScratchDatabases.Db(StateEngineIds.Sqlite, "unused");
-        var options = StateApiHost.Options(db, [Module("alpha")], audit: new MemoryAudit()) with { Target = () => throw new InvalidOperationException("server.yaml: state.engine 'oracle' is not an engine") };
+        var options = StateApiHost.Options(StateEngineIds.Sqlite, "unused", [Module("alpha")], audit: new MemoryAudit()) with { Target = () => throw new InvalidOperationException("server.yaml: state.engine 'oracle' is not an engine") };
         await using var host = new StateApiHost(options, new MaintenanceGate());
 
         var (response, text) = await host.SendAsync(HttpMethod.Get, "/api/v1/state", "viewer");
@@ -314,9 +313,9 @@ public sealed class StateApiTests : IDisposable
     [Fact]
     public void The_audit_in_the_state_records_the_verb_the_actor_and_the_reason_and_no_secret()
     {
-        var db = _databases.Provision(StateEngineIds.Sqlite);
-        var state = StateOpener.Open(new StateSettings(), db.Target.Replace("state.db", "audit.db"), [AuditModule.Module], StateScope.Install);
-        Directory.CreateDirectory(Path.GetDirectoryName(db.Target)!);
+        var db = _databases.Create(StateEngineIds.Sqlite);
+        var state = StateOpener.Open(new StateSettings(), db.RealConnection.Replace("state.db", "audit.db"), [AuditModule.Module], StateScope.Install);
+        Directory.CreateDirectory(Path.GetDirectoryName(db.RealConnection)!);
         var sink = new StateAuditSink(state, "testproduct");
         var caller = StateCaller.FromSession("user-7", "Alice", _ => true);
 

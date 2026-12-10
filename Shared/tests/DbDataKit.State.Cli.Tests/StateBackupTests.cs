@@ -1,3 +1,4 @@
+using DbDataKit.Testing.State;
 using DbDataKit.Cli;
 using static DbDataKit.State.Cli.Tests.StateCliHarness;
 
@@ -52,7 +53,7 @@ public sealed class StateBackupTests : IDisposable
     public async Task A_backup_is_taken_while_the_database_is_open_and_restored_into_an_empty_one_with_the_same_rows(string engine)
     {
         var source = _h.Provision(engine);
-        var live = source.Open(Modules);                        // the service holds it open
+        var live = Open(source, Modules);                        // the service holds it open
         Insert(live, 0, 40);
         var folder = Path.Combine(_dir.FullName, "backups");
 
@@ -70,7 +71,7 @@ public sealed class StateBackupTests : IDisposable
         var restore = await Once(Context(target, Modules), "restore", "--from", folder);        // the folder of backups: the newest is used
         Assert.True(restore.Exit == 0, restore.Out + restore.Error);
         Assert.Contains("Using the newest backup", restore.Out);
-        var restored = target.Open(Modules);
+        var restored = Open(target, Modules);
         Assert.Equal(40, Count(restored));
         Assert.Equal(50, Count(live));
 
@@ -83,7 +84,7 @@ public sealed class StateBackupTests : IDisposable
     public async Task A_changed_byte_is_found_before_the_target_is_touched_and_a_target_that_holds_data_is_refused(string engine)
     {
         var source = _h.Provision(engine);
-        Insert(source.Open(Modules), 0, 10);
+        Insert(Open(source, Modules), 0, 10);
         var folder = Path.Combine(_dir.FullName, "backups");
         Assert.Equal(0, (await Once(Context(source, Modules), "backup", "--to", folder)).Exit);
         var made = Assert.Single(Directory.GetDirectories(folder));
@@ -99,7 +100,7 @@ public sealed class StateBackupTests : IDisposable
         Assert.Contains("nothing was restored", bad.Error);
         var untouched = Context(target, Modules);
         Assert.Equal(0, (await Once(untouched, "show")).Exit);      // the target has no module registered: it is still empty
-        Assert.NotNull(target.Open([]));
+        Assert.NotNull(Open(target, []));
 
         bytes[bytes.Length / 2] ^= 0x01;
         File.WriteAllBytes(file, bytes);                              // repaired: now it restores

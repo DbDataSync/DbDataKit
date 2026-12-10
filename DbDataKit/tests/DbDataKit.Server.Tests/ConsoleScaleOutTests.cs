@@ -31,7 +31,7 @@ public sealed class ConsoleScaleOutTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateVerbDatabases.Engines), MemberType = typeof(StateVerbDatabases))]
+    [MemberData(nameof(TestEngines.ServerNames), MemberType = typeof(TestEngines))]
     public async Task A_bundle_on_sqlite_moves_to_a_server_engine_and_the_restarted_console_has_its_people_its_checklist_and_its_check_results(string engine)
     {
         var directory = Path.Combine(root, "console");

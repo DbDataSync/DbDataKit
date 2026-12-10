@@ -10,7 +10,6 @@ using DbDataKit.Web.Trust;
 using DbDataWorkspace.Server;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
-using Npgsql;
 
 namespace DbDataKit.Server.Servers.Tests;
 
@@ -24,15 +23,6 @@ public sealed class CatalogReadFromRunnerTests
     private const string Channel = "dev";
     private const string Package = "crm-to-dw";
     private const string PasswordVariable = "DBDATAKIT_TEST_CATALOG_READ_PASSWORD";
-
-    private static async Task ExecuteAsync(string connection, string sql)
-    {
-        await using var c = new NpgsqlConnection(connection);
-        await c.OpenAsync();
-        await using var cmd = c.CreateCommand();
-        cmd.CommandText = sql;
-        await cmd.ExecuteNonQueryAsync();
-    }
 
     /// <summary>The project's package as the runner holds it: one task with the slot <c>crm</c> (its files are never run by a read).</summary>
     private static string WritePackage(string folder)
@@ -49,26 +39,27 @@ public sealed class CatalogReadFromRunnerTests
     public async Task A_read_in_dev_answers_the_connection_recorded_as_read_from_dev_for_the_person_and_a_column_added_is_in_the_next_read()
     {
         var root = Path.Combine(Path.GetTempPath(), "ddk-e2e-catalog-" + Guid.NewGuid().ToString("N")[..8]);
-        var (connection, drop) = await ConsoleJoinsRunnerGroupTests.ProvisionAsync("postgres");
+        // the test database holds the tables the reads find, in PostgreSQL's SQL
+        using var database = TestStateDatabase.Create(TestEngines.Postgres);
         RealProcess? runnerProcess = null;
         WebApplication? workspace = null, console = null;
         try
         {
-            await ExecuteAsync(connection, "CREATE SCHEMA crm; CREATE TABLE crm.accounts (id int PRIMARY KEY, name text NOT NULL); INSERT INTO crm.accounts VALUES (1, 'row-value-5521');");
+            database.Execute("CREATE SCHEMA crm; CREATE TABLE crm.accounts (id int PRIMARY KEY, name text NOT NULL); INSERT INTO crm.accounts VALUES (1, 'row-value-5521');");
 
             // the runner: a PostgreSQL connection of its own, the project's package, its slot bound in dev
             var runner = Programs.Runner;
             var runnerDirectory = Path.Combine(root, "runner");
             Directory.CreateDirectory(Path.Combine(runnerDirectory, "connections"));
-            var pg = new NpgsqlConnectionStringBuilder(connection);
+            var pg = database.Login;
             File.WriteAllText(Path.Combine(runnerDirectory, "connections", "crm_dev.yaml"),
-                $"schema: connection/1\nname: crm_dev\nengine: postgres\nconnection_string: 'Host={pg.Host};Port={pg.Port};Database={pg.Database}'\ntls: {{ encrypt: false }}\nauth: {{ mode: sql, user: {pg.Username}, password_secret: 'env:{PasswordVariable}' }}\n");
+                $"schema: connection/1\nname: crm_dev\nengine: postgres\nconnection_string: 'Host={pg.Host};Port={pg.Port};Database={pg.Database}'\ntls: {{ encrypt: false }}\nauth: {{ mode: sql, user: {pg.User}, password_secret: 'env:{PasswordVariable}' }}\n");
             var state = TestFolderStates.For(runnerDirectory).Open(RunnerNames.EngineModules, new StateScope(Group: "main", Service: RunnerNames.ServiceId));
             new RunnerPublishing(state).Bind(Package, Channel, new Dictionary<string, string> { ["crm"] = "crm_dev" }, null, RunnerActor.Local());
             var package = WritePackage(Path.Combine(root, "package"));
             await RealProcess.RunAsync(runner, "package", "install", Path.Combine(package, "package.yaml"), Path.Combine(package, "files"), "--channel", Channel, "--repo", runnerDirectory);
             var code = Programs.CodeIn(await RealProcess.RunAsync(runner, "server", "pair", "--repo", runnerDirectory, "--max-role", "admin"));
-            (runnerProcess, var runnerUrl) = await RealProcess.StartRunnerAsync(runner, runnerDirectory, environment: new Dictionary<string, string> { [PasswordVariable] = pg.Password! });
+            (runnerProcess, var runnerUrl) = await RealProcess.StartRunnerAsync(runner, runnerDirectory, environment: new Dictionary<string, string> { [PasswordVariable] = pg.Password });
 
             // the Workspace server, paired with the console only
             var workspaceDirectory = Path.Combine(root, "workspace");
@@ -132,7 +123,7 @@ public sealed class CatalogReadFromRunnerTests
             Assert.Contains(audit, e => (e.Entry.TargetId ?? "").Contains("dbdatakit-metadata") && (e.Entry.Detail ?? "").Contains("Ada Author"));
 
             // a column added to the table is in the next read: the difference a screen shows
-            await ExecuteAsync(connection, "ALTER TABLE crm.accounts ADD COLUMN segment text");
+            database.Execute("ALTER TABLE crm.accounts ADD COLUMN segment text");
             var second = await ReadAsync();
             var added = Assert.Single(second.Tables, t => t.Name == "accounts").Columns.Select(c => c.Name).Except(table.Columns.Select(c => c.Name)).ToList();
             Assert.Equal(["segment"], added);
@@ -150,7 +141,6 @@ public sealed class CatalogReadFromRunnerTests
             if (console is not null) { await console.StopAsync(); await console.DisposeAsync(); }
             if (workspace is not null) { await workspace.StopAsync(); await workspace.DisposeAsync(); }
             if (runnerProcess is not null) await runnerProcess.DisposeAsync();
-            await drop();
             TestFolders.Delete(root);
         }
     }

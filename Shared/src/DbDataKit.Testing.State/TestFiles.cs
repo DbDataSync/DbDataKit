@@ -1,14 +1,14 @@
 using System.IO.Compression;
 
-namespace DbDataKit.Server.Tests;
+namespace DbDataKit.Testing.State;
 
-/// <summary>The engines the state verbs are tested on, and a search of the files they write for a secret.</summary>
-internal static class StateVerbDatabases
+/// <summary>What a test reads back from the files a product wrote, to look for a secret that must not be there.</summary>
+public static class TestFiles
 {
-    /// <summary>The engines the verbs are tested on (each a database of the test's own, <c>DbDataKit.Testing.State</c>); an engine whose server is not named skips its row.</summary>
-    public static TheoryData<string> Engines => ["postgres", "mssql"];
-
-    /// <summary>Every byte of every file under the directories (table files decompressed), as text, for a search for a secret.</summary>
+    /// <summary>
+    /// Every byte of every file under <paramref name="directories"/> (gzip files decompressed, as a snapshot's table files are), as text, each
+    /// file preceded by its path. A file whose path contains <c>secrets</c> is left out: a product's secret store is where a secret belongs.
+    /// </summary>
     public static string EverythingUnder(params string[] directories)
     {
         var text = new System.Text.StringBuilder();

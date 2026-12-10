@@ -1,7 +1,6 @@
 using System.Data.Common;
 using DbDataKit.Secrets;
-using Microsoft.Data.SqlClient;
-using Npgsql;
+using DbDataKit.Testing.State;
 using static DbDataKit.State.Cli.Tests.StateCliHarness;
 
 namespace DbDataKit.State.Cli.Tests;
@@ -23,31 +22,27 @@ public sealed class StateInitTests : IDisposable
     private string SettingsFile => Path.Combine(_dir.FullName, "server.yaml");
 
     /// <summary>A product's context: its settings are whatever the file says (the defaults without one), its secrets come from two variables.</summary>
-    private StateVerbContext Product(Db db, IReadOnlyList<StateModule> modules, StateScope? scope = null, string? service = null, string? settingsFile = null)
+    private StateVerbContext Product(TestStateDatabase db, IReadOnlyList<StateModule> modules, StateScope? scope = null, string? service = null, string? settingsFile = null)
     {
         var file = settingsFile ?? SettingsFile;
-        var sqlite = db.Engine == StateEngineIds.Sqlite ? db.Target : Path.Combine(_dir.FullName, "state.db");
+        var sqlite = db.EngineId == StateEngineIds.Sqlite ? db.RealConnection : Path.Combine(_dir.FullName, "state.db");
         return new StateVerbContext("tool", "the test tool",
             _ => new StateTarget(StateSettingsWriter.Load(file), sqlite, () => new SecretResolverChain([new EnvSecretProvider(name => name switch { "INIT_PW" => Password, "INIT_ADMIN_PW" => AdminPassword(db), _ => null })]), file),
             modules, scope ?? new StateScope(Service: service), ["repo"], "[--repo <directory>]");
     }
 
-    private static string AdminPassword(Db db) => db.Engine == StateEngineIds.MsSql ? new SqlConnectionStringBuilder(db.Target).Password : new NpgsqlConnectionStringBuilder(db.Target).Password!;
+    private static string AdminPassword(TestStateDatabase db) => db.Login.Password;
 
     /// <summary>The database's connection string logging in as <paramref name="login"/>, its password a reference to INIT_PW.</summary>
-    private static string Referenced(Db db, string login, string variable = "INIT_PW") => db.Engine == StateEngineIds.MsSql
-        ? new SqlConnectionStringBuilder(db.Target) { UserID = login, Password = "env:" + variable }.ConnectionString
-        : new NpgsqlConnectionStringBuilder(db.Target) { Username = login, Password = "env:" + variable }.ConnectionString;
+    private static string Referenced(TestStateDatabase db, string login, string variable = "INIT_PW") => db.ConnectionWith(user: login, password: "env:" + variable);
 
-    private static string AdminReference(Db db) => db.Engine == StateEngineIds.MsSql
-        ? new SqlConnectionStringBuilder(db.Target) { Password = "env:INIT_ADMIN_PW" }.ConnectionString
-        : new NpgsqlConnectionStringBuilder(db.Target) { Password = "env:INIT_ADMIN_PW" }.ConnectionString;
+    private static string AdminReference(TestStateDatabase db) => db.ConnectionWith(password: "env:INIT_ADMIN_PW");
 
-    private static string AdminLogin(Db db) => db.Engine == StateEngineIds.MsSql ? new SqlConnectionStringBuilder(db.Target).UserID : new NpgsqlConnectionStringBuilder(db.Target).Username!;
+    private static string AdminLogin(TestStateDatabase db) => db.Login.User;
 
-    private static string EngineWord(Db db) => EngineName(db.Engine);
+    private static string EngineWord(TestStateDatabase db) => EngineName(db.EngineId);
 
-    private static long Schemas(Db db) => Convert.ToInt64(db.Scalar(db.Engine == StateEngineIds.MsSql ? "SELECT COUNT(*) FROM sys.schemas WHERE name LIKE 'dbdatakit%';" : "SELECT COUNT(*) FROM pg_namespace WHERE nspname LIKE 'dbdatakit%';"));
+    private static long Schemas(TestStateDatabase db) => Convert.ToInt64(db.Scalar(db.EngineId == StateEngineIds.MsSql ? "SELECT COUNT(*) FROM sys.schemas WHERE name LIKE 'dbdatakit%';" : "SELECT COUNT(*) FROM pg_namespace WHERE nspname LIKE 'dbdatakit%';"));
 
     private static IReadOnlyList<StateModule> Service(string name) => [new StateModule("shared", StateScopeKind.Install, ["CREATE TABLE {table:item} (id {{key}} PRIMARY KEY);"]), new StateModule(name, StateScopeKind.Service, ["CREATE TABLE {table:item} (id {{key}} PRIMARY KEY);"])];
 
@@ -65,7 +60,7 @@ public sealed class StateInitTests : IDisposable
         Assert.DoesNotContain("CHANGED", ran.Out);
         Assert.True((bool)ran.Data["ok"]!);
         Assert.Contains("OK      test:settings", ran.Out);
-        Assert.False(File.Exists(db.Target), "init creates no database file; the first start does");
+        Assert.False(File.Exists(db.RealConnection), "init creates no database file; the first start does");
     }
 
     [Fact]
@@ -120,7 +115,7 @@ public sealed class StateInitTests : IDisposable
     public async Task Group_print_only_writes_the_settings_prints_the_statements_and_runs_none(string engine)
     {
         var db = _h.Provision(engine);
-        var login = db.CreateLogin(_h.OnDispose);
+        var login = db.CreateLogin(Password);
         File.WriteAllText(SettingsFile, Yaml);
 
         var ran = await RunAsync(Product(db, [Module("alpha")], StateScope.Standalone), "init", "--topology", "group", "--engine", EngineWord(db), "--connection", Referenced(db, AdminLogin(db)), "--login", login, "--group", "g1");
@@ -142,7 +137,7 @@ public sealed class StateInitTests : IDisposable
     public async Task Group_apply_makes_a_working_database_and_a_second_run_changes_nothing(string engine)
     {
         var db = _h.Provision(engine);
-        var login = db.CreateLogin(_h.OnDispose);
+        var login = db.CreateLogin(Password);
         File.WriteAllText(SettingsFile, Yaml);
         var context = Product(db, [Module("alpha")], StateScope.Standalone);
         string[] args = ["init", "--topology", "group", "--engine", EngineWord(db), "--connection", Referenced(db, login), "--login", login, "--admin-connection", AdminReference(db), "--apply"];
@@ -176,8 +171,8 @@ public sealed class StateInitTests : IDisposable
     public async Task Install_topology_gives_each_service_a_login_that_cannot_read_the_other_services_module(string engine)
     {
         var db = _h.Provision(engine);
-        var loginA = db.CreateLogin(_h.OnDispose);
-        var loginB = db.CreateLogin(_h.OnDispose);
+        var loginA = db.CreateLogin(Password);
+        var loginB = db.CreateLogin(Password);
         var modulesA = Service("work");
         var modulesB = Service("work");
         var fileA = Path.Combine(_dir.FullName, "a.yaml");
@@ -191,15 +186,15 @@ public sealed class StateInitTests : IDisposable
 
         Assert.True(a.Exit == 0, a.All);
         Assert.True(b.Exit == 0, b.All);
-        var layoutA = StateLayout.Create(db.Engine, modulesA, new StateScope("main", "svca"), StateSettingsWriter.Load(fileA).Namespaces);
-        var layoutB = StateLayout.Create(db.Engine, modulesB, new StateScope("main", "svcb"), StateSettingsWriter.Load(fileB).Namespaces);
+        var layoutA = StateLayout.Create(db.EngineId, modulesA, new StateScope("main", "svca"), StateSettingsWriter.Load(fileA).Namespaces);
+        var layoutB = StateLayout.Create(db.EngineId, modulesB, new StateScope("main", "svcb"), StateSettingsWriter.Load(fileB).Namespaces);
         var tableA = layoutA.Table("work", "item");
         var tableB = layoutB.Table("work", "item");
         Assert.NotEqual(tableA, tableB);
         // the module kept per install is one copy per service: the same name, a table of each login's own
         Assert.NotEqual(layoutA.Table("shared", "item"), layoutB.Table("shared", "item"));
-        var asA = new Db(db.Engine, db.As(loginA, Password));
-        var asB = new Db(db.Engine, db.As(loginB, Password));
+        var asA = new As(db, loginA);
+        var asB = new As(db, loginB);
         Assert.Equal(0L, Convert.ToInt64(asA.Scalar($"SELECT COUNT(*) FROM {tableA};")));
         Assert.Equal(0L, Convert.ToInt64(asA.Scalar($"SELECT COUNT(*) FROM {layoutA.Table("shared", "item")};")));
         foreach (var (login, other) in new[] { (asA, layoutB), (asB, layoutA) })
@@ -246,7 +241,7 @@ public sealed class StateInitTests : IDisposable
         var gateway = Product(db, Service("work"), new StateScope("sales", "dbdatagateway"), settingsFile: file);
         var runnerFile = Path.Combine(_dir.FullName, "r.yaml");
         var runner = Product(db, Service("work"), new StateScope("main", "dbdatarunner"), settingsFile: runnerFile);
-        var login = db.CreateLogin(_h.OnDispose);
+        var login = db.CreateLogin(Password);
         foreach (var (context, settingsFile) in new[] { (gateway, file), (runner, runnerFile) })
             Assert.Equal(0, (await RunAsync(context, "init", "--topology", "install", "--engine", EngineWord(db), "--connection", Referenced(db, login))).Exit);
 
@@ -271,8 +266,8 @@ public sealed class StateInitTests : IDisposable
     public async Task A_gateways_login_is_refused_on_a_runners_tables_and_the_reverse_when_each_runs_state_grants(string engine)
     {
         var db = _h.Provision(engine);
-        var gatewayLogin = db.CreateLogin(_h.OnDispose);
-        var runnerLogin = db.CreateLogin(_h.OnDispose);
+        var gatewayLogin = db.CreateLogin(Password);
+        var runnerLogin = db.CreateLogin(Password);
         var gatewayFile = Path.Combine(_dir.FullName, "gw.yaml");
         var runnerFile = Path.Combine(_dir.FullName, "rn.yaml");
         // both services keep the same modules, one of them per install: in one database that module used to be one set of tables
@@ -285,10 +280,10 @@ public sealed class StateInitTests : IDisposable
             Assert.True(ran.Exit == 0, ran.All);
         }
 
-        var gatewayLayout = StateLayout.Create(db.Engine, modules, new StateScope("main", "dbdatagateway"), StateSettingsWriter.Load(gatewayFile).Namespaces);
-        var runnerLayout = StateLayout.Create(db.Engine, modules, new StateScope("main", "dbdatarunner"), StateSettingsWriter.Load(runnerFile).Namespaces);
-        var asGateway = new Db(db.Engine, db.As(gatewayLogin, Password));
-        var asRunner = new Db(db.Engine, db.As(runnerLogin, Password));
+        var gatewayLayout = StateLayout.Create(db.EngineId, modules, new StateScope("main", "dbdatagateway"), StateSettingsWriter.Load(gatewayFile).Namespaces);
+        var runnerLayout = StateLayout.Create(db.EngineId, modules, new StateScope("main", "dbdatarunner"), StateSettingsWriter.Load(runnerFile).Namespaces);
+        var asGateway = new As(db, gatewayLogin);
+        var asRunner = new As(db, runnerLogin);
         foreach (var module in new[] { "work", "shared" })
         {
             Assert.Equal(0L, Convert.ToInt64(asGateway.Scalar($"SELECT COUNT(*) FROM {gatewayLayout.Table(module, "item")};")));
@@ -312,7 +307,7 @@ public sealed class StateInitTests : IDisposable
     public async Task Init_again_changes_nothing_and_keeps_namespaces_an_operator_wrote(string engine)
     {
         var db = _h.Provision(engine);
-        var login = db.CreateLogin(_h.OnDispose);
+        var login = db.CreateLogin(Password);
         var file = Path.Combine(_dir.FullName, "k.yaml");
         var context = Product(db, Service("work"), new StateScope("main", "dbdatarunner"), settingsFile: file);
         string[] args = ["init", "--topology", "install", "--engine", EngineWord(db), "--connection", Referenced(db, login)];
@@ -396,8 +391,8 @@ public sealed class StateInitTests : IDisposable
     {
         var db = _h.Provision(engine);
         var modules = new[] { Module("alpha") };
-        _ = db.Open(modules);   // populated: the registry has a row
-        File.WriteAllText(SettingsFile, engine == StateEngineIds.Sqlite ? Yaml : $"{Yaml}state:\n  engine: {EngineWord(db)}\n  connection: \"{db.Target}\"\n");
+        _ = Open(db, modules);   // populated: the registry has a row
+        File.WriteAllText(SettingsFile, engine == StateEngineIds.Sqlite ? Yaml : $"{Yaml}state:\n  engine: {EngineWord(db)}\n  connection: \"{db.RealConnection}\"\n");
         var before = File.ReadAllText(SettingsFile);
         var context = Product(db, modules);
         var args = engine == StateEngineIds.Sqlite

@@ -1,3 +1,4 @@
+using DbDataKit.Testing.State;
 using static DbDataKit.State.Cli.Tests.StateCliHarness;
 
 namespace DbDataKit.State.Cli.Tests;
@@ -16,7 +17,7 @@ public sealed class StateShowInstancesTests : IDisposable
         var db = _h.Provision(engine);
         StateOpener.RegisterProviders();
         var layout = StateLayout.Create(engine, [RunnerModule.Module], StateScope.Standalone);
-        var database = engine == StateEngineIds.Sqlite ? new StateDatabase(db.Target, layout) : new StateDatabase(engine, db.Target, layout);
+        var database = engine == StateEngineIds.Sqlite ? new StateDatabase(db.RealConnection, layout) : new StateDatabase(engine, db.RealConnection, layout);
         var instances = new RunnerInstances(database);
         var current = instances.Register("dbdatarunner", "host-new", "2.0.0");
         using (var connection = database.OpenConnection())
@@ -54,7 +55,7 @@ public sealed class StateShowInstancesTests : IDisposable
         var db = _h.Provision(engine);
         StateOpener.RegisterProviders();
         var layout = StateLayout.Create(engine, [RunnerModule.Module], StateScope.Standalone);
-        var database = engine == StateEngineIds.Sqlite ? new StateDatabase(db.Target, layout) : new StateDatabase(engine, db.Target, layout);
+        var database = engine == StateEngineIds.Sqlite ? new StateDatabase(db.RealConnection, layout) : new StateDatabase(engine, db.RealConnection, layout);
         var instances = new RunnerInstances(database);
         var newest = instances.Register("dbdatarunner", "host-new", "2026.11.7.1200", generation: 3, definitionFormats: "integration=1-2");
         var behind = instances.Register("dbdatarunner", "host-behind", "2026.9.1.0900", generation: 1);

@@ -53,6 +53,12 @@ public static class TestEngines
     /// <summary>The server engines, for a theory about what a server does and a file cannot (a group of instances, a second login).</summary>
     public static TheoryData<string> Servers => [.. ServerIds];
 
+    /// <summary>
+    /// The server engines as a settings file and a command line name them (<c>postgres</c>, <c>mssql</c>), for a theory whose test writes the
+    /// engine into a product's settings or passes it to a command (<c>state move --to-engine</c>).
+    /// </summary>
+    public static TheoryData<string> ServerNames => ["postgres", "mssql"];
+
     /// <summary>The previous release of each server engine, which the state layer still supports: SQL Server 2022 and PostgreSQL 16.</summary>
     public static TheoryData<string> OlderServers => [.. OlderServerNames];
 

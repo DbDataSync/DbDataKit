@@ -7,7 +7,6 @@ using DbDataKit.Web.Trust;
 using DbDataWorkspace.Server;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
-using Npgsql;
 
 namespace DbDataKit.Server.Servers.Tests;
 
@@ -20,25 +19,17 @@ public sealed class DraftReadBeforePublishTests
 {
     private const string Package = "sales-dw";
 
-    private static async Task ExecuteAsync(string connection, string sql)
-    {
-        await using var c = new NpgsqlConnection(connection);
-        await c.OpenAsync();
-        await using var cmd = c.CreateCommand();
-        cmd.CommandText = sql;
-        await cmd.ExecuteNonQueryAsync();
-    }
-
     [Fact]
     public async Task A_never_published_draft_is_listed_in_every_channel_and_after_set_up_for_dev_refresh_reads_its_tables_and_the_binding_test_connects()
     {
         var root = Path.Combine(Path.GetTempPath(), "ddk-e2e-draftread-" + Guid.NewGuid().ToString("N")[..8]);
-        var (connection, drop) = await ConsoleJoinsRunnerGroupTests.ProvisionAsync("postgres");
+        // the test database holds the tables the reads find, in PostgreSQL's SQL
+        using var database = TestStateDatabase.Create(TestEngines.Postgres);
         RealProcess? runnerProcess = null;
         WebApplication? workspace = null, console = null;
         try
         {
-            await ExecuteAsync(connection, "CREATE SCHEMA dw; CREATE TABLE dw.sales (id int PRIMARY KEY, amount numeric(10,2) NOT NULL); INSERT INTO dw.sales VALUES (1, 4417.25);");
+            database.Execute("CREATE SCHEMA dw; CREATE TABLE dw.sales (id int PRIMARY KEY, amount numeric(10,2) NOT NULL); INSERT INTO dw.sales VALUES (1, 4417.25);");
 
             var runner = Programs.Runner;
             var runnerDirectory = Path.Combine(root, "runner");
@@ -75,8 +66,8 @@ public sealed class DraftReadBeforePublishTests
             var (opened, draftBody) = await As(HttpMethod.Post, $"/relay/{workspaceId}/api/v1/projects/{Package}/workspaces", new { name = "draft" });
             Assert.True(opened is HttpStatusCode.OK or HttpStatusCode.Created, $"{opened} {draftBody}");
             var draft = (string)draftBody["id"]!;
-            var pg = new NpgsqlConnectionStringBuilder(connection);
-            var file = $"schema: connection/1\nname: warehouse\nengine: postgres\nconnection_string: 'Host={pg.Host};Port={pg.Port};Database={pg.Database}'\ntls: {{ encrypt: false }}\nauth:\n  mode: sql\n  user: {pg.Username}\n  password_secret: secret:dbdatakit:sync:connection:warehouse\n";
+            var pg = database.Login;
+            var file = $"schema: connection/1\nname: warehouse\nengine: postgres\nconnection_string: 'Host={pg.Host};Port={pg.Port};Database={pg.Database}'\ntls: {{ encrypt: false }}\nauth:\n  mode: sql\n  user: {pg.User}\n  password_secret: secret:dbdatakit:sync:connection:warehouse\n";
             var (saved, savedBody) = await As(HttpMethod.Put, $"/relay/{workspaceId}/api/v1/projects/{Package}/workspaces/{draft}/files/config/connections/warehouse.yaml", new { content = file });
             Assert.True(saved is HttpStatusCode.OK or HttpStatusCode.Created, $"{saved} {savedBody}");
             var routes = $"/api/workspace-catalog/{workspaceId}/{Package}";
@@ -124,7 +115,6 @@ public sealed class DraftReadBeforePublishTests
             if (console is not null) { await console.StopAsync(); await console.DisposeAsync(); }
             if (workspace is not null) { await workspace.StopAsync(); await workspace.DisposeAsync(); }
             if (runnerProcess is not null) await runnerProcess.DisposeAsync();
-            await drop();
             TestFolders.Delete(root);
         }
     }
