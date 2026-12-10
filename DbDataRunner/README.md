@@ -33,7 +33,7 @@ dbdatakit-runner runs list [--package <name>] [--channel <name>] [--task <name>]
 dbdatakit-runner state show [--offline] [--engine mssql|postgres] [--repo <server directory>]    # the state database: engine, namespaces, module versions, pending migrations; creates nothing
 dbdatakit-runner state test [--engine mssql|postgres] [--repo <server directory>]                  # opens it read-only and checks rights, engine version and clashes; stops at the first failure with the fix
 dbdatakit-runner state grants [--login <database role or user>] [--migrate] [--engine mssql|postgres] [--repo <server directory>]
-dbdatakit-runner state init|export|import|verify|move ...   # the shared verbs over the `state:` section of `server.yaml` (plan 29b C07); `move` also takes `--to-sqlite <file>`
+dbdatakit-runner state init|export|import|verify|move ...   # the shared verbs over the `state:` section of `server.yaml` (plan 29b C07)
 dbdatakit-runner service install|uninstall|status|start|stop|restart|check|unit
 dbdatakit-runner cert show|ensure|check|renew [--repo <server directory>]
 dbdatakit-runner health check [--url <url>] [--repo <server directory>]
@@ -45,7 +45,6 @@ dbdatakit-runner health check [--url <url>] [--repo <server directory>]
 
 | Path | What |
 | --- | --- |
-| `state.db` | the state database when it is SQLite (the default); see below for SQL Server and PostgreSQL |
 | `tls.pfx`, `tls-pfx-password` | the server's self-signed certificate; a client pins its fingerprint when it pairs |
 | `cache/` | the materialized package versions: each file once by hash, a read-only directory per version; a run reads it and never writes it |
 | `scratch/` | one directory per run (its working and temp directory), removed after the run |
@@ -57,7 +56,12 @@ The built-in package `dbdatakit-metadata` is published into `builtin/dbdatakit-m
 
 ## State
 
-SQLite in `state.db` by default, and on a server engine when the shared `state:` section of `server.yaml` in the server's directory names one (read strictly, never created; `state init` and `state move` write it), or when the environment does (the variables win over the file, `state show` says where each setting came from): `DBDATAKIT_STATE_RUNNER_ENGINE` (`mssql` or `postgres`) and `DBDATAKIT_STATE_RUNNER_CONNECTION` (the connection string; a `secret:` reference in it is looked up in `DBDATAKIT_SECRET_*` variables, so the password need not be written down). Every verb reads the same two variables, so `tasks`, `runs` and `package` work on the state the server uses. `state show` and `state test` say what the runner would open and whether it can; `state grants` prints what a database login needs. The management API has the state endpoints every server has (plan 29b C05, `DbDataKit.State.Api`): `GET /api/v1/state`, the maintenance mode (the runner then schedules and claims nothing new, finishes what runs and reports `idle`) and the move of its own state, which a paired console starts from Servers > State (PostgreSQL, SQL Server, or a SQLite file on the runner's machine). The tables are the modules `runner` (instances, capabilities, the task schedule), `runs` (history and logs), `runner_progress`, `scheduling` (the work queue, leases, job state and pauses), `definitions` and `payloads` (the published versions and their files), `audit`, `notifications` and `trust` (the instance id, the paired clients and the pairing codes).
+The state is on SQL Server or PostgreSQL. The shared `state:` section of `server.yaml` in the server's directory names the database (read strictly, never created; `state init` and `state move` write it), or the environment does (the variables win over the file, `state show` says where each setting came from): `DBDATAKIT_STATE_RUNNER_ENGINE` (`mssql` or `postgres`) and `DBDATAKIT_STATE_RUNNER_CONNECTION` (the connection string; a `secret:` reference in it is looked up in `DBDATAKIT_SECRET_*` variables, so the password need not be written down). A runner with no database named, or with SQLite named, does not start and names the setting to change:
+
+```
+dbdatakit-runner state init --topology service --engine postgres --connection "Host=db;Database=runner;Username=runner;Password=secret:state-db"
+```
+ Every verb reads the same two variables, so `tasks`, `runs` and `package` work on the state the server uses. `state show` and `state test` say what the runner would open and whether it can; `state grants` prints what a database login needs. The management API has the state endpoints every server has (plan 29b C05, `DbDataKit.State.Api`): `GET /api/v1/state`, the maintenance mode (the runner then schedules and claims nothing new, finishes what runs and reports `idle`) and the move of its own state, which a paired console starts from Servers > State (PostgreSQL or SQL Server). The tables are the modules `runner` (instances, capabilities, the task schedule), `runs` (history and logs), `runner_progress`, `scheduling` (the work queue, leases, job state and pauses), `definitions` and `payloads` (the published versions and their files), `audit`, `notifications` and `trust` (the instance id, the paired clients and the pairing codes).
 
 ## Publishing packages
 
@@ -388,7 +392,7 @@ At start it listens on the socket its tasks use, registers an instance in the `r
 
 ## Groups, labels and routing
 
-Runners that share one SQL Server or PostgreSQL state database and one group name (`--group`, or `DBDATAKIT_RUNNER_GROUP`; default `main`) are a **group**: any runner takes any task. SQLite is for one runner: a second server on the same SQLite state refuses to start and names the first (its instance id, host, start and last heartbeat). Every process has one row in the group's instances, renewed every 30 seconds. A row that stops being renewed lapses after the lease (90 seconds); the work items its runner held go to another runner then. A runner that comes back after its items were taken is told so in its log, cancels the local task and does not record its result: its late finish is refused. A crashed process's row is removed when the next process starts on that machine, or by retention.
+Runners that share one SQL Server or PostgreSQL state database and one group name (`--group`, or `DBDATAKIT_RUNNER_GROUP`; default `main`) are a **group**: any runner takes any task. Every process has one row in the group's instances, renewed every 30 seconds. A row that stops being renewed lapses after the lease (90 seconds); the work items its runner held go to another runner then. A runner that comes back after its items were taken is told so in its log, cancels the local task and does not record its result: its late finish is refused. A crashed process's row is removed when the next process starts on that machine, or by retention.
 
 `GET /api/v1/instances` and the `instances` list of `GET /api/v1/status` show the live instances: id, host, version, labels (each with who set it), capabilities and how many items each is running.
 

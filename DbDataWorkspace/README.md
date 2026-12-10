@@ -4,7 +4,7 @@ The server where people (and, later, agents) author projects in git workspaces (
 **Built:** editing a draft's files, commit, push and merge (GP35a); an app project starts as the app template (GP32); builds from a vendored package store and a read-only preview (GP35b, below); the console reads a build and deploys it as the person ([docs/publishing.md](../docs/publishing.md#deploying-a-build-from-the-control-service)), and the Workspace server never calls a Runner or a Gateway. **Not built:** a preview with live data (the semantic route and the apps host's preview channel), a git remote for a project. The builds write the `build` table of the state module.
 
 ```
-dbdatakit-workspace server run [--repo <server directory>] [--listen https://127.0.0.1:7860] [--state-engine sqlite|mssql|postgres --state-connection <connection string>]
+dbdatakit-workspace server run [--repo <server directory>] [--listen https://127.0.0.1:7860] [--state-engine mssql|postgres --state-connection <connection string>]
 dbdatakit-workspace server pair --max-role <roles> [--repo <server directory>]
 dbdatakit-workspace pair --host <console address> --token <token|-> --console-thumbprint sha256:<hex> [--address <https address>] [--repo <server directory>] [--no-restart]   # the command the console prints (dbdatakit-console setup invite): joins it at the next start; `--no-restart` leaves the installed service running
 dbdatakit-workspace server clients | unpair <client> [--repo <server directory>]
@@ -13,14 +13,14 @@ dbdatakit-workspace project add <id> --path <repository folder> [--title <text>]
 dbdatakit-workspace project list [--repo <server directory>]
 dbdatakit-workspace workspace list [--project <id>] [--repo <server directory>]
 dbdatakit-workspace service install|uninstall|status|start|stop|restart|check|unit
-dbdatakit-workspace state init --topology service|group|install [--engine mssql|postgres --connection <connection with Password=secret:NAME or env:NAME>] [--login <role or user> [--migrate]] [--admin-connection <reference> --apply] [--group <name>] [--settings <file>] [--repo <server directory>]   # writes the state section of server.yaml (a SQLite file per service is the default)
+dbdatakit-workspace state init --topology service|group|install --engine mssql|postgres --connection <connection with Password=secret:NAME or env:NAME> [--login <role or user> [--migrate]] [--admin-connection <reference> --apply] [--group <name>] [--settings <file>] [--repo <server directory>]   # writes the state section of server.yaml: the database the server keeps its state in, on SQL Server or PostgreSQL
 dbdatakit-workspace state show [--offline] [--engine mssql|postgres] [--repo <server directory>]      # the state database: engine, where each setting came from, namespaces, module versions, pending migrations; creates nothing
 dbdatakit-workspace state test [--repo <server directory>]                   # opens it read-only and checks rights, engine version and clashes; stops at the first failure with the fix
 dbdatakit-workspace state grants [--login <database role or user>] [--migrate] [--repo <server directory>]
 dbdatakit-workspace state export --to <directory> [--include-secrets-check] [--repo <server directory>]   # the state as a snapshot; stop the server first
 dbdatakit-workspace state import --from <directory> [--migrate-after true|false] [--repo <server directory>]   # into an empty directory's state
 dbdatakit-workspace state verify --snapshot <directory> [--db] [--rehash-payloads] [--repo <server directory>]   # the snapshot against itself, or the state against it
-dbdatakit-workspace state move --to-engine sqlite|mssql|postgres [--to-connection <string with secret references>] [--yes] [--repo <server directory>]   # offline: export, import into the empty target, verify, then write the new settings
+dbdatakit-workspace state move --to-engine mssql|postgres [--to-connection <string with secret references>] [--yes] [--repo <server directory>]   # offline: export, import into the empty target, verify, then write the new settings
 dbdatakit-workspace secret set|list|delete|... [--repo <server directory>]   # the server's own secret store (the shared secret verbs)
 dbdatakit-workspace health check [--url <url>] [--repo <server directory>]
 ```
@@ -300,8 +300,7 @@ They are never stored in the list, and the card shows them labelled "added by th
 
 | Path | What |
 | --- | --- |
-| `server.yaml` | the `state:` section (engine and connection), the `outbound:` list (where the server's own code may connect), `build_time_limit_seconds` (how long one call of Build's engine may run: [How long Build's engine may run](#how-long-builds-engine-may-run)) and the `apps:` section (how an app is built: `packageStore`, `allowedPackages`, `packageStoreSha256`, `isolation: required\|auto`, `buildTimeoutSeconds`, `bun`, `allowedBunSha256`; a server with no `packageStore` does not build, and a build runs only the Bun the package carries in `bun/` or another program whose SHA-256 `allowedBunSha256` lists: [docs/apps.md](../docs/apps.md#where-the-bun-that-builds-an-app-comes-from)) |
-| `state.db` | the state database on SQLite (the default); `DBDATAKIT_STATE_WORKSPACE_ENGINE` and `DBDATAKIT_STATE_WORKSPACE_CONNECTION`, or the `state:` section, name SQL Server or PostgreSQL |
+| `server.yaml` | the `state:` section (engine and connection of the SQL Server or PostgreSQL database the server keeps its state in; `DBDATAKIT_STATE_WORKSPACE_ENGINE` and `DBDATAKIT_STATE_WORKSPACE_CONNECTION` win over it, and a server with SQLite or nothing named does not start), the `outbound:` list (where the server's own code may connect), `build_time_limit_seconds` (how long one call of Build's engine may run: [How long Build's engine may run](#how-long-builds-engine-may-run)) and the `apps:` section (how an app is built: `packageStore`, `allowedPackages`, `packageStoreSha256`, `isolation: required\|auto`, `buildTimeoutSeconds`, `bun`, `allowedBunSha256`; a server with no `packageStore` does not build, and a build runs only the Bun the package carries in `bun/` or another program whose SHA-256 `allowedBunSha256` lists: [docs/apps.md](../docs/apps.md#where-the-bun-that-builds-an-app-comes-from)) |
 | `projects/<id>/` | a project the server made (a git repository); a project added by path stays where it is |
 | `workspaces/<project>/<id>/` and `<id>.json` | a workspace's worktree and the record that says whose it is (the layout Build's server has always had; `DbDataKit.Authoring`) |
 | `workspaces/<project>/<id>.scratch/` | the draft's scratch folder: files the server makes for the draft that are not the project's, such as the sample data of a build project (`sample-data.duckdb`, which Build's engine writes from the project's `samples/`); outside the worktree, so no commit of the draft takes them, and removed when the draft is abandoned or merged |
@@ -363,4 +362,4 @@ The console relays an explicit table of these (`ServerProducts.WorkspaceRoutes` 
 
 ## Build and test
 
-From this folder: `dotnet build`, then `dotnet test --project tests/DbDataWorkspace.Tests` (xunit v3). The server tests run on SQLite always and on PostgreSQL and SQL Server when `DBDATAKIT_TEST_POSTGRES` and `DBDATAKIT_TEST_SQLSERVER` are set (`testenv/testenv.sh up mssql postgres`, then `eval "$(testenv/testenv.sh env dbdatakit)"`); `DBDATAKIT_TEST_REQUIRE_POSTGRES=true` makes a missing engine a failure, not a skip. The module's own convention, layout and retention tests are `WorkspaceStoreTests` in `DbDataKit.State.Tests`.
+From this folder: `dotnet build`, then `dotnet test --project tests/DbDataWorkspace.Tests` (xunit v3). The server tests start real servers, each with its state in a database of its own on the run's engine (`DBDATAKIT_TEST_STATE_ENGINE`: `postgres` by default, or `mssql`; `Shared/src/DbDataKit.Testing.State`). Start the engines with `testenv/testenv.sh up mssql postgres`, then `eval "$(testenv/testenv.sh env dbdatakit)"`; `DBDATAKIT_TEST_REQUIRE_POSTGRES=true` makes a missing engine a failure, not a skip. The module's own convention, layout and retention tests are `WorkspaceStoreTests` in `DbDataKit.State.Tests`.
