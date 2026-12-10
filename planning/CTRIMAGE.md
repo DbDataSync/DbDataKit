@@ -20,8 +20,7 @@ Before any of it is built, a spike proves the parts the design rests on, on Wind
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
-| CTRIMAGE-13 | The product ids renamed to the programs' names, a clean break with no migration code: the id a server reports on `/version`, in its join and its announcement (`dbdatagateway`, `dbdatarunner`, `dbdataworkspace` and the console's own become `dbdatakit-gateway`, `dbdatakit-runner`, `dbdatakit-workspace`, `dbdatakit-console`), the console's keys for its servers, screens, approvals, lineage and deploy routes (`ServerProducts`, `ConnectionCopy`, `DeployTarget`), the ids the state keeps (`GatewayState.ServiceId`, `RunnerNames.ServiceId`, the Gateway's local admin channel, the console's `instances.yaml`), the default data and client folders under `%LOCALAPPDATA%`, the compose files' instance names and testenv's profile names; `SuiteService.ReleaseName`'s mapping goes, since the two names are one; instances and state an earlier install stored are not read, and the release notes say so; `scripts/check_program_names.py` covers the old ids | none | L | `scripts/check_program_names.py` passes with the old ids in its list, the product suites pass, and the development instance joins its four services under the new ids |
-| CTRIMAGE-2 | The base image and the console's and the Gateway's images, started from the spike's Dockerfiles: a base image with every file of the four services and every native part they need (DuckDB, the Build library, Bun, Linux ODBC drivers, krb5, the knowledge module's embedding model); one image per service built on it, each with its own unprivileged `USER` and entry point; packages installed with `scripts/apt-install.sh --archives`, DuckDB and the Build library from `duckdb-cache` and `native-cache`, as the Gateway's Dockerfile does today (an `apt-get` in a build fails in a cloud session); each image's health check calls the program's `health check` command, as today's images do; a CI job builds them; a CI check finds no setuid or setgid file in any image; the licence of each native part is checked and shipped in the image, as Bun's is. The images join the console the way the quickstart joins (`setup.members` and the shared volume `join`, `docs/install.md`, "Docker Compose"), not by announcement | CTRIMAGE-13 | M | CI builds the base, console and Gateway images and the setuid check passes; `dist/compose/check.sh` starts the two, each running as its own user ID, and the Gateway joins the console with no `instance confirm` |
+| CTRIMAGE-2 | The base image and the console's and the Gateway's images, started from the spike's Dockerfiles: a base image with every file of the four services and every native part they need (DuckDB, the Build library, Bun, Linux ODBC drivers, krb5, the knowledge module's embedding model); one image per service built on it, each with its own unprivileged `USER` and entry point; packages installed with `scripts/apt-install.sh --archives`, DuckDB and the Build library from `duckdb-cache` and `native-cache`, as the Gateway's Dockerfile does today (an `apt-get` in a build fails in a cloud session); each image's health check calls the program's `health check` command, as today's images do; a CI job builds them; a CI check finds no setuid or setgid file in any image; the licence of each native part is checked and shipped in the image, as Bun's is. The images join the console the way the quickstart joins (`setup.members` and the shared volume `join`, `docs/install.md`, "Docker Compose"), not by announcement | none | M | CI builds the base, console and Gateway images and the setuid check passes; `dist/compose/check.sh` starts the two, each running as its own user ID, and the Gateway joins the console with no `instance confirm` |
 | CTRIMAGE-9 | The Runner's and the Workspace's images (neither has a Dockerfile today) and the minimal runtime image for sandboxed runs, with its own user, `tar` (the host copies a run's files in and out with it) and none of the services' programs, which replaces `DbDataSandbox/runtime-image` and is named by the launcher's `runtimes` setting. Until CTRSANDBOX-1, a Runner in a container has no sandbox and runs author code only with `sandbox.missing: allow` | CTRIMAGE-2 | M | CI builds the three images and the setuid check passes; `dist/compose/check.sh` starts the four services, each as its own user ID, joined, and a Build refresh task runs on the Runner's container |
 | CTRIMAGE-3 | A service's files split between a host folder and a volume. Today a service has one folder (`DBDATAKIT_DATA_<X>`, `/data` in the images) with its settings, secrets, certificate and state. On the host folder: `server.yaml` or `settings.yaml`, `join-request.yaml`, `FIRST-RUN.txt`, `startup-failure-*.txt` and backups. On the volume: the secret store and its key ring, the certificate, git workspaces, packages, caches and DuckDB files, under a second folder setting beside `DBDATAKIT_DATA_<X>`. Every path comes from configuration, so no service code depends on running in a container. The Gateway's local admin channel (the only one today; the other three get theirs with INSTALLER-7) is a socket in a folder inside its own container (a tmpfs or the volume, since the root is read-only), which no other container mounts. The development docs say Windows development runs in WSL with the checkout in the distro's file system | CTRIMAGE-9 | M | the image test starts each service with its host folder and volume and finds each file where the list puts it; no container sees another's volume or admin channel; `scripts/dev-instance.sh start` still runs the four services as processes |
 | CTRIMAGE-5 | The old install paths removed: the MSI and its jobs, the per-service installs and the per-service Windows and systemd hosting of the four services, and the Windows CI runs of their suites. The code the direction lists under "Kept through the removals" stays, with its tests and the Windows CI jobs that run them (the Gateway's 32-bit worker, the SSAS executor and the `semantic-ssas` job), so the ODBC proxy (ODBCPROXY-4, ODBCPROXY-5) takes them over later and nothing is lost for good: 32-bit ODBC sources and SSAS have no path from the containers until then (owner, 2026-12-06: a gap in features is fine, losing one is not). It lists the tasks and documents it voids and updates them | CTRHOST-1, CTRHOST-8 | M | CI passes with those jobs gone, `scripts/checks.py` passes, and the kept code's tests still run |
@@ -61,6 +60,52 @@ machine with Docker and a PostgreSQL with GSSAPI in the domain. The test-domain 
 **Recommendation.** Option 1. The Kerberos path from a Linux container is the same against Samba and against Windows (AES keys, a keytab from the
 password, an SPN on the account), and CI checks it on every run. Option 3 is the one to take if the owner's run finds a difference between the
 two domains in S19 to S21; it would be a task of its own.
+
+### CTRIMAGE-P26: the console's default folders under `%LOCALAPPDATA%` (default, awaiting the owner)
+
+**Scenario.** A developer runs `dbdatakit-console server run` on a laptop with no `--repo` and no `DBDATAKIT_DATA_SERVER`. The console keeps its files
+in `%LOCALAPPDATA%\dbdatakit-console\console` and the identity home in `%LOCALAPPDATA%\dbdatakit-console\identity`. A Runner run the same way uses
+`%LOCALAPPDATA%\dbdatakit-runner\server`, a Workspace `%LOCALAPPDATA%\dbdatakit-workspace\server`.
+
+**Options.**
+
+1. As built (the default): only the first folder is renamed, so the console keeps `console` and `identity` under it.
+2. `%LOCALAPPDATA%\dbdatakit-console\server` and `...\identity`, so `server` is the console's folder as it is under `%ProgramData%\DbDataKit`.
+
+**Recommendation.** Option 1: the rename stays a rename. Option 2 is a one-line change if the owner prefers the install's folder name.
+
+### CTRIMAGE-P27: names the rename left as they are (default, awaiting the owner)
+
+**Scenario.** After the rename a person signs in to the console's web app and reads "Sign in to dbdatakit"; a developer runs
+`eval "$(testenv/testenv.sh env dbdatakit)"` for the console's and the shared state suites; the MSI job registers the Gateway's Windows service as
+`dbdatagateway`, which Windows takes for `DbDataGateway`.
+
+**Options.**
+
+1. As built (the default): the web app's brand (`PRODUCT` in `Shared/web/console/src/ConsoleShell.tsx`, shown text, not an id), testenv's
+   `dbdatakit` profile (it serves several suites, not one service) and the MSI job's lower-case service name (it tests that Windows ignores case)
+   stay; only the Gateway's testenv profile is renamed (`dbdatakit-gateway`). The brand and the MSI line are marked `retired-name-ok`.
+2. Rename the brand to `dbdatakit-console` and the profile to `dbdatakit-console` too.
+
+**Recommendation.** Option 1: none of the three is a product id. `CLAUDE.md` still names `testenv.sh env dbdatagateway` (line 80), which the owner
+changes to `dbdatakit-gateway`; until then it is in `scripts/program_names_baseline.txt`.
+
+### CTRIMAGE-P28: what follows the product ids, and what an old server gets (default, awaiting the owner)
+
+**Scenario.** A Runner of an earlier release announces itself to a console of this release as `dbdatarunner`. The console refuses it as "the
+product is not one this console manages", as it refuses any unknown product. The Gateway's MCP module now names itself `dbdatakit-gateway` to an
+agent, the console's `dbdatakit-console`; the Workspace commits as `<user>@dbdatakit-workspace.local`; the Gateway's group session key and the
+Runner's group key carry check texts with the new names, so a key written by an earlier release does not verify; `state init --topology install`
+takes a service name with dashes (`dbdatakit-gateway`, which becomes `dbdatakit_gateway` in a schema name, as before).
+
+**Options.**
+
+1. As built (the default): every name made from a product id follows it; no message names the new id for an old one.
+2. As 1, and the console's table of renamed products (`RenamedProducts`, which names DbDataProxy today) also refuses the three old ids with a
+   message naming the new one.
+
+**Recommendation.** Option 1: the suite is upgraded as a whole before its first stable release and the release notes say what breaks. Option 2 is
+three lines and a test if the owner wants the message.
 
 ## Shared areas touched
 
