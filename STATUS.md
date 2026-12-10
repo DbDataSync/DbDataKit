@@ -1,12 +1,12 @@
 # Status
 
-Written 2026-12-10 15:36 UTC from `next` at [ad3d8c7185](https://github.com/DbDataSync/DbDataKit/commit/ad3d8c71857fb4f09022ad78b1d9940e49e1ddd9) (committed 2026-12-10 15:36 UTC). It counts on `next`, which holds all planning: planning pushed to `main` reaches it by the workflow "Merge main into next", and the task branches merge into it. A task is merged when its row has left its subject and a commit on `next` names it.
+Written 2026-12-10 15:43 UTC from `next` at [ad3d8c7185](https://github.com/DbDataSync/DbDataKit/commit/ad3d8c71857fb4f09022ad78b1d9940e49e1ddd9) (committed 2026-12-10 15:36 UTC). It counts on `next`, which holds all planning: planning pushed to `main` reaches it by the workflow "Merge main into next", and the task branches merge into it. A task is merged when its row has left its subject and a commit on `next` names it.
 
 Statuses: **merged**; **ready**, its branch `backup/<slug>-<n>` has no wip file left (waiting for the reviewer); **in progress**, its branch has one; **blocked**, a task it depends on is not merged; **not started**; **unknown**, in no subject and named by no commit.
 
 ## Totals
 
-272 open tasks in 44 subjects: 3 ready, 0 in progress, 128 blocked, 141 not started. 20 open proposed decisions.
+272 open tasks in 44 subjects: 2 ready, 0 in progress, 128 blocked, 142 not started. 20 open proposed decisions.
 
 ## Plans
 
@@ -60,7 +60,7 @@ In the order of the index. Open tasks are the rows of the subject's task table.
 | [ERRORDETAILS](https://github.com/DbDataSync/DbDataKit/blob/ad3d8c71857fb4f09022ad78b1d9940e49e1ddd9/planning/ERRORDETAILS.md) | queued | 9 | 0 | 0 | 5 | 4 | 0 |
 | [PLUGINS](https://github.com/DbDataSync/DbDataKit/blob/ad3d8c71857fb4f09022ad78b1d9940e49e1ddd9/planning/PLUGINS.md) | open design | 0 | 0 | 0 | 0 | 0 | 0 |
 | [SANDBOX](https://github.com/DbDataSync/DbDataKit/blob/ad3d8c71857fb4f09022ad78b1d9940e49e1ddd9/planning/SANDBOX.md) | active | 16 | 0 | 0 | 5 | 11 | 0 |
-| [CI](https://github.com/DbDataSync/DbDataKit/blob/ad3d8c71857fb4f09022ad78b1d9940e49e1ddd9/planning/CI.md) | queued | 11 | 1 | 0 | 0 | 10 | 0 |
+| [CI](https://github.com/DbDataSync/DbDataKit/blob/ad3d8c71857fb4f09022ad78b1d9940e49e1ddd9/planning/CI.md) | queued | 11 | 0 | 0 | 0 | 11 | 0 |
 | [SYNC](https://github.com/DbDataSync/DbDataKit/blob/ad3d8c71857fb4f09022ad78b1d9940e49e1ddd9/planning/SYNC.md) | queued | 4 | 0 | 0 | 2 | 2 | 0 |
 | [CONNECTIONS](https://github.com/DbDataSync/DbDataKit/blob/ad3d8c71857fb4f09022ad78b1d9940e49e1ddd9/planning/CONNECTIONS.md) | queued | 3 | 0 | 0 | 0 | 3 | 0 |
 | [INTEGRATIONS](https://github.com/DbDataSync/DbDataKit/blob/ad3d8c71857fb4f09022ad78b1d9940e49e1ddd9/planning/INTEGRATIONS.md) | open design | 0 | 0 | 0 | 0 | 0 | 0 |
@@ -70,7 +70,7 @@ In the order of the index. Open tasks are the rows of the subject's task table.
 | [BUILD](https://github.com/DbDataSync/DbDataKit/blob/ad3d8c71857fb4f09022ad78b1d9940e49e1ddd9/planning/BUILD.md) | queued | 1 | 0 | 0 | 1 | 0 | 0 |
 | [LINEAGE](https://github.com/DbDataSync/DbDataKit/blob/ad3d8c71857fb4f09022ad78b1d9940e49e1ddd9/planning/LINEAGE.md) | queued | 1 | 0 | 0 | 0 | 1 | 0 |
 | [SEEDS](https://github.com/DbDataSync/DbDataKit/blob/ad3d8c71857fb4f09022ad78b1d9940e49e1ddd9/planning/SEEDS.md) | queued | 6 | 0 | 0 | 2 | 4 | 0 |
-| **Total** | | **272** | **3** | **0** | **128** | **141** | **20** |
+| **Total** | | **272** | **2** | **0** | **128** | **142** | **20** |
 
 ## Trend
 
@@ -323,11 +323,11 @@ The newest, [9741037da](https://github.com/DbDataSync/DbDataKit/commit/9741037da
 
 </details>
 
-GitHub API calls in this run: 124.
+GitHub API calls in this run: 121.
 
 ## Tests retried in the last 7 days
 
-132 test(s), from 64 retry report(s). Flaky: passed on the retry. Failed: failed twice.
+120 test(s), from 63 retry report(s). Flaky: passed on the retry. Failed: failed twice.
 
 | Test | Suite | Flaky | Failed | Where | Last | First failure |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -451,15 +451,3 @@ GitHub API calls in this run: 124.
 | DbDataKit.Views.Tests.WidgetSchemaTests.Every_bad_widget_map_the_schema_can_express_is_invalid_under_it_and_the_others_are_valid_so_the_cases_say_so_honestly | DbDataKit.Views.Tests | 1 | 0 | Promotion / shared-tests-test-ubuntu-latest-rest | [2026-12-05](https://github.com/DbDataSync/DbDataKit/actions/runs/47518848132) | widgets/bad/image-by-url.json is valid under the schema; the case says schema: true |
 | DbDataSync.Cli.Tests.PackagePublishOnRealRunnerTests.ARepositoryWithALibraryItsLockAndACsxScriptStagesWithTheLockedClosureInTheVersion | DbDataSync.Cli.Tests | 0 | 1 | Pull request / sync-dotnet | [2026-12-10](https://github.com/DbDataSync/DbDataKit/actions/runs/48520341956) | DbDataKit.State.ServiceStateEngineException : No state engine is named for the Runner: its state is on SQL Server or PostgreSQL. Name the database in the state:... |
 | DbDataSync.Drivers.ArrowFlightSql.Tests.FlightSqlIntegrationTests.A_Server_That_Cannot_Bind_Parameters_Falls_Back_To_Inline_Literals | DbDataSync.Drivers.ArrowFlightSql.Tests | 1 | 0 | Pull request / sync-dotnet | [2026-12-03](https://github.com/DbDataSync/DbDataKit/actions/runs/47148100455) | System.InvalidOperationException : Failed to perform DoPut operation ---- Grpc.Core.RpcException : Status(StatusCode="Cancelled", Detail="", DebugException="Sys... |
-| DbDataWorkspace.Tests.WorkspaceBuildEngineTests.The_engine_compiles_the_starter_on_a_copy_and_the_draft_is_untouched | DbDataWorkspace.Tests | 0 | 1 | Pull request / workspace-test-windows-latest | [2026-12-03](https://github.com/DbDataSync/DbDataKit/actions/runs/47139739726) | DbDataKit.Web.Trust.IncompatibleServerException : 127.0.0.1:62757 did not report a management API version, so it is not a server this console can manage. |
-| DbDataWorkspace.Tests.WorkspaceBuildEngineTests.The_engine_lowers_one_model_of_the_starter_read_only | DbDataWorkspace.Tests | 0 | 1 | Pull request / workspace-test-windows-latest | [2026-12-03](https://github.com/DbDataSync/DbDataKit/actions/runs/47139739726) | DbDataKit.Web.Trust.IncompatibleServerException : 127.0.0.1:62761 did not report a management API version, so it is not a server this console can manage. |
-| DbDataWorkspace.Tests.WorkspaceBuildEngineTests.The_engine_refuses_to_package_a_starter_with_nothing_compiled_and_packages_it_once_the_compiled_files_are_in_the... | DbDataWorkspace.Tests | 0 | 1 | Pull request / workspace-test-windows-latest | [2026-12-03](https://github.com/DbDataSync/DbDataKit/actions/runs/47139739726) | System.TimeoutException : the build did not finish |
-| DbDataWorkspace.Tests.WorkspaceBuildEngineTests.The_engine_samples_the_starter_on_generated_rows | DbDataWorkspace.Tests | 0 | 1 | Pull request / workspace-test-windows-latest | [2026-12-03](https://github.com/DbDataSync/DbDataKit/actions/runs/47139739726) | DbDataKit.Web.Trust.IncompatibleServerException : 127.0.0.1:62765 did not report a management API version, so it is not a server this console can manage. |
-| DbDataWorkspace.Tests.WorkspaceBuildKindTests.A_build_project_starts_as_the_starter_template_titled_for_it_and_its_draft_checks_sound | DbDataWorkspace.Tests | 0 | 1 | Pull request / workspace-test-windows-latest | [2026-12-03](https://github.com/DbDataSync/DbDataKit/actions/runs/47139739726) | DbDataKit.Web.Trust.IncompatibleServerException : 127.0.0.1:62724 did not report a management API version, so it is not a server this console can manage. |
-| DbDataWorkspace.Tests.WorkspaceBuildKindTests.A_damaged_model_file_is_reported_with_its_code_file_and_line_by_the_tool_itself | DbDataWorkspace.Tests | 0 | 1 | Pull request / workspace-test-windows-latest | [2026-12-03](https://github.com/DbDataSync/DbDataKit/actions/runs/47139739726) | DbDataKit.Web.Trust.IncompatibleServerException : 127.0.0.1:62716 did not report a management API version, so it is not a server this console can manage. |
-| DbDataWorkspace.Tests.WorkspaceBuildKindTests.The_check_runs_in_the_draft_and_writes_nothing_there | DbDataWorkspace.Tests | 0 | 1 | Pull request / workspace-test-windows-latest | [2026-12-03](https://github.com/DbDataSync/DbDataKit/actions/runs/47139739726) | DbDataKit.Web.Trust.IncompatibleServerException : 127.0.0.1:62732 did not report a management API version, so it is not a server this console can manage. |
-| DbDataWorkspace.Tests.WorkspaceBuildLineageTests.The_real_program_gives_the_lineage_of_the_starter_template_whole_and_followed_to_the_raw_table | DbDataWorkspace.Tests | 0 | 1 | Pull request / workspace-test-windows-latest | [2026-12-03](https://github.com/DbDataSync/DbDataKit/actions/runs/47139739726) | DbDataKit.Web.Trust.IncompatibleServerException : 127.0.0.1:62505 did not report a management API version, so it is not a server this console can manage. |
-| DbDataWorkspace.Tests.WorkspaceBuildVerbsTests.A_new_model_is_written_and_its_definition_updated_offline | DbDataWorkspace.Tests | 0 | 1 | Pull request / workspace-test-windows-latest | [2026-12-03](https://github.com/DbDataSync/DbDataKit/actions/runs/47139739726) | System.DllNotFoundException : Unable to load DLL 'polyglot_sql_ffi' or one of its dependencies: The specified module could not be found. (0x8007007E) |
-| DbDataWorkspace.Tests.WorkspaceBuildVerbsTests.After_a_compile_the_loads_the_semantic_models_the_refresh_plans_and_the_plans_are_shown | DbDataWorkspace.Tests | 0 | 1 | Pull request / workspace-test-windows-latest | [2026-12-03](https://github.com/DbDataSync/DbDataKit/actions/runs/47139739726) | System.DllNotFoundException : Unable to load DLL 'polyglot_sql_ffi' or one of its dependencies: The specified module could not be found. (0x8007007E) |
-| DbDataWorkspace.Tests.WorkspaceBuildVerbsTests.The_project_updates_offline_and_a_check_after_it_finds_nothing | DbDataWorkspace.Tests | 0 | 1 | Pull request / workspace-test-windows-latest | [2026-12-03](https://github.com/DbDataSync/DbDataKit/actions/runs/47139739726) | System.DllNotFoundException : Unable to load DLL 'polyglot_sql_ffi' or one of its dependencies: The specified module could not be found. (0x8007007E) |
-| DbDataWorkspace.Tests.WorkspaceBuildVerbsTests.The_tests_are_listed_and_run_offline | DbDataWorkspace.Tests | 0 | 1 | Pull request / workspace-test-windows-latest | [2026-12-03](https://github.com/DbDataSync/DbDataKit/actions/runs/47139739726) | System.DllNotFoundException : Unable to load DLL 'polyglot_sql_ffi' or one of its dependencies: The specified module could not be found. (0x8007007E) |
