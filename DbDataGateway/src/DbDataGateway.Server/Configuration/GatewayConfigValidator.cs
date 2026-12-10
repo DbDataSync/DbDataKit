@@ -61,9 +61,9 @@ public sealed class GatewayConfigValidator(IReadOnlyList<string>? sourcesWithout
         try
         {
             var settings = o.State.ToSettings();
-            if (string.IsNullOrWhiteSpace(settings.Engine))
-                cx.Error("State.Engine", "No state engine is named: the gateway's state is on SQL Server or PostgreSQL.", "Name the database in the state section of server.yaml (engine: postgres or mssql, and connection), or in DBDATAKIT_STATE_GATEWAY_ENGINE and DBDATAKIT_STATE_GATEWAY_CONNECTION.");
-            else if (settings.IsSqlite)
+            // nothing named is refused when the state is opened at start (ServiceStateEngine), so a configuration can be checked before its database exists
+            if (string.IsNullOrWhiteSpace(settings.Engine) && string.IsNullOrWhiteSpace(settings.ConnectionString)) return;
+            if (settings.IsSqlite)
                 cx.Error("State.Engine", $"The state engine is `{o.State.Engine}`, and a service's state is on SQL Server or PostgreSQL: SQLite is no longer a service's state engine.", "Use `postgres` or `mssql` with a connection string; a state kept in SQLite is started again on the new database.");
             else if (string.IsNullOrWhiteSpace(settings.ConnectionString))
                 cx.Error("State.Connection", $"The state engine is `{o.State.Engine}`, which needs a connection string.", "Give the connection string of a database for the gateway's state, with the password as a secret reference.");

@@ -52,7 +52,7 @@ public sealed class GroupStateTests : IAsyncLifetime
 
     private static int FreePort() => TestPorts.Free();
 
-    /// <summary>The state of one instance in a SQLite file in its data directory: what only a SQLite state does is tested on it.</summary>
+    /// <summary>The settings of an earlier release's single instance: its state in a SQLite file in its data directory.</summary>
     private static readonly string[] Sqlite = ["--Gateway:State:Engine=sqlite"];
 
     /// <summary>An instance in a data directory of its own (or a shared one), on the state the arguments name.</summary>
@@ -67,20 +67,13 @@ public sealed class GroupStateTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task A_second_instance_against_a_sqlite_state_is_refused_and_starts_once_the_first_has_stopped()
+    public void A_gateway_whose_state_names_sqlite_is_refused_naming_the_setting()
     {
-        var shared = Path.Combine(_root, "one");
-        var first = Instance(shared, Sqlite);
-        await first.StartAsync();
-
-        var second = Instance(shared, Sqlite);
-        var refused = await Assert.ThrowsAsync<SecondInstanceException>(() => second.StartAsync());
-        Assert.Contains("SQLite", refused.Message);
-        Assert.Contains("SQL Server or PostgreSQL", refused.Message);
-
-        await first.StopAsync();
-        var third = Instance(shared, Sqlite);
-        await third.StartAsync();   // the first one's row went when it stopped
+        var refused = Assert.Throws<GatewayConfigException>(() => Instance(Path.Combine(_root, "one"), Sqlite));
+        Assert.Contains("The state engine is `sqlite`", refused.Message);
+        Assert.Contains("SQLite is no longer a service's state engine", refused.Message);
+        Assert.Contains("`postgres` or `mssql`", refused.Message);
+        Assert.False(File.Exists(Path.Combine(_root, "one", "state.db")));
     }
 
     [Theory]

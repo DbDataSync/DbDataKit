@@ -8,7 +8,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace DbDataKit.Server.Tests;
 
-/// <summary>UI05: what the console records (sign-ins and invitations, servers, its own changes, the writes relayed to a server), the route that lists it and who may read it. The console's own SQLite state: no engine needed.</summary>
+/// <summary>UI05: what the console records (sign-ins and invitations, servers, its own changes, the writes relayed to a server), the route that lists it and who may read it. The console's own state, on the run's test engine.</summary>
 public sealed class ConsoleAuditTrailTests : IAsyncLifetime
 {
     private readonly string directory = Path.Combine(Path.GetTempPath(), "ddk-console-audit-" + Guid.NewGuid().ToString("N")[..8]);

@@ -35,11 +35,10 @@ public static class TestGateway
 
     /// <summary>
     /// The state of the gateway on <paramref name="dataDirectory"/>, the one <see cref="Build"/> names for it, opened by <see cref="GatewayState.Open"/>
-    /// apart from a host: to read what a host wrote, or to test a store over the gateway's state. A gateway that a test started on SQLite keeps its
-    /// <c>state.db</c> in the directory (a server engine keeps nothing there): that file is its state.
+    /// apart from a host: to read what a host wrote, or to test a store over the gateway's state.
     /// </summary>
     public static StateDatabase StateOf(string dataDirectory, TimeProvider? time = null) =>
-        GatewayState.Open(dataDirectory, File.Exists(GatewayState.PathIn(dataDirectory)) ? new StateSettings("sqlite") : TestFolderStates.For(dataDirectory).ResolvedSettings, time: time);
+        GatewayState.Open(dataDirectory, TestFolderStates.For(dataDirectory).ResolvedSettings, time: time);
 
     /// <summary>The arguments that name the state of the gateway on <paramref name="dataDirectory"/>, for <c>server run</c> on the command line.</summary>
     public static string[] StateArguments(string dataDirectory)
@@ -63,14 +62,11 @@ public static class TestGateway
         File.WriteAllText(file, text + TestFolderStates.For(dataDirectory).Yaml);
     }
 
-    /// <summary>
-    /// The pairing codes of the gateway on <paramref name="dataDirectory"/> where the gateway reads them: a gateway on a server engine is a group,
-    /// which keeps its codes in its state; a gateway alone on SQLite keeps them in <c>pairing-codes.json</c> in the directory.
-    /// </summary>
+    /// <summary>The pairing codes of the gateway on <paramref name="dataDirectory"/> where the gateway reads them: its group keeps them in its state.</summary>
     public static PairingFiles PairingFilesOf(string dataDirectory)
     {
         var state = StateOf(dataDirectory);
-        return new(GatewayConfigFile.PathIn(dataDirectory), Path.Combine(dataDirectory, "pairing-codes.json"), GatewayState.IsGroup(state) ? state : null);
+        return new(GatewayConfigFile.PathIn(dataDirectory), Path.Combine(dataDirectory, "pairing-codes.json"), state);
     }
 
     /// <summary>The settings of the state of the gateway on <paramref name="dataDirectory"/> (the password as an <c>env:</c> reference), for a command or a host given them.</summary>

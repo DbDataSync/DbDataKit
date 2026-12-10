@@ -54,15 +54,8 @@ public sealed class ConsoleCliTests : IDisposable
         Assert.Contains("-- login dbdatakit_console", own.Out);
         Assert.Contains("TO dbdatakit_console;", own.Out);
         var named = await Run("state", "grants", "--login", "svc");   // the engine the environment names
-        if (TestFolderStates.For(directory).IsServer)
-        {
-            Assert.Equal(0, named.Exit);
-            Assert.Contains("TO svc;", named.Out);
-        }
-        else
-        {
-            Assert.Equal(2, named.Exit);   // SQLite: nothing to grant
-        }
+        Assert.Equal(0, named.Exit);
+        Assert.Contains("TO svc;", named.Out);
     }
 
     [Fact]

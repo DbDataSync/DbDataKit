@@ -55,20 +55,18 @@ public sealed class StateApiTests
     }
 
     [Fact]
-    public async Task The_runner_offers_the_move_and_a_dry_run_to_a_sqlite_file_on_its_machine_answers_the_checks_of_its_own_modules()
+    public async Task The_runner_refuses_a_move_to_sqlite_naming_the_engines_it_takes()
     {
         await using var h = new RunnerHarness();
         await h.StartAsync();
         await h.PostAsync("/api/v1/state/maintenance", ServerRole.Admin, new { enabled = true, reason = "moving" });
-        var target = Path.Combine(h.Directory, "moved", "state.db");
 
-        var (status, body) = await h.PostAsync("/api/v1/state/move", ServerRole.Admin, new { engine = "sqlite", sqlite_path = target, dry_run = true });
+        var (status, body) = await h.PostAsync("/api/v1/state/move", ServerRole.Admin, new { engine = "sqlite", dry_run = true });
+        Assert.Equal(HttpStatusCode.BadRequest, status);
+        Assert.Contains("never on SQLite", (string?)body!["error"]);
 
-        Assert.True(status == HttpStatusCode.OK, body?.ToJsonString());
-        Assert.Equal("preflight_ok", (string?)body!["state"]);
-        Assert.NotEmpty(body["steps"]!.AsArray());
-        var (noPath, refusal) = await h.PostAsync("/api/v1/state/move", ServerRole.Admin, new { engine = "sqlite", dry_run = true });
-        Assert.Equal(HttpStatusCode.BadRequest, noPath);
-        Assert.Contains("sqlite_path", (string?)refusal!["error"]);
+        var (oldKey, refusal) = await h.PostAsync("/api/v1/state/move", ServerRole.Admin, new { engine = "sqlite", sqlite_path = Path.Combine(h.Directory, "moved", "state.db"), dry_run = true });
+        Assert.Equal(HttpStatusCode.BadRequest, oldKey);
+        Assert.Contains("'sqlite_path' is not a setting of the call", (string?)refusal!["error"]);
     }
 }

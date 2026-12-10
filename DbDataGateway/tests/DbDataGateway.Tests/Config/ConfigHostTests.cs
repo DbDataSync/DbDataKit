@@ -35,7 +35,7 @@ public sealed class ConfigStartupTests
             ("DBDATAKIT_SECRET_DBDATAKIT_GATEWAY_DATASOURCE_ERP", "x"),
             ("DBDATAKIT_GATEWAY_PASSWORD", "x"),
             ("DBDATAKIT_UPGRADE_CHANNEL", "stable"),
-            ("DBDATAKIT_STATE_ENGINE", "sqlite"),
+            ("DBDATAKIT_STATE_ENGINE", DbDataKit.Testing.State.TestEngines.RunEngine.Setting),   // the engine the test database of the data directory is on
             ("DBDATAKIT_Gateway__Auth__AllowPassThrough", "False"));   // capitalised boolean, as the stock binder accepted
         await using var app = TestGateway.Build([]);
         var o = app.Services.GetRequiredService<IOptionsMonitor<GatewayOptions>>().CurrentValue;

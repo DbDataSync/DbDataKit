@@ -36,7 +36,7 @@ public sealed partial class ManagementTests
     [Fact]
     public async Task A_republish_with_another_grant_list_replaces_it_exactly_and_one_without_a_change_leaves_access_as_it_was()
     {
-        await StartAsync(extra: Alone);
+        await StartAsync();
         var admin = await PairAsync();
         var publisher = await PairPublisherAsync(build1);
 

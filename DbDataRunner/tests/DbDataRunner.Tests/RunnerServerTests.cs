@@ -53,7 +53,7 @@ public sealed class RunnerServerTests
         Assert.Equal(("sample", "dev", "ok", "1"), (Text(task, "package"), Text(task, "channel"), Text(task, "task"), Text(task, "version")));
         Assert.Equal("succeeded", Text(task!["last_run"], "outcome"));
         Assert.NotNull(task["next_due"]);
-        Assert.Equal(engine == StateEngineIds.Sqlite, File.Exists(Path.Combine(h.Directory, RunnerState.FileName)));   // a server engine keeps nothing in the directory
+        Assert.False(File.Exists(Path.Combine(h.Directory, RunnerState.FileName)));   // a server engine keeps nothing in the directory
     }
 
     [Fact]
@@ -224,12 +224,12 @@ public sealed class RunnerServerTests
     [Fact]
     public async Task A_restart_marks_the_runs_a_dead_process_left_as_interrupted_and_registers_a_new_instance()
     {
-        await using var h = new RunnerHarness(TestEngines.Sqlite);
+        await using var h = new RunnerHarness();
         // the state of a process that died in the middle of a run: a run still marked running and an instance still marked live
         var stale = new RunStore(h.State, RunnerState.EngineService).Start("sample/dev/ok", package: "sample", packageVersion: "1", channel: "dev", attempt: 1);
-        // the dead process last wrote its row longer ago than the lease (a live row would refuse the start: SQLite is one runner's): written through the state on a clock that far behind
+        // the dead process, on this machine, last wrote its row longer ago than the lease (a live one may still be running the run): written through the state on a clock that far behind
         var then = RunnerState.Open(h.Directory, h.Settings.State, null, h.Settings.Group, new Behind(h.Settings.InstanceLease + TimeSpan.FromMinutes(1)));
-        var old = new RunnerInstances(then).Register(RunnerState.ServiceId, "gone-host", "0.0.1");
+        var old = new RunnerInstances(then).Register(RunnerState.ServiceId, Environment.MachineName, "0.0.1");
 
         await h.StartAsync();
 
@@ -237,7 +237,8 @@ public sealed class RunnerServerTests
         var live = new RunnerInstances(h.State).ListLive(TimeSpan.FromMinutes(5));
         Assert.DoesNotContain(live, i => i.Id == old);                                  // the dead process's row is cleared at the start
         Assert.Null(new RunnerInstances(h.State).Get(old));
-        Assert.Contains(live, i => i.Host == Environment.MachineName);
+        Assert.Single(live);
+        Assert.Equal(Environment.MachineName, live[0].Host);
     }
 
     [Fact]

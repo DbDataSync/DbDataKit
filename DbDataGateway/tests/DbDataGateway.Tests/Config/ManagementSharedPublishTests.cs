@@ -31,7 +31,7 @@ public sealed partial class ManagementTests
     [Fact]
     public async Task A_publishing_client_publishes_a_data_source_through_the_shared_api_under_the_owner_rules_and_the_file_is_served_at_once()
     {
-        await StartAsync(extra: Alone);
+        await StartAsync();
         var first = await PairPublisherAsync(build1);
         var second = await PairPublisherAsync(build2);
 

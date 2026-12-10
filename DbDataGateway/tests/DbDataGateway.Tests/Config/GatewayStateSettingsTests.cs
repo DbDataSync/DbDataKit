@@ -93,19 +93,21 @@ public sealed class GatewayStateSettingsTests : IAsyncLifetime
     private static string Id(string engine) => engine == "mssql" ? StateEngineIds.MsSql : StateEngineIds.Postgres;
 
     [Fact]
-    public async Task Nothing_named_is_sqlite_and_state_show_says_it_is_the_default()
+    public async Task With_nothing_named_the_start_and_state_show_are_refused_naming_the_setting()
     {
         WriteFile();
 
         var shown = await Run("state", "show", "--offline");
+        Assert.Equal(10, shown.Exit);
+        Assert.Contains("SQL Server or PostgreSQL", shown.Err);
+        Assert.Contains("state init --topology service --engine postgres", shown.Err);
 
-        Assert.Equal(0, shown.Exit);
-        Assert.Contains($"engine       {StateEngineIds.Sqlite}", shown.Out);
-        Assert.Equal("default", shown.Json["data"]!["sources"]!["engine"]!["kind"]!.GetValue<string>());
         var app = InstanceOnItsDefault();
-        await app.StartAsync();
-        Assert.Equal(StateEngineIds.Sqlite, app.Services.GetRequiredService<StateDatabase>().Dialect.Engine);
-        WriteAndRead(app);
+        var refused = await Assert.ThrowsAnyAsync<InvalidOperationException>(() => app.StartAsync());
+        Assert.Contains("No state engine is named for the Gateway", refused.Message);
+        Assert.Contains(ServerYaml, refused.Message);
+        Assert.Contains("DBDATAKIT_STATE_GATEWAY_ENGINE", refused.Message);
+        Assert.False(File.Exists(Path.Combine(_dir, "state.db")));
     }
 
     [Theory]

@@ -42,7 +42,7 @@ public sealed partial class ManagementTests
     [Fact]
     public async Task A_workspace_publishes_a_build_projects_data_source_and_model_through_the_shared_routes_and_the_gateway_serves_them_at_once()
     {
-        await StartAsync(extra: Alone);
+        await StartAsync();
         var first = await PairPublisherAsync(build1);
         var steps = new List<string>();
         var publish = new GatewayDefinitionsPublish(new WorkspaceLink(this, build1, first), build1, steps.Add);

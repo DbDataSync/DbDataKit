@@ -36,7 +36,7 @@ public sealed class ConsoleStateSnapshotVerbTests : IDisposable
 
     private static Task<(int Exit, string Out, string Err, IDictionary<string, object?> Data)> Run(Func<string, string?>? environment, params string[] args) => Run(environment, null, null, args);
 
-    /// <summary>A console state with two people, a session and three notifications, on the database given (SQLite in the directory when none).</summary>
+    /// <summary>A console state with two people, a session and three notifications, on the database given (the folder's test database when none).</summary>
     private static (string Admin, string Session) Seed(string directory, TestStateDatabase? state)
     {
         var database = ConsoleState.Open(directory, state?.ResolvedSettings);
@@ -154,24 +154,17 @@ public sealed class ConsoleStateSnapshotVerbTests : IDisposable
     }
 
     [Fact]
-    public async Task On_sqlite_an_export_is_refused_while_another_process_holds_the_file_and_a_move_to_the_same_file_is_refused()
+    public async Task A_move_to_sqlite_is_refused_and_changes_nothing()
     {
-        // what only a SQLite state does: a file another process can lock, and a move whose target is the file itself
-        Seed(Dir("source"), null);
-        SqliteConnection.ClearAllPools();
-        using (var holder = new SqliteConnection($"Data Source={Path.Combine(Dir("source"), "state.db")};Pooling=False"))
-        {
-            holder.Open();
-            using var begin = holder.CreateCommand();
-            begin.CommandText = "BEGIN EXCLUSIVE;";
-            begin.ExecuteNonQuery();
-            var held = await Run(null, "state", "export", "--to", Dir("snapshot"), "--repo", Dir("source"));
-            Assert.True(held.Exit is StateExit.SnapshotRefused or StateExit.Unreachable, held.Out + held.Err);
-            Assert.Contains("lock", held.Err, StringComparison.OrdinalIgnoreCase);
-        }
+        var source = databases["source"];
+        var (_, _, settingsBefore) = SeedNamed(Dir("source"), source);
 
-        Assert.Equal(CliExit.Usage, (await Run(null, "state", "move", "--to-engine", "sqlite", "--yes", "--repo", Dir("source"))).Exit);   // the same SQLite file
-        Assert.False(File.Exists(Path.Combine(Dir("source"), "settings.yaml")));
+        var refused = await Run(source.Environment, "state", "move", "--to-engine", "sqlite", "--yes", "--repo", Dir("source"));
+
+        Assert.Equal(CliExit.Usage, refused.Exit);
+        Assert.Contains("never on SQLite", refused.Err);
+        Assert.Equal(settingsBefore, File.ReadAllText(ConsoleState.SettingsFileIn(Dir("source"))));
+        Assert.False(File.Exists(Path.Combine(Dir("source"), "state.db")));
     }
 
     [Fact]
@@ -239,7 +232,6 @@ public sealed class ConsoleStateSnapshotVerbTests : IDisposable
     [Fact]
     public async Task A_move_confirmed_at_the_prompt_goes_ahead_and_a_failure_after_the_import_leaves_the_settings_unchanged()
     {
-        // a move goes to a server engine: on a SQLite run the target is a server that is available here
         var source = databases["source"];
         var target = databases.Add("target", TestEngines.AnyServer);
         var retry = databases.Add("retry", TestEngines.AnyServer);

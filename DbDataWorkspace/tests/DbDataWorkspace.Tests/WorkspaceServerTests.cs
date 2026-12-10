@@ -34,8 +34,7 @@ public sealed class WorkspaceServerTests : IAsyncLifetime
         var first = WorkspaceServer.InstanceId(server.Directory);
         Assert.Equal(first, WorkspaceServer.InstanceId(server.Directory));
         Assert.Equal(server.Paired.InstanceId, first);
-        // a server engine keeps nothing in the directory; on SQLite the state is the directory's own file
-        Assert.Equal(!server.Scratch!.IsServer, File.Exists(Path.Combine(server.Directory, WorkspaceState.FileName)));
+        Assert.False(File.Exists(Path.Combine(server.Directory, WorkspaceState.FileName)));   // a server engine keeps nothing in the directory
     }
 
     [Fact]
