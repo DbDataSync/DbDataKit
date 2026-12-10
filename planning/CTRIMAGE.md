@@ -12,7 +12,8 @@ Before any of it is built, a spike proves the parts the design rests on, on Wind
 - Docker Compose quickstart (`dist/compose`) with one image per service for the console and the Gateway.
 - The sandbox runtime image and wslc support (`DbDataKit.Sandbox.Wslc`), with the probe `Shared/tests/DbDataKit.Sandbox.WslcProbe` (a session from a
   service, under a local and a virtual account, and the policy check), run in CI by `sandbox-wslc.yml` on Windows Server 2025.
-- State engines: SQLite, SQL Server and PostgreSQL (`DbDataKit.State*`, about 90 files touch SQLite).
+- State engines: a service's state is on SQL Server or PostgreSQL; SQLite stays for state one program keeps for itself (`dbdatasync`'s run state,
+  `RunSimulator`, `dbdatabuild connection refresh --check-results`).
 - Installs: MSI (`dist/msi.py`, `dist-msi-ci.yml`), `install.sh`, `install.ps1 -InstallService`, Scoop; Windows and systemd hosting per service.
 - The development instance runs the four services as processes (`scripts/dev-instance.sh`), with SQLite state.
 
@@ -40,6 +41,91 @@ Before any of it is built, a spike proves the parts the design rests on, on Wind
   leg.
 
 ## Proposed decisions
+
+### CTRIMAGE-P26: a service with no state named stops at start (default, awaiting the owner)
+
+Ana installs the Runner and types `dbdatakit-runner server run` with no `state:` section and no `DBDATAKIT_STATE_*` variable. Before, that meant a
+SQLite `state.db` in the runner's folder. Now the runner exits with exit code 10 and says: "No state engine is named for the Runner: its state is
+on SQL Server or PostgreSQL. Name the database in the state: section of <folder>/server.yaml (engine: postgres or mssql, and connection), or in
+DBDATAKIT_STATE_RUNNER_ENGINE and DBDATAKIT_STATE_RUNNER_CONNECTION ...". The same holds for the console, its identity home, the Gateway and the
+Workspace server, and for their `state` verbs other than `state init`.
+
+- A (built): refuse, naming the setting; there is no default database.
+- B: default to a PostgreSQL on `localhost:5432` with a database named after the service, refusing only when it does not answer.
+
+Recommendation: A. A default address would start a service on a database nobody chose; the container host (CTRHOST) is the place that brings a
+PostgreSQL for a single machine.
+
+### CTRIMAGE-P27: `state init --topology service` is a database of the service's own (default, awaiting the owner)
+
+`--topology service` was "a SQLite file per service". Now `dbdatakit-gateway state init --topology service --engine postgres --connection
+"Host=db;Database=gateway;Username=gateway;Password=secret:state-db"` writes the `state:` section for a SQL Server or PostgreSQL database that only
+this service uses, with the built-in schema names; without `--engine` and `--connection` it is refused with exit 2.
+
+- A (built): keep the name `service` with that meaning.
+- B: remove `service`, leaving `group` and `install`.
+
+Recommendation: A. A service of its own on its own database is the common case of one machine, and it is what the `dist.json` notes and the
+release note tell an administrator to run.
+
+### CTRIMAGE-P28: the Windows legs of the services' suites run on the runner image's PostgreSQL until CTRIMAGE-5 (default, awaiting the owner)
+
+The Windows jobs of the console, Gateway, Runner and Workspace suites kept their state in SQLite files. With SQLite refused, each now starts the
+PostgreSQL that GitHub's Windows image comes with (`.github/actions/windows-postgres`), and the Runner's service test names it in `server.yaml`.
+The Gateway's Windows job has to keep running anyway: its 32-bit worker tests start a Gateway, and CTRIMAGE-5 keeps that code and its job. Not yet
+seen running on Windows: the first run is its proof (the image's PostgreSQL version must be 16 or newer, and it has no pgvector).
+
+- A (built): the action in every Windows job that starts a service.
+- B: remove the Windows legs of the console, Runner and Workspace suites now (part of CTRIMAGE-5 early) and keep the action only for the Gateway.
+
+Recommendation: A, until CTRIMAGE-5 removes those legs; it is one step per job and keeps the Windows hosting code tested until then.
+
+### CTRIMAGE-P29: the old install paths start no service until someone names a database (default, awaiting the owner)
+
+No installer writes a `state:` section. After an MSI, Scoop, `install.sh` or `setup single-server` install, each service stops at its first start
+until an administrator runs `<program> state init --topology service --engine postgres --connection ...` (the `dist.json` notes and
+`dist/README.md` say so). The tests of those paths that start services with no database fail when run: `dist-msi-ci.yml`'s pairing and announce
+tests (run by hand), and the suite release's install tests (`suite-scoop-e2e.ps1`, `suite-single-server-e2e.*`, `suite-systemd-e2e.sh`, dry runs
+only). The Gateway's MSI test no longer expects its service to run with no configuration.
+
+- A (built): leave the installers and their tests as they are; CTRIMAGE-5 removes them and the container host brings the database.
+- B: give `setup single-server` a `--state-connection` that names each service's database, and give the install tests a PostgreSQL (a task of
+  INSTALLER, about M).
+
+Recommendation: A. B builds on code that CTRIMAGE-5 deletes.
+
+### CTRIMAGE-P30: a SQLite change no longer runs the Windows legs of a pull request (default, awaiting the owner)
+
+`scripts/affected.py` treated SQLite's files and lines (`*Sqlite*`, `journal_mode`, `Microsoft.Data.Sqlite`) as Windows-sensitive, because the
+services' Windows tests ran on SQLite. A pull request that changes `SqliteStateDialect.cs` now runs the Linux legs only; the Windows legs run in
+the full run.
+
+- A (built): SQLite is not Windows-sensitive.
+- B: keep the patterns, since `dbdatasync` and `RunSimulator` still keep a SQLite file on Windows.
+
+Recommendation: A. The locking trouble SQLite had on Windows came from a service's many writers; a local state has one program.
+
+### CTRIMAGE-P31: the SQLite code of the state library stays for the local uses (default, awaiting the owner)
+
+The audit named `StateEndpoint.SqliteFile` and the SQLite row of `EngineSupport` (3.35). Both stay: `dbdatasync`, `RunSimulator` and
+`dbdatabuild connection refresh --check-results` open their SQLite files through them, and `state verify --other-sqlite` compares one. A service
+never reaches them, since its start and its `state` verbs refuse SQLite first.
+
+- A (built): keep them.
+- B: move the local uses to an API of their own and delete them from the services' path.
+
+Recommendation: A; B is a refactoring with no behaviour to show for it.
+
+### CTRIMAGE-P32: CI-21 stays until CTRIMAGE-5 (question, awaiting the owner)
+
+CTRIMAGE-8's row says it voids CI-21, the Windows flake of `ProtocolTests.A_job_that_ignores_the_cancel...(engine: "Sqlite")`. That theory row is
+a local use (the Jobs library's own store) and still runs on Windows in the shared libraries' job, so the flake can still happen after this task.
+`planning/CI.md` now says CI-21 goes with CTRIMAGE-5, as `planning/plans/CONTAINERS/PHASES.md` already did.
+
+- A (written): CI-21 stays until the Windows runs it serves are gone.
+- B: drop CI-21 now and accept the flake on the shared job.
+
+Recommendation: A.
 
 ## Shared areas touched
 
