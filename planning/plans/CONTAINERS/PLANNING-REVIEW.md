@@ -226,7 +226,7 @@ owner's word. [PHASES.md](PHASES.md) has the summary.
   - APPHOSTING-5 becomes a prerequisite of the front.
   - APPHOSTING-2 should come before the images' health probes.
   - APPHOSTING-7 (app code in child processes) should be settled against CTRSANDBOX.
-  - APPHOSTING-P1 to -P5 await the owner.
+  - APPHOSTING-P1 to -P5: answered by the owner (as built), 2026-12-10.
   - **Applied:** APPHOSTING-8 and the front's need.
 - **Review:** the open design cites ENDPOINTS, which is gone (L).
 

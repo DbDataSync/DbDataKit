@@ -105,6 +105,8 @@ database ([state-logins.md](state-logins.md)). `start` needs a PostgreSQL that a
 - In a cloud session, the session-start hook starts the machine's PostgreSQL and sets the variable for the session's commands. The role is
   `postgres` on `localhost`, and its password is in `~/.config/dbdatakit/postgres-password`. A command whose shell lacks the variable, such as one
   of a worker the session started, still finds the server: `start` reads the same file.
+  The cloud environment's setup script installs pgvector (`postgresql-16-pgvector`) when a session's machine is built, so the console's
+  knowledge index keeps its vectors there too. A machine resumed from before that line was added has none, and the index keeps words only.
 - On your own machine, start testenv's PostgreSQL and set the variable in the shell that runs `start`:
 
   ```
@@ -246,7 +248,8 @@ user, so the session sees what an end user's agent sees on the Gateway, under th
 
 The end user is the Gateway's service account `development-end-user`, with the roles viewer and author on the Gateway. It reads the semantic and
 master data models, and drafts dashboards, reports and changes. It cannot answer an approval, and it never holds the administrator's token
-(`.dev/token`). `start` makes the account the first time with the Gateway's own commands, gives it its roles again each time it makes a token, and
+(`.dev/token`). It is a service account, not a person: `start` puts it in no home group, so the data sources and row rules a group gives
+cannot be tried through it, while an end user's own agent signs in with the person's token and gets the person's groups. `start` makes the account the first time with the Gateway's own commands, gives it its roles again each time it makes a token, and
 writes the token to `.dev/gateway-end-user-token`:
 
 ```

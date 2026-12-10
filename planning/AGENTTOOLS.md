@@ -142,7 +142,7 @@ keep that model from being a rework (R1 to R8).
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
-| AGENTTOOLS-7 | The rest of the console's operations (the console's own users and invitations, the identity home's administration, the console's servers with their join tokens, the releases, the connections of outside systems and the Delivery page are built: "What exists today"): the deploys (`DeploysController`, `POST /api/deploys`), the copy of a connection between servers (`POST /api/connections/copy`) and the state connections (`StateConnectionsController`, the state wizard), written as operations (`DbDataKit.Operations`) that the routes call, each naming its target input; and the console's approval of an agent's `task run` of a task that declares `ddl`, which shows the task's statements and signs them, as the Workspace's Runs tab does, so the Runner then starts the task (today the Runner refuses it: `docs/agent-tools.md`, "The Runner's tools"). The deploys and the copy answer a refusal with data the screens read (a deploy's `steps`, `adopt` and `deploy`; a copy's diagnostics, notes and `current_version`), and a failure carries only its code and diagnostics today (`OperationFailedException`), so the rest of that data waits for AGENTTOOLS-P128; saving a state connection takes a password, so it is an operation the screen runs and is not offered to an agent, like typing a secret into the secret store; the copy also calls a second server as the person, which a call run later from the inbox must do too | none | L | each area's controller calls its operations and its tests pass unchanged; each operation is in the console's golden of MCP tools; an audit entry of a console operation holds its target's value and no other input; in each area, a test sees a person's click on its screen recorded as one entry written by the operation and none by the trail, and a person's `reads-definitions` call not recorded while an agent's same call is; an agent's `task run` of a `ddl` task approved on the console runs on the Runner in `AgentOperatesRunnerAndGatewayTests` |
+| AGENTTOOLS-7 | The rest of the console's operations (the console's own users and invitations, the identity home's administration, the console's servers with their join tokens, the releases, the connections of outside systems and the Delivery page are built: "What exists today"): the deploys (`DeploysController`, `POST /api/deploys`), the copy of a connection between servers (`POST /api/connections/copy`) and the state connections (`StateConnectionsController`, the state wizard), written as operations (`DbDataKit.Operations`) that the routes call, each naming its target input; and the console's approval of an agent's `task run` of a task that declares `ddl`, which shows the task's statements and signs them, as the Workspace's Runs tab does, so the Runner then starts the task (today the Runner refuses it: `docs/agent-tools.md`, "The Runner's tools"). The deploys and the copy answer a refusal with data the screens read (a deploy's `steps`, `adopt` and `deploy`; a copy's diagnostics, notes and `current_version`), and a failure carries only its code and diagnostics today (`OperationFailedException`), so this task adds a field of open JSON to it (`OperationFailedException.Details`), answered beside `error` by the web and as JSON text after the sentence by MCP, each operation documenting its shape in its README section, and the audit still saying `failed` (owner, 2026-12-10: one field serves every operation; not typed fields one by one, and not a refusal answered as an output); saving a state connection takes a password, so it is an operation the screen runs and is not offered to an agent, like typing a secret into the secret store; the copy also calls a second server as the person, which a call run later from the inbox must do too | none | L | each area's controller calls its operations and its tests pass unchanged; each operation is in the console's golden of MCP tools; an audit entry of a console operation holds its target's value and no other input; in each area, a test sees a person's click on its screen recorded as one entry written by the operation and none by the trail, and a person's `reads-definitions` call not recorded while an agent's same call is; an agent's `task run` of a `ddl` task approved on the console runs on the Runner in `AgentOperatesRunnerAndGatewayTests` |
 | AGENTTOOLS-8 | The rest of the Workspace's operations (the project's life from a draft to a build is built: "What exists today"): publishing a build of a project of every kind through the console's `/mcp` (the console's deploy, `POST /api/deploys`, becomes an operation of the delivery area of AGENTTOOLS-7, since the Workspace never calls a Runner or a Gateway; no Workspace action is written again as a console operation); preview (an app's built page, a Build draft's compile, lowered text, lineage and sample, a Sync draft's scripts, provisioning plan and Designer questions); Build's `project model update` and `project update` as operations whose finding carries an open question (a column's type that cannot be inferred), which the Workspace's screen or the agent's person answers, and the operation runs again with the answer (today the engine stops on the question with a finding, and the caller gives an answers file or `acceptInferred: true`) and the other calls of the Workspace's screens as operations; the rest of the Workspace's screens calling the operations as they are built, with no role check of their own (the project list, a draft's changes, merge, history, move and push, builds, and the Build and Sync previews; "The first version of permissions"), the console's relay then forwarding each unchecked; the command line's `project create`, `project list` and `workspace list` calling them (planning/CLI.md: they become the operations' verbs, run on the server's directory as the machine's operator holding `admin`, so `project create <id>` becomes `project create --project <id>`, named in the release notes); the build-helper agent on a Workspace build project (`InstallBuildHelperAsync` through the Workspace's relay, its tools the Workspace's operations on one draft; the relay to the deleted Build server goes) | AGENTTOOLS-7 | L | `AgentAuthorsOnWorkspaceTests` also publishes the build of a build, a sync and a store project through `/mcp` as the person, the deploy waiting in the console's inbox; the Workspace's screens' tests pass unchanged on the operations; `WorkspaceServerTests` pass with the command line on the operations; `ConsoleAgentsTests`: the helper works on a Workspace build project and no code path names a Build server |
 | AGENTTOOLS-9 | The rest of the Runner's and the Gateway's own operations (the Runner's packages, channels, tasks, runs, slot bindings, settings, posture choices, labels and lineage, and the Gateway's data sources with their test, schema and adopt, semantic models' definitions, apps and their instances, the mask key and lineage are built: "What exists today"): the Gateway's access rules and `access explain` (`GatewayAccessManagement`: a viewer is answered about themselves only, an administrator about anyone, so each is two operations) and its views' export (`GatewayExportManagement`). Then the Runner's and the Gateway's screens and command lines call the operations, with no role check of their own, and the role checks inside `RunnerPublishApi`'s shared caller, `GatewayDataSources` and the management API's handlers the Gateway's publishing operations call go, so the operations call that code directly instead of through `RunnerOperationCallers`, `GatewayDataSourceCall` and `GatewayManagementRequest`. No server action is written again as a console operation | none | L | an MCP test through the console's `/mcp` publishes an app and a semantic model to a Gateway and binds a package's slot on a Runner, each as the person, each change waiting in the console's inbox; the Runner's and the Gateway's screens' tests pass unchanged on the operations; `OperationSurface.Audit` passes for operations that call the publish API, the data sources and the management handlers directly |
 | AGENTTOOLS-12 | Docs: `docs/agent-tools.md` rewritten around the four cases, operations and data rules; `docs/architecture.md` says Control hosts the administrators' and authors' agent tools | none | S | `check_doc_inputs.py` passes |
@@ -158,66 +158,6 @@ keep that model from being a rework (R1 to R8).
 - AGENTS-4 builds on the Gateway's operations (`GatewayOperations`) and its `mcp` module; AUTHORING's tasks for the build-helper and for agents authoring through MCP moved into AGENTTOOLS-8.
 
 ## Proposed decisions
-
-### AGENTTOOLS-P126: what `can_decide` says when an agent lists change requests (default, awaiting the owner)
-
-**Context.** `change-request list` answers `can_decide` beside `decision_needs`. A result stage adds it after the handler, from the roles the person
-the call is made as holds on the Gateway. The store module's own route answers `can_decide: false` to an agent's token, whatever its person's roles.
-
-**Scenario.** Ada, an administrator of the Gateway, asks her agent which change requests of `territories` wait. Through the `mcp` module or the
-console's `/mcp`, the answer says `can_decide: true`: Ada may approve them on the console's Approvals page. The agent still has no tool that decides
-one. Through the store module's route with an agent's token, the same list says `can_decide: false`.
-
-**Options.**
-
-1. As built (the default): `can_decide` says whether the person may decide, for a person's call and an agent's alike. The agent can tell Ada "you
-   can approve these on the Approvals page", and tell Bo, an author, that an administrator must.
-2. `can_decide` is false for every agent's call, as the store module's route answers. On the console's `/mcp` the Gateway cannot tell an agent's
-   call from its person's (the console relays it as the person), so the console would add a second stage of its own.
-
-**Recommendation.** Option 1: the field answers the question an agent is asked ("may I approve these?"), and `decision_needs` already says an agent
-never may.
-
-### AGENTTOOLS-P127: how a failure's problems reach an agent and a screen (default, awaiting the owner)
-
-**Context.** A failure carries its code and its problems (`OperationFailedException.Code`, `Diagnostics`). Each way of calling an operation passes
-them on in its own form, and `connection write` no longer answers `saved`.
-
-**Scenario.** Ana's agent saves `crm.yml` with a key typed into it through `/mcp`, and Ana approves the step. `approval_status` answers
-`connections/crm.yml has errors, so it was not saved.` and, on the next line, `connections/crm.yml:8:3: error DBD-CONN-006: ...`. The Connections
-screen gets 422 with `{"error": "...", "diagnostics": [{"file": "connections/crm.yml", "line": 8, ...}]}` and shows the error on line 8. The
-console's audit holds `connection.write crm failed`, with the sentence and never the problems. A save that works answers `{"diagnostics": [...]}`
-(warnings), without `saved`.
-
-**Options.**
-
-1. As built (the default): the web answers JSON; MCP, the agent's tool, the command line and an approved step's status give the problems as lines
-   of text after the sentence. An MCP error has no `structuredContent`, because an MCP client checks `structuredContent` against the tool's output
-   schema. The Gateway's publishing operations, which share the helper of `data-source write`, fail the same way. A failure with problems and no
-   reason answers 422 on a console screen too, as on a server.
-2. Also give MCP clients the failure as JSON: a second text item holding `{error, code, diagnostics}`, so an agent's program can read the lines
-   without parsing text.
-
-**Recommendation.** Option 1. An agent reads text well, and one form per caller keeps every adapter's answer the same as the command line's.
-
-### AGENTTOOLS-P128: a failure that carries other data than its problems (awaiting the owner)
-
-**Context.** AGENTTOOLS-7 makes operations of the deploys and the copy of a connection between servers. Their refusals carry data the screens read
-beyond a list of problems: a deploy's `steps`, `adopt` and `deploy`, a copy's `notes` and `current_version`. A failure carries a code and
-diagnostics only.
-
-**Scenario.** Ana deploys a build to `prod`, and the Runner refuses it because a slot is not bound. The deploy screen shows the steps that ran and
-offers Adopt. As an operation, the failure must carry those steps and the offer to the screen, and to Ana's agent.
-
-**Options.**
-
-1. A field of open JSON on the failure (`OperationFailedException.Details`), answered beside `error` by the web and as JSON text after the
-   sentence by MCP; each operation documents its shape in its README section.
-2. Typed fields added one by one as an operation needs them (`Steps`, `CurrentVersion`), each answered by every adapter.
-3. Those operations answer their refusal as an output (`{deployed: false, steps: [...]}`) and the audit says `ran`.
-
-**Recommendation.** Option 1, built inside AGENTTOOLS-7 when the deploys become operations: one field serves every operation, and the audit still
-says `failed`.
 
 ## The first version of permissions
 
