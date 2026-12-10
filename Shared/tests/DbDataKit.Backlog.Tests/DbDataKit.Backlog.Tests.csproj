@@ -7,7 +7,5 @@
     <ProjectReference Include="..\..\src\DbDataKit.Testing.State\DbDataKit.Testing.State.csproj" />
     <ProjectReference Include="..\..\src\DbDataKit.Backlog\DbDataKit.Backlog.csproj" />
     <ProjectReference Include="..\..\src\DbDataKit.State.Engines\DbDataKit.State.Engines.csproj" />
-    <!-- the throwaway state database per engine, the same one the State tests use -->
-    <Compile Include="..\DbDataKit.State.Tests\StateEngines.cs" Link="StateEngines.cs" />
   </ItemGroup>
 </Project>

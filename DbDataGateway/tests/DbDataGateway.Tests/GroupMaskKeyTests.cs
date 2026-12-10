@@ -59,7 +59,7 @@ public sealed class GroupMaskKeyTests : IDisposable
     private TestStateDatabase Connect(string engine = TestEngines.AnyServer) => _database = TestStateDatabase.Create(engine);
 
     [Theory]
-    [MemberData(nameof(StateVerbDatabases.Engines), MemberType = typeof(StateVerbDatabases))]
+    [MemberData(nameof(TestEngines.ServerNames), MemberType = typeof(TestEngines))]
     public void The_key_is_made_once_on_first_use_and_is_the_same_for_every_instance_and_after_a_restart(string engine)
     {
         var database = Connect(engine);
@@ -88,7 +88,7 @@ public sealed class GroupMaskKeyTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateVerbDatabases.Engines), MemberType = typeof(StateVerbDatabases))]
+    [MemberData(nameof(TestEngines.ServerNames), MemberType = typeof(TestEngines))]
     public void A_rotation_changes_the_key_at_once_here_and_for_another_instance_after_the_refresh_time(string engine)
     {
         var database = Connect(engine);

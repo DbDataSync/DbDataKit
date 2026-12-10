@@ -1,20 +1,21 @@
+using DbDataKit.Testing.State;
 namespace DbDataKit.State.Tests;
 
 /// <summary>Published definitions on the module (plan 29a Q08): the older store's tests, carried over to the module on every engine.</summary>
 public sealed class DefinitionStoreTests : IDisposable
 {
-    private readonly StateEngines _engines = new();
+    private readonly TestStateDatabases _engines = new();
 
     public void Dispose() => _engines.Dispose();
 
     private DefinitionStore Open(string engine, out StateDatabase database)
     {
-        database = _engines.Provision(engine).Open([DefinitionsModule.Module], new StateScope(Group: "main"));
+        database = _engines.Create(engine).Open([DefinitionsModule.Module], new StateScope(Group: "main"));
         return new DefinitionStore(database);
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void A_publish_is_served_at_once_and_counts_versions_up(string engine)
     {
         var store = Open(engine, out _);
@@ -31,7 +32,7 @@ public sealed class DefinitionStoreTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void A_version_that_fails_validation_is_not_stored_and_the_old_one_keeps_serving(string engine)
     {
         var store = Open(engine, out _);
@@ -45,7 +46,7 @@ public sealed class DefinitionStoreTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void Publishing_what_is_already_served_changes_nothing(string engine)
     {
         var store = Open(engine, out _);
@@ -59,7 +60,7 @@ public sealed class DefinitionStoreTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void A_rollback_returns_to_the_last_good_version_and_a_second_one_goes_forward_again(string engine)
     {
         var store = Open(engine, out _);
@@ -70,13 +71,13 @@ public sealed class DefinitionStoreTests : IDisposable
         Assert.Equal("one", store.Current("app", "crm")!.Content);
         Assert.Equal(2, store.Rollback("app", "crm", "ada").Version);
 
-        var fresh = new DefinitionStore(_engines.Provision(engine).Open([DefinitionsModule.Module], new StateScope(Group: "main")));
+        var fresh = new DefinitionStore(_engines.Create(engine).Open([DefinitionsModule.Module], new StateScope(Group: "main")));
         fresh.Publish("app", "only", "x", "ada");
         Assert.Throws<DefinitionNotFoundException>(() => fresh.Rollback("app", "only", "ada"));
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void A_channel_serves_its_own_version_and_a_switch_moves_only_that_channel(string engine)
     {
         var store = Open(engine, out _);
@@ -91,7 +92,7 @@ public sealed class DefinitionStoreTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void Another_instance_on_the_same_state_serves_what_was_published_and_learns_what_changed(string engine)
     {
         var publisher = Open(engine, out var database);
@@ -140,7 +141,7 @@ public sealed class DefinitionStoreTests : IDisposable
 /// </summary>
 public sealed class DefinitionFollowerTests : IDisposable
 {
-    private readonly StateEngines _engines = new();
+    private readonly TestStateDatabases _engines = new();
 
     public void Dispose() => _engines.Dispose();
 
@@ -160,10 +161,10 @@ public sealed class DefinitionFollowerTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void What_one_instance_publishes_another_serves_and_a_version_it_cannot_use_leaves_the_one_it_served(string engine)
     {
-        var state = _engines.Provision(engine).Open([DefinitionsModule.Module], new StateScope(Group: "main"));
+        var state = _engines.Create(engine).Open([DefinitionsModule.Module], new StateScope(Group: "main"));
         var publisher = new DefinitionStore(state);
         publisher.Publish("semantic-model", "sales", "v1 of sales", "build-1");
         publisher.Publish("app", "orders", "an app", "build-1");
@@ -203,10 +204,10 @@ public sealed class DefinitionFollowerTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void A_retired_definition_keeps_its_versions_and_a_new_publish_serves_the_next_one(string engine)
     {
-        var store = new DefinitionStore(_engines.Provision(engine).Open([DefinitionsModule.Module], new StateScope(Group: "main")));
+        var store = new DefinitionStore(_engines.Create(engine).Open([DefinitionsModule.Module], new StateScope(Group: "main")));
         Assert.Equal(0, store.LatestEventId());
         store.Publish("semantic-model", "sales", "one", "ada");
         Assert.True(store.Retire("semantic-model", "sales", "ada"));
@@ -225,7 +226,7 @@ public sealed class DefinitionFollowerTests : IDisposable
 /// <summary>The module's own rules: conventions, two groups in one database, and the follower reading either store.</summary>
 public sealed class DefinitionsModuleTests : IDisposable
 {
-    private readonly StateEngines _engines = new();
+    private readonly TestStateDatabases _engines = new();
 
     public void Dispose() => _engines.Dispose();
 
@@ -237,10 +238,10 @@ public sealed class DefinitionsModuleTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void Two_groups_in_one_database_publish_and_serve_their_own_definitions(string engine)
     {
-        var location = _engines.Provision(engine);
+        var location = _engines.Create(engine);
         var main = new DefinitionStore(location.Open([DefinitionsModule.Module], new StateScope(Group: "main")));
         var eu = new DefinitionStore(location.Open([DefinitionsModule.Module], new StateScope(Group: "eu")));
 
@@ -252,10 +253,10 @@ public sealed class DefinitionsModuleTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void The_dependency_list_round_trips_as_a_json_document(string engine)
     {
-        var store = new DefinitionStore(_engines.Provision(engine).Open([DefinitionsModule.Module], new StateScope(Group: "main")));
+        var store = new DefinitionStore(_engines.Create(engine).Open([DefinitionsModule.Module], new StateScope(Group: "main")));
 
         store.Publish("app", "crm", "x", "ada", ["model:sales@3", "model:\"odd\"@1"]);
 

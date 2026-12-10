@@ -1,8 +1,8 @@
+using DbDataKit.Testing.State;
 using System.Text;
 using System.Text.Json.Nodes;
 using DbDataKit.Apps;
 using DbDataKit.State;
-using DbDataKit.State.Tests;
 using DbDataKit.Views.Export;
 
 namespace DbDataKit.Views.Hosting.Tests;
@@ -14,7 +14,7 @@ namespace DbDataKit.Views.Hosting.Tests;
 /// </summary>
 public sealed class CustomPageCatalogTests : IDisposable
 {
-    private readonly StateEngines engines = new();
+    private readonly TestStateDatabases engines = new();
 
     public void Dispose() => engines.Dispose();
 

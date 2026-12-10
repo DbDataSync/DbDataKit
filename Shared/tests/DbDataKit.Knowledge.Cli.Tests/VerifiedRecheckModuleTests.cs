@@ -1,7 +1,7 @@
+using DbDataKit.Testing.State;
 using System.Text.Json.Nodes;
 using DbDataKit.Knowledge.Cli;
 using DbDataKit.State;
-using DbDataKit.State.Tests;
 using static DbDataKit.Knowledge.Cli.Tests.Samples;
 
 namespace DbDataKit.Knowledge.Cli.Tests;
@@ -14,7 +14,7 @@ public sealed class VerifiedRecheckModuleTests : IDisposable
 {
     private static readonly DateTimeOffset Start = DateTimeOffset.Parse("2026-11-12T10:00:00Z");
 
-    private readonly StateEngines _engines = new();
+    private readonly TestStateDatabases _engines = new();
     private readonly List<Folder> _folders = [];
 
     public void Dispose() { _engines.Dispose(); foreach (var f in _folders) f.Dispose(); }
@@ -30,7 +30,7 @@ public sealed class VerifiedRecheckModuleTests : IDisposable
 
     private World Open(string engine)
     {
-        var database = _engines.Provision(engine).Open([DefinitionsModule.Module, PayloadStore.Module, KnowledgeModule.GroupModule], new StateScope(Group: "main"), time: new StateTestClock(Start));
+        var database = _engines.Create(engine).Open([DefinitionsModule.Module, PayloadStore.Module, KnowledgeModule.GroupModule], new StateScope(Group: "main"), time: new StateTestClock(Start));
         var payloads = new PayloadStore(database);
         var publisher = new DefinitionPublisher(database, KnowledgeDefinitions.Registry(), payloads, "serving");
         var store = new KnowledgeStore(database);
@@ -63,7 +63,7 @@ public sealed class VerifiedRecheckModuleTests : IDisposable
     private static string Status(World w, string id) => w.Store.Verified("prod/sales@1", id)!.Status;
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.Servers), MemberType = typeof(TestEngines))]
     public async Task A_model_change_that_drops_a_measure_marks_the_query_and_tells_its_owner_and_the_model_is_not_held_up(string engine)
     {
         var w = await Served(engine);
@@ -84,7 +84,7 @@ public sealed class VerifiedRecheckModuleTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.Servers), MemberType = typeof(TestEngines))]
     public async Task The_same_failure_is_not_told_twice_and_a_model_that_moves_back_restores_the_query(string engine)
     {
         var w = await Served(engine);
@@ -100,7 +100,7 @@ public sealed class VerifiedRecheckModuleTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.Servers), MemberType = typeof(TestEngines))]
     public async Task A_model_that_is_dropped_marks_its_queries_and_a_model_nobody_asked_about_marks_nothing(string engine)
     {
         var w = await Served(engine);

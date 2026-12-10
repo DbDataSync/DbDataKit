@@ -1,10 +1,10 @@
+using DbDataKit.Testing.State;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using DbDataKit.Agents;
 using DbDataKit.Cli;
 using DbDataKit.Knowledge.Cli;
 using DbDataKit.State;
-using DbDataKit.State.Tests;
 using Json.Schema;
 using static DbDataKit.Knowledge.Cli.Tests.Samples;
 
@@ -13,7 +13,7 @@ namespace DbDataKit.Knowledge.Cli.Tests;
 /// <summary>Plan 27a KN16 and KN17: the noun <c>knowledge</c> (check, context, orphans, undescribed, index, search, show, about, publish) over a real index on SQLite, every document validated against its schema.</summary>
 public sealed class KnowledgeNounTests : IDisposable
 {
-    private readonly StateEngines _engines = new();
+    private readonly TestStateDatabases _engines = new();
     private readonly Folder _folder = new();
     private readonly List<(string Name, int Version)> _published = [];
 
@@ -38,7 +38,7 @@ public sealed class KnowledgeNounTests : IDisposable
     }
 
     private StateKnowledgeIndex Index() =>
-        new(new KnowledgeStore(_engines.Provision("Postgres").Open([KnowledgeModule.Module], time: new StateTestClock(DateTimeOffset.Parse("2026-11-12T09:00:00Z")))), "prod");
+        new(new KnowledgeStore(_engines.Create("Postgres").Open([KnowledgeModule.Module], StateScope.Install, time: new StateTestClock(DateTimeOffset.Parse("2026-11-12T09:00:00Z")))), "prod");
 
     private (NounRouter Router, StateKnowledgeIndex Index, Admin Admin) Build(Func<StateKnowledgeIndex, KnowledgeHost, KnowledgeHost>? tune = null, bool admin = true, params string[] readable)
     {

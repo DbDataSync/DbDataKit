@@ -1,17 +1,18 @@
+using DbDataKit.Testing.State;
 using DbDataKit.Monitoring;
 namespace DbDataKit.State.Tests;
 
 public sealed class NotificationStoreTests : IDisposable
 {
-    private readonly StateEngines _engines = new();
+    private readonly TestStateDatabases _engines = new();
 
     public void Dispose() => _engines.Dispose();
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void A_raised_notification_is_listed_with_what_it_is_about(string engine)
     {
-        var store = new NotificationStore(_engines.Open(engine));
+        var store = new NotificationStore(_engines.Create(engine).Open(StateTestSchema.Standard));
         var runId = Guid.NewGuid();
 
         store.Raise(NotificationKinds.RunFailed, "Replication 'crm' failed", taskName: "crm", mappingName: "orders", runId: runId);
@@ -25,10 +26,10 @@ public sealed class NotificationStoreTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void Listing_since_an_id_returns_only_what_is_newer_oldest_first(string engine)
     {
-        var store = new NotificationStore(_engines.Open(engine));
+        var store = new NotificationStore(_engines.Create(engine).Open(StateTestSchema.Standard));
         store.Raise(NotificationKinds.CertificateExpiring, "one");
         store.Raise(NotificationKinds.CertificateExpiring, "two");
         store.Raise(NotificationKinds.CertificateExpired, "three");
@@ -41,10 +42,10 @@ public sealed class NotificationStoreTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void Each_user_has_their_own_read_cursor_that_only_moves_forward(string engine)
     {
-        var store = new NotificationStore(_engines.Open(engine));
+        var store = new NotificationStore(_engines.Create(engine).Open(StateTestSchema.Standard));
         store.Raise(NotificationKinds.CertificateExpiring, "one");
         store.Raise(NotificationKinds.CertificateExpiring, "two");
         var ids = store.List().Select(n => n.Id).ToArray();
@@ -62,10 +63,10 @@ public sealed class NotificationStoreTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void Pruning_removes_old_notifications_and_null_keeps_everything(string engine)
     {
-        var database = _engines.Open(engine);
+        var database = _engines.Create(engine).Open(StateTestSchema.Standard);
         var store = new NotificationStore(database);
         store.Raise(NotificationKinds.CertificateExpiring, "old");
         store.Raise(NotificationKinds.CertificateExpiring, "new");
@@ -84,10 +85,10 @@ public sealed class NotificationStoreTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void Two_consoles_read_one_feed_through_the_contract_and_advance_independently(string engine)
     {
-        INotificationFeed feed = new NotificationStore(_engines.Open(engine));
+        INotificationFeed feed = new NotificationStore(_engines.Create(engine).Open(StateTestSchema.Standard));
         feed.Raise(NotificationKinds.CertificateExpiring, "one");
         feed.Raise(NotificationKinds.CertificateExpired, "two");
         var ids = feed.List().Select(n => n.Id).ToArray();

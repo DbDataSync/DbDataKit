@@ -1,3 +1,4 @@
+using DbDataKit.Testing.State;
 using DbDataKit.Jobs.Api;
 using DbDataKit.Monitoring;
 using DbDataKit.Runner.Execution;
@@ -12,7 +13,7 @@ namespace DbDataKit.Runner.Tests;
 /// <summary>Plan 28a R09: the runner's loop on each engine, with a fake clock and a fake executor: the matrix of 13a's M03 scheduler tests, the projection, the lease, pooled limits and the stop.</summary>
 public sealed class SchedulerTests
 {
-    public static TheoryData<string> Engines => StateEngines.Engines;
+    public static TheoryData<string> Engines => [.. TestEngines.ServerIds];
 
     private static string Owner => $"{Package}/{Channel}";
 

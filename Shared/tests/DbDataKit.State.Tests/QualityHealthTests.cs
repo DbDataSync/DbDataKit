@@ -1,3 +1,4 @@
+using DbDataKit.Testing.State;
 using DbDataKit.Jobs.Api;
 using DbDataKit.Monitoring;
 
@@ -10,13 +11,13 @@ public sealed class QualityHealthTests : IDisposable
     private const string Orders = "sqlserver://sql1/sales.dbo.orders";
     private const string Customers = "postgres://pg1/dwh.public.customers";
 
-    private readonly StateEngines _engines = new();
+    private readonly TestStateDatabases _engines = new();
 
     public void Dispose() => _engines.Dispose();
 
-    public static TheoryData<string> Engines => StateEngines.Engines;
+    public static TheoryData<string> Engines => [.. TestEngines.AllIds];
 
-    private QualityStore Open(string engine) => new(_engines.Provision(engine).Open([QualityModule.Module], time: new StateTestClock(Start)));
+    private QualityStore Open(string engine) => new(_engines.Create(engine).Open([QualityModule.Module], StateScope.Install, time: new StateTestClock(Start)));
 
     private static CheckResultRecord Result(string dataset, string id, CheckOutcome outcome, string severity = "block") => new(id, dataset, outcome, Start, 3, 0, null, "run-1", severity, "alert");
 

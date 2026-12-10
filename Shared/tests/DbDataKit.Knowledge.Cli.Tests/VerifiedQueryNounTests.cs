@@ -1,9 +1,9 @@
+using DbDataKit.Testing.State;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using DbDataKit.Cli;
 using DbDataKit.Knowledge.Cli;
 using DbDataKit.State;
-using DbDataKit.State.Tests;
 using Json.Schema;
 using static DbDataKit.Knowledge.Cli.Tests.Samples;
 
@@ -12,7 +12,7 @@ namespace DbDataKit.Knowledge.Cli.Tests;
 /// <summary>Plan 27a KN21: <c>query run-verified</c> and <c>query list-verified</c> over a real index on SQLite, every document validated against its schema; the same query run as two people gives two result sets.</summary>
 public sealed class VerifiedQueryNounTests : IDisposable
 {
-    private readonly StateEngines _engines = new();
+    private readonly TestStateDatabases _engines = new();
 
     public void Dispose() => _engines.Dispose();
 
@@ -35,7 +35,7 @@ public sealed class VerifiedQueryNounTests : IDisposable
 
     private StateKnowledgeIndex Index(params KnowledgeItem[] items)
     {
-        var index = new StateKnowledgeIndex(new KnowledgeStore(_engines.Provision("Postgres").Open([KnowledgeModule.Module], time: new StateTestClock(DateTimeOffset.Parse("2026-11-12T09:00:00Z")))), "prod");
+        var index = new StateKnowledgeIndex(new KnowledgeStore(_engines.Create("Postgres").Open([KnowledgeModule.Module], StateScope.Install, time: new StateTestClock(DateTimeOffset.Parse("2026-11-12T09:00:00Z")))), "prod");
         foreach (var item in items) index.Put(item, Chunker.Split(item), "project", item.Hash[..12]);
         return index;
     }

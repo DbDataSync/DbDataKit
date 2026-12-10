@@ -1,15 +1,15 @@
+using DbDataKit.Testing.State;
 using System.Text.Json.Nodes;
 using DbDataKit.Secrets;
 using DbDataKit.State.Snapshots;
 using DbDataKit.State;
-using DbDataKit.State.Tests;
 
 namespace DbDataKit.Delivery.Tests;
 
 /// <summary>Plan 22a GP07: the outbox, the senders, the retries and the settings, on every state engine (SQLite always; SQL Server and PostgreSQL when the shared engines are up).</summary>
 public sealed class DeliveryServiceTests
 {
-    public static TheoryData<string> Engines => StateEngines.Engines;
+    public static TheoryData<string> Engines => [.. TestEngines.ServerIds];
 
     private static DeliveryRequest Request(string channel = "mail", string subject = "Weekly sales", string? source = "test") =>
         new(channel, subject, ["ana@example.com"], "Plain body", "<p>Html body</p>", "https://console.example/views/sales", Source: source, OwnerPerson: "person-1");

@@ -1,3 +1,4 @@
+using DbDataKit.Testing.State;
 using DbDataKit.Knowledge;
 using DbDataKit.State.Snapshots;
 using Microsoft.Extensions.AI;
@@ -13,7 +14,7 @@ public sealed class KnowledgeVectorTests : IDisposable
 {
     private static readonly DateTimeOffset Start = DateTimeOffset.Parse("2026-11-11T09:00:00Z");
 
-    private readonly StateEngines _engines = new();
+    private readonly TestStateDatabases _engines = new();
 
     public void Dispose() => _engines.Dispose();
 
@@ -71,15 +72,15 @@ public sealed class KnowledgeVectorTests : IDisposable
     private sealed record Opened(StateKnowledgeIndex Index, StateDatabase Database, KnowledgeVectorStore Vectors, KnowledgeEmbedder Embedder);
 
     /// <summary>The module needs SQL Server 2025's vector type: the previous release (the N-1 job runs SQL Server 2022) refuses it by design, so its rows skip there.</summary>
-    private static StateDatabase OpenVectors(StateEngines.Location location)
+    private static StateDatabase OpenVectors(TestStateDatabase location)
     {
-        try { return location.Open([KnowledgeModule.Module, KnowledgeVectorsModule.Module], time: new StateTestClock(Start)); }
+        try { return location.Open([KnowledgeModule.Module, KnowledgeVectorsModule.Module], StateScope.Install, time: new StateTestClock(Start)); }
         catch (InvalidOperationException e) when (e.Message.Contains("engine feature 'vector'")) { Assert.Skip(e.Message); throw; }
     }
 
-    private Opened Open(string engine, string channel = "main", StateEngines.Location? location = null, StateDatabase? existing = null)
+    private Opened Open(string engine, string channel = "main", TestStateDatabase? location = null, StateDatabase? existing = null)
     {
-        var database = existing ?? OpenVectors(location ?? _engines.Provision(engine));
+        var database = existing ?? OpenVectors(location ?? _engines.Create(engine));
         var vectors = new KnowledgeVectorStore(database);
         return new Opened(new StateKnowledgeIndex(new KnowledgeStore(database), channel, vectors), database, vectors, new KnowledgeEmbedder(vectors, channel));
     }
@@ -109,9 +110,9 @@ public sealed class KnowledgeVectorTests : IDisposable
     [Fact]
     public void An_engine_with_no_vector_feature_refuses_the_module_with_the_message_of_the_feature_check_and_creates_nothing()
     {
-        var location = _engines.Provision(StateEngineIds.Sqlite);
+        var location = _engines.Create(StateEngineIds.Sqlite);
 
-        var ex = Assert.Throws<InvalidOperationException>(() => location.Open([KnowledgeModule.Module, KnowledgeVectorsModule.Module]));
+        var ex = Assert.Throws<InvalidOperationException>(() => location.Open([KnowledgeModule.Module, KnowledgeVectorsModule.Module], StateScope.Install));
 
         Assert.Equal(EngineFeatures.Refusal(KnowledgeVectorsModule.Module, EngineFeature.Vector, StateEngineIds.Sqlite, EngineFeatures.EngineName(StateEngineIds.Sqlite, null)), ex.Message);
         Assert.Contains("'knowledge_vectors'", ex.Message);
@@ -387,7 +388,7 @@ public sealed class KnowledgeVectorTests : IDisposable
     [Theory, MemberData(nameof(VectorEngines))]
     public async Task Channels_have_indexes_of_their_own(string engine)
     {
-        var database = OpenVectors(_engines.Provision(engine));
+        var database = OpenVectors(_engines.Create(engine));
         var main = Open(engine, "main", existing: database);
         var test = Open(engine, "test", existing: database);
         var generator = new Concepts();
@@ -407,10 +408,10 @@ public sealed class KnowledgeVectorTests : IDisposable
         Assert.NotNull(test.Vectors.ReadyIndex("test"));
     }
 
-    [Theory, MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [Theory, MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public async Task An_index_with_no_vector_module_still_answers_by_words_and_says_why(string engine)
     {
-        var database = _engines.Provision(engine).Open([KnowledgeModule.Module], time: new StateTestClock(Start));
+        var database = _engines.Create(engine).Open([KnowledgeModule.Module], StateScope.Install, time: new StateTestClock(Start));
         var index = new StateKnowledgeIndex(new KnowledgeStore(database), "main");
         Fill(index, Revenue, Region);
 

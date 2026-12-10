@@ -1,3 +1,4 @@
+using DbDataKit.Testing.State;
 using DbDataKit.Knowledge;
 using DbDataKit.State.Snapshots;
 
@@ -12,11 +13,11 @@ public sealed class KnowledgeIndexTests : IDisposable
 {
     private static readonly DateTimeOffset Start = DateTimeOffset.Parse("2026-11-11T09:00:00Z");
 
-    private readonly StateEngines _engines = new();
+    private readonly TestStateDatabases _engines = new();
 
     public void Dispose() => _engines.Dispose();
 
-    public static TheoryData<string> Engines => StateEngines.Engines;
+    public static TheoryData<string> Engines => [.. TestEngines.AllIds];
 
     private sealed class Caller(string? audience, params string[] readable) : IKnowledgeCaller
     {
@@ -42,7 +43,7 @@ public sealed class KnowledgeIndexTests : IDisposable
 
     private (StateKnowledgeIndex Index, StateDatabase Database) Open(string engine, string channel = "main")
     {
-        var database = _engines.Provision(engine).Open([KnowledgeModule.Module], time: new StateTestClock(Start));
+        var database = _engines.Create(engine).Open([KnowledgeModule.Module], StateScope.Install, time: new StateTestClock(Start));
         return (new StateKnowledgeIndex(new KnowledgeStore(database), channel), database);
     }
 

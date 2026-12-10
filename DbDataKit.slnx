@@ -115,6 +115,7 @@
     <Project Path="Shared/src/DbDataKit.Lineage.Cli/DbDataKit.Lineage.Cli.csproj" />
     <Project Path="Shared/src/DbDataKit.Testing.Ports/DbDataKit.Testing.Ports.csproj" />
     <Project Path="Shared/src/DbDataKit.Testing.State/DbDataKit.Testing.State.csproj" />
+    <Project Path="Shared/src/DbDataKit.Testing.State.Core/DbDataKit.Testing.State.Core.csproj" />
     <Project Path="Shared/src/DbDataKit.Tracking.Build/DbDataKit.Tracking.Build.csproj" />
     <Project Path="Shared/src/DbDataKit.Monitoring/DbDataKit.Monitoring.csproj" />
     <Project Path="Shared/src/DbDataKit.Outbound/DbDataKit.Outbound.csproj" />

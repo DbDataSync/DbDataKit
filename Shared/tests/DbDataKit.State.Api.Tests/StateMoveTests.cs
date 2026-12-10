@@ -1,16 +1,16 @@
+using DbDataKit.Testing.State;
 using System.Net;
 using System.Text.Json.Nodes;
 using DbDataKit.Secrets;
 using DbDataKit.State.Engines.Snapshots;
-using static DbDataKit.State.Api.Tests.ScratchDatabases;
+using static DbDataKit.State.Api.Tests.StateApiData;
 
 namespace DbDataKit.State.Api.Tests;
 
 /// <summary>The server moves its own state (plan 29b, C06): <c>POST</c> and <c>GET /api/v1/state/move</c>, from SQLite to SQL Server and to PostgreSQL.</summary>
 public sealed class StateMoveTests : IDisposable
 {
-    private const string PasswordVariable = "STATE_TEST_PASSWORD";
-    private readonly ScratchDatabases _databases = new();
+    private readonly TestStateDatabases _databases = new();
     private readonly string _directory = Directory.CreateTempSubdirectory("dbdatakit-statemove-").FullName;
 
     public void Dispose()
@@ -19,15 +19,15 @@ public sealed class StateMoveTests : IDisposable
         try { Directory.Delete(_directory, recursive: true); } catch (IOException) { }
     }
 
-    private sealed record Setup(StateApiHost Host, Db Source, Db Target, string SettingsFile, MemoryAudit Audit, string Password);
+    private sealed record Setup(StateApiHost Host, TestStateDatabase Source, TestStateDatabase Target, string SettingsFile, MemoryAudit Audit, string Password);
 
     private Setup Create(string targetEngine, bool move = true, Func<MoveOptions, MoveOptions>? tune = null, bool targetHoldsModules = false)
     {
-        var source = _databases.Provision(StateEngineIds.Sqlite);
-        source.Open([Module("alpha")]);
-        var target = _databases.Provision(targetEngine);
-        if (targetHoldsModules) target.Open([Module("alpha")]).RegisteredModules();
-        var password = target.PasswordOf()!;
+        var source = _databases.Create(StateEngineIds.Sqlite);
+        source.Open([Module("alpha")], StateScope.Install);
+        var target = _databases.Create(targetEngine);
+        if (targetHoldsModules) target.Open([Module("alpha")], StateScope.Install).RegisteredModules();
+        var password = target.Login.Password;
         Environment.SetEnvironmentVariable(PasswordVariable, password);
         var settings = Path.Combine(_directory, Guid.NewGuid().ToString("N") + ".yaml");
         var audit = new MemoryAudit();
@@ -36,7 +36,7 @@ public sealed class StateMoveTests : IDisposable
     }
 
     private static string Body(Setup s, string? connection = null, bool dryRun = false) =>
-        new JsonObject { ["engine"] = EngineName(s.Target.Engine), ["connection"] = connection ?? s.Target.WithPasswordReference(), ["dry_run"] = dryRun }.ToJsonString();
+        new JsonObject { ["engine"] = EngineName(s.Target.EngineId), ["connection"] = connection ?? WithPasswordReference(s.Target), ["dry_run"] = dryRun }.ToJsonString();
 
     private static async Task Maintenance(Setup s)
     {
@@ -85,7 +85,7 @@ public sealed class StateMoveTests : IDisposable
         Assert.Contains(EngineName(engine), yaml, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("env:" + PasswordVariable, yaml);
         Assert.DoesNotContain(s.Password, yaml);
-        Assert.Contains(s.Target.Open([Module("alpha")]).RegisteredModules(), m => m.Module == "alpha");
+        Assert.Contains(s.Target.Open([Module("alpha")], StateScope.Install).RegisteredModules(), m => m.Module == "alpha");
 
         // the server stays in maintenance, and no response or audit entry holds the password
         Assert.True(host.Gate.Enabled);
@@ -177,7 +177,7 @@ public sealed class StateMoveTests : IDisposable
         var s = Create(StateEngineIds.Postgres);
         await using var host = s.Host;
         await Maintenance(s);
-        var (literal, text) = await host.SendAsync(HttpMethod.Post, "/api/v1/state/move", "admin", json: Body(s, connection: s.Target.Target));
+        var (literal, text) = await host.SendAsync(HttpMethod.Post, "/api/v1/state/move", "admin", json: Body(s, connection: s.Target.RealConnection));
         Assert.Equal(HttpStatusCode.BadRequest, literal.StatusCode);
         Assert.DoesNotContain(s.Password, text);
 
@@ -189,7 +189,7 @@ public sealed class StateMoveTests : IDisposable
 
         // a reference nobody can resolve is named, with the command that sets it
         var (missing, missingText) = await host.SendAsync(HttpMethod.Post, "/api/v1/state/move", "admin",
-            json: Body(s, connection: s.Target.WithPasswordReference().Replace("env:" + PasswordVariable, "env:NO_SUCH_STATE_VARIABLE_X"), dryRun: true));
+            json: Body(s, connection: WithPasswordReference(s.Target).Replace("env:" + PasswordVariable, "env:NO_SUCH_STATE_VARIABLE_X"), dryRun: true));
         Assert.Equal(HttpStatusCode.BadRequest, missing.StatusCode);
         Assert.Contains("secret set", missingText);
     }

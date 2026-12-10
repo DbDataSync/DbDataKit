@@ -1,9 +1,10 @@
+using DbDataKit.Testing.State;
 namespace DbDataKit.State.Tests;
 
 /// <summary>Plan 30 PB05: pruning the versions of a definition, on every engine.</summary>
 public sealed class DefinitionPruneTests : IDisposable
 {
-    private readonly StateEngines _engines = new();
+    private readonly TestStateDatabases _engines = new();
 
     public void Dispose() => _engines.Dispose();
 
@@ -13,7 +14,7 @@ public sealed class DefinitionPruneTests : IDisposable
             .Register(new DefinitionKind("semantic-model", ["serving"], PublishMode.Serve))
             .Register(new DefinitionKind("dashboard", ["serving"], PublishMode.Serve))
             .Register(new DefinitionKind("integration", ["runner"], PublishMode.Serve));
-        var database = _engines.Provision(engine).Open([DefinitionsModule.Module, PayloadStore.Module], new StateScope(Group: "main"));
+        var database = _engines.Create(engine).Open([DefinitionsModule.Module, PayloadStore.Module], new StateScope(Group: "main"));
         var payloads = new PayloadStore(database);
         return (new DefinitionPublisher(database, kinds, payloads), payloads, new DefinitionStore(database));
     }
@@ -22,7 +23,7 @@ public sealed class DefinitionPruneTests : IDisposable
         new(kind, name, manifest, "ada", channel, PublishMode.Serve, depends, Artifacts: files);
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void A_dry_run_lists_what_would_go_and_removes_nothing_and_the_active_previous_and_staged_stay(string engine)
     {
         var (publisher, _, store) = Open(engine);
@@ -46,7 +47,7 @@ public sealed class DefinitionPruneTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void A_version_another_version_pins_stays(string engine)
     {
         var (publisher, _, store) = Open(engine);
@@ -71,7 +72,7 @@ public sealed class DefinitionPruneTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void A_file_two_versions_share_goes_only_when_both_are_gone(string engine)
     {
         var (publisher, payloads, _) = Open(engine);
@@ -99,7 +100,7 @@ public sealed class DefinitionPruneTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void Both_or_neither_way_of_choosing_and_unknown_versions_are_refused(string engine)
     {
         var (publisher, _, store) = Open(engine);

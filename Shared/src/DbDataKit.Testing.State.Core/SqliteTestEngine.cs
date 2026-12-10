@@ -34,12 +34,25 @@ public sealed class SqliteTestEngine : ITestStateEngine
 
     public void Drop(TestStateDatabase database)
     {
-        // the state layer opens SQLite without pooling, so nothing keeps the file open once its connections are closed
+        // the state layer opens SQLite without pooling; code that pools its own connections to the file (a move, a snapshot) has its pool cleared,
+        // that file's alone, so the folder can be deleted
+        if (database.File is { } file) Microsoft.Data.Sqlite.SqliteConnection.ClearPool(new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={file}"));
         if (database.TemporaryFolder is { } folder && Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
     }
 
     public DbConnection Connect(TestStateDatabase database) =>
         StateDialect.For(Id).CreateConnection($"Data Source={database.File};Pooling=False");
+
+    public TestStateLogin? Login(TestStateDatabase database) => null;
+
+    public string ConnectionWith(TestStateDatabase database, string? databaseName, string? user, string? password) =>
+        throw new InvalidOperationException($"The test database {database.Name} is a SQLite file, which has no server, logins or other databases.");
+
+    public void CreateLogin(TestStateDatabase database, string login, string password) => ConnectionWith(database, null, login, password);
+
+    public void DropLogin(TestStateDatabase database, string login)
+    {
+    }
 
     public string CountTables(string like) => $"SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name LIKE '{like.Replace("'", "''", StringComparison.Ordinal)}'";
 }

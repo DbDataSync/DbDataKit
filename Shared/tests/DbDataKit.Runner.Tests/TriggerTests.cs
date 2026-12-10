@@ -1,3 +1,4 @@
+using DbDataKit.Testing.State;
 using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text;
@@ -16,13 +17,13 @@ namespace DbDataKit.Runner.Tests;
 /// <summary>One state database on an engine with the modules triggers touch (queue, runs, projection, progress, payloads), a clock the tests move, and a way to make schedulers over it.</summary>
 internal sealed class TriggerHarness : IDisposable
 {
-    private readonly StateEngines _engines = new();
-    private readonly StateEngines.Location _location;
+    private readonly TestStateDatabases _engines = new();
+    private readonly TestStateDatabase _location;
     private readonly string _directory = Directory.CreateTempSubdirectory("dbdatakit-trig-").FullName;
 
     public TriggerHarness(string engine)
     {
-        _location = _engines.Provision(engine);
+        _location = _engines.Create(engine);
         Database = OpenDatabase();
         Cache = new ArtifactCache(Path.Combine(_directory, "cache"), new EmptySource());
     }
@@ -90,7 +91,7 @@ internal sealed class TriggerHarness : IDisposable
 /// <summary>Plan 28a R13: triggers write work items through the scheduler's own path, on each engine, with a fake clock and a fake executor.</summary>
 public sealed class TriggerTests
 {
-    public static TheoryData<string> Engines => StateEngines.Engines;
+    public static TheoryData<string> Engines => [.. TestEngines.ServerIds];
 
     private static readonly TaskRef A = new("pkg", "prod", "a");
     private static readonly TaskRef B = new("pkg", "prod", "b");

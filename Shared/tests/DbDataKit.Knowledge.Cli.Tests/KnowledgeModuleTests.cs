@@ -1,7 +1,7 @@
+using DbDataKit.Testing.State;
 using System.Text;
 using DbDataKit.Knowledge.Cli;
 using DbDataKit.State;
-using DbDataKit.State.Tests;
 using static DbDataKit.Knowledge.Cli.Tests.Samples;
 
 namespace DbDataKit.Knowledge.Cli.Tests;
@@ -14,7 +14,7 @@ public sealed class KnowledgeModuleTests : IDisposable
 {
     private static readonly DateTimeOffset Start = DateTimeOffset.Parse("2026-11-12T10:00:00Z");
 
-    private readonly StateEngines _engines = new();
+    private readonly TestStateDatabases _engines = new();
     private readonly List<Folder> _folders = [];
 
     public void Dispose() { _engines.Dispose(); foreach (var f in _folders) f.Dispose(); }
@@ -33,7 +33,7 @@ public sealed class KnowledgeModuleTests : IDisposable
     private World Open(string engine, bool vectors)
     {
         var modules = vectors ? new[] { DefinitionsModule.Module, PayloadStore.Module, KnowledgeModule.GroupModule, KnowledgeVectorsModule.GroupModule } : [DefinitionsModule.Module, PayloadStore.Module, KnowledgeModule.GroupModule];
-        var database = _engines.Provision(engine).Open(modules, new StateScope(Group: "main"), time: new StateTestClock(Start));
+        var database = _engines.Create(engine).Open(modules, new StateScope(Group: "main"), time: new StateTestClock(Start));
         var payloads = new PayloadStore(database);
         var publisher = new DefinitionPublisher(database, KnowledgeDefinitions.Registry(), payloads, "serving");
         var embedder = vectors ? new FakeEmbeddingGenerator(32, "fake-1") : null;
@@ -70,7 +70,7 @@ public sealed class KnowledgeModuleTests : IDisposable
     // ---- words, on every engine ----
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.Servers), MemberType = typeof(TestEngines))]
     public async Task A_version_is_staged_beside_the_served_one_and_a_search_sees_the_whole_of_one_version_never_half_of_two(string engine)
     {
         var w = Open(engine, vectors: false);
@@ -100,7 +100,7 @@ public sealed class KnowledgeModuleTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.Servers), MemberType = typeof(TestEngines))]
     public async Task Indexes_of_versions_the_head_no_longer_names_are_removed_and_a_retired_project_takes_its_own(string engine)
     {
         var w = Open(engine, vectors: false);
@@ -121,7 +121,7 @@ public sealed class KnowledgeModuleTests : IDisposable
         new("knowledge-project", "sales", version, "h", "", [], "ada", Start, null, 1);
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.Servers), MemberType = typeof(TestEngines))]
     public async Task A_version_with_a_bad_item_is_refused_at_stage_naming_file_and_line_and_the_served_version_keeps_serving(string engine)
     {
         var w = Open(engine, vectors: false);

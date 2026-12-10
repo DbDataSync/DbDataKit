@@ -1,16 +1,16 @@
+using DbDataKit.Testing.State;
 using DbDataKit.Connections;
 using DbDataKit.Connections.DuckDb;
 using DbDataKit.Jobs.Api;
 using DbDataKit.Lineage;
 using DbDataKit.State;
-using DbDataKit.State.Tests;
 
 namespace DbDataKit.Quality.Runner.Tests;
 
 /// <summary>The datasets of connection definitions that carry checks (the serving layer's data sources): identified like the lineage graph, evaluated over the provider's read-only connection.</summary>
 public sealed class ConnectionFilesSourceTests : IDisposable
 {
-    private readonly StateEngines _engines = new();
+    private readonly TestStateDatabases _engines = new();
     private readonly QualityData _data = new();
 
     public void Dispose()
@@ -30,7 +30,7 @@ public sealed class ConnectionFilesSourceTests : IDisposable
             new CheckDefinition("ref", CheckKind.Referential, new CheckAttachment("orders", ["customer_id"]), new ReferentialParameters("main.orders", ["id"])),
         ];
         var source = new ConnectionFilesQualitySource([definition], new ProviderRegistry([new DuckDbProvider()]), (_, _) => ValueTask.FromResult<ResolvedLogin?>(null));
-        var store = new QualityStore(_engines.Provision().Open([QualityModule.Module], time: new StateTestClock(DateTimeOffset.Parse("2026-11-08T12:00:00Z"))));
+        var store = new QualityStore(_engines.Create().Open([QualityModule.Module], StateScope.Install, time: new StateTestClock(DateTimeOffset.Parse("2026-11-08T12:00:00Z"))));
 
         var report = await new QualityRunService(source, store).RunAsync("orders");
 

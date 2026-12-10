@@ -1,23 +1,25 @@
+using DbDataKit.State;
+using DbDataKit.Testing.State;
 using DbDataKit.Web.Trust;
 
 namespace DbDataKit.Identity.Tests;
 
 public sealed class ModuleDirectoryTests : IDisposable
 {
-    private readonly DbDataKit.State.Tests.StateEngines _engines = new();
+    private readonly TestStateDatabases _engines = new();
     public void Dispose() => _engines.Dispose();
 
     private sealed record Home(DbDataKit.State.IdentityUserStore Users, HomeDirectory Directory);
 
     private Home Open(string engine)
     {
-        var database = _engines.Provision(engine).Open([DbDataKit.State.IdentityModule.Module]);
+        var database = _engines.Create(engine).Open([DbDataKit.State.IdentityModule.Module], StateScope.Install);
         return new Home(new DbDataKit.State.IdentityUserStore(database), new HomeDirectory(database));
     }
 
 
     [Theory]
-    [MemberData(nameof(DbDataKit.State.Tests.StateEngines.Engines), MemberType = typeof(DbDataKit.State.Tests.StateEngines))]
+    [MemberData(nameof(TestEngines.Servers), MemberType = typeof(TestEngines))]
     public void A_user_holds_their_own_roles_and_their_groups_added_together(string engine)
     {
         var _home = Open(engine);
@@ -36,7 +38,7 @@ public sealed class ModuleDirectoryTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(DbDataKit.State.Tests.StateEngines.Engines), MemberType = typeof(DbDataKit.State.Tests.StateEngines))]
+    [MemberData(nameof(TestEngines.Servers), MemberType = typeof(TestEngines))]
     public void Roles_belong_to_the_server_they_were_given_on(string engine)
     {
         var _home = Open(engine);
@@ -48,7 +50,7 @@ public sealed class ModuleDirectoryTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(DbDataKit.State.Tests.StateEngines.Engines), MemberType = typeof(DbDataKit.State.Tests.StateEngines))]
+    [MemberData(nameof(TestEngines.Servers), MemberType = typeof(TestEngines))]
     public void A_project_role_is_the_projects_and_not_the_servers(string engine)
     {
         var _home = Open(engine);
@@ -64,7 +66,7 @@ public sealed class ModuleDirectoryTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(DbDataKit.State.Tests.StateEngines.Engines), MemberType = typeof(DbDataKit.State.Tests.StateEngines))]
+    [MemberData(nameof(TestEngines.Servers), MemberType = typeof(TestEngines))]
     public void Assigning_again_replaces_and_none_removes(string engine)
     {
         var _home = Open(engine);
@@ -79,7 +81,7 @@ public sealed class ModuleDirectoryTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(DbDataKit.State.Tests.StateEngines.Engines), MemberType = typeof(DbDataKit.State.Tests.StateEngines))]
+    [MemberData(nameof(TestEngines.Servers), MemberType = typeof(TestEngines))]
     public void A_member_removed_from_a_group_loses_what_the_group_gave(string engine)
     {
         var _home = Open(engine);
@@ -94,7 +96,7 @@ public sealed class ModuleDirectoryTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(DbDataKit.State.Tests.StateEngines.Engines), MemberType = typeof(DbDataKit.State.Tests.StateEngines))]
+    [MemberData(nameof(TestEngines.Servers), MemberType = typeof(TestEngines))]
     public void An_app_role_is_held_in_that_app_only(string engine)
     {
         var _home = Open(engine);

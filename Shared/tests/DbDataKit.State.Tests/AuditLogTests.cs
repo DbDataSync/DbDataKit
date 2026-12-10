@@ -1,19 +1,20 @@
+using DbDataKit.Testing.State;
 namespace DbDataKit.State.Tests;
 
 /// <summary>Plan 29a Q13: the shared audit, on every engine.</summary>
 public sealed class AuditLogTests : IDisposable
 {
-    private readonly StateEngines _engines = new();
+    private readonly TestStateDatabases _engines = new();
 
     public void Dispose() => _engines.Dispose();
 
-    private StateDatabase Open(string engine, TimeProvider? time = null) => _engines.Provision(engine).Open([AuditModule.Module], time: time);
+    private StateDatabase Open(string engine, TimeProvider? time = null) => _engines.Create(engine).Open([AuditModule.Module], StateScope.Install, time: time);
 
     [Fact]
     public void The_module_follows_the_conventions() => Assert.Empty(StateConventions.Violations(AuditModule.Module));
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void An_entry_names_who_acted_who_asked_what_it_came_through_and_what_it_touched(string engine)
     {
         var log = new AuditLog(Open(engine), "serving");
@@ -31,7 +32,7 @@ public sealed class AuditLogTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void Entries_come_newest_first_and_page_by_the_last_id_seen(string engine)
     {
         var log = new AuditLog(Open(engine), "console");
@@ -45,7 +46,7 @@ public sealed class AuditLogTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void A_query_narrows_by_actor_target_verb_service_and_time(string engine)
     {
         var clock = new StateTestClock(DateTimeOffset.Parse("2026-11-06T00:00:00Z"));
@@ -70,7 +71,7 @@ public sealed class AuditLogTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void An_entry_recorded_in_a_transaction_stands_or_falls_with_it(string engine)
     {
         var database = Open(engine);
@@ -86,7 +87,7 @@ public sealed class AuditLogTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void The_audit_is_kept_until_a_limit_is_set(string engine)
     {
         var clock = new StateTestClock(DateTimeOffset.Parse("2026-11-06T00:00:00Z"));

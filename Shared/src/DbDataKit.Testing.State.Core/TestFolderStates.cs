@@ -3,7 +3,7 @@ namespace DbDataKit.Testing.State;
 /// <summary>
 /// The state database of a service's folder for as long as the folder is used, for a suite whose hosts open their state from settings: the host on
 /// a folder, a host started again on it, and a command or a program run on it all reach the same database. Each is on the run's engine
-/// (<see cref="TestEngines.RunVariable"/>); on SQLite it is the folder's own <c>state.db</c>.
+/// (<see cref="TestStateEngines.RunVariable"/>); on SQLite it is the folder's own <c>state.db</c>.
 /// <para>
 /// A folder's database is dropped when the test is done with the folder: by <see cref="Release"/>, or, for a folder that existed and has since been
 /// deleted (as a test deletes its folders when it ends), by a sweep that runs in the background while the suite asks for other folders. A test

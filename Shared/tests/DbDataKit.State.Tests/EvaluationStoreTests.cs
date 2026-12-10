@@ -1,3 +1,4 @@
+using DbDataKit.Testing.State;
 using DbDataKit.State.Snapshots;
 
 namespace DbDataKit.State.Tests;
@@ -10,13 +11,13 @@ public sealed class EvaluationStoreTests : IDisposable
 {
     private static readonly DateTimeOffset Start = DateTimeOffset.Parse("2026-11-12T09:00:00Z");
 
-    private readonly StateEngines _engines = new();
+    private readonly TestStateDatabases _engines = new();
 
     public void Dispose() => _engines.Dispose();
 
-    public static TheoryData<string> Engines => StateEngines.Engines;
+    public static TheoryData<string> Engines => [.. TestEngines.AllIds];
 
-    private EvaluationStore Open(string engine, StateTestClock? clock = null) => new(_engines.Provision(engine).Open([AgentsModule.Module], time: clock ?? new StateTestClock(Start)));
+    private EvaluationStore Open(string engine, StateTestClock? clock = null) => new(_engines.Create(engine).Open([AgentsModule.Module], StateScope.Install, time: clock ?? new StateTestClock(Start)));
 
     private static EvaluationRunRow Run(string id, string agent = "sales-helper", string version = "3", string channel = "test", decimal score = 0.75m, DateTimeOffset? at = null) =>
         new(id, agent, version, channel, "anthropic/claude", """["policy/refunds.md@v3"]""", "manual", score, 1, 2, 0.0425m, at ?? Start, (at ?? Start).AddSeconds(30),

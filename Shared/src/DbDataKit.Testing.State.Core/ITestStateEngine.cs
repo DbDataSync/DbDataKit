@@ -38,6 +38,36 @@ public interface ITestStateEngine
     /// <summary>A closed connection to the database, with the real password.</summary>
     DbConnection Connect(TestStateDatabase database);
 
+    /// <summary>
+    /// The connection string of <paramref name="database"/> with another database on the same server, another user or another password (each
+    /// left as it is when null), with the real password unless one is given.
+    /// </summary>
+    string ConnectionWith(TestStateDatabase database, string? databaseName, string? user, string? password);
+
+    /// <summary>Makes a login with <paramref name="password"/> that may connect to <paramref name="database"/>, holding no rights in it yet.</summary>
+    void CreateLogin(TestStateDatabase database, string login, string password);
+
+    /// <summary>Drops a login <see cref="CreateLogin"/> made, after the database is dropped.</summary>
+    void DropLogin(TestStateDatabase database, string login);
+
+    /// <summary>The server's address, the database and the login of <paramref name="database"/>; null on a file engine.</summary>
+    TestStateLogin? Login(TestStateDatabase database);
+
     /// <summary>The query that counts the tables whose name is like <paramref name="like"/>, outside the engine's own catalogs.</summary>
     string CountTables(string like);
+}
+
+/// <summary>
+/// Where a server test database is and how to log in to it, for a test that writes it into a file of another format (a <c>connection/1</c> file, a
+/// data source of the Gateway) or hands the login to a program, without parsing a provider's connection string.
+/// </summary>
+/// <param name="Host">The server's host name or address.</param>
+/// <param name="Port">The server's port; null for the engine's default.</param>
+/// <param name="Database">The test database's name.</param>
+/// <param name="User">The login's user name.</param>
+/// <param name="Password">The login's password.</param>
+public sealed record TestStateLogin(string Host, int? Port, string Database, string User, string Password)
+{
+    /// <summary>The server's address as SQL Server's <c>Server=</c> takes it: <c>host,port</c>, or the host alone.</summary>
+    public string HostAndPort(char separator = ',') => Port is { } port ? $"{Host}{separator}{port}" : Host;
 }

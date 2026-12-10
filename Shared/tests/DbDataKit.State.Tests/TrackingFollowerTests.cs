@@ -1,3 +1,4 @@
+using DbDataKit.Testing.State;
 using System.Data.Common;
 using DbDataKit.Jobs.Api;
 using DbDataKit.Monitoring;
@@ -17,7 +18,7 @@ public sealed class TrackingFollowerTests : IDisposable
     private static readonly TrackingStream Log = new("migration_log", ["id", "at", "object", "outcome"], orderingKey: "id", rowKey: "id");
     private static readonly ProgressKey Key = new("build", "main", "tracking");
 
-    private readonly StateEngines _engines = new();
+    private readonly TestStateDatabases _engines = new();
 
     public void Dispose() => _engines.Dispose();
 
@@ -30,7 +31,7 @@ public sealed class TrackingFollowerTests : IDisposable
 
     private static StateModule[] Modules => [ProgressModule.Module, TrackingModule.Module, AuditModule.Module];
 
-    private StateDatabase Open(string engine, TimeProvider? time = null) => _engines.Provision(engine).Open(Modules, StateScope.Standalone, time: time);
+    private StateDatabase Open(string engine, TimeProvider? time = null) => _engines.Create(engine).Open(Modules, StateScope.Standalone, time: time);
 
     private static TrackingFollower Follower(StateDatabase database, ITrackingSource primary, ITrackingSink copy, string identity = Production, TrackingFollowerOptions? options = null, ITrackingDivergenceStore? divergences = null, AuditLog? audit = null) =>
         new(identity, Log, primary, copy, new ProgressStore(database, Key), divergences ?? new StateTrackingDivergences(database), options, audit);
@@ -51,7 +52,7 @@ public sealed class TrackingFollowerTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public async Task Retention_removes_nothing_until_days_are_set_and_never_a_divergence(string engine)
     {
         var clock = new StateTestClock(DateTimeOffset.Parse("2026-11-07T00:00:00Z"));
@@ -79,7 +80,7 @@ public sealed class TrackingFollowerTests : IDisposable
     // ---------- the state source and sink ----------
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public async Task The_state_store_reads_rows_after_a_position_in_order_including_rows_that_share_an_ordering_value(string engine)
     {
         var store = new StateTrackingStore(Open(engine));
@@ -96,7 +97,7 @@ public sealed class TrackingFollowerTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public async Task Writing_a_row_twice_keeps_one_row_and_the_document_is_text_exactly_as_given(string engine)
     {
         var store = new StateTrackingStore(Open(engine));
@@ -112,7 +113,7 @@ public sealed class TrackingFollowerTests : IDisposable
     // ---------- the follower ----------
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public async Task The_follower_copies_what_the_primary_added_and_running_twice_copies_nothing_new(string engine)
     {
         var database = Open(engine);
@@ -134,7 +135,7 @@ public sealed class TrackingFollowerTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public async Task A_copy_made_in_bounded_batches_catches_up_across_runs(string engine)
     {
         var database = Open(engine);
@@ -159,7 +160,7 @@ public sealed class TrackingFollowerTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public async Task The_checkpoint_moves_in_the_same_transaction_as_the_rows_of_a_state_copy(string engine)
     {
         var database = Open(engine);
@@ -183,7 +184,7 @@ public sealed class TrackingFollowerTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public async Task A_crash_between_the_write_and_the_checkpoint_of_another_kind_of_copy_only_repeats_work(string engine)
     {
         var database = Open(engine);
@@ -205,7 +206,7 @@ public sealed class TrackingFollowerTests : IDisposable
     // ---------- a down or slow side ----------
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public async Task A_copy_that_throws_is_an_error_in_the_result_and_the_next_run_catches_up(string engine)
     {
         var database = Open(engine);
@@ -226,7 +227,7 @@ public sealed class TrackingFollowerTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public async Task A_copy_that_blocks_never_holds_up_the_caller_beyond_the_budget(string engine)
     {
         var database = Open(engine);
@@ -295,7 +296,7 @@ public sealed class TrackingFollowerTests : IDisposable
     // ---------- divergence ----------
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public async Task A_restored_primary_is_marked_diverged_at_the_point_where_the_sides_part_and_copying_stops(string engine)
     {
         var database = Open(engine);
@@ -326,7 +327,7 @@ public sealed class TrackingFollowerTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public async Task A_primary_whose_newest_row_is_behind_the_checkpoint_is_diverged_even_when_it_is_empty(string engine)
     {
         var database = Open(engine);
@@ -345,7 +346,7 @@ public sealed class TrackingFollowerTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public async Task A_copy_that_holds_rows_the_primary_does_not_is_diverged_by_the_digest_of_its_newest_keys(string engine)
     {
         var database = Open(engine);
@@ -365,7 +366,7 @@ public sealed class TrackingFollowerTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public async Task A_copy_that_is_merely_behind_is_not_diverged(string engine)
     {
         var database = Open(engine);
@@ -386,7 +387,7 @@ public sealed class TrackingFollowerTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public async Task Resolving_by_archive_keeps_the_copys_later_rows_aside_and_copies_on_from_the_common_point(string engine)
     {
         var database = Open(engine);
@@ -420,7 +421,7 @@ public sealed class TrackingFollowerTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public async Task Resolving_by_reset_deletes_the_copys_later_rows_and_restarts_from_the_common_point(string engine)
     {
         var database = Open(engine);
@@ -445,7 +446,7 @@ public sealed class TrackingFollowerTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public async Task A_divergence_with_nothing_in_common_resets_to_the_start(string engine)
     {
         var database = Open(engine);
@@ -468,7 +469,7 @@ public sealed class TrackingFollowerTests : IDisposable
     // ---------- identity ----------
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public async Task Two_identities_with_the_same_name_stay_separate_in_one_copy_and_one_follower_never_reads_or_marks_the_other(string engine)
     {
         var database = Open(engine);
@@ -505,7 +506,7 @@ public sealed class TrackingFollowerTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public async Task Each_identity_has_its_own_checkpoint(string engine)
     {
         var database = Open(engine);
@@ -546,7 +547,7 @@ public sealed class TrackingFollowerTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public async Task Switching_the_primary_first_brings_the_copy_up_to_date_then_returns_the_new_setting_and_records_it(string engine)
     {
         var database = Open(engine);
@@ -567,7 +568,7 @@ public sealed class TrackingFollowerTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public async Task Switching_is_refused_with_a_message_when_the_copy_cannot_catch_up_and_nothing_changes(string engine)
     {
         var database = Open(engine);
@@ -590,7 +591,7 @@ public sealed class TrackingFollowerTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public async Task Switching_is_refused_while_a_stream_is_diverged_and_for_a_mode_that_has_one_side(string engine)
     {
         var database = Open(engine);

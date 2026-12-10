@@ -1,5 +1,5 @@
+using DbDataKit.Testing.State;
 using DbDataKit.State;
-using DbDataKit.State.Tests;
 
 namespace DbDataKit.Views.Hosting.Tests;
 
@@ -11,14 +11,14 @@ public sealed class UserViewStoreTests : IDisposable
 {
     private static readonly DateTimeOffset Start = DateTimeOffset.Parse("2026-11-08T12:00:00Z");
 
-    private readonly StateEngines engines = new();
+    private readonly TestStateDatabases engines = new();
 
     public void Dispose() => engines.Dispose();
 
     private (UserViewStore Store, StateDatabase Database, StateTestClock Clock) Open(string? engine = null)
     {
         var clock = new StateTestClock(Start);
-        var database = engines.Provision(engine).Open([UserViewsModule.Module], new StateScope(Group: "main"), time: clock);
+        var database = engines.Create(engine).Open([UserViewsModule.Module], new StateScope(Group: "main"), time: clock);
         return (new UserViewStore(database), database, clock);
     }
 
@@ -45,7 +45,7 @@ public sealed class UserViewStoreTests : IDisposable
         Assert.Equal(("user_views", 1), (UserViewsModule.Module.Name, UserViewsModule.Module.Version));
     }
 
-    [Theory, MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [Theory, MemberData(nameof(TestEngines.Servers), MemberType = typeof(TestEngines))]
     public void A_save_is_a_version_and_a_stale_or_second_create_is_a_conflict_that_says_where_the_document_is(string engine)
     {
         var (store, _, clock) = Open(engine);
@@ -69,7 +69,7 @@ public sealed class UserViewStoreTests : IDisposable
         Assert.Equal(1, store.Save("wendy", "dashboard", "sales", "W", Text("w"), "wendy").Version);
     }
 
-    [Theory, MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [Theory, MemberData(nameof(TestEngines.Servers), MemberType = typeof(TestEngines))]
     public void History_keeps_every_version_and_a_restore_is_a_new_version(string engine)
     {
         var (store, database, clock) = Open(engine);
@@ -95,7 +95,7 @@ public sealed class UserViewStoreTests : IDisposable
         Assert.Empty(store.History("wendy", "dashboard", "sales"));
     }
 
-    [Theory, MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [Theory, MemberData(nameof(TestEngines.Servers), MemberType = typeof(TestEngines))]
     public void A_document_is_opened_by_its_owner_and_by_those_it_is_shared_with_and_nobody_else(string engine)
     {
         var (store, _, _) = Open(engine);
@@ -151,7 +151,7 @@ public sealed class UserViewStoreTests : IDisposable
         Assert.Equal("Ada King", store.Save("u-9f", "dashboard", "mine", "t", Text("two"), "Ada King", 1, "Ada King").OwnerName);
     }
 
-    [Theory, MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [Theory, MemberData(nameof(TestEngines.Servers), MemberType = typeof(TestEngines))]
     public void Delete_takes_the_history_and_the_shares_with_it_and_a_new_document_of_the_name_starts_again(string engine)
     {
         var (store, database, _) = Open(engine);
@@ -167,7 +167,7 @@ public sealed class UserViewStoreTests : IDisposable
         Assert.Equal(1, store.Save("alice", "dashboard", "sales", "t", Text("again"), "alice").Version);
     }
 
-    [Theory, MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [Theory, MemberData(nameof(TestEngines.Servers), MemberType = typeof(TestEngines))]
     public void Replaced_versions_older_than_a_year_go_and_the_current_version_and_the_shares_stay(string engine)
     {
         var (store, database, clock) = Open(engine);
@@ -187,10 +187,10 @@ public sealed class UserViewStoreTests : IDisposable
         Assert.Single(store.Shares("alice", "dashboard", "sales"));
     }
 
-    [Theory, MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [Theory, MemberData(nameof(TestEngines.Servers), MemberType = typeof(TestEngines))]
     public void Two_groups_on_one_database_each_keep_their_own_documents(string engine)
     {
-        var location = engines.Provision(engine);
+        var location = engines.Create(engine);
         var one = new UserViewStore(location.Open([UserViewsModule.Module], new StateScope(Group: "serving-a"), time: new StateTestClock(Start)));
         var two = new UserViewStore(location.Open([UserViewsModule.Module], new StateScope(Group: "serving-b"), time: new StateTestClock(Start)));
         one.Save("alice", "dashboard", "sales", "t", Text("a"), "alice");

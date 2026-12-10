@@ -8,9 +8,7 @@ using DbDataKit.Secrets.Store;
 using DbDataKit.Web.Trust;
 using Grpc.Net.Client;
 using Microsoft.AspNetCore.Builder;
-using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.DependencyInjection;
-using Npgsql;
 
 namespace DbDataKit.Server.Servers.Tests;
 
@@ -80,7 +78,7 @@ public sealed class GroupJoinByTokenTests
     /// A Gateway's data folder: its listeners on <paramref name="host"/> with the ports given, a pass-through data source on the engine's server, and the
     /// settings the join step needs.
     /// </summary>
-    private static string GatewayFolder(string root, string name, string host, (int Public, int Flight, int Management) ports, string engine, string server)
+    private static string GatewayFolder(string root, string name, string host, (int Public, int Flight, int Management) ports, string engine, TestStateLogin server)
     {
         var directory = Path.Combine(root, name);
         Directory.CreateDirectory(Path.Combine(directory, "config", "gateway"));
@@ -90,8 +88,8 @@ public sealed class GroupJoinByTokenTests
         File.WriteAllText(Path.Combine(directory, "config", "gateway", "auth.yaml"), "jwt:\n  signingKey: servers-e2e-signing-key-0123456789abcdef\n  audience: api://servers-e2e\n");
         // the server's address only: a pass-through session connects with the caller's login
         var source = engine == "mssql"
-            ? new SqlConnectionStringBuilder { DataSource = new SqlConnectionStringBuilder(server).DataSource, InitialCatalog = "master", TrustServerCertificate = true }.ConnectionString
-            : new NpgsqlConnectionStringBuilder { Host = new NpgsqlConnectionStringBuilder(server).Host, Port = new NpgsqlConnectionStringBuilder(server).Port, Database = "postgres", SslMode = SslMode.Disable }.ConnectionString;
+            ? $"Data Source={server.HostAndPort()};Initial Catalog=master;Trust Server Certificate=True"
+            : $"Host={server.Host};Port={server.Port};Database=postgres;SSL Mode=Disable";
         File.WriteAllText(Path.Combine(directory, "config", "connections", "engine.yaml"),
             $"schema: connection/1\nname: engine\nengine: {(engine == "mssql" ? "sqlserver" : "postgres")}\nconnection_string: '{source.Replace("'", "''")}'\nextensions:\n  gateway:\n    pass_through: true\n");
         return directory;
@@ -108,11 +106,10 @@ public sealed class GroupJoinByTokenTests
     {
         // the instances' stores are read here without DPAPI, which a server on Windows protects its key ring with
         if (OperatingSystem.IsWindows()) Assert.Skip("reads the servers' key rings as Linux keeps them");
-        var server = Environment.GetEnvironmentVariable(engine == "mssql" ? "DBDATAKIT_TEST_SQLSERVER" : "DBDATAKIT_TEST_POSTGRES");
-        if (string.IsNullOrEmpty(server)) Assert.Skip($"set {(engine == "mssql" ? "DBDATAKIT_TEST_SQLSERVER" : "DBDATAKIT_TEST_POSTGRES")} to run on {engine}");
         var root = Path.Combine(Path.GetTempPath(), "ddk-e2e-groups-" + Guid.NewGuid().ToString("N")[..8]);
-        var (gatewayState, dropGateways) = await ConsoleJoinsRunnerGroupTests.ProvisionAsync(engine);
-        var (runnerState, dropRunners) = await ConsoleJoinsRunnerGroupTests.ProvisionAsync(engine);
+        using var gatewayDatabase = TestStateDatabase.Create(engine);
+        using var runnerDatabase = TestStateDatabase.Create(engine);
+        var (gatewayState, runnerState, server) = (gatewayDatabase.RealConnection, runnerDatabase.RealConnection, gatewayDatabase.Login);
         var started = new List<RealProcess>();
         WebApplication? console = null;
         TcpListener? held = null;
@@ -173,9 +170,7 @@ public sealed class GroupJoinByTokenTests
             Assert.Equal(gateway.CertificateFingerprint, await CertificateAtAsync("127.0.0.1", portsA.Item3));
 
             // a pass-through session made on the first is served by the second, the database login with it
-            var (user, password) = engine == "mssql"
-                ? (new SqlConnectionStringBuilder(server).UserID, new SqlConnectionStringBuilder(server).Password)
-                : (new NpgsqlConnectionStringBuilder(server).Username!, new NpgsqlConnectionStringBuilder(server).Password!);
+            var (user, password) = (server.User, server.Password);
             using (var onA = Flight("127.0.0.1", portsA.Item2))
             using (var onB = Flight("127.0.0.2", portsA.Item2))
             {
@@ -283,8 +278,6 @@ public sealed class GroupJoinByTokenTests
             held?.Stop();
             if (console is not null) { await console.StopAsync(); await console.DisposeAsync(); }
             foreach (var process in started) await process.DisposeAsync();
-            await dropGateways();
-            await dropRunners();
             TestFolders.Delete(root);
         }
     }

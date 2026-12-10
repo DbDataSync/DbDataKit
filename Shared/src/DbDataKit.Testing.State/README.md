@@ -36,6 +36,30 @@ required: `DBDATAKIT_TEST_REQUIRE_POSTGRES=true` (or `..._SQLSERVER`, `..._POSTG
 - A local, single-process use, or a fast test that needs no server: `TestStateDatabase.Create(TestEngines.Sqlite)`.
 - Behaviour a file cannot have (two instances of a group, a second login): `TestStateDatabase.Create(TestEngines.AnyServer)`, the run's engine when
   it is a server and otherwise PostgreSQL (or SQL Server when only it is up).
+- A theory whose test writes the engine into a product's settings or passes it to a command (`state move --to-engine`):
+  `TestEngines.ServerNames`, the server engines as a settings file names them (`postgres`, `mssql`).
+- A test that covers every engine that is up, and skips the others itself: `TestEngines.Available(engine)`.
+- A test that makes more than one database, or one per theory row: a `TestStateDatabases` field. `Create(engine)` makes a new one, and the
+  class's `Dispose` drops them all.
+
+```csharp
+public sealed class RunStoreTests : IDisposable
+{
+    private readonly TestStateDatabases _databases = new();
+
+    public void Dispose() => _databases.Dispose();
+
+    [Theory]
+    [MemberData(nameof(TestEngines.Servers), MemberType = typeof(TestEngines))]
+    public void A_run_is_read_back(string engine)
+    {
+        var state = _databases.Create(engine).Open([RunsModule.Module], StateScope.Install, time: new StateTestClock(Start));
+        // ...
+    }
+}
+```
+
+`StateTestClock` is a clock the test moves (`Advance`), for code that reads "now" from the state.
 
 ## What a test database gives
 
@@ -48,13 +72,36 @@ required: `DBDATAKIT_TEST_REQUIRE_POSTGRES=true` (or `..._SQLSERVER`, `..._POSTG
 - `Open(modules)`: the state over the database, for a test that writes it directly.
 - `Scalar(sql, parameters)`, `Execute(sql, parameters)`, `Tables(like)` and `OpenConnection()`: to look at or damage what the code under test wrote,
   without naming a provider. Parameters are the properties of an object, used as `@name`.
-- `Dispose()`: drops the database and clears the connection pool of that database alone.
+- `Login`: the server's host and port, the database's name, and the user and password, for a test that writes them into a file of another format
+  (a `connection/1` file, a data source of the Gateway) or hands the password to a program. SQLite has no login, so `Login` fails there.
+- `ConnectionWith(database, user, password)`: the connection string with another database on the same server, another user or another password,
+  such as `env:STATE_TEST_PASSWORD`. Each part not given stays as it is.
+- `CreateLogin(password)`: a new login that may connect to the database and holds no rights in it yet. The test grants it what it needs, and
+  `OpenConnection(login, password)` connects as it. The login is dropped with the database.
+- `Dispose()`: drops the database and the logins made on it, and clears the connection pool of that database alone.
 
 ```csharp
 using var db = TestStateDatabase.Create();
 // ... the code under test writes its rows
 Assert.Equal(1L, Convert.ToInt64(db.Scalar("SELECT COUNT(*) FROM audit WHERE actor = @actor", new { actor = "ana" })));
 ```
+
+A test that checks that no secret was written into a product's files reads them back with `TestFiles.EverythingUnder(folder)`: the text of every
+file under the folder, gzip files decompressed, leaving out the secret store.
+
+## What a test does not do
+
+A test reaches its database through the library and never through a provider's own types:
+
+- It does not open `NpgsqlConnection` or `SqlConnection` on the database. `Scalar`, `Execute`, `Tables` and `OpenConnection` work on every
+  engine.
+- It does not parse the connection string with `NpgsqlConnectionStringBuilder` or `SqlConnectionStringBuilder`. `Login` and `ConnectionWith` give
+  its parts.
+- It does not call `ClearAllPools`. In a suite that runs tests in parallel, that closes every other test's idle connections, and the suite runs
+  slower. `Dispose` clears the pool of its own database.
+
+`scripts/check_test_state_access.py` fails on a test file that uses the library and does either. A file that also reaches a database of another
+kind (the source or the target of a replication) is listed in `scripts/test_state_access_baseline.txt` with the reason.
 
 ## A service's folder
 
@@ -67,6 +114,20 @@ a suite of hundreds of folders keeps few databases at once. A suite that uses fo
 ```csharp
 [assembly: AssemblyFixture(typeof(TestFolderStates))]
 ```
+
+## A suite on another test framework
+
+The library is two packages. `DbDataKit.Testing.State.Core` has no test framework in it: the engines (`TestStateEngines`), `TestStateDatabase`,
+`TestStateDatabases`, `TestFolderStates`, `TestFiles` and `StateTestClock`. `DbDataKit.Testing.State` adds `TestEngines`, the theory data of an
+xunit v3 suite, and is what an xunit v3 suite references.
+
+When an engine is not available, `TestStateDatabase.Create` throws `TestStateEngineUnavailableException`. Its message starts with the token by which
+xunit v3 reports a skip, so an xunit v3 test is skipped with the reason. When the engine is required, the test fails instead.
+
+xunit v2 cannot skip a test while it runs. A Sync or Build suite, which tests on xunit v2, references the core and does one of these:
+
+- It lists only the engines that are up in its theory: `TestStateEngines.AllIds.Where(TestStateEngines.Available)`. Sync's `RunnerRig` does this.
+- It calls `TestStateDatabase.TryCreate(engine)`, which returns null when the engine is not up and not required, and returns from the test.
 
 ## The engines behind it
 

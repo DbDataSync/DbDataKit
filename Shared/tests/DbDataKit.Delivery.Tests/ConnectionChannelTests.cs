@@ -1,9 +1,9 @@
+using DbDataKit.Testing.State;
 using System.Net;
 using System.Net.Sockets;
 using DbDataKit.Connections;
 using DbDataKit.Delivery.Webhooks;
 using DbDataKit.State;
-using DbDataKit.State.Tests;
 
 namespace DbDataKit.Delivery.Tests;
 
@@ -102,7 +102,7 @@ public sealed class ConnectionChannelTests : IDisposable
         Assert.Equal("sent", h.Store.Find(prodMessage)!.Status);
     }
 
-    public static TheoryData<string> Engines => StateEngines.Engines;
+    public static TheoryData<string> Engines => [.. TestEngines.ServerIds];
 
     [Fact]
     public async Task A_release_channel_with_no_binding_is_refused_to_the_caller_and_nothing_is_sent_anywhere()

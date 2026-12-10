@@ -1,3 +1,4 @@
+using DbDataKit.Testing.State;
 using System.Buffers.Text;
 using System.Security.Cryptography;
 using System.Text;
@@ -18,7 +19,7 @@ public sealed class DirectoryAttributeTests : IDisposable
     private const string Server = "build-1", Redirect = "https://console.example.invalid/signed-in";
     private const string EastGroup = "7f3c1b0e-bbbb-4b1d-9c11-000000000001", WestGroup = "7f3c1b0e-bbbb-4b1d-9c11-000000000002", SalesGroup = "7f3c1b0e-bbbb-4b1d-9c11-000000000003", OtherGroup = "7f3c1b0e-bbbb-4b1d-9c11-000000000009";
 
-    private readonly StateEngines _engines = new();
+    private readonly TestStateDatabases _engines = new();
     public void Dispose() => _engines.Dispose();
 
     private sealed class MaskProtector : ISigningKeyProtector
@@ -46,7 +47,7 @@ public sealed class DirectoryAttributeTests : IDisposable
 
     private Home Open(string engine)
     {
-        var database = _engines.Provision(engine).Open([IdentityModule.Module]);
+        var database = _engines.Create(engine).Open([IdentityModule.Module], StateScope.Install);
         var users = new IdentityUserStore(database);
         var directory = new HomeDirectory(database);
         var clients = new OidcClients(database);
@@ -61,7 +62,7 @@ public sealed class DirectoryAttributeTests : IDisposable
         Assert.Equal(1, IdentityModule.Module.CompatibleWithPrevious);
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.Servers), MemberType = typeof(TestEngines))]
     public void A_group_maps_to_an_attribute_and_a_person_in_it_holds_the_value_in_the_token(string engine)
     {
         var home = Open(engine);
@@ -87,7 +88,7 @@ public sealed class DirectoryAttributeTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.Servers), MemberType = typeof(TestEngines))]
     public void A_person_in_two_groups_gets_two_values_and_each_attribute_has_its_own_list(string engine)
     {
         var home = Open(engine);
@@ -107,7 +108,7 @@ public sealed class DirectoryAttributeTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.Servers), MemberType = typeof(TestEngines))]
     public void A_person_with_no_mapped_group_has_no_claim_and_a_token_a_client_reads_as_before(string engine)
     {
         var home = Open(engine);
@@ -122,7 +123,7 @@ public sealed class DirectoryAttributeTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.Servers), MemberType = typeof(TestEngines))]
     public void Leaving_a_group_or_removing_the_mapping_removes_the_value(string engine)
     {
         var home = Open(engine);
@@ -140,7 +141,7 @@ public sealed class DirectoryAttributeTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.Servers), MemberType = typeof(TestEngines))]
     public void Mapping_the_same_again_changes_nothing_and_a_group_matches_whatever_its_case_and_only_its_own_source(string engine)
     {
         var home = Open(engine);
@@ -157,7 +158,7 @@ public sealed class DirectoryAttributeTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.Servers), MemberType = typeof(TestEngines))]
     public void A_mapping_that_cannot_be_made_is_refused_naming_why(string engine)
     {
         var home = Open(engine);
@@ -171,7 +172,7 @@ public sealed class DirectoryAttributeTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.Servers), MemberType = typeof(TestEngines))]
     public async Task The_admin_api_lists_adds_and_removes_attribute_mappings(string engine)
     {
         var home = Open(engine);

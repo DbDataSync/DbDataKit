@@ -1,8 +1,8 @@
+using DbDataKit.Testing.State;
 using DbDataKit.Delivery;
 using DbDataKit.Jobs.Api;
 using DbDataKit.Secrets;
 using DbDataKit.State;
-using DbDataKit.State.Tests;
 
 namespace DbDataKit.Quality.Runner.Tests;
 
@@ -11,10 +11,10 @@ public sealed class QualityAlertsTests : IDisposable
 {
     private static readonly DateTimeOffset Start = DateTimeOffset.Parse("2026-11-12T12:00:00Z");
 
-    private readonly StateEngines _engines = new();
+    private readonly TestStateDatabases _engines = new();
     private readonly QualityData _data = new();
 
-    public static TheoryData<string> Engines => StateEngines.Engines;
+    public static TheoryData<string> Engines => [.. TestEngines.ServerIds];
 
     public void Dispose()
     {
@@ -51,7 +51,7 @@ public sealed class QualityAlertsTests : IDisposable
     private Fixture Open(string engine, params string[] channels)
     {
         var clock = new StateTestClock(Start);
-        var database = _engines.Provision(engine).Open([QualityModule.Module, DeliveryModule.Module, RunsModule.Module], time: clock);
+        var database = _engines.Create(engine).Open([QualityModule.Module, DeliveryModule.Module, RunsModule.Module], StateScope.Install, time: clock);
         var messages = new DeliveryStore(database);
         return new Fixture
         {

@@ -1,13 +1,14 @@
+using DbDataKit.Testing.State;
 namespace DbDataKit.State.Tests;
 
 /// <summary>Plan 21 CH02: a release runs its items in order, stops at the first failure naming it, resumes there, and has one approval that every item's permission holder must give.</summary>
 public sealed class ReleaseTests : IDisposable
 {
-    private readonly StateEngines _engines = new();
+    private readonly TestStateDatabases _engines = new();
 
     public void Dispose() => _engines.Dispose();
 
-    private ReleaseStore Open(string engine) => new(_engines.Provision(engine).Open([ReleasesModule.Module]));
+    private ReleaseStore Open(string engine) => new(_engines.Create(engine).Open([ReleasesModule.Module], StateScope.Install));
 
     private static ReleaseItem Item(string product, string kind, string name, int version = 1) => new(0, product, "main", kind, name, version, "test", "prod");
 
@@ -32,7 +33,7 @@ public sealed class ReleaseTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void An_items_source_server_is_kept_and_an_item_without_one_reads_as_none(string engine)
     {
         var store = Open(engine);
@@ -45,7 +46,7 @@ public sealed class ReleaseTests : IDisposable
     public void The_module_follows_the_conventions() => Assert.Empty(StateConventions.Violations(ReleasesModule.Module));
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public async Task A_three_item_release_runs_in_order_and_stops_at_the_item_that_fails_naming_it_and_resume_continues_there(string engine)
     {
         var store = Open(engine);
@@ -75,7 +76,7 @@ public sealed class ReleaseTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void An_approver_who_lacks_the_permission_for_one_item_is_refused_naming_the_item_and_the_release_stays_a_draft(string engine)
     {
         var store = Open(engine);
@@ -94,7 +95,7 @@ public sealed class ReleaseTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public async Task A_release_that_is_not_approved_does_not_start_and_the_other_moves_are_refused_in_the_wrong_state(string engine)
     {
         var store = Open(engine);
@@ -119,7 +120,7 @@ public sealed class ReleaseTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public async Task A_cancelled_run_stops_the_release_at_its_item_and_a_stopped_release_can_be_abandoned(string engine)
     {
         var store = Open(engine);

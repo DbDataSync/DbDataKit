@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>DbDataKit.Testing.State.Core</PackageId>
+    <Description>A state database of its own for each test, on the run's engine (DBDATAKIT_TEST_STATE_ENGINE: postgres, mssql or sqlite) or the one a test about engines asks for, named in settings and variables, reachable without a provider type, and dropped when the test ends; for any test framework.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\DbDataKit.State.Engines\DbDataKit.State.Engines.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,8 +1,8 @@
+using DbDataKit.Testing.State;
 using System.Text;
 using System.Text.Json.Nodes;
 using DbDataKit.Delivery;
 using DbDataKit.State;
-using DbDataKit.State.Tests;
 using DbDataKit.Views.Export;
 
 namespace DbDataKit.Views.Hosting.Tests;
@@ -48,7 +48,7 @@ internal sealed class TestPrincipals(TestCallers callers) : ISubscriberPrincipal
 /// </summary>
 public sealed class SubscriptionRendererTests : IDisposable
 {
-    private readonly StateEngines engines = new();
+    private readonly TestStateDatabases engines = new();
     private readonly List<string> folders = [];
 
     public void Dispose()
@@ -222,7 +222,7 @@ public sealed class SubscriptionRendererTests : IDisposable
     {
         var (h, renderer) = await StartAsync();
         await using var _ = h;
-        var database = engines.Provision().Open([DeliveryModule.Module], time: h.Clock);
+        var database = engines.Create().Open([DeliveryModule.Module], StateScope.Install, time: h.Clock);
         var payloads = new PayloadStore(database);
         var channel = new Channel();
         var delivery = new DeliveryService(new DeliveryStore(database), payloads, new Channels(channel), DeliveryPolicy.Default, new SecretScrubber(), h.Clock, null, "sender");

@@ -13,7 +13,6 @@
     <ProjectReference Include="..\..\src\DbDataKit.Serving.Semantic\DbDataKit.Serving.Semantic.csproj" />
     <!-- the state database of every engine: the same throwaway database per engine the State tests use -->
     <ProjectReference Include="..\..\src\DbDataKit.State.Engines\DbDataKit.State.Engines.csproj" />
-    <Compile Include="..\DbDataKit.State.Tests\StateEngines.cs" Link="StateEngines.cs" />
     <Compile Include="..\DbDataKit.Views.Tests\ManualTimeProvider.cs" Link="ManualTimeProvider.cs" />
     <!-- the fake external provider of the report catalog (DBR19), shared with the merge's own tests -->
     <Compile Include="..\DbDataKit.Views.Tests\FakeCatalogProvider.cs" Link="FakeCatalogProvider.cs" />

@@ -1,3 +1,4 @@
+using DbDataKit.Testing.State;
 using DbDataKit.Monitoring;
 
 namespace DbDataKit.State.Tests;
@@ -5,17 +6,17 @@ namespace DbDataKit.State.Tests;
 /// <summary>Plan 29a Q07: the notification feed on its module, with the old store's tests carried over and the shared-database cases added.</summary>
 public sealed class NotificationFeedStoreTests : IDisposable
 {
-    private readonly StateEngines _engines = new();
+    private readonly TestStateDatabases _engines = new();
 
     public void Dispose() => _engines.Dispose();
 
-    private StateDatabase Open(string engine, TimeProvider? time = null) => _engines.Provision(engine).Open([NotificationsModule.Module], time: time);
+    private StateDatabase Open(string engine, TimeProvider? time = null) => _engines.Create(engine).Open([NotificationsModule.Module], StateScope.Install, time: time);
 
     [Fact]
     public void The_module_follows_the_conventions() => Assert.Empty(StateConventions.Violations(NotificationsModule.Module));
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void A_raised_notification_is_listed_with_what_it_is_about(string engine)
     {
         var store = new NotificationFeedStore(Open(engine), "sync");
@@ -32,7 +33,7 @@ public sealed class NotificationFeedStoreTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void Listing_since_an_id_returns_only_what_is_newer_oldest_first(string engine)
     {
         var store = new NotificationFeedStore(Open(engine), "sync");
@@ -46,7 +47,7 @@ public sealed class NotificationFeedStoreTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void Each_reader_has_a_position_that_only_moves_forward(string engine)
     {
         var store = new NotificationFeedStore(Open(engine), "sync");
@@ -67,7 +68,7 @@ public sealed class NotificationFeedStoreTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void Two_services_on_one_database_each_read_their_own_and_the_console_reads_both(string engine)
     {
         var database = Open(engine);
@@ -86,7 +87,7 @@ public sealed class NotificationFeedStoreTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void Raising_inside_a_transaction_joins_it_and_rolls_back_with_it(string engine)
     {
         var database = Open(engine);
@@ -102,7 +103,7 @@ public sealed class NotificationFeedStoreTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void The_retention_job_removes_notifications_after_thirty_days_and_keeps_positions(string engine)
     {
         var clock = new StateTestClock(DateTimeOffset.Parse("2026-11-06T00:00:00Z"));
@@ -120,7 +121,7 @@ public sealed class NotificationFeedStoreTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void Pruning_removes_old_notifications_and_null_keeps_everything(string engine)
     {
         var clock = new StateTestClock(DateTimeOffset.Parse("2026-11-06T00:00:00Z"));

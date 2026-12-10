@@ -1,3 +1,4 @@
+using DbDataKit.Testing.State;
 using Microsoft.Extensions.Time.Testing;
 
 namespace DbDataKit.State.Tests;
@@ -9,15 +10,15 @@ namespace DbDataKit.State.Tests;
 public sealed class OneTimeValuesTests : IDisposable
 {
     private static readonly StateSchema Schema = new([IdentitySchema.Accounts, OneTimeSchema.Values]);
-    private readonly StateEngines _engines = new();
+    private readonly TestStateDatabases _engines = new();
 
     public void Dispose() => _engines.Dispose();
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void A_value_held_by_one_instance_is_taken_once_by_another(string engine)
     {
-        var state = _engines.Open(engine, Schema);
+        var state = _engines.Create(engine).Open(Schema);
         var (a, b) = (new OneTimeValues(state), new OneTimeValues(state));
 
         a.Hold("passkey-assertion", "handle-1", "{\"challenge\":\"abc\"}", DateTimeOffset.UtcNow.AddMinutes(5));
@@ -29,10 +30,10 @@ public sealed class OneTimeValuesTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void An_expired_value_is_not_given_and_is_gone(string engine)
     {
-        var state = _engines.Open(engine, Schema);
+        var state = _engines.Create(engine).Open(Schema);
         var start = DateTimeOffset.UtcNow;
         var clock = new FakeTimeProvider(start);
         var values = new OneTimeValues(state, clock);
@@ -44,10 +45,10 @@ public sealed class OneTimeValuesTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void Of_instances_that_take_a_value_at_once_one_gets_it(string engine)
     {
-        var state = _engines.Open(engine, Schema);
+        var state = _engines.Create(engine).Open(Schema);
         var instances = Enumerable.Range(0, 8).Select(_ => new OneTimeValues(state)).ToArray();
         for (var round = 0; round < 5; round++)
         {
@@ -58,10 +59,10 @@ public sealed class OneTimeValuesTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void A_key_claimed_by_one_instance_is_refused_by_another_until_it_is_forgotten(string engine)
     {
-        var state = _engines.Open(engine, Schema);
+        var state = _engines.Create(engine).Open(Schema);
         var clock = new FakeTimeProvider(DateTimeOffset.UtcNow);
         var (a, b) = (new OneTimeValues(state, clock), new OneTimeValues(state, clock));
 

@@ -48,7 +48,7 @@ public sealed class StateSnapshotVerbTests : IDisposable
     private static string Password(TestStateDatabase database) => Environment.GetEnvironmentVariable(database.PasswordVariable) ?? "";
 
     [Theory]
-    [MemberData(nameof(StateVerbDatabases.Engines), MemberType = typeof(StateVerbDatabases))]
+    [MemberData(nameof(TestEngines.ServerNames), MemberType = typeof(TestEngines))]
     public async Task Export_then_import_into_a_fresh_database_starts_the_gateway_with_the_same_group_state(string engine)
     {
         var sourceDatabase = databases.Add("source", engine);
@@ -82,13 +82,13 @@ public sealed class StateSnapshotVerbTests : IDisposable
         Assert.True(other.Exit == 0, other.Out + other.Error);
 
         // the password is in no output and no file of the snapshot
-        var everything = string.Join("\n", export.Out, export.Error, import.Out, import.Error, against.Out, other.Out, StateVerbDatabases.EverythingUnder(Dir("snapshot")));
+        var everything = string.Join("\n", export.Out, export.Error, import.Out, import.Error, against.Out, other.Out, TestFiles.EverythingUnder(Dir("snapshot")));
         Assert.DoesNotContain(Password(sourceDatabase), everything);
         Assert.DoesNotContain(Password(targetDatabase), everything);
     }
 
     [Theory]
-    [MemberData(nameof(StateVerbDatabases.Engines), MemberType = typeof(StateVerbDatabases))]
+    [MemberData(nameof(TestEngines.ServerNames), MemberType = typeof(TestEngines))]
     public async Task State_move_to_another_database_writes_the_state_section_of_the_gateways_server_yaml_and_the_gateway_then_reads_it(string engine)
     {
         var sourceDatabase = databases.Add("source", "postgres");
@@ -123,7 +123,7 @@ public sealed class StateSnapshotVerbTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateVerbDatabases.Engines), MemberType = typeof(StateVerbDatabases))]
+    [MemberData(nameof(TestEngines.ServerNames), MemberType = typeof(TestEngines))]
     public async Task State_move_stops_before_the_settings_change_when_the_secret_store_cannot_decrypt_a_signing_key(string engine)
     {
         var source = databases.Add("source", "postgres");
@@ -139,7 +139,7 @@ public sealed class StateSnapshotVerbTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateVerbDatabases.Engines), MemberType = typeof(StateVerbDatabases))]
+    [MemberData(nameof(TestEngines.ServerNames), MemberType = typeof(TestEngines))]
     public async Task State_move_goes_through_when_the_secret_store_holds_the_key_that_protected_the_signing_key(string engine)
     {
         var source = databases.Add("source", "postgres");

@@ -1,3 +1,4 @@
+using DbDataKit.Testing.State;
 using Microsoft.Data.Sqlite;
 
 namespace DbDataKit.State.Tests;
@@ -8,7 +9,7 @@ namespace DbDataKit.State.Tests;
 /// </summary>
 public sealed class AccountLinkingTests : IDisposable
 {
-    private readonly StateEngines _engines = new();
+    private readonly TestStateDatabases _engines = new();
 
     public void Dispose() => _engines.Dispose();
 
@@ -49,10 +50,10 @@ public sealed class AccountLinkingTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void A_local_user_a_windows_account_and_a_second_windows_sign_in_are_one_user_whatever_the_case(string engine)
     {
-        var users = new UserStore(_engines.Open(engine));
+        var users = new UserStore(_engines.Create(engine).Open(StateTestSchema.Standard));
         var linker = new AccountLinker(users);
 
         // the administrator invited ada@example.com; she enrolled a passkey
@@ -73,10 +74,10 @@ public sealed class AccountLinkingTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void A_new_windows_account_makes_a_user_keyed_on_its_upn_that_an_invitation_for_the_same_address_is_refused(string engine)
     {
-        var database = _engines.Open(engine);
+        var database = _engines.Create(engine).Open(StateTestSchema.Standard);
         var users = new UserStore(database);
         var windows = new AccountLinker(users).SignInWindows("S-1-5-21-2", "CORP\\grace", "Grace@Corp.Example", UserRole.Viewer);
 
@@ -91,10 +92,10 @@ public sealed class AccountLinkingTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void A_windows_account_with_only_a_sam_name_is_not_matched_by_name_and_is_refused_as_a_new_user(string engine)
     {
-        var users = new UserStore(_engines.Open(engine));
+        var users = new UserStore(_engines.Create(engine).Open(StateTestSchema.Standard));
         var linker = new AccountLinker(users);
         var local = users.CreateUser("Ada", "ada@corp", UserRole.Viewer, emailVerified: true);
 
@@ -112,10 +113,10 @@ public sealed class AccountLinkingTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void A_sign_in_that_would_take_an_address_another_account_holds_is_refused_with_a_message(string engine)
     {
-        var users = new UserStore(_engines.Open(engine));
+        var users = new UserStore(_engines.Create(engine).Open(StateTestSchema.Standard));
         var linker = new AccountLinker(users);
         var ada = users.CreateUser("Ada", "ada@example.com", UserRole.Viewer, emailVerified: true);
         var bob = linker.SignInWindows("S-1-5-21-5", "CORP\\bob", "bob@example.com", UserRole.Viewer);
@@ -133,10 +134,10 @@ public sealed class AccountLinkingTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void An_address_nobody_vouched_for_neither_finds_an_account_nor_is_found_by_one(string engine)
     {
-        var users = new UserStore(_engines.Open(engine));
+        var users = new UserStore(_engines.Create(engine).Open(StateTestSchema.Standard));
         var linker = new AccountLinker(users);
         // typed by whoever redeemed an invitation, as every address was before this slice
         var typed = users.CreateUser("Mallory", "ceo@example.com", UserRole.Admin);
@@ -161,10 +162,10 @@ public sealed class AccountLinkingTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void A_person_the_home_knows_takes_over_the_local_account_with_the_home_id_and_keeps_everything_it_had(string engine)
     {
-        var database = _engines.Open(engine);
+        var database = _engines.Create(engine).Open(StateTestSchema.Standard);
         var users = new UserStore(database);
         var linker = new AccountLinker(users);
         var local = users.CreateUser("Ada Lovelace", "Ada@Example.com", UserRole.Admin, emailVerified: true);
@@ -189,10 +190,10 @@ public sealed class AccountLinkingTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void A_home_person_whose_address_a_mirror_of_another_home_person_holds_is_refused(string engine)
     {
-        var users = new UserStore(_engines.Open(engine));
+        var users = new UserStore(_engines.Create(engine).Open(StateTestSchema.Standard));
         var linker = new AccountLinker(users);
         linker.SignInHome("home-1", "Ada", "ada@example.com", emailVerified: true, UserRole.Viewer);          // a mirror: no credential here
 
@@ -209,10 +210,10 @@ public sealed class AccountLinkingTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void An_invitation_carries_the_address_an_administrator_entered(string engine)
     {
-        var database = _engines.Open(engine);
+        var database = _engines.Create(engine).Open(StateTestSchema.Standard);
         var invites = new InviteStore(database);
         var minted = invites.Create(UserRole.Viewer, email: "  New.Person@Example.com ");
 
@@ -225,10 +226,10 @@ public sealed class AccountLinkingTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void An_administrator_sets_an_address_and_an_old_account_then_links(string engine)
     {
-        var users = new UserStore(_engines.Open(engine));
+        var users = new UserStore(_engines.Create(engine).Open(StateTestSchema.Standard));
         var linker = new AccountLinker(users);
         var old = users.CreateUser("Old Local", "typed@example.com", UserRole.Admin);   // made before addresses were keyed
         users.AddCredential(old.Id, CredentialMethods.Passkey, "old-key", "pk");
@@ -240,10 +241,10 @@ public sealed class AccountLinkingTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void The_database_itself_refuses_a_second_account_at_the_same_key_and_allows_many_without_one(string engine)
     {
-        var database = _engines.Open(engine);
+        var database = _engines.Create(engine).Open(StateTestSchema.Standard);
         void Insert(string id, string? key)
         {
             using var connection = database.OpenConnection();

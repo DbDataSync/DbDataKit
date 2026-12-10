@@ -10,7 +10,6 @@
     <ProjectReference Include="..\..\src\DbDataKit.Views\DbDataKit.Views.csproj" />
     <!-- the published kinds (AG13) are tested on the state database of every engine: the same throwaway database per engine the State tests use -->
     <ProjectReference Include="..\..\src\DbDataKit.State.Engines\DbDataKit.State.Engines.csproj" />
-    <Compile Include="..\DbDataKit.State.Tests\StateEngines.cs" Link="StateEngines.cs" />
   </ItemGroup>
   <ItemGroup>
     <!-- the documents of the dashboard tools (DBR20): the golden dashboard, and the good documents of the Views conformance set -->

@@ -1,3 +1,4 @@
+using DbDataKit.Testing.State;
 using DbDataKit.Jobs.Api;
 using DbDataKit.Monitoring;
 using DbDataKit.Runner.Execution;
@@ -12,7 +13,7 @@ namespace DbDataKit.Runner.Tests;
 /// <summary>Plan 28a R08: the retry policy and planner (pure), and retries as runs of one work item through the scheduler loop on each engine.</summary>
 public sealed class RetryTests
 {
-    public static TheoryData<string> Engines => StateEngines.Engines;
+    public static TheoryData<string> Engines => [.. TestEngines.ServerIds];
 
     private static readonly TimeProvider Clock = new TestClock(new DateTimeOffset(2026, 11, 7, 12, 0, 0, TimeSpan.Zero));
 

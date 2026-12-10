@@ -1,3 +1,4 @@
+using DbDataKit.Testing.State;
 namespace DbDataKit.State.Tests;
 
 /// <summary>Plan 29a Q20 (plan 29 section 4.3): a task's progress follows its declaration across versions; the runner plans the change, refuses what the standard rules cannot do, lists what is lost, and applies the rest without code.</summary>
@@ -5,7 +6,7 @@ public sealed class ProgressMigrationTests : IDisposable
 {
     private static readonly ProgressKey Key = new("pkg", "prod", "task");
 
-    private readonly StateEngines _engines = new();
+    private readonly TestStateDatabases _engines = new();
 
     public void Dispose() => _engines.Dispose();
 
@@ -74,10 +75,10 @@ public sealed class ProgressMigrationTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void The_standard_changes_are_applied_to_what_is_stored_with_the_migration_in_the_history(string engine)
     {
-        var database = _engines.Provision(engine).Open([ProgressModule.Module], StateScope.Standalone);
+        var database = _engines.Create(engine).Open([ProgressModule.Module], StateScope.Standalone);
         var store = new ProgressStore(database, Key);
         store.Advance("orders", Parts(("at", ProgressValue.OfInt(42)), ("seen", ProgressValue.OfDate(new DateOnly(2026, 11, 4))), ("name", ProgressValue.OfText("crm")), ("when", ProgressValue.OfText("2026-10-31"))), 0);
         store.SetState("cursor", ProgressValue.OfInt(7));
@@ -102,10 +103,10 @@ public sealed class ProgressMigrationTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void A_stored_value_that_does_not_convert_stops_the_whole_change_before_anything_is_written_and_a_loss_needs_confirming(string engine)
     {
-        var database = _engines.Provision(engine).Open([ProgressModule.Module], StateScope.Standalone);
+        var database = _engines.Create(engine).Open([ProgressModule.Module], StateScope.Standalone);
         var store = new ProgressStore(database, Key);
         store.Advance("orders", Parts(("at", ProgressValue.OfText("17")), ("when", ProgressValue.OfText("not a date"))), 0);
         store.Advance("orders", Parts(("at", ProgressValue.OfText("18")), ("when", ProgressValue.OfText("2026-01-01"))), 1, itemKey: "b");
@@ -131,10 +132,10 @@ public sealed class ProgressMigrationTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void Existing_keys_are_filled_for_a_key_part_the_declaration_adds_or_reset_without_a_rule(string engine)
     {
-        var database = _engines.Provision(engine).Open([ProgressModule.Module], StateScope.Standalone);
+        var database = _engines.Create(engine).Open([ProgressModule.Module], StateScope.Standalone);
         var store = new ProgressStore(database, Key);
         store.Advance("orders", Parts(("at", ProgressValue.OfInt(1))), 0, itemKey: "acme");
         store.Advance("orders", Parts(("at", ProgressValue.OfInt(2))), 0, itemKey: "globex");

@@ -1,6 +1,6 @@
+using DbDataKit.Testing.State;
 using System.Text.Json.Nodes;
 using DbDataKit.State;
-using DbDataKit.State.Tests;
 
 namespace DbDataKit.Views.Hosting.Tests;
 
@@ -36,7 +36,7 @@ internal sealed class FakeActions : IViewsActions
 /// <summary>Actions of a published dashboard run as the viewer through the module (plan 32 DBR53): the change derived from the document, the answers' statuses, the idempotency key, the app's scope and the audit.</summary>
 public sealed class ViewsActionsTests : IDisposable
 {
-    private readonly StateEngines engines = new();
+    private readonly TestStateDatabases engines = new();
 
     public void Dispose() => engines.Dispose();
 

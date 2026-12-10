@@ -1,7 +1,7 @@
+using DbDataKit.Testing.State;
 using System.Text;
 using System.Text.Json.Nodes;
 using DbDataKit.State;
-using DbDataKit.State.Tests;
 
 namespace DbDataKit.Delivery.Tests;
 
@@ -37,7 +37,7 @@ public sealed class FakeRenderer(Func<SubscriptionRender, RenderResult> render) 
 /// <summary>Plan 22a GP17: subscriptions on every state engine (SQLite always; SQL Server and PostgreSQL when the shared engines are up).</summary>
 public sealed class SubscriptionTests
 {
-    public static TheoryData<string> Engines => StateEngines.Engines;
+    public static TheoryData<string> Engines => [.. TestEngines.ServerIds];
 
     private static readonly DateTimeOffset T0 = DeliveryHarness.Start;
 

@@ -1,3 +1,4 @@
+using DbDataKit.Testing.State;
 using DbDataKit.State;
 using DbDataKit.State.Tests;
 
@@ -7,16 +8,16 @@ namespace DbDataKit.Scheduling.Tests;
 public sealed class ModuleWorkQueueTests : IDisposable
 {
     private const string Sync = "dbdatasync";
-    private readonly StateEngines _engines = new();
+    private readonly TestStateDatabases _engines = new();
     private readonly TestClock _clock = new(new DateTimeOffset(2026, 10, 24, 12, 0, 0, TimeSpan.Zero));
 
     public void Dispose() => _engines.Dispose();
 
-    private StateDatabase Open(string engine) => _engines.Provision(engine).Open([SchedulingModule.Module], time: _clock);
+    private StateDatabase Open(string engine) => _engines.Create(engine).Open([SchedulingModule.Module], StateScope.Install, time: _clock);
 
     private ModuleWorkQueueStore Queue(StateDatabase database, string service = Sync) => new(database, service);
 
-    public static TheoryData<string> Engines => StateEngines.Engines;
+    public static TheoryData<string> Engines => [.. TestEngines.AllIds];
 
     [Theory, MemberData(nameof(Engines))]
     public void Enqueueing_the_same_work_twice_is_one_item_and_the_same_run(string engine)
