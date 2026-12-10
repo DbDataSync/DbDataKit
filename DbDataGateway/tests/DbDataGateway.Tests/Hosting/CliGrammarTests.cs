@@ -75,7 +75,8 @@ public sealed class CliGrammarTests
             TestGateway.WriteState(directory);
             var before = await Run("state", "show", "--repo", directory);
             Assert.Equal(0, before.Exit);
-            Assert.Contains("not created yet", before.Out);
+            // nothing is made: a SQLite file is not there yet, and the empty database a test makes on a server has no module in it
+            Assert.Matches("not created yet|not registered: opening creates it", before.Out);
             Assert.Contains("serving", before.Out);   // the gateway's own module
             Assert.Equal(0L, TestFolderStates.For(directory).Tables("%"));
 
