@@ -1,7 +1,7 @@
+using DbDataKit.Testing.State;
 using System.Text;
 using DbDataKit.Agents;
 using DbDataKit.State;
-using DbDataKit.State.Tests;
 
 namespace DbDataKit.Agents.Tests;
 
@@ -15,7 +15,7 @@ public sealed class AgentPublishingTests : IDisposable
 
     private const string Slot = "model:default";
 
-    private readonly StateEngines _engines = new();
+    private readonly TestStateDatabases _engines = new();
     private readonly StateTestClock _clock = new(Start);
 
     public void Dispose() => _engines.Dispose();
@@ -31,7 +31,7 @@ public sealed class AgentPublishingTests : IDisposable
 
     private Setup Open(string engine)
     {
-        var database = _engines.Provision(engine).Open([DefinitionsModule.Module, PayloadStore.Module], new StateScope(Group: "main"), time: _clock);
+        var database = _engines.Create(engine).Open([DefinitionsModule.Module, PayloadStore.Module], new StateScope(Group: "main"), time: _clock);
         var payloads = new PayloadStore(database);
         return new Setup(new DefinitionPublisher(database, AgentDefinitions.Kind(), payloads, "serving"), payloads);
     }
@@ -84,7 +84,7 @@ public sealed class AgentPublishingTests : IDisposable
     // ---- on every engine: the life cycle ----
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.Servers), MemberType = typeof(TestEngines))]
     public void The_three_kinds_are_published_staged_activated_and_rolled_back_and_the_same_content_again_changes_nothing(string engine)
     {
         var s = Open(engine);
@@ -121,7 +121,7 @@ public sealed class AgentPublishingTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.Servers), MemberType = typeof(TestEngines))]
     public void A_promotion_with_the_model_slot_unbound_is_refused_naming_it_and_a_binding_lets_it_through(string engine)
     {
         var s = Open(engine);
@@ -146,11 +146,11 @@ public sealed class AgentPublishingTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.Servers), MemberType = typeof(TestEngines))]
     public void A_runner_target_takes_agents_and_skills_and_refuses_the_policy_and_a_newer_format_is_refused(string engine)
     {
         var s = Open(engine);
-        var database = _engines.Provision(engine).Open([DefinitionsModule.Module, PayloadStore.Module], new StateScope(Group: "runner"), time: _clock);
+        var database = _engines.Create(engine).Open([DefinitionsModule.Module, PayloadStore.Module], new StateScope(Group: "runner"), time: _clock);
         var runner = new DefinitionPublisher(database, AgentDefinitions.Kind(), new PayloadStore(database), "runner");
         Assert.True(runner.Publish(Request("skill", "dbdatabuild", SkillText, mode: PublishMode.Stage)).Changed);
         var refused = Assert.Throws<PublishRefusedException>(() => runner.Publish(Request("agent-policy", "install", PolicyText)));

@@ -14,7 +14,7 @@ test('a release is drafted with the kind picker, approved, started, stopped at a
   let releases: any[] = []
   let failFirstStart = true
   await page.route('**/api/instances', (route) => route.request().method() === 'GET'
-    ? json(route, [server('rn-test', 'Test runner', 'dbdatarunner'), server('rn-prod', 'Prod runner', 'dbdatarunner'), server('gw-test', 'Test gateway', 'dbdatagateway'), server('gw-prod', 'Prod gateway', 'dbdatagateway')])
+    ? json(route, [server('rn-test', 'Test runner', 'dbdatakit-runner'), server('rn-prod', 'Prod runner', 'dbdatakit-runner'), server('gw-test', 'Test gateway', 'dbdatakit-gateway'), server('gw-prod', 'Prod gateway', 'dbdatakit-gateway')])
     : route.fallback())
   const view = (id: string, name: string, body: any) => ({
     id, name, state: 'draft', createdBy: 'u1', createdByName: 'Releases Tester', createdAt: '2026-11-12T10:00:00Z', approvedBy: null, approvedByName: '', approvedAt: null, stoppedAt: null, stoppedReason: null, updatedAt: '2026-11-12T10:00:00Z',

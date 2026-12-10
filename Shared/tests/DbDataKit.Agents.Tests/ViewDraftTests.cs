@@ -1,9 +1,9 @@
+using DbDataKit.Testing.State;
 using System.Text.Json.Nodes;
 using DbDataKit.Agents;
 using DbDataKit.Agents.Testing;
 using DbDataKit.Cli;
 using DbDataKit.State;
-using DbDataKit.State.Tests;
 using DbDataKit.Views;
 using Microsoft.Extensions.AI;
 
@@ -17,7 +17,7 @@ public sealed class ViewDraftTests : IDisposable
 {
     private static readonly AgentRunContext Context = new("alice", "dashboard-helper", "1");
 
-    private readonly StateEngines engines = new();
+    private readonly TestStateDatabases engines = new();
 
     public void Dispose() => engines.Dispose();
 
@@ -56,7 +56,7 @@ public sealed class ViewDraftTests : IDisposable
 
     private (UserViewStore Store, IReadOnlyList<AgentTool> Tools) Open(bool allowSql = false)
     {
-        var database = engines.Provision().Open([UserViewsModule.Module], new StateScope(Group: "main"));
+        var database = engines.Create().Open([UserViewsModule.Module], new StateScope(Group: "main"));
         var store = new UserViewStore(database);
         var service = new UserViewDraftService(store, "alice", "Alice", "alice (agent dashboard-helper)", new DraftOptions(allowSql, Catalogs));
         return (store, ViewDraftTools.Create(new Host(service)));

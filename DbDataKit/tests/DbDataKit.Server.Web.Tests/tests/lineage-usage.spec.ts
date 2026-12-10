@@ -20,7 +20,7 @@ const answer = {
     { from: measure, to: served, kind: 'serves', granularity: 'table', confidence: 'derived' },
   ],
   fingerprint: 'f',
-  servers: [{ server: 'Gateway one', product: 'dbdatagateway', nodes: 4, edges: 2, problems: [], error: null, at: '2026-11-12T10:00:00+00:00' }],
+  servers: [{ server: 'Gateway one', product: 'dbdatakit-gateway', nodes: 4, edges: 2, problems: [], error: null, at: '2026-11-12T10:00:00+00:00' }],
 }
 
 test('a served table shows how often it was read and the Gateway appears as what serves it', async ({ page, context, baseURL }) => {

@@ -1,3 +1,4 @@
+using DbDataKit.Testing.State;
 using DbDataKit.State;
 using DbDataKit.State.Tests;
 using DbDataKit.Web.Trust;
@@ -11,7 +12,7 @@ namespace DbDataKit.Web.Tests;
 /// </summary>
 public sealed class GroupTrustTests : IDisposable
 {
-    private readonly StateEngines _engines = new();
+    private readonly TestStateDatabases _engines = new();
     private readonly DirectoryInfo _directory = Directory.CreateTempSubdirectory("module-trust-");
     private readonly StateTestClock _clock = new(DateTimeOffset.Parse("2026-11-06T08:00:00Z"));
 
@@ -21,7 +22,7 @@ public sealed class GroupTrustTests : IDisposable
         _directory.Delete(recursive: true);
     }
 
-    private StateDatabase Open(string engine) => _engines.Provision(engine).Open([TrustModule.Module], new StateScope(Group: "main"), time: _clock);
+    private StateDatabase Open(string engine) => _engines.Create(engine).Open([TrustModule.Module], new StateScope(Group: "main"), time: _clock);
 
     private string ServerYaml(string instance) => Path.Combine(_directory.FullName, instance, "server.yaml");
 
@@ -31,7 +32,7 @@ public sealed class GroupTrustTests : IDisposable
     public void The_module_follows_the_conventions() => Assert.Empty(StateConventions.Violations(TrustModule.Module));
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.Servers), MemberType = typeof(TestEngines))]
     public void The_group_has_one_instance_id_the_first_instance_s_own(string engine)
     {
         var settings = new GroupSettings(Open(engine));
@@ -45,10 +46,10 @@ public sealed class GroupTrustTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.Servers), MemberType = typeof(TestEngines))]
     public void A_setting_is_written_once_and_replaced_only_while_it_is_still_the_value_read(string engine)
     {
-        var location = _engines.Provision(engine);   // two instances: one database
+        var location = _engines.Create(engine);   // two instances: one database
         var (a, b) = (new GroupSettings(location.Open([TrustModule.Module], new StateScope(Group: "main"))), new GroupSettings(location.Open([TrustModule.Module], new StateScope(Group: "main"))));
 
         Assert.Null(a.Get("certificate"));
@@ -60,10 +61,10 @@ public sealed class GroupTrustTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.Servers), MemberType = typeof(TestEngines))]
     public void A_pairing_made_through_one_instance_holds_at_another_and_an_unpairing_everywhere(string engine)
     {
-        var location = _engines.Provision(engine);
+        var location = _engines.Create(engine);
         var modules = new[] { TrustModule.Module };
         var (a, b) = (new StatePairedClients(location.Open(modules, new StateScope(Group: "main"))), new StatePairedClients(location.Open(modules, new StateScope(Group: "main"))));
         var console = Console("console-1");
@@ -83,7 +84,7 @@ public sealed class GroupTrustTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.Servers), MemberType = typeof(TestEngines))]
     public void A_client_its_server_yaml_listed_before_the_group_keeps_working_and_unpairing_removes_it_from_the_file_too(string engine)
     {
         var state = Open(engine);
@@ -97,7 +98,7 @@ public sealed class GroupTrustTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.Servers), MemberType = typeof(TestEngines))]
     public void A_code_made_through_one_instance_is_redeemed_once_through_any(string engine)
     {
         var state = Open(engine);
@@ -117,7 +118,7 @@ public sealed class GroupTrustTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.Servers), MemberType = typeof(TestEngines))]
     public void Of_instances_redeeming_one_code_at_once_one_wins(string engine)
     {
         var state = Open(engine);
@@ -130,7 +131,7 @@ public sealed class GroupTrustTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.Servers), MemberType = typeof(TestEngines))]
     public void A_code_expires_and_wrong_attempts_at_any_instance_add_up_until_every_code_is_thrown_away(string engine)
     {
         var state = Open(engine);
@@ -154,11 +155,11 @@ public sealed class GroupTrustTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.Servers), MemberType = typeof(TestEngines))]
     public void A_pairing_record_keeps_the_generation_the_client_reported_and_one_made_before_the_column_reads_as_none(string engine)
     {
         // plan 24a UC04: the trust module's second migration adds a nullable column; a database at the first version keeps its clients, with no generation
-        var location = _engines.Provision(engine);
+        var location = _engines.Create(engine);
         var first = new StateModule(TrustModule.Name, StateScopeKind.Group, [TrustModule.Module.Migrations[0]], retention: [.. TrustModule.Module.Retention.Where(r => r.Table == "pairing_code")]);
         var old = location.Open([first], new StateScope(Group: "main"), time: _clock);
         using (var connection = old.OpenConnection())
@@ -179,10 +180,10 @@ public sealed class GroupTrustTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.Servers), MemberType = typeof(TestEngines))]
     public void Two_groups_in_one_database_have_their_own_trust(string engine)
     {
-        var location = _engines.Provision(engine);
+        var location = _engines.Create(engine);
         var main = new StatePairedClients(location.Open([TrustModule.Module], new StateScope(Group: "main")));
         var eu = new StatePairedClients(location.Open([TrustModule.Module], new StateScope(Group: "eu")));
 
@@ -193,7 +194,7 @@ public sealed class GroupTrustTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.Servers), MemberType = typeof(TestEngines))]
     public void The_retention_job_sweeps_long_expired_codes_and_never_touches_pairings(string engine)
     {
         var state = Open(engine);

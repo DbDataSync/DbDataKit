@@ -1,3 +1,4 @@
+using DbDataKit.Testing.State;
 using DbDataKit.Runner.Scheduler;
 using DbDataKit.Runner.Staging;
 using DbDataKit.Scheduling;
@@ -14,7 +15,7 @@ namespace DbDataKit.Runner.Tests;
 /// </summary>
 public sealed class RuntimeTests
 {
-    public static TheoryData<string> Engines => StateEngines.Engines;
+    public static TheoryData<string> Engines => [.. TestEngines.ServerIds];
 
     private const string Engine = "engine";
     private const string Definition = "orders-set";
@@ -37,12 +38,12 @@ public sealed class RuntimeTests
 
     private sealed class Rig : IDisposable
     {
-        private readonly StateEngines _engines = new();
+        private readonly TestStateDatabases _engines = new();
         private readonly string _directory = Directory.CreateTempSubdirectory("dbdatakit-runtime-").FullName;
 
         public Rig(string engine, TimeSpan? maxWait = null)
         {
-            Database = _engines.Provision(engine).Open([DefinitionsModule.Module, PayloadStore.Module, ProgressModule.Module, RunnerModule.Module, SchedulingModule.Module, RunsModule.Module], StateScope.Standalone, time: Clock);
+            Database = _engines.Create(engine).Open([DefinitionsModule.Module, PayloadStore.Module, ProgressModule.Module, RunnerModule.Module, SchedulingModule.Module, RunsModule.Module], StateScope.Standalone, time: Clock);
             Payloads = new PayloadStore(Database);
             Publisher = new DefinitionPublisher(Database, null);
             Cache = new ArtifactCache(Path.Combine(_directory, "cache"), new PayloadArtifactSource(Payloads));
@@ -68,7 +69,7 @@ public sealed class RuntimeTests
 
         public (Guid Id, StagingFollower Follower) Instance(Func<PackageManifest, string?>? contracts = null, string platform = Linux)
         {
-            var id = Instances.Register("dbdatarunner", "host-" + Guid.NewGuid().ToString("N")[..4], "1.0");
+            var id = Instances.Register("dbdatakit-runner", "host-" + Guid.NewGuid().ToString("N")[..4], "1.0");
             return (id, new StagingFollower(Database, Publisher, Cache, Activator, new StagingOptions { Instance = () => id, Contracts = contracts, Platform = platform }));
         }
 

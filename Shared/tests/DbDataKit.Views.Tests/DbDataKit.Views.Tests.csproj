@@ -10,7 +10,6 @@
     <ProjectReference Include="..\..\src\DbDataKit.Semantic\DbDataKit.Semantic.csproj" />
     <!-- the published kinds (DBR10) are tested on the state database of every engine: the same throwaway database per engine the State tests use -->
     <ProjectReference Include="..\..\src\DbDataKit.State.Engines\DbDataKit.State.Engines.csproj" />
-    <Compile Include="..\DbDataKit.State.Tests\StateEngines.cs" Link="StateEngines.cs" />
   </ItemGroup>
   <ItemGroup>
     <!-- the documents and goldens the TypeScript tests of @dbdatakit/visuals read too -->

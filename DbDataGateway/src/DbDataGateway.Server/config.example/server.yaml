@@ -79,7 +79,7 @@ compression: { mode: arrow, codec: zstd, level: 3, allowClientOverride: true }
 # state:
 #   engine: postgres                     # sqlite (the default), mssql or postgres
 #   connection: Host=db;Database=dbdatagateway_state;Username=gateway;Password=secret:state-db
-#   namespaces: { default: { schema: dbdatagateway } }
+#   namespaces: { default: { schema: dbdatakit_gateway } }
 #   retention: { days: 30 }
 # How often an instance looks for definitions published to its group, in seconds (1 to 300; 5 unless set here):
 #   definitionPollSeconds: 5

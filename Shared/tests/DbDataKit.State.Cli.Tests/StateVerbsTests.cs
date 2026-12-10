@@ -1,7 +1,6 @@
 using System.Data.Common;
 using DbDataKit.Secrets;
-using Microsoft.Data.SqlClient;
-using Npgsql;
+using DbDataKit.Testing.State;
 using static DbDataKit.State.Cli.Tests.StateCliHarness;
 
 namespace DbDataKit.State.Cli.Tests;
@@ -30,8 +29,8 @@ public sealed class StateVerbsTests : IDisposable
         Assert.Equal(2, (int)shown.Data["pending_migrations"]!);
         if (engine == StateEngineIds.Sqlite)
         {
-            Assert.False(File.Exists(db.Target));
-            Assert.False(Directory.Exists(Path.GetDirectoryName(db.Target)), "show made the folder");
+            Assert.False(File.Exists(db.RealConnection));
+            Assert.False(Directory.Exists(Path.GetDirectoryName(db.RealConnection)), "show made the folder");
         }
         else
         {
@@ -44,7 +43,7 @@ public sealed class StateVerbsTests : IDisposable
     public async Task Show_lists_each_module_with_its_registered_version_its_place_and_the_registry(string engine)
     {
         var db = _h.Provision(engine);
-        db.Open([Module("alpha"), Module("beta", 1)]);
+        Open(db, [Module("alpha"), Module("beta", 1)]);
 
         var shown = await RunAsync(Context(db, [Module("alpha"), Module("beta", 1)]), "show");
 
@@ -59,7 +58,7 @@ public sealed class StateVerbsTests : IDisposable
         Assert.Equal(engine, (string)shown.Data["engine"]!);
         if (engine == StateEngineIds.Sqlite)
         {
-            Assert.Contains(db.Target, shown.Out);
+            Assert.Contains(db.RealConnection, shown.Out);
             Assert.True((long)shown.Data["file_size"]! > 0);
         }
         else
@@ -75,7 +74,7 @@ public sealed class StateVerbsTests : IDisposable
     public async Task Pending_migrations_are_reported_and_show_does_not_apply_them(string engine)
     {
         var db = _h.Provision(engine);
-        db.Open([Module("alpha", 1)]);   // the database as an older binary made it
+        Open(db, [Module("alpha", 1)]);   // the database as an older binary made it
 
         var shown = await RunAsync(Context(db, [Module("alpha")]), "show");   // this binary has two migrations
 
@@ -94,7 +93,7 @@ public sealed class StateVerbsTests : IDisposable
         Assert.Contains("1 migration(s) pending", tested.Out);
     }
 
-    private static bool TableExists(StateCliHarness.Db db, string table)
+    private static bool TableExists(TestStateDatabase db, string table)
     {
         try { db.Scalar($"SELECT COUNT(*) FROM {table};"); return true; }
         catch (Exception ex) when (ex is DbException) { return false; }
@@ -105,12 +104,12 @@ public sealed class StateVerbsTests : IDisposable
     public async Task A_password_is_never_printed_and_a_secret_reference_is_shown_as_the_reference(string engine)
     {
         var db = _h.Provision(engine);
-        var login = db.CreateLogin(_h.OnDispose);
-        db.Open([Module("alpha")]);
-        db.Grant([Module("alpha")], login, GrantLevel.Runtime);
+        var login = db.CreateLogin(Password);
+        Open(db, [Module("alpha")]);
+        Grant(db, [Module("alpha")], login, GrantLevel.Runtime);
 
         // the password written in the settings
-        var literal = Context(db, [Module("alpha")], db.As(login, Password));
+        var literal = Context(db, [Module("alpha")], db.ConnectionWith(user: login, password: Password));
         foreach (var verb in new[] { "show", "test" })
         {
             var ran = await RunAsync(literal, verb);
@@ -120,7 +119,7 @@ public sealed class StateVerbsTests : IDisposable
         }
 
         // the password a reference: shown as the reference, resolved only to connect
-        var reference = engine == StateEngineIds.MsSql ? new SqlConnectionStringBuilder(db.Target) { UserID = login, Password = "secret:state-db" }.ConnectionString : new NpgsqlConnectionStringBuilder(db.Target) { Username = login, Password = "secret:state-db" }.ConnectionString;
+        var reference = db.ConnectionWith(user: login, password: "secret:state-db");
         var resolver = new SecretResolverChain([new EnvSecretProvider(name => name == "DBDATAKIT_SECRET_STATE_DB" ? Password : null)]);
         var viaReference = Context(db, [Module("alpha")], reference, secrets: () => resolver);
         foreach (var verb in new[] { "show", "test" })
@@ -136,7 +135,7 @@ public sealed class StateVerbsTests : IDisposable
     public async Task A_product_with_no_module_list_says_so()
     {
         var db = _h.Provision(StateEngineIds.Sqlite);
-        db.Open([Module("alpha")]);
+        Open(db, [Module("alpha")]);
         var context = Context(db, null);
 
         var shown = await RunAsync(context, "show");
@@ -155,7 +154,7 @@ public sealed class StateVerbsTests : IDisposable
     public async Task Test_passes_on_a_working_database_and_lists_its_steps_in_order(string engine)
     {
         var db = _h.Provision(engine);
-        db.Open([Module("alpha")]);
+        Open(db, [Module("alpha")]);
 
         var ran = await RunAsync(Context(db, [Module("alpha")]), "test");
 
@@ -170,9 +169,9 @@ public sealed class StateVerbsTests : IDisposable
     public async Task A_bad_password_is_refused_with_its_own_exit_code_and_the_fix(string engine)
     {
         var db = _h.Provision(engine);
-        var login = db.CreateLogin(_h.OnDispose);
+        var login = db.CreateLogin(Password);
 
-        var ran = await RunAsync(Context(db, [Module("alpha")], db.As(login, "Wrong_Pw_" + Password)), "test");
+        var ran = await RunAsync(Context(db, [Module("alpha")], db.ConnectionWith(user: login, password: "Wrong_Pw_" + Password)), "test");
 
         Assert.Equal(StateExit.LoginRefused, ran.Exit);
         Assert.Contains($"The login '{login}' was refused", ran.Error);
@@ -187,7 +186,7 @@ public sealed class StateVerbsTests : IDisposable
     {
         var db = _h.Provision(engine);
 
-        var missing = await RunAsync(Context(db, [Module("alpha")], db.WithDatabase("nodb_" + Guid.NewGuid().ToString("N"))), "test");
+        var missing = await RunAsync(Context(db, [Module("alpha")], db.ConnectionWith(database: "nodb_" + Guid.NewGuid().ToString("N"))), "test");
         Assert.Equal(StateExit.Unreachable, missing.Exit);
         Assert.Contains("does not exist", missing.Error);
 
@@ -204,9 +203,9 @@ public sealed class StateVerbsTests : IDisposable
     public async Task A_login_with_no_rights_cannot_read_the_registry_and_one_with_too_few_lacks_named_rights(string engine)
     {
         var db = _h.Provision(engine);
-        db.Open([Module("alpha")]);
-        var login = db.CreateLogin(_h.OnDispose);
-        var context = Context(db, [Module("alpha")], db.As(login, Password));
+        Open(db, [Module("alpha")]);
+        var login = db.CreateLogin(Password);
+        var context = Context(db, [Module("alpha")], db.ConnectionWith(user: login, password: Password));
 
         var none = await RunAsync(context, "test");
         Assert.Equal(StateExit.Registry, none.Exit);
@@ -215,14 +214,14 @@ public sealed class StateVerbsTests : IDisposable
         Assert.DoesNotContain(Password, none.All);
 
         // the registry, and nothing else: it reads, and then misses what the module's tables need
-        db.Grant([], login, GrantLevel.Runtime);
+        Grant(db, [], login, GrantLevel.Runtime);
         var few = await RunAsync(context, "test");
         Assert.Equal(StateExit.Rights, few.Exit);
         Assert.Contains("lacks", few.Error);
         Assert.Contains("state grants --login " + login, few.Error);
 
         // what the grants verb prints for the layout is enough
-        db.Grant([Module("alpha")], login, GrantLevel.Runtime);
+        Grant(db, [Module("alpha")], login, GrantLevel.Runtime);
         var enough = await RunAsync(context, "test");
         Assert.Equal(0, enough.Exit);
     }
@@ -232,17 +231,17 @@ public sealed class StateVerbsTests : IDisposable
     public async Task Pending_migrations_a_login_may_not_apply_are_a_failure_of_their_own(string engine)
     {
         var db = _h.Provision(engine);
-        db.Open([Module("alpha", 1)]);
-        var login = db.CreateLogin(_h.OnDispose);
-        db.Grant([Module("alpha", 1)], login, GrantLevel.Runtime);
-        var context = Context(db, [Module("alpha")], db.As(login, Password));
+        Open(db, [Module("alpha", 1)]);
+        var login = db.CreateLogin(Password);
+        Grant(db, [Module("alpha", 1)], login, GrantLevel.Runtime);
+        var context = Context(db, [Module("alpha")], db.ConnectionWith(user: login, password: Password));
 
         var blocked = await RunAsync(context, "test");
         Assert.Equal(StateExit.PendingBlocked, blocked.Exit);
         Assert.Contains("1 migration(s) are pending", blocked.Error);
         Assert.Contains("--migrate", blocked.Error);
 
-        db.Grant([Module("alpha")], login, GrantLevel.Migrate);
+        Grant(db, [Module("alpha")], login, GrantLevel.Migrate);
         Assert.Equal(0, (await RunAsync(context, "test")).Exit);
     }
 
@@ -251,7 +250,7 @@ public sealed class StateVerbsTests : IDisposable
     public async Task An_engine_older_than_the_oldest_supported_is_refused_naming_the_oldest(string engine)
     {
         var db = _h.Provision(engine);
-        db.Open([Module("alpha")]);
+        Open(db, [Module("alpha")]);
         var old = engine switch { StateEngineIds.MsSql => "15.0.4000.1", StateEngineIds.Postgres => "15.4", _ => "3.34.1" };
 
         var ran = await RunAsync(Context(db, [Module("alpha")], version: _ => old), "test");
@@ -287,7 +286,7 @@ public sealed class StateVerbsTests : IDisposable
     {
         var db = _h.Provision(engine);
         var layout = StateLayout.Create(engine, [Module("alpha")], StateScope.Install);
-        if (engine == StateEngineIds.Sqlite) Directory.CreateDirectory(Path.GetDirectoryName(db.Target)!);
+        if (engine == StateEngineIds.Sqlite) Directory.CreateDirectory(Path.GetDirectoryName(db.RealConnection)!);
         else db.Scalar(StateDialect.For(engine).CreateSchema(layout.Namespace("alpha").Schema!)!);
         db.Scalar($"CREATE TABLE {layout.Table("alpha", "item")} (somebody_elses_column {(engine == StateEngineIds.Sqlite ? "TEXT" : "int")});");
 
@@ -303,7 +302,7 @@ public sealed class StateVerbsTests : IDisposable
     public async Task A_database_the_service_would_refuse_is_said_so_with_what_to_do(string engine)
     {
         var db = _h.Provision(engine);
-        db.Open([Module("alpha")]);
+        Open(db, [Module("alpha")]);
 
         // the settings moved the namespace
         var moved = new StateNamespaceSettings { Modules = new Dictionary<string, NamespaceSetting> { ["alpha"] = new(Schema: engine == StateEngineIds.Sqlite ? null : "elsewhere", Prefix: "other_") } };
@@ -321,7 +320,7 @@ public sealed class StateVerbsTests : IDisposable
     public async Task A_database_of_the_old_structure_is_refused_naming_it()
     {
         var db = _h.Provision(StateEngineIds.Sqlite);
-        _ = new StateDatabase(db.Target, new StateSchema(["CREATE TABLE legacy_thing (id TEXT PRIMARY KEY);"]));
+        _ = new StateDatabase(db.RealConnection, new StateSchema(["CREATE TABLE legacy_thing (id TEXT PRIMARY KEY);"]));
 
         var ran = await RunAsync(Context(db, [Module("alpha")]), "test");
 
@@ -334,18 +333,18 @@ public sealed class StateVerbsTests : IDisposable
     {
         var db = _h.Provision(StateEngineIds.Sqlite);
 
-        var unknown = new StateVerbContext("tool", "the test tool", _ => new StateTarget(new StateSettings("oracle"), db.Target), [Module("alpha")], StateScope.Install, ["repo"], "[--repo <directory>]");
+        var unknown = new StateVerbContext("tool", "the test tool", _ => new StateTarget(new StateSettings("oracle"), db.RealConnection), [Module("alpha")], StateScope.Install, ["repo"], "[--repo <directory>]");
         var ran = await RunAsync(unknown, "test");
         Assert.Equal(StateExit.Settings, ran.Exit);
         Assert.Contains("sqlite, mssql or postgres", ran.Error);
 
-        var noConnection = new StateVerbContext("tool", "the test tool", _ => new StateTarget(new StateSettings("postgres"), db.Target), [Module("alpha")], StateScope.Install, ["repo"], "[--repo <directory>]");
+        var noConnection = new StateVerbContext("tool", "the test tool", _ => new StateTarget(new StateSettings("postgres"), db.RealConnection), [Module("alpha")], StateScope.Install, ["repo"], "[--repo <directory>]");
         var none = await RunAsync(noConnection, "show");
         Assert.Equal(StateExit.Settings, none.Exit);
         Assert.Contains("state.connection", none.Error);
 
         var resolver = new SecretResolverChain([new EnvSecretProvider(_ => null)]);
-        var missingSecret = new StateVerbContext("tool", "the test tool", _ => new StateTarget(new StateSettings("postgres", "Host=127.0.0.1;Port=1;Username=u;Password=secret:nobody-has-this;Database=d"), db.Target, () => resolver), [Module("alpha")], StateScope.Install, ["repo"], "[--repo <directory>]");
+        var missingSecret = new StateVerbContext("tool", "the test tool", _ => new StateTarget(new StateSettings("postgres", "Host=127.0.0.1;Port=1;Username=u;Password=secret:nobody-has-this;Database=d"), db.RealConnection, () => resolver), [Module("alpha")], StateScope.Install, ["repo"], "[--repo <directory>]");
         var unresolved = await RunAsync(missingSecret, "test");
         Assert.Equal(StateExit.Settings, unresolved.Exit);
         Assert.Contains("nobody-has-this", unresolved.Error);
@@ -377,7 +376,7 @@ public sealed class StateVerbsTests : IDisposable
     public async Task Grants_prints_the_statements_for_the_products_modules()
     {
         var db = _h.Provision(StateEngineIds.Sqlite);
-        var context = new StateVerbContext("tool", "the test tool", args => new StateTarget(new StateSettings(args.Get("engine")), db.Target), [Module("alpha")], StateScope.Install, ["engine"], "[--engine mssql|postgres]");
+        var context = new StateVerbContext("tool", "the test tool", args => new StateTarget(new StateSettings(args.Get("engine")), db.RealConnection), [Module("alpha")], StateScope.Install, ["engine"], "[--engine mssql|postgres]");
 
         var ran = await RunAsync(context, "grants", "--login", "svc", "--engine", "postgres");
 
@@ -440,7 +439,7 @@ public sealed class StateVerbsTests : IDisposable
     public async Task Test_fails_with_its_own_exit_code_when_a_module_needs_a_feature_the_engine_lacks(string engine)
     {
         var db = _h.Provision(engine);
-        db.Open([Module("alpha")]);
+        Open(db, [Module("alpha")]);
 
         var ran = await RunAsync(Context(db, [Module("alpha"), Knowledge()]) with { FeatureProbe = new FakeFeatures(FeatureStatus.Missing) }, "test");
 
@@ -457,7 +456,7 @@ public sealed class StateVerbsTests : IDisposable
     public async Task Test_names_the_modules_that_need_a_feature_when_the_engine_has_it(string engine)
     {
         var db = _h.Provision(engine);
-        db.Open([Module("alpha")]);
+        Open(db, [Module("alpha")]);
 
         var ran = await RunAsync(Context(db, [Module("alpha"), Knowledge()]) with { FeatureProbe = new FakeFeatures(FeatureStatus.Enabled) }, "test");
 
@@ -473,7 +472,7 @@ public sealed class StateVerbsTests : IDisposable
     public async Task Show_lists_the_engine_features_and_the_modules_whose_need_is_not_met(string engine)
     {
         var db = _h.Provision(engine);
-        db.Open([Module("alpha")]);
+        Open(db, [Module("alpha")]);
 
         var shown = await RunAsync(Context(db, [Module("alpha"), Knowledge()]) with { FeatureProbe = new FakeFeatures(FeatureStatus.Missing) }, "show");
 

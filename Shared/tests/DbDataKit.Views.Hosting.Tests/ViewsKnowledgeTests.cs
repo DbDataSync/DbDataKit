@@ -1,7 +1,7 @@
+using DbDataKit.Testing.State;
 using DbDataKit.Knowledge;
 using DbDataKit.ReportCatalogs;
 using DbDataKit.State;
-using DbDataKit.State.Tests;
 using DbDataKit.Views.Tests;
 
 namespace DbDataKit.Views.Hosting.Tests;
@@ -12,7 +12,7 @@ namespace DbDataKit.Views.Hosting.Tests;
 /// </summary>
 public sealed class ViewsKnowledgeTests : IDisposable
 {
-    private readonly StateEngines engines = new();
+    private readonly TestStateDatabases engines = new();
 
     public void Dispose() => engines.Dispose();
 

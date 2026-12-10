@@ -1,9 +1,10 @@
+using DbDataKit.Testing.State;
 namespace DbDataKit.State.Tests;
 
 /// <summary>Plan 29a Q03: the conventions as a check, and the convention types as values, on every engine.</summary>
 public sealed class StateConventionsTests : IDisposable
 {
-    private readonly StateEngines _engines = new();
+    private readonly TestStateDatabases _engines = new();
 
     public void Dispose() => _engines.Dispose();
 
@@ -50,7 +51,7 @@ public sealed class StateConventionsTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void The_convention_types_round_trip_the_same_on_every_engine(string engine)
     {
         var module = Module(
@@ -64,7 +65,7 @@ public sealed class StateConventionsTests : IDisposable
                 row_version {{int}} NOT NULL
             );
             """);
-        var database = _engines.Provision(engine).Open([module]);
+        var database = _engines.Create(engine).Open([module], StateScope.Install);
         var id = database.NewId();
         var at = new DateTimeOffset(2026, 11, 6, 9, 15, 30, 123, TimeSpan.FromHours(-5)).AddTicks(4560);
         byte[] bytes = [0, 1, 2, 255];
@@ -90,11 +91,11 @@ public sealed class StateConventionsTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void Times_order_as_time_does_so_a_comparison_in_sql_means_what_it_says(string engine)
     {
         var module = Module("CREATE TABLE {table:event} (id {{uuid}} PRIMARY KEY, at {{key}} NULL, happened_at {{time}} NOT NULL);");
-        var database = _engines.Provision(engine).Open([module]);
+        var database = _engines.Create(engine).Open([module], StateScope.Install);
         // the awkward ones for text: whole seconds, then a fraction, then a later hour, across a day boundary
         DateTimeOffset[] times =
         [
@@ -152,8 +153,8 @@ public sealed class StateConventionsTests : IDisposable
     public void New_ids_are_version_7_and_follow_the_clock()
     {
         var clock = new StateTestClock(DateTimeOffset.Parse("2026-11-06T00:00:00Z"));
-        using var engines = new StateEngines();
-        var database = engines.Provision(StateEngineIds.Sqlite).Open([Module("CREATE TABLE {table:t} (id {{uuid}} PRIMARY KEY);")], time: clock);
+        using var engines = new TestStateDatabases();
+        var database = engines.Create(StateEngineIds.Sqlite).Open([Module("CREATE TABLE {table:t} (id {{uuid}} PRIMARY KEY);")], StateScope.Install, time: clock);
 
         var first = database.NewId();
         clock.Advance(TimeSpan.FromMinutes(5));
@@ -164,11 +165,11 @@ public sealed class StateConventionsTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void A_versioned_update_applies_once_and_the_second_writer_is_refused(string engine)
     {
         var module = Module("CREATE TABLE {table:position} (id {{key}} PRIMARY KEY, value {{key}} NOT NULL, row_version {{int}} NOT NULL);");
-        var database = _engines.Provision(engine).Open([module]);
+        var database = _engines.Create(engine).Open([module], StateScope.Install);
         using var connection = database.OpenConnection();
         using (var insert = database.Command("sample", connection, "INSERT INTO {table:position} (id, value, row_version) VALUES ('c', 'a', 1);"))
             insert.ExecuteNonQuery();

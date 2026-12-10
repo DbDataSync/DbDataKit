@@ -16,7 +16,7 @@ public static class GatewayState
     public const string FileName = "state.db";
 
     /// <summary>The service name the gateway records on what it writes to a database it may share (the feed's and the audit's <c>service_id</c>).</summary>
-    public const string ServiceId = "dbdatagateway";
+    public const string ServiceId = "dbdatakit-gateway";
 
     /// <summary>The group the instances of one gateway belong to when none is named: every instance that shares a database and does not say otherwise is one group.</summary>
     public const string DefaultGroup = "main";

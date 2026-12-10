@@ -1,3 +1,4 @@
+using DbDataKit.Testing.State;
 namespace DbDataKit.State.Tests;
 
 /// <summary>
@@ -8,7 +9,7 @@ public sealed class InstanceGenerationTests : IDisposable
 {
     private static readonly DateTimeOffset Start = DateTimeOffset.Parse("2026-11-07T12:00:00Z");
 
-    private readonly StateEngines _engines = new();
+    private readonly TestStateDatabases _engines = new();
     private readonly StateTestClock _clock = new(Start);
 
     public void Dispose() => _engines.Dispose();
@@ -29,15 +30,15 @@ public sealed class InstanceGenerationTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void Two_runner_instances_at_different_generations_are_both_listed_with_their_numbers_and_the_older_one_is_marked(string engine)
     {
-        var location = _engines.Provision(engine);
+        var location = _engines.Create(engine);
         var database = location.Open([RunnerModule.Module], StateScope.Standalone, time: _clock);
         var instances = new RunnerInstances(database);
-        var current = instances.Register("dbdatarunner", "host-new", "2026.11.7.1200", generation: 3);
-        var behind = instances.Register("dbdatarunner", "host-old", "2026.9.1.0900", generation: 1);
-        var unknown = instances.Register("dbdatarunner", "host-unknown", "2026.1.1.0900");
+        var current = instances.Register("dbdatakit-runner", "host-new", "2026.11.7.1200", generation: 3);
+        var behind = instances.Register("dbdatakit-runner", "host-old", "2026.9.1.0900", generation: 1);
+        var unknown = instances.Register("dbdatakit-runner", "host-unknown", "2026.1.1.0900");
 
         Assert.Equal(3, instances.Get(current)!.Generation);
         Assert.Equal(1, instances.Get(behind)!.Generation);
@@ -65,16 +66,16 @@ public sealed class InstanceGenerationTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void A_runner_row_from_before_the_columns_is_read_without_a_generation_and_the_guard_still_names_a_blocking_instance(string engine)
     {
-        var location = _engines.Provision(engine);
+        var location = _engines.Create(engine);
         // the module as the release before this one made it (three migrations, the guard's N-1 allows the fourth beside it) and as the one two releases back made it (two migrations)
         StateModule Cut(int migrations, int compatible) => new("runner", StateScopeKind.Group, RunnerModule.Module.Migrations.Take(migrations).ToList(), compatibleWithPrevious: compatible, retention: RunnerModule.Module.Retention);
         var old = location.Open([Cut(2, 1)], StateScope.Standalone, time: _clock);
         using (var connection = old.OpenConnection())
         {
-            using var insert = old.Command("runner", connection, "INSERT INTO {table:instance} (id, runner, host, version, started_at, heartbeat_at, state, software_version, module_versions) VALUES ($id, 'dbdatarunner', 'host-old', '1.0.0', $at, $at, 'Running', '1.0.0', 'runner=2');");
+            using var insert = old.Command("runner", connection, "INSERT INTO {table:instance} (id, runner, host, version, started_at, heartbeat_at, state, software_version, module_versions) VALUES ($id, 'dbdatakit-runner', 'host-old', '1.0.0', $at, $at, 'Running', '1.0.0', 'runner=2');");
             insert.Bind(old, "id", Guid.NewGuid()).Bind(old, "at", _clock.GetUtcNow()).ExecuteNonQuery();
         }
 
@@ -89,7 +90,7 @@ public sealed class InstanceGenerationTests : IDisposable
         var formats = Guid.NewGuid();
         using (var connection = three.OpenConnection())
         {
-            using var insert = three.Command("runner", connection, "INSERT INTO {table:instance} (id, runner, host, version, started_at, heartbeat_at, state, software_version, module_versions, definition_formats) VALUES ($id, 'dbdatarunner', 'host-three', '3.0.0', $at, $at, 'Running', '3.0.0', 'runner=3', 'integration=1-1');");
+            using var insert = three.Command("runner", connection, "INSERT INTO {table:instance} (id, runner, host, version, started_at, heartbeat_at, state, software_version, module_versions, definition_formats) VALUES ($id, 'dbdatakit-runner', 'host-three', '3.0.0', $at, $at, 'Running', '3.0.0', 'runner=3', 'integration=1-1');");
             insert.Bind(three, "id", formats).Bind(three, "at", _clock.GetUtcNow()).ExecuteNonQuery();
         }
 

@@ -320,7 +320,7 @@ jobs:
           [ "$status" = healthy ] || { echo "the container is $status, not healthy" >&2; exit 1; }
       - name: Answer, serve the app, make an invitation
         run: |
-          curl -skf https://localhost:7800/version | grep -q '"product":"dbdatakit"'
+          curl -skf https://localhost:7800/version | grep -q '"product":"dbdatakit-console"'
           curl -skf https://localhost:7800/ | grep -q '<div id="root">'
           test "$(curl -sk -o /dev/null -w '%{http_code}' https://localhost:7800/api/users)" = 401
           docker exec ddk dotnet /app/dbdatakit-console.dll user invite --email ci@example.invalid --url https://localhost:7800 | grep -q '/invite#'
@@ -348,6 +348,6 @@ jobs:
           name: gateway
           dockerfile: DbDataGateway/Dockerfile
       - name: Gateway and console
-        run: dist/compose/check.sh dist/compose/gateway.yml dbdatagateway
+        run: dist/compose/check.sh dist/compose/gateway.yml dbdatakit-gateway
       - name: The whole suite (docs/quickstart.md)
-        run: dist/compose/check.sh dist/compose/quickstart.yml dbdatagateway
+        run: dist/compose/check.sh dist/compose/quickstart.yml dbdatakit-gateway

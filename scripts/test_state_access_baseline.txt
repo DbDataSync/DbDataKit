@@ -1,0 +1,4 @@
+# The C# test files that use the test state library and also name a server provider's types, and how many lines each
+# (scripts/check_test_state_access.py). Each says why; the list only shrinks.
+# the replication's source, target and warehouse are data databases the helper makes on the test servers, not the Runner's state
+DbDataKit/tests/DbDataKit.Server.Servers.Tests/SyncOnRunner.cs: 20

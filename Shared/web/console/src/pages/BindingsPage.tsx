@@ -40,7 +40,7 @@ export function BindingsPanel({ kinds, showRunner = true, showFile = true }: { k
   const versions = (view.data?.connections ?? []).map((c) => `${c.name}:${c.version ?? ''}`).join('|')
   // the slots of the packages of every paired Runner that answers (the console runs no package itself, plan 35 I2)
   const servers = useQuery({ queryKey: instancesKey, queryFn: consoleApi.instances.list, enabled: wantRunner })
-  const runners = (servers.data ?? []).filter((s) => s.product === 'dbdatarunner' && s.reachable).map((s) => s.id)
+  const runners = (servers.data ?? []).filter((s) => s.product === 'dbdatakit-runner' && s.reachable).map((s) => s.id)
   const runner = useQuery({ queryKey: ['bindings', 'runner', versions, runners.join('|')], queryFn: () => loadAllRunnerSlots(runners, view.data?.connections ?? []), enabled: wantRunner && view.isSuccess && servers.isSuccess, retry: false })
   const [adding, setAdding] = useState<{ kind: SlotKind; name: string } | null>(null)
   const [newKind, setNewKind] = useState<SlotKind>(kinds?.[0] && kinds[0] !== 'runner' ? kinds[0] : 'model-chat')

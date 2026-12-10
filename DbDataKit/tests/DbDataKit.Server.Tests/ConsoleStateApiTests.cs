@@ -63,7 +63,7 @@ public sealed class ConsoleStateApiTests : IDisposable
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var state = JsonNode.Parse(text)!;
-        Assert.Equal("dbdatakit", (string?)state["product"]);
+        Assert.Equal("dbdatakit-console", (string?)state["product"]);
         Assert.Equal(engine == "mssql" ? StateEngineIds.MsSql : StateEngineIds.Postgres, (string?)state["engine"]);
         Assert.True((bool)state["connected"]!);
         Assert.Equal(0, (int)state["pending_migrations"]!);

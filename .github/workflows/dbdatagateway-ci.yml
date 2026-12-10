@@ -126,7 +126,7 @@ jobs:
         working-directory: .
         env:
           DBDATAKIT_TEST_STATE_ENGINE: postgres   # the state engine of this job's tests: testenv starts it and requires it (Shared/src/DbDataKit.Testing.State)
-        run: testenv/testenv.sh env dbdatagateway --dotenv >> "$GITHUB_ENV"
+        run: testenv/testenv.sh env dbdatakit-gateway --dotenv >> "$GITHUB_ENV"
       # the suite starts many hosts in one process, each with file watchers: the runner's 128 inotify instances ran out once (ConfigWatchTests)
       - name: Raise the inotify instance limit
         run: sudo sysctl -w fs.inotify.max_user_instances=1024

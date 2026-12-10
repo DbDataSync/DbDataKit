@@ -1,3 +1,4 @@
+using DbDataKit.Testing.State;
 using Microsoft.Extensions.Time.Testing;
 
 namespace DbDataKit.State.Tests;
@@ -8,16 +9,16 @@ namespace DbDataKit.State.Tests;
 /// </summary>
 public sealed class ModuleOneTimeValuesTests : IDisposable
 {
-    private readonly StateEngines _engines = new();
+    private readonly TestStateDatabases _engines = new();
 
     public void Dispose() => _engines.Dispose();
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void A_value_held_by_one_instance_is_taken_once_by_another(string engine)
     {
-        var location = _engines.Provision(engine);
-        var state = location.Open([IdentityModule.Module]);
+        var location = _engines.Create(engine);
+        var state = location.Open([IdentityModule.Module], StateScope.Install);
         var (a, b) = (new IdentityOneTimeValues(state), new IdentityOneTimeValues(state));
 
         a.Hold("passkey-assertion", "handle-1", "{\"challenge\":\"abc\"}", DateTimeOffset.UtcNow.AddMinutes(5));
@@ -29,27 +30,27 @@ public sealed class ModuleOneTimeValuesTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void An_expired_value_is_not_given_and_is_gone(string engine)
     {
-        var location = _engines.Provision(engine);
-        var state = location.Open([IdentityModule.Module]);
+        var location = _engines.Create(engine);
+        var state = location.Open([IdentityModule.Module], StateScope.Install);
         var start = DateTimeOffset.UtcNow;
         var clock = new FakeTimeProvider(start);
-        var values = new IdentityOneTimeValues(location.Open([IdentityModule.Module], time: clock));
+        var values = new IdentityOneTimeValues(location.Open([IdentityModule.Module], StateScope.Install, time: clock));
         values.Hold("upstream:entra", "state-1", "attempt", start.AddMinutes(10));
         clock.Advance(TimeSpan.FromMinutes(11));
         Assert.Null(values.Take("upstream:entra", "state-1"));
         // taken by the expired read: not there for a caller whose clock is still before the expiry
-        Assert.Null(new IdentityOneTimeValues(location.Open([IdentityModule.Module], time: new FakeTimeProvider(start))).Take("upstream:entra", "state-1"));
+        Assert.Null(new IdentityOneTimeValues(location.Open([IdentityModule.Module], StateScope.Install, time: new FakeTimeProvider(start))).Take("upstream:entra", "state-1"));
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void Of_instances_that_take_a_value_at_once_one_gets_it(string engine)
     {
-        var location = _engines.Provision(engine);
-        var state = location.Open([IdentityModule.Module]);
+        var location = _engines.Create(engine);
+        var state = location.Open([IdentityModule.Module], StateScope.Install);
         var instances = Enumerable.Range(0, 8).Select(_ => new IdentityOneTimeValues(state)).ToArray();
         for (var round = 0; round < 5; round++)
         {
@@ -60,13 +61,13 @@ public sealed class ModuleOneTimeValuesTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void A_key_claimed_by_one_instance_is_refused_by_another_until_it_is_forgotten(string engine)
     {
-        var location = _engines.Provision(engine);
-        var state = location.Open([IdentityModule.Module]);
+        var location = _engines.Create(engine);
+        var state = location.Open([IdentityModule.Module], StateScope.Install);
         var clock = new FakeTimeProvider(DateTimeOffset.UtcNow);
-        state = location.Open([IdentityModule.Module], time: clock);
+        state = location.Open([IdentityModule.Module], StateScope.Install, time: clock);
         var (a, b) = (new IdentityOneTimeValues(state), new IdentityOneTimeValues(state));
 
         Assert.True(a.TryClaim("management:proxy-1", "console-1\njti-1", clock.GetUtcNow().AddMinutes(10)));

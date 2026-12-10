@@ -7,7 +7,7 @@ import {
   type CompareItem, type CompareOutcome,
 } from '../bindingCompare'
 
-const COMPARABLE = new Set(['dbdatarunner', 'dbdatagateway'])
+const COMPARABLE = new Set(['dbdatakit-runner', 'dbdatakit-gateway'])
 
 /**
  * Compare, adopt and publish (plan 27a IX25, docs/channel-bindings.md): the console's bindings and connections beside a Runner's or a Gateway's, what differs marked, and per item **Adopt** (the other
@@ -18,7 +18,7 @@ export function BindingComparePanel() {
   const client = useQueryClient()
   const isAdmin = useIsAdmin()
   const servers = useQuery({ queryKey: instancesKey, queryFn: consoleApi.instances.list })
-  const options = (servers.data ?? []).filter((s) => s.product !== null && COMPARABLE.has(s.product) && s.reachable).map((s) => ({ id: s.id, name: `${s.name} (${s.product === 'dbdatagateway' ? 'Gateway' : 'Runner'})` }))
+  const options = (servers.data ?? []).filter((s) => s.product !== null && COMPARABLE.has(s.product) && s.reachable).map((s) => ({ id: s.id, name: `${s.name} (${s.product === 'dbdatakit-gateway' ? 'Gateway' : 'Runner'})` }))
   const [chosen, setServer] = useState('')
   // the first Runner or Gateway that answers until a person picks one (the console has no runner of its own to compare with, plan 35 I2)
   const server = chosen || options[0]?.id || ''

@@ -3,7 +3,7 @@ import { loadRuns, runnerRunRow, sortRuns, took, visible, type RunnerRun } from 
 import type { InstanceSummary } from './api'
 
 const server = (id: string, name: string, product: string): InstanceSummary => ({ id, name, url: 'https://x', product, version: '1', apiVersion: 1, reachable: true, ready: true, problem: null, pairedAt: null })
-const runner = server('r1', 'Runner prod', 'dbdatarunner')
+const runner = server('r1', 'Runner prod', 'dbdatakit-runner')
 
 const runnerRun = (over: Partial<RunnerRun> = {}): RunnerRun => ({ id: 'x', package: 'etl', channel: 'prod', task: 'extract', outcome: 'succeeded', started: '2026-11-10T11:00:00Z', finished: '2026-11-10T11:00:30Z', rows: 3, failed_item: null, failure: null, ...over })
 
@@ -20,7 +20,7 @@ describe('a runner run', () => {
 
 describe('the list', () => {
   it('is newest first across runners, with a run of unknown time last', () => {
-    const other = server('r2', 'Runner test', 'dbdatarunner')
+    const other = server('r2', 'Runner test', 'dbdatakit-runner')
     const rows = sortRuns([
       runnerRunRow(other, runnerRun({ id: '1', started: '2026-11-10T09:00:00Z', task: 'old' })),
       runnerRunRow(runner, runnerRun()),
@@ -54,11 +54,11 @@ describe('loading', () => {
       return answer({ error: 'down' }, 503)
     }) as typeof fetch
     try {
-      const down = server('r2', 'Runner down', 'dbdatarunner')
-      const { rows, problems } = await loadRuns([runner, down, server('g1', 'Gateway', 'dbdatagateway')])
+      const down = server('r2', 'Runner down', 'dbdatakit-runner')
+      const { rows, problems } = await loadRuns([runner, down, server('g1', 'Gateway', 'dbdatakit-gateway')])
       expect(asked).toContain('/relay/r1/api/v1/runs?limit=100')
       expect(asked.some((u) => u.startsWith('/relay/g1'))).toBe(false)
-      expect(rows.map((r) => r.product)).toEqual(['dbdatarunner'])
+      expect(rows.map((r) => r.product)).toEqual(['dbdatakit-runner'])
       expect(problems.map((p) => p.server)).toEqual(['Runner down'])
     } finally { globalThis.fetch = real }
   })

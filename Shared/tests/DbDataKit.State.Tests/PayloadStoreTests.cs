@@ -1,3 +1,4 @@
+using DbDataKit.Testing.State;
 using System.Security.Cryptography;
 
 namespace DbDataKit.State.Tests;
@@ -7,13 +8,13 @@ public sealed class PayloadStoreTests : IDisposable
 {
     private const int Mebi = 1024 * 1024;
 
-    private readonly StateEngines _engines = new();
+    private readonly TestStateDatabases _engines = new();
 
     public void Dispose() => _engines.Dispose();
 
     private (StateDatabase Database, PayloadStore Store) Open(string engine, int chunkSize = PayloadStore.DefaultChunkSize)
     {
-        var database = _engines.Provision(engine).Open([PayloadStore.Module]);
+        var database = _engines.Create(engine).Open([PayloadStore.Module], StateScope.Install);
         return (database, new PayloadStore(database, chunkSize));
     }
 
@@ -65,7 +66,7 @@ public sealed class PayloadStoreTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void A_payload_just_over_and_exactly_at_a_multiple_of_the_chunk_round_trips_on_every_engine(string engine)
     {
         var (_, store) = Open(engine, chunkSize: 4096);
@@ -85,7 +86,7 @@ public sealed class PayloadStoreTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public async Task A_twenty_mebibyte_payload_streams_in_and_out_holding_a_few_chunks(string engine)
     {
         var (_, store) = Open(engine);
@@ -130,7 +131,7 @@ public sealed class PayloadStoreTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void A_changed_byte_is_found_when_the_payload_is_read_to_its_end(string engine)
     {
         var (database, store) = Open(engine, chunkSize: 1024);
@@ -161,7 +162,7 @@ public sealed class PayloadStoreTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void A_payload_its_writer_did_not_complete_cannot_be_read(string engine)
     {
         var (_, store) = Open(engine, chunkSize: 1024);
@@ -178,7 +179,7 @@ public sealed class PayloadStoreTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void A_missing_chunk_is_reported_by_payload_and_number(string engine)
     {
         var (database, store) = Open(engine, chunkSize: 1024);
@@ -198,7 +199,7 @@ public sealed class PayloadStoreTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void Delete_removes_the_payload_and_its_chunks(string engine)
     {
         var (database, store) = Open(engine, chunkSize: 1024);
@@ -217,9 +218,9 @@ public sealed class PayloadStoreTests : IDisposable
     [Fact]
     public void A_store_needs_the_module()
     {
-        using var engines = new StateEngines();
+        using var engines = new TestStateDatabases();
         var other = new StateModule("other", StateScopeKind.Install, ["CREATE TABLE {table:t} (id {{key}} PRIMARY KEY);"]);
-        var database = engines.Provision(StateEngineIds.Sqlite).Open([other]);
+        var database = engines.Create(StateEngineIds.Sqlite).Open([other], StateScope.Install);
 
         Assert.Throws<InvalidOperationException>(() => new PayloadStore(database));
     }

@@ -153,7 +153,7 @@ public static class WorkspaceManagement
             if (id is null || kind is null) return Results.Json(new { error = "The body is a JSON object with the project's \"id\" (and optionally a \"title\", a \"kind\", app by default, and a \"template\" of that kind)." }, statusCode: StatusCodes.Status400BadRequest);
             try
             {
-                var made = projects.Create(id, kind, title, new GitAuthor(Actor(token), $"{token.SubjectId}@dbdataworkspace.local"), token.SubjectId, template);
+                var made = projects.Create(id, kind, title, new GitAuthor(Actor(token), $"{token.SubjectId}@dbdatakit-workspace.local"), token.SubjectId, template);
                 Audit(token, "project.create", id, "ok");
                 return Results.Json(new { id = made.Id, kind = made.Kind, title = made.Title, workspaces = 0, created = made.CreatedAt }, statusCode: StatusCodes.Status201Created);
             }
@@ -168,7 +168,7 @@ public static class WorkspaceManagement
 
         // the calls the operations cover run them; the shared calls answer the rest (moving a file, the history, push and merge)
         WorkspaceScreenRoutes.Map(app, operations, pipeline);
-        DbDataKit.Authoring.WorkspaceApi.Map(app, projects, workspaces, new WorkspaceApiOptions("dbdataworkspace.local", Outbound: outbound, Changed: Recorder(store, log)));
+        DbDataKit.Authoring.WorkspaceApi.Map(app, projects, workspaces, new WorkspaceApiOptions("dbdatakit-workspace.local", Outbound: outbound, Changed: Recorder(store, log)));
 
         app.MapGet("/api/v1/projects/{project}/workspaces/{id}/events", (string project, string id, HttpContext context) =>
         {

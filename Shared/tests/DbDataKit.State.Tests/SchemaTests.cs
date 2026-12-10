@@ -1,34 +1,35 @@
+using DbDataKit.Testing.State;
 namespace DbDataKit.State.Tests;
 
 public sealed class SchemaTests : IDisposable
 {
-    private readonly StateEngines _engines = new();
+    private readonly TestStateDatabases _engines = new();
 
     public void Dispose() => _engines.Dispose();
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void The_shared_fragments_apply_and_reopening_does_not_reapply_them(string engine)
     {
-        var database = _engines.Open(engine);
+        var database = _engines.Create(engine).Open(StateTestSchema.Standard);
         var users = new UserStore(database);
         users.CreateUser("Ada", null, UserRole.Admin);
 
         using (var connection = database.OpenConnection())
-            Assert.Equal(StateEngines.Schema.Count, database.Dialect.GetSchemaVersion(connection));
+            Assert.Equal(StateTestSchema.Standard.Count, database.Dialect.GetSchemaVersion(connection));
 
         // opening again checks the version and applies nothing; the data is still there
         using (var connection = database.OpenConnection())
-            Assert.Equal(StateEngines.Schema.Count, database.Dialect.GetSchemaVersion(connection));
+            Assert.Equal(StateTestSchema.Standard.Count, database.Dialect.GetSchemaVersion(connection));
         Assert.True(users.Any());
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void A_product_adds_its_own_tables_after_the_shared_ones(string engine)
     {
         var schema = new StateSchema([IdentitySchema.Accounts, "CREATE TABLE Widgets (Id {{key}} PRIMARY KEY, Label {{text}} NULL);"]);
-        var database = _engines.Open(engine, schema);
+        var database = _engines.Create(engine).Open(schema);
 
         using var connection = database.OpenConnection();
         using var insert = database.Command(connection, "INSERT INTO Widgets (Id, Label) VALUES ($id, $label);");

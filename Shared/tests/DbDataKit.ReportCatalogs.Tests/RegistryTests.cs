@@ -1,6 +1,6 @@
+using DbDataKit.Testing.State;
 using DbDataKit.ReportCatalogs;
 using DbDataKit.State;
-using DbDataKit.State.Tests;
 using DbDataKit.Views;
 using DbDataKit.Views.Tests;
 
@@ -9,13 +9,13 @@ namespace DbDataKit.ReportCatalogs.Tests;
 /// <summary>Plan 32 RC02: the sink over plan 30's registry (kind <c>report-catalog</c>), on the state database of every engine the suite has.</summary>
 public sealed class RegistryTests : IDisposable
 {
-    private readonly StateEngines _engines = new();
+    private readonly TestStateDatabases _engines = new();
 
     public void Dispose() => _engines.Dispose();
 
     private (DefinitionStoreSnapshotSink Sink, DefinitionStore Store, DefinitionPublisher Publisher) Open(string? engine = null, string channel = "prod")
     {
-        var database = _engines.Provision(engine).Open([DefinitionsModule.Module, PayloadStore.Module], new StateScope(Group: "main"));
+        var database = _engines.Create(engine).Open([DefinitionsModule.Module, PayloadStore.Module], new StateScope(Group: "main"));
         var kinds = ReportCatalogDefinitions.Register(new DefinitionKinds());
         var publisher = new DefinitionPublisher(database, kinds, new PayloadStore(database), "serving");
         var store = new DefinitionStore(database);
@@ -27,7 +27,7 @@ public sealed class RegistryTests : IDisposable
         new ReportCatalogItem("r1", "/Sales/Quarterly", name, ReportItemTypes.External, "fake", "Revenue"));
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.Servers), MemberType = typeof(TestEngines))]
     public async Task A_run_publishes_version_1_a_second_run_publishes_nothing_and_a_change_publishes_version_2(string engine)
     {
         var (sink, store, _) = Open(engine);
@@ -39,7 +39,7 @@ public sealed class RegistryTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.Servers), MemberType = typeof(TestEngines))]
     public async Task A_failing_provider_leaves_the_served_version_and_a_channel_has_its_own_snapshot(string engine)
     {
         var (sink, store, publisher) = Open(engine);

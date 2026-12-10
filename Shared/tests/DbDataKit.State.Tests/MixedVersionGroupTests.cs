@@ -1,3 +1,4 @@
+using DbDataKit.Testing.State;
 namespace DbDataKit.State.Tests;
 
 /// <summary>
@@ -8,7 +9,7 @@ public sealed class MixedVersionGroupTests : IDisposable
 {
     private static readonly DateTimeOffset Start = DateTimeOffset.Parse("2026-11-07T10:00:00Z");
 
-    private readonly StateEngines _engines = new();
+    private readonly TestStateDatabases _engines = new();
     private readonly StateTestClock _clock = new(Start);
 
     public void Dispose() => _engines.Dispose();
@@ -38,21 +39,21 @@ public sealed class MixedVersionGroupTests : IDisposable
     private static GroupInstance Instance(string id, int? thingsVersion, string software = "1.0.0") =>
         new("serving", id, "host-a", 4242, Start, Start, software, thingsVersion is { } v ? new Dictionary<string, int> { ["things"] = v } : null);
 
-    private StateDatabase Open(StateEngines.Location location, int version, int compatible, IGroupInstanceSource? source) =>
+    private StateDatabase Open(TestStateDatabase location, int version, int compatible, IGroupInstanceSource? source) =>
         location.Open([Things(version, compatible)], StateScope.Standalone, time: _clock, groupInstances: source);
 
-    private static long Version(StateEngines.Location location) =>
-        Convert.ToInt64(location.Scalar(location.Engine switch
+    private static long Version(TestStateDatabase location) =>
+        Convert.ToInt64(location.Scalar(location.EngineId switch
         {
             StateEngineIds.Sqlite => "SELECT version FROM dbdatakit_modules WHERE module = 'things'",
             _ => "SELECT version FROM dbdatakit.modules WHERE module = 'things'",
         }));
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void A_migration_is_refused_naming_the_instance_while_a_live_incompatible_one_is_registered(string engine)
     {
-        var location = _engines.Provision(engine);
+        var location = _engines.Create(engine);
         Open(location, 1, 0, null);
         var source = new ListSource(Instance("inst-old", 1, "1.4.2"));
 
@@ -73,10 +74,10 @@ public sealed class MixedVersionGroupTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void A_module_that_declares_the_previous_version_compatible_applies_beside_it_and_refuses_an_older_one(string engine)
     {
-        var location = _engines.Provision(engine);
+        var location = _engines.Create(engine);
         Open(location, 1, 1, null);
 
         // N-1 is live: the migration to 2 applies
@@ -93,10 +94,10 @@ public sealed class MixedVersionGroupTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void A_row_that_records_no_versions_is_taken_to_run_the_version_the_database_is_at(string engine)
     {
-        var location = _engines.Provision(engine);
+        var location = _engines.Create(engine);
         Open(location, 1, 0, null);
         Assert.Throws<MigrationRefusedException>(() => Open(location, 2, 0, new ListSource(Instance("inst-unknown", null))));
         Open(location, 2, 1, new ListSource(Instance("inst-unknown", null)));
@@ -104,10 +105,10 @@ public sealed class MixedVersionGroupTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void An_instance_that_does_not_use_the_module_and_a_database_that_needs_no_migration_ask_nobody(string engine)
     {
-        var location = _engines.Provision(engine);
+        var location = _engines.Create(engine);
         Open(location, 1, 0, null);
         var other = new GroupInstance("serving", "inst-x", "h", 1, Start, Start, "1", new Dictionary<string, int> { ["unrelated"] = 1 });
         Open(location, 2, 0, new ListSource(other));
@@ -138,19 +139,19 @@ public sealed class MixedVersionGroupTests : IDisposable
     private void InsertOldRunner(StateDatabase old)
     {
         using var connection = old.OpenConnection();
-        using var insert = old.Command("runner", connection, "INSERT INTO {table:instance} (id, runner, host, version, started_at, heartbeat_at, state) VALUES ($id, 'dbdatarunner', 'host-old', '1.0.0', $at, $at, 'Running');");
+        using var insert = old.Command("runner", connection, "INSERT INTO {table:instance} (id, runner, host, version, started_at, heartbeat_at, state) VALUES ($id, 'dbdatakit-runner', 'host-old', '1.0.0', $at, $at, 'Running');");
         insert.Bind(old, "id", Guid.NewGuid()).Bind(old, "at", _clock.GetUtcNow());
         insert.ExecuteNonQuery();
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void The_runner_instance_row_carries_the_versions_and_a_lapsed_heartbeat_never_blocks(string engine)
     {
-        var location = _engines.Provision(engine);
+        var location = _engines.Create(engine);
         var database = location.Open([RunnerModule.Module], StateScope.Standalone, time: _clock);
         var instances = new RunnerInstances(database);
-        var id = instances.Register("dbdatarunner", "host-r", "2.0.0");
+        var id = instances.Register("dbdatakit-runner", "host-r", "2.0.0");
 
         var stored = instances.Get(id)!;
         Assert.Equal("2.0.0", stored.SoftwareVersion);
@@ -173,10 +174,10 @@ public sealed class MixedVersionGroupTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void The_real_source_guards_the_runner_migration_that_adds_the_version_columns(string engine)
     {
-        var location = _engines.Provision(engine);
+        var location = _engines.Create(engine);
         InsertOldRunner(location.Open([RunnerV1(0)], StateScope.Standalone, time: _clock));
         var source = new StandardGroupInstanceSource();
 
@@ -192,10 +193,10 @@ public sealed class MixedVersionGroupTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void The_real_source_lets_the_migration_through_when_the_module_declares_the_previous_version_compatible(string engine)
     {
-        var location = _engines.Provision(engine);
+        var location = _engines.Create(engine);
         InsertOldRunner(location.Open([RunnerV1(1)], StateScope.Standalone, time: _clock));
 
         var current = location.Open([RunnerCurrent(1)], StateScope.Standalone, time: _clock, groupInstances: new StandardGroupInstanceSource());

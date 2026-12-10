@@ -9,7 +9,7 @@ param(
   [Parameter(Mandatory)][string]$ConsoleMsi,
   [Parameter(Mandatory)][string]$ProductMsi,
   [Parameter(Mandatory)][string]$ProductExe,           # built from this commit
-  [string]$ProductProduct = 'dbdatarunner',
+  [string]$ProductProduct = 'dbdatakit-runner',
   [int]$ProductPort = 18495,
   [int]$ConsolePort = 7800,
   [int]$AnnouncePort = 7801,

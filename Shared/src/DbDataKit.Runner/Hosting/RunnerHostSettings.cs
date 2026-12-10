@@ -20,7 +20,7 @@ public sealed record RunnerHostSettings(string Directory)
     /// <summary>The runner group this instance belongs to; instances that share a database and a group name share their queue and instances.</summary>
     public string Group { get; init; } = RunnerNames.DefaultGroup;
 
-    /// <summary>The service the instance registers under and the audit names (<c>dbdatarunner</c>; the console's embedded runner is <c>dbdatakit</c>).</summary>
+    /// <summary>The service the instance registers under and the audit names (<c>dbdatakit-runner</c>; the console's embedded runner is <c>dbdatakit</c>).</summary>
     public string ServiceId { get; init; } = RunnerNames.ServiceId;
 
     /// <summary>The version the instance reports; null: the library's.</summary>

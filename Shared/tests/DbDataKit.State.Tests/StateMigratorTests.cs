@@ -1,3 +1,4 @@
+using DbDataKit.Testing.State;
 using System.Data.Common;
 
 namespace DbDataKit.State.Tests;
@@ -5,7 +6,7 @@ namespace DbDataKit.State.Tests;
 /// <summary>Plan 29a Q02: the registry, the migrator, and what it refuses. Runs on SQLite and, when the shared engines are up, on SQL Server and PostgreSQL.</summary>
 public sealed class StateMigratorTests : IDisposable
 {
-    private readonly StateEngines _engines = new();
+    private readonly TestStateDatabases _engines = new();
 
     public void Dispose() => _engines.Dispose();
 
@@ -37,13 +38,13 @@ public sealed class StateMigratorTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void A_fresh_database_gets_every_module_in_dependency_order_and_a_registry_row_each(string engine)
     {
         var things = Things();
-        var location = _engines.Provision(engine);
+        var location = _engines.Create(engine);
 
-        var database = location.Open([Parts(things)]);
+        var database = location.Open([Parts(things)], StateScope.Install);
 
         var rows = Registry(database);
         Assert.Equal(1, rows["things"].Version);
@@ -65,21 +66,21 @@ public sealed class StateMigratorTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void Reopening_applies_nothing_and_an_appended_migration_is_applied_alone(string engine)
     {
-        var location = _engines.Provision(engine);
+        var location = _engines.Create(engine);
         var clock = new StateTestClock(DateTimeOffset.Parse("2026-01-01T00:00:00Z"));
-        var first = location.Open([Parts(Things())], time: clock);
+        var first = location.Open([Parts(Things())], StateScope.Install, time: clock);
         var before = Registry(first);
 
         clock.Advance(TimeSpan.FromHours(1));
-        var again = location.Open([Parts(Things())], time: clock);
+        var again = location.Open([Parts(Things())], StateScope.Install, time: clock);
         Assert.Equal(before["things"].AppliedAt, Registry(again)["things"].AppliedAt);
 
         // the library adds a migration to its module; nothing else changes and no product edited anything
         var things2 = Things("ALTER TABLE {table:thing} {{addcolumn}} note {{text}} NULL;");
-        var upgraded = location.Open([Parts(things2)], time: clock);
+        var upgraded = location.Open([Parts(things2)], StateScope.Install, time: clock);
         var after = Registry(upgraded);
         Assert.Equal(2, after["things"].Version);
         Assert.NotEqual(before["things"].AppliedAt, after["things"].AppliedAt);
@@ -89,13 +90,13 @@ public sealed class StateMigratorTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void A_module_newer_than_the_service_is_refused_naming_it_and_both_versions(string engine)
     {
-        var location = _engines.Provision(engine);
-        location.Open([Things("ALTER TABLE {table:thing} {{addcolumn}} note {{text}} NULL;")], appliedBy: "newer-service 2.0");
+        var location = _engines.Create(engine);
+        location.Open([Things("ALTER TABLE {table:thing} {{addcolumn}} note {{text}} NULL;")], StateScope.Install, appliedBy: "newer-service 2.0");
 
-        var ex = Assert.Throws<InvalidOperationException>(() => location.Open([Things()]));
+        var ex = Assert.Throws<InvalidOperationException>(() => location.Open([Things()], StateScope.Install));
 
         Assert.Contains("'things'", ex.Message);
         Assert.Contains("version 2", ex.Message);
@@ -104,54 +105,54 @@ public sealed class StateMigratorTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void An_edited_migration_that_shipped_is_refused(string engine)
     {
-        var location = _engines.Provision(engine);
-        location.Open([Things()]);
+        var location = _engines.Create(engine);
+        location.Open([Things()], StateScope.Install);
         var edited = new StateModule("things", StateScopeKind.Install, ["CREATE TABLE {table:thing} (id {{key}} PRIMARY KEY, label {{text}} NOT NULL);"]);
 
-        var ex = Assert.Throws<InvalidOperationException>(() => location.Open([edited]));
+        var ex = Assert.Throws<InvalidOperationException>(() => location.Open([edited], StateScope.Install));
 
         Assert.Contains("'things'", ex.Message);
         Assert.Contains("edited", ex.Message);
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void Changed_namespace_settings_are_refused_not_applied_to_a_new_set_of_tables(string engine)
     {
-        var location = _engines.Provision(engine);
-        location.Open([Things()]);
+        var location = _engines.Create(engine);
+        location.Open([Things()], StateScope.Install);
         var moved = new StateNamespaceSettings { Default = new NamespaceSetting(Schema: "elsewhere", Prefix: "x_") };
 
-        var ex = Assert.Throws<InvalidOperationException>(() => location.Open([Things()], settings: moved));
+        var ex = Assert.Throws<InvalidOperationException>(() => location.Open([Things()], StateScope.Install, namespaces: moved));
 
         Assert.Contains("'things'", ex.Message);
         Assert.Contains("state.namespaces.things", ex.Message);
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void A_database_made_by_the_old_structure_is_refused_and_named(string engine)
     {
-        var location = _engines.Provision(engine);
+        var location = _engines.Create(engine);
         location.Open(new StateSchema(["CREATE TABLE Widgets (Id {{key}} PRIMARY KEY);"]));
 
-        var ex = Assert.Throws<InvalidOperationException>(() => location.Open([Things()]));
+        var ex = Assert.Throws<InvalidOperationException>(() => location.Open([Things()], StateScope.Install));
 
         Assert.Contains("one schema version", ex.Message);
-        Assert.Contains(engine == StateEngineIds.Sqlite ? "state.db" : location.Database.Name, ex.Message);
+        Assert.Contains(engine == StateEngineIds.Sqlite ? "state.db" : location.Name, ex.Message);
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public async Task Two_services_opening_one_database_at_once_apply_each_migration_once(string engine)
     {
-        var location = _engines.Provision(engine);
+        var location = _engines.Create(engine);
         StateModule[] Modules() => [Parts(Things("ALTER TABLE {table:thing} {{addcolumn}} note {{text}} NULL;"))];
 
-        var opened = await Task.WhenAll(Enumerable.Range(0, 4).Select(i => Task.Run(() => location.Open(Modules(), appliedBy: $"service-{i}"))));
+        var opened = await Task.WhenAll(Enumerable.Range(0, 4).Select(i => Task.Run(() => location.Open(Modules(), StateScope.Install, appliedBy: $"service-{i}"))));
 
         var registry = Registry(opened[0]);
         Assert.Equal(2, registry["things"].Version);
@@ -160,10 +161,10 @@ public sealed class StateMigratorTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void Two_scopes_of_one_module_keep_separate_tables_and_rows(string engine)
     {
-        var location = _engines.Provision(engine);
+        var location = _engines.Create(engine);
         var sessions = new StateModule("sessions", StateScopeKind.Group, ["CREATE TABLE {table:session} (id {{key}} PRIMARY KEY);"]);
         var main = location.Open([sessions], new StateScope(Group: "main"));
         var eu = location.Open([sessions], new StateScope(Group: "eu"));

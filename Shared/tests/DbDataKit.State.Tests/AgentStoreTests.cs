@@ -1,3 +1,4 @@
+using DbDataKit.Testing.State;
 using DbDataKit.State.Snapshots;
 
 namespace DbDataKit.State.Tests;
@@ -10,16 +11,16 @@ public sealed class AgentStoreTests : IDisposable
 {
     private static readonly DateTimeOffset Start = DateTimeOffset.Parse("2026-11-11T09:00:00Z");
 
-    private readonly StateEngines _engines = new();
+    private readonly TestStateDatabases _engines = new();
 
     public void Dispose() => _engines.Dispose();
 
-    public static TheoryData<string> Engines => StateEngines.Engines;
+    public static TheoryData<string> Engines => [.. TestEngines.AllIds];
 
     private (AgentStore Store, StateDatabase Database, StateTestClock Clock) Open(string engine)
     {
         var clock = new StateTestClock(Start);
-        var database = _engines.Provision(engine).Open([AgentsModule.Module], time: clock);
+        var database = _engines.Create(engine).Open([AgentsModule.Module], StateScope.Install, time: clock);
         return (new AgentStore(database), database, clock);
     }
 
@@ -202,11 +203,11 @@ public sealed class AgentStoreTests : IDisposable
     [Theory, MemberData(nameof(Engines))]
     public void A_database_written_by_a_newer_agents_module_is_refused_naming_the_module_and_both_versions(string engine)
     {
-        var location = _engines.Provision(engine);
+        var location = _engines.Create(engine);
         var newer = new StateModule("agents", StateScopeKind.Install, [.. AgentsModule.Module.Migrations, "ALTER TABLE {table:approval} {{addcolumn}} unit {{key}} NULL;"], retention: AgentsModule.Module.Retention);
-        location.Open([newer], appliedBy: "newer-agents 3.0");
+        location.Open([newer], StateScope.Install, appliedBy: "newer-agents 3.0");
 
-        var ex = Assert.Throws<InvalidOperationException>(() => location.Open([AgentsModule.Module]));
+        var ex = Assert.Throws<InvalidOperationException>(() => location.Open([AgentsModule.Module], StateScope.Install));
 
         Assert.Contains("'agents", ex.Message);
         Assert.Contains("version 7", ex.Message);
@@ -328,9 +329,9 @@ public sealed class AgentStoreTests : IDisposable
     [Theory, MemberData(nameof(Engines))]
     public void The_upgrade_keeps_the_clients_registered_before_connections_and_their_tokens_are_refused_as_unknown(string engine)
     {
-        var location = _engines.Provision(engine);
+        var location = _engines.Create(engine);
         var before = new StateModule("agents", StateScopeKind.Install, [.. AgentsModule.Module.Migrations.Take(AgentsModule.Module.Migrations.Count - 1)], retention: AgentsModule.Module.Retention);
-        var older = location.Open([before], appliedBy: "older-agents");
+        var older = location.Open([before], StateScope.Install, appliedBy: "older-agents");
         foreach (var sql in new[]
         {
             "INSERT INTO {table:mcp_client} (id, owner, name, name_key, description, created_at) VALUES ('c1', 'ada', 'cursor', 'cursor', NULL, $at);",
@@ -344,7 +345,7 @@ public sealed class AgentStoreTests : IDisposable
             insert.ExecuteNonQuery();
         }
 
-        var upgraded = new AgentStore(location.Open([AgentsModule.Module]));
+        var upgraded = new AgentStore(location.Open([AgentsModule.Module], StateScope.Install));
 
         var kept = Assert.Single(upgraded.Clients("ada"));                                 // the client and its tokens stay as they were
         Assert.Equal(("c1", "cursor", ""), (kept.Id, kept.Name, kept.Connection));

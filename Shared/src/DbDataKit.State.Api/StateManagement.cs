@@ -15,7 +15,7 @@ public sealed record StateResult(int Status, JsonNode Body)
 }
 
 /// <summary>What a product tells the shared state endpoints.</summary>
-/// <param name="Product">The product's id as it reports itself (<c>dbdatagateway</c>).</param>
+/// <param name="Product">The product's id as it reports itself (<c>dbdatakit-gateway</c>).</param>
 /// <param name="Program">The command's name, for the sentences that name a fix (<c>dbdatakit-gateway</c>).</param>
 /// <param name="Description">What the state belongs to, for the sentences (<c>the gateway</c>).</param>
 /// <param name="Target">Where the state is, as the running server has it: the settings it opened with and where each came from (<see cref="StateTarget"/>). Called for every read, so it follows the settings; it may throw <see cref="InvalidOperationException"/> naming what is wrong.</param>

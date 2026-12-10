@@ -1,3 +1,4 @@
+using DbDataKit.Testing.State;
 namespace DbDataKit.State.Tests;
 
 /// <summary>
@@ -10,7 +11,7 @@ public sealed class ActivationTransactionTests : IDisposable
     private const string Name = "nightly";
     private static readonly DateTimeOffset Start = DateTimeOffset.Parse("2026-11-06T12:00:00Z");
 
-    private readonly StateEngines _engines = new();
+    private readonly TestStateDatabases _engines = new();
 
     public void Dispose() => _engines.Dispose();
 
@@ -27,7 +28,7 @@ public sealed class ActivationTransactionTests : IDisposable
 
     private (DefinitionPublisher Publisher, StateDatabase Database) Open(string engine)
     {
-        var database = _engines.Provision(engine).Open([DefinitionsModule.Module, PayloadStore.Module, ProgressModule.Module, RunnerModule.Module], new StateScope(Group: "main"), time: new StateTestClock(Start));
+        var database = _engines.Create(engine).Open([DefinitionsModule.Module, PayloadStore.Module, ProgressModule.Module, RunnerModule.Module], new StateScope(Group: "main"), time: new StateTestClock(Start));
         var publisher = new DefinitionPublisher(database, null);
         publisher.Publish(new PublishRequest(Kind, Name, "manifest one", "ada", "prod", PublishMode.Serve));
         publisher.Publish(new PublishRequest(Kind, Name, "manifest two", "ada", "prod", PublishMode.Stage));
@@ -50,7 +51,7 @@ public sealed class ActivationTransactionTests : IDisposable
         ProgressMigration.Apply(new ProgressStore(database, new ProgressKey(Name, "prod", "orders")).Within(change.Connection, change.Transaction), Old(), New(), actor, confirmLosses: true);
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void A_failure_in_the_work_that_goes_with_the_pointer_moves_nothing_and_without_it_pointer_and_progress_move_together(string engine)
     {
         var (publisher, database) = Open(engine);
@@ -80,7 +81,7 @@ public sealed class ActivationTransactionTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public async Task Two_activations_at_once_migrate_once_and_the_loser_sees_it_already_done(string engine)
     {
         var (publisher, database) = Open(engine);
@@ -116,7 +117,7 @@ public sealed class ActivationTransactionTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void A_rollback_puts_the_progress_back_from_the_history_in_one_transaction_with_the_pointer(string engine)
     {
         var (publisher, database) = Open(engine);
@@ -151,7 +152,7 @@ public sealed class ActivationTransactionTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void A_rewind_across_a_type_change_reads_the_old_value_in_its_old_type(string engine)
     {
         var (_, database) = Open(engine);
@@ -169,7 +170,7 @@ public sealed class ActivationTransactionTests : IDisposable
     public void The_activation_hold_expires_with_its_lease_and_is_released_by_its_holder_only()
     {
         var clock = new StateTestClock(Start);
-        var database = _engines.Provision(StateEngineIds.Sqlite).Open([DefinitionsModule.Module], new StateScope(Group: "main"), time: clock);
+        var database = _engines.Create(StateEngineIds.Sqlite).Open([DefinitionsModule.Module], new StateScope(Group: "main"), time: clock);
         var holds = new ActivationHolds(database);
 
         holds.Hold(Kind, Name, "prod", "runner:a", TimeSpan.FromSeconds(30));

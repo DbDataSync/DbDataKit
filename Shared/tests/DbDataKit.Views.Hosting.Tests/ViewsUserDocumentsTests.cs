@@ -1,6 +1,6 @@
+using DbDataKit.Testing.State;
 using System.Text.Json.Nodes;
 using DbDataKit.State;
-using DbDataKit.State.Tests;
 
 namespace DbDataKit.Views.Hosting.Tests;
 
@@ -11,7 +11,7 @@ namespace DbDataKit.Views.Hosting.Tests;
 /// </summary>
 public sealed class ViewsUserDocumentsTests : IDisposable
 {
-    private readonly StateEngines engines = new();
+    private readonly TestStateDatabases engines = new();
 
     public void Dispose() => engines.Dispose();
 
@@ -45,7 +45,7 @@ public sealed class ViewsUserDocumentsTests : IDisposable
     private IReadOnlyList<AuditRecord> Audited(ViewsHarness h, string? verb = null) => [.. h.Audit.Read(new AuditQuery(Verb: verb, Limit: 500)).Reverse()];
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.Servers), MemberType = typeof(TestEngines))]
     public async Task A_person_saves_opens_lists_and_nobody_else_sees_it_until_it_is_shared(string engine)
     {
         await using var h = await ViewsHarness.StartAsync(engines, engine);
@@ -73,7 +73,7 @@ public sealed class ViewsUserDocumentsTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.Servers), MemberType = typeof(TestEngines))]
     public async Task A_document_shared_to_a_role_is_opened_by_that_role_and_shows_each_viewer_only_the_rows_their_access_gives(string engine)
     {
         await using var h = await ViewsHarness.StartAsync(engines, engine);
@@ -151,7 +151,7 @@ public sealed class ViewsUserDocumentsTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.Servers), MemberType = typeof(TestEngines))]
     public async Task A_stale_edit_is_a_conflict_history_lists_the_versions_and_a_restore_is_a_new_version(string engine)
     {
         await using var h = await ViewsHarness.StartAsync(engines, engine);

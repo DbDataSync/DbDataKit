@@ -1,8 +1,8 @@
+using DbDataKit.Testing.State;
 using System.Collections.Concurrent;
 using DbDataKit.Connections;
 using DbDataKit.Secrets;
 using DbDataKit.State;
-using DbDataKit.State.Tests;
 using Microsoft.Extensions.Logging;
 
 namespace DbDataKit.Delivery.Tests;
@@ -60,7 +60,7 @@ public sealed class DeliveryHarness : IDisposable
 {
     public static readonly DateTimeOffset Start = DateTimeOffset.Parse("2026-11-11T08:00:00Z");
 
-    private readonly StateEngines _engines = new();
+    private readonly TestStateDatabases _engines = new();
 
     public StateDatabase Database { get; }
 
@@ -70,12 +70,12 @@ public sealed class DeliveryHarness : IDisposable
 
     public PayloadStore Payloads { get; }
 
-    public StateEngines.Location Location { get; }
+    public TestStateDatabase Location { get; }
 
     public DeliveryHarness(string? engine = null)
     {
-        Location = _engines.Provision(engine);
-        Database = Location.Open(DeliverySetup.Modules, time: Clock);
+        Location = _engines.Create(engine);
+        Database = Location.Open(DeliverySetup.Modules, StateScope.Install, time: Clock);
         Store = new DeliveryStore(Database);
         Payloads = new PayloadStore(Database);
     }

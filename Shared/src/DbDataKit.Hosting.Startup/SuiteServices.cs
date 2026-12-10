@@ -3,10 +3,11 @@ namespace DbDataKit.Hosting.Startup;
 /// <summary>
 /// One service of the suite, as the install, the service manager and the startup sequence name it.
 /// </summary>
-/// <param name="Product">The service's product id (<c>dbdatagateway</c>): what the server reports on <c>/version</c> and joins the console with.</param>
+/// <param name="Product">The service's product id (<c>dbdatakit-gateway</c>): what the server reports on <c>/version</c> and joins the console with. It is
+/// the program's name, so a person meets one name for the program, the server the console lists and the package they install.</param>
 /// <param name="Program">The service's program in lower case (<c>dbdatakit-gateway</c>): what a person types, its file without <c>.exe</c>, the systemd
 /// unit, the Linux system user, the folder of its logs and the name in <c>startup-failure-&lt;program&gt;.txt</c>. It is also the release name: the
-/// <c>product</c> of its <c>dist.json</c>, the release tag <c>dbdatakit-gateway/v&lt;version&gt;</c>, the zips and the install folder
+/// <c>product</c> of its <c>dist.json</c>, the release tag <c>dbdatakit-gateway/v&lt;version&gt;</c>, the zips, the image and the install folder
 /// (<c>/opt/dbdatakit-gateway</c>, <c>%ProgramFiles%\dbdatakit-gateway</c>).</param>
 /// <param name="WindowsName">The Windows service (<c>DbDataGateway</c>); the service runs as <c>NT SERVICE\&lt;WindowsName&gt;</c>.</param>
 /// <param name="Description">The description the service manager shows.</param>
@@ -22,12 +23,6 @@ public sealed record SuiteService(string Product, string Program, string Windows
 
     /// <summary>The Linux system user the service runs as, in the group <see cref="SuiteServices.LinuxGroup"/>.</summary>
     public string LinuxUser => Program;
-
-    /// <summary>
-    /// The name its releases carry: the tag <c>dbdatakit-gateway/v&lt;version&gt;</c>, the zips (<c>dbdatakit-gateway-v&lt;version&gt;-&lt;rid&gt;.zip</c>), the
-    /// image and the install folder. It is the program's name, so a person meets one name for the program they type and the package they install.
-    /// </summary>
-    public string ReleaseName => Program;
 
     /// <summary>The account the service runs as on this operating system.</summary>
     public string Account => OperatingSystem.IsWindows() ? WindowsAccount : LinuxUser;
@@ -74,16 +69,16 @@ public static class SuiteServices
     /// <summary>The Linux group every service's user is in; it owns the shared logs folder.</summary>
     public const string LinuxGroup = "dbdatakit";
 
-    public static SuiteService Console { get; } = new("dbdatakit", "dbdatakit-console", "DbDataKit",
+    public static SuiteService Console { get; } = new("dbdatakit-console", "dbdatakit-console", "DbDataKit",
         "DbDataKit console: sign-in, users and management of the Gateway, Runner and Workspace servers.", "server", 1);
 
-    public static SuiteService Gateway { get; } = new("dbdatagateway", "dbdatakit-gateway", "DbDataGateway",
+    public static SuiteService Gateway { get; } = new("dbdatakit-gateway", "dbdatakit-gateway", "DbDataGateway",
         "DbDataKit gateway: serves data, semantic models, master data, apps, dashboards and reports to people, applications and agents.", "gateway", 2);
 
-    public static SuiteService Runner { get; } = new("dbdatarunner", "dbdatakit-runner", "DbDataRunner",
+    public static SuiteService Runner { get; } = new("dbdatakit-runner", "dbdatakit-runner", "DbDataRunner",
         "DbDataKit runner: runs published tasks (data loads, replication, deployments and quality checks) on schedule or on demand.", "runner", 3);
 
-    public static SuiteService Workspace { get; } = new("dbdataworkspace", "dbdatakit-workspace", "DbDataWorkspace",
+    public static SuiteService Workspace { get; } = new("dbdatakit-workspace", "dbdatakit-workspace", "DbDataWorkspace",
         "DbDataKit workspace: where people and agents author, test and publish apps, data models, replications and master data.", "workspace", 4);
 
     /// <summary>

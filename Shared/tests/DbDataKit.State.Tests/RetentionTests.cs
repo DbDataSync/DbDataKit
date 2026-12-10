@@ -1,3 +1,4 @@
+using DbDataKit.Testing.State;
 namespace DbDataKit.State.Tests;
 
 /// <summary>Plan 29a Q05: the shared retention job, on every engine, with a clock the test moves.</summary>
@@ -5,7 +6,7 @@ public sealed class RetentionTests : IDisposable
 {
     private static readonly DateTimeOffset Start = DateTimeOffset.Parse("2026-11-06T12:00:00Z");
 
-    private readonly StateEngines _engines = new();
+    private readonly TestStateDatabases _engines = new();
 
     public void Dispose() => _engines.Dispose();
 
@@ -29,7 +30,7 @@ public sealed class RetentionTests : IDisposable
     private (StateDatabase Database, StateTestClock Clock) Open(string engine)
     {
         var clock = new StateTestClock(Start);
-        return (_engines.Provision(engine).Open([History(), PayloadStore.Module], time: clock), clock);
+        return (_engines.Create(engine).Open([History(), PayloadStore.Module], StateScope.Install, time: clock), clock);
     }
 
     private static void Add(StateDatabase database, string table, DateTimeOffset at, string? status = null)
@@ -64,7 +65,7 @@ public sealed class RetentionTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void Rows_older_than_thirty_days_go_and_newer_ones_stay(string engine)
     {
         var (database, _) = Open(engine);
@@ -79,7 +80,7 @@ public sealed class RetentionTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void A_fraction_of_a_day_is_hours_and_the_clock_moves_what_counts_as_old(string engine)
     {
         var (database, clock) = Open(engine);
@@ -95,7 +96,7 @@ public sealed class RetentionTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void A_table_setting_beats_a_module_setting_beats_the_global_one(string engine)
     {
         var (database, _) = Open(engine);
@@ -115,7 +116,7 @@ public sealed class RetentionTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void The_audit_is_kept_until_a_limit_is_set_for_it(string engine)
     {
         var (database, _) = Open(engine);
@@ -130,7 +131,7 @@ public sealed class RetentionTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void Forever_keeps_a_table_and_a_module_without_a_rule_is_never_touched(string engine)
     {
         var (database, _) = Open(engine);
@@ -145,7 +146,7 @@ public sealed class RetentionTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void A_rules_condition_keeps_what_is_not_settled(string engine)
     {
         var (database, _) = Open(engine);
@@ -160,8 +161,8 @@ public sealed class RetentionTests : IDisposable
     [Fact]
     public void Settings_that_cannot_be_applied_say_which_setting_and_why()
     {
-        using var engines = new StateEngines();
-        var database = engines.Provision(StateEngineIds.Sqlite).Open([History()]);
+        using var engines = new TestStateDatabases();
+        var database = engines.Create(StateEngineIds.Sqlite).Open([History()], StateScope.Install);
 
         Assert.Contains("retention.days", Assert.Throws<InvalidOperationException>(() => new RetentionJob(database, new RetentionSettings { Days = 0 })).Message);
         Assert.Contains("'nothing'", Assert.Throws<InvalidOperationException>(() => new RetentionJob(database, new RetentionSettings { Modules = new Dictionary<string, double> { ["nothing"] = 3 } })).Message);
@@ -177,11 +178,11 @@ public sealed class RetentionTests : IDisposable
         payloadOwners: [new PayloadOwner("doc")]);
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void Payloads_a_dead_writer_left_and_payloads_whose_owner_is_gone_are_removed_with_their_chunks(string engine)
     {
         var clock = new StateTestClock(Start);
-        var database = _engines.Provision(engine).Open([Owner()], time: clock);
+        var database = _engines.Create(engine).Open([Owner()], StateScope.Install, time: clock);
         var store = new PayloadStore(database, chunkSize: 1024);
         var data = new byte[3000];
 

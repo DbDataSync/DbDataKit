@@ -13,7 +13,7 @@ export interface SecretsMock { sent: Record<string, unknown[]>; secrets: Map<str
 export async function mockGateway(page: Page): Promise<SecretsMock> {
   const mock: SecretsMock = { sent: {}, secrets: new Map(), source: { text: 'schema: connection/1\nname: erp\nengine: sqlserver\nconnection_string: Server=erp.example;Encrypt=True\nauth: { mode: sql, user: reader }\n', version: 1 } }
   await page.route('**/api/instances', (route) => route.request().method() === 'GET'
-    ? json(route, [{ id: SERVER, name: 'Secrets gateway', url: 'https://gateway.invalid', product: 'dbdatagateway', version: '1', apiVersion: 1, reachable: true, ready: true, problem: null, pairedAt: null }])
+    ? json(route, [{ id: SERVER, name: 'Secrets gateway', url: 'https://gateway.invalid', product: 'dbdatakit-gateway', version: '1', apiVersion: 1, reachable: true, ready: true, problem: null, pairedAt: null }])
     : route.fallback())
   await page.route(`**/relay/${SERVER}/api/v1/**`, async (route) => {
     const request = route.request()

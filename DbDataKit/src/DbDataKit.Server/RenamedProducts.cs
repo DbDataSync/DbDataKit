@@ -9,7 +9,7 @@ public static class RenamedProducts
     /// <summary>Why an announcement as this product is refused, or null when the name was never renamed.</summary>
     public static string? Message(string? product) => product?.ToLowerInvariant() switch
     {
-        "dbdataproxy" => "DbDataProxy is now DbDataGateway; the old name is no longer accepted. Upgrade that server to dbdatagateway and announce it again.",
+        "dbdataproxy" => "DbDataProxy is now DbDataGateway; the old name is no longer accepted. Upgrade that server to dbdatakit-gateway and announce it again.",
         _ => null,
     };
 }

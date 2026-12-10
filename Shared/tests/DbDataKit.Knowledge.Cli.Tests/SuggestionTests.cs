@@ -1,10 +1,10 @@
+using DbDataKit.Testing.State;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using DbDataKit.Agents;
 using DbDataKit.Cli;
 using DbDataKit.Knowledge.Cli;
 using DbDataKit.State;
-using DbDataKit.State.Tests;
 using Json.Schema;
 using static DbDataKit.Knowledge.Cli.Tests.Samples;
 
@@ -18,7 +18,7 @@ public sealed class SuggestionTests : IDisposable
 {
     private static readonly DateTimeOffset Start = DateTimeOffset.Parse("2026-11-12T09:00:00Z");
 
-    private readonly StateEngines _engines = new();
+    private readonly TestStateDatabases _engines = new();
 
     public void Dispose() => _engines.Dispose();
 
@@ -69,7 +69,7 @@ public sealed class SuggestionTests : IDisposable
 
     private (StateKnowledgeIndex Index, SuggestionStore Store) Open(string engine = "Postgres")
     {
-        var database = _engines.Provision(engine).Open([KnowledgeModule.Module], time: new StateTestClock(Start));
+        var database = _engines.Create(engine).Open([KnowledgeModule.Module], StateScope.Install, time: new StateTestClock(Start));
         var index = new StateKnowledgeIndex(new KnowledgeStore(database), "prod");
         foreach (var text in new[] { Revenue, Revenue.Replace("title: Revenue", "title: Margin", StringComparison.Ordinal).Replace("about:\n  - semantic-model: Sales", "about:\n  - semantic-model: Finance", StringComparison.Ordinal) })
         {

@@ -1,6 +1,6 @@
+using DbDataKit.Testing.State;
 using System.Text.Json.Nodes;
 using DbDataKit.State;
-using DbDataKit.State.Tests;
 using DbDataKit.Views.Export;
 using DbDataKit.Views.Tests;
 
@@ -28,7 +28,7 @@ internal sealed class AvailabilityOnlyExporter(ExportAvailability availability) 
 /// </summary>
 public sealed class ViewsCatalogTests : IDisposable
 {
-    private readonly StateEngines engines = new();
+    private readonly TestStateDatabases engines = new();
 
     public void Dispose() => engines.Dispose();
 

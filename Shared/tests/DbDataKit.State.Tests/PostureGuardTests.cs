@@ -1,3 +1,4 @@
+using DbDataKit.Testing.State;
 namespace DbDataKit.State.Tests;
 
 /// <summary>Plan 28a R14: a loosened default needs a recorded, confirmed, audited choice; a default needs none. On every engine.</summary>
@@ -5,16 +6,16 @@ public sealed class PostureGuardTests : IDisposable
 {
     private static readonly DateTimeOffset Start = DateTimeOffset.Parse("2026-11-07T10:00:00Z");
 
-    private readonly StateEngines _engines = new();
+    private readonly TestStateDatabases _engines = new();
     private readonly StateTestClock _clock = new(Start);
 
     public void Dispose() => _engines.Dispose();
 
-    private StateDatabase Open(string engine) => _engines.Provision(engine).Open([RunnerModule.Module, AuditModule.Module], StateScope.Standalone, time: _clock);
+    private StateDatabase Open(string engine) => _engines.Create(engine).Open([RunnerModule.Module, AuditModule.Module], StateScope.Standalone, time: _clock);
 
     private static PostureGuard Guard(StateDatabase database) => new(database, "console");
 
-    public static TheoryData<string> Engines => StateEngines.Engines;
+    public static TheoryData<string> Engines => [.. TestEngines.AllIds];
 
     [Fact]
     public void Every_setting_has_a_name_a_default_and_a_one_sentence_effect()

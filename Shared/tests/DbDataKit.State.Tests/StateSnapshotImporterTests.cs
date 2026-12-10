@@ -1,3 +1,4 @@
+using DbDataKit.Testing.State;
 using System.Globalization;
 using System.IO.Compression;
 using System.Security.Cryptography;
@@ -14,7 +15,7 @@ public sealed class StateSnapshotImporterTests : IDisposable
 {
     private static readonly DateTimeOffset Start = DateTimeOffset.Parse("2026-11-07T09:00:00Z");
 
-    private readonly StateEngines _engines = new();
+    private readonly TestStateDatabases _engines = new();
     private readonly List<string> _directories = [];
     private readonly StateTestClock _clock = new(Start);
 
@@ -52,23 +53,23 @@ public sealed class StateSnapshotImporterTests : IDisposable
         return path;
     }
 
-    private StateDatabase OpenSource(string engine, params StateModule[] modules) => _engines.Provision(engine).Open(modules, StateScope.Standalone, time: _clock);
+    private StateDatabase OpenSource(string engine, params StateModule[] modules) => _engines.Create(engine).Open(modules, StateScope.Standalone, time: _clock);
 
     /// <summary>An empty database that has not been migrated, with a layout that differs from the default one (schema and prefix), so a table is found by its logical name.</summary>
     private StateDatabase OpenTarget(string engine, StateModule[] modules, bool differentNames = true)
     {
-        var location = _engines.Provision(engine);
+        var location = _engines.Create(engine);
         return OpenTarget(location, modules, differentNames);
     }
 
-    private static StateDatabase OpenTarget(StateEngines.Location location, StateModule[] modules, bool differentNames = true)
+    private static StateDatabase OpenTarget(TestStateDatabase location, StateModule[] modules, bool differentNames = true)
     {
-        var sqlite = location.Engine == StateEngineIds.Sqlite;
+        var sqlite = location.EngineId == StateEngineIds.Sqlite;
         var settings = differentNames
             ? new StateNamespaceSettings { Default = new NamespaceSetting(Schema: sqlite ? null : "imp_{module}", Prefix: sqlite ? "imp_{module}_" : "z_") }
             : null;
-        var layout = StateLayout.Create(location.Engine, modules, StateScope.Standalone, settings);
-        return sqlite ? StateDatabase.OpenSqliteForImport(location.Target, layout, time: new StateTestClock(Start)) : StateDatabase.OpenForImport(location.Engine, location.Target, layout, time: new StateTestClock(Start));
+        var layout = StateLayout.Create(location.EngineId, modules, StateScope.Standalone, settings);
+        return sqlite ? StateDatabase.OpenSqliteForImport(location.RealConnection, layout, time: new StateTestClock(Start)) : StateDatabase.OpenForImport(location.EngineId, location.RealConnection, layout, time: new StateTestClock(Start));
     }
 
     private static Task<SnapshotResult> Export(StateDatabase database, string directory, StateModule[] modules) =>
@@ -225,7 +226,7 @@ public sealed class StateSnapshotImporterTests : IDisposable
     // ---------------------------------------------------------------- refusals
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public async Task A_snapshot_with_a_newer_module_version_is_refused_naming_it(string engine)
     {
         var source = OpenSource(StateEngineIds.Sqlite, SnapshotTestModules.Types);
@@ -246,7 +247,7 @@ public sealed class StateSnapshotImporterTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public async Task A_non_empty_target_is_refused_naming_the_module(string engine)
     {
         var source = OpenSource(StateEngineIds.Sqlite, SnapshotTestModules.Types);
@@ -254,7 +255,7 @@ public sealed class StateSnapshotImporterTests : IDisposable
         var directory = NewDirectory();
         await Export(source, directory, [SnapshotTestModules.Types]);
 
-        var location = _engines.Provision(engine);
+        var location = _engines.Create(engine);
         var used = location.Open([SnapshotTestModules.Types], StateScope.Standalone);   // a database that already has the module
         var failure = await Assert.ThrowsAsync<SnapshotImportException>(() => Import(directory, used, [SnapshotTestModules.Types]));
 
@@ -317,7 +318,7 @@ public sealed class StateSnapshotImporterTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public async Task A_tampered_table_file_and_a_tampered_payload_file_are_refused_naming_the_file(string engine)
     {
         var source = OpenSource(StateEngineIds.Sqlite, AllModules);
@@ -476,7 +477,7 @@ public sealed class StateSnapshotImporterTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public async Task A_failure_in_the_middle_of_a_module_rolls_that_module_back(string engine)
     {
         var modules = new[] { PayloadStore.Module, SnapshotTestModules.Types };
@@ -511,7 +512,7 @@ public sealed class StateSnapshotImporterTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public async Task ResetOnFailure_leaves_an_empty_target_for_a_clean_retry(string engine)
     {
         var modules = new[] { PayloadStore.Module, SnapshotTestModules.Types };
@@ -529,7 +530,7 @@ public sealed class StateSnapshotImporterTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public async Task Cancelling_leaves_the_target_as_it_was_after_the_last_completed_module(string engine)
     {
         var modules = new[] { PayloadStore.Module, SnapshotTestModules.Types };
@@ -551,7 +552,7 @@ public sealed class StateSnapshotImporterTests : IDisposable
     // ---------------------------------------------------------------- batching and layout
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public async Task Rows_are_loaded_in_small_batches_whatever_the_limits(string engine)
     {
         var source = OpenSource(StateEngineIds.Sqlite, SnapshotTestModules.Types);
@@ -597,7 +598,7 @@ public sealed class StateSnapshotImporterTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public async Task The_target_keeps_the_names_its_own_layout_gives_not_the_sources(string engine)
     {
         var source = OpenSource(engine, SnapshotTestModules.Types);
@@ -655,7 +656,7 @@ public sealed class StateSnapshotImportMemoryTests : IDisposable
     private const int Mebi = 1024 * 1024;
     private const int PayloadMebi = 200;
 
-    private readonly StateEngines _engines = new();
+    private readonly TestStateDatabases _engines = new();
     private readonly List<string> _directories = [];
 
     public void Dispose()
@@ -674,11 +675,11 @@ public sealed class StateSnapshotImportMemoryTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public async Task A_two_hundred_mebibyte_payload_is_imported_holding_a_few_chunks_in_memory(string engine)
     {
-        var target = _engines.Provision(engine);   // provisioned first: a skipped engine does no work
-        var source = _engines.Provision(StateEngineIds.Sqlite).Open([PayloadStore.Module], StateScope.Standalone);
+        var target = _engines.Create(engine);   // provisioned first: a skipped engine does no work
+        var source = _engines.Create(StateEngineIds.Sqlite).Open([PayloadStore.Module], StateScope.Standalone);
         var block = new byte[Mebi];
         new Random(11).NextBytes(block);
         using var expected = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
@@ -734,9 +735,9 @@ public sealed class StateSnapshotImportMemoryTests : IDisposable
 /// <summary>Opens a scratch location as the target of an import.</summary>
 internal static class StateTestOpen
 {
-    public static StateDatabase ForImport(StateEngines.Location location, StateModule[] modules)
+    public static StateDatabase ForImport(TestStateDatabase location, StateModule[] modules)
     {
-        var layout = StateLayout.Create(location.Engine, modules, StateScope.Standalone);
-        return location.Engine == StateEngineIds.Sqlite ? StateDatabase.OpenSqliteForImport(location.Target, layout) : StateDatabase.OpenForImport(location.Engine, location.Target, layout);
+        var layout = StateLayout.Create(location.EngineId, modules, StateScope.Standalone);
+        return location.EngineId == StateEngineIds.Sqlite ? StateDatabase.OpenSqliteForImport(location.RealConnection, layout) : StateDatabase.OpenForImport(location.EngineId, location.RealConnection, layout);
     }
 }

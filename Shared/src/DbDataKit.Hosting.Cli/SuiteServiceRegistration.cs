@@ -67,7 +67,7 @@ public static class SuiteServiceRegistration
                 : ["server", "run", "--repo", dataFolder],
             Layout = layout,
             PrincipalResolver = principals,
-            SystemdUnit = () => UnitOptions(service, binaryPath.StartsWith('/') ? binaryPath : $"/opt/{service.ReleaseName}/{service.Program}"),
+            SystemdUnit = () => UnitOptions(service, binaryPath.StartsWith('/') ? binaryPath : $"/opt/{service.Program}/{service.Program}"),
             // start at boot (not delayed); restart after a crash after 5s, 5s, then 60s; reset after a day
             StartMode = ServiceStartMode.Automatic,
             Failure = new FailurePolicy([TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(60)], TimeSpan.FromDays(1)),

@@ -1,10 +1,8 @@
-using System.Data.Common;
 using System.Text;
 using DbDataKit.Monitoring;
 using DbDataKit.Secrets;
 using DbDataKit.State.Engines.Snapshots;
-using Microsoft.Data.SqlClient;
-using Npgsql;
+using DbDataKit.Testing.State;
 
 namespace DbDataKit.State.Tests;
 
@@ -50,50 +48,19 @@ public sealed class ServiceScratch : IDisposable
 
     public static string Id(string engine) => engine switch { "mssql" => StateEngineIds.MsSql, "postgres" => StateEngineIds.Postgres, _ => StateEngineIds.Sqlite };
 
-    public static string? Server(string engine) => engine switch
-    {
-        "mssql" => Environment.GetEnvironmentVariable("DBDATAKIT_TEST_SQLSERVER"),
-        "postgres" => Environment.GetEnvironmentVariable("DBDATAKIT_TEST_POSTGRES"),
-        _ => null,
-    };
-
     /// <summary>A new empty database on the engine, as an endpoint a product would be configured with.</summary>
     public StateEndpoint Provision(string engine, string? passwordOverride = null)
     {
         var n = ++_counter;
         if (engine == "sqlite") return new StateEndpoint(new StateSettings(StateEngineIds.Sqlite), Path.Combine(Directory, $"state-{n}.db"));
 
-        var server = Server(engine);
-        if (server is null)
-        {
-            Assert.False(string.Equals(Environment.GetEnvironmentVariable(engine == "mssql" ? "DBDATAKIT_TEST_REQUIRE_SQLSERVER" : "DBDATAKIT_TEST_REQUIRE_POSTGRES"), "true", StringComparison.OrdinalIgnoreCase), $"{engine} is required but its DBDATAKIT_TEST_* variable is not set");
-            Assert.Skip($"set DBDATAKIT_TEST_{(engine == "mssql" ? "SQLSERVER" : "POSTGRES")} to run on {engine}");
-        }
-
-        var name = $"dbdatakit_svc_{Guid.NewGuid():N}";
-        // opening any endpoint registers the provider factories with the dialect registry
-        StateOpener.OpenWithoutMigrating(new StateSettings(engine, server), null, []).Dialect.ToString();
-        Execute(Id(engine), server!, engine == "mssql" ? $"CREATE DATABASE [{name}];" : $"CREATE DATABASE {name};");
-        _cleanups.Add(() =>
-        {
-            if (engine == "mssql")
-            {
-                SqlConnection.ClearAllPools();
-                Execute(Id(engine), server!, $"ALTER DATABASE [{name}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{name}];");
-            }
-            else
-            {
-                NpgsqlConnection.ClearAllPools();
-                Execute(Id(engine), server!, $"DROP DATABASE IF EXISTS {name} WITH (FORCE);");
-            }
-        });
-
-        DbConnectionStringBuilder builder = engine == "mssql" ? new SqlConnectionStringBuilder(server) { InitialCatalog = name } : new NpgsqlConnectionStringBuilder(server) { Database = name };
-        var password = builder["Password"]!.ToString()!;
+        // a database of the test's own (DbDataKit.Testing.State), skipped when its server is not up
+        var database = TestStateDatabase.Create(engine);
+        _cleanups.Add(database.Dispose);
+        var password = database.Login.Password;
         var secretName = $"state-{engine}-{n}";
         _secretValues[$"SCRATCH_{secretName.Replace('-', '_').ToUpperInvariant()}"] = passwordOverride ?? password;
-        builder["Password"] = $"secret:{secretName}";
-        return new StateEndpoint(new StateSettings(engine, builder.ConnectionString));
+        return new StateEndpoint(new StateSettings(engine, database.ConnectionWith(password: $"secret:{secretName}")));
     }
 
     /// <summary>The engine's real connection string for an endpoint (the reference resolved), to look at or damage a database outside the state layer.</summary>
@@ -120,15 +87,6 @@ public sealed class ServiceScratch : IDisposable
         using var command = connection.CreateCommand();
         command.CommandText = sql;
         return command.ExecuteScalar();
-    }
-
-    private static void Execute(string engine, string connectionString, string sql)
-    {
-        using var connection = StateDialect.For(engine).CreateConnection(connectionString);
-        connection.Open();
-        using var command = connection.CreateCommand();
-        command.CommandText = sql;
-        command.ExecuteNonQuery();
     }
 
     /// <summary>Every text a test could be shown: all files (table files uncompressed, others as Latin-1) under the directories, for a search for something that must not be there.</summary>

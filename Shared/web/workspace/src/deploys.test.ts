@@ -3,9 +3,9 @@ import { apiUrl, setApiBase } from '@dbdatakit/shell'
 import { deployBody, deployLine, deployTargets, hostedServer, runnerVersionOf, type DeployRecord } from './deploys'
 
 const servers = [
-  { id: 'ws-1', name: 'Workspace', product: 'dbdataworkspace', reachable: true },
-  { id: 'r-1', name: 'jobs', product: 'dbdatarunner', reachable: true },
-  { id: 'g-1', name: 'edge', product: 'dbdatagateway', reachable: false },
+  { id: 'ws-1', name: 'Workspace', product: 'dbdatakit-workspace', reachable: true },
+  { id: 'r-1', name: 'jobs', product: 'dbdatakit-runner', reachable: true },
+  { id: 'g-1', name: 'edge', product: 'dbdatakit-gateway', reachable: false },
   { id: 'x-1', name: 'old', product: null, reachable: false },
 ]
 const kind = (...products: string[]) => ({ name: 'k', title: 'K', description: '', buildable: false, publishes: products.map((product) => ({ product, what: 'x', description: '' })) })

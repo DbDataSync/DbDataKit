@@ -1,6 +1,6 @@
+using DbDataKit.Testing.State;
 using DbDataKit.Knowledge.Onnx;
 using DbDataKit.State;
-using DbDataKit.State.Tests;
 using Microsoft.Extensions.AI;
 
 namespace DbDataKit.Knowledge.Onnx.Tests;
@@ -13,7 +13,7 @@ public sealed class OnnxEmbeddingTests : IDisposable
 {
     private static readonly BuiltInModel MiniLm = BuiltInEmbeddingModels.Find(BuiltInEmbeddingModels.MiniLm)!;
     private static readonly Lazy<string?> Folder = new(FindModel);
-    private readonly StateEngines _engines = new();
+    private readonly TestStateDatabases _engines = new();
     private readonly List<string> _temporary = [];
 
     public void Dispose() { _engines.Dispose(); foreach (var t in _temporary) try { Directory.Delete(t, true); } catch (IOException) { } }
@@ -158,7 +158,7 @@ public sealed class OnnxEmbeddingTests : IDisposable
     public void The_files_are_published_as_an_artifact_and_restored_from_the_payload_store_by_hash()
     {
         var folder = ModelOrSkip();
-        var database = _engines.Provision("Postgres").Open([DefinitionsModule.Module, PayloadStore.Module], new StateScope(Group: "main"), time: new StateTestClock(DateTimeOffset.Parse("2026-11-12T12:00:00Z")));
+        var database = _engines.Create("Postgres").Open([DefinitionsModule.Module, PayloadStore.Module], new StateScope(Group: "main"), time: new StateTestClock(DateTimeOffset.Parse("2026-11-12T12:00:00Z")));
         var payloads = new PayloadStore(database);
         var publisher = new DefinitionPublisher(database, ModelFiles.Registry(), payloads, "serving");
 

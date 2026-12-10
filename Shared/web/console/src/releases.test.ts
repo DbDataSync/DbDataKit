@@ -35,8 +35,8 @@ describe('the kinds of an item', () => {
   it('sends a Gateway kind with the gateway product and offers the Gateway servers for it', () => {
     expect(productOfKind('integration')).toBe('runner')
     expect(gatewayKinds.every((k) => productOfKind(k) === 'gateway')).toBe(true)
-    expect(serverProductOfKind('integration')).toBe('dbdatarunner')
-    expect(serverProductOfKind('dashboard')).toBe('dbdatagateway')
+    expect(serverProductOfKind('integration')).toBe('dbdatakit-runner')
+    expect(serverProductOfKind('dashboard')).toBe('dbdatakit-gateway')
     expect(draftBody('r', [{ ...item, kind: 'dashboard', target: 'gateway-prod', source: 'gateway-test', name: 'sales' }]).items[0]).toMatchObject({ product: 'gateway', kind: 'dashboard', target: 'gateway-prod' })
   })
 })

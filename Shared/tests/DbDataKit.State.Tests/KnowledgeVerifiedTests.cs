@@ -1,3 +1,4 @@
+using DbDataKit.Testing.State;
 using DbDataKit.Knowledge;
 using DbDataKit.State.Snapshots;
 
@@ -12,11 +13,11 @@ public sealed class KnowledgeVerifiedTests : IDisposable
 {
     private static readonly DateTimeOffset Start = DateTimeOffset.Parse("2026-11-12T09:00:00Z");
 
-    private readonly StateEngines _engines = new();
+    private readonly TestStateDatabases _engines = new();
 
     public void Dispose() => _engines.Dispose();
 
-    public static TheoryData<string> Engines => StateEngines.Engines;
+    public static TheoryData<string> Engines => [.. TestEngines.AllIds];
 
     private static KnowledgeItem Query(string id, string question, string model = "Sales", string limit = "10")
     {
@@ -27,7 +28,7 @@ public sealed class KnowledgeVerifiedTests : IDisposable
     }
 
     private StateKnowledgeIndex Open(string engine, string channel = "main") =>
-        new(new KnowledgeStore(_engines.Provision(engine).Open([KnowledgeModule.Module], time: new StateTestClock(Start))), channel);
+        new(new KnowledgeStore(_engines.Create(engine).Open([KnowledgeModule.Module], StateScope.Install, time: new StateTestClock(Start))), channel);
 
     private static void Fill(StateKnowledgeIndex index, params KnowledgeItem[] items)
     {

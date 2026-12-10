@@ -1,3 +1,4 @@
+using DbDataKit.Testing.State;
 using System.Data.Common;
 
 namespace DbDataKit.State.Tests;
@@ -8,7 +9,7 @@ namespace DbDataKit.State.Tests;
 /// </summary>
 public sealed class EngineFeatureTests : IDisposable
 {
-    private readonly StateEngines _engines = new();
+    private readonly TestStateDatabases _engines = new();
 
     public void Dispose() => _engines.Dispose();
 
@@ -38,7 +39,7 @@ public sealed class EngineFeatureTests : IDisposable
     private static StateModule Plain() => new("things", StateScopeKind.Install, ["CREATE TABLE {table:thing} (id {{key}} PRIMARY KEY);"]);
 
     /// <summary>How many tables, schemas and registry rows the suite's state made: zero when nothing of a refused run exists.</summary>
-    private static long Created(StateEngines.Location location) => Convert.ToInt64(location.Engine switch
+    private static long Created(TestStateDatabase location) => Convert.ToInt64(location.EngineId switch
     {
         StateEngineIds.Sqlite => location.Scalar("SELECT COUNT(*) FROM sqlite_master WHERE name LIKE 'dbdatakit%'"),
         StateEngineIds.MsSql => location.Scalar("SELECT COUNT(*) FROM sys.schemas WHERE name LIKE 'dbdatakit%'"),
@@ -88,13 +89,13 @@ public sealed class EngineFeatureTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void An_engine_without_the_feature_refuses_the_module_before_any_DDL_ran(string engine)
     {
-        var location = _engines.Provision(engine);
+        var location = _engines.Create(engine);
         var probe = new FakeProbe(FeatureStatus.Missing);
 
-        var ex = Assert.Throws<InvalidOperationException>(() => location.Open([Plain(), Knowledge(engine)], featureProbe: probe));
+        var ex = Assert.Throws<InvalidOperationException>(() => location.Open([Plain(), Knowledge(engine)], StateScope.Install, featureProbe: probe));
 
         Assert.Contains("'knowledge'", ex.Message);
         Assert.Contains("'vector'", ex.Message);
@@ -104,15 +105,15 @@ public sealed class EngineFeatureTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void An_engine_with_the_feature_applies_the_module(string engine)
     {
-        var location = _engines.Provision(engine);
+        var location = _engines.Create(engine);
         if (engine != StateEngineIds.Sqlite && !EngineSupport.Features(OpenProbeConnection(location), engine).Has(EngineFeature.Vector))
             Assert.Skip($"this {engine} server has no vector support; the refusal is covered by the other tests");
 
         // the fake says yes on SQLite (which has no feature: its test module stores bytes); on a server the real engine must agree
-        var database = location.Open([Knowledge(engine)], featureProbe: engine == StateEngineIds.Sqlite ? new FakeProbe(FeatureStatus.Enabled) : null);
+        var database = location.Open([Knowledge(engine)], StateScope.Install, featureProbe: engine == StateEngineIds.Sqlite ? new FakeProbe(FeatureStatus.Enabled) : null);
 
         using var connection = database.OpenConnection();
         using var command = database.Command(connection, "SELECT COUNT(*) FROM {table:knowledge.chunk}");
@@ -120,20 +121,20 @@ public sealed class EngineFeatureTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void The_real_probe_decides_alike_for_the_open_and_the_report(string engine)
     {
-        var location = _engines.Provision(engine);
+        var location = _engines.Create(engine);
         var report = EngineSupport.Features(OpenProbeConnection(location), engine);
 
         if (report.Has(EngineFeature.Vector))
         {
-            location.Open([Knowledge(engine)]);
+            location.Open([Knowledge(engine)], StateScope.Install);
             Assert.True(Created(location) > 0);
         }
         else
         {
-            var ex = Assert.Throws<InvalidOperationException>(() => location.Open([Knowledge(engine)]));
+            var ex = Assert.Throws<InvalidOperationException>(() => location.Open([Knowledge(engine)], StateScope.Install));
             Assert.Contains("'knowledge'", ex.Message);
             Assert.Equal(0, Created(location));
         }
@@ -142,31 +143,31 @@ public sealed class EngineFeatureTests : IDisposable
     [Fact]
     public void A_module_already_at_its_version_is_not_asked_again_and_a_module_without_a_need_never_asks()
     {
-        var location = _engines.Provision(StateEngineIds.Sqlite);
+        var location = _engines.Create(StateEngineIds.Sqlite);
         var asked = new FakeProbe(FeatureStatus.Enabled);
-        location.Open([Knowledge(StateEngineIds.Sqlite)], featureProbe: asked);
+        location.Open([Knowledge(StateEngineIds.Sqlite)], StateScope.Install, featureProbe: asked);
         Assert.Equal(1, asked.Asked);
 
         // the engine "loses" the feature: what is already applied keeps working, so a start does not fail for it
         var gone = new FakeProbe(FeatureStatus.Missing);
-        location.Open([Knowledge(StateEngineIds.Sqlite)], featureProbe: gone);
+        location.Open([Knowledge(StateEngineIds.Sqlite)], StateScope.Install, featureProbe: gone);
         Assert.Equal(0, gone.Asked);
 
-        var other = _engines.Provision(StateEngineIds.Sqlite);
+        var other = _engines.Create(StateEngineIds.Sqlite);
         var never = new FakeProbe(FeatureStatus.Missing);
-        other.Open([Plain()], featureProbe: never);
+        other.Open([Plain()], StateScope.Install, featureProbe: never);
         Assert.Equal(0, never.Asked);
     }
 
     [Fact]
     public void A_later_migration_of_a_module_that_needs_a_feature_is_checked_again()
     {
-        var location = _engines.Provision(StateEngineIds.Sqlite);
+        var location = _engines.Create(StateEngineIds.Sqlite);
         StateModule Version(int migrations) => new("knowledge", StateScopeKind.Install,
             [.. new[] { "CREATE TABLE {table:chunk} (id {{key}} PRIMARY KEY);", "CREATE TABLE {table:more} (id {{key}} PRIMARY KEY);" }.Take(migrations)], requiresFeatures: [EngineFeature.Vector]);
-        location.Open([Version(1)], featureProbe: new FakeProbe(FeatureStatus.Enabled));
+        location.Open([Version(1)], StateScope.Install, featureProbe: new FakeProbe(FeatureStatus.Enabled));
 
-        var ex = Assert.Throws<InvalidOperationException>(() => location.Open([Version(2)], featureProbe: new FakeProbe(FeatureStatus.Missing)));
+        var ex = Assert.Throws<InvalidOperationException>(() => location.Open([Version(2)], StateScope.Install, featureProbe: new FakeProbe(FeatureStatus.Missing)));
 
         Assert.Contains("'knowledge'", ex.Message);
         Assert.Equal(0L, Convert.ToInt64(location.Scalar("SELECT COUNT(*) FROM sqlite_master WHERE name LIKE '%more'")));
@@ -176,16 +177,16 @@ public sealed class EngineFeatureTests : IDisposable
     public async Task A_snapshot_import_into_an_engine_without_the_feature_is_refused_before_any_DDL()
     {
         var module = Knowledge(StateEngineIds.Sqlite);
-        var source = _engines.Provision(StateEngineIds.Sqlite).Open([module], StateScope.Standalone, featureProbe: new FakeProbe(FeatureStatus.Enabled));
+        var source = _engines.Create(StateEngineIds.Sqlite).Open([module], StateScope.Standalone, featureProbe: new FakeProbe(FeatureStatus.Enabled));
         var directory = Path.Combine(Path.GetTempPath(), "dbdatakit-feature-" + Guid.NewGuid().ToString("N"));
         try
         {
             await DbDataKit.State.Snapshots.StateSnapshotWriter.WriteAsync(source, [module], StateScope.Standalone, directory, DbDataKit.State.Snapshots.SnapshotOptions.Default, null, CancellationToken.None);
 
-            var location = _engines.Provision(StateEngineIds.Sqlite);
+            var location = _engines.Create(StateEngineIds.Sqlite);
             var probe = new FakeProbe(FeatureStatus.Missing);
             var layout = StateLayout.Create(StateEngineIds.Sqlite, [module], StateScope.Standalone, null, probe);
-            var target = StateDatabase.OpenSqliteForImport(location.Target, layout);
+            var target = StateDatabase.OpenSqliteForImport(location.RealConnection, layout);
 
             var refusal = await Assert.ThrowsAsync<DbDataKit.State.Snapshots.SnapshotImportException>(() =>
                 DbDataKit.State.Snapshots.StateSnapshotImporter.ImportAsync(directory, target, [module], StateScope.Standalone, DbDataKit.State.Snapshots.ImportOptions.Default, null, CancellationToken.None));
@@ -216,9 +217,9 @@ public sealed class EngineFeatureTests : IDisposable
     }
 
     /// <summary>A connection to the scratch database for the real probe; the caller's scratch database is dropped with the harness, so the connection is left to the pool.</summary>
-    private static DbConnection OpenProbeConnection(StateEngines.Location location)
+    private static DbConnection OpenProbeConnection(TestStateDatabase location)
     {
-        var connection = StateDialect.For(location.Engine).CreateConnection(location.Engine == StateEngineIds.Sqlite ? $"Data Source={location.Target};Pooling=False" : location.Target);
+        var connection = StateDialect.For(location.EngineId).CreateConnection(location.EngineId == StateEngineIds.Sqlite ? $"Data Source={location.RealConnection};Pooling=False" : location.RealConnection);
         connection.Open();
         return connection;
     }

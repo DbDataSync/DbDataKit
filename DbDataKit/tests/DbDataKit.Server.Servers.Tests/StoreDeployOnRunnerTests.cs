@@ -6,8 +6,6 @@ using DbDataKit.Runner.Api;
 using DbDataKit.Monitoring;
 using DbDataKit.Scheduling;
 using DbDataKit.State;
-using Microsoft.Data.SqlClient;
-using Npgsql;
 
 namespace DbDataKit.Server.Servers.Tests;
 
@@ -40,24 +38,14 @@ public sealed class StoreDeployOnRunnerTests
               code: {type: VARCHAR(10)}
         """;
 
-    private static string ConnectionFile(string engine, string connection)
-    {
-        if (engine == "mssql")
-        {
-            var b = new SqlConnectionStringBuilder(connection);
-            return $"schema: connection/1\nname: storedb\nengine: sqlserver\nconnection_string: 'Server={b.DataSource};Database={b.InitialCatalog}'\ntls: {{ encrypt: false, trust_server_certificate: true }}\nauth: {{ mode: sql, user: {b.UserID}, password_secret: 'env:{PasswordVariable}' }}\n";
-        }
-        var p = new NpgsqlConnectionStringBuilder(connection);
-        return $"schema: connection/1\nname: storedb\nengine: postgres\nconnection_string: 'Host={p.Host};Port={p.Port};Database={p.Database}'\ntls: {{ encrypt: false }}\nauth: {{ mode: sql, user: {p.Username}, password_secret: 'env:{PasswordVariable}' }}\n";
-    }
-
-    private static string PasswordOf(string engine, string connection) => engine == "mssql" ? new SqlConnectionStringBuilder(connection).Password : new NpgsqlConnectionStringBuilder(connection).Password!;
+    private static string ConnectionFile(string engine, TestStateLogin login) => engine == "mssql"
+        ? $"schema: connection/1\nname: storedb\nengine: sqlserver\nconnection_string: 'Server={login.HostAndPort()};Database={login.Database}'\ntls: {{ encrypt: false, trust_server_certificate: true }}\nauth: {{ mode: sql, user: {login.User}, password_secret: 'env:{PasswordVariable}' }}\n"
+        : $"schema: connection/1\nname: storedb\nengine: postgres\nconnection_string: 'Host={login.Host};Port={login.Port};Database={login.Database}'\ntls: {{ encrypt: false }}\nauth: {{ mode: sql, user: {login.User}, password_secret: 'env:{PasswordVariable}' }}\n";
 
     /// <summary>The columns of the schema <c>sales</c>, as <c>table.column</c>.</summary>
-    private static async Task<List<string>> ColumnsAsync(string engine, string connection)
+    private static async Task<List<string>> ColumnsAsync(TestStateDatabase database)
     {
-        await using var c = engine == "mssql" ? (System.Data.Common.DbConnection)new SqlConnection(connection) : new NpgsqlConnection(connection);
-        await c.OpenAsync();
+        await using var c = database.OpenConnection();
         await using var cmd = c.CreateCommand();
         cmd.CommandText = "SELECT table_name, column_name FROM information_schema.columns WHERE table_schema = 'sales' ORDER BY table_name, column_name";
         var found = new List<string>();
@@ -94,14 +82,14 @@ public sealed class StoreDeployOnRunnerTests
     {
         if (OperatingSystem.IsWindows()) Assert.Skip("the runtime manifest is made by a bash script");
         var root = Path.Combine(Path.GetTempPath(), "ddk-e2e-sc24-" + Guid.NewGuid().ToString("N")[..8]);
-        var (connection, drop) = await ConsoleJoinsRunnerGroupTests.ProvisionAsync(engine);
+        using var database = TestStateDatabase.Create(engine);
         RealProcess? server = null;
         try
         {
             var runner = Programs.Runner;
             var runnerDirectory = Path.Combine(root, "runner");
             Directory.CreateDirectory(Path.Combine(runnerDirectory, "connections"));
-            File.WriteAllText(Path.Combine(runnerDirectory, "connections", "storedb.yaml"), ConnectionFile(engine, connection));
+            File.WriteAllText(Path.Combine(runnerDirectory, "connections", "storedb.yaml"), ConnectionFile(engine, database.Login));
 
             // the runtime: the dbdatastore build output under bin/, the manifest the script writes
             var runtime = Path.Combine(root, "runtime");
@@ -126,7 +114,7 @@ public sealed class StoreDeployOnRunnerTests
             new RunnerPublishing(state).Bind(package, Channel, new Dictionary<string, string> { [ModelDeploySlots.StorageSlot] = "storedb" }, null, RunnerActor.Local());
             await InstallAsync(Model(), "v1");
 
-            var password = PasswordOf(engine, connection);
+            var password = database.Login.Password;
             (server, var url) = await RealProcess.StartRunnerAsync(runner, runnerDirectory, environment: new Dictionary<string, string> { [PasswordVariable] = password });
             var runs = new RunStore(state, RunnerNames.EngineService);
             var job = $"{package}/{Channel}/{ModelDeployPackage.DeployTask}";
@@ -154,11 +142,11 @@ public sealed class StoreDeployOnRunnerTests
 
             // a dry run (the default) says what it would do and changes nothing
             Assert.True(await DeployAsync() == RunOutcome.Succeeded, Logs());
-            Assert.Empty(await ColumnsAsync(engine, connection));
+            Assert.Empty(await ColumnsAsync(database));
 
             // the deploy creates the model's tables
             Assert.True(await DeployAsync("dry_run=false") == RunOutcome.Succeeded, Logs());
-            var created = await ColumnsAsync(engine, connection);
+            var created = await ColumnsAsync(database);
             Assert.Contains("territory.code", created);
             Assert.Contains("territory.name", created);
             Assert.Contains("region.code", created);
@@ -166,12 +154,12 @@ public sealed class StoreDeployOnRunnerTests
             // a second version with a new attribute: the deploy expands, adding the column
             await InstallAsync(Model("\n      manager: {type: VARCHAR(50)}"), "v2");
             Assert.True(await DeployAsync("dry_run=false") == RunOutcome.Succeeded, Logs());
-            Assert.Contains("territory.manager", await ColumnsAsync(engine, connection));
+            Assert.Contains("territory.manager", await ColumnsAsync(database));
 
             // a version without `name` is not removed by a deploy: it is noted and left (a contract step is planned on its own); the table keeps the column
             await InstallAsync(Model().Replace("\n      name: {type: VARCHAR(100)}", ""), "v3");
             Assert.True(await DeployAsync("dry_run=false") == RunOutcome.Succeeded, Logs());
-            Assert.Contains("territory.name", await ColumnsAsync(engine, connection));
+            Assert.Contains("territory.name", await ColumnsAsync(database));
 
             // the preflight, read only: the deploy's dry run says nothing is missing and nothing stands in its way; the contract's plan is told, to be approved on its own
             var preflightJob = $"{package}/{Channel}/{DbDataKit.Runner.Preflight.TaskName}";
@@ -181,7 +169,7 @@ public sealed class StoreDeployOnRunnerTests
             var findings = DbDataKit.Runner.Preflight.Findings(parts);
             Assert.DoesNotContain(findings, f => f.Severity == DbDataKit.Runner.Preflight.Error);
             Assert.Contains(findings, f => f.Message.StartsWith("The contract plan ", StringComparison.Ordinal) && f.Message.Contains("2 step(s)", StringComparison.Ordinal));
-            Assert.Contains("territory.name", await ColumnsAsync(engine, connection));
+            Assert.Contains("territory.name", await ColumnsAsync(database));
 
             // the contract task: without an approval a plan (the column to drop, as the lineage graph names it, and the plan's hash), changing nothing
             Assert.True(await RunAsync(contractJob) == RunOutcome.Succeeded, Logs(contractJob));
@@ -192,14 +180,14 @@ public sealed class StoreDeployOnRunnerTests
             // v3 has neither `name` nor v2's `manager`: both are dropped, each named as the lineage graph names a column
             var dropped = plan["dropped"]!.AsArray().Select(d => ((string)d!["columnId"]!).ToLowerInvariant()).Order(StringComparer.Ordinal).ToList();
             Assert.Collection(dropped, d => Assert.EndsWith(".territory#manager", d), d => Assert.EndsWith(".territory#name", d));
-            Assert.Contains("territory.name", await ColumnsAsync(engine, connection));
+            Assert.Contains("territory.name", await ColumnsAsync(database));
             // an approval of another plan fails the run and changes nothing
             Assert.True(await RunAsync(contractJob, "approve=" + new string('0', 64)) == RunOutcome.Failed);
-            Assert.Contains("territory.name", await ColumnsAsync(engine, connection));
+            Assert.Contains("territory.name", await ColumnsAsync(database));
             // the approved plan runs: the column is dropped
             Assert.True(await RunAsync(contractJob, "approve=" + hash) == RunOutcome.Succeeded, Logs(contractJob));
             Assert.True((bool)ContractReport()["applied"]!);
-            var contracted = await ColumnsAsync(engine, connection);
+            var contracted = await ColumnsAsync(database);
             Assert.DoesNotContain("territory.name", contracted);
             Assert.DoesNotContain("territory.manager", contracted);
             Assert.Contains("territory.code", contracted);
@@ -212,7 +200,6 @@ public sealed class StoreDeployOnRunnerTests
         finally
         {
             if (server is not null) await server.DisposeAsync();
-            await drop();
             TestFolders.Delete(root);
         }
     }

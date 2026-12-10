@@ -2,7 +2,7 @@
  * Which servers the console can link to a gateway, and what linking them means (plan 13 T11; plan 24a UC13). A Runner pairs only to tell the gateway's result cache that data it wrote has changed (it signs as itself, with the Publisher
  * role; no row data travels).
  */
-export const linkableProducts = ['dbdatarunner'] as const
+export const linkableProducts = ['dbdatakit-runner'] as const
 
 export type LinkableProduct = (typeof linkableProducts)[number]
 

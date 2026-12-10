@@ -7,7 +7,7 @@ namespace DbDataKit.Testing.State;
 
 /// <summary>
 /// What a server engine shares: its server is named by an environment variable of the test environment, a missing server skips the test unless
-/// its require variable (or <see cref="TestEngines.RequireVariable"/>, for the run's engine) is <c>true</c>, and each database gets a unique name
+/// its require variable (or <see cref="TestStateEngines.RequireVariable"/>, for the run's engine) is <c>true</c>, and each database gets a unique name
 /// and a password variable of its own.
 /// </summary>
 public abstract class ServerTestEngine(string name, string id, string setting, string variable, string requireVariable, string testenvProfile) : ITestStateEngine
@@ -28,7 +28,7 @@ public abstract class ServerTestEngine(string name, string id, string setting, s
 
     public bool Required =>
         IsTrue(System.Environment.GetEnvironmentVariable(RequireVariable))
-        || (IsTrue(System.Environment.GetEnvironmentVariable(TestEngines.RequireVariable)) && TestEngines.RunEngine.Name == Name);
+        || (IsTrue(System.Environment.GetEnvironmentVariable(TestStateEngines.RequireVariable)) && TestStateEngines.RunEngine.Name == Name);
 
     public string? Unavailable() => string.IsNullOrWhiteSpace(Server)
         ? $"{Name} is not available: {Variable} is not set (testenv/testenv.sh up {testenvProfile}, then eval \"$(testenv/testenv.sh env dbdatakit)\")"
@@ -54,6 +54,30 @@ public abstract class ServerTestEngine(string name, string id, string setting, s
     }
 
     public DbConnection Connect(TestStateDatabase database) => NewConnection(database.RealConnection);
+
+    public TestStateLogin? Login(TestStateDatabase database) => LoginOf(database.RealConnection);
+
+    public abstract string ConnectionWith(TestStateDatabase database, string? databaseName, string? user, string? password);
+
+    public void CreateLogin(TestStateDatabase database, string login, string password)
+    {
+        foreach (var statement in CreateLoginStatements(login, password)) database.Execute(statement);
+    }
+
+    public void DropLogin(TestStateDatabase database, string login)
+    {
+        ClearPool(ConnectionWith(database, null, login, null));
+        Run(Server ?? throw new InvalidOperationException(Unavailable()), DropLoginStatement(login));
+    }
+
+    /// <summary>The statements, run in the test database, that make the login and let it connect there.</summary>
+    protected abstract IEnumerable<string> CreateLoginStatements(string login, string password);
+
+    /// <summary>The statement, run on the server once the test database is gone, that drops the login.</summary>
+    protected abstract string DropLoginStatement(string login);
+
+    /// <summary>The address, database and login a connection string names.</summary>
+    protected abstract TestStateLogin LoginOf(string connectionString);
 
     public abstract string CountTables(string like);
 
@@ -106,6 +130,26 @@ public sealed class PostgresTestEngine(string name, string variable, string requ
 
     protected override DbConnection NewConnection(string connectionString) => new NpgsqlConnection(connectionString);
 
+    public override string ConnectionWith(TestStateDatabase database, string? databaseName, string? user, string? password)
+    {
+        var builder = new NpgsqlConnectionStringBuilder(database.RealConnection);
+        if (databaseName is not null) builder.Database = databaseName;
+        if (user is not null) builder.Username = user;
+        if (password is not null) builder.Password = password;
+        return builder.ConnectionString;
+    }
+
+    protected override IEnumerable<string> CreateLoginStatements(string login, string password) => [$"CREATE ROLE {login} LOGIN PASSWORD '{Quote(password)}';"];
+
+    // the role's rights and objects went with the database
+    protected override string DropLoginStatement(string login) => $"DROP ROLE IF EXISTS {login};";
+
+    protected override TestStateLogin LoginOf(string connectionString)
+    {
+        var builder = new NpgsqlConnectionStringBuilder(connectionString);
+        return new TestStateLogin(builder.Host ?? "localhost", builder.Port, builder.Database ?? "", builder.Username ?? "", builder.Password ?? "");
+    }
+
     protected override void ClearPool(string connectionString)
     {
         using var connection = new NpgsqlConnection(connectionString);
@@ -134,6 +178,30 @@ public sealed class MsSqlTestEngine(string name, string variable, string require
     }
 
     protected override DbConnection NewConnection(string connectionString) => new SqlConnection(connectionString);
+
+    public override string ConnectionWith(TestStateDatabase database, string? databaseName, string? user, string? password)
+    {
+        var builder = new SqlConnectionStringBuilder(database.RealConnection);
+        if (databaseName is not null) builder.InitialCatalog = databaseName;
+        if (user is not null) builder.UserID = user;
+        if (password is not null) builder.Password = password;
+        return builder.ConnectionString;
+    }
+
+    protected override IEnumerable<string> CreateLoginStatements(string login, string password) =>
+        [$"CREATE LOGIN [{login}] WITH PASSWORD = '{Quote(password)}', CHECK_POLICY = OFF;", $"CREATE USER [{login}] FOR LOGIN [{login}];"];
+
+    // the user went with the database; the login is the server's
+    protected override string DropLoginStatement(string login) => $"IF SUSER_ID('{login}') IS NOT NULL DROP LOGIN [{login}];";
+
+    protected override TestStateLogin LoginOf(string connectionString)
+    {
+        var builder = new SqlConnectionStringBuilder(connectionString);
+        var source = builder.DataSource.StartsWith("tcp:", StringComparison.OrdinalIgnoreCase) ? builder.DataSource[4..] : builder.DataSource;
+        var comma = source.LastIndexOf(',');
+        var (host, port) = comma > 0 && int.TryParse(source[(comma + 1)..], out var p) ? (source[..comma], (int?)p) : (source, null);
+        return new TestStateLogin(host, port, builder.InitialCatalog, builder.UserID, builder.Password);
+    }
 
     protected override void ClearPool(string connectionString)
     {

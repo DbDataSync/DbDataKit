@@ -26,7 +26,7 @@ export interface PlanEntry {
 }
 
 /** The serving layer is the Gateway; every other product is a back-end. */
-export const groupOf = (product: string | null): 'serving' | 'back-end' => (product === 'dbdatagateway' ? 'serving' : 'back-end')
+export const groupOf = (product: string | null): 'serving' | 'back-end' => (product === 'dbdatakit-gateway' ? 'serving' : 'back-end')
 
 export interface PlanApi {
   status: (id: string) => Promise<UpgradeStatus>

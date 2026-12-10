@@ -32,7 +32,7 @@ public sealed class AppsClientStore(string directory)
     public static string DefaultDirectory(Func<string, string?>? environment = null) =>
         (environment ?? Environment.GetEnvironmentVariable)(DirectoryVariable) is { Length: > 0 } named
             ? named
-            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "dbdatagateway", "client");
+            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "dbdatakit-gateway", "client");
 
     public IReadOnlyList<PairedGatewayServer> All()
     {

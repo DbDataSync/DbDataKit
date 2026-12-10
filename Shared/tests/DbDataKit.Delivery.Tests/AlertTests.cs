@@ -1,6 +1,6 @@
+using DbDataKit.Testing.State;
 using DbDataKit.Monitoring;
 using DbDataKit.State;
-using DbDataKit.State.Tests;
 
 namespace DbDataKit.Delivery.Tests;
 
@@ -18,7 +18,7 @@ internal sealed class ScriptedAlertSource : IAlertSource
 /// <summary>Plan 22a GP16: alerts on every state engine (SQLite always; SQL Server and PostgreSQL when the shared engines are up).</summary>
 public sealed class AlertTests
 {
-    public static TheoryData<string> Engines => StateEngines.Engines;
+    public static TheoryData<string> Engines => [.. TestEngines.ServerIds];
 
     private static (AlertService Service, AlertStore Store, ScriptedAlertSource Source, ScriptedChannel Channel, RecordingFeed Feed) Build(DeliveryHarness h)
     {
@@ -203,9 +203,9 @@ public sealed class AlertTests
     [Fact]
     public async Task An_approval_that_waits_too_long_is_a_reading_without_its_arguments_and_an_answer_recovers_it()
     {
-        using var engines = new StateEngines();
+        using var engines = new TestStateDatabases();
         var clock = new StateTestClock(DeliveryHarness.Start);
-        var agents = new AgentStore(engines.Provision().Open([AgentsModule.Module], time: clock));
+        var agents = new AgentStore(engines.Create().Open([AgentsModule.Module], StateScope.Install, time: clock));
         var id = agents.RequestApproval(null, "ana", "reporter", "1", "console", "publish", "Publish the sales model", "{\"secret\": \"S3NT1NEL\"}", "writes");
         var source = new ApprovalAlertSource(agents, clock, TimeSpan.FromHours(1));
         Assert.Empty(await source.ReadAsync(default));

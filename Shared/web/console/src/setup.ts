@@ -69,7 +69,7 @@ export const setupApi = {
 
 /** Reads the facts: the users, the paired servers, the connections and the Workspace servers' projects. A page that does not answer counts as nothing there (the step stays to do). */
 export async function loadFacts(servers: InstanceSummary[], users: UserSummary[]): Promise<SetupFacts> {
-  const workspaces = servers.filter((s) => s.reachable && s.product === 'dbdataworkspace')
+  const workspaces = servers.filter((s) => s.reachable && s.product === 'dbdatakit-workspace')
   const projects = await Promise.all(workspaces.map(async (s) => {
     try { return (await request<{ projects: unknown[] }>(`/relay/${encodeURIComponent(s.id)}/api/v1/projects`)).projects.length } catch { return null }
   }))

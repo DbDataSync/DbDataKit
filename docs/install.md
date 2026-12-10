@@ -114,14 +114,15 @@ Example: when `dbdatakit-runner server run --repo C:\dev\runner-dev` fails at th
 ## Program names
 
 Each of the four services has a program of its own. The program's name is what a person types and the name of its file. Its releases carry the
-same name: the release tag, the zips and MSIs, the image and the install folder.
+same name: the release tag, the zips and MSIs, the image and the install folder. It is also the service's product id: what the server reports on
+`/version`, what it joins the console with, and what the console and the state databases key it by.
 
-| Service | Program and release name | Product id (what the server reports and joins with) |
-| --- | --- | --- |
-| Console | `dbdatakit-console` | `dbdatakit` |
-| Gateway | `dbdatakit-gateway` | `dbdatagateway` |
-| Runner | `dbdatakit-runner` | `dbdatarunner` |
-| Workspace | `dbdatakit-workspace` | `dbdataworkspace` |
+| Service | Program, release name and product id |
+| --- | --- |
+| Console | `dbdatakit-console` |
+| Gateway | `dbdatakit-gateway` |
+| Runner | `dbdatakit-runner` |
+| Workspace | `dbdatakit-workspace` |
 
 No program is named `dbdatakit` on its own: the name is kept for the planned host service ([architecture.md](architecture.md), "Planned
 architecture changes").
@@ -136,7 +137,7 @@ The Gateway's names, as an example:
 - On Linux the systemd unit is `dbdatakit-gateway.service`, it runs as the user `dbdatakit-gateway`, and its startup-failure file is
   `/var/log/dbdatakit/dbdatakit-gateway/startup-failure-dbdatakit-gateway.txt`.
 - The Windows service is `DbDataGateway`.
-- The server reports the product `dbdatagateway` on `/version` and when it joins the console. `dbdatakit-console instance list` shows that product.
+- The server reports the product `dbdatakit-gateway` on `/version` and when it joins the console. `dbdatakit-console instance list` shows that product.
 
 Example: `dbdatakit-gateway server pair --max-role admin` prints a pairing code, and `systemctl status dbdatakit-gateway` shows the service that runs
 `/opt/dbdatakit-gateway/dbdatakit-gateway server run`.
@@ -169,7 +170,7 @@ written once, in `SuiteServices` (`Shared/src/DbDataKit.Hosting.Startup/SuiteSer
 package take the service names from there too. Example: `sc qdescription DbDataRunner` prints the runner's description above, and `dbdatakit-gateway service install` registers `DbDataGateway`
 running as `NT SERVICE\DbDataGateway`.
 
-Windows compares service names without case, and makes a virtual account's SID from the upper-case name. A Gateway registered as `dbdatagateway` by an
+Windows compares service names without case, and makes a virtual account's SID from the upper-case name. A Gateway registered as `dbdatagateway` by an <!-- retired-name-ok -->
 earlier release is therefore the same service, and `NT SERVICE\DbDataGateway` is the account it already runs as: its key files and folders stay readable
 to it.
 
@@ -585,14 +586,14 @@ by someone, who says what it found and what to do.
 | a file inside a service's top folder, other than `join-request.yaml`, owned by another account than the service (the old install made it) | the service, at the folder step | the file, its owner, and: stop the service, move the folder aside, run `dbdatakit-console setup single-server` (an install made before this design is set up again) |
 | `server.yaml` listing a console paired the old way (a code, an announcement or the bundle) | the service at start (a warning), `service check`; the pairing is not used | the console and the command that pairs it again |
 | `instances.yaml` with entries paired the old way | `dbdatakit-console setup single-server` (it removes them, naming each, and pairs this machine's services again), the Servers page (the entry says "paired the old way" with the generated command) | the server and the command |
-| a service registered as `dbdatagateway` | `setup single-server` (it stops and removes it, registers `DbDataGateway` on the same folder, and says so) | both names |
+| a service registered as `dbdatagateway` | `setup single-server` (it stops and removes it, registers `DbDataGateway` on the same folder, and says so) | both names <!-- retired-name-ok --> |
 | services registered from `%ProgramData%\DbDataKit\bin\<version>` | `setup single-server` (it registers them against the program folder and removes the copy, saying so) | the old and the new path |
 | `bundle.json` in the console's folder, `--announce-listen` | the console refuses to start | the file or option and what replaced it (as the console refuses the removed `runner:` section) |
 | `DBDATAKIT_ANNOUNCE_URL` set | the service, a warning at every start | the variable, that it is not read, and how to remove it |
 | a client, a connection string or an `instances.yaml` entry using an old default port (console 8480, identity home 8482, Workspace 8471, Runner 8495, Gateway 8815 to 8822) | nobody at run time (nothing listens there any more); the release notes and `docs/suite-single-server-install.md` list the old and the new defaults; the Servers page shows each server's reported address | the old and the new port |
 | `server pair`, `instance add --code`, `instance pending`, `instance confirm`, `publisher pair --code`, `bundle init` | the program, which answers each as an unknown command (exit 2) | the program's usual answer for an unknown command |
 
-Example: an administrator upgrades a machine whose Gateway was registered as `dbdatagateway` from `%ProgramData%\DbDataKit\bin\<version>` and paired by
+Example: an administrator upgrades a machine whose Gateway was registered as `dbdatagateway` from `%ProgramData%\DbDataKit\bin\<version>` and paired by <!-- retired-name-ok -->
 a code. `dbdatakit-console setup single-server` says it removed `dbdatagateway` and registered `DbDataGateway` on the same folder, registered it against the
 program folder and removed the copy, and removed the old `instances.yaml` entry and joined the Gateway again; the Gateway's folder step then names any file
 the old install's administrator made and says to move the folder aside and run `setup single-server` again.

@@ -46,7 +46,7 @@ export function hostedServer(apiBase: string): string | null {
 
 /** The runners a package can go to: every other runner the console manages that answers. */
 export function targetServers(all: ConsoleServer[], here: string): ConsoleServer[] {
-  return all.filter((s) => s.product === 'dbdatarunner' && s.id !== here && s.reachable)
+  return all.filter((s) => s.product === 'dbdatakit-runner' && s.id !== here && s.reachable)
 }
 
 export interface PromoteForm {

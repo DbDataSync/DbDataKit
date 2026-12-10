@@ -1,8 +1,8 @@
+using DbDataKit.Testing.State;
 using DbDataKit.ReportCatalogs;
 using DbDataKit.Runner;
 using DbDataKit.Runner.Execution;
 using DbDataKit.State;
-using DbDataKit.State.Tests;
 using DbDataKit.Views;
 using DbDataKit.Views.Tests;
 
@@ -11,7 +11,7 @@ namespace DbDataKit.ReportCatalogs.Tests;
 /// <summary>Plan 32 RC02: the system package <c>report-catalogs</c> and its task <c>read</c>.</summary>
 public sealed class CatalogReadTaskTests : IDisposable
 {
-    private readonly StateEngines _engines = new();
+    private readonly TestStateDatabases _engines = new();
 
     public void Dispose() => _engines.Dispose();
 
@@ -29,11 +29,11 @@ public sealed class CatalogReadTaskTests : IDisposable
         public StateDatabase Database { get; }
         public DefinitionStore Store { get; }
         public DefinitionStoreSnapshotSink Sink { get; }
-        private readonly StateEngines _engines = new();
+        private readonly TestStateDatabases _engines = new();
 
         public Rig(string? engine = null)
         {
-            Database = _engines.Provision(engine).Open([DefinitionsModule.Module, PayloadStore.Module, RunsModule.Module], new StateScope(Group: "main"));
+            Database = _engines.Create(engine).Open([DefinitionsModule.Module, PayloadStore.Module, RunsModule.Module], new StateScope(Group: "main"));
             Store = new DefinitionStore(Database);
             var publisher = new DefinitionPublisher(Database, ReportCatalogDefinitions.Register(new DefinitionKinds()), new PayloadStore(Database), "serving");
             Sink = new DefinitionStoreSnapshotSink(publisher, Store, "report-catalog-reader");
@@ -54,7 +54,7 @@ public sealed class CatalogReadTaskTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.Servers), MemberType = typeof(TestEngines))]
     public async Task A_run_publishes_each_catalog_a_second_run_publishes_nothing_and_the_run_is_recorded(string engine)
     {
         using var rig = new Rig(engine);
@@ -68,7 +68,7 @@ public sealed class CatalogReadTaskTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.Servers), MemberType = typeof(TestEngines))]
     public async Task A_failing_catalog_leaves_its_version_and_the_run_says_which_and_why(string engine)
     {
         using var rig = new Rig(engine);

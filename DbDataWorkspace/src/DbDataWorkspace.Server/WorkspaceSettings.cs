@@ -67,7 +67,7 @@ public sealed record WorkspaceSettings(string Directory, Uri Listen)
     /// </summary>
     public Func<string, string?>? Variables { get; init; }
 
-    public const string Product = "dbdataworkspace";
+    public const string Product = "dbdatakit-workspace";
     /// <summary>The address a first start listens on when no port is configured: the first port of the Workspace's sub-block, or the next free one (<see cref="DbDataKit.Hosting.Startup.ListenPorts"/>).</summary>
     public const string DefaultListen = "https://127.0.0.1:7860";
 
@@ -84,5 +84,5 @@ public sealed record WorkspaceSettings(string Directory, Uri Listen)
 
     /// <summary>What <c>--repo</c> defaults to: <see cref="DirectoryVariable"/> or the folder under <c>DBDATAKIT_DATA</c>, else a folder under the user's local application data.</summary>
     public static string DefaultDirectory(Func<string, string?>? environment = null) =>
-        DbDataKit.State.SuiteEnvironment.ResolveDataFolder(ServiceName, environment, Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "dbdataworkspace", "server"));
+        DbDataKit.State.SuiteEnvironment.ResolveDataFolder(ServiceName, environment, Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "dbdatakit-workspace", "server"));
 }

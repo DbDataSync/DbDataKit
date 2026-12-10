@@ -11,7 +11,7 @@ public static class WorkspaceState
 {
     public const string FileName = "state.db";
 
-    public const string ServiceId = "dbdataworkspace";
+    public const string ServiceId = "dbdatakit-workspace";
 
     public static StateScope Scope { get; } = new(Group: "main", Service: ServiceId);
 

@@ -183,7 +183,7 @@ public class BuildTrackingCopyConformanceTests
         Assert.True((await local.RunAsync(TimeSpan.FromSeconds(60))).Ok);
 
         // the same target copied the runner's way: into a state that is only reached through IRemoteTrackingCopy
-        var runnerState = StateOpener.Open(new StateSettings(name == "sqlserver" ? StateEngineIds.MsSql : StateEngineIds.Postgres, engine.ConnectionString), "unused.db", BuildTrackingState.Modules, new StateScope("runner-main", "dbdatarunner"));
+        var runnerState = StateOpener.Open(new StateSettings(name == "sqlserver" ? StateEngineIds.MsSql : StateEngineIds.Postgres, engine.ConnectionString), "unused.db", BuildTrackingState.Modules, new StateScope("runner-main", "dbdatakit-runner"));
         var identity = local.Identity;
         var remote = new RemoteBuildTrackingCopier(identity, new BuildTrackingSource(read, scope, identity, TimeSpan.Zero), new InProcessRunnerCopy(runnerState), (kind, json) => MetadataInfoRows.HasRows(kind) ? MetadataInfoRows.From(kind, json) : null);
         var result = await remote.RunAsync(TimeSpan.FromSeconds(60));

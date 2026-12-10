@@ -9,7 +9,7 @@ const server = (id: string, name: string, product: string) => ({
 })
 const available = {
   feed: 'mirror', channel: 'stable', mirror: true, at: '2026-11-11T08:00:00+00:00', consoleGeneration: 1, consoleVersion: '1.0.0',
-  products: [], servers: [server('s-build', 'Plan runner', 'dbdatarunner'), server('s-gw', 'Plan gateway', 'dbdatagateway'), server('s-store', 'Plan worker', 'dbdatarunner')],
+  products: [], servers: [server('s-build', 'Plan runner', 'dbdatakit-runner'), server('s-gw', 'Plan gateway', 'dbdatakit-gateway'), server('s-store', 'Plan worker', 'dbdatakit-runner')],
 }
 const status = (over: Record<string, unknown>) => ({ product: 'x', version: '1.0.0', generation: 1, install_method: 'Archive', can_apply: true, reason: null, state: 'none', problem: null, draining: false, active_work: 0, ...over })
 

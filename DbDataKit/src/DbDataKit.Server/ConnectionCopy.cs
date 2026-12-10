@@ -23,7 +23,7 @@ public sealed record CopyPlan(string? Text, string? Problem, IReadOnlyList<strin
 /// </summary>
 public static partial class ConnectionCopy
 {
-    public const string Gateway = "dbdatagateway";
+    public const string Gateway = "dbdatakit-gateway";
 
     /// <summary>The products the Connections view lists and copies between (a Gateway; the Sync server that kept connections too was deleted, plan 33 SC23), and the key each reads under <c>extensions</c>.</summary>
     public static string? ExtensionKey(string? product) => product switch { Gateway => "gateway", _ => null };

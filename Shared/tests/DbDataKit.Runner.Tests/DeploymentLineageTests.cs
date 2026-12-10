@@ -1,3 +1,4 @@
+using DbDataKit.Testing.State;
 using DbDataKit.Lineage;
 using DbDataKit.Runner.Deployments;
 using DbDataKit.Runner.Execution;
@@ -10,7 +11,7 @@ namespace DbDataKit.Runner.Tests;
 /// <summary>Plan 28c E24 (ED18): the runner's definitions events, instance states and runs, laid as nodes and edges of the plan 18 graph, and the two questions asked of it: where is this deployed, what is deployed on this runner.</summary>
 public sealed class DeploymentLineageTests
 {
-    public static TheoryData<string> Engines => StateEngines.Engines;
+    public static TheoryData<string> Engines => [.. TestEngines.ServerIds];
 
     private const string Group = "main";
     private const string Kind = DefinitionVersionSource.Kind;
@@ -19,11 +20,11 @@ public sealed class DeploymentLineageTests
 
     private sealed class Rig : IDisposable
     {
-        private readonly StateEngines _engines = new();
+        private readonly TestStateDatabases _engines = new();
 
         public Rig(string engine)
         {
-            Database = _engines.Provision(engine).Open([DefinitionsModule.Module, PayloadStore.Module, RunnerModule.Module, RunsModule.Module], StateScope.Standalone, time: Clock);
+            Database = _engines.Create(engine).Open([DefinitionsModule.Module, PayloadStore.Module, RunnerModule.Module, RunsModule.Module], StateScope.Standalone, time: Clock);
             Publisher = new DefinitionPublisher(Database, null);
             Instances = new RunnerInstances(Database);
         }
@@ -33,7 +34,7 @@ public sealed class DeploymentLineageTests
         public DefinitionPublisher Publisher { get; }
         public RunnerInstances Instances { get; }
 
-        public Guid Runner(string host) => Instances.Register("dbdatarunner", host, "1.0", moduleVersions: null);
+        public Guid Runner(string host) => Instances.Register("dbdatakit-runner", host, "1.0", moduleVersions: null);
 
         private int _published;
 

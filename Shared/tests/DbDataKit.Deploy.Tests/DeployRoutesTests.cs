@@ -32,9 +32,9 @@ public sealed class DeployRoutesTests
     [Fact]
     public void A_server_s_own_name_says_which_product_it_is()
     {
-        Assert.Equal(DeployProducts.Gateway, DeployProducts.OfServer("dbdatagateway"));
-        Assert.Equal(DeployProducts.Runner, DeployProducts.OfServer("dbdatarunner"));
-        Assert.Null(DeployProducts.OfServer("dbdatakit"));
+        Assert.Equal(DeployProducts.Gateway, DeployProducts.OfServer("dbdatakit-gateway"));
+        Assert.Equal(DeployProducts.Runner, DeployProducts.OfServer("dbdatakit-runner"));
+        Assert.Null(DeployProducts.OfServer("dbdatakit-console"));
         Assert.Null(DeployProducts.OfServer(null));
     }
 

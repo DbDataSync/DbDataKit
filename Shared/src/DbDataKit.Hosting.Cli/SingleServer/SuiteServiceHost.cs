@@ -27,7 +27,7 @@ public sealed record SuiteRegistration(SetupMember Member, ServiceCommandContext
             namedDataFolder: member.NamedDataFolder);
         var spec = ServiceCommand.InstallSpec(context, skipFolderPermissionsCheck: skipFolderPermissionsCheck);
         // a unit is only written on Linux; elsewhere it names the program where install.sh puts it
-        var executable = member.Binary.StartsWith('/') ? member.Binary : $"/opt/{member.Service.ReleaseName}/{member.Service.Program}";
+        var executable = member.Binary.StartsWith('/') ? member.Binary : $"/opt/{member.Service.Program}/{member.Service.Program}";
         var unit = SuiteServiceRegistration.UnitOptions(member.Service, executable, extraArguments: skipFolderPermissionsCheck ? [FolderPermissions.Flag] : null);
         return new SuiteRegistration(member, context, spec, unit, skipFolderPermissionsCheck);
     }

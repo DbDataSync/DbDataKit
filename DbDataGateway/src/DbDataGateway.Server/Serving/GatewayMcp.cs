@@ -320,7 +320,7 @@ public sealed class McpServer(IReadOnlyList<McpTool> tools, McpApprovals approva
                     {
                         ["protocolVersion"] = ProtocolVersions.Contains(asked) ? asked : ProtocolVersions[0],
                         ["capabilities"] = new JsonObject { ["tools"] = new JsonObject { ["listChanged"] = false } },
-                        ["serverInfo"] = new JsonObject { ["name"] = "dbdatagateway", ["version"] = version },
+                        ["serverInfo"] = new JsonObject { ["name"] = "dbdatakit-gateway", ["version"] = version },
                         ["instructions"] = "Reads run at once as you. A tool that changes something does not run: it asks a person and answers 'pending approval <id>'; ask approval_status with that id later.",
                     });
                 case "ping": return Result(id, new JsonObject());

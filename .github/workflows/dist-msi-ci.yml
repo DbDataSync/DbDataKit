@@ -89,7 +89,7 @@ jobs:
       matrix:
         include:
           # no service starts with no configuration: its state is on SQL Server or PostgreSQL, which an install names first
-          - { product: dbdatakit-gateway, display: DbDataGateway, exe: dbdatakit-gateway.exe, service: dbdatagateway, runs: false, path: false }
+          - { product: dbdatakit-gateway, display: DbDataGateway, exe: dbdatakit-gateway.exe, service: dbdatagateway, runs: false, path: false }  # retired-name-ok: Windows compares service names without case
           - { product: dbdatakit-console, display: DbDataKit,     exe: dbdatakit-console.exe, service: DbDataKit,     runs: false, path: false }
           - { product: dbdatakit-runner,  display: DbDataRunner,  exe: dbdatakit-runner.exe,  service: DbDataRunner,  runs: false, path: false }
     name: windows (${{ matrix.product }})
@@ -190,7 +190,7 @@ jobs:
       - name: A product installed with ANNOUNCEURL waits in the console's pending list
         shell: pwsh
         run: |
-          ./dist/tests/msi-announce-e2e.ps1 -ConsoleMsi "$PWD\msi\dbdatakit-console\v1.msi" -ProductMsi "$PWD\msi\dbdatakit-runner\v1.msi" -ProductExe "$env:RUNNER_TEMP\runner-out\dbdatakit-runner.exe" -ProductProduct dbdatarunner -ProductPort 18495
+          ./dist/tests/msi-announce-e2e.ps1 -ConsoleMsi "$PWD\msi\dbdatakit-console\v1.msi" -ProductMsi "$PWD\msi\dbdatakit-runner\v1.msi" -ProductExe "$env:RUNNER_TEMP\runner-out\dbdatakit-runner.exe" -ProductProduct dbdatakit-runner -ProductPort 18495
       - uses: actions/upload-artifact@v7
         if: failure()
         with:

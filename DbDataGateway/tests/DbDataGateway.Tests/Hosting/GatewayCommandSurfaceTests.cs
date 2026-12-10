@@ -13,7 +13,7 @@ namespace DbDataGateway.Tests.Hosting;
 /// </summary>
 public sealed class GatewayCommandSurfaceTests
 {
-    private const string Product = "dbdatagateway";
+    private const string Product = "dbdatakit-gateway";
 
     private static string GoldenFile([CallerFilePath] string source = "") => Path.Combine(Path.GetDirectoryName(source)!, "Golden", "mcp-tools.txt");
 

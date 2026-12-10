@@ -50,8 +50,8 @@ public sealed class WorkspaceTelemetryTests : IAsyncLifetime
         capture.Flush(app.Services);
 
         var span = Assert.Single(capture.Spans, s => (string?)s.GetTagItem("http.route") == "/api/v1/info");
-        Assert.Equal("dbdataworkspace", span.GetTagItem(HostTelemetry.ProductTag));
-        Assert.True(capture.Sum("dbdatakit.http.server.requests", (HostTelemetry.ProductTag, "dbdataworkspace"), ("http.route", "/api/v1/info")) >= 1);
+        Assert.Equal("dbdatakit-workspace", span.GetTagItem(HostTelemetry.ProductTag));
+        Assert.True(capture.Sum("dbdatakit.http.server.requests", (HostTelemetry.ProductTag, "dbdatakit-workspace"), ("http.route", "/api/v1/info")) >= 1);
         var everything = string.Join('\n', capture.AllAttributes());
         Assert.DoesNotContain(token, everything);
         Assert.DoesNotContain("QUERY-SENTINEL", everything);

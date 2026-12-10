@@ -51,7 +51,7 @@ public static class LineageCommand
         JsonNode? answer;
         try
         {
-            await using var channel = await LocalChannelClient.ConnectAsync(new LocalChannelOptions("dbdatagateway") { Directory = string.IsNullOrWhiteSpace(management.LocalChannelDirectory) ? null : management.LocalChannelDirectory }, ct: cancellation);
+            await using var channel = await LocalChannelClient.ConnectAsync(new LocalChannelOptions("dbdatakit-gateway") { Directory = string.IsNullOrWhiteSpace(management.LocalChannelDirectory) ? null : management.LocalChannelDirectory }, ct: cancellation);
             answer = JsonNode.Parse(await channel.SendAsync(message, cancellation));
         }
         catch (UnauthorizedAccessException) { throw new InvalidOperationException("The operating system does not let this user reach the gateway's local channel; run the command as the gateway's account or as an administrator."); }

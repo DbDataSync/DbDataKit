@@ -1,13 +1,14 @@
+using DbDataKit.Testing.State;
 namespace DbDataKit.State.Tests;
 
 /// <summary>The record of each deploy of a build the control service made (<see cref="DeployStore"/>), found by Workspace server, project, workspace and build.</summary>
 public sealed class DeployStoreTests : IDisposable
 {
-    private readonly StateEngines _engines = new();
+    private readonly TestStateDatabases _engines = new();
 
     public void Dispose() => _engines.Dispose();
 
-    private DeployStore Open(string engine) => new(_engines.Provision(engine).Open([DeploysModule.Module]));
+    private DeployStore Open(string engine) => new(_engines.Create(engine).Open([DeploysModule.Module], StateScope.Install));
 
     private static DeployRecord Record(string workspace, string build, DateTimeOffset at, string outcome = "ok", string? error = null) =>
         new(DeployStore.NewId(), "ws-1", "orders", workspace, build, "package", "sync", "runner-1", "jobs", "runner", "package", "orders-set", "dev", outcome == "ok" ? 2 : null, "stage", "verified", "abcd1234abcd1234",
@@ -17,7 +18,7 @@ public sealed class DeployStoreTests : IDisposable
     public void The_module_follows_the_conventions() => Assert.Empty(StateConventions.Violations(DeploysModule.Module));
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void A_deploy_is_kept_as_it_was_and_the_list_narrows_by_project_workspace_and_build_newest_first(string engine)
     {
         var store = Open(engine);

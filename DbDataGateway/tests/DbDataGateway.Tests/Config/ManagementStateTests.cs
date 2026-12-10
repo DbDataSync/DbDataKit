@@ -17,7 +17,7 @@ public sealed partial class ManagementTests
     private static async Task<JsonNode> Json(HttpResponseMessage response) => JsonNode.Parse(await response.Content.ReadAsStringAsync())!;
 
     [Theory]
-    [MemberData(nameof(StateVerbDatabases.Engines), MemberType = typeof(StateVerbDatabases))]
+    [MemberData(nameof(TestEngines.ServerNames), MemberType = typeof(TestEngines))]
     public async Task A_viewer_reads_the_state_with_a_masked_connection_the_module_versions_and_the_live_instances(string engine)
     {
         using var database = TestStateDatabase.Create(engine);
@@ -32,7 +32,7 @@ public sealed partial class ManagementTests
 
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
             var state = JsonNode.Parse(text)!;
-            Assert.Equal("dbdatagateway", (string?)state["product"]);
+            Assert.Equal("dbdatakit-gateway", (string?)state["product"]);
             Assert.Equal(server.InstanceId, (string?)state["instance_id"]);
             Assert.Equal(engine == "mssql" ? StateEngineIds.MsSql : StateEngineIds.Postgres, (string?)state["engine"]);
             Assert.True((bool)state["connected"]!);

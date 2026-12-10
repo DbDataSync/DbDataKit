@@ -25,7 +25,7 @@ public delegate RunnerCaller RunnerCallerResolver(HttpContext context);
 /// <summary>What differs between the hosts of the runner's management API.</summary>
 /// <param name="Prefix">The route prefix of the calls: <c>/api/v1</c> on <c>dbdatakit-runner</c> (or a test's host).</param>
 /// <param name="Caller">Who is calling.</param>
-/// <param name="Product">What the status says the server is (<c>dbdatarunner</c>, <c>dbdatakit</c>).</param>
+/// <param name="Product">What the status says the server is (<c>dbdatakit-runner</c>, <c>dbdatakit</c>).</param>
 /// <param name="Version">The program's version.</param>
 public sealed record RunnerApiOptions(string Prefix, RunnerCallerResolver Caller, string Product, string Version)
 {

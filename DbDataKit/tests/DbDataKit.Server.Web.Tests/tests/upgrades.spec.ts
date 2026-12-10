@@ -59,8 +59,8 @@ test('the Servers page and the Upgrades screen show what is available, and a ser
   await page.getByTestId('upgrades-link').click()
   await expect(page.getByTestId('upgrades-page')).toBeVisible()
   await expect(page.getByTestId('upgrades-feed')).toContainText('a mirror')
-  await expect(page.getByTestId('upgrades-versions-dbdatarunner')).toContainText(newest)
-  await expect(page.getByTestId('upgrades-versions-dbdatarunner')).toContainText('2098.1.1.1000')
+  await expect(page.getByTestId('upgrades-versions-dbdatakit-runner')).toContainText(newest)
+  await expect(page.getByTestId('upgrades-versions-dbdatakit-runner')).toContainText('2098.1.1.1000')
   await expect(page.getByTestId(`upgrade-newest-${serverName}`)).toHaveAttribute('data-newer', 'true')
   await expect(page.getByTestId(`upgrade-newest-${serverName}`)).toHaveText(`Newer available: ${newest}`)
 

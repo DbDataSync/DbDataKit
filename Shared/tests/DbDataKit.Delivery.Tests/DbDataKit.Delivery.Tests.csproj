@@ -9,7 +9,5 @@
     <ProjectReference Include="..\..\src\DbDataKit.Testing.Ports\DbDataKit.Testing.Ports.csproj" />
     <ProjectReference Include="..\..\src\DbDataKit.Delivery.Runner\DbDataKit.Delivery.Runner.csproj" />
     <ProjectReference Include="..\..\src\DbDataKit.State.Engines\DbDataKit.State.Engines.csproj" />
-    <!-- the throwaway state database per engine, the same one the State tests use -->
-    <Compile Include="..\DbDataKit.State.Tests\StateEngines.cs" Link="StateEngines.cs" />
   </ItemGroup>
 </Project>

@@ -1,7 +1,7 @@
+using DbDataKit.Testing.State;
 using System.Text.Json.Nodes;
 using DbDataKit.Serving;
 using DbDataKit.State;
-using DbDataKit.State.Tests;
 
 namespace DbDataKit.Views.Hosting.Tests;
 
@@ -11,7 +11,7 @@ namespace DbDataKit.Views.Hosting.Tests;
 /// </summary>
 public sealed class ViewsModuleTests : IDisposable
 {
-    private readonly StateEngines engines = new();
+    private readonly TestStateDatabases engines = new();
 
     public void Dispose() => engines.Dispose();
 
@@ -32,7 +32,7 @@ public sealed class ViewsModuleTests : IDisposable
     // ---- open and list
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.Servers), MemberType = typeof(TestEngines))]
     public async Task A_published_dashboard_and_report_are_listed_and_opened_with_document_layouts_and_as_of(string engine)
     {
         await using var h = await ViewsHarness.StartAsync(engines, engine);
@@ -81,7 +81,7 @@ public sealed class ViewsModuleTests : IDisposable
     // ---- render as the caller
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.Servers), MemberType = typeof(TestEngines))]
     public async Task Two_callers_whose_rows_differ_each_get_their_own_rendering(string engine)
     {
         await using var h = await ViewsHarness.StartAsync(engines, engine);
@@ -246,7 +246,7 @@ public sealed class ViewsModuleTests : IDisposable
     // ---- an app's narrowed token
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.Servers), MemberType = typeof(TestEngines))]
     public async Task An_apps_token_is_honoured_it_renders_what_the_manifest_names_and_nothing_else(string engine)
     {
         await using var h = await ViewsHarness.StartAsync(engines, engine);
@@ -278,7 +278,7 @@ public sealed class ViewsModuleTests : IDisposable
     // ---- audit
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.Servers), MemberType = typeof(TestEngines))]
     public async Task Every_call_is_audited_with_who_what_version_and_outcome_and_never_a_value(string engine)
     {
         await using var h = await ViewsHarness.StartAsync(engines, engine);
@@ -321,7 +321,7 @@ public sealed class ViewsModuleTests : IDisposable
     // ---- following the group
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.Servers), MemberType = typeof(TestEngines))]
     public async Task A_new_version_is_served_after_the_follower_looks_and_a_rollback_goes_back(string engine)
     {
         await using var h = await ViewsHarness.StartAsync(engines, engine);
@@ -412,7 +412,7 @@ public sealed class ViewsModuleTests : IDisposable
     [Fact]
     public void A_models_dependency_on_its_data_source_reads_as_kind_colon_name_which_the_registry_accepts()
     {
-        var database = engines.Provision().Open([DefinitionsModule.Module, PayloadStore.Module], new StateScope(Group: "main"), time: new StateTestClock(ViewsHarness.Start));
+        var database = engines.Create().Open([DefinitionsModule.Module, PayloadStore.Module], new StateScope(Group: "main"), time: new StateTestClock(ViewsHarness.Start));
         var kinds = new DefinitionKinds()
             .Register(new DefinitionKind("data-source", ["serving"], PublishMode.Serve))
             .Register(new DefinitionKind("semantic-model", ["serving"], PublishMode.Serve) { Formats = DefinitionFormats.Of(2) });

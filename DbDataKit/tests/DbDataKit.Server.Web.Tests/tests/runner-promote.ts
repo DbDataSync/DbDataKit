@@ -5,7 +5,7 @@ import { mockRunner, RUNNER } from './runner-editors'
 // the story answers as the console does (the console side is ConsolePromotionTests and EmbeddedRunnerTests, the library's PromotionTests). The story checks what the screen SENDS as well as what it shows.
 
 const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) })
-const server = (id: string, name: string) => ({ id, name, url: 'https://runner.invalid', product: 'dbdatarunner', version: '1', apiVersion: 1, reachable: true, ready: true, problem: null, pairedAt: null })
+const server = (id: string, name: string) => ({ id, name, url: 'https://runner.invalid', product: 'dbdatakit-runner', version: '1', apiVersion: 1, reachable: true, ready: true, problem: null, pairedAt: null })
 
 export async function promoteStory(page: Page) {
   await mockRunner(page)

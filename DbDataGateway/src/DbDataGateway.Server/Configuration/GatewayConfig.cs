@@ -50,7 +50,7 @@ public sealed class GatewayConfigLoad(GatewayOptions? value, IReadOnlyList<Confi
 /// </summary>
 public static class GatewayConfig
 {
-    public const string Kind = "dbdatagateway";
+    public const string Kind = "dbdatakit-gateway";
 
     /// <summary>The schema version this build writes and understands. Must equal the highest migration target (a test checks it).</summary>
     public const int LatestSchemaVersion = 2;

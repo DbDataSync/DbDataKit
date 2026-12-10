@@ -1,5 +1,5 @@
+using DbDataKit.Testing.State;
 using DbDataKit.State;
-using DbDataKit.State.Tests;
 
 namespace DbDataKit.Backlog.Tests;
 
@@ -14,16 +14,16 @@ public sealed class BacklogServiceTests : IDisposable
     private static readonly BacklogPerson Bob = new("bob", "Bob", BacklogRole.Member);
     private static readonly BacklogPerson Eve = new("eve", "Eve", BacklogRole.Viewer);
 
-    private readonly StateEngines _engines = new();
+    private readonly TestStateDatabases _engines = new();
 
     public void Dispose() => _engines.Dispose();
 
-    public static TheoryData<string> Engines => StateEngines.Engines;
+    public static TheoryData<string> Engines => [.. TestEngines.ServerIds];
 
     private (BacklogService Service, BacklogStore Store, StateTestClock Clock) Open(string engine)
     {
         var clock = new StateTestClock(Start);
-        var database = _engines.Provision(engine).Open([BacklogModule.Module], time: clock);
+        var database = _engines.Create(engine).Open([BacklogModule.Module], StateScope.Install, time: clock);
         var store = new BacklogStore(database);
         var service = new BacklogService(store, payloads: new PayloadStore(database, chunkSize: 1024));
         service.CreateProject(Ada, "DATA", "Data platform");
@@ -323,7 +323,7 @@ public sealed class BacklogServiceTests : IDisposable
     [Fact]
     public void Without_a_payload_store_an_attachment_is_refused_in_words()
     {
-        var database = _engines.Provision().Open([BacklogModule.Module], time: new StateTestClock(Start));
+        var database = _engines.Create().Open([BacklogModule.Module], StateScope.Install, time: new StateTestClock(Start));
         var service = new BacklogService(new BacklogStore(database));
         service.CreateProject(Ada, "DATA", "Data platform");
         var item = Story(service);

@@ -13,7 +13,7 @@ using Microsoft.Extensions.Logging;
 namespace DbDataWorkspace.Tests;
 
 /// <summary>
-/// The Workspace server offers itself to a console that is waiting (plan 13a, L03; plan 22a GP31): with the console's announce address in its variables it posts an announcement naming itself <c>dbdataworkspace</c>, and the single-use
+/// The Workspace server offers itself to a console that is waiting (plan 13a, L03; plan 22a GP31): with the console's announce address in its variables it posts an announcement naming itself <c>dbdatakit-workspace</c>, and the single-use
 /// code in it lets the console pair, as an administrator confirming it there would.
 /// </summary>
 [Collection(ServerCollection.Name)]
@@ -45,7 +45,7 @@ public sealed class WorkspaceAnnouncementTests
             server = await TestPorts.StartAsync(() => WorkspaceServer.Build(new WorkspaceSettings(directory, new Uri($"https://127.0.0.1:{TestPorts.Free()}")) { Variables = variables.GetValueOrDefault, State = state.ResolvedSettings }, WorkspaceServer.Certificate(directory), _ => { }));
 
             var announcement = await received.Task.WaitAsync(TimeSpan.FromSeconds(30));
-            Assert.Equal("dbdataworkspace", (string)announcement["product"]!);
+            Assert.Equal("dbdatakit-workspace", (string)announcement["product"]!);
             Assert.Equal("Workspaces on the lab box", (string)announcement["name"]!);
             Assert.Equal(WorkspaceServer.InstanceId(directory, state.ResolvedSettings), (string)announcement["instanceId"]!);
             Assert.StartsWith("workspace-", (string)announcement["instanceId"]!);

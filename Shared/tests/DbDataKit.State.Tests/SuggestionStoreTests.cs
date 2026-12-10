@@ -1,3 +1,4 @@
+using DbDataKit.Testing.State;
 using DbDataKit.State.Snapshots;
 
 namespace DbDataKit.State.Tests;
@@ -10,13 +11,13 @@ public sealed class SuggestionStoreTests : IDisposable
 {
     private static readonly DateTimeOffset Start = DateTimeOffset.Parse("2026-11-12T09:00:00Z");
 
-    private readonly StateEngines _engines = new();
+    private readonly TestStateDatabases _engines = new();
 
     public void Dispose() => _engines.Dispose();
 
-    public static TheoryData<string> Engines => StateEngines.Engines;
+    public static TheoryData<string> Engines => [.. TestEngines.AllIds];
 
-    private SuggestionStore Open(string engine, StateTestClock? clock = null) => new(_engines.Provision(engine).Open([KnowledgeModule.Module], time: clock ?? new StateTestClock(Start)));
+    private SuggestionStore Open(string engine, StateTestClock? clock = null) => new(_engines.Create(engine).Open([KnowledgeModule.Module], StateScope.Install, time: clock ?? new StateTestClock(Start)));
 
     private static SuggestionRow Add(SuggestionStore store, string by = "maria", string? owner = "finance-data", string item = "revenue.md", string via = "person", string? preview = null) =>
         store.Add("project", item, SuggestionKinds.Change, "Revenue", "---\nknowledge: 1\n---\nnew text", "abc", "because", by, via, owner, preview);

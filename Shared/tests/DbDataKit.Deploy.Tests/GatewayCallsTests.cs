@@ -77,7 +77,7 @@ public sealed class GatewayCallsTests
         {
             Answer = (method, path, body) => (method, path) switch
             {
-                ("GET", "clients") => (200, new JsonObject { ["clients"] = new JsonArray(new JsonObject { ["id"] = "workspace-0a1b", ["name"] = "dbdataworkspace@ws1" }, new JsonObject { ["id"] = "build-1", ["name"] = "a Build server" }) }),
+                ("GET", "clients") => (200, new JsonObject { ["clients"] = new JsonArray(new JsonObject { ["id"] = "workspace-0a1b", ["name"] = "dbdatakit-workspace@ws1" }, new JsonObject { ["id"] = "build-1", ["name"] = "a Build server" }) }),
                 ("PUT", "settings/handovers/workspace-0a1b") => (200, new JsonObject
                 {
                     ["handover"] = new JsonObject { ["from"] = "workspace-0a1b", ["to"] = (string?)JsonNode.Parse(body!)!["to"] }, ["unchanged"] = false,

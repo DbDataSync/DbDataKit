@@ -64,8 +64,8 @@ export function InstancesPage() {
 
   const reachable = (instances.data ?? []).filter((i) => i.reachable)
   const linkers = linkableServers(reachable)
-  const gateways = reachable.filter((i) => i.product === 'dbdatagateway')
-  const runnerGroups = reachable.filter((i) => i.product === 'dbdatarunner')
+  const gateways = reachable.filter((i) => i.product === 'dbdatakit-gateway')
+  const runnerGroups = reachable.filter((i) => i.product === 'dbdatakit-runner')
 
   if (!isAdmin) {
     return (
@@ -114,7 +114,7 @@ export function InstancesPage() {
                 </span>
                 <span className="mono">{instance.url}</span>
                 <span className="row" style={{ gap: 8 }}>
-                  {instance.reachable && (instance.product === 'dbdatagateway' || instance.product === 'dbdatarunner' || instance.product === 'dbdataworkspace' || instance.product === 'dbdatakit-identity') && (
+                  {instance.reachable && (instance.product === 'dbdatakit-gateway' || instance.product === 'dbdatakit-runner' || instance.product === 'dbdatakit-workspace' || instance.product === 'dbdatakit-identity') && (
                     <Link to={`/servers/${instance.id}`} className="btn btn-primary" data-testid="instance-open-link">Open</Link>
                   )}
                   {instance.reachable && offersState(instance.product) && (

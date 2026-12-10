@@ -95,7 +95,7 @@ public sealed class ConsoleMcpTests : IAsyncLifetime
         var token = await TokenFor(session, "claude-desktop");
 
         var hello = await Rpc(token, "initialize", new JsonObject { ["protocolVersion"] = "2025-06-18" });
-        Assert.Equal(("dbdatakit", "2025-06-18"), ((string)hello["result"]!["serverInfo"]!["name"]!, (string)hello["result"]!["protocolVersion"]!));
+        Assert.Equal(("dbdatakit-console", "2025-06-18"), ((string)hello["result"]!["serverInfo"]!["name"]!, (string)hello["result"]!["protocolVersion"]!));
 
         // the tools are the console's operations, every one the golden lists
         var tools = (await Rpc(token, "tools/list"))["result"]!["tools"]!.AsArray().Select(t => (string)t!["name"]!).ToList();

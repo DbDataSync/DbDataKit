@@ -46,7 +46,7 @@ public sealed partial class GatewaySecrets(ISecretStore store, IAuditLog audit, 
             IReadOnlyList<SecretHeld> held;
             if (store is DbDataKit.Secrets.Store.ISecretAdmin admin) held = [.. (await admin.ListInfoAsync("", cancellationToken)).Select(i => new SecretHeld(i.Name, i.Updated == default ? null : i.Updated))];
             else { var names = new List<SecretHeld>(); await foreach (var n in store.ListAsync("", cancellationToken)) names.Add(new SecretHeld(n, null)); held = names; }
-            return ManagementResult.Ok(SecretsOverview.Build("dbdatagateway", "secret-store", held, references?.Invoke() ?? []));
+            return ManagementResult.Ok(SecretsOverview.Build("dbdatakit-gateway", "secret-store", held, references?.Invoke() ?? []));
         }
         if (rest.Length != 2) return ManagementResult.Problem(404, "There is no such call.");
         var given = Uri.UnescapeDataString(rest[1]);

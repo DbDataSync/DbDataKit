@@ -1,16 +1,16 @@
+using DbDataKit.Testing.State;
 using System.Text.Json.Nodes;
 using DbDataKit.Jobs.Api;
 using DbDataKit.Runner;
 using DbDataKit.Runner.Execution;
 using DbDataKit.State;
-using DbDataKit.State.Tests;
 
 namespace DbDataKit.Delivery.Tests;
 
 /// <summary>Plan 32 DBR18: the system package <code>views-export</code> and its task <code>subscriptions</code>.</summary>
 public sealed class ViewsExportTaskTests
 {
-    public static TheoryData<string> Engines => StateEngines.Engines;
+    public static TheoryData<string> Engines => [.. TestEngines.ServerIds];
 
     private static readonly TaskRef Subscriptions = new(ViewsExportTasks.Package, "prod", ViewsExportTasks.Task);
 

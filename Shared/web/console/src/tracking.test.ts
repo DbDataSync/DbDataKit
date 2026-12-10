@@ -3,7 +3,7 @@ import { commonText, connectionOf, copyRows, keepStale, lagText, switchPrimary, 
 import type { InstanceSummary } from './api'
 
 const server = (id: string, name: string, product: string): InstanceSummary => ({ id, name, url: 'https://x', product, version: '1', apiVersion: 1, reachable: true, ready: true, problem: null, pairedAt: null })
-const build = server('b1', 'Runner prod', 'dbdatarunner')
+const build = server('b1', 'Runner prod', 'dbdatakit-runner')
 const identity = 'buildtracking:mssql://sql01/wh.dbdatabuild.tracking@sales'
 const point = (key: string, time: string) => ({ order: 1, key, time })
 const divergence = (over: Partial<TrackingDivergence> = {}): TrackingDivergence => ({ id: 1, identity, stream: 'run_log', status: 'open', open: true, reason: 'the target has fewer rows', common: point('a|1', '2026-11-10T10:00:00.0000000Z'), primary_high: point('a|2', '2026-11-10T10:05:00.0000000Z'), copy_high: point('a|9', '2026-11-10T11:00:00.0000000Z'), diverged_at: '2026-11-10T12:00:00Z', resolved_at: null, resolved_by: null, ...over })
@@ -17,12 +17,12 @@ describe('a copy of a connection', () => {
   it('names the connection the identity ends with, the mode and primary, the rows and the newest copied row', () => {
     expect(connectionOf(identity)).toBe('sales')
     const [row] = copyRows(build, doc())
-    expect(row).toMatchObject({ connection: 'sales', mode: 'both', primary: 'target', streams: 3, rows: 7, newest: '2026-11-10T10:30:00.0000000Z', product: 'dbdatarunner', open: [] })
+    expect(row).toMatchObject({ connection: 'sales', mode: 'both', primary: 'target', streams: 3, rows: 7, newest: '2026-11-10T10:30:00.0000000Z', product: 'dbdatakit-runner', open: [] })
   })
 
   it('carries the open divergences of its identity only', () => {
-    const rows = copyRows(server('r1', 'Runner', 'dbdatarunner'), doc({ divergences: [divergence(), divergence({ id: 2, open: false, status: 'archived' }), divergence({ id: 3, identity: 'other@x' })] }))
-    expect(rows[0].product).toBe('dbdatarunner')
+    const rows = copyRows(server('r1', 'Runner', 'dbdatakit-runner'), doc({ divergences: [divergence(), divergence({ id: 2, open: false, status: 'archived' }), divergence({ id: 3, identity: 'other@x' })] }))
+    expect(rows[0].product).toBe('dbdatakit-runner')
     expect(rows[0].open.map((d) => d.id)).toEqual([1])
   })
 
@@ -75,7 +75,7 @@ describe('switching the primary', () => {
 
 describe('a server that stops answering', () => {
   it('keeps its copies on the page, marked stale, and leaves the others as they are', () => {
-    const rows: CopyRow[] = [...copyRows(build, doc()), ...copyRows(server('r1', 'Runner', 'dbdatarunner'), doc())]
+    const rows: CopyRow[] = [...copyRows(build, doc()), ...copyRows(server('r1', 'Runner', 'dbdatakit-runner'), doc())]
     const kept = keepStale(rows, { rows: [rows[1]], divergences: [], problems: [{ server: 'Runner prod', message: 'No answer' }] })
     expect(kept.rows.map((r) => [r.serverName, r.stale ?? false])).toEqual([['Runner', false], ['Runner prod', true]])
   })

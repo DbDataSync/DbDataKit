@@ -1,3 +1,4 @@
+using DbDataKit.Testing.State;
 using DbDataKit.State;
 using DbDataKit.State.Tests;
 
@@ -6,13 +7,13 @@ namespace DbDataKit.Lineage.Tests;
 /// <summary>The lineage store on every state engine (plan 18, G01): a graph stored and read back, replaced whole, its version moving only when it changes, its runs along edges, and one database holding several owners.</summary>
 public sealed class LineageStoreTests : IDisposable
 {
-    private readonly StateEngines _engines = new();
+    private readonly TestStateDatabases _engines = new();
 
     public void Dispose() => _engines.Dispose();
 
-    public static TheoryData<string> Engines => StateEngines.Engines;
+    public static TheoryData<string> Engines => [.. TestEngines.ServerIds];
 
-    private LineageStore Open(string engine, string service = "dbdatabuild") => new(_engines.Provision(engine).Open([LineageModule.Module]), service);
+    private LineageStore Open(string engine, string service = "dbdatabuild") => new(_engines.Create(engine).Open([LineageModule.Module], StateScope.Install), service);
 
     [Fact]
     public void The_module_follows_the_conventions() => Assert.Empty(StateConventions.Violations(LineageModule.Module));
@@ -21,7 +22,7 @@ public sealed class LineageStoreTests : IDisposable
     public void The_retention_job_removes_runs_after_thirty_days_and_keeps_the_design_graph(string engine)
     {
         var clock = new StateTestClock(new DateTimeOffset(2026, 11, 6, 0, 0, 0, TimeSpan.Zero));
-        var database = _engines.Provision(engine).Open([LineageModule.Module], time: clock);
+        var database = _engines.Create(engine).Open([LineageModule.Module], StateScope.Install, time: clock);
         var store = new LineageStore(database, "dbdatabuild");
         store.Replace("build", LineageGraphTests.Fixture());
         store.AddRun("build", new EdgeRun("src", "stage", EdgeKind.Replicates, clock.GetUtcNow(), RunOutcome.Succeeded, 10));
@@ -72,7 +73,7 @@ public sealed class LineageStoreTests : IDisposable
     [Theory, MemberData(nameof(Engines))]
     public void One_database_keeps_the_graphs_of_several_owners_and_services_apart(string engine)
     {
-        var database = _engines.Provision(engine).Open([LineageModule.Module]);
+        var database = _engines.Create(engine).Open([LineageModule.Module], StateScope.Install);
         var build = new LineageStore(database, "dbdatabuild");
         var sync = new LineageStore(database, "dbdatasync");
         build.Replace("one", LineageGraphTests.Fixture());

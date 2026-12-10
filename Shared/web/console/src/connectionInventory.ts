@@ -3,7 +3,7 @@ import type { InstanceSummary } from './api'
 import { copyInfo, type BindingConnection, type RunnerCopy } from './bindings'
 
 /** The products whose management API answers `GET /api/v1/connections` (plan 28c E23): a runner. */
-export const INVENTORY_PRODUCTS = ['dbdatarunner'] as const
+export const INVENTORY_PRODUCTS = ['dbdatakit-runner'] as const
 export type InventoryProduct = (typeof INVENTORY_PRODUCTS)[number]
 
 export const hasInventory = (server: InstanceSummary): boolean => server.reachable && (INVENTORY_PRODUCTS as readonly (string | null)[]).includes(server.product)
@@ -45,7 +45,7 @@ interface Answer {
   connections: { name: string; kind: string; engine: string | null; host: string | null; database: string | null; secret_ref: string | null; roles: string[]; used_by: InventoryUse[]; source?: string | null; version?: string | null }[]
 }
 
-export const productLabel: Record<InventoryProduct, string> = { dbdatarunner: 'Runner' }
+export const productLabel: Record<InventoryProduct, string> = { 'dbdatakit-runner': 'Runner' }
 
 export function inventoryRows(server: InstanceSummary, answer: Answer): InventoryRow[] {
   return answer.connections.map((c) => ({
@@ -110,7 +110,7 @@ export const addressOf = (row: InventoryRow): string => (row.host ? `${row.host}
 export type RunnerCopyState = 'current' | 'stale' | 'missing' | "runner's own"
 
 export function runnerCopyState(row: InventoryRow, consoleConnections: BindingConnection[]): RunnerCopyState | null {
-  if (row.product !== 'dbdatarunner' || row.source === null) return null
+  if (row.product !== 'dbdatakit-runner' || row.source === null) return null
   // a file of the runner's own answers to the name first, whatever the console holds
   if (row.source === 'file') return "runner's own"
   const copies = row.source === 'copy' && row.version ? ([{ name: row.name, version: row.version }] as RunnerCopy[]) : []

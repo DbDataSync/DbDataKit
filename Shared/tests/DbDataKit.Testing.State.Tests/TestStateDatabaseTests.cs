@@ -159,8 +159,9 @@ public sealed class TestStateDatabaseTests
 
             if (TestEngines.RunEngine.Unavailable() is { } why && !TestEngines.RunEngine.Required)
             {
-                Assert.IsType<Xunit.Sdk.SkipException>(thrown);
-                Assert.Contains(why, thrown.Message, StringComparison.Ordinal);
+                var unavailable = Assert.IsType<TestStateEngineUnavailableException>(thrown);
+                Assert.StartsWith(TestStateEngineUnavailableException.SkipToken, unavailable.Message, StringComparison.Ordinal);   // xunit v3 skips the test
+                Assert.Contains(why, unavailable.Message, StringComparison.Ordinal);
             }
             else
             {
@@ -194,6 +195,108 @@ public sealed class TestStateDatabaseTests
     {
         var named = System.Environment.GetEnvironmentVariable(TestEngines.RunVariable);
         Assert.Equal(string.IsNullOrWhiteSpace(named) ? StateEngineIds.Postgres : TestEngines.For(named).Id, TestEngines.Run);
+    }
+
+    [Theory]
+    [MemberData(nameof(TestEngines.Servers), MemberType = typeof(TestEngines))]
+    public void A_server_databases_login_and_connection_parts_reach_it_without_a_providers_builder(string engine)
+    {
+        using var database = TestStateDatabase.Create(engine);
+        var login = database.Login;
+        Assert.Equal(database.Name, login.Database);
+        Assert.Equal(System.Environment.GetEnvironmentVariable(database.PasswordVariable), login.Password);
+        Assert.False(string.IsNullOrEmpty(login.User));
+        Assert.False(string.IsNullOrEmpty(login.Host));
+
+        // the same database, as another product would write its connection with a reference for the password
+        Assert.Contains("env:OTHER_VARIABLE", database.ConnectionWith(password: "env:OTHER_VARIABLE"), StringComparison.Ordinal);
+        Assert.Contains("master_or_postgres", database.ConnectionWith(database: "master_or_postgres"), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [MemberData(nameof(TestEngines.Servers), MemberType = typeof(TestEngines))]
+    public void A_connection_string_made_from_the_database_s_own_opens_on_its_engine(string engine)
+    {
+        using var database = TestStateDatabase.Create(engine);
+        // a setting both providers read, added the way a test adds one to the string it hands on
+        using var connection = database.OpenConnection(database.RealConnection + ";Application Name=dbdatakit-test");
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT 1";
+        Assert.Equal(1L, Convert.ToInt64(command.ExecuteScalar()));
+    }
+
+    [Theory]
+    [MemberData(nameof(TestEngines.Servers), MemberType = typeof(TestEngines))]
+    public void A_login_made_on_a_test_database_connects_to_it_and_is_dropped_with_it(string engine)
+    {
+        string login;
+        using (var database = TestStateDatabase.Create(engine))
+        {
+            login = database.CreateLogin("Lo9in_Test_Pw!");
+            using var connection = database.OpenConnection(login, "Lo9in_Test_Pw!");
+            using var command = connection.CreateCommand();
+            command.CommandText = "SELECT 1";
+            Assert.Equal(1L, Convert.ToInt64(command.ExecuteScalar()));
+        }
+
+        using var other = TestStateDatabase.Create(engine);
+        Assert.Equal(0L, Convert.ToInt64(other.Scalar(other.EngineId == StateEngineIds.MsSql
+            ? "SELECT COUNT(*) FROM sys.server_principals WHERE name = @login"
+            : "SELECT COUNT(*) FROM pg_roles WHERE rolname = @login", new { login })));
+    }
+
+    [Fact]
+    public void Sqlite_has_no_login_and_says_which_engine_to_ask_for()
+    {
+        using var database = TestStateDatabase.Create(TestEngines.Sqlite);
+        Assert.Contains(TestEngines.AnyServer, Assert.Throws<InvalidOperationException>(() => database.Login).Message, StringComparison.Ordinal);
+        Assert.Throws<InvalidOperationException>(() => database.CreateLogin("x"));
+    }
+
+    [Fact]
+    public void An_engine_that_is_not_up_is_null_to_TryCreate_and_its_Create_says_why_with_the_skip_token()
+    {
+        var engine = TestEngines.For("postgres16");
+        if (engine.Unavailable() is null || engine.Required) Assert.Skip("PostgreSQL 16 is up here, or required: this test needs an engine that is not");
+
+        Assert.Null(TestStateDatabase.TryCreate("postgres16"));
+        // caught by hand: Record.Exception lets a skip through, which would skip this test as well
+        Exception? thrown = null;
+        try
+        {
+            TestStateDatabase.Create("postgres16");
+        }
+        catch (Exception e)
+        {
+            thrown = e;
+        }
+
+        var unavailable = Assert.IsType<TestStateEngineUnavailableException>(thrown);
+        Assert.StartsWith(TestStateEngineUnavailableException.SkipToken, unavailable.Message, StringComparison.Ordinal);
+        Assert.Contains("DBDATAKIT_TEST_POSTGRES16", unavailable.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Every_file_under_a_folder_is_read_back_with_gzip_files_opened_and_the_secret_store_left_out()
+    {
+        var folder = Directory.CreateTempSubdirectory("dbdatakit-test-files-");
+        try
+        {
+            File.WriteAllText(Path.Combine(folder.FullName, "settings.yaml"), "plain text");
+            using (var gzip = new System.IO.Compression.GZipStream(File.Create(Path.Combine(folder.FullName, "table.gz")), System.IO.Compression.CompressionMode.Compress))
+                gzip.Write("packed row"u8);
+            Directory.CreateDirectory(Path.Combine(folder.FullName, "secrets"));
+            File.WriteAllText(Path.Combine(folder.FullName, "secrets", "store"), "the password");
+
+            var text = TestFiles.EverythingUnder(folder.FullName, Path.Combine(folder.FullName, "missing"));
+            Assert.Contains("plain text", text, StringComparison.Ordinal);
+            Assert.Contains("packed row", text, StringComparison.Ordinal);
+            Assert.DoesNotContain("the password", text, StringComparison.Ordinal);
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
     }
 
     private static bool Exists(TestStateDatabase database)

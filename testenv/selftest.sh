@@ -16,11 +16,11 @@ check "the ADO string is complete" '[[ "$(t mssql --dotenv)" == *"DBDATAKIT_TEST
 check "the ODBC string names the driver" '[[ "$(t mssql --dotenv)" == *"DBDATAKIT_TEST_MSSQL_ODBC=Driver={ODBC Driver 18 for SQL Server};Server=127.0.0.1,14330;"* ]]'
 
 # Gateway mapping
-out="$(t mssql dbdatagateway --dotenv)"
+out="$(t mssql dbdatakit-gateway --dotenv)"
 check "gateway: server, user, password" '[[ "$out" == *"DBDATAKIT_TEST_MSSQL_SERVER=127.0.0.1,14330"* && "$out" == *"DBDATAKIT_TEST_MSSQL_USER=sa"* && "$out" == *"DBDATAKIT_TEST_MSSQL_PASSWORD=DbKit_Test_Pw1"* ]]'
 check "gateway: SQL Server is required when it was started" '[[ "$out" == *"DBDATAKIT_TEST_REQUIRE_SQLSERVER=true"* ]]'
 check "gateway: the State suites' name for the SQL Server connection is mapped (they skipped silently without it)" '[[ "$out" == *"DBDATAKIT_TEST_SQLSERVER=Server=127.0.0.1,14330;"* ]]'
-out="$(t postgres dbdatagateway --dotenv)"
+out="$(t postgres dbdatakit-gateway --dotenv)"
 check "gateway: nothing about SQL Server mapped without it" '[[ "$out" != *DBDATAKIT_TEST_MSSQL_SERVER* && "$out" != *DBDATAKIT_TEST_REQUIRE_SQLSERVER* ]]'
 check "gateway: the PostgreSQL string, and it is required when it was started" '[[ "$out" == *"DBDATAKIT_TEST_POSTGRES=Host=127.0.0.1;Port=15432;"* && "$out" == *"DBDATAKIT_TEST_REQUIRE_POSTGRES=true"* ]]'
 
@@ -124,7 +124,7 @@ fi
 
 # Output formats
 check "shell format quotes values" '[[ "$(t postgres)" == *"export DBDATAKIT_TEST_POSTGRES_USER='"'"'postgres'"'"'"* ]]'
-check "eval makes the variables real" '(eval "$(t mssql dbdatagateway)"; [ "$DBDATAKIT_TEST_MSSQL_USER" = sa ] && [ "$DBDATAKIT_TEST_REQUIRE_SQLSERVER" = true ])'
+check "eval makes the variables real" '(eval "$(t mssql dbdatakit-gateway)"; [ "$DBDATAKIT_TEST_MSSQL_USER" = sa ] && [ "$DBDATAKIT_TEST_REQUIRE_SQLSERVER" = true ])'
 check "a password with a quote survives eval" '(export DBDATAKIT_TEST_PASSWORD="a'"'"'b"; eval "$(t mssql)"; [ "$DBDATAKIT_TEST_MSSQL_PASSWORD" = "a'"'"'b" ])'
 check "an unknown product is an error" '! t mssql nosuchproduct >/dev/null 2>&1'
 check "an unknown engine is refused by up, before Docker is asked" '[[ "$("$here/testenv.sh" up nosuchengine 2>&1 || true)" == *"unknown engine"* ]]'

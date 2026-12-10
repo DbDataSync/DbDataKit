@@ -42,9 +42,9 @@ describe('IX25: compare, adopt and publish', () => {
     const effect = 'The server uses its data folder whatever its owner.'
     expect(loosenedServers(undefined)).toEqual([])
     expect(loosenedServers([
-      { server: 'console', product: 'dbdatakit', setting, effect },
-      { server: 'Gateway', product: 'dbdatagateway', setting, effect },
-      { server: 'Gateway', product: 'dbdatagateway', setting, effect },
+      { server: 'console', product: 'dbdatakit-console', setting, effect },
+      { server: 'Gateway', product: 'dbdatakit-gateway', setting, effect },
+      { server: 'Gateway', product: 'dbdatakit-gateway', setting, effect },
     ])).toEqual([{ setting, effect, servers: ['console', 'Gateway'] }])
   })
 })
