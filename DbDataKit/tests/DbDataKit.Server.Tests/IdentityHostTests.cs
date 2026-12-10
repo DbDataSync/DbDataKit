@@ -171,8 +171,9 @@ public sealed class IdentityHostTests : IAsyncLifetime
     private static string[] Roles(JsonNode echo) => [.. echo["roles"]!.AsArray().Select(r => (string)r!)];
 
     /// <summary>
-    /// Copies the home's folder as an operator moving it does (<c>cp -a</c>: the key ring keeps its 700 mode, which the secret store checks); the
-    /// state stays on its database server, which the moved home names as before.
+    /// Copies the home's folder as an operator moving it does (<c>cp -a</c>, or <c>robocopy /COPYALL</c> on Windows: the key ring keeps its 700 mode or
+    /// its access list, which the secret store that reads the state's password checks); the state stays on its database server, which the moved home
+    /// names as before.
     /// </summary>
     private static void Copy(string from, string to)
     {
@@ -183,12 +184,14 @@ public sealed class IdentityHostTests : IAsyncLifetime
     private static void CopyFolder(string from, string to)
     {
         Directory.CreateDirectory(to);
-        if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(to, File.GetUnixFileMode(from));
+        if (OperatingSystem.IsWindows()) new DirectoryInfo(to).SetAccessControl(new DirectoryInfo(from).GetAccessControl(System.Security.AccessControl.AccessControlSections.Access));
+        else File.SetUnixFileMode(to, File.GetUnixFileMode(from));
         foreach (var file in Directory.GetFiles(from))
         {
             var target = Path.Combine(to, Path.GetFileName(file));
             File.Copy(file, target);
-            if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(target, File.GetUnixFileMode(file));
+            if (OperatingSystem.IsWindows()) new FileInfo(target).SetAccessControl(new FileInfo(file).GetAccessControl(System.Security.AccessControl.AccessControlSections.Access));
+            else File.SetUnixFileMode(target, File.GetUnixFileMode(file));
         }
 
         foreach (var directory in Directory.GetDirectories(from)) CopyFolder(directory, Path.Combine(to, Path.GetFileName(directory)));

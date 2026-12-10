@@ -4,7 +4,8 @@ description: >
   it the state engine of the job's tests: DBDATAKIT_TEST_STATE_ENGINE=postgres, required, and DBDATAKIT_TEST_POSTGRES for the rest of the job. A
   Windows runner cannot run the testenv containers, and a service's state is on SQL Server or PostgreSQL, so a Windows job that starts the console,
   the Gateway, the Runner or the Workspace server uses this. The image's PostgreSQL has no pgvector: a test that needs vectors skips or fails there as
-  it does on any PostgreSQL without the extension.
+  it does on any PostgreSQL without the extension. The engine is a throwaway one: it runs without flushes (fsync, synchronous_commit and
+  full_page_writes off) and with 400 connections, so a suite that makes a database per test waits on neither.
 
 runs:
   using: composite
@@ -24,6 +25,21 @@ runs:
         }
         if ($LASTEXITCODE -ne 0) { throw "PostgreSQL ($($service.Name)) did not answer on 127.0.0.1:5432 within a minute." }
         $user = if ($env:PGUSER) { $env:PGUSER } else { 'postgres' }
+        # A test makes and drops a database of its own, and a suite runs many at once: with the defaults, every CREATE DATABASE and commit waits on
+        # Windows' slow flushes and the 100 connections run out. A throwaway engine needs neither durability nor the default limit.
+        $psql = Join-Path $env:PGBIN 'psql.exe'
+        foreach ($setting in 'fsync = off', 'synchronous_commit = off', 'full_page_writes = off', 'max_connections = 400') {
+          & $psql -h 127.0.0.1 -p 5432 -U $user -d postgres -v ON_ERROR_STOP=1 -qc "ALTER SYSTEM SET $setting" | Out-Host
+          if ($LASTEXITCODE -ne 0) { throw "PostgreSQL ($($service.Name)) refused ALTER SYSTEM SET $setting." }
+        }
+        Restart-Service -Name $service.Name
+        for ($i = 0; $i -lt 60; $i++) {
+          & $ready -h 127.0.0.1 -p 5432 | Out-Host
+          if ($LASTEXITCODE -eq 0) { break }
+          Start-Sleep -Seconds 1
+        }
+        if ($LASTEXITCODE -ne 0) { throw "PostgreSQL ($($service.Name)) did not answer on 127.0.0.1:5432 within a minute of its restart." }
+        & $psql -h 127.0.0.1 -p 5432 -U $user -d postgres -qtAc "SELECT name || '=' || setting FROM pg_settings WHERE name IN ('fsync', 'synchronous_commit', 'full_page_writes', 'max_connections')" | Out-Host
         "DBDATAKIT_TEST_STATE_ENGINE=postgres" | Add-Content -Path $env:GITHUB_ENV
         "DBDATAKIT_TEST_REQUIRE_STATE_ENGINE=true" | Add-Content -Path $env:GITHUB_ENV
         "DBDATAKIT_TEST_POSTGRES=Host=127.0.0.1;Port=5432;Username=$user;Password=$($env:PGPASSWORD);Database=postgres" | Add-Content -Path $env:GITHUB_ENV

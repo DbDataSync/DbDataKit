@@ -38,6 +38,20 @@ public static class ServiceStateEngine
         return settings;
     }
 
+    /// <summary>
+    /// Runs a service's command line so that a command which opens the service's state without a server engine named ends with the refusal's words on
+    /// <paramref name="error"/> and the exit code of a failed command (1), not with an unhandled exception and a crash dump.
+    /// </summary>
+    public static async Task<int> RunRefusingCleanlyAsync(Func<Task<int>> run, TextWriter error)
+    {
+        try { return await run(); }
+        catch (ServiceStateEngineException refused)
+        {
+            await error.WriteLineAsync(refused.Message);
+            return 1;
+        }
+    }
+
     /// <summary>Whether <paramref name="engine"/> (a name as a setting gives it) is SQLite, which no service's state is on.</summary>
     public static bool IsSqlite(string? engine) =>
         string.Equals(engine?.Trim(), "sqlite", StringComparison.OrdinalIgnoreCase) || string.Equals(engine?.Trim(), StateEngineIds.Sqlite, StringComparison.OrdinalIgnoreCase);

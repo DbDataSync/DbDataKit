@@ -158,6 +158,24 @@ public sealed class GroupStateTests : IAsyncLifetime
     /// <summary>An open connection to the scratch database whose connection string is <paramref name="connection"/>, outside the state layer.</summary>
     private static System.Data.Common.DbConnection OpenScratch(string connection) => Scratches[connection].OpenConnection();
 
+    /// <summary>
+    /// The login of a data source on the scratch database, as its administrator writes it: on PostgreSQL the engine's certificate is a throwaway one,
+    /// so the login asks for encryption without verifying it (<c>SSL Mode=Require</c>). A PostgreSQL that takes no TLS (the Windows runner image's
+    /// own) cannot serve such a data source: the test skips there, or fails when the run requires PostgreSQL (<c>DBDATAKIT_TEST_REQUIRE_POSTGRES</c>).
+    /// </summary>
+    private static string DataSourceLogin(string engine, string database)
+    {
+        if (engine != "postgres") return database;
+        var login = database + ";SSL Mode=Require";
+        try { using var probe = new Npgsql.NpgsqlConnection(login); probe.Open(); }
+        catch (Exception ex) when (ex is Npgsql.NpgsqlException or InvalidOperationException or System.Security.Authentication.AuthenticationException)
+        {
+            if (DbDataGateway.Tests.Support.PostgresEnv.Required) throw new InvalidOperationException("The test's PostgreSQL does not take an encrypted connection, which a PostgreSQL data source asks for.", ex);
+            Assert.Skip($"This PostgreSQL takes no encrypted connection, which a PostgreSQL data source asks for: {ex.Message}");
+        }
+        return login;
+    }
+
     private const string HomeUrl = "https://home.example.invalid";
 
     /// <summary>An instance that serves the identity home and the management API too, on ports of its own, at the group's one public address.</summary>
@@ -552,7 +570,7 @@ public sealed class GroupStateTests : IAsyncLifetime
                 return response;
             }
             // the test engine's TLS certificate is a throwaway one, so a PostgreSQL source asks for encryption without verifying it, as its administrator would write it (PostgresEnv)
-            var login = JsonNode.Parse(await (await Call(HttpMethod.Put, "/api/v1/secrets/sales-login", new { value = engine == "postgres" ? database + ";SSL Mode=Require" : database })).Content.ReadAsStringAsync())!;
+            var login = JsonNode.Parse(await (await Call(HttpMethod.Put, "/api/v1/secrets/sales-login", new { value = DataSourceLogin(engine, database) })).Content.ReadAsStringAsync())!;
             var reference = (string)login["reference"]!;
             // plan 30 PB02: the secret the data source names is bound in production before the data source is written (its own secret, so the client binds it)
             await Call(HttpMethod.Put, "/api/v1/bindings/prod/data-source/sales-ro", new { slots = new Dictionary<string, string> { [reference["secret:".Length..]] = reference["secret:".Length..] } });
@@ -739,7 +757,7 @@ public sealed class GroupStateTests : IAsyncLifetime
         }
         var storageEngine = engine == "mssql" ? "sqlserver" : "postgres";
         var name = DbDataKit.DataModel.DataModelLoader.Load(modelText).Model!.Name;
-        var reference = (string)(await Manage(HttpMethod.Put, "/api/v1/secrets/mdm-write", new { value = engine == "postgres" ? database + ";SSL Mode=Require" : database }))["reference"]!;
+        var reference = (string)(await Manage(HttpMethod.Put, "/api/v1/secrets/mdm-write", new { value = DataSourceLogin(engine, database) }))["reference"]!;
         // plan 30 PB02: the secret the data source names is bound in production before the data source is written (its own secret, so the client binds it)
         await Manage(HttpMethod.Put, "/api/v1/bindings/prod/data-source/mdm", new { slots = new Dictionary<string, string> { [reference["secret:".Length..]] = reference["secret:".Length..] } });
         await Manage(HttpMethod.Put, "/api/v1/data-sources/mdm", new { text = $"schema: connection/1\nname: mdm\nengine: {storageEngine}\nconnection_string_secret: '{reference}'\n", expected_version = (string?)null });

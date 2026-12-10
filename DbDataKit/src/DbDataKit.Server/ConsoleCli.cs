@@ -23,7 +23,7 @@ public static class ConsoleCli
 
     public static Task<int> RunAsync(string[] args) => RunAsync(args, CliContext.Console());
 
-    public static Task<int> RunAsync(string[] args, CliContext context) => Router().RunAsync(args, context);
+    public static Task<int> RunAsync(string[] args, CliContext context) => DbDataKit.State.ServiceStateEngine.RunRefusingCleanlyAsync(() => Router().RunAsync(args, context), context.Error);
 
     public static NounRouter Router(Func<string, string?>? environment = null, Func<DbDataKit.State.Engines.Snapshots.MoveOptions, DbDataKit.State.Engines.Snapshots.MoveOptions>? configureMove = null) => new(Program,
     [

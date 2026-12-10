@@ -75,7 +75,7 @@ public sealed class CliGrammarTests
             TestGateway.WriteState(directory);
             var before = await Run("state", "show", "--repo", directory);
             Assert.Equal(0, before.Exit);
-            Assert.Contains("not created yet", before.Out);
+            Assert.Matches("not created yet|not registered", before.Out);   // the database is there (the test made it) or not reached yet; either way it holds nothing
             Assert.Contains("serving", before.Out);   // the gateway's own module
             Assert.Equal(0L, TestFolderStates.For(directory).Tables("%"));
 
@@ -183,6 +183,22 @@ public sealed class CliGrammarTests
 
         Assert.NotEmpty(router.Specs());
         Assert.All(router.Specs(), spec => Assert.Contains("data_" + spec.Id, defs));
+    }
+
+    [Fact]
+    public async Task A_verb_on_a_gateway_whose_state_engine_is_not_named_is_refused_naming_the_setting()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "ddk-gateway-nostate-" + Guid.NewGuid().ToString("N")[..8]);
+        try
+        {
+            var refused = await Run("identity", "service-account-add", "--name", "svc", "--repo", directory);
+
+            Assert.Equal(CliExit.Failure, refused.Exit);
+            Assert.Contains("No state engine is named for the Gateway", refused.Error);
+            Assert.Contains("DBDATAKIT_STATE_GATEWAY_ENGINE", refused.Error);
+            Assert.DoesNotContain("   at ", refused.Error);   // the refusal, not a stack trace
+        }
+        finally { try { Directory.Delete(directory, true); } catch (IOException) { } }
     }
 
     [Theory]

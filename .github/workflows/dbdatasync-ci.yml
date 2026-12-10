@@ -75,6 +75,13 @@ jobs:
         run: dotnet restore DbDataSync.slnf
       - name: Build
         run: dotnet build DbDataSync.slnf --no-restore --configuration Release
+      # A runner's state is on PostgreSQL or SQL Server: PackagePublishOnRealRunnerTests starts a real runner, whose state database it makes on this
+      # PostgreSQL (DBDATAKIT_TEST_POSTGRES); nothing else in this job reads the variable.
+      - name: Start PostgreSQL for the runner's state
+        working-directory: .
+        run: |
+          testenv/testenv.sh up postgres
+          testenv/testenv.sh env dbdatakit --dotenv | grep '^DBDATAKIT_TEST_POSTGRES=' >> "$GITHUB_ENV"
       - name: Test
         # Category=Integration tests need real database instances (SQL Server, Postgres, MySQL,
         # MariaDB, Oracle) — see the dotnet-integration job below, which brings up the shared engines
@@ -105,6 +112,8 @@ jobs:
     timeout-minutes: ${{ github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'ci:full') && 20 || 45 }}
     steps:
       - uses: actions/checkout@v7
+      # the state database of the runner PackagePublishOnRealRunnerTests starts, on the runner image's PostgreSQL (DBDATAKIT_TEST_POSTGRES)
+      - uses: ./.github/actions/windows-postgres
       - uses: ./.github/actions/setup-product
         with:
           product: DbDataSync
