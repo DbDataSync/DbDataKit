@@ -305,9 +305,6 @@ public sealed class AppsOptions
     /// <summary>The addresses a custom domain may resolve to besides this machine's own (<c>apps.addresses</c>): a balancer's or a public address in front of it. A name is verified before it is bound.</summary>
     public List<string> Addresses { get; set; } = [];
 
-    /// <summary>The reverse proxies whose <c>X-Forwarded-Host</c> and <c>X-Forwarded-Prefix</c> say which name and path the browser used (<c>apps.trustedProxies</c>): IP addresses or CIDR ranges. The headers of anyone else are ignored.</summary>
-    public List<string> TrustedProxies { get; set; } = [];
-
     /// <summary>How old, in seconds, the identity home's last answer about a person may be before the host asks again: a role taken away at the home stops working here within this time.</summary>
     [ConfigKey(Min = 1, Max = 3600)]
     public int RolesRefreshSeconds { get; set; } = 300;
@@ -596,6 +593,13 @@ public sealed class PublicListenerOptions
     /// </summary>
     [ConfigKey(ScalarOrList = true)]
     public List<string> Listen { get; set; } = [];
+
+    /// <summary>
+    /// The proxies or load balancers in front of the listener whose <c>X-Forwarded-Host</c>, <c>X-Forwarded-Proto</c> and <c>X-Forwarded-For</c> are believed (<c>public.trustedProxies</c>): IP addresses or CIDR ranges
+    /// (<c>10.0.0.0/8</c>; <c>/0</c> is refused). The listener applies them before it routes by host name, so every module sees the host name, scheme and client address the browser used; it also believes
+    /// <c>X-Forwarded-Prefix</c> from them for the apps module. The same headers from any other address are removed. Empty (the default): no proxy is trusted. Read at start.
+    /// </summary>
+    public List<string> TrustedProxies { get; set; } = [];
 }
 
 /// <summary>The Flight SQL listener (<c>flightsql:</c> in <c>server.yaml</c>), set like every other listener of the Gateway by its one <c>listen</c> setting.</summary>

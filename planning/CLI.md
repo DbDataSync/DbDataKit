@@ -307,7 +307,7 @@ its task text and test.
   
   *Why here:* The identity home's own program is an open design in `planning/CLI.md` ("One program for every service, or one per service").
   
-  *Open questions:* the order against INSTALLER-18 and INSTALLER-20; whether each still applies once those land.
+  *Open questions:* the order against INSTALLER-20 (the compose files already join through `setup.members`, `docs/install.md`, "Docker Compose"); whether each still applies once it lands.
 
 ## Shared areas touched
 

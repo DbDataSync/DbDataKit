@@ -4,6 +4,7 @@
     <Using Include="Xunit" />
     <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
     <ProjectReference Include="..\..\src\DbDataKit.Apps.Host\DbDataKit.Apps.Host.csproj" />
+    <ProjectReference Include="..\..\src\DbDataKit.Hosting\DbDataKit.Hosting.csproj" />
     <ProjectReference Include="..\..\src\DbDataKit.Views\DbDataKit.Views.csproj" />
     <ProjectReference Include="..\..\src\DbDataKit.Testing.State\DbDataKit.Testing.State.csproj" />
     <!-- the identity home's throwaway state (the same fixture the identity tests use): the apps host's tokens are the home's, so its tests ask a real one -->

@@ -33,6 +33,7 @@ public sealed class GatewayConfigValidator(IReadOnlyList<string>? sourcesWithout
         ValidateMcp(o, cx);
         ValidateRest(o, cx);
         ValidatePorts(o, cx);
+        ValidateTrustedProxies(o, cx);
         ValidatePaths(o, cx);
         ValidateCompression(o.Compression, "Compression", cx);
         ValidateDataSources(o, cx);
@@ -145,6 +146,20 @@ public sealed class GatewayConfigValidator(IReadOnlyList<string>? sourcesWithout
             else urls.Add(url);
         }
         return urls;
+    }
+
+    /// <summary>Each entry of <c>public.trustedProxies</c> is an IP address or a CIDR range; a bad one is an error on that entry, naming it.</summary>
+    private static void ValidateTrustedProxies(GatewayOptions o, IConfigValidationContext cx)
+    {
+        for (var i = 0; i < o.Public.TrustedProxies.Count; i++)
+        {
+            try { DbDataKit.Hosting.ForwardedHeadersPolicy.Parse([o.Public.TrustedProxies[i]]); }
+            catch (Exception ex) when (ex is FormatException or OverflowException)
+            {
+                cx.Error($"Public.TrustedProxies[{i}]", $"`{o.Public.TrustedProxies[i]}` is not an IP address or a CIDR range: {ex.Message}",
+                    "Write the address of the proxy (10.0.0.5) or its network (10.0.0.0/8); a /0 range would trust every client and is not taken.");
+            }
+        }
     }
 
     /// <summary>

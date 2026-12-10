@@ -106,6 +106,13 @@ Workspace (now CTRIMAGE-2), and the clean-break rows about Windows registrations
 - `service check` checks a service's registration, account and folder permissions in every program and prints its startup-failure file; the verb's
   earlier name is gone from every command, type, test, doc and plan, and `scripts/check_docs_commands.py` (`FORBIDDEN_WORDS`) fails when a tracked file
   uses it again.
+- Docker Compose joins through the join request (`docs/install.md`, "Docker Compose"): the console's `settings.yaml` lists its members under `setup.members`
+  (`ConsoleSetupMembers`: each member's server, the folder its request is written to, its group; `link_lifetime_hours` shares the section), and the
+  console's join step writes a request for each member with no token yet or whose last token ended unused, with an admin token audited as
+  `server.invite`. `dist/compose/gateway.yml` and `quickstart.yml` mount `console-settings.yaml` as the console's settings and a shared volume `join`;
+  the Gateway starts once the console is healthy, through `dist/compose/take-join-request.sh`, which moves its request into its data folder. The
+  compose files no longer announce. `dist/compose/check.sh` (CI's `compose` job) checks the Gateway is listed as ready with nothing typed, the request
+  is gone from the volume and a restart of the console writes none (`ConsoleSetupMembersTests`).
 - Enterprise (AD CS) certificates, their renewal and rollover are the subject CERTIFICATES.
 - Build's release and the Gateway's Windows build are self-contained; the other programs are framework-dependent.
 - The Runner's Windows service job is written and has never run a task under the real service; no Runner release was cut with the release workflow.
@@ -119,10 +126,9 @@ Workspace (now CTRIMAGE-2), and the clean-break rows about Windows registrations
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
 | INSTALLER-7 | Admin commands through the local API (`DbDataKit.Hosting.Local`) for all four servers: `secret`, `cert`, `state`, `setup link`, `user invite` and the rest call the running service through its local channel; opening the files is `--recovery`, refused while the service runs. Under the host service the command runs inside the service's container (the host's `exec` of the service's program), so the channel never leaves the container (CTRIMAGE-3) | none | M | with the service running, `secret set` adds the value through the channel; a direct open while it runs is refused naming `--recovery`; a test runs the command through the host in a container |
-| INSTALLER-18 | Docker Compose through the same path: the console's settings list its members (`setup.members`); at its first start it writes one `join-request.yaml` per member into the shared volume `join`; each member's container consumes its own at its start; the quickstart loses `instance pending` and `instance confirm` | none | S | `dist/compose/check.sh` on the quickstart: the console and the Gateway are joined with no `instance confirm`; CI runs it |
 | INSTALLER-19 | Clean break messages for what leaves with the old pairing (`docs/install.md`, "Clean break"): `bundle.json` and `--announce-listen` (the console refuses to start), `DBDATAKIT_ANNOUNCE_URL` (a warning at every start), the old default ports (the release notes, `docs/suite-single-server-install.md` and the Servers page), a `server.yaml` listing a console paired the old way (a warning at start; the pairing not used), old `instances.yaml` entries (marked on the Servers page with the generated command), `server pair`, `instance add --code`, `instance pending`, `instance confirm`, `bundle init` (answered as unknown commands, exit 2). The rows about Windows registrations, `bin\<version>` copies and folder owners go with CTRIMAGE-5 | none | S | one test per row: each finding gives its message, exit code or warning; the old-port row is checked by `check_docs_commands.py` and a test that the Servers page shows the reported address |
 | INSTALLER-38 | The identity home of a Gateway group protects its signing keys with the group's session key (`dbdatakit:gateway:state:session-key`, the key the console hands at the join), so no second key is copied by hand between instances: an instance that holds `dbdatakit:gateway:identity:signing-keys` reads the signing keys once with it at its next start, protects them again with the session key and removes that secret; an instance whose state still has keys protected with the old secret, and which does not hold it, refuses to start naming it; `DbDataGateway/README.md` and `docs/install.md` stop telling the administrator to copy it | none | S | Servers suite (`GroupJoinByTokenTests`): a second Gateway instance joined to a group by token starts its identity home and accepts a token the first instance's home issued, with no secret copied; a Gateway test: a state whose signing keys are protected with `dbdatakit:gateway:identity:signing-keys` opens after the change with the session key alone and the old secret is gone |
-| INSTALLER-20 | Delete the old pairing and install code: `PairingCodes`, `pairing-codes.json`, the code verbs (`server pair`, `instance add --code`), `PairingClient`'s code exchange, the announcement, the bundle (`bundle/1` leaves `docs/formats.json` and `docs/ui-editors.md`), the group join route, and the console's operations that pair by a code or the announcement (`server pair`, `server pending-list`, `server confirm`, `server reject`, and `server join`'s code input, in `ServerAreaOperations.cs`) with their tools on the console's `/mcp`. Voids: the Gateway pairing of the Store command line (`dbdatastore gateway add`, with PUBLISHING-2). With it: `DbDataKit/docs/scale-out.md` is rewritten for joins by token (state move, another Gateway instance, a server on another machine) | INSTALLER-18, INSTALLER-19 | M | the suites pass with those types gone; the removed verbs are answered as unknown verbs; `check_formats.py` and `check_ui_editors.py` pass without `bundle`; `ConsoleScaleOutTests` follow the document's commands |
+| INSTALLER-20 | Delete the old pairing and install code: `PairingCodes`, `pairing-codes.json`, the code verbs (`server pair`, `instance add --code`), `PairingClient`'s code exchange, the announcement, the bundle (`bundle/1` leaves `docs/formats.json` and `docs/ui-editors.md`), the group join route, and the console's operations that pair by a code or the announcement (`server pair`, `server pending-list`, `server confirm`, `server reject`, and `server join`'s code input, in `ServerAreaOperations.cs`) with their tools on the console's `/mcp`. Voids: the Gateway pairing of the Store command line (`dbdatastore gateway add`, with PUBLISHING-2). With it: `DbDataKit/docs/scale-out.md` is rewritten for joins by token (state move, another Gateway instance, a server on another machine) | INSTALLER-19 | M | the suites pass with those types gone; the removed verbs are answered as unknown verbs; `check_formats.py` and `check_ui_editors.py` pass without `bundle`; `ConsoleScaleOutTests` follow the document's commands |
 | INSTALLER-21 | A service writes its own `state:` settings at its first start from what the host service passes (CTRHOST-1: the engine, and the connection with a secret reference), never a password, by `state init --topology install` (`docs/state-logins.md`): the login `dbdatakit_<service>[_<group>]`, its schemas and registry; one login per service and group | CTRHOST-1 | M | a test starts a service container with the host's state settings on SQL Server and on PostgreSQL, and it starts with the login it names; a password in the settings is refused |
 | INSTALLER-28 | Serving groups upgrade rolling, draining first, by image under the host service (waits for the first stable release) | TESTING-5, CTRHOST-4 | L | the servers suite upgrades a two-instance group with a query running; no query fails; the second instance waits for the first |
 
@@ -136,19 +142,82 @@ Workspace (now CTRIMAGE-2), and the clean-break rows about Windows registrations
 
 ### From the Gateway's listeners: the clean break for old ports, and traces
 
-Moved from ENDPOINTS, whose listeners are built, because each overlaps this subject's work: the quickstart's compose files change with INSTALLER-18 and CTRIMAGE-2, and which console calls carry `traceparent` depends on what INSTALLER-20 leaves. Each keeps its task text and test so it can become a task of this subject once those land.
+Moved from ENDPOINTS, whose listeners are built, because each overlaps this subject's work: the quickstart's compose files change with CTRIMAGE-2, and which console calls carry `traceparent` depends on what INSTALLER-20 leaves. Each keeps its task text and test so it can become a task of this subject once those land.
 
 **Clean break for clients on the old ports.** Clean break for clients: the release notes, `docs/suite-listeners-and-auth.md` and `docs/quickstart.md` list each old port and where its new one is read (the console's Servers page, or the Gateway's pinned settings); the app manifest's and the views' absolute addresses, the identity issuer and the redirect URIs follow the public listener; `dist/compose/quickstart-apps.yml` and its scripts move to the public listener, dropping the two module `listen` settings (identity 8817, apps 8818) for one published port with the modules under their prefixes, and the redirect URI they register becomes `https://localhost:<public port>/apps/-/callback`
 
 *Its test was:* a test signs in through the public listener and an app's redirect URI resolves under it; a test reads the quickstart: no module has a `listen` of its own, one port is published and the registered redirect URI is under the apps prefix; `check_docs_commands.py` passes; no doc names 8817 to 8822 as a current port
 
-*Why here:* `dist/compose` is also changed by INSTALLER-18 and CTRIMAGE-2; the quickstart should change once, in an order the three agree.
+*Why here:* `dist/compose` is also changed by CTRIMAGE-2; the quickstart should change once, in an order the two agree.
 
 **Traces through the public listener and a module.** Traces through the public listener and a module: the serving contract's `TraceId` is the W3C trace id; a request through the public listener and into a module is one trace; spans carry the person's user id (never a name, a secret or a parameter value); the console's status and pairing calls to a server carry `traceparent` like its relayed calls
 
 *Its test was:* a test with an in-memory exporter finds one trace with the listener's span and the module's span as its child, and the contract's id equal to it; a span names the caller's user id and no parameter value; a status call's server span shares the console's trace id
 
 *Why here:* "The console's status and pairing calls" include code pairing, which INSTALLER-20 deletes; which calls carry `traceparent` depends on what survives.
+
+## Proposed decisions
+
+### INSTALLER-P71: how a member's container takes its join request from the shared volume (default, awaiting the owner)
+
+**Context.** The console writes the Gateway's request to `/join/gateway/join-request.yaml` in the shared volume `join`. Every server reads its request
+from its own data folder (`/data/join-request.yaml`), so something has to move it there before the server starts. The console's settings reach the
+console as a file: `dist/compose/console-settings.yaml`, mounted read-only at `/data/settings.yaml`.
+
+**Scenario.** Ana runs `docker compose -f dist/compose/quickstart.yml up -d --build --wait`. The console starts, writes the request, and turns healthy.
+The Gateway's container starts and its entry point, `/bin/sh /compose/take-join-request.sh /join/gateway /data dotnet /app/dbdatakit-gateway.dll server run`,
+moves the request into `/data` and runs the server, which joins and deletes it. Ana types nothing.
+
+**Options.**
+
+1. As built (the default): a shell entry point in the compose file (`dist/compose/take-join-request.sh`, mounted from the checkout). No server code
+   changes and no new setting. A compose file that starts a member must name the script, and `quickstart-apps.yml` chains it before
+   `apps-gateway.sh`.
+2. Each server reads its request from a second folder named by a setting (for example `join.request_folder: /join/gateway` in its settings, or a
+   variable), so the compose file sets one value and keeps the image's entry point. It adds a setting to the four servers (a task of its own: a new
+   setting, and code in the Gateway, the Runner and the Workspace).
+3. The images (CTRIMAGE-2) carry the script as their entry point, with the folder as a variable, so a compose file only mounts the volume.
+
+**What the images need either way.** The request is written readable by its owner only, and the console's image runs as user 1654. Today's Gateway
+image runs as root, so it can move the file. Once each image has its own user (CTRIMAGE-2), the member cannot read a request the console wrote: the
+console would have to write it for a group both users share, or the host service (CTRHOST-9) writes it into the member's own folder.
+
+**Recommendation.** Option 1 now; decide between 1 and 3 with CTRIMAGE-2, which also has to settle who may read the request.
+
+### INSTALLER-P72: when the console writes a member's join request again (default, awaiting the owner)
+
+**Context.** The task says the console writes the requests "at its first start". A start of the console cannot tell from the volume alone whether a
+member joined: the member deletes its request either way.
+
+**Scenario.** Ana starts the quickstart; the Gateway joins. She restarts the console: it writes nothing, because the Gateway's token was spent. Bo
+starts only the console (`up console`) and starts the Gateway an hour later: the Gateway's token ended after 15 minutes, so the Gateway's start fails
+at the join step with the console's answer that the token ended. Bo restarts the console, which writes a new request, then the Gateway, which joins.
+
+**Options.**
+
+1. As built (the default): the console writes a member's request when it made no token for the member yet, or when the member's last token ended
+   unused. A spent token (joined), a waiting token, and a token a person cancelled on the Add a server screen get none. The token lives 15 minutes,
+   the default of every join token. The console finds a member's tokens by their label, `setup.members <folder>`.
+2. Only the first start with the member listed writes one; a member that missed its token needs a person (`setup invite` and `pair`).
+3. Option 1 with a longer token for members (up to 24 hours), so a member started later still joins without a restart of the console. The token then
+   waits longer in the volume.
+
+**Recommendation.** Option 1.
+
+### INSTALLER-P73: the address the members reach the console at (default, awaiting the owner)
+
+**Context.** The console listens on `https://0.0.0.0:7800` in its container. The request has to name an address a member can reach.
+
+**Scenario.** The console writes `console: https://console:7800` into the Gateway's request, because the compose file gives the console's container
+the host name `console` (`hostname: console`) and the console names itself by its host name, as `setup single-server` does. The Gateway joins
+`https://console:7800`, and the console calls the Gateway back at `https://gateway:7822`, the Gateway's own host name.
+
+**Options.**
+
+1. As built (the default): the host name of the console's container; a compose file sets `hostname:` on the console.
+2. A setting beside the members, `setup.console: https://console:7800`, for a console that members reach by another name (a new setting).
+
+**Recommendation.** Option 1.
 
 ## Shared areas touched
 
