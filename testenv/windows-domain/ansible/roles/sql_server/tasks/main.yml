@@ -50,7 +50,7 @@
       ansible.windows.win_command: >-
         "{{ sql_server_work_dir }}\setup\setup.exe" /Q /ACTION=Install /FEATURES=SQLENGINE /INSTANCENAME={{ sql_server_instance }}
         /SQLSYSADMINACCOUNTS="{{ sql_server_sysadmins | join('" "') }}"
-        /TCPENABLED=1 /UPDATEENABLED=False /IACCEPTSQLSERVERLICENSETERMS
+        /TCPENABLED=1 /SQLMAXMEMORY={{ sql_server_max_memory_mb }} /UPDATEENABLED=False /IACCEPTSQLSERVERLICENSETERMS
       become: true
       register: sql_server_setup
       changed_when: true

@@ -23,7 +23,8 @@
 #   destroy [--images] [--yes]   remove the VMs, their snapshots and the network; --images also removes the images and the storage pool
 #
 # The lab's folder (--dir, default ~/.local/share/dbdatakit-lab) holds the settings (lab.conf), the passwords (secrets.yml), the ISOs, the
-# Ansible collections and the generated inventory. The images and the VMs' disks are in the libvirt storage pool (POOL_PATH).
+# Ansible collections, the generated inventory and the logs (logs/, one per command, passwords replaced by their names). The images and the VMs'
+# disks are in the libvirt storage pool (POOL_PATH).
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -122,7 +123,7 @@ preflight() {
     case "$nested" in
         Y|y|1) ok "nested virtualization is on ($module)" ;;
         "") bad "nested virtualization: neither kvm_intel nor kvm_amd is loaded" ;;
-        *) bad "nested virtualization is off ($module nested=$nested); WSL in srv1 needs it: see README.md, \"Nested virtualization\"" ;;
+        *) bad "nested virtualization is off ($module nested=$nested); WSL in srv1 needs it: README.md, \"Build the lab\", step 3" ;;
     esac
 
     if command -v virsh > /dev/null; then
@@ -141,7 +142,7 @@ preflight() {
         if version_at_least "$pv" 1.11.0; then ok "Packer $pv"; else bad "Packer $pv is older than 1.11.0"; fi
         if packer plugins installed 2>/dev/null | grep -q 'hashicorp/qemu'; then ok "Packer's QEMU plugin is installed"; else bad "Packer's QEMU plugin is missing: lab.sh init"; fi
     else
-        bad "Packer is missing: install it from HashiCorp's apt repository (README.md, step 1)"
+        bad "Packer is missing: install it from HashiCorp's apt repository (README.md, \"Build the lab\", step 2)"
     fi
 
     if command -v ansible-playbook > /dev/null; then
@@ -182,7 +183,7 @@ preflight() {
     if (( lab_free_gb >= 60 )); then ok "disk: ${lab_free_gb} GB free at $LAB_DIR (an image build writes up to 40 GB there)"
     else bad "disk: ${lab_free_gb} GB free at $LAB_DIR; an image build writes up to 40 GB there"; fi
 
-    if [[ -f "$WINDOWS_ISO" ]]; then ok "the Windows ISO: $WINDOWS_ISO"; else bad "the Windows ISO is not at $WINDOWS_ISO (README.md, step 3)"; fi
+    if [[ -f "$WINDOWS_ISO" ]]; then ok "the Windows ISO: $WINDOWS_ISO"; else bad "the Windows ISO is not at $WINDOWS_ISO (README.md, \"Build the lab\", step 5)"; fi
     if [[ -f "$VIRTIO_ISO" ]]; then ok "the virtio ISO: $VIRTIO_ISO"; else bad "the virtio ISO is not at $VIRTIO_ISO: lab.sh init"; fi
     if [[ -f "$LAB_DIR/secrets.yml" ]]; then ok "the passwords: $LAB_DIR/secrets.yml"; else bad "no passwords yet: lab.sh init"; fi
 
@@ -251,9 +252,9 @@ EOF
 
     command -v ansible-galaxy > /dev/null || die "Ansible is missing: sudo apt install ansible-core python3-winrm"
     ANSIBLE_COLLECTIONS_PATH="$LAB_DIR/collections" ansible-galaxy collection install -r "$HERE/ansible/requirements.yml" -p "$LAB_DIR/collections"
-    command -v packer > /dev/null || die "Packer is missing: install it from HashiCorp's apt repository (README.md, step 1)"
+    command -v packer > /dev/null || die "Packer is missing: install it from HashiCorp's apt repository (README.md, \"Build the lab\", step 2)"
     packer init "$HERE/packer"
-    [[ -f "$WINDOWS_ISO" ]] || say "Next: save the Windows Server 2025 evaluation ISO as $WINDOWS_ISO (README.md, step 3)."
+    [[ -f "$WINDOWS_ISO" ]] || say "Next: save the Windows Server 2025 evaluation ISO as $WINDOWS_ISO (README.md, \"Build the lab\", step 5)."
     say "Next: lab.sh preflight"
 }
 
@@ -315,7 +316,7 @@ image() {
     [[ "${1:-}" == --missing ]] && { missing=1; shift; }
     kinds=("$@")
     (( ${#kinds[@]} )) || mapfile -t kinds < <(images_in_use)
-    [[ -f "$WINDOWS_ISO" ]] || die "the Windows ISO is not at $WINDOWS_ISO (README.md, step 3)"
+    [[ -f "$WINDOWS_ISO" ]] || die "the Windows ISO is not at $WINDOWS_ISO (README.md, \"Build the lab\", step 5)"
     [[ -f "$LAB_DIR/secrets.yml" ]] || die "no passwords yet: lab.sh init"
     ensure_pool
     local kind
@@ -336,11 +337,14 @@ image() {
         local checksum=none
         [[ -n "$WINDOWS_ISO_SHA256" ]] && checksum="sha256:$WINDOWS_ISO_SHA256"
         say "Building the $kind image with Packer (Windows Setup, then Windows updates: this takes one to two hours)"
-        PKR_VAR_admin_password="$(secret lab_admin_password)" packer build -color=false \
+        local packer_log_file; packer_log_file="$(packer_log "$kind")"
+        say "Packer's detailed log: $packer_log_file"
+        PKR_VAR_admin_password="$(secret lab_admin_password)" PACKER_LOG=1 PACKER_LOG_PATH="$packer_log_file" packer build -color=false \
             -var "edition=$kind" -var "image_index=$index" -var "iso_path=$WINDOWS_ISO" -var "iso_checksum=$checksum" \
             -var "cd_dir=$LAB_DIR/build/cd-$kind" -var "output_dir=$output" -var "image_name=$volume" \
             -var "windows_updates=$WINDOWS_UPDATES" -var "cpus=$BUILD_CPUS" -var "memory_mb=$BUILD_MEMORY_MB" -var "disk_gb=$IMAGE_DISK_GB" \
-            "$HERE/packer"
+            "$HERE/packer" || { redact_file "$packer_log_file"; die "Packer could not build the $kind image; its log: $packer_log_file"; }
+        redact_file "$packer_log_file"
         say "Adding $volume to the storage pool $POOL_NAME"
         virsh_ vol-create-as "$POOL_NAME" "$volume" "$(stat -c %s "$output/$volume")" --format qcow2 > /dev/null
         virsh_ vol-upload --pool "$POOL_NAME" --sparse "$volume" "$output/$volume"
@@ -669,6 +673,52 @@ spike() {
     run_ansible ansible-playbook "$HERE/ansible/spike.yml" -e "spike_package_zip=$(realpath "$zip")"
 }
 
+# ---------------------------------------------------------------------------------------------------------------------------------- logs
+
+# Each command that changes or checks the lab writes what it prints to $LAB_DIR/logs/<time>-<command>.log, and the image build writes Packer's
+# own detailed log beside it. Every password of secrets.yml is replaced by its name, on the screen and in the logs, so a log can be sent as it
+# is. Commands that ask a question (init, destroy, host-time) are not logged: a filtered stream shows a question only after its line ends.
+
+redact_script() {
+    local name value escaped
+    [[ -f "$LAB_DIR/secrets.yml" ]] || return 0
+    while IFS= read -r name; do
+        value="$(secret "$name")"
+        [[ -n "$value" ]] || continue
+        escaped="$(printf '%s' "$value" | sed 's/[]\/$*.^[]/\\&/g')"
+        printf 's/%s/<%s>/g\n' "$escaped" "$name"
+    done < <(sed -n 's/^\([a-z_]*\): ".*"$/\1/p' "$LAB_DIR/secrets.yml")
+}
+
+start_log() {
+    LOG_DIR="$LAB_DIR/logs"
+    mkdir -p "$LOG_DIR"
+    LOG_STAMP="$(date +%Y%m%d-%H%M%S)"
+    LOG_FILE="$LOG_DIR/$LOG_STAMP-$1.log"
+    REDACT_FILE="$LOG_DIR/.redact"
+    (umask 077 && redact_script > "$REDACT_FILE")
+    [[ -s "$REDACT_FILE" ]] || printf 's/^$//\n' > "$REDACT_FILE"
+    exec 3>&1 4>&2
+    exec > >(sed -u -f "$REDACT_FILE" | tee -a "$LOG_FILE") 2>&1
+    LOG_PID=$!
+    say "lab.sh $* ($(date -Is)); the log: $LOG_FILE"
+    trap end_log EXIT
+}
+
+end_log() {
+    local status=$?
+    exec 1>&3 2>&4
+    wait "$LOG_PID" 2> /dev/null || true
+    rm -f "$REDACT_FILE"
+    if (( status == 0 )); then say "Done. The log: $LOG_FILE"
+    else say "lab.sh stopped with an error. Send $LOG_FILE (and the Packer log beside it, if there is one) with the output of lab.sh status."; fi
+    exit "$status"
+}
+
+# Packer's detailed log, redacted once Packer has finished.
+packer_log() { printf '%s/%s-packer-%s.log' "$LOG_DIR" "$LOG_STAMP" "$1"; }
+redact_file() { [[ -f "$1" && -f "$REDACT_FILE" ]] && sed -i -f "$REDACT_FILE" "$1"; return 0; }
+
 # ---------------------------------------------------------------------------------------------------------------------------------- main
 
 if [[ "${1:-}" == --dir ]]; then
@@ -685,6 +735,10 @@ esac
 load_settings
 
 case "$command" in
+    preflight|image|network|create|provision|snapshot|revert|up|spike|start|stop|ansible) start_log "$command" "$@" ;;
+esac
+
+case "$command" in
     preflight) preflight ;;
     host-time) host_time ;;
     image) image "$@" ;;
@@ -693,7 +747,7 @@ case "$command" in
     provision) provision "$@" ;;
     snapshot) snapshot "$@" ;;
     revert) revert "$@" ;;
-    up) image --missing; create; provision; snapshot clean ;;
+    up) image --missing; create; provision; snapshot clean; say "The lab is built:"; status ;;
     spike) spike "$@" ;;
     start) start ;;
     stop) stop ;;

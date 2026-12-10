@@ -1,5 +1,5 @@
 ---
-- name: Make the spike's service account, with AES keys only and the front's SPN
+- name: Make the spike's service account, with AES keys only and the SPN of the container's sign-in (S21)
   microsoft.ad.user:
     identity: "{{ spike_service_account }}"
     name: "{{ spike_service_account }}"
@@ -46,7 +46,7 @@
         - "{{ spike_test_user }}"
     state: present
 
-- name: Point the spike's front name at the machine spike.ps1 runs on
+- name: Point the SPN host name at the machine spike.ps1 runs on
   ansible.windows.win_dns_record:
     zone: "{{ lab_domain }}"
     name: "{{ spike_spn_host }}"

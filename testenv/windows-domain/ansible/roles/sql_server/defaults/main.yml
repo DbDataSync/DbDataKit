@@ -9,6 +9,8 @@ sql_server_instance: MSSQLSERVER
 sql_server_sysadmins:
   - BUILTIN\Administrators
   - "{{ lab_netbios_name }}\\Domain Admins"
+# The most memory SQL Server takes, in MB. Without a limit it grows into the memory the spike's wslc sessions need on the same VM.
+sql_server_max_memory_mb: 4096
 # Windows logins made on the instance.
 sql_server_windows_logins:
   - "{{ lab_netbios_name }}\\{{ spike_service_account }}"
