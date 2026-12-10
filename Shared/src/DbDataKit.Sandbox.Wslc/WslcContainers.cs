@@ -366,7 +366,7 @@ public sealed class WslcContainers : ISandboxContainers, IDisposable
                 var output = relayOutput = new WslcReadStream(relay.GetOutputStream(ProcessOutputHandle.StandardOutput), RelayChannel.MaxPayload);
                 var input = relayInput = relay.GetInputStream().AsStreamForWrite(0);
                 _ = CopyErrorsAsync(new WslcReadStream(relay.GetOutputStream(ProcessOutputHandle.StandardError), 1));
-                channel = new RelayChannel(output, input, ConnectAsync);
+                channel = new RelayChannel(output, input, RelayEnd.Starter, ConnectAsync);
                 _ = channel.Start();
             }
             catch (Exception e) when (e is not OperationCanceledException)

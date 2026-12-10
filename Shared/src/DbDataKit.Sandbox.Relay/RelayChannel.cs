@@ -6,10 +6,10 @@ namespace DbDataKit.Sandbox.Relay;
 /// <summary>What one frame on a relay's streams says.</summary>
 public enum RelayFrameType : byte
 {
-    /// <summary>The relay inside the container listens: the launcher may start the run's command.</summary>
+    /// <summary>The relay inside the container listens; its one byte is the version of the framing it speaks (<see cref="RelayChannel.Version"/>).</summary>
     Ready = 1,
 
-    /// <summary>A program inside the container opened a connection; the launcher connects it to the caller's socket.</summary>
+    /// <summary>One end opened a connection; the other end connects it to its own target.</summary>
     Open = 2,
 
     /// <summary>Bytes of one connection, in either direction.</summary>
@@ -19,24 +19,40 @@ public enum RelayFrameType : byte
     Close = 4,
 }
 
+/// <summary>Which end of a relay's channel a <see cref="RelayChannel"/> is, which decides the numbers of the connections it opens.</summary>
+public enum RelayEnd
+{
+    /// <summary>The program that starts the relay and holds its standard streams (the sandbox launcher, the host service); it numbers the connections it opens 1, 3, 5 and on.</summary>
+    Starter,
+
+    /// <summary>The relay program inside the container; it numbers the connections it opens 2, 4, 6 and on.</summary>
+    Relay,
+}
+
 /// <summary>
 /// Many connections carried over one pair of streams, each byte in a frame: a type (<see cref="RelayFrameType"/>), the connection's number and the
-/// length of the bytes that follow, in nine bytes, then at most <see cref="MaxPayload"/> bytes. Inside a run's container the relay program accepts
-/// connections on a Unix socket and opens each one here (<see cref="AddAsync"/>); on the launcher's side each connection the other side opens is
-/// connected to the caller's socket by <c>connect</c>. The launcher's side reads what a run's container sends as untrusted: a frame it does not
-/// expect, one longer than <see cref="MaxPayload"/> or a connection number given twice ends the channel and every connection on it, and a
-/// connection over <c>maxConnections</c> is closed as it opens.
-/// Design: docs/sandbox.md#the-runs-one-channel-on-windows
+/// length of the bytes that follow, in nine bytes, then at most <see cref="MaxPayload"/> bytes. Either end opens a connection (<see cref="AddAsync"/>)
+/// and the other end connects it to its own target (<c>connect</c>), so one channel carries the container's calls out and the starter's calls in.
+/// The two ends number the connections they open apart, the starter odd and the relay even, so both can open at once without asking each other.
+/// Each end reads what the other sends as untrusted: a frame it does not expect, one longer than <see cref="MaxPayload"/>, an Open for a number the
+/// other end does not give or for one that is open, or an Open to an end with no target ends the channel and every connection on it, and a
+/// connection over <c>maxConnections</c> is closed as it opens. The relay's Ready frame names the framing's version, and the starter refuses a
+/// relay of another version.
+/// Design: docs/sandbox.md#the-relays-framing
 /// </summary>
 public sealed class RelayChannel : IAsyncDisposable
 {
     /// <summary>The most bytes one frame carries.</summary>
     public const int MaxPayload = 64 * 1024;
 
+    /// <summary>The version of the framing this code speaks, carried by the Ready frame. Version 1 carried connections opened inside the container only.</summary>
+    public const int Version = 2;
+
     private const int HeaderBytes = 9;
 
     private readonly Stream input;
     private readonly Stream output;
+    private readonly RelayEnd end;
     private readonly Func<CancellationToken, Task<Stream>>? connect;
     private readonly int maxConnections;
     private readonly SemaphoreSlim writing = new(1, 1);
@@ -45,21 +61,24 @@ public sealed class RelayChannel : IAsyncDisposable
     private readonly CancellationTokenSource stop = new();
     private readonly TaskCompletionSource ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private Task? reading;
-    private uint next;
+    private uint last;
 
-    /// <param name="input">The frames the other side sends.</param>
-    /// <param name="output">Where this side's frames go.</param>
-    /// <param name="connect">On the launcher's side, opens the connection to the caller's socket for each connection the other side opens; null inside the container, where only <see cref="AddAsync"/> opens one.</param>
-    /// <param name="maxConnections">The most connections open at once; one more is closed as it opens.</param>
-    public RelayChannel(Stream input, Stream output, Func<CancellationToken, Task<Stream>>? connect = null, int maxConnections = 64)
+    /// <param name="input">The frames the other end sends.</param>
+    /// <param name="output">Where this end's frames go.</param>
+    /// <param name="end">Which end this is: the starter numbers the connections it opens odd, the relay even.</param>
+    /// <param name="connect">Opens this end's target for each connection the other end opens (on the launcher's end, the caller's socket); null for an end that takes no connections, where an Open from the other end breaks the channel.</param>
+    /// <param name="maxConnections">The most connections open at once, opened by either end; one more opened by the other end is closed as it opens.</param>
+    public RelayChannel(Stream input, Stream output, RelayEnd end, Func<CancellationToken, Task<Stream>>? connect = null, int maxConnections = 64)
     {
         this.input = input;
         this.output = output;
+        this.end = end;
+        last = end == RelayEnd.Starter ? uint.MaxValue : 0;
         this.connect = connect;
         this.maxConnections = maxConnections;
     }
 
-    /// <summary>Completes when the other side said it is ready (<see cref="RelayFrameType.Ready"/>); fails when the channel ends first.</summary>
+    /// <summary>Completes when the other end said it is ready (<see cref="RelayFrameType.Ready"/>) in this framing's version; fails when the channel ends first.</summary>
     public Task Ready => ready.Task;
 
     /// <summary>Why the channel ended, when it ended on a frame it did not take or on a broken stream; null while it runs or when it ended cleanly.</summary>
@@ -75,14 +94,19 @@ public sealed class RelayChannel : IAsyncDisposable
         return reading;
     }
 
-    /// <summary>Tells the other side this side is ready.</summary>
-    public Task SendReadyAsync(CancellationToken cancel) => WriteAsync(RelayFrameType.Ready, 0, ReadOnlyMemory<byte>.Empty, cancel);
+    /// <summary>Tells the other end this end is ready, naming the framing's version.</summary>
+    public Task SendReadyAsync(CancellationToken cancel) => WriteAsync(RelayFrameType.Ready, 0, new[] { (byte)Version }, cancel);
 
-    /// <summary>Carries a connection accepted on this side: the other side connects it to its own target.</summary>
+    /// <summary>Carries a connection opened on this end: the other end connects it to its own target.</summary>
     public async Task AddAsync(Stream connection, CancellationToken cancel)
     {
-        var id = Interlocked.Increment(ref next);
-        connections[id] = connection;
+        uint id;
+        do
+        {
+            // this end's next number of its own parity; 0 is no connection's, and a number still open after the count wrapped is skipped
+            id = Interlocked.Add(ref last, 2u);
+        }
+        while (id == 0 || !connections.TryAdd(id, connection));
         try
         {
             await WriteAsync(RelayFrameType.Open, id, ReadOnlyMemory<byte>.Empty, cancel).ConfigureAwait(false);
@@ -180,7 +204,8 @@ public sealed class RelayChannel : IAsyncDisposable
                 if (length < 0 || length > MaxPayload) throw new InvalidDataException($"a frame of {length} bytes; a frame carries at most {MaxPayload}");
                 if (length > 0 && !await FillAsync(payload.AsMemory(0, length)).ConfigureAwait(false))
                     throw new EndOfStreamException();
-                if (type != RelayFrameType.Data && length != 0) throw new InvalidDataException($"a {type} frame with bytes");
+                if (type == RelayFrameType.Ready) CheckVersion(payload.AsSpan(0, length));
+                else if (type != RelayFrameType.Data && length != 0) throw new InvalidDataException($"a {type} frame with bytes");
                 switch (type)
                 {
                     case RelayFrameType.Ready:
@@ -220,6 +245,10 @@ public sealed class RelayChannel : IAsyncDisposable
         {
             Broken = "The relay's channel sent " + e.Message + ".";
         }
+        catch (VersionException e)
+        {
+            Broken = e.Message;
+        }
         catch (Exception e) when (e is IOException or ObjectDisposedException or OperationCanceledException)
         {
             if (!stop.IsCancellationRequested) Broken = "The relay's channel broke: " + e.Message;
@@ -233,10 +262,25 @@ public sealed class RelayChannel : IAsyncDisposable
         await StopAsync().ConfigureAwait(false);
     }
 
+    // version 1 sent a Ready frame with no bytes; a relay of another release says so here, before any connection is carried
+    private static void CheckVersion(ReadOnlySpan<byte> payload)
+    {
+        if (payload.Length > 1) throw new InvalidDataException($"a Ready frame of {payload.Length} bytes; it carries one, the framing's version");
+        var version = payload.Length == 0 ? 1 : payload[0];
+        if (version != Version)
+            throw new VersionException($"The other end of the relay speaks version {version} of the relay's framing and this end version {Version}; the relay program and the program that started it come from different releases.");
+    }
+
+    private sealed class VersionException(string message) : Exception(message);
+
+    // the starter's connections are odd, the relay's even
+    private bool OpensItself(uint id) => (id % 2 == 1) == (end == RelayEnd.Starter);
+
     private async Task OpenAsync(uint id)
     {
-        if (connect is null) throw new InvalidDataException("an Open frame to the side that accepts connections");
-        if (id == 0 || connections.ContainsKey(id)) throw new InvalidDataException($"an Open frame for the connection {id}, which is open or not a number a connection takes");
+        if (id == 0 || OpensItself(id) || connections.ContainsKey(id))
+            throw new InvalidDataException($"an Open frame for the connection {id}, which is open or not a number the other end gives");
+        if (connect is null) throw new InvalidDataException("an Open frame to an end that takes no connections");
         if (connections.Count >= maxConnections)
         {
             await WriteAsync(RelayFrameType.Close, id, ReadOnlyMemory<byte>.Empty, stop.Token).ConfigureAwait(false);
