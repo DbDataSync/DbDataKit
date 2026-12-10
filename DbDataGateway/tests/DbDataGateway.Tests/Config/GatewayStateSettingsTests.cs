@@ -102,8 +102,8 @@ public sealed class GatewayStateSettingsTests : IAsyncLifetime
         Assert.Contains("SQL Server or PostgreSQL", shown.Err);
         Assert.Contains("state init --topology service --engine postgres", shown.Err);
 
-        var app = InstanceOnItsDefault();
-        var refused = await Assert.ThrowsAnyAsync<InvalidOperationException>(() => app.StartAsync());
+        // the host opens its state while it is built, so the refusal comes before a start
+        var refused = await Assert.ThrowsAnyAsync<InvalidOperationException>(() => InstanceOnItsDefault().StartAsync());
         Assert.Contains("No state engine is named for the Gateway", refused.Message);
         Assert.Contains(ServerYaml, refused.Message);
         Assert.Contains("DBDATAKIT_STATE_GATEWAY_ENGINE", refused.Message);
