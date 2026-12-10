@@ -1,5 +1,5 @@
 # Checks the sandbox launcher on wslc on this machine, run as an administrator:
-#   1. builds our runtime image (DbDataSandbox/runtime-image) with the wslc command and saves it to a file;
+#   1. builds our runtime image (dist/images/Dockerfile.runtime) with the wslc command and saves it to a file;
 #   2. runs the launcher as this account on a pipe of its own (wslc-probe launcher): isolation, the time limit, an image that runs as root refused;
 #   3. installs dbdatakit-sandbox as the Windows service DbDataSandbox under NT SERVICE\DbDataSandbox, gives it the image as a file in its images
 #      folder, starts it and sends it the same runs through its pipe (wslc-probe client);
@@ -10,7 +10,7 @@
 param(
     [Parameter(Mandatory)] [string] $Probe,       # the published wslc-probe.exe
     [Parameter(Mandatory)] [string] $Launcher,    # the published dbdatakit-sandbox.exe (Windows build)
-    [Parameter(Mandatory)] [string] $ImageContext, # DbDataSandbox/runtime-image
+    [Parameter(Mandatory)] [string] $Dockerfile,  # dist/images/Dockerfile.runtime
     [string] $RunnerTests,                          # the built DbDataKit.Runner.Execution.Tests.exe; step 4 runs only with it
     [string] $RunnerTestArguments = '',             # the job's retry and report options, given to that suite
     [string] $Root = 'C:\wslcprobe'
@@ -32,7 +32,11 @@ function Passed([string] $file) {
 
 try {
     "== 1. Build our runtime image with wslc and save it"
-    wslc build -t $image $ImageContext
+    # the Dockerfile reads no file of its folder: it is built alone, as Dockerfile in a folder of its own
+    $context = Join-Path $Root 'runtime-image'
+    New-Item -ItemType Directory -Force $context | Out-Null
+    Copy-Item $Dockerfile (Join-Path $context 'Dockerfile')
+    wslc build -t $image $context
     if ($LASTEXITCODE) { throw "wslc build failed ($LASTEXITCODE)" }
     wslc save -o $imageFile $image
     if ($LASTEXITCODE) { wslc save --help; throw "wslc save failed ($LASTEXITCODE)" }

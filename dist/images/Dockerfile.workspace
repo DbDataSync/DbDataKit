@@ -1,0 +1,19 @@
+# The Workspace's image: the base image (Dockerfile.base) as the Workspace's own user, 10104, with its data in /data (its settings, certificate,
+# secret store and the git workspaces of its projects). The pinned Bun that builds apps is in bun/ beside the program.
+#   docker build -f dist/images/Dockerfile.workspace -t dbdatakit-workspace:dev dist/images      (after the base image, dbdatakit-base:dev)
+#   docker run -v workspace-data:/data -e DBDATAKIT_STATE_WORKSPACE_ENGINE=postgres -e DBDATAKIT_STATE_WORKSPACE_CONNECTION=... dbdatakit-workspace:dev
+# The Workspace joins a console through a join request in /data (dist/compose/services.yml hands it one), and the console calls it back at the
+# container's host name on 7860. No sandbox launcher answers in the container, so an app build runs only where `sandbox: { missing: allow }` in
+# /data/server.yaml lets it run unsandboxed, with the `apps:` settings docs/apps.md describes.
+ARG BASE=dbdatakit-base:dev
+FROM ${BASE}
+RUN install -d -o 10104 -g 10104 -m 0700 /data
+USER 10104:10104
+WORKDIR /opt/dbdatakit/workspace
+ENV PATH="/opt/dbdatakit/workspace:${PATH}" \
+    DBDATAKIT_DATA_WORKSPACE=/data
+VOLUME /data
+EXPOSE 7860
+# the image listens on the Workspace's default port, which a bare health check asks when the settings file pins no other
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 CMD ["/opt/dbdatakit/workspace/dbdatakit-workspace", "health", "check"]
+ENTRYPOINT ["/opt/dbdatakit/workspace/dbdatakit-workspace", "server", "run", "--listen", "https://0.0.0.0:7860"]

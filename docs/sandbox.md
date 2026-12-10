@@ -313,7 +313,9 @@ wslc cannot set a container's account, read-only root, or memory, CPU or process
 
 - A run has its image's account. The launcher refuses an image that runs as root, or that sets an entry point (the request's command would only be
   its arguments): `The image … runs as root (its USER is ''). On wslc a run has its image's account, …`. Our runtime image
-  (`DbDataSandbox/runtime-image`) is the Linux runtime image with the unprivileged account 65534 as its `USER`.
+  (`dist/images/Dockerfile.runtime`) is the Linux runtime image with the unprivileged account 65534 as its `USER`, `tar`, no file with a
+  set-user-id or set-group-id bit, and none of the services' programs. `docker build -f dist/images/Dockerfile.runtime -t dbdatakit-runtime:dev
+  dist/images` builds it.
 - The session's `memory_mb` and `cpus` are what all the runs in it share. Size the session for the runs you expect at once.
 - The launcher stops a run at its time limit itself.
 
@@ -429,6 +431,6 @@ reg add HKLM\Software\Policies\WSL\WSLContainerRegistryAllowlist /v AllowedRegis
   script's Test on the Workspace still run as before, in the service's own process.
 - **Planned:** a request that removes a shared folder by its path, allowed only to the account that shared it. The Runner will send it when it
   prunes a package version that no run uses any more, so old versions no longer need removing by hand.
-- **Planned:** each release publishes our runtime image for wslc (`DbDataSandbox/runtime-image`) to ghcr.io, and the Windows install writes it,
+- **Planned:** each release publishes our runtime image for wslc (`dist/images/Dockerfile.runtime`) to ghcr.io, and the Windows install writes it,
   pinned by digest, under `runtimes`. Until then the Windows install writes no runtime, and the service does not start until an administrator
   lists one, or gives the image as a file in `images\<runtime>.tar`.

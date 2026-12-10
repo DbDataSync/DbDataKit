@@ -1,0 +1,19 @@
+# The Runner's image: the base image (Dockerfile.base) as the Runner's own user, 10103, with its data in /data (its settings, certificate, the cache of
+# package versions, the runs' scratch folders and the socket its task processes talk to).
+#   docker build -f dist/images/Dockerfile.runner -t dbdatakit-runner:dev dist/images      (after the base image, dbdatakit-base:dev)
+#   docker run -v runner-data:/data -e DBDATAKIT_STATE_RUNNER_ENGINE=postgres -e DBDATAKIT_STATE_RUNNER_CONNECTION=... dbdatakit-runner:dev
+# The Runner joins a console through a join request in /data (dist/compose/services.yml hands it one), and the console calls it back at the container's
+# host name on 7840. No sandbox launcher answers in the container, so a task written for hosted connections is refused, unless `sandbox: { missing:
+# allow }` in /data/server.yaml lets it run unsandboxed (docs/sandbox.md); the suite's own tasks, such as a Build refresh, run as in any install.
+ARG BASE=dbdatakit-base:dev
+FROM ${BASE}
+RUN install -d -o 10103 -g 10103 -m 0700 /data
+USER 10103:10103
+WORKDIR /opt/dbdatakit/runner
+ENV PATH="/opt/dbdatakit/runner:${PATH}" \
+    DBDATAKIT_DATA_RUNNER=/data
+VOLUME /data
+EXPOSE 7840
+# the image listens on the Runner's default port, which a bare health check asks when the settings file pins no other
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 CMD ["/opt/dbdatakit/runner/dbdatakit-runner", "health", "check"]
+ENTRYPOINT ["/opt/dbdatakit/runner/dbdatakit-runner", "server", "run", "--listen", "https://0.0.0.0:7840"]

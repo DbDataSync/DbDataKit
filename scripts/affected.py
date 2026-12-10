@@ -129,11 +129,11 @@ EVERYTHING = [
     "bun.pin",
 ]
 
-# wslc on a Windows Server 2025 runner: the sandbox launcher's libraries, its program, its tests and the probe, and the Runner's code and test of a
-# task in the launcher's container. Windows-sensitive (WINDOWS) as a whole.
+# wslc on a Windows Server 2025 runner: the sandbox launcher's libraries, its program, its tests and the probe, the runtime image of sandboxed runs,
+# and the Runner's code and test of a task in the launcher's container. Windows-sensitive (WINDOWS) as a whole.
 SANDBOX_WSLC = [
     "Shared/src/DbDataKit.Sandbox/**", "Shared/src/DbDataKit.Sandbox.Wslc/**", "Shared/src/DbDataKit.Sandbox.Relay/**", "Shared/tests/DbDataKit.Sandbox.Tests/**",
-    "Shared/tests/DbDataKit.Sandbox.WslcProbe/**", "DbDataSandbox/**", "Shared/src/DbDataKit.Runner/Execution/TaskExecutor.Sandbox.cs",
+    "Shared/tests/DbDataKit.Sandbox.WslcProbe/**", "DbDataSandbox/**", "dist/images/Dockerfile.runtime", "Shared/src/DbDataKit.Runner/Execution/TaskExecutor.Sandbox.cs",
     "Shared/src/DbDataKit.Runner/Execution/SocketRelay.cs", "Shared/tests/DbDataKit.Runner.Execution.Tests/SandboxedTaskTests.cs",
     # the container spike's Windows program and the probe inside its images (its scripts and Dockerfiles are in the program's folder)
     "Shared/tests/DbDataKit.Containers.Spike/**", "Shared/tests/DbDataKit.Containers.Spike.Probe/**", "testenv/samba-ad/**",
