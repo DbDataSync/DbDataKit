@@ -123,29 +123,11 @@ offers the running instance's MCP endpoints to the session through a development
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
-| CLOUDDEV-4 | The preview, checked by hand: what is left of the task is the check in the Claude app. `start` prints the console's port for the preview and `DBDATAKIT_DEV_PUBLIC_URL` sets the console's public address (What exists today); the check finds out what the preview opens (a plain http or an https connection to the port, and its address), and CLOUDDEV-P15 decides what changes if it is plain http | none | S | by hand: the console's page in the preview of the Claude app, as the development administrator, with the development mode banner |
 | CLOUDDEV-9 | `docs/cloud-dev.md`: how a developer builds the images and starts them under the host service from a checkout, and what a cloud session cannot do (an `apt-get` in a build; Docker Hub pulls go through the mirror) | CTRHOST-1 | S | `check_docs_commands.py` passes, and the steps were run once and recorded in the task's report |
 
 ## Needs from other subjects
 
 None.
-
-## Proposed decisions
-
-### CLOUDDEV-P15: if the preview reaches the port over plain http (question, awaiting the owner)
-
-The console listens only on https, with its own certificate. If the Claude app's preview connects to port 7800 over plain http, or refuses a certificate
-it does not trust, the pane shows an error: in a cloud session a plain http request to the console's port got no answer.
-
-- Option 1: in development mode only, the console also listens on a plain http loopback port (for example 7809) for the preview; `start` prints that
-  port. A change to the console's listeners, refused outside development mode like the flag itself.
-- Option 2: the script runs a small forwarder on a loopback http port that passes each request to the console's https port, trusting only the console's
-  certificate; the console is unchanged.
-- Option 3: nothing changes; a developer opens the console another way (a tunnel of their own).
-
-Recommendation: option 2 if the check shows plain http (no product change, development only); nothing if the preview opens https.
-
-The by-hand check was tried from a phone: the Claude app on a phone shows no preview pane, so the check needs the desktop app or the web.
 
 ## Shared areas touched
 
