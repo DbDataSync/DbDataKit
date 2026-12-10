@@ -164,23 +164,6 @@ with a keytab is untested.
 
 ## Proposed decisions
 
-### APPHOSTING-P1: the port of the sign-in host's and default app host's addresses is `publicPort` of the list (default, awaiting the owner)
-
-**Context.** The issuer and the apps address were `identity.publicUrl` and `apps.publicUrl`, full addresses with a port. The marks name a host only.
-
-**Scenario.** A group of two Gateways sits behind a balancer that listens on 443; each instance's public listener is on 7820. The administrator marks
-`data.example.com` as the sign-in host and sets `publicPort: 443` on the list (the Public port field of the Host names card). Both instances give the
-issuer `https://data.example.com/identity`. Without `publicPort`, each would give `https://data.example.com:7820/identity`, which a browser coming
-through the balancer does not match, and two instances on one machine with different ports would give different issuers.
-
-**Options.**
-
-1. As built (the default): one optional `publicPort` on the list for both addresses; unset, the listener's own port.
-2. Always the listener's port, no setting: a group behind a balancer on another port cannot sign in.
-3. A port per mark (`signInPort`, `appsPort`), for a balancer that publishes the two on different ports.
-
-**Recommendation.** Option 1: one port covers a balancer in front of the group, and a second field can be added if a site needs two.
-
 ### APPHOSTING-P2: with no sign-in host marked, the issuer is `localhost` (default, awaiting the owner)
 
 **Scenario.** An administrator adds `data.example.com` and `*.apps.example.com` to the list and marks nothing. The identity home's issuer stays
