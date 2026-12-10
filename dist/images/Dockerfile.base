@@ -2,12 +2,15 @@
 # /opt/dbdatakit/<service>, and the native parts they need: the DuckDB engine, the polyglot-sql library, Bun (in the Workspace's bun/), the ODBC driver
 # manager with the PostgreSQL and MariaDB drivers, and MIT Kerberos with the SASL GSSAPI module and the LDAP client. It has a user for each service, each
 # in a group of its own, and no setuid or setgid file. Each service's image is built on it and sets its own USER and entry point
-# (dist/images/Dockerfile.console, Dockerfile.gateway). The licence of each part is in /usr/share/licenses/dbdatakit (dist/images/native-parts.txt
+# (dist/images/Dockerfile.console, Dockerfile.gateway, Dockerfile.runner, Dockerfile.workspace). The runtime image of sandboxed runs
+# (Dockerfile.runtime) is not built on it: it has none of the services' programs. The licence of each part is in /usr/share/licenses/dbdatakit (dist/images/native-parts.txt
 # lists them; dist/images/check-image.sh checks the image against that list).
 # Built from the root of the repository, before the service images:
 #   docker build -f dist/images/Dockerfile.base -t dbdatakit-base:dev .
 #   docker build -f dist/images/Dockerfile.console -t dbdatakit-console:dev dist/images
 #   docker build -f dist/images/Dockerfile.gateway -t dbdatakit-gateway:dev dist/images
+#   docker build -f dist/images/Dockerfile.runner -t dbdatakit-runner:dev dist/images
+#   docker build -f dist/images/Dockerfile.workspace -t dbdatakit-workspace:dev dist/images
 # The DuckDB engine, the polyglot-sql library and Bun come from the build context's .duckdb-archives, .native-archives and .bun-archives when CI's
 # caches filled them (.github/actions/duckdb-cache, native-cache, bun-cache), and from their releases otherwise; each is checked against its pin either
 # way. The packages (APT_PACKAGES) are installed by scripts/apt-install.sh from .apt-archives/images-base when CI saved them there

@@ -4,7 +4,7 @@
 # The first administrator redeems the invitation the console prints in its log and writes to /data/FIRST-RUN.txt; one more can be made at any time:
 #   docker exec <container> dbdatakit-console user invite --email <their address> --url https://<the address people use>
 # A server joins it with the command `setup invite` prints (or the console's Add a server screen), or at its start when the console's settings list it
-# under setup.members (dist/compose/gateway.yml):
+# under setup.members (dist/compose/services.yml):
 #   docker exec <container> dbdatakit-console setup invite gateway --url https://<the address the server reaches the console at>
 # A passkey is bound to the address people open the console at, so tell it that address: add  --public-url https://<name>:7800  to the run command (the image says https://localhost:7800).
 FROM node:24 AS web
@@ -33,7 +33,7 @@ FROM mcr.microsoft.com/dotnet/aspnet:10.0
 WORKDIR /app
 COPY --from=build /app .
 COPY --from=web /src/Shared/web/console/dist ./wwwroot
-# /join is where a compose file mounts its shared volume `join`: the console writes its members' join requests there (dist/compose/gateway.yml)
+# /join is where a compose file mounts its shared volume `join`: the console writes its members' join requests there (dist/compose/services.yml)
 RUN mkdir /data /join && chown 1654:1654 /data /join
 USER 1654
 ENV DOTNET_BUNDLE_EXTRACT_BASE_DIR=/tmp/.net \

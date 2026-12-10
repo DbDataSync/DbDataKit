@@ -1,4 +1,4 @@
 # The runtimes a sandbox request may name on Windows (wslc), each with its image. On wslc a run has its image's account, so each image sets an
-# unprivileged USER and no entry point (DbDataSandbox/runtime-image/Dockerfile). `dbdatakit-sandbox install` writes them into the launcher's
+# unprivileged USER and no entry point (dist/images/Dockerfile.runtime). `dbdatakit-sandbox install` writes them into the launcher's
 # settings file; an administrator's other runtimes are kept. No image is published for wslc yet: until one is, list a runtime in the settings
 # file by hand, or put the image saved as a file in the launcher's images folder (docs/sandbox.md, "Windows (wslc)").

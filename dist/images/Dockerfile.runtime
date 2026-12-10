@@ -1,0 +1,13 @@
+# The runtime image of sandboxed runs: the .NET runtime image the sandbox launcher's `dotnet` runtime names (pinned by the same digest as
+# DbDataSandbox/src/DbDataSandbox/runtimes.yaml), with none of the services' programs, `tar`, and its own unprivileged user. The image sets no entry
+# point, so a run's command is the program that runs.
+#   docker build -f dist/images/Dockerfile.runtime -t dbdatakit-runtime:dev dist/images
+# Every run starts as the account 65534, never as root: on Linux the launcher also says so with its own setting (sandbox_uid), and wslc cannot set a
+# container's account, so there the image's USER is the run's account. No service's user (10101 to 10104) owns a file a run sees. The host copies a
+# run's files into its container and out again with `tar`, run in the container as the run's account. No file keeps its setuid or setgid bit: wslc
+# cannot set no-new-privileges, so the image has nothing to gain privileges through.
+# Design: docs/sandbox.md#windows-wslc
+FROM mcr.microsoft.com/dotnet/runtime:10.0@sha256:0a0e20d12b84b081fb737fddb92d8d205edce9ac2dc62796d2aab30f03804498
+RUN command -v tar > /dev/null || { echo "the runtime image has no tar, which copies a run's files in and out" >&2; exit 1; }; \
+    find / -xdev -type f -perm /6000 -exec chmod ug-s {} +
+USER 65534:65534

@@ -9,8 +9,8 @@ by a single-use command the console generates. No pairing code is read out of a 
 How the suite is installed and hosted moves to the plan [CONTAINERS](plans/CONTAINERS.md) (owner, 2026-12-06): the host service and the service
 images replace the MSI, the per-service installs and the per-service Windows and systemd hosting. The tasks that served those paths left this subject
 for CONTAINERS: the Scoop scripts' rewrite (now CTRHOST-2), the Runner's MSI and Windows service (no replacement), images for the Runner and the
-Workspace (now CTRIMAGE-9), and the clean-break rows about Windows registrations and folders, which CTRIMAGE-5 removes with the code they check
-(`planning/plans/CONTAINERS/PHASES.md`, "Retired"). "What exists today" still describes the Windows and systemd paths until CTRIMAGE-5 removes them.
+Workspace (now `dist/images/Dockerfile.runner` and `Dockerfile.workspace`), and the clean-break rows about Windows registrations and folders,
+which CTRIMAGE-5 removes with the code they check (`planning/plans/CONTAINERS/PHASES.md`, "Retired"). "What exists today" still describes the Windows and systemd paths until CTRIMAGE-5 removes them.
 
 ## What exists today
 
@@ -109,7 +109,7 @@ Workspace (now CTRIMAGE-9), and the clean-break rows about Windows registrations
 - Docker Compose joins through the join request (`docs/install.md`, "Docker Compose"): the console's `settings.yaml` lists its members under `setup.members`
   (`ConsoleSetupMembers`: each member's server, the folder its request is written to, its group; `link_lifetime_hours` shares the section), and the
   console's join step writes a request for each member with no token yet or whose last token ended unused, with an admin token audited as
-  `server.invite`. `dist/compose/gateway.yml` and `quickstart.yml` mount `console-settings.yaml` as the console's settings and a shared volume `join`;
+  `server.invite`. `dist/compose/services.yml` and `quickstart.yml` mount `console-settings-services.yaml` and `console-settings.yaml` as the console's settings and a shared volume `join`;
   the Gateway starts once the console is healthy, through `dist/compose/take-join-request.sh`, which moves its request into its data folder. The
   compose files no longer announce. `dist/compose/check.sh` (CI's `compose` job) checks the Gateway is listed as ready with nothing typed, the request
   is gone from the volume and a restart of the console writes none (`ConsoleSetupMembersTests`).

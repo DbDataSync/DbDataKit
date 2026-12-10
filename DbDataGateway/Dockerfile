@@ -57,7 +57,7 @@ COPY --from=build /app .
 # the container, set again by any file or variable that names the listener).
 # The management API (https, port 7822, plan 33 D15) is on by default but bound to the container's loopback address: nothing outside the container
 # reaches it, `-p 7822:7822` publishes nothing, and no console can pair with it until its address is widened. To let a console in another container
-# pair with it, set DBDATAKIT_Gateway__Management__Listen=https://0.0.0.0:7822 on a private network and **never publish 7822** (dist/compose/gateway.yml does
+# pair with it, set DBDATAKIT_Gateway__Management__Listen=https://0.0.0.0:7822 on a private network and **never publish 7822** (dist/compose/services.yml does
 # exactly that); to pair from the host, publish it on loopback only (-p 127.0.0.1:7822:7822, with the address 0.0.0.0 inside). Every call needs a
 # token that `dbdatakit-gateway server pair` issued, but the port itself is a listener of the admin API: keep it off public interfaces.
 # `DBDATAKIT_Gateway__Management__Enabled=false` turns it off. dist/tests checks this block and that no compose file publishes 7822 beyond loopback.

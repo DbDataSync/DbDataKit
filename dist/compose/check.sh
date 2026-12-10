@@ -2,8 +2,12 @@
 # Starts a compose file of this folder from the images already built (dist/images) and checks that each server the console's settings list joined it at
 # its start, with nothing typed: the console lists the server as ready, the join request it wrote is gone from the shared volume `join`, and a restart
 # of the console writes no new one. It also checks that each service runs as its image's own user: not root, and not the user of another service.
-# usage: dist/compose/check.sh <compose file> <product of a member, as the console lists it>...
+# With --build-refresh, it then runs a Build refresh as a task of the compose file's Runner (build-refresh.sh, with the Build runtime package
+# that DbDataBuild/scripts/publish-runtime.sh linux-x64 writes).
+# usage: dist/compose/check.sh [--build-refresh <the Build runtime package's folder>] <compose file> <product of a member, as the console lists it>...
 set -euo pipefail
+runtime=
+if [[ ${1:-} == --build-refresh ]]; then runtime=$2; shift 2; fi
 file=$1; shift
 console() { docker compose -f "$file" exec -T console dbdatakit-console "$@"; }
 trap 'docker compose -f "$file" logs --no-color | tail -60; docker compose -f "$file" down -v -t 2' EXIT
@@ -39,3 +43,9 @@ docker compose -f "$file" up -d --wait console
 waiting=$(docker compose -f "$file" exec -T console find /join -name join-request.yaml)
 [[ -z $waiting ]] || { echo "the console wrote a join request again after its restart: $waiting"; exit 1; }
 echo "no join request was written again after the console restarted"
+if [[ -n $runtime ]]; then
+  # the package and the script are copied into the Runner's container and run there as the Runner's user
+  docker compose -f "$file" cp "$runtime" runner:/tmp/build-runtime
+  docker compose -f "$file" cp "$(dirname "$0")/build-refresh.sh" runner:/tmp/build-refresh.sh
+  docker compose -f "$file" exec -T runner sh /tmp/build-refresh.sh /tmp/build-runtime /tmp/build-refresh
+fi
