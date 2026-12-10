@@ -1,3 +1,5 @@
+import contextlib
+import io
 import json
 import os
 import shutil
@@ -57,6 +59,37 @@ class PartTests(unittest.TestCase):
         self.assertIn("src/DbDataKit.State/DbDataKit.State.csproj", b)   # a library is never a test project, whatever its name
         self.assertIn("tests/DbDataKit.StateMachine.Tests/DbDataKit.StateMachine.Tests.csproj", b)
 
+    def write_project(self, rel, text):
+        path = os.path.join(self.root, "Shared", rel)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(text)
+
+    def test_a_program_under_tests_that_drops_the_test_framework_is_not_a_test_project(self):
+        self.write_project("tests/DbDataKit.Sandbox.WslcProbe/DbDataKit.Sandbox.WslcProbe.csproj",
+                           '<Project Sdk="Microsoft.NET.Sdk">\n  <ItemGroup>\n    <PackageReference Remove="xunit.v3" />\n'
+                           '  </ItemGroup>\n</Project>\n')
+        self.write_project("tests/DbDataKit.Config.Tests/DbDataKit.Config.Tests.csproj",
+                           '<Project Sdk="Microsoft.NET.Sdk">\n  <PropertyGroup>\n    <IsTestProject>true</IsTestProject>\n'
+                           '  </PropertyGroup>\n</Project>\n')
+        folder = os.path.join(self.root, "Shared")
+        self.assertFalse(solution_part.is_test("tests/DbDataKit.Sandbox.WslcProbe/DbDataKit.Sandbox.WslcProbe.csproj", folder))
+        self.assertTrue(solution_part.is_test("tests/DbDataKit.Config.Tests/DbDataKit.Config.Tests.csproj", folder))
+        self.assertFalse(solution_part.is_test("src/DbDataKit.Config/DbDataKit.Config.csproj", folder))
+
+    def test_a_part_holding_only_a_program_under_tests_reports_no_test_project(self):
+        # a pull request that changes only the probe: its affected filter holds that one project, and the rest part must not run `dotnet test`
+        self.write_project("tests/DbDataKit.Sandbox.WslcProbe/DbDataKit.Sandbox.WslcProbe.csproj",
+                           '<Project Sdk="Microsoft.NET.Sdk">\n  <ItemGroup>\n    <PackageReference Remove="xunit.v3" />\n'
+                           '  </ItemGroup>\n</Project>\n')
+        with open(os.path.join(self.root, "Shared", "affected.slnf"), "w", encoding="utf-8") as f:
+            json.dump({"solution": {"path": "S.slnx", "projects": [
+                "tests/DbDataKit.Sandbox.WslcProbe/DbDataKit.Sandbox.WslcProbe.csproj"]}}, f)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            solution_part.main(["--root", self.root, "Shared/affected.slnf", "Shared/b.slnf", "--rest", STATE])
+        self.assertEqual("Shared/b.slnf: 1 project(s), 0 test project(s)\n", out.getvalue())
+
     def test_a_part_of_a_filter_names_the_filters_own_solution(self):
         with open(os.path.join(self.root, "Shared", "affected.slnf"), "w", encoding="utf-8") as f:
             json.dump({"solution": {"path": "S.slnx", "projects": ["tests\\DbDataKit.Config.Tests\\DbDataKit.Config.Tests.csproj",
@@ -83,6 +116,17 @@ class TheSharedWorkflowTests(unittest.TestCase):
         with open(os.path.join(REPO, ".github", "workflows", "_shared.yml"), encoding="utf-8") as f:
             text = f.read()
         self.assertIn(f"STATE_TESTS: '{STATE}'", text)
+
+    def test_the_workflow_skips_the_test_step_of_a_part_with_no_test_project(self):
+        with open(os.path.join(REPO, ".github", "workflows", "_shared.yml"), encoding="utf-8") as f:
+            text = f.read()
+        self.assertIn("      - name: Test\n        if: ${{ steps.pick.outputs.tests != '0' }}\n", text)
+
+    def test_the_programs_under_the_shared_tests_folder_are_not_test_projects(self):
+        folder = os.path.join(REPO, "Shared")
+        self.assertFalse(solution_part.is_test("tests/DbDataKit.Sandbox.WslcProbe/DbDataKit.Sandbox.WslcProbe.csproj", folder))
+        self.assertFalse(solution_part.is_test("tests/DbDataKit.Runner.TestPackage/DbDataKit.Runner.TestPackage.csproj", folder))
+        self.assertTrue(solution_part.is_test("tests/DbDataKit.State.Tests/DbDataKit.State.Tests.csproj", folder))
 
 
 if __name__ == "__main__":
