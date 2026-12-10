@@ -1,0 +1,33 @@
+# The build context of dist/images/Dockerfile.base is the repository's root: what the base image's stages read, without build output, the
+# repository's history, tests, or the products the four services do not build.
+**/bin/
+**/obj/
+**/node_modules/
+**/dist/
+.git/
+.vs/
+.duckdb/
+.bun/
+DbDataBuild/native/
+Shared/tests/
+DbDataKit/tests/
+DbDataGateway/tests/
+DbDataRunner/tests/
+DbDataWorkspace/tests/
+DbDataSandbox/tests/
+DbDataStore/
+testenv/
+planning/
+docs/
+# Sync's folder is read for the docs of its module and the pictures they show, Build's for its docs, the native library's pin and script, and the
+# matrix and templates its libraries embed
+DbDataSync/
+!DbDataSync/docs/
+!DbDataSync/screenshots/
+DbDataBuild/
+!DbDataBuild/docs/
+!DbDataBuild/scripts/fetch-native.sh
+!DbDataBuild/scripts/polyglot.pin
+!DbDataBuild/matrix/
+!DbDataBuild/templates/
+DbDataSandbox/runtime-image/

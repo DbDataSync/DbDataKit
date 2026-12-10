@@ -147,7 +147,8 @@ PATH_RULES = [
      {"build": None, "shared": None, "runner": None, "repo": ("pins",)}),
     (["scripts/install-odbc.sh"], {"gateway": None, "shared": None}),
     (["scripts/web-install.sh"], {"console": ("web",)}),
-    (["dist/compose/**"], {"console": ("dotnet", "own", "engines"), "dist": None}),
+    # the images of the services (dist/images) and the compose files that start them: the console's `images` job builds and starts them
+    (["dist/compose/**", "dist/images/**", "licenses/native/**"], {"console": ("dotnet", "own", "engines"), "dist": None}),
     (["dist/**", "**/dist.json"], {"dist": None}),
     (SANDBOX_WSLC, {"sandbox-wslc": None}),
     ([".github/workflows/_shared.yml", ".github/workflows/shared-ci.yml"], {"shared": None}),
