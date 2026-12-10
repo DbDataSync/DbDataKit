@@ -96,8 +96,11 @@ address:
 
 The apps module also reads `X-Forwarded-Prefix` from a listed proxy, for an app address with a path ([apps.md](apps.md#names-bound-to-an-instance-ap08)). An entry that
 is neither an address nor a range, or a `/0` range, which would trust every client, stops the start and names the entry. The list is read at start:
-a change needs a restart. Edit it in the YAML view of the console's Gateway **Server settings** screen or in `server.yaml`. The apps module on a
-`listen` of its own applies the same list; the other modules on a `listen` of their own do not read forwarded headers.
+a change needs a restart. Edit it in the YAML view of the console's Gateway **Server settings** screen or in `server.yaml`.
+
+Only two listeners believe the list: the public listener and the apps module's own `listen`. A module given a `listen` of its own, such as
+`store: { listen: https://0.0.0.0:9443 }`, sees the proxy's address and ignores its `X-Forwarded-*` headers, even from a listed proxy. Put the
+proxy in front of the public listener.
 
 ## Host names
 

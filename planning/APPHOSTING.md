@@ -150,76 +150,18 @@ with a keytab is untested.
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
-| APPHOSTING-2 | Modules under `/-/`: every module at `/-/<module>` with a fixed name; health at `/-/health/live` and `/-/health/ready` on the public listener; one base path for the whole listener; the identity home's API at `/-/identity/api/v1/...`; the per-module `path` settings go; every caller moves (the console's relay, the `health check` commands, install scripts, Compose files, docs) | none | L | each module answers under `/-/` on every name and under a base path; an old `path` setting is refused at start naming it; the console reaches every module; in CI |
+| APPHOSTING-2 | Modules under `/-/`: every module at `/-/<module>` with a fixed name; health at `/-/health/live` and `/-/health/ready` on the public listener; one base path for the whole listener (and whether every module also takes a listed proxy's `X-Forwarded-Prefix` as its base path, which only the apps module reads today); the identity home's API at `/-/identity/api/v1/...`; the per-module `path` settings go; every caller moves (the console's relay, the `health check` commands, install scripts, Compose files, docs) | none | L | each module answers under `/-/` on every name and under a base path; an old `path` setting is refused at start naming it; the console reaches every module; in CI |
 | APPHOSTING-3 | Apps under `/-/apps/`: instances at `/-/apps/<instance>/`, the frame's calls at `/-/apps/<instance>/api/v1/token`, `/data/...`, `/storage`, `/about`, the app's files at `/-/apps/<instance>/_app/...`, the module's own paths at `/-/apps/-/`; the session cookie limited to the instance's path | APPHOSTING-2 | M | an app and a portal with a mounted instance work end to end at the new paths (the apps browser stories); the old paths answer 404 |
 | APPHOSTING-4 | Host bindings: an instance bound to a name on the list, or one a wildcard covers, answers at that name's root, and only `/-/` stays the Gateway's there; an unbound name's root redirects to the default app host, otherwise 404 (HTML or JSON); the address kinds `subdomain` and `custom`, the DNS-TXT check and `primary` go; a portal manifest with `addresses` is refused naming the field; `app-instance` gets its `docs/formats.json` entry | APPHOSTING-3 | M | two names reach two instances, every `/-/` path answers on both, an unbound name redirects or answers 404 as configured, a name not on the list is refused when bound, an old manifest is refused; a person signed in on one name is not asked again on another; in CI |
 | APPHOSTING-6 | Sign-in return addresses: each bound name's `https://<name>/-/apps/-/callback`, registered at this Gateway's identity home whenever bindings change; with the identity home on another server, the console lists each address to add there and warns while any is missing | APPHOSTING-4 | S | binding and unbinding a name adds and removes its return address at this home; with a home elsewhere the console shows the missing address until it is registered |
 | APPHOSTING-7 | App code in child processes, and the apps module's calls to `semantic` in process as the signed-in user | none | L | a crash of one app's process does not stop another app; a semantic call from an app runs as the person |
 | APPHOSTING-8 | Sign-in on real hosts: Entra on a tenant; Entra group overage handled as `Shared/src/DbDataKit.Identity/README.md` says; the identity home on its own offers the upstream sign-ins (Entra, Windows) as the Gateway's identity module does; a group of identity homes protects its signing keys with the group's key instead of a data-protection folder copied between them. Windows sign-in moves to the plan CONTAINERS: on Windows through the front (CTRHOST-8), on Linux with a keytab (KERBEROS-5), both checked first in the spike's test domain (CTRIMAGE-12) | none | M | checked by hand (no tenant in CI): the steps and results in the Identity README; in CI: the identity home on its own signs a person in through a stand-in Entra tenant, and two homes of one group read each other's signing keys with no folder copied |
+| APPHOSTING-9 | Low priority (owner, 2026-12-10). The trusted proxies in the form view, with their note: the Gateway's **Server settings** form gets a list field for `public.trustedProxies` (the form has no list field today, so this adds one to the form and its edit route; the YAML view keeps working), and shows beside it that only the public listener and the apps module's own `listen` believe the list, and that a module on a `listen` of its own ignores forwarded headers even from a listed proxy | none | S | a test of the Server settings screen adds and removes an address in the list field, saves, and finds the note beside it; `docs/ui-editors.md` row updated |
 
 ## Needs from other subjects
 
 - SANDBOX: the child processes of APPHOSTING-7 run app code, which is author code; SANDBOX's open design "Later" runs them in a process sandbox.
 - CERTIFICATES (an open design): renewing the certificate of a name on the list is its part 8; importing one uses its part 3, the importer.
-
-## Proposed decisions
-
-### APPHOSTING-P6: `X-Forwarded-Prefix` is believed by the apps module only (default, awaiting the owner)
-
-**Scenario.** A proxy at 10.0.0.5, listed in `public.trustedProxies`, serves the Gateway at `https://www.contoso.test/planning/` and sends
-`X-Forwarded-Prefix: /planning`. The apps module routes `/planning/a` to the instance bound at `www.contoso.test/planning`, as it did with
-`apps.trustedProxies`. The store, views, feeds, identity and MCP modules ignore the header: their links do not carry `/planning`. A client that is
-not a listed proxy cannot send the header to any module, because the listener removes it.
-
-**Options.**
-
-1. As built (the default): the listener applies `X-Forwarded-Host`, `-Proto` and `-For`, and leaves `X-Forwarded-Prefix` from a listed proxy for the
-   apps module, which needs it for app addresses with a path.
-2. The listener also applies `X-Forwarded-Prefix` as every module's base path: every module's links work behind a proxy at a sub-path. This overlaps
-   the listener's base path setting of APPHOSTING-2, so it is better decided with that task.
-
-**Recommendation.** Option 1 until APPHOSTING-2 lands; then the base path setting, or option 2, gives every module the prefix.
-
-### APPHOSTING-P7: a `/0` range in `public.trustedProxies` is refused (default, awaiting the owner)
-
-**Scenario.** An administrator writes `public: { trustedProxies: [0.0.0.0/0] }` to trust "every proxy on the network". The Gateway does not start:
-the diagnostic on `Public.TrustedProxies[0]` says the entry is not taken because a `/0` range would trust every client. With it, any client could
-claim another client address, host name or scheme by sending the headers.
-
-**Options.**
-
-1. As built (the default): refused, by the parser the suite's other hosts already use for forwarded headers (`ForwardedHeadersPolicy`).
-2. Taken, with a warning at start.
-
-**Recommendation.** Option 1: the administrator controls the file, but `/0` is never what a site with a proxy means, and listing the proxy's address
-or network is as quick as writing `/0`.
-
-### APPHOSTING-P8: only the public listener and the apps module's own listener apply the trusted proxies (default, awaiting the owner)
-
-**Scenario.** `store: { listen: https://0.0.0.0:9443 }` puts the store module on a port of its own, behind the same balancer at 10.0.0.5. Requests
-on 9443 keep the balancer's address and the scheme and host it connected with, and their `X-Forwarded-*` headers are not read. The apps module on a
-`listen` of its own applies `public.trustedProxies`, as it applied `apps.trustedProxies` before.
-
-**Options.**
-
-1. As built (the default): the public listener, and the apps module's own listener.
-2. Every module listener applies `public.trustedProxies`: each module's start adds the same step, a change in five modules.
-
-**Recommendation.** Option 1: a proxy is put in front of the public listener, and option 2 can follow if a site runs a module on its own port behind a
-proxy.
-
-### APPHOSTING-P9: `public.trustedProxies` is edited as text on the Server settings screen (default, awaiting the owner)
-
-**Scenario.** An administrator opens the Gateway's **Server settings** screen in the console, switches to the YAML view, adds
-`trustedProxies: [10.0.0.5]` under `public:` and saves. The screen checks the text with the Gateway's validator (a bad entry is shown on its line),
-and the Gateway reads the list at its next start. The form view has no field for the list.
-
-**Options.**
-
-1. As built (the default): the YAML view, like `apps.allowedPackages` (`docs/ui-editors.md`, state partial).
-2. A list field in the form view: the form has no list field today, so this adds one to the Gateway's settings form and its edit route.
-
-**Recommendation.** Option 1: the list is a few addresses set once per site.
 
 ## Open designs
 
