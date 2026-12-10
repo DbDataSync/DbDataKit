@@ -400,9 +400,8 @@ def console_token(root: Path = ROOT) -> int:
 
 # ---- the inbox, for `scripts/dev-instance.sh approvals|approve|deny` ----
 #
-# The steps that wait for the development administrator, for a session where nobody reaches the console's Approvals page. Two sources, the two that
-# page shows for agents: the console's own inbox (`GET api/agents/approvals`: the steps asked on the console's MCP endpoint, a server's operation
-# among them) and the steps of the Gateway's `mcp` module (`GET api/v1/mcp/approvals`, through the console's relay). Every request goes without
+# The steps that wait for the development administrator in the console's inbox (`GET api/agents/approvals`: the steps asked on the console's MCP
+# endpoint, a server's operation among them), for a session where nobody reaches the console's Approvals page. Every request goes without
 # credentials, so the console in development mode takes it as the development administrator, a person, and the answer is that person's. The MCP
 # client's token (`.dev/console-token`) is never sent: an answer is a person's, and the console refuses that token on these routes anyway.
 
@@ -420,17 +419,8 @@ def service_words(root: Path) -> dict[str, str]:
     return words
 
 
-def gateway_server(root: Path) -> dict | None:
-    """The Gateway's entry in the console's list of servers, found by its port, or None when it has not joined."""
-    try:
-        port = port_of(address(root, "gateway", joined=True))
-    except (NotRunning, Refused):
-        return None
-    return next((e for e in instances(root) if port_of(e["url"]) == port), None)
-
-
 def where(tool: str, words: dict[str, str]) -> tuple[str, str]:
-    """A console step's operation and the server it runs on, from its tool's name (`project_create_on_workspace_cb25`)."""
+    """A step's operation and the server it runs on, from its tool's name (`project_create_on_workspace_cb25`)."""
     operation, _, word = tool.rpartition("_on_")
     if operation and word in words:
         return operation, f"the {words[word]} ({word.replace('_', '-')})"
@@ -440,29 +430,16 @@ def where(tool: str, words: dict[str, str]) -> tuple[str, str]:
 
 
 def inbox(root: Path) -> list[dict]:
-    """The pending steps, oldest first: {id, source, operation, server, what, asked, by}; `source` is "console" or "gateway"."""
-    base = address(root, "console")
-    known = fingerprints(root)
-    status, rows = get(base + "/api/agents/approvals?pending=true", known)
+    """The pending steps, oldest first: {id, operation, server, what, asked, by}."""
+    status, rows = get(address(root, "console") + "/api/agents/approvals?pending=true", fingerprints(root))
     if status != 200 or not isinstance(rows, list):
         raise Refused(f"the console answered its inbox (api/agents/approvals) with {status}: {rows}")
     words = service_words(root)
     steps = []
     for row in rows:
         operation, server = where(row.get("tool") or "", words)
-        steps.append({"id": row.get("id") or "", "source": "console", "operation": operation, "server": server, "what": row.get("preview") or "",
+        steps.append({"id": row.get("id") or "", "operation": operation, "server": server, "what": row.get("preview") or "",
                       "asked": row.get("requestedAt") or "", "by": row.get("agent") or ""})
-    gateway = gateway_server(root)
-    if gateway:
-        status, listed = get(f"{base}/relay/{gateway['id']}/api/v1/mcp/approvals", known)
-        if status == 200 and isinstance(listed, dict):
-            for row in listed.get("approvals") or []:
-                if row.get("status") == "pending":
-                    steps.append({"id": row.get("id") or "", "source": "gateway", "operation": row.get("tool") or "",
-                                  "server": f"the gateway's mcp module ({gateway.get('name') or gateway['id']})", "what": row.get("summary") or "",
-                                  "asked": row.get("asked_at") or "", "by": row.get("agent") or row.get("asked_by") or ""})
-        elif status not in (403, 404):  # 404: the Gateway runs without its mcp module; 403: no role there to list the steps
-            raise Refused(f"the gateway's inbox (api/v1/mcp/approvals, through the console's relay) answered {status}: {listed}")
     return sorted(steps, key=lambda s: s["asked"])
 
 
@@ -480,8 +457,7 @@ def list_approvals(root: Path = ROOT) -> int:
 
 
 def answer(root: Path, step_id: str, approve: bool) -> int:
-    """Answers one pending step as the development administrator: on the console's inbox for its steps, on the Gateway's through the relay for the
-    steps of its mcp module."""
+    """Answers one pending step of the console's inbox as the development administrator; an approved step of the console's MCP endpoint runs then."""
     if not GUID.fullmatch(step_id or ""):
         print(f"dev-instance: '{step_id}' is not a step's id; scripts/dev-instance.sh approvals lists them", file=sys.stderr)
         return 2
@@ -490,18 +466,10 @@ def answer(root: Path, step_id: str, approve: bool) -> int:
         print(f"dev-instance: no step {step_id} waits for the development administrator (it was answered, it expired, or it is not in "
               "scripts/dev-instance.sh approvals); nothing was answered", file=sys.stderr)
         return 1
-    base = address(root, "console")
-    known = fingerprints(root)
-    if step["source"] == "console":
-        status, result = post(f"{base}/api/agents/approvals/{step['id']}", {"approve": approve}, None, known)
-    else:
-        gateway = gateway_server(root)
-        if gateway is None:
-            raise NotRunning("the gateway has not joined the console of .dev/server")
-        status, result = post(f"{base}/relay/{gateway['id']}/api/v1/mcp/approvals/{step['id']}/{'approve' if approve else 'deny'}", {}, None, known)
+    status, result = post(f"{address(root, 'console')}/api/agents/approvals/{step['id']}", {"approve": approve}, None, fingerprints(root))
     if status != 200 or not isinstance(result, dict):
         why = result.get("error") if isinstance(result, dict) else result
-        print(f"dev-instance: the {step['source']} did not take the answer ({status}: {why}); nothing was answered", file=sys.stderr)
+        print(f"dev-instance: the console did not take the answer ({status}: {why}); nothing was answered", file=sys.stderr)
         return 1
     done = f"{step['id']}, {step['operation']} on {step['server']}"
     if not approve:

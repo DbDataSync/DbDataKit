@@ -124,11 +124,34 @@ offers the running instance's MCP endpoints to the session through a development
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
 | CLOUDDEV-9 | `docs/cloud-dev.md`: how a developer builds the images and starts them under the host service from a checkout, and what a cloud session cannot do (an `apt-get` in a build; Docker Hub pulls go through the mirror) | CTRHOST-1 | S | `check_docs_commands.py` passes, and the steps were run once and recorded in the task's report |
-| CLOUDDEV-12 | Approvals from the session's chat: in a cloud session nobody reaches the console's Approvals page, so `scripts/dev-instance.sh approvals` lists the steps waiting for the development administrator (what each does, on which server, its id), and `approve <id>` and `deny <id>` answer one, through the console's own approvals route (`api/agents/approvals`) as the development administrator, never as the agent's MCP client. The session runs `approve` only on the person's word in the chat, for the id the person named; `docs/cloud-dev.md` says so where it describes the inbox | none | S | a test of the script: a tool call through the development MCP server waits, `approvals` lists it, `approve` runs it and `approval_status` says it ran; `deny` leaves it not run |
 
 ## Needs from other subjects
 
 None.
+
+## Proposed decisions
+
+### CLOUDDEV-P25: answering the Gateway's `mcp` steps from the session's chat (awaiting the owner)
+
+`scripts/dev-instance.sh approvals`, `approve` and `deny` answer the console's inbox only. A write of the end user's tools
+(`dbdatakit-dev-gateway`) waits in the Gateway's own inbox instead. Example: the session calls `dashboard_draft` on `dbdatakit-dev-gateway`, the
+Gateway answers `pending approval 01a2619a-...`, and in a cloud session nobody can answer it.
+
+The script could read that inbox the way the console's Approvals page does (`GET relay/<gateway>/api/v1/mcp/approvals`, as the development
+administrator), and that works. Answering it does not: `POST relay/<gateway>/api/v1/mcp/approvals/<id>/approve` is refused with 403 "An approval is
+given by a person who signed in (an access token the identity home issued), not with a personal access token or a service account's token". The
+Gateway takes a relayed person as signed in only when the console's token is the console's own (`GatewayMcpManagement.PersonOf` sets
+`Interactive: token.IsConsole`, and a person's relayed token has `IsConsole` false), so the console's Approvals page cannot answer these steps
+either, for any person. `docs/cloud-dev.md` ("The development Gateway MCP server") says the development administrator approves them there.
+
+Options:
+
+- (a) Leave it: the session's chat answers only the console's inbox, and the Gateway's `mcp` steps stay unanswerable in a cloud session.
+- (b) First fix the Gateway so it takes a person's answer through the console's relay (a product change in `DbDataGateway`, for the subject that
+  owns the `mcp` module's approvals), then a task of this subject makes `approvals`, `approve` and `deny` also list and answer the Gateway's `mcp`
+  steps through the relay, with a test like the console's.
+
+Recommendation: (b). The fix also makes the console's Approvals page answer these steps, which it cannot do today.
 
 ## Shared areas touched
 

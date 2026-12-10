@@ -19,8 +19,8 @@
 #   stop      stops the services, or the ones named (the Workspace first, the console last), each with the processes it started.
 #   status    one line per service: running, with its process and address, or stopped. The exit code is 0 when every service named runs, 1 otherwise.
 #   restart   prepares the services named, then stops and starts each of them, and only them.
-#   approvals lists the steps that wait for the development administrator: the console's inbox and the Gateway's mcp module, the steps the
-#             console's Approvals page shows for agents. One block per step: its id, the operation and the server it runs on, what it does.
+#   approvals lists the steps that wait for the development administrator in the console's inbox, the agents' steps of the console's
+#             Approvals page: one block per step, with its id, the operation and the server it runs on, and what it does.
 #   approve   answers one step yes as the development administrator (a person), and says whether it ran; deny answers it no, and it never runs.
 #             Both send no credentials, which the console in development mode takes as that person; never the MCP client's token (.dev/console-token).
 #             A session runs approve only when the person names the id in the chat.
