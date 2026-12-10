@@ -20,8 +20,8 @@ internal static class StateMoveVerb
 
     public static async Task<int> RunAsync(StateVerbContext context, string[] args, CliContext output)
     {
-        var usage = $"Usage: state move --to-engine sqlite|mssql|postgres [--to-connection <connection string with secret references>] [--to-schema <schema>] [--to-prefix <prefix>] [--to-sqlite <file>] [--keep-snapshot] [--yes] {context.OptionsUsage}".TrimEnd();
-        var parsed = CliArgs.Parse(args, new HashSet<string> { "keep-snapshot", "yes" }, new HashSet<string>(context.Options.Concat(["to-engine", "to-connection", "to-schema", "to-prefix", "to-sqlite"])));
+        var usage = $"Usage: state move --to-engine mssql|postgres --to-connection <connection string with secret references> [--to-schema <schema>] [--to-prefix <prefix>] [--keep-snapshot] [--yes] {context.OptionsUsage}".TrimEnd();
+        var parsed = CliArgs.Parse(args, new HashSet<string> { "keep-snapshot", "yes" }, new HashSet<string>(context.Options.Concat(["to-engine", "to-connection", "to-schema", "to-prefix"])));
         if (parsed.Unknown.Count > 0 || parsed.Words.Count > 0 || parsed.Get("to-engine") is not { Length: > 0 })
         {
             await output.Error.WriteLineAsync(usage);
@@ -45,6 +45,14 @@ internal static class StateMoveVerb
         if (target is null)
         {
             await output.Error.WriteLineAsync(problem!);
+            return CliExit.Usage;
+        }
+
+        if (target.Settings.IsSqlite)
+        {
+            var sentence = $"--to-engine is {parsed.Get("to-engine")}: a service's state is on SQL Server or PostgreSQL, never on SQLite. Move it with --to-engine mssql or --to-engine postgres and --to-connection.";
+            await output.Error.WriteLineAsync(sentence);
+            output.Data["error"] = sentence;
             return CliExit.Usage;
         }
 

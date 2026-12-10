@@ -5,6 +5,7 @@ import https from 'node:https'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { useStateDatabase } from '../e2e-state'
 
 // Plan 32 DBR33, the apps host's half: a custom page of an app is opened at /apps/<instance>/_views/<name>?<parameters>. The shell's page frames the app's own document (sandboxed, `#view=RegionalPage&mode=screen`), the
 // frame says `views:hello`, the shell fetches the rows as the person from `.../_rows` and answers `views:init`; the code fetches nothing. The app is the SDK's fixture app (`npm run build:fixture-app -w @dbdatakit/visuals`: a
@@ -102,6 +103,7 @@ test.beforeAll(async () => {
     `identity: { listen: https://127.0.0.1:${homePort} }`,
     `apps: { listen: https://127.0.0.1:${appsPort}, home: { clientId: '__CLIENT__' } }`, '',
   ].join('\n'))
+  useStateDatabase(settings, 'apps_pages_gateway')   // the Gateway's state: a PostgreSQL database of its own (e2e-state.ts)
   const registered = run(['identity', 'client-add', '--name', 'Apps host', '--public', '--redirect', `${appsUrl}/apps/-/callback`])
   fs.writeFileSync(settings, fs.readFileSync(settings, 'utf8').replace('__CLIENT__', registered.client_id))
 

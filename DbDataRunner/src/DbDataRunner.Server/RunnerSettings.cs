@@ -6,7 +6,7 @@ namespace DbDataRunner.Server;
 
 /// <summary>Where a DbDataRunner server keeps what is its own, where it listens and how it schedules.</summary>
 /// <param name="Directory">
-/// The server's directory (<c>--repo</c>): <c>server.yaml</c>, the certificate, <c>state.db</c> (when the state is SQLite), <c>cache/</c> (the materialized package versions), <c>scratch/</c> (a directory per run, removed after it)
+/// The server's directory (<c>--repo</c>): <c>server.yaml</c>, the certificate, <c>cache/</c> (the materialized package versions), <c>scratch/</c> (a directory per run, removed after it)
 /// and <c>run/</c> (the socket the task processes talk to, mode 0700).
 /// </param>
 /// <param name="Listen">The address of the management API; HTTPS, and a name or address of this machine.</param>
@@ -37,7 +37,7 @@ public sealed record RunnerSettings(string Directory, Uri Listen)
     /// <summary>The variable that names the server's directory for every command (a container sets it once, so <c>docker exec</c> reaches the same files the server uses): <c>DBDATAKIT_DATA_RUNNER</c>, or the folder <c>runner</c> under <c>DBDATAKIT_DATA</c>.</summary>
     public static string DirectoryVariable => SuiteEnvironment.FolderVariable(ServiceName);
 
-    /// <summary>The state engine (<c>sqlite</c>, <c>mssql</c> or <c>postgres</c>); unset is SQLite in the server's directory: <c>DBDATAKIT_STATE_RUNNER_ENGINE</c>, else <c>DBDATAKIT_STATE_ENGINE</c>.</summary>
+    /// <summary>The state engine (<c>mssql</c> or <c>postgres</c>; unset, the <c>state:</c> section of <c>server.yaml</c> names it): <c>DBDATAKIT_STATE_RUNNER_ENGINE</c>, else <c>DBDATAKIT_STATE_ENGINE</c>.</summary>
     public static string StateEngineVariable => SuiteEnvironment.StateEngineVariableOf(ServiceName);
 
     /// <summary>The connection string of a server engine; a <c>secret:</c> or <c>env:</c> reference in it is resolved when the state is opened: <c>DBDATAKIT_STATE_RUNNER_CONNECTION</c>, else <c>DBDATAKIT_STATE_CONNECTION</c>.</summary>
@@ -63,7 +63,7 @@ public sealed record RunnerSettings(string Directory, Uri Listen)
 
     public static IReadOnlyList<string> DefaultChannels { get; } = ["prod", "dev"];
 
-    /// <summary>The state database's engine and connection; SQLite by default.</summary>
+    /// <summary>The state database's engine and connection: SQL Server or PostgreSQL. Nothing named is refused when the state is opened.</summary>
     public StateSettings State { get; init; } = new();
 
     /// <summary>Where each state setting came from, for <c>GET /api/v1/state</c>; null: worked out from the directory when asked.</summary>
@@ -175,7 +175,7 @@ public sealed record RunnerSettings(string Directory, Uri Listen)
     public static string DefaultDirectory(Func<string, string?>? environment = null) =>
         SuiteEnvironment.ResolveDataFolder(ServiceName, environment, Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "dbdatarunner", "server"));
 
-    /// <summary>The state settings the environment names; SQLite in the directory when it names none.</summary>
+    /// <summary>The state settings the environment names; empty when it names none, which opening the state refuses.</summary>
     public static StateSettings StateFrom(Func<string, string?>? environment, string? engineFlag = null) =>
         SuiteEnvironment.ResolveState(ServiceName, environment, engineFlag) ?? new StateSettings();
 

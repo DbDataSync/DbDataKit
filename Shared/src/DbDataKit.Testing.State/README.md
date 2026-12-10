@@ -12,8 +12,10 @@ another engine with nothing in the tests changed:
 eval "$(testenv/testenv.sh env dbdatakit)"
 dotnet test --project tests/DbDataRunner.Tests                                    # PostgreSQL
 DBDATAKIT_TEST_STATE_ENGINE=mssql dotnet test --project tests/DbDataRunner.Tests   # SQL Server
-DBDATAKIT_TEST_STATE_ENGINE=sqlite dotnet test --project tests/DbDataRunner.Tests  # SQLite files
 ```
+
+`sqlite` runs only the suites of local state, such as the state library's own: the console, the Gateway, the Runner and the Workspace server
+refuse a SQLite state, so their suites run on `postgres` or `mssql`.
 
 Where each engine comes from:
 

@@ -12,7 +12,7 @@ using DbDataRunner.Server;
 
 namespace DbDataRunner.Tests;
 
-/// <summary>Plan 28a R11 and R12 with real servers and real task processes: runners of a group on one database, a runner that goes silent and comes back, labels and routing, and a second server on SQLite.</summary>
+/// <summary>Plan 28a R11 and R12 with real servers and real task processes: runners of a group on one database, a runner that goes silent and comes back, labels and routing, and a state that names SQLite.</summary>
 public sealed class GroupTests
 {
     public static TheoryData<string> ServerEngines => [.. TestEngines.ServerIds];
@@ -142,25 +142,21 @@ public sealed class GroupTests
     }
 
     [Fact]
-    public async Task SQLite_refuses_a_second_server_naming_the_first_and_a_stopped_one_leaves_nothing_behind()
+    public void A_runner_whose_state_names_sqlite_is_refused_naming_the_setting_and_one_with_none_named_too()
     {
-        await using var first = new RunnerHarness(TestEngines.Sqlite);
-        await first.StartAsync();
-        var firstId = first.Engine.InstanceId!.Value;
+        var directory = System.IO.Directory.CreateTempSubdirectory("dbdatarunner-sqlite-").FullName;
+        try
+        {
+            var named = Assert.Throws<ServiceStateEngineException>(() => RunnerState.Open(directory, environment: name => name == RunnerSettings.StateEngineVariable ? "sqlite" : null));
+            Assert.Contains($"The state engine of the Runner is 'sqlite' (named by environment variable {RunnerSettings.StateEngineVariable})", named.Message);
+            Assert.Contains("SQLite is no longer a service's state engine", named.Message);
 
-        await using var second = new RunnerHarness(TestEngines.Sqlite, sharedState: first.Settings.State, directory: first.Directory);
-        var refused = await Assert.ThrowsAsync<SecondInstanceException>(second.StartAsync);
-        Assert.Contains(firstId.ToString(), refused.Message);
-        Assert.Contains("SQLite", refused.Message);
-        Assert.Contains(Environment.MachineName, refused.Message);
-        Assert.Single(new RunnerInstances(first.State).ListLive(first.Settings.InstanceLease));             // the refused one wrote no row
-
-        await first.StopAsync();
-        await using var third = new RunnerHarness(TestEngines.Sqlite, sharedState: first.Settings.State, directory: first.Directory);
-        await third.StartAsync();
-        var instances = new RunnerInstances(third.State);
-        Assert.Equal([third.Engine.InstanceId!.Value], instances.ListLive(third.Settings.InstanceLease).Select(i => i.Id));
-        Assert.Null(instances.Get(firstId));                                                                 // the earlier process's row was cleared at start
+            var none = Assert.Throws<ServiceStateEngineException>(() => RunnerState.Open(directory, environment: _ => null));
+            Assert.Contains("No state engine is named for the Runner", none.Message);
+            Assert.Contains(RunnerState.SettingsFile(directory), none.Message);
+            Assert.False(File.Exists(Path.Combine(directory, "state.db")));
+        }
+        finally { System.IO.Directory.Delete(directory, true); }
     }
 
     [Theory, MemberData(nameof(Engines))]

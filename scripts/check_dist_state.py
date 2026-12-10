@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Every product whose command line has the shared `state` verbs (plan 29b C03) must say in its dist.json `notes` how to move its state off the
-default SQLite file, by naming `<program> state init`. Standard library only. Exit code 1 when a note is missing."""
+"""Every service whose command line has the shared `state` verbs must say in its dist.json `notes` how to name its state database, on SQL Server
+or PostgreSQL, by naming `<program> state init`; a service never keeps its state in SQLite, so a note that mentions SQLite is wrong. Standard
+library only. Exit code 1 when a note is missing or wrong."""
 import json
 import os
 import sys
@@ -20,7 +21,9 @@ def problems(root):
             found.append(f"{folder}/dist.json cannot be read: {ex}")
             continue
         if f"{program} state init" not in notes:
-            found.append(f"{folder}/dist.json: `notes` must name `{program} state init` (how to put the state in a database shared by a group or the install)")
+            found.append(f"{folder}/dist.json: `notes` must name `{program} state init` (how to name the state database on SQL Server or PostgreSQL)")
+        if "sqlite" in notes.lower():
+            found.append(f"{folder}/dist.json: `notes` mentions SQLite, and a service's state is on SQL Server or PostgreSQL: say how to name that database instead")
     return found
 
 
@@ -29,7 +32,7 @@ def main(root):
     for line in found:
         print(line)
     if not found:
-        print("every product with the state verbs names `state init` in its dist.json notes")
+        print("every service with the state verbs names `state init` in its dist.json notes, and none mentions SQLite")
     return 1 if found else 0
 
 

@@ -5,6 +5,7 @@ import https from 'node:https'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { useStateDatabase } from '../e2e-state'
 
 // Plan 32 DBR13: a portal's home `dashboard` block names a dashboard file of a mounted app of views, and the app's runtime draws it to the frame's whole box as the signed-in person (the shared `DashboardView`, through the app's
 // views route): a reflow layout fits the box, a canvas layout scales into it. The portal's home has two blocks over the same app, a reflow dashboard in a frame 220 px high and a canvas dashboard (800 by 400, `overflow: scale`) in a frame 300 px high;
@@ -114,6 +115,7 @@ test.beforeAll(async () => {
     `identity: { listen: https://127.0.0.1:${homePort} }`,
     `apps: { listen: https://127.0.0.1:${appsPort}, home: { clientId: '__CLIENT__' } }`, '',
   ].join('\n'))
+  useStateDatabase(settings, 'apps_home_dashboard_gateway')   // the Gateway's state: a PostgreSQL database of its own (e2e-state.ts)
   const registered = run(['identity', 'client-add', '--name', 'Apps host', '--public', '--redirect', `${appsUrl}/apps/-/callback`])
   fs.writeFileSync(settings, fs.readFileSync(settings, 'utf8').replace('__CLIENT__', registered.client_id))
 

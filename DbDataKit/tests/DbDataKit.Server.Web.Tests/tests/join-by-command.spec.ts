@@ -6,6 +6,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { signInNewAdmin } from './people'
+import { settingsFileOf, useStateDatabase } from '../e2e-state'
 
 // The Add a server screen: an administrator makes the command a Runner joins the console with, runs it against a real Runner (one this story starts in a
 // directory of its own, port 8641: no other story or fixture uses it), and the Runner is listed ready; a second command is cancelled and is audited. The
@@ -29,6 +30,7 @@ test.describe.serial('adding a server by the command the console makes', () => {
   test.beforeAll(() => {
     fs.rmSync(runnerDirectory, { recursive: true, force: true })
     fs.mkdirSync(runnerDirectory, { recursive: true })
+    useStateDatabase(settingsFileOf.server(runnerDirectory), 'join_by_command_runner')   // the runner's state: a PostgreSQL database of its own (e2e-state.ts)
   })
 
   test.afterAll(() => {

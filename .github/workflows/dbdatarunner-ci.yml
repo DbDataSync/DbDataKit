@@ -120,8 +120,7 @@ jobs:
         with:
           name: runner-engines
 
-  # The same suite with its state on SQL Server, then on SQLite files: the tests take the run's engine (DBDATAKIT_TEST_STATE_ENGINE), so nothing in them
-  # names PostgreSQL. A test that needs a server engine takes PostgreSQL in the SQLite leg, so both servers are up.
+  # The same suite with its state on SQL Server: the tests take the run's engine (DBDATAKIT_TEST_STATE_ENGINE), so nothing in them names PostgreSQL.
   state-engines:
     needs: changes
     if: ${{ needs.changes.outputs.build == 'true' && needs.changes.outputs.engines == 'true' }}
@@ -130,7 +129,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        state: [mssql, sqlite]
+        state: [mssql]
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-product
@@ -158,7 +157,7 @@ jobs:
         with:
           name: runner-state-${{ matrix.state }}
 
-  # The runner on Windows (plan 28a R27): the hosts the Linux jobs cannot prove. The server and its real task processes on SQLite; the shared libraries' runner suites (the artifact cache's hard-link views and
+  # The runner on Windows (plan 28a R27): the hosts the Linux jobs cannot prove. The server and its real task processes on the image's PostgreSQL; the shared libraries' runner suites (the artifact cache's hard-link views and
   # their long paths, the job object limits, the executor's task host); the program published as it ships (framework-dependent, and once single-file, the layout the IL3000 analyzer checks), and the real Service
   # Control Manager through `service install|start|restart|stop|uninstall` under the virtual account NT SERVICE\DbDataRunner (DbDataRunner/tools/service-e2e.ps1, the runner's counterpart of Sync's).
   # Not here: a replication on the runner (SyncOnRunner needs SQL Server and PostgreSQL, which a Windows runner has no container for; plan 28a R27d).
@@ -179,13 +178,11 @@ jobs:
           - { part: servers-3, classes: "--filter-not-class DbDataRunner.Tests.RunnerServerTests --filter-not-class DbDataRunner.Tests.StagingServerTests --filter-not-class DbDataRunner.Tests.RunnerMetadataTests --filter-not-class DbDataRunner.Tests.WebhookTests --filter-not-class DbDataRunner.Tests.ServerStartupTests --filter-not-class DbDataRunner.Tests.GroupTests --filter-not-class DbDataRunner.Tests.RunReadApiTests --filter-not-class DbDataRunner.Tests.RunnerBindingTestTests --filter-not-class DbDataRunner.Tests.PublishApiTests --filter-not-class DbDataRunner.Tests.DdlRunApprovalTests --filter-not-class DbDataRunner.Tests.RunnerCliTests --filter-not-class DbDataRunner.Tests.DryRunAndSandboxTests --filter-not-class DbDataRunner.Tests.ConnectionInventoryTests --filter-not-class DbDataRunner.Tests.OwnershipApiTests" }
           - { part: host,      classes: "" }
     name: windows (${{ matrix.part }})
-    # A Windows runner has no container for PostgreSQL or SQL Server, so the tests keep their state in SQLite files, required
-    # (Shared/src/DbDataKit.Testing.State); without this they ask for PostgreSQL, the default, and skip or fail.
-    env:
-      DBDATAKIT_TEST_STATE_ENGINE: sqlite
-      DBDATAKIT_TEST_REQUIRE_STATE_ENGINE: 'true'
     steps:
       - uses: actions/checkout@v7
+      # A Windows runner has no container for PostgreSQL or SQL Server, and a runner's state is on one of them: the tests, and the service the last
+      # step installs, keep their state in the runner image's own PostgreSQL (Shared/src/DbDataKit.Testing.State).
+      - uses: ./.github/actions/windows-postgres
       - uses: ./.github/actions/setup-product
         with:
           product: DbDataRunner
@@ -205,7 +202,7 @@ jobs:
         run: scripts/fetch-native.sh
       - name: Build the runner
         run: dotnet build DbDataRunner.slnf -c Release
-      - name: Server tests (real servers and task processes, SQLite)
+      - name: Server tests (real servers and task processes)
         if: ${{ matrix.part != 'host' }}
         run: dotnet test --project tests/DbDataRunner.Tests -c Release --no-build --minimum-expected-tests 12 --retry-failed-tests 1 --retry-failed-tests-max-tests 20 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results" ${{ matrix.classes }}
       # The shared libraries have their own global.json (the Microsoft Testing Platform runner), so these run from their folder, one project per step so a failure names its suite.

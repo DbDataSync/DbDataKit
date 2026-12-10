@@ -62,10 +62,10 @@ public static class Cli
     {
         var at = Array.LastIndexOf(args, "--repo");
         var dataDirectory = at >= 0 && at + 1 < args.Length ? Path.GetFullPath(args[at + 1]) : GatewayConfigFile.ResolveDataDirectory();
-        // a group (a SQL Server or PostgreSQL state) keeps its pairings in the state, so a code made here is redeemed through any of its instances (plan 20 O04)
+        // the group keeps its pairings in the state, so a code made here is redeemed through any of its instances (plan 20 O04)
         var options = GatewayConfiguration.LoadOptions(dataDirectory);
         options.DataDirectory = dataDirectory;
-        var group = options.State.ToSettings().IsSqlite ? null : IdentityCommand.OpenState(options);
+        var group = IdentityCommand.OpenState(options);
         return new PairingFiles(GatewayConfigFile.PathIn(dataDirectory), Path.Combine(dataDirectory, "pairing-codes.json"), group);
     }
 
@@ -239,6 +239,7 @@ public static class Cli
         },
         State.GatewayState.Modules, State.GatewayState.ScopeOf(), ["repo"], "[--repo <data directory>]")
     {
+        ServerEnginesOnly = true,
         // the keys of the secret store this command line reads (--repo names the data directory): what a moved signing key or group secret is decrypted with
         SecretSamplesFor = args =>
         {

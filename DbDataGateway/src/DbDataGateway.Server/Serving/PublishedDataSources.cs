@@ -10,7 +10,7 @@ namespace DbDataGateway.Server.Serving;
 /// data source a Build server makes through one instance is served by every one. Each instance writes the files it serves to <c>group/connections/</c> of its data directory, which the configuration reads after its own
 /// <c>connections/</c> (a hand-made data source of the same name wins); a version that is not a valid data source leaves the file it replaces. A data source made by hand stays the instance's own configuration.
 /// </summary>
-public sealed class PublishedDataSources(DefinitionStore store, StateDatabase state, string dataDirectory, Action reload, Action<string>? problem = null) : IDefinitionSubscriber
+public sealed class PublishedDataSources(DefinitionStore store, string dataDirectory, Action reload, Action<string>? problem = null) : IDefinitionSubscriber
 {
     public const string DefinitionKind = "data-source";
 
@@ -21,8 +21,8 @@ public sealed class PublishedDataSources(DefinitionStore store, StateDatabase st
     /// <summary>Format 1 and format 2 of <c>connection</c> (the sections <c>cache</c> and <c>checks</c>, plan 24a UC03).</summary>
     public DefinitionFormats Formats => DefinitionFormats.Of(DbDataKit.Connections.ConnectionDefinition.CurrentVersion);
 
-    /// <summary>Whether this instance is one of a group (a SQL Server or PostgreSQL state); one alone keeps every data source in its configuration.</summary>
-    public bool Enabled => GatewayState.IsGroup(state);
+    /// <summary>Always: every instance is one of a group, whose state holds the published data sources.</summary>
+    public bool Enabled => true;
 
     public static string FolderIn(string dataDirectory) => Path.Combine(dataDirectory, "group", "connections");
 

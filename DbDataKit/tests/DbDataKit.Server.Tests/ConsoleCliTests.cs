@@ -54,15 +54,8 @@ public sealed class ConsoleCliTests : IDisposable
         Assert.Contains("-- login dbdatakit_console", own.Out);
         Assert.Contains("TO dbdatakit_console;", own.Out);
         var named = await Run("state", "grants", "--login", "svc");   // the engine the environment names
-        if (TestFolderStates.For(directory).IsServer)
-        {
-            Assert.Equal(0, named.Exit);
-            Assert.Contains("TO svc;", named.Out);
-        }
-        else
-        {
-            Assert.Equal(2, named.Exit);   // SQLite: nothing to grant
-        }
+        Assert.Equal(0, named.Exit);
+        Assert.Matches(@"TO (svc|\[svc\]);", named.Out);   // PostgreSQL names the login bare, SQL Server in brackets
     }
 
     [Fact]
@@ -71,7 +64,8 @@ public sealed class ConsoleCliTests : IDisposable
         // before the first start: nothing there, and nothing made by asking
         var empty = await Run("state", "show", "--repo", directory);
         Assert.Equal(0, empty.Exit);
-        Assert.Contains("not created yet", empty.Out);
+        // the test's SQL Server database is made before the test, so there the modules are not registered yet rather than not created
+        Assert.Matches("not created yet|not registered", empty.Out);
         Assert.Contains("identity", empty.Out);
         // on a server engine the password is read through the console's secret store, which makes its folder; the state itself is not made
         Assert.Equal(0L, TestFolderStates.For(directory).Tables("%"));

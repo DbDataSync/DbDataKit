@@ -5,6 +5,7 @@ import https from 'node:https'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { settingsFileOf, useStateDatabase } from '../e2e-state'
 
 // Plan 20 O06: the identity home served by the serving layer (a Gateway's `identity` module). A person signs in there with no console running at all, and then an administrator's console that is an OpenID
 // Connect client of that home signs them in through it. The Gateway and the console are started here, not by the config's web servers, because the story starts with no console.
@@ -70,6 +71,7 @@ test.beforeAll(async () => {
     fs.rmSync(directory, { recursive: true, force: true })
     fs.mkdirSync(directory, { recursive: true })
   }
+  useStateDatabase(settingsFileOf.console(consoleDirectory), 'identity_home_console')
   fs.mkdirSync(path.join(gatewayDirectory, 'config'), { recursive: true })
   fs.writeFileSync(path.join(gatewayDirectory, 'config', 'server.yaml'), [
     'schemaVersion: 2',
@@ -78,6 +80,7 @@ test.beforeAll(async () => {
     `identity: { enabled: true, listen: https://127.0.0.1:${homePort} }`,
     '',
   ].join('\n'))
+  useStateDatabase(path.join(gatewayDirectory, 'config', 'server.yaml'), 'identity_home_gateway')   // the Gateway's state: a PostgreSQL database of its own (e2e-state.ts)
   const gateway = start([gatewayDll, 'server', 'run', `--Gateway:DataDirectory=${gatewayDirectory}`])
   await waitFor(`${homeUrl}/health/live`, gateway.output)
 })

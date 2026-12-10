@@ -4,13 +4,37 @@
 #   docker compose -f dist/compose/quickstart.yml up -d --build --wait
 # Not for production: the demo database has a published password and a published port.
 name: dbdatakit-quickstart
+x-state-password: &state-password
+  # the password of the state's login, which the connections below name as env:STATE_DB_PASSWORD
+  STATE_DB_PASSWORD: compose-state
 services:
+  # The servers' state: a service's state is on SQL Server or PostgreSQL, here one PostgreSQL with a database per server (state.sql makes the
+  # Gateway's). Its port is not published: only the containers of this network reach it.
+  state:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: dbdatakit
+      POSTGRES_PASSWORD: compose-state
+      POSTGRES_DB: console
+    volumes:
+      - state-data:/var/lib/postgresql/data
+      - ./state.sql:/docker-entrypoint-initdb.d/state.sql:ro
+    # over TCP: while the image makes the databases its server answers only on its socket
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U dbdatakit -d gateway"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
   console:
     build:
       context: ../..
       dockerfile: DbDataKit/Dockerfile
     # the Gateway reaches the console at this name: the join request names the console by its host name
     hostname: console
+    environment:
+      <<: *state-password
+      DBDATAKIT_STATE_SERVER_ENGINE: postgres
+      DBDATAKIT_STATE_SERVER_CONNECTION: Host=state;Database=console;Username=dbdatakit;Password=env:STATE_DB_PASSWORD
     ports:
       - "7800:7800"
     volumes:
@@ -21,6 +45,9 @@ services:
     healthcheck:
       start_period: 60s
       start_interval: 2s
+    depends_on:
+      state:
+        condition: service_healthy
   gateway:
     build:
       context: ../..
@@ -29,7 +56,10 @@ services:
     hostname: gateway
     entrypoint: ["/bin/sh", "/compose/take-join-request.sh", "/join/gateway", "/data", "dotnet", "/app/dbdatakit-gateway.dll", "server", "run"]
     environment:
+      <<: *state-password
       DBDATAKIT_Gateway__Management__Listen: https://0.0.0.0:7822
+      DBDATAKIT_STATE_GATEWAY_ENGINE: postgres
+      DBDATAKIT_STATE_GATEWAY_CONNECTION: Host=state;Database=gateway;Username=dbdatakit;Password=env:STATE_DB_PASSWORD
     ports:
       - "7821:7821"
     volumes:
@@ -38,6 +68,8 @@ services:
       - ./take-join-request.sh:/compose/take-join-request.sh:ro
     depends_on:
       console:
+        condition: service_healthy
+      state:
         condition: service_healthy
   # Demo data to point the servers at: host demo-db, port 5432, user demo, password demo, databases demo, demo_target and mdm. From the machine: localhost:15434.
   demo-db:
@@ -57,6 +89,7 @@ services:
       timeout: 5s
       retries: 20
 volumes:
+  state-data:
   console-data:
   gateway-data:
   join:

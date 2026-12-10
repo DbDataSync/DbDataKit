@@ -16,7 +16,7 @@ public static class IdentityCli
     public static Noun Noun(Func<string, string?>? environment) => new("identity", "The identity home on its own: who people are and what they may do, for every console and app",
     [
         new Verb("run", "Run the identity home: the OpenID Connect provider and the sign-in, with its own state, behind the firewall if you like", EffectClass.RepoFilesOnly,
-            "[--repo <identity directory>] [--listen https://<name>:<port>] [--public-url https://<name>:<port>] [--state-engine sqlite|mssql|postgres --state-connection <connection string>]",
+            "[--repo <identity directory>] [--listen https://<name>:<port>] [--public-url https://<name>:<port>] [--state-engine mssql|postgres --state-connection <connection string>]",
             (args, context) => RunAsync(args, context, environment), DataSchemas.None),
         // a console pairs with the home like any server and administers it through its screens (13a U21): pair, clients, unpair
         .. PairingVerbs.Create(args => new PairingFiles(Path.Combine(DirectoryOf(CliArgs.Parse(args, new HashSet<string>(), new HashSet<string> { "repo" }), environment), "server.yaml"))),
@@ -38,6 +38,7 @@ public static class IdentityCli
             },
             IdentityHomeState.Modules, StateScope.Install, ["engine", "repo"], "[--engine mssql|postgres] [--repo <identity directory>]")
         {
+            ServerEnginesOnly = true,
             CommandOf = verb => $"dbdatakit-console identity state-{verb}",
             SecretSamplesFor = args => IdentityHostSecrets.Samples(DirectoryOf(args, environment)),
         };
@@ -61,7 +62,7 @@ public static class IdentityCli
         }
         if (parsed.Unknown.Count > 0 || parsed.Words.Count > 0)
         {
-            await context.Error.WriteLineAsync($"Unexpected: {string.Join(' ', parsed.Unknown.Concat(parsed.Words))}. Usage: identity run [--repo <identity directory>] [--listen https://<name>:<port>] [--public-url https://<name>:<port>] [--state-engine sqlite|mssql|postgres --state-connection <connection string>]");
+            await context.Error.WriteLineAsync($"Unexpected: {string.Join(' ', parsed.Unknown.Concat(parsed.Words))}. Usage: identity run [--repo <identity directory>] [--listen https://<name>:<port>] [--public-url https://<name>:<port>] [--state-engine mssql|postgres --state-connection <connection string>]");
             return CliExit.Usage;
         }
         if (!Uri.TryCreate(parsed.Get("listen") ?? IdentityHostSettings.DefaultListen, UriKind.Absolute, out var listen) || listen.Scheme != Uri.UriSchemeHttps)
@@ -77,7 +78,11 @@ public static class IdentityCli
         }
         var directory = DirectoryOf(parsed, environment);
         ResolvedState resolvedState;
-        try { resolvedState = IdentityHostSettings.ResolveState(directory, environment, parsed.Get("state-engine"), parsed.Get("state-connection")); }
+        try
+        {
+            resolvedState = IdentityHostSettings.ResolveState(directory, environment, parsed.Get("state-engine"), parsed.Get("state-connection"));
+            ServiceStateEngine.Require(resolvedState.Settings, IdentityHostSettings.ServiceName, "identity home", IdentityHostSettings.SettingsFileIn(directory), resolvedState.Sources.Engine);
+        }
         catch (InvalidOperationException ex) { await context.Error.WriteLineAsync(ex.Message); return CliExit.Usage; }
         var settings = new IdentityHostSettings(directory, listen, publicUrl, resolvedState.Sources == StateSources.Defaults ? null : resolvedState.Settings, resolvedState.Sources);
         Directory.CreateDirectory(settings.Directory);

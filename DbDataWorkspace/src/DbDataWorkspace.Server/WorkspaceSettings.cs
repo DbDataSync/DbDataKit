@@ -21,7 +21,7 @@ public sealed record WorkspaceSettings(string Directory, Uri Listen)
     /// with every server role. The start refuses the flag on a listener that is not loopback, and under a service manager.
     /// </summary>
     public bool Development { get; init; }
-    /// <summary>Where the state database is, when a flag named it (<c>server run --state-engine</c>); null: the environment and the <c>state:</c> section of <c>server.yaml</c> say (<see cref="WorkspaceState.Resolve"/>), else SQLite.</summary>
+    /// <summary>Where the state database is, when a flag named it (<c>server run --state-engine</c>); null: the environment and the <c>state:</c> section of <c>server.yaml</c> say (<see cref="WorkspaceState.Resolve"/>). It is SQL Server or PostgreSQL.</summary>
     public DbDataKit.State.StateSettings? State { get; init; }
 
     /// <summary>Where each of those settings came from (a flag, the environment, <c>server.yaml</c>, the default), for <c>GET /api/v1/state</c>; null: the server was not started by <c>server run</c> and the files and the environment say.</summary>

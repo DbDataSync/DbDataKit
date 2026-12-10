@@ -6,9 +6,10 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import pg from 'pg'
+import { settingsFileOf, useStateDatabase } from '../e2e-state'
 
-// Plan 29b, C06: a real DbDataWorkspace server (a DbDataStore server until plan 33 SC23 deleted it) is paired with the console, a PostgreSQL state connection is added and tested, the server is put into maintenance and moved onto it through the wizard, and after this test restarts the server
-// the panel shows the new engine. Needs a PostgreSQL to make a fresh database on (`DBDATAKIT_TEST_E2E_PG`, an Npgsql connection string to any database of it with the right to create one; CI starts one). The Workspace server is started and restarted by the test itself
+// Plan 29b, C06: a real DbDataWorkspace server (a DbDataStore server until plan 33 SC23 deleted it), whose state starts in a PostgreSQL database of its own, is paired with the console, a PostgreSQL state connection to another database is added and tested, the server is put into
+// maintenance and moved onto it through the wizard, and after this test restarts the server the panel shows the new connection. Needs a PostgreSQL to make a fresh database on (`DBDATAKIT_TEST_E2E_PG`, an Npgsql connection string to any database of it with the right to create one; CI starts one). The Workspace server is started and restarted by the test itself
 // (a restart is what the move asks the operator for), in a directory of its own. The console is the one of playwright.config.ts (its directory is the same temporary folder).
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..')
 const consoleDll = path.join(repoRoot, 'DbDataKit/src/DbDataKit.Server/bin/Debug/net10.0/dbdatakit-console.dll')
@@ -94,6 +95,7 @@ test.describe.serial('moving a server\'s state from the console', () => {
     await client.end()
     fs.rmSync(storeDirectory, { recursive: true, force: true })
     fs.mkdirSync(storeDirectory, { recursive: true })
+    useStateDatabase(settingsFileOf.server(storeDirectory), 'state_move_workspace')
     await startStore()
   })
 
@@ -136,10 +138,11 @@ test.describe.serial('moving a server\'s state from the console', () => {
     await expect(page.getByTestId('state-connection-test-result')).toContainText('database is empty')
     await expect(row.getByTestId('state-connection-used-by')).toHaveText('no server')
 
-    // the server's panel: SQLite, not in maintenance
+    // the server's panel: its own PostgreSQL database, not in maintenance
     await page.goto('/instances')
     await page.getByTestId(`instance-row-${storeName}`).getByTestId('instance-state-link').click()
-    await expect(page.getByTestId('state-engine')).toHaveText('SQLite')
+    await expect(page.getByTestId('state-engine')).toHaveText('PostgreSQL')
+    await expect(page.getByTestId('state-connection')).toContainText('ddk_e2e_state_move_workspace')
     await expect(page.getByTestId('maintenance-status')).toHaveAttribute('data-enabled', 'false')
     await expect(page.getByTestId('state-module').first()).toBeVisible()
 
@@ -175,7 +178,7 @@ test.describe.serial('moving a server\'s state from the console', () => {
     expect(settings).toMatch(/password=secret:/i)                      // the password is a reference
     if (password.length >= 8) expect(settings).not.toContain(password)  // a short one (CI's `e2e`) is also inside the database name
 
-    // the operator restarts it: the panel shows the new engine and the server is out of maintenance
+    // the operator restarts it: the panel shows the new connection and the server is out of maintenance
     await stopStore()
     await startStore()
     await page.reload()

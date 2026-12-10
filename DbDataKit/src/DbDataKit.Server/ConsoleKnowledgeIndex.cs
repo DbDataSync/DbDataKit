@@ -23,7 +23,7 @@ public sealed record KnowledgeIndexView(string Channel, bool Opened, bool Runnin
 
 public sealed record IndexSyncResult(int Added, int Unchanged, int Removed);
 
-/// <summary>The index the console builds over its own two knowledge projects, on a state database of its own: where the console's state is a server engine, that database (the modules <c>knowledge</c> and, where the engine has the vector feature, <c>knowledge_vectors</c> beside the console's modules); where it is SQLite, a file of its own, <c>knowledge-index.db</c>, which has words only. The index is derived data: it can always be made again from the files.</summary>
+/// <summary>The index the console builds over its own two knowledge projects, in the console's state database: the modules <c>knowledge</c> and, where the engine has the vector feature, <c>knowledge_vectors</c> beside the console's modules. The index is derived data: it can always be made again from the files.</summary>
 public sealed class ConsoleKnowledgeIndex(ConsoleSettings settings, ConsoleKnowledge knowledge, ConsoleModels models, Func<string, string?>? environment = null, ILogger? log = null) : IDisposable
 {
     /// <summary>The console's one channel: the knowledge it reads from its own directory.</summary>
@@ -50,13 +50,7 @@ public sealed class ConsoleKnowledgeIndex(ConsoleSettings settings, ConsoleKnowl
         lock (_gate)
         {
             if (_opened is not null) return _opened;
-            var state = settings.State ?? new StateSettings();
-            if (state.IsSqlite)
-            {
-                var db = StateOpener.Open(state, Path.Combine(settings.Directory, "knowledge-index.db"), [KnowledgeModule.Module], StateScope.Install, appliedBy: "dbdatakit-console knowledge index");
-                var report = EngineSupport.Features(StateEngineIds.Sqlite, null);
-                return _opened = new Opened(db, false, EngineSupport.Unmet([KnowledgeVectorsModule.Module], report).FirstOrDefault().Message);
-            }
+            var state = settings.State ?? ConsoleState.Resolve(settings.Directory, environment).Settings;
             var secrets = new SecretResolverChain([ConsoleSecrets.Open(settings.Directory, environment), new EnvSecretProvider(environment)]);
             var words = StateOpener.Open(state, "", [KnowledgeModule.Module], StateScope.Install, secrets, "dbdatakit-console knowledge index");
             using var connection = words.OpenConnection();

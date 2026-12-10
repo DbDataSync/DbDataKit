@@ -6,11 +6,12 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { signInNewAdmin } from './people'
+import { useStateDatabase } from '../e2e-state'
 
 // Plan 26, AP24: the Apps screen of the Gateway's screens, shown by the console through its relay. A Gateway that serves the identity home and the apps host (started here, with its own directory and ports 8516 to 8519) has
 // published apps, instances, a portal, a navigation set and a trusted app with an approval. An administrator who also holds the Approver role (the pairing's ceiling) sees them all with their versions and addresses, rolls
 // the app back and pins an instance from the screen, sees why a mounted instance cannot be removed, sees what a version can reach, revokes an approval as a person of the identity home who holds the Approver role, and
-// approves the same files again, refused as long as the approver is the author. Needs no PostgreSQL and no Store (nothing here reads data).
+// approves the same files again, refused as long as the approver is the author. Needs no Store (nothing here reads data); the Gateway keeps its state in a PostgreSQL database of its own (e2e-state.ts).
 // It invites a console administrator (`user invite`), so it must sort after `identity-home.spec.ts`: the specs run one at a time in the order of their file names, and `gateway-apps` does (`pending-servers`, `gateway-apps`, `runner`).
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..')
 const gatewayDll = path.join(repoRoot, 'DbDataGateway/src/DbDataGateway.Server/bin/Debug/net10.0/dbdatakit-gateway.dll')
@@ -63,6 +64,7 @@ test.beforeAll(async () => {
     `identity: { listen: https://127.0.0.1:${homePort} }`,
     `apps: { listen: https://127.0.0.1:${appsPort}, home: { clientId: '__CLIENT__' } }`, '',
   ].join('\n'))
+  useStateDatabase(path.join(gatewayDirectory, 'config', 'server.yaml'), 'gateway_apps_gateway')   // the Gateway's state: a PostgreSQL database of its own (e2e-state.ts)
   const registered = run(['identity', 'client-add', '--name', 'Apps host', '--public', '--redirect', `${appsUrl}/apps/-/callback`])
   const file = path.join(gatewayDirectory, 'config', 'server.yaml')
   fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace('__CLIENT__', registered.client_id))

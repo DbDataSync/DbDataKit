@@ -42,7 +42,7 @@ public sealed partial class ManagementTests
     [Fact]
     public async Task A_workspace_publishes_a_build_projects_data_source_and_model_through_the_shared_routes_and_the_gateway_serves_them_at_once()
     {
-        await StartAsync(extra: Alone);
+        await StartAsync();
         var first = await PairPublisherAsync(build1);
         var steps = new List<string>();
         var publish = new GatewayDefinitionsPublish(new WorkspaceLink(this, build1, first), build1, steps.Add);
@@ -53,8 +53,8 @@ public sealed partial class ManagementTests
         // the data source document went first as this client's own, with no login; the model over it needs no slot and no adopt
         Assert.Equal("sales-ro", (string)sources[0]!["name"]!);
         Assert.True((bool)sources[0]!["created"]!);
-        Assert.Contains("managed_by: build-1", File.ReadAllText(ConnectionFile("sales-ro")));
-        Assert.DoesNotContain("secret", File.ReadAllText(ConnectionFile("sales-ro")));
+        Assert.Contains("managed_by: build-1", File.ReadAllText(PublishedFile("sales-ro")));
+        Assert.DoesNotContain("secret", File.ReadAllText(PublishedFile("sales-ro")));
         Assert.Equal(("sales_catalog", 1, true), ((string)models[0]!["model"]!, (int)models[0]!["version"]!, (bool)models[0]!["created"]!));
         Assert.Equal("sales-ro", app.Services.GetRequiredService<DbDataKit.Serving.Semantic.SemanticModels>().Find("semantic:sales_catalog")!.ServingSource("sqlserver_sales"));
 
@@ -204,7 +204,7 @@ public sealed partial class ManagementTests
         var untrusted = await Assert.ThrowsAsync<DeployException>(() => publish.PublishSemanticModelsAsync(folder, null));
         Assert.Contains("requires signed versions of data-source and does not trust this client's key", untrusted.Message);
         Assert.Contains("PUT /api/v1/trust/data-source/keys", untrusted.Message);
-        Assert.False(File.Exists(ConnectionFile("sales-ro")));
+        Assert.False(File.Exists(PublishedFile("sales-ro")));
 
         foreach (var kind in new[] { "data-source", "semantic-model" })
             Assert.Equal(HttpStatusCode.OK, (await CallAsync(admin, HttpMethod.Put, $"/api/v1/trust/{kind}/keys", ServerRole.Admin, JsonSerializer(new { public_key = DbDataKit.State.Api.Url.Encode(build1.Key.PublicKey), label = "workspace" }))).StatusCode);

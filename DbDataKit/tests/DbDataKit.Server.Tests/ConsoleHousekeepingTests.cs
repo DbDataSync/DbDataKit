@@ -9,7 +9,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace DbDataKit.Server.Tests;
 
 /// <summary>
-/// Plan 35 I1 and I2: the console keeps its own state in its own process (the shared <see cref="StateHousekeeping"/>): retention and a snapshot on a short interval, each run recorded, over SQLite, PostgreSQL and SQL Server, with no Runner paired
+/// Plan 35 I1 and I2: the console keeps its own state in its own process (the shared <see cref="StateHousekeeping"/>): retention and a snapshot on a short interval, each run recorded, over PostgreSQL and SQL Server, with no Runner paired
 /// and no runner module in its state. The embedded runner is gone: a <c>runner:</c> section of <c>settings.yaml</c> stops the console naming the file, and <c>runner</c> is not a command of the console.
 /// </summary>
 public sealed class ConsoleHousekeepingTests : IDisposable

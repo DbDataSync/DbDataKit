@@ -5,6 +5,7 @@ import https from 'node:https'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { scratchDirectory, workspacePublish } from '../playwright.config'
+import { useStateDatabase } from '../e2e-state'
 
 // Plan 22a GP35 (the done-when of the row): a person makes an app from the template in a workspace, edits one of its spec files, builds it, previews the build, commits, merges and publishes it to a Gateway, and then opens the
 // instance's address on that Gateway and sees the change. The whole workflow is on the console's pages as the signed-in administrator: the Workspace server (`dbdatakit-workspace`, port 8631) hosts the project `sales`, which is the app
@@ -115,6 +116,7 @@ test.beforeAll(async () => {
     `identity: { listen: https://127.0.0.1:${gateway.homePort} }`,
     `apps: { listen: https://127.0.0.1:${gateway.appsPort}, home: { clientId: '__CLIENT__' } }`, '',
   ].join('\n'))
+  useStateDatabase(settings, 'workspace_publish_gateway')   // the Gateway's state: a PostgreSQL database of its own (e2e-state.ts)
   const registered = gatewayCommand(['identity', 'client-add', '--name', 'Apps host', '--public', '--redirect', `${appsUrl}/apps/-/callback`])
   fs.writeFileSync(settings, fs.readFileSync(settings, 'utf8').replace('__CLIENT__', registered.client_id))
   const server = start([gatewayDll, 'server', 'run', `--Gateway:DataDirectory=${gateway.directory}`])
