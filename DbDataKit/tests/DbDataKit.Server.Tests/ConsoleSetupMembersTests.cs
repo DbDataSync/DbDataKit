@@ -19,6 +19,8 @@ public sealed class ConsoleSetupMembersTests : IDisposable
 
     private string Join => Path.Combine(_directory, "join");
 
+    private string FailureFile => SuiteServices.Console.FailureFileIn(SuiteServices.LogsRootFor(SuiteServices.Console, _directory));
+
     public void Dispose()
     {
         TestFolders.Delete(_directory);
@@ -31,14 +33,13 @@ public sealed class ConsoleSetupMembersTests : IDisposable
         File.WriteAllText(Settings, "listen: https://0.0.0.0:7800\n");
         Assert.Empty(ConsoleSetupMembers.Read(Settings));
 
-        File.WriteAllText(Settings, $"setup:\n  members:\n    - server: gateway\n      folder: {Join}/gateway/\n    - server: runner\n      folder: {Join}/runner\n      group: night\n");
+        File.WriteAllText(Settings, $"setup:\n  link_lifetime_hours: 6\n  members:\n    - server: gateway\n      folder: {Join}/gateway/\n    - server: runner\n      folder: {Join}/runner\n      group: night\n");
         Assert.Equal(
             [new ConsoleSetupMembers.Member("gateway", $"{Join}/gateway"), new ConsoleSetupMembers.Member("runner", $"{Join}/runner", "night")],
             ConsoleSetupMembers.Read(Settings));
     }
 
     [Theory]
-    [InlineData("setup:\n  member: []\n", "setup.member is not a setting")]
     [InlineData("setup:\n  members: gateway\n", "setup.members is a list of servers")]
     [InlineData("setup:\n  members:\n    - gateway\n", "has server and folder")]
     [InlineData("setup:\n  members:\n    - server: store\n      folder: /join/store\n", "'store' is not a server that joins the console")]
@@ -106,7 +107,8 @@ public sealed class ConsoleSetupMembersTests : IDisposable
     public async Task The_console_s_start_writes_the_requests_and_a_section_that_cannot_be_used_fails_the_join_step()
     {
         var folder = Path.Combine(Join, "gateway");
-        File.WriteAllText(Settings, $"setup:\n  members:\n    - server: gateway\n      folder: {folder}\n");
+        // the setup link's setting sits in the same section
+        File.WriteAllText(Settings, $"setup:\n  link_lifetime_hours: 6\n  members:\n    - server: gateway\n      folder: {folder}\n");
         var port = TestPorts.Free();
         var (exit, output) = await StartAndStop(port);
         Assert.Equal(0, exit);
@@ -127,7 +129,7 @@ public sealed class ConsoleSetupMembersTests : IDisposable
         exit = await ConsoleCli.Router(TestConsole.Environment(_directory)).RunAsync(["server", "run", "--repo", _directory, "--listen", $"https://127.0.0.1:{TestPorts.Free()}"],
             new CliContext(TextWriter.Null, error, TextReader.Null));
         Assert.NotEqual(0, exit);
-        var failure = File.ReadAllText(SuiteServices.Console.FailureFileIn(SuiteServices.LogsRootFor(SuiteServices.Console, _directory)));
+        var failure = File.ReadAllText(FailureFile);
         Assert.Contains("failed at the join step", failure);
         Assert.Contains("'store' is not a server that joins the console", failure);
     }
@@ -142,7 +144,7 @@ public sealed class ConsoleSetupMembersTests : IDisposable
             new CliContext(output, TextWriter.Null, TextReader.Null, stop.Token));
         var until = DateTime.UtcNow + TimeSpan.FromSeconds(60);
         while (!run.IsCompleted && DateTime.UtcNow < until && !Text().Contains("The console is on", StringComparison.Ordinal)) await Task.Delay(100);
-        Assert.False(run.IsCompleted, "the server stopped instead of serving: " + Text());
+        Assert.False(run.IsCompleted, "the server stopped instead of serving: " + Text() + (File.Exists(FailureFile) ? File.ReadAllText(FailureFile) : ""));
         stop.Cancel();
         return (await run, Text());
 

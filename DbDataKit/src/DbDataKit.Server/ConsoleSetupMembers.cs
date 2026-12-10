@@ -21,6 +21,9 @@ public static class ConsoleSetupMembers
     public const string Section = "setup";
     public const string Key = "members";
 
+    /// <summary>The settings of the <c>setup:</c> section read here; the section's other setting, <c>link_lifetime_hours</c>, is the setup link's (<see cref="SetupLinkSettingsFile"/>).</summary>
+    public static IReadOnlyCollection<string> Settings { get; } = [Key];
+
     /// <summary>What a token made for a member is labelled with (<see cref="JoinTokenRecord.MadeByName"/>); a later start finds the member's last token by it.</summary>
     public static string Label(Member member) => $"{Section}.{Key} {member.Folder}";
 
@@ -40,9 +43,7 @@ public static class ConsoleSetupMembers
             throw new InvalidOperationException($"{settingsFile}: the file is not valid YAML ({error.Message}, line {error.Line}).");
         if (root is not YamlMapping mapping || mapping.Get(Section) is not { } section || section is YamlScalar { Value.Length: 0 }) return [];
         if (section is not YamlMapping setup)
-            throw new InvalidOperationException($"{settingsFile}: {Section} is a set of settings, such as {Key}.");
-        if (setup.Entries.FirstOrDefault(e => e.Key.Value != Key) is { } unknown)
-            throw new InvalidOperationException($"{settingsFile}: {Section}.{unknown.Key.Value} is not a setting; {Section} has {Key}.");
+            throw new InvalidOperationException($"{settingsFile}: {Section} is a set of settings, such as {Key} and link_lifetime_hours.");
         if (setup.Get(Key) is not { } list || list is YamlScalar { Value.Length: 0 }) return [];
         if (list is not YamlSequence items)
             throw new InvalidOperationException($"{settingsFile}: {Section}.{Key} is a list of servers, each with server and folder.");

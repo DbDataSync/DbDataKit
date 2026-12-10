@@ -655,7 +655,7 @@ public static class ConsoleCli
         if (parsed.Unknown.Count > 0 || parsed.Words.Count > 0) { await context.Error.WriteLineAsync("Usage: setup link [--url <address>] [--repo <console directory>]"); return CliExit.Usage; }
         var directory = DirectoryOf(parsed, environment);
         SetupLinkSettings settings;
-        try { settings = SetupLinkSettingsFile.Load(Path.Combine(directory, ConsoleSettings.SettingsFileName)); }
+        try { settings = SetupLinkSettingsFile.Load(Path.Combine(directory, ConsoleSettings.SettingsFileName), ConsoleSetupMembers.Settings); }
         catch (InvalidOperationException ex) { await context.Error.WriteLineAsync(ex.Message); return CliExit.Failure; }
         var database = OpenState(parsed, environment);
         if (new IdentityUserStore(database).Any())
