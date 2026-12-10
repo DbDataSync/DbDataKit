@@ -146,7 +146,9 @@ public sealed class EmailChannelTests : IDisposable
         Assert.Equal(new byte[] { 37, 80, 68, 70, 0, 1, 2 }, attachment.Bytes);
         Assert.Contains("filename=\"sales.pdf\"", attachment.Headers["content-disposition"]);
         // the login was sent only after the connection was encrypted
-        Assert.True(server.Commands.IndexOf("STARTTLS") < server.Commands.FindIndex(c => c.StartsWith("AUTH")));
+        await server.SessionsEndedAsync();
+        var commands = server.Commands.ToList();
+        Assert.True(commands.IndexOf("STARTTLS") < commands.FindIndex(c => c.StartsWith("AUTH")));
     }
 
     [Fact]
@@ -157,6 +159,7 @@ public sealed class EmailChannelTests : IDisposable
         var result = await Channel(server, "implicit", trust).SendAsync(Payload(["ana@example.com"]), default);
         Assert.Equal(DeliveryOutcome.Sent, result.Outcome);
         Assert.True(Assert.Single(server.Received).OverTls);
+        await server.SessionsEndedAsync();   // the client may still be writing its QUIT when its result comes back
         Assert.DoesNotContain("STARTTLS", server.Commands);
     }
 
@@ -230,6 +233,7 @@ public sealed class EmailChannelTests : IDisposable
         Assert.Contains("TLS handshake with localhost", result.Detail);
         Assert.Contains("must be for the name `localhost`", result.Detail);
         Assert.Empty(server.Received);
+        await server.SessionsEndedAsync();   // the client may still be writing its QUIT when its result comes back
         Assert.DoesNotContain(server.Commands, c => c.StartsWith("AUTH") || c.StartsWith("MAIL"));
     }
 
@@ -242,6 +246,7 @@ public sealed class EmailChannelTests : IDisposable
         Assert.Equal(DeliveryOutcome.Permanent, result.Outcome);
         Assert.Contains("TLS handshake", result.Detail);
         Assert.Empty(server.Received);
+        await server.SessionsEndedAsync();   // the client may still be writing its QUIT when its result comes back
         Assert.DoesNotContain(server.Commands, c => c.StartsWith("AUTH"));
     }
 
@@ -252,6 +257,7 @@ public sealed class EmailChannelTests : IDisposable
         var result = await Channel(server, "starttls").SendAsync(Payload(["ana@example.com"]), default);
         Assert.Equal(DeliveryOutcome.Permanent, result.Outcome);
         Assert.Contains("does not offer STARTTLS", result.Detail);
+        await server.SessionsEndedAsync();   // the client may still be writing its QUIT when its result comes back
         Assert.DoesNotContain(server.Commands, c => c.StartsWith("AUTH"));
     }
 
