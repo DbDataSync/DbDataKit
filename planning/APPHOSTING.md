@@ -156,27 +156,12 @@ with a keytab is untested.
 | APPHOSTING-6 | Sign-in return addresses: each bound name's `https://<name>/-/apps/-/callback`, registered at this Gateway's identity home whenever bindings change; with the identity home on another server, the console lists each address to add there and warns while any is missing | APPHOSTING-4 | S | binding and unbinding a name adds and removes its return address at this home; with a home elsewhere the console shows the missing address until it is registered |
 | APPHOSTING-7 | App code in child processes, and the apps module's calls to `semantic` in process as the signed-in user | none | L | a crash of one app's process does not stop another app; a semantic call from an app runs as the person |
 | APPHOSTING-8 | Sign-in on real hosts: Entra on a tenant; Entra group overage handled as `Shared/src/DbDataKit.Identity/README.md` says; the identity home on its own offers the upstream sign-ins (Entra, Windows) as the Gateway's identity module does; a group of identity homes protects its signing keys with the group's key instead of a data-protection folder copied between them. Windows sign-in moves to the plan CONTAINERS: on Windows through the front (CTRHOST-8), on Linux with a keytab (KERBEROS-5), both checked first in the spike's test domain (CTRIMAGE-12) | none | M | checked by hand (no tenant in CI): the steps and results in the Identity README; in CI: the identity home on its own signs a person in through a stand-in Entra tenant, and two homes of one group read each other's signing keys with no folder copied |
-| APPHOSTING-9 | The trusted proxies' note where they are set: the Gateway's **Server settings** screen shows, beside `public.trustedProxies`, that only the public listener and the apps module's own `listen` believe the list, and that a module on a `listen` of its own ignores forwarded headers even from a listed proxy | none | S | a test of the Server settings screen finds the note beside `public.trustedProxies` |
+| APPHOSTING-9 | Low priority (owner, 2026-12-10). The trusted proxies in the form view, with their note: the Gateway's **Server settings** form gets a list field for `public.trustedProxies` (the form has no list field today, so this adds one to the form and its edit route; the YAML view keeps working), and shows beside it that only the public listener and the apps module's own `listen` believe the list, and that a module on a `listen` of its own ignores forwarded headers even from a listed proxy | none | S | a test of the Server settings screen adds and removes an address in the list field, saves, and finds the note beside it; `docs/ui-editors.md` row updated |
 
 ## Needs from other subjects
 
 - SANDBOX: the child processes of APPHOSTING-7 run app code, which is author code; SANDBOX's open design "Later" runs them in a process sandbox.
 - CERTIFICATES (an open design): renewing the certificate of a name on the list is its part 8; importing one uses its part 3, the importer.
-
-## Proposed decisions
-
-### APPHOSTING-P9: `public.trustedProxies` is edited as text on the Server settings screen (default, awaiting the owner)
-
-**Scenario.** An administrator opens the Gateway's **Server settings** screen in the console, switches to the YAML view, adds
-`trustedProxies: [10.0.0.5]` under `public:` and saves. The screen checks the text with the Gateway's validator (a bad entry is shown on its line),
-and the Gateway reads the list at its next start. The form view has no field for the list.
-
-**Options.**
-
-1. As built (the default): the YAML view, like `apps.allowedPackages` (`docs/ui-editors.md`, state partial).
-2. A list field in the form view: the form has no list field today, so this adds one to the Gateway's settings form and its edit route.
-
-**Recommendation.** Option 1: the list is a few addresses set once per site.
 
 ## Open designs
 
