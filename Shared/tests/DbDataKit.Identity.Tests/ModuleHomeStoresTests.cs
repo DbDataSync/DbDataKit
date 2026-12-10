@@ -1,3 +1,4 @@
+using DbDataKit.Testing.State;
 using System.Security.Cryptography;
 using DbDataKit.State;
 using DbDataKit.State.Tests;
@@ -8,12 +9,12 @@ namespace DbDataKit.Identity.Tests;
 /// <summary>Plan 29a Q09: the home's clients, signing keys, access tokens, service accounts and external groups on the <c>identity</c> module, on every engine.</summary>
 public sealed class ModuleHomeStoresTests : IDisposable
 {
-    private readonly StateEngines _engines = new();
+    private readonly TestStateDatabases _engines = new();
     private readonly StateTestClock _clock = new(DateTimeOffset.Parse("2026-11-06T08:00:00Z"));
 
     public void Dispose() => _engines.Dispose();
 
-    private StateDatabase Open(string engine) => _engines.Provision(engine).Open([IdentityModule.Module], time: _clock);
+    private StateDatabase Open(string engine) => _engines.Create(engine).Open([IdentityModule.Module], StateScope.Install, time: _clock);
 
     private sealed class MaskProtector : ISigningKeyProtector
     {
@@ -25,7 +26,7 @@ public sealed class ModuleHomeStoresTests : IDisposable
     public void The_module_follows_the_conventions() => Assert.Empty(StateConventions.Violations(IdentityModule.Module));
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.Servers), MemberType = typeof(TestEngines))]
     public void A_client_registers_authenticates_and_is_removed_with_its_refresh_tokens_revoked(string engine)
     {
         var database = Open(engine);
@@ -52,7 +53,7 @@ public sealed class ModuleHomeStoresTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.Servers), MemberType = typeof(TestEngines))]
     public void Signing_keys_are_kept_protected_rotate_and_a_retired_one_leaves_the_jwks(string engine)
     {
         var database = Open(engine);
@@ -82,7 +83,7 @@ public sealed class ModuleHomeStoresTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.Servers), MemberType = typeof(TestEngines))]
     public void An_access_token_signs_in_until_it_expires_or_is_revoked_and_only_its_hash_is_kept(string engine)
     {
         var database = Open(engine);
@@ -112,7 +113,7 @@ public sealed class ModuleHomeStoresTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.Servers), MemberType = typeof(TestEngines))]
     public void A_service_account_signs_in_only_with_its_tokens_and_removing_it_revokes_them(string engine)
     {
         var database = Open(engine);
@@ -132,7 +133,7 @@ public sealed class ModuleHomeStoresTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.Servers), MemberType = typeof(TestEngines))]
     public void An_external_group_gives_roles_only_to_a_person_seen_in_it_and_membership_is_replaced_whole(string engine)
     {
         var database = Open(engine);
@@ -155,7 +156,7 @@ public sealed class ModuleHomeStoresTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.Servers), MemberType = typeof(TestEngines))]
     public void Removing_a_group_removes_its_members_and_its_role_assignments(string engine)
     {
         var database = Open(engine);

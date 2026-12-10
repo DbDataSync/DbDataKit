@@ -1,3 +1,4 @@
+using DbDataKit.Testing.State;
 namespace DbDataKit.State.Tests;
 
 /// <summary>Plan 28a R03s: steps and units of an attempt chain in the progress store, on every engine.</summary>
@@ -7,18 +8,18 @@ public sealed class StepUnitStoreTests : IDisposable
     private static readonly DateTimeOffset Start = DateTimeOffset.Parse("2026-11-07T09:00:00Z");
     private const string Chain = "0197f0e0-0000-7000-8000-000000000001";
 
-    private readonly StateEngines _engines = new();
+    private readonly TestStateDatabases _engines = new();
     private readonly StateTestClock _clock = new(Start);
 
     public void Dispose() => _engines.Dispose();
 
-    private StateDatabase Open(string engine) => _engines.Provision(engine).Open([ProgressModule.Module, RunsModule.Module], StateScope.Standalone, time: _clock);
+    private StateDatabase Open(string engine) => _engines.Create(engine).Open([ProgressModule.Module, RunsModule.Module], StateScope.Standalone, time: _clock);
 
     [Fact]
     public void The_module_follows_the_conventions() => Assert.Empty(StateConventions.Violations(ProgressModule.Module));
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void A_step_is_begun_completed_and_reused_by_the_next_attempt(string engine)
     {
         var steps = new StepStore(Open(engine), Key);
@@ -45,7 +46,7 @@ public sealed class StepUnitStoreTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void The_completed_steps_of_a_name_are_read_across_chains_newest_first_by_key_and_by_start(string engine)
     {
         var steps = new StepStore(Open(engine), Key);
@@ -71,7 +72,7 @@ public sealed class StepUnitStoreTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void A_different_chain_does_not_reuse_results(string engine)
     {
         var steps = new StepStore(Open(engine), Key);
@@ -84,7 +85,7 @@ public sealed class StepUnitStoreTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void A_started_step_without_completion_is_reported_in_doubt_by_the_next_attempt(string engine)
     {
         var steps = new StepStore(Open(engine), Key);
@@ -100,7 +101,7 @@ public sealed class StepUnitStoreTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void A_dead_runs_started_steps_are_marked_in_doubt_and_the_caller_takes_one_over(string engine)
     {
         var steps = new StepStore(Open(engine), Key);
@@ -130,7 +131,7 @@ public sealed class StepUnitStoreTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void An_operator_resolves_an_in_doubt_step_as_happened_or_not(string engine)
     {
         var steps = new StepStore(Open(engine), Key);
@@ -152,7 +153,7 @@ public sealed class StepUnitStoreTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void A_failed_step_is_run_again(string engine)
     {
         var steps = new StepStore(Open(engine), Key);
@@ -172,7 +173,7 @@ public sealed class StepUnitStoreTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void A_value_over_the_cap_is_refused_naming_the_step(string engine)
     {
         var steps = new StepStore(Open(engine), Key, new StepOptions(MaxResultBytes: 100));
@@ -196,7 +197,7 @@ public sealed class StepUnitStoreTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void A_streamed_result_is_complete_only_when_its_write_committed(string engine)
     {
         var database = Open(engine);
@@ -245,7 +246,7 @@ public sealed class StepUnitStoreTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void A_stream_over_its_cap_throws_and_leaves_the_payload_incomplete(string engine)
     {
         var database = Open(engine);
@@ -269,7 +270,7 @@ public sealed class StepUnitStoreTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void A_payload_writer_cap_is_exact(string engine)
     {
         var payloads = new PayloadStore(Open(engine), chunkSize: 100);
@@ -284,7 +285,7 @@ public sealed class StepUnitStoreTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void A_unit_completed_in_a_chain_is_skipped_by_the_next_attempt_and_a_failed_one_runs_again(string engine)
     {
         var units = new UnitStore(Open(engine), Key);
@@ -312,7 +313,7 @@ public sealed class StepUnitStoreTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void The_unit_summary_counts_each_state_per_chain(string engine)
     {
         var units = new UnitStore(Open(engine), Key);
@@ -338,7 +339,7 @@ public sealed class StepUnitStoreTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void Retention_removes_expired_steps_and_units(string engine)
     {
         var database = Open(engine);

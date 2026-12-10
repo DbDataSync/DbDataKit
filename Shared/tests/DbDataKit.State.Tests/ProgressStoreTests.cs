@@ -1,3 +1,4 @@
+using DbDataKit.Testing.State;
 using DbDataKit.Monitoring;
 
 namespace DbDataKit.State.Tests;
@@ -8,12 +9,12 @@ public sealed class ProgressStoreTests : IDisposable
     private static readonly ProgressKey Key = new("orders-pkg", "prod", "sync-orders");
     private static readonly DateTimeOffset Start = DateTimeOffset.Parse("2026-11-07T09:00:00Z");
 
-    private readonly StateEngines _engines = new();
+    private readonly TestStateDatabases _engines = new();
     private readonly StateTestClock _clock = new(Start);
 
     public void Dispose() => _engines.Dispose();
 
-    private StateDatabase Open(string engine) => _engines.Provision(engine).Open([ProgressModule.Module, RunsModule.Module], StateScope.Standalone, time: _clock);
+    private StateDatabase Open(string engine) => _engines.Create(engine).Open([ProgressModule.Module, RunsModule.Module], StateScope.Standalone, time: _clock);
 
     private static Dictionary<string, ProgressValue> Parts(params (string, ProgressValue)[] parts) => parts.ToDictionary(p => p.Item1, p => p.Item2);
 
@@ -21,7 +22,7 @@ public sealed class ProgressStoreTests : IDisposable
     public void The_module_follows_the_conventions() => Assert.Empty(StateConventions.Violations(ProgressModule.Module));
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void A_checkpoint_keeps_each_part_as_the_type_it_was_given(string engine)
     {
         var store = new ProgressStore(Open(engine), Key);
@@ -49,7 +50,7 @@ public sealed class ProgressStoreTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void Two_overlapping_runs_cannot_both_move_a_checkpoint_the_second_is_refused_and_reads_again(string engine)
     {
         var database = Open(engine);
@@ -68,7 +69,7 @@ public sealed class ProgressStoreTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void A_checkpoint_moves_in_the_same_step_as_the_runs_outcome_and_a_failure_leaves_both_where_they_were(string engine)
     {
         var database = Open(engine);
@@ -90,7 +91,7 @@ public sealed class ProgressStoreTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void A_checkpoint_has_a_history_and_is_rewound_as_a_new_version_that_can_itself_be_undone(string engine)
     {
         var store = new ProgressStore(Open(engine), Key);
@@ -124,7 +125,7 @@ public sealed class ProgressStoreTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void A_checkpoint_is_per_channel_task_and_item_key_so_a_preview_never_moves_production(string engine)
     {
         var database = Open(engine);
@@ -144,7 +145,7 @@ public sealed class ProgressStoreTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void A_state_value_is_typed_and_replaced_only_while_it_is_still_the_version_read(string engine)
     {
         var store = new ProgressStore(Open(engine), Key);
@@ -161,7 +162,7 @@ public sealed class ProgressStoreTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void A_renamed_or_re_sent_file_is_recognised_by_its_content_and_marked_when_processed(string engine)
     {
         var store = new ProgressStore(Open(engine), Key);
@@ -183,7 +184,7 @@ public sealed class ProgressStoreTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void An_idempotency_key_lets_one_caller_make_the_write_and_a_retry_reads_its_result_until_the_key_expires(string engine)
     {
         var store = new ProgressStore(Open(engine), Key);
@@ -201,7 +202,7 @@ public sealed class ProgressStoreTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void A_dead_letter_is_kept_counted_and_replayed_or_discarded_and_its_body_goes_with_it(string engine)
     {
         var database = Open(engine);
@@ -237,7 +238,7 @@ public sealed class ProgressStoreTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void Webhooks_wait_in_the_inbox_and_each_goes_to_exactly_one_run(string engine)
     {
         var database = Open(engine);
@@ -260,7 +261,7 @@ public sealed class ProgressStoreTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void A_refused_webhook_is_stored_already_set_aside_and_is_never_visible_as_waiting(string engine)
     {
         // CI flake (DbDataRunner WebhookTests, bad signature): the item used to be inserted waiting and refused by a second statement; the trigger engine's sweep that looked in between queued a run for it
@@ -276,7 +277,7 @@ public sealed class ProgressStoreTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void An_item_a_run_took_and_did_not_finish_is_released_to_the_next_take(string engine)
     {
         var store = new ProgressStore(Open(engine), Key);
@@ -292,7 +293,7 @@ public sealed class ProgressStoreTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void Checkpoints_and_state_commit_together_with_the_runs_outcome_or_not_at_all(string engine)
     {
         var database = Open(engine);

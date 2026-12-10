@@ -1,3 +1,4 @@
+using DbDataKit.Testing.State;
 using DbDataKit.Cli;
 using DbDataKit.State;
 using DbDataKit.State.Tests;
@@ -13,18 +14,18 @@ namespace DbDataKit.Web.Tests;
 /// </summary>
 public sealed class JoinTokenStoreTests : IDisposable
 {
-    private readonly StateEngines _engines = new();
+    private readonly TestStateDatabases _engines = new();
     private readonly TestClock _clock = new();
 
     public void Dispose() => _engines.Dispose();
 
-    private StateJoinTokenStore Open(StateEngines.Location location) => new(location.Open([TrustModule.Module], new StateScope(Group: "console")));
+    private StateJoinTokenStore Open(TestStateDatabase location) => new(location.Open([TrustModule.Module], new StateScope(Group: "console")));
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.Servers), MemberType = typeof(TestEngines))]
     public void A_token_reads_back_by_id_and_by_verifier_and_keeps_no_token(string engine)
     {
-        var location = _engines.Provision(engine);
+        var location = _engines.Create(engine);
         var store = Open(location);
         var minted = JoinTokens.Mint(new JoinScope("runner", ServerRole.Operator, "night"), "user-7", "Ada", clock: _clock);
         store.Add(minted.Record);
@@ -39,10 +40,10 @@ public sealed class JoinTokenStoreTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.Servers), MemberType = typeof(TestEngines))]
     public void Two_consoles_on_one_database_spend_a_token_once(string engine)
     {
-        var location = _engines.Provision(engine);
+        var location = _engines.Create(engine);
         var (a, b) = (Open(location), Open(location));
         var minted = JoinTokens.Mint(new JoinScope("gateway", ServerRole.Admin), "user-7", clock: _clock);
         a.Add(minted.Record);
@@ -68,10 +69,10 @@ public sealed class JoinTokenStoreTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.Servers), MemberType = typeof(TestEngines))]
     public void Tokens_that_ended_before_a_time_are_removed_and_waiting_ones_are_kept(string engine)
     {
-        var store = Open(_engines.Provision(engine));
+        var store = Open(_engines.Create(engine));
         var spent = JoinTokens.Mint(new JoinScope("runner", ServerRole.Admin), "u", clock: _clock);
         var waiting = JoinTokens.Mint(new JoinScope("runner", ServerRole.Admin), "u", lifetime: TimeSpan.FromHours(24), clock: _clock);
         store.Add(spent.Record with { SpentAt = _clock.GetUtcNow() });

@@ -1,3 +1,4 @@
+using DbDataKit.Testing.State;
 using DbDataKit.State.Snapshots;
 
 namespace DbDataKit.State.Tests;
@@ -12,16 +13,16 @@ public sealed class BacklogStoreTests : IDisposable
     private static readonly BacklogActor Ada = new("ada", "Ada Lovelace");
     private static readonly BacklogActor Bob = new("bob", "Bob");
 
-    private readonly StateEngines _engines = new();
+    private readonly TestStateDatabases _engines = new();
 
     public void Dispose() => _engines.Dispose();
 
-    public static TheoryData<string> Engines => StateEngines.Engines;
+    public static TheoryData<string> Engines => [.. TestEngines.AllIds];
 
     private (BacklogStore Store, StateDatabase Database, StateTestClock Clock) Open(string engine)
     {
         var clock = new StateTestClock(Start);
-        var database = _engines.Provision(engine).Open([BacklogModule.Module], time: clock);
+        var database = _engines.Create(engine).Open([BacklogModule.Module], StateScope.Install, time: clock);
         var store = new BacklogStore(database);
         Assert.True(store.CreateProject("DATA", "Data platform", null, "ada"));
         return (store, database, clock);
@@ -215,11 +216,11 @@ public sealed class BacklogStoreTests : IDisposable
     [Theory, MemberData(nameof(Engines))]
     public void A_database_written_by_a_newer_backlog_module_is_refused_naming_the_module_and_both_versions(string engine)
     {
-        var location = _engines.Provision(engine);
+        var location = _engines.Create(engine);
         var newer = new StateModule("backlog", StateScopeKind.Install, [.. BacklogModule.Module.Migrations, "ALTER TABLE {table:item} {{addcolumn}} story_points {{int}} NULL;"], dependsOn: BacklogModule.Module.DependsOn, payloadOwners: BacklogModule.Module.PayloadOwners);
-        location.Open([newer], appliedBy: "newer-backlog 3.0");
+        location.Open([newer], StateScope.Install, appliedBy: "newer-backlog 3.0");
 
-        var ex = Assert.Throws<InvalidOperationException>(() => location.Open([BacklogModule.Module]));
+        var ex = Assert.Throws<InvalidOperationException>(() => location.Open([BacklogModule.Module], StateScope.Install));
 
         Assert.Contains("'backlog", ex.Message);
         Assert.Contains("version 2", ex.Message);
@@ -230,10 +231,10 @@ public sealed class BacklogStoreTests : IDisposable
     [Theory, MemberData(nameof(Engines))]
     public void An_upgrade_from_module_version_1_to_2_keeps_the_rows(string engine)
     {
-        var location = _engines.Provision(engine);
+        var location = _engines.Create(engine);
         Guid id;
         {
-            var store = new BacklogStore(location.Open([BacklogModule.Module], time: new StateTestClock(Start)));
+            var store = new BacklogStore(location.Open([BacklogModule.Module], StateScope.Install, time: new StateTestClock(Start)));
             store.CreateProject("DATA", "Data platform", null, "ada");
             id = store.InsertItem(Draft("Survives"), Ada)!.Id;
             store.AddComment(id, "A comment", Ada);
@@ -241,7 +242,7 @@ public sealed class BacklogStoreTests : IDisposable
 
         var second = new StateModule("backlog", StateScopeKind.Install, [.. BacklogModule.Module.Migrations, "ALTER TABLE {table:item} {{addcolumn}} story_points {{int}} NULL;"], dependsOn: BacklogModule.Module.DependsOn, payloadOwners: BacklogModule.Module.PayloadOwners);
         Assert.Empty(StateConventions.Violations(second));
-        var two = location.Open([second], time: new StateTestClock(Start), appliedBy: "backlog 2");
+        var two = location.Open([second], StateScope.Install, time: new StateTestClock(Start), appliedBy: "backlog 2");
 
         Assert.Equal(2, Assert.Single(two.RegisteredModules(), m => m.Module == "backlog").Version);
         var again = new BacklogStore(two);
@@ -253,12 +254,12 @@ public sealed class BacklogStoreTests : IDisposable
     [Theory, MemberData(nameof(Engines))]
     public void An_edited_migration_that_already_shipped_is_refused_naming_the_module(string engine)
     {
-        var location = _engines.Provision(engine);
-        location.Open([BacklogModule.Module]);
+        var location = _engines.Create(engine);
+        location.Open([BacklogModule.Module], StateScope.Install);
         var edited = new StateModule("backlog", StateScopeKind.Install, [BacklogModule.Module.Migrations[0].Replace("title        {{text}} NOT NULL", "title        {{key}} NOT NULL")], dependsOn: BacklogModule.Module.DependsOn, payloadOwners: BacklogModule.Module.PayloadOwners);
         Assert.NotEqual(BacklogModule.Module.Migrations[0], edited.Migrations[0]);
 
-        var ex = Assert.Throws<InvalidOperationException>(() => location.Open([edited]));
+        var ex = Assert.Throws<InvalidOperationException>(() => location.Open([edited], StateScope.Install));
 
         Assert.Contains("'backlog'", ex.Message);
         Assert.Contains("edited", ex.Message);

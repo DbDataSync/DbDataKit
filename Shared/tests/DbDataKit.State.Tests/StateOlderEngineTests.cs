@@ -1,3 +1,4 @@
+using DbDataKit.Testing.State;
 using System.Data.Common;
 
 namespace DbDataKit.State.Tests;
@@ -10,7 +11,7 @@ namespace DbDataKit.State.Tests;
 /// </summary>
 public sealed class StateOlderEngineTests : IDisposable
 {
-    private readonly StateEngines _engines = new();
+    private readonly TestStateDatabases _engines = new();
 
     public void Dispose() => _engines.Dispose();
 
@@ -25,22 +26,22 @@ public sealed class StateOlderEngineTests : IDisposable
             : "CREATE EXTENSION IF NOT EXISTS vector; CREATE TABLE {table:chunk} (id {{key}} PRIMARY KEY, embedding vector(3) NULL);"],
         requiresFeatures: [EngineFeature.Vector]);
 
-    private static DbConnection Connect(StateEngines.Location location)
+    private static DbConnection Connect(TestStateDatabase location)
     {
-        var connection = StateDialect.For(location.Engine).CreateConnection(location.Target);
+        var connection = StateDialect.For(location.EngineId).CreateConnection(location.RealConnection);
         connection.Open();
         return connection;
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.OlderEngines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.OlderServers), MemberType = typeof(TestEngines))]
     public void The_engine_is_the_older_supported_release(string variant)
     {
-        var location = _engines.ProvisionVariant(variant);
+        var location = _engines.Create(variant);
         using var connection = Connect(location);
-        using var inspector = StateInspector.Open(StateLayout.Create(location.Engine, [Things]), location.Target);
+        using var inspector = StateInspector.Open(StateLayout.Create(location.EngineId, [Things]), location.RealConnection);
 
-        var check = EngineSupport.Check(location.Engine, inspector.ServerVersion()!);
+        var check = EngineSupport.Check(location.EngineId, inspector.ServerVersion()!);
 
         Assert.True(check.Supported, check.Message);
         Assert.True(check.Tested);
@@ -48,12 +49,12 @@ public sealed class StateOlderEngineTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.OlderEngines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.OlderServers), MemberType = typeof(TestEngines))]
     public void Modules_that_need_no_feature_apply_in_dependency_order_with_a_working_foreign_key(string variant)
     {
-        var location = _engines.ProvisionVariant(variant);
+        var location = _engines.Create(variant);
 
-        var database = location.Open([Parts]);
+        var database = location.Open([Parts], StateScope.Install);
 
         using var connection = database.OpenConnection();
         Insert(database, connection, "INSERT INTO {table:things.thing} (id, label) VALUES ($id, 'a');", "t1");
@@ -70,17 +71,17 @@ public sealed class StateOlderEngineTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.OlderEngines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.OlderServers), MemberType = typeof(TestEngines))]
     public void The_vector_module_is_refused_on_SQL_Server_2022_and_applies_on_PostgreSQL_16_with_pgvector(string variant)
     {
-        var location = _engines.ProvisionVariant(variant);
+        var location = _engines.Create(variant);
         using var connection = Connect(location);
-        var report = EngineSupport.Features(connection, location.Engine);
+        var report = EngineSupport.Features(connection, location.EngineId);
 
         if (variant == "mssql2022")
         {
             Assert.False(report.Has(EngineFeature.Vector));
-            var ex = Assert.Throws<InvalidOperationException>(() => location.Open([Knowledge(location.Engine)]));
+            var ex = Assert.Throws<InvalidOperationException>(() => location.Open([Knowledge(location.EngineId)], StateScope.Install));
             Assert.Contains("'knowledge'", ex.Message);
             Assert.Contains("'vector'", ex.Message);
             Assert.Contains("SQL Server 2022", ex.Message);
@@ -90,7 +91,7 @@ public sealed class StateOlderEngineTests : IDisposable
         else
         {
             Assert.True(report.Has(EngineFeature.Vector), "the testenv image for PostgreSQL 16 is pgvector/pgvector:pg16");
-            location.Open([Knowledge(location.Engine)]);
+            location.Open([Knowledge(location.EngineId)], StateScope.Install);
             Assert.Equal(1L, Convert.ToInt64(location.Scalar("SELECT COUNT(*) FROM pg_extension WHERE extname = 'vector'")));
         }
     }

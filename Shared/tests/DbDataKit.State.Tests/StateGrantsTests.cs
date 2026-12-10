@@ -1,3 +1,4 @@
+using DbDataKit.Testing.State;
 using Microsoft.Data.SqlClient;
 using Npgsql;
 
@@ -6,7 +7,7 @@ namespace DbDataKit.State.Tests;
 /// <summary>Plan 29a Q23: a login granted only its namespaces can open its modules and cannot read another's, on SQL Server and PostgreSQL.</summary>
 public sealed class StateGrantsTests : IDisposable
 {
-    private readonly StateEngines _engines = new();
+    private readonly TestStateDatabases _engines = new();
 
     public void Dispose() => _engines.Dispose();
 
@@ -18,9 +19,9 @@ public sealed class StateGrantsTests : IDisposable
         ? new SqlConnectionStringBuilder(target) { UserID = login, Password = password }.ConnectionString
         : new NpgsqlConnectionStringBuilder(target) { Username = login, Password = password }.ConnectionString;
 
-    private static void CreateLogin(StateEngines.Location location, string login, string password)
+    private static void CreateLogin(TestStateDatabase location, string login, string password)
     {
-        if (location.Engine == StateEngineIds.MsSql)
+        if (location.EngineId == StateEngineIds.MsSql)
         {
             location.Scalar($"CREATE LOGIN [{login}] WITH PASSWORD = '{password}', CHECK_POLICY = OFF;");
             location.Scalar($"CREATE USER [{login}] FOR LOGIN [{login}];");
@@ -29,11 +30,11 @@ public sealed class StateGrantsTests : IDisposable
             location.Scalar($"CREATE ROLE {login} LOGIN PASSWORD '{password}';");
     }
 
-    private static void DropLogin(StateEngines.Location location, string login)
+    private static void DropLogin(TestStateDatabase location, string login)
     {
         try
         {
-            if (location.Engine == StateEngineIds.MsSql)
+            if (location.EngineId == StateEngineIds.MsSql)
             {
                 SqlConnection.ClearAllPools();
                 location.Scalar($"DROP USER [{login}]; DROP LOGIN [{login}];");
@@ -76,10 +77,10 @@ public sealed class StateGrantsTests : IDisposable
     [MemberData(nameof(ServerEngines))]
     public void A_login_granted_only_its_namespaces_opens_its_modules_and_cannot_read_another(string engine)
     {
-        var location = _engines.Provision(engine);
+        var location = _engines.Create(engine);
         var alpha = Module("alpha");
         var beta = Module("beta");
-        var admin = location.Open([alpha, beta]);
+        var admin = location.Open([alpha, beta], StateScope.Install);
         Run(admin, "INSERT INTO " + admin.Layout!.Table("beta", "item") + " (id, label) VALUES ('b1', 'private to beta');");
 
         var login = "grant_" + Guid.NewGuid().ToString("N")[..12];
@@ -89,7 +90,7 @@ public sealed class StateGrantsTests : IDisposable
         {
             foreach (var statement in StateGrants.Statements(StateLayout.Create(engine, [alpha]), login, GrantLevel.Runtime))
                 location.Scalar(statement);
-            var limited = LimitedConnection(engine, location.Target, login, password);
+            var limited = LimitedConnection(engine, location.RealConnection, login, password);
 
             // the modules it uses open (nothing to apply, so no DDL) and work
             var own = new StateDatabase(engine, limited, StateLayout.Create(engine, [alpha]));
@@ -112,9 +113,9 @@ public sealed class StateGrantsTests : IDisposable
     [MemberData(nameof(ServerEngines))]
     public void Applying_a_migration_needs_the_migrate_level_and_the_runtime_level_cannot(string engine)
     {
-        var location = _engines.Provision(engine);
+        var location = _engines.Create(engine);
         var v1 = Module("alpha");
-        location.Open([v1]);
+        location.Open([v1], StateScope.Install);
         var v2 = Module("alpha", "CREATE TABLE {table:extra} (id {{key}} PRIMARY KEY);");
 
         var runtimeLogin = "rt_" + Guid.NewGuid().ToString("N")[..12];
@@ -128,13 +129,13 @@ public sealed class StateGrantsTests : IDisposable
             foreach (var statement in StateGrants.Statements(StateLayout.Create(engine, [v1]), migrateLogin, GrantLevel.Migrate)) location.Scalar(statement);
 
             // the service that runs cannot upgrade the database under itself
-            Assert.ThrowsAny<System.Data.Common.DbException>(() => new StateDatabase(engine, LimitedConnection(engine, location.Target, runtimeLogin, password), StateLayout.Create(engine, [v2])));
+            Assert.ThrowsAny<System.Data.Common.DbException>(() => new StateDatabase(engine, LimitedConnection(engine, location.RealConnection, runtimeLogin, password), StateLayout.Create(engine, [v2])));
 
             // the login that upgrades can, and the runtime login then opens the new version
-            var upgraded = new StateDatabase(engine, LimitedConnection(engine, location.Target, migrateLogin, password), StateLayout.Create(engine, [v2]));
+            var upgraded = new StateDatabase(engine, LimitedConnection(engine, location.RealConnection, migrateLogin, password), StateLayout.Create(engine, [v2]));
             Run(upgraded, "INSERT INTO " + upgraded.Layout!.Table("alpha", "extra") + " (id) VALUES ('e1');");
             foreach (var statement in StateGrants.Statements(StateLayout.Create(engine, [v2]), runtimeLogin, GrantLevel.Runtime)) location.Scalar(statement);
-            var running = new StateDatabase(engine, LimitedConnection(engine, location.Target, runtimeLogin, password), StateLayout.Create(engine, [v2]));
+            var running = new StateDatabase(engine, LimitedConnection(engine, location.RealConnection, runtimeLogin, password), StateLayout.Create(engine, [v2]));
             Run(running, "INSERT INTO " + running.Layout!.Table("alpha", "extra") + " (id) VALUES ('e2');");
         }
         finally

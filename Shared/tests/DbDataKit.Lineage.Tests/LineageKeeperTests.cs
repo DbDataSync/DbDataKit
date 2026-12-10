@@ -1,3 +1,5 @@
+using DbDataKit.State;
+using DbDataKit.Testing.State;
 using DbDataKit.State.Tests;
 
 namespace DbDataKit.Lineage.Tests;
@@ -8,17 +10,17 @@ namespace DbDataKit.Lineage.Tests;
 /// </summary>
 public sealed class LineageKeeperTests : IDisposable
 {
-    private readonly StateEngines _engines = new();
+    private readonly TestStateDatabases _engines = new();
     private static readonly DateTimeOffset Start = new(2026, 11, 12, 0, 0, 0, TimeSpan.Zero);
 
     public void Dispose() => _engines.Dispose();
 
-    public static TheoryData<string> Engines => StateEngines.Engines;
+    public static TheoryData<string> Engines => [.. TestEngines.ServerIds];
 
     private (LineageKeeper Keeper, LineageStore Store, StateTestClock Clock) Open(string engine)
     {
         var clock = new StateTestClock(Start);
-        var store = new LineageStore(_engines.Provision(engine).Open([LineageModule.Module], time: clock), "dbdatasync");
+        var store = new LineageStore(_engines.Create(engine).Open([LineageModule.Module], StateScope.Install, time: clock), "dbdatasync");
         return (new LineageKeeper(store, "sync", clock), store, clock);
     }
 

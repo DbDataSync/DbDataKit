@@ -1,3 +1,4 @@
+using DbDataKit.Testing.State;
 using System.Data.Common;
 using System.Globalization;
 using System.Security.Cryptography;
@@ -14,7 +15,7 @@ public sealed partial class StateSnapshotWriterTests : IDisposable
 {
     private static readonly DateTimeOffset Start = DateTimeOffset.Parse("2026-11-07T09:00:00Z");
 
-    private readonly StateEngines _engines = new();
+    private readonly TestStateDatabases _engines = new();
     private readonly List<string> _directories = [];
     private readonly StateTestClock _clock = new(Start);
 
@@ -39,7 +40,7 @@ public sealed partial class StateSnapshotWriterTests : IDisposable
         return path;
     }
 
-    private StateDatabase Open(string engine, params StateModule[] modules) => _engines.Provision(engine).Open(modules, StateScope.Standalone, time: _clock);
+    private StateDatabase Open(string engine, params StateModule[] modules) => _engines.Create(engine).Open(modules, StateScope.Standalone, time: _clock);
 
     private static Task<SnapshotResult> Export(StateDatabase database, string directory, StateModule[]? modules = null, SnapshotOptions? options = null, IProgress<SnapshotProgress>? progress = null, CancellationToken ct = default) =>
         StateSnapshotWriter.WriteAsync(database, modules ?? [.. database.Layout!.Namespaces.Select(n => n.Module)], StateScope.Standalone, directory, options ?? SnapshotOptions.Default, progress, ct);
@@ -75,7 +76,7 @@ public sealed partial class StateSnapshotWriterTests : IDisposable
     // ---------------------------------------------------------------- populated state
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public async Task An_export_of_a_populated_state_has_manifest_counts_equal_to_the_tables(string engine)
     {
         var database = Open(engine, SnapshotPopulate.Modules);
@@ -188,7 +189,7 @@ public sealed partial class StateSnapshotWriterTests : IDisposable
         files.Table(module, table).GetProperty("columns").EnumerateArray().Select(c => c.GetProperty("name").GetString()).ToList().IndexOf(column);
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public async Task Exporting_twice_gives_the_same_digests_for_every_table_and_payload(string engine)
     {
         var database = Open(engine, SnapshotPopulate.Modules);
@@ -239,7 +240,7 @@ public sealed partial class StateSnapshotWriterTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public async Task Every_logical_type_is_written_in_its_neutral_form_and_the_columns_are_typed_from_the_templates(string engine)
     {
         var database = Open(engine, SnapshotTestModules.Types);
@@ -299,7 +300,7 @@ public sealed partial class StateSnapshotWriterTests : IDisposable
         var digests = new Dictionary<string, Dictionary<string, (string Digest, string Sha)>>();
         foreach (var engine in new[] { StateEngineIds.Sqlite, StateEngineIds.MsSql, StateEngineIds.Postgres })
         {
-            if (!StateEngines.Available(engine)) continue;
+            if (!TestEngines.Available(engine)) continue;
             var database = Open(engine, SnapshotTestModules.Types);
             FillTypes(database);
             var directory = NewDirectory();
@@ -331,7 +332,7 @@ public sealed partial class StateSnapshotWriterTests : IDisposable
     {
         foreach (var engine in new[] { StateEngineIds.Sqlite, StateEngineIds.MsSql, StateEngineIds.Postgres })
         {
-            if (!StateEngines.Available(engine)) continue;
+            if (!TestEngines.Available(engine)) continue;
             var database = Open(engine, SnapshotTestModules.Types);
             FillTypes(database);
             var directory = NewDirectory();
@@ -352,7 +353,7 @@ public sealed partial class StateSnapshotWriterTests : IDisposable
         await Assert.ThrowsAsync<SnapshotRefusedException>(() => Export(database, directory, options: options));
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public async Task A_live_serving_instance_makes_the_export_refuse_naming_it_until_its_lease_runs_out(string engine)
     {
         var database = Open(engine, SnapshotTestModules.Serving, SnapshotTestModules.Types);
@@ -381,7 +382,7 @@ public sealed partial class StateSnapshotWriterTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public async Task A_runner_instance_inside_its_lease_makes_the_export_refuse_naming_it(string engine)
     {
         var database = Open(engine, SnapshotTestModules.Runner);
@@ -401,9 +402,9 @@ public sealed partial class StateSnapshotWriterTests : IDisposable
     [Fact]
     public async Task A_sqlite_file_another_process_holds_makes_the_export_refuse_naming_the_file()
     {
-        var location = _engines.Provision(StateEngineIds.Sqlite);
+        var location = _engines.Create(StateEngineIds.Sqlite);
         var database = location.Open([SnapshotTestModules.Types], StateScope.Standalone, time: _clock);
-        using var holder = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = location.Target, Pooling = false }.ToString());
+        using var holder = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = location.RealConnection, Pooling = false }.ToString());
         holder.Open();
         using (var begin = holder.CreateCommand())
         {
@@ -414,7 +415,7 @@ public sealed partial class StateSnapshotWriterTests : IDisposable
         var refusal = await Refused(database, NewDirectory());
 
         Assert.Equal(SnapshotRefusal.FileHeld, refusal.Reason);
-        Assert.Contains(location.Target, refusal.Message);
+        Assert.Contains(location.RealConnection, refusal.Message);
         Assert.Contains("another process", refusal.Message);
 
         // forced, a file that is only being written to by somebody else is still read
@@ -495,7 +496,7 @@ public sealed partial class StateSnapshotWriterTests : IDisposable
         Assert.Equal(SnapshotRefusal.UnknownModule, refusal.Reason);
         Assert.Contains("runs", refusal.Message);
 
-        var old = _engines.Open(StateEngineIds.Sqlite);
+        var old = _engines.Create(StateEngineIds.Sqlite).Open(StateTestSchema.Standard);
         var unsupported = await Assert.ThrowsAsync<SnapshotRefusedException>(() => StateSnapshotWriter.WriteAsync(old, [], StateScope.Standalone, NewDirectory(), SnapshotOptions.Default, null, CancellationToken.None));
         Assert.Equal(SnapshotRefusal.Unsupported, unsupported.Reason);
     }
@@ -514,7 +515,7 @@ public sealed partial class StateSnapshotWriterTests : IDisposable
     // ---------------------------------------------------------------- secrets
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public async Task A_secret_is_in_the_snapshot_only_as_the_ciphertext_that_was_stored(string engine)
     {
         var database = Open(engine, SnapshotTestModules.Trust);

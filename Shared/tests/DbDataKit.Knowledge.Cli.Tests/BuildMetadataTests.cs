@@ -1,7 +1,7 @@
+using DbDataKit.Testing.State;
 using System.Text.Json.Nodes;
 using DbDataKit.Knowledge.Cli;
 using DbDataKit.State;
-using DbDataKit.State.Tests;
 
 namespace DbDataKit.Knowledge.Cli.Tests;
 
@@ -13,7 +13,7 @@ public sealed class BuildMetadataTests : IDisposable
 {
     private static readonly DateTimeOffset Start = DateTimeOffset.Parse("2026-11-12T11:00:00Z");
 
-    private readonly StateEngines _engines = new();
+    private readonly TestStateDatabases _engines = new();
 
     public void Dispose() => _engines.Dispose();
 
@@ -100,10 +100,10 @@ public sealed class BuildMetadataTests : IDisposable
     // ---- the life cycle, on every engine ----
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.Servers), MemberType = typeof(TestEngines))]
     public async Task A_publish_writes_the_kind_the_module_renders_an_item_per_model_and_column_and_a_dropped_model_disappears_at_the_next_publish(string engine)
     {
-        var database = _engines.Provision(engine).Open([DefinitionsModule.Module, PayloadStore.Module, KnowledgeModule.GroupModule], new StateScope(Group: "main"), time: new StateTestClock(Start));
+        var database = _engines.Create(engine).Open([DefinitionsModule.Module, PayloadStore.Module, KnowledgeModule.GroupModule], new StateScope(Group: "main"), time: new StateTestClock(Start));
         var payloads = new PayloadStore(database);
         var publisher = new DefinitionPublisher(database, BuildMetadataDefinitions.Registry(), payloads, "serving");
         var store = new KnowledgeStore(database);

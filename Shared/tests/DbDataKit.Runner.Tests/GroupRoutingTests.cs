@@ -1,3 +1,4 @@
+using DbDataKit.Testing.State;
 using DbDataKit.Monitoring;
 using DbDataKit.Runner.Execution;
 using DbDataKit.Runner.Scheduler;
@@ -11,7 +12,7 @@ namespace DbDataKit.Runner.Tests;
 /// <summary>Plan 28a R11 and R12: instances with a lease, a runner that lost its item is told, labels and routing, and the activation check.</summary>
 public sealed class GroupRoutingTests
 {
-    public static TheoryData<string> Engines => StateEngines.Engines;
+    public static TheoryData<string> Engines => [.. TestEngines.ServerIds];
 
     private static string Owner => $"{Package}/{Channel}";
 

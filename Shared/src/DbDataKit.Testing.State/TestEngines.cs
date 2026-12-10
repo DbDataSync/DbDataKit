@@ -88,6 +88,9 @@ public static class TestEngines
             $"'{engine}' is not a state engine a test database is made on: use postgres, mssql, sqlite, postgres16, mssql2022 or {AnyServer}.", nameof(engine));
     }
 
+    /// <summary>Whether a database can be made on <paramref name="engine"/> (as <see cref="For"/> takes it) here, for a test that covers every engine that is up.</summary>
+    public static bool Available(string? engine) => For(engine).Unavailable() is null;
+
     /// <summary>Whether <paramref name="engine"/> (as <see cref="For"/> takes it) is a server engine.</summary>
     public static bool IsServer(string? engine) => For(engine).IsServer;
 

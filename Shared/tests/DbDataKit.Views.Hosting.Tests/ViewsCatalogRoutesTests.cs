@@ -1,6 +1,6 @@
+using DbDataKit.Testing.State;
 using System.Text.Json.Nodes;
 using DbDataKit.State;
-using DbDataKit.State.Tests;
 using DbDataKit.Views.Tests;
 
 namespace DbDataKit.Views.Hosting.Tests;
@@ -8,7 +8,7 @@ namespace DbDataKit.Views.Hosting.Tests;
 /// <summary>Plan 32 RC03: the merged report catalog over REST: our own documents beside an external catalog, per person, with the problems of a provider that is down and the audit.</summary>
 public sealed class ViewsCatalogRoutesTests : IDisposable
 {
-    private readonly StateEngines engines = new();
+    private readonly TestStateDatabases engines = new();
 
     public void Dispose() => engines.Dispose();
 

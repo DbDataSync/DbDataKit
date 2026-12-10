@@ -20,6 +20,17 @@ public sealed class TestStateDatabases : IDisposable
         return _databases[name] = TestStateDatabase.Create(engine);
     }
 
+    /// <summary>
+    /// A new database on <paramref name="engine"/> (as <see cref="TestEngines.For"/> takes it; null is the run's engine), dropped with the others:
+    /// for a theory over the engines whose test makes one or more databases.
+    /// </summary>
+    public TestStateDatabase Create(string? engine = null)
+    {
+        var database = TestStateDatabase.Create(engine);
+        _databases[database.Name] = database;
+        return database;
+    }
+
     /// <summary>The state over the database of <paramref name="name"/> with <paramref name="modules"/>, migrated.</summary>
     public StateDatabase Open(string name, IEnumerable<StateModule> modules, StateScope? scope = null) => this[name].Open(modules, scope);
 

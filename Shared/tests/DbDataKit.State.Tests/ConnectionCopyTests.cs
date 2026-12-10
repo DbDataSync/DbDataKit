@@ -1,3 +1,4 @@
+using DbDataKit.Testing.State;
 using DbDataKit.State.Snapshots;
 
 namespace DbDataKit.State.Tests;
@@ -5,12 +6,12 @@ namespace DbDataKit.State.Tests;
 /// <summary>Plan 27a IX23: the runner's copies of console connections (<c>runner.connection_copy</c>) and the posture choices of bindings kept in the same shape by the console (<c>bindings.posture_choice</c>), on every engine.</summary>
 public sealed class ConnectionCopyTests : IDisposable
 {
-    private readonly StateEngines _engines = new();
+    private readonly TestStateDatabases _engines = new();
     private readonly StateTestClock _clock = new(DateTimeOffset.Parse("2026-11-11T10:00:00Z"));
 
     public void Dispose() => _engines.Dispose();
 
-    private StateDatabase Open(string engine) => _engines.Provision(engine).Open([RunnerModule.Module, BindingPostureModule.Module], StateScope.Standalone, time: _clock);
+    private StateDatabase Open(string engine) => _engines.Create(engine).Open([RunnerModule.Module, BindingPostureModule.Module], StateScope.Standalone, time: _clock);
 
     [Fact]
     public void The_bindings_module_follows_the_conventions_and_is_kept_per_install_with_one_table()
@@ -31,7 +32,7 @@ public sealed class ConnectionCopyTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void A_copy_is_put_replaced_read_listed_and_removed(string engine)
     {
         var copies = new ConnectionCopies(Open(engine));
@@ -53,7 +54,7 @@ public sealed class ConnectionCopyTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void The_same_posture_code_keeps_a_choice_in_each_modules_own_table_and_keeps_the_date_of_a_choice_that_moved(string engine)
     {
         var database = Open(engine);

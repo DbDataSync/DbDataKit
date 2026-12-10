@@ -1,3 +1,4 @@
+using DbDataKit.Testing.State;
 namespace DbDataKit.State.Tests;
 
 /// <summary>Plan 30's life cycle (R15) on the <c>definitions</c> module, on every engine: publish serve and stage, activate, switch, rollback, retire, bindings, dependencies, status, artifacts.</summary>
@@ -5,7 +6,7 @@ public sealed class DefinitionPublisherTests : IDisposable
 {
     private static readonly DateTimeOffset Start = DateTimeOffset.Parse("2026-11-06T12:00:00Z");
 
-    private readonly StateEngines _engines = new();
+    private readonly TestStateDatabases _engines = new();
 
     public void Dispose() => _engines.Dispose();
 
@@ -26,7 +27,7 @@ public sealed class DefinitionPublisherTests : IDisposable
     private (DefinitionPublisher Publisher, StateDatabase Database, StateTestClock Clock) Open(string engine, string? target = null)
     {
         var clock = new StateTestClock(Start);
-        var database = _engines.Provision(engine).Open([DefinitionsModule.Module, PayloadStore.Module], new StateScope(Group: "main"), time: clock);
+        var database = _engines.Create(engine).Open([DefinitionsModule.Module, PayloadStore.Module], new StateScope(Group: "main"), time: clock);
         return (new DefinitionPublisher(database, Kinds(), new PayloadStore(database), target), database, clock);
     }
 
@@ -37,7 +38,7 @@ public sealed class DefinitionPublisherTests : IDisposable
     public void The_definitions_module_still_follows_the_conventions() => Assert.Empty(StateConventions.Violations(DefinitionsModule.Module));
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void A_serving_kind_goes_through_publish_switch_rollback_and_retire(string engine)
     {
         var (publisher, database, _) = Open(engine);
@@ -64,7 +65,7 @@ public sealed class DefinitionPublisherTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void A_runner_kind_is_staged_by_default_and_runs_the_old_version_until_it_is_activated(string engine)
     {
         var (publisher, database, _) = Open(engine, "runner");
@@ -90,7 +91,7 @@ public sealed class DefinitionPublisherTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void The_same_content_again_changes_nothing_and_a_retry_with_a_stale_expected_version_is_not_a_conflict(string engine)
     {
         var (publisher, database, _) = Open(engine);
@@ -113,11 +114,11 @@ public sealed class DefinitionPublisherTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public async Task Two_publishes_at_once_with_one_expected_version_leave_one_winner_and_a_refusal_with_the_current_version(string engine)
     {
         // plan 20 O19: two instances of a group publish at the same moment, each having looked at version 1; the shared state lets exactly one through
-        var location = _engines.Provision(engine);
+        var location = _engines.Create(engine);
         DefinitionPublisher Instance()
         {
             var database = location.Open([DefinitionsModule.Module, PayloadStore.Module], new StateScope(Group: "main"));
@@ -148,7 +149,7 @@ public sealed class DefinitionPublisherTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void A_stale_expected_version_is_refused_and_changes_nothing(string engine)
     {
         var (publisher, database, _) = Open(engine);
@@ -173,7 +174,7 @@ public sealed class DefinitionPublisherTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void A_promotion_with_an_unbound_slot_is_refused_naming_the_slot_and_the_channel(string engine)
     {
         var (publisher, database, _) = Open(engine);
@@ -195,7 +196,7 @@ public sealed class DefinitionPublisherTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void A_slot_a_manifest_declares_is_checked_when_the_version_is_staged_and_activated(string engine)
     {
         var (publisher, _, _) = Open(engine);
@@ -209,7 +210,7 @@ public sealed class DefinitionPublisherTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void A_channel_without_a_binding_reads_production_for_a_read_slot_and_refuses_a_write_slot_naming_slot_and_channel(string engine)
     {
         var (publisher, _, _) = Open(engine);
@@ -250,7 +251,7 @@ public sealed class DefinitionPublisherTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void A_dependency_that_is_not_active_in_the_channel_is_refused_naming_it(string engine)
     {
         var (publisher, _, _) = Open(engine);
@@ -275,7 +276,7 @@ public sealed class DefinitionPublisherTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void An_unknown_kind_a_failed_validator_and_a_wrong_target_are_refused_naming_the_thing(string engine)
     {
         var (publisher, database, _) = Open(engine, "serving");
@@ -299,7 +300,7 @@ public sealed class DefinitionPublisherTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void Trusted_code_is_staged_and_needs_an_approval_before_it_is_active(string engine)
     {
         var (publisher, _, _) = Open(engine);
@@ -317,7 +318,7 @@ public sealed class DefinitionPublisherTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void A_staged_version_activates_when_every_live_instance_is_ready_and_not_before(string engine)
     {
         var (publisher, database, _) = Open(engine);
@@ -347,7 +348,7 @@ public sealed class DefinitionPublisherTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void A_staged_version_held_for_its_preflight_is_not_activated_by_itself_and_an_administrators_activation_ends_the_hold(string engine)
     {
         var (publisher, database, _) = Open(engine);
@@ -380,7 +381,7 @@ public sealed class DefinitionPublisherTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void One_failed_instance_blocks_automatic_activation_but_an_administrator_can_activate_anyway_and_it_is_recorded(string engine)
     {
         var (publisher, database, _) = Open(engine);
@@ -456,7 +457,7 @@ public sealed class DefinitionPublisherTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void A_file_unchanged_between_versions_is_stored_once(string engine)
     {
         var (publisher, database, _) = Open(engine);
@@ -485,7 +486,7 @@ public sealed class DefinitionPublisherTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void A_version_that_changes_only_its_file_list_is_a_new_version_and_a_missing_file_is_refused(string engine)
     {
         var (publisher, database, _) = Open(engine);
@@ -507,7 +508,7 @@ public sealed class DefinitionPublisherTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void Status_is_listed_per_definition_and_channel_gone_instances_are_shown_and_retention_removes_them(string engine)
     {
         var (publisher, database, clock) = Open(engine);
@@ -545,7 +546,7 @@ public sealed class DefinitionPublisherTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void The_older_store_and_the_life_cycle_share_their_rows(string engine)
     {
         var (publisher, database, _) = Open(engine);
@@ -572,7 +573,7 @@ public sealed class DefinitionPublisherTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void A_follower_does_not_apply_a_stage_and_applies_an_activation(string engine)
     {
         var (publisher, database, _) = Open(engine);

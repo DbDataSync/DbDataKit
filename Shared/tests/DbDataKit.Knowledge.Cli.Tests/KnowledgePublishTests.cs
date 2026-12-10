@@ -1,6 +1,6 @@
+using DbDataKit.Testing.State;
 using DbDataKit.Knowledge.Cli;
 using DbDataKit.State;
-using DbDataKit.State.Tests;
 using static DbDataKit.Knowledge.Cli.Tests.Samples;
 
 namespace DbDataKit.Knowledge.Cli.Tests;
@@ -14,14 +14,14 @@ public sealed class KnowledgePublishTests : IDisposable
     private static readonly DateTimeOffset Start = DateTimeOffset.Parse("2026-11-12T09:00:00Z");
     private static readonly string Long = string.Join(' ', Enumerable.Repeat("Revenue is net of returns and discounts and is booked when the order ships.", 12));
 
-    private readonly StateEngines _engines = new();
+    private readonly TestStateDatabases _engines = new();
     private readonly StateTestClock _clock = new(Start);
 
     public void Dispose() => _engines.Dispose();
 
     private (DefinitionPublisher Publisher, PayloadStore Payloads) Open(string engine)
     {
-        var database = _engines.Provision(engine).Open([DefinitionsModule.Module, PayloadStore.Module], new StateScope(Group: "main"), time: _clock);
+        var database = _engines.Create(engine).Open([DefinitionsModule.Module, PayloadStore.Module], new StateScope(Group: "main"), time: _clock);
         var payloads = new PayloadStore(database);
         return (new DefinitionPublisher(database, KnowledgeDefinitions.Registry(), payloads, "serving"), payloads);
     }
@@ -74,7 +74,7 @@ public sealed class KnowledgePublishTests : IDisposable
     // ---- on every engine ----
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.Servers), MemberType = typeof(TestEngines))]
     public void A_project_is_published_staged_activated_and_rolled_back_and_the_same_files_again_change_nothing(string engine)
     {
         var (publisher, payloads) = Open(engine);
@@ -104,7 +104,7 @@ public sealed class KnowledgePublishTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.Servers), MemberType = typeof(TestEngines))]
     public void A_project_with_a_bad_item_is_refused_naming_file_and_line_and_nothing_is_stored(string engine)
     {
         var (publisher, payloads) = Open(engine);
@@ -118,7 +118,7 @@ public sealed class KnowledgePublishTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.Servers), MemberType = typeof(TestEngines))]
     public void An_instruction_that_would_push_an_agent_over_its_budget_is_refused_naming_the_agent(string engine)
     {
         var (publisher, payloads) = Open(engine);

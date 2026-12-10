@@ -7,8 +7,6 @@
     <ProjectReference Include="..\..\src\DbDataKit.Runner\DbDataKit.Runner.csproj" />
     <!-- file connections as the sources of the file trigger (plan 27a IX07) -->
     <ProjectReference Include="..\..\src\DbDataKit.Runner.FileConnections\DbDataKit.Runner.FileConnections.csproj" />
-    <!-- the throwaway state database per engine, the same one the State tests use -->
-    <Compile Include="..\DbDataKit.State.Tests\StateEngines.cs" Link="StateEngines.cs" />
     <Compile Include="..\DbDataKit.State.Tests\SqliteLockGuard.cs" Link="SqliteLockGuard.cs" />
   </ItemGroup>
   <Import Project="..\..\build\DuckDb.Native.targets" />

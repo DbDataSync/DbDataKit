@@ -1,3 +1,4 @@
+using DbDataKit.Testing.State;
 using DbDataKit.Monitoring;
 
 namespace DbDataKit.State.Tests;
@@ -7,12 +8,12 @@ public sealed class RunnerModuleTests : IDisposable
 {
     private static readonly DateTimeOffset Start = DateTimeOffset.Parse("2026-11-07T10:00:00Z");
 
-    private readonly StateEngines _engines = new();
+    private readonly TestStateDatabases _engines = new();
     private readonly StateTestClock _clock = new(Start);
 
     public void Dispose() => _engines.Dispose();
 
-    private StateDatabase Open(string engine) => _engines.Provision(engine).Open([RunnerModule.Module, RunsModule.Module], StateScope.Standalone, time: _clock);
+    private StateDatabase Open(string engine) => _engines.Create(engine).Open([RunnerModule.Module, RunsModule.Module], StateScope.Standalone, time: _clock);
 
     [Fact]
     public void The_module_follows_the_conventions()
@@ -32,7 +33,7 @@ public sealed class RunnerModuleTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void The_layout_builds_and_every_table_is_there(string engine)
     {
         var database = Open(engine);
@@ -48,7 +49,7 @@ public sealed class RunnerModuleTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void An_instance_is_live_until_its_lease_runs_out_and_a_heartbeat_renews_it(string engine)
     {
         var instances = new RunnerInstances(Open(engine));
@@ -71,7 +72,7 @@ public sealed class RunnerModuleTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void An_instance_marked_gone_is_not_live_and_cannot_heartbeat_again(string engine)
     {
         var instances = new RunnerInstances(Open(engine));
@@ -87,7 +88,7 @@ public sealed class RunnerModuleTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void Labels_are_set_replaced_and_removed_with_their_source(string engine)
     {
         var instances = new RunnerInstances(Open(engine));
@@ -108,7 +109,7 @@ public sealed class RunnerModuleTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void Capabilities_are_replaced_as_a_whole(string engine)
     {
         var instances = new RunnerInstances(Open(engine));
@@ -132,7 +133,7 @@ public sealed class RunnerModuleTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void A_posture_choice_is_recorded_listed_and_found_for_a_package_or_for_all(string engine)
     {
         var choices = new PostureChoices(Open(engine));
@@ -164,7 +165,7 @@ public sealed class RunnerModuleTests : IDisposable
         new(task, version, schedule, "[{\"after\":\"x\"}]", "{\"timeout\":\"1h\"}", ["gpu", "outside"], "hash-" + task);
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void A_projection_is_replaced_wholesale_for_a_package_and_channel(string engine)
     {
         var projections = new TaskProjections(Open(engine));
@@ -193,7 +194,7 @@ public sealed class RunnerModuleTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void A_replace_that_fails_part_way_leaves_the_old_rows(string engine)
     {
         var projections = new TaskProjections(Open(engine));
@@ -206,7 +207,7 @@ public sealed class RunnerModuleTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void A_trigger_remembers_when_it_fired_and_its_cursor(string engine)
     {
         var triggers = new TriggerStates(Open(engine));
@@ -228,7 +229,7 @@ public sealed class RunnerModuleTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void The_retention_job_removes_a_quiet_instance_with_its_labels_and_capabilities_and_keeps_the_rest(string engine)
     {
         var database = Open(engine);
@@ -257,7 +258,7 @@ public sealed class RunnerModuleTests : IDisposable
     // ---------- the runs columns (migration 2 of the runs module) ----------
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void A_run_keeps_its_package_version_channel_and_attempt_and_reads_back_by_package_and_channel(string engine)
     {
         var runs = new RunStore(Open(engine), "dbdatarunner");
@@ -283,16 +284,16 @@ public sealed class RunnerModuleTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void The_runs_of_before_the_migration_keep_their_rows_and_read_with_null_package_columns(string engine)
     {
-        var location = _engines.Provision(engine);
+        var location = _engines.Create(engine);
         var before = new StateModule(RunsModule.Name, StateScopeKind.Install, [RunsModule.Module.Migrations[0]], retention: RunsModule.Module.Retention);
 
         var id = Guid.NewGuid();
         {
             // the structure of Q12, written with plain statements: the current RunStore names columns the old one does not have
-            var old = location.Open([before], time: _clock);
+            var old = location.Open([before], StateScope.Install, time: _clock);
             using var connection = old.OpenConnection();
             using (var run = old.Command(RunsModule.Name, connection, "INSERT INTO {table:run} (id, service, job_id, started_at, finished_at, outcome, rows_moved) VALUES ($id, $service, $job, $at, $at, $outcome, $rows);"))
             {
@@ -305,7 +306,7 @@ public sealed class RunnerModuleTests : IDisposable
             log.ExecuteNonQuery();
         }
 
-        var database = location.Open([RunsModule.Module], time: _clock);       // opening with the current module applies migration 2
+        var database = location.Open([RunsModule.Module], StateScope.Install, time: _clock);       // opening with the current module applies migration 2
         var store = new RunStore(database, "dbdatasync");
         var kept = store.Get(id)!;
         Assert.Equal(("orders-sync", RunOutcome.Succeeded, 12L), (kept.Run.JobId, kept.Run.Outcome, kept.Run.Rows));
@@ -320,7 +321,7 @@ public sealed class RunnerModuleTests : IDisposable
 
     /// <summary>Plan 28c, E14: a log line replayed from a journal carries its source key and is written once; a live line has none and is always written.</summary>
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void A_replayed_log_line_is_stored_once_and_two_live_ones_are_two(string engine)
     {
         var store = new RunStore(Open(engine), "dbdatasync");

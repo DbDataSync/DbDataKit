@@ -1,22 +1,23 @@
+using DbDataKit.Testing.State;
 namespace DbDataKit.State.Tests;
 
 /// <summary>13a U22: a session's length and idle timeout, on every engine.</summary>
 public sealed class ModuleSessionSettingsTests : IDisposable
 {
-    private readonly StateEngines _engines = new();
+    private readonly TestStateDatabases _engines = new();
     private readonly StateTestClock _clock = new(DateTimeOffset.Parse("2026-11-07T08:00:00Z"));
 
     public void Dispose() => _engines.Dispose();
 
     private (IdentitySessionStore Sessions, IdentityUserStore Users, UserRecord User) Open(string engine, SessionSettings? settings)
     {
-        var database = _engines.Provision(engine).Open([IdentityModule.Module], time: _clock);
+        var database = _engines.Create(engine).Open([IdentityModule.Module], StateScope.Install, time: _clock);
         var users = new IdentityUserStore(database);
         return (new IdentitySessionStore(database, settings), users, users.CreateUser("Ada", null, UserRole.Viewer));
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void The_defaults_are_as_they_were_twelve_hours_from_sign_in_and_no_idle_timeout(string engine)
     {
         var (sessions, users, user) = Open(engine, null);
@@ -31,7 +32,7 @@ public sealed class ModuleSessionSettingsTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void A_length_is_counted_from_sign_in(string engine)
     {
         var (sessions, users, user) = Open(engine, new SessionSettings(TimeSpan.FromHours(2)));
@@ -45,7 +46,7 @@ public sealed class ModuleSessionSettingsTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void With_an_idle_timeout_an_unused_session_is_refused_and_a_used_one_is_not(string engine)
     {
         var (sessions, users, user) = Open(engine, new SessionSettings(TimeSpan.FromHours(12), TimeSpan.FromMinutes(30)));
@@ -67,7 +68,7 @@ public sealed class ModuleSessionSettingsTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void An_idle_timeout_does_not_extend_the_length(string engine)
     {
         var (sessions, users, user) = Open(engine, new SessionSettings(TimeSpan.FromHours(1), TimeSpan.FromMinutes(30)));

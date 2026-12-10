@@ -1,3 +1,4 @@
+using DbDataKit.Testing.State;
 using DbDataKit.Monitoring;
 
 namespace DbDataKit.State.Tests;
@@ -7,18 +8,18 @@ public sealed class RunStoreTests : IDisposable
 {
     private static readonly DateTimeOffset Start = DateTimeOffset.Parse("2026-11-06T08:00:00Z");
 
-    private readonly StateEngines _engines = new();
+    private readonly TestStateDatabases _engines = new();
     private readonly StateTestClock _clock = new(Start);
 
     public void Dispose() => _engines.Dispose();
 
-    private StateDatabase Open(string engine) => _engines.Provision(engine).Open([RunsModule.Module], time: _clock);
+    private StateDatabase Open(string engine) => _engines.Create(engine).Open([RunsModule.Module], StateScope.Install, time: _clock);
 
     [Fact]
     public void The_module_follows_the_conventions() => Assert.Empty(StateConventions.Violations(RunsModule.Module));
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void A_run_is_recorded_from_its_start_to_its_end_with_the_failure_classified(string engine)
     {
         var runs = new RunStore(Open(engine), "dbdatasync");
@@ -38,7 +39,7 @@ public sealed class RunStoreTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void A_run_ends_once_and_takes_the_queues_run_id_when_it_has_one(string engine)
     {
         var runs = new RunStore(Open(engine), "dbdatabuild");
@@ -53,7 +54,7 @@ public sealed class RunStoreTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void A_build_run_and_a_sync_run_read_back_through_one_query_and_each_service_can_narrow_it(string engine)
     {
         var database = Open(engine);
@@ -77,7 +78,7 @@ public sealed class RunStoreTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void A_runs_log_is_read_in_order_a_page_at_a_time(string engine)
     {
         var runs = new RunStore(Open(engine), "dbdatasync");
@@ -97,7 +98,7 @@ public sealed class RunStoreTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void A_run_recorded_in_a_transaction_stands_or_falls_with_it(string engine)
     {
         var database = Open(engine);
@@ -114,7 +115,7 @@ public sealed class RunStoreTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void Runs_left_running_by_a_process_that_went_away_are_marked_interrupted(string engine)
     {
         var database = Open(engine);
@@ -132,7 +133,7 @@ public sealed class RunStoreTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void The_retention_job_removes_old_runs_with_their_logs_and_keeps_recent_ones(string engine)
     {
         var database = Open(engine);

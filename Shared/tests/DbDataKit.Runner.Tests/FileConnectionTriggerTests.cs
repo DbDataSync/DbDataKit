@@ -1,3 +1,4 @@
+using DbDataKit.Testing.State;
 using System.Security.Cryptography;
 using System.Text;
 using DbDataKit.Connections;
@@ -133,7 +134,7 @@ public sealed class FileConnectionTriggerTests
         Assert.Contains("no folder", scheduler.Triggers.Statuses().Single(s => s.Kind == "file").Problem, StringComparison.Ordinal);
     }
 
-    public static TheoryData<string> Engines => StateEngines.Engines;
+    public static TheoryData<string> Engines => [.. TestEngines.ServerIds];
 
     [Fact]
     public async Task A_connection_source_lists_the_files_that_match_oldest_first_with_paths_under_the_folder_reads_them_and_a_missing_folder_has_no_files()

@@ -1,7 +1,7 @@
+using DbDataKit.Testing.State;
 using System.Security.Cryptography;
 using System.Text;
 using DbDataKit.State;
-using DbDataKit.State.Tests;
 
 namespace DbDataKit.Views.Tests;
 
@@ -19,7 +19,7 @@ public sealed class ViewDefinitionTests : IDisposable
     private static readonly byte[] Png = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4];
     private static readonly string PngSha = Convert.ToHexStringLower(SHA256.HashData(Png));
 
-    private readonly StateEngines _engines = new();
+    private readonly TestStateDatabases _engines = new();
     private readonly StateTestClock _clock = new(Start);
 
     public void Dispose() => _engines.Dispose();
@@ -213,7 +213,7 @@ public sealed class ViewDefinitionTests : IDisposable
 
     private Setup Open(string engine)
     {
-        var database = _engines.Provision(engine).Open([DefinitionsModule.Module, PayloadStore.Module], new StateScope(Group: "main"), time: _clock);
+        var database = _engines.Create(engine).Open([DefinitionsModule.Module, PayloadStore.Module], new StateScope(Group: "main"), time: _clock);
         var store = new DefinitionStore(database);
         var payloads = new PayloadStore(database);
         var kinds = new DefinitionKinds().Register(new DefinitionKind("semantic-model", ["serving"], PublishMode.Serve) { Formats = DefinitionFormats.Of(2) });
@@ -231,7 +231,7 @@ public sealed class ViewDefinitionTests : IDisposable
     public void The_definitions_module_is_the_one_the_views_kinds_use() => Assert.Empty(StateConventions.Violations(DefinitionsModule.Module));
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.Servers), MemberType = typeof(TestEngines))]
     public async Task A_fixture_dashboard_and_a_fixture_report_are_published_against_a_model_version_and_followed(string engine)
     {
         var s = Open(engine);
@@ -274,7 +274,7 @@ public sealed class ViewDefinitionTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.Servers), MemberType = typeof(TestEngines))]
     public void A_publish_the_validator_refuses_stores_nothing_and_says_why(string engine)
     {
         var s = Open(engine);
@@ -293,7 +293,7 @@ public sealed class ViewDefinitionTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.Servers), MemberType = typeof(TestEngines))]
     public void A_newer_format_is_refused_naming_kind_name_and_both_numbers(string engine)
     {
         var s = Open(engine);
@@ -313,7 +313,7 @@ public sealed class ViewDefinitionTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.Servers), MemberType = typeof(TestEngines))]
     public void The_registry_lists_and_filters_by_kind(string engine)
     {
         var s = Open(engine);
@@ -330,7 +330,7 @@ public sealed class ViewDefinitionTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.Servers), MemberType = typeof(TestEngines))]
     public void Promotion_moves_the_dashboard_and_the_model_together_and_rollback_restores(string engine)
     {
         var s = Open(engine);
@@ -364,7 +364,7 @@ public sealed class ViewDefinitionTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.Servers), MemberType = typeof(TestEngines))]
     public void A_rollback_does_not_take_a_model_from_under_another_document_that_needs_it(string engine)
     {
         var s = Open(engine);
@@ -388,7 +388,7 @@ public sealed class ViewDefinitionTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.Servers), MemberType = typeof(TestEngines))]
     public void An_image_that_is_not_a_raster_is_refused_when_the_version_is_published(string engine)
     {
         var s = Open(engine);

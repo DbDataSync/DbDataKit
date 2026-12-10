@@ -1,3 +1,4 @@
+using DbDataKit.Testing.State;
 using DbDataKit.Jobs.Api;
 using DbDataKit.State.Snapshots;
 
@@ -12,16 +13,16 @@ public sealed class QualityStoreTests : IDisposable
     private const string Orders = "sqlserver://sql1/sales.dbo.orders";
     private const string Customers = "suite://store-1/entity/customer";
 
-    private readonly StateEngines _engines = new();
+    private readonly TestStateDatabases _engines = new();
 
     public void Dispose() => _engines.Dispose();
 
-    public static TheoryData<string> Engines => StateEngines.Engines;
+    public static TheoryData<string> Engines => [.. TestEngines.AllIds];
 
     private (QualityStore Store, StateDatabase Database, StateTestClock Clock) Open(string engine)
     {
         var clock = new StateTestClock(Start);
-        var database = _engines.Provision(engine).Open([QualityModule.Module], time: clock);
+        var database = _engines.Create(engine).Open([QualityModule.Module], StateScope.Install, time: clock);
         return (new QualityStore(database), database, clock);
     }
 
@@ -78,7 +79,7 @@ public sealed class QualityStoreTests : IDisposable
     [Theory, MemberData(nameof(Engines))]
     public void Two_groups_on_one_database_each_keep_their_own_copy(string engine)
     {
-        var location = _engines.Provision(engine);
+        var location = _engines.Create(engine);
         var one = new QualityStore(location.Open([QualityModule.GroupModule], new StateScope(Group: "serving-a"), time: new StateTestClock(Start)));
         var two = new QualityStore(location.Open([QualityModule.GroupModule], new StateScope(Group: "serving-b"), time: new StateTestClock(Start)));
 
@@ -267,7 +268,7 @@ public sealed class QualityStoreTests : IDisposable
     [Fact]
     public void A_bad_severity_or_on_error_is_refused_before_anything_is_written()
     {
-        var store = new QualityStore(_engines.Provision(StateEngineIds.Sqlite).Open([QualityModule.Module]));
+        var store = new QualityStore(_engines.Create(StateEngineIds.Sqlite).Open([QualityModule.Module], StateScope.Install));
         Assert.Contains("warn or block", Assert.Throws<ArgumentException>(() => store.Record(Result(CheckOutcome.Pass, Start, severity: "high"))).Message);
         Assert.Contains("alert or block", Assert.Throws<ArgumentException>(() => store.Record(Result(CheckOutcome.Pass, Start, onError: "ignore"))).Message);
         Assert.Empty(store.History(Orders, "orders_customer_present"));
@@ -338,29 +339,29 @@ public sealed class QualityStoreTests : IDisposable
     [Theory, MemberData(nameof(Engines))]
     public void A_database_written_by_a_newer_quality_module_is_refused_naming_the_module_the_database_and_both_versions(string engine)
     {
-        var location = _engines.Provision(engine);
+        var location = _engines.Create(engine);
         var newer = new StateModule("quality", StateScopeKind.Install, [.. QualityModule.Module.Migrations, "ALTER TABLE {table:check_result} {{addcolumn}} unit {{key}} NULL;"], retention: QualityModule.Module.Retention);
-        location.Open([newer], appliedBy: "newer-quality 2.0");
+        location.Open([newer], StateScope.Install, appliedBy: "newer-quality 2.0");
 
-        var ex = Assert.Throws<InvalidOperationException>(() => location.Open([QualityModule.Module]));
+        var ex = Assert.Throws<InvalidOperationException>(() => location.Open([QualityModule.Module], StateScope.Install));
 
         Assert.Contains("'quality'", ex.Message);
         Assert.Contains("version 4", ex.Message);
         Assert.Contains("version 3", ex.Message);
         Assert.Contains("newer-quality 2.0", ex.Message);
         Assert.Contains("state database", ex.Message);
-        if (engine == StateEngineIds.Sqlite) Assert.Contains(Path.GetFileName(location.Target), ex.Message);
+        if (engine == StateEngineIds.Sqlite) Assert.Contains(Path.GetFileName(location.RealConnection), ex.Message);
     }
 
     [Theory, MemberData(nameof(Engines))]
     public void An_edited_first_migration_is_refused_the_way_every_shipped_migration_is(string engine)
     {
-        var location = _engines.Provision(engine);
-        location.Open([QualityModule.Module]);
+        var location = _engines.Create(engine);
+        location.Open([QualityModule.Module], StateScope.Install);
         var edited = new StateModule("quality", StateScopeKind.Install, [QualityModule.Module.Migrations[0].Replace("evaluated_at  {{time}} NOT NULL", "evaluated_at  {{time}} NULL", StringComparison.Ordinal), .. QualityModule.Module.Migrations.Skip(1)]);
         Assert.NotEqual(QualityModule.Module.Migrations[0], edited.Migrations[0]);
 
-        var ex = Assert.Throws<InvalidOperationException>(() => location.Open([edited]));
+        var ex = Assert.Throws<InvalidOperationException>(() => location.Open([edited], StateScope.Install));
 
         Assert.Contains("'quality'", ex.Message);
         Assert.Contains("edited", ex.Message);

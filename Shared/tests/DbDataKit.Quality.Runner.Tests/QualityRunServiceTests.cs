@@ -1,6 +1,6 @@
+using DbDataKit.Testing.State;
 using DbDataKit.Jobs.Api;
 using DbDataKit.State;
-using DbDataKit.State.Tests;
 
 namespace DbDataKit.Quality.Runner.Tests;
 
@@ -9,10 +9,10 @@ public sealed class QualityRunServiceTests : IDisposable
 {
     private static readonly DateTimeOffset Start = DateTimeOffset.Parse("2026-11-08T12:00:00Z");
 
-    private readonly StateEngines _engines = new();
+    private readonly TestStateDatabases _engines = new();
     private readonly QualityData _data = new();
 
-    public static TheoryData<string> Engines => StateEngines.Engines;
+    public static TheoryData<string> Engines => [.. TestEngines.ServerIds];
 
     public void Dispose()
     {
@@ -23,7 +23,7 @@ public sealed class QualityRunServiceTests : IDisposable
     private (QualityStore Store, StateTestClock Clock) Open(string engine)
     {
         var clock = new StateTestClock(Start);
-        return (new QualityStore(_engines.Provision(engine).Open([QualityModule.Module], time: clock)), clock);
+        return (new QualityStore(_engines.Create(engine).Open([QualityModule.Module], StateScope.Install, time: clock)), clock);
     }
 
     [Theory, MemberData(nameof(Engines))]

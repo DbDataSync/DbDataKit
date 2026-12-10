@@ -1,3 +1,4 @@
+using DbDataKit.Testing.State;
 using System.Text.Json.Nodes;
 using DbDataKit.Knowledge;
 
@@ -11,11 +12,11 @@ public sealed class GeneratedKnowledgeSyncTests : IDisposable
 {
     private static readonly DateTimeOffset Start = DateTimeOffset.Parse("2026-11-11T09:00:00Z");
 
-    private readonly StateEngines _engines = new();
+    private readonly TestStateDatabases _engines = new();
 
     public void Dispose() => _engines.Dispose();
 
-    public static TheoryData<string> Engines => StateEngines.Engines;
+    public static TheoryData<string> Engines => [.. TestEngines.AllIds];
 
     private sealed class Caller(params string[] readable) : IKnowledgeCaller
     {
@@ -31,7 +32,7 @@ public sealed class GeneratedKnowledgeSyncTests : IDisposable
 
     private static GeneratedSource Source(string name = "Sales", string version = "1") => new("semantic-model", name, version, "main", "finance-data");
 
-    private StateKnowledgeIndex Open(string engine) => new(new KnowledgeStore(_engines.Provision(engine).Open([KnowledgeModule.Module], time: new StateTestClock(Start))), "main");
+    private StateKnowledgeIndex Open(string engine) => new(new KnowledgeStore(_engines.Create(engine).Open([KnowledgeModule.Module], StateScope.Install, time: new StateTestClock(Start))), "main");
 
     private static SubjectCatalog Known() => new SubjectCatalog().Add("semantic-model", "Sales", "measure", "revenue").Add("semantic-model", "Sales", "measure", "orders").Add("semantic-model", "Sales", "dimension", "region");
 

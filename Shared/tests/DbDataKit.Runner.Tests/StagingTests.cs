@@ -1,3 +1,4 @@
+using DbDataKit.Testing.State;
 using DbDataKit.Runner.Execution;
 using DbDataKit.Runner.Scheduler;
 using DbDataKit.Runner.Staging;
@@ -15,19 +16,19 @@ namespace DbDataKit.Runner.Tests;
 /// </summary>
 public sealed class StagingTests
 {
-    public static TheoryData<string> Engines => StateEngines.Engines;
+    public static TheoryData<string> Engines => [.. TestEngines.ServerIds];
 
     private const string Name = "pkg";
     private const string Prod = "prod";
 
     private sealed class Rig : IDisposable
     {
-        private readonly StateEngines _engines = new();
+        private readonly TestStateDatabases _engines = new();
         private readonly string _directory = Directory.CreateTempSubdirectory("dbdatakit-staging-").FullName;
 
         public Rig(string engine, TimeSpan? maxWait = null)
         {
-            Database = _engines.Provision(engine).Open([DefinitionsModule.Module, PayloadStore.Module, ProgressModule.Module, RunnerModule.Module, SchedulingModule.Module, RunsModule.Module], StateScope.Standalone, time: Clock);
+            Database = _engines.Create(engine).Open([DefinitionsModule.Module, PayloadStore.Module, ProgressModule.Module, RunnerModule.Module, SchedulingModule.Module, RunsModule.Module], StateScope.Standalone, time: Clock);
             Publisher = new DefinitionPublisher(Database, null);
             Cache = new ArtifactCache(Path.Combine(_directory, "cache"), new EmptySource());
             Activator = new PackageActivator(Database, Publisher, new ActivationOptions { Poll = TimeSpan.FromMilliseconds(10), MaxWait = maxWait ?? TimeSpan.FromMinutes(10) });

@@ -1,7 +1,7 @@
+using DbDataKit.Testing.State;
 using System.Text.Json.Nodes;
 using DbDataKit.Serving;
 using DbDataKit.State;
-using DbDataKit.State.Tests;
 
 namespace DbDataKit.Views.Hosting.Tests;
 
@@ -11,7 +11,7 @@ namespace DbDataKit.Views.Hosting.Tests;
 /// </summary>
 public sealed class ViewsPreviewTests : IDisposable
 {
-    private readonly StateEngines engines = new();
+    private readonly TestStateDatabases engines = new();
 
     public void Dispose() => engines.Dispose();
 
@@ -40,7 +40,7 @@ public sealed class ViewsPreviewTests : IDisposable
     private IReadOnlyList<AuditRecord> Audited(ViewsHarness h, string verb) => [.. h.Audit.Read(new AuditQuery(Verb: verb, Limit: 500)).Reverse()];
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.Servers), MemberType = typeof(TestEngines))]
     public async Task A_posted_document_is_resolved_for_each_caller_with_their_own_rows(string engine)
     {
         await using var h = await ViewsHarness.StartAsync(engines, engine);
@@ -133,7 +133,7 @@ public sealed class ViewsPreviewTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.Servers), MemberType = typeof(TestEngines))]
     public async Task Nothing_is_written_the_registry_the_files_the_cache_and_the_list_stay_as_they_were(string engine)
     {
         await using var h = await ViewsHarness.StartAsync(engines, engine, cacheTtl: TimeSpan.FromSeconds(30));

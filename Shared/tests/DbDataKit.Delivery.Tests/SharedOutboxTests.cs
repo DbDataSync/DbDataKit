@@ -1,7 +1,7 @@
+using DbDataKit.Testing.State;
 using System.Text;
 using System.Text.Json.Nodes;
 using DbDataKit.State;
-using DbDataKit.State.Tests;
 
 namespace DbDataKit.Delivery.Tests;
 
@@ -11,7 +11,7 @@ namespace DbDataKit.Delivery.Tests;
 /// </summary>
 public sealed class SharedOutboxTests
 {
-    public static TheoryData<string> Engines => StateEngines.Engines;
+    public static TheoryData<string> Engines => [.. TestEngines.ServerIds];
 
     private static SubscriptionFields Fields(string? kind, string channel = "mail", bool preview = false) =>
         new("Weekly sales", "dashboard", "sales", new JsonObject { ["region"] = new JsonArray("east") }, "print", "pdf", null, channel, null, "0 7 * * *", "UTC", preview, kind);

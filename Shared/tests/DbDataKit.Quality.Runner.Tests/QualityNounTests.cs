@@ -1,8 +1,8 @@
+using DbDataKit.Testing.State;
 using System.Text.Json;
 using DbDataKit.Cli;
 using DbDataKit.Quality.Cli;
 using DbDataKit.State;
-using DbDataKit.State.Tests;
 using Json.Schema;
 
 namespace DbDataKit.Quality.Runner.Tests;
@@ -12,10 +12,10 @@ public sealed class QualityNounTests : IDisposable
 {
     private static readonly DateTimeOffset Start = DateTimeOffset.Parse("2026-11-08T12:00:00Z");
 
-    private readonly StateEngines _engines = new();
+    private readonly TestStateDatabases _engines = new();
     private readonly QualityData _data = new();
 
-    public static TheoryData<string> Engines => StateEngines.Engines;
+    public static TheoryData<string> Engines => [.. TestEngines.ServerIds];
 
     public void Dispose()
     {
@@ -25,7 +25,7 @@ public sealed class QualityNounTests : IDisposable
 
     private NounRouter Router(string engine, IReadOnlyList<CheckDefinition> checks, out QualityStore store)
     {
-        var opened = new QualityStore(_engines.Provision(engine).Open([QualityModule.Module], time: new StateTestClock(Start)));
+        var opened = new QualityStore(_engines.Create(engine).Open([QualityModule.Module], StateScope.Install, time: new StateTestClock(Start)));
         store = opened;
         return new NounRouter("demo", [QualityNoun.Create(_data.Source(checks), () => opened)]);
     }
@@ -92,7 +92,7 @@ public sealed class QualityNounTests : IDisposable
     [Theory, MemberData(nameof(Engines))]
     public async Task A_check_that_could_not_run_is_an_error_in_the_document_and_exits_1(string engine)
     {
-        var opened = new QualityStore(_engines.Provision(engine).Open([QualityModule.Module], time: new StateTestClock(Start)));
+        var opened = new QualityStore(_engines.Create(engine).Open([QualityModule.Module], StateScope.Install, time: new StateTestClock(Start)));
         var router = new NounRouter("demo", [QualityNoun.Create(_data.Source([QualityData.NotNullCustomer()], down: true), () => opened)]);
 
         var (exit, root) = await Json(router, "quality", "run");

@@ -1,3 +1,4 @@
+using DbDataKit.Testing.State;
 using System.Collections.Concurrent;
 using DbDataKit.Runner.Execution;
 using DbDataKit.Runner.Limits;
@@ -72,13 +73,13 @@ internal sealed class SchedulerHarness : IDisposable
     public const string Channel = "prod";
     public const string Service = "runner";
 
-    private readonly StateEngines _engines = new();
-    private readonly StateEngines.Location _location;
+    private readonly TestStateDatabases _engines = new();
+    private readonly TestStateDatabase _location;
     private readonly string _directory = Directory.CreateTempSubdirectory("dbdatakit-sched-").FullName;
 
     public SchedulerHarness(string engine)
     {
-        _location = _engines.Provision(engine);
+        _location = _engines.Create(engine);
         Database = OpenDatabase();
         Cache = new ArtifactCache(Path.Combine(_directory, "cache"), new EmptySource());
     }

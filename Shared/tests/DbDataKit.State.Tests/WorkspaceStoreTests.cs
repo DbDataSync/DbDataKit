@@ -1,3 +1,4 @@
+using DbDataKit.Testing.State;
 using DbDataKit.State.Snapshots;
 
 namespace DbDataKit.State.Tests;
@@ -10,16 +11,16 @@ public sealed class WorkspaceStoreTests : IDisposable
 {
     private static readonly DateTimeOffset Start = DateTimeOffset.Parse("2026-11-09T12:00:00Z");
 
-    private readonly StateEngines _engines = new();
+    private readonly TestStateDatabases _engines = new();
 
     public void Dispose() => _engines.Dispose();
 
-    public static TheoryData<string> Engines => StateEngines.Engines;
+    public static TheoryData<string> Engines => [.. TestEngines.AllIds];
 
     private (WorkspaceStore Store, StateDatabase Database, StateTestClock Clock) Open(string engine)
     {
         var clock = new StateTestClock(Start);
-        var database = _engines.Provision(engine).Open([WorkspaceModule.Module], StateScope.Standalone, time: clock);
+        var database = _engines.Create(engine).Open([WorkspaceModule.Module], StateScope.Standalone, time: clock);
         return (new WorkspaceStore(database), database, clock);
     }
 
@@ -67,7 +68,7 @@ public sealed class WorkspaceStoreTests : IDisposable
     [Theory, MemberData(nameof(Engines))]
     public void Two_services_on_one_database_each_keep_their_own_copy(string engine)
     {
-        var location = _engines.Provision(engine);
+        var location = _engines.Create(engine);
         var one = new WorkspaceStore(location.Open([WorkspaceModule.Module], new StateScope(Group: "main", Service: "workspace-a"), time: new StateTestClock(Start)));
         var two = new WorkspaceStore(location.Open([WorkspaceModule.Module], new StateScope(Group: "main", Service: "workspace-b"), time: new StateTestClock(Start)));
 
@@ -184,7 +185,7 @@ public sealed class WorkspaceStoreTests : IDisposable
     [Theory, MemberData(nameof(Engines))]
     public void A_database_of_the_first_version_loses_its_publisher_key_references_and_keeps_the_rest(string engine)
     {
-        var location = _engines.Provision(engine);
+        var location = _engines.Create(engine);
         var first = new StateModule("workspace", StateScopeKind.Service, [WorkspaceModule.Module.Migrations[0]], retention: WorkspaceModule.Module.Retention);
         var old = location.Open([first], StateScope.Standalone, time: new StateTestClock(Start));
         new WorkspaceStore(old).AddProject("orders", "app", null, null, "ada");
@@ -231,7 +232,7 @@ public sealed class WorkspaceStoreTests : IDisposable
     [Theory, MemberData(nameof(Engines))]
     public void A_database_written_by_a_newer_workspace_module_is_refused_naming_the_module_the_database_and_both_versions(string engine)
     {
-        var location = _engines.Provision(engine);
+        var location = _engines.Create(engine);
         var newer = new StateModule("workspace", StateScopeKind.Service, [.. WorkspaceModule.Module.Migrations, "ALTER TABLE {table:build} {{addcolumn}} unit {{key}} NULL;"], retention: WorkspaceModule.Module.Retention);
         location.Open([newer], StateScope.Standalone, appliedBy: "newer-workspace 2.0");
 
@@ -247,7 +248,7 @@ public sealed class WorkspaceStoreTests : IDisposable
     [Theory, MemberData(nameof(Engines))]
     public void An_edited_first_migration_is_refused_the_way_every_shipped_migration_is(string engine)
     {
-        var location = _engines.Provision(engine);
+        var location = _engines.Create(engine);
         location.Open([WorkspaceModule.Module], StateScope.Standalone);
         var edited = new StateModule("workspace", StateScopeKind.Service, [WorkspaceModule.Module.Migrations[0].Replace("occurred_at  {{time}} NOT NULL", "occurred_at  {{time}} NULL", StringComparison.Ordinal), .. WorkspaceModule.Module.Migrations.Skip(1)]);
         Assert.NotEqual(WorkspaceModule.Module.Migrations[0], edited.Migrations[0]);

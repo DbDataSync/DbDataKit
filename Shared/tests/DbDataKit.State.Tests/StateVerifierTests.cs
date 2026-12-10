@@ -1,3 +1,4 @@
+using DbDataKit.Testing.State;
 using System.Data;
 using DbDataKit.State.Snapshots;
 using DbDataKit.State.Verification;
@@ -7,7 +8,7 @@ namespace DbDataKit.State.Tests;
 /// <summary>Plan 29b slice X03: two live state databases compared by row count and digest of the logical values, on SQLite, PostgreSQL and SQL Server and across every pair of them.</summary>
 public sealed class StateVerifierTests : IDisposable
 {
-    private readonly StateEngines _engines = new();
+    private readonly TestStateDatabases _engines = new();
 
     private readonly List<string> _directories = [];
 
@@ -52,7 +53,7 @@ public sealed class StateVerifierTests : IDisposable
 
     private StateDatabase OpenPopulated(string engine, params StateModule[] modules)
     {
-        var database = _engines.Provision(engine).Open(modules.Length == 0 ? AllModules : modules, StateScope.Standalone);
+        var database = _engines.Create(engine).Open(modules.Length == 0 ? AllModules : modules, StateScope.Standalone);
         if (modules.Length == 0) Populate(database);
         return database;
     }
@@ -134,7 +135,7 @@ public sealed class StateVerifierTests : IDisposable
     private static readonly StateModule[] WithoutPayloads = [.. AllModules.Where(m => m.Name != PayloadStore.ModuleName)];
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public async Task A_database_verifies_against_the_manifest_of_its_own_snapshot_and_a_change_after_the_export_fails_naming_the_table(string engine)
     {
         var database = OpenPopulated(engine, WithoutPayloads);
@@ -169,7 +170,7 @@ public sealed class StateVerifierTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void A_changed_row_is_found_and_named(string engine)
     {
         var left = OpenPopulated(engine);
@@ -188,7 +189,7 @@ public sealed class StateVerifierTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void A_missing_row_and_an_extra_row_are_found_and_named(string engine)
     {
         var left = OpenPopulated(engine);
@@ -210,7 +211,7 @@ public sealed class StateVerifierTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void A_changed_payload_byte_is_found_when_the_options_say_to_hash_the_bytes(string engine)
     {
         var left = OpenPopulated(engine);
@@ -230,7 +231,7 @@ public sealed class StateVerifierTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void A_changed_stored_payload_hash_is_found_without_reading_the_bytes(string engine)
     {
         var left = OpenPopulated(engine);
@@ -246,11 +247,11 @@ public sealed class StateVerifierTests : IDisposable
         new[] { "CREATE TABLE {table:thing} (id {{key}} PRIMARY KEY, label {{text}} NULL);", "ALTER TABLE {table:thing} {{addcolumn}} note {{text}} NULL;", "ALTER TABLE {table:thing} {{addcolumn}} more {{text}} NULL;" }[..migrations]);
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void A_differing_module_version_is_named_and_its_tables_are_not_compared(string engine)
     {
-        var left = _engines.Provision(engine).Open([Things(2), PayloadStore.Module], StateScope.Standalone);
-        var right = _engines.Provision(engine).Open([Things(3), RunsModule.Module], StateScope.Standalone);
+        var left = _engines.Create(engine).Open([Things(2), PayloadStore.Module], StateScope.Standalone);
+        var right = _engines.Create(engine).Open([Things(3), RunsModule.Module], StateScope.Standalone);
 
         var report = new StateVerifier().Verify(left, right);
 
@@ -364,12 +365,12 @@ public sealed class StateVerifierTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void A_table_of_fifty_thousand_rows_is_compared_in_pages_with_bounded_memory(string engine)
     {
         const int rows = 50_000;
-        var left = _engines.Provision(engine).Open([RunsModule.Module], StateScope.Standalone);
-        var right = _engines.Provision(engine).Open([RunsModule.Module], StateScope.Standalone);
+        var left = _engines.Create(engine).Open([RunsModule.Module], StateScope.Standalone);
+        var right = _engines.Create(engine).Open([RunsModule.Module], StateScope.Standalone);
         var filler = new string('x', 1000);
         foreach (var database in new[] { left, right }) Fill(database, rows, filler);
         // the right one has one row changed and one gone, so the walk by key runs over the whole table too

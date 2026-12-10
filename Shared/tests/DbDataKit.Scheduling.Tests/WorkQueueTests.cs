@@ -1,3 +1,4 @@
+using DbDataKit.Testing.State;
 using DbDataKit.State;
 using DbDataKit.State.Tests;
 
@@ -15,16 +16,16 @@ internal sealed class TestClock(DateTimeOffset start) : TimeProvider
 public sealed class WorkQueueTests : IDisposable
 {
     private const string Sync = "dbdatasync";
-    private readonly StateEngines _engines = new();
+    private readonly TestStateDatabases _engines = new();
     private readonly TestClock _clock = new(new DateTimeOffset(2026, 10, 24, 12, 0, 0, TimeSpan.Zero));
 
     public void Dispose() => _engines.Dispose();
 
-    private StateDatabase Open(string engine) => _engines.Open(engine, new StateSchema([WorkQueueSchema.Queue]));
+    private StateDatabase Open(string engine) => _engines.Create(engine).Open(new StateSchema([WorkQueueSchema.Queue]));
 
     private WorkQueueStore Queue(StateDatabase database, string service = Sync) => new(database, service, _clock);
 
-    public static TheoryData<string> Engines => StateEngines.Engines;
+    public static TheoryData<string> Engines => [.. TestEngines.AllIds];
 
     [Theory, MemberData(nameof(Engines))]
     public void Enqueueing_the_same_work_twice_is_one_item_and_the_same_run(string engine)
@@ -310,7 +311,7 @@ public sealed class WorkQueueTests : IDisposable
     [Theory, MemberData(nameof(Engines))]
     public void A_pause_is_kept_per_service_owner_and_job_and_cleared_by_resuming(string engine)
     {
-        var database = _engines.Open(engine, new StateSchema([WorkQueueSchema.Queue, JobStateSchema.Table, JobPauseSchema.Table]));
+        var database = _engines.Create(engine).Open(new StateSchema([WorkQueueSchema.Queue, JobStateSchema.Table, JobPauseSchema.Table]));
         var pauses = new JobPauseStore(database, Sync);
         var other = new JobPauseStore(database, "dbdatabuild");
         var at = new DateTimeOffset(2026, 10, 27, 9, 0, 0, TimeSpan.Zero);
@@ -331,7 +332,7 @@ public sealed class WorkQueueTests : IDisposable
     [Theory, MemberData(nameof(Engines))]
     public void A_schedulers_job_record_is_kept_per_service_owner_and_job(string engine)
     {
-        var database = _engines.Open(engine, new StateSchema([WorkQueueSchema.Queue, JobStateSchema.Table]));
+        var database = _engines.Create(engine).Open(new StateSchema([WorkQueueSchema.Queue, JobStateSchema.Table]));
         var jobs = new JobStateStore(database, Sync);
         var other = new JobStateStore(database, "dbdatabuild");
         var at = new DateTimeOffset(2026, 10, 25, 12, 15, 0, TimeSpan.Zero);

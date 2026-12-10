@@ -1,3 +1,4 @@
+using DbDataKit.Testing.State;
 namespace DbDataKit.State.Tests;
 
 /// <summary>
@@ -9,7 +10,7 @@ public sealed class DefinitionFormatTests : IDisposable
 {
     private static readonly DateTimeOffset Start = DateTimeOffset.Parse("2026-11-07T12:00:00Z");
 
-    private readonly StateEngines _engines = new();
+    private readonly TestStateDatabases _engines = new();
     private readonly StateTestClock _clock = new(Start);
 
     public void Dispose() => _engines.Dispose();
@@ -32,7 +33,7 @@ public sealed class DefinitionFormatTests : IDisposable
     private (DefinitionPublisher Publisher, StateDatabase Database, ListSource Instances) Open(string engine, string? target = "serving")
     {
         var source = new ListSource();
-        var database = _engines.Provision(engine).Open([DefinitionsModule.Module, PayloadStore.Module], new StateScope(Group: "main"), time: _clock, groupInstances: source);
+        var database = _engines.Create(engine).Open([DefinitionsModule.Module, PayloadStore.Module], new StateScope(Group: "main"), time: _clock, groupInstances: source);
         return (new DefinitionPublisher(database, Kinds(), new PayloadStore(database), target), database, source);
     }
 
@@ -64,10 +65,10 @@ public sealed class DefinitionFormatTests : IDisposable
     // ---- the column
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void A_database_migrated_from_before_the_column_keeps_its_versions_as_format_1(string engine)
     {
-        var location = _engines.Provision(engine);
+        var location = _engines.Create(engine);
         var before = new StateModule("definitions", StateScopeKind.Group, DefinitionsModule.Module.Migrations.Take(3).ToList(), retention: DefinitionsModule.Module.Retention);
         var old = location.Open([before], new StateScope(Group: "main"), time: _clock);
         using (var connection = old.OpenConnection())
@@ -102,7 +103,7 @@ public sealed class DefinitionFormatTests : IDisposable
     // ---- publish
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void A_publish_records_the_format_and_a_default_is_format_1(string engine)
     {
         var (publisher, database, _) = Open(engine);
@@ -121,7 +122,7 @@ public sealed class DefinitionFormatTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void The_manifest_says_its_format_when_the_kind_can_read_it_and_a_format_the_kind_does_not_read_is_refused(string engine)
     {
         var (publisher, _, _) = Open(engine, target: null);
@@ -143,7 +144,7 @@ public sealed class DefinitionFormatTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void A_format_2_publish_to_a_group_with_an_instance_that_reads_format_1_is_refused_naming_the_instance(string engine)
     {
         var (publisher, database, instances) = Open(engine);
@@ -173,7 +174,7 @@ public sealed class DefinitionFormatTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void An_instance_whose_row_records_no_formats_reads_format_1_and_one_that_does_not_serve_the_kind_is_not_asked(string engine)
     {
         var (publisher, _, instances) = Open(engine);
@@ -188,7 +189,7 @@ public sealed class DefinitionFormatTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void A_switch_a_rollback_and_an_activation_refuse_a_version_a_live_instance_cannot_read(string engine)
     {
         var (publisher, _, instances) = Open(engine, target: null);
@@ -209,7 +210,7 @@ public sealed class DefinitionFormatTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void The_store_the_serving_layer_publishes_through_takes_a_format_and_is_refused_by_the_same_rule(string engine)
     {
         var (_, database, instances) = Open(engine);
@@ -238,7 +239,7 @@ public sealed class DefinitionFormatTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void A_follower_refuses_a_version_newer_than_it_reads_naming_kind_name_and_both_formats_and_the_old_one_keeps_serving(string engine)
     {
         var (publisher, database, _) = Open(engine);
@@ -274,10 +275,10 @@ public sealed class DefinitionFormatTests : IDisposable
     // ---- the instance rows
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void The_runner_instance_row_carries_the_formats_and_the_source_reads_them_back(string engine)
     {
-        var location = _engines.Provision(engine);
+        var location = _engines.Create(engine);
         var database = location.Open([RunnerModule.Module], StateScope.Standalone, time: _clock);
         var instances = new RunnerInstances(database);
         var id = instances.Register("dbdatarunner", "host-r", "2.0.0", definitionFormats: "integration=1-2");
@@ -293,10 +294,10 @@ public sealed class DefinitionFormatTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void The_real_runner_source_makes_a_publish_refuse_the_instance_that_reads_only_format_1(string engine)
     {
-        var location = _engines.Provision(engine);
+        var location = _engines.Create(engine);
         var database = location.Open([DefinitionsModule.Module, PayloadStore.Module, RunnerModule.Module], new StateScope(Group: "main"), time: _clock, groupInstances: new StandardGroupInstanceSource());
         var instances = new RunnerInstances(database);
         instances.Register("dbdatarunner", "host-old", "2026.10.1.0900", definitionFormats: "integration=1-1");

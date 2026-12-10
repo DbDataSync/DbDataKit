@@ -1,3 +1,4 @@
+using DbDataKit.Testing.State;
 using System.Security.Cryptography;
 using DbDataKit.State.Snapshots;
 
@@ -14,7 +15,7 @@ public sealed class StateSnapshotPayloadTests : IDisposable
     private const int Mebi = 1024 * 1024;
     private const int PayloadMebi = 200;
 
-    private readonly StateEngines _engines = new();
+    private readonly TestStateDatabases _engines = new();
     private readonly List<string> _directories = [];
 
     public void Dispose()
@@ -33,10 +34,10 @@ public sealed class StateSnapshotPayloadTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public async Task A_two_hundred_mebibyte_payload_is_exported_holding_a_few_chunks_in_memory(string engine)
     {
-        var database = _engines.Provision(engine).Open([PayloadStore.Module], StateScope.Standalone);
+        var database = _engines.Create(engine).Open([PayloadStore.Module], StateScope.Standalone);
         var store = new PayloadStore(database);   // 1 MiB chunks
 
         // 200 MiB of bytes that are cheap to produce and not repetitive at the chunk size: a block, with the block number written into its start

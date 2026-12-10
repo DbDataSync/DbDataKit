@@ -1,3 +1,4 @@
+using DbDataKit.Testing.State;
 using System.Text.Json.Nodes;
 using DbDataKit.Monitoring;
 using DbDataKit.Runner.Execution;
@@ -12,7 +13,7 @@ namespace DbDataKit.Runner.Tests;
 /// <summary>Plan 29a Q20 (28a R25): an operator rewinds a task's checkpoint from its history through <see cref="RunnerControl"/>, and the act is on the audit.</summary>
 public sealed class CheckpointRewindTests : IDisposable
 {
-    private readonly StateEngines _engines = new();
+    private readonly TestStateDatabases _engines = new();
     private readonly string _directory = Directory.CreateTempSubdirectory("dbdatakit-rewind-").FullName;
 
     public void Dispose()
@@ -25,10 +26,10 @@ public sealed class CheckpointRewindTests : IDisposable
     private static IReadOnlyDictionary<string, ProgressValue> Parts(long at) => new Dictionary<string, ProgressValue> { ["at"] = ProgressValue.OfInt(at) };
 
     [Theory]
-    [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
+    [MemberData(nameof(TestEngines.Servers), MemberType = typeof(TestEngines))]
     public void A_rewind_goes_back_before_a_change_as_a_new_version_and_is_audited_and_a_stale_one_is_refused(string engine)
     {
-        var database = _engines.Provision(engine).Open([SchedulingModule.Module, RunnerModule.Module, RunsModule.Module, DefinitionsModule.Module, ProgressModule.Module, AuditModule.Module], StateScope.Standalone);
+        var database = _engines.Create(engine).Open([SchedulingModule.Module, RunnerModule.Module, RunsModule.Module, DefinitionsModule.Module, ProgressModule.Module, AuditModule.Module], StateScope.Standalone);
         var task = new TaskRef("pkg", "prod", "orders");
         var store = new ProgressStore(database, new ProgressKey("pkg", "prod", "orders"));
         Assert.True(store.Advance("orders", Parts(10), 0, actor: "run"));
