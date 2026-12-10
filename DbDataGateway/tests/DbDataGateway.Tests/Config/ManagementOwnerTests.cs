@@ -66,7 +66,7 @@ public sealed partial class ManagementTests
         var created = await CallAsAsync(build1, publisher, HttpMethod.Put, "/api/v1/data-sources/semantic", ServerRole.Publisher, Put(Plain("semantic"), null));
         Assert.Equal(HttpStatusCode.OK, created.StatusCode);
         var version = (string)JsonNode.Parse(await created.Content.ReadAsStringAsync())!["version"]!;
-        Assert.Contains("managed_by: build-1", File.ReadAllText(Path.Combine(ConfigDirectory, "connections", "semantic.yaml")));
+        Assert.Contains("managed_by: build-1", File.ReadAllText(PublishedFile("semantic")));
         Assert.True(Options.CurrentValue.DataSources.ContainsKey("semantic"));            // applied at once, like an administrator's
 
         // an administrator's source, made by hand, is not seen by the client
@@ -82,7 +82,7 @@ public sealed partial class ManagementTests
 
         var removed = await CallAsAsync(build1, publisher, HttpMethod.Delete, $"/api/v1/data-sources/semantic?expected_version={newVersion}", ServerRole.Publisher);
         Assert.Equal(HttpStatusCode.OK, removed.StatusCode);
-        Assert.False(File.Exists(Path.Combine(ConfigDirectory, "connections", "semantic.yaml")));
+        Assert.False(File.Exists(PublishedFile("semantic")));
         Assert.True(File.Exists(Path.Combine(ConfigDirectory, "connections", "by-hand.yaml")));
     }
 
@@ -95,9 +95,8 @@ public sealed partial class ManagementTests
         var second = await PairPublisherAsync(build2);
         await CallAsync(admin, HttpMethod.Put, "/api/v1/data-sources/by-hand", ServerRole.Admin, Put(Plain("by-hand"), null));
         await CallAsAsync(build2, second, HttpMethod.Put, "/api/v1/data-sources/theirs", ServerRole.Publisher, Put(Plain("theirs"), null));
-        string Before(string name) => File.ReadAllText(Path.Combine(ConfigDirectory, "connections", name + ".yaml"));
-        var byHand = Before("by-hand");
-        var theirs = Before("theirs");
+        var byHand = File.ReadAllText(ConnectionFile("by-hand"));
+        var theirs = File.ReadAllText(PublishedFile("theirs"));
 
         foreach (var name in new[] { "by-hand", "theirs" })
         {
@@ -107,8 +106,8 @@ public sealed partial class ManagementTests
             Assert.Equal(HttpStatusCode.Forbidden, (await CallAsAsync(build1, first, HttpMethod.Delete, $"/api/v1/data-sources/{name}", ServerRole.Publisher)).StatusCode);
             Assert.Equal(HttpStatusCode.Forbidden, (await CallAsAsync(build1, first, HttpMethod.Post, $"/api/v1/data-sources/{name}/test", ServerRole.Publisher)).StatusCode);
         }
-        Assert.Equal(byHand, Before("by-hand"));
-        Assert.Equal(theirs, Before("theirs"));
+        Assert.Equal(byHand, File.ReadAllText(ConnectionFile("by-hand")));
+        Assert.Equal(theirs, File.ReadAllText(PublishedFile("theirs")));
 
         // allow_writes is not part of a definition, even in a source the client makes; and a file cannot claim another owner
         var policy = await CallAsAsync(build1, first, HttpMethod.Put, "/api/v1/data-sources/mine", ServerRole.Publisher, Put(Conn.Yaml("mine", "duckdb", "Data Source=:memory:", gateway: ["allow_writes: true"]), null));
@@ -116,7 +115,8 @@ public sealed partial class ManagementTests
         Assert.Contains("extensions.gateway", await policy.Content.ReadAsStringAsync());
         var claim = await CallAsAsync(build1, first, HttpMethod.Put, "/api/v1/data-sources/mine", ServerRole.Publisher, Put(Plain("mine") + "managed_by: build-2\n", null));
         Assert.Equal(HttpStatusCode.Forbidden, claim.StatusCode);
-        Assert.False(File.Exists(Path.Combine(ConfigDirectory, "connections", "mine.yaml")));
+        Assert.False(File.Exists(ConnectionFile("mine")));
+        Assert.False(File.Exists(PublishedFile("mine")));
 
         // a token asking for more than the pairing allows (a viewer on a Publisher pairing) is not accepted at all, and nothing else of the API is the client's
         Assert.Equal(HttpStatusCode.Unauthorized, (await CallAsAsync(build1, first, HttpMethod.Get, "/api/v1/data-sources", ServerRole.Viewer)).StatusCode);
@@ -143,6 +143,9 @@ public sealed partial class ManagementTests
     }
 
     private string ConnectionFile(string name) => Path.Combine(ConfigDirectory, "connections", name + ".yaml");
+
+    /// <summary>The file this instance serves for a data source a client published to the group, which keeps it in its state.</summary>
+    private string PublishedFile(string name) => Path.Combine(DbDataGateway.Server.Serving.PublishedDataSources.FolderIn(dataDirectory), name + ".yaml");
 
     private static string AdoptBody(string client) => JsonSerializer(new { client });
 
@@ -211,12 +214,12 @@ public sealed partial class ManagementTests
         var first = await PairPublisherAsync(build1);
         var second = await PairPublisherAsync(build2);
         await CallAsAsync(build2, second, HttpMethod.Put, "/api/v1/data-sources/theirs", ServerRole.Publisher, Put(Plain("theirs"), null));
-        Assert.Contains("managed_by: build-2", File.ReadAllText(ConnectionFile("theirs")));
+        Assert.Contains("managed_by: build-2", File.ReadAllText(PublishedFile("theirs")));
 
         var handed = await CallAsync(admin, HttpMethod.Post, "/api/v1/data-sources/theirs/adopt", ServerRole.Admin, AdoptBody("build-1"));
         Assert.Equal(HttpStatusCode.OK, handed.StatusCode);
         Assert.Equal("build-2", (string)JsonNode.Parse(await handed.Content.ReadAsStringAsync())!["previous_owner"]!);
-        var text = File.ReadAllText(ConnectionFile("theirs"));
+        var text = File.ReadAllText(PublishedFile("theirs"));
         Assert.Contains("managed_by: build-1", text);
         Assert.DoesNotContain("build-2", text);                                         // the owner line is replaced, not doubled
         Assert.Equal(HttpStatusCode.OK, (await CallAsAsync(build1, first, HttpMethod.Get, "/api/v1/data-sources/theirs", ServerRole.Publisher)).StatusCode);
@@ -310,7 +313,7 @@ public sealed partial class ManagementTests
         Assert.DoesNotContain("erp-login", unused);   // a data source names it
         var used = overview["secrets"]!.AsArray().Single(x => (string)x!["reference"]! == reference)!;
         Assert.Equal(["ledger"], used["used_by"]!.AsArray().Select(n => (string)n!));
-        Assert.NotNull((string?)used["updated"]);
+        Assert.True(used.AsObject().ContainsKey("updated"));   // the group's store, kept in its state, has no date to give, so it is null
         Assert.DoesNotContain(value, text);
 
         foreach (var held in new[] { ServerRole.Viewer, ServerRole.Operator, ServerRole.Author, ServerRole.Approver })

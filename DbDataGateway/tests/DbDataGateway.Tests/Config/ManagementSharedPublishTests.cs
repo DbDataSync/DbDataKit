@@ -42,14 +42,14 @@ public sealed partial class ManagementTests
         var other = await DefineAsync(build1, first, "data-source", "sales-ro", DefinitionBody(StampedSales("sales-ro", "build-2")));
         Assert.Equal(HttpStatusCode.Forbidden, other.Status);
         Assert.Equal("The file names another client in managed_by.", (string)other.Body["error"]!);
-        Assert.False(File.Exists(ConnectionFile("sales-ro")));
+        Assert.False(File.Exists(PublishedFile("sales-ro")));
 
         var created = await DefineAsync(build1, first, "data-source", "sales-ro", DefinitionBody(StampedSales("sales-ro", "build-1")));
         Assert.True(created.Status == HttpStatusCode.OK, created.Body.ToJsonString());
         Assert.True((bool)created.Body["created"]!);
         Assert.False((bool)created.Body["adopted"]!);
         Assert.Equal(1, (int)created.Body["version"]!);
-        Assert.Contains("managed_by: build-1", File.ReadAllText(ConnectionFile("sales-ro")));
+        Assert.Contains("managed_by: build-1", File.ReadAllText(PublishedFile("sales-ro")));
         Assert.True(Options.CurrentValue.DataSources.ContainsKey("sales-ro"));   // applied at once, like the route's write
 
         // the same file again is no new version, and the file stays

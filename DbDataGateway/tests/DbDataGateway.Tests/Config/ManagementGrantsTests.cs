@@ -58,7 +58,7 @@ public sealed partial class ManagementTests
         Assert.Equal("definition", (string)listed.Single(d => (string)d!["name"]! == "retail")!["grants"]!["source"]!);
 
         // an administrator's own addition to the file (the Gateway's side) ...
-        var file = Path.Combine(ConfigDirectory, "connections", "retail.yaml");
+        var file = PublishedFile("retail");
         var edited = File.ReadAllText(file) + "extensions:\n  gateway:\n    batch_size: 500\n";
         Assert.Equal(HttpStatusCode.OK, (await CallAsync(admin, HttpMethod.Put, "/api/v1/data-sources/retail", ServerRole.Admin, Put(edited, first))).StatusCode);
         Assert.Equal(500, Options.CurrentValue.DataSources["retail"].BatchSize);

@@ -54,7 +54,7 @@ public sealed partial class ManagementTests
         var source = await AsConsoleAsync(console1, HttpMethod.Put, "/api/v1/definitions/data-source/sales-ro", ServerRole.Publisher, DefinitionBody(StampedSales("sales-ro", "console-1"), expected: 1));
         Assert.True(source.Status == HttpStatusCode.OK, source.Body.ToJsonString());
         Assert.Equal((2, false), ((int)source.Body["version"]!, (bool)source.Body["adopted"]!));
-        Assert.Contains("managed_by: console-1", File.ReadAllText(ConnectionFile("sales-ro")));
+        Assert.Contains("managed_by: console-1", File.ReadAllText(PublishedFile("sales-ro")));
         var republished = await AsConsoleAsync(console1, HttpMethod.Put, "/api/v1/definitions/semantic-model/sales_catalog", ServerRole.Publisher,
             DefinitionBody(ModelManifest(CatalogText, "console-1", "sales-ro"), expected: 1, dependsOn: ["data-source:sales-ro"]));
         Assert.True(republished.Status == HttpStatusCode.OK, republished.Body.ToJsonString());
