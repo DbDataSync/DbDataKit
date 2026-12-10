@@ -4,6 +4,7 @@ using System.Net.Security;
 using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
+using DbDataKit.Hosting;
 using DbDataKit.State;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -16,8 +17,8 @@ using Microsoft.Extensions.Time.Testing;
 namespace DbDataKit.Apps.Tests;
 
 /// <summary>
-/// Plan 26 AP08: one listener serves two names with two certificates (SNI), routes a request by Host and path to the instance bound there, refuses a name's other pages, serves an `origin: own` app only at its names, trusts
-/// X-Forwarded-Host and X-Forwarded-Prefix from a listed proxy only, and sees a binding change without a restart. Over real TLS on loopback with self-signed certificates; names are only names (a connect callback sends every one to the loopback listener).
+/// Plan 26 AP08: one listener serves two names with two certificates (SNI), routes a request by Host and path to the instance bound there, refuses a name's other pages, serves an `origin: own` app only at its names, routes
+/// by X-Forwarded-Host and X-Forwarded-Prefix from a listed proxy only (the listener's trusted proxies in front of it), and sees a binding change without a restart. Over real TLS on loopback with self-signed certificates; names are only names (a connect callback sends every one to the loopback listener).
 /// </summary>
 public sealed class AppAddressingTests : IAsyncLifetime
 {
@@ -26,6 +27,7 @@ public sealed class AppAddressingTests : IAsyncLifetime
     private readonly FakeTimeProvider clock = new();
     private AppInstanceStore store = null!;
     private AppBindings bindings = null!;
+    private AppCertificates certificates = null!;
     private WebApplication app = null!;
     private int port;
     private readonly X509Certificate2 hostCertificate = Certificate("apps.test");
@@ -59,7 +61,14 @@ public sealed class AppAddressingTests : IAsyncLifetime
         store.Save(new AppInstance("own", "sovereign") { Addresses = [new AppAddress("own.apps.test", AppAddressKind.Subdomain)] }, "ada");
 
         bindings = new AppBindings(store, clock);
-        var certificates = new AppCertificates(bindings, () => hostCertificate, reference => secrets.GetValueOrDefault(reference), problems.Add);
+        certificates = new AppCertificates(bindings, () => hostCertificate, reference => secrets.GetValueOrDefault(reference), problems.Add);
+        app = await StartAsync(ForwardedHeadersPolicy.Parse(["127.0.0.1"]));
+        port = new Uri(app.Urls.First()).Port;
+    }
+
+    /// <summary>A listener on loopback with the trusted proxies in front of the routing, as a Gateway's listener has them.</summary>
+    private async Task<WebApplication> StartAsync(ForwardedHeadersPolicy proxies)
+    {
         var builder = WebApplication.CreateSlimBuilder();
         builder.Logging.ClearProviders();
         builder.WebHost.ConfigureKestrel(kestrel => kestrel.Listen(IPAddress.Loopback, 0, listen =>
@@ -67,14 +76,15 @@ public sealed class AppAddressingTests : IAsyncLifetime
             listen.Protocols = HttpProtocols.Http1;
             listen.UseHttps(https => https.ServerCertificateSelector = (_, name) => certificates.Select(name));
         }));
-        app = builder.Build();
-        app.UseAppAddresses(bindings, store, new TrustedProxies(["127.0.0.1"]));
-        app.UseRouting();
-        app.MapGet("/apps/-/shell.js", () => "shell");
-        app.MapGet("/apps/{instance}/{**rest}", (HttpContext c, string instance, string? rest) => $"instance={instance} rest={rest} path={c.Request.Path} public={AppAddressing.PublicPath(c)} bound={AppAddressing.Of(c)?.Binding?.Instance}");
-        app.MapFallback((HttpContext c) => $"fallback path={c.Request.Path}");
-        await app.StartAsync();
-        port = new Uri(app.Urls.First()).Port;
+        var started = builder.Build();
+        started.UseTrustedProxies(proxies);
+        started.UseAppAddresses(bindings, store);
+        started.UseRouting();
+        started.MapGet("/apps/-/shell.js", () => "shell");
+        started.MapGet("/apps/{instance}/{**rest}", (HttpContext c, string instance, string? rest) => $"instance={instance} rest={rest} path={c.Request.Path} public={AppAddressing.PublicPath(c)} bound={AppAddressing.Of(c)?.Binding?.Instance}");
+        started.MapFallback((HttpContext c) => $"fallback path={c.Request.Path}");
+        await started.StartAsync();
+        return started;
     }
 
     public async ValueTask DisposeAsync()
@@ -84,7 +94,7 @@ public sealed class AppAddressingTests : IAsyncLifetime
         try { Directory.Delete(folder, true); } catch (IOException) { }
     }
 
-    private HttpClient Client(List<string>? seen = null)
+    private HttpClient Client(List<string>? seen = null, int? connectTo = null)
     {
         var handler = new SocketsHttpHandler
         {
@@ -92,7 +102,7 @@ public sealed class AppAddressingTests : IAsyncLifetime
             ConnectCallback = async (context, token) =>
             {
                 var socket = new Socket(SocketType.Stream, ProtocolType.Tcp);
-                await socket.ConnectAsync(new IPEndPoint(IPAddress.Loopback, app.Urls.Select(u => new Uri(u).Port).First()), token);
+                await socket.ConnectAsync(new IPEndPoint(IPAddress.Loopback, connectTo ?? app.Urls.Select(u => new Uri(u).Port).First()), token);
                 return new NetworkStream(socket, ownsSocket: true);
             },
             SslOptions = new SslClientAuthenticationOptions { RemoteCertificateValidationCallback = (_, certificate, _, _) => { seen?.Add(new X509Certificate2(certificate!).GetNameInfo(X509NameType.DnsName, false)); return true; } },
@@ -168,20 +178,21 @@ public sealed class AppAddressingTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task A_forwarded_host_and_prefix_are_trusted_from_a_listed_proxy_only()
+    public async Task A_forwarded_host_and_prefix_from_a_listed_proxy_route_the_request()
     {
         using var client = Client();
         // the loopback client is the listed proxy: the name and prefix it forwards are the browser's
         Assert.Equal("200 instance=acme rest=x path=/apps/acme/x public=/x bound=acme", await Get(client, "apps.test", "/x", ("X-Forwarded-Host", "acme.apps.test")));
         Assert.Equal("200 instance=contoso rest=a path=/apps/contoso/a public=/planning/a bound=contoso", await Get(client, "apps.test", "/a", ("X-Forwarded-Host", "www.contoso.test"), ("X-Forwarded-Prefix", "/planning")));
+    }
 
-        var untrusted = new AppBindings(store, clock);
-        Assert.False(new TrustedProxies(["10.0.0.0/8"]).Trusts(IPAddress.Loopback));
-        Assert.True(new TrustedProxies(["10.0.0.0/8", "::1"]).Trusts(IPAddress.Parse("10.4.5.6")));
-        Assert.True(new TrustedProxies(["::1"]).Trusts(IPAddress.IPv6Loopback));
-        Assert.False(new TrustedProxies(["192.168.1.0/24"]).Trusts(IPAddress.Parse("192.168.2.1")));
-        Assert.False(TrustedProxies.None.Trusts(IPAddress.Loopback));
-        Assert.NotNull(untrusted);
+    [Fact]
+    public async Task A_forwarded_host_and_prefix_from_an_address_that_is_not_listed_are_ignored()
+    {
+        await using var other = await StartAsync(ForwardedHeadersPolicy.Parse(["10.0.0.0/8"]));
+        using var client = Client(connectTo: new Uri(other.Urls.First()).Port);
+        Assert.Equal("200 fallback path=/x", await GetAsync(client, $"https://apps.test:{port}/x", [("X-Forwarded-Host", "acme.apps.test")]));
+        Assert.Equal("200 fallback path=/a", await GetAsync(client, $"https://apps.test:{port}/a", [("X-Forwarded-Host", "www.contoso.test"), ("X-Forwarded-Prefix", "/planning")]));
     }
 
     [Fact]

@@ -3,6 +3,7 @@ using System.Security.Cryptography.X509Certificates;
 using DbDataGateway.Server.Configuration;
 using DbDataGateway.Server.Secrets;
 using DbDataGateway.Server.Tls;
+using DbDataKit.Hosting;
 using DbDataKit.Serving;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Http.Features;
@@ -202,6 +203,8 @@ public sealed class PublicListener(IOptionsMonitor<GatewayOptions> options, Publ
                 });
         });
         var app = builder.Build();
+        // forwarded headers are applied once, here, before the routing by host name below: every module sees the browser's name, scheme and address
+        app.UseTrustedProxies(ForwardedHeadersPolicy.Parse(current.Public.TrustedProxies));
         app.Run(async context =>
         {
             if (context.Request.Path == "/health/live")

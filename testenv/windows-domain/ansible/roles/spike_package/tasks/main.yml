@@ -1,0 +1,27 @@
+---
+- name: Check that a package was given
+  ansible.builtin.assert:
+    that:
+      - spike_package_zip | length > 0
+    fail_msg: "Give the spike package's zip: lab.sh spike ~/Downloads/dbdatakit-spike.zip"
+
+- name: Copy the spike package
+  ansible.windows.win_copy:
+    src: "{{ spike_package_zip }}"
+    dest: C:\lab\dbdatakit-spike.zip
+
+- name: Unpack the spike package
+  ansible.windows.win_powershell:
+    error_action: stop
+    parameters:
+      Zip: C:\lab\dbdatakit-spike.zip
+      Target: "{{ spike_package_dir }}"
+    script: "{{ lookup('ansible.builtin.file', 'Expand-SpikePackage.ps1') }}"
+
+- name: Fill in spike.settings.psd1 with the lab's names
+  ansible.windows.win_powershell:
+    error_action: stop
+    parameters:
+      Path: "{{ spike_package_dir }}\\spike.settings.psd1"
+      ValuesJson: "{{ spike_package_settings | to_json }}"
+    script: "{{ lookup('ansible.builtin.file', 'Set-SpikeSettings.ps1') }}"

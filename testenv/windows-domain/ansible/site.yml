@@ -1,0 +1,47 @@
+---
+# The test-domain lab, from VMs fresh off the image to a domain with the spike's needs. lab.sh provision runs it with the inventory it writes
+# from lab.conf: a group for each role (domain_controller, domain_member) and each feature (spike_identity, wsl, sql_server, iis_windows_auth).
+# Each role is written to be used on its own by another playbook, such as one that builds CI runners from the same image.
+
+- name: Every lab VM
+  hosts: lab
+  gather_facts: false
+  roles:
+    - base
+
+- name: Domain controllers
+  hosts: domain_controller
+  gather_facts: false
+  serial: 1
+  roles:
+    - domain_controller
+
+- name: The spike's accounts and names
+  hosts: spike_identity
+  gather_facts: false
+  roles:
+    - spike_identity
+
+- name: Domain members
+  hosts: domain_member
+  gather_facts: false
+  roles:
+    - domain_member
+
+- name: WSL
+  hosts: wsl
+  gather_facts: false
+  roles:
+    - wsl
+
+- name: SQL Server
+  hosts: sql_server
+  gather_facts: false
+  roles:
+    - sql_server
+
+- name: IIS with Windows sign-in
+  hosts: iis_windows_auth
+  gather_facts: false
+  roles:
+    - iis_windows_auth

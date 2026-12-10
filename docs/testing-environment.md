@@ -207,6 +207,14 @@ The spike's Kerberos checks run against this domain in CI (`Shared/tests/DbDataK
 check). SQL Server is not part of the domain: SQL Server on Linux signs in with Active Directory only after a keytab and an `mssql-conf` setup of its
 own.
 
+## The test domain on a KVM machine
+
+`testenv/windows-domain/` builds an Active Directory domain of Windows Server 2025 VMs on a Linux machine with KVM: a domain controller and a
+member server with WSL, SQL Server and IIS with Windows authentication. The container spike's checks that need Windows machines in a domain run
+there: wslc on a domain member, Windows sign-in from a second machine, a restart and a soak. The spike's Kerberos checks from a container also run
+in CI, against the Samba AD domain above. No CI runner can run the lab, because the hosted runners do not offer nested virtualization. Its README
+has the steps, from a bare Ubuntu machine to the spike's `results.zip`, what to send back when a step fails, and how to reset and remove the lab.
+
 ## Building without JDBC (`SkipJdbc`)
 
 `DBDATAKIT_TEST_SKIP_JDBC=true` (or `-p:SkipJdbc=true`) leaves JDBC and IKVM out of the Sync build: `DbDataSync.TaskRunner` does not reference

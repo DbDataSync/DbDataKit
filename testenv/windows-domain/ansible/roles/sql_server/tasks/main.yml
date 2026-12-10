@@ -1,0 +1,97 @@
+---
+- name: Look for the SQL Server service
+  ansible.windows.win_service_info:
+    name: "{{ 'MSSQLSERVER' if sql_server_instance == 'MSSQLSERVER' else 'MSSQL$' + sql_server_instance }}"
+  register: sql_server_service
+
+- name: Install SQL Server
+  when: not sql_server_service.exists
+  block:
+    - name: Make the work folder
+      ansible.windows.win_file:
+        path: "{{ sql_server_work_dir }}"
+        state: directory
+
+    - name: Copy the installer from this machine
+      ansible.windows.win_copy:
+        src: "{{ sql_server_installer }}"
+        dest: "{{ sql_server_work_dir }}\\installer.exe"
+        mode: preserve
+      when: sql_server_installer != ''
+
+    - name: Download the installer
+      ansible.windows.win_get_url:
+        url: "{{ sql_server_installer_url }}"
+        dest: "{{ sql_server_work_dir }}\\installer.exe"
+      when: sql_server_installer == ''
+
+    - name: Download the media
+      ansible.windows.win_command: >-
+        "{{ sql_server_work_dir }}\installer.exe" /Action=Download /MediaPath="{{ sql_server_work_dir }}\media" /MediaType=CAB /Quiet
+      args:
+        creates: "{{ sql_server_work_dir }}\\media"
+      become: true
+
+    - name: Unpack the media
+      ansible.windows.win_powershell:
+        error_action: stop
+        parameters:
+          WorkDir: "{{ sql_server_work_dir }}"
+        script: |
+          param([string] $WorkDir)
+          if (Test-Path "$WorkDir\setup\setup.exe") { $Ansible.Changed = $false; return }
+          $package = Get-ChildItem "$WorkDir\media" -Filter *.exe | Select-Object -First 1
+          if (-not $package) { throw "The installer left no package in $WorkDir\media." }
+          $process = Start-Process -FilePath $package.FullName -ArgumentList '/q', "/x:$WorkDir\setup" -Wait -PassThru
+          if ($process.ExitCode -ne 0) { throw "$($package.Name) /x ended with $($process.ExitCode)" }
+          $Ansible.Changed = $true
+
+    - name: Run setup
+      ansible.windows.win_command: >-
+        "{{ sql_server_work_dir }}\setup\setup.exe" /Q /ACTION=Install /FEATURES=SQLENGINE /INSTANCENAME={{ sql_server_instance }}
+        /SQLSYSADMINACCOUNTS="{{ sql_server_sysadmins | join('" "') }}"
+        /TCPENABLED=1 /SQLMAXMEMORY={{ sql_server_max_memory_mb }} /UPDATEENABLED=False /IACCEPTSQLSERVERLICENSETERMS
+      become: true
+      register: sql_server_setup
+      changed_when: true
+      # 3010: installed, and Windows has to restart.
+      failed_when: sql_server_setup.rc not in [0, 3010]
+
+    - name: Restart after setup
+      ansible.windows.win_reboot:
+        reboot_timeout: 1800
+      when: sql_server_setup.rc == 3010
+
+- name: Let the network reach SQL Server
+  ansible.windows.win_firewall_rule:
+    name: Lab SQL Server
+    direction: in
+    action: allow
+    protocol: tcp
+    localport: "1433"
+    profiles:
+      - domain
+      - private
+      - public
+    enabled: true
+    state: present
+
+- name: Make the Windows logins
+  ansible.windows.win_powershell:
+    error_action: stop
+    parameters:
+      Instance: "{{ sql_server_instance }}"
+      Logins: "{{ sql_server_windows_logins }}"
+    script: "{{ lookup('ansible.builtin.file', 'New-WindowsLogins.ps1') }}"
+  become: true
+
+- name: Register SQL Server's SPNs when the service did not
+  ansible.windows.win_powershell:
+    error_action: stop
+    parameters:
+      Account: "{{ inventory_hostname }}$"
+      Spns:
+        - "MSSQLSvc/{{ inventory_hostname }}.{{ lab_domain }}:1433"
+        - "MSSQLSvc/{{ inventory_hostname }}.{{ lab_domain }}"
+    script: "{{ lookup('ansible.builtin.file', 'Add-MissingSpn.ps1') }}"
+  delegate_to: "{{ groups['domain_controller'][0] }}"

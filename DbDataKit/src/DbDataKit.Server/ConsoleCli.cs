@@ -164,6 +164,14 @@ public static class ConsoleCli
                 app.Services.GetRequiredService<StateDatabase>();
             })
             .Step(StartupStep.Ports, (step, ct) => step.BindAsync(listen!, app!.StartAsync, announce is null ? null : [announce.Port], ct))
+            // the console joins no console: its join step writes the join requests of the members its settings list
+            .Step(StartupStep.Join, _ =>
+            {
+                var members = ConsoleSetupMembers.Read(settings!.SettingsPath);
+                var written = ConsoleSetupMembers.WriteRequests(members, app!.Services.GetRequiredService<ConsoleJoins>(), ServerJoin.AddressFor(listen!.Address),
+                    PairingProof.CertificateFingerprint(certificate!), app.Services.GetService<TimeProvider>());
+                foreach (var path in written) context.Out.WriteLine($"Wrote the join request {path}; the server that takes it joins this console at its start.");
+            })
             .RunAsync(context.Cancellation);
         if (!result.Succeeded)
         {
@@ -647,7 +655,7 @@ public static class ConsoleCli
         if (parsed.Unknown.Count > 0 || parsed.Words.Count > 0) { await context.Error.WriteLineAsync("Usage: setup link [--url <address>] [--repo <console directory>]"); return CliExit.Usage; }
         var directory = DirectoryOf(parsed, environment);
         SetupLinkSettings settings;
-        try { settings = SetupLinkSettingsFile.Load(Path.Combine(directory, ConsoleSettings.SettingsFileName)); }
+        try { settings = SetupLinkSettingsFile.Load(Path.Combine(directory, ConsoleSettings.SettingsFileName), ConsoleSetupMembers.Settings); }
         catch (InvalidOperationException ex) { await context.Error.WriteLineAsync(ex.Message); return CliExit.Failure; }
         var database = OpenState(parsed, environment);
         if (new IdentityUserStore(database).Any())

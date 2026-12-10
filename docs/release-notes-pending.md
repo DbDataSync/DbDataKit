@@ -16,6 +16,7 @@ release moves the entries into its notes and empties this file.
 - **Command lines stop publishing to a Runner or a Gateway: the console deploys.** `dbdatarunner package pair`, `dbdatasync package publish --to runner` with `--server` or `--code`, and `dbdatagateway apps publish --to` exit with code 2 and say so. `dbdatasync package publish --to runner --out` and `--check`, and `dbdatagateway apps publish --dir` (into the Gateway whose data folder it is given), stay. What to do: publish a sync project or an app from the Workspace in the console. A script that sent a package with these commands can still write it with `--out`; a person deploys it from the console.
 - **`dbdatarunner package publish` and the sending options of `dbdatabuild project publish --to runner` are gone: the console deploys.** `dbdatarunner package publish` (with or without `--code`) exits with code 2 and says so, and so does `dbdatabuild project publish` given `--server`, `--code`, `--promote-from`, `--channel`, `--bind`, `--serve`, `--expected-version` or `--client-dir`. `dbdatabuild project publish --to runner --out <folder>` (and `--operations --out`) still writes the package. What to do: publish a Build project from the Workspace in the console. To publish a folder, write it with `project publish --to runner --out` or `dbdatarunner package build --out`, then choose it in "Publish a package from files" on the Runner's Packages screen. Bind a channel's slots on the Packages screen, and move a version between channels with its Switch or Promote action.
 - **`dbdatarunner package promote` is gone: the console sends a version from one runner group to another.** `dbdatarunner package promote` (with or without `--code`) exits with code 2 and says that the console deploys. What to do: open the Runner's Packages screen in the console and choose **Promote to another runner** on the channel (or **Promote** on a version), then pick the runner, the channels, the version and the connections of the target channel. A script that promoted between groups now needs a person to do it in the console.
+- **The compose files of `dist/compose` join their Gateway at its first start; the quickstart has no `instance pending` or `instance confirm` step.** The console's `settings.yaml` gains a `setup:` section: `setup.members` lists the servers the console joins, each with its server and the folder its join request is written to. At its start the console writes a join request for each member that needs one, and the member's container takes it from the shared volume `join` (`dist/compose/take-join-request.sh`) and joins at its start. The compose files no longer set `DBDATAKIT_ANNOUNCE_URL`, `DBDATAKIT_ADVERTISE_URL` or `DBDATAKIT_INSTANCE_NAME`; the console's image has a folder `/join` for the volume. A `setup` section that cannot be used fails the console's start at the join step, naming the file. What to do: start a quickstart made before from nothing (`docker compose -f dist/compose/quickstart.yml down -v`, then `up` again). A compose file of your own joins its servers this way when it mounts a settings file with `setup.members` and the volume `join`, as `dist/compose/gateway.yml` does.
 
 ## A person added to a group is the target of the entry
 
@@ -553,6 +554,11 @@ example the variable names of plan 33 SC31a).
   `start_seconds`); the accounts under `serve` may now read the launcher's `shared` folder. Without the launcher, the refusal on Windows names the
   service `DbDataSandbox` on wslc in place of Docker and Podman. What to do: on a Windows development Runner, set up the launcher's service
   (above); its runtime image needs `dotnet`, as our runtime image has. Until then, `sandbox.missing` decides as before.
+- **Changed: the relay's framing is version 2, and one relay carries connections opened from either end.** The launcher and its relay program
+  number the connections they open apart (the launcher odd, the relay even), and `dbdatakit-sandbox-relay` takes an optional second socket that the
+  launcher's connections go to; a run's relay is still started with one socket. The relay's Ready frame names the version, and a launcher refuses
+  a relay of another release: the run fails before its command starts, saying which version each end speaks. What to do: install the launcher
+  and its `relay` folder from the same release (docs/sandbox.md, "The relay's framing").
 
 ## The Gateway's agent tools are its operations
 
@@ -816,3 +822,13 @@ example the variable names of plan 33 SC31a).
   The console is `dbdatakit-console` in each of these (`dbdatakit-console/v<version>`, `/opt/dbdatakit-console`, `ghcr.io/<owner>/dbdatakit-console`), the Runner `dbdatakit-runner` and the Workspace `dbdatakit-workspace`. The servers' upgrade from the console reads the new tags. The Scoop package `dbdatakit-full`, the Windows services and the data folders (`%ProgramData%\DbDataKit`, `/var/lib/dbdatakit`) keep their names. What to do:
   - Install this release from the new names: `https://github.com/<owner>/DbDataKit/releases/download/dbdatakit-gateway/dist/install.sh`, `scoop install .../dbdatakit-gateway/dist/dbdatakit-gateway.json`, or `docker pull ghcr.io/<owner>/dbdatakit-gateway`. The fixed releases and images under the old names are not updated any more, and a server of an earlier release finds no upgrade from the console.
   - An install made by an earlier release stays in its old folder (`/opt/dbdatagateway`, `%ProgramFiles%\DbDataGateway`): uninstall it and install this release. A script, a mirror folder (`<mirror>/dbdatakit-gateway/v<version>/`) or a firewall rule that names an old tag, zip or folder needs the new one.
+
+## The Gateway's trusted proxies are the public listener's
+
+- **Changed: the proxies whose forwarded headers a Gateway believes are listed in `public.trustedProxies` of `server.yaml`, and every module on the
+  public listener uses them.** From a listed address, the listener takes the host name from `X-Forwarded-Host`, the scheme from `X-Forwarded-Proto`
+  and the client's address from `X-Forwarded-For` before it routes the request, so a name bound to an app is found behind a balancer and every
+  module sees the browser's address. From any other address it removes those headers (`docs/serving-layer.md`, "Behind a proxy or load balancer").
+- **Removed: `apps.trustedProxies` in `server.yaml`.** A Gateway whose `server.yaml` (or environment, as `DBDATAKIT_Gateway__Apps__TrustedProxies__0`)
+  still has it does not start, and the message names the file and the setting. What to do: move the list to `public`, as
+  `public: { trustedProxies: [10.0.0.0/8] }`.

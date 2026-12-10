@@ -5,7 +5,8 @@
 # The apps host signs in through a public client registered at the home: apps-gateway.sh makes it the first time the container starts and keeps its id in /data.
 services:
   gateway:
-    entrypoint: ["/bin/sh", "/quickstart/apps-gateway.sh"]
+    # the join request first (quickstart.yml), then the apps host's registration and the server
+    entrypoint: ["/bin/sh", "/compose/take-join-request.sh", "/join/gateway", "/data", "/bin/sh", "/quickstart/apps-gateway.sh"]
     environment:
       DBDATAKIT_Gateway__Modules__0: flightsql
       DBDATAKIT_Gateway__Modules__1: identity
