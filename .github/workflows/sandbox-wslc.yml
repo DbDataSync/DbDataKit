@@ -89,6 +89,7 @@ jobs:
         run: dotnet publish Shared/tests/DbDataKit.Sandbox.WslcProbe -c Release -r win-x64 --self-contained -o C:\wslcprobe\bin
       - name: Check wslc as the job's account, as a service under a local account and under a virtual account, and the policy
         shell: pwsh
+        timeout-minutes: 15
         run: ./Shared/tests/DbDataKit.Sandbox.WslcProbe/wslc-check.ps1 -Probe C:\wslcprobe\bin\wslc-probe.exe
       - name: Publish the launcher's Windows build
         shell: pwsh
@@ -104,6 +105,7 @@ jobs:
         run: dotnet build tests/DbDataKit.Runner.Execution.Tests -c Release
       - name: Check the launcher on wslc, as the job's account and as the service DbDataSandbox, and a Runner's hosted task in it
         shell: pwsh
+        timeout-minutes: 20
         run: ./Shared/tests/DbDataKit.Sandbox.WslcProbe/launcher-check.ps1 -Probe C:\wslcprobe\bin\wslc-probe.exe -Launcher C:\wslcprobe\launcher\dbdatakit-sandbox.exe -Dockerfile dist/images/Dockerfile.runtime -RunnerTests Shared/tests/DbDataKit.Runner.Execution.Tests/bin/Release/net10.0/DbDataKit.Runner.Execution.Tests.exe -RunnerTestArguments "--retry-failed-tests 1 --retry-failed-tests-max-tests 20 --report-xunit-trx --results-directory ${{ runner.temp }}/retry-results"
       - name: The launcher's suite on Windows (request checks, the named pipe)
         shell: pwsh
@@ -115,18 +117,21 @@ jobs:
         uses: ./.github/actions/retry-report
         with:
           name: sandbox-wslc
+      # each wslc command is ended after 3 minutes (wslc-host.ps1), with what the host's virtual machines hold at that moment
       - name: Try a container with the wslc command
         shell: pwsh
         continue-on-error: true
+        timeout-minutes: 12
         run: |
           $ErrorActionPreference = 'Continue'
-          $w = [Diagnostics.Stopwatch]::StartNew()
-          wslc run --rm mcr.microsoft.com/dotnet/runtime-deps:10.0-alpine sh -c "id; uname -a; ls /sys/class/net" 2>&1
-          "exit $LASTEXITCODE in $($w.ElapsedMilliseconds) ms"
-          $w.Restart()
-          wslc run --rm mcr.microsoft.com/dotnet/runtime-deps:10.0-alpine true 2>&1
-          "exit $LASTEXITCODE in $($w.ElapsedMilliseconds) ms"
-          wslc ps -a 2>&1
+          . ./Shared/tests/DbDataKit.Sandbox.WslcProbe/wslc-host.ps1
+          $wslc = (Get-Command wslc).Source
+          $image = 'mcr.microsoft.com/dotnet/runtime-deps:10.0-alpine'
+          foreach ($command in @(@('run', '--rm', $image, 'sh', '-c', 'id; uname -a; ls /sys/class/net'), @('run', '--rm', $image, 'true'), @('ps', '-a'))) {
+            $w = [Diagnostics.Stopwatch]::StartNew()
+            try { $code = Invoke-Bounded "wslc $($command[0])" $wslc $command 180; "exit $code in $($w.ElapsedMilliseconds) ms" } catch { $_.Exception.Message }
+          }
+          Show-WslcHost 'at the end of the job'
 
   # The container spike's four images (a base with Kerberos and the probe, two service images with users of their own, a run image as nobody),
   # built with Docker and saved to one file for the Windows job, which has no Docker. Then the spike's Kerberos checks (S19 to S21, as
@@ -237,8 +242,10 @@ jobs:
         shell: pwsh
         working-directory: C:\spike\package
         run: ./spike.ps1 run -NoDomain
+      # each wait of collect and remove has its own limit; this one keeps the upload below inside the job's 40 minutes
       - name: Collect the results and remove the spike
         if: ${{ always() }}
+        timeout-minutes: 9
         shell: pwsh
         working-directory: C:\spike\package
         run: |

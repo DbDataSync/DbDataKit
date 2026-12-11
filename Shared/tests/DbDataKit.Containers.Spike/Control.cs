@@ -13,7 +13,8 @@ namespace DbDataKit.Containers.Spike;
 /// <summary>
 /// The control endpoints spike.ps1 calls on <c>http://localhost:&lt;control&gt;/spike-control/</c>, through <c>dbdatakit-spike control</c>:
 /// <list type="bullet">
-/// <item><c>GET status</c>: the session's generation, its last start and end, and the service containers' states;</item>
+/// <item><c>GET status</c>: the session's generation, its last start and end, the service containers' states, and the wslc sessions the service
+/// could not end (<c>left</c>);</item>
 /// <item><c>POST checks/&lt;id&gt;</c> with a JSON object of arguments: starts a check and answers its job id at once (a check may take minutes);</item>
 /// <item><c>GET jobs/&lt;job&gt;</c>: whether the job is done, and its record when it is;</item>
 /// <item><c>POST soak/on</c>, <c>POST soak/off</c>, and <c>POST remove</c> (the containers, the volumes and the session, for spike.ps1 remove).</item>
@@ -113,6 +114,7 @@ public sealed class Control(SpikeSettings settings, SpikeSession session, Checks
             ["lastStartMs"] = session.LastStartMs,
             ["lastEnd"] = session.LastEnd,
             ["containers"] = states,
+            ["left"] = new JsonArray([.. session.Left.Select(l => (JsonNode?)JsonValue.Create(l))]),
         };
     }
 }

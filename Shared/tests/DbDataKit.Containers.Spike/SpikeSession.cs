@@ -31,12 +31,20 @@ public sealed class SpikeSession : BackgroundService
     // HRESULT_FROM_WIN32(ERROR_ALREADY_EXISTS), which wslc answers for a network or a volume whose name the session has
     private const int AlreadyExists = unchecked((int)0x800700B7);
 
+    // How long a service container's server may take to answer after the container started: a .NET process start in the session takes about
+    // two seconds, longer right after WSL itself started again.
+    private static readonly TimeSpan ServeLimit = TimeSpan.FromSeconds(90);
+
+    // How long a session's end (Terminate) or release (Dispose) may take; both return in under a second when wslc answers.
+    private static readonly TimeSpan EndLimit = TimeSpan.FromSeconds(60);
+
     private readonly SpikeSettings settings;
     private readonly ILogger log;
     private readonly object gate = new();
     private readonly TaskCompletionSource ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly Dictionary<string, Container> containers = new(StringComparer.Ordinal);
     private readonly Dictionary<string, StringBuilder> containerOutput = new(StringComparer.Ordinal);
+    private readonly List<string> left = [];
     private Running? running;
 
     /// <summary>One start of the session: the session, and its end, which the watchdog waits for unless the service ended it on purpose.</summary>
@@ -47,6 +55,9 @@ public sealed class SpikeSession : BackgroundService
         public TaskCompletionSource Ended { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         public volatile bool OnPurpose;
+
+        /// <summary>Set when its end or release did not return: the session is left as it is and never called again.</summary>
+        public volatile bool IsLeft;
     }
 
     public SpikeSession(SpikeSettings settings, ILogger<SpikeSession> log)
@@ -55,11 +66,31 @@ public sealed class SpikeSession : BackgroundService
         this.log = log;
         SessionName = settings.SessionName;
         Storage = settings.Storage;
+        // a session left by an earlier process of the service keeps its name and folder for as long as Windows runs: this process goes on
+        // with the session that process used last
+        if (File.Exists(LeftFile) && JsonSerializer.Deserialize<LeftState>(File.ReadAllText(LeftFile), SpikeSettings.Json) is { } state)
+        {
+            SessionName = state.Session;
+            Storage = state.Storage;
+            left.AddRange(state.Left);
+        }
     }
 
-    public string SessionName { get; }
+    /// <summary>The sessions the service left and the session it uses now, kept in the data folder for the service's next process.</summary>
+    private sealed record LeftState(string Session, string Storage, string[] Left);
 
-    public string Storage { get; }
+    private string LeftFile => Path.Combine(settings.Data, "sessions-left.json");
+
+    private void SaveLeft()
+    {
+        lock (left) File.WriteAllText(LeftFile, JsonSerializer.Serialize(new LeftState(SessionName, Storage, [.. left]), SpikeSettings.Json));
+    }
+
+    /// <summary>The session's name; it takes a number (<c>dbdatakit-spike-2</c>) once a session of the name before was left (<see cref="Left"/>).</summary>
+    public string SessionName { get; private set; }
+
+    /// <summary>The session's storage folder, numbered like <see cref="SessionName"/>.</summary>
+    public string Storage { get; private set; }
 
     /// <summary>Why the first start of the session has not succeeded yet, while the service keeps trying; null once it started.</summary>
     public string? StartError { get; private set; }
@@ -115,6 +146,20 @@ public sealed class SpikeSession : BackgroundService
                 {
                     if (attempt == 1) start["firstStartError"] = $"0x{e.HResult:X8} {e.Message.Trim()}";
                     StartError = $"attempt {attempt}, {waited.ElapsedMilliseconds} ms: 0x{e.HResult:X8} {e.Message.Trim()}";
+                    // A restart of WSLService is what frees the name of a session a killed process held, and WSLService does not stop while a
+                    // session the service left is still there: with one left, the name stays taken until Windows restarts, so this process
+                    // leaves it and takes the next name and folder at once.
+                    if (e.HResult == AlreadyExists && Left.Length > 0)
+                    {
+                        var taken = SessionName;
+                        Leave($"{SessionName} in {Storage}: wslc answered that the session exists when this process started it (an earlier process " +
+                            "of the service ended without ending it), and WSLService, whose restart frees the name, does not stop while a session is left");
+                        TakeTheNextName();
+                        start["tookTheNextSession"] = $"{SessionName}, since {taken} was taken";
+                        log.LogWarning("The wslc session {Taken} exists and a session left earlier keeps WSLService from stopping; this process takes {Name}.",
+                            taken, SessionName);
+                        continue;
+                    }
                     log.LogWarning(e, "The wslc session {Name} did not start (attempt {Attempt}); trying again.", SessionName, attempt);
                     await Task.Delay(TimeSpan.FromSeconds(5), stop);
                 }
@@ -200,6 +245,15 @@ public sealed class SpikeSession : BackgroundService
     {
         lock (gate)
         {
+            // the earlier session object is released first: a session of the same name cannot be made while it is held (a session whose release
+            // does not return is left, and this start takes the next name and folder)
+            var oldLeft = false;
+            if (running is { } old)
+            {
+                old.OnPurpose = true;
+                running = null;
+                oldLeft = old.IsLeft || !EndWithin(old, "Dispose", "released before a new start");
+            }
             Directory.CreateDirectory(Storage);
             var watch = Stopwatch.StartNew();
             var options = new SessionSettings(SessionName, Storage)
@@ -208,19 +262,13 @@ public sealed class SpikeSession : BackgroundService
                 CpuCount = (uint)settings.SessionCpus,
                 HostLoopback = settings.HostLoopbackName,
             };
-            // the earlier session object is released first: a session of the same name cannot be made while it is held
-            if (running is { } old)
-            {
-                old.OnPurpose = true;
-                old.Session.Dispose();
-                running = null;
-            }
             var started = new Session(options);
             var current = new Running(started);
             started.Terminated += reason => Ended(current, $"the session's Terminated event, reason {reason}");
             started.Start();
             running = current;
-            foreach (var container in containers.Values) container.Dispose();
+            // the container objects of a session that was left are dropped, not released: a call into that session may not return either
+            if (!oldLeft) foreach (var container in containers.Values) container.Dispose();
             containers.Clear();
             LoadImages();
             EnsureNetworkAndVolumes();
@@ -229,11 +277,120 @@ public sealed class SpikeSession : BackgroundService
                 var state = OpenOrCreate(name);
                 if (first) FoundAtStart[name] = state;
             }
+            // A started container is not yet serving: its server binds its ports a second or two later. spike.ps1 asks one service to call the
+            // other as soon as the generation changes, so the generation counts only once both answer.
+            foreach (var name in new[] { ServiceA, ServiceB }) WaitUntilServing(name);
             LastStartMs = watch.ElapsedMilliseconds;
             LastStarted = DateTimeOffset.UtcNow;
             // counted once the containers are back, so a caller that waits for a new generation finds them running
             Generation++;
             log.LogInformation("The wslc session started (generation {Generation}) in {Ms} ms.", Generation, LastStartMs);
+        }
+    }
+
+    /// <summary>
+    /// Waits until a service container's server answers <c>/health</c> on its own port, asked from inside the container, trying every half second
+    /// for at most <see cref="ServeLimit"/>. Throws, naming the container, what the last try answered and what the server wrote, when the container
+    /// ended first or the limit passed.
+    /// </summary>
+    private void WaitUntilServing(string name)
+    {
+        var watch = Stopwatch.StartNew();
+        while (true)
+        {
+            var exec = ExecAsync(containers[name], ["spike-probe", "call", "--url", "http://localhost:8080/health", "--no-proxy"], TimeSpan.FromSeconds(20))
+                .GetAwaiter().GetResult();
+            if (exec.ExitCode == 0) return;
+            var output = ServiceOutput(name);
+            if (output.Contains("[exited", StringComparison.Ordinal))
+                throw new InvalidOperationException($"The container {name} ended before its server answered; what it wrote: {Tail(output)}");
+            if (watch.Elapsed > ServeLimit)
+                throw new InvalidOperationException($"The container {name} was started {watch.Elapsed.TotalSeconds:F0} s ago and its server does not answer " +
+                    $"http://localhost:8080/health (state {containers[name].State}); the last try: {Tail(exec.ToString())}; what the server wrote: {Tail(output)}");
+            Thread.Sleep(500);
+        }
+    }
+
+    private static string Tail(string text) => (text.Length <= 1500 ? text : "..." + text[^1500..]).ReplaceLineEndings(" | ");
+
+    /// <summary>
+    /// Asks the session for its images, as the watchdog does. A session that does not answer is counted as ended at once, so the watchdog starts it
+    /// again without waiting for its next look. Answers whether the session answered.
+    /// </summary>
+    public bool Answers()
+    {
+        var current = running;
+        if (current is null) return false;
+        if (Alive(current)) return true;
+        Ended(current, "seen by a call to the session that failed");
+        return false;
+    }
+
+    /// <summary>
+    /// Waits until the session has started again after generation <paramref name="generation"/> (its containers serving); answers false when it
+    /// has not within <paramref name="limit"/>.
+    /// </summary>
+    public async Task<bool> WaitForGenerationAfterAsync(int generation, TimeSpan limit)
+    {
+        var watch = Stopwatch.StartNew();
+        while (Generation <= generation)
+        {
+            if (watch.Elapsed > limit) return false;
+            await Task.Delay(250);
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// Ends (<c>Terminate</c>) or releases (<c>Dispose</c>) a session on a thread of its own. On the hosted runner a session's end sometimes does
+    /// not return: its virtual machine does not stop, and Windows keeps its name and its disks. When the call has not returned within
+    /// <see cref="EndLimit"/>, the session is left as it is and noted in <see cref="Left"/>, and the service's next session takes the next name and
+    /// storage folder. An error the call returns is thrown as it is. Answers whether the call returned.
+    /// </summary>
+    private bool EndWithin(Running current, string call, string why)
+    {
+        var watch = Stopwatch.StartNew();
+        var ending = Task.Run(() =>
+        {
+            if (call == "Terminate") current.Session.Terminate();
+            else current.Session.Dispose();
+        });
+        if (Task.WhenAny(ending, Task.Delay(EndLimit)).GetAwaiter().GetResult() != ending)
+        {
+            current.IsLeft = true;
+            Leave($"{SessionName} in {Storage}: its {call} did not return within {EndLimit.TotalSeconds:F0} s ({why})");
+            log.LogWarning("The wslc session {Name}'s {Call} did not return within {Seconds} s ({Why}); it is left, with its storage folder {Storage}.",
+                SessionName, call, EndLimit.TotalSeconds, why, Storage);
+            TakeTheNextName();
+            return false;
+        }
+        ending.GetAwaiter().GetResult();
+        log.LogInformation("The wslc session's {Call} returned after {Ms} ms ({Why}).", call, watch.ElapsedMilliseconds, why);
+        return true;
+    }
+
+    /// <summary>Moves the service's next session to the next name and storage folder, numbered by how many sessions were left.</summary>
+    private void TakeTheNextName()
+    {
+        var next = Left.Length + 1;
+        SessionName = $"{settings.SessionName}-{next}";
+        Storage = $"{settings.Storage}-{next}";
+        SaveLeft();
+    }
+
+    /// <summary>Notes a wslc session the service started and could not end (its end did not return), for <c>status</c> and <c>spike.ps1 remove</c>.</summary>
+    public void Leave(string what)
+    {
+        lock (left) left.Add(what);
+        SaveLeft();
+    }
+
+    /// <summary>The wslc sessions the service could not end, each with why.</summary>
+    public string[] Left
+    {
+        get
+        {
+            lock (left) return [.. left];
         }
     }
 
@@ -246,7 +403,7 @@ public sealed class SpikeSession : BackgroundService
             current.OnPurpose = true;
             LastEnd = $"{DateTimeOffset.UtcNow:O} ended on purpose";
             LastEndAt = DateTimeOffset.UtcNow;
-            current.Session.Terminate();
+            EndWithin(current, "Terminate", "a restart on purpose");
             StartSession(first: false);
             return LastStartMs;
         }
@@ -529,10 +686,10 @@ public sealed class SpikeSession : BackgroundService
                 }
             }
             LastEnd = $"{DateTimeOffset.UtcNow:O} removed on purpose";
-            if (running is { } current)
+            if (running is { } current && !current.IsLeft)
             {
                 current.OnPurpose = true;
-                current.Session.Terminate();
+                EndWithin(current, "Terminate", "spike.ps1 remove");
             }
         }
     }
@@ -545,10 +702,10 @@ public sealed class SpikeSession : BackgroundService
         {
             foreach (var container in containers.Values) container.Dispose();
             containers.Clear();
-            if (running is { } current)
+            if (running is { } current && !current.IsLeft)
             {
                 current.OnPurpose = true;
-                current.Session.Dispose();
+                EndWithin(current, "Dispose", "the service stopping");
             }
             running = null;
         }
