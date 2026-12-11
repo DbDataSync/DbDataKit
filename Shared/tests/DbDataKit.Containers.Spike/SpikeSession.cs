@@ -66,6 +66,24 @@ public sealed class SpikeSession : BackgroundService
         this.log = log;
         SessionName = settings.SessionName;
         Storage = settings.Storage;
+        // a session left by an earlier process of the service keeps its name and folder for as long as Windows runs: this process goes on
+        // with the session that process used last
+        if (File.Exists(LeftFile) && JsonSerializer.Deserialize<LeftState>(File.ReadAllText(LeftFile), SpikeSettings.Json) is { } state)
+        {
+            SessionName = state.Session;
+            Storage = state.Storage;
+            left.AddRange(state.Left);
+        }
+    }
+
+    /// <summary>The sessions the service left and the session it uses now, kept in the data folder for the service's next process.</summary>
+    private sealed record LeftState(string Session, string Storage, string[] Left);
+
+    private string LeftFile => Path.Combine(settings.Data, "sessions-left.json");
+
+    private void SaveLeft()
+    {
+        lock (left) File.WriteAllText(LeftFile, JsonSerializer.Serialize(new LeftState(SessionName, Storage, [.. left]), SpikeSettings.Json));
     }
 
     /// <summary>The session's name; it takes a number (<c>dbdatakit-spike-2</c>) once a session of the name before was left (<see cref="Left"/>).</summary>
@@ -332,6 +350,7 @@ public sealed class SpikeSession : BackgroundService
             var next = Left.Length + 1;
             SessionName = $"{settings.SessionName}-{next}";
             Storage = $"{settings.Storage}-{next}";
+            SaveLeft();
             return false;
         }
         ending.GetAwaiter().GetResult();
@@ -343,6 +362,7 @@ public sealed class SpikeSession : BackgroundService
     public void Leave(string what)
     {
         lock (left) left.Add(what);
+        SaveLeft();
     }
 
     /// <summary>The wslc sessions the service could not end, each with why.</summary>
