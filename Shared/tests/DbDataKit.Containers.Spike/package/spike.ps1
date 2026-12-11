@@ -111,8 +111,8 @@ function Wait-Ready([int] $seconds, [scriptblock] $until = { $true }) {
     return Get-Status
 }
 
-function Invoke-Check([string] $id, [hashtable] $arguments = @{}, [string] $password = $null) {
-    $list = @('control', $id, '--data', $Data)
+function Invoke-Check([string] $id, [hashtable] $arguments = @{}, [string] $password = $null, [int] $minutes = 30) {
+    $list = @('control', $id, '--data', $Data, '--timeout-min', $minutes)
     foreach ($key in $arguments.Keys) { $list += @('--arg', "$key=$($arguments[$key])") }
     if ($password) { $list += '--password-stdin' }
     Say "== $id $($Titles[$id])"
@@ -439,7 +439,8 @@ function Get-Worst($records) {
 function Invoke-Collect {
     Assert-Administrator
     if ((Get-Service $ServiceName -ErrorAction SilentlyContinue) -and (Get-Status)) {
-        Invoke-Check 'S24' | Out-Null
+        # a service still busy with a check that did not return answers no S24 in time; the results are collected without it
+        Invoke-Check 'S24' -minutes 3 | Out-Null
         $previous = $ErrorActionPreference
         $ErrorActionPreference = 'Continue'
         & $Exe control status --data $Data | Set-Content (Join-Path $Results 'status.json')
@@ -598,6 +599,20 @@ function Show-ComputeSystems {
     Remove-Item $out -ErrorAction SilentlyContinue
 }
 
+# Stops the spike's service, waiting at most 90 s: a service whose session's end does not return cannot stop on its own (Stop-Service would wait
+# for good), so its process is ended then.
+function Stop-SpikeService {
+    $service = Get-Service $ServiceName -ErrorAction SilentlyContinue
+    if (-not $service -or $service.Status -eq 'Stopped') { return }
+    Stop-Service $ServiceName -Force -NoWait -ErrorAction SilentlyContinue
+    try { $service.WaitForStatus('Stopped', [TimeSpan]::FromSeconds(90)) }
+    catch {
+        $process = (Get-CimInstance Win32_Service -Filter "Name='$ServiceName'" -ErrorAction SilentlyContinue).ProcessId
+        Say "The service did not stop within 90 s; its process $process is ended."
+        if ($process) { Stop-Process -Id $process -Force -ErrorAction SilentlyContinue }
+    }
+}
+
 function Invoke-Remove {
     Assert-Administrator
     $left = @()
@@ -607,7 +622,7 @@ function Invoke-Remove {
             Invoke-Spike @('control', 'remove', '--data', $Data) | Out-Null
             if ($status.PSObject.Properties['left']) { $left = @($status.left); foreach ($session in $left) { Say "The service could not end a wslc session: $session" } }
         }
-        Stop-Service $ServiceName -Force -ErrorAction SilentlyContinue
+        Stop-SpikeService
         sc.exe delete $ServiceName | Out-Host
     }
     # A wslc session keeps its disks (storage.vhdx and swap.vhdx in its storage folder) attached until its virtual machine has stopped, and the

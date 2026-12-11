@@ -242,8 +242,10 @@ jobs:
         shell: pwsh
         working-directory: C:\spike\package
         run: ./spike.ps1 run -NoDomain
+      # each wait of collect and remove has its own limit; this one keeps the upload below inside the job's 40 minutes
       - name: Collect the results and remove the spike
         if: ${{ always() }}
+        timeout-minutes: 9
         shell: pwsh
         working-directory: C:\spike\package
         run: |
