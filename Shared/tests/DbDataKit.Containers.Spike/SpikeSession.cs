@@ -146,6 +146,20 @@ public sealed class SpikeSession : BackgroundService
                 {
                     if (attempt == 1) start["firstStartError"] = $"0x{e.HResult:X8} {e.Message.Trim()}";
                     StartError = $"attempt {attempt}, {waited.ElapsedMilliseconds} ms: 0x{e.HResult:X8} {e.Message.Trim()}";
+                    // A restart of WSLService is what frees the name of a session a killed process held, and WSLService does not stop while a
+                    // session the service left is still there: with one left, the name stays taken until Windows restarts, so this process
+                    // leaves it and takes the next name and folder at once.
+                    if (e.HResult == AlreadyExists && Left.Length > 0)
+                    {
+                        var taken = SessionName;
+                        Leave($"{SessionName} in {Storage}: wslc answered that the session exists when this process started it (an earlier process " +
+                            "of the service ended without ending it), and WSLService, whose restart frees the name, does not stop while a session is left");
+                        TakeTheNextName();
+                        start["tookTheNextSession"] = $"{SessionName}, since {taken} was taken";
+                        log.LogWarning("The wslc session {Taken} exists and a session left earlier keeps WSLService from stopping; this process takes {Name}.",
+                            taken, SessionName);
+                        continue;
+                    }
                     log.LogWarning(e, "The wslc session {Name} did not start (attempt {Attempt}); trying again.", SessionName, attempt);
                     await Task.Delay(TimeSpan.FromSeconds(5), stop);
                 }
@@ -347,15 +361,21 @@ public sealed class SpikeSession : BackgroundService
             Leave($"{SessionName} in {Storage}: its {call} did not return within {EndLimit.TotalSeconds:F0} s ({why})");
             log.LogWarning("The wslc session {Name}'s {Call} did not return within {Seconds} s ({Why}); it is left, with its storage folder {Storage}.",
                 SessionName, call, EndLimit.TotalSeconds, why, Storage);
-            var next = Left.Length + 1;
-            SessionName = $"{settings.SessionName}-{next}";
-            Storage = $"{settings.Storage}-{next}";
-            SaveLeft();
+            TakeTheNextName();
             return false;
         }
         ending.GetAwaiter().GetResult();
         log.LogInformation("The wslc session's {Call} returned after {Ms} ms ({Why}).", call, watch.ElapsedMilliseconds, why);
         return true;
+    }
+
+    /// <summary>Moves the service's next session to the next name and storage folder, numbered by how many sessions were left.</summary>
+    private void TakeTheNextName()
+    {
+        var next = Left.Length + 1;
+        SessionName = $"{settings.SessionName}-{next}";
+        Storage = $"{settings.Storage}-{next}";
+        SaveLeft();
     }
 
     /// <summary>Notes a wslc session the service started and could not end (its end did not return), for <c>status</c> and <c>spike.ps1 remove</c>.</summary>

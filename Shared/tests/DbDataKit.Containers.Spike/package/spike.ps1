@@ -352,6 +352,15 @@ function Invoke-Run($s) {
         }
         if (-not $again -or -not $again.ready) { Restart-Service $ServiceName -Force; $again = Wait-Ready 300 }
         $m['killed until the service was ready again, ms'] = $watch.ElapsedMilliseconds
+        # with a session left earlier, the new process takes the next session when the killed process's session keeps its name
+        if ($again -and $again.ready -and $again.session -ne $after.session) { $m['killed: the new process took the next session'] = "$($again.session), since $($after.session) stayed taken" }
+        if (-not $again -or -not $again.ready) {
+            # every later check would wait for the session up to its own limit: the run stops here, naming what the service is waiting on
+            $waiting = if ($again) { "session $($again.session): $($again.starting)" } else { 'the service does not answer' }
+            Save-Record 'S04' 'fail' $m @("after-kill: the service did not start its session again within 5 minutes of its own restart: $waiting")
+            Show-ServiceLog
+            throw "S04: the service did not start its session again after its process was killed ($waiting); the checks after S04 were not run."
+        }
         Check 'S04' @{ phase = 'after-kill' }
         Save-Record 'S04' 'measured' $m
     }

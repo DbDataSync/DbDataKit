@@ -94,7 +94,9 @@ The spike is a test: nothing in it is used by the suite's services. `.\spike.ps1
     after the restart. Files that a process of the spike still holds because it waited on that session are left and named too. A disk
     still held in any other folder stops `remove`, which names what holds it and leaves the data folder in place. The service lists the
     sessions it left in its status and in `sessions-left.json` in its data folder; while there is one, S04 and S05 do not restart WSLService,
-    which cannot stop then, and their records say so.
+    which cannot stop then, and their records say so. A killed process of the service does not end its session, which keeps its name until
+    WSLService restarts; while a session is left, the service's next process takes the next name and folder instead (S04 records it as
+    `killed: the new process took the next session`).
 
 ## The checks
 

@@ -213,6 +213,91 @@ failed` and `the session and its services back after the hog ms: 9326`.
 **Recommendation.** Option 1: what the session does is what the spike is for, and the result decides how much memory the session needs
 (SPIKE.md, "What the results decide").
 
+### CI-P53: the spike's service waits up to 90 s for each container's server before it counts a session generation (default, awaiting the owner)
+
+**Context.** S04 and S05 failed because the service said `ready` once the two service containers were started, and svc-b's first call
+reached svc-a 0.2 to 0.4 s later, before svc-a's server listened (`Connection refused (svc-a:8080)`). The service now asks each container's
+`/health` from inside the session and counts the new generation only when both answer. It waits up to 90 s per container; a slower start
+fails that start with a message naming the container, and the service tries again as it does for any failed start.
+
+**Scenario.** S04 kills the service's process. The new process makes the containers again; svc-a's server answers `/health` after 1.8 s,
+the service counts generation 3 and says `ready`, and svc-b's call to svc-a succeeds at once.
+
+**Options.**
+
+1. As built (the default): 90 s per container, then the start fails naming the container.
+2. A shorter limit (30 s): a server that never starts is found sooner, with less room for a slow start on a loaded runner.
+3. No limit of its own: the check's limit ends a start that never answers, with a less precise message.
+
+**Recommendation.** Option 1.
+
+### CI-P54: limits on the wslc job's steps and on each command its scripts run (default, awaiting the owner)
+
+**Context.** On the hosted runner a wslc call sometimes waits on a virtual machine that does not stop, and nothing bounded the probe step,
+the launcher check or the step that tries `wslc`, so each ran until the job's limit and lost its log. Each now has limits below the job's:
+`timeout-minutes` of 15 on the probe step, 20 on the launcher check, 12 on the try step and 9 on the spike's collect and remove step (they
+normally take about 2.5, 1.5, 0.2 and 1.2 minutes). Inside the scripts each command has its own limit: `wslc build` 600 s, `save` 300 s, each probe
+run 300 or 420 s, the Runner's test 900 s, each `wslc` command of the try step 180 s, the spike's S24 in `collect` 3 minutes, and `remove`
+stops the spike's service within 90 s before ending its process. At a command's limit the script prints the host's memory, the `vmmem` and
+`vmwp` processes and `hcsdiag list` (`wslc-host.ps1`), ends the command and fails with its name. The job limits are unchanged.
+
+**Scenario.** `wslc run` in the try step does not return. After 180 s the step prints the host's state, with `vmwp.exe` marked as exited but
+still held and the VM in state `Unknown`, ends `wslc` and fails with `wslc run ... did not end within 180 s; it was ended`. The next steps
+still run and upload what they have.
+
+**Options.**
+
+1. As built (the default): the limits above.
+2. Only the step limits, no command limits: a hang still ends, but the log does not say which command or what the host looked like.
+3. No new limits: a hang ends at the job's limit with no log, as before.
+
+**Recommendation.** Option 1.
+
+### CI-P55: S04 and S05 do not restart WSLService while a session is left (default, awaiting the owner)
+
+**Context.** A wslc session whose end did not return keeps WSLService from stopping: asked to stop, it stays `StopPending`, and
+`Restart-Service WSLService` waited 21 minutes in S05 (run 48706146032 on `backup/ci-49`) until the checks step's limit. When the service has
+left a session (its status lists it, or `sessions-left.json` in its data folder does), S04's remedy that restarts WSLService and S05's phase
+`after-wslservice-restart` are not tried; each records `not tried: a session left earlier keeps WSLService from stopping:` with the session's
+name. With no left session the restart runs as before, bounded at 120 s, and fails naming the service's status.
+
+The restart of WSLService is also what frees the name of the session that S04's killed process held. While a session is left, the
+service's next process therefore takes the next name and folder as soon as wslc answers that the session exists, lists the taken one as
+left, and S04 records `killed: the new process took the next session` (run 48712602931 on `backup/ci-49` tried the taken name for 23 minutes
+before this). When the service is still not ready after S04, S04 fails with what the service is waiting on and the run stops there.
+
+**Scenario.** S07's restart left the session `dbdatakit-spike` in `WslcData`. S05 measures `wsl --shutdown`, then records
+`after-wslservice-restart: not tried: a session left earlier keeps WSLService from stopping: dbdatakit-spike in ...\WslcData` and passes.
+
+**Options.**
+
+1. As built (the default): skip and record.
+2. Fail S05 when a session is left: the job is red whenever wslc leaves a session in an earlier check.
+3. Run the checks that restart WSLService before the checks that can leave a session: fewer skips, but the order of the checks no longer
+   follows the plan's list and S25 can still leave one first on a rerun.
+
+**Recommendation.** Option 1: the skip says why, and a run with no left session still measures the restart.
+
+### CI-P56: the runner sometimes stops answering in the wslc job (awaiting the owner)
+
+**Context.** In about four of thirty `sandbox-wslc / wslc on Windows Server 2025` jobs on `backup/ci-49`, and once in the spike's job, the
+runner stopped answering while a wslc call waited on a virtual machine that did not stop: the step stayed running past its own
+`timeout-minutes`, the steps after it stayed pending, the job ended at its limit and its log returned 404. CI-28's run on #609 and promotion
+run 48636693490 look the same. No limit in the scripts or the workflow can end a step once the runner itself stops answering. The fifteen
+latest runs on `backup/ci-49` did not hit it.
+
+**Scenario.** A batch pull request's `sandbox-wslc` job hangs this way. The pull request waits for the job's limit and is rerun; the rerun
+usually passes.
+
+**Options.**
+
+1. Keep the job as a required check, and rerun when it happens.
+2. Keep it out of the required checks: it runs on each pull request and nightly, and a failure is reported without blocking the merge.
+3. Report it to WSL (microsoft/wsl) with the evidence (`vmwp.exe` exited but still listed, `hcsdiag list` showing `Unknown`, WSLService
+   `StopPending`), with option 1 or 2 meanwhile.
+
+**Recommendation.** Option 3 with option 1 while it stays rare; option 2 if it blocks a batch again.
+
 ## Open designs
 
 ### Replacing the Microsoft retry package
