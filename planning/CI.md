@@ -140,6 +140,66 @@ since wslc becomes the production path on Windows; it belongs beside the spike's
 
 ## Proposed decisions
 
+### CI-P50: a wslc session whose `Terminate` does not return is recorded, not failed, in the probe and the spike (default, awaiting the owner)
+
+**Context.** On GitHub's Windows Server 2025 runner, wslc's `Session.Terminate()` sometimes does not return: four of nine spike runs on
+2026-12-10 recorded it for S25's second session, and the probe's report twice ended where it calls it (the hang of `wslc-check.ps1`). The probe
+now runs every wslc call as a step bounded on a thread of its own and names the step in its report. A hung `Terminate` is recorded as what
+wslc did, the session is left running, and the run passes; any other call that does not return fails the run with its step named. S25 records
+which call of its end did not return and still passes, as it did before.
+
+**Scenario.** The probe runs as the service `WslcProbeVa`. Its checks pass, then `Terminate` does not return within 60 s. Its report says
+`session terminated: no: Terminate did not return within 60 s, and the session is left running`, the second start is not tried, and the report
+ends `result: pass`. The job goes on to the next run, which uses a session name of its own.
+
+**Options.**
+
+1. As built (the default): record it and pass; the report and the job's log show every occurrence.
+2. Fail the run with the step named, as the row of CI-28 first asked: the job is red whenever wslc does it, which was about one run in three.
+3. Record it, and fail only when it happens in more than one run of the same job.
+
+**Recommendation.** Option 1. The hang is in wslc, outside this repository, and the check is there to find what wslc does with the
+launcher's options; failing would block every batch for it. The sandbox launcher also calls `Terminate` when it stops
+(`WslcContainers.Dispose` in `DbDataKit.Sandbox.Wslc`), with no bound; that is SANDBOX's to bound.
+
+### CI-P51: `spike.ps1 remove` restarts WSLService when a wslc session's disk is still held (default, awaiting the owner)
+
+**Context.** A wslc session whose end did not return keeps its disk (`storage.vhdx`) attached after the spike's service stopped, so the data
+folder cannot be deleted (the cleanup failures of 2026-12-10, always S25's session). `remove` now waits 30 s for the disks to be released,
+names the processes holding them, restarts WSLService with a bound of 120 s for each of its stop and start, and waits two minutes more. S04 and
+S05 record that a restart of WSLService ends a session left behind.
+
+**Scenario.** The owner runs `.\spike.ps1 remove` on the test server after a run where S25 left its session. `remove` prints which disk is
+held and by which processes, restarts WSLService (stopping every WSL distribution running on the server, as S05 already does during `run`),
+and removes the data folder.
+
+**Options.**
+
+1. As built (the default): restart WSLService, bounded, only when a disk is still held after 30 s.
+2. Never restart WSLService in `remove`: name the holders, leave the data folder, and fail; the owner restarts WSLService or the machine.
+3. Restart WSLService in `remove` only with a switch (`-RestartWsl`), which CI passes.
+
+**Recommendation.** Option 1: `run` already restarts WSLService on the same machine, and without it CI fails about one run in three.
+
+### CI-P52: S12 passes as measured when the session ends with the memory hog (default, awaiting the owner)
+
+**Context.** In some runs the session's VM stops answering when the hog fills the session's memory: the hog ends with 137 and every object
+of that session is disconnected. S12 now records `the session outlived the hog: no` with how the end was seen, waits for the service to start
+the session again (at most 3 minutes), asks the services there, and is `measured`. It fails only when the session does not come back. Run
+48676200807 on `backup/ci-49` did this: the session came back with its services in 9.3 s.
+
+**Scenario.** The owner reads `results.md`: S12 is `measured`, with `the session outlived the hog: no: ... seen by a call to the session that
+failed` and `the session and its services back after the hog ms: 9326`.
+
+**Options.**
+
+1. As built (the default): measured, failing only when the session does not come back.
+2. Fail S12 whenever the session ends with the hog: the plan then has to show that one container cannot end the session, which the runs show
+   it can.
+
+**Recommendation.** Option 1: what the session does is what the spike is for, and the result decides how much memory the session needs
+(SPIKE.md, "What the results decide").
+
 ## Open designs
 
 ### Replacing the Microsoft retry package
