@@ -162,24 +162,26 @@ ends `result: pass`. The job goes on to the next run, which uses a session name 
 launcher's options; failing would block every batch for it. The sandbox launcher also calls `Terminate` when it stops
 (`WslcContainers.Dispose` in `DbDataKit.Sandbox.Wslc`), with no bound; that is SANDBOX's to bound.
 
-### CI-P51: `spike.ps1 remove` restarts WSLService when a wslc session's disk is still held (default, awaiting the owner)
+### CI-P51: `spike.ps1 remove` stops a wslc session left behind by ending its virtual machine worker (default, awaiting the owner)
 
-**Context.** A wslc session whose end did not return keeps its disk (`storage.vhdx`) attached after the spike's service stopped, so the data
-folder cannot be deleted (the cleanup failures of 2026-12-10, always S25's session). `remove` now waits 30 s for the disks to be released,
-names the processes holding them, restarts WSLService with a bound of 120 s for each of its stop and start, and waits two minutes more. S04 and
-S05 record that a restart of WSLService ends a session left behind.
+**Context.** A wslc session whose end did not return keeps its disks (`storage.vhdx`, `swap.vhdx`) attached after the spike's service
+stopped, so the data folder cannot be deleted (the cleanup failures of 2026-12-10, always S25's session). Restart Manager names `System` as the
+holder, and the session's virtual machine is still running (`vmmemdbdatakit-spike-s25` and its `vmwp.exe`). WSLService cannot stop while the
+`Terminate` is stuck in it: in run 48676204733 on `backup/ci-49` it stayed `StopPending` for 120 s. `remove` now waits 30 s, prints
+`hcsdiag list`, ends the virtual machine worker of each spike session still running (the parent of its memory process, or the only worker when
+the spike's session is the only virtual machine), and waits a minute more. It restarts WSLService, bounded, only when it finds no such worker.
 
-**Scenario.** The owner runs `.\spike.ps1 remove` on the test server after a run where S25 left its session. `remove` prints which disk is
-held and by which processes, restarts WSLService (stopping every WSL distribution running on the server, as S05 already does during `run`),
-and removes the data folder.
+**Scenario.** The owner runs `.\spike.ps1 remove` on the test server after a run where S25 left its session. `remove` prints which disks are
+held, ends the worker of `dbdatakit-spike-s25` only, and removes the data folder; other virtual machines and WSL distributions on the server
+keep running.
 
 **Options.**
 
-1. As built (the default): restart WSLService, bounded, only when a disk is still held after 30 s.
-2. Never restart WSLService in `remove`: name the holders, leave the data folder, and fail; the owner restarts WSLService or the machine.
-3. Restart WSLService in `remove` only with a switch (`-RestartWsl`), which CI passes.
+1. As built (the default): end the left session's worker; restart WSLService only when no worker is found.
+2. Never end a worker or restart WSLService in `remove`: name the holders, leave the data folder, and fail; the owner restarts the machine.
+3. Do it only with a switch (`-EndLeftSessions`), which CI passes.
 
-**Recommendation.** Option 1: `run` already restarts WSLService on the same machine, and without it CI fails about one run in three.
+**Recommendation.** Option 1: it touches only the spike's own virtual machine, and without it CI fails about one run in three.
 
 ### CI-P52: S12 passes as measured when the session ends with the memory hog (default, awaiting the owner)
 

@@ -570,6 +570,32 @@ function Wait-SessionFilesReleased([int] $seconds) {
     }
 }
 
+# The wslc sessions of the spike still running, from their memory processes (vmmem<session name>), each with its virtual machine worker
+# (vmwp.exe): the memory process's parent when that is a worker, or the only worker running when the spike's session is the only virtual machine.
+function Get-LeftSessionWorkers {
+    $all = @(Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | Where-Object { $_.Name -like 'vmmem*' })
+    $ours = @($all | Where-Object { $_.Name -like 'vmmemdbdatakit-spike*' })
+    $vmwp = @(Get-CimInstance Win32_Process -Filter "Name = 'vmwp.exe'" -ErrorAction SilentlyContinue)
+    foreach ($vm in $ours) {
+        $parent = Get-CimInstance Win32_Process -Filter "ProcessId = $($vm.ParentProcessId)" -ErrorAction SilentlyContinue
+        $worker = if ($parent -and $parent.Name -eq 'vmwp.exe') { $parent.ProcessId } elseif ($all.Count -eq 1 -and $vmwp.Count -eq 1) { $vmwp[0].ProcessId } else { $null }
+        [pscustomobject]@{
+            Session = $vm.Name.Substring(5); Memory = $vm.ProcessId; Worker = $worker
+            Parent = $(if ($parent) { "$($parent.Name) ($($parent.ProcessId))" } else { "not running ($($vm.ParentProcessId))" })
+        }
+    }
+}
+
+# The host compute service's list of virtual machines and containers, for the record of a session left behind (hcsdiag ships with the
+# Windows features WSL needs; nothing is printed where it is missing).
+function Show-ComputeSystems {
+    $hcsdiag = Join-Path $env:SystemRoot 'System32\hcsdiag.exe'
+    if (-not (Test-Path $hcsdiag)) { return }
+    $previous = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try { Say '--- hcsdiag list'; & $hcsdiag list 2>&1 | Out-Host } finally { $ErrorActionPreference = $previous }
+}
+
 # Stops and starts a service, waiting at most $seconds for each (Restart-Service waits for as long as the service says it is stopping).
 function Restart-ServiceWithin([string] $name, [int] $seconds) {
     $service = Get-Service $name
@@ -595,18 +621,31 @@ function Invoke-Remove {
         Stop-Service $ServiceName -Force -ErrorAction SilentlyContinue
         sc.exe delete $ServiceName | Out-Host
     }
-    # A wslc session keeps its disk (storage.vhdx in its storage folder) attached until the session has ended, and the folder cannot be deleted
-    # before. A session whose end did not return (S25 records when) is still running after the service stopped; a restart of WSLService ends it,
-    # as S04 and S05 record.
+    # A wslc session keeps its disks (storage.vhdx and swap.vhdx in its storage folder) attached until its virtual machine has stopped, and the
+    # folder cannot be deleted before. A session whose Terminate did not return (S25 records when) is still running after the service stopped,
+    # and WSLService cannot stop while that call is stuck in it: its virtual machine is stopped by ending its worker process (vmwp.exe), the way
+    # a stuck Hyper-V machine is turned off. WSLService is restarted only when no worker can be told apart as the session's.
     $held = Wait-SessionFilesReleased 30
     if ($held.Count) {
-        Say "Still held 30 s after the service stopped: $($held -join ', '), $(Get-FileHolders $held). WSLService is restarted to end the wslc sessions left behind."
-        Restart-ServiceWithin 'WSLService' 120
-        $held = Wait-SessionFilesReleased 120
-        if ($held.Count) {
-            throw "The wslc sessions' disks are still held 120 s after WSLService started again: $($held -join ', '), $(Get-FileHolders $held). $Data is left in place; remove it once they are released."
+        Say "Still held 30 s after the service stopped: $($held -join ', '), $(Get-FileHolders $held)."
+        Show-ComputeSystems
+        $workers = @(Get-LeftSessionWorkers)
+        foreach ($w in $workers) { Say "The wslc session $($w.Session) is still running: its memory process $($w.Memory), its parent $($w.Parent), its worker $(if ($w.Worker) { $w.Worker } else { 'not found' })." }
+        $ending = @($workers | Where-Object { $_.Worker })
+        if ($ending.Count) {
+            foreach ($w in $ending) { Say "Ending the virtual machine worker $($w.Worker) of the session $($w.Session)."; Stop-Process -Id $w.Worker -Force -ErrorAction Continue }
+            $held = Wait-SessionFilesReleased 60
+            if (-not $held.Count) { Say 'The sessions left behind stopped with their virtual machine workers, and their disks are released.' }
         }
-        Say 'The wslc sessions left behind ended with the restart of WSLService, and their disks are released.'
+        if ($held.Count) {
+            Say "Still held: $($held -join ', '), $(Get-FileHolders $held). WSLService is restarted to end the wslc sessions left behind."
+            Restart-ServiceWithin 'WSLService' 120
+            $held = Wait-SessionFilesReleased 120
+            if ($held.Count) {
+                throw "The wslc sessions' disks are still held 120 s after WSLService started again: $($held -join ', '), $(Get-FileHolders $held). $Data is left in place; remove it once they are released."
+            }
+            Say 'The wslc sessions left behind ended with the restart of WSLService, and their disks are released.'
+        }
     }
     $s = Import-PowerShellDataFile $Settings
     $ports = $s.Ports
