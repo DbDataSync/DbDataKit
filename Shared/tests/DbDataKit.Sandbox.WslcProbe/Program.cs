@@ -70,10 +70,18 @@ static class Probe
             var storage = storageKind == "profile"
                 ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "wslc-probe")
                 : Path.Combine(root, "store-" + user);
+            // A session of its own per run of the probe: a session left running by an earlier run (its end did not return) keeps its name
+            // and its disks in its storage folder, so this run takes the next free folder and name.
+            var name = "dbdatakit-probe-" + label;
+            for (var n = 2; HeldBy(storage) is { } held; n++)
+            {
+                var next = Path.Combine(Path.GetDirectoryName(storage)!, $"{Path.GetFileName(storage.TrimEnd(Path.DirectorySeparatorChar))}-{n}");
+                report.Add("session storage held", $"{held} is held, by a session an earlier run left running; this run uses {next}");
+                storage = next;
+                name = $"dbdatakit-probe-{label}-{n}";
+            }
             report.Add("session storage", storage);
             Directory.CreateDirectory(storage);
-            // A session of its own per run of the probe: a session left running by an earlier run (its end did not return) keeps its name.
-            var name = "dbdatakit-probe-" + label;
             var watch = Stopwatch.StartNew();
             session = new Session(new SessionSettings(name, storage));
             report.Add("session created ms", watch.ElapsedMilliseconds.ToString());
@@ -143,6 +151,24 @@ static class Probe
             }
         }
         return report.Finish();
+    }
+
+    /// <summary>The first file of the storage folder that another process holds open (a left session's disk), or null.</summary>
+    static string? HeldBy(string storage)
+    {
+        if (!Directory.Exists(storage)) return null;
+        foreach (var file in Directory.EnumerateFiles(storage, "*", SearchOption.AllDirectories))
+        {
+            try
+            {
+                using var _ = File.Open(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+            }
+            catch (IOException e) when ((e.HResult & 0xFFFF) is 32 or 33)
+            {
+                return file;
+            }
+        }
+        return null;
     }
 
     // How long one wslc call may take before the probe reports it as hung; a whole run takes 20 to 40 seconds.
