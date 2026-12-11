@@ -264,9 +264,17 @@ public sealed class Checks(SpikeSettings settings, SpikeSession session, ILogger
         r.Measure("the second image's user on the first volume", run.ExitCode == int.MinValue ? "timed out"
             : $"exit {run.ExitCode}: {(Ok(intruder) ? "could write" : "could not write: " + S(intruder, "error").Split(" | ")[0])}; {S(intruder, "stat")}");
 
-        // The session ended and started again: the volume keeps its data.
+        // The session ended and started again: the volume keeps its data. A session whose end does not return is left by the service, which starts
+        // a session of the next name and folder with new volumes: that is recorded as what wslc did, and the data is not looked for.
+        var leftBefore = session.Left.Length;
         var restartMs = session.Restart();
         r.Measure("session restart ms (with the containers)", restartMs);
+        if (session.Left.Length > leftBefore)
+        {
+            r.Measure("the session's end before the restart", "did not return within 60 s: " + session.Left[^1]);
+            r.Detail($"The restart started a new session, {session.SessionName} in {session.Storage}, with new volumes, so whether the volume kept its data was not checked.");
+            return;
+        }
         var after = await Probe(r, A, Short, "marker", "--dir", "/data", "--read");
         r.Require(S(after, "text") == marker, $"the first service's volume kept its data across a session restart (it read '{S(after, "text")}')");
     }

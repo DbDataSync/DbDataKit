@@ -35,6 +35,9 @@ public sealed class SpikeSession : BackgroundService
     // two seconds, longer right after WSL itself started again.
     private static readonly TimeSpan ServeLimit = TimeSpan.FromSeconds(90);
 
+    // How long a session's end (Terminate) or release (Dispose) may take; both return in under a second when wslc answers.
+    private static readonly TimeSpan EndLimit = TimeSpan.FromSeconds(60);
+
     private readonly SpikeSettings settings;
     private readonly ILogger log;
     private readonly object gate = new();
@@ -52,6 +55,9 @@ public sealed class SpikeSession : BackgroundService
         public TaskCompletionSource Ended { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         public volatile bool OnPurpose;
+
+        /// <summary>Set when its end or release did not return: the session is left as it is and never called again.</summary>
+        public volatile bool IsLeft;
     }
 
     public SpikeSession(SpikeSettings settings, ILogger<SpikeSession> log)
@@ -62,9 +68,11 @@ public sealed class SpikeSession : BackgroundService
         Storage = settings.Storage;
     }
 
-    public string SessionName { get; }
+    /// <summary>The session's name; it takes a number (<c>dbdatakit-spike-2</c>) once a session of the name before was left (<see cref="Left"/>).</summary>
+    public string SessionName { get; private set; }
 
-    public string Storage { get; }
+    /// <summary>The session's storage folder, numbered like <see cref="SessionName"/>.</summary>
+    public string Storage { get; private set; }
 
     /// <summary>Why the first start of the session has not succeeded yet, while the service keeps trying; null once it started.</summary>
     public string? StartError { get; private set; }
@@ -205,6 +213,15 @@ public sealed class SpikeSession : BackgroundService
     {
         lock (gate)
         {
+            // the earlier session object is released first: a session of the same name cannot be made while it is held (a session whose release
+            // does not return is left, and this start takes the next name and folder)
+            var oldLeft = false;
+            if (running is { } old)
+            {
+                old.OnPurpose = true;
+                running = null;
+                oldLeft = old.IsLeft || !EndWithin(old, "Dispose", "released before a new start");
+            }
             Directory.CreateDirectory(Storage);
             var watch = Stopwatch.StartNew();
             var options = new SessionSettings(SessionName, Storage)
@@ -213,19 +230,13 @@ public sealed class SpikeSession : BackgroundService
                 CpuCount = (uint)settings.SessionCpus,
                 HostLoopback = settings.HostLoopbackName,
             };
-            // the earlier session object is released first: a session of the same name cannot be made while it is held
-            if (running is { } old)
-            {
-                old.OnPurpose = true;
-                old.Session.Dispose();
-                running = null;
-            }
             var started = new Session(options);
             var current = new Running(started);
             started.Terminated += reason => Ended(current, $"the session's Terminated event, reason {reason}");
             started.Start();
             running = current;
-            foreach (var container in containers.Values) container.Dispose();
+            // the container objects of a session that was left are dropped, not released: a call into that session may not return either
+            if (!oldLeft) foreach (var container in containers.Values) container.Dispose();
             containers.Clear();
             LoadImages();
             EnsureNetworkAndVolumes();
@@ -298,6 +309,36 @@ public sealed class SpikeSession : BackgroundService
         return true;
     }
 
+    /// <summary>
+    /// Ends (<c>Terminate</c>) or releases (<c>Dispose</c>) a session on a thread of its own. On the hosted runner a session's end sometimes does
+    /// not return: its virtual machine does not stop, and Windows keeps its name and its disks. When the call has not returned within
+    /// <see cref="EndLimit"/>, the session is left as it is and noted in <see cref="Left"/>, and the service's next session takes the next name and
+    /// storage folder. An error the call returns is thrown as it is. Answers whether the call returned.
+    /// </summary>
+    private bool EndWithin(Running current, string call, string why)
+    {
+        var watch = Stopwatch.StartNew();
+        var ending = Task.Run(() =>
+        {
+            if (call == "Terminate") current.Session.Terminate();
+            else current.Session.Dispose();
+        });
+        if (Task.WhenAny(ending, Task.Delay(EndLimit)).GetAwaiter().GetResult() != ending)
+        {
+            current.IsLeft = true;
+            Leave($"{SessionName} in {Storage}: its {call} did not return within {EndLimit.TotalSeconds:F0} s ({why})");
+            log.LogWarning("The wslc session {Name}'s {Call} did not return within {Seconds} s ({Why}); it is left, with its storage folder {Storage}.",
+                SessionName, call, EndLimit.TotalSeconds, why, Storage);
+            var next = Left.Length + 1;
+            SessionName = $"{settings.SessionName}-{next}";
+            Storage = $"{settings.Storage}-{next}";
+            return false;
+        }
+        ending.GetAwaiter().GetResult();
+        log.LogInformation("The wslc session's {Call} returned after {Ms} ms ({Why}).", call, watch.ElapsedMilliseconds, why);
+        return true;
+    }
+
     /// <summary>Notes a wslc session the service started and could not end (its end did not return), for <c>status</c> and <c>spike.ps1 remove</c>.</summary>
     public void Leave(string what)
     {
@@ -322,7 +363,7 @@ public sealed class SpikeSession : BackgroundService
             current.OnPurpose = true;
             LastEnd = $"{DateTimeOffset.UtcNow:O} ended on purpose";
             LastEndAt = DateTimeOffset.UtcNow;
-            current.Session.Terminate();
+            EndWithin(current, "Terminate", "a restart on purpose");
             StartSession(first: false);
             return LastStartMs;
         }
@@ -605,10 +646,10 @@ public sealed class SpikeSession : BackgroundService
                 }
             }
             LastEnd = $"{DateTimeOffset.UtcNow:O} removed on purpose";
-            if (running is { } current)
+            if (running is { } current && !current.IsLeft)
             {
                 current.OnPurpose = true;
-                current.Session.Terminate();
+                EndWithin(current, "Terminate", "spike.ps1 remove");
             }
         }
     }
@@ -621,10 +662,10 @@ public sealed class SpikeSession : BackgroundService
         {
             foreach (var container in containers.Values) container.Dispose();
             containers.Clear();
-            if (running is { } current)
+            if (running is { } current && !current.IsLeft)
             {
                 current.OnPurpose = true;
-                current.Session.Dispose();
+                EndWithin(current, "Dispose", "the service stopping");
             }
             running = null;
         }

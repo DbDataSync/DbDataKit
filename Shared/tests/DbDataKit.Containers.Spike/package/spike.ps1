@@ -620,6 +620,9 @@ function Invoke-Remove {
         $status = Get-Status
         if ($status) {
             Invoke-Spike @('control', 'remove', '--data', $Data) | Out-Null
+            # the end of the session that remove asks for can leave it too, so the list is read again after it
+            $after = Get-Status
+            if ($after) { $status = $after }
             if ($status.PSObject.Properties['left']) { $left = @($status.left); foreach ($session in $left) { Say "The service could not end a wslc session: $session" } }
         }
         Stop-SpikeService
@@ -637,11 +640,12 @@ function Invoke-Remove {
         Show-ComputeSystems
         foreach ($w in @(Get-LeftSessionWorkers)) { Say "The wslc session $($w.Session) is still running: its memory process $($w.Memory), its worker $($w.Worker)." }
         $leftFolders = @($left | ForEach-Object { if ($_ -match ' in (.+?): ') { $Matches[1].TrimEnd('\') } })
-        $unexplained = @($held | Where-Object { $leftFolders -notcontains (Split-Path $_ -Parent) })
+        $inLeft = { param($file) @($leftFolders | Where-Object { $file.StartsWith($_ + '\', [StringComparison]::OrdinalIgnoreCase) }) }
+        $unexplained = @($held | Where-Object { -not (& $inLeft $_).Count })
         if ($unexplained.Count) {
             throw "The wslc sessions' disks are still held 60 s after the service stopped, and the service reported no session left in their folders: $($unexplained -join ', '), $(Get-FileHolders $unexplained). $Data is left in place; remove it once they are released."
         }
-        $kept = @($held | ForEach-Object { Split-Path $_ -Parent } | Sort-Object -Unique)
+        $kept = @($held | ForEach-Object { & $inLeft $_ } | Sort-Object -Unique)
         $message = "Left in place: $($kept -join ', '). Windows still holds the virtual machine of a wslc session that did not stop, and its disks with it; restart Windows, then delete the folder."
         Say $message
         if ($env:GITHUB_ACTIONS) { Write-Host "::warning::$message" }

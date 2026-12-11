@@ -146,7 +146,12 @@ since wslc becomes the production path on Windows; it belongs beside the spike's
 2026-12-10 recorded it for S25's second session, and the probe's report twice ended where it calls it (the hang of `wslc-check.ps1`). The probe
 now runs every wslc call as a step bounded on a thread of its own and names the step in its report. A hung `Terminate` is recorded as what
 wslc did, the session is left running, and the run passes; any other call that does not return fails the run with its step named. S25 records
-which call of its end did not return and still passes, as it did before.
+which call of its end did not return and still passes, as it did before. The same holds for every other end of a session in the job: the
+launcher probe's session, and the spike service's own session, whose restart in S07 hung the checks step until its 25-minute limit (run
+48696849886 on `backup/ci-49`). The service now leaves a session whose `Terminate` or `Dispose` does not return in 60 s, lists it in its
+status, and starts its next session under the next name and storage folder (`dbdatakit-spike-2` in `WslcData-2`); S07 then records that the
+end did not return and does not look for the volume's data, which the new session's volumes cannot have. A probe run whose storage folder a
+left session still holds takes the next free folder too.
 
 **Scenario.** The probe runs as the service `WslcProbeVa`. Its checks pass, then `Terminate` does not return within 60 s. Its report says
 `session terminated: no: Terminate did not return within 60 s, and the session is left running`, the second start is not tried, and the report
@@ -154,7 +159,8 @@ ends `result: pass`. The job goes on to the next run, which uses a session name 
 
 **Options.**
 
-1. As built (the default): record it and pass; the report and the job's log show every occurrence.
+1. As built (the default): record it and pass, in the probe, the launcher probe, S25 and S07; the report and the job's log show every
+   occurrence.
 2. Fail the run with the step named, as the row of CI-28 first asked: the job is red whenever wslc does it, which was about one run in three.
 3. Record it, and fail only when it happens in more than one run of the same job.
 
