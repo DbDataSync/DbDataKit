@@ -149,7 +149,8 @@ wslc did, the session is left running, and the run passes; any other call that d
 which call of its end did not return and still passes, as it did before. The same holds for every other end of a session in the job: the
 launcher probe's session, and the spike service's own session, whose restart in S07 hung the checks step until its 25-minute limit (run
 48696849886 on `backup/ci-49`). The service now leaves a session whose `Terminate` or `Dispose` does not return in 60 s, lists it in its
-status, and starts its next session under the next name and storage folder (`dbdatakit-spike-2` in `WslcData-2`); S07 then records that the
+status and in `sessions-left.json` in its data folder (so a restarted service process goes on with the new session), and starts its next
+session under the next name and storage folder (`dbdatakit-spike-2` in `WslcData-2`); S07 then records that the
 end did not return and does not look for the volume's data, which the new session's volumes cannot have. A probe run whose storage folder a
 left session still holds takes the next free folder too.
 
