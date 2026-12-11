@@ -641,7 +641,7 @@ function Invoke-Remove {
         foreach ($w in @(Get-LeftSessionWorkers)) { Say "The wslc session $($w.Session) is still running: its memory process $($w.Memory), its worker $($w.Worker)." }
         $leftFolders = @($left | ForEach-Object { if ($_ -match ' in (.+?): ') { $Matches[1].TrimEnd('\') } })
         $inLeft = { param($file) @($leftFolders | Where-Object { $file.StartsWith($_ + '\', [StringComparison]::OrdinalIgnoreCase) }) }
-        $unexplained = @($held | Where-Object { -not (& $inLeft $_).Count })
+        $unexplained = @($held | Where-Object { -not @(& $inLeft $_).Count })
         if ($unexplained.Count) {
             throw "The wslc sessions' disks are still held 60 s after the service stopped, and the service reported no session left in their folders: $($unexplained -join ', '), $(Get-FileHolders $unexplained). $Data is left in place; remove it once they are released."
         }
