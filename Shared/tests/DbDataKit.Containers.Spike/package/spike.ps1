@@ -111,8 +111,31 @@ function Wait-Ready([int] $seconds, [scriptblock] $until = { $true }) {
     return Get-Status
 }
 
-function Invoke-Check([string] $id, [hashtable] $arguments = @{}, [string] $password = $null) {
-    $list = @('control', $id, '--data', $Data)
+# The wslc sessions the service left (their end did not return), from its status and from the file it keeps in its data folder.
+function Get-LeftSessions {
+    $found = @()
+    $status = Get-Status
+    if ($status -and $status.PSObject.Properties['left']) { $found += @($status.left) }
+    $file = Join-Path $Data 'sessions-left.json'
+    if (Test-Path $file) {
+        try { $found += @((Get-Content $file -Raw | ConvertFrom-Json).left) } catch { Say "$file could not be read: $($_.Exception.Message)" }
+    }
+    return , @($found | Where-Object { $_ } | Sort-Object -Unique)
+}
+
+# Restarts WSLService, waiting at most $seconds for it to stop and as long again to start (Restart-Service waits for as long as the service
+# says it is stopping, which is for good while a session's virtual machine does not stop).
+function Restart-WslService([int] $seconds = 120) {
+    $service = Get-Service WSLService
+    $limit = [TimeSpan]::FromSeconds($seconds)
+    Stop-Service WSLService -Force -NoWait
+    try { $service.WaitForStatus('Stopped', $limit) } catch { $service.Refresh(); throw "WSLService did not stop within $seconds s (it is $($service.Status))" }
+    $service.Start()
+    try { $service.WaitForStatus('Running', $limit) } catch { $service.Refresh(); throw "WSLService did not start within $seconds s (it is $($service.Status))" }
+}
+
+function Invoke-Check([string] $id, [hashtable] $arguments = @{}, [string] $password = $null, [int] $minutes = 30) {
+    $list = @('control', $id, '--data', $Data, '--timeout-min', $minutes)
     foreach ($key in $arguments.Keys) { $list += @('--arg', "$key=$($arguments[$key])") }
     if ($password) { $list += '--password-stdin' }
     Say "== $id $($Titles[$id])"
@@ -313,8 +336,11 @@ function Invoke-Run($s) {
         $m['killed: ready within 60 s'] = [bool]($again -and $again.ready)
         foreach ($remedy in @(
                 @{ label = 'wsl --shutdown'; wait = 60; action = { & wsl.exe --shutdown } },
-                @{ label = 'Restart-Service WSLService'; wait = 180; action = { Restart-Service WSLService -Force } })) {
+                @{ label = 'Restart-Service WSLService'; wait = 180; action = { Restart-WslService } })) {
             if ($again -and $again.ready) { break }
+            # WSLService does not stop while a session the service left is still there: the restart is not tried, and the record says why
+            $leftSessions = Get-LeftSessions
+            if ($remedy.label -like '*WSLService*' -and $leftSessions.Count) { $m["killed: $($remedy.label)"] = "not tried: a session left earlier keeps WSLService from stopping: $($leftSessions -join '; ')"; continue }
             if ($again -and $again.starting) { $m["killed: the new process's session, before $($remedy.label)"] = $again.starting }
             Say "-- the service is not back; $($remedy.label)"
             $previous = $ErrorActionPreference
@@ -326,6 +352,15 @@ function Invoke-Run($s) {
         }
         if (-not $again -or -not $again.ready) { Restart-Service $ServiceName -Force; $again = Wait-Ready 300 }
         $m['killed until the service was ready again, ms'] = $watch.ElapsedMilliseconds
+        # with a session left earlier, the new process takes the next session when the killed process's session keeps its name
+        if ($again -and $again.ready -and $again.session -ne $after.session) { $m['killed: the new process took the next session'] = "$($again.session), since $($after.session) stayed taken" }
+        if (-not $again -or -not $again.ready) {
+            # every later check would wait for the session up to its own limit: the run stops here, naming what the service is waiting on
+            $waiting = if ($again) { "session $($again.session): $($again.starting)" } else { 'the service does not answer' }
+            Save-Record 'S04' 'fail' $m @("after-kill: the service did not start its session again within 5 minutes of its own restart: $waiting")
+            Show-ServiceLog
+            throw "S04: the service did not start its session again after its process was killed ($waiting); the checks after S04 were not run."
+        }
         Check 'S04' @{ phase = 'after-kill' }
         Save-Record 'S04' 'measured' $m
     }
@@ -335,7 +370,11 @@ function Invoke-Run($s) {
         $m = [ordered]@{}
         foreach ($step in @(
                 @{ name = 'after-wsl-shutdown'; label = 'wsl --shutdown'; wait = 60; action = { & wsl.exe --shutdown } },
-                @{ name = 'after-wslservice-restart'; label = 'Restart-Service WSLService'; wait = 180; action = { Restart-Service WSLService -Force } })) {
+                @{ name = 'after-wslservice-restart'; label = 'Restart-Service WSLService'; wait = 180; action = { Restart-WslService } })) {
+            # WSLService does not stop while a session the service left is still there (its end did not return): that phase is recorded as
+            # not tried, with the sessions that kept it, instead of a restart that waits for good
+            $leftSessions = Get-LeftSessions
+            if ($step.name -eq 'after-wslservice-restart' -and $leftSessions.Count) { $m["$($step.label)"] = "not tried: a session left earlier keeps WSLService from stopping: $($leftSessions -join '; ')"; continue }
             $start = Get-Status
             $at = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
             Say "-- $($step.label)"
@@ -439,7 +478,8 @@ function Get-Worst($records) {
 function Invoke-Collect {
     Assert-Administrator
     if ((Get-Service $ServiceName -ErrorAction SilentlyContinue) -and (Get-Status)) {
-        Invoke-Check 'S24' | Out-Null
+        # a service still busy with a check that did not return answers no S24 in time; the results are collected without it
+        Invoke-Check 'S24' -minutes 3 | Out-Null
         $previous = $ErrorActionPreference
         $ErrorActionPreference = 'Continue'
         & $Exe control status --data $Data | Set-Content (Join-Path $Results 'status.json')
@@ -491,12 +531,169 @@ function Invoke-Collect {
     Say "The results are in $zip. Send it back; results.md inside it is the summary."
 }
 
+# The processes that hold any of the files, as Windows' Restart Manager names them (the holder of an attached virtual disk can be the system itself,
+# which it does not name).
+function Get-FileHolders([string[]] $files) {
+    if (-not ('SpikeRestartManager' -as [type])) {
+        Add-Type -TypeDefinition @'
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.Text;
+public static class SpikeRestartManager {
+    [StructLayout(LayoutKind.Sequential)]
+    struct UniqueProcess { public int ProcessId; public System.Runtime.InteropServices.ComTypes.FILETIME StartTime; }
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    struct ProcessInfo {
+        public UniqueProcess Process;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 256)] public string AppName;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 64)] public string ServiceShortName;
+        public int ApplicationType; public uint AppStatus; public uint TSSessionId;
+        [MarshalAs(UnmanagedType.Bool)] public bool Restartable;
+    }
+    [DllImport("rstrtmgr.dll", CharSet = CharSet.Unicode)] static extern int RmStartSession(out uint handle, int flags, StringBuilder key);
+    [DllImport("rstrtmgr.dll")] static extern int RmEndSession(uint handle);
+    [DllImport("rstrtmgr.dll", CharSet = CharSet.Unicode)] static extern int RmRegisterResources(uint handle, uint files, string[] names, uint applications, UniqueProcess[] processes, uint services, string[] serviceNames);
+    [DllImport("rstrtmgr.dll")] static extern int RmGetList(uint handle, out uint needed, ref uint count, [In, Out] ProcessInfo[] info, ref uint reasons);
+    public static string[] Holders(string[] files) {
+        uint handle;
+        int rc = RmStartSession(out handle, 0, new StringBuilder(64));
+        if (rc != 0) return new[] { "(Restart Manager did not start: error " + rc + ")" };
+        try {
+            rc = RmRegisterResources(handle, (uint)files.Length, files, 0, null, 0, null);
+            if (rc != 0) return new[] { "(Restart Manager did not take the files: error " + rc + ")" };
+            uint needed, count = 0, reasons = 0;
+            ProcessInfo[] info = null;
+            rc = RmGetList(handle, out needed, ref count, null, ref reasons);
+            if (rc == 234) { info = new ProcessInfo[needed]; count = needed; rc = RmGetList(handle, out needed, ref count, info, ref reasons); }
+            if (rc != 0) return new[] { "(Restart Manager did not list the holders: error " + rc + ")" };
+            var list = new List<string>();
+            for (int i = 0; i < count; i++) {
+                var p = info[i];
+                list.Add(p.AppName + " (process " + p.Process.ProcessId + (string.IsNullOrEmpty(p.ServiceShortName) ? "" : ", service " + p.ServiceShortName) + ")");
+            }
+            return list.ToArray();
+        } finally { RmEndSession(handle); }
+    }
+}
+'@
+    }
+    try { $holders = @([SpikeRestartManager]::Holders($files)) } catch { $holders = @("(Restart Manager failed: $($_.Exception.GetBaseException().Message))") }
+    $vms = @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -like 'vmmem*' -or $_.ProcessName -eq 'vmwp' } | ForEach-Object { "$($_.ProcessName) ($($_.Id))" })
+    $named = if ($holders.Count) { $holders -join ', ' } else { 'no process Restart Manager can name' }
+    return "held by $named; virtual machine processes running: $(if ($vms.Count) { $vms -join ', ' } else { 'none' })"
+}
+
+# The files of the wslc sessions' storage folders (their disks) that a process still holds open: each is opened for writing with no sharing.
+function Get-HeldSessionFiles {
+    $held = @()
+    foreach ($folder in @(Get-ChildItem $Data -Directory -Filter 'WslcData*' -ErrorAction SilentlyContinue)) {
+        foreach ($file in @(Get-ChildItem $folder.FullName -File -Recurse -Force -ErrorAction SilentlyContinue)) {
+            try { [IO.File]::Open($file.FullName, 'Open', 'ReadWrite', 'None').Dispose() }
+            catch {
+                $e = $_.Exception.GetBaseException()
+                # a sharing or lock violation: another process has the file open
+                if (($e -is [IO.IOException]) -and (($e.HResult -band 0xFFFF) -in @(32, 33))) { $held += $file.FullName }
+            }
+        }
+    }
+    return , $held
+}
+
+# Waits until no wslc session's disk in the data folder is held, looking every two seconds; answers the files still held after $seconds.
+function Wait-SessionFilesReleased([int] $seconds) {
+    $deadline = (Get-Date).AddSeconds($seconds)
+    while ($true) {
+        $held = Get-HeldSessionFiles
+        if (-not $held.Count -or (Get-Date) -ge $deadline) { return , $held }
+        Start-Sleep -Seconds 2
+    }
+}
+
+# The wslc sessions of the spike still running, from their memory processes (vmmem<session name>), each with its virtual machine worker
+# (vmwp.exe, the memory process's parent) and whether that worker has exited while Windows still holds its machine.
+function Get-LeftSessionWorkers {
+    foreach ($vm in @(Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | Where-Object { $_.Name -like 'vmmemdbdatakit-spike*' })) {
+        $parent = Get-CimInstance Win32_Process -Filter "ProcessId = $($vm.ParentProcessId)" -ErrorAction SilentlyContinue
+        $worker = if (-not $parent) { "not running ($($vm.ParentProcessId))" } else {
+            $state = try { if ((Get-Process -Id $parent.ProcessId -ErrorAction Stop).HasExited) { 'exited' } else { 'running' } } catch { 'exited' }
+            "$($parent.Name) ($($parent.ProcessId), $state)"
+        }
+        [pscustomobject]@{ Session = $vm.Name.Substring(5); Memory = $vm.ProcessId; Worker = $worker }
+    }
+}
+
+# The host compute service's list of virtual machines and containers, for the record of a session left behind (hcsdiag ships with the
+# Windows features WSL needs; nothing is printed where it is missing). It is ended after 20 s: it waits on the same service as a machine that
+# does not stop.
+function Show-ComputeSystems {
+    $hcsdiag = Join-Path $env:SystemRoot 'System32\hcsdiag.exe'
+    if (-not (Test-Path $hcsdiag)) { return }
+    $out = [IO.Path]::GetTempFileName()
+    $process = Start-Process -FilePath $hcsdiag -ArgumentList 'list' -NoNewWindow -PassThru -RedirectStandardOutput $out
+    $ended = $process.WaitForExit(20000)
+    Say '--- hcsdiag list'
+    Get-Content $out -ErrorAction SilentlyContinue | Out-Host
+    if (-not $ended) { Say '(hcsdiag did not end within 20 s and was ended)'; Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue }
+    Remove-Item $out -ErrorAction SilentlyContinue
+}
+
+# Stops the spike's service, waiting at most 90 s: a service whose session's end does not return cannot stop on its own (Stop-Service would wait
+# for good), so its process is ended then.
+function Stop-SpikeService {
+    $service = Get-Service $ServiceName -ErrorAction SilentlyContinue
+    if (-not $service -or $service.Status -eq 'Stopped') { return }
+    Stop-Service $ServiceName -Force -NoWait -ErrorAction SilentlyContinue
+    try { $service.WaitForStatus('Stopped', [TimeSpan]::FromSeconds(90)) }
+    catch {
+        $process = (Get-CimInstance Win32_Service -Filter "Name='$ServiceName'" -ErrorAction SilentlyContinue).ProcessId
+        Say "The service did not stop within 90 s; its process $process is ended."
+        if ($process) { Stop-Process -Id $process -Force -ErrorAction SilentlyContinue }
+    }
+}
+
 function Invoke-Remove {
     Assert-Administrator
+    $left = @()
     if (Get-Service $ServiceName -ErrorAction SilentlyContinue) {
-        if (Get-Status) { Invoke-Spike @('control', 'remove', '--data', $Data) | Out-Null }
-        Stop-Service $ServiceName -Force -ErrorAction SilentlyContinue
+        $status = Get-Status
+        if ($status) {
+            Invoke-Spike @('control', 'remove', '--data', $Data) | Out-Null
+            # the end of the session that remove asks for can leave it too, so the list is read again after it
+            $after = Get-Status
+            if ($after) { $status = $after }
+            if ($status.PSObject.Properties['left']) { $left = @($status.left); foreach ($session in $left) { Say "The service could not end a wslc session: $session" } }
+        }
+        Stop-SpikeService
         sc.exe delete $ServiceName | Out-Host
+    }
+    # the service also writes the sessions it left to its data folder, which is read when it no longer answers (a check still waiting on one)
+    $leftFile = Join-Path $Data 'sessions-left.json'
+    if (Test-Path $leftFile) {
+        try { $left = @(@($left) + @((Get-Content $leftFile -Raw | ConvertFrom-Json).left) | Where-Object { $_ } | Sort-Object -Unique) }
+        catch { Say "$leftFile could not be read: $($_.Exception.Message)" }
+    }
+    # A wslc session keeps its disks (storage.vhdx and swap.vhdx in its storage folder) attached until its virtual machine has stopped, and the
+    # folder cannot be deleted before. A session whose Terminate did not return (S25 records when) has a virtual machine that Windows did not
+    # stop: its worker (vmwp.exe) has exited, the system (process 4) still holds the disks, and WSLService cannot stop either. Nothing the
+    # spike can end releases them; restarting Windows does. Such a folder is left in place and named, and the rest is removed. A disk held
+    # in any other folder, or by anything else, fails the removal.
+    $held = Wait-SessionFilesReleased 60
+    $kept = @()
+    if ($held.Count) {
+        Say "Still held 60 s after the service stopped: $($held -join ', '), $(Get-FileHolders $held)."
+        Show-ComputeSystems
+        foreach ($w in @(Get-LeftSessionWorkers)) { Say "The wslc session $($w.Session) is still running: its memory process $($w.Memory), its worker $($w.Worker)." }
+        $leftFolders = @($left | ForEach-Object { if ($_ -match ' in (.+?): ') { $Matches[1].TrimEnd('\') } })
+        $inLeft = { param($file) @($leftFolders | Where-Object { $file.StartsWith($_ + '\', [StringComparison]::OrdinalIgnoreCase) }) }
+        $unexplained = @($held | Where-Object { -not @(& $inLeft $_).Count })
+        if ($unexplained.Count) {
+            throw "The wslc sessions' disks are still held 60 s after the service stopped, and the service reported no session left in their folders: $($unexplained -join ', '), $(Get-FileHolders $unexplained). $Data is left in place; remove it once they are released."
+        }
+        $kept = @($held | ForEach-Object { & $inLeft $_ } | Sort-Object -Unique)
+        $message = "Left in place: $($kept -join ', '). Windows still holds the virtual machine of a wslc session that did not stop, and its disks with it; restart Windows, then delete the folder."
+        Say $message
+        if ($env:GITHUB_ACTIONS) { Write-Host "::warning::$message" }
     }
     $s = Import-PowerShellDataFile $Settings
     $ports = $s.Ports
@@ -510,8 +707,23 @@ function Invoke-Remove {
         Copy-Item $Results $kept -Recurse
         Say "No results.zip was made, so the results were copied to $kept before the data folder was removed."
     }
-    if (Test-Path $Data) { Remove-Item $Data -Recurse -Force }
-    Say 'The spike is removed: its service, folders, URL reservations, certificate binding and firewall rules.'
+    if (Test-Path $Data) {
+        if ($kept.Count) {
+            # a process that called into the session that did not stop may not end either, and keeps its files: they are named and left too
+            $notRemoved = @()
+            foreach ($item in @(Get-ChildItem $Data -Force | Where-Object { $kept -notcontains $_.FullName })) {
+                try { Remove-Item $item.FullName -Recurse -Force -ErrorAction Stop } catch { $notRemoved += "$($item.FullName) ($($_.Exception.Message))" }
+            }
+            if ($notRemoved.Count) {
+                $message = "Also left in place, held by a process that did not end with that session: $($notRemoved -join '; ')"
+                Say $message
+                if ($env:GITHUB_ACTIONS) { Write-Host "::warning::$message" }
+            }
+        }
+        else { Remove-Item $Data -Recurse -Force }
+    }
+    if ($kept.Count) { Say "The spike is removed but for $($kept -join ', '): its service, URL reservations, certificate binding and firewall rules, and its other folders." }
+    else { Say 'The spike is removed: its service, folders, URL reservations, certificate binding and firewall rules.' }
 }
 
 switch ($Phase) {

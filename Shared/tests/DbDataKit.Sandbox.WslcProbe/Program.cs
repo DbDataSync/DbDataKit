@@ -60,6 +60,7 @@ static class Probe
         report.Add("service", isService.ToString());
         report.Add("profile", Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
         report.Add("local application data", Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData));
+        Session? session = null;
         try
         {
             report.Add("missing components", string.Join(",", WslcService.GetMissingComponents()));
@@ -69,18 +70,28 @@ static class Probe
             var storage = storageKind == "profile"
                 ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "wslc-probe")
                 : Path.Combine(root, "store-" + user);
+            // A session of its own per run of the probe: a session left running by an earlier run (its end did not return) keeps its name
+            // and its disks in its storage folder, so this run takes the next free folder and name.
+            var name = "dbdatakit-probe-" + label;
+            for (var n = 2; HeldBy(storage) is { } held; n++)
+            {
+                var next = Path.Combine(Path.GetDirectoryName(storage)!, $"{Path.GetFileName(storage.TrimEnd(Path.DirectorySeparatorChar))}-{n}");
+                report.Add("session storage held", $"{held} is held, by a session an earlier run left running; this run uses {next}");
+                storage = next;
+                name = $"dbdatakit-probe-{label}-{n}";
+            }
             report.Add("session storage", storage);
             Directory.CreateDirectory(storage);
             var watch = Stopwatch.StartNew();
-            using var session = new Session(new SessionSettings($"dbdatakit-probe-{mode}-{user}", storage));
+            session = new Session(new SessionSettings(name, storage));
             report.Add("session created ms", watch.ElapsedMilliseconds.ToString());
             watch.Restart();
-            session.Start();
+            await Bounded(report, "start the session", Call, () => session.Start());
             report.Add("session started ms", watch.ElapsedMilliseconds.ToString());
             watch.Restart();
-            await session.PullImageAsync(new PullImageOptions(Image));
+            await Bounded(report, "pull the image", TimeSpan.FromSeconds(180), () => session.PullImageAsync(new PullImageOptions(Image)).AsTask());
             report.Add("image pulled ms", watch.ElapsedMilliseconds.ToString());
-            var firstRun = await RunAsync(session, Settings(new List<string> { "true" }), TimeSpan.FromSeconds(120));
+            var firstRun = await RunAsync(report, "the first container", session, Settings(new List<string> { "true" }), TimeSpan.FromSeconds(120));
             report.Add("first container ms", $"{firstRun.Milliseconds} (exit {firstRun.ExitCode})");
 
             if (mode == "privileged")
@@ -89,28 +100,116 @@ static class Probe
                 await IsolationAsync(session, root, report);
 
             watch.Restart();
-            session.Terminate();
-            report.Add("session terminated ms", watch.ElapsedMilliseconds.ToString());
-
-            if (mode != "privileged")
+            if (!await Ends(report, session))
             {
-                // The same session started again, its image already in its storage: the start a launcher pays when it starts its session.
-                watch.Restart();
-                using var again = new Session(new SessionSettings($"dbdatakit-probe-{mode}-{user}", storage));
-                again.Start();
-                report.Add("second start: session started ms", watch.ElapsedMilliseconds.ToString());
-                var first = await RunAsync(again, Settings(new List<string> { "true" }), TimeSpan.FromSeconds(120));
-                report.Add("second start: first container ms", $"{first.Milliseconds} (exit {first.ExitCode})");
-                report.Add("second start: session and first container ms", watch.ElapsedMilliseconds.ToString());
-                again.Terminate();
+                session = null;
+                report.Add("second start", "not tried: the first session is still running, with its disk in the same storage folder");
             }
+            else
+            {
+                report.Add("session terminated ms", watch.ElapsedMilliseconds.ToString());
+                await Bounded(report, "release the session", Call, () => session.Dispose());
+                session = null;
+                if (mode != "privileged")
+                {
+                    // The same session started again, its image already in its storage: the start a launcher pays when it starts its session.
+                    watch.Restart();
+                    session = new Session(new SessionSettings(name, storage));
+                    await Bounded(report, "start the session again", Call, () => session.Start());
+                    report.Add("second start: session started ms", watch.ElapsedMilliseconds.ToString());
+                    var first = await RunAsync(report, "the first container of the second start", session, Settings(new List<string> { "true" }), TimeSpan.FromSeconds(120));
+                    report.Add("second start: first container ms", $"{first.Milliseconds} (exit {first.ExitCode})");
+                    report.Add("second start: session and first container ms", watch.ElapsedMilliseconds.ToString());
+                    if (await Ends(report, session)) await Bounded(report, "release the session", Call, () => session.Dispose());
+                    session = null;
+                }
+            }
+        }
+        catch (StepHungException e)
+        {
+            // the call is still running on its thread and holds the session: the session is left as it is
+            session = null;
+            report.Fail(e.Message);
         }
         catch (Exception e)
         {
             report.Fail($"error 0x{e.HResult:X8} {e.GetType().Name}: {e.Message}");
             report.Add("exception", e.ToString().ReplaceLineEndings(" | "));
         }
+        finally
+        {
+            if (session is not null)
+            {
+                try
+                {
+                    await Bounded(report, "release the session after a failure", Call, () => session.Dispose());
+                }
+                catch (StepHungException e)
+                {
+                    report.Fail(e.Message);
+                }
+            }
+        }
         return report.Finish();
+    }
+
+    /// <summary>The first file of the storage folder that another process holds open (a left session's disk), or null.</summary>
+    static string? HeldBy(string storage)
+    {
+        if (!Directory.Exists(storage)) return null;
+        foreach (var file in Directory.EnumerateFiles(storage, "*", SearchOption.AllDirectories))
+        {
+            try
+            {
+                using var _ = File.Open(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+            }
+            catch (IOException e) when ((e.HResult & 0xFFFF) is 32 or 33)
+            {
+                return file;
+            }
+        }
+        return null;
+    }
+
+    // How long one wslc call may take before the probe reports it as hung; a whole run takes 20 to 40 seconds.
+    static readonly TimeSpan Call = TimeSpan.FromSeconds(60);
+
+    /// <summary>
+    /// Runs one wslc call on a thread of its own, after writing its name to the report, so a report that ends there names the call that did not
+    /// return. A call that has not returned within <paramref name="limit"/> throws <see cref="StepHungException"/>; the call itself cannot be
+    /// cancelled and is left running on its thread.
+    /// </summary>
+    static async Task Bounded(Report report, string step, TimeSpan limit, Func<Task> call)
+    {
+        report.Add("step", step);
+        var task = Task.Run(call);
+        if (await Task.WhenAny(task, Task.Delay(limit)) != task)
+            throw new StepHungException(step, limit);
+        await task;
+    }
+
+    static Task Bounded(Report report, string step, TimeSpan limit, Action call) => Bounded(report, step, limit, () =>
+    {
+        call();
+        return Task.CompletedTask;
+    });
+
+    /// <summary>
+    /// Ends the session with <c>Terminate</c>, which on some runs of the hosted runner does not return. That is recorded as what wslc did: the
+    /// session is left running with its disk attached, and the report says so instead of failing the run. Answers whether the session ended.
+    /// </summary>
+    static async Task<bool> Ends(Report report, Session session)
+    {
+        try
+        {
+            await Bounded(report, "end the session (Terminate)", Call, () => session.Terminate());
+            return true;
+        }
+        catch (StepHungException)
+        {
+            report.Add("session terminated", $"no: Terminate did not return within {Call.TotalSeconds:F0} s, and the session is left running");
+            return false;
+        }
     }
 
     static async Task IsolationAsync(Session session, string root, Report report)
@@ -139,7 +238,7 @@ static class Probe
             """;
         var settings = Settings(new List<string> { "sh", "-c", script });
         settings.Volumes = new List<ContainerVolume> { new(work, "/work", false), new(shared, "/shared", true) };
-        var run = await RunAsync(session, settings, TimeSpan.FromSeconds(60));
+        var run = await RunAsync(report, "the isolation run", session, settings, TimeSpan.FromSeconds(60));
         report.Add("isolation run ms", run.Milliseconds.ToString());
         report.Add("isolation exit", run.ExitCode.ToString());
         var values = new Dictionary<string, string>();
@@ -176,7 +275,7 @@ static class Probe
 
         // The time limit: the launcher stops a run that is still going when its time is up.
         var limit = TimeSpan.FromSeconds(3);
-        var slow = await RunAsync(session, Settings(new List<string> { "sleep", "600" }), limit);
+        var slow = await RunAsync(report, "the run stopped at its time limit", session, Settings(new List<string> { "sleep", "600" }), limit);
         report.Add("time limit run", $"stopped {slow.Stopped}, exit {slow.ExitCode}, {slow.Milliseconds} ms, stop took {slow.StopMilliseconds} ms");
         report.Check("stopped at its time limit", slow.Stopped && slow.ExitCode != int.MinValue && slow.Milliseconds < limit.TotalMilliseconds + 10_000,
             $"{slow.Milliseconds} ms for a limit of {limit.TotalMilliseconds} ms");
@@ -185,7 +284,7 @@ static class Probe
         var times = new List<long>();
         for (var i = 0; i < 10; i++)
         {
-            var quick = await RunAsync(session, Settings(new List<string> { "true" }), TimeSpan.FromSeconds(60));
+            var quick = await RunAsync(report, $"timed container {i}", session, Settings(new List<string> { "true" }), TimeSpan.FromSeconds(60));
             if (quick.ExitCode != 0)
                 report.Fail($"container {i} with true exited {quick.ExitCode}");
             times.Add(quick.Milliseconds);
@@ -207,7 +306,7 @@ static class Probe
         {
             try
             {
-                var run = await RunAsync(session, settings, TimeSpan.FromSeconds(60));
+                var run = await RunAsync(report, name, session, settings, TimeSpan.FromSeconds(60));
                 var seen = $"created and ran: exit {run.ExitCode}: {run.Output.ReplaceLineEndings(" ").Trim()}";
                 // wslc 3.0.5 creates a container marked privileged but gives it only the engine's default capabilities, without
                 // CAP_SYS_ADMIN, so it cannot mount; the check holds the container to that, refused or not.
@@ -216,7 +315,7 @@ static class Probe
                 else
                     report.Check($"{name} refused", false, seen);
             }
-            catch (Exception e)
+            catch (Exception e) when (e is not StepHungException)
             {
                 // 0x80040614 is WSLC_E_CAPABILITY_ADDITIONS_DISABLED (wslcsdk.h).
                 report.Check($"{name} refused", e.HResult == unchecked((int)0x80040614), $"0x{e.HResult:X8} {e.Message.ReplaceLineEndings(" ")}");
@@ -238,6 +337,14 @@ static class Probe
     };
 
     sealed record Run(int ExitCode, string Output, long Milliseconds, bool Stopped, long StopMilliseconds);
+
+    /// <summary>Runs a container as <see cref="RunAsync(Session, ContainerSettings, TimeSpan)"/> does, as a step of the report bounded at its limit and one minute more.</summary>
+    static async Task<Run> RunAsync(Report report, string step, Session session, ContainerSettings settings, TimeSpan limit)
+    {
+        Run? run = null;
+        await Bounded(report, step, limit + TimeSpan.FromMinutes(1), async () => run = await RunAsync(session, settings, limit));
+        return run!;
+    }
 
     static async Task<Run> RunAsync(Session session, ContainerSettings settings, TimeSpan limit)
     {
@@ -267,6 +374,10 @@ static class Probe
         return new Run(code, text, watch.ElapsedMilliseconds, stopped, stopMilliseconds);
     }
 }
+
+/// <summary>A wslc call that did not return within its limit; the message names the step.</summary>
+sealed class StepHungException(string step, TimeSpan limit)
+    : TimeoutException($"the step '{step}' did not return within {limit.TotalSeconds:F0} s (the probe was waiting on it)");
 
 sealed class Report(string path)
 {
