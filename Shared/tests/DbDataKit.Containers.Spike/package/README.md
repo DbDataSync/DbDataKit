@@ -91,7 +91,10 @@ The spike is a test: nothing in it is used by the suite's services. `.\spike.ps1
     when) has a virtual machine that Windows did not stop: its worker process (`vmwp.exe`) has exited, but the system still holds the machine
     and its disks, and WSLService cannot stop either. Only a restart of Windows releases them. When the service reported such a session,
     `remove` waits 60 seconds, then leaves that session's storage folder in place, names it and removes everything else; delete the folder
-    after the restart. A disk still held in any other folder stops `remove`, which names what holds it and leaves the data folder in place.
+    after the restart. Files that a process of the spike still holds because it waited on that session are left and named too. A disk
+    still held in any other folder stops `remove`, which names what holds it and leaves the data folder in place. The service lists the
+    sessions it left in its status and in `sessions-left.json` in its data folder; while there is one, S04 and S05 do not restart WSLService,
+    which cannot stop then, and their records say so.
 
 ## The checks
 

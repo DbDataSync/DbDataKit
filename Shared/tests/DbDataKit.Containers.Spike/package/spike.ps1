@@ -111,6 +111,29 @@ function Wait-Ready([int] $seconds, [scriptblock] $until = { $true }) {
     return Get-Status
 }
 
+# The wslc sessions the service left (their end did not return), from its status and from the file it keeps in its data folder.
+function Get-LeftSessions {
+    $found = @()
+    $status = Get-Status
+    if ($status -and $status.PSObject.Properties['left']) { $found += @($status.left) }
+    $file = Join-Path $Data 'sessions-left.json'
+    if (Test-Path $file) {
+        try { $found += @((Get-Content $file -Raw | ConvertFrom-Json).left) } catch { Say "$file could not be read: $($_.Exception.Message)" }
+    }
+    return , @($found | Where-Object { $_ } | Sort-Object -Unique)
+}
+
+# Restarts WSLService, waiting at most $seconds for it to stop and as long again to start (Restart-Service waits for as long as the service
+# says it is stopping, which is for good while a session's virtual machine does not stop).
+function Restart-WslService([int] $seconds = 120) {
+    $service = Get-Service WSLService
+    $limit = [TimeSpan]::FromSeconds($seconds)
+    Stop-Service WSLService -Force -NoWait
+    try { $service.WaitForStatus('Stopped', $limit) } catch { $service.Refresh(); throw "WSLService did not stop within $seconds s (it is $($service.Status))" }
+    $service.Start()
+    try { $service.WaitForStatus('Running', $limit) } catch { $service.Refresh(); throw "WSLService did not start within $seconds s (it is $($service.Status))" }
+}
+
 function Invoke-Check([string] $id, [hashtable] $arguments = @{}, [string] $password = $null, [int] $minutes = 30) {
     $list = @('control', $id, '--data', $Data, '--timeout-min', $minutes)
     foreach ($key in $arguments.Keys) { $list += @('--arg', "$key=$($arguments[$key])") }
@@ -313,8 +336,11 @@ function Invoke-Run($s) {
         $m['killed: ready within 60 s'] = [bool]($again -and $again.ready)
         foreach ($remedy in @(
                 @{ label = 'wsl --shutdown'; wait = 60; action = { & wsl.exe --shutdown } },
-                @{ label = 'Restart-Service WSLService'; wait = 180; action = { Restart-Service WSLService -Force } })) {
+                @{ label = 'Restart-Service WSLService'; wait = 180; action = { Restart-WslService } })) {
             if ($again -and $again.ready) { break }
+            # WSLService does not stop while a session the service left is still there: the restart is not tried, and the record says why
+            $leftSessions = Get-LeftSessions
+            if ($remedy.label -like '*WSLService*' -and $leftSessions.Count) { $m["killed: $($remedy.label)"] = "not tried: a session left earlier keeps WSLService from stopping: $($leftSessions -join '; ')"; continue }
             if ($again -and $again.starting) { $m["killed: the new process's session, before $($remedy.label)"] = $again.starting }
             Say "-- the service is not back; $($remedy.label)"
             $previous = $ErrorActionPreference
@@ -335,7 +361,11 @@ function Invoke-Run($s) {
         $m = [ordered]@{}
         foreach ($step in @(
                 @{ name = 'after-wsl-shutdown'; label = 'wsl --shutdown'; wait = 60; action = { & wsl.exe --shutdown } },
-                @{ name = 'after-wslservice-restart'; label = 'Restart-Service WSLService'; wait = 180; action = { Restart-Service WSLService -Force } })) {
+                @{ name = 'after-wslservice-restart'; label = 'Restart-Service WSLService'; wait = 180; action = { Restart-WslService } })) {
+            # WSLService does not stop while a session the service left is still there (its end did not return): that phase is recorded as
+            # not tried, with the sessions that kept it, instead of a restart that waits for good
+            $leftSessions = Get-LeftSessions
+            if ($step.name -eq 'after-wslservice-restart' -and $leftSessions.Count) { $m["$($step.label)"] = "not tried: a session left earlier keeps WSLService from stopping: $($leftSessions -join '; ')"; continue }
             $start = Get-Status
             $at = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
             Say "-- $($step.label)"
@@ -669,7 +699,18 @@ function Invoke-Remove {
         Say "No results.zip was made, so the results were copied to $kept before the data folder was removed."
     }
     if (Test-Path $Data) {
-        if ($kept.Count) { Get-ChildItem $Data -Force | Where-Object { $kept -notcontains $_.FullName } | Remove-Item -Recurse -Force }
+        if ($kept.Count) {
+            # a process that called into the session that did not stop may not end either, and keeps its files: they are named and left too
+            $notRemoved = @()
+            foreach ($item in @(Get-ChildItem $Data -Force | Where-Object { $kept -notcontains $_.FullName })) {
+                try { Remove-Item $item.FullName -Recurse -Force -ErrorAction Stop } catch { $notRemoved += "$($item.FullName) ($($_.Exception.Message))" }
+            }
+            if ($notRemoved.Count) {
+                $message = "Also left in place, held by a process that did not end with that session: $($notRemoved -join '; ')"
+                Say $message
+                if ($env:GITHUB_ACTIONS) { Write-Host "::warning::$message" }
+            }
+        }
         else { Remove-Item $Data -Recurse -Force }
     }
     if ($kept.Count) { Say "The spike is removed but for $($kept -join ', '): its service, URL reservations, certificate binding and firewall rules, and its other folders." }
