@@ -30,6 +30,7 @@ static class LauncherProbe
     {
         var report = new Report(Path.Combine(root, "out", "launcher-" + Environment.UserName + ".txt"));
         var folder = Path.Combine(root, "launcher");
+        WslcContainers? platform = null;
         try
         {
             var me = WindowsIdentity.GetCurrent().User!.Value;
@@ -39,7 +40,7 @@ static class LauncherProbe
                 ["root"] = "mcr.microsoft.com/dotnet/runtime-deps:10.0-alpine",
             })
             { ServedSids = new HashSet<string> { me } };
-            using var platform = new WslcContainers(new SandboxSessionSettings("dbdatakit-launcher-probe", Path.Combine(root, "launcher-session"), 2048, 2), settings);
+            platform = new WslcContainers(new SandboxSessionSettings("dbdatakit-launcher-probe", Path.Combine(root, "launcher-session"), 2048, 2), settings);
             platform.StartSession();
             if (!await platform.ImageExistsAsync(image, CancellationToken.None)) await platform.LoadImageAsync(imageFile, CancellationToken.None);
             var launcher = new SandboxLauncher(settings, platform);
@@ -60,7 +61,39 @@ static class LauncherProbe
             report.Fail($"error 0x{e.HResult:X8} {e.GetType().Name}: {e.Message}");
             report.Add("exception", e.ToString().ReplaceLineEndings(" | "));
         }
+        finally
+        {
+            if (platform is not null) await EndAsync(platform, report);
+        }
         return report.Finish();
+    }
+
+    // How long the launcher's session may take to end; it ends in under a second when wslc answers.
+    static readonly TimeSpan EndLimit = TimeSpan.FromSeconds(60);
+
+    /// <summary>
+    /// Ends the launcher's session on a thread of its own. Its <c>Terminate</c> sometimes does not return on the hosted runner: that is recorded
+    /// as what wslc did, the session is left running and the probe ends, instead of the probe waiting on it until the job's limit.
+    /// </summary>
+    static async Task EndAsync(WslcContainers platform, Report report)
+    {
+        report.Add("step", "end the launcher's session");
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var ending = Task.Run(platform.Dispose);
+        if (await Task.WhenAny(ending, Task.Delay(EndLimit)) != ending)
+        {
+            report.Add("session ended", $"no: it did not end within {EndLimit.TotalSeconds:F0} s, and the session is left running");
+            return;
+        }
+        try
+        {
+            await ending;
+            report.Add("session ended ms", watch.ElapsedMilliseconds.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        }
+        catch (Exception e)
+        {
+            report.Fail($"the launcher's session ended with an error 0x{e.HResult:X8} {e.GetType().Name}: {e.Message}");
+        }
     }
 
     /// <summary>Sends the runs to the launcher installed as the Windows service, whose folder is <paramref name="folder"/>.</summary>

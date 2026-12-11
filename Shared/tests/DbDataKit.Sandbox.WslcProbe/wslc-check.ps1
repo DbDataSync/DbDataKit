@@ -4,13 +4,15 @@
 #   3. as the same service under a virtual service account (NT SERVICE\WslcProbeVa), which is recorded and not required;
 #   4. with the policy AllowWSLContainerPrivileged set to 0, a privileged container and an added capability (and once without the policy).
 # Each run writes <Root>\out\<mode>-<account>.txt; the script prints every file and fails when a run that must pass did not.
-# The script removes the services, the account and the policy value it set when it ends.
+# The script removes the services, the account and the policy value it set when it ends. A run of the probe as this account has a time limit
+# (wslc-host.ps1), and the script prints what the host's virtual machines hold before and after the runs.
 param(
     [Parameter(Mandatory)] [string] $Probe,       # the published wslc-probe.exe (self-contained: a service account finds no .NET of its own)
     [string] $Root = 'C:\wslcprobe',
     [string] $Account = 'wslcprobe'
 )
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'wslc-host.ps1')
 $failures = [System.Collections.Generic.List[string]]::new()
 
 function Show([string] $file) {
@@ -50,11 +52,8 @@ function Stop-ProbeService([string] $name) {
 # Runs the probe as the account that runs this script, for at most $seconds; a run that does not end in time is ended and named by the last line
 # of its report.
 function Invoke-Probe([string] $mode, [string] $file, [int] $seconds = 300) {
-    $process = Start-Process -FilePath $Probe -ArgumentList @($mode, $Root) -NoNewWindow -PassThru
-    if (-not $process.WaitForExit($seconds * 1000)) {
-        Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
-        "the probe ($mode) did not end within $seconds s and was ended; its report ends with: $(Get-Content $file -Tail 1 -ErrorAction SilentlyContinue)"
-    }
+    try { [void](Invoke-Bounded "the probe ($mode)" $Probe @($mode, $Root) $seconds) }
+    catch { "$($_.Exception.Message); its report ends with: $(Get-Content $file -Tail 1 -ErrorAction SilentlyContinue)" }
 }
 
 function Show-Events([datetime] $since) {
@@ -134,6 +133,7 @@ function Invoke-ServiceProbe([string] $name, [string] $account, [string] $storag
     return $passed
 }
 
+Show-WslcHost 'before the probe runs'
 try {
     "== 1. As $([Security.Principal.WindowsIdentity]::GetCurrent().Name), elevated"
     $file = Join-Path $Root "out\probe-$env:USERNAME.txt"
@@ -188,6 +188,7 @@ finally {
         if (Get-Service $name -ErrorAction SilentlyContinue) { Stop-ProbeService $name | Out-Null; sc.exe delete $name 2>&1 | Out-Null }
     }
     Remove-LocalUser -Name $Account -ErrorAction SilentlyContinue
+    Show-WslcHost 'after the probe runs'
 }
 
 if ($failures.Count) { "Failed: $($failures -join '; ')"; exit 1 }

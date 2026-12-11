@@ -162,26 +162,30 @@ ends `result: pass`. The job goes on to the next run, which uses a session name 
 launcher's options; failing would block every batch for it. The sandbox launcher also calls `Terminate` when it stops
 (`WslcContainers.Dispose` in `DbDataKit.Sandbox.Wslc`), with no bound; that is SANDBOX's to bound.
 
-### CI-P51: `spike.ps1 remove` stops a wslc session left behind by ending its virtual machine worker (default, awaiting the owner)
+### CI-P51: `spike.ps1 remove` leaves the storage folder of a wslc session that did not stop, with a warning (default, awaiting the owner)
 
 **Context.** A wslc session whose end did not return keeps its disks (`storage.vhdx`, `swap.vhdx`) attached after the spike's service
-stopped, so the data folder cannot be deleted (the cleanup failures of 2026-12-10, always S25's session). Restart Manager names `System` as the
-holder, and the session's virtual machine is still running (`vmmemdbdatakit-spike-s25` and its `vmwp.exe`). WSLService cannot stop while the
-`Terminate` is stuck in it: in run 48676204733 on `backup/ci-49` it stayed `StopPending` for 120 s. `remove` now waits 30 s, prints
-`hcsdiag list`, ends the virtual machine worker of each spike session still running (the parent of its memory process, or the only worker when
-the spike's session is the only virtual machine), and waits a minute more. It restarts WSLService, bounded, only when it finds no such worker.
+stopped, so the data folder cannot be deleted (the cleanup failures of 2026-12-10, always S25's session). The job cannot stop that session's
+virtual machine: on dispatches of `backup/ci-49` (runs 48676204733 and 48683861972) its worker `vmwp.exe` had already exited while Windows
+still listed it (`Stop-Process` answered `Cannot find a process`), `hcsdiag list` showed the machine in state `Unknown`, Restart Manager named
+`System` as the holder of the disks, and WSLService stayed `StopPending` for 120 s when asked to stop. Only a restart of Windows releases them.
+`remove` now waits 60 s; when the disks still held are all in the storage folder of a session the service reported as left (its status lists
+it), it prints the holders and `hcsdiag list`, leaves that folder, names it in a warning and removes everything else. A disk held in any other
+folder still fails `remove`.
 
-**Scenario.** The owner runs `.\spike.ps1 remove` on the test server after a run where S25 left its session. `remove` prints which disks are
-held, ends the worker of `dbdatakit-spike-s25` only, and removes the data folder; other virtual machines and WSL distributions on the server
-keep running.
+**Scenario.** The owner runs `.\spike.ps1 remove` on the test server after a run where S25 left its session. `remove` says `Left in place:
+C:\ProgramData\DbDataKitSpike\WslcData-s25 ... restart Windows, then delete the folder`, removes the service, the URL reservations, the
+firewall rules and the other folders, and exits with success. On the hosted runner the job goes green, with the warning in its annotations.
 
 **Options.**
 
-1. As built (the default): end the left session's worker; restart WSLService only when no worker is found.
-2. Never end a worker or restart WSLService in `remove`: name the holders, leave the data folder, and fail; the owner restarts the machine.
-3. Do it only with a switch (`-EndLeftSessions`), which CI passes.
+1. As built (the default): leave the left session's folder with a warning; fail on any other held disk.
+2. Fail `remove` whenever a disk is held, naming the folder and its holders; the job is red each time wslc leaves a session (about one run
+   in three on 2026-12-10 and 2026-12-11).
+3. Leave the folder only with a switch (`-KeepHeldSessions`), which the CI job passes; by hand `remove` fails as in option 2.
 
-**Recommendation.** Option 1: it touches only the spike's own virtual machine, and without it CI fails about one run in three.
+**Recommendation.** Option 1: S25 already records the session that did not end as what wslc did, the disks cannot be released without a
+restart, and the hosted runner is discarded after the job.
 
 ### CI-P52: S12 passes as measured when the session ends with the memory hog (default, awaiting the owner)
 
