@@ -628,6 +628,12 @@ function Invoke-Remove {
         Stop-SpikeService
         sc.exe delete $ServiceName | Out-Host
     }
+    # the service also writes the sessions it left to its data folder, which is read when it no longer answers (a check still waiting on one)
+    $leftFile = Join-Path $Data 'sessions-left.json'
+    if (Test-Path $leftFile) {
+        try { $left = @(@($left) + @((Get-Content $leftFile -Raw | ConvertFrom-Json).left) | Where-Object { $_ } | Sort-Object -Unique) }
+        catch { Say "$leftFile could not be read: $($_.Exception.Message)" }
+    }
     # A wslc session keeps its disks (storage.vhdx and swap.vhdx in its storage folder) attached until its virtual machine has stopped, and the
     # folder cannot be deleted before. A session whose Terminate did not return (S25 records when) has a virtual machine that Windows did not
     # stop: its worker (vmwp.exe) has exited, the system (process 4) still holds the disks, and WSLService cannot stop either. Nothing the
