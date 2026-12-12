@@ -115,6 +115,20 @@ public sealed class HostKeyProtectorTests : IDisposable
     {
         var e = Assert.Throws<ArgumentException>(() => new HostKeyProtector("tcp://127.0.0.1:1", "x"u8));
         Assert.Contains("is not a Unix socket", e.Message);
+        Assert.Contains("is not a Unix socket", Assert.Throws<ArgumentException>(() => HostApiProtocol.SocketPath("unix:host.sock")).Message);
+        Assert.Contains("is not a Unix socket", Assert.Throws<ArgumentException>(() => HostApiProtocol.SocketPath("unix:")).Message);
+    }
+
+    [Fact]
+    public void An_endpoint_names_an_absolute_path_in_the_form_of_the_system_it_runs_on()
+    {
+        var path = Path.Combine(root, "host.sock");
+        Assert.Equal(path, HostApiProtocol.SocketPath("unix:" + path));
+        // A path from the root of the current drive is not absolute on Windows, so the container's endpoint is a Linux path only.
+        if (OperatingSystem.IsWindows())
+            Assert.Throws<ArgumentException>(() => HostApiProtocol.SocketPath("unix:/tmp/dbdatakit-host/host.sock"));
+        else
+            Assert.Equal("/tmp/dbdatakit-host/host.sock", HostApiProtocol.SocketPath("unix:/tmp/dbdatakit-host/host.sock"));
     }
 
     /// <summary>The host's side of the endpoint, as the test needs it: each request line is answered with the key, or with <see cref="Refusal"/>.</summary>

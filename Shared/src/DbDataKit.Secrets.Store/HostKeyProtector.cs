@@ -28,12 +28,18 @@ public static class HostApiProtocol
     /// <summary>The longest request or answer line, in bytes.</summary>
     public const int MaxLine = 64 * 1024;
 
-    /// <summary>The path of the endpoint <paramref name="endpoint"/> names (<c>unix:&lt;path&gt;</c>); throws when it names another kind of endpoint.</summary>
+    /// <summary>
+    /// The path of the endpoint <paramref name="endpoint"/> names, <c>unix:&lt;absolute path&gt;</c>; throws when it names another kind of endpoint or
+    /// a relative path. The path is in the form of the system the caller runs on: in a service container it is always a Linux path
+    /// (<c>unix:/tmp/dbdatakit-host/host.sock</c>), and on Windows, where .NET serves Unix sockets too, a path such as <c>unix:C:\ProgramData\host.sock</c>
+    /// is taken as it is, so the same client and relay run on the Windows host as in its containers.
+    /// </summary>
     public static string SocketPath(string endpoint)
     {
-        if (!endpoint.StartsWith("unix:", StringComparison.Ordinal) || endpoint.Length == 5 || endpoint[5] != '/')
-            throw new ArgumentException($"The host endpoint '{endpoint}' is not a Unix socket; it is written `unix:/<path>`, as the host service sets {VariableName}.", nameof(endpoint));
-        return endpoint[5..];
+        var path = endpoint.StartsWith("unix:", StringComparison.Ordinal) ? endpoint[5..] : "";
+        if (!Path.IsPathFullyQualified(path))
+            throw new ArgumentException($"The host endpoint '{endpoint}' is not a Unix socket; it is written `unix:<absolute path>`, as the host service sets {VariableName} (`unix:/tmp/dbdatakit-host/host.sock`).", nameof(endpoint));
+        return path;
     }
 
     /// <summary>
