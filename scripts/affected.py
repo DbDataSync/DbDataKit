@@ -149,6 +149,8 @@ PATH_RULES = [
     (["scripts/web-install.sh"], {"console": ("web",)}),
     # the images of the services (dist/images) and the compose files that start them: the console's `images` job builds and starts them
     (["dist/compose/**", "dist/images/**", "licenses/native/**"], {"console": ("dotnet", "own", "engines"), "dist": None}),
+    # the host service starts those images and joins the services in the same job (DbDataHost/tests/check-images.sh)
+    (["DbDataHost/**", "Shared/src/DbDataKit.Host/**"], {"console": ("dotnet", "own", "engines")}),
     (["dist/**", "**/dist.json"], {"dist": None}),
     (SANDBOX_WSLC, {"sandbox-wslc": None}),
     ([".github/workflows/_shared.yml", ".github/workflows/shared-ci.yml"], {"shared": None}),

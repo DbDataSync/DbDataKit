@@ -89,6 +89,12 @@ class TheRepositoryTests(unittest.TestCase):
         self.assertTrue(result["suites"]["dist"]["windows"])
         self.assertEqual({"repo"}, runs(affected.affected(REPO, [".github/workflows/dist-msi-ci.yml"])))
 
+    def test_the_host_service_runs_the_console_s_image_job_and_its_own_suite(self):
+        for path in ("DbDataHost/tests/check-images.sh", "Shared/src/DbDataKit.Host/ServiceJoins.cs"):
+            result = affected.affected(REPO, [path])
+            self.assertTrue(result["suites"]["console"]["own"], path)   # the images job starts the images with the host
+        self.assertTrue(result["suites"]["shared"]["run"])             # the library's own tests
+
     def test_the_test_environment_starts_the_engines_and_no_windows_leg(self):
         result = affected.affected(REPO, ["testenv/docker-compose.yml"])
         for suite in ("shared", "sync", "gateway", "build"):
