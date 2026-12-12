@@ -93,15 +93,17 @@ public sealed class ServiceHostDockerTests : IClassFixture<ServiceHostDockerTest
         var runner = host.ContainerName(host.Settings.Services[2]);
         var status = await docker.ExecAsync(runner, ["grep", "-E", "^(CapEff|NoNewPrivs)", "/proc/self/status"], Cancel);
         Assert.Equal(["CapEff:\t0000000000000000", "NoNewPrivs:\t1"], status.Stdout.Split('\n', StringSplitOptions.RemoveEmptyEntries));
-        Assert.NotEqual(0, (await docker.ExecAsync(runner, ["touch", "/probe"], Cancel)).ExitCode);
-        Assert.Equal(0, (await docker.ExecAsync(runner, ["touch", "/tmp/probe"], Cancel)).ExitCode);
+        await Exec(docker, runner, ["touch", "/probe"], succeeds: false);
+        await Exec(docker, runner, ["touch", "/tmp/probe"], succeeds: true);
 
-        // only the pairs that call each other reach each other by name
+        // only the pairs that call each other reach each other by name. The name is looked up with getent (the C library's resolver), not
+        // busybox's nslookup: nslookup also asks for the name under each search domain of the container's resolv.conf, which Docker copies
+        // from the machine (a GitHub runner has one), and exits 1 when that answer is NXDOMAIN even though the name itself resolved.
         var workspace = host.ContainerName(host.Settings.Services[3]);
-        Assert.Equal(0, (await docker.ExecAsync(workspace, ["nslookup", "console"], Cancel)).ExitCode);
-        Assert.NotEqual(0, (await docker.ExecAsync(workspace, ["nslookup", "gateway"], Cancel)).ExitCode);
-        Assert.NotEqual(0, (await docker.ExecAsync(workspace, ["nslookup", "runner"], Cancel)).ExitCode);
-        Assert.Equal(0, (await docker.ExecAsync(runner, ["nslookup", "gateway"], Cancel)).ExitCode);
+        await Exec(docker, workspace, ["getent", "hosts", "console"], succeeds: true);
+        await Exec(docker, workspace, ["getent", "hosts", "gateway"], succeeds: false);
+        await Exec(docker, workspace, ["getent", "hosts", "runner"], succeeds: false);
+        await Exec(docker, runner, ["getent", "hosts", "gateway"], succeeds: true);
 
         // the images' health checks pass, and the host reports them
         await Until(async () => (await host.StatusAsync(Cancel)).All(s => s.Health == "healthy"), "every service healthy");
@@ -167,6 +169,14 @@ public sealed class ServiceHostDockerTests : IClassFixture<ServiceHostDockerTest
         Assert.Null(await docker.TryInspectAsync($"{prefix}-workspace", Cancel));
     }
 
+    // runs a command in a container and fails naming the container, the command, its exit code and its output when it did not end as expected
+    private static async Task Exec(DockerApi docker, string container, string[] command, bool succeeds)
+    {
+        var (code, stdout, stderr) = await docker.ExecAsync(container, command, Cancel);
+        Assert.True(succeeds == (code == 0),
+            $"In {container}, `{string.Join(' ', command)}` exited with {code}, and the test expected it to {(succeeds ? "succeed" : "fail")}. Output: {stdout} {stderr}");
+    }
+
     private static List<string> Strings(JsonNode? node) => node is JsonArray array ? [.. array.Select(n => n!.GetValue<string>())] : [];
 
     // the console's published port must be known before its container starts, so it comes from the free ports the tests hand out
@@ -185,7 +195,7 @@ public sealed class ServiceHostDockerTests : IClassFixture<ServiceHostDockerTest
     /// <summary>The Docker engine on this machine, with the stand-in's base image pulled once; or why there is none.</summary>
     public sealed class Engine : IAsyncLifetime
     {
-        /// <summary>The stand-in images' base: small, with a shell and nslookup.</summary>
+        /// <summary>The stand-in images' base: small, with a shell and getent.</summary>
         public const string BaseImage = "mcr.microsoft.com/dotnet/runtime-deps:10.0-alpine";
 
         private string? missing;
@@ -235,7 +245,12 @@ public sealed class ServiceHostDockerTests : IClassFixture<ServiceHostDockerTest
             try
             {
                 await Docker.StartAsync(maker, cancel);
-                Assert.Equal(0, await Docker.WaitAsync(maker, cancel));
+                var made = await Docker.WaitAsync(maker, cancel);
+                if (made != 0)
+                {
+                    var (stdout, stderr, _) = await Docker.LogsAsync(maker, 65536, cancel);
+                    Assert.Fail($"Making the stand-in image's folders exited with {made}: {stdout} {stderr}");
+                }
                 var config = new JsonObject
                 {
                     ["User"] = user,
