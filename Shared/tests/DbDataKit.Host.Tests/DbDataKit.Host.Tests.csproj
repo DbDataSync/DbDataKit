@@ -7,5 +7,6 @@
     <Using Include="Xunit" />
     <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
     <ProjectReference Include="..\..\src\DbDataKit.Host\DbDataKit.Host.csproj" />
+    <ProjectReference Include="..\..\src\DbDataKit.Testing.Ports\DbDataKit.Testing.Ports.csproj" />
   </ItemGroup>
 </Project>

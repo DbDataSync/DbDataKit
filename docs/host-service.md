@@ -1,0 +1,168 @@
+# The host service
+
+The host service, the program `dbdatakit`, runs the suite's services in containers on one Linux machine. It runs outside the containers, holds the
+container platform's socket (Docker, or rootful Podman), and starts the console, the Gateway, the Runner and the Workspace from their images. It
+watches the containers and starts one again when it stops. No service container gets the platform's socket, so a service can never start, stop or
+read another one.
+
+The host service is built from `DbDataHost/` (the program) and `Shared/src/DbDataKit.Host` (the library). The sandbox launcher
+([sandbox.md](sandbox.md)) is a separate program and still runs author code for the Runner and the Workspace.
+
+## Run it
+
+```
+dbdatakit serve  [--settings <file>]     # starts the services, then watches them until it is stopped
+dbdatakit check  [--settings <file>]     # checks the settings and that the platform answers, then exits
+dbdatakit status [--settings <file>]     # prints each service's container, whether it runs and its health
+```
+
+Every command reads `/etc/dbdatakit/host.yaml` unless `--settings` names another file. The host service runs as root, since the platform's socket
+amounts to root on the machine.
+
+```
+$ dbdatakit serve
+info: DbDataKit.Host.ServiceHost[0] The host started the runner (ghcr.io/example/dbdatakit-runner@sha256:9c1e…) in the container dbdatakit-runner.
+info: DbDataKit.Host.ServiceHost[0] The host started the workspace (ghcr.io/example/dbdatakit-workspace@sha256:41d0…) in the container dbdatakit-workspace.
+runner     running, starting
+workspace  running, starting
+
+$ dbdatakit status
+runner     running, healthy
+workspace  running, healthy
+```
+
+Under systemd, `serve` tells systemd it is ready once the containers are started, and what it prints goes to the journal. Stopping the host
+service (SIGTERM or Ctrl+C) stops its watch and leaves the containers running.
+
+## The settings file
+
+`/etc/dbdatakit/host.yaml` names the services this machine runs and the image of each, pinned by its digest:
+
+```yaml
+schema: host/1
+platform: /var/run/docker.sock          # rootful Podman: /run/podman/podman.sock
+folders: /etc/dbdatakit                 # each service's host folder is folders/<service>
+watch_seconds: 5                        # how often the host looks at its containers
+services:
+  console:
+    image: ghcr.io/example/dbdatakit-console@sha256:<digest>
+    publish: [7800]                     # ports published on the machine's addresses
+  gateway:
+    image: ghcr.io/example/dbdatakit-gateway@sha256:<digest>
+  runner:
+    image: ghcr.io/example/dbdatakit-runner@sha256:<digest>
+  workspace:
+    image: ghcr.io/example/dbdatakit-workspace@sha256:<digest>
+```
+
+- `schema` is required and must be `host/1`.
+- `services` lists the services this machine runs: any of `console`, `gateway`, `runner` and `workspace`. The host starts them in that order.
+- `image` is required for each service. An image pulled from a registry is named by its digest (`<name>@sha256:<digest>`). An image built on this
+  machine is named by its id (`sha256:<id>`), which `docker image inspect --format '{{.Id}}' dbdatakit-runner:dev` prints. A tag such as
+  `dbdatakit-runner:dev` is refused, so the machine always runs the image the file names.
+- `publish` lists the container's ports that the machine's addresses publish, at the same number. Each port must be in the service's own block
+  ([install.md](install.md#ports)). When the line is missing, the console publishes 7800, the Gateway publishes 7821 (Flight SQL), and the Runner
+  and the Workspace publish nothing.
+- `platform`, `folders` and `watch_seconds` are optional and have the defaults shown.
+
+A key the host does not take, a tag in place of a digest, or another schema stops the host, naming the file, the line and the key:
+
+```
+/etc/dbdatakit/host.yaml: `services.runner.image` (line 9) is 'dbdatakit-runner:dev', which is not pinned; name it by its digest, like
+`<image>@sha256:<digest>`, or an image built on this machine by its id (`docker image inspect --format '{{.Id}}' <image>`).
+```
+
+The file is edited by the machine's administrator. The host reads it when it starts, so restart the host service after a change.
+
+## The service containers
+
+The host gives each service one container, `dbdatakit-<service>` (for example `dbdatakit-runner`). The host sets every option of the container
+itself, and every service gets the same options:
+
+- the account is the image's own `USER`, a numbered account other than root (the console 10101, the Gateway 10102, the Runner 10103, the Workspace
+  10104). An image that runs as root, or names its account by name, is not started;
+- every capability is dropped, `no-new-privileges` is set, and the container is never privileged;
+- the root file system is read-only, with an in-memory `/tmp` of 256 MB;
+- two mounts and no others: the service's host folder at `/data` and the service's own volume `dbdatakit-<service>` at `/volume`
+  ([install.md](install.md#the-data-folder-and-the-volume) says what each holds). No container gets the platform's socket or another service's folder
+  or volume;
+- the host name is the service's name (`runner`), so the console calls the service back at that name;
+- the ports `publish` names, and no others;
+- the platform's restart policy is off, since the host itself starts a container that stops.
+
+Each service joins one network for each service it calls or is called by ([architecture.md](architecture.md#who-calls-whom)). On each network the
+other service reaches it by its name:
+
+| Network | Services on it |
+| --- | --- |
+| `dbdatakit-console-gateway` | the console and the Gateway |
+| `dbdatakit-console-runner` | the console and the Runner |
+| `dbdatakit-console-workspace` | the console and the Workspace |
+| `dbdatakit-gateway-runner` | the Gateway and the Runner |
+
+A network is made only when both of its services run on the machine. The Workspace shares a network with the console alone, so it cannot reach
+the Gateway or the Runner by name or by address. A service whose partners all run on other machines gets a network of its own,
+`dbdatakit-<service>`, so it still reaches the outside.
+
+Every container, volume and network the host makes carries the label `dbdatakit.host`. A container also carries the service's name
+(`dbdatakit.host.service`) and a fingerprint of the settings it was made from (`dbdatakit.host.spec`).
+
+## The host folders
+
+Each service has a folder on the machine, `/etc/dbdatakit/<service>/`, mounted at `/data` in its container. It holds the service's settings file,
+which the administrator edits with ordinary tools, the join request and the startup logs.
+
+Before it starts a service, the host checks the folder:
+
+- The folder is missing: the host makes it, owned by the image's account, with mode 0700.
+- The folder is a link, belongs to another account, or lets other accounts read it or write in it: the host does not start that service, and says
+  why and how to fix it. The other services start.
+- The folder that holds it (`/etc/dbdatakit`) belongs to an account other than root, or lets other accounts write in it: the host does not start
+  the service, since another account could put another folder in its place.
+
+For example, a Runner folder that every account may write in:
+
+```
+fail: DbDataKit.Host.ServiceHost[0] The host does not start the runner: The runner's host folder /etc/dbdatakit/runner has mode 0777, which lets
+other accounts write in it; it holds the runner's settings and must be closed to them. Fix: chmod 0700 /etc/dbdatakit/runner
+```
+
+`dbdatakit status` then shows `runner     not started: ...` with the same reason. Fix the folder and restart the host service.
+
+## What the host does at its start
+
+When `serve` starts, the host compares what runs on the platform with its settings, service by service:
+
+- A container of the service runs, made from the same settings: the host adopts it and leaves it running. This is the usual case after the host
+  service restarts or is upgraded: the services keep running through it.
+- A container of the service exists, made from other settings (a new image digest, another port, another set of services): the host removes it and
+  makes a new one. The volume stays, with everything the service keeps in it.
+- A container of the service exists and has stopped: the host starts it.
+- The service has no container: the host pulls its image when the machine does not have it, then makes and starts the container.
+- A container the host made belongs to a service the settings no longer list: the host removes the container and keeps its volume.
+- A container of the same name exists that the host did not make: the host does not touch it and does not start that service. Remove or rename
+  that container.
+
+## Watching the containers
+
+Every `watch_seconds`, the host looks at each container:
+
+- It runs: nothing is done.
+- It has stopped: the host starts it again at once. When it stops again soon after, the host waits before the next start, 5 seconds, then 10, 20 and
+  on, doubling up to 5 minutes, so a service that fails at its start does not run in a tight loop. A container that has run for 5 minutes counts as
+  well again.
+- It is gone (someone removed it): the host makes it again from the settings.
+
+Each start, stop and replacement is written to the host's output, which goes to the journal when systemd runs the host service. The image's own
+health check reports whether the service answers; `dbdatakit status` shows its last result (`starting`, `healthy` or `unhealthy`). The host
+restarts a container that stops. A container that keeps running while its health check fails is reported and keeps running.
+
+## Planned changes
+
+- **Planned:** the host joins each service to the console with nothing typed.
+- **Planned:** the host gives each service its state database and login, and each container its own key through an endpoint of its own.
+- **Planned:** `install.sh` installs the host service as the systemd unit `dbdatakit` from its release, with the images pinned by digest.
+- **Planned:** the host service runs on Windows, on wslc. There the containers end when the host's session ends, so the host starts them again at
+  its start instead of adopting them.
+- **Planned:** upgrades by image with a way back, the host's event-log entries, and its configuration, backup and log commands.
+- **Planned:** the host service runs sandboxed runs for the Runner and the Workspace, in place of the sandbox launcher.

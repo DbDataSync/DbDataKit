@@ -169,12 +169,8 @@ public sealed class ServiceHostDockerTests : IClassFixture<ServiceHostDockerTest
 
     private static List<string> Strings(JsonNode? node) => node is JsonArray array ? [.. array.Select(n => n!.GetValue<string>())] : [];
 
-    private static int FreePort()
-    {
-        using var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
-        listener.Start();
-        return ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
-    }
+    // the console's published port must be known before its container starts, so it comes from the free ports the tests hand out
+    private static int FreePort() => DbDataKit.Testing.TestPorts.Free();
 
     private static async Task Until(Func<Task<bool>> condition, string what)
     {

@@ -370,6 +370,16 @@
       "note": "spoken by DbDataKit.Sandbox.Relay (RelayChannel) on both ends: the relay program inside a container and the program that starts it (the sandbox launcher on wslc). A frame is a type byte (1 Ready, 2 Open, 3 Data, 4 Close), a big-endian connection number and a big-endian length, then at most 65,536 bytes. Version 2 carries connections opened from either end: the starter numbers its connections odd and the relay even, and the relay's Ready frame carries the version as one byte. Version 1 carried connections opened inside the container only, and its Ready frame had no byte; an end of version 2 refuses a Ready frame of another version, naming both. The relay program ships with its starter (the launcher's `relay` folder), so a change is made on both ends at once and the number moves. Design: docs/sandbox.md#the-relays-framing",
       "version_source": { "file": "Shared/src/DbDataKit.Sandbox.Relay/RelayChannel.cs", "pattern": "public const int Version = (\\d+);" },
       "files": [ { "path": "Shared/src/DbDataKit.Sandbox.Relay/RelayChannel.cs", "sha256": null } ]
+    },
+    {
+      "id": "host-settings",
+      "title": "The host service's settings file (/etc/dbdatakit/host.yaml, schema: host/N)",
+      "current": 1,
+      "previous": 1,
+      "status": "open",
+      "note": "read by HostSettingsFile of DbDataKit.Host when `dbdatakit` starts: the container platform's socket, the folder of the services' host folders, how often the host looks at its containers, and the services the machine runs, each with its image pinned by digest (or by an image id) and the ports it publishes; another schema, an unknown key, an unknown service, a tag in place of a digest or a port outside the service's block is refused naming the file, the line and the key. Design: docs/host-service.md#the-settings-file",
+      "version_source": { "file": "Shared/src/DbDataKit.Host/HostSettingsFile.cs", "pattern": "public const string Schema = \"host/(\\d+)\";" },
+      "files": [ { "path": "Shared/src/DbDataKit.Host/HostSettingsFile.cs", "sha256": null } ]
     }
   ]
 }

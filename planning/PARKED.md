@@ -241,7 +241,7 @@ For networks where a server cannot reach the console (low priority; the join by 
 ## Creating a service's login and database on request
 
 A convenience, parked: the administrator creates the login and database today, and `state grants` prints what is needed. Moved from TRUSTZONES' tasks.
-Under the plan CONTAINERS the host service can start a state container with a login per service (CTRHOST-1), which covers the case of a database
+Under the plan CONTAINERS the host service can start a state container with a login per service (CTRHOST-10), which covers the case of a database
 server the suite runs itself; this item stays for an external server.
 
 **What.** Create the login and the database in one go on request: by default the suite creates nothing (the administrator does, `state grants`), but `state init --apply` of a service's command line and a screen of the console (a button on the service's state settings) create the login and its database when the person asks, through a temporary administrator connection string they give once; the string is used for that run only and never stored, and the generated password is stored as the service's secret and used by the service from then on. The screen is not a stored format, so it needs no row of `docs/ui-editors.md`. INSTALLER-21 writes the `state:` settings and keeps passing the password by secret reference

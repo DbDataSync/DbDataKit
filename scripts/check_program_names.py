@@ -30,6 +30,9 @@ suite's folders (`/var/lib/dbdatakit/<service>`, `%ProgramData%\DbDataKit`, `/op
 test environment's profile of the suite's own suites (`testenv.sh env dbdatakit`). An earlier release's lower-case Windows service name
 (`dbdatagateway`), which Windows takes for `DbDataGateway`, is marked where a doc or a test names it.
 
+The host service's own folder, `DbDataHost/`, is not searched for the console's old name `dbdatakit`: there it is the host service's program
+(`<AssemblyName>dbdatakit</AssemblyName>`, `dbdatakit.dll`, `dbdatakit serve`). Its other old names are searched as everywhere.
+
 Exempt:
   * for good (`EXEMPT_FILES`, `EXEMPT_PREFIXES`): the history (planning/, the release notes, CHANGELOG.md, docs/ci-lessons.md and
     docs/ci-flakes.md, which quote the failures of their day), the scripts of earlier renames and their tests, this check and its test;
@@ -71,6 +74,8 @@ EXEMPT_FILES = {
 }
 EXEMPT_PREFIXES = ("planning/", "docs/release-notes/", "scripts/rename_", "scripts/tests/test_rename_")
 EXEMPT_NAMES = {"CHANGELOG.md"}
+# the host service's program is `dbdatakit`, the console's old name: its own folder names it as a program
+HOST_FOLDER = "DbDataHost/"
 
 FILE = r"\.(?:exe|dll|pdb|deps\.json|runtimeconfig\.json)\b"
 BEFORE = r"(?<![\w@.$-])"
@@ -198,6 +203,8 @@ def hits(root):
                 continue
             for pattern, old, names in compiled:
                 if names and os.path.basename(rel) not in names:
+                    continue
+                if old == "dbdatakit" and rel.startswith(HOST_FOLDER):
                     continue
                 if pattern.search(line):
                     found.setdefault(rel, []).append((number, old, line.strip()[:160]))
