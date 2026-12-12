@@ -13,8 +13,9 @@ is its event-log source. In the docs and planning it is "the host service". The 
 
 - The host service's program `dbdatakit` (`DbDataHost/`, library `Shared/src/DbDataKit.Host`) runs on Linux with Docker or rootful Podman: it reads
   `/etc/dbdatakit/host.yaml` (`host/1`), starts the service containers with fixed options behind one platform interface (`IServiceContainers`),
-  checks each host folder, restarts a container that stops and adopts the running containers when it starts again (`docs/host-service.md`). It
-  does not yet join the services, give them state or keys, or install itself as a unit. `docs/ui-editors.md` has the row `host-settings`; the
+  checks each host folder, restarts a container that stops and adopts the running containers when it starts again, and joins the Gateway, the
+  Runner and the Workspace to the console beside them (`docs/host-service.md`, "Joining the services"; the images job runs
+  `DbDataHost/tests/check-images.sh`). It does not yet give the services state or keys, or install itself as a unit. `docs/ui-editors.md` has the row `host-settings`; the
   front's addresses and certificates join it with CTRHOST-8.
 - The sandbox launcher `dbdatakit-sandbox` already runs as a service, holds the Docker or Podman socket on Linux and the wslc session on Windows,
   starts containers, tells its callers apart by their account, has its own event-log source and installs with `install.sh` and Scoop. The host
@@ -29,9 +30,8 @@ is its event-log source. In the docs and planning it is "the host service". The 
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
-| CTRHOST-9 | The host joins the services it starts: it runs `dbdatakit-console setup invite <product>` inside the console's container (the command opens the console's state), writes the join request into the service's host folder, and the console calls the service back on its container-network name | none | S | a test: the host starts the console and a Runner, and the Runner is joined with nothing typed |
 | CTRHOST-10 | State through the host: an external SQL Server or PostgreSQL named in the host's settings, or a PostgreSQL or SQL Server container the host starts; a login per service. For a state container the host starts, the host makes the logins and their passwords itself; for an external server the administrator makes the logins (`state grants` prints the statements) and gives each password once through the host's command, or gives the host an administrator login once and the host makes them; either way the host writes each password into the service's own secret store by running the service's `secret set` in its container, reading standard input, before its first start, never through a variable or a file. A login with no password through a Kerberos account comes with KERBEROS-3 | CTRHOST-3, INSTALLER-21 | M | a test starts the four services on a state container the host made, each with its own login; a second test on an external PostgreSQL |
-| CTRHOST-11 | The install on Linux: `install.sh` installs the host service as one systemd unit from its release (CTRIMAGE-10) and the images by digest; `dist/compose`, kept only as CI's way to start the images and join them, and its CI job are deleted, since this install test starts and joins the same services through the host | CTRHOST-9, CTRIMAGE-10 | M | an install test on Linux installs with `install.sh`, and the four services answer their health checks and join the console; no file under `dist/compose` and no CI step that runs it remain |
+| CTRHOST-11 | The install on Linux: `install.sh` installs the host service as one systemd unit from its release (CTRIMAGE-10) and the images by digest; `dist/compose`, kept only as CI's way to start the images and join them, and its CI job are deleted, since this install test starts and joins the same services through the host | CTRIMAGE-10 | M | an install test on Linux installs with `install.sh`, and the four services answer their health checks and join the console; no file under `dist/compose` and no CI step that runs it remain |
 | CTRHOST-12 | The protected files' text for phase 1, for the owner's approval: CLAUDE.md's SQLite and program-name lines, its folder table's row for the host service and `DbDataSandbox/`, and `testenv`'s `samba-ad` profile | none | S | the owner approves the pull request, and `scripts/checks.py` passes |
 | CTRHOST-2 | The host service on Windows with wslc: it runs under a virtual account; the session on `C:\ProgramData\DbDataKit\WslcData` with Full Control for that account only and the antivirus exclusion for its `.vhdx` files where Defender is used; a volume per service made with `WslcCreateSessionVhdVolume`, owned by the service image's user; each host folder's access list checked before it is mounted, the result on the console's posture page; the WSL version checked against the tested one at start; each container's memory watched and a container over its budget restarted (wslc limits only the whole session); after a crash, a session whose name stays taken is waited for, then `WSLService` restarted; the session never turns on host loopback; the Gateway's `config/` repository in its host folder, which wslc shows as owned by root, is trusted with git's `safe.directory` for that one folder in the Gateway's container, checked first by a run of the spike on wslc; Scoop calls the program's service-install command. A SQL Server or PostgreSQL container in wslc is offered for development and test only | none | M | a job of `sandbox-wslc.yml` installs with Scoop and the four services answer their health checks |
 | CTRHOST-3 | The host API's endpoint per container and the key per service: each container reaches the host through an endpoint of its own, a Unix socket inside its own container on both platforms, served by a relay process the host starts in the container (through Docker's or Podman's exec on Linux, through wslc's process calls on Windows) and carrying its frames over the process's standard streams with `DbDataKit.Sandbox.Relay`'s framing (each end speaks one version of it, carried in the Ready frame; this task decides whether the relay of a service container is mounted from the host or carried in the image, and if in the image, whether the host also speaks the framing's previous version), one path on both platforms so the Linux jobs test the path Windows depends on, behind an interface in the services, so the endpoint names the caller; the host keeps one master key (DPAPI on Windows; a root-only file, or `systemd-creds` with a TPM, on Linux), derives a key for each service and gives each container only its own, never in an environment variable; in the services a new `IKeyProtector` kind (4) wraps the key ring with the derived key, chosen by a setting that names the endpoint, in place of the eight places that pick a protector by operating system; the host exports and imports its master key, for BACKUPRESTORE-2; the host API is registered in `docs/formats.json` as an open format (CTRHOST-5 freezes it) | none | M | a test starts a service container that opens its secret store with its key, and the key is on no file and in no variable inside the container; a test checks that the Gateway's container cannot open the Runner's store and is refused the Runner's key |
@@ -135,6 +135,69 @@ Options:
   API (CTRHOST-3, CTRHOST-5) and is a task of its own.
 
 Recommendation: (a) now, and (b) as a later task of this subject once the host API exists.
+
+### CTRHOST-P11: how the console reaches the Gateway's management API under the host (default, awaiting the owner)
+
+The console in its container calls the Gateway's management API (port 7822) to join it and to manage it. The Gateway's image listens on it on the
+container's loopback address only (`DBDATAKIT_Gateway__Management__Listen=https://127.0.0.1:7822`), so the console cannot reach it, and the join's
+callback fails. Example: Ben lists `console` and `gateway` in `host.yaml` and runs `dbdatakit serve`; the Gateway must join the console with nothing
+typed, and 7822 must not be published on the machine.
+
+Options:
+
+- (a) Built: the host gives the Gateway's container one fixed variable, `DBDATAKIT_Gateway__Management__Listen=https://0.0.0.0:7822`, the same on
+  every machine; the settings file still holds no variables. Only the containers on the Gateway's networks (the console and the Runner) reach the
+  port; it is published only when `publish` names 7822. The image stays as it is for a `docker run` by hand.
+- (b) The Gateway's image listens on the container's addresses itself, as the Runner's (7840) and the Workspace's (7860) images already do, and the
+  host sets no variable. A `docker run -p 7822:7822` by hand would then publish the admin API on every address of the machine, which
+  `dist/tests/test_dist.py` (the management-port test) forbids today; that test and the image's comment change with it.
+- (c) The host writes `management.listen` into the Gateway's `config/server.yaml`. The host would then edit a file the administrator owns, in a git
+  repository the Gateway keeps.
+
+Recommendation: (a) while the compose files and a hand-run image exist; (b) once CTRHOST-11 removes `dist/compose` and the host is the only way the
+image runs, with the management-port test changed in the same task.
+
+### CTRHOST-P12: where a service under the host gets its state settings, until the host gives them (default, awaiting the owner)
+
+A service refuses to start without a state database, and the host's settings file holds no variables. Example: Ben writes
+`/etc/dbdatakit/runner/server.yaml` with `state: { engine: postgres, connection: "Host=db.example.com;Database=runner;..." }`, owned by 10103 with
+mode 0600, before the first `dbdatakit serve`; the Runner reads it from `/data`.
+
+Options:
+
+- (a) Built (documentation only, `docs/install.md`): the administrator writes the `state:` section of each service's settings file in its host folder,
+  with the login's password in the file, readable by the service's account alone. `DbDataHost/tests/check-images.sh` does this with a PostgreSQL
+  container reached at the machine's address. No code changed.
+- (b) The host writes the section from its own settings and the password into each service's secret store (CTRHOST-10, with INSTALLER-21).
+
+Recommendation: (a) until CTRHOST-10 lands, which replaces it.
+
+### CTRHOST-P13: when the host joins a service, and how it tells that one has joined (default, awaiting the owner)
+
+Example: the host starts the console, waits for its health check, and before it starts the Runner runs `dbdatakit-console instance list --offline`
+in the console's container. The list has no server at `https://runner:...`, so the host runs `setup invite runner --url https://console:7800
+--minutes 15` there and writes the answer's `request` to `/etc/dbdatakit/runner/join-request.yaml` (10103, 0600). The Runner joins at its start.
+
+Built:
+
+- A service counts as joined when the console lists a server whose address's host is the service's name (the container's host name). A server of
+  another machine with the same host name would count too.
+- The host's start waits up to 180 seconds for the console's health check. A service started before the console is ready, or whose request the
+  console could not make, starts without one; the watch makes the request once it can and starts the service again.
+- A request younger than the token's 15 minutes is left for the service; an older one is replaced with a new token. The old token stays listed on
+  the Add a server screen until it ends.
+- The token's ceiling is administrator, `setup invite`'s default; no group is named.
+- The host joins only to a console on the same machine; a service whose console runs elsewhere is joined with the `pair` command.
+
+Options:
+
+- (a) As built.
+- (b) The console's `setup.members` route (the console writes each request into a folder it shares with the service, as `dist/compose` does). The
+  console's container would then mount a folder of each other service, which the host's fixed options forbid.
+- (c) The service's own `pair --no-restart` run in its container by the host, with the token on standard input. The service writes its own request,
+  but the host must start the service before its join and then start it again.
+
+Recommendation: (a). A later task can ask the console for the service by its instance id once the host keeps one per service.
 
 ## Needs from other subjects
 
