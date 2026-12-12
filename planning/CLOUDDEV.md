@@ -124,7 +124,7 @@ offers the running instance's MCP endpoints to the session through a development
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
 | CLOUDDEV-9 | `docs/cloud-dev.md`: how a developer builds the images and starts them under the host service from a checkout, and what a cloud session cannot do (an `apt-get` in a build; Docker Hub pulls go through the mirror) | CTRHOST-1 | S | `check_docs_commands.py` passes, and the steps were run once and recorded in the task's report |
-| CLOUDDEV-13 | `scripts/dev-instance.sh approvals` also lists the steps waiting in the development Gateway's `mcp` inbox (`GET relay/<gateway>/api/v1/mcp/approvals` as the development administrator), and `approve <id>` and `deny <id>` answer them through the console's relay as they answer the console's own; `docs/cloud-dev.md` says so | AGENTTOOLS-37 | S | a test like the console's: a write of `dbdatakit-dev-gateway` waits, `approvals` lists it, `approve` runs it and `approval_status` says it ran; in CI |
+| CLOUDDEV-13 | `scripts/dev-instance.sh approvals` also lists the steps waiting in the development Gateway's `mcp` inbox (`GET relay/<gateway>/api/v1/mcp/approvals` as the development administrator), and `approve <id>` and `deny <id>` answer them through the console's relay as they answer the console's own; `docs/cloud-dev.md` says so | none | S | a test like the console's: a write of `dbdatakit-dev-gateway` waits, `approvals` lists it, `approve` runs it and `approval_status` says it ran; in CI |
 
 ## Needs from other subjects
 

@@ -87,6 +87,28 @@ public class ConsoleTokenTests
     }
 
     [Fact]
+    public void A_persons_own_call_at_the_consoles_screen_says_so_and_no_other_token_does()
+    {
+        var (issuer, validator, _) = Make();
+        Assert.True(validator.Validate(issuer.Issue(Request() with { SignedIn = true })).Token!.SignedIn);
+        // the console's call for an agent working as the person names the same person and says nothing of a screen
+        var forAgent = issuer.Issue(Request());
+        Assert.DoesNotContain(ValidatedToken.SignedInClaim, Encoding.UTF8.GetString(Convert.FromBase64String(Pad(forAgent.Split('.')[1]))));
+        Assert.False(validator.Validate(forAgent).Token!.SignedIn);
+        // the console's own token never says it, even when asked to, and a claim that is not the literal true is read as not
+        Assert.False(validator.Validate(issuer.Issue(new ConsoleTokenRequest(Server, ConsoleId, null, ServerRole.Viewer, IsConsole: true) { SignedIn = true })).Token!.SignedIn);
+        Assert.False(validator.Validate(Forge(Header, Claims(c => { c["kind"] = "console"; c[ValidatedToken.SignedInClaim] = true; }))).Token!.SignedIn);
+        Assert.False(validator.Validate(Forge(Header, Claims(c => c[ValidatedToken.SignedInClaim] = "true"))).Token!.SignedIn);
+        Assert.True(validator.Validate(Forge(Header, Claims(c => c[ValidatedToken.SignedInClaim] = true))).Token!.SignedIn);
+    }
+
+    private static string Pad(string base64Url)
+    {
+        var text = base64Url.Replace('-', '+').Replace('_', '/');
+        return text + new string('=', (4 - text.Length % 4) % 4);
+    }
+
+    [Fact]
     public void Two_tokens_for_the_same_call_differ()
     {
         var (issuer, _, _) = Make();

@@ -295,8 +295,10 @@ dotnet DbDataGateway/src/DbDataGateway.Server/bin/Debug/net10.0/dbdatakit-gatewa
 dotnet DbDataGateway/src/DbDataGateway.Server/bin/Debug/net10.0/dbdatakit-gateway.dll identity token-create --account development-end-user --name "development Gateway MCP proxy" --days 365 --repo .dev/gateway
 ```
 
-A read runs at once. A tool that changes something waits in the Gateway's own inbox, which the console's Approvals page shows. You approve it there
-as the development administrator, and the agent asks `approval_status` with the request's id.
+A read runs at once. A tool that changes something waits in the Gateway's own inbox. The console's Approvals page (`/approvals`, in the preview)
+lists it as an agent step, and you approve or reject it there as the development administrator. The page sends the answer through the console's
+relay, and the Gateway runs the step once, as the end user. The agent then asks `approval_status` with the request's id. `scripts/dev-instance.sh
+approvals` does not list these steps, so the session cannot answer them from the chat.
 
 Example:
 
