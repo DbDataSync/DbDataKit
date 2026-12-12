@@ -249,7 +249,6 @@ DbDataGateway/src/DbDataGateway.Server/Management/GatewayIdentities.cs: 3
 DbDataGateway/src/DbDataGateway.Server/Management/GatewayLineage.cs: 6
 DbDataGateway/src/DbDataGateway.Server/Management/GatewayManagement.cs: 7
 DbDataGateway/src/DbDataGateway.Server/Management/GatewayManagementHost.cs: 17
-DbDataGateway/src/DbDataGateway.Server/Management/GatewayMcpManagement.cs: 1
 DbDataGateway/src/DbDataGateway.Server/Management/GatewaySecrets.cs: 3
 DbDataGateway/src/DbDataGateway.Server/Management/GatewaySemanticModels.Hook.cs: 3
 DbDataGateway/src/DbDataGateway.Server/Management/GatewaySemanticModels.cs: 10

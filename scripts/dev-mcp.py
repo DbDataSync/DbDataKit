@@ -23,8 +23,9 @@ Other modes, for `scripts/dev-instance.sh` and for keeping the list current:
   python3 -I scripts/dev-mcp.py --console-token   makes `.dev/console-token` when it is missing or refused (start runs it)
   python3 -I scripts/dev-mcp.py --write-tools     writes `scripts/dev-mcp-tools.json` from the running instance, with the checksums of the goldens of
                                                   MCP tools it was made with (scripts/check_dev_mcp_tools.py fails when a golden changed since)
-  python3 -I scripts/dev-mcp.py --approvals       lists the steps that wait for the development administrator (`scripts/dev-instance.sh approvals`)
-  python3 -I scripts/dev-mcp.py --approve <id>    answers one as that person (`approve`, and `deny` with --deny), never with the MCP client's token
+  python3 -I scripts/dev-mcp.py --approvals       lists the steps that wait for the development administrator, in the console's inbox and the
+                                                  Gateway's mcp inbox (`scripts/dev-instance.sh approvals`)
+  python3 -I scripts/dev-mcp.py --approve <id>    answers one as that person (`approve`, and `deny` with --deny), never with a token
 """
 import hashlib
 import http.client
@@ -34,6 +35,7 @@ import re
 import ssl
 import subprocess
 import sys
+from datetime import datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -400,10 +402,13 @@ def console_token(root: Path = ROOT) -> int:
 
 # ---- the inbox, for `scripts/dev-instance.sh approvals|approve|deny` ----
 #
-# The steps that wait for the development administrator in the console's inbox (`GET api/agents/approvals`: the steps asked on the console's MCP
-# endpoint, a server's operation among them), for a session where nobody reaches the console's Approvals page. Every request goes without
-# credentials, so the console in development mode takes it as the development administrator, a person, and the answer is that person's. The MCP
-# client's token (`.dev/console-token`) is never sent: an answer is a person's, and the console refuses that token on these routes anyway.
+# The steps that wait for the development administrator, for a session where nobody reaches the console's Approvals page: those of the console's
+# inbox (`GET api/agents/approvals`: the steps asked on the console's MCP endpoint, a server's operation among them) and those of the Gateway's `mcp`
+# module, read and answered through the console's relay (`relay/<gateway>/api/v1/mcp/approvals`), as the Approvals page does. Every request goes
+# without credentials, so the console in development mode takes it as the development administrator, a person, and the answer is that person's. With
+# no token and no management-token header the relay tells the Gateway that the person answered at the console's screen, which is the only answer the
+# Gateway takes. The MCP client's token (`.dev/console-token`) and the Gateway's tokens (`.dev/token`, `.dev/gateway-end-user-token`) are never sent:
+# an answer is a person's, and the console and the Gateway refuse those tokens on these routes anyway.
 
 GUID = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
 
@@ -429,8 +434,16 @@ def where(tool: str, words: dict[str, str]) -> tuple[str, str]:
     return tool, "the console"
 
 
-def inbox(root: Path) -> list[dict]:
-    """The pending steps, oldest first: {id, operation, server, what, asked, by}."""
+def joined_id(root: Path, service: str) -> str:
+    """The id the console gave a service's server when it joined (`instances.yaml`), which its relay addresses it by."""
+    port = port_of(address(root, service, joined=True))
+    for entry in instances(root):
+        if port_of(entry["url"]) == port:
+            return entry["id"]
+    raise NotRunning(f"{service} has not joined the console of .dev/server")
+
+
+def console_steps(root: Path) -> list[dict]:
     status, rows = get(address(root, "console") + "/api/agents/approvals?pending=true", fingerprints(root))
     if status != 200 or not isinstance(rows, list):
         raise Refused(f"the console answered its inbox (api/agents/approvals) with {status}: {rows}")
@@ -438,9 +451,52 @@ def inbox(root: Path) -> list[dict]:
     steps = []
     for row in rows:
         operation, server = where(row.get("tool") or "", words)
-        steps.append({"id": row.get("id") or "", "operation": operation, "server": server, "what": row.get("preview") or "",
-                      "asked": row.get("requestedAt") or "", "by": row.get("agent") or ""})
-    return sorted(steps, key=lambda s: s["asked"])
+        step_id = row.get("id") or ""
+        steps.append({"id": step_id, "operation": operation, "server": server, "what": row.get("preview") or "",
+                      "asked": row.get("requestedAt") or "", "by": row.get("agent") or "",
+                      "answer": lambda approve, step_id=step_id: (f"/api/agents/approvals/{step_id}", {"approve": approve})})
+    return steps
+
+
+def gateway_steps(root: Path) -> list[dict]:
+    """The steps that wait in the Gateway's `mcp` inbox, read through the console's relay. None when no Gateway joined the console or its module is
+    off (404); another answer is said on stderr, and the console's steps are still listed."""
+    try:
+        server = joined_id(root, "gateway")
+        word = server_of(root, "gateway").replace("_", "-")
+    except (NotRunning, Refused):
+        return []
+    status, answer = get(f"{address(root, 'console')}/relay/{server}/api/v1/mcp/approvals", fingerprints(root))
+    if status == 404:
+        return []
+    if status != 200 or not isinstance(answer, dict) or not isinstance(answer.get("approvals"), list):
+        why = answer.get("error") if isinstance(answer, dict) else answer
+        print(f"dev-instance: the Gateway's mcp inbox was not read through the console's relay ({status}: {why})", file=sys.stderr)
+        return []
+    steps = []
+    for row in answer["approvals"]:
+        if row.get("status") != "pending":
+            continue
+        step_id = row.get("id") or ""
+        steps.append({"id": step_id, "operation": row.get("tool") or "", "server": f"the gateway's mcp module ({word})",
+                      "what": row.get("summary") or "", "asked": row.get("asked_at") or "", "by": row.get("agent") or "",
+                      "answer": lambda approve, step_id=step_id: (
+                          f"/relay/{server}/api/v1/mcp/approvals/{step_id}/{'approve' if approve else 'deny'}", {})})
+    return steps
+
+
+def asked_at(step: dict) -> tuple:
+    """A step's time for the order: the console and the Gateway write their times with different precision, so they are compared as times."""
+    try:
+        text = re.sub(r"(\.\d{6})\d+", r"\1", step["asked"].replace("Z", "+00:00"))  # the Gateway writes seven digits of a second
+        return (0, datetime.fromisoformat(text).timestamp(), step["asked"])
+    except ValueError:
+        return (1, 0.0, step["asked"])
+
+
+def inbox(root: Path) -> list[dict]:
+    """The pending steps of both inboxes, oldest first: {id, operation, server, what, asked, by, answer}."""
+    return sorted(console_steps(root) + gateway_steps(root), key=asked_at)
 
 
 def list_approvals(root: Path = ROOT) -> int:
@@ -457,7 +513,7 @@ def list_approvals(root: Path = ROOT) -> int:
 
 
 def answer(root: Path, step_id: str, approve: bool) -> int:
-    """Answers one pending step of the console's inbox as the development administrator; an approved step of the console's MCP endpoint runs then."""
+    """Answers one pending step as the development administrator, on the console's route or the Gateway's through the relay; an approved step runs then."""
     if not GUID.fullmatch(step_id or ""):
         print(f"dev-instance: '{step_id}' is not a step's id; scripts/dev-instance.sh approvals lists them", file=sys.stderr)
         return 2
@@ -466,10 +522,12 @@ def answer(root: Path, step_id: str, approve: bool) -> int:
         print(f"dev-instance: no step {step_id} waits for the development administrator (it was answered, it expired, or it is not in "
               "scripts/dev-instance.sh approvals); nothing was answered", file=sys.stderr)
         return 1
-    status, result = post(f"{address(root, 'console')}/api/agents/approvals/{step['id']}", {"approve": approve}, None, fingerprints(root))
+    route, body = step["answer"](approve)
+    status, result = post(address(root, "console") + route, body, None, fingerprints(root))
     if status != 200 or not isinstance(result, dict):
         why = result.get("error") if isinstance(result, dict) else result
-        print(f"dev-instance: the console did not take the answer ({status}: {why}); nothing was answered", file=sys.stderr)
+        print(f"dev-instance: the {'Gateway' if route.startswith('/relay/') else 'console'} did not take the answer ({status}: {why}); "
+              "nothing was answered", file=sys.stderr)
         return 1
     done = f"{step['id']}, {step['operation']} on {step['server']}"
     if not approve:

@@ -98,7 +98,9 @@ public sealed class ConsoleTokenValidator(string instanceId, IPairedClients clie
             if (!DirectoryAttributes.TryRead(root, out var attributes)) return TokenResult.Refused(TokenFailure.MissingClaim, DirectoryAttributes.Claim);
 
             var isConsole = Str(root, "kind") == "console";
-            return TokenResult.Success(new ValidatedToken(console, subject, Str(root, "name"), isConsole, ServerRoles.Close(roles), projects, jti, issuedAt, expires, Str(root, "app"), scope) { Attributes = attributes });
+            // only the literal true says a person signed in; anything else, and any claim on the console's own token, is read as not
+            var signedIn = !isConsole && root.TryGetProperty(ValidatedToken.SignedInClaim, out var signedInElement) && signedInElement.ValueKind == JsonValueKind.True;
+            return TokenResult.Success(new ValidatedToken(console, subject, Str(root, "name"), isConsole, ServerRoles.Close(roles), projects, jti, issuedAt, expires, Str(root, "app"), scope) { Attributes = attributes, SignedIn = signedIn });
         }
     }
 

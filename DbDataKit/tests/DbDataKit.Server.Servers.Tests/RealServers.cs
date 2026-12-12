@@ -108,14 +108,22 @@ internal sealed class RealProcess : IAsyncDisposable
     /// </summary>
     public static async Task<(RealProcess Process, Uri Management)> StartGatewayAsync(string directory, IReadOnlyDictionary<string, string>? environment = null, string health = "/health/live", TimeSpan? timeout = null)
     {
+        var (process, management, _) = await StartGatewayWithPublicAsync(directory, environment: environment, health: health, timeout: timeout);
+        return (process, management);
+    }
+
+    /// <summary>Starts a Gateway as <see cref="StartGatewayAsync"/> does, with <paramref name="more"/> after its own arguments (its modules, say), and gives the address of its public listener too, where its HTTP modules answer.</summary>
+    public static async Task<(RealProcess Process, Uri Management, Uri Public)> StartGatewayWithPublicAsync(string directory, IEnumerable<string>? more = null, IReadOnlyDictionary<string, string>? environment = null,
+        string health = "/health/live", TimeSpan? timeout = null)
+    {
         var (process, ports) = await StartOnFreePortsAsync(
             () => (Flight: Programs.FreePort(), Public: Programs.FreePort(), Management: new Uri($"https://127.0.0.1:{Programs.FreePort()}")),
             ports => Start(Programs.Gateway, ["server", "run", $"--Gateway:DataDirectory={directory}", $"--Gateway:FlightSql:Listen=https://127.0.0.1:{ports.Flight}",
                 $"--Gateway:Public:Listen=https://127.0.0.1:{ports.Public}", "--Gateway:Management:Enabled=true", $"--Gateway:Management:Listen={ports.Management.AbsoluteUri.TrimEnd('/')}",
-                "--Gateway:Management:LocalChannel=false"], environment: environment),
+                "--Gateway:Management:LocalChannel=false", .. more ?? []], environment: environment),
             ports => new Uri(ports.Management, health),
             timeout ?? TimeSpan.FromSeconds(90));
-        return (process, ports.Management);
+        return (process, ports.Management, new Uri($"https://127.0.0.1:{ports.Public}"));
     }
 
     /// <summary>

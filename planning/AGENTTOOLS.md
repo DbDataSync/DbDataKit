@@ -150,7 +150,6 @@ keep that model from being a rework (R1 to R8).
 | AGENTTOOLS-26 | A failure reason for "another server failed": `OperationFailures.Upstream`, answered 502 on the web and recorded as `failed`, used by every operation that calls another server (`server link`, `server join` and the others). Example: Ana links `runner-1` with `gateway-1` while `gateway-1` is stopped, and the console answers 502 with "runner-1 could not pair with gateway-1: no answer" | none | S | a web endpoint test answers 502 for `Upstream`; the console's tests of `server link` and `server join` with a server that does not answer get 502 and a `failed` entry; in CI |
 | AGENTTOOLS-27 | `project list` on the Workspace lets in a person with a role on the server or in any project, and a result stage of the pipeline (R6) drops the projects the caller may not view, so the screen and an agent's `project_list_on_workspace` list the same projects. Example: Cy holds no role on the Workspace and is an author in `sales`; both list `sales` | none | M | an operation test and a console relay test: Cy's call lists `sales` only, a caller with no role anywhere is refused; in CI |
 | AGENTTOOLS-33 | Remove the command tools: once AGENTTOOLS-7 to AGENTTOOLS-9 have made operations of the last commands an agent uses, the rule of which commands an agent is offered (`Shared/src/DbDataKit.Cli/OfferedCommands.cs`), `McpOptions` and what serves the rule (`CommandTools.From`, the command tools of `AgentCatalog.Of`, `CommandSurface.Golden`) go, with the command lines of the goldens of MCP tools | AGENTTOOLS-7, AGENTTOOLS-8, AGENTTOOLS-9 | S | no code path offers a command to an agent; the goldens list operations only; the agents' tests pass; in CI |
-| AGENTTOOLS-37 | Approving the Gateway's `mcp` steps through the console: the Gateway takes a person's answer relayed by the console as a signed-in person's answer when the console signed that person in (today `GatewayMcpManagement.PersonOf` sets `Interactive: token.IsConsole`, so a relayed person's answer gets 403 and nobody can answer these steps through the console); an agent's or MCP client's token relayed by the console never counts, so an agent still cannot approve its own step. The console's Approvals page lists the Gateway's `mcp` steps beside its own and answers them. `docs/ui-editors.md` gets the row for the Gateway's `mcp` approvals; `docs/serving-layer.md` ("The mcp module") and `docs/cloud-dev.md` ("The development Gateway MCP server") are corrected to say the same | none | M | a test (the console's servers suite): an end user's agent asks for a change on the Gateway, an administrator approves it on the console's Approvals route and it runs; an agent's token sent through the same route is refused; in CI |
 
 ## Needs from other subjects
 
@@ -159,6 +158,26 @@ keep that model from being a rework (R1 to R8).
 - AGENTS-4 builds on the Gateway's operations (`GatewayOperations`) and its `mcp` module; AUTHORING's tasks for the build-helper and for agents authoring through MCP moved into AGENTTOOLS-8.
 
 ## Proposed decisions
+
+### AGENTTOOLS-P129: how the Gateway knows that a person answered at the console (default, awaiting the owner)
+
+An answer to a step of the Gateway's `mcp` module counts only when a person who signed in gives it. Through the console's relay, the Gateway sees a
+token the console signed for the person, and the console makes the same kind of token when one of its agents calls a server as that person.
+
+Example: Ana clicks Approve on the console's Approvals page for a step an end user's agent asked for, and the Gateway runs it. Ana's outside agent,
+working through the console's `/mcp` as Ana, must never answer it.
+
+Options:
+
+- (a) Built: the console signs a claim `signed_in: true` into its token only when it relays a person's own request, signed in with the console's
+  session (or the development sign-in). A call it makes for an agent carries the same person and roles without the claim. The Gateway takes an
+  answer only from a console's token for a person with the claim. An outside agent's token never reaches the relay (the console answers 403).
+  A Gateway of a release before the claim, or a console before it, refuses every answer through the relay, as today.
+- (b) The Gateway reads the headers the console sends with an agent's call (`X-DbData-Mcp-Client`, `X-DbData-Model-Provider`) and takes a person's
+  token without them as signed in. Nothing new in the token, but the headers are not signed into the token, and a call without them only proves
+  the console did not add them.
+
+Recommendation: (a). The rule is in the signed token, so it holds for any later call the console makes for an agent, whatever headers it sends.
 
 ## The first version of permissions
 

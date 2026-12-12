@@ -27,8 +27,17 @@ dbdatakit-console service install|uninstall|status|start|stop|restart|check|unit
 dbdatakit-console health check [--url <url>] [--repo <console directory>]
 ```
 
-The console's directory is `--repo`, or `DBDATAKIT_DATA_SERVER`, or a folder under the user's local application data (`%ProgramData%\DbDataKit\server` for the Windows service, `/var/lib/dbdatakit/server` for the Linux one; `DBDATAKIT_DATA_SERVER` names this folder, or `DBDATAKIT_DATA` names the root and the folder is `server` in it). It holds `state.db`
-(users, sessions, invitations, notifications), the self-signed certificate (`tls.pfx` and its password file, readable only by the account that runs the console) and `FIRST-RUN.txt`.
+Where the console keeps its files:
+
+- `--repo` is given: that folder.
+- `DBDATAKIT_DATA_SERVER` is set: that folder. When only `DBDATAKIT_DATA` is set, the folder is `server` in it.
+- The registered service: `%ProgramData%\DbDataKit\server` on Windows, `/var/lib/dbdatakit/server` on Linux.
+- A run from a terminal with none of these: `%LOCALAPPDATA%\dbdatakit-console\server` on Windows, `~/.local/share/dbdatakit-console/server` on
+  Linux and `~/Library/Application Support/dbdatakit-console/server` on macOS. The identity home's folder is `identity` beside it.
+
+The folder holds `state.db` (users, sessions, invitations, notifications), the self-signed certificate (`tls.pfx` and its password file, readable
+only by the account that runs the console) and `FIRST-RUN.txt`. The Runner and the Workspace name their folders the same way
+(`%LOCALAPPDATA%\dbdatakit-runner\server`, `%LOCALAPPDATA%\dbdatakit-workspace\server`).
 
 ## First run
 

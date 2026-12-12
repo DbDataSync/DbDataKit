@@ -36,7 +36,14 @@ public interface IPairedClients
 /// <param name="Attributes">The directory attributes the identity home holds for the user (plan 22a GP04, D4): name to a list of values (<c>region</c> to <c>east</c>, <c>west</c>). Carried as the claim <c>attrs</c>, left out when there are none; null or empty is none.</param>
 public sealed record ConsoleTokenRequest(string Audience, string SubjectId, string? SubjectName, ServerRole Roles,
     IReadOnlyDictionary<string, ServerRole>? Projects = null, bool IsConsole = false, string? App = null, IReadOnlyList<string>? Scope = null,
-    IReadOnlyDictionary<string, IReadOnlyList<string>>? Attributes = null);
+    IReadOnlyDictionary<string, IReadOnlyList<string>>? Attributes = null)
+{
+    /// <summary>
+    /// True when the person made this call themselves, signed in to the console at one of its screens (the console's relay of their own request), and false when the console makes the call for an agent working as the
+    /// person or for itself. Carried as the claim <c>signed_in</c> (<see cref="ValidatedToken.SignedInClaim"/>), left out when false. A server that lets only a person decide something (an answer to an agent's step) asks for it.
+    /// </summary>
+    public bool SignedIn { get; init; }
+}
 
 /// <summary>A token that passed every check: who is calling, from which client, with what roles (already within the console's ceiling).</summary>
 public sealed record ValidatedToken(PairedClient Client, string SubjectId, string? SubjectName, bool IsConsole, ServerRole Roles,
@@ -44,6 +51,15 @@ public sealed record ValidatedToken(PairedClient Client, string SubjectId, strin
 {
     /// <summary>The directory attributes the token carried (the claim <c>attrs</c>; plan 22a GP04, D4): name to values. Empty when it carried none, as a token of a release before the claim.</summary>
     public IReadOnlyDictionary<string, IReadOnlyList<string>> Attributes { get; init; } = DirectoryAttributes.None;
+
+    /// <summary>The claim that says the person made the call themselves at a screen of the console (<see cref="ConsoleTokenRequest.SignedIn"/>).</summary>
+    public const string SignedInClaim = "signed_in";
+
+    /// <summary>
+    /// True when the token carried <c>signed_in: true</c>: the person made the call themselves, signed in to the console. False for a call the console made for an agent working as the person, for the console's own
+    /// token and for a token of a release before the claim. Only a person's token can say it; the console's own (<see cref="IsConsole"/>) never does.
+    /// </summary>
+    public bool SignedIn { get; init; }
 }
 
 /// <summary>

@@ -67,7 +67,7 @@ What the variables change:
 | `stop [service ...]` | Stops the services, the Workspace first and the console last. |
 | `status [service ...]` | Shows each service's process and address. |
 | `restart <service ...>` | Prepares the services named, then stops and starts only them. |
-| `approvals` | Lists the steps that wait for the development administrator in the console's inbox ([below](#answering-a-step-from-the-sessions-chat)). |
+| `approvals` | Lists the steps that wait for the development administrator, in the console's inbox and in the Gateway's `mcp` inbox ([below](#answering-a-step-from-the-sessions-chat)). |
 | `approve <id>`, `deny <id>` | Answers one of those steps as the development administrator. An approved step runs then. |
 
 The services and their addresses:
@@ -221,7 +221,9 @@ project_create_on_workspace {"project": "sales", "kind": "build"}
 
 ### Answering a step from the session's chat
 
-In a cloud session nobody can open the console's Approvals page, so the session answers the inbox for you, on your word in the chat:
+In a cloud session nobody can open the console's Approvals page, so the session answers the steps for you, on your word in the chat. The steps
+are those the page lists: the ones that wait in the console's inbox, asked through `dbdatakit-dev`, and the ones that wait in the Gateway's own
+inbox, asked through `dbdatakit-dev-gateway`.
 
 1. The session runs `scripts/dev-instance.sh approvals` and shows you each step that waits: its id, the operation, the server it runs on and what it
    does.
@@ -244,9 +246,18 @@ The agent then asks `approval_status` with the id and gets what the step returne
 denied.
 
 `approvals`, `approve` and `deny` read the console's inbox, `api/agents/approvals`, and answer on the same route the Approvals page uses. They
-send no credentials, so the console takes each request as the development administrator, the person the steps wait for. They never send the MCP
-client's token (`.dev/console-token`), and the console refuses that token on these routes. A step of the Gateway's `mcp` module waits in the
-Gateway's own inbox, and these commands do not list it.
+read the Gateway's inbox through the console's relay, `relay/<the Gateway's id>/api/v1/mcp/approvals`, and answer a Gateway step on the relay's
+`.../<id>/approve` or `.../<id>/deny`, as the page does. The Gateway's id is the one the console gave it when it joined, in
+`.dev/server/instances.yaml`.
+
+The commands send no credentials, so the console takes each request as the development administrator, the person the steps wait for. A request
+with no token is a person's own call at the console's screen, so the relay's token tells the Gateway that the person signed in, and the Gateway
+takes the answer. The commands never send the MCP client's token (`.dev/console-token`) or a Gateway token (`.dev/token`,
+`.dev/gateway-end-user-token`). The console refuses the MCP client's token on its own routes. Through the relay, a request with a token never
+counts as the person's answer, and the Gateway refuses it.
+
+When no Gateway has joined the console, or its `mcp` module is off, `approvals` lists the console's steps alone. When the relay answers with an
+error, `approvals` says so on a line of its own and still lists the console's steps.
 
 The console names a server's tools after the server, and in the development instance every server has the machine's name. The forwarder finds
 each service's server in the console's list of servers (`.dev/server/instances.yaml`) by its port, and calls the console's name for the tool, so
@@ -295,8 +306,11 @@ dotnet DbDataGateway/src/DbDataGateway.Server/bin/Debug/net10.0/dbdatakit-gatewa
 dotnet DbDataGateway/src/DbDataGateway.Server/bin/Debug/net10.0/dbdatakit-gateway.dll identity token-create --account development-end-user --name "development Gateway MCP proxy" --days 365 --repo .dev/gateway
 ```
 
-A read runs at once. A tool that changes something waits in the Gateway's own inbox, which the console's Approvals page shows. You approve it there
-as the development administrator, and the agent asks `approval_status` with the request's id.
+A read runs at once. A tool that changes something waits in the Gateway's own inbox. The console's Approvals page (`/approvals`, in the preview)
+lists it as an agent step, and you approve or reject it there as the development administrator. In a cloud session, `scripts/dev-instance.sh
+approvals` lists it too, and the session runs `approve <id>` or `deny <id>` for the id you name in the chat
+([Answering a step from the session's chat](#answering-a-step-from-the-sessions-chat)). The page and the script send the answer through the
+console's relay, and the Gateway runs the step once, as the end user. The agent then asks `approval_status` with the request's id.
 
 Example:
 
@@ -307,6 +321,18 @@ dashboard_draft {"name": "notes", "document": {"schemaVersion": 1, "kind": "dash
 -> pending approval 01a24776-7fba-7f8a-...
 approval_status {"id": "01a24776-7fba-7f8a-..."}
 -> {"id": "01a24776-...", "status": "pending", "tool": "dashboard_draft", "summary": "Save a dashboard 'notes' ('Notes') as a draft of the one who asked."}
+```
+
+The same step from the session's chat:
+
+```
+$ scripts/dev-instance.sh approvals
+01a24776-7fba-7f8a-9c3e-5b0a6f1d2e33  dashboard_draft on the gateway's mcp module (dev-box)
+  Save a dashboard 'notes' ('Notes') as a draft of the one who asked.
+  asked 2026-12-12T09:01:43.1234567+00:00 by development-end-user
+dev-instance: 1 waiting; scripts/dev-instance.sh approve <id> or deny <id> answers one, on the person's word
+$ scripts/dev-instance.sh approve 01a24776-7fba-7f8a-9c3e-5b0a6f1d2e33
+dev-instance: approved 01a24776-7fba-7f8a-9c3e-5b0a6f1d2e33, dashboard_draft on the gateway's mcp module (dev-box): it ran
 ```
 
 A call goes to `/mcp` on the Gateway's public listener, the address the Gateway pinned in `.dev/gateway/config/server.yaml`, and only when it is a

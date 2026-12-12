@@ -255,10 +255,11 @@ public sealed class McpApprovalTests : IDisposable
         Assert.True((bool)(await CallAsync(server, agent, "no_such_tool"))["isError"]!);
     }
 
-    private static ValidatedToken ConsoleToken(string id, string name, ServerRole roles, bool console = true)
+    /// <summary>A console's token for a person: by default one the person's own call at the console's screen carries (<c>signed_in</c>).</summary>
+    private static ValidatedToken ConsoleToken(string id, string name, ServerRole roles, bool signedIn = true, bool console = false, ClientKind kind = ClientKind.Console)
     {
         var now = DateTimeOffset.UtcNow;
-        return new ValidatedToken(new PairedClient("console-1", "console", [], ServerRole.Admin | ServerRole.Approver), id, name, console, roles, new Dictionary<string, ServerRole>(), "t", now, now.AddMinutes(5));
+        return new ValidatedToken(new PairedClient("console-1", "console", [], ServerRole.Admin | ServerRole.Approver, kind), id, name, console, roles, new Dictionary<string, ServerRole>(), "t", now, now.AddMinutes(5)) { SignedIn = signedIn };
     }
 
     [Fact]
@@ -276,9 +277,14 @@ public sealed class McpApprovalTests : IDisposable
         Assert.Equal(200, list.Status);
         Assert.Equal(id.ToString(), (string)list.Body["approvals"]![0]!["id"]!);
         Assert.Equal(403, (await GatewayMcpManagement.HandleAsync(approvals, viewer, "POST", path + "/approve", "{}", default)).Status);
-        // a token that is not the console's (not a person who signed in there) does not answer
-        Assert.Equal(403, (await GatewayMcpManagement.HandleAsync(approvals, ConsoleToken("u-app", "Bea", ServerRole.Approver, console: false), "POST", path + "/approve", "{}", default)).Status);
+        // only a person's own call at the console's screen answers: the console's call for an agent working as Bea, the console's own token and a token of a client that is not a console do not
+        var asAgent = await GatewayMcpManagement.HandleAsync(approvals, ConsoleToken("u-app", "Bea", ServerRole.Viewer | ServerRole.Approver, signedIn: false), "POST", path + "/approve", "{}", default);
+        Assert.Equal(403, asAgent.Status);
+        Assert.Contains("an agent's call through the console", (string)asAgent.Body["error"]!);
+        Assert.Equal(403, (await GatewayMcpManagement.HandleAsync(approvals, ConsoleToken("console-1", "console", ServerRole.Viewer | ServerRole.Approver, console: true), "POST", path + "/approve", "{}", default)).Status);
+        Assert.Equal(403, (await GatewayMcpManagement.HandleAsync(approvals, ConsoleToken("u-app", "Bea", ServerRole.Viewer | ServerRole.Approver, kind: ClientKind.Server), "POST", path + "/deny", "{}", default)).Status);
         Assert.Equal(0, _runs);
+        Assert.Equal("pending", approvals.Get(id)!.Status);
 
         var done = await GatewayMcpManagement.HandleAsync(approvals, approver, "POST", path + "/approve", "{\"note\":\"ok\"}", default);
         var again = await GatewayMcpManagement.HandleAsync(approvals, approver, "POST", path + "/deny", null, default);

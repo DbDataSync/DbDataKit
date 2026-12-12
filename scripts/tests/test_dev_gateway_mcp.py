@@ -137,7 +137,7 @@ sys.exit(0 if ok else 1)
 
 
 @unittest.skipUnless(shutil.which("openssl"), "openssl makes the fake endpoints' certificates")
-class WithFakes(unittest.TestCase):
+class FakeServers(unittest.TestCase):
     """A development instance of fake endpoints: the Gateway's public listener with its mcp module, and the console (which no call may reach), with
     the settings files, the console's instances.yaml and the tokens start writes."""
 
@@ -196,6 +196,8 @@ class WithFakes(unittest.TestCase):
     def text(self, answer: dict) -> str:
         return answer["result"]["content"][0]["text"]
 
+
+class WithFakes(FakeServers):
     # ---- calls ----
 
     def test_a_tool_is_called_on_the_gateways_mcp_module_as_the_end_user(self):
@@ -289,6 +291,197 @@ class WithFakes(unittest.TestCase):
         self.assertEqual(1, result.returncode)
         self.assertIn("dev-gateway-mcp: `identity token-create` of the Gateway failed (1): The home refused the token.", result.stderr)
         self.assertFalse((self.root / ".dev" / "gateway-end-user-token").exists())
+
+
+class Reply(http.server.BaseHTTPRequestHandler):
+    def answer(self, status: int, value) -> None:
+        data = json.dumps(value).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def log_message(self, *args):
+        pass
+
+
+class InboxModule(Reply):
+    """The Gateway's mcp module with its own inbox: a tool call with the end user's token that changes something waits (`pending approval <id>`), and
+    `approval_status` says where the end user's step stands. The inbox is shared with the console's fake relay, which answers it."""
+
+    def do_POST(self):
+        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        state = self.server.state
+        state.gateway_seen.append({"path": self.path, "authorization": self.headers.get("Authorization")})
+        if self.path != "/mcp" or self.headers.get("Authorization") != "Bearer ddk_end_user":
+            self.answer(401, {"error": "A token of the identity home is needed."})
+            return
+        name, arguments = body["params"]["name"], body["params"]["arguments"]
+        if name == "approval_status":
+            step = state.steps[arguments["id"]]
+            value = {"id": step["id"], "status": step["status"], "tool": step["tool"], "summary": step["summary"]}
+            if step["status"] == "approved":
+                value["ran"] = True
+            result = {"content": [{"type": "text", "text": json.dumps(value)}], "structuredContent": value, "isError": False}
+        else:
+            state.counter += 1
+            step_id = f"01a24776-7fba-7f8a-9c3e-{state.counter:012d}"
+            state.steps[step_id] = {"id": step_id, "status": "pending", "tool": name, "summary": f"Save a dashboard '{arguments['name']}' as a draft.",
+                                    "asked_by": "sa-end-user", "agent": "development-end-user", "arguments": arguments,
+                                    "asked_at": f"2026-12-12T09:0{state.counter}:43.1234567+00:00"}
+            value = {"status": "pending", "approval": step_id, "expires_in_minutes": 60}
+            result = {"content": [{"type": "text", "text": f"pending approval {step_id}"}], "structuredContent": value, "isError": False}
+        self.answer(200, {"jsonrpc": "2.0", "id": body["id"], "result": result})
+
+
+class RelayConsole(Reply):
+    """The console in development mode: its own inbox (`api/agents/approvals`, one older step of the console's MCP endpoint) and its relay to the
+    Gateway's management API (`relay/<gateway id>/api/v1/mcp/approvals`), which lists and answers the Gateway's steps. As the console's relay and the
+    Gateway do, an answer counts only from a request with no token and no management-token header: the person at the console's screen."""
+
+    def at_screen(self) -> bool:
+        state = self.server.state
+        state.console_seen.append({"path": self.path, "authorization": self.headers.get("Authorization"),
+                                   "management": self.headers.get("X-DbData-Token")})
+        if self.headers.get("Authorization") or self.headers.get("X-DbData-Token"):
+            self.answer(403, {"error": "Only a person signed in to a console answers an agent's step."})
+            return False
+        return True
+
+    def do_GET(self):
+        if not self.at_screen():
+            return
+        state = self.server.state
+        if self.path == "/api/agents/approvals?pending=true":
+            self.answer(200, [state.console_step])
+        elif self.path == f"/relay/{state.gateway_id}/api/v1/mcp/approvals" and state.module_on:
+            self.answer(200, {"approvals": [{k: v for k, v in s.items() if k != "arguments"} for s in state.steps.values() if s["status"] == "pending"]})
+        else:
+            self.answer(404, {"error": "There is no such route."})
+
+    def do_POST(self):
+        self.rfile.read(int(self.headers.get("Content-Length") or 0))
+        if not self.at_screen():
+            return
+        state = self.server.state
+        prefix = f"/relay/{state.gateway_id}/api/v1/mcp/approvals/"
+        if not self.path.startswith(prefix):
+            self.answer(404, {"error": "There is no such route."})
+            return
+        step_id, verb = self.path[len(prefix):].split("/")
+        step = state.steps.get(step_id)
+        if step is None or step["status"] != "pending":
+            self.answer(409, {"error": "That request is not waiting."})
+            return
+        if verb == "deny":
+            step["status"] = "denied"
+            self.answer(200, {"id": step_id, "status": "denied"})
+            return
+        step["status"] = "approved"
+        state.ran.append(step["arguments"])
+        self.answer(200, {"id": step_id, "status": "approved", "ran": True, "result": {"saved": step["arguments"]["name"]}})
+
+
+@unittest.skipUnless(shutil.which("bash"), "bash runs scripts/dev-instance.sh")
+class GatewayApprovalsFromTheChat(FakeServers):
+    """`scripts/dev-instance.sh approvals | approve <id> | deny <id>` on the Gateway's mcp inbox: a write through the development Gateway MCP proxy
+    waits, `approvals` lists it beside the console's own steps, `approve` answers it through the console's relay and the proxy's `approval_status`
+    says it ran; `deny` leaves it not run. Every answer goes to the console as the person at its screen, with no token, and nothing of it reaches the
+    Gateway's public listener."""
+
+    def setUp(self):
+        super().setUp()
+        shutil.copy(ROOT / "scripts" / "dev-instance.sh", self.root / "scripts" / "dev-instance.sh")
+        state = type("State", (), {})()
+        state.steps, state.ran, state.counter, state.gateway_seen, state.console_seen = {}, [], 0, [], []
+        state.gateway_id, state.module_on = "0a1b2c", True
+        state.console_step = {"id": "01a26199-e8ab-786b-803e-4d127addf323", "person": "00000000000000000000000000000d0a", "agent": "development-session",
+                              "tool": "user_update", "preview": "user update {}", "status": "pending", "requestedAt": "2026-12-12T08:59:00+00:00"}
+        self.state = state
+        for server, handler in ((self.console, RelayConsole), (self.gateway, InboxModule)):
+            server.RequestHandlerClass = handler
+            server.state = state
+
+    def instance(self, *args: str) -> subprocess.CompletedProcess:
+        return subprocess.run(["bash", str(self.root / "scripts" / "dev-instance.sh"), *args], capture_output=True, text=True, timeout=60)
+
+    def ask(self, name: str) -> str:
+        answers = converse(self.root, *initialize(), call(1, "dashboard_draft", {"name": name, "document": {}}))
+        text = self.text(answers[1])
+        self.assertTrue(text.startswith("pending approval "), text)
+        return text.removeprefix("pending approval ")
+
+    def status(self, step_id: str) -> dict:
+        return converse(self.root, *initialize(), call(1, "approval_status", {"id": step_id}))[1]["result"]["structuredContent"]
+
+    def test_a_waiting_write_is_listed_approve_runs_it_through_the_relay_and_deny_leaves_it_not_run(self):
+        notes, other = self.ask("notes"), self.ask("other")
+        self.assertEqual([], self.state.ran, "nothing runs before the person's answer")
+
+        listed = self.instance("approvals")
+        self.assertEqual(0, listed.returncode, listed.stderr)
+        lines = listed.stdout.splitlines()
+        console_step = self.state.console_step["id"]
+        self.assertIn(f"{console_step}  user_update on the console", lines[0], "the console's own steps are still listed, oldest first")
+        self.assertIn(f"{notes}  dashboard_draft on the gateway's mcp module (dev-box)", listed.stdout)
+        self.assertIn(f"{other}  dashboard_draft on the gateway's mcp module (dev-box)", listed.stdout)
+        self.assertIn("Save a dashboard 'notes' as a draft.", listed.stdout)
+        self.assertIn("by development-end-user", listed.stdout)
+        self.assertIn("3 waiting", listed.stdout)
+
+        approved = self.instance("approve", notes)
+        self.assertEqual(0, approved.returncode, approved.stderr)
+        self.assertIn(f"approved {notes}, dashboard_draft on the gateway's mcp module (dev-box): it ran", approved.stdout)
+        self.assertEqual([{"name": "notes", "document": {}}], self.state.ran)
+        self.assertEqual({"status": "approved", "ran": True}, {k: self.status(notes)[k] for k in ("status", "ran")})
+
+        denied = self.instance("deny", other)
+        self.assertEqual(0, denied.returncode, denied.stderr)
+        self.assertIn(f"denied {other}", denied.stdout)
+        self.assertEqual(1, len(self.state.ran), "a denied step never runs")
+        self.assertEqual("denied", self.status(other)["status"])
+
+        answers = [s for s in self.state.console_seen if s["path"].endswith(("/approve", "/deny"))]
+        self.assertEqual([f"/relay/0a1b2c/api/v1/mcp/approvals/{notes}/approve", f"/relay/0a1b2c/api/v1/mcp/approvals/{other}/deny"],
+                         [s["path"] for s in answers], "each answer goes through the console's relay to the Gateway the console knows")
+        self.assertTrue(all(s["authorization"] is None and s["management"] is None for s in self.state.console_seen),
+                        "the inbox is read and answered as the person at the console's screen, never with a token")
+        self.assertEqual({"/mcp"}, {s["path"] for s in self.state.gateway_seen}, "only the proxy's calls reach the Gateway's public listener")
+        self.assertTrue(all(s["authorization"] == "Bearer ddk_end_user" for s in self.state.gateway_seen))
+
+    def test_an_answer_the_gateway_refuses_is_said_and_nothing_ran(self):
+        notes = self.ask("notes")
+        original = RelayConsole.do_POST
+
+        def refuse(handler):
+            handler.rfile.read(int(handler.headers.get("Content-Length") or 0))
+            handler.answer(403, {"error": "Only a person signed in to a console answers an agent's step."})
+        RelayConsole.do_POST = refuse
+        self.addCleanup(setattr, RelayConsole, "do_POST", original)
+
+        refused = self.instance("approve", notes)
+        self.assertEqual(1, refused.returncode)
+        self.assertIn("the Gateway did not take the answer (403: Only a person signed in to a console answers an agent's step.)", refused.stderr)
+        self.assertEqual([], self.state.ran)
+        self.assertEqual("pending", self.status(notes)["status"])
+
+    def test_a_gateway_without_the_module_or_not_joined_leaves_the_consoles_steps(self):
+        self.ask("notes")
+        self.state.module_on = False
+        listed = self.instance("approvals")
+        self.assertEqual(0, listed.returncode, listed.stderr)
+        self.assertIn("1 waiting", listed.stdout)
+        self.assertEqual("", listed.stderr, "a Gateway without the mcp module has no steps to show")
+
+        self.state.module_on = True
+        (self.root / ".dev" / "server" / "instances.yaml").write_text("instances:\n", encoding="utf-8")
+        before = len(self.state.console_seen)
+        listed = self.instance("approvals")
+        self.assertEqual(0, listed.returncode, listed.stderr)
+        self.assertIn("1 waiting", listed.stdout)
+        self.assertEqual(["/api/agents/approvals?pending=true"], [s["path"] for s in self.state.console_seen[before:]],
+                         "a Gateway that has not joined the console is not asked")
 
 
 class TheCheck(unittest.TestCase):

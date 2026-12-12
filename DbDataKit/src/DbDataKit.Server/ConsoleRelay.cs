@@ -82,13 +82,26 @@ public sealed class ConsoleRelay(ConsoleInstances instances, ConsoleKeyStore key
     }
 
     /// <summary>The token that says the signed-in person is calling <paramref name="instance"/>: the key that server knows, and the roles the person has there (the lower of their role here and what the server lets this console grant).</summary>
-    private async Task<string> TokenForAsync(RegisteredInstance instance, string userId, string? userName, UserRole role, CancellationToken ct)
+    /// <paramref name="signedIn"/> says the person makes the call themselves at a screen (<see cref="ConsoleTokenRequest.SignedIn"/>): only <see cref="RelayAsync"/> sets it, for a request <see cref="AtScreen"/> lets through.
+    private async Task<string> TokenForAsync(RegisteredInstance instance, string userId, string? userName, UserRole role, CancellationToken ct, bool signedIn = false)
     {
         var identity = await IdentityForAsync(instance, ct);
         var (roles, projects) = HeldOn(instance, userId, role);
-        return identity.Issuer().Issue(projects is null
+        return identity.Issuer().Issue((projects is null
             ? new ConsoleTokenRequest(instance.InstanceId, userId, userName, roles)
-            : new ConsoleTokenRequest(instance.InstanceId, userId, userName, roles, projects));
+            : new ConsoleTokenRequest(instance.InstanceId, userId, userName, roles, projects)) with { SignedIn = signedIn });
+    }
+
+    /// <summary>
+    /// Whether a request is a person's own, made at a screen: signed in with the console's session (or, on a development host, as the development administrator), not with a token that can be handed to an agent (an MCP
+    /// client's token, a personal access token) and not with a server's token. Only such a request's relayed call tells the server that the person signed in, so a server that takes an answer only from a person (the
+    /// Gateway's answer to an agent's step) never takes one an agent made, even through this relay.
+    /// Design: docs/serving-layer.md#the-mcp-module
+    /// </summary>
+    public static bool AtScreen(HttpContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        return !context.User.HasClaim(c => c.Type == PasswordCredentials.MethodClaim) && !context.Request.Headers.ContainsKey(ManagementAuthentication.TokenHeader);
     }
 
     /// <summary>
@@ -280,7 +293,7 @@ public sealed class ConsoleRelay(ConsoleInstances instances, ConsoleKeyStore key
         var kind = upload ? RelayCall.Upload : RelayCall.Call;
         if (upload) context.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>()?.MaxRequestBodySize = null;
 
-        var token = await TokenForAsync(instance, userId, current.Name, role, context.RequestAborted);
+        var token = await TokenForAsync(instance, userId, current.Name, role, context.RequestAborted, signedIn: AtScreen(context));
 
         if (context.WebSockets.IsWebSocketRequest)
         {
