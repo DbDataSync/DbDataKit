@@ -1,0 +1,72 @@
+using DbDataKit.Hosting.Startup;
+
+namespace DbDataKit.Host;
+
+/// <summary>
+/// What the host service reads from its settings file: the container platform it starts the services on, the folder that holds each service's host
+/// folder, and the services this machine runs with their images.
+/// Design: docs/host-service.md#the-settings-file
+/// </summary>
+/// <param name="Platform">The container platform's socket: Docker's (<c>/var/run/docker.sock</c>) or rootful Podman's.</param>
+/// <param name="Folders">The folder that holds each service's host folder, <c>&lt;Folders&gt;/&lt;service&gt;</c>, mounted at <c>/data</c>.</param>
+/// <param name="Services">The services this machine runs, in their start order.</param>
+public sealed record HostSettings(string Platform, string Folders, IReadOnlyList<HostedService> Services)
+{
+    /// <summary>How often the host looks at its containers, in seconds.</summary>
+    public int WatchSeconds { get; init; } = 5;
+
+    /// <summary>
+    /// The prefix of every name the host gives the platform: its containers (<c>dbdatakit-runner</c>), volumes and networks, and the value of its
+    /// label <see cref="ServiceContainerSpec.HostLabel"/>. Not a key of the file: a test gives each host a prefix of its own, so two hosts on one
+    /// platform do not take each other's containers.
+    /// </summary>
+    public string Prefix { get; init; } = "dbdatakit";
+
+    /// <summary>The longest a stopped container waits before the host starts it again, in seconds; the wait doubles from <see cref="WatchSeconds"/>.</summary>
+    public int MaxRestartDelaySeconds { get; init; } = 300;
+}
+
+/// <summary>One service this machine runs, as the settings file names it.</summary>
+/// <param name="Service">The service, from the suite's table.</param>
+/// <param name="Image">Its image, pinned: <c>&lt;name&gt;@sha256:&lt;digest&gt;</c>, or <c>sha256:&lt;id&gt;</c> for an image built on this machine.</param>
+/// <param name="Publish">The ports of the container the machine's addresses publish, each at the same number.</param>
+public sealed record HostedService(SuiteService Service, string Image, IReadOnlyList<int> Publish)
+{
+    /// <summary>The service's name in the settings file, its host folder and its container: <c>console</c>, <c>gateway</c>, <c>runner</c>, <c>workspace</c>.</summary>
+    public string Name => NameOf(Service);
+
+    /// <summary>The short name of a service of the suite: its program without <c>dbdatakit-</c>.</summary>
+    public static string NameOf(SuiteService service) =>
+        service.Program.StartsWith("dbdatakit-", StringComparison.Ordinal) ? service.Program["dbdatakit-".Length..] : service.Program;
+
+    /// <summary>The service whose short name is <paramref name="name"/>, or null.</summary>
+    public static SuiteService? Find(string name) => SuiteServices.All.FirstOrDefault(s => NameOf(s) == name);
+}
+
+/// <summary>
+/// The pairs of services that call each other (docs/architecture.md, "Who calls whom"): only these share a container network. The console calls the
+/// three others; a Gateway group and a Runner group call each other. The Workspace calls none of our services but the console's join.
+/// </summary>
+public static class ServicePairs
+{
+    public static IReadOnlyList<(SuiteService A, SuiteService B)> All { get; } =
+    [
+        (SuiteServices.Console, SuiteServices.Gateway),
+        (SuiteServices.Console, SuiteServices.Runner),
+        (SuiteServices.Console, SuiteServices.Workspace),
+        (SuiteServices.Gateway, SuiteServices.Runner),
+    ];
+
+    /// <summary>
+    /// The networks <paramref name="service"/> joins among <paramref name="running"/>: one per pair whose two services both run, named
+    /// <c>&lt;prefix&gt;-&lt;a&gt;-&lt;b&gt;</c>. A service with no partner on the machine gets a network of its own, so it still reaches the outside.
+    /// </summary>
+    public static IReadOnlyList<string> NetworksOf(string prefix, SuiteService service, IReadOnlyCollection<SuiteService> running)
+    {
+        var networks = All
+            .Where(p => (p.A == service || p.B == service) && running.Contains(p.A) && running.Contains(p.B))
+            .Select(p => $"{prefix}-{HostedService.NameOf(p.A)}-{HostedService.NameOf(p.B)}")
+            .ToList();
+        return networks.Count > 0 ? networks : [$"{prefix}-{HostedService.NameOf(service)}"];
+    }
+}

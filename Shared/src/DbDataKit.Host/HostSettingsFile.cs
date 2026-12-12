@@ -1,0 +1,147 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
+using DbDataKit.Config.Yaml;
+using DbDataKit.Hosting.Startup;
+using DbDataKit.Sandbox;
+
+namespace DbDataKit.Host;
+
+/// <summary>
+/// The host service's settings file, <c>/etc/dbdatakit/host.yaml</c> by default. A key the host does not take, a value of the wrong kind or another
+/// schema fails naming the file, the line and the key.
+/// <code>
+/// schema: host/1
+/// platform: /var/run/docker.sock          # rootful Podman: /run/podman/podman.sock
+/// folders: /etc/dbdatakit                 # each service's host folder is folders/&lt;service&gt;, mounted at /data
+/// watch_seconds: 5                        # how often the host looks at its containers
+/// services:                               # the services this machine runs
+///   console:
+///     image: ghcr.io/&lt;owner&gt;/dbdatakit-console@sha256:&lt;digest&gt;
+///     publish: [7800]                     # ports of the container published on the machine's addresses
+///   runner:
+///     image: ghcr.io/&lt;owner&gt;/dbdatakit-runner@sha256:&lt;digest&gt;
+/// </code>
+/// Design: docs/host-service.md#the-settings-file
+/// </summary>
+public static partial class HostSettingsFile
+{
+    /// <summary>The schema this host reads; a file of another fails naming both.</summary>
+    public const string Schema = "host/1";
+
+    /// <summary>Where the host reads its settings unless told otherwise.</summary>
+    public const string DefaultPath = "/etc/dbdatakit/host.yaml";
+
+    /// <summary>The folder of the services' host folders unless the file names another.</summary>
+    public const string DefaultFolders = "/etc/dbdatakit";
+
+    private static readonly string[] Keys = ["schema", "platform", "folders", "watch_seconds", "services"];
+    private static readonly string[] ServiceKeys = ["image", "publish"];
+
+    /// <summary>The ports each service publishes when its entry names none: the console's web address and the Gateway's Flight SQL port.</summary>
+    public static IReadOnlyList<int> DefaultPublish(SuiteService service) => HostedService.NameOf(service) switch
+    {
+        "console" => [7800],
+        "gateway" => [7821],
+        _ => [],
+    };
+
+    /// <summary>The settings in the file.</summary>
+    public static HostSettings Load(string path)
+    {
+        if (!File.Exists(path)) throw new HostSettingsException($"{path}: the host service's settings file is not there.");
+        var diagnostics = new List<ConfigDiagnostic>();
+        var node = StrictYamlReader.Read(File.ReadAllText(path), path, diagnostics);
+        if (diagnostics.FirstOrDefault(d => d.Severity == ConfigSeverity.Error) is { } error)
+            throw new HostSettingsException($"{path}: the file is not valid YAML ({error.Message}, line {error.Line}).");
+        return Read(node, path);
+    }
+
+    /// <summary>Reads settings from a parsed file; <paramref name="source"/> names the file in every refusal.</summary>
+    public static HostSettings Read(YamlNode? node, string source)
+    {
+        if (node is not YamlMapping root)
+            throw new HostSettingsException($"{source}: the file must be a mapping of settings that starts with `schema: {Schema}`.");
+        Known(root, Keys, source, "");
+        var schema = root.Get("schema") is { } schemaNode ? Text(schemaNode, source, "schema") : null;
+        if (schema != Schema)
+            throw new HostSettingsException(schema is null
+                ? $"{source}: `schema` is missing; the file starts with `schema: {Schema}`."
+                : $"{source}: the file is `{schema}`, and this host reads `{Schema}`.");
+        var folders = Optional(root, "folders", source) ?? DefaultFolders;
+        if (!Path.IsPathRooted(folders)) throw new HostSettingsException($"{source}: `folders` must be an absolute folder, like {DefaultFolders}.");
+        var platform = Optional(root, "platform", source) ?? DockerApi.DockerSocket;
+        if (!Path.IsPathRooted(platform)) throw new HostSettingsException($"{source}: `platform` must be the absolute path of the platform's socket, like {DockerApi.DockerSocket}.");
+
+        if (root.Get("services") is not YamlMapping servicesNode || servicesNode.Entries.Count == 0)
+            throw new HostSettingsException($"{source}: `services` lists the services this machine runs, each with its image, like `runner: {{ image: <image>@sha256:<digest> }}`.");
+        var services = new List<HostedService>();
+        foreach (var entry in servicesNode.Entries)
+        {
+            var name = entry.Key.Value;
+            var service = HostedService.Find(name)
+                ?? throw new HostSettingsException($"{source}: `services.{name}` (line {entry.Key.Line}) is not a service; the host runs {string.Join(", ", SuiteServices.All.Select(HostedService.NameOf))}.");
+            if (entry.Value is not YamlMapping settings)
+                throw new HostSettingsException($"{source}: `services.{name}` (line {entry.Value.Line}) must be a mapping, like `image: <image>@sha256:<digest>`.");
+            Known(settings, ServiceKeys, source, $"services.{name}.");
+            var imageNode = settings.Get("image")
+                ?? throw new HostSettingsException($"{source}: `services.{name}.image` is missing; name the service's image pinned by its digest, like `<image>@sha256:<digest>`.");
+            var image = Text(imageNode, source, $"services.{name}.image");
+            if (!PinnedImage().IsMatch(image))
+                throw new HostSettingsException($"{source}: `services.{name}.image` (line {imageNode.Line}) is '{image}', which is not pinned; name it by its digest, " +
+                    "like `<image>@sha256:<digest>`, or an image built on this machine by its id (`docker image inspect --format '{{.Id}}' <image>`).");
+            services.Add(new HostedService(service, image, Publish(settings, service, source, name)));
+        }
+        var watch = root.Get("watch_seconds") is { } watchNode ? Whole(watchNode, source, "watch_seconds", 1, 3600) : 5;
+        return new HostSettings(platform, folders, [.. services.OrderBy(s => s.Service.StartOrder)]) { WatchSeconds = watch };
+    }
+
+    private static List<int> Publish(YamlMapping settings, SuiteService service, string source, string name)
+    {
+        if (settings.Get("publish") is not { } node) return [.. DefaultPublish(service)];
+        var items = node is YamlSequence sequence ? sequence.Items : [node];
+        var ports = new List<int>();
+        var block = service.Ports;
+        foreach (var item in items)
+        {
+            var port = Whole(item, source, $"services.{name}.publish", 1, 65535);
+            if (port < block.Start || port > block.End)
+                throw new HostSettingsException($"{source}: `services.{name}.publish` (line {item.Line}) names {port}, outside the {name}'s ports {block.Start} to {block.End}.");
+            if (ports.Contains(port))
+                throw new HostSettingsException($"{source}: `services.{name}.publish` (line {item.Line}) names {port} twice.");
+            ports.Add(port);
+        }
+        return ports;
+    }
+
+    private static void Known(YamlMapping mapping, string[] keys, string source, string prefix)
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var entry in mapping.Entries)
+        {
+            if (!keys.Contains(entry.Key.Value, StringComparer.Ordinal) && prefix != "services.")
+                throw new HostSettingsException($"{source}: `{prefix}{entry.Key.Value}` (line {entry.Key.Line}) is not a setting of the host service; it takes {string.Join(", ", keys.Select(k => prefix + k))}.");
+            if (!seen.Add(entry.Key.Value))
+                throw new HostSettingsException($"{source}: `{prefix}{entry.Key.Value}` (line {entry.Key.Line}) is given twice.");
+        }
+    }
+
+    private static string Text(YamlNode node, string source, string key) =>
+        node is YamlScalar { Value.Length: > 0 } scalar ? scalar.Value : throw new HostSettingsException($"{source}: `{key}` (line {node.Line}) must be text.");
+
+    private static string? Optional(YamlMapping mapping, string key, string source) => mapping.Get(key) is { } node ? Text(node, source, key) : null;
+
+    private static int Whole(YamlNode node, string source, string key, int min, int max)
+    {
+        var text = Text(node, source, key);
+        return int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var value) && value >= min && value <= max
+            ? value
+            : throw new HostSettingsException($"{source}: `{key}` (line {node.Line}) must be a whole number from {min} to {max}, not '{text}'.");
+    }
+
+    // <name>@sha256:<64 hex>, or sha256:<64 hex> (the id of an image on this machine)
+    [GeneratedRegex("^([a-z0-9][a-z0-9._/:-]*@)?sha256:[0-9a-f]{64}$")]
+    private static partial Regex PinnedImage();
+}
+
+/// <summary>The host's settings file is missing or holds a value the host does not take; the message names the file and the key.</summary>
+public sealed class HostSettingsException(string message) : InvalidOperationException(message);
