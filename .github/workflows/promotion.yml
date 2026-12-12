@@ -7,7 +7,8 @@ name: Promotion
 #             full conformance run, the installers (Distribution files, Distribution MSI) and the Sandbox wslc check. Each suite is its own workflow,
 #             called with no selection, so it runs everything, as a push does.
 #   report    names the suites that did not pass and their failed jobs, and lists every test retried in the last week, from the retry reports
-#             the CI jobs uploaded (scripts/promotion.py report). It fails when a suite did not pass.
+#             the CI jobs uploaded (scripts/promotion.py report). It fails when a suite did not pass, except when its only failed jobs are
+#             ones scripts/ci_required.py reports without requiring (`sandbox-wslc / wslc on Windows Server 2025`): those are warnings.
 #   promote   only when the run was started on `next` and the report is green: fast-forwards `main` to the tested commit, a plain push that GitHub
 #             refuses when it is not a fast-forward. When `main` gained commits during the run that change only planning, documentation or
 #             Markdown, it pushes a merge of the tested commit and `main` instead, and brings that merge into `next`; when any of them changes
@@ -133,7 +134,8 @@ jobs:
     if: ${{ github.event_name != 'schedule' }}
     uses: ./.github/workflows/sandbox-wslc.yml
 
-  # Names the suites that did not pass, lists the tests retried in the last week, and fails when a suite did not pass.
+  # Names the suites that did not pass, lists the tests retried in the last week, and fails when a suite did not pass (a job
+  # scripts/ci_required.py only reports is a warning).
   report:
     name: Tier 3 report
     needs: [checks, wip, shared, build, build-conformance, gateway, console, runner, store, sync, workspace, dist, sandbox-wslc]
