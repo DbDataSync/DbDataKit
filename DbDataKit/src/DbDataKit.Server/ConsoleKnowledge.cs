@@ -16,11 +16,11 @@ public sealed record KnowledgeFolder(string Name, string Path, KnowledgeProject 
 /// </summary>
 public sealed class ConsoleKnowledge(ConsoleSettings settings)
 {
-    public string InstallFolder => Path.Combine(settings.Directory, "install-knowledge");
+    public string InstallFolder => Path.Combine(settings.Volume, "install-knowledge");
 
-    public string ProjectFolder => Path.Combine(settings.Directory, "knowledge");
+    public string ProjectFolder => Path.Combine(settings.Volume, "knowledge");
 
-    public string SubjectsFile => Path.Combine(settings.Directory, "knowledge-subjects.json");
+    public string SubjectsFile => Path.Combine(settings.Volume, "knowledge-subjects.json");
 
     public ISubjectCatalog Catalog => ReadCatalog();
 
@@ -54,7 +54,7 @@ public sealed class ConsoleKnowledge(ConsoleSettings settings)
 
     private void WriteSubjects(IEnumerable<SubjectEntry> all)
     {
-        Directory.CreateDirectory(settings.Directory);
+        Directory.CreateDirectory(settings.Volume);
         File.WriteAllText(SubjectsFile, new JsonObject { ["subjects"] = new JsonArray(all.OrderBy(s => s.Type, StringComparer.Ordinal).ThenBy(s => s.Name, StringComparer.Ordinal).ThenBy(s => s.NarrowingKind, StringComparer.Ordinal).ThenBy(s => s.NarrowingName, StringComparer.Ordinal).Select(s => (JsonNode)new JsonObject
         { ["type"] = s.Type, ["name"] = s.Name, ["narrowingKind"] = s.NarrowingKind, ["narrowingName"] = s.NarrowingName, ["status"] = s.Status, ["source"] = s.Source }).ToArray()) }.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + "\n");
     }

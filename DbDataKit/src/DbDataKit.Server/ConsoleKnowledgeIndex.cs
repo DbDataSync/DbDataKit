@@ -39,7 +39,7 @@ public sealed class ConsoleKnowledgeIndex(ConsoleSettings settings, ConsoleKnowl
     private string? _openProblem;
 
     /// <summary>The marker that says the index was asked for: until then nothing is created in the console's database by looking at the page.</summary>
-    private string Marker => Path.Combine(settings.Directory, "knowledge-index.on");
+    private string Marker => Path.Combine(settings.Volume, "knowledge-index.on");
 
     public bool Enabled => File.Exists(Marker);
 

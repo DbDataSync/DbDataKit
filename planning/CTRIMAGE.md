@@ -12,7 +12,8 @@ Before any of it is built, a spike proves the parts the design rests on, on Wind
 - The base image and an image per service (`dist/images`): the four services' programs in `/opt/dbdatakit/<service>`, DuckDB, the polyglot-sql
   library, Bun, unixODBC with the PostgreSQL and MariaDB drivers, Kerberos and the LDAP client, a user per service (the console 10101, the Gateway
   10102, the Runner 10103, the Workspace 10104), no setuid or setgid file, and each native part's licence (`native-parts.txt`, `licenses/native`),
-  checked by `check-image.sh` in the `images` job of `dbdatakit-ci.yml`. `dist/compose/services.yml` starts the four images and joins the Gateway, the
+  checked by `check-image.sh` in the `images` job of `dbdatakit-ci.yml`. Each image keeps the service's settings, join request and logs in `/data` and
+  its keys, certificate and other files in `/volume` (`DBDATAKIT_VOLUME_<X>`; docs/install.md, "The data folder and the volume"). `dist/compose/services.yml` starts the four images and joins the Gateway, the
   Runner and the Workspace, and a Build refresh runs as a task of the Runner's container (CI's test only, until CTRHOST-11). The release still builds
   the older `DbDataKit/Dockerfile` and `DbDataGateway/Dockerfile`.
 - The runtime image of sandboxed runs (`dist/images/Dockerfile.runtime`: the pinned .NET runtime image as 65534, with `tar` and none of the services'
@@ -27,7 +28,6 @@ Before any of it is built, a spike proves the parts the design rests on, on Wind
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
-| CTRIMAGE-3 | A service's files split between a host folder and a volume. Today a service has one folder (`DBDATAKIT_DATA_<X>`, `/data` in the images) with its settings, secrets, certificate and state. On the host folder: `server.yaml` or `settings.yaml`, `join-request.yaml`, `FIRST-RUN.txt`, `startup-failure-*.txt` and backups. On the volume: the secret store and its key ring, the certificate, git workspaces, packages, caches and DuckDB files, under a second folder setting beside `DBDATAKIT_DATA_<X>`. Every path comes from configuration, so no service code depends on running in a container. The Gateway's local admin channel (the only one today; the other three get theirs with INSTALLER-7) is a socket in a folder inside its own container (a tmpfs or the volume, since the root is read-only), which no other container mounts. The development docs say Windows development runs in WSL with the checkout in the distro's file system | none | M | the image test starts each service with its host folder and volume and finds each file where the list puts it; no container sees another's volume or admin channel; `scripts/dev-instance.sh start` still runs the four services as processes |
 | CTRIMAGE-5 | The old install paths removed: the MSI and its jobs, the per-service installs and the per-service Windows and systemd hosting of the four services, and the Windows CI runs of their suites. The code the direction lists under "Kept through the removals" stays, with its tests and the Windows CI jobs that run them (the Gateway's 32-bit worker, the SSAS executor and the `semantic-ssas` job), so the ODBC proxy (ODBCPROXY-4, ODBCPROXY-5) takes them over later and nothing is lost for good: 32-bit ODBC sources and SSAS have no path from the containers until then (owner, 2026-12-06: a gap in features is fine, losing one is not). It lists the tasks and documents it voids and updates them | CTRHOST-1, CTRHOST-8 | M | CI passes with those jobs gone, `scripts/checks.py` passes, and the kept code's tests still run |
 | CTRIMAGE-10 | The release builds and pushes the service images (`dist/images`) and the runtime image in place of the two image rows of `suite-release.yml`, deletes `DbDataKit/Dockerfile` and `DbDataGateway/Dockerfile` with their `.dockerignore` files (only those rows build them; the export layer `dist/export/Dockerfile` then builds on the Gateway's image of `dist/images`), and removes the second Dockerfile from the management-port test of `dist/tests/test_dist.py`, writes their digests into the release's metadata (which the host service checks, CTRHOST-4), and releases the host service as a product (its `dist.json`) | CTRHOST-1 | M | a release dry run in CI builds the images and the metadata lists a digest for each; the old image rows are gone |
 | CTRIMAGE-12 | The owner's first run of the test-domain lab (`testenv/windows-domain/`, its README has the steps from a bare Ubuntu machine to `results.zip`, and what to send back when a step fails) on the owner's Ubuntu machine with KVM, with the fixes to `testenv/windows-domain/` that run finds; then the owner's run of the spike in that lab, the half of the spike CI cannot run, and the check before a release that is not for testing (owner, 2026-12-06: it does not gate phase 2): the checks that need the domain, a second machine, a restart and a soak; a session writes the results into the plan's direction file and changes the tasks they decide. The spike package and its CI half are built: `Shared/tests/DbDataKit.Containers.Spike` (its `package/README.md` has the owner's steps), the jobs `spike` and `spike-images` of `sandbox-wslc.yml`, and what CI found in SPIKE.md | none | S | the lab is built from its README's steps and `spike.ps1 check` passes on `srv1`, with the README changed for every fix the run needed; the owner's `results.zip` is recorded in the direction file, with the tasks it changes |
@@ -229,6 +229,81 @@ package `project publish --to runner` writes, with its slot, is not installed as
    token from `server pair`, or the console's, a larger script (about S).
 
 **Recommendation.** Option 1: binding is the Runner's own code, tested by its suite; the compose test is about the image.
+
+### CTRIMAGE-P52: the volume's folder is `DBDATAKIT_VOLUME_<SERVICE>`, the data folder when unset (default, awaiting the owner)
+
+**Scenario.** The Runner's image sets `DBDATAKIT_DATA_RUNNER=/data` and `DBDATAKIT_VOLUME_RUNNER=/volume`. The Runner keeps `server.yaml`, the join
+request and `logs/` in `/data`, and its certificate, secret store, cache, scratch folders and socket in `/volume`. `docker exec runner
+dbdatakit-runner cert ...` inherits both variables and finds the same files. A developer runs `dbdatakit-runner server run --repo ~/runner-dev`
+with no `DBDATAKIT_VOLUME_RUNNER`: every file is in `~/runner-dev`, as before.
+
+**Options.**
+
+1. As built (the default): one variable per service, read wherever the service or a command opens a file of the volume; no root variable like
+   `DBDATAKIT_DATA`, and no `--volume` option (a command given `--repo` in a container still uses the container's volume).
+2. Also a root `DBDATAKIT_VOLUME` (the service's folder under it) and a `--volume` option on every command that takes `--repo`.
+
+**Recommendation.** Option 1: the host service starts each container with both variables, and a process run needs neither.
+
+### CTRIMAGE-P53: the images mount the data folder on `/data` and the volume on `/volume` (default, awaiting the owner)
+
+**Scenario.** `dist/compose/services.yml` mounts `console-data:/data` and `console-volume:/volume` (named volumes standing in for a folder of the
+host and the service's volume), the settings file on `/data/settings.yaml`, and `check.sh` finds `settings.yaml`, `FIRST-RUN.txt` and `logs/` in
+`/data` and `tls.pfx`, `secrets/keys` and `instances.yaml` in `/volume`. The quickstart's `docker compose exec gateway cat
+/data/identity/FIRST-RUN.txt` still works.
+
+**Options.**
+
+1. As built (the default): `/data` stays the data folder, as the earlier images, compose files and docs had it; `/volume` is new.
+2. `/etc/dbdatakit/<service>` and `/var/lib/dbdatakit/<service>`, the paths of a Linux install, or `/config` and `/data`: clearer names, and every
+   compose file, script and page that names `/data` changes.
+
+**Recommendation.** Option 1; the host service (CTRHOST-1) can choose other mount points by setting the two variables.
+
+### CTRIMAGE-P54: the Gateway's image turns its local admin channel on (default, awaiting the owner)
+
+**Scenario.** `docker exec gateway dbdatakit-gateway access mask-key-status` answers from the running Gateway: the image sets
+`management.localChannel: true` and its folder `/volume/run/local` through variables, so the socket is in the Gateway's volume, mode 0700, reachable
+by the Gateway's user and root in its container. An install of the Gateway outside a container keeps the channel off unless its settings turn it on.
+
+**Options.**
+
+1. As built (the default): on in the image, off elsewhere.
+2. Off in the image too; an administrator sets `DBDATAKIT_Gateway__Management__LocalChannel=true` on the container.
+
+**Recommendation.** Option 1: under the host service, the commands run in the container (INSTALLER-7) and need the channel; nothing outside the
+container reaches it.
+
+### CTRIMAGE-P55: where the files the task's list did not name go (default, awaiting the owner)
+
+**Scenario.** The console's configuration it keeps in git (`connections/`, `agents/`, `skills/`, `agent-policy.yml`, `bindings.yml`), its
+`instances.yaml` and `pending.json`, and every service's `management-audit.log` go to the volume. The console's `bundle.json` and bundle token stay
+in the data folder. The Gateway writes the data sources its group publishes to `group/connections/` in the data folder, beside `config/`, because its
+configuration reads them from there. A relative `state.housekeeping.backup_directory` and a semantic model's relative `catalog` are read from the
+data folder.
+
+**Options.**
+
+1. As built (the default): what a person edits by hand or what the settings point at is in the data folder; what the service writes for itself is in
+   the volume.
+2. The console's configuration repository in the data folder too, so an administrator can read it with ordinary tools; on wslc a folder of the host
+   is slow for git's many small files.
+
+**Recommendation.** Option 1: the console's screens edit that configuration and keep its history.
+
+### CTRIMAGE-P56: the Gateway's configuration repository in a folder of the host on wslc (question, awaiting the owner)
+
+**Scenario.** The Gateway's `config/` is a git repository in its data folder. On Docker on Linux the host service gives the folder to the Gateway's
+user (10102), and git opens it. On wslc a folder of the host is a `virtiofs` mount the container sees as owned by root with mode 777, so git refuses
+a repository its user does not own, and the Gateway's start fails at the folder step, naming the owner.
+
+**Options.**
+
+1. The host service on Windows (CTRHOST-2) sets git's `safe.directory` for that one folder in the Gateway's container.
+2. The Gateway keeps `config/` in its volume and copies `server.yaml` from the data folder at each start.
+3. The Gateway's settings leave git, with their history in the state.
+
+**Recommendation.** Option 1, checked by the spike's wslc run before CTRHOST-2 is built.
 
 ## Shared areas touched
 

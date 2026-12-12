@@ -90,7 +90,7 @@ public static class WorkspaceCli
         args =>
         {
             var directory = Path.GetFullPath(args.Get("repo") ?? WorkspaceSettings.DefaultDirectory(environment));
-            return DbDataKit.State.Cli.StateTarget.From(WorkspaceState.Resolve(directory, environment, args.Get("engine"), engineFlagName: "--engine"), Path.Combine(directory, WorkspaceState.FileName), () => WorkspaceState.Secrets(directory, environment), WorkspaceState.SettingsFile(directory));
+            return DbDataKit.State.Cli.StateTarget.From(WorkspaceState.Resolve(directory, environment, args.Get("engine"), engineFlagName: "--engine"), Path.Combine(WorkspaceSettings.VolumeOf(directory, environment), WorkspaceState.FileName), () => WorkspaceState.Secrets(directory, environment), WorkspaceState.SettingsFile(directory));
         },
         WorkspaceState.Modules, WorkspaceState.Scope, ["engine", "repo"], "[--engine mssql|postgres] [--repo <server directory>]") { ServerEnginesOnly = true });
 
@@ -106,7 +106,7 @@ public static class WorkspaceCli
         string Directory(CliArgs args) => Path.GetFullPath(args.Get("repo") ?? WorkspaceSettings.DefaultDirectory(environment));
         return OutboundCommand.Create(new OutboundCommandOptions(Program, ["repo"], "[--repo <server directory>]",
             args => new GroupSettings(WorkspaceState.Open(Directory(args), environment: environment)),
-            (args, outcome, _) => new FileAuditLog(Path.Combine(Directory(args), "management-audit.log")).Append(new AuditEntry(TimeProvider.System.GetUtcNow(), "", "", Environment.UserName, null, false,
+            (args, outcome, _) => new FileAuditLog(Path.Combine(WorkspaceSettings.VolumeOf(Directory(args), environment), "management-audit.log")).Append(new AuditEntry(TimeProvider.System.GetUtcNow(), "", "", Environment.UserName, null, false,
                 OutboundCommand.SetVerb, "the outbound list", outcome, ""))));
     }
 
@@ -186,13 +186,18 @@ public static class WorkspaceCli
                     settingsExit = DbDataKit.State.Cli.StateExit.Settings;
                     throw;
                 }
-                settings = new WorkspaceSettings(directory, listen.Address) { ListenAll = listen.Addresses, State = state, StateSources = sources, SkipFolderPermissionsCheck = skip.IsOn, Variables = environment, Development = parsed.Has(DevelopmentFlag.FlagName) };
+                settings = new WorkspaceSettings(directory, listen.Address) { Volume = WorkspaceSettings.VolumeOf(directory, environment), ListenAll = listen.Addresses, State = state, StateSources = sources, SkipFolderPermissionsCheck = skip.IsOn, Variables = environment, Development = parsed.Has(DevelopmentFlag.FlagName) };
                 // the development flag gives every call without a token a person: only on this machine, and never under a service manager
                 if (settings.Development) DevelopmentFlag.Check(listen.Addresses, DbDataKit.Hosting.DbDataHostExtensions.ServiceManager());
                 step.CheckFolderPermissions(settings.Directory, skip, settingsFile);
                 Directory.CreateDirectory(settings.Directory);
+                if (settings.Volume != settings.Directory)
+                {
+                    step.CheckFolderPermissions(settings.Volume, skip, settingsFile);
+                    Directory.CreateDirectory(settings.Volume);
+                }
             })
-            .Step(StartupStep.Certificate, _ => certificate = WorkspaceServer.Certificate(settings!.Directory))
+            .Step(StartupStep.Certificate, _ => certificate = DbDataKit.Hosting.Certificates.DirectoryCertificate.Load(settings!.Volume))
             // building the server opens its state and runs the state's migrations
             .Step(StartupStep.State, _ => app = WorkspaceServer.Build(settings!, certificate!, line => context.Error.WriteLine(line)))
             .Step(StartupStep.Ports, (step, ct) => step.BindAsync(listen!, app!.StartAsync, cancellationToken: ct))

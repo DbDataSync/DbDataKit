@@ -3,7 +3,7 @@ using DbDataKit.State;
 namespace DbDataKit.Server;
 
 /// <summary>Where a console keeps what is its own, and where it listens.</summary>
-/// <param name="Directory">The console's directory: <c>state.db</c> (users, sessions, invitations, notifications), `instances.yaml` (the servers it manages), `secrets/` (the key it signs for them with), its certificate, and <c>FIRST-RUN.txt</c> until the first administrator exists.</param>
+/// <param name="Directory">The console's directory (<c>--repo</c>): <c>settings.yaml</c>, <c>FIRST-RUN.txt</c> until the first administrator exists, and the startup logs. Its other files are in <see cref="Volume"/>.</param>
 /// <param name="Listen">The address it listens on; HTTPS. A passkey is bound to the host name, so a name such as <c>localhost</c> works and a bare IP address does not.</param>
 /// <param name="AnnounceListen">A private address (plain HTTP) where servers on the network the console shares with them announce themselves, to wait for an administrator to confirm them; null: none. It serves nothing else, and must not be published outside that network.</param>
 /// <param name="State">The engine of the state database, SQL Server or PostgreSQL; null: the environment and <c>settings.yaml</c> in <see cref="Directory"/> say. It is a database of its own (the Gateway uses another), named by a connection string whose password is a secret reference.</param>
@@ -29,6 +29,23 @@ public sealed record ConsoleSettings(string Directory, Uri Listen, Uri? PublicUr
     /// <summary>Where each state setting came from (a flag, the environment, <c>settings.yaml</c>, the default), for <c>GET /api/v1/state</c>; null: not said, the file and the environment are read.</summary>
     public StateSources? StateSources { get; init; }
 
+    /// <summary>
+    /// The folder of the console's working files: <c>instances.yaml</c> (the servers it manages), <c>secrets/</c> (the key it signs for them with), its
+    /// certificate, the configuration it keeps in git (connections, agents, skills, the bindings) and the knowledge projects. Default: <see cref="VolumeOf"/>
+    /// of <see cref="Directory"/>.
+    /// Design: docs/install.md#the-data-folder-and-the-volume
+    /// </summary>
+    public string Volume
+    {
+        get => _volume ?? VolumeOf(Directory);
+        init => _volume = value;
+    }
+
+    private readonly string? _volume;
+
+    /// <summary>The volume folder of a console directory: <c>DBDATAKIT_VOLUME_SERVER</c>, else the directory itself.</summary>
+    public static string VolumeOf(string directory, Func<string, string?>? environment = null) => SuiteEnvironment.VolumeFolder(ServiceName, directory, environment);
+
     /// <summary>The address a browser opens, and the origin a passkey is bound to.</summary>
     public Uri Public => PublicUrl ?? (IsEveryAddress(Listen.Host) ? new UriBuilder(Listen) { Host = "localhost" }.Uri : Listen);
 
@@ -44,11 +61,11 @@ public sealed record ConsoleSettings(string Directory, Uri Listen, Uri? PublicUr
     /// <summary>The variable that names the console's directory for every command, so <c>docker exec</c> reaches the files the server uses: <c>DBDATAKIT_DATA_SERVER</c>, or the folder <c>server</c> under <c>DBDATAKIT_DATA</c>.</summary>
     public static string DirectoryVariable => SuiteEnvironment.FolderVariable(ServiceName);
 
-    public string InstancesPath => System.IO.Path.Combine(Directory, "instances.yaml");
+    public string InstancesPath => System.IO.Path.Combine(Volume, "instances.yaml");
 
-    public string PendingPath => System.IO.Path.Combine(Directory, "pending.json");
+    public string PendingPath => System.IO.Path.Combine(Volume, "pending.json");
 
-    public string StatePath => System.IO.Path.Combine(Directory, "state.db");
+    public string StatePath => System.IO.Path.Combine(Volume, "state.db");
 
     /// <summary>The console's settings file, <c>settings.yaml</c> in its directory: its <c>state:</c> section says where the state database is (<see cref="ConsoleState.Resolve"/>), its <c>listen:</c> line the address the console listens on. The console makes it only to write that line, at the first start that chose a port.</summary>
     public const string SettingsFileName = "settings.yaml";
@@ -129,6 +146,6 @@ public static class ConsoleState
         var scope = Scope;
         // the password of a server engine is a secret reference: the console's store, then the environment
         var secrets = new DbDataKit.Secrets.SecretResolverChain([ConsoleSecrets.Open(directory, environment), new DbDataKit.Secrets.EnvSecretProvider(environment)]);
-        return StateOpener.Open(settings, System.IO.Path.Combine(directory, "state.db"), modules, scope, secrets, AppliedBy);
+        return StateOpener.Open(settings, System.IO.Path.Combine(ConsoleSettings.VolumeOf(directory, environment), "state.db"), modules, scope, secrets, AppliedBy);
     }
 }

@@ -40,7 +40,7 @@ public static class WorkspaceAdminCommand
     private static (WorkspaceStore Store, WorkspaceProjects Projects) Open(string directory, Func<string, string?>? environment)
     {
         var store = new WorkspaceStore(WorkspaceState.Open(directory, environment: environment));
-        return (store, new WorkspaceProjects(directory, store));
+        return (store, new WorkspaceProjects(WorkspaceSettings.VolumeOf(directory, environment), store));
     }
 
     private static async Task<int> CreateAsync(string[] args, CliContext context, Func<string, string?>? environment)

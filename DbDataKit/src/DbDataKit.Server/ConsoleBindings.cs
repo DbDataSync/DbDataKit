@@ -43,7 +43,7 @@ public sealed class ConsoleBindings
 
     public ConsoleBindings(ConsoleSettings settings, ConsoleConnections connections, AuditLog audit, StateDatabase state)
     {
-        _directory = settings.Directory;
+        _directory = settings.Volume;
         _connections = connections;
         _audit = audit;
         _choices = new PostureChoices(state, BindingPostureModule.Name);

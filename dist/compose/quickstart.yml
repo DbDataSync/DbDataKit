@@ -1,7 +1,7 @@
 # The console and a Gateway from their images, with a PostgreSQL of demo data: the setup of the apps test (docs/apps-testing.md, with
 # quickstart-apps.yml) and a second case of CI's test of the join (dist/compose/check.sh). It is not a way to install the suite. The images are built
 # first (dist/images/Dockerfile.base names the commands). The Gateway joins the console at its first start with no command typed, as in services.yml:
-# the console writes its join request into the shared volume `join`, and gateway-join moves it into the Gateway's data volume (take-join-request.sh).
+# the console writes its join request into the shared volume `join`, and gateway-join moves it into the Gateway's data folder (take-join-request.sh).
 # Run from the repository root:
 #   docker compose -f dist/compose/quickstart.yml up -d --wait
 # The demo database has a published password and a published port.
@@ -40,6 +40,7 @@ services:
       - "7800:7800"
     volumes:
       - console-data:/data
+      - console-volume:/volume
       - ./console-settings.yaml:/data/settings.yaml:ro
       - join:/join
     # the Gateway starts once the console is healthy, by which time it has written the Gateway's join request
@@ -63,13 +64,14 @@ services:
       - "7821:7821"
     volumes:
       - gateway-data:/data
+      - gateway-volume:/volume
     depends_on:
       gateway-join:
         condition: service_completed_successfully
       state:
         condition: service_healthy
   # Hands the Gateway its join request: once the console is healthy, by which time it has written the request into the shared volume `join`, this
-  # one-off container of the Gateway's image moves it into the Gateway's data volume, owned by the Gateway's user (10102). It runs as root because
+  # one-off container of the Gateway's image moves it into the Gateway's data folder, owned by the Gateway's user (10102). It runs as root because
   # the console writes the request readable by the console's user (10101) only; the Gateway's own container runs as its image's user.
   gateway-join:
     image: dbdatakit-gateway:dev
@@ -104,6 +106,8 @@ services:
 volumes:
   state-data:
   console-data:
+  console-volume:
   gateway-data:
+  gateway-volume:
   join:
   demo-data:

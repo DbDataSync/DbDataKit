@@ -110,6 +110,13 @@ product's map in `testenv/env/` adds the few names a suite reads that this set d
 Left out on purpose: `DBDATASYNC_MSSQL_SA_PASSWORD` and `DBDATASYNC_POSTGRES_PASSWORD` (variables of a `docker-compose.yml` that is gone; the Sync dev
 harness no longer refuses them: the password is `DBDATAKIT_TEST_PASSWORD`). GitHub secrets and repository variables keep their names.
 
+## Developing on Windows
+
+The services run in Linux containers, so develop on Windows in WSL. Keep the checkout in the distribution's own file system, such as
+`~/src/DbDataKit`, and not under `/mnt/c`: a folder shared from Windows is slow for the many small files of a build, and a Unix socket in it, such as
+the Runner's socket for its tasks, does not work. Build and run the tests there as on Linux (`CLAUDE.md`, "Build and test"), and run
+`scripts/dev-instance.sh start` there to run the four services as processes.
+
 ## The state engine of a test run
 
 Every test that keeps a state gets a database of its own from the library `DbDataKit.Testing.State`, which drops it when the test ends

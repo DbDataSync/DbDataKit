@@ -3,7 +3,7 @@ using DbDataKit.Authoring.Server;
 namespace DbDataWorkspace.Server;
 
 /// <summary>Where a DbDataWorkspace server keeps what is its own, and where it listens.</summary>
-/// <param name="Directory">The server's directory: <c>server.yaml</c> (the <c>state:</c> section), the state database, the secret store, its certificate, the projects it made (<c>projects/&lt;id&gt;</c>) and the workspaces (<c>workspaces/&lt;project&gt;/&lt;id&gt;</c>).</param>
+/// <param name="Directory">The server's directory (<c>--repo</c>): <c>server.yaml</c> (the <c>state:</c> and <c>apps:</c> sections), the join request and the startup logs. Its other files are in <see cref="Volume"/>.</param>
 /// <param name="Listen">The address it listens on; HTTPS, and a name or address of this machine.</param>
 public sealed record WorkspaceSettings(string Directory, Uri Listen)
 {
@@ -79,8 +79,24 @@ public sealed record WorkspaceSettings(string Directory, Uri Listen)
 
     public string ServerYaml => Path.Combine(Directory, "server.yaml");
 
+    /// <summary>
+    /// The folder of the server's working files: the secret store, its certificate, the state file, the projects it made (<c>projects/&lt;id&gt;</c>),
+    /// the workspaces (<c>workspaces/&lt;project&gt;/&lt;id&gt;</c>), the builds and the caches. Default: <see cref="VolumeOf"/> of <see cref="Directory"/>.
+    /// Design: docs/install.md#the-data-folder-and-the-volume
+    /// </summary>
+    public string Volume
+    {
+        get => _volume ?? VolumeOf(Directory);
+        init => _volume = value;
+    }
+
+    private readonly string? _volume;
+
+    /// <summary>The volume folder of a server directory: <c>DBDATAKIT_VOLUME_WORKSPACE</c>, else the directory itself.</summary>
+    public static string VolumeOf(string directory, Func<string, string?>? environment = null) => DbDataKit.State.SuiteEnvironment.VolumeFolder(ServiceName, directory, environment);
+
     /// <summary>The folder the server made for a project that has none of its own.</summary>
-    public string ProjectFolder(string id) => Path.Combine(Directory, "projects", id);
+    public string ProjectFolder(string id) => Path.Combine(Volume, "projects", id);
 
     /// <summary>What <c>--repo</c> defaults to: <see cref="DirectoryVariable"/> or the folder under <c>DBDATAKIT_DATA</c>, else a folder under the user's local application data.</summary>
     public static string DefaultDirectory(Func<string, string?>? environment = null) =>

@@ -25,7 +25,7 @@ public sealed class GroupSessionKey
 
     public GroupSessionKey(StateDatabase state, IOptionsMonitor<GatewayOptions> options)
     {
-        AwaitingJoin = File.Exists(ServerJoin.RequestPath(Hosting.GatewayHost.ResolveDataDirectory(options.CurrentValue)));
+        AwaitingJoin = File.Exists(ServerJoin.RequestPath(Hosting.GatewayHost.ResolveHostDirectory(options.CurrentValue)));
         _key = new GroupKey(state, () => SecretsRuntime.OpenStore(options.CurrentValue), AwaitingJoin ? JoinSpec : Spec);
     }
 

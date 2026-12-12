@@ -49,7 +49,7 @@ public sealed class ConsoleModels : IAgentModels
 
     public ConsoleModels(ConsoleSettings settings, ConsoleConnections connections, ConsoleBindings bindings, ModelHttp? http = null)
     {
-        _directory = settings.Directory;
+        _directory = settings.Volume;
         _connections = connections;
         _bindings = bindings;
         // a change to a connection, or a secret typed for one, or to the bindings is seen by the next call
