@@ -892,3 +892,11 @@ example the variable names of plan 33 SC31a).
   `request`. The Gateway's container gets `DBDATAKIT_Gateway__Management__Listen=https://0.0.0.0:7822` from the host, so the console reaches its
   management API over their network. What to do: before the first start, name each service's state database in the `state:` section of its
   settings file in its host folder (`docs/install.md`, "The services in containers on Linux").
+- **New: the host service gives each service container its own key, through an endpoint of its own.** The host keeps a master key in
+  `/etc/dbdatakit/host-keys` and derives a key for each service from it. Each container gets the host's `relay` folder read-only at `/host/relay`
+  and the variable `DBDATAKIT_HOST_ENDPOINT`; the host starts a relay in the container that serves the socket `/tmp/dbdatakit-host/host.sock`, and a
+  service asks for its key there and keeps it in memory only. A service's secret store in a host container wraps its keys with that key (key
+  protection kind 4). `dbdatakit key export <file>` and `dbdatakit key import <file>` move the master key to another machine, sealed under a
+  passphrase read from standard input. What to do: a container the host started before keeps its key ring in a file of kind 1, which the service now
+  refuses ("written by key protection kind 1, but this host uses the host service's key"): remove `/volume/secrets` in that service's volume and set
+  its secrets again. Before you retire the machine, export the master key; the services' volumes do not open on another machine without it.

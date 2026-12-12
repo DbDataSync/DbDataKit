@@ -1,0 +1,32 @@
+<Project>
+  <!--
+    The relay program (src/DbDataHost.Relay, dbdatakit-relay.dll) beside the host's program in relay/, on every build and in the publish output: the
+    host mounts that folder read-only into each service container and runs the relay there with the image's dotnet (docs/host-service.md, "The host
+    API"). The relay runs on Linux in the container, so it is the relay project's own framework-dependent build, whatever runtime the host is
+    published for: the reference and the lookup of its output drop the properties of a self-contained or single-file publish, and its files are
+    copied, never bundled. Imported by the host's program and by its tests, which mount the same folder.
+  -->
+  <PropertyGroup>
+    <_HostRelayProject>$(MSBuildThisFileDirectory)src/DbDataHost.Relay/DbDataHost.Relay.csproj</_HostRelayProject>
+    <_HostRelayDrops>RuntimeIdentifier;SelfContained;PublishSingleFile;PublishDir;PublishReadyToRun;PublishTrimmed</_HostRelayDrops>
+    <!-- the relay is an executable referenced only to build it first; it is never part of the program that references it -->
+    <ValidateExecutableReferencesMatchSelfContained>false</ValidateExecutableReferencesMatchSelfContained>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="$(_HostRelayProject)" ReferenceOutputAssembly="false" Private="false" GlobalPropertiesToRemove="$(_HostRelayDrops)" />
+  </ItemGroup>
+  <Target Name="_HostRelayFiles">
+    <MSBuild Projects="$(_HostRelayProject)" Targets="GetTargetPath" RemoveProperties="$(_HostRelayDrops)">
+      <Output TaskParameter="TargetOutputs" PropertyName="_HostRelayTargetPath" />
+    </MSBuild>
+    <ItemGroup>
+      <_HostRelayFile Include="$([System.IO.Path]::GetDirectoryName('$(_HostRelayTargetPath)'))/*.dll;$([System.IO.Path]::GetDirectoryName('$(_HostRelayTargetPath)'))/*.json" />
+    </ItemGroup>
+  </Target>
+  <Target Name="HostRelayBeside" AfterTargets="Build" DependsOnTargets="_HostRelayFiles">
+    <Copy SourceFiles="@(_HostRelayFile)" DestinationFolder="$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(OutDir)', 'relay'))" SkipUnchangedFiles="true" />
+  </Target>
+  <Target Name="HostRelayIntoPublish" AfterTargets="Publish" DependsOnTargets="_HostRelayFiles">
+    <Copy SourceFiles="@(_HostRelayFile)" DestinationFolder="$([MSBuild]::NormalizeDirectory('$(PublishDir)', 'relay'))" SkipUnchangedFiles="true" />
+  </Target>
+</Project>

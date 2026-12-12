@@ -92,4 +92,42 @@ public sealed class HostProgramTests : IDisposable
         Assert.True(code == 0, error);
         Assert.StartsWith("workspace ", output);
     }
+
+    [Fact]
+    public async Task The_master_key_exported_with_a_passphrase_is_imported_by_another_host_and_a_missing_passphrase_is_refused()
+    {
+        if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
+        var first = Directory.CreateDirectory(Path.Combine(root, "first")).FullName;
+        var second = Directory.CreateDirectory(Path.Combine(root, "second")).FullName;
+        var one = Settings($"schema: host/1\nfolders: {first}\nservices:\n  runner:\n    image: {Digest}\n");
+        var two = Path.Combine(second, "host.yaml");
+        File.WriteAllText(two, $"schema: host/1\nfolders: {second}\nservices:\n  runner:\n    image: {Digest}\n");
+        var file = Path.Combine(root, "master.yaml");
+
+        var (code, output, error) = await RunWith("correct horse battery staple\n", "key", "export", file, "--settings", one);
+        Assert.True(code == 0, error);
+        Assert.StartsWith($"The host's master key is in {file}, sealed under the passphrase.", output);
+
+        (code, output, error) = await RunWith("correct horse battery staple\n", "key", "import", file, "--settings", two);
+        Assert.True(code == 0, error);
+        Assert.EndsWith("Restart the host service.", output.Trim());
+        Assert.Equal(new DbDataKit.Host.HostMasterKey(Path.Combine(first, "host-keys")).ServiceKey("runner"),
+            new DbDataKit.Host.HostMasterKey(Path.Combine(second, "host-keys")).ServiceKey("runner"));
+
+        (code, _, error) = await RunWith("", "key", "export", file, "--settings", one);
+        Assert.Equal(2, code);
+        Assert.Equal("dbdatakit: the passphrase is the first line of standard input, and none came.", error.Trim());
+
+        (code, _, error) = await RunWith("", "key", "backup", file);
+        Assert.Equal(2, code);
+        Assert.StartsWith("dbdatakit: key takes export or import and a file.", error);
+    }
+
+    private async Task<(int Code, string Output, string Error)> RunWith(string input, params string[] args)
+    {
+        var output = new StringWriter();
+        var error = new StringWriter();
+        var code = await HostProgram.RunAsync(args, output, error, Cancel, input: new StringReader(input));
+        return (code, output.ToString(), error.ToString());
+    }
 }

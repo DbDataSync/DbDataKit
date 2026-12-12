@@ -67,7 +67,7 @@ public sealed class SecretsRuntime
     public static EncryptedFileSecretStore OpenStore(GatewayOptions options, Func<string, string?>? environment = null)
     {
         string dataDirectory = Hosting.GatewayHost.ResolveDataDirectory(options);
-        IKeyProtector? protector = OperatingSystem.IsWindows() ? new DpapiKeyProtector(DpapiEntropy) : null;
+        IKeyProtector? protector = KeyProtectors.ForService(DpapiEntropy, environment);
         var keys = SecretKeys.Open(dataDirectory, new SecretKeyOptions { KeyFile = options.Secrets.KeyFile }, protector, environment);
         return new EncryptedFileSecretStore(SecretKeys.StoreDirectory(dataDirectory), keys);
     }

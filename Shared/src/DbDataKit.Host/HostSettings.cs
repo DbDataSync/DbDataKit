@@ -30,6 +30,12 @@ public sealed record HostSettings(string Platform, string Folders, IReadOnlyList
     /// while the console is not ready is joined once the console is (<see cref="ServiceHost.CheckAsync"/>).
     /// </summary>
     public int JoinWaitSeconds { get; init; } = 180;
+
+    /// <summary>
+    /// The folder of the host's master key, <c>&lt;Folders&gt;/host-keys</c> (<c>/etc/dbdatakit/host-keys</c>): only root reaches it, and no container
+    /// mounts it (<see cref="HostMasterKey"/>).
+    /// </summary>
+    public string KeyFolder => Path.Combine(Folders, "host-keys");
 }
 
 /// <summary>One service this machine runs, as the settings file names it.</summary>

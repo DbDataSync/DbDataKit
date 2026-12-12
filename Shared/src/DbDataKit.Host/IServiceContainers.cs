@@ -124,6 +124,12 @@ public sealed record ServiceContainerSpec(
     public const string VolumePath = "/volume";
 
     /// <summary>
+    /// The host's relay folder, mounted read-only at <see cref="HostEndpoints.RelayMount"/>, when the host serves the container an endpoint
+    /// (<see cref="HostEndpoints"/>); the container is then told the endpoint in <c>DBDATAKIT_HOST_ENDPOINT</c>. Null for a container with no endpoint.
+    /// </summary>
+    public string? RelayFolder { get; init; }
+
+    /// <summary>
     /// A hash of everything the spec asks for. A running container whose label holds the same fingerprint is what the settings ask for, and the host
     /// adopts it; another fingerprint (a new image digest, another port) makes the host replace the container.
     /// </summary>
@@ -131,7 +137,10 @@ public sealed record ServiceContainerSpec(
     {
         get
         {
-            var text = JsonSerializer.Serialize(new object[] { Service, Name, Image, User, HostFolder, Volume, Networks, Publish, Host, Variables });
+            object[] parts = RelayFolder is null
+                ? [Service, Name, Image, User, HostFolder, Volume, Networks, Publish, Host, Variables]
+                : [Service, Name, Image, User, HostFolder, Volume, Networks, Publish, Host, Variables, RelayFolder];
+            var text = JsonSerializer.Serialize(parts);
             return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)))[..32];
         }
     }

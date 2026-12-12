@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json.Nodes;
 using DbDataKit.Sandbox;
+using DbDataKit.Secrets.Store;
 
 namespace DbDataKit.Host;
 
@@ -60,8 +61,8 @@ public sealed class DockerServiceContainers(DockerApi api) : IServiceContainers
 
     /// <summary>
     /// The body of <c>POST /containers/create</c> for a service: the spec's image, account, mounts, networks and ports, and the options every service
-    /// container has. Nothing else reaches the container: no platform socket, no other folder of the machine, no capability, and no variable but the
-    /// spec's fixed ones.
+    /// container has. Nothing else reaches the container: no platform socket, no other folder of the machine but the host's relay folder (read-only), no capability, and
+    /// no variable but the spec's fixed ones and, from the host, the one that names its endpoint.
     /// </summary>
     internal static JsonObject Body(ServiceContainerSpec spec)
     {
@@ -73,6 +74,14 @@ public sealed class DockerServiceContainers(DockerApi api) : IServiceContainers
             exposed[key] = new JsonObject();
             bindings[key] = new JsonArray(new JsonObject { ["HostIp"] = "", ["HostPort"] = port.ToString(CultureInfo.InvariantCulture) });
         }
+        var binds = new JsonArray($"{spec.HostFolder}:{ServiceContainerSpec.DataPath}:rw", $"{spec.Volume}:{ServiceContainerSpec.VolumePath}:rw");
+        var environment = new JsonArray([.. spec.Variables.Select(v => (JsonNode)v)]);
+        if (spec.RelayFolder is not null)
+        {
+            // the host's relay program, which serves the container's endpoint, and the variable that names the endpoint (never a key)
+            binds.Add($"{spec.RelayFolder}:{HostEndpoints.RelayMount}:ro");
+            environment.Add($"{HostApiProtocol.VariableName}={HostEndpoints.Endpoint}");
+        }
         var endpoints = new JsonObject();
         foreach (var network in spec.Networks)
             endpoints[network] = new JsonObject { ["Aliases"] = new JsonArray(spec.Service) };
@@ -83,11 +92,11 @@ public sealed class DockerServiceContainers(DockerApi api) : IServiceContainers
             // the console calls a service back at its host name, and the other services of its networks reach it by the same name
             ["Hostname"] = spec.Service,
             ["Labels"] = new JsonObject(spec.Labels.Select(l => KeyValuePair.Create(l.Key, (JsonNode?)l.Value))),
-            ["Env"] = new JsonArray([.. spec.Variables.Select(v => (JsonNode)v)]),
+            ["Env"] = environment,
             ["ExposedPorts"] = exposed,
             ["HostConfig"] = new JsonObject
             {
-                ["Binds"] = new JsonArray($"{spec.HostFolder}:{ServiceContainerSpec.DataPath}:rw", $"{spec.Volume}:{ServiceContainerSpec.VolumePath}:rw"),
+                ["Binds"] = binds,
                 ["ReadonlyRootfs"] = true,
                 ["Tmpfs"] = new JsonObject { ["/tmp"] = $"rw,nosuid,nodev,size={TmpMb}m,mode=1777" },
                 ["Privileged"] = false,
