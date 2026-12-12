@@ -332,7 +332,7 @@ Decided by the owner's delegation ("take your best pick", 2026-11-12; the plan r
 * **This inbox is the Gateway's own**, for the agents of the Gateway's end users that use the module's endpoint. An agent that reaches the Gateway
   through the console's `/mcp` is approved in the console's inbox instead; the two do not share requests.
 * **Approvals expire** after `approvalMinutes` (a request nobody answered in time is expired when it is next looked at, and an answer to it is 409).
-* **The store is AG15's**: the `agents` state module's `approval` and `audit_event` tables (origin `mcp`), in the group's state (SQLite, SQL Server or PostgreSQL), written through `AgentStore.RequestApproval`, `Answer` and `RecordAudit`; no second approval store. Every request, answer and run is an audit row naming the person, the agent (the service account's name) and the step.
+* **The store is AG15's**: the `agents` state module's `approval` and `audit_event` tables (origin `mcp`), in the group's state (SQL Server or PostgreSQL), written through `AgentStore.RequestApproval`, `Answer` and `RecordAudit`; no second approval store. Every request, answer and run is an audit row naming the person, the agent (the service account's name) and the step.
 * **Limits.** A step is at-most-once: when the instance stops between the answer and the run, the step is recorded as approved and was not run, and the agent asks again. `view_list` does not filter by a view's own grants. The approvals have no screen yet (`docs/ui-editors.md`, the agents row); until it exists a person answers with the routes above.
 
 ## Row rules in the serving core (plan 22a GP10, GP11)
