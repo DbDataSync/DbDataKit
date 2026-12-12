@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!-- dbdatakit: the host service's program. It runs outside the containers, holds the container platform's socket and starts the service containers,
-       so it stays small: the library DbDataKit.Host and a host. Linux only for now (Docker or rootful Podman). -->
+       so it stays small: the library DbDataKit.Host and a host. Linux only for now (Docker or rootful Podman). The relay of each container's
+       endpoint is published beside it in relay/. -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <AssemblyName>dbdatakit</AssemblyName>
@@ -13,4 +14,5 @@
     <PackageReference Include="Microsoft.Extensions.Hosting.Systemd" />
     <InternalsVisibleTo Include="DbDataHost.Tests" />
   </ItemGroup>
+  <Import Project="../../relay-beside.targets" />
 </Project>

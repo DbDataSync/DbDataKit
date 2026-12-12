@@ -542,8 +542,8 @@ public static class ConsoleCli
         new Verb("invite", "Make a single-use join token for a Gateway, a Runner or a Workspace and print the command to run on that server's machine", EffectClass.RepoFilesOnly,
             "<gateway|runner|workspace> [--role <role>[,<role>...]] [--group <group>] [--minutes <n>] [--url <console address>] [--repo <console directory>]",
             (args, context) => SetupInviteAsync(args, context, environment),
-            DataSchemas.Object([("command", DataSchemas.String), ("product", DataSchemas.String), ("token_id", DataSchemas.String), ("expires", DataSchemas.String), ("role", DataSchemas.StringList), ("group", DataSchemas.String)],
-                "command", "product", "token_id", "expires", "role")),
+            DataSchemas.Object([("command", DataSchemas.String), ("request", DataSchemas.String), ("product", DataSchemas.String), ("token_id", DataSchemas.String), ("expires", DataSchemas.String), ("role", DataSchemas.StringList), ("group", DataSchemas.String)],
+                "command", "request", "product", "token_id", "expires", "role")),
         new Verb("single-server", "Register, start and join every suite service installed beside this program; --stop stops them all. Needs elevation", EffectClass.TargetWrites,
             "[--stop] [--skip-folder-permissions-check]",
             (args, context) => SetupSingleServerAsync(args, context, environment), DataSchemas.None),
@@ -643,6 +643,8 @@ public static class ConsoleCli
         if (address.IsLoopback)
             await context.Out.WriteLineAsync($"The command names {address.GetLeftPart(UriPartial.Authority)}, which only a server on this machine reaches. For another machine, make it with --url and the address that machine reaches the console at.");
         context.Data["command"] = command;
+        // the same join as the text of join-request.yaml, for a caller that writes the file itself: the host service, into the server's host folder
+        context.Data["request"] = JoinRequestFile.From(address.GetLeftPart(UriPartial.Authority), Thumbprints.Format(fingerprint), minted.Token).Text();
         context.Data["product"] = product;
         context.Data["token_id"] = minted.Record.Id;
         context.Data["expires"] = minted.Record.ExpiresAt.UtcDateTime.ToString("O");

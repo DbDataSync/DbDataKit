@@ -24,6 +24,18 @@ public sealed record HostSettings(string Platform, string Folders, IReadOnlyList
 
     /// <summary>The longest a stopped container waits before the host starts it again, in seconds; the wait doubles from <see cref="WatchSeconds"/>.</summary>
     public int MaxRestartDelaySeconds { get; init; } = 300;
+
+    /// <summary>
+    /// How long the host's start waits for the console to answer its health check before it starts the other services, in seconds. A service started
+    /// while the console is not ready is joined once the console is (<see cref="ServiceHost.CheckAsync"/>).
+    /// </summary>
+    public int JoinWaitSeconds { get; init; } = 180;
+
+    /// <summary>
+    /// The folder of the host's master key, <c>&lt;Folders&gt;/host-keys</c> (<c>/etc/dbdatakit/host-keys</c>): only root reaches it, and no container
+    /// mounts it (<see cref="HostMasterKey"/>).
+    /// </summary>
+    public string KeyFolder => Path.Combine(Folders, "host-keys");
 }
 
 /// <summary>One service this machine runs, as the settings file names it.</summary>
@@ -38,6 +50,17 @@ public sealed record HostedService(SuiteService Service, string Image, IReadOnly
     /// <summary>The short name of a service of the suite: its program without <c>dbdatakit-</c>.</summary>
     public static string NameOf(SuiteService service) =>
         service.Program.StartsWith("dbdatakit-", StringComparison.Ordinal) ? service.Program["dbdatakit-".Length..] : service.Program;
+
+    /// <summary>
+    /// The variables the host gives the service's container, the same on every machine and never from the settings file. The Gateway's image keeps its
+    /// management API on the container's loopback address, where the console in its own container cannot call it; the host opens it on the
+    /// container's addresses, which only the containers of the Gateway's networks reach, since the host publishes only the ports the settings name.
+    /// </summary>
+    public IReadOnlyList<string> FixedVariables => Name switch
+    {
+        "gateway" => ["DBDATAKIT_Gateway__Management__Listen=https://0.0.0.0:7822"],
+        _ => [],
+    };
 
     /// <summary>The service whose short name is <paramref name="name"/>, or null.</summary>
     public static SuiteService? Find(string name) => SuiteServices.All.FirstOrDefault(s => NameOf(s) == name);

@@ -100,7 +100,7 @@ public sealed class StorePublisher(StoreProxies groups, ConsoleKeyStore identity
     /// <summary>The encrypted store in this server's directory, which holds the key it signs with as a client.</summary>
     public static EncryptedFileSecretStore OpenSecrets(string directory)
     {
-        IKeyProtector? protector = OperatingSystem.IsWindows() ? new DbDataKit.Secrets.Windows.DpapiKeyProtector(Encoding.UTF8.GetBytes("DbDataStore")) : null;
+        IKeyProtector? protector = DbDataKit.Secrets.Windows.KeyProtectors.ForService(Encoding.UTF8.GetBytes("DbDataStore"));
         return new EncryptedFileSecretStore(SecretKeys.StoreDirectory(directory), SecretKeys.Open(directory, new SecretKeyOptions(), protector));
     }
 

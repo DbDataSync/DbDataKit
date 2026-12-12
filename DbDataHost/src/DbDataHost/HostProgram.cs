@@ -12,14 +12,18 @@ namespace DbDataHost;
 /// watches them and starts again one that stops, until it is stopped. Stopping it leaves the containers running.</item>
 /// <item><c>check [--settings &lt;file&gt;]</c>: reads the settings and asks the container platform whether it answers, then exits: 0 when both are right.</item>
 /// <item><c>status [--settings &lt;file&gt;]</c>: prints each service's container, whether it runs and its health.</item>
+/// <item><c>key export &lt;file&gt; [--settings &lt;file&gt;]</c> and <c>key import &lt;file&gt; [--settings &lt;file&gt;]</c>: write the host's master key,
+/// sealed under a passphrase read from the first line of standard input, or read one another host wrote and derive the services' keys from it.</item>
 /// </list>
 /// Design: docs/host-service.md
 /// </summary>
 public static class HostProgram
 {
-    private static readonly string Usage = $"Usage: dbdatakit serve|check|status [--settings <file>]   (default {HostSettingsFile.DefaultPath})";
+    private static readonly string Usage =
+        $"Usage: dbdatakit serve|check|status [--settings <file>]   (default {HostSettingsFile.DefaultPath})\n" +
+        "       dbdatakit key export|import <file> [--settings <file>]   (the passphrase is the first line of standard input)";
 
-    public static async Task<int> RunAsync(string[] args, TextWriter output, TextWriter error, CancellationToken stop, ILoggerFactory? logging = null)
+    public static async Task<int> RunAsync(string[] args, TextWriter output, TextWriter error, CancellationToken stop, ILoggerFactory? logging = null, TextReader? input = null)
     {
         if (args.Length == 0 || args[0] is "-h" or "--help" or "help")
         {
@@ -27,13 +31,26 @@ public static class HostProgram
             return args.Length == 0 ? 2 : 0;
         }
         var command = args[0];
-        if (command is not ("serve" or "check" or "status"))
+        if (command is not ("serve" or "check" or "status" or "key"))
         {
             await error.WriteLineAsync($"dbdatakit: '{command}' is not a command. {Usage}");
             return 2;
         }
+        var first = 1;
+        string? keyFile = null;
+        if (command == "key")
+        {
+            if (args.Length < 3 || args[1] is not ("export" or "import"))
+            {
+                await error.WriteLineAsync($"dbdatakit: key takes export or import and a file. {Usage}");
+                return 2;
+            }
+            command = "key " + args[1];
+            keyFile = args[2];
+            first = 3;
+        }
         var path = HostSettingsFile.DefaultPath;
-        for (var i = 1; i < args.Length; i++)
+        for (var i = first; i < args.Length; i++)
         {
             if (args[i] != "--settings" || i + 1 == args.Length)
             {
@@ -58,6 +75,7 @@ public static class HostProgram
             await error.WriteLineAsync(e.Message);
             return 1;
         }
+        if (keyFile is not null) return await KeyAsync(command, keyFile, settings, input ?? Console.In, output, error, stop);
         using var docker = new DockerApi(settings.Platform);
         if (!await docker.PingAsync(stop))
         {
@@ -71,12 +89,32 @@ public static class HostProgram
         }
 
         using var ownLogging = logging is null ? LoggerFactory.Create(b => b.AddSimpleConsole(o => o.SingleLine = true).SetMinimumLevel(LogLevel.Information)) : null;
-        var host = new ServiceHost(settings, new DockerServiceContainers(docker), (logging ?? ownLogging!).CreateLogger<ServiceHost>());
+        var loggers = logging ?? ownLogging!;
         if (command == "status")
         {
-            await WriteAsync(output, await host.StatusAsync(stop));
+            await WriteAsync(output, await new ServiceHost(settings, new DockerServiceContainers(docker), loggers.CreateLogger<ServiceHost>()).StatusAsync(stop));
             return 0;
         }
+
+        // the master key the services' keys come from, made at the first start; and the relay that serves each container's endpoint
+        var master = new HostMasterKey(settings.KeyFolder);
+        try
+        {
+            master.Ensure();
+        }
+        catch (Exception e) when (e is DbDataKit.Secrets.Store.KeyPermissionException or IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            await error.WriteLineAsync($"The host's master key in {settings.KeyFolder} cannot be used: {e.Message}");
+            return 1;
+        }
+        await using var endpoints = new HostEndpoints(RelayFolder, new HostApi(master.ServiceKey, loggers.CreateLogger<HostApi>()),
+            new DockerContainerProcesses(settings.Platform), loggers.CreateLogger<HostEndpoints>());
+        if (endpoints.Check() is { } noRelay)
+        {
+            await error.WriteLineAsync(noRelay);
+            return 1;
+        }
+        var host = new ServiceHost(settings, new DockerServiceContainers(docker), loggers.CreateLogger<ServiceHost>()) { Endpoints = endpoints };
 
         IReadOnlyList<ServiceStatus> started;
         try
@@ -92,6 +130,41 @@ public static class HostProgram
         await host.WatchAsync(stop);
         await output.WriteLineAsync("The host service stopped; the service containers keep running.");
         return 0;
+    }
+
+    /// <summary>The host's relay folder: <c>relay</c> beside the program, where its release puts the relay of each container's endpoint.</summary>
+    public static string RelayFolder { get; set; } = Path.Combine(AppContext.BaseDirectory, "relay");
+
+    private static async Task<int> KeyAsync(string command, string file, HostSettings settings, TextReader input, TextWriter output, TextWriter error, CancellationToken stop)
+    {
+        var line = await input.ReadLineAsync(stop);
+        if (string.IsNullOrEmpty(line))
+        {
+            await error.WriteLineAsync("dbdatakit: the passphrase is the first line of standard input, and none came.");
+            return 2;
+        }
+        using var passphrase = DbDataKit.Secrets.SecretValue.From(line);
+        var master = new HostMasterKey(settings.KeyFolder);
+        try
+        {
+            if (command == "key export")
+            {
+                master.Ensure();
+                master.Export(file, passphrase);
+                await output.WriteLineAsync($"The host's master key is in {file}, sealed under the passphrase. Keep the file out of git and the passphrase apart from it; `dbdatakit key import` reads it on the machine that takes this host's place.");
+            }
+            else
+            {
+                var result = await master.ImportAsync(file, passphrase, stop);
+                await output.WriteLineAsync($"The host derives the services' keys from the master key {result.ActiveKeyId} of {file} from its next start. Restart the host service.");
+            }
+            return 0;
+        }
+        catch (Exception e) when (e is DbDataKit.Secrets.Store.SecretStoreException or DbDataKit.Secrets.Store.KeyPermissionException or ArgumentException or IOException or UnauthorizedAccessException)
+        {
+            await error.WriteLineAsync($"dbdatakit: {e.Message}");
+            return 1;
+        }
     }
 
     private static async Task WriteAsync(TextWriter output, IReadOnlyList<ServiceStatus> statuses)

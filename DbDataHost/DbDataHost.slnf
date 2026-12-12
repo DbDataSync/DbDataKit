@@ -3,7 +3,9 @@
     "path": "../DbDataKit.slnx",
     "projects": [
       "DbDataHost/src/DbDataHost/DbDataHost.csproj",
-      "DbDataHost/tests/DbDataHost.Tests/DbDataHost.Tests.csproj"
+      "DbDataHost/src/DbDataHost.Relay/DbDataHost.Relay.csproj",
+      "DbDataHost/tests/DbDataHost.Tests/DbDataHost.Tests.csproj",
+      "DbDataHost/tests/DbDataHost.Tests.Service/DbDataHost.Tests.Service.csproj"
     ]
   }
 }

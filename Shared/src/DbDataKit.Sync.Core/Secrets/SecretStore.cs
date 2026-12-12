@@ -38,7 +38,7 @@ public sealed class SecretStore
     public static SecretStore Open(string dataDirectory, Func<string, string?>? environment = null)
     {
         dataDirectory = Path.GetFullPath(dataDirectory);
-        IKeyProtector? protector = OperatingSystem.IsWindows() ? new DpapiKeyProtector(DpapiEntropy) : null;
+        IKeyProtector? protector = KeyProtectors.ForService(DpapiEntropy, environment);
         var keys = SecretKeys.Open(dataDirectory, new SecretKeyOptions(), protector, environment);
         var store = new EncryptedFileSecretStore(SecretKeys.StoreDirectory(dataDirectory), keys);
 

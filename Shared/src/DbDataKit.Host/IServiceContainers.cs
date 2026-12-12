@@ -42,6 +42,12 @@ public interface IServiceContainers
 
     /// <summary>Removes the container, stopping it first if it still runs. Its volume is kept.</summary>
     Task RemoveAsync(string id, CancellationToken cancel);
+
+    /// <summary>
+    /// Runs <paramref name="command"/> in the running container as the container's own account, with nothing on its standard input, and returns its
+    /// exit code and output. The host runs only the service's own program this way, such as the console's <c>setup invite</c>.
+    /// </summary>
+    Task<(int ExitCode, string Stdout, string Stderr)> ExecAsync(string id, IReadOnlyList<string> command, CancellationToken cancel);
 }
 
 /// <summary>An image on the machine.</summary>
@@ -96,6 +102,12 @@ public enum ServiceContainerState
 public sealed record ServiceContainerSpec(
     string Service, string Name, string Image, string User, string HostFolder, string Volume, IReadOnlyList<string> Networks, IReadOnlyList<int> Publish, string Host)
 {
+    /// <summary>
+    /// The variables the container gets beside its image's own, as <c>NAME=value</c>: the host's fixed ones for the service
+    /// (<see cref="HostedService.FixedVariables"/>), never one from the settings file.
+    /// </summary>
+    public IReadOnlyList<string> Variables { get; init; } = [];
+
     /// <summary>The label that marks a container, volume or network the host made; its value is the host's prefix.</summary>
     public const string HostLabel = "dbdatakit.host";
 
@@ -112,6 +124,12 @@ public sealed record ServiceContainerSpec(
     public const string VolumePath = "/volume";
 
     /// <summary>
+    /// The host's relay folder, mounted read-only at <see cref="HostEndpoints.RelayMount"/>, when the host serves the container an endpoint
+    /// (<see cref="HostEndpoints"/>); the container is then told the endpoint in <c>DBDATAKIT_HOST_ENDPOINT</c>. Null for a container with no endpoint.
+    /// </summary>
+    public string? RelayFolder { get; init; }
+
+    /// <summary>
     /// A hash of everything the spec asks for. A running container whose label holds the same fingerprint is what the settings ask for, and the host
     /// adopts it; another fingerprint (a new image digest, another port) makes the host replace the container.
     /// </summary>
@@ -119,7 +137,10 @@ public sealed record ServiceContainerSpec(
     {
         get
         {
-            var text = JsonSerializer.Serialize(new object[] { Service, Name, Image, User, HostFolder, Volume, Networks, Publish, Host });
+            object[] parts = RelayFolder is null
+                ? [Service, Name, Image, User, HostFolder, Volume, Networks, Publish, Host, Variables]
+                : [Service, Name, Image, User, HostFolder, Volume, Networks, Publish, Host, Variables, RelayFolder];
+            var text = JsonSerializer.Serialize(parts);
             return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)))[..32];
         }
     }

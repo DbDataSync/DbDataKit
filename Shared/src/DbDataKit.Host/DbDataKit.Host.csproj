@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <RootNamespace>DbDataKit.Host</RootNamespace>
-    <Description>The host service: its settings file (host/1), the service containers it starts through one platform interface (Docker or rootful Podman on Linux), the checks of each service's host folder, and the start, watch and adoption of the containers.</Description>
+    <Description>The host service: its settings file (host/1), the service containers it starts through one platform interface (Docker or rootful Podman on Linux), the checks of each service's host folder, the start, watch and adoption of the containers, the host API's endpoint in each container and the master key the key of each service is derived from.</Description>
     <IsPackable>true</IsPackable>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
@@ -10,6 +10,8 @@
     <ProjectReference Include="..\DbDataKit.Config.Yaml\DbDataKit.Config.Yaml.csproj" />
     <ProjectReference Include="..\DbDataKit.Hosting.Startup\DbDataKit.Hosting.Startup.csproj" />
     <ProjectReference Include="..\DbDataKit.Sandbox\DbDataKit.Sandbox.csproj" />
+    <ProjectReference Include="..\DbDataKit.Sandbox.Relay\DbDataKit.Sandbox.Relay.csproj" />
+    <ProjectReference Include="..\DbDataKit.Secrets.Windows\DbDataKit.Secrets.Windows.csproj" />
     <InternalsVisibleTo Include="DbDataKit.Host.Tests" />
   </ItemGroup>
 </Project>

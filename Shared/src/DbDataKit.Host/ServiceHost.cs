@@ -1,3 +1,4 @@
+using DbDataKit.Hosting.Startup;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -6,7 +7,8 @@ namespace DbDataKit.Host;
 /// <summary>
 /// The host service's work on the service containers: at its start it adopts the containers it finds running as the settings ask, replaces those
 /// made from other settings, starts the rest and removes those of services the machine no longer runs; then it watches them and starts again a
-/// container that stops. Every call to the platform goes through <see cref="IServiceContainers"/>.
+/// container that stops. Before it starts a service other than the console, it joins it to the console that runs beside it (<see cref="ServiceJoins"/>).
+/// Every call to the platform goes through <see cref="IServiceContainers"/>.
 /// Design: docs/host-service.md#what-the-host-does-at-its-start
 /// </summary>
 public sealed class ServiceHost(HostSettings settings, IServiceContainers platform, ILogger? log = null, TimeProvider? clock = null)
@@ -14,9 +16,18 @@ public sealed class ServiceHost(HostSettings settings, IServiceContainers platfo
     private readonly ILogger log = log ?? NullLogger.Instance;
     private readonly TimeProvider clock = clock ?? TimeProvider.System;
     private readonly Dictionary<string, Restart> restarts = new(StringComparer.Ordinal);
+    private readonly ServiceJoins joins = new(platform, clock);
+    // the services started while the console could not make their join request; the watch joins them once it can
+    private readonly HashSet<string> unjoined = new(StringComparer.Ordinal);
 
     /// <summary>The settings the host runs with.</summary>
     public HostSettings Settings => settings;
+
+    /// <summary>
+    /// The host API's endpoint in each container, or null for a host that serves none: each container then gets the host's relay folder and the
+    /// variable that names its endpoint, and the host starts the container's relay once it runs and again whenever it finds the relay gone.
+    /// </summary>
+    public HostEndpoints? Endpoints { get; init; }
 
     /// <summary>
     /// Brings the platform to what the settings ask, and returns each service's state. A service whose image or host folder is not right is not started,
@@ -33,7 +44,7 @@ public sealed class ServiceHost(HostSettings settings, IServiceContainers platfo
         }
         var statuses = new List<ServiceStatus>();
         foreach (var service in settings.Services)
-            statuses.Add(await StartServiceAsync(service, cancel));
+            statuses.Add(await StartServiceAsync(service, waitForConsole: true, cancel));
         return statuses;
     }
 
@@ -77,7 +88,8 @@ public sealed class ServiceHost(HostSettings settings, IServiceContainers platfo
     /// <summary>
     /// One look at the containers: a container that stopped is started again, at once the first time and then after a wait that doubles up to
     /// <see cref="HostSettings.MaxRestartDelaySeconds"/>, so a service that fails at its start does not run in a tight loop. A container that has
-    /// run for that long since its last start counts as well again. A container that is missing is made again from the settings.
+    /// run for that long since its last start counts as well again. A container that is missing is made again from the settings. A running service
+    /// that was started before the console could make its join request gets one now, and is started again to join.
     /// </summary>
     public async Task CheckAsync(CancellationToken cancel)
     {
@@ -89,6 +101,9 @@ public sealed class ServiceHost(HostSettings settings, IServiceContainers platfo
             {
                 if (restarts.TryGetValue(service.Name, out var r) && now - r.At > TimeSpan.FromSeconds(settings.MaxRestartDelaySeconds))
                     restarts.Remove(service.Name);
+                if (unjoined.Contains(service.Name) && found.Host == settings.Prefix) await JoinRunningAsync(service, found, cancel);
+                if (Endpoints is { } endpoints && found.Host == settings.Prefix && !endpoints.IsOpen(service.Name, found.Id))
+                    await endpoints.EnsureAsync(service.Name, found.Id, cancel);
                 continue;
             }
             var restart = restarts.GetValueOrDefault(service.Name);
@@ -97,7 +112,7 @@ public sealed class ServiceHost(HostSettings settings, IServiceContainers platfo
                 log.LogWarning("The {Service}'s container {Container} stopped (exit code {ExitCode}); the host starts it again.", service.Name, found.Name, found.ExitCode);
             else
                 log.LogWarning("The {Service}'s container is gone; the host makes it again.", service.Name);
-            var status = await StartServiceAsync(service, cancel);
+            var status = await StartServiceAsync(service, waitForConsole: false, cancel);
             var delay = restart is null ? TimeSpan.FromSeconds(settings.WatchSeconds)
                 : TimeSpan.FromSeconds(Math.Min(settings.MaxRestartDelaySeconds, restart.Delay.TotalSeconds * 2));
             restarts[service.Name] = new Restart(now, delay);
@@ -114,7 +129,7 @@ public sealed class ServiceHost(HostSettings settings, IServiceContainers platfo
     /// <summary>The service's host folder: <c>/etc/dbdatakit/runner</c>.</summary>
     public string HostFolder(HostedService service) => Path.Combine(settings.Folders, service.Name);
 
-    private async Task<ServiceStatus> StartServiceAsync(HostedService service, CancellationToken cancel)
+    private async Task<ServiceStatus> StartServiceAsync(HostedService service, bool waitForConsole, CancellationToken cancel)
     {
         var image = await platform.ImageAsync(service.Image, cancel);
         if (image is null)
@@ -149,7 +164,11 @@ public sealed class ServiceHost(HostSettings settings, IServiceContainers platfo
 
         var running = settings.Services.Select(s => s.Service).ToList();
         var spec = new ServiceContainerSpec(service.Name, ContainerName(service), service.Image, $"{account.Uid}:{account.Gid}", folder, VolumeName(service),
-            ServicePairs.NetworksOf(settings.Prefix, service.Service, running), service.Publish, settings.Prefix);
+            ServicePairs.NetworksOf(settings.Prefix, service.Service, running), service.Publish, settings.Prefix)
+        {
+            Variables = service.FixedVariables,
+            RelayFolder = Endpoints?.RelayFolder,
+        };
 
         var found = await platform.FindAsync(spec.Name, cancel);
         if (found is not null && found.Host != settings.Prefix)
@@ -163,14 +182,85 @@ public sealed class ServiceHost(HostSettings settings, IServiceContainers platfo
         if (found is { State: ServiceContainerState.Running })
         {
             log.LogInformation("The host adopts the {Service}'s running container {Container}.", service.Name, found.Name);
+            // a service the host started before the console could join it, under an earlier run of the host, is joined now
+            if (await JoinAsync(service, account, folder, waitForConsole: false, cancel) is JoinStep.Written) await RestartToJoinAsync(service, found.Id, cancel);
+            if (Endpoints is { } adopted) await adopted.EnsureAsync(service.Name, found.Id, cancel);
             return new ServiceStatus(service.Name, found.Id, found.State, found.Health, null);
         }
         var id = found?.Id ?? await platform.CreateAsync(spec, cancel);
+        await JoinAsync(service, account, folder, waitForConsole, cancel);
         await platform.StartAsync(id, cancel);
         log.LogInformation("The host started the {Service} ({Image}) in the container {Container}.", service.Name, service.Image, spec.Name);
+        if (Endpoints is { } endpoints) await endpoints.EnsureAsync(service.Name, id, cancel);
         var started = await platform.FindAsync(id, cancel);
         return new ServiceStatus(service.Name, id, started?.State ?? ServiceContainerState.Other, started?.Health, null);
     }
+
+    /// <summary>
+    /// Makes sure a service other than the console joins the console of this machine at its start (<see cref="ServiceJoins.PrepareAsync"/>). With
+    /// <paramref name="waitForConsole"/>, waits up to <see cref="HostSettings.JoinWaitSeconds"/> for the console's health check to pass first. When the
+    /// console does not run here, nothing is done; when it is not ready or its command fails, the service is remembered and joined by the watch.
+    /// </summary>
+    private async Task<JoinStep?> JoinAsync(HostedService service, (long Uid, long Gid) account, string folder, bool waitForConsole, CancellationToken cancel)
+    {
+        if (service.Service == SuiteServices.Console || settings.Services.FirstOrDefault(s => s.Service == SuiteServices.Console) is not { } console) return null;
+        var ready = await ConsoleReadyAsync(console, waitForConsole, cancel);
+        if (ready is null)
+        {
+            if (unjoined.Add(service.Name))
+                log.LogWarning("The host starts the {Service} without a join request: the console's container {Container} is not running and healthy yet. The host joins the {Service} once it is.",
+                    service.Name, ContainerName(console), service.Name);
+            return null;
+        }
+        try
+        {
+            var step = await joins.PrepareAsync(ready.Id, service, folder, account.Uid, account.Gid, cancel);
+            unjoined.Remove(service.Name);
+            if (step == JoinStep.Written)
+                log.LogInformation("The host wrote the {Service}'s join request into {Folder}; the {Service} joins the console at {Console} at its start.",
+                    service.Name, folder, service.Name, ServiceJoins.ConsoleAddress);
+            return step;
+        }
+        catch (Exception e) when (e is ServiceJoinException or IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            unjoined.Add(service.Name);
+            log.LogWarning(e, "The host could not join the {Service} to the console; it tries again in {Seconds} seconds.", service.Name, settings.WatchSeconds);
+            return null;
+        }
+    }
+
+    // a running service that has no join yet: once the console makes its request, the service is started again and joins at that start
+    private async Task JoinRunningAsync(HostedService service, ServiceContainer found, CancellationToken cancel)
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var image = await platform.ImageAsync(service.Image, cancel);
+        if (image is null || HostFolders.ImageAccount(image.User) is not { } account) return;
+        if (await JoinAsync(service, account, HostFolder(service), waitForConsole: false, cancel) is JoinStep.Written or JoinStep.Waiting)
+            await RestartToJoinAsync(service, found.Id, cancel);
+    }
+
+    private async Task RestartToJoinAsync(HostedService service, string id, CancellationToken cancel)
+    {
+        log.LogInformation("The host starts the {Service} again, so it joins the console.", service.Name);
+        await platform.StopAsync(id, StopSeconds, cancel);
+        await platform.StartAsync(id, cancel);
+    }
+
+    // the console's container when it runs and its health check passes (or its image has none); with wait, polled until JoinWaitSeconds have passed
+    private async Task<ServiceContainer?> ConsoleReadyAsync(HostedService console, bool wait, CancellationToken cancel)
+    {
+        var until = clock.GetUtcNow().AddSeconds(settings.JoinWaitSeconds);
+        while (true)
+        {
+            var found = await platform.FindAsync(ContainerName(console), cancel);
+            if (found is { State: ServiceContainerState.Running, Health: null or "healthy" } && found.Host == settings.Prefix) return found;
+            if (!wait || clock.GetUtcNow() >= until || found is null or { State: not ServiceContainerState.Running }) return null;
+            await Task.Delay(TimeSpan.FromSeconds(1), clock, cancel);
+        }
+    }
+
+    /// <summary>How long a service's process has to end when the host stops its container, in seconds.</summary>
+    public const int StopSeconds = 30;
 
     private ServiceStatus Refused(HostedService service, string problem, Exception? cause = null)
     {

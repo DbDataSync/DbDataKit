@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- dbdatakit-relay: the relay of a service container's endpoint. The host service ships it in relay/ beside its program and mounts that folder
+       read-only into every service container, where the image's dotnet runs it; so it is framework-dependent, without an apphost, and rolls forward
+       to a newer runtime in an image. Design: docs/host-service.md#the-host-api -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>dbdatakit-relay</AssemblyName>
+    <RootNamespace>DbDataHost.Relay</RootNamespace>
+    <UseAppHost>false</UseAppHost>
+    <RollForward>LatestMajor</RollForward>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <DbDataKitReference Include="Sandbox.Relay" />
+  </ItemGroup>
+</Project>

@@ -32,8 +32,11 @@ public sealed record JoinRequestFile(Uri Console, string ConsoleThumbprint, stri
         return new JoinRequestFile(new Uri(console), thumbprint, normal, address is null ? null : new Uri(address));
     }
 
-    /// <summary>Writes the request to <paramref name="path"/>, replacing one that is there.</summary>
-    public void Write(string path)
+    /// <summary>
+    /// The request as its file holds it. <c>setup invite --format json</c> gives this text to the host service, which writes it into the server's
+    /// host folder as the server's own account.
+    /// </summary>
+    public string Text()
     {
         var text = new StringBuilder()
             .Append("# A join this server makes at its next start; the service deletes this file once it has joined. It holds a single-use token: do not copy it.\n")
@@ -42,13 +45,18 @@ public sealed record JoinRequestFile(Uri Console, string ConsoleThumbprint, stri
             .Append("console_thumbprint: ").Append(YamlText.Scalar(Thumbprints.Format(ConsoleThumbprint))).Append('\n')
             .Append("token: ").Append(YamlText.Scalar(Token)).Append('\n');
         if (Address is not null) text.Append("address: ").Append(YamlText.Scalar(Text(Address))).Append('\n');
+        return text.ToString();
+    }
 
+    /// <summary>Writes the request to <paramref name="path"/>, replacing one that is there.</summary>
+    public void Write(string path)
+    {
         var full = Path.GetFullPath(path);
         Directory.CreateDirectory(Path.GetDirectoryName(full)!);
         var temp = full + "." + Guid.NewGuid().ToString("N")[..8] + ".tmp";
         var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write };
         if (!OperatingSystem.IsWindows()) options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
-        using (var stream = new FileStream(temp, options)) stream.Write(new UTF8Encoding(false).GetBytes(text.ToString()));
+        using (var stream = new FileStream(temp, options)) stream.Write(new UTF8Encoding(false).GetBytes(Text()));
         File.Move(temp, full, overwrite: true);
     }
 

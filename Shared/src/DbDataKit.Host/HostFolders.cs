@@ -64,6 +64,35 @@ public static partial class HostFolders
         return null;
     }
 
+    /// <summary>
+    /// Writes <paramref name="content"/> as <paramref name="path"/> in a service's host folder, owned by the service's account
+    /// <paramref name="uid"/>:<paramref name="gid"/> with mode 0600, replacing a file that is there. The folder belongs to the service, which could put a
+    /// link in the host's way, so the host makes a new file of its own name (a link or a file already there fails), changes the owner of the file it
+    /// opened rather than of a path, and renames it into place (a rename replaces a link and never follows it).
+    /// </summary>
+    public static void WriteOwnedFile(string path, ReadOnlySpan<byte> content, long uid, long gid)
+    {
+        var temp = $"{path}.{Guid.NewGuid():N}.tmp";
+        var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write, UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite };
+        try
+        {
+            using (var stream = new FileStream(temp, options))
+            {
+                stream.Write(content);
+                stream.Flush(flushToDisk: true);
+                if (FileChown(stream.SafeFileHandle, (int)uid, (int)gid) != 0)
+                    throw new IOException($"The host could not give {temp} to the account {uid}:{gid} (errno {Marshal.GetLastPInvokeError()}).");
+            }
+            File.Move(temp, path, overwrite: true);
+        }
+        catch
+        {
+            // the error on its way out is the one to report; a temporary file left behind is only clutter
+            try { File.Delete(temp); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            throw;
+        }
+    }
+
     private static string Octal(int mode) => "0" + Convert.ToString(mode & 0xFFF, 8).PadLeft(3, '0');
 
     private static bool Exists(string path)
@@ -111,6 +140,9 @@ public static partial class HostFolders
 
     [LibraryImport("libc", EntryPoint = "chown", SetLastError = true, StringMarshalling = StringMarshalling.Utf8)]
     private static partial int Chown(string path, int owner, int group);
+
+    [LibraryImport("libc", EntryPoint = "fchown", SetLastError = true)]
+    private static partial int FileChown(Microsoft.Win32.SafeHandles.SafeFileHandle file, int owner, int group);
 
     [LibraryImport("libc", EntryPoint = "geteuid")]
     private static partial uint GetEffectiveUid();

@@ -21,6 +21,7 @@ public sealed class ServiceHostTests : IDisposable
 
     private FakeContainers Platform() => new() { User = TestAccount.User(root) };
 
+
     [Fact]
     public async Task At_its_start_the_host_adopts_a_running_container_of_the_same_settings_and_replaces_one_of_other_settings()
     {
@@ -131,6 +132,154 @@ public sealed class ServiceHostTests : IDisposable
         Assert.Equal(ServiceContainerState.Running, status.State);
     }
 
+    // the console's answers to the host's commands, as `--format json` writes them
+    private static (int, string, string) ConsoleAnswer(object data, int exit = 0, string[]? errors = null) =>
+        (exit, System.Text.Json.JsonSerializer.Serialize(new { schema = "dbdatakit-console.output/1", exit_code = exit, ok = exit == 0, data, messages = Array.Empty<string>(), errors = errors ?? [] }), "");
+
+    private const string Request = "# a join request\nschema: join-request/1\nconsole: https://console:7800\n";
+
+    // a console that lists the servers in `listed` and makes a request for each invite, counting the invites
+    private static Func<string, IReadOnlyList<string>, (int, string, string)> Console(List<string> listed, List<string> invites) => (_, command) =>
+    {
+        if (command[1] == "instance")
+            return ConsoleAnswer(new { instances = listed.Select(l => new { id = l, name = l, url = $"https://{l}:7840/", fingerprint = "x" }) });
+        if (command[1] != "setup") return (2, "", "unknown");
+        var answer = ConsoleAnswer(new { request = Request + $"# {invites.Count}\n", command = "...", product = command[3] });
+        invites.Add(command[3]);
+        return answer;
+    };
+
+    [Fact]
+    public async Task The_host_writes_a_service_s_join_request_from_the_console_into_its_host_folder_before_it_starts_it()
+    {
+        if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
+        var platform = Platform();
+        List<string> listed = [], invites = [];
+        platform.Exec = Console(listed, invites);
+        platform.BeforeStart = id => platform.Started.Add((id, File.Exists(Path.Combine(root, "runner", "join-request.yaml"))));
+
+        var statuses = await new ServiceHost(Settings(SuiteServices.Console, SuiteServices.Runner), platform).StartAsync(Cancel);
+
+        // the console started first, without a request; the runner after its request was written
+        Assert.Equal([(statuses[0].Container!, false), (statuses[1].Container!, true)], platform.Started);
+        Assert.Equal(["runner"], invites);
+        var (console, command) = platform.Commands.Last();
+        Assert.Equal(statuses[0].Container, console);
+        Assert.Equal(["dbdatakit-console", "setup", "invite", "runner", "--url", "https://console:7800", "--minutes", "15", "--format", "json"], command);
+        var request = Path.Combine(root, "runner", "join-request.yaml");
+        Assert.StartsWith(Request, File.ReadAllText(request));
+        var (_, uid, gid, mode) = HostFolders.Stat(request);
+        Assert.Equal(TestAccount.User(root), $"{uid}:{gid}");
+        Assert.Equal(0x180, mode);   // 0600
+        Assert.Equal([], Directory.GetFiles(Path.Combine(root, "runner"), "*.tmp"));
+
+        // the runner joined and took its request: a host that starts again asks the console and writes nothing
+        File.Delete(request);
+        listed.Add("runner");
+        platform.Stop(statuses[1].Container!);
+        await new ServiceHost(Settings(SuiteServices.Console, SuiteServices.Runner), platform).StartAsync(Cancel);
+        Assert.Equal(["runner"], invites);
+        Assert.False(File.Exists(request));
+    }
+
+    [Fact]
+    public async Task A_request_still_waiting_is_left_for_the_service_and_one_whose_token_has_ended_is_replaced()
+    {
+        if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
+        var platform = Platform();
+        List<string> listed = [], invites = [];
+        platform.Exec = Console(listed, invites);
+        var host = new ServiceHost(Settings(SuiteServices.Console, SuiteServices.Workspace), platform);
+        var workspace = (await host.StartAsync(Cancel))[1].Container!;
+        var request = Path.Combine(root, "workspace", "join-request.yaml");
+        Assert.Equal(["workspace"], invites);
+
+        // the workspace stops before it joined: its request is younger than the token, so it is left for its next start
+        platform.Stop(workspace);
+        await host.CheckAsync(Cancel);
+        Assert.Equal(["workspace"], invites);
+
+        // a request older than the token's 15 minutes is replaced by a new one
+        File.SetLastWriteTimeUtc(request, DateTime.UtcNow.AddMinutes(-16));
+        platform.Stop(workspace);
+        await new ServiceHost(Settings(SuiteServices.Console, SuiteServices.Workspace), platform).StartAsync(Cancel);
+        Assert.Equal(["workspace", "workspace"], invites);
+        Assert.EndsWith("# 1\n", File.ReadAllText(request));
+    }
+
+    [Fact]
+    public async Task A_service_started_while_the_console_is_not_ready_is_joined_and_started_again_once_it_is()
+    {
+        if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
+        var platform = Platform();
+        List<string> listed = [], invites = [];
+        platform.Exec = Console(listed, invites);
+        platform.Health = "starting";
+        var host = new ServiceHost(Settings(SuiteServices.Console, SuiteServices.Gateway) with { JoinWaitSeconds = 0 }, platform);
+
+        var statuses = await host.StartAsync(Cancel);
+
+        Assert.Equal(ServiceContainerState.Running, statuses[1].State);
+        Assert.Empty(invites);
+        var gateway = statuses[1].Container!;
+        Assert.Equal(1, platform.Starts[gateway]);
+
+        // the console's health check passes: the watch writes the Gateway's request and starts the Gateway again, once
+        platform.Health = "healthy";
+        await host.CheckAsync(Cancel);
+        Assert.Equal(["gateway"], invites);
+        Assert.Equal(2, platform.Starts[gateway]);
+        Assert.True(File.Exists(Path.Combine(root, "gateway", "join-request.yaml")));
+        listed.Add("gateway");
+        await host.CheckAsync(Cancel);
+        Assert.Equal(2, platform.Starts[gateway]);
+    }
+
+    [Fact]
+    public async Task A_console_command_that_fails_does_not_keep_the_service_from_starting_and_the_watch_tries_again()
+    {
+        if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
+        var platform = Platform();
+        List<string> listed = [], invites = [];
+        var answer = Console(listed, invites);
+        var failing = true;
+        platform.Exec = (id, command) => failing && command[1] == "setup" ? ConsoleAnswer(new { }, 1, ["The console in /data has no certificate yet."]) : answer(id, command);
+        var log = new ListLogger();
+        var host = new ServiceHost(Settings(SuiteServices.Console, SuiteServices.Runner), platform, log);
+
+        var statuses = await host.StartAsync(Cancel);
+
+        Assert.Equal(ServiceContainerState.Running, statuses[1].State);
+        Assert.Contains(log.Entries, e => e.Message.Contains("could not join the runner") && e.Exception!.Message.Contains("exited with 1: The console in /data has no certificate yet."));
+        failing = false;
+        await host.CheckAsync(Cancel);
+        Assert.Equal(["runner"], invites);
+        Assert.Equal(2, platform.Starts[statuses[1].Container!]);
+    }
+
+    [Fact]
+    public async Task Only_the_Gateway_gets_a_variable_from_the_host_its_management_API_on_the_container_s_addresses()
+    {
+        if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
+        var platform = Platform();
+        await new ServiceHost(Settings([.. SuiteServices.All]), platform).StartAsync(Cancel);
+        Assert.Equal(["DBDATAKIT_Gateway__Management__Listen=https://0.0.0.0:7822"], platform.Created.Single(s => s.Service == "gateway").Variables);
+        Assert.All(platform.Created.Where(s => s.Service != "gateway"), s => Assert.Empty(s.Variables));
+    }
+
+    /// <summary>A logger that keeps what it is given.</summary>
+    private sealed class ListLogger : Microsoft.Extensions.Logging.ILogger
+    {
+        public List<(string Message, Exception? Exception)> Entries { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel logLevel) => true;
+
+        public void Log<TState>(Microsoft.Extensions.Logging.LogLevel logLevel, Microsoft.Extensions.Logging.EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+            Entries.Add((formatter(state, exception), exception));
+    }
+
     /// <summary>A container platform in memory: it keeps what it was asked to make and lets a test stop a container.</summary>
     private sealed class FakeContainers : IServiceContainers
     {
@@ -142,6 +291,13 @@ public sealed class ServiceHostTests : IDisposable
         public List<ServiceContainerSpec> Created { get; } = [];
         public List<string> Removed { get; } = [];
         public Dictionary<string, int> Starts { get; } = [];
+        public List<(string Id, bool RequestWritten)> Started { get; } = [];
+        public List<(string Id, IReadOnlyList<string> Command)> Commands { get; } = [];
+        public Func<string, IReadOnlyList<string>, (int, string, string)> Exec { get; set; } = (_, _) => (127, "", "no such command");
+        public Action<string>? BeforeStart { get; set; }
+
+        /// <summary>The health every container reports; null as for an image with no health check.</summary>
+        public string? Health { get; set; }
 
         public string Name => "fake";
 
@@ -157,7 +313,13 @@ public sealed class ServiceHostTests : IDisposable
             Task.FromResult<IReadOnlyList<ServiceContainer>>([.. containers.Values.Where(c => c.Host == host)]);
 
         public Task<ServiceContainer?> FindAsync(string name, CancellationToken cancel) =>
-            Task.FromResult(containers.Values.FirstOrDefault(c => c.Name == name || c.Id == name));
+            Task.FromResult(containers.Values.FirstOrDefault(c => c.Name == name || c.Id == name) is { } found ? found with { Health = Health } : null);
+
+        public Task<(int ExitCode, string Stdout, string Stderr)> ExecAsync(string id, IReadOnlyList<string> command, CancellationToken cancel)
+        {
+            Commands.Add((id, command));
+            return Task.FromResult(Exec(id, command));
+        }
 
         public Task<string> CreateAsync(ServiceContainerSpec spec, CancellationToken cancel)
         {
@@ -169,6 +331,7 @@ public sealed class ServiceHostTests : IDisposable
 
         public Task StartAsync(string id, CancellationToken cancel)
         {
+            BeforeStart?.Invoke(id);
             containers[id] = containers[id] with { State = ServiceContainerState.Running };
             Starts[id] = Starts.GetValueOrDefault(id) + 1;
             return Task.CompletedTask;

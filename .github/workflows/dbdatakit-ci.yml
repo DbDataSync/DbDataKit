@@ -49,7 +49,7 @@ jobs:
     with:
       selection: ${{ inputs.selection }}
       suite: console
-      paths: '^(DbDataKit/|Shared/|DbDataBuild/|DbDataSync/|DbDataGateway/|DbDataStore/|DbDataWorkspace/|DbDataRunner/|DbDataSandbox/|dist/compose/|dist/images/|licenses/native/|bun\.pin|duckdb\.pin|Directory\.(Build|Packages)\.props|global\.json|scripts/apt-install\.sh|\.github/(workflows/(dbdatakit-|_)|actions/(setup-product|apt-cache|duckdb-cache|native-cache|bun-cache|playwright-chromium)))'
+      paths: '^(DbDataKit/|DbDataHost/|Shared/|DbDataBuild/|DbDataSync/|DbDataGateway/|DbDataStore/|DbDataWorkspace/|DbDataRunner/|DbDataSandbox/|dist/compose/|dist/images/|licenses/native/|bun\.pin|duckdb\.pin|Directory\.(Build|Packages)\.props|global\.json|scripts/apt-install\.sh|\.github/(workflows/(dbdatakit-|_)|actions/(setup-product|apt-cache|duckdb-cache|native-cache|bun-cache|playwright-chromium)))'
 
   # The host, its sign-in and its command line run on both systems; the Windows service registration is only exercised here against fakes.
   test:
@@ -295,7 +295,8 @@ jobs:
   # of the services' programs. The console's image becomes healthy on its own and serves its web app. Then each compose file of dist/compose starts the
   # images with the console: the console's settings list its members under setup.members, and each joins the console at its first start through the
   # shared volume `join`, with no command typed, each service running as its own user (docs/install.md, "Members the console joins at its start").
-  # In services.yml a Build refresh then runs as a task of the Runner's container, with the Build runtime package this job publishes.
+  # In services.yml a Build refresh then runs as a task of the Runner's container, with the Build runtime package this job publishes. Last, the host
+  # service starts the same images and joins the services to the console.
   images:
     needs: changes
     if: ${{ needs.changes.outputs.build == 'true' && needs.changes.outputs.own == 'true' }}
@@ -381,3 +382,11 @@ jobs:
         run: dist/compose/check.sh --build-refresh "$RUNNER_TEMP/build-runtime" dist/compose/services.yml dbdatakit-gateway dbdatakit-runner dbdatakit-workspace
       - name: The apps test's setup (quickstart.yml, docs/apps-testing.md)
         run: dist/compose/check.sh dist/compose/quickstart.yml dbdatakit-gateway
+      # The host service (DbDataHost/) with the same images: it starts the four services with its fixed options and joins each to the console with
+      # nothing typed (DbDataHost/tests/check-images.sh; docs/host-service.md, "Joining the services"). It runs as root, as the host service does;
+      # sudo keeps the .NET the job set up.
+      - name: The host service starts the images and joins the services to the console
+        run: |
+          dotnet publish DbDataHost/src/DbDataHost -c Release -o "$RUNNER_TEMP/host"
+          sudo env "DOTNET_ROOT=$(dirname "$(readlink -f "$(command -v dotnet)")")" DbDataHost/tests/check-images.sh "$RUNNER_TEMP/host/dbdatakit" \
+            console=dbdatakit-console:dev gateway=dbdatakit-gateway:dev runner=dbdatakit-runner:dev workspace=dbdatakit-workspace:dev

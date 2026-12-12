@@ -54,7 +54,7 @@ public sealed class AppsClientStore(string directory)
     public Task<ConsoleIdentity> IdentityAsync(Func<string, string?>? environment = null, CancellationToken ct = default)
     {
         System.IO.Directory.CreateDirectory(Directory);
-        IKeyProtector? protector = OperatingSystem.IsWindows() ? new DbDataKit.Secrets.Windows.DpapiKeyProtector(Encoding.UTF8.GetBytes("DbDataGatewayClient")) : null;
+        IKeyProtector? protector = DbDataKit.Secrets.Windows.KeyProtectors.ForService(Encoding.UTF8.GetBytes("DbDataGatewayClient"));
         var store = new EncryptedFileSecretStore(SecretKeys.StoreDirectory(Directory), SecretKeys.Open(Directory, new SecretKeyOptions(), protector, environment));
         return new ConsoleKeyStore(store, store).GetOrCreateAsync(ct);
     }

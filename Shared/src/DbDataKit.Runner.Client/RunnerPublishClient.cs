@@ -65,7 +65,7 @@ public sealed class RunnerClientStore(string directory)
     public Task<ConsoleIdentity> IdentityAsync(Func<string, string?>? environment = null, CancellationToken ct = default)
     {
         System.IO.Directory.CreateDirectory(Directory);
-        IKeyProtector? protector = OperatingSystem.IsWindows() ? new DbDataKit.Secrets.Windows.DpapiKeyProtector(Encoding.UTF8.GetBytes("DbDataRunnerClient")) : null;
+        IKeyProtector? protector = DbDataKit.Secrets.Windows.KeyProtectors.ForService(Encoding.UTF8.GetBytes("DbDataRunnerClient"));
         var store = new EncryptedFileSecretStore(SecretKeys.StoreDirectory(Directory), SecretKeys.Open(Directory, new SecretKeyOptions(), protector, environment));
         return new ConsoleKeyStore(store, store).GetOrCreateAsync(ct);
     }
