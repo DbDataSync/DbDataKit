@@ -187,7 +187,7 @@ public static class GatewayHost
         {
             var current = sp.GetRequiredService<IOptionsMonitor<GatewayOptions>>().CurrentValue;
             var log = sp.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataGateway.Semantic");
-            var loaded = SemanticModelsLoader.Load(current, ResolveDataDirectory(current), sp.GetRequiredService<SecretsRuntime>(), problem => log.LogWarning("{Problem}", problem));
+            var loaded = SemanticModelsLoader.Load(current, ResolveHostDirectory(current), sp.GetRequiredService<SecretsRuntime>(), problem => log.LogWarning("{Problem}", problem));
             // the saved queries people keep for themselves (J27) are looked up in the state database
             loaded.UserQueries = sp.GetRequiredService<DbDataGateway.Server.State.SavedQueryStore>();
             // a record of every statement (SL23)
@@ -197,10 +197,10 @@ public static class GatewayHost
             // the key of the hash mask of a column rule (plan 22a GP13): the group's, made on first use, the same on every instance and across restarts
             loaded.MaskKey = sp.GetRequiredService<DbDataGateway.Server.State.GroupMaskKey>().Current;
             // a changed server.yaml is applied to the models without a restart; the first pass only learns which names the file gives
-            var directory = ResolveDataDirectory(current);
+            var directory = ResolveHostDirectory(current);
             var configured = SemanticModelsLoader.Reload(loaded, current, directory, new HashSet<string>(), _ => { });
             sp.GetRequiredService<IOptionsMonitor<GatewayOptions>>().OnChange((changed, _) =>
-                configured = SemanticModelsLoader.Reload(loaded, changed, ResolveDataDirectory(changed), configured, problem => log.LogWarning("{Problem}", problem), sp.GetRequiredService<PublishedSemanticModels>()));
+                configured = SemanticModelsLoader.Reload(loaded, changed, ResolveHostDirectory(changed), configured, problem => log.LogWarning("{Problem}", problem), sp.GetRequiredService<PublishedSemanticModels>()));
             return loaded;
         });
         // the definitions published to the group, in its state (plan 20 O03): each instance follows them, so a publish through any of them, or by a publisher since stopped, is served by all
@@ -209,7 +209,7 @@ public static class GatewayHost
             problem => sp.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataGateway.Semantic").LogWarning("{Problem}", problem)));
         // the data sources a client publishes to a group (O04b), written where the configuration reads them, which is then read again
         services.AddSingleton(sp => new PublishedDataSources(sp.GetRequiredService<DbDataKit.State.DefinitionStore>(),
-            ResolveDataDirectory(sp.GetRequiredService<IOptionsMonitor<GatewayOptions>>().CurrentValue),
+            ResolveHostDirectory(sp.GetRequiredService<IOptionsMonitor<GatewayOptions>>().CurrentValue),
             () => ((IConfigurationRoot)sp.GetRequiredService<IConfiguration>()).Providers.OfType<GatewayConfigDirectoryProvider>().FirstOrDefault()?.ReloadNow(),
             problem => sp.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataGateway.Definitions").LogWarning("{Problem}", problem)));
         // the master data models a DbDataStore server publishes to the group (O10)
@@ -432,12 +432,26 @@ public static class GatewayHost
         });
     }
 
-    public static string ResolveDataDirectory(GatewayOptions options)
+    /// <summary>
+    /// The folder of the Gateway's working files: its certificate, the secret store and its key ring, the identity home's keys, the apps, the export
+    /// component and the audit files. It is <see cref="VolumeOf"/> the data folder (<see cref="ResolveHostDirectory"/>).
+    /// Design: docs/install.md#the-data-folder-and-the-volume
+    /// </summary>
+    public static string ResolveDataDirectory(GatewayOptions options) => VolumeOf(ResolveHostDirectory(options));
+
+    /// <summary>
+    /// The Gateway's data folder: its configuration repository (<c>config/</c>, with <c>server.yaml</c>), the join request, the first-run invitation
+    /// and the startup logs. <c>dataDirectory</c> in the settings, else <c>DBDATAKIT_DATA_GATEWAY</c>, or the folder gateway under <c>DBDATAKIT_DATA</c>,
+    /// else the machine folder (%ProgramData%\DbDataKit\gateway, /var/lib/dbdatakit/gateway).
+    /// </summary>
+    public static string ResolveHostDirectory(GatewayOptions options)
     {
         if (!string.IsNullOrWhiteSpace(options.DataDirectory)) return Path.GetFullPath(options.DataDirectory);
-        // DBDATAKIT_DATA_GATEWAY, or the folder gateway under DBDATAKIT_DATA, else the machine folder (%ProgramData%\DbDataKit\gateway, /var/lib/dbdatakit/gateway)
         return Path.GetFullPath(DbDataKit.State.SuiteEnvironment.ResolveServiceFolder("gateway"));
     }
+
+    /// <summary>The volume folder of a data folder: <c>DBDATAKIT_VOLUME_GATEWAY</c>, else the data folder itself.</summary>
+    public static string VolumeOf(string dataFolder, Func<string, string?>? environment = null) => DbDataKit.State.SuiteEnvironment.VolumeFolder("gateway", dataFolder, environment);
 }
 
 /// <summary>Housekeeping: drops expired sessions and the Flight SQL results and statements nobody came back for.</summary>

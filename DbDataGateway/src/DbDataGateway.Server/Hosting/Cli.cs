@@ -66,7 +66,7 @@ public static class Cli
         var options = GatewayConfiguration.LoadOptions(dataDirectory);
         options.DataDirectory = dataDirectory;
         var group = IdentityCommand.OpenState(options);
-        return new PairingFiles(GatewayConfigFile.PathIn(dataDirectory), Path.Combine(dataDirectory, "pairing-codes.json"), group);
+        return new PairingFiles(GatewayConfigFile.PathIn(dataDirectory), Path.Combine(GatewayHost.VolumeOf(dataDirectory), "pairing-codes.json"), group);
     }
 
     /// <summary>
@@ -167,6 +167,13 @@ public static class Cli
                 // a variable overrides the file, as for every setting of the Gateway, so the check reads it as the server's settings will
                 if (!skip.IsOn && GatewayConfigFile.SkipFolderPermissionsVariable() is { } variable) skip = new(false, $"the variable {variable}");
                 step.CheckFolderPermissions(dataDirectory, skip, settingsFile);
+                // the volume (DBDATAKIT_VOLUME_GATEWAY), when it is another folder, holds the keys and the certificate: it is checked the same way
+                var volume = GatewayHost.VolumeOf(dataDirectory);
+                if (volume != dataDirectory)
+                {
+                    step.CheckFolderPermissions(volume, skip, settingsFile);
+                    Directory.CreateDirectory(volume);
+                }
                 // earlier releases wrote the reason of a failed start to this file in the data folder; it describes no start of this one
                 try { File.Delete(Path.Combine(dataDirectory, "start-failure.txt")); }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
@@ -233,7 +240,7 @@ public static class Cli
                     GatewayConfiguration.LoadState(directory),
                     State.GatewayState.PathIn(dataDirectory),
                     () => new DbDataKit.Secrets.SecretResolverChain(Secrets.SecretsRuntime.CreateProviders(options, Secrets.SecretsRuntime.OpenStore(options))),
-                    GatewayConfigFile.PathIn(dataDirectory));
+                    GatewayConfigFile.PathIn(GatewayHost.ResolveHostDirectory(options)));
             }
             catch (GatewayConfigException ex) { throw new InvalidOperationException(ex.Message, ex); }
         },

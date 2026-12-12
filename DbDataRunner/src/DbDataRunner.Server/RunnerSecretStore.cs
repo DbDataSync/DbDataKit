@@ -9,8 +9,11 @@ namespace DbDataRunner.Server;
 /// creates no key). <see cref="Open"/> is what <c>PUT /api/v1/secrets/{name}</c> writes to; <see cref="Provider"/> is the last link of the chain a connection's references resolve against, after the environment and the credentials
 /// directory, so what an operator set by hand is never overridden. A store that cannot be opened (a key it may not create) says why on a write and has no value on a read: a run then fails naming the slot, the connection and the reference.
 /// </summary>
-public sealed class RunnerSecretStore(string directory, Func<string, string?>? environment = null)
+public sealed class RunnerSecretStore(string serverDirectory, Func<string, string?>? environment = null)
 {
+    // the store and its key ring are in the server's volume (DBDATAKIT_VOLUME_RUNNER), the server directory itself when none is named
+    private readonly string directory = RunnerSettings.VolumeOf(serverDirectory, environment);
+
     private readonly object _gate = new();
     private EncryptedFileSecretStore? _store;
 

@@ -6,8 +6,7 @@ namespace DbDataRunner.Server;
 
 /// <summary>Where a DbDataRunner server keeps what is its own, where it listens and how it schedules.</summary>
 /// <param name="Directory">
-/// The server's directory (<c>--repo</c>): <c>server.yaml</c>, the certificate, <c>cache/</c> (the materialized package versions), <c>scratch/</c> (a directory per run, removed after it)
-/// and <c>run/</c> (the socket the task processes talk to, mode 0700).
+/// The server's directory (<c>--repo</c>): <c>server.yaml</c>, the join request and the startup logs. Its other files are in <see cref="Volume"/>.
 /// </param>
 /// <param name="Listen">The address of the management API; HTTPS, and a name or address of this machine.</param>
 public sealed record RunnerSettings(string Directory, Uri Listen)
@@ -139,7 +138,24 @@ public sealed record RunnerSettings(string Directory, Uri Listen)
     public TimeSpan? OutboundRefresh { get; init; }
 
     /// <summary>What the engine of <c>DbDataKit.Runner</c> is configured with: this server's directory, group, channels and timing.</summary>
-    public DbDataKit.Runner.RunnerHostSettings ToHostSettings() => new(Directory)
+    /// <summary>
+    /// The folder of the server's working files: the certificate, the secret store, the state file, <c>cache/</c> (the materialized package versions),
+    /// <c>scratch/</c> (a directory per run, removed after it), <c>run/</c> (the socket the task processes talk to, mode 0700) and <c>connections/</c>.
+    /// Default: <see cref="VolumeOf"/> of <see cref="Directory"/>.
+    /// Design: docs/install.md#the-data-folder-and-the-volume
+    /// </summary>
+    public string Volume
+    {
+        get => _volume ?? VolumeOf(Directory);
+        init => _volume = value;
+    }
+
+    private readonly string? _volume;
+
+    /// <summary>The volume folder of a server directory: <c>DBDATAKIT_VOLUME_RUNNER</c>, else the directory itself.</summary>
+    public static string VolumeOf(string directory, Func<string, string?>? environment = null) => SuiteEnvironment.VolumeFolder(ServiceName, directory, environment);
+
+    public DbDataKit.Runner.RunnerHostSettings ToHostSettings() => new(Volume)
     {
         Channels = Channels,
         Group = Group,
@@ -164,12 +180,12 @@ public sealed record RunnerSettings(string Directory, Uri Listen)
 
     public string ServerYaml => Path.Combine(Directory, "server.yaml");
 
-    public string CacheDirectory => Path.Combine(Directory, "cache");
+    public string CacheDirectory => Path.Combine(Volume, "cache");
 
-    public string ScratchDirectory => Path.Combine(Directory, "scratch");
+    public string ScratchDirectory => Path.Combine(Volume, "scratch");
 
     /// <summary>The socket's directory. Short, because a Unix socket path has a small limit.</summary>
-    public string SocketDirectory => Path.Combine(Directory, "run");
+    public string SocketDirectory => Path.Combine(Volume, "run");
 
     /// <summary>What <c>--repo</c> defaults to: <see cref="DirectoryVariable"/> or the runner's folder under <c>DBDATAKIT_DATA</c>, else a folder under the user's local application data (an interactive run; the registered service names its folder, <see cref="SuiteEnvironment.ResolveServiceFolder"/>).</summary>
     public static string DefaultDirectory(Func<string, string?>? environment = null) =>

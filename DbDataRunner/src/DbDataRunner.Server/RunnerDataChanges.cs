@@ -21,7 +21,7 @@ public sealed class RunnerDataChanges(IDataChangeNotifier notifier, GatewayPairi
 
     public GatewayPairingsFile Pairings => pairings;
 
-    public static GatewayPairingsFile PairingsIn(string directory) => new(Path.Combine(directory, FileName));
+    public static GatewayPairingsFile PairingsIn(string directory) => new(Path.Combine(RunnerSettings.VolumeOf(directory), FileName));
 
     /// <summary>
     /// The notifier of a runner whose directory is <paramref name="directory"/>: its own key is opened from the runner's secret store only when there is a pairing to send to.

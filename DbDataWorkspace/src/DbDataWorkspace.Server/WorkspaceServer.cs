@@ -31,7 +31,7 @@ public static class WorkspaceServer
 
     private static string InstanceId(IGroupSettings settings) => GroupIdentity.InstanceId(settings, "workspace");
 
-    public static X509Certificate2 Certificate(string directory) => DirectoryCertificate.Load(directory);
+    public static X509Certificate2 Certificate(string directory) => DirectoryCertificate.Load(WorkspaceSettings.VolumeOf(directory));
 
     private sealed record JoinTarget(StateDatabase State, IPairedClientStore Clients, string InstanceId, string Fingerprint);
 
@@ -66,7 +66,7 @@ public static class WorkspaceServer
 
         // the outbound list: the destinations the server's own code may connect to (package sources, the projects' git remotes); a refusal is written to the management audit.
         // The console it joins and its telemetry endpoint are added by the host code.
-        var audit = new FileAuditLog(Path.Combine(settings.Directory, "management-audit.log"));
+        var audit = new FileAuditLog(Path.Combine(settings.Volume, "management-audit.log"));
         OutboundSettings.RefuseInFile(settings.ServerYaml, WorkspaceOutbound.WhereEdited);
         var groupOutbound = new GroupOutboundList(new GroupSettings(state));
         var outboundText = groupOutbound.Text();
@@ -141,13 +141,13 @@ public static class WorkspaceServer
         });
         app.MapCertificateStatus(() => certificate);   // days left and subject, for the console's Monitoring (UI10)
         var store = new WorkspaceStore(state);
-        var workspaces = new DbDataKit.Authoring.Workspaces(settings.Directory, TimeProvider.System);
+        var workspaces = new DbDataKit.Authoring.Workspaces(settings.Volume, TimeProvider.System);
         var kinds = StandardProjectKinds.Create(settings.BuildEngine ?? new InProcessBuildEngine(), new SyncPackageSettings(settings.SyncPlatform, DbDataSync.TaskRunner.Runner.ReplicationSetPackage.RuntimeRange(Version)),
-            new RunnerTool(settings.RunnerExecutable, sources: settings.IntegrationSources, cache: settings.IntegrationCache ?? Path.Combine(settings.Directory, "integration-cache")), new DotnetTool(settings.DotnetExecutable),
+            new RunnerTool(settings.RunnerExecutable, sources: settings.IntegrationSources, cache: settings.IntegrationCache ?? Path.Combine(settings.Volume, "integration-cache")), new DotnetTool(settings.DotnetExecutable),
             settings.BuildTimeLimit ?? InProcessBuildEngine.ReadTimeLimit(settings.ServerYaml), settings.SyncKind);
-        var builds = new WorkspaceBuilds(settings.Directory, store, workspaces, () => settings.Apps ?? WorkspaceAppSettings.Load(settings.Directory), log, kinds, sandbox);
+        var builds = new WorkspaceBuilds(settings.Volume, store, workspaces, () => settings.Apps ?? WorkspaceAppSettings.Load(settings.Directory), log, kinds, sandbox);
         app.Lifetime.ApplicationStopping.Register(builds.Dispose);
-        var projects = new WorkspaceProjects(settings.Directory, store, kinds);
+        var projects = new WorkspaceProjects(settings.Volume, store, kinds);
         // the Workspace's own operations, which its screens' calls run and the console offers to agents on its MCP endpoint: run here as the person the console's token names, with their roles on
         // this server and in each project, and recorded in the management audit
         var http = app.Services.GetRequiredService<IHttpContextAccessor>();
@@ -164,10 +164,10 @@ public static class WorkspaceServer
         () =>
         {
             var resolved = WorkspaceState.Resolve(settings.Directory);
-            return new DbDataKit.State.Cli.StateTarget(settings.State ?? resolved.Settings, Path.Combine(settings.Directory, WorkspaceState.FileName), () => WorkspaceState.Secrets(settings.Directory),
+            return new DbDataKit.State.Cli.StateTarget(settings.State ?? resolved.Settings, Path.Combine(settings.Volume, WorkspaceState.FileName), () => WorkspaceState.Secrets(settings.Directory),
                 WorkspaceState.SettingsFile(settings.Directory), settings.StateSources ?? resolved.Sources);
         },
-        WorkspaceState.Modules, WorkspaceState.Scope, gate, new FileAuditLog(Path.Combine(settings.Directory, "management-audit.log")), instanceId, Version, Move: true));
+        WorkspaceState.Modules, WorkspaceState.Scope, gate, new FileAuditLog(Path.Combine(settings.Volume, "management-audit.log")), instanceId, Version, Move: true));
 }
 
 /// <summary>The gate's warnings as lines of the server's log.</summary>

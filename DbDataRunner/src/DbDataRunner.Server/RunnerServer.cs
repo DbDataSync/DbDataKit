@@ -27,7 +27,7 @@ public static class RunnerServer
     public static string Version { get; } =
         (typeof(RunnerServer).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "0.0.0").Split('+')[0];
 
-    public static X509Certificate2 Certificate(string directory) => DirectoryCertificate.Load(directory);
+    public static X509Certificate2 Certificate(string directory) => DirectoryCertificate.Load(RunnerSettings.VolumeOf(directory));
 
     /// <summary>The server's instance id, made the first time and kept in its state database.</summary>
     /// <summary>
@@ -175,7 +175,7 @@ public static class RunnerServer
         app.MapState(StateApi(settings, instanceId, maintenance, state));
         app.MapCertificateStatus(() => certificate);   // days left and subject, for the console's Monitoring (UI10)
         // the server upgrades itself when the console says so (plan 24a UC09)
-        DbDataKit.Upgrade.UpgradeSetup.MapUpgrade(app, DbDataKit.Hosting.Startup.SuiteServices.Runner.Program, Version, RunnerService.RegistrationName, settings.Listen.Port, new FileAuditLog(Path.Combine(settings.Directory, "management-audit.log")), () => [.. clients.All().Select(c => new DbDataKit.Upgrade.PeerGeneration(c.Name, c.Generation))]);
+        DbDataKit.Upgrade.UpgradeSetup.MapUpgrade(app, DbDataKit.Hosting.Startup.SuiteServices.Runner.Program, Version, RunnerService.RegistrationName, settings.Listen.Port, new FileAuditLog(Path.Combine(settings.Volume, "management-audit.log")), () => [.. clients.All().Select(c => new DbDataKit.Upgrade.PeerGeneration(c.Name, c.Generation))]);
         RunnerApi.Map(app, state, () => app.Services.GetRequiredService<RunnerEngine>(), instanceId, new RunnerApiOptions("/api/v1", RunnerCallers.TokenResolver, RunnerSettings.Product, Version)
         {
             ControlApprovals = new ControlRunApprovalVerifier(instanceId, clients, new MemoryReplayCache()),
@@ -193,7 +193,7 @@ public static class RunnerServer
         var http = app.Services.GetRequiredService<IHttpContextAccessor>();
         var operations = new RunnerOperations(state, publishing, () => app.Services.GetRequiredService<RunnerEngine>(), RunnerOperationCallers.FromToken(() => http.HttpContext?.ManagementTokenOrNull())) { ConnectionOf = CatalogOf(settings, state).Find };
         app.MapServerOperations(new DbDataKit.Operations.OperationCatalog(operations.All),
-            new DbDataKit.Operations.OperationPipeline(new DbDataKit.Operations.OperationPipelineOptions { Audit = new ServerOperationAudit(new FileAuditLog(Path.Combine(settings.Directory, "management-audit.log")), http) }));
+            new DbDataKit.Operations.OperationPipeline(new DbDataKit.Operations.OperationPipelineOptions { Audit = new ServerOperationAudit(new FileAuditLog(Path.Combine(settings.Volume, "management-audit.log")), http) }));
         RunnerSecretsApi.Map(app, state, () => groupSecrets.Store, "/api/v1", RunnerCallers.TokenResolver,
             connections: () => RunnerConnections.Inventory(state, app.Services.GetRequiredService<RunnerEngine>().Group, RunnerSettings.Product, settings.ToHostSettings().ConnectionsDirectory),
             listHeld: (_, ct) => groupSecrets.ListHeldAsync(async (opened, c) => opened is DbDataKit.Secrets.Store.ISecretAdmin admin ? [.. (await admin.ListInfoAsync("", c)).Select(i => new DbDataKit.Secrets.SecretHeld(i.Name, i.Updated == default ? null : i.Updated))] : await RunnerSecretsApi.NamesOnly(opened, c), ct));   // UI06: the overview

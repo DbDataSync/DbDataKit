@@ -238,7 +238,7 @@ public sealed class SemanticCombineOptions
 [ConfigSchema(Naming = KeyNaming.Verbatim)]
 public sealed class SemanticModelOptions
 {
-    /// <summary>The catalog file (the semantic model, <c>docs/semantic/catalog.md</c>); a relative path is relative to <c>DataDirectory</c>. The model is named by the catalog's own <c>name</c>.</summary>
+    /// <summary>The catalog file (the semantic model, <c>docs/semantic/catalog.md</c>); a relative path is relative to the data folder (<c>DataDirectory</c>, where <c>config/</c> is). The model is named by the catalog's own <c>name</c>.</summary>
     public string Catalog { get; set; } = "";
 
     /// <summary>For each source of the catalog, the data source of this server that holds its tables. A source not listed is looked for under its own name.</summary>

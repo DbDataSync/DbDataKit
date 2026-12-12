@@ -41,7 +41,7 @@ public static class ExportCommand
         string dataDirectory;
         try { dataDirectory = repo ?? GatewayConfigFile.ResolveDataDirectory(); }
         catch (GatewayConfigException ex) { await context.Error.WriteLineAsync(ex.Message); return CliExit.Failure; }
-        var installer = new ExportInstaller(ExportInstaller.DefaultFetcher(), dataDirectory, GatewayHost.Version);
+        var installer = new ExportInstaller(ExportInstaller.DefaultFetcher(), GatewayHost.VolumeOf(dataDirectory), GatewayHost.Version);
         var progress = new ExportProgressSink(p => context.Out.WriteLine(p.Step + (p.Total > 0 ? $" ({p.Bytes / (1024 * 1024)} of {p.Total / (1024 * 1024)} MB)" : "")));
         ExportInstallResult result;
         try
@@ -107,7 +107,7 @@ public static class ExportCommand
             dataDirectory = repo ?? GatewayConfigFile.ResolveDataDirectory();
         }
         catch (GatewayConfigException ex) { await context.Error.WriteLineAsync(ex.Message); return CliExit.Failure; }
-        var status = ExportComponentStatus.Describe(options.Views.Export, dataDirectory);
+        var status = ExportComponentStatus.Describe(options.Views.Export, GatewayHost.VolumeOf(dataDirectory));
         await context.Out.WriteLineAsync((string?)status["summary"] ?? "");
         if ((string?)status["pins_note"] is { } pinsNote) await context.Out.WriteLineAsync(((bool?)status["pins_verified"] ?? false) ? char.ToUpperInvariant(pinsNote[0]) + pinsNote[1..] : "Warning: " + pinsNote);
         foreach (var problem in (JsonArray)status["problems"]!) await context.Out.WriteLineAsync("  " + (string?)problem);

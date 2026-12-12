@@ -13,8 +13,9 @@ public static class WorkspaceSecrets
     /// <summary>The file that listed the Runners and Gateways those keys were paired with.</summary>
     public const string PublishTargetsFile = "publish-targets.json";
 
-    public static EncryptedFileSecretStore Open(string directory)
+    public static EncryptedFileSecretStore Open(string serverDirectory)
     {
+        var directory = WorkspaceSettings.VolumeOf(serverDirectory);
         IKeyProtector? protector = OperatingSystem.IsWindows() ? new DbDataKit.Secrets.Windows.DpapiKeyProtector(Encoding.UTF8.GetBytes("DbDataWorkspace")) : null;
         return new EncryptedFileSecretStore(SecretKeys.StoreDirectory(directory), SecretKeys.Open(directory, new SecretKeyOptions(), protector));
     }
@@ -24,8 +25,9 @@ public static class WorkspaceSecrets
     /// paired with. The server calls no Runner or Gateway, so nothing reads them any more; the console signs what it deploys with its own key. A store that
     /// does not exist is not made. Says what it deleted through <paramref name="log"/>; returns how many keys went.
     /// </summary>
-    public static async Task<int> ForgetPublisherKeysAsync(string directory, Action<string> log, CancellationToken ct = default)
+    public static async Task<int> ForgetPublisherKeysAsync(string serverDirectory, Action<string> log, CancellationToken ct = default)
     {
+        var directory = WorkspaceSettings.VolumeOf(serverDirectory);
         var targets = Path.Combine(directory, PublishTargetsFile);
         if (File.Exists(targets))
         {
@@ -33,7 +35,7 @@ public static class WorkspaceSecrets
             log($"Deleted {PublishTargetsFile}: this server no longer publishes to the targets it lists; the console deploys.");
         }
         if (!Directory.Exists(SecretKeys.StoreDirectory(directory))) return 0;
-        var store = Open(directory);
+        var store = Open(serverDirectory);
         var names = new List<SecretName>();
         await foreach (var name in store.ListAsync(PublisherKeyPrefix, ct)) names.Add(name);
         foreach (var name in names) await store.DeleteAsync(name, ct);

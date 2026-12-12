@@ -50,7 +50,7 @@ public static class GatewayConfigFile
             // An unreadable command line is reported, with the rest of the configuration problems, by the real builder.
         }
 
-        return GatewayHost.ResolveDataDirectory(new GatewayOptions { DataDirectory = configured });
+        return GatewayHost.ResolveHostDirectory(new GatewayOptions { DataDirectory = configured });
     }
 
     /// <summary>The folder <c>--repo &lt;folder&gt;</c> or <c>--repo=&lt;folder&gt;</c> names (the last one when it is given twice), or null when the command line has none or it has no value.</summary>

@@ -41,6 +41,23 @@ public sealed class SuiteEnvironmentTests
 
     [Theory]
     [MemberData(nameof(AllServices))]
+    public void The_volume_is_the_services_volume_variable_else_the_data_folder(string service)
+    {
+        var data = Path.Combine(Path.GetTempPath(), "suite-data", service);
+        var volume = Path.Combine(Path.GetTempPath(), "suite-volume", service);
+        Assert.Equal($"DBDATAKIT_VOLUME_{service.ToUpperInvariant()}", SuiteEnvironment.VolumeVariable(service));
+
+        Assert.Equal(data, SuiteEnvironment.VolumeFolder(service, data, Env()));
+        Assert.Equal(data, SuiteEnvironment.VolumeFolder(service, data, Env((SuiteEnvironment.VolumeVariable(service), " "))));
+        Assert.Equal(volume, SuiteEnvironment.VolumeFolder(service, data, Env((SuiteEnvironment.VolumeVariable(service), volume))));
+
+        // another service's volume does not move this one
+        var other = SuiteEnvironment.Services.First(s => s != service);
+        Assert.Equal(data, SuiteEnvironment.VolumeFolder(service, data, Env((SuiteEnvironment.VolumeVariable(other), volume))));
+    }
+
+    [Theory]
+    [MemberData(nameof(AllServices))]
     public void A_registered_service_uses_the_machine_folder_unless_the_environment_names_one(string service)
     {
         var machine = SuiteEnvironment.MachineFolder(service);
