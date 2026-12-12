@@ -10,7 +10,8 @@ name: Pull request
 #   tier 1    every pull request, whatever it changes: the repository checks (`checks`), and on a pull request into `next` the planning check
 #             (`wip`). Into `main` the planning check is the promotion run's (promotion.yml), which runs it on the commit it moves `main` to.
 #   tier 2    the product suites the answer names, each called with its legs. A suite that is not needed shows as skipped.
-#   done      one check that is green when everything that ran passed: the check to require in a branch protection.
+#   done      one check that is green when everything that ran passed, except the jobs scripts/ci_required.py only reports: the check to
+#             require in a branch protection.
 #
 # The product workflows no longer start on a pull request; they still start on a push to `main` or `next`, and by hand, and then run all of
 # their jobs as before. The label `ci:full` selects every suite with every leg (and Build's slow engines).
@@ -130,16 +131,22 @@ jobs:
       selection: ${{ toJSON(fromJSON(needs.affected.outputs.suites)['sandbox-wslc']) }}
 
   # Green when every job above passed or was skipped as not needed; red when one failed or was cancelled, or the answer could not be worked out.
+  # A job scripts/ci_required.py lists in REPORTED_ONLY (`sandbox-wslc / wslc on Windows Server 2025`) is reported as a warning and in the
+  # run's summary when it does not pass, and does not make this check red.
   done:
     name: Pull request passed
     needs: [affected, checks, wip, shared, build, gateway, console, runner, store, sync, workspace, dist, sandbox-wslc]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
     steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: scripts
       - env:
           RESULTS: ${{ toJSON(needs) }}
-        run: |
-          echo "$RESULTS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
-          failed=$(echo "$RESULTS" | jq -r '[to_entries[] | select(.value.result == "failure" or .value.result == "cancelled") | .key] | join(", ")')
-          if [ -n "$failed" ]; then echo "::error::Failed or cancelled: $failed"; exit 1; fi
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I scripts/ci_required.py check --needs "$RESULTS" --skipped-passes

@@ -156,6 +156,22 @@ class ReportTests(unittest.TestCase):
         self.assertNotIn("console / dotnet\n", text)
         self.assertIn("No test was retried", text)
 
+    def test_a_failed_wslc_job_alone_is_a_warning_and_the_run_stays_green(self):
+        gh = FakeGitHub(jobs=[{"name": "sandbox-wslc / wslc on Windows Server 2025", "conclusion": "cancelled"},
+                              {"name": "sandbox-wslc / The container spike on wslc (no domain)", "conclusion": "success"}])
+        code, text = self.run_report({"sandbox-wslc": {"result": "failure"}, "sync": {"result": "success"}}, gh)
+        self.assertEqual(0, code)
+        self.assertIn("Tier 3 is green", text)
+        self.assertIn("::warning::Sandbox wslc check / wslc on Windows Server 2025: failure (reported, not required)", text)
+        self.assertIn("### Reported, not required", text)
+
+    def test_a_failed_spike_job_makes_the_run_red(self):
+        gh = FakeGitHub(jobs=[{"name": "sandbox-wslc / wslc on Windows Server 2025", "conclusion": "cancelled"},
+                              {"name": "sandbox-wslc / The container spike on wslc (no domain)", "conclusion": "failure"}])
+        code, text = self.run_report({"sandbox-wslc": {"result": "failure"}}, gh)
+        self.assertEqual(1, code)
+        self.assertIn("::error::Sandbox wslc check: failure", text)
+
 
 FLAKES = """# Known flaky tests
 

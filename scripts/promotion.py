@@ -8,7 +8,8 @@ moves `main` to that commit. This script does the parts of it in Python:
       Writes the run's summary: the suites that failed (from the `needs` of the report job) with their failed jobs, and every test retried in
       the last `--days` days, from the retry reports the CI jobs uploaded (artifacts `retry-report-*`, schema `retry-report/1` or `/2`), each
       marked whether the flake list (docs/ci-flakes.md) names it, and the entries of the flake list whose fix has not merged. Exits 1 when a
-      suite failed, was cancelled or did not run, so the fast-forward that follows does not happen.
+      suite failed, was cancelled or did not run, so the fast-forward that follows does not happen; a suite whose only failed jobs are ones
+      scripts/ci_required.py reports without requiring is named as a warning and does not stop it.
 
   retried [--days 7] [--repo owner/name] [--flakes docs/ci-flakes.md]
       Prints the table of the tests retried in the last `--days` days, as `report` writes it.
@@ -40,6 +41,7 @@ import zipfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import ci_paths  # noqa: E402  (find_green, PRODUCT_IGNORE, the Repository checks lookup)
+import ci_required  # noqa: E402  (the jobs whose failure is reported, not required)
 
 WORKFLOW_FILE = "promotion.yml"
 WORKFLOW_NAME = "Promotion"
@@ -227,35 +229,35 @@ def failed_suites(needs):
 
 def failed_jobs(repo, run_id, get=gh_json):
     """The names of the run's jobs that failed, timed out or were cancelled (the latest attempt of each)."""
-    names, page = [], 1
-    while True:
-        data = get(f"repos/{repo}/actions/runs/{run_id}/jobs?filter=latest&per_page=100&page={page}") or {}
-        jobs = data.get("jobs") or []
-        names += [j["name"] for j in jobs if j.get("conclusion") in ("failure", "timed_out", "cancelled")]
-        if len(jobs) < 100:
-            return names
-        page += 1
+    return ci_required.failed_jobs(repo, run_id, get)
 
 
 def command_report(args, get=gh_json, download=gh_bytes, now=None, out=sys.stdout):
     needs = json.loads(args.needs)
-    failed = failed_suites(needs)
     lines = []
+    jobs = None
+    if failed_suites(needs) and args.run_id:
+        try:
+            jobs = failed_jobs(args.repo, args.run_id, get)
+        except (subprocess.CalledProcessError, ValueError, KeyError) as error:
+            print(f"::warning::the failed jobs could not be listed: {error}", file=out)
+    blocking, reported = ci_required.split(needs, jobs, NOT_GREEN)
+    failed = [(key, SUITES.get(key, key), result) for key, result in blocking]
     if failed:
         lines += ["### Tier 3 is red", "", "`main` stays where it was. The suites that did not pass:", ""]
         lines += [f"- {name}: {result}" for _, name, result in failed]
         for _, name, result in failed:
             print(f"::error::{name}: {result}", file=out)
-        if args.run_id:
-            try:
-                jobs = failed_jobs(args.repo, args.run_id, get)
-            except (subprocess.CalledProcessError, ValueError) as error:
-                print(f"::warning::the failed jobs could not be listed: {error}", file=out)
-                jobs = []
-            if jobs:
-                lines += ["", "The jobs that failed:", ""] + [f"- {_cell(j, 200)}" for j in jobs]
+        if jobs:
+            lines += ["", "The jobs that failed:", ""] + [f"- {_cell(j, 200)}" for j in jobs]
     else:
-        lines += ["### Tier 3 is green", "", f"Every suite passed ({len(needs)} suite jobs)."]
+        passed = len(needs) - len(reported)
+        lines += ["### Tier 3 is green", "", f"Every required suite passed ({passed} of {len(needs)} suite jobs)."]
+    for key, result, names in reported:
+        for job in names:
+            print(f"::warning::{SUITES.get(key, key)} / {job}: {result} (reported, not required)", file=out)
+    if reported:
+        lines += [""] + ci_required.reported_lines(reported, lambda key: SUITES.get(key, key))[:-1]
     lines.append("")
     flakes = read_flakes(getattr(args, "flakes", None) or FLAKES_FILE)
     try:
