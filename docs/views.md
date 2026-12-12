@@ -756,7 +756,7 @@ A tester's script is [`views-testing.md`](views-testing.md).
 ## Your own dashboards and reports (plan 32 DBR12)
 
 A person can keep dashboards and reports **of their own**, beside the group's published ones: nothing is published, there is no registry entry or approval, and the document is theirs until they share it. The store is the state module `user_views`
-(`DbDataKit.State`, kept per group, so every instance of a serving group shares it; SQLite, SQL Server and PostgreSQL) and `UserViewStore` (`DbDataKit.Views`) over it:
+(`DbDataKit.State`, kept per group, so every instance of a serving group shares it; SQL Server and PostgreSQL) and `UserViewStore` (`DbDataKit.Views`) over it:
 
 - **`user_view`** holds the current version of a document: its **owner** (the person's *id*, lower case: an id is unique and stays, a display name is neither; `owner_name` is their name as of the last save, for lists), kind, name (lower case letters, digits, `_` and `-`), text (YAML or JSON), title, version and who saved it.
   **`user_view_version`** holds the versions that were replaced (history, so an edit can be undone and an undo undone; **retention: 365 days**, then the shared retention job removes them; a document's current version is never in this table, so a document nobody touches for years stays). **`user_view_share`** says who else may open it.
