@@ -32,6 +32,7 @@ Before any of it is built, a spike proves the parts the design rests on, on Wind
 | CTRIMAGE-10 | The release builds and pushes the service images (`dist/images`) and the runtime image in place of the two image rows of `suite-release.yml`, deletes `DbDataKit/Dockerfile` and `DbDataGateway/Dockerfile` with their `.dockerignore` files (only those rows build them; the export layer `dist/export/Dockerfile` then builds on the Gateway's image of `dist/images`), and removes the second Dockerfile from the management-port test of `dist/tests/test_dist.py`, writes their digests into the release's metadata (which the host service checks, CTRHOST-4), and releases the host service as a product (its `dist.json`) | CTRHOST-1 | M | a release dry run in CI builds the images and the metadata lists a digest for each; the old image rows are gone |
 | CTRIMAGE-12 | The owner's first run of the test-domain lab (`testenv/windows-domain/`, its README has the steps from a bare Ubuntu machine to `results.zip`, and what to send back when a step fails) on the owner's Ubuntu machine with KVM, with the fixes to `testenv/windows-domain/` that run finds; then the owner's run of the spike in that lab, the half of the spike CI cannot run, and the check before a release that is not for testing (owner, 2026-12-06: it does not gate phase 2): the checks that need the domain, a second machine, a restart and a soak; a session writes the results into the plan's direction file and changes the tasks they decide. The spike package and its CI half are built: `Shared/tests/DbDataKit.Containers.Spike` (its `package/README.md` has the owner's steps), the jobs `spike` and `spike-images` of `sandbox-wslc.yml`, and what CI found in SPIKE.md | none | S | the lab is built from its README's steps and `spike.ps1 check` passes on `srv1`, with the README changed for every fix the run needed; the owner's `results.zip` is recorded in the direction file, with the tasks it changes |
 | CTRIMAGE-15 | The date a secret last changed on the Gateway: the group's secret store in the state (`GroupSecretStore`) keeps the time of each secret's last change and reports it, so the secrets overview (`GET /api/v1/secrets/overview`) and its screen give `updated` as the encrypted file store does; today every Gateway is a group and `updated` is null for every secret. A change to the state's schema comes with its migration on SQL Server and PostgreSQL | none | S | the Gateway's secrets overview test checks `updated` after a secret is written and again after it changes, on SQL Server and PostgreSQL state; in CI |
+| CTRIMAGE-16 | The console's default folders on a developer's machine match the other services': with no `--repo` and no `DBDATAKIT_DATA_SERVER`, `dbdatakit-console server run` keeps its files in `%LOCALAPPDATA%\dbdatakit-console\server` (today `...\console`) and the identity home in `...\identity`, the same `server` folder name as under `%ProgramData%\DbDataKit` and as the Runner and the Workspace use; the same on Linux and macOS under their local data folder; docs and release notes say so | none | S | the console's test of its default folders names `server`; in CI |
 
 ## Open designs
 
@@ -44,60 +45,6 @@ Before any of it is built, a spike proves the parts the design rests on, on Wind
   leg.
 
 ## Proposed decisions
-
-### CTRIMAGE-P36: the Gateway's tests of how its state is chosen still name each server engine (default, awaiting the owner)
-
-**Context.** `GroupStateTests` runs its group tests on `TestEngines.AnyServer`: the run's engine when it is a server, otherwise a server that is
-up. `GatewayStateSettingsTests` keeps three theories over `postgres` and `mssql`, which check that the Gateway starts on the engine its settings
-name.
-
-**Scenario.** The Gateway's CI job runs with `DBDATAKIT_TEST_STATE_ENGINE=postgres` and only PostgreSQL up: the group tests run on
-PostgreSQL, and the three theories run on PostgreSQL and skip on SQL Server. A developer runs the suite with `=mssql` on a machine with both servers
-up: the group tests run once, on SQL Server, and the three theories run on both engines.
-
-**Options.**
-
-1. As built (the default): the theories stay, since what they check is the choice of engine.
-2. They also take `AnyServer`, and the choice of engine is checked only on the run's engine.
-
-**Recommendation.** Option 1.
-
-### CTRIMAGE-P37: what the check of test databases looks for (default, awaiting the owner)
-
-**Context.** `scripts/check_test_state_access.py` fails when a test file that makes a test database through the library also opens a provider type
-itself or calls `ClearAllPools`. It looks for the SQL Server and PostgreSQL types only. The services now refuse SQLite as their state engine, so
-their suites make server databases only; SQLite state databases are left in the suites of the state library and the command lines, which test
-that engine on purpose (a lock it holds, a file it deletes).
-
-**Scenario.** The Gateway's `GroupStateTests` and the console's `ConsoleStateSnapshotVerbTests` still call `SqliteConnection.ClearAllPools()` in
-their cleanup before they delete their folders. The check passes them. A test that writes `new NpgsqlConnection(db.RealConnection)` fails the
-check, naming the file and the line, and the test uses `db.OpenConnection()` (or `db.OpenConnection(connectionString)` for a string it made from
-`RealConnection`) instead.
-
-**Options.**
-
-1. As built (the default): the server providers only, in every suite. A service's test may still clear SQLite's pools in its cleanup, and the
-   state library's and command lines' tests keep naming SQLite's types.
-2. SQLite's types too, in the services' suites only (the Gateway, the console, the Runner, the Workspace): a service's test that names
-   `SqliteConnection` or clears its pools fails the check, and the cleanup calls above go. The state library's and command lines' suites keep
-   SQLite's types, as they test that engine. The earlier form of this option, a library call that releases a SQLite file for the tests a service
-   ran on SQLite, is dropped: no service test runs on SQLite any more.
-
-**Recommendation.** Option 1. Option 2 would only remove a few cleanup calls that do no harm on a server run; it is worth it only if SQLite
-code starts to come back into the services' suites.
-
-### CTRIMAGE-P38: the console's default folders under `%LOCALAPPDATA%` (default, awaiting the owner)
-
-**Scenario.** A developer runs `dbdatakit-console server run` on a laptop with no `--repo` and no `DBDATAKIT_DATA_SERVER`. The console keeps its files
-in `%LOCALAPPDATA%\dbdatakit-console\console` and the identity home in `%LOCALAPPDATA%\dbdatakit-console\identity`. A Runner run the same way uses
-`%LOCALAPPDATA%\dbdatakit-runner\server`, a Workspace `%LOCALAPPDATA%\dbdatakit-workspace\server`.
-
-**Options.**
-
-1. As built (the default): only the first folder is renamed, so the console keeps `console` and `identity` under it.
-2. `%LOCALAPPDATA%\dbdatakit-console\server` and `...\identity`, so `server` is the console's folder as it is under `%ProgramData%\DbDataKit`.
-
-**Recommendation.** Option 1: the rename stays a rename. Option 2 is a one-line change if the owner prefers the install's folder name.
 
 ### CTRIMAGE-P39: names the rename left as they are (default, awaiting the owner)
 
