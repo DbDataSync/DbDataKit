@@ -89,9 +89,9 @@ public sealed partial class ConsoleConnections
     public ConsoleConnections(ConsoleSettings settings, EncryptedFileSecretStore store, HttpConnectionOptions? http = null)
     {
         _time = http?.Time ?? TimeProvider.System;
-        _healthFile = Path.Combine(settings.Directory, "connection-health.json");
+        _healthFile = Path.Combine(settings.Volume, "connection-health.json");
         _http = (http ?? new HttpConnectionOptions()) with { RefreshTokens = new RefreshTokenWriter(this), ConsentLost = (name, message) => SetHealth(name, false, message), TokenRefreshed = name => SetHealth(name, true, "Signed in with the stored consent.") };
-        _directory = settings.Directory;
+        _directory = settings.Volume;
         _store = store;
         _secrets = new SecretResolverChain([store, new EnvSecretProvider(), new FileSecretProvider()]);   // `file:` references work for what a connection names (a webhook's address, a key kept by the system)
     }

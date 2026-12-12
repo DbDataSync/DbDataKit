@@ -171,7 +171,7 @@ public static class RunnerCli
                     ServiceStateEngine.Require(resolvedState.Settings, RunnerSettings.ServiceName, "Runner", RunnerState.SettingsFile(directory), resolvedState.Sources.Engine);
                     // --listen, else the port pinned in server.yaml, else a free port of the Runner's sub-block (pinned once the server listens on it)
                     listen = ListenPorts.ResolveAll(service, listenFlag, Path.Combine(directory, "server.yaml"), new Uri(RunnerSettings.DefaultListen), step.Options.ExcludedPorts());
-                    settings = new RunnerSettings(directory, listen.Address) { ListenAll = listen.Addresses, State = resolvedState.Settings, StateSources = resolvedState.Sources, Channels = RunnerSettings.ChannelsFrom(environment, parsed.Get("channels")), MaxArtifactBytes = RunnerSettings.MaxArtifactBytesFrom(environment), ActivationMaxWait = RunnerSettings.ActivationMaxWaitFrom(environment), Group = RunnerSettings.GroupFrom(environment, parsed.Get("group")), TaskEnvironment = RunnerSettings.TaskEnvironmentFrom(environment), SkipFolderPermissionsCheck = skip.IsOn, Development = parsed.Has(DevelopmentFlag.FlagName) };
+                    settings = new RunnerSettings(directory, listen.Address) { Volume = RunnerSettings.VolumeOf(directory, environment), ListenAll = listen.Addresses, State = resolvedState.Settings, StateSources = resolvedState.Sources, Channels = RunnerSettings.ChannelsFrom(environment, parsed.Get("channels")), MaxArtifactBytes = RunnerSettings.MaxArtifactBytesFrom(environment), ActivationMaxWait = RunnerSettings.ActivationMaxWaitFrom(environment), Group = RunnerSettings.GroupFrom(environment, parsed.Get("group")), TaskEnvironment = RunnerSettings.TaskEnvironmentFrom(environment), SkipFolderPermissionsCheck = skip.IsOn, Development = parsed.Has(DevelopmentFlag.FlagName) };
                 }
                 catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or DbDataKit.Outbound.OutboundSettingsException)
                 {
@@ -182,8 +182,13 @@ public static class RunnerCli
                 if (settings.Development) DevelopmentFlag.Check(listen.Addresses, DbDataKit.Hosting.DbDataHostExtensions.ServiceManager());
                 step.CheckFolderPermissions(settings.Directory, skip, settingsFile);
                 Directory.CreateDirectory(settings.Directory);
+                if (settings.Volume != settings.Directory)
+                {
+                    step.CheckFolderPermissions(settings.Volume, skip, settingsFile);
+                    Directory.CreateDirectory(settings.Volume);
+                }
             })
-            .Step(StartupStep.Certificate, _ => certificate = RunnerServer.Certificate(settings!.Directory))
+            .Step(StartupStep.Certificate, _ => certificate = DbDataKit.Hosting.Certificates.DirectoryCertificate.Load(settings!.Volume))
             .Step(StartupStep.State, _ =>
             {
                 state = RunnerState.Open(settings!.Directory, settings.State, environment, settings.Group);

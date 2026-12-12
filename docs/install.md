@@ -45,6 +45,41 @@ Wrote the unit /etc/systemd/system/dbdatakit-gateway.service: the service runs a
 Example: `dbdatakit-gateway secret set warehouse` with the service running asks the service to store the value; no file in its folder is touched by the
 administrator's account. With the service stopped, `secret set --recovery` writes the file and gives it the service's account as owner.
 
+## The data folder and the volume
+
+A service keeps its files in two folders. The data folder holds what a person reads or edits. The volume holds the keys, the certificate and
+everything else the service writes for itself.
+
+- **The data folder** (`--repo`, `DBDATAKIT_DATA_<SERVICE>`, or the service's folder under `DBDATAKIT_DATA`): the settings file (`settings.yaml` for
+  the console, `config/` with `server.yaml` for the Gateway, `server.yaml` for the Runner and the Workspace), `join-request.yaml` until the join, the
+  first-run file `FIRST-RUN.txt` (the Gateway's is in `identity/`), the startup logs (`logs/`) and the state backups a relative
+  `state.housekeeping.backup_directory` names. The Gateway also writes the data sources its group publishes to `group/connections/` there, beside
+  `config/`, where its configuration reads them.
+- **The volume** (`DBDATAKIT_VOLUME_<SERVICE>`): the secret store and its key ring (`secrets/`), the certificate and its password file, the
+  sign-in keys (`dataprotection/`), the audit files, the console's list of servers (`instances.yaml`) and the configuration it keeps in git, the
+  Workspace's projects and git workspaces, the Runner's package cache, its runs' scratch folders and the socket its tasks talk to, and the caches.
+
+When `DBDATAKIT_VOLUME_<SERVICE>` is not set, the volume is the data folder itself, so a service run as a process keeps everything in one folder.
+`scripts/dev-instance.sh`, the tests and an install with a service registered for Windows or systemd work this way. A command run beside the
+service, such as `dbdatakit-console user invite`, reads the same variables as the service and finds the same files.
+
+Each service's image sets both variables: the data folder is `/data` and the volume is `/volume`. Run the image with a folder of the host on
+`/data`, so people can read and edit the settings with ordinary tools, and a volume of the service's own on `/volume`. A folder shared from the host
+is slow for many small files, and on Windows a socket in it cannot be reached from Windows, so the keys, the state files and the sockets stay in the
+volume.
+
+```
+$ docker run -d --name runner -v /etc/dbdatakit/runner:/data -v runner-volume:/volume \
+    -e DBDATAKIT_STATE_RUNNER_ENGINE=postgres -e DBDATAKIT_STATE_RUNNER_CONNECTION=... dbdatakit-runner:dev
+$ ls /etc/dbdatakit/runner
+logs  server.yaml
+$ docker exec runner ls /volume
+cache  run  scratch  tls-pfx-password  tls.pfx
+```
+
+No container mounts another service's volume. The Gateway's local admin channel is a socket in its volume (`/volume/run/local/channel.sock`), so
+only the Gateway's user and root inside the Gateway's container reach it. `docker exec gateway dbdatakit-gateway access mask-key-status` asks the running Gateway through it.
+
 ## The Gateway's configuration repository
 
 The Gateway keeps its settings in a git repository, the `config` folder of its data folder, which it makes at its first start. Git refuses a repository

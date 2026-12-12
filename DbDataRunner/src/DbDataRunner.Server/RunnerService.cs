@@ -86,8 +86,9 @@ public static class RunnerService
         }, DataSchemas.None);
 
     /// <summary>The shared certificate command over the server's own certificate: the same file, password file and options <see cref="DirectoryCertificate.Load"/> uses.</summary>
-    public static CertCommand Command(string directory)
+    public static CertCommand Command(string serverDirectory)
     {
+        var directory = RunnerSettings.VolumeOf(serverDirectory);
         var passwordFile = Path.Combine(directory, DirectoryCertificate.PasswordFileName);
         void Restrict(string path)
         {

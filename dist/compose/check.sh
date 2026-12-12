@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Starts a compose file of this folder from the images already built (dist/images) and checks that each server the console's settings list joined it at
 # its start, with nothing typed: the console lists the server as ready, the join request it wrote is gone from the shared volume `join`, and a restart
-# of the console writes no new one. It also checks that each service runs as its image's own user: not root, and not the user of another service.
+# of the console writes no new one. It also checks that each service runs as its image's own user: not root, and not the user of another service, that
+# each service's files are in its data folder or its volume as docs/install.md lists them, and that no container mounts another service's folders.
 # With --build-refresh, it then runs a Build refresh as a task of the compose file's Runner (build-refresh.sh, with the Build runtime package
 # that DbDataBuild/scripts/publish-runtime.sh linux-x64 writes).
 # usage: dist/compose/check.sh [--build-refresh <the Build runtime package's folder>] <compose file> <product of a member, as the console lists it>...
@@ -35,6 +36,41 @@ for service in console "${@#dbdatakit-}"; do
   users[$service]=$uid
   echo "$service runs as the user $uid"
 done
+# Each service's files are where docs/install.md ("The data folder and the volume") puts them: the settings, the first-run file and the startup logs in
+# its data folder (/data), the certificate, the secret store and the rest in its volume (/volume). `find` prints what is in the wrong place.
+for service in console "${@#dbdatakit-}"; do
+  run() { docker compose -f "$file" exec -T "$service" sh -c "$1"; }
+  case $service in
+    console) settings=/data/settings.yaml; extra='test -f /data/FIRST-RUN.txt && test -f /volume/instances.yaml && test -d /volume/secrets/keys' ;;
+    gateway) settings=/data/config/server.yaml; extra='test -S /volume/run/local/channel.sock' ;;
+    runner) settings=; extra='test -d /volume/run && test -d /volume/cache && test -d /volume/scratch' ;;
+    *) settings=; extra=true ;;
+  esac
+  [[ -z $settings ]] || run "test -f $settings" || { echo "$service has no settings file $settings in its data folder"; exit 1; }
+  run "test -d /data/logs/dbdatakit-$service" || { echo "$service has no startup logs folder /data/logs/dbdatakit-$service in its data folder"; exit 1; }
+  run 'ls /volume/*.pfx > /dev/null' || { echo "$service has no certificate in its volume"; exit 1; }
+  run "$extra" || { echo "$service is missing a file of its volume or data folder: $extra"; exit 1; }
+  misplaced=$(run 'find /data \( -name "*.pfx" -o -name tls-pfx-password -o -name secrets -o -name dataprotection -o -name state.db -o -name "*.duckdb" -o -name instances.yaml -o -name "*.sock" \) -print')
+  [[ -z $misplaced ]] || { echo "$service keeps files of its volume in its data folder: $misplaced"; exit 1; }
+  echo "$service keeps its settings and logs in /data and its certificate and keys in /volume"
+done
+# No container mounts another service's folders: <service>-volume is mounted by <service> alone, <service>-data by <service> and its one-off
+# <service>-join; the Gateway's local admin channel is in gateway-volume, so no other container reaches it.
+while read -r owner names; do
+  for name in $names; do
+    folder=${name#*_}
+    [[ $folder =~ ^(console|gateway|runner|workspace)-(data|volume)$ ]] || continue
+    service=${BASH_REMATCH[1]}
+    if [[ ${BASH_REMATCH[2]} == volume ]]; then allowed=$service; else allowed="$service $service-join"; fi
+    [[ " $allowed " == *" $owner "* ]] || { echo "the container of $owner mounts $folder, which is $service's own"; exit 1; }
+  done
+done <<< "$(docker inspect -f '{{index .Config.Labels "com.docker.compose.service"}}{{range .Mounts}} {{.Name}}{{end}}' $(docker compose -f "$file" ps -a -q))"
+echo "no container mounts another service's data folder or volume"
+if [[ " $* " == *" dbdatakit-gateway "* ]]; then
+  # a command in the Gateway's container reaches the running Gateway through the socket in its volume
+  answer=$(docker compose -f "$file" exec -T gateway dbdatakit-gateway access mask-key-status 2>&1) || { echo "the Gateway's local admin channel did not answer: $answer"; exit 1; }
+  echo "the Gateway's local admin channel answers in its container: $answer"
+fi
 waiting=$(docker compose -f "$file" exec -T console find /join -name join-request.yaml)
 [[ -z $waiting ]] || { echo "join requests were left in the shared volume: $waiting"; exit 1; }
 # a member that joined gets no new request when the console starts again

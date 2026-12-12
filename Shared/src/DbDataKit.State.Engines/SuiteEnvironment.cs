@@ -68,6 +68,21 @@ public static class SuiteEnvironment
         return null;
     }
 
+    /// <summary>The variable that names one service's volume folder: <c>DBDATAKIT_VOLUME_RUNNER</c>.</summary>
+    public static string VolumeVariable(string service) => $"DBDATAKIT_VOLUME_{Checked(service).ToUpperInvariant()}";
+
+    /// <summary>
+    /// The folder that holds a service's working files: its secret store and key ring, its certificate, its state file, caches, packages and git
+    /// workspaces. It is <c>DBDATAKIT_VOLUME_&lt;X&gt;</c> when that is set, else the data folder itself, so a service run as a process keeps one folder.
+    /// The data folder keeps the files a person reads or edits: the settings file, the join request, the setup link's file and the startup logs.
+    /// Design: docs/install.md#the-data-folder-and-the-volume
+    /// </summary>
+    public static string VolumeFolder(string service, string dataFolder, Func<string, string?>? environment = null)
+    {
+        environment ??= Environment.GetEnvironmentVariable;
+        return environment(VolumeVariable(service)) is { } named && !string.IsNullOrWhiteSpace(named) ? Path.GetFullPath(named) : dataFolder;
+    }
+
     /// <summary>
     /// The folder a service uses when no option names one: <c>DBDATAKIT_DATA_&lt;X&gt;</c>, else <c>&lt;DBDATAKIT_DATA&gt;/&lt;service&gt;</c>, else <paramref name="fallback"/> (the product's own default).
     /// </summary>

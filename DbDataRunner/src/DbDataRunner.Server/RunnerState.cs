@@ -40,7 +40,7 @@ public static class RunnerState
     public static ResolvedState Resolve(string directory, Func<string, string?>? environment = null, string? engineFlag = null, string engineFlagName = "--state-engine") =>
         StateSettingsResolver.Resolve(SuiteEnvironment.StateInputs(RunnerSettings.ServiceName, SettingsFile(directory), engineFlag, engineFlagName, null, "--state-connection", environment));
 
-    public static string PathIn(string directory) => Path.Combine(directory, FileName);
+    public static string PathIn(string directory) => Path.Combine(RunnerSettings.VolumeOf(directory), FileName);
 
     /// <summary>
     /// Opens the state (and makes or migrates it) on SQL Server or PostgreSQL; settings that name SQLite, or none, are refused naming the setting (<see cref="ServiceStateEngine"/>). The connection string may

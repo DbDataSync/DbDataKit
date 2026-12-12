@@ -115,7 +115,7 @@ public sealed class ConsoleAgents
     {
         _relay = relay;
         _users = users;
-        _directory = settings.Directory;
+        _directory = settings.Volume;
         _store = new AgentStore(database);
         Evaluations = new EvaluationStore(database);
         _models = models;

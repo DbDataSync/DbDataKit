@@ -47,7 +47,7 @@ public static class GatewayManagementHost
                 + "so the console cannot call this gateway back. Turn the management API on and start the gateway again.");
         var addresses = GatewayListeners.Parsed(options.Management.Listen).ToList();
         if (addresses.Count == 0) throw new InvalidOperationException("The management API has no address to listen on.");
-        var certificate = CertificateProvider.Load(options, dataDirectory, app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Tls"),
+        var certificate = CertificateProvider.Load(options, Hosting.GatewayHost.VolumeOf(dataDirectory), app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Tls"),
                 secrets: app.Services.GetRequiredService<SecretsRuntime>(), group: app.Services.GetRequiredService<GroupCertificate>())
             ?? throw new InvalidOperationException("This gateway has no certificate for the console to pin.");
         var sessionKey = app.Services.GetRequiredService<DbDataGateway.Server.State.GroupSessionKey>();
@@ -146,7 +146,9 @@ public static class GatewayManagementHost
     {
         if (!options.Management.Enabled) return null;
 
-        var serverYaml = GatewayConfigFile.PathIn(dataDirectory);
+        // the settings are in the data folder; dataDirectory is the volume, where the working files are
+        var hostDirectory = Hosting.GatewayHost.ResolveHostDirectory(options);
+        var serverYaml = GatewayConfigFile.PathIn(hostDirectory);
         // the pairing codes wait in the data directory, not in the configuration folder a person keeps under version control; a group keeps them, its paired clients and its instance id in its state (plan 20 O04)
         var state = app.Services.GetRequiredService<DbDataKit.State.StateDatabase>();
         var files = new PairingFiles(serverYaml, Path.Combine(dataDirectory, "pairing-codes.json"), state);
@@ -155,7 +157,7 @@ public static class GatewayManagementHost
             app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataGateway.Management").LogWarning(
                 "{File} names this instance {Own}, and it serves as its group, {Group}: a client paired with {Own} alone pairs again with the group.", serverYaml, own, instanceId, own);
         var clients = files.Clients();
-        var configDirectory = GatewayConfigFile.DirectoryIn(dataDirectory);
+        var configDirectory = GatewayConfigFile.DirectoryIn(hostDirectory);
         var provider = configuration.Providers.OfType<GatewayConfigDirectoryProvider>().Single();
         // the service makes its configuration folder at its first start, so it owns it; a folder another account owns stops the start naming the folder, its owner and the fix
         var git = new GitRepositoryOwnership().Open(configDirectory);
@@ -210,7 +212,7 @@ public static class GatewayManagementHost
                 {
                     return new DbDataKit.State.Cli.StateTarget(options.State.ToSettings(), DbDataGateway.Server.State.GatewayState.PathIn(dataDirectory),
                         () => new DbDataKit.Secrets.SecretResolverChain(SecretsRuntime.CreateProviders(options, SecretsRuntime.OpenStore(options))),
-                        GatewayConfigFile.PathIn(dataDirectory), GatewayStateConfig.Resolve(configuration).Sources);
+                        GatewayConfigFile.PathIn(hostDirectory), GatewayStateConfig.Resolve(configuration).Sources);
                 }
                 catch (GatewayConfigException ex) { throw new InvalidOperationException(ex.Message, ex); }
             },

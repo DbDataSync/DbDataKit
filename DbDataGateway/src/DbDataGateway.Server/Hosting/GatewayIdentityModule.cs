@@ -68,8 +68,8 @@ public sealed class GatewayIdentityModule(
     internal static string HomePath(string rest) =>
         rest.StartsWith("/.well-known/", StringComparison.Ordinal) || rest == "/invite" || rest.StartsWith("/api/", StringComparison.Ordinal) ? rest : "/identity" + rest;
 
-    /// <summary>Where the first-run invitation is written while the home has nobody: <c>&lt;data directory&gt;/identity</c>.</summary>
-    public static string DirectoryOf(GatewayOptions options) => Path.Combine(GatewayHost.ResolveDataDirectory(options), "identity");
+    /// <summary>Where the first-run invitation is written while the home has nobody: <c>&lt;data folder&gt;/identity</c>.</summary>
+    public static string DirectoryOf(GatewayOptions options) => Path.Combine(GatewayHost.ResolveHostDirectory(options), "identity");
 
     public async Task StartAsync(CancellationToken cancellationToken)
     {

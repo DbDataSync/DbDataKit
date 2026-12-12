@@ -49,7 +49,7 @@ public static class WorkspaceState
             (settings, source) = (resolved.Settings, resolved.Sources.Engine);
         }
         ServiceStateEngine.Require(settings, WorkspaceSettings.ServiceName, "Workspace", SettingsFile(directory), source);
-        return StateOpener.Open(settings, Path.Combine(directory, FileName), Modules, Scope, Secrets(directory, environment));
+        return StateOpener.Open(settings, Path.Combine(WorkspaceSettings.VolumeOf(directory, environment), FileName), Modules, Scope, Secrets(directory, environment));
     }
 
     /// <summary>Where the server keeps what pairing needs, for the server and for the <c>server pair</c>, <c>clients</c> and <c>unpair</c> verbs.</summary>

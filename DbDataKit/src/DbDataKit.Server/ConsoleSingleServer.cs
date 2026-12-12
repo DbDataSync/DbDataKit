@@ -17,7 +17,10 @@ public sealed partial class ConsoleSingleServer(string directory, Func<string, s
 {
     public string Directory { get; } = Path.GetFullPath(directory);
 
-    public bool CanMakeTokens => File.Exists(Path.Combine(Directory, DbDataKit.Hosting.Certificates.DirectoryCertificate.PfxFileName));
+    /// <summary>The console's volume folder, where its certificate and <c>instances.yaml</c> are.</summary>
+    public string Volume => ConsoleSettings.VolumeOf(Directory, environment);
+
+    public bool CanMakeTokens => File.Exists(Path.Combine(Volume, DbDataKit.Hosting.Certificates.DirectoryCertificate.PfxFileName));
 
     public string WriteJoinRequest(SetupMember member)
     {
@@ -44,7 +47,7 @@ public sealed partial class ConsoleSingleServer(string directory, Func<string, s
     }
 
     public bool IsJoined(string certificateFingerprint) =>
-        new InstanceRegistry(Path.Combine(Directory, "instances.yaml")).All()
+        new InstanceRegistry(Path.Combine(Volume, "instances.yaml")).All()
             .Any(i => string.Equals(Thumbprints.Parse(i.CertificateFingerprint) ?? i.CertificateFingerprint, certificateFingerprint, StringComparison.OrdinalIgnoreCase));
 
     public string FirstAdministrator()

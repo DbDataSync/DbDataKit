@@ -2,9 +2,12 @@
 # the join (dist/compose/check.sh), not a way to install the suite. The images are built first (dist/images/Dockerfile.base names the commands); the
 # compose file does not build them. The console's settings (console-settings-services.yaml) list the three under setup.members: at its first start the
 # console writes each one's join request into its folder of the shared volume `join`; once the console is healthy, a one-off service per member
-# (gateway-join, runner-join, workspace-join) moves the request into the member's data volume, owned by the member's user (take-join-request.sh); each
+# (gateway-join, runner-join, workspace-join) moves the request into the member's data folder, owned by the member's user (take-join-request.sh); each
 # member joins at its start, and the console lists it as ready:
 #   docker compose -f dist/compose/services.yml exec console dbdatakit-console instance list
+# Each service has two folders: its data folder in /data (here the volume <service>-data, which stands in for the folder of the host the host service
+# mounts) with its settings, the join request and the startup logs, and its volume in /volume (<service>-volume) with its keys, certificate and the
+# rest of its files. No other service's container mounts either; the one-off join containers mount only the member's data folder (check.sh checks both).
 # Each service runs as its image's user: the console as 10101, the Gateway as 10102, the Runner as 10103, the Workspace as 10104. The console calls each
 # member back at the container's host name: the Gateway's management API on 7822, the Runner on 7840, the Workspace on 7860, none of them published.
 # The Gateway's management API is on by default and listens on the loopback address; here its `listen` is every address of the container (only the
@@ -47,6 +50,7 @@ services:
       - "7800:7800"
     volumes:
       - console-data:/data
+      - console-volume:/volume
       - ./console-settings-services.yaml:/data/settings.yaml:ro
       - join:/join
     # the members start once the console is healthy, by which time it has written their join requests
@@ -70,13 +74,14 @@ services:
       - "7821:7821"
     volumes:
       - gateway-data:/data
+      - gateway-volume:/volume
     depends_on:
       gateway-join:
         condition: service_completed_successfully
       state:
         condition: service_healthy
   # Hands the Gateway its join request: once the console is healthy, by which time it has written the request into the shared volume `join`, this
-  # one-off container of the Gateway's image moves it into the Gateway's data volume, owned by the Gateway's user (10102). It runs as root because
+  # one-off container of the Gateway's image moves it into the Gateway's data folder, owned by the Gateway's user (10102). It runs as root because
   # the console writes the request readable by the console's user (10101) only; the Gateway's own container runs as its image's user.
   gateway-join:
     image: dbdatakit-gateway:dev
@@ -106,12 +111,13 @@ services:
       DBDATAKIT_RUNNER_TASK_ENVIRONMENT: DBDATAKIT_BUILD_POSTGRES_READ,DBDATAKIT_BUILD_POSTGRES_WRITE
     volumes:
       - runner-data:/data
+      - runner-volume:/volume
     depends_on:
       runner-join:
         condition: service_completed_successfully
       state:
         condition: service_healthy
-  # Hands the Runner its join request, as gateway-join does the Gateway's: into the Runner's data volume, owned by the Runner's user (10103).
+  # Hands the Runner its join request, as gateway-join does the Gateway's: into the Runner's data folder, owned by the Runner's user (10103).
   runner-join:
     image: dbdatakit-runner:dev
     pull_policy: never
@@ -136,12 +142,13 @@ services:
       DBDATAKIT_STATE_WORKSPACE_CONNECTION: Host=state;Database=workspace;Username=dbdatakit;Password=env:STATE_DB_PASSWORD
     volumes:
       - workspace-data:/data
+      - workspace-volume:/volume
     depends_on:
       workspace-join:
         condition: service_completed_successfully
       state:
         condition: service_healthy
-  # Hands the Workspace its join request, as gateway-join does the Gateway's: into the Workspace's data volume, owned by the Workspace's user (10104).
+  # Hands the Workspace its join request, as gateway-join does the Gateway's: into the Workspace's data folder, owned by the Workspace's user (10104).
   workspace-join:
     image: dbdatakit-workspace:dev
     pull_policy: never
@@ -158,7 +165,11 @@ services:
 volumes:
   state-data:
   console-data:
+  console-volume:
   gateway-data:
+  gateway-volume:
   runner-data:
+  runner-volume:
   workspace-data:
+  workspace-volume:
   join:

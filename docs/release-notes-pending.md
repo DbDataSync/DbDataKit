@@ -26,6 +26,17 @@ release moves the entries into its notes and empties this file.
   identity home's folder stays `...\dbdatakit-console\identity`. A console started this way does not look in the old folder. What to do: move the
   folder `console` to `server` in `dbdatakit-console` before you start the console, or name the old folder with `--repo`.
 
+## A service's keys and working files can live in a volume of their own
+
+- **New: `DBDATAKIT_VOLUME_<SERVICE>` names the folder of a service's working files, apart from its data folder.** The data folder keeps the
+  settings file, the join request, `FIRST-RUN.txt`, the startup logs and the state backups; the volume keeps the secret store and its key ring, the
+  certificate, the console's list of servers and its configuration in git, the Workspace's projects and git workspaces, the Runner's package cache,
+  scratch folders and socket, and the caches. Unset, the volume is the data folder, so an install or a run from a terminal is unchanged.
+  The images of `dist/images` set it to `/volume` beside `/data`, and the Gateway's image turns its local admin channel on, with its socket in
+  `/volume/run/local`. What to do: a container started from these images before keeps its keys and certificate in `/data`, where the service no longer
+  looks; start it from nothing (`docker compose -f dist/compose/quickstart.yml down -v`, then `up` again), or move every file of `/data` but the
+  settings, the join request, `FIRST-RUN.txt` and `logs` into a volume mounted on `/volume`.
+
 ## A person added to a group is the target of the entry
 
 - **Changed: the identity home records `group.member-add` and `group.member-remove` with the person's id as the target and the group in the details.** They named the group as the target before, so the entries about a person could not be found by the person's id. A server's list of operations (`GET /api/v1/operations`) gains `detail_input`, a list of input properties whose values go into an entry's details; a console of this version reads a list without it as empty. What to do: nothing; to find who changed Bo's groups, search the audit by Bo's id.

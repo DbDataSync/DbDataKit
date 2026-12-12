@@ -1,11 +1,13 @@
-# The Gateway's image: the base image (Dockerfile.base) as the Gateway's own user, 10102, with its data in /data (its configuration and certificate).
+# The Gateway's image: the base image (Dockerfile.base) as the Gateway's own user, 10102, with its data folder in /data (its configuration repository
+# config/, the join request, the identity home's first-run file and the startup logs) and its volume in /volume (its certificate, secret store and key
+# ring, apps and the socket of its local admin channel, in /volume/run/local).
 #   docker build -f dist/images/Dockerfile.gateway -t dbdatakit-gateway:dev dist/images      (after the base image, dbdatakit-base:dev)
-#   docker run -p 7821:7821 -v gateway-data:/data -e DBDATAKIT_STATE_GATEWAY_ENGINE=postgres -e DBDATAKIT_STATE_GATEWAY_CONNECTION=... dbdatakit-gateway:dev
+#   docker run -p 7821:7821 -v /etc/dbdatakit/gateway:/data -v gateway-volume:/volume -e DBDATAKIT_STATE_GATEWAY_ENGINE=postgres -e DBDATAKIT_STATE_GATEWAY_CONNECTION=... dbdatakit-gateway:dev
 # ODBC sources use the drivers of the base image (PostgreSQL, MariaDB); the 32-bit worker is Windows-only, so "Bitness": "x86" data sources are not
 # available in a container. The runtime that draws an app of views only is in apps-views/ beside the program.
 ARG BASE=dbdatakit-base:dev
 FROM ${BASE}
-RUN install -d -o 10102 -g 10102 -m 0700 /data
+RUN install -d -o 10102 -g 10102 -m 0700 /data /volume
 USER 10102:10102
 WORKDIR /opt/dbdatakit/gateway
 # The Flight port listens on every address of the container (it is what clients connect to) and is the only port the image exposes. A container has
@@ -17,11 +19,16 @@ WORKDIR /opt/dbdatakit/gateway
 # that); from the host, publish it on loopback only (-p 127.0.0.1:7822:7822, with the address 0.0.0.0 inside). Every call needs a token, but the port
 # itself is a listener of the admin API: keep it off public interfaces. `DBDATAKIT_Gateway__Management__Enabled=false` turns it off. dist/tests checks
 # this block and that no compose file publishes 7822 beyond loopback.
+# The local admin channel (`dbdatakit-gateway config show` and the other commands run in the container) is a socket in the volume, which no other
+# container mounts: only the Gateway's user and root in this container reach it.
 ENV PATH="/opt/dbdatakit/gateway:${PATH}" \
     DBDATAKIT_DATA_GATEWAY=/data \
+    DBDATAKIT_VOLUME_GATEWAY=/volume \
+    DBDATAKIT_Gateway__Management__LocalChannel=true \
+    DBDATAKIT_Gateway__Management__LocalChannelDirectory=/volume/run/local \
     DBDATAKIT_Gateway__FlightSql__Listen=https://0.0.0.0:7821 \
     DBDATAKIT_Gateway__Management__Listen=https://127.0.0.1:7822
-VOLUME /data
+VOLUME /data /volume
 EXPOSE 7821
 # a bare health check asks the Flight listener the settings above name, on the container's loopback address
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 CMD ["/opt/dbdatakit/gateway/dbdatakit-gateway", "health", "check"]

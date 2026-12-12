@@ -151,13 +151,18 @@ public static class ConsoleCli
                     throw;
                 }
                 settings = new ConsoleSettings(directory, listen.Address, publicUrl, announce, state.Settings, home)
-                    { ListenAll = listen.Addresses, StateSources = state.Sources, SkipFolderPermissionsCheck = skip.IsOn, Development = parsed.Has(DevelopmentFlag.FlagName) };
+                    { Volume = ConsoleSettings.VolumeOf(directory, environment), ListenAll = listen.Addresses, StateSources = state.Sources, SkipFolderPermissionsCheck = skip.IsOn, Development = parsed.Has(DevelopmentFlag.FlagName) };
                 // the development flag gives every request a person: only on this machine, and never under a service manager
                 if (settings.Development) DevelopmentFlag.Check(announce is null ? listen.Addresses : [.. listen.Addresses, announce], DbDataKit.Hosting.DbDataHostExtensions.ServiceManager());
                 step.CheckFolderPermissions(settings.Directory, skip, settingsFile);
                 Directory.CreateDirectory(settings.Directory);
+                if (settings.Volume != settings.Directory)
+                {
+                    step.CheckFolderPermissions(settings.Volume, skip, settingsFile);
+                    Directory.CreateDirectory(settings.Volume);
+                }
             })
-            .Step(StartupStep.Certificate, _ => certificate = ConsoleHost.Certificate(settings!.Directory))
+            .Step(StartupStep.Certificate, _ => certificate = DbDataKit.Hosting.Certificates.DirectoryCertificate.Load(settings!.Volume))
             .Step(StartupStep.State, _ =>
             {
                 app = ConsoleHost.Build(settings!, certificate!, line => context.Error.WriteLine(line), parsed.Get("web-root"));
@@ -202,7 +207,7 @@ public static class ConsoleCli
         Directory.CreateDirectory(directory);
         var store = ConsoleSecrets.Open(directory, environment);
         var keys = new ConsoleKeyStore(store, store);
-        var registry = new InstanceRegistry(Path.Combine(directory, "instances.yaml"));
+        var registry = new InstanceRegistry(Path.Combine(ConsoleSettings.VolumeOf(directory, environment), "instances.yaml"));
         return (new ConsoleInstances(registry, keys), keys, registry);
     }
 
@@ -231,7 +236,7 @@ public static class ConsoleCli
             DataSchemas.Object([("rotated", DataSchemas.ListOf(DataSchemas.String)), ("pending", DataSchemas.ListOf(DataSchemas.String))], "rotated", "pending")),
     ]);
 
-    private static PendingInstances OpenPending(CliArgs parsed, Func<string, string?>? environment) => new(Path.Combine(DirectoryOf(parsed, environment), "pending.json"));
+    private static PendingInstances OpenPending(CliArgs parsed, Func<string, string?>? environment) => new(Path.Combine(ConsoleSettings.VolumeOf(DirectoryOf(parsed, environment), environment), "pending.json"));
 
     private static async Task<int> InstancePendingAsync(string[] args, CliContext context)
     {
@@ -415,7 +420,7 @@ public static class ConsoleCli
             var directory = DirectoryOf(args, environment);
             return DbDataKit.State.Cli.StateTarget.From(
                 ConsoleState.Resolve(directory, environment, args.Get("engine"), engineFlagName: "--engine"),
-                Path.Combine(directory, "state.db"),
+                Path.Combine(ConsoleSettings.VolumeOf(directory, environment), "state.db"),
                 () => new DbDataKit.Secrets.SecretResolverChain([ConsoleSecrets.Open(directory, environment), new DbDataKit.Secrets.EnvSecretProvider(environment)]),
                 ConsoleState.SettingsFileIn(directory));
         },
@@ -610,7 +615,7 @@ public static class ConsoleCli
 
         var directory = DirectoryOf(parsed, environment);
         // the console makes its certificate at its first start, as its own account; this command only reads it
-        if (!File.Exists(Path.Combine(directory, DbDataKit.Hosting.Certificates.DirectoryCertificate.PfxFileName)))
+        if (!File.Exists(Path.Combine(ConsoleSettings.VolumeOf(directory, environment), DbDataKit.Hosting.Certificates.DirectoryCertificate.PfxFileName)))
         {
             await context.Error.WriteLineAsync($"The console in {directory} has no certificate yet. Start it once (dbdatakit-console server run), then make the command.");
             return CliExit.Failure;

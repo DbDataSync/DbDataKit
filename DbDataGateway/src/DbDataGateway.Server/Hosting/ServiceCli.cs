@@ -42,7 +42,7 @@ public sealed class ServiceCliEnvironment
         Elevation = new ElevationDetector(),
         Console = console ?? new SystemConsole(),
         BinaryPath = Environment.ProcessPath ?? "",
-        DefaultDataDirectory = () => GatewayHost.ResolveDataDirectory(GatewayConfiguration.LoadOptions()),
+        DefaultDataDirectory = () => GatewayHost.ResolveHostDirectory(GatewayConfiguration.LoadOptions()),
         PromptPassword = System.Console.IsInputRedirected ? null : ConsolePrompt.ReadHidden,
     };
 }
