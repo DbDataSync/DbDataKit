@@ -1,0 +1,95 @@
+namespace DbDataHost.Tests;
+
+/// <summary>
+/// <c>dbdatakit</c>'s commands and their refusals. The tests that ask the Docker engine skip where none answers, and fail there with
+/// <c>DBDATAKIT_TEST_REQUIRE_DOCKER=true</c>; the service containers themselves are tested in DbDataKit.Host.Tests.
+/// </summary>
+public sealed class HostProgramTests : IDisposable
+{
+    private const string Digest = "sha256:0a0e20d12b84b081fb737fddb92d8d205edce9ac2dc62796d2aab30f03804498";
+    private static CancellationToken Cancel => TestContext.Current.CancellationToken;
+
+    private readonly string root = Directory.CreateTempSubdirectory("host-program-").FullName;
+
+    public void Dispose() => Directory.Delete(root, recursive: true);
+
+    private async Task<(int Code, string Output, string Error)> Run(params string[] args)
+    {
+        var output = new StringWriter();
+        var error = new StringWriter();
+        var code = await HostProgram.RunAsync(args, output, error, Cancel);
+        return (code, output.ToString(), error.ToString());
+    }
+
+    private string Settings(string text)
+    {
+        var path = Path.Combine(root, "host.yaml");
+        File.WriteAllText(path, text);
+        return path;
+    }
+
+    [Fact]
+    public async Task A_command_or_option_the_program_does_not_take_is_refused_with_its_usage()
+    {
+        var (code, _, error) = await Run("install");
+        Assert.Equal(2, code);
+        Assert.StartsWith("dbdatakit: 'install' is not a command. Usage: dbdatakit serve|check|status", error);
+
+        (code, _, error) = await Run("serve", "--platform", "/x");
+        Assert.Equal(2, code);
+        Assert.Contains("'--platform' is not an option of serve", error);
+
+        (code, var output, _) = await Run("--help");
+        Assert.Equal(0, code);
+        Assert.Contains("(default /etc/dbdatakit/host.yaml)", output);
+    }
+
+    [Fact]
+    public async Task Settings_the_host_does_not_take_stop_it_naming_the_file()
+    {
+        if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
+        var missing = Path.Combine(root, "none.yaml");
+        var (code, _, error) = await Run("check", "--settings", missing);
+        Assert.Equal(1, code);
+        Assert.Equal($"{missing}: the host service's settings file is not there.", error.Trim());
+
+        var path = Settings("schema: host/1\nservices:\n  runner:\n    image: dbdatakit-runner:dev\n");
+        (code, _, error) = await Run("serve", "--settings", path);
+        Assert.Equal(1, code);
+        Assert.Contains($"{path}: `services.runner.image` (line 4) is 'dbdatakit-runner:dev', which is not pinned", error);
+    }
+
+    [Fact]
+    public async Task Check_fails_when_no_container_platform_answers_on_the_socket_the_settings_name()
+    {
+        if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
+        var socket = Path.Combine(root, "docker.sock");
+        var path = Settings($"schema: host/1\nplatform: {socket}\nservices:\n  runner:\n    image: {Digest}\n");
+
+        var (code, _, error) = await Run("check", "--settings", path);
+
+        Assert.Equal(1, code);
+        Assert.StartsWith($"No container platform answers on {socket}: start Docker", error);
+    }
+
+    [Fact]
+    public async Task Check_and_status_answer_on_the_machine_s_Docker_engine()
+    {
+        if (!OperatingSystem.IsLinux() || !File.Exists("/var/run/docker.sock"))
+        {
+            Assert.False(string.Equals(Environment.GetEnvironmentVariable("DBDATAKIT_TEST_REQUIRE_DOCKER"), "true", StringComparison.OrdinalIgnoreCase),
+                "Docker is required but no engine socket is at /var/run/docker.sock");
+            Assert.Skip("no Docker engine socket at /var/run/docker.sock");
+        }
+        var path = Settings($"schema: host/1\nfolders: {root}\nservices:\n  workspace:\n    image: {Digest}\n");
+
+        var (code, output, error) = await Run("check", "--settings", path);
+        Assert.True(code == 0, error);
+        Assert.Equal($"The settings in {path} are right, and the container platform answers on /var/run/docker.sock.", output.Trim());
+
+        // no container of this machine's host is named dbdatakit-workspace here, or one is: either way status reads it and changes nothing
+        (code, output, error) = await Run("status", "--settings", path);
+        Assert.True(code == 0, error);
+        Assert.StartsWith("workspace ", output);
+    }
+}

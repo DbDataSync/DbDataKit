@@ -234,7 +234,7 @@ jobs:
   # The sandbox launcher's tests again under gVisor, installed as an administrator installs it: gVisor's own release, pinned and hash-checked
   # (DbDataSandbox/src/DbDataSandbox/gvisor.pin), registered with Docker as the runtime runsc by install-gvisor.sh; the launcher then sets runsc
   # on every container it starts. Ubuntu's runsc package is not used: 26.04's (20240729, built with Go 1.25) panics at random when a container
-  # starts. The launcher's program (DbDataSandbox/) is tested here too, on runc before gVisor is registered. docs/ci-lessons.md, "Sandbox
+  # starts. The launcher's program (DbDataSandbox/) and the host service's (DbDataHost/) are tested here too, on runc before gVisor is registered. docs/ci-lessons.md, "Sandbox
   # launcher (containers)".
   gvisor:
     name: Sandbox launcher and its program, under gVisor
@@ -259,6 +259,15 @@ jobs:
         run: |
           dotnet build tests/DbDataSandbox.Tests -c Release
           tests/DbDataSandbox.Tests/bin/Release/net10.0/DbDataSandbox.Tests --retry-failed-tests 1 --retry-failed-tests-max-tests 20 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
+      # the host service's program (dbdatakit), before gVisor is registered: its commands ask the runner's Docker engine; the service containers it
+      # starts are tested in DbDataKit.Host.Tests, in the job above
+      - name: Test the host service's program
+        working-directory: DbDataHost
+        env:
+          DBDATAKIT_TEST_REQUIRE_DOCKER: "true"
+        run: |
+          dotnet build tests/DbDataHost.Tests -c Release
+          tests/DbDataHost.Tests/bin/Release/net10.0/DbDataHost.Tests --retry-failed-tests 1 --retry-failed-tests-max-tests 20 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
       - name: Install gVisor's pinned release
         working-directory: .
         run: sudo bash DbDataSandbox/src/DbDataSandbox/install-gvisor.sh
