@@ -17,6 +17,7 @@ The shared secret store (plan 13, W13): secrets encrypted in a file, with the ke
 
 | | |
 | --- | --- |
+| A container the host service started | the key in `<data>/secrets/keys/<id>.key` wrapped with AES-256-GCM under the key the host gives that container through its endpoint (`HostKeyProtector`, kind 4), with the store's purpose mixed in; the host names the endpoint in `DBDATAKIT_HOST_ENDPOINT` ([host-service.md](../../../docs/host-service.md#the-key-of-each-service)) |
 | Windows | DPAPI (`DbDataKit.Secrets.Windows.DpapiKeyProtector`, per-product entropy, machine scope for a service) in `<data>/secrets/keys/<id>.key`, the directory restricted by access list to the service account, SYSTEM and Administrators |
 | Linux, macOS | the raw key in `<data>/secrets/keys/<id>.key`, mode 0600 in a 0700 directory, **owned by the user the server runs as** |
 | From outside | `secrets.keyFile` in `server.yaml`, or the environment variable `DBDATAKIT_SECRETS_KEY_FILE`: a key the platform provides (a Docker or Kubernetes secret, a systemd credential), as 32 raw bytes or base64 or hex text. Images never contain a key. The file's permissions are not judged: a mounted secret is the platform's |
@@ -24,6 +25,7 @@ The shared secret store (plan 13, W13): secrets encrypted in a file, with the ke
 `KeyRing` refuses to read a key file or directory that others can reach (`KeyPermissionException`, which names the path and the `chmod` that fixes it), the way ssh refuses a private key;
 `SecretKeys.Open` checks the whole ring at start-up. A key has an id, kept beside every value it encrypts, so an old key stays until the last value has moved to a new one.
 A key file made by one kind of protection is never read as another (a DPAPI key on a machine without it, a raw key where DPAPI is expected).
+Every service and command line picks its protection with `KeyProtectors.ForService` (`DbDataKit.Secrets.Windows`): the host's key when `DBDATAKIT_HOST_ENDPOINT` is set, DPAPI on Windows otherwise, and the restricted file elsewhere.
 
 On Windows the service and the elevated command line (the install, `instance add`, `secret set`) open the same files, whichever made them first, so the list a file must have is
 the current user (an elevated administrator counts through Administrators), SYSTEM, Administrators and the accounts of the Windows services that run on the data directory

@@ -886,3 +886,11 @@ example the variable names of plan 33 SC31a).
   and shares a network only with the services it calls. `dbdatakit check` checks the settings and the platform; `dbdatakit status` shows each
   container. It does not yet join the services, give them their state, or install itself as a systemd unit, so an install still sets up each service
   as before. What to do: nothing; to try it, write `host.yaml` with images pinned by digest (`docs/host-service.md`) and run `sudo dbdatakit serve`.
+- **New: the host service gives each service container its own key, through an endpoint of its own.** The host keeps a master key in
+  `/etc/dbdatakit/host-keys` and derives a key for each service from it. Each container gets the host's `relay` folder read-only at `/host/relay`
+  and the variable `DBDATAKIT_HOST_ENDPOINT`; the host starts a relay in the container that serves the socket `/tmp/dbdatakit-host/host.sock`, and a
+  service asks for its key there and keeps it in memory only. A service's secret store in a host container wraps its keys with that key (key
+  protection kind 4). `dbdatakit key export <file>` and `dbdatakit key import <file>` move the master key to another machine, sealed under a
+  passphrase read from standard input. What to do: a container the host started before keeps its key ring in a file of kind 1, which the service now
+  refuses ("written by key protection kind 1, but this host uses the host service's key"): remove `/volume/secrets` in that service's volume and set
+  its secrets again. Before you retire the machine, export the master key; the services' volumes do not open on another machine without it.

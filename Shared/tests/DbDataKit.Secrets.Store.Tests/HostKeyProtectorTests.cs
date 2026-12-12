@@ -92,6 +92,7 @@ public sealed class HostKeyProtectorTests : IDisposable
         FakeHost? late = null;
         var starting = Task.Run(async () =>
         {
+            // on purpose: the endpoint appears only after the first tries, as a relay the host starts after the container does
             await Task.Delay(700);
             late = new FakeHost(path, key);
         });
