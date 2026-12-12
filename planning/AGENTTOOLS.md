@@ -159,26 +159,6 @@ keep that model from being a rework (R1 to R8).
 
 ## Proposed decisions
 
-### AGENTTOOLS-P129: how the Gateway knows that a person answered at the console (default, awaiting the owner)
-
-An answer to a step of the Gateway's `mcp` module counts only when a person who signed in gives it. Through the console's relay, the Gateway sees a
-token the console signed for the person, and the console makes the same kind of token when one of its agents calls a server as that person.
-
-Example: Ana clicks Approve on the console's Approvals page for a step an end user's agent asked for, and the Gateway runs it. Ana's outside agent,
-working through the console's `/mcp` as Ana, must never answer it.
-
-Options:
-
-- (a) Built: the console signs a claim `signed_in: true` into its token only when it relays a person's own request, signed in with the console's
-  session (or the development sign-in). A call it makes for an agent carries the same person and roles without the claim. The Gateway takes an
-  answer only from a console's token for a person with the claim. An outside agent's token never reaches the relay (the console answers 403).
-  A Gateway of a release before the claim, or a console before it, refuses every answer through the relay, as today.
-- (b) The Gateway reads the headers the console sends with an agent's call (`X-DbData-Mcp-Client`, `X-DbData-Model-Provider`) and takes a person's
-  token without them as signed in. Nothing new in the token, but the headers are not signed into the token, and a call without them only proves
-  the console did not add them.
-
-Recommendation: (a). The rule is in the signed token, so it holds for any later call the console makes for an agent, whatever headers it sends.
-
 ## The first version of permissions
 
 Every check of who may run an operation follows this, for a person's click, a command and an agent's call alike; a question it answers is not a

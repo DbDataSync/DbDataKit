@@ -137,20 +137,6 @@ None.
 
 ## Proposed decisions
 
-### CLOUDDEV-P26: what `approvals` does when the Gateway's inbox cannot be read (default, awaiting the owner)
-
-`scripts/dev-instance.sh approvals` reads two inboxes: the console's, and the Gateway's `mcp` inbox through the console's relay.
-
-Example: the Gateway is stopped while the console runs. The relay answers 502, and the person asks the session what waits.
-
-Options:
-
-- (a) Built: `approvals` prints `dev-instance: the Gateway's mcp inbox was not read through the console's relay (502: ...)` on stderr, lists the
-  console's steps and exits 0. A Gateway that has not joined the console, or whose `mcp` module is off (404), is skipped without a line.
-- (b) `approvals` fails with exit 1 and lists nothing, so a step on the Gateway is never missed in silence.
-
-Recommendation: (a). The console's steps stay answerable while the Gateway is down, and the line on stderr names what was not read.
-
 ## Shared areas touched
 
 `.claude/settings.json` (new), `.mcp.json` (new; two servers), `.gitignore` (`.dev/`), `scripts/` (the scripts, the forwarder's tool list, their tests and check),
