@@ -3,7 +3,8 @@
     <OutputType>Exe</OutputType>
     <IsPackable>false</IsPackable>
     <UseMicrosoftTestingPlatformRunner>true</UseMicrosoftTestingPlatformRunner>
-    <NoWarn>$(NoWarn);xUnit1051</NoWarn>
+    <!-- the host service runs on Linux; its Docker tests skip elsewhere -->
+    <NoWarn>$(NoWarn);xUnit1051;CA1416</NoWarn>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="xunit.v3" />
