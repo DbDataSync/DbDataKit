@@ -19,6 +19,12 @@ public sealed class ServiceHost(HostSettings settings, IServiceContainers platfo
     public HostSettings Settings => settings;
 
     /// <summary>
+    /// The host API's endpoint in each container, or null for a host that serves none: each container then gets the host's relay folder and the
+    /// variable that names its endpoint, and the host starts the container's relay once it runs and again whenever it finds the relay gone.
+    /// </summary>
+    public HostEndpoints? Endpoints { get; init; }
+
+    /// <summary>
     /// Brings the platform to what the settings ask, and returns each service's state. A service whose image or host folder is not right is not started,
     /// and its state says why; the other services start all the same.
     /// </summary>
@@ -89,6 +95,8 @@ public sealed class ServiceHost(HostSettings settings, IServiceContainers platfo
             {
                 if (restarts.TryGetValue(service.Name, out var r) && now - r.At > TimeSpan.FromSeconds(settings.MaxRestartDelaySeconds))
                     restarts.Remove(service.Name);
+                if (Endpoints is { } endpoints && found.Host == settings.Prefix && !endpoints.IsOpen(service.Name, found.Id))
+                    await endpoints.EnsureAsync(service.Name, found.Id, cancel);
                 continue;
             }
             var restart = restarts.GetValueOrDefault(service.Name);
@@ -149,7 +157,10 @@ public sealed class ServiceHost(HostSettings settings, IServiceContainers platfo
 
         var running = settings.Services.Select(s => s.Service).ToList();
         var spec = new ServiceContainerSpec(service.Name, ContainerName(service), service.Image, $"{account.Uid}:{account.Gid}", folder, VolumeName(service),
-            ServicePairs.NetworksOf(settings.Prefix, service.Service, running), service.Publish, settings.Prefix);
+            ServicePairs.NetworksOf(settings.Prefix, service.Service, running), service.Publish, settings.Prefix)
+        {
+            RelayFolder = Endpoints?.RelayFolder,
+        };
 
         var found = await platform.FindAsync(spec.Name, cancel);
         if (found is not null && found.Host != settings.Prefix)
@@ -163,11 +174,13 @@ public sealed class ServiceHost(HostSettings settings, IServiceContainers platfo
         if (found is { State: ServiceContainerState.Running })
         {
             log.LogInformation("The host adopts the {Service}'s running container {Container}.", service.Name, found.Name);
+            if (Endpoints is { } adopted) await adopted.EnsureAsync(service.Name, found.Id, cancel);
             return new ServiceStatus(service.Name, found.Id, found.State, found.Health, null);
         }
         var id = found?.Id ?? await platform.CreateAsync(spec, cancel);
         await platform.StartAsync(id, cancel);
         log.LogInformation("The host started the {Service} ({Image}) in the container {Container}.", service.Name, service.Image, spec.Name);
+        if (Endpoints is { } endpoints) await endpoints.EnsureAsync(service.Name, id, cancel);
         var started = await platform.FindAsync(id, cancel);
         return new ServiceStatus(service.Name, id, started?.State ?? ServiceContainerState.Other, started?.Health, null);
     }

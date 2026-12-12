@@ -24,7 +24,7 @@ public sealed class RunnerSecretStore(string serverDirectory, Func<string, strin
         {
             if (_store is not null) return _store;
             Directory.CreateDirectory(directory);
-            IKeyProtector? protector = OperatingSystem.IsWindows() ? new DbDataKit.Secrets.Windows.DpapiKeyProtector(Encoding.UTF8.GetBytes("DbDataRunner")) : null;
+            IKeyProtector? protector = DbDataKit.Secrets.Windows.KeyProtectors.ForService(Encoding.UTF8.GetBytes("DbDataRunner"), environment);
             _store = new EncryptedFileSecretStore(SecretKeys.StoreDirectory(directory), SecretKeys.Open(directory, new SecretKeyOptions(), protector, environment));
             return _store;
         }

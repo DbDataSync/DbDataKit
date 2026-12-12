@@ -24,6 +24,12 @@ public sealed record HostSettings(string Platform, string Folders, IReadOnlyList
 
     /// <summary>The longest a stopped container waits before the host starts it again, in seconds; the wait doubles from <see cref="WatchSeconds"/>.</summary>
     public int MaxRestartDelaySeconds { get; init; } = 300;
+
+    /// <summary>
+    /// The folder of the host's master key, <c>&lt;Folders&gt;/host-keys</c> (<c>/etc/dbdatakit/host-keys</c>): only root reaches it, and no container
+    /// mounts it (<see cref="HostMasterKey"/>).
+    /// </summary>
+    public string KeyFolder => Path.Combine(Folders, "host-keys");
 }
 
 /// <summary>One service this machine runs, as the settings file names it.</summary>

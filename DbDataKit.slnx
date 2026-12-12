@@ -339,9 +339,11 @@
   </Folder>
   <Folder Name="/DbDataHost/src/">
     <Project Path="DbDataHost/src/DbDataHost/DbDataHost.csproj" />
+    <Project Path="DbDataHost/src/DbDataHost.Relay/DbDataHost.Relay.csproj" />
   </Folder>
   <Folder Name="/DbDataHost/tests/">
     <Project Path="DbDataHost/tests/DbDataHost.Tests/DbDataHost.Tests.csproj" />
+    <Project Path="DbDataHost/tests/DbDataHost.Tests.Service/DbDataHost.Tests.Service.csproj" />
   </Folder>
   <Folder Name="/DbDataSandbox/src/">
     <Project Path="DbDataSandbox/src/DbDataSandbox/DbDataSandbox.csproj" />

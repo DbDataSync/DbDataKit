@@ -12,7 +12,7 @@ public static class ConsoleSecrets
     public static EncryptedFileSecretStore Open(string consoleDirectory, Func<string, string?>? environment = null)
     {
         var directory = Path.GetFullPath(ConsoleSettings.VolumeOf(consoleDirectory, environment));
-        IKeyProtector? protector = OperatingSystem.IsWindows() ? new DbDataKit.Secrets.Windows.DpapiKeyProtector(DpapiEntropy) : null;
+        IKeyProtector? protector = DbDataKit.Secrets.Windows.KeyProtectors.ForService(DpapiEntropy, environment);
         return new EncryptedFileSecretStore(SecretKeys.StoreDirectory(directory), SecretKeys.Open(directory, new SecretKeyOptions(), protector, environment));
     }
 }

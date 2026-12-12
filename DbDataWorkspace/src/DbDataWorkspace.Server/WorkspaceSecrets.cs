@@ -16,7 +16,7 @@ public static class WorkspaceSecrets
     public static EncryptedFileSecretStore Open(string serverDirectory)
     {
         var directory = WorkspaceSettings.VolumeOf(serverDirectory);
-        IKeyProtector? protector = OperatingSystem.IsWindows() ? new DbDataKit.Secrets.Windows.DpapiKeyProtector(Encoding.UTF8.GetBytes("DbDataWorkspace")) : null;
+        IKeyProtector? protector = DbDataKit.Secrets.Windows.KeyProtectors.ForService(Encoding.UTF8.GetBytes("DbDataWorkspace"));
         return new EncryptedFileSecretStore(SecretKeys.StoreDirectory(directory), SecretKeys.Open(directory, new SecretKeyOptions(), protector));
     }
 

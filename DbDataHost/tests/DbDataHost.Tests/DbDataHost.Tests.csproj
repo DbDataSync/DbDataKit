@@ -9,6 +9,19 @@
     <PackageReference Include="xunit.v3" />
     <PackageReference Include="Microsoft.Testing.Extensions.Retry" />
     <ProjectReference Include="..\..\src\DbDataHost\DbDataHost.csproj" />
+    <!-- the stand-in service the Docker tests put in their image, built first and copied into service/ below -->
+    <ProjectReference Include="..\DbDataHost.Tests.Service\DbDataHost.Tests.Service.csproj" ReferenceOutputAssembly="false" Private="false" />
     <Using Include="Xunit" />
   </ItemGroup>
+  <Target Name="TestServiceBeside" AfterTargets="Build">
+    <MSBuild Projects="..\DbDataHost.Tests.Service\DbDataHost.Tests.Service.csproj" Targets="GetTargetPath">
+      <Output TaskParameter="TargetOutputs" PropertyName="_TestServiceTargetPath" />
+    </MSBuild>
+    <ItemGroup>
+      <_TestServiceFile Include="$([System.IO.Path]::GetDirectoryName('$(_TestServiceTargetPath)'))/*.dll;$([System.IO.Path]::GetDirectoryName('$(_TestServiceTargetPath)'))/*.json" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_TestServiceFile)" DestinationFolder="$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(OutDir)', 'service'))" SkipUnchangedFiles="true" />
+  </Target>
+  <!-- the host's relay folder, which the Docker tests mount into their containers as the host does -->
+  <Import Project="../../relay-beside.targets" />
 </Project>

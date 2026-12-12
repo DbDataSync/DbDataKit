@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- host-test-service: a stand-in service for the host's tests, run with dotnet inside a test image. It opens a secret store in /volume the way every
+       service opens its own, through the key protection the host's endpoint chooses. The tests copy its build output into the image. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>host-test-service</AssemblyName>
+    <RootNamespace>DbDataHost.Tests.Service</RootNamespace>
+    <UseAppHost>false</UseAppHost>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <DbDataKitReference Include="Secrets.Windows" />
+  </ItemGroup>
+</Project>
