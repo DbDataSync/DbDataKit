@@ -55,9 +55,13 @@ public sealed class DockerServiceContainers(DockerApi api) : IServiceContainers
 
     public Task RemoveAsync(string id, CancellationToken cancel) => api.RemoveAsync(id, cancel);
 
+    public Task<(int ExitCode, string Stdout, string Stderr)> ExecAsync(string id, IReadOnlyList<string> command, CancellationToken cancel) =>
+        api.ExecAsync(id, [.. command], cancel);
+
     /// <summary>
     /// The body of <c>POST /containers/create</c> for a service: the spec's image, account, mounts, networks and ports, and the options every service
-    /// container has. Nothing else reaches the container: no platform socket, no other folder of the machine, no capability, no variable from the host.
+    /// container has. Nothing else reaches the container: no platform socket, no other folder of the machine, no capability, and no variable but the
+    /// spec's fixed ones.
     /// </summary>
     internal static JsonObject Body(ServiceContainerSpec spec)
     {
@@ -79,6 +83,7 @@ public sealed class DockerServiceContainers(DockerApi api) : IServiceContainers
             // the console calls a service back at its host name, and the other services of its networks reach it by the same name
             ["Hostname"] = spec.Service,
             ["Labels"] = new JsonObject(spec.Labels.Select(l => KeyValuePair.Create(l.Key, (JsonNode?)l.Value))),
+            ["Env"] = new JsonArray([.. spec.Variables.Select(v => (JsonNode)v)]),
             ["ExposedPorts"] = exposed,
             ["HostConfig"] = new JsonObject
             {

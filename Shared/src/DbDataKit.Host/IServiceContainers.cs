@@ -42,6 +42,12 @@ public interface IServiceContainers
 
     /// <summary>Removes the container, stopping it first if it still runs. Its volume is kept.</summary>
     Task RemoveAsync(string id, CancellationToken cancel);
+
+    /// <summary>
+    /// Runs <paramref name="command"/> in the running container as the container's own account, with nothing on its standard input, and returns its
+    /// exit code and output. The host runs only the service's own program this way, such as the console's <c>setup invite</c>.
+    /// </summary>
+    Task<(int ExitCode, string Stdout, string Stderr)> ExecAsync(string id, IReadOnlyList<string> command, CancellationToken cancel);
 }
 
 /// <summary>An image on the machine.</summary>
@@ -96,6 +102,12 @@ public enum ServiceContainerState
 public sealed record ServiceContainerSpec(
     string Service, string Name, string Image, string User, string HostFolder, string Volume, IReadOnlyList<string> Networks, IReadOnlyList<int> Publish, string Host)
 {
+    /// <summary>
+    /// The variables the container gets beside its image's own, as <c>NAME=value</c>: the host's fixed ones for the service
+    /// (<see cref="HostedService.FixedVariables"/>), never one from the settings file.
+    /// </summary>
+    public IReadOnlyList<string> Variables { get; init; } = [];
+
     /// <summary>The label that marks a container, volume or network the host made; its value is the host's prefix.</summary>
     public const string HostLabel = "dbdatakit.host";
 
@@ -119,7 +131,7 @@ public sealed record ServiceContainerSpec(
     {
         get
         {
-            var text = JsonSerializer.Serialize(new object[] { Service, Name, Image, User, HostFolder, Volume, Networks, Publish, Host });
+            var text = JsonSerializer.Serialize(new object[] { Service, Name, Image, User, HostFolder, Volume, Networks, Publish, Host, Variables });
             return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)))[..32];
         }
     }
