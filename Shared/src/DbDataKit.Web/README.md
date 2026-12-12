@@ -17,7 +17,9 @@ Trust between a console and the servers it manages (plan 13, W12).
 ## The token
 
 * `ConsoleTokenIssuer` (the console): signs a short-lived (default 5 minutes, at most 10) token with its Ed25519 key. Claims: `iss` (console id), `aud` (the server's instance id), `sub` and `name`, `kind` (`user` or `console`),
-  `roles` and per-project `projects`, `jti` (unique), `iat`, `exp`. Format: `base64url(header).base64url(claims).base64url(signature)` with header `{"alg":"EdDSA","typ":"dbdata-console","kid":<key fingerprint>}`.
+  `roles` and per-project `projects`, `jti` (unique), `iat`, `exp`. A token of a person carries `signed_in: true` when the person made the call themselves at a
+  console screen: the console's relay sets it for a request signed in with the console's session, and never for a call the console makes for an agent
+  working as the person. A server that takes a decision only from a person, such as the Gateway's answer to an agent's step, checks it (`ValidatedToken.SignedIn`). Format: `base64url(header).base64url(claims).base64url(signature)` with header `{"alg":"EdDSA","typ":"dbdata-console","kid":<key fingerprint>}`.
   It travels in a header, so it works through reverse proxies.
 * `ConsoleTokenValidator` (the server): the algorithm must be EdDSA and nothing else; the issuer must be a paired console (`IPairedClients`); the signature must verify with that console's key; then audience, expiry
   (30 s of clock skew forgiven), lifetime, the console's **ceiling** (a token claiming a role the ceiling does not allow is refused, not trimmed), and last that the token id has not been seen (`IReplayCache`).

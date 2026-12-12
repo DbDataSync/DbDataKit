@@ -57,7 +57,7 @@ public sealed record ConsoleSettings(string Directory, Uri Listen, Uri? PublicUr
 
     /// <summary>What <c>--repo</c> defaults to: <see cref="DirectoryVariable"/> or the folder <c>server</c> under <c>DBDATAKIT_DATA</c>, else a folder under the user's local application data (an interactive run; the registered service names its folder, <see cref="SuiteEnvironment.ResolveServiceFolder"/>).</summary>
     public static string DefaultDirectory(Func<string, string?>? environment = null) =>
-        SuiteEnvironment.ResolveDataFolder(ServiceName, environment, System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "dbdatakit-console", "console"));
+        SuiteEnvironment.ResolveDataFolder(ServiceName, environment, System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "dbdatakit-console", "server"));
 }
 
 /// <summary>Where this console's people are signed in: the home's address, the client id the home registered this console under (and its secret, read from the variable named), and which app of the home is this console (its roles decide who may sign in here). A session asks the home for the person's roles again every <paramref name="RefreshInterval"/> (default 5 minutes); when the home cannot be asked, the last roles are kept for <paramref name="Grace"/> more (default 10 minutes) and then the person holds no role on any server.</summary>

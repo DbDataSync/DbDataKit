@@ -94,6 +94,12 @@ offers the running instance's MCP endpoints to the session through a development
   the account and token, a second `start` printed nothing, a lost token was made again; `view_list` and `semantic_model_list` answered as the end user,
   `dashboard_draft` answered `pending approval <id>`, the request was listed by the Gateway's approvals through the console's relay (what the
   Approvals page reads), and `approval_status` said pending. It was not approved in that check.
+  `scripts/dev-instance.sh approvals` lists the steps that wait in the Gateway's `mcp` inbox beside the console's, read through the console's relay
+  (`relay/<gateway id>/api/v1/mcp/approvals`, the id from `.dev/server/instances.yaml`), and `approve <id>` / `deny <id>` answer one on the relay's
+  `.../<id>/approve|deny` with no credentials, so the console takes the request as the development administrator at its screen and the relay's token
+  says `signed_in`; no token is ever sent. Tests: `GatewayApprovalsFromTheChat` in `scripts/tests/test_dev_gateway_mcp.py`, on fake endpoints (a
+  write through the proxy waits, `approvals` lists it, `approve` runs it through the relay, `approval_status` says it ran). Not run against a live
+  instance.
 - Each service has `server run` with `--repo` and `--listen` (the console, Workspace and Runner take a port of their block of 7800 to 7899, pinned as the `listen:`
   line of their settings file; the Gateway's listeners take free ports of 7820 to 7839 and pin them as `listen` settings).
 - Pairing today is by code, announcement or the bundle token, and by the command the console generates (`dbdatakit setup invite` prints the servers' `pair` command, which replaces the bundle; `docs/install.md`, "Pairing"); INSTALLER's design removes the first three. (The startup sequence, its failure file and the suite ports are built: `DbDataKit.Hosting.Startup`.)
@@ -124,13 +130,26 @@ offers the running instance's MCP endpoints to the session through a development
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
 | CLOUDDEV-9 | `docs/cloud-dev.md`: how a developer builds the images and starts them under the host service from a checkout, and what a cloud session cannot do (an `apt-get` in a build; Docker Hub pulls go through the mirror) | CTRHOST-1 | S | `check_docs_commands.py` passes, and the steps were run once and recorded in the task's report |
-| CLOUDDEV-13 | `scripts/dev-instance.sh approvals` also lists the steps waiting in the development Gateway's `mcp` inbox (`GET relay/<gateway>/api/v1/mcp/approvals` as the development administrator), and `approve <id>` and `deny <id>` answer them through the console's relay as they answer the console's own; `docs/cloud-dev.md` says so | AGENTTOOLS-37 | S | a test like the console's: a write of `dbdatakit-dev-gateway` waits, `approvals` lists it, `approve` runs it and `approval_status` says it ran; in CI |
 
 ## Needs from other subjects
 
 None.
 
 ## Proposed decisions
+
+### CLOUDDEV-P26: what `approvals` does when the Gateway's inbox cannot be read (default, awaiting the owner)
+
+`scripts/dev-instance.sh approvals` reads two inboxes: the console's, and the Gateway's `mcp` inbox through the console's relay.
+
+Example: the Gateway is stopped while the console runs. The relay answers 502, and the person asks the session what waits.
+
+Options:
+
+- (a) Built: `approvals` prints `dev-instance: the Gateway's mcp inbox was not read through the console's relay (502: ...)` on stderr, lists the
+  console's steps and exits 0. A Gateway that has not joined the console, or whose `mcp` module is off (404), is skipped without a line.
+- (b) `approvals` fails with exit 1 and lists nothing, so a step on the Gateway is never missed in silence.
+
+Recommendation: (a). The console's steps stay answerable while the Gateway is down, and the line on stderr names what was not read.
 
 ## Shared areas touched
 

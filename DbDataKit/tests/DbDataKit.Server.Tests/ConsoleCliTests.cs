@@ -188,7 +188,8 @@ public sealed class ConsoleCliTests : IDisposable
     public async Task The_directory_comes_from_the_variable_when_there_is_no_option()
     {
         Assert.Equal(directory, ConsoleSettings.DefaultDirectory(v => v == ConsoleSettings.DirectoryVariable ? directory : null));
-        Assert.EndsWith(Path.Combine("dbdatakit-console", "console"), ConsoleSettings.DefaultDirectory(_ => null));
+        Assert.EndsWith(Path.Combine("dbdatakit-console", "server"), ConsoleSettings.DefaultDirectory(_ => null));
+        Assert.EndsWith(Path.Combine("dbdatakit-console", "identity"), IdentityHostSettings.DefaultDirectory(_ => null));
         await Task.CompletedTask;
     }
 
