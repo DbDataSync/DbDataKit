@@ -5,15 +5,23 @@ using DbDataGateway.Server.Serving;
 namespace DbDataGateway.Server.Management;
 
 /// <summary>
-/// The approvals of the <c>mcp</c> module on the management API, for the console's inbox (plan 27a AG33): <c>GET /api/v1/mcp/approvals[?state=all]</c> and <c>POST /api/v1/mcp/approvals/{id}/approve|deny</c>. The person is the one the console's
-/// token names (a person who signed in to the console, so an answer is a person's and never a token handed to an agent), with the roles the token carries on this server; the rules are <see cref="McpApprovals"/>'s, the same as on the module's own port.
+/// The approvals of the <c>mcp</c> module on the management API, for the console's Approvals page: <c>GET /api/v1/mcp/approvals[?state=all]</c> and <c>POST /api/v1/mcp/approvals/{id}/approve|deny</c>. The person is the one the console's
+/// token names, with the roles the token carries on this server; the rules are <see cref="McpApprovals"/>'s, the same as on the module's own port. An answer counts as a signed-in person's only when the console says the person
+/// made the call themselves at its screen (<see cref="ValidatedToken.SignedIn"/>); a call the console makes for an agent working as the person, and the console's own token, never answer.
+/// Design: docs/serving-layer.md#the-mcp-module
 /// </summary>
 public static class GatewayMcpManagement
 {
     public const string Prefix = "/api/v1/mcp/approvals";
 
-    /// <summary>The person a management token names, as the module's rules see them: an interactive person with the token's roles.</summary>
-    public static StoreCaller PersonOf(ValidatedToken token) => new(token.SubjectId, token.SubjectName, IsAgent: false, token.Roles, Interactive: token.IsConsole);
+    /// <summary>
+    /// The person a management token names, as the module's rules see them, with the token's roles. They are a signed-in person (<see cref="StoreCaller.Interactive"/>, which an answer to an approval needs) only when a console
+    /// signed the token, it names a person and not the console itself, and it says the person made the call at the console's screen (<see cref="ValidatedToken.SignedIn"/>).
+    /// </summary>
+    public static StoreCaller PersonOf(ValidatedToken token) => new(token.SubjectId, token.SubjectName, IsAgent: false, token.Roles, Interactive: SignedIn(token));
+
+    /// <summary>Whether the token is of a person who made the call themselves, signed in to a console: never an agent's call that the console relays, never the console's own token, never another kind of client's.</summary>
+    public static bool SignedIn(ValidatedToken token) => token is { Client.Kind: ClientKind.Console, IsConsole: false, SignedIn: true };
 
     /// <summary>
     /// The Gateway's operations as the management API runs them for the console (<c>MapServerOperations</c>): the caller is the person the console's token names. The group's store sees them with
