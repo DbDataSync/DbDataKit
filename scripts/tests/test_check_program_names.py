@@ -43,6 +43,14 @@ class CheckProgramNames(unittest.TestCase):
         })
         self.assertEqual(([], []), (problems, warnings))
 
+    def test_the_host_service_s_folder_names_its_program_dbdatakit_and_nowhere_else(self):
+        problems, _ = self.run_check({
+            "DbDataHost/src/DbDataHost/DbDataHost.csproj": f"<AssemblyName>{CONSOLE}</AssemblyName>\n",
+            "DbDataHost/README.md": f"`dotnet {CONSOLE}.dll serve`; the old Gateway was `{GATEWAY} server run`\n",
+            "Other/Other.csproj": f"<AssemblyName>{CONSOLE}</AssemblyName>\n",
+        })
+        self.assertEqual(["DbDataHost/README.md", "Other/Other.csproj"], sorted(p.split(":")[0] for p in problems))
+
     def test_an_old_release_tag_zip_artifact_image_and_product_are_found(self):
         problems, _ = self.run_check({
             "a.yml": f'git tag "{GATEWAY}/v$VERSION"\n',
