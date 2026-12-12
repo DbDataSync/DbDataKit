@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- the host service runs on Linux; each test skips elsewhere -->
+    <NoWarn>$(NoWarn);CA1416</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Using Include="Xunit" />
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
+    <ProjectReference Include="..\..\src\DbDataKit.Host\DbDataKit.Host.csproj" />
+    <ProjectReference Include="..\..\src\DbDataKit.Testing.Ports\DbDataKit.Testing.Ports.csproj" />
+  </ItemGroup>
+</Project>

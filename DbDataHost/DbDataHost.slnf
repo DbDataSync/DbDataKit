@@ -1,0 +1,9 @@
+{
+  "solution": {
+    "path": "../DbDataKit.slnx",
+    "projects": [
+      "DbDataHost/src/DbDataHost/DbDataHost.csproj",
+      "DbDataHost/tests/DbDataHost.Tests/DbDataHost.Tests.csproj"
+    ]
+  }
+}

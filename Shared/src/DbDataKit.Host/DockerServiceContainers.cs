@@ -1,0 +1,117 @@
+using System.Globalization;
+using System.Text.Json.Nodes;
+using DbDataKit.Sandbox;
+
+namespace DbDataKit.Host;
+
+/// <summary>
+/// Docker's API (Docker or rootful Podman) as the platform of the service containers. Every option of a container is the host's own: the spec gives
+/// the image, the account, the host folder, the volume, the networks and the ports, and this class adds the options that are the same for every service.
+/// Design: docs/host-service.md#the-service-containers
+/// </summary>
+public sealed class DockerServiceContainers(DockerApi api) : IServiceContainers
+{
+    /// <summary>The size of the in-memory <c>/tmp</c> each service container gets, in megabytes; the rest of its root cannot be written.</summary>
+    public const int TmpMb = 256;
+
+    /// <summary>The Docker API client.</summary>
+    public DockerApi Api => api;
+
+    public string Name => api.SocketPath;
+
+    public async Task<ServiceImage?> ImageAsync(string image, CancellationToken cancel)
+    {
+        var found = await api.InspectImageAsync(image, cancel);
+        if (found is null) return null;
+        return new ServiceImage(found["Id"]!.GetValue<string>(), found["Config"]?["User"]?.GetValue<string>() ?? "");
+    }
+
+    public Task PullAsync(string image, CancellationToken cancel) => api.PullAsync(image, cancel);
+
+    public async Task<IReadOnlyList<ServiceContainer>> ListAsync(string host, CancellationToken cancel)
+    {
+        var list = await api.ListContainersAsync($"{ServiceContainerSpec.HostLabel}={host}", cancel);
+        var containers = new List<ServiceContainer>();
+        // the list's states can lag; each container is read on its own for its state and health
+        foreach (var item in list)
+            if (await FindAsync(item!["Id"]!.GetValue<string>(), cancel) is { } container) containers.Add(container);
+        return containers;
+    }
+
+    public async Task<ServiceContainer?> FindAsync(string name, CancellationToken cancel) =>
+        await api.TryInspectAsync(name, cancel) is { } inspected ? Read(inspected) : null;
+
+    public async Task<string> CreateAsync(ServiceContainerSpec spec, CancellationToken cancel)
+    {
+        var owned = new Dictionary<string, string> { [ServiceContainerSpec.HostLabel] = spec.Host };
+        foreach (var network in spec.Networks) await api.EnsureNetworkAsync(network, owned, cancel);
+        await api.EnsureVolumeAsync(spec.Volume, owned, cancel);
+        return await api.CreateAsync(Body(spec), cancel, spec.Name);
+    }
+
+    public Task StartAsync(string id, CancellationToken cancel) => api.StartAsync(id, cancel);
+
+    public Task StopAsync(string id, int seconds, CancellationToken cancel) => api.StopAsync(id, seconds, cancel);
+
+    public Task RemoveAsync(string id, CancellationToken cancel) => api.RemoveAsync(id, cancel);
+
+    /// <summary>
+    /// The body of <c>POST /containers/create</c> for a service: the spec's image, account, mounts, networks and ports, and the options every service
+    /// container has. Nothing else reaches the container: no platform socket, no other folder of the machine, no capability, no variable from the host.
+    /// </summary>
+    internal static JsonObject Body(ServiceContainerSpec spec)
+    {
+        var exposed = new JsonObject();
+        var bindings = new JsonObject();
+        foreach (var port in spec.Publish)
+        {
+            var key = port.ToString(CultureInfo.InvariantCulture) + "/tcp";
+            exposed[key] = new JsonObject();
+            bindings[key] = new JsonArray(new JsonObject { ["HostIp"] = "", ["HostPort"] = port.ToString(CultureInfo.InvariantCulture) });
+        }
+        var endpoints = new JsonObject();
+        foreach (var network in spec.Networks)
+            endpoints[network] = new JsonObject { ["Aliases"] = new JsonArray(spec.Service) };
+        return new JsonObject
+        {
+            ["Image"] = spec.Image,
+            ["User"] = spec.User,
+            // the console calls a service back at its host name, and the other services of its networks reach it by the same name
+            ["Hostname"] = spec.Service,
+            ["Labels"] = new JsonObject(spec.Labels.Select(l => KeyValuePair.Create(l.Key, (JsonNode?)l.Value))),
+            ["ExposedPorts"] = exposed,
+            ["HostConfig"] = new JsonObject
+            {
+                ["Binds"] = new JsonArray($"{spec.HostFolder}:{ServiceContainerSpec.DataPath}:rw", $"{spec.Volume}:{ServiceContainerSpec.VolumePath}:rw"),
+                ["ReadonlyRootfs"] = true,
+                ["Tmpfs"] = new JsonObject { ["/tmp"] = $"rw,nosuid,nodev,size={TmpMb}m,mode=1777" },
+                ["Privileged"] = false,
+                ["CapDrop"] = new JsonArray("ALL"),
+                ["SecurityOpt"] = new JsonArray("no-new-privileges"),
+                ["IpcMode"] = "private",
+                ["PortBindings"] = bindings,
+                ["NetworkMode"] = spec.Networks[0],
+                // the host itself starts a container that stops, so the platform's restart policy stays off
+                ["RestartPolicy"] = new JsonObject { ["Name"] = "no" },
+            },
+            ["NetworkingConfig"] = new JsonObject { ["EndpointsConfig"] = endpoints },
+        };
+    }
+
+    private static ServiceContainer Read(JsonObject inspected)
+    {
+        var labels = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (inspected["Config"]?["Labels"] is JsonObject found)
+            foreach (var (key, value) in found)
+                if (value is not null) labels[key] = value.GetValue<string>();
+        var state = inspected["State"];
+        var status = state?["Status"]?.GetValue<string>();
+        return new ServiceContainer(
+            inspected["Id"]!.GetValue<string>(),
+            inspected["Name"]?.GetValue<string>().TrimStart('/') ?? "",
+            labels,
+            status switch { "created" => ServiceContainerState.Created, "running" => ServiceContainerState.Running, "exited" or "dead" => ServiceContainerState.Exited, _ => ServiceContainerState.Other },
+            state?["Health"]?["Status"]?.GetValue<string>(),
+            state?["ExitCode"]?.GetValue<int>() ?? 0);
+    }
+}

@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- dbdatakit: the host service's program. It runs outside the containers, holds the container platform's socket and starts the service containers,
+       so it stays small: the library DbDataKit.Host and a host. Linux only for now (Docker or rootful Podman). -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>dbdatakit</AssemblyName>
+    <RootNamespace>DbDataHost</RootNamespace>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <DbDataKitReference Include="Host" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" />
+    <PackageReference Include="Microsoft.Extensions.Hosting.Systemd" />
+    <InternalsVisibleTo Include="DbDataHost.Tests" />
+  </ItemGroup>
+</Project>

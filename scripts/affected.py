@@ -63,7 +63,7 @@ class Suite:
 
 SUITES = {
     "repo": Suite("repo-checks.yml"),
-    "shared": Suite("shared-ci.yml", folders=["Shared/", "DbDataSandbox/"]),
+    "shared": Suite("shared-ci.yml", folders=["Shared/", "DbDataSandbox/", "DbDataHost/"]),
     "build": Suite("dbdatabuild-ci.yml", folders=["DbDataBuild/"]),
     "gateway": Suite("dbdatagateway-ci.yml", folders=["DbDataGateway/"]),
     # the console's servers and browser jobs start the other products from their built output

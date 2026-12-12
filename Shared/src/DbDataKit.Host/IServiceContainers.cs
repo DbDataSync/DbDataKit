@@ -1,0 +1,134 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+
+namespace DbDataKit.Host;
+
+/// <summary>
+/// The container platform the host starts the services on. The host decides what runs (which services, their images, folders, volumes and networks)
+/// and when (start, restart, adopt); the platform turns a <see cref="ServiceContainerSpec"/> into a container with the host's fixed options. Every
+/// call the host makes to start or look at a service container goes through this interface, so another way of starting them (wslc on Windows, or
+/// pods through the Kubernetes API) is a second implementation of it. On Linux it is Docker's API (<see cref="DockerServiceContainers"/>, Docker or
+/// rootful Podman).
+/// Design: docs/host-service.md#the-service-containers
+/// </summary>
+public interface IServiceContainers
+{
+    /// <summary>The platform's name in the host's messages, such as its socket.</summary>
+    string Name { get; }
+
+    /// <summary>The image as the platform holds it, or null when it is not on the machine.</summary>
+    Task<ServiceImage?> ImageAsync(string image, CancellationToken cancel);
+
+    /// <summary>Pulls an image into the platform's storage.</summary>
+    Task PullAsync(string image, CancellationToken cancel);
+
+    /// <summary>The containers, running or not, that carry the host's label with the value <paramref name="host"/>.</summary>
+    Task<IReadOnlyList<ServiceContainer>> ListAsync(string host, CancellationToken cancel);
+
+    /// <summary>The container named <paramref name="name"/>, whoever started it, or null.</summary>
+    Task<ServiceContainer?> FindAsync(string name, CancellationToken cancel);
+
+    /// <summary>
+    /// Creates the service's container, not started yet, with the host's fixed options and the networks and volume the spec names (made when missing),
+    /// and returns its id.
+    /// </summary>
+    Task<string> CreateAsync(ServiceContainerSpec spec, CancellationToken cancel);
+
+    Task StartAsync(string id, CancellationToken cancel);
+
+    /// <summary>Stops the container, giving its process <paramref name="seconds"/> to end after SIGTERM.</summary>
+    Task StopAsync(string id, int seconds, CancellationToken cancel);
+
+    /// <summary>Removes the container, stopping it first if it still runs. Its volume is kept.</summary>
+    Task RemoveAsync(string id, CancellationToken cancel);
+}
+
+/// <summary>An image on the machine.</summary>
+/// <param name="Id">The platform's id of the image.</param>
+/// <param name="User">The image's <c>USER</c>, as it wrote it (<c>10103:10103</c>), or empty.</param>
+public sealed record ServiceImage(string Id, string User);
+
+/// <summary>What the platform says of one container.</summary>
+/// <param name="Id">The platform's id.</param>
+/// <param name="Name">Its name.</param>
+/// <param name="Labels">Its labels: the host's mark that it started it, the service and the fingerprint of the spec.</param>
+/// <param name="State">Whether it runs.</param>
+/// <param name="Health">The result of the image's health check: <c>healthy</c>, <c>unhealthy</c>, <c>starting</c>; null when the image has none.</param>
+/// <param name="ExitCode">Its process's exit code when it has stopped.</param>
+public sealed record ServiceContainer(string Id, string Name, IReadOnlyDictionary<string, string> Labels, ServiceContainerState State, string? Health, int ExitCode)
+{
+    /// <summary>The service the host started it for, or null when the host did not start it.</summary>
+    public string? Service => Labels.GetValueOrDefault(ServiceContainerSpec.ServiceLabel);
+
+    /// <summary>The fingerprint of the spec it was created from.</summary>
+    public string? Fingerprint => Labels.GetValueOrDefault(ServiceContainerSpec.FingerprintLabel);
+
+    /// <summary>The host it belongs to (its prefix), or null.</summary>
+    public string? Host => Labels.GetValueOrDefault(ServiceContainerSpec.HostLabel);
+}
+
+/// <summary>Whether a container runs.</summary>
+public enum ServiceContainerState
+{
+    /// <summary>Made and never started.</summary>
+    Created,
+    Running,
+    /// <summary>Its process ended, or it was stopped.</summary>
+    Exited,
+    /// <summary>Paused, restarting, being removed, or a state the host does not know.</summary>
+    Other,
+}
+
+/// <summary>
+/// One service's container as the host asks for it. The options that are not here are fixed by the platform's implementation and the same for every
+/// service: every capability dropped, a read-only root with an in-memory <c>/tmp</c>, <c>no-new-privileges</c>, no platform socket, no other mount.
+/// </summary>
+/// <param name="Service">The service's short name (<c>runner</c>).</param>
+/// <param name="Name">The container's name (<c>dbdatakit-runner</c>).</param>
+/// <param name="Image">The pinned image.</param>
+/// <param name="User">The account the container runs as, the image's own <c>USER</c> (<c>10103:10103</c>).</param>
+/// <param name="HostFolder">The service's host folder, mounted read-write at <c>/data</c>.</param>
+/// <param name="Volume">The service's own volume, mounted at <c>/volume</c>.</param>
+/// <param name="Networks">The networks it joins; on each, the other services reach it by its short name.</param>
+/// <param name="Publish">The ports of the container published on the machine's addresses at the same number.</param>
+/// <param name="Host">The host's prefix, the value of its label.</param>
+public sealed record ServiceContainerSpec(
+    string Service, string Name, string Image, string User, string HostFolder, string Volume, IReadOnlyList<string> Networks, IReadOnlyList<int> Publish, string Host)
+{
+    /// <summary>The label that marks a container, volume or network the host made; its value is the host's prefix.</summary>
+    public const string HostLabel = "dbdatakit.host";
+
+    /// <summary>The label that names the service a container runs.</summary>
+    public const string ServiceLabel = "dbdatakit.host.service";
+
+    /// <summary>The label that holds the fingerprint of the spec a container was made from.</summary>
+    public const string FingerprintLabel = "dbdatakit.host.spec";
+
+    /// <summary>Where the host folder is mounted in the container.</summary>
+    public const string DataPath = "/data";
+
+    /// <summary>Where the service's volume is mounted in the container.</summary>
+    public const string VolumePath = "/volume";
+
+    /// <summary>
+    /// A hash of everything the spec asks for. A running container whose label holds the same fingerprint is what the settings ask for, and the host
+    /// adopts it; another fingerprint (a new image digest, another port) makes the host replace the container.
+    /// </summary>
+    public string Fingerprint
+    {
+        get
+        {
+            var text = JsonSerializer.Serialize(new object[] { Service, Name, Image, User, HostFolder, Volume, Networks, Publish, Host });
+            return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)))[..32];
+        }
+    }
+
+    /// <summary>The labels the container carries.</summary>
+    public IReadOnlyDictionary<string, string> Labels => new Dictionary<string, string>
+    {
+        [HostLabel] = Host,
+        [ServiceLabel] = Service,
+        [FingerprintLabel] = Fingerprint,
+    };
+}

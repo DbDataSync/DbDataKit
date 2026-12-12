@@ -82,9 +82,11 @@ public sealed class DockerApi : IDisposable
             throw new InvalidOperationException($"Pulling {image} failed ({(int)response.StatusCode}): {text.Trim()}");
     }
 
-    public async Task<string> CreateAsync(JsonObject body, CancellationToken cancel)
+    /// <summary>Creates a container, not started yet, and returns its id; <paramref name="name"/> names it, or the platform picks a name.</summary>
+    public async Task<string> CreateAsync(JsonObject body, CancellationToken cancel, string? name = null)
     {
-        using var response = await Call(() => http.PostAsJsonAsync("containers/create", body, cancel));
+        var path = name is null ? "containers/create" : $"containers/create?name={Uri.EscapeDataString(name)}";
+        using var response = await Call(() => http.PostAsJsonAsync(path, body, cancel));
         await EnsureAsync(response, "create a container", cancel);
         var created = await response.Content.ReadFromJsonAsync<JsonObject>(cancel);
         return created!["Id"]!.GetValue<string>();
@@ -136,6 +138,76 @@ public sealed class DockerApi : IDisposable
         var list = await response.Content.ReadFromJsonAsync<JsonArray>(cancel);
         return [.. list!.Select(c => c!["Id"]!.GetValue<string>())];
     }
+
+    /// <summary>The containers, running or not, that carry the label <paramref name="label"/>, as the platform lists them (id, names, state, labels).</summary>
+    public async Task<JsonArray> ListContainersAsync(string label, CancellationToken cancel)
+    {
+        var filters = Uri.EscapeDataString(JsonSerializer.Serialize(new Dictionary<string, string[]> { ["label"] = [label] }));
+        using var response = await Call(() => http.GetAsync($"containers/json?all=true&filters={filters}", cancel));
+        await EnsureAsync(response, "list containers", cancel);
+        return (await response.Content.ReadFromJsonAsync<JsonArray>(cancel))!;
+    }
+
+    /// <summary>The container's settings as the platform holds them, or null when it has no container of that id or name.</summary>
+    public async Task<JsonObject?> TryInspectAsync(string idOrName, CancellationToken cancel)
+    {
+        using var response = await Call(() => http.GetAsync($"containers/{Uri.EscapeDataString(idOrName)}/json", cancel));
+        if (response.StatusCode == HttpStatusCode.NotFound) return null;
+        await EnsureAsync(response, "inspect the container", cancel);
+        return await response.Content.ReadFromJsonAsync<JsonObject>(cancel);
+    }
+
+    /// <summary>The image's settings as the platform holds them (<c>GET /images/{name}/json</c>), or null when the image is not on the machine.</summary>
+    public async Task<JsonObject?> InspectImageAsync(string image, CancellationToken cancel)
+    {
+        using var response = await Call(() => http.GetAsync($"images/{image}/json", cancel));
+        if (response.StatusCode == HttpStatusCode.NotFound) return null;
+        await EnsureAsync(response, "inspect the image", cancel);
+        return await response.Content.ReadFromJsonAsync<JsonObject>(cancel);
+    }
+
+    /// <summary>Stops the container: SIGTERM, then SIGKILL after <paramref name="seconds"/>. A container that is not running is left as it is.</summary>
+    public async Task StopAsync(string id, int seconds, CancellationToken cancel)
+    {
+        using var response = await Call(() => http.PostAsync($"containers/{id}/stop?t={seconds}", null, cancel));
+        // 304: it was not running
+        if (response.StatusCode != HttpStatusCode.NotModified) await EnsureAsync(response, "stop the container", cancel);
+    }
+
+    /// <summary>Makes a bridge network with the labels, unless one of that name is there.</summary>
+    public async Task EnsureNetworkAsync(string name, IReadOnlyDictionary<string, string> labels, CancellationToken cancel)
+    {
+        using (var found = await Call(() => http.GetAsync($"networks/{Uri.EscapeDataString(name)}", cancel)))
+            if (found.StatusCode == HttpStatusCode.OK) return;
+        var body = new JsonObject { ["Name"] = name, ["Driver"] = "bridge", ["Labels"] = Labels(labels) };
+        using var response = await Call(() => http.PostAsJsonAsync("networks/create", body, cancel));
+        // 409: another call made it in the meantime
+        if (response.StatusCode != HttpStatusCode.Conflict) await EnsureAsync(response, $"make the network {name}", cancel);
+    }
+
+    /// <summary>Makes a named volume with the labels, unless one of that name is there (the platform answers with the one it has).</summary>
+    public async Task EnsureVolumeAsync(string name, IReadOnlyDictionary<string, string> labels, CancellationToken cancel)
+    {
+        var body = new JsonObject { ["Name"] = name, ["Labels"] = Labels(labels) };
+        using var response = await Call(() => http.PostAsJsonAsync("volumes/create", body, cancel));
+        await EnsureAsync(response, $"make the volume {name}", cancel);
+    }
+
+    /// <summary>Removes a network; one that is not there is left as it is.</summary>
+    public async Task RemoveNetworkAsync(string name, CancellationToken cancel)
+    {
+        using var response = await Call(() => http.DeleteAsync($"networks/{Uri.EscapeDataString(name)}", cancel));
+        if (response.StatusCode != HttpStatusCode.NotFound) await EnsureAsync(response, $"remove the network {name}", cancel);
+    }
+
+    /// <summary>Removes a volume; one that is not there is left as it is.</summary>
+    public async Task RemoveVolumeAsync(string name, CancellationToken cancel)
+    {
+        using var response = await Call(() => http.DeleteAsync($"volumes/{Uri.EscapeDataString(name)}?force=true", cancel));
+        if (response.StatusCode != HttpStatusCode.NotFound) await EnsureAsync(response, $"remove the volume {name}", cancel);
+    }
+
+    private static JsonObject Labels(IReadOnlyDictionary<string, string> labels) => new(labels.Select(l => KeyValuePair.Create(l.Key, (JsonNode?)l.Value)));
 
     /// <summary>The container's settings as the platform holds them (<c>GET /containers/{id}/json</c>).</summary>
     public async Task<JsonObject> InspectAsync(string id, CancellationToken cancel)

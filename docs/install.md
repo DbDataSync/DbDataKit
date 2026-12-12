@@ -80,6 +80,34 @@ cache  run  scratch  tls-pfx-password  tls.pfx
 No container mounts another service's volume. The Gateway's local admin channel is a socket in its volume (`/volume/run/local/channel.sock`), so
 only the Gateway's user and root inside the Gateway's container reach it. `docker exec gateway dbdatakit-gateway access mask-key-status` asks the running Gateway through it.
 
+## The services in containers on Linux
+
+On Linux the host service, `dbdatakit`, runs the four services from their images on Docker or rootful Podman ([host-service.md](host-service.md)).
+Its settings file, `/etc/dbdatakit/host.yaml`, names the services the machine runs and the image of each, pinned by its digest. For each service the
+host mounts:
+
+- the host folder `/etc/dbdatakit/<service>/` at `/data`, owned by the service's image account with mode 0700. The host makes it when it is missing,
+  and does not start the service when another account owns it or other accounts can reach it;
+- the volume `dbdatakit-<service>` at `/volume`, which no other container mounts.
+
+```
+$ cat /etc/dbdatakit/host.yaml
+schema: host/1
+services:
+  console:
+    image: ghcr.io/<owner>/dbdatakit-console@sha256:<digest>
+  runner:
+    image: ghcr.io/<owner>/dbdatakit-runner@sha256:<digest>
+$ sudo dbdatakit serve
+...
+$ sudo ls -ln /etc/dbdatakit
+drwx------ 2 10101 10101 4096 Dec 12 10:00 console
+drwx------ 2 10103 10103 4096 Dec 12 10:00 runner
+```
+
+The host does not yet join the services to the console, give them their state database, or install itself as a systemd unit
+([host-service.md](host-service.md#planned-changes)). Until it does, each service is set up and joined as the sections below describe.
+
 ## The Gateway's configuration repository
 
 The Gateway keeps its settings in a git repository, the `config` folder of its data folder, which it makes at its first start. Git refuses a repository
@@ -159,8 +187,8 @@ same name: the release tag, the zips and MSIs, the image and the install folder.
 | Runner | `dbdatakit-runner` |
 | Workspace | `dbdatakit-workspace` |
 
-No program is named `dbdatakit` on its own: the name is kept for the planned host service ([architecture.md](architecture.md), "Planned
-architecture changes").
+The program `dbdatakit` is the host service, which runs the four services in containers on Linux ([host-service.md](host-service.md)). It is not a
+service of its own and does not join the console.
 
 The Gateway's names, as an example:
 
