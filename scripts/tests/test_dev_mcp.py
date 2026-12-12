@@ -272,6 +272,9 @@ class FakeInbox(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         if not self.inbox_route():
             return
+        if not self.path.startswith("/api/agents/approvals"):
+            self.answer(404, {"error": "There is no such route."})  # the relay to a Gateway without the mcp module
+            return
         steps = self.server.steps.values()
         self.answer(200, [self.row(s) for s in steps if s["status"] == "pending"])
 
@@ -356,6 +359,7 @@ class ApprovalsFromTheChat(FakeInstance):
 
         listed = self.instance("approvals")
         self.assertEqual(0, listed.returncode, listed.stderr)
+        self.assertEqual("", listed.stderr)
         self.assertIn(f"{sales}  project_create on the workspace (server-9f8e7d)", listed.stdout)
         self.assertIn(f"{other}  project_create on the workspace (server-9f8e7d)", listed.stdout)
         self.assertIn('{"project": "sales"}', listed.stdout)
