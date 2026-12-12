@@ -77,7 +77,7 @@ testenv's `postgres` only for PostgreSQL 17.
 Test engines (every variable of a test, harness or CI step is `DBDATAKIT_TEST_<NAME>`; `docs/testing-environment.md` has the old-to-new table):
 
 - One environment for every suite, `testenv/docker-compose.yml`, one profile per engine: `testenv/testenv.sh up mssql postgres`, then
-  `eval "$(testenv/testenv.sh env dbdatagateway)"` (also `dbdatakit`, `dbdatabuild`, `dbdatasync`); `down` when finished. Profiles: `mssql`
+  `eval "$(testenv/testenv.sh env dbdatakit-gateway)"` (also `dbdatakit`, `dbdatabuild`, `dbdatasync`); `down` when finished. Profiles: `mssql`
   (14330, SQL Server Agent on), `mssql-target` (14331), `postgres` (15432), `postgres-logical` (15433), `mysql` (13306), `mariadb`
   (13307), `oracle` (15210). The previous release of each state engine (N-1, plan 29b U01) runs beside the current ones and is left out of a bare `up`:
   `mssql2022` (14333, SQL Server 2022) and `postgres16` (15434, `pgvector/pgvector:pg16`); `testenv/testenv.sh up mssql2022 postgres16`, then

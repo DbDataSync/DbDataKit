@@ -46,22 +46,6 @@ Before any of it is built, a spike proves the parts the design rests on, on Wind
 
 ## Proposed decisions
 
-### CTRIMAGE-P39: names the rename left as they are (default, awaiting the owner)
-
-**Scenario.** After the rename a person signs in to the console's web app and reads "Sign in to dbdatakit"; a developer runs
-`eval "$(testenv/testenv.sh env dbdatakit)"` for the console's and the shared state suites; the MSI job registers the Gateway's Windows service as
-`dbdatagateway`, which Windows takes for `DbDataGateway`.
-
-**Options.**
-
-1. As built (the default): the web app's brand (`PRODUCT` in `Shared/web/console/src/ConsoleShell.tsx`, shown text, not an id), testenv's
-   `dbdatakit` profile (it serves several suites, not one service) and the MSI job's lower-case service name (it tests that Windows ignores case)
-   stay; only the Gateway's testenv profile is renamed (`dbdatakit-gateway`). The brand and the MSI line are marked `retired-name-ok`.
-2. Rename the brand to `dbdatakit-console` and the profile to `dbdatakit-console` too.
-
-**Recommendation.** Option 1: none of the three is a product id. `CLAUDE.md` still names `testenv.sh env dbdatagateway` (line 80), which the owner
-changes to `dbdatakit-gateway`; until then it is in `scripts/program_names_baseline.txt`.
-
 ### CTRIMAGE-P40: what follows the product ids, and what an old server gets (default, awaiting the owner)
 
 **Scenario.** A Runner of an earlier release announces itself to a console of this release as `dbdatarunner`. The console refuses it as "the
