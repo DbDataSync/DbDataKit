@@ -88,7 +88,12 @@ itself, and every service gets the same options:
   or volume;
 - the host name is the service's name (`runner`), so the console calls the service back at that name;
 - the ports `publish` names, and no others;
-- the platform's restart policy is off, since the host itself starts a container that stops.
+- the platform's restart policy is off, since the host itself starts a container that stops;
+- the image's own environment variables. The Gateway gets one more from the host, the same on every machine:
+  `DBDATAKIT_Gateway__Management__Listen=https://0.0.0.0:7822`. The Gateway's image keeps its management API on the container's loopback address,
+  where the console cannot call it from its own container. With this variable the Gateway listens on its container's addresses, which the console
+  and the Runner reach over their networks. The port is published on the machine only when `publish` names 7822. The settings file holds no
+  variables, so an administrator cannot add one.
 
 Each service joins one network for each service it calls or is called by ([architecture.md](architecture.md#who-calls-whom)). On each network the
 other service reaches it by its name:
@@ -143,6 +148,45 @@ When `serve` starts, the host compares what runs on the platform with its settin
 - A container of the same name exists that the host did not make: the host does not touch it and does not start that service. Remove or rename
   that container.
 
+## Joining the services
+
+The host joins every service it starts to the console that runs on the same machine. Nobody types a `pair` command:
+
+1. The host starts the console first. Before it starts the Gateway, the Runner or the Workspace, it waits until the console's health check passes,
+   for up to 3 minutes.
+2. The host asks the console whether it lists the service, by running `dbdatakit-console instance list` in the console's container as the console's
+   account. The console lists a service at the address it calls it at, such as `https://runner:7840`.
+3. When the console does not list the service, the host runs `dbdatakit-console setup invite runner --url https://console:7800 --minutes 15` in the
+   console's container. The console makes a single-use join token and answers with the join request that spends it.
+4. The host writes the request as `join-request.yaml` into the service's host folder (`/etc/dbdatakit/runner/join-request.yaml`), owned by the
+   service's account and readable by it alone, and starts the service.
+5. At its start the service joins the console at `https://console:7800`, which is the console's container on their shared network, and deletes the
+   request. The console calls the service back at its container's host name and lists it as ready.
+
+```
+info: DbDataKit.Host.ServiceHost[0] The host started the console (sha256:5b1f…) in the container dbdatakit-console.
+info: DbDataKit.Host.ServiceHost[0] The host wrote the runner's join request into /etc/dbdatakit/runner; the runner joins the console at https://console:7800 at its start.
+info: DbDataKit.Host.ServiceHost[0] The host started the runner (sha256:9c1e…) in the container dbdatakit-runner.
+
+$ docker exec dbdatakit-console dbdatakit-console instance list
+runner  https://runner:7840  dbdatakit-runner 0.9.0  ready
+```
+
+The console's audit records each token the host has the console make as `server.invite`, made by `dbdatakit-console (command line)`.
+
+What the host does before each start of a service, including a start after a crash:
+
+- The console lists the service: nothing. A service that has joined keeps its join through restarts and upgrades.
+- A join request the host wrote less than 15 minutes ago is still in the service's host folder: the host leaves it for the service to take.
+- A join request is older than 15 minutes: its token has ended, so the host has the console make a new one and replaces the request.
+- The console does not run on this machine: the host does not join the service. Join it with the `pair` command the console prints
+  ([install.md](install.md#pairing)).
+- The console has not passed its health check within the 3 minutes, or its command fails: the host starts the service without a request and logs
+  why. Every `watch_seconds` it tries again; once the console makes the request, the host starts the service again so it joins.
+
+A join that the console refuses stops the service at its join step, and the service's startup-failure file in its host folder says what the console
+answered. The host starts the service again with its usual wait, and replaces the request once its token has ended.
+
 ## Watching the containers
 
 Every `watch_seconds`, the host looks at each container:
@@ -159,7 +203,6 @@ restarts a container that stops. A container that keeps running while its health
 
 ## Planned changes
 
-- **Planned:** the host joins each service to the console with nothing typed.
 - **Planned:** the host gives each service its state database and login, and each container its own key through an endpoint of its own.
 - **Planned:** `install.sh` installs the host service as the systemd unit `dbdatakit` from its release, with the images pinned by digest.
 - **Planned:** the host service runs on Windows, on wslc. There the containers end when the host's session ends, so the host starts them again at

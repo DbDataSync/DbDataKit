@@ -886,3 +886,9 @@ example the variable names of plan 33 SC31a).
   and shares a network only with the services it calls. `dbdatakit check` checks the settings and the platform; `dbdatakit status` shows each
   container. It does not yet join the services, give them their state, or install itself as a systemd unit, so an install still sets up each service
   as before. What to do: nothing; to try it, write `host.yaml` with images pinned by digest (`docs/host-service.md`) and run `sudo dbdatakit serve`.
+- **New: the host service joins the Gateway, the Runner and the Workspace it starts to the console on the same machine, with nothing typed.** Before
+  it starts one of them, the host runs `dbdatakit-console setup invite <service>` in the console's container and writes the join request it gets
+  into the service's host folder, owned by the service's account. `dbdatakit-console setup invite --format json` gives the request's text as
+  `request`. The Gateway's container gets `DBDATAKIT_Gateway__Management__Listen=https://0.0.0.0:7822` from the host, so the console reaches its
+  management API over their network. What to do: before the first start, name each service's state database in the `state:` section of its
+  settings file in its host folder (`docs/install.md`, "The services in containers on Linux").

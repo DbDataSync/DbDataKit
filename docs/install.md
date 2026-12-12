@@ -105,8 +105,31 @@ drwx------ 2 10101 10101 4096 Dec 12 10:00 console
 drwx------ 2 10103 10103 4096 Dec 12 10:00 runner
 ```
 
-The host does not yet join the services to the console, give them their state database, or install itself as a systemd unit
-([host-service.md](host-service.md#planned-changes)). Until it does, each service is set up and joined as the sections below describe.
+Each service needs its state database before its first start: a service refuses to start without one. Name it in the `state:` section of the
+service's settings file in its host folder. Write the file as the service's account, readable by it alone:
+
+| Service | Settings file in its host folder |
+| --- | --- |
+| the console | `/etc/dbdatakit/console/settings.yaml` |
+| the Gateway | `/etc/dbdatakit/gateway/config/server.yaml` |
+| the Runner | `/etc/dbdatakit/runner/server.yaml` |
+| the Workspace | `/etc/dbdatakit/workspace/server.yaml` |
+
+```
+$ sudo install -d -m 0700 -o 10103 -g 10103 /etc/dbdatakit/runner
+$ sudo -u '#10103' tee /etc/dbdatakit/runner/server.yaml > /dev/null <<'YAML'
+state:
+  engine: postgres
+  connection: "Host=db.example.com;Database=runner;Username=dbdatakit_runner;Password=<the login's password>"
+YAML
+$ sudo chmod 0600 /etc/dbdatakit/runner/server.yaml
+```
+
+The host joins the Gateway, the Runner and the Workspace to the console that runs on the same machine, with nothing typed
+([host-service.md](host-service.md#joining-the-services)). A service whose console runs on another machine joins it with the `pair` command that
+console prints ([Pairing](#pairing)).
+
+The host does not yet give the services their state database or install itself as a systemd unit ([host-service.md](host-service.md#planned-changes)).
 
 ## The Gateway's configuration repository
 
@@ -600,7 +623,9 @@ The request names the console by its host name, and the console calls each membe
 A `setup` section that cannot be used fails the console's start at the join step, naming `settings.yaml` and the setting: a server that does not join
 the console (`'store' is not a server that joins the console`), a folder that is not a full path, or a folder two members name.
 
-CI's test of the service images uses this join: `dist/compose/services.yml` starts the images of the console, the Gateway, the Runner and the
+The host service joins the services it starts in another way: it has the console make each request and writes it into the service's host folder
+itself ([host-service.md](host-service.md#joining-the-services)), so its console needs no `setup` section. CI's test of the service images with
+Docker Compose uses the `setup` section: `dist/compose/services.yml` starts the images of the console, the Gateway, the Runner and the
 Workspace, each as its own user. The console writes each member's request into its folder of the shared volume `join`. For each member, a one-off
 container of the member's image, run as root, moves the request into the member's data volume (`dist/compose/take-join-request.sh`), and the member
 then starts as its own user and joins. `dist/compose/check.sh` checks that the console lists each member as ready with no command typed, that each

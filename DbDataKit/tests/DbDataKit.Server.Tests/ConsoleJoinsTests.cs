@@ -40,6 +40,12 @@ public sealed class ConsoleJoinsTests : IDisposable
         Assert.EndsWith($"--console-thumbprint {Thumbprints.Format(PairingProof.CertificateFingerprint(certificate))}", command);
         var token = command.Split(' ')[5];
         Assert.NotNull(JoinTokens.Normalize(token));
+        // the same join as the text of a join request, which the host service writes into the server's host folder
+        var requestFile = Path.Combine(directory, "request-copy.yaml");
+        File.WriteAllText(requestFile, (string)made.Data["request"]!);
+        var request = JoinRequestFile.Read(requestFile)!;
+        Assert.Equal(("https://console.example.com:7800", Thumbprints.Format(PairingProof.CertificateFingerprint(certificate)), JoinTokens.Normalize(token)),
+            (request.Console.GetLeftPart(UriPartial.Authority), Thumbprints.Format(request.ConsoleThumbprint), request.Token));
 
         var record = new StateJoinTokenStore(TestConsole.StateOf(directory)).All().Single();
         Assert.Equal((made.Data["token_id"], "runner", "night", JoinTokens.VerifierFor(token)), ((object?)record.Id, record.Product, record.Group, record.Verifier));
