@@ -12,6 +12,7 @@ Commands:
   gateway   The serving groups this server tells when it finishes writing a dataset
   package   Packages in a runner: install into this runner's own state (the development path), build and test an integration, and the publishing settings
   state     The state database: where it is, whether it works, and the rights it needs
+  secret    The runner's own secrets: the password of its state login (dbdatakit:server:state:<name>) and what its connections refer to
   service   Registration of 'server run' with Windows or systemd
   cert      The server's TLS certificate
   health    Is a running server answering
