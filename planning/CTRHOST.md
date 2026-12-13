@@ -59,54 +59,14 @@ the socket, so no service container ever gets it. The same image would run on Ku
 instead of the Docker socket. Not needed for the first release; the host's work is written behind one interface for starting containers, so a second
 way of starting them can be added later.
 
+### Networks with no route out
+
+The host gives each pair of services that call each other an ordinary bridge network, so every service also reaches the outside: the Runner its
+databases, the Workspace its package sources and git remotes, the Gateway its sources. The pair networks could instead have no route out, with an
+outbound network only for the services that need one, so that each service's outside reach becomes a setting of its own. The Workspace's planned
+outbound allow-list would use that setting. To discuss with the owner before it becomes a task.
+
 ## Proposed decisions
-
-### CTRHOST-P6: the host's settings file and its defaults (default, awaiting the owner)
-
-The administrator writes `/etc/dbdatakit/host.yaml` (`host/1`): `services` lists the services the machine runs, each with `image` and an optional
-`publish`; `platform`, `folders` and `watch_seconds` are optional. Example: Ben lists `console` and `runner` with their digests and runs `dbdatakit
-serve`; the console publishes 7800 with no `publish` line, the Runner nothing.
-
-Options:
-
-- (a) Built: an image must be pinned, by digest (`<name>@sha256:<digest>`) or, for an image built on the machine, by its id (`sha256:<id>`); a tag is
-  refused. `publish` defaults to 7800 for the console and 7821 for the Gateway, and each port must be in the service's block. The file holds no
-  environment variables and no other container option, so nothing in it can loosen a container.
-- (b) A tag is taken too (`dbdatakit-runner:dev`), for development. The machine then runs whatever the tag points at, and a re-tag changes a service
-  without a change to the file.
-- (c) No `publish` default: the install writes every port. A hand-written file then needs the ports spelled out.
-
-Recommendation: (a). A digest in the file is what an upgrade (CTRHOST-4) changes and checks, and a developer has the image id at hand.
-
-### CTRHOST-P7: the networks between the service containers (default, awaiting the owner)
-
-Each pair that calls each other in `docs/architecture.md` ("Who calls whom") gets a bridge network of its own: console-gateway, console-runner,
-console-workspace and gateway-runner, made only when both services run on the machine. A service with no partner on the machine gets a network of
-its own. Example: from the Workspace's container `nslookup console` answers and `nslookup gateway` does not.
-
-Options:
-
-- (a) Built: ordinary bridge networks, so every service also reaches the outside (the Runner its databases, the Workspace its package sources and
-  git remotes, the Gateway its sources).
-- (b) The pair networks internal (no route out), and an egress network only for the services that need one. Each service's outside reach is then a
-  setting of its own, which the Workspace's planned outbound allow-list would use.
-
-Recommendation: (a) now; (b) is a task of its own with the Workspace's allow-list, since it adds a setting and changes what each service may reach.
-
-### CTRHOST-P8: what the host does with a container that stops or fails its health check (default, awaiting the owner)
-
-The host looks at its containers every `watch_seconds` (5). Example: the Runner's process crashes at 10:00:00; the host starts it at once; it
-crashes again at 10:00:02 and the host waits 5 seconds, then 10, 20 and on up to 5 minutes between starts; after 5 minutes of running, the next
-crash is restarted at once again.
-
-Options:
-
-- (a) Built: a stopped container is started again with that backoff; a container that runs while its image's health check fails is reported
-  (`dbdatakit status`: `running, unhealthy`) and left running. The platform's own restart policy is off, so the host behaves the same on wslc.
-- (b) Also restart a container that stays unhealthy for a set time (say 3 minutes). A service that is slow to migrate its state on an upgrade
-  could then be killed mid-migration.
-
-Recommendation: (a). An unhealthy service is often waiting for its database, which a restart does not fix; the console's posture page can show it.
 
 ### CTRHOST-P9: the rules for a service's host folder (default, awaiting the owner)
 
