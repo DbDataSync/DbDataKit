@@ -163,17 +163,21 @@ function Send-Folder {
     $claims = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($payload)) | ConvertFrom-Json
     $scope = (($claims.scp -split ' ') | Where-Object { $_ -like 'Actions.Results:*' } | Select-Object -First 1).Split(':')
     $ids = @{ workflowRunBackendId = $scope[1]; workflowJobRunBackendId = $scope[2]; name = $name }
+    if (-not $runtime.resultsUrl) { throw "the runtime file names no results service (ACTIONS_RESULTS_URL)" }
     $base = ([Uri] $runtime.resultsUrl).GetLeftPart('Authority') + '/twirp/github.actions.results.api.v1.ArtifactService/'
     $headers = @{ Authorization = "Bearer $($runtime.token)" }
     $create = $ids + @{ version = 4; expiresAt = (Get-Date).ToUniversalTime().AddDays(5).ToString("yyyy-MM-dd'T'HH:mm:ss'Z'") }
     $answer = Invoke-RestMethod -Method Post -Uri ($base + 'CreateArtifact') -Headers $headers -ContentType 'application/json' -Body ($create | ConvertTo-Json) -TimeoutSec 60
-    Invoke-RestMethod -Method Put -Uri $answer.signedUploadUrl -Headers @{ 'x-ms-blob-type' = 'BlockBlob' } -ContentType 'application/zip' -InFile $zip -TimeoutSec 120 | Out-Null
+    # the service answers in the proto's field names or in their JSON names
+    $uploadUrl = if ($answer.signedUploadUrl) { $answer.signedUploadUrl } else { $answer.signed_upload_url }
+    if (-not $uploadUrl) { throw "CreateArtifact at $base gave no upload address: $($answer | ConvertTo-Json -Compress)" }
+    Invoke-RestMethod -Method Put -Uri $uploadUrl -Headers @{ 'x-ms-blob-type' = 'BlockBlob' } -ContentType 'application/zip' -InFile $zip -TimeoutSec 120 | Out-Null
     $size = (Get-Item $zip).Length
     $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
     $final = $ids + @{ size = "$size"; hash = "sha256:$hash" }
     $done = Invoke-RestMethod -Method Post -Uri ($base + 'FinalizeArtifact') -Headers $headers -ContentType 'application/json' -Body ($final | ConvertTo-Json) -TimeoutSec 60
     Remove-Item $zip, $stage -Recurse -Force -ErrorAction SilentlyContinue
-    return "uploaded $name ($size bytes, artifact $($done.artifactId))"
+    return "uploaded $name ($size bytes, artifact $(if ($done.artifactId) { $done.artifactId } else { $done.artifact_id }))"
 }
 
 Write-Log "the watcher started at $($started.ToString('o')) as $([Security.Principal.WindowsIdentity]::GetCurrent().Name)"
