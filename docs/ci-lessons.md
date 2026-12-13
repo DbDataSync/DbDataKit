@@ -504,7 +504,7 @@ How it works, and what to keep true when you add an image or a job that installs
 - **A Dockerfile** that installs packages has a stage `apt-archives` that saves them with `--fill`, on the image's own base, and installs with
   `RUN --mount=type=bind,target=/ctx bash /ctx/scripts/apt-install.sh --archives /ctx/.apt-archives/<name> --clean <packages>`. The bind mount
   reads the build context without copying it, so the saved packages never become a layer of the image, and a local build without them installs
-  from the mirror. The Gateway image (`gateway`), the export layer (`export`) and testenv's `postgres-logical` (`postgres-logical`) work this way.
+  from the mirror. The base image of `dist/images` (`images-base`), the export layer (`export`) and testenv's `postgres-logical` (`postgres-logical`) work this way.
   An image whose build context is cut down by a `Dockerfile.dockerignore` lists `scripts/apt-install.sh` and `.apt-archives/<name>` in it
   (`dist/export`, `testenv/postgres-logical`).
 - **The action `.github/actions/apt-cache`** restores `.apt-archives/<name>/` from the Actions cache. Its key holds the runner image, a hash of the
@@ -517,9 +517,9 @@ How it works, and what to keep true when you add an image or a job that installs
   ```yaml
   - uses: ./.github/actions/apt-cache
     with:
-      name: gateway
-      dockerfile: DbDataGateway/Dockerfile
-  - run: dist/compose/check.sh dist/compose/gateway.yml dbdatagateway
+      name: images-base
+      dockerfile: dist/images/Dockerfile.base
+  - run: docker build -f dist/images/Dockerfile.base -t dbdatakit-base:dev .
   ```
 
   A job that installs packages on the runner uses it with `packages:` (and `env: ACCEPT_EULA: Y` for `msodbcsql18`), never `sudo apt-get`.

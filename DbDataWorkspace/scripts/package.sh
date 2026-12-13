@@ -1,13 +1,16 @@
 #!/usr/bin/env bash
 # The server's release package for one platform: dbdatakit-workspace-v<version>-<rid>.zip, the program files at the zip root (dist/README.md).
-#   DbDataWorkspace/scripts/package.sh <rid> <version> [outdir]      rid: win-x64 or linux-x64; outdir defaults to DbDataWorkspace/artifacts/dist
+#   DbDataWorkspace/scripts/package.sh <rid> <version> [outdir] [runtime image]      rid: win-x64 or linux-x64; outdir defaults to DbDataWorkspace/artifacts/dist
 # Framework-dependent (it needs the .NET 10 runtime, `requiresDotnet` in dist.json), so every platform builds on one Linux machine. Plan 33 SC17.
 # It carries the pinned Bun for the platform in bun/ (scripts/fetch-bun.sh: curl and unzip; it reads BUN_RELEASE_BASE first), and the DuckDB engine of
 # duckdb.pin beside the program, which makes a store draft's sample rows and runs Build's engine (scripts/fetch-duckdb.sh; it reads DUCKDB_RELEASE_BASE first),
 # and the polyglot library Build's engine parses SQL with, for a build project (DbDataBuild/scripts/fetch-native.sh; it reads POLYGLOT_RELEASE_BASE first).
 set -euo pipefail
-RID="${1:?usage: package.sh <rid> <version> [outdir]}"
-VERSION="${2:?usage: package.sh <rid> <version> [outdir]}"
+RID="${1:?usage: package.sh <rid> <version> [outdir] [runtime image]}"
+VERSION="${2:?usage: package.sh <rid> <version> [outdir] [runtime image]}"
+# The runtime image a release publishes (ghcr.io/<owner>/dbdatakit-runtime@sha256:<digest>): the sandbox launcher's runtimes file in the
+# package names it under `dotnet` (dist/release_images.py pin-runtime). Without one the package keeps the file of the repository.
+RUNTIME_IMAGE="${4:-}"
 cd "$(dirname "$0")/.."
 OUT="$(mkdir -p "${3:-artifacts/dist}" && cd "${3:-artifacts/dist}" && pwd)"
 STAGE="$(mktemp -d)"
@@ -20,6 +23,14 @@ dotnet publish src/DbDataWorkspace.Server -c Release -r "$RID" --self-contained 
   -p:Version="${VERSION%%-*}" -p:InformationalVersion="$VERSION" \
   -p:DebugType=none -p:DebugSymbols=false -o "$STAGE"
 [ -f "$STAGE/sandbox/dbdatakit-sandbox.dll" ] || { echo "the package has no sandbox launcher (sandbox/dbdatakit-sandbox.dll)" >&2; exit 1; }
+if [ -n "$RUNTIME_IMAGE" ]; then
+  case "$RID" in
+    win-*) RUNTIMES="$STAGE/sandbox/runtimes.wslc.yaml" ;;
+    *)     RUNTIMES="$STAGE/sandbox/runtimes.yaml" ;;
+  esac
+  [ -f "$RUNTIMES" ] || { echo "the package has no ${RUNTIMES#"$STAGE/"} to name the runtime image in" >&2; exit 1; }
+  python3 -I ../dist/release_images.py pin-runtime --file "$RUNTIMES" --image "$RUNTIME_IMAGE"
+fi
 case "$RID" in
   win-*) [ -f "$STAGE/dbdatakit-workspace.exe" ] || { echo "the package has no dbdatakit-workspace.exe" >&2; exit 1; }
          [ -f "$STAGE/duckdb.dll" ] || { echo "duckdb.dll is not in the published folder: the DuckDB engine would be missing from the package" >&2; exit 1; } ;;

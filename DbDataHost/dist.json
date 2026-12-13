@@ -1,0 +1,14 @@
+{
+  "product": "dbdatakit",
+  "displayName": "DbDataKit",
+  "description": "The host service: runs the suite's services (the console, the Gateway, the Runner and the Workspace) in containers on one Linux machine, from their images pinned by digest, on Docker or rootful Podman. Needs the .NET 10 runtime.",
+  "homepage": "https://github.com/DbDataSync/DbDataKit/blob/main/docs/host-service.md",
+  "license": "MIT",
+  "platforms": {
+    "linux-x64": {
+      "exe": "dbdatakit"
+    }
+  },
+  "requiresDotnet": "10.0",
+  "notes": "The host service runs as root. Name the services and their images in /etc/dbdatakit/host.yaml, each image by its digest; the release's images.json lists the digests of the images released with it. Check the file with: dbdatakit check. Start the services with: dbdatakit serve."
+}

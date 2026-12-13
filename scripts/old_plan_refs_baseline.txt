@@ -20,7 +20,7 @@
 .github/workflows/dist-msi-ci.yml: 2
 .github/workflows/repo-checks.yml: 4
 .github/workflows/shared-ci.yml: 3
-.github/workflows/suite-release.yml: 9
+.github/workflows/suite-release.yml: 7
 CLAUDE.md: 10
 DbDataBuild/DESIGN.md: 37
 DbDataBuild/README.md: 2
@@ -183,7 +183,6 @@ DbDataBuild/tests/DbDataBuild.Tests.Unit/SemanticFilesTests.cs: 2
 DbDataBuild/tests/DbDataBuild.Tests.Unit/StructureDecisionGoldenTests.cs: 1
 DbDataBuild/tests/DbDataBuild.Tests.Unit/TestFiles.cs: 1
 DbDataBuild/tests/DbDataBuild.Web.Tests/playwright.config.ts: 1
-DbDataGateway/Dockerfile: 2
 DbDataGateway/README.md: 67
 DbDataGateway/scripts/package.sh: 1
 DbDataGateway/src/DbDataGateway.Server/Auth/CredentialValidators.cs: 2
