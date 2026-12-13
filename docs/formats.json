@@ -390,6 +390,16 @@
       "note": "spoken on the Unix socket /tmp/dbdatakit-host/host.sock inside each service container, which a relay the host starts there carries to the host (the relay's framing). One JSON object per line each way, a line at most 64 KB; each request names `api` (the version) and `call`. Version 1 has one call, `key`: the host answers `{\"key\":<base64 of 32 bytes>}`, the key it derives for the caller's service from its master key, and refuses a request that names another service; every refusal is `{\"error\":<why>}`. The caller is the container whose relay carried the connection, never what the request says. Written by HostKeyProtector (DbDataKit.Secrets.Store) in the services and answered by HostApi (DbDataKit.Host). Design: docs/host-service.md#the-host-api",
       "version_source": { "file": "Shared/src/DbDataKit.Secrets.Store/HostKeyProtector.cs", "pattern": "public const int Version = (\\d+);" },
       "files": [ { "path": "Shared/src/DbDataKit.Secrets.Store/HostKeyProtector.cs", "sha256": null }, { "path": "Shared/src/DbDataKit.Host/HostApi.cs", "sha256": null } ]
+    },
+    {
+      "id": "release-images",
+      "title": "The images of a suite release (images.json of the host service's release, schema: release-images/N)",
+      "current": 1,
+      "previous": 1,
+      "status": "open",
+      "note": "written by dist/release_images.py in the suite release: the release's version and commit, and each image it pushed (console, gateway, runner, workspace, runtime, and gateway-export when the commit has the export layer) named by its digest; the host service reads it when it upgrades by image. Another schema, a missing image, an unknown name or an image named by a tag is refused naming the file. Design: docs/releases.md#the-images-of-a-release",
+      "version_source": { "file": "dist/release_images.py", "pattern": "SCHEMA = \"release-images/(\\d+)\"" },
+      "files": [ { "path": "dist/release_images.py", "sha256": null } ]
     }
   ]
 }

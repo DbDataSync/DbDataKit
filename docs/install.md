@@ -211,7 +211,8 @@ same name: the release tag, the zips and MSIs, the image and the install folder.
 | Workspace | `dbdatakit-workspace` |
 
 The program `dbdatakit` is the host service, which runs the four services in containers on Linux ([host-service.md](host-service.md)). It is not a
-service of its own and does not join the console.
+service of its own and does not join the console. Its release is tagged `dbdatakit/v<version>`, with the zip `dbdatakit-v<version>-linux-x64.zip` and
+`images.json`, which names each image of the release by its digest ([releases.md](releases.md#the-images-of-a-release)).
 
 The Gateway's names, as an example:
 
