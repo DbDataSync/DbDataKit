@@ -89,7 +89,8 @@ before `dbdatakit serve` starts. The relay in `relay/` runs with the `dotnet` of
 images, checks them, starts the console's image on PostgreSQL and the export image's browser, then starts a registry container on the runner
 (`registry:2` on 127.0.0.1:5000) and pushes the images there. Their digests go into the dry run's `images.json` under the names people would pull
 (`ghcr.io/<owner>/dbdatakit-console@sha256:...`), which nobody can pull, and into the Runner's and the Workspace's zips. A snapshot that is not a dry
-run still builds no images.
+run still builds no images. The dry run's install tests (`suite-install-linux` and the Windows ones) then install a sandbox launcher whose `dotnet`
+image cannot be pulled, so its probe fails; the install script reports that as a note and goes on.
 
 **Options.**
 
