@@ -504,7 +504,7 @@ How it works, and what to keep true when you add an image or a job that installs
 - **A Dockerfile** that installs packages has a stage `apt-archives` that saves them with `--fill`, on the image's own base, and installs with
   `RUN --mount=type=bind,target=/ctx bash /ctx/scripts/apt-install.sh --archives /ctx/.apt-archives/<name> --clean <packages>`. The bind mount
   reads the build context without copying it, so the saved packages never become a layer of the image, and a local build without them installs
-  from the mirror. The Gateway image (`gateway`), the export layer (`export`) and testenv's `postgres-logical` (`postgres-logical`) work this way.
+  from the mirror. The base image of `dist/images` (`images-base`), the export layer (`export`) and testenv's `postgres-logical` (`postgres-logical`) work this way.
   An image whose build context is cut down by a `Dockerfile.dockerignore` lists `scripts/apt-install.sh` and `.apt-archives/<name>` in it
   (`dist/export`, `testenv/postgres-logical`).
 - **The action `.github/actions/apt-cache`** restores `.apt-archives/<name>/` from the Actions cache. Its key holds the runner image, a hash of the
@@ -517,9 +517,9 @@ How it works, and what to keep true when you add an image or a job that installs
   ```yaml
   - uses: ./.github/actions/apt-cache
     with:
-      name: gateway
-      dockerfile: DbDataGateway/Dockerfile
-  - run: dist/compose/check.sh dist/compose/gateway.yml dbdatagateway
+      name: images-base
+      dockerfile: dist/images/Dockerfile.base
+  - run: docker build -f dist/images/Dockerfile.base -t dbdatakit-base:dev .
   ```
 
   A job that installs packages on the runner uses it with `packages:` (and `env: ACCEPT_EULA: Y` for `msodbcsql18`), never `sudo apt-get`.
@@ -615,6 +615,7 @@ The full conformance run is a job of the promotion run, twice a day on `next`; i
 
 | Signature | Cause | Fix |
 | --- | --- | --- |
+| the release's job `workspace / package` fails in the win-x64 publish with `DuckDb.Native.targets(37,5): error : The DuckDB engine '.../.duckdb/linux-x64/libduckdb.so' is missing`, though `package.sh` fetched the engine for win-x64 | the Shared libraries the publish builds without a runtime identifier take the build machine's engine (`DuckDb.Native.targets` falls back to the SDK's platform), and the script fetched only the package's platform; nothing runs the release's packaging between releases, so it showed in the first dry run after the change | `DbDataWorkspace/scripts/package.sh` fetches `"$RID" linux-x64`; a package script that publishes for another platform fetches the build machine's native parts too, and a change to what a product builds is tried with a dry run of its release (`gh workflow run dbdataworkspace-release.yml --ref <branch> -f snapshot=true -f dry_run=true`) |
 | dispatching `suite-release.yml` fails at once with `failed to parse workflow: error parsing called workflow ... dbdatabuild-release.yml (Line: 192, Col: 14): Unexpected value ''`, `Unexpected value 'rids'`; no run starts | a step's `with:` has its input at the same indent (`rids:` under `with:` in the `duckdb-cache` step), so the input is not under it; a called workflow that does not parse stops every release that calls it, and nothing runs the file until a release is cut | indent the input under `with:`; `scripts/tests/test_workflow_with_blocks.py` fails for any `with:` whose next line is not indented under it |
 
 ### The workflows

@@ -900,3 +900,12 @@ example the variable names of plan 33 SC31a).
   passphrase read from standard input. What to do: a container the host started before keeps its key ring in a file of kind 1, which the service now
   refuses ("written by key protection kind 1, but this host uses the host service's key"): remove `/volume/secrets` in that service's volume and set
   its secrets again. Before you retire the machine, export the master key; the services' volumes do not open on another machine without it.
+- **Changed: the suite release publishes the images of `dist/images` and releases the host service.** The release pushes
+  `ghcr.io/<owner>/dbdatakit-console`, `-gateway`, `-runner` and `-workspace`, the runtime image of sandboxed runs `ghcr.io/<owner>/dbdatakit-runtime`,
+  and the Gateway's export variant `dbdatakit-gateway:<version>-export`, now built on the Gateway's image of `dist/images` and run as its user, 10102
+  (it ran as root). `DbDataKit/Dockerfile` and `DbDataGateway/Dockerfile` are deleted. The host service is released as `dbdatakit/v<version>`: its
+  zip `dbdatakit-v<version>-linux-x64.zip` and `images.json`, which names every image of the release by its digest (format `release-images/1`). The
+  Runner's and the Workspace's packages from a suite release name the released runtime image under `dotnet` in the sandbox launcher's runtimes file,
+  on Linux in place of Microsoft's .NET runtime image and on Windows where no runtime was named. What to do: copy the images of `images.json` into
+  `/etc/dbdatakit/host.yaml`; a volume the export image wrote as root needs `chown -R 10102:10102` before the new image can open it. On Windows the
+  sandbox launcher's install writes the runtime `dotnet` from the release in place of one listed by hand under that name.

@@ -560,16 +560,13 @@ class GatewayContainerManagementTests(unittest.TestCase):
     """The Gateway's management API is the administration API: its container image binds it to loopback, and no compose file publishes it beyond the host's loopback (plan 33 D15)."""
 
     def test_the_image_binds_management_to_loopback_and_exposes_only_flight(self):
-        # the Gateway's image on the base image, and the one the release still builds from the Gateway's folder
-        for dockerfile in ("dist/images/Dockerfile.gateway", "DbDataGateway/Dockerfile"):
-            with self.subTest(dockerfile=dockerfile):
-                text = (REPO_ROOT / dockerfile).read_text(encoding="utf-8")
-                lines = [line for line in text.splitlines() if not line.lstrip().startswith("#")]
-                code = "\n".join(lines)
-                self.assertIn("DBDATAKIT_Gateway__Management__Listen=https://127.0.0.1:7822", code)
-                self.assertIn("DBDATAKIT_Gateway__FlightSql__Listen=https://0.0.0.0:7821", code)
-                self.assertNotIn("Management__Enabled=false", code)         # on by default is the owner's decision (D15)
-                self.assertEqual([line for line in lines if line.startswith("EXPOSE")], ["EXPOSE 7821"])
+        text = (REPO_ROOT / "dist/images/Dockerfile.gateway").read_text(encoding="utf-8")
+        lines = [line for line in text.splitlines() if not line.lstrip().startswith("#")]
+        code = "\n".join(lines)
+        self.assertIn("DBDATAKIT_Gateway__Management__Listen=https://127.0.0.1:7822", code)
+        self.assertIn("DBDATAKIT_Gateway__FlightSql__Listen=https://0.0.0.0:7821", code)
+        self.assertNotIn("Management__Enabled=false", code)         # on by default is the owner's decision (D15)
+        self.assertEqual([line for line in lines if line.startswith("EXPOSE")], ["EXPOSE 7821"])
 
     def test_no_compose_file_publishes_the_management_port_beyond_loopback(self):
         import re
@@ -617,6 +614,14 @@ class ServiceImageTests(unittest.TestCase):
             users[path.name] = user
         self.assertEqual({"Dockerfile.console": "10101:10101", "Dockerfile.gateway": "10102:10102", "Dockerfile.runner": "10103:10103",
                           "Dockerfile.workspace": "10104:10104", "Dockerfile.runtime": "65534:65534"}, users)
+
+    def test_the_export_layer_runs_as_the_gateways_user(self):
+        import re
+        code = [line.strip() for line in (REPO_ROOT / "dist/export/Dockerfile").read_text(encoding="utf-8").splitlines() if not line.lstrip().startswith("#")]
+        users = [line for line in code if re.match(r"USER\s", line)]
+        # it installs its packages as root and runs as the Gateway's own user, as the Gateway's image does
+        self.assertEqual("USER 10102:10102", users[-1])
+        self.assertEqual("USER 10102:10102", [line for line in code if line][-1])
 
     def test_the_licence_texts_are_the_recorded_ones(self):
         import hashlib

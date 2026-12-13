@@ -8,6 +8,27 @@ read another one.
 The host service is built from `DbDataHost/` (the program) and `Shared/src/DbDataKit.Host` (the library). The sandbox launcher
 ([sandbox.md](sandbox.md)) is a separate program and still runs author code for the Runner and the Workspace.
 
+## The release
+
+Each suite release releases the host service as `dbdatakit/v<version>` on GitHub. The release holds:
+
+- `dbdatakit-v<version>-linux-x64.zip`: the program `dbdatakit`, and the relay in `relay/` beside it. The program needs the .NET 10 runtime.
+- `images.json`: the images of the same release, each named by its digest ([releases.md](releases.md#the-images-of-a-release)).
+- `SHA256SUMS`, which lists both.
+
+The services in `images.json` have the names the settings file uses, so each image is copied from it into `/etc/dbdatakit/host.yaml` as it is:
+
+```
+$ cat images.json
+{
+  "schema": "release-images/1",
+  ...
+  "images": {
+    "console": "ghcr.io/example/dbdatakit-console@sha256:5b1f...",
+    "runner": "ghcr.io/example/dbdatakit-runner@sha256:9c1e...",
+    ...
+```
+
 ## Run it
 
 ```

@@ -55,13 +55,21 @@ class CheckProgramNames(unittest.TestCase):
         problems, _ = self.run_check({
             "a.yml": f'git tag "{GATEWAY}/v$VERSION"\n',
             "b.md": f"releases/download/{RUNNER}/v<version>\n",
-            "c.sh": f'zip="$OUT/{CONSOLE}-v$VERSION-$RID.zip"\n',
+            "c.sh": f'zip="$OUT/{RUNNER}-v$VERSION-$RID.zip"\n',
             "d.md": f"`{GATEWAY}-export-v<version>-<rid>.zip`\n",
             "e.yml": f"name: release-{RUNNER}\n",
             "f.md": f"`ghcr.io/<owner>/{GATEWAY}:latest`\n",
             "X/dist.json": f'{{ "product": "{RUNNER}" }}\n',
         })
         self.assertEqual(["X/dist.json", "a.yml", "b.md", "c.sh", "d.md", "e.yml", "f.md"], sorted(p.split(":")[0] for p in problems))
+
+    def test_the_host_services_release_takes_the_consoles_old_release_name(self):
+        problems, _ = self.run_check({
+            "a.yml": f'git tag "{CONSOLE}/v$VERSION"\n',
+            "b.md": f"`{CONSOLE}-v<version>-linux-x64.zip` and `images.json`, artifact `release-{CONSOLE}`\n",
+            "c.md": f"`ghcr.io/<owner>/{CONSOLE}:latest`\n",
+        })
+        self.assertEqual(["c.md"], sorted(p.split(":")[0] for p in problems))
 
     def test_an_old_install_folder_is_found(self):
         problems, _ = self.run_check({
