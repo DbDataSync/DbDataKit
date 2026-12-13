@@ -189,6 +189,93 @@ $pulse = [powershell]::Create()
 [void] $pulse.AddScript("while (`$true) { Add-Content -Path '$(Join-Path $Out 'pulse.log')' -Value ([DateTime]::UtcNow.ToString('HH:mm:ss.f')); Start-Sleep -Seconds 2 }")
 [void] $pulse.BeginInvoke()
 
+# A heartbeat that needs no disk: a write to C: and to D: every few seconds, each on a thread of its own and timed, and every 5 s a line in
+# memory with how long each took (or how long it has been blocked) and how long ago the main loop ticked. The lines are uploaded from memory
+# as the artifact wslc-beat-<attempt>-<n> as soon as a write is blocked for 5 s or the main loop has not ticked for 40 s (then at most every
+# 20 s), and every 5 minutes otherwise. So a disk that stops answering shows which disk, while a machine that stops shows nothing more.
+$shared = [hashtable]::Synchronized(@{ LastTick = [DateTime]::UtcNow; Runtime = (Get-Content $TokenFile -Raw | ConvertFrom-Json) })
+function Start-Thread([string] $code) {
+    $space = [runspacefactory]::CreateRunspace()
+    $space.Open()
+    $space.SessionStateProxy.SetVariable('shared', $shared)
+    $ps = [powershell]::Create()
+    $ps.Runspace = $space
+    [void] $ps.AddScript($code)
+    [void] $ps.BeginInvoke()
+}
+foreach ($drive in 'C', 'D') {
+    if (-not (Test-Path "${drive}:\")) { continue }
+    $folder = "${drive}:\wslc-watch-beat"
+    New-Item -ItemType Directory -Force $folder | Out-Null
+    Start-Thread @"
+`$bytes = [byte[]]::new(4096)
+while (`$true) {
+    `$shared['${drive}start'] = [DateTime]::UtcNow; `$shared['${drive}end'] = `$null
+    try { `$f = [IO.FileStream]::new('$folder\beat.bin', 'Create', 'Write', 'None', 4096, [IO.FileOptions]::WriteThrough); try { `$f.Write(`$bytes, 0, `$bytes.Length); `$f.Flush(`$true) } finally { `$f.Dispose() } }
+    catch { `$shared['${drive}error'] = `$_.Exception.Message }
+    `$shared['${drive}end'] = [DateTime]::UtcNow
+    Start-Sleep -Seconds 2
+}
+"@
+}
+Start-Thread @'
+$ErrorActionPreference = 'Continue'
+Add-Type -AssemblyName System.IO.Compression
+$lines = [Collections.Generic.List[string]]::new()
+$sent = 0
+$runtime = $shared.Runtime
+$payload = $runtime.token.Split('.')[1].Replace('-', '+').Replace('_', '/')
+$payload += '=' * ((4 - $payload.Length % 4) % 4)
+$claims = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($payload)) | ConvertFrom-Json
+$scope = (($claims.scp -split ' ') | Where-Object { $_ -like 'Actions.Results:*' } | Select-Object -First 1).Split(':')
+$base = ([Uri] $runtime.resultsUrl).GetLeftPart('Authority') + '/twirp/github.actions.results.api.v1.ArtifactService/'
+$headers = @{ Authorization = "Bearer $($runtime.token)" }
+function Send-Beat([string] $why) {
+    $script:sent++
+    $name = "wslc-beat-$($runtime.attempt)-$('{0:d3}' -f $script:sent)"
+    $ms = [IO.MemoryStream]::new()
+    $zip = [IO.Compression.ZipArchive]::new($ms, [IO.Compression.ZipArchiveMode]::Create, $true)
+    $w = [IO.StreamWriter]::new($zip.CreateEntry('beat.log').Open())
+    $w.WriteLine("sent at $([DateTime]::UtcNow.ToString('HH:mm:ss')) because: $why")
+    foreach ($l in $lines) { $w.WriteLine($l) }
+    $w.Dispose(); $zip.Dispose()
+    $bytes = $ms.ToArray()
+    $ids = @{ workflowRunBackendId = $scope[1]; workflowJobRunBackendId = $scope[2]; name = $name }
+    $create = $ids + @{ version = 4; expiresAt = [DateTime]::UtcNow.AddDays(5).ToString("yyyy-MM-dd'T'HH:mm:ss'Z'") }
+    $answer = Invoke-RestMethod -Method Post -Uri ($base + 'CreateArtifact') -Headers $headers -ContentType 'application/json' -Body ($create | ConvertTo-Json) -TimeoutSec 30
+    $url = if ($answer.signedUploadUrl) { $answer.signedUploadUrl } else { $answer.signed_upload_url }
+    Invoke-RestMethod -Method Put -Uri $url -Headers @{ 'x-ms-blob-type' = 'BlockBlob' } -ContentType 'application/zip' -Body $bytes -TimeoutSec 30 | Out-Null
+    $hash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes)).ToLowerInvariant()
+    $final = $ids + @{ size = "$($bytes.Length)"; hash = "sha256:$hash" }
+    Invoke-RestMethod -Method Post -Uri ($base + 'FinalizeArtifact') -Headers $headers -ContentType 'application/json' -Body ($final | ConvertTo-Json) -TimeoutSec 30 | Out-Null
+}
+$lastSend = [DateTime]::MinValue
+$why = 'the first beat'
+while ($true) {
+    $now = [DateTime]::UtcNow
+    $alarm = @()
+    $parts = foreach ($d in 'C', 'D') {
+        $s = $shared["${d}start"]; $e = $shared["${d}end"]
+        if (-not $s) { "${d}: -" }
+        elseif ($e) { "${d}: $([math]::Round(($e - $s).TotalMilliseconds)) ms$(if ($shared["${d}error"]) { " ($($shared["${d}error"]))" })" }
+        else { $b = [math]::Round(($now - $s).TotalSeconds); "${d}: BLOCKED $b s"; if ($b -ge 5) { $alarm += "${d}: blocked $b s" } }
+    }
+    $tickAge = [math]::Round(($now - $shared.LastTick).TotalSeconds)
+    if ($tickAge -ge 40) { $alarm += "the main loop has not ticked for $tickAge s" }
+    $vm = (Get-Process vmmem*, vmwp -ErrorAction SilentlyContinue | ForEach-Object { "$($_.ProcessName)=$([math]::Round($_.WorkingSet64 / 1MB))MB" }) -join ' '
+    $lines.Add("$($now.ToString('HH:mm:ss')) $($parts -join ', '); main tick $tickAge s ago; $vm")
+    while ($lines.Count -gt 600) { $lines.RemoveAt(0) }
+    if ($alarm.Count) { $why = $alarm -join '; ' }
+    $wait = if ($alarm.Count) { 20 } else { 300 }
+    if (($now - $lastSend).TotalSeconds -ge $wait) {
+        try { Send-Beat $why; $lines.Add("$($now.ToString('HH:mm:ss')) sent ($why)") } catch { $lines.Add("$($now.ToString('HH:mm:ss')) send failed: $($_.Exception.Message)") }
+        $lastSend = $now
+        $why = 'every 5 minutes'
+    }
+    Start-Sleep -Seconds 5
+}
+'@
+
 # What the network and the processors do: the results service's name resolved and a connection to it (3 s each), and the processors' load.
 $runtimeHost = try { ([Uri] (Get-Content $TokenFile -Raw | ConvertFrom-Json).resultsUrl).Host } catch { 'results-receiver.actions.githubusercontent.com' }
 $networkCode = @"
@@ -213,7 +300,8 @@ $remedy = 0
 $lastTick = $null
 while ((Get-Date) -lt $deadline -and -not (Test-Path $stopFile)) {
     $tick = Get-Date
-    $gap = if ($lastTick -and ($tick - $lastTick).TotalSeconds -gt 3 * $Interval) { " GAP: $([math]::Round(($tick - $lastTick).TotalSeconds)) s since the last tick" } else { '' }
+    $shared.LastTick = [DateTime]::UtcNow
+    $gap =if ($lastTick -and ($tick - $lastTick).TotalSeconds -gt 3 * $Interval) { " GAP: $([math]::Round(($tick - $lastTick).TotalSeconds)) s since the last tick" } else { '' }
     $lastTick = $tick
     Write-Log "`n======== $($tick.ToString('HH:mm:ss')) ($([math]::Round(($tick - $started).TotalMinutes, 1)) min)$gap"
     Write-Log (Invoke-Limited 'the network check' $networkCode 20)
