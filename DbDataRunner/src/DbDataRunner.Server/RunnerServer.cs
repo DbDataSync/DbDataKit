@@ -63,7 +63,7 @@ public static class RunnerServer
         () =>
         {
             var resolved = RunnerState.Resolve(settings.Directory);
-            return new DbDataKit.State.Cli.StateTarget(settings.State, RunnerState.PathIn(settings.Directory), () => RunnerState.Secrets(null), RunnerState.SettingsFile(settings.Directory), settings.StateSources ?? resolved.Sources);
+            return new DbDataKit.State.Cli.StateTarget(settings.State, RunnerState.PathIn(settings.Directory), () => RunnerState.StateSecrets(settings.Directory, null), RunnerState.SettingsFile(settings.Directory), settings.StateSources ?? resolved.Sources);
         },
         RunnerState.Modules, RunnerState.ScopeOf(settings.Group), gate, new DbDataKit.State.Api.StateAuditSink(state, RunnerState.ServiceId), instanceId, Version, Move: true));
 
