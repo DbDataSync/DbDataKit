@@ -137,6 +137,44 @@ the launcher check and the spike) matter more, since wslc becomes the production
 
 ## Proposed decisions
 
+### CI-P53: what to do about the wslc job's runner that stops (awaiting the owner)
+
+CI-53 found the cause as far as a job can see it: the hosted Windows Server 2025 VM stops as a whole, for good, within about 30 s of a wslc
+session's VM starting, about once in a hundred starts (9 of 60 dispatches on 2026-12-13; the evidence and a draft report are in
+`planning/wip/CI/CI-53.md` on `backup/ci-53`). It is in WSL's VM start on that host or the nested Hyper-V beneath it, so no change in this
+repository fixes it, and "ten dispatches in a row with no cancelled job" cannot be reached while the job starts about fifteen VMs (a job passes
+about five times in six). Example: a pull request that changes `Shared/src/DbDataKit.Sandbox.Wslc` runs the job; one time in six the job is
+cancelled after 45 minutes, **Pull request passed** stays green with a warning naming it, and the author reruns it or merges.
+
+Options:
+
+- (a) Keep the job reported, not required, and post the draft report to microsoft/wsl (a public issue, with the run ids and the watcher's
+  snapshots); CI-53 stays open until WSL fixes it, then is checked with ten dispatches.
+- (b) Start fewer VMs per job, so it hangs less often: one session per account in the probe, and drop the step that tries the `wslc` command
+  (it checks nothing the launcher check does not). Fewer starts lower the rate (perhaps to one job in ten) but do not end it; a task of its own.
+- (c) Both.
+- (d) Neither: leave it reported and CI-53 open.
+
+Recommendation: (c). The report is the only route to a fix, and (b) costs coverage only of the step that tries the `wslc` command; the job
+stays reported either way until a fixed WSL passes ten dispatches.
+
+### CI-P54: keep the watcher of the wslc job or take it out (awaiting the owner)
+
+To find CI-53's cause, `backup/ci-53` added a watcher to the job (`.github/actions/wslc-watch`, a node action that gives the job's runtime
+token to `Shared/tests/DbDataKit.Sandbox.WslcProbe/wslc-watch.ps1`, run as two scheduled tasks under SYSTEM): every 10 s a snapshot of the
+runner's processes, the VM processes and the runner's own log, uploaded every 30 s as artifacts (about 40 per run), a heartbeat process, and,
+after five minutes of failed uploads, steps that end WSL's processes and finally restart the machine. Example: today a hang leaves only
+"cancelled" and no log; with the watcher it leaves the last 30 s of snapshots as `wslc-watch-1-<boot>-<n>`.
+
+Options:
+
+- (a) Take it out before the branch merges; the evidence is in the wip notes and the report, and a revert brings it back if WSL asks for more.
+- (b) Keep a trimmed watcher: uploads every 2 minutes, no heartbeat, no remedies and no restart.
+- (c) Keep it as it is.
+
+Recommendation: (a). The cause is outside the repository, a hang already shows as a cancelled job, and the watcher adds a node action, two
+SYSTEM tasks and dozens of artifacts per run for no further check.
+
 ## Open designs
 
 ### Replacing the Microsoft retry package
