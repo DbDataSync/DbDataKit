@@ -1,6 +1,6 @@
 # Status
 
-Written 2026-12-13 03:03 UTC from `next` at [60976933ba](https://github.com/DbDataSync/DbDataKit/commit/60976933baa0c59c62df31c884ff12c1b7c24dd7) (committed 2026-12-13 02:16 UTC). It counts on `next`, which holds all planning: planning pushed to `main` reaches it by the workflow "Merge main into next", and the task branches merge into it. A task is merged when its row has left its subject and a commit on `next` names it.
+Written 2026-12-13 03:42 UTC from `next` at [60976933ba](https://github.com/DbDataSync/DbDataKit/commit/60976933baa0c59c62df31c884ff12c1b7c24dd7) (committed 2026-12-13 02:16 UTC). It counts on `next`, which holds all planning: planning pushed to `main` reaches it by the workflow "Merge main into next", and the task branches merge into it. A task is merged when its row has left its subject and a commit on `next` names it.
 
 Statuses: **merged**; **ready**, its branch `backup/<slug>-<n>` has no wip file left (waiting for the reviewer); **in progress**, its branch has one; **blocked**, a task it depends on is not merged; **not started**; **unknown**, in no subject and named by no commit.
 
@@ -274,8 +274,8 @@ The newest, [759c31e2f](https://github.com/DbDataSync/DbDataKit/commit/759c31e2f
 | [7333798c1](https://github.com/DbDataSync/DbDataKit/commit/7333798c1eb16e0ca8e6384a484baeb94681a517) | 2026-12-01 | ROLES: every question to the owner carries its context (approved by the owner) | 11 | 305 → 136 | 28% → 63% | 139 → 350 | 51% → 25% | 54 → 77 | 2.5 → 0.8 | 3.4 → 2.8 | 1.7 → 1.9 | – → 2.6 | 0 → 16 | 119 → 131 | 0.1 → 0.5 |
 | [c259754af](https://github.com/DbDataSync/DbDataKit/commit/c259754afe3f888351aa1d7f661d03afe9b8d6c3) | 2026-12-01 | CI-P3: answered by the owner: yes, check_apt_cache.py joins the check lists | 11 | 305 → 136 | 28% → 63% | 138 → 351 | 51% → 25% | 54 → 77 | 2.5 → 0.8 | 3.4 → 2.8 | 1.7 → 1.9 | – → 2.6 | 0 → 16 | 119 → 131 | 0.1 → 0.5 |
 | [656f9d279](https://github.com/DbDataSync/DbDataKit/commit/656f9d279eb925f3426eb6406c52fdb129a38b89) | 2026-12-01 | CI-P6: answered by the owner: yes, with the backup/<topic> row for planning or d... | 11 | 304 → 137 | 28% → 64% | 136 → 353 | 51% → 25% | 54 → 77 | 2.5 → 0.8 | 3.4 → 2.8 | 1.7 → 1.9 | – → 2.6 | 0 → 16 | 119 → 131 | 0.1 → 0.5 |
-| [9b2123a13](https://github.com/DbDataSync/DbDataKit/commit/9b2123a13eba068644e9565a539353444f7d5a9c) | 2026-12-01 | ROLES: task branches start from and merge next (CI-P7), approved by the owner | 11 | 304 → 137 | 28% → 64% | 128 → 361 | 51% → 25% | 54 → 77 | 2.5 → 0.8 | 3.4 → 2.8 | 1.7 → 1.9 | – → 2.6 | 0 → 16 | 119 → 131 | 0.1 → 0.5 |
-| [8e65cf3fa](https://github.com/DbDataSync/DbDataKit/commit/8e65cf3faa53a1789ec493d007cf4c3cf7a3e0ba) | 2026-12-01 | CI-P4, CI-P7: answered by the owner: yes, as recommended | 11 | 304 → 137 | 28% → 64% | 126 → 363 | 51% → 25% | 54 → 77 | 2.5 → 0.8 | 3.4 → 2.8 | 1.7 → 1.9 | – → 2.6 | 0 → 16 | 119 → 131 | 0.1 → 0.5 |
+| [9b2123a13](https://github.com/DbDataSync/DbDataKit/commit/9b2123a13eba068644e9565a539353444f7d5a9c) | 2026-12-01 | ROLES: task branches start from and merge next (CI-P7), approved by the owner | 12 | 304 → 137 | 28% → 64% | 128 → 361 | 51% → 25% | 54 → 77 | 2.5 → 0.8 | 3.4 → 2.8 | 1.7 → 1.9 | – → 2.6 | 0 → 16 | 119 → 131 | 0.1 → 0.5 |
+| [8e65cf3fa](https://github.com/DbDataSync/DbDataKit/commit/8e65cf3faa53a1789ec493d007cf4c3cf7a3e0ba) | 2026-12-01 | CI-P4, CI-P7: answered by the owner: yes, as recommended | 12 | 304 → 137 | 28% → 64% | 126 → 363 | 51% → 25% | 54 → 77 | 2.5 → 0.8 | 3.4 → 2.8 | 1.7 → 1.9 | – → 2.6 | 0 → 16 | 119 → 131 | 0.1 → 0.5 |
 | [ed300a6d0](https://github.com/DbDataSync/DbDataKit/commit/ed300a6d00ada89b58dddf4a0d87d7499572e901) | 2026-11-30 | CI-13: the next branch: CI for next, Merge main into next, check_branches.py, th... | 12 | 301 → 140 | 27% → 64% | 122 → 367 | 52% → 25% | 48 → 83 | 2.5 → 0.8 | 3.4 → 2.8 | 1.8 → 1.9 | – → 2.6 | 0 → 16 | 113 → 137 | 0.1 → 0.5 |
 | [903167ad3](https://github.com/DbDataSync/DbDataKit/commit/903167ad39bf71892ece601ec58d611820bf7c6e) | 2026-11-30 | Agent workflow: two building workers by default, more sessions on other machines... | 12 | 301 → 140 | 27% → 64% | 122 → 367 | 52% → 25% | 47 → 84 | 2.5 → 0.8 | 3.4 → 2.8 | 1.8 → 1.9 | – → 2.6 | 0 → 16 | 112 → 138 | 0.1 → 0.5 |
 | [3158f5407](https://github.com/DbDataSync/DbDataKit/commit/3158f54073bfe21795e339992cb58284aa0fc225) | 2026-11-30 | Reviewer brief and ROLES.md: the session makes the merge call; a planning-only m... | 12 | 301 → 140 | 27% → 64% | 122 → 367 | 52% → 25% | 47 → 84 | 2.5 → 0.8 | 3.4 → 2.8 | 1.8 → 1.9 | – → 2.6 | 0 → 16 | 112 → 138 | 0.1 → 0.5 |
@@ -327,7 +327,7 @@ The newest, [759c31e2f](https://github.com/DbDataSync/DbDataKit/commit/759c31e2f
 
 </details>
 
-GitHub API calls in this run: 134.
+GitHub API calls in this run: 132.
 
 ## Tests retried in the last 7 days
 
