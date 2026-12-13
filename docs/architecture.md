@@ -141,11 +141,18 @@ Each service's program only runs and configures its service. Everything else is 
   - isolation, so a crash or a hang does not take the service down (each Runner task runs in its own process for this);
   - a security sandbox, so code cannot reach the service's memory, files or network;
   - a 32-bit ODBC driver on the Gateway.
+  - the host service working inside a service's container through the container platform: it runs the console's own command there to invite a server
+    that joins, and it runs the relay that serves the container's endpoint to the host.
 - **Code that more than one part of the suite can use is a library under `Shared/src`.** A service's own project wires settings, routes and services
   together.
 
 ## Planned architecture changes
 
+- **In progress.** The suite runs as containers, one per service, started by a host service (`dbdatakit`) on each machine. On Linux it is built: it
+  starts the services' images on Docker or Podman with fixed options (every capability dropped, a read-only root, only the service's own folder and
+  volume, a network for each pair of services that call each other), joins them to the console, and gives each container an endpoint to the host and
+  a key of its own, derived from the host's master key. The host on Windows with wslc, the services' state database, the install and upgrades by image
+  are planned; the per-service installers go away once the container install works.
 - **Planned.** The Workspace service runs with an outbound allow-list of package sources and git remotes only.
 - **Planned.** DDL (creating, altering or dropping tables) runs as a Runner task that a person starts from the console. The control service starts it
   on the Runner after the person approves the exact statements. Today the Runner accepts these tasks only when the Workspace service starts them; that
