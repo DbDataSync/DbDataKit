@@ -4,7 +4,7 @@
 #   -Mode run     what the task runs: every $Interval seconds a snapshot of the runner's worker and every process below it (each with its threads'
 #                 states and wait reasons), the processes of wslc and the host's virtual machines, the services and hcsdiag; the runner's own
 #                 diagnostic folder (_diag: the worker's log and the pages of the running step's log) copied as it grows; every $UploadEvery
-#                 seconds the folder $Out uploaded as the artifact wslc-watch-<attempt>-<n> through the artifact service
+#                 seconds the folder $Out uploaded as the artifact wslc-watch-<attempt>-<boot>-<n> through the artifact service
 #   -Mode beat    the heartbeat, a second task: see the heartbeat's block below
 #   -Mode stop    asks the tasks to upload once more and end, and waits for them
 #
@@ -21,6 +21,8 @@ $ErrorActionPreference = 'Continue'
 $stopFile = Join-Path $Out 'stop'
 $doneFile = Join-Path $Out 'done'
 $taskName = 'WslcWatch'
+# when this machine started, in the artifacts' names: the tasks start again after a restart, and an artifact's name is used once
+$boot = [DateTime]::UtcNow.AddMilliseconds(-[Environment]::TickCount64).ToString('HHmm')
 
 if ($Mode -eq 'start') {
     New-Item -ItemType Directory -Force $Out | Out-Null
@@ -30,7 +32,8 @@ if ($Mode -eq 'start') {
     # the watcher, and the heartbeat in a process of its own
     foreach ($task in @{ Name = $taskName; Mode = 'run' }, @{ Name = 'WslcBeat'; Mode = 'beat' }) {
         $arguments = "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$PSCommandPath`" -Mode $($task.Mode) -Out `"$Out`" -TokenFile `"$TokenFile`" -Interval $Interval -UploadEvery $UploadEvery -Minutes $Minutes"
-        Register-ScheduledTask -TaskName $task.Name -Action (New-ScheduledTaskAction -Execute $pwsh -Argument $arguments) -Principal $principal -Settings $settings -Force | Out-Null
+        # started now, and again when the machine starts, so what was written before a restart is uploaded after it
+        Register-ScheduledTask -TaskName $task.Name -Action (New-ScheduledTaskAction -Execute $pwsh -Argument $arguments) -Trigger (New-ScheduledTaskTrigger -AtStartup) -Principal $principal -Settings $settings -Force | Out-Null
         Start-ScheduledTask -TaskName $task.Name
     }
     Start-Sleep -Seconds 5
@@ -55,10 +58,10 @@ if ($Mode -eq 'beat') {
     # The heartbeat (-Mode beat), a process of its own that touches no other process and no virtual machine: a write to C: and to D: every few
     # seconds, each on a thread of its own and timed, and every 5 s a line in memory with how long each took (or how long it has been blocked) and
     # how long ago the watcher last wrote its log and its pulse. The lines are uploaded from memory
-    # as the artifact wslc-beat-<attempt>-<n> as soon as a write is blocked for 5 s or the watcher has written nothing for 40 s (then at most every
+    # as the artifact wslc-beat-<attempt>-<boot>-<n> as soon as a write is blocked for 5 s or the watcher has written nothing for 40 s (then at most every
     # 20 s), and every 5 minutes otherwise. So a disk that stops answering shows which disk, a watcher that stops while this goes on shows that the machine still runs, and a
     # machine that stops shows nothing more.
-    $shared = [hashtable]::Synchronized(@{ Runtime = (Get-Content $TokenFile -Raw | ConvertFrom-Json); Log = (Join-Path $Out 'watch.log'); Pulse = (Join-Path $Out 'pulse.log'); Stop = $stopFile })
+    $shared = [hashtable]::Synchronized(@{ Runtime = (Get-Content $TokenFile -Raw | ConvertFrom-Json); Log = (Join-Path $Out 'watch.log'); Pulse = (Join-Path $Out 'pulse.log'); Stop = $stopFile; Boot = $boot })
     function Start-Thread([string] $code) {
         $space = [runspacefactory]::CreateRunspace()
         $space.Open()
@@ -97,7 +100,7 @@ if ($Mode -eq 'beat') {
     $headers = @{ Authorization = "Bearer $($runtime.token)" }
     function Send-Beat([string] $why) {
         $script:sent++
-        $name = "wslc-beat-$($runtime.attempt)-$('{0:d3}' -f $script:sent)"
+        $name = "wslc-beat-$($runtime.attempt)-$($shared.Boot)-$('{0:d3}' -f $script:sent)"
         $ms = [IO.MemoryStream]::new()
         $zip = [IO.Compression.ZipArchive]::new($ms, [IO.Compression.ZipArchiveMode]::Create, $true)
         $w = [IO.StreamWriter]::new($zip.CreateEntry('beat.log').Open())
@@ -254,7 +257,7 @@ $uploads = 0
 function Send-Folder {
     $script:uploads++
     $runtime = Get-Content $TokenFile -Raw | ConvertFrom-Json
-    $name = "wslc-watch-$($runtime.attempt)-$('{0:d2}' -f $script:uploads)"
+    $name = "wslc-watch-$($runtime.attempt)-$boot-$('{0:d2}' -f $script:uploads)"
     $events = Invoke-Limited 'reading the event logs' $eventsCode 40
     Set-Content (Join-Path $Out 'events.txt') $events -Encoding utf8
     $zip = Join-Path $env:TEMP "$name.zip"
@@ -311,7 +314,9 @@ $remedies = @(
     @{ What = 'wsl --shutdown (every WSL and wslc virtual machine)'; Code = { & wsl.exe --shutdown 2>&1 | Out-String } },
     @{ What = 'ending wslc, wslcsession, wslrelay and wslservice'; Code = { Get-Process wslc, wslcsession, wslrelay, wslservice -ErrorAction SilentlyContinue | Stop-Process -Force -PassThru -ErrorAction SilentlyContinue | ForEach-Object { "ended $($_.ProcessName) $($_.Id)" } } },
     @{ What = 'ending every vmmem and vmwp'; Code = { Get-Process vmwp, vmmem* -ErrorAction SilentlyContinue | Stop-Process -Force -PassThru -ErrorAction SilentlyContinue | ForEach-Object { "ended $($_.ProcessName) $($_.Id)" } } },
-    @{ What = 'restarting the network adapters'; Code = { Get-NetAdapter -Physical -ErrorAction SilentlyContinue | Restart-NetAdapter -PassThru -ErrorAction SilentlyContinue | ForEach-Object { "restarted $($_.Name)" } } }
+    @{ What = 'restarting the network adapters'; Code = { Get-NetAdapter -Physical -ErrorAction SilentlyContinue | Restart-NetAdapter -PassThru -ErrorAction SilentlyContinue | ForEach-Object { "restarted $($_.Name)" } } },
+    # last: a machine that still runs but cannot reach the network uploads this log after it starts again
+    @{ What = 'restarting the machine'; Code = { Restart-Computer -Force; 'restarting' } }
 )
 $failedUploads = 0
 $remedy = 0
