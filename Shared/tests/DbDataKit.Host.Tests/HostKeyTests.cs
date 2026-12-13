@@ -81,6 +81,46 @@ public sealed class HostKeyTests : IDisposable
     }
 
     [Fact]
+    public void A_container_is_given_the_state_database_of_the_host_s_settings_with_no_login_and_null_when_they_name_none()
+    {
+        var api = new HostApi(_ => new byte[32]) { State = new HostStateDatabase("postgres", "Host=db;Database=dbdatakit") };
+        var state = api.Answer("runner", """{"api":1,"call":"state"}""")["state"]!;
+        Assert.Equal("postgres", state["engine"]!.GetValue<string>());
+        Assert.Equal("Host=db;Database=dbdatakit", state["connection"]!.GetValue<string>());
+
+        var none = new HostApi(_ => new byte[32]).Answer("runner", """{"api":1,"call":"state"}""");
+        Assert.True(none.ContainsKey("state"));
+        Assert.Null(none["state"]);
+    }
+
+    [Fact]
+    public async Task A_service_asks_the_host_for_its_state_database_over_its_endpoint()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var api = new HostApi(_ => new byte[32]) { State = new HostStateDatabase("mssql", "Server=db,1433;Database=dbdatakit;TrustServerCertificate=true") };
+        var path = Path.Combine(root, "host.sock");
+        using var listener = new System.Net.Sockets.Socket(System.Net.Sockets.AddressFamily.Unix, System.Net.Sockets.SocketType.Stream, System.Net.Sockets.ProtocolType.Unspecified);
+        listener.Bind(new System.Net.Sockets.UnixDomainSocketEndPoint(path));
+        listener.Listen();
+        // the relay's part: each connection to the socket is carried to the host, which answers it as the runner's
+        var serve = Task.Run(async () =>
+        {
+            using var accepted = await listener.AcceptAsync(TestContext.Current.CancellationToken);
+            await using var socket = new System.Net.Sockets.NetworkStream(accepted, ownsSocket: false);
+            await using var host = api.Accept("runner");
+            var up = socket.CopyToAsync(host, TestContext.Current.CancellationToken);
+            var down = host.CopyToAsync(socket, TestContext.Current.CancellationToken);
+            await Task.WhenAny(up, down);
+        }, TestContext.Current.CancellationToken);
+
+        var given = HostApiProtocol.GetState("unix:" + path, TimeSpan.FromSeconds(10));
+
+        Assert.Equal(new HostGivenState("mssql", "Server=db,1433;Database=dbdatakit;TrustServerCertificate=true"), given);
+        listener.Close();
+        await Task.WhenAny(serve, Task.Delay(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
     public async Task A_connection_is_answered_line_by_line_and_a_line_too_long_ends_it()
     {
         var api = new HostApi(_ => new byte[32]);

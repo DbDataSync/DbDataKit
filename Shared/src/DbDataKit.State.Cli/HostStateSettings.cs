@@ -83,17 +83,17 @@ public static class HostStateSettings
         {
             throw new StateTopologyException($"The host service gave a state connection that is not a connection string ({e.Message}).", e);
         }
-        var keys = builder.Keys.Cast<string>().ToList();
-        if (keys.FirstOrDefault(k => PasswordKeys.Contains(k.Trim().ToLowerInvariant())) is { } password)
+        var keys = builder.Keys.Cast<string>().Select(k => k.Trim().ToLowerInvariant()).ToList();
+        if (keys.FirstOrDefault(k => PasswordKeys.Contains(k)) is { } password)
             throw new StateTopologyException($"The host service gave a state connection with a password in it ({password}=...), and a password is never written into a settings file: " +
                 $"the service reads its login's password from its own secret store ({PasswordSecret}). Remove it from the host's settings.");
-        if (keys.FirstOrDefault(k => LoginKeys.Contains(k.Trim().ToLowerInvariant())) is { } named)
+        if (keys.FirstOrDefault(k => LoginKeys.Contains(k)) is { } named)
             throw new StateTopologyException($"The host service gave a state connection that names a login ({named}=...); each service connects with its own login, here {login}, which it adds itself. Remove it from the host's settings.");
 
+        // added to the text as the host's settings wrote it, so the settings file shows the administrator's own spelling
         var engine = StateTopology.EngineName(new StateSettings(given.Engine).EngineId);
-        builder[engine == "mssql" ? "User ID" : "Username"] = login;
-        builder["Password"] = "secret:" + PasswordSecret;
-        return StateTopology.Settings(StateTopologyKind.Install, current, engine, builder.ConnectionString, program, StateLogins.Namespaces(login));
+        var connection = $"{given.Connection.Trim().TrimEnd(';')};{(engine == "mssql" ? "User ID" : "Username")}={login};Password=secret:{PasswordSecret}";
+        return StateTopology.Settings(StateTopologyKind.Install, current, engine, connection, program, StateLogins.Namespaces(login));
     }
 
     /// <summary>

@@ -73,6 +73,34 @@ public sealed class HostSettingsFileTests
     }
 
     [Fact]
+    public void The_state_database_names_the_engine_and_the_server_and_a_login_or_a_password_in_it_is_refused_with_its_line()
+    {
+        var settings = Read($"""
+            schema: host/1
+            services:
+              runner:
+                image: {Digest}
+            state:
+              engine: postgres
+              connection: "Host=db.example.com;Port=5432;Database=dbdatakit"
+            """);
+        Assert.Equal(new HostStateDatabase("postgres", "Host=db.example.com;Port=5432;Database=dbdatakit"), settings.State);
+        Assert.Null(Read($"schema: host/1\nservices:\n  runner:\n    image: {Digest}\n").State);
+
+        var password = Refusal($"schema: host/1\nservices:\n  runner:\n    image: {Digest}\nstate:\n  engine: mssql\n  connection: \"Server=db;Database=dbdatakit;Pwd=hunter2\"\n");
+        Assert.Contains("`state.connection` (line 7) has a password in it (pwd=...), and a password is never written in the host's settings", password);
+        Assert.DoesNotContain("hunter2", password);
+        Assert.Contains("dbdatakit:server:state:host", password);
+        Assert.Contains("`state.connection` (line 7) names a login (username=...)",
+            Refusal($"schema: host/1\nservices:\n  runner:\n    image: {Digest}\nstate:\n  engine: postgres\n  connection: \"Host=db;Database=dbdatakit;Username=postgres\"\n"));
+        Assert.Contains("`state.engine` (line 6) is 'sqlite'; the services' state is on postgres or mssql",
+            Refusal($"schema: host/1\nservices:\n  runner:\n    image: {Digest}\nstate:\n  engine: sqlite\n  connection: \"Data Source=x\"\n"));
+        Assert.Contains("`state.connection` is missing", Refusal($"schema: host/1\nservices:\n  runner:\n    image: {Digest}\nstate:\n  engine: postgres\n"));
+        Assert.Contains("`state.schemas` (line 8) is not a setting of the host service",
+            Refusal($"schema: host/1\nservices:\n  runner:\n    image: {Digest}\nstate:\n  engine: postgres\n  connection: \"Host=db\"\n  schemas: x\n"));
+    }
+
+    [Fact]
     public void The_networks_join_only_the_pairs_that_call_each_other()
     {
         IReadOnlyCollection<SuiteService> all = SuiteServices.All.ToList();
