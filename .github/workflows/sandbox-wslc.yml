@@ -54,7 +54,7 @@ jobs:
     timeout-minutes: ${{ github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'ci:full') && 20 || 40 }}
     steps:
       - uses: actions/checkout@v7
-      # a watcher outside the runner's process tree uploads what the job's processes and the runner's own log show every two minutes, as the
+      # a watcher outside the runner's process tree uploads what the job's processes and the runner's own log show every 30 seconds, as the
       # artifacts wslc-watch-<attempt>-<n>, so a step the runner does not end still leaves what it was doing
       - uses: ./.github/actions/wslc-watch
       - uses: actions/setup-dotnet@v6

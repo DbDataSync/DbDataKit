@@ -3,7 +3,7 @@ description: >
   Starts wslc-watch.ps1 (Shared/tests/DbDataKit.Sandbox.WslcProbe) as a scheduled task under SYSTEM, outside the runner's process tree. It
   writes a snapshot of the runner's processes (each with its threads' wait states), the host's virtual machines and the runner's own diagnostic
   logs (the worker's log and the pages of the running step's log) to a folder, and uploads that folder as the artifact `wslc-watch-<attempt>-<n>`
-  every two minutes through the artifact service, so a job whose runner stops ending a step still leaves what it was doing. A node action, since
+  every 30 seconds through the artifact service, so a job whose runner stops ending a step still leaves what it was doing. A node action, since
   only a node action is given the job's runtime token, which the upload needs; the token is written to a file only Administrators and SYSTEM read.
   Stop it at the end of the job with `stop: true` (it uploads once more).
 inputs:

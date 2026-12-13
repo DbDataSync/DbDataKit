@@ -12,8 +12,8 @@ param(
     [ValidateSet('start', 'run', 'stop')] [string] $Mode = 'run',
     [string] $Out = 'C:\wslc-watch',
     [string] $TokenFile = 'C:\wslc-watch-token\runtime.json',
-    [int] $Interval = 15,
-    [int] $UploadEvery = 120,
+    [int] $Interval = 10,
+    [int] $UploadEvery = 30,
     [int] $Minutes = 75
 )
 $ErrorActionPreference = 'Continue'
@@ -183,14 +183,54 @@ function Send-Folder {
 Write-Log "the watcher started at $($started.ToString('o')) as $([Security.Principal.WindowsIdentity]::GetCurrent().Name)"
 $lastUpload = Get-Date
 $deadline = $started.AddMinutes($Minutes)
+
+# A pulse every two seconds in a file of its own: a machine that stops and resumes leaves a gap in it.
+$pulse = [powershell]::Create()
+[void] $pulse.AddScript("while (`$true) { Add-Content -Path '$(Join-Path $Out 'pulse.log')' -Value ([DateTime]::UtcNow.ToString('HH:mm:ss.f')); Start-Sleep -Seconds 2 }")
+[void] $pulse.BeginInvoke()
+
+# What the network and the processors do: the results service's name resolved and a connection to it (3 s each), and the processors' load.
+$runtimeHost = try { ([Uri] (Get-Content $TokenFile -Raw | ConvertFrom-Json).resultsUrl).Host } catch { 'results-receiver.actions.githubusercontent.com' }
+$networkCode = @"
+`$w = [Diagnostics.Stopwatch]::StartNew()
+try { `$a = [Net.Dns]::GetHostAddresses('$runtimeHost'); "dns `$(`$a[0]) in `$(`$w.ElapsedMilliseconds) ms" } catch { "dns failed in `$(`$w.ElapsedMilliseconds) ms: `$(`$_.Exception.Message)" }
+`$c = [Net.Sockets.TcpClient]::new(); `$w.Restart()
+try { if (`$c.ConnectAsync('$runtimeHost', 443).Wait(3000)) { "tcp 443 in `$(`$w.ElapsedMilliseconds) ms" } else { "tcp 443 did not connect within 3 s" } } catch { "tcp 443 failed: `$(`$_.Exception.GetBaseException().Message)" } finally { `$c.Dispose() }
+`$cpu = Get-CimInstance Win32_PerfFormattedData_PerfOS_Processor -OperationTimeoutSec 10 | ForEach-Object { "`$(`$_.Name)=`$(`$_.PercentProcessorTime)%" }
+"processors: `$(`$cpu -join ' ')"
+Get-NetAdapter -ErrorAction SilentlyContinue | ForEach-Object { "adapter `$(`$_.Name): `$(`$_.Status) `$(`$_.LinkSpeed)" }
+"@
+
+# When uploads keep failing, frees the machine one step at a time and says which step brought the upload back.
+$remedies = @(
+    @{ What = 'wsl --shutdown (every WSL and wslc virtual machine)'; Code = { & wsl.exe --shutdown 2>&1 | Out-String } },
+    @{ What = 'ending wslc, wslcsession, wslrelay and wslservice'; Code = { Get-Process wslc, wslcsession, wslrelay, wslservice -ErrorAction SilentlyContinue | Stop-Process -Force -PassThru -ErrorAction SilentlyContinue | ForEach-Object { "ended $($_.ProcessName) $($_.Id)" } } },
+    @{ What = 'ending every vmmem and vmwp'; Code = { Get-Process vmwp, vmmem* -ErrorAction SilentlyContinue | Stop-Process -Force -PassThru -ErrorAction SilentlyContinue | ForEach-Object { "ended $($_.ProcessName) $($_.Id)" } } },
+    @{ What = 'restarting the network adapters'; Code = { Get-NetAdapter -Physical -ErrorAction SilentlyContinue | Restart-NetAdapter -PassThru -ErrorAction SilentlyContinue | ForEach-Object { "restarted $($_.Name)" } } }
+)
+$failedUploads = 0
+$remedy = 0
+$lastTick = $null
 while ((Get-Date) -lt $deadline -and -not (Test-Path $stopFile)) {
     $tick = Get-Date
-    Write-Log "`n======== $($tick.ToString('HH:mm:ss')) ($([math]::Round(($tick - $started).TotalMinutes, 1)) min)"
+    $gap = if ($lastTick -and ($tick - $lastTick).TotalSeconds -gt 3 * $Interval) { " GAP: $([math]::Round(($tick - $lastTick).TotalSeconds)) s since the last tick" } else { '' }
+    $lastTick = $tick
+    Write-Log "`n======== $($tick.ToString('HH:mm:ss')) ($([math]::Round(($tick - $started).TotalMinutes, 1)) min)$gap"
+    Write-Log (Invoke-Limited 'the network check' $networkCode 20)
     Write-Log (Invoke-Limited 'the snapshot' $snapshotCode 45)
     Write-Log (Invoke-Limited 'the host' $hostCode 45)
     try { Write-Log (Copy-Diag) } catch { Write-Log "copying _diag: $($_.Exception.Message)" }
     if (((Get-Date) - $lastUpload).TotalSeconds -ge $UploadEvery) {
-        try { Write-Log (Send-Folder) } catch { Write-Log "the upload failed: $($_.Exception.Message)" }
+        try { Write-Log (Send-Folder); if ($failedUploads -ge 3) { Write-Log "UPLOADS CAME BACK after $failedUploads failures; the last step taken: $(if ($remedy) { $remedies[$remedy - 1].What } else { 'none' })" }; $failedUploads = 0 }
+        catch {
+            $failedUploads++
+            Write-Log "the upload failed ($failedUploads in a row): $($_.Exception.Message)"
+            if ($failedUploads -ge 3 -and $failedUploads % 2 -eq 1 -and $remedy -lt $remedies.Count) {
+                $r = $remedies[$remedy++]
+                Write-Log "REMEDY $($remedy): $($r.What)"
+                Write-Log (Invoke-Limited $r.What $r.Code.ToString() 60)
+            }
+        }
         $lastUpload = Get-Date
     }
     $rest = $Interval - ((Get-Date) - $tick).TotalSeconds
