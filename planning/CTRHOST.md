@@ -42,6 +42,7 @@ is its event-log source. In the docs and planning it is "the host service". The 
 | CTRHOST-5 | The host API versioned: the calls between the host and the images (key, runs, health, logs) are a format in `docs/formats.json`, and an image works with the host's current and previous versions; what each container may ask is fixed (every service its own key; the Runner and the Workspace sandboxed runs; no container starts, stops, upgrades or reads the logs of another); any other command the host is given is asked of the console, whose answer is data the host checks, never a command it runs | none | M | a test runs an image against the previous host version; a test of the call matrix refuses the Gateway's container a run and another container's logs; a command the host does not know is answered through the console |
 | CTRHOST-6 | The event log and the host's commands: the host writes each container's start, stop, crash and image change to its event-log source (the journal on Linux); `config show`, `config backup` and `logs` read a service's host folder and output | CTRHOST-2 | S | tests of each command, and a test that a crashed container's entry is written |
 | CTRHOST-7 | The plan's waiting text copied into the protected files (`docs/architecture.md`, `CLAUDE.md`, `planning/ROLES.md`) in one change for the owner's approval, and the plan's direction file reduced to what is still open; the command examples in those files and in the product docs are revisited for the new architecture, since on an install the services' own programs are inside their containers and a person reaches their commands through the host service and the console, not by typing `dbdatakit-<service>` (owner, 2026-12-07) | every other task of the plan CONTAINERS | S | the owner approves the pull request, and `scripts/checks.py` passes |
+| CTRHOST-14 | A read-only view of what the host runs, on the console's posture page: each service with its image digest, its state (running, unhealthy, refused) and the result of its host folder's check, fed by the host through the host API; nothing on it changes `host.yaml`, and `docs/ui-editors.md`'s `host-settings` row names this view | CTRHOST-5 | S | a test: the console shows the services a host runs with their digests and a refused folder, from a fake host API |
 
 ## Open designs
 
@@ -67,36 +68,6 @@ outbound network only for the services that need one, so that each service's out
 outbound allow-list would use that setting. To discuss with the owner before it becomes a task.
 
 ## Proposed decisions
-
-### CTRHOST-P9: the rules for a service's host folder (default, awaiting the owner)
-
-Before it mounts `/etc/dbdatakit/<service>` at `/data`, the host checks it. Example: an administrator ran `mkdir /etc/dbdatakit/runner` as root
-before the first start; the host does not start the Runner and says `belongs to the account 0, and the runner runs as 10103 ... Fix: chown
-10103:10103 /etc/dbdatakit/runner && chmod 0700 /etc/dbdatakit/runner`.
-
-Options:
-
-- (a) Built: a missing folder is made, owned by the image's account, mode 0700. An existing one must be a folder (not a link), owned by the image's
-  account, with no group write and nothing for others (0700 or 0750). The folder above it must belong to root (or to the account the host runs
-  as) with no group or other write. A folder that fails is not mounted, that service is not started, and the others start.
-- (b) The host repairs an existing folder itself (chown and chmod). The administrator's own choice of owner would then be overwritten silently.
-
-Recommendation: (a). The image's account is read from the image (`USER 10103:10103`); an image that runs as root or names its account by name is
-not started.
-
-### CTRHOST-P10: no screen edits the host's settings (default, awaiting the owner)
-
-`docs/ui-editors.md` has the row `host-settings` with `none (reason)`. Example: to run a Workspace on the machine, the administrator adds it to
-`host.yaml` and restarts the host service; the console does not offer it.
-
-Options:
-
-- (a) Built: none. The console runs in a container the host starts; a screen that writes this file would let the console choose every container's
-  image and mounts. An upgrade the console asks for, which the host checks itself, is CTRHOST-4.
-- (b) A read-only view on the console's posture page of what the host runs (services, digests, folder checks), fed by the host. It needs calls of
-  the host API that CTRHOST-5 adds, and is a task of its own.
-
-Recommendation: (a) now, and (b) as a later task of this subject once the host API exists.
 
 ### CTRHOST-P11: how the console reaches the Gateway's management API under the host (default, awaiting the owner)
 
