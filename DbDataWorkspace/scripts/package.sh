@@ -16,7 +16,9 @@ OUT="$(mkdir -p "${3:-artifacts/dist}" && cd "${3:-artifacts/dist}" && pwd)"
 STAGE="$(mktemp -d)"
 trap 'rm -rf "$STAGE"' EXIT
 
-../scripts/fetch-duckdb.sh "$RID"
+# The engine of the build machine (linux-x64) too: the Shared libraries the publish builds without a runtime identifier copy that one to their own
+# output, and their build stops when it is missing. The package carries $RID's only.
+../scripts/fetch-duckdb.sh "$RID" linux-x64
 ../DbDataBuild/scripts/fetch-native.sh "$RID"
 
 dotnet publish src/DbDataWorkspace.Server -c Release -r "$RID" --self-contained false \
