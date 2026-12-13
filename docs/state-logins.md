@@ -29,6 +29,8 @@ state:
   registry: { schema: "dbdatakit_runner_main_registry" }
 ```
 
+A service in a container the host service started writes this section itself at its first start, from the database the host's settings name, with `Password=secret:dbdatakit:server:state:host` ([host-service.md](host-service.md#the-state-database)).
+
 Each module the Runner keeps, including the modules every service has (runs, audit, payloads), is a schema named `dbdatakit_runner_main_<module>`. The Gateway's copy of the same module is `dbdatakit_gateway_main_<module>`. Each login has its own registry of modules, so two services never share a registry row.
 
 Settings that already name a schema, a prefix, a file or a registry are kept as they are.

@@ -390,3 +390,10 @@ jobs:
           dotnet publish DbDataHost/src/DbDataHost -c Release -o "$RUNNER_TEMP/host"
           sudo env "DOTNET_ROOT=$(dirname "$(readlink -f "$(command -v dotnet)")")" DbDataHost/tests/check-images.sh "$RUNNER_TEMP/host/dbdatakit" \
             console=dbdatakit-console:dev gateway=dbdatakit-gateway:dev runner=dbdatakit-runner:dev workspace=dbdatakit-workspace:dev
+      # The host gives a service its state database: the host's settings name the engine and the server with no login and no password, the service
+      # writes its state section with its own login and starts once the login's password is in its store; a password in the host's settings is
+      # refused (DbDataHost/tests/check-state.sh; docs/host-service.md, "The state database")
+      - name: A service the host starts takes its state database from the host, with its own login, on PostgreSQL and SQL Server
+        run: |
+          sudo env "DOTNET_ROOT=$(dirname "$(readlink -f "$(command -v dotnet)")")" DbDataHost/tests/check-state.sh "$RUNNER_TEMP/host/dbdatakit" postgres runner=dbdatakit-runner:dev
+          sudo env "DOTNET_ROOT=$(dirname "$(readlink -f "$(command -v dotnet)")")" DbDataHost/tests/check-state.sh "$RUNNER_TEMP/host/dbdatakit" mssql workspace=dbdatakit-workspace:dev

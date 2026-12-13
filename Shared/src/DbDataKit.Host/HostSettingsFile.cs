@@ -125,7 +125,7 @@ public static partial class HostSettingsFile
         }
         catch (ArgumentException e)
         {
-            throw new HostSettingsException($"{source}: `state.connection` (line {connectionNode.Line}) is not a connection string ({e.Message}).");
+            throw new HostSettingsException($"{source}: `state.connection` (line {connectionNode.Line}) is not a connection string ({e.Message}).", e);
         }
         var keys = builder.Keys.Cast<string>().Select(k => k.Trim().ToLowerInvariant()).ToList();
         if (keys.FirstOrDefault(k => PasswordKeys.Contains(k)) is { } password)
@@ -186,4 +186,4 @@ public static partial class HostSettingsFile
 }
 
 /// <summary>The host's settings file is missing or holds a value the host does not take; the message names the file and the key.</summary>
-public sealed class HostSettingsException(string message) : InvalidOperationException(message);
+public sealed class HostSettingsException(string message, Exception? inner = null) : InvalidOperationException(message, inner);
