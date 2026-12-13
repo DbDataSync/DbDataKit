@@ -35,7 +35,6 @@ is its event-log source. In the docs and planning it is "the host service". The 
 | --- | --- | --- | --- | --- |
 | CTRHOST-10 | State through the host: an external SQL Server or PostgreSQL named in the host's settings, or a PostgreSQL or SQL Server container the host starts; a login per service. For a state container the host starts, the host makes the logins and their passwords itself; for an external server the administrator makes the logins (`state grants` prints the statements) and gives each password once through the host's command, or gives the host an administrator login once and the host makes them; either way the host writes each password into the service's own secret store by running the service's `secret set` in its container, reading standard input, before its first start, never through a variable or a file. A login with no password through a Kerberos account comes with KERBEROS-3 | none | M | a test starts the four services on a state container the host made, each with its own login; a second test on an external PostgreSQL |
 | CTRHOST-11 | The install on Linux: `install.sh` installs the host service as one systemd unit from its release (CTRIMAGE-10) and the images by digest; `dist/compose`, kept only as CI's way to start the images and join them, and its CI job are deleted, since this install test starts and joins the same services through the host; with `dist/compose` gone, the Gateway's image listens on its management port (7822) on the container's addresses itself, as the Runner's and the Workspace's do, the host's fixed variable for it is removed, and the management-port test in `dist/tests/test_dist.py` changes with it | CTRIMAGE-10 | M | an install test on Linux installs with `install.sh`, and the four services answer their health checks and join the console; no file under `dist/compose` and no CI step that runs it remain |
-| CTRHOST-12 | The protected files' text for phase 1, for the owner's approval: CLAUDE.md's SQLite and program-name lines, its folder table's row for the host service and `DbDataSandbox/`, and `testenv`'s `samba-ad` profile | none | S | the owner approves the pull request, and `scripts/checks.py` passes |
 | CTRHOST-2 | The host service on Windows with wslc: it runs under a virtual account; the session on `C:\ProgramData\DbDataKit\WslcData` with Full Control for that account only and the antivirus exclusion for its `.vhdx` files where Defender is used; a volume per service made with `WslcCreateSessionVhdVolume`, owned by the service image's user; each host folder's access list checked before it is mounted, the result on the console's posture page; the WSL version checked against the tested one at start; each container's memory watched and a container over its budget restarted (wslc limits only the whole session); after a crash, a session whose name stays taken is waited for, then `WSLService` restarted; the session never turns on host loopback; the Gateway's `config/` repository in its host folder, which wslc shows as owned by root, is trusted with git's `safe.directory` for that one folder in the Gateway's container, checked first by a run of the spike on wslc; Scoop calls the program's service-install command; the host's `IContainerProcesses` on wslc's process calls, so each container's endpoint (`docs/host-service.md`, "The host API") is served there as Docker's exec serves it on Linux, and the master key under DPAPI for the machine (built in `HostMasterKey`, not yet run on Windows). A SQL Server or PostgreSQL container in wslc is offered for development and test only | none | M | a job of `sandbox-wslc.yml` installs with Scoop and the four services answer their health checks |
 | CTRHOST-8 | The Windows front: the host service listens through HTTP.sys on the machine's addresses for each service's web endpoints (the console, the Gateway's public, Flight SQL and management listeners, the Workspace's and the Runner's management listeners), serves the certificate named for each address from the machine's certificate store, signs people in with Windows (Negotiate: Kerberos, and NTLM where a browser falls back to it), and forwards each request to its container over loopback with a header signed with the service's key that names the client address and, after a Windows sign-in, the person's user principal name and group SIDs; WebSockets, HTTP/2 and gRPC pass through. A service trusts the header only when its signature checks; the shared sign-in controller trades it for a session as it trades a negotiated identity today; the audit records the client address. The install makes the firewall rules for the front's ports. HTTP.sys's kernel-mode Negotiate decrypts tickets with the machine's account, so each name the front answers on has its `HTTP/<name>` SPN on the computer account (the machine's own name is covered by its `HOST` SPN), not on the service account whose keytab the containers use | CTRHOST-2 | M | a Windows test signs in with Windows through the front and gets a session with the person's groups; the audit names the client's address; a request to a container's loopback port with no valid header is not signed in; a Flight SQL query passes through the front |
 | CTRHOST-4 | Upgrades by image: the host checks a release's metadata and image digests itself (the console may only ask for a release), keeps a way back before the new image's first start (a SQL Server database snapshot when the service has a database of its own, otherwise BACKUPRESTORE's backup set, a dump or a copy of the database on PostgreSQL), and a rollback restores it with the old image | none | M | a test upgrades a service to a newer image that migrates its state, then rolls back, and the old image starts on the restored state, on SQL Server with a snapshot and on PostgreSQL; a release whose digest does not match is refused |
@@ -43,6 +42,9 @@ is its event-log source. In the docs and planning it is "the host service". The 
 | CTRHOST-6 | The event log and the host's commands: the host writes each container's start, stop, crash and image change to its event-log source (the journal on Linux); `config show`, `config backup` and `logs` read a service's host folder and output | CTRHOST-2 | S | tests of each command, and a test that a crashed container's entry is written |
 | CTRHOST-7 | The plan's waiting text copied into the protected files (`docs/architecture.md`, `CLAUDE.md`, `planning/ROLES.md`) in one change for the owner's approval, and the plan's direction file reduced to what is still open; the command examples in those files and in the product docs are revisited for the new architecture, since on an install the services' own programs are inside their containers and a person reaches their commands through the host service and the console, not by typing `dbdatakit-<service>` (owner, 2026-12-07) | every other task of the plan CONTAINERS | S | the owner approves the pull request, and `scripts/checks.py` passes |
 | CTRHOST-14 | A read-only view of what the host runs, on the console's posture page: each service with its image digest, its state (running, unhealthy, refused) and the result of its host folder's check, fed by the host through the host API; nothing on it changes `host.yaml`, and `docs/ui-editors.md`'s `host-settings` row names this view | CTRHOST-5 | S | a test: the console shows the services a host runs with their digests and a refused folder, from a fake host API |
+| CTRHOST-15 | The host knows each service it joined by its instance id: it keeps the id the console gave each service it joined, and asks the console for that id rather than for a server whose address names the service, so a server of another machine with the same host name never counts as this machine's service | none | S | a test: a console that lists another machine's `runner` and not this one's still gets a join request for this machine's Runner, and a joined Runner is found by its id after its address changes |
+| CTRHOST-16 | The host's master key sealed to the machine's TPM on Linux: with a setting in `host.yaml` the host keeps the key with `systemd-creds` sealed to the TPM, so a copy of the disk alone does not open it; the host checks for a TPM at start and refuses the setting without one, naming it; `dbdatakit key export` unseals the key before sealing it under the passphrase | none | S | a test with a fake `systemd-creds`: the key is sealed and unsealed through it, the setting is refused with no TPM, and an export of a sealed key imports on another machine |
+| CTRHOST-17 | A hidden prompt for the master key's passphrase: `dbdatakit key export` and `key import` ask for it without echo when standard input is a terminal (export asks twice), as `secret key-backup` does, and still read the first line of standard input otherwise | none | S | a test runs both commands on a pseudo-terminal and with the passphrase piped in |
 
 ## Open designs
 
@@ -68,116 +70,6 @@ outbound network only for the services that need one, so that each service's out
 outbound allow-list would use that setting. To discuss with the owner before it becomes a task.
 
 ## Proposed decisions
-
-### CTRHOST-P12: where a service under the host gets its state settings, until the host gives them (default, awaiting the owner)
-
-A service refuses to start without a state database, and the host's settings file holds no variables. Example: Ben writes
-`/etc/dbdatakit/runner/server.yaml` with `state: { engine: postgres, connection: "Host=db.example.com;Database=runner;..." }`, owned by 10103 with
-mode 0600, before the first `dbdatakit serve`; the Runner reads it from `/data`.
-
-Options:
-
-- (a) Built (documentation only, `docs/install.md`): the administrator writes the `state:` section of each service's settings file in its host folder,
-  with the login's password in the file, readable by the service's account alone. `DbDataHost/tests/check-images.sh` does this with a PostgreSQL
-  container reached at the machine's address. No code changed.
-- (b) The host writes the section from its own settings and the password into each service's secret store (CTRHOST-10; each service already writes its own section from the host's `state:` settings, `docs/host-service.md`, "The state database").
-
-Recommendation: (a) until CTRHOST-10 lands, which replaces it.
-
-### CTRHOST-P13: when the host joins a service, and how it tells that one has joined (default, awaiting the owner)
-
-Example: the host starts the console, waits for its health check, and before it starts the Runner runs `dbdatakit-console instance list --offline`
-in the console's container. The list has no server at `https://runner:...`, so the host runs `setup invite runner --url https://console:7800
---minutes 15` there and writes the answer's `request` to `/etc/dbdatakit/runner/join-request.yaml` (10103, 0600). The Runner joins at its start.
-
-Built:
-
-- A service counts as joined when the console lists a server whose address's host is the service's name (the container's host name). A server of
-  another machine with the same host name would count too.
-- The host's start waits up to 180 seconds for the console's health check. A service started before the console is ready, or whose request the
-  console could not make, starts without one; the watch makes the request once it can and starts the service again.
-- A request younger than the token's 15 minutes is left for the service; an older one is replaced with a new token. The old token stays listed on
-  the Add a server screen until it ends.
-- The token's ceiling is administrator, `setup invite`'s default; no group is named.
-- The host joins only to a console on the same machine; a service whose console runs elsewhere is joined with the `pair` command.
-
-Options:
-
-- (a) As built.
-- (b) The console's `setup.members` route (the console writes each request into a folder it shares with the service, as `dist/compose` does). The
-  console's container would then mount a folder of each other service, which the host's fixed options forbid.
-- (c) The service's own `pair --no-restart` run in its container by the host, with the token on standard input. The service writes its own request,
-  but the host must start the service before its join and then start it again.
-
-Recommendation: (a). A later task can ask the console for the service by its instance id once the host keeps one per service.
-
-### CTRHOST-P20: the relay of a service container comes from the host (default, awaiting the owner)
-
-The host starts a relay in each service container to serve its endpoint. Example: the host service is upgraded to a release whose relay speaks
-version 3 of the relay's framing, and the Runner keeps last month's image. The Runner's endpoint still works, since its relay comes from the new host.
-
-Options:
-
-- (a) Built: the release puts the relay program (`dbdatakit-relay.dll`, framework-dependent, rolling forward to a newer runtime) in `relay/` beside
-  `dbdatakit`, and the host mounts that folder read-only at `/host/relay` in every service container and runs it with the image's `dotnet`. The
-  relay and the host are always of one release, so each end speaks one version of the framing, now and after the first stable release. The cost is a
-  third mount in every service container, and an image needs a .NET runtime at least as new as the one the relay is built for (every service image
-  has `dotnet`).
-- (b) The relay is carried in each image (`/opt/dbdatakit/relay`). No third mount; but the host and the images are released apart, so after the
-  first stable release the host must speak the framing's current and previous versions (two versions in `RelayChannel`), as CTRHOST-5 asks of the
-  host API.
-
-Recommendation: (a). It keeps the framing a private matter of one release and leaves only the host API to version across host and images.
-
-### CTRHOST-P21: a service learns its endpoint from the variable `DBDATAKIT_HOST_ENDPOINT` (default, awaiting the owner)
-
-Example: the host starts the Runner with `DBDATAKIT_HOST_ENDPOINT=unix:/tmp/dbdatakit-host/host.sock`, and the Runner's key ring is wrapped with the
-key the host gives it (kind 4). Ben runs the same image with `docker run` and no variable: the Runner keeps its key ring in a file only its account
-reads, as before. The variable names an address and holds no key.
-
-Options:
-
-- (a) Built: the host sets the one variable on each container; `KeyProtectors.ForService` chooses kind 4 whenever it is set, DPAPI on Windows
-  otherwise, the restricted file elsewhere, for every store of every service and command line.
-- (b) A key in each service's settings file (`secrets.hostEndpoint` in `/data/server.yaml`), which the host writes. The host would then write into a
-  file the administrator edits, and each service reads its settings its own way, so the eight places would read eight settings.
-- (c) No setting: a service uses the host's key when the socket exists. A service would change how it protects its keys silently, when a socket
-  appears or does not appear in time.
-
-Recommendation: (a).
-
-### CTRHOST-P22: a host API call is a line of JSON (default, awaiting the owner)
-
-Example: the Runner's container writes `{"api":1,"call":"key"}` and a newline on its endpoint and reads `{"key":"q2Vb...="}`; the connection stays
-open for the next call. `docs/formats.json` has it as `host-api`, open.
-
-Options:
-
-- (a) Built: one JSON object per line each way, at most 64 KB a line, `api` naming the version and `call` the call; a refusal is `{"error": ...}`.
-  A call that has to move many bytes (a run's files, CTRSANDBOX-1) would answer with what to do next and move the bytes on a connection of its own.
-- (b) HTTP/1.1 on each connection, as the spike did. The host's ASP.NET server listens on sockets, and the relay hands the host streams, so the host
-  would need an HTTP parser of its own or a socket per service on the machine; HTTP brings status codes and streaming bodies the host may want for
-  logs.
-
-Recommendation: (a) now; CTRHOST-5 freezes the format and can move to (b) if logs or runs need it.
-
-### CTRHOST-P23: where the master key lives and how it moves (default, awaiting the owner)
-
-Example: at its first start the host makes `/etc/dbdatakit/host-keys/3f9c0a12be47.key` (mode 0600, in a 0700 folder, owned by root). Before a
-machine is retired, Ana runs `sudo dbdatakit key export /root/master.yaml < passphrase.txt`; on the new machine `sudo dbdatakit key import
-/root/master.yaml < passphrase.txt` makes it the key the services' keys come from, and the restored volumes open.
-
-Options:
-
-- (a) Built: the master key is a key ring of the secret store (`KeyRing`) in `<folders>/host-keys`, a file only root reads on Linux and under DPAPI
-  for the machine on Windows. The export is the secret store's key backup (`secret-key/1`: sealed under a passphrase, nothing about the machine), the
-  passphrase the first line of standard input; an import makes the imported key active and keeps the old one.
-- (b) Also `systemd-creds` on a Linux machine with a TPM: the key sealed to the machine, so a copy of the disk alone does not open it. The host
-  then runs `systemd-creds` and checks for a TPM, and an export unseals the key first. A task of its own: it adds a way of keeping the key and a
-  setting to choose it.
-- (c) Also a hidden prompt for the passphrase when standard input is a terminal, as `secret key-backup` has.
-
-Recommendation: (a) now, with (b) and (c) as later tasks of this subject.
 
 ## Needs from other subjects
 

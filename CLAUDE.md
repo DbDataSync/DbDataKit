@@ -12,6 +12,8 @@ lists rules its tests enforce.
 | `DbDataStore/` | master data models in your own databases (`model/1`, validated writes, history, audit; plan 15): no server since plan 33 SC23; `dbdatastore` is the runtime of a model's package on a Runner and a command line on a folder of models | the store's runtime and its command line |
 | `DbDataRunner/` | scheduled and batch work: the runner host (`dbdatakit-runner`; the engine is the library `DbDataKit.Runner`; plan 28 and 28a): a server of the suite's shape (`docs/architecture.md`) that runs the tasks of published packages, each in a process of its own | the host and its command line |
 | `DbDataWorkspace/` | the Workspace server (`dbdatakit-workspace`; plan 22a GP31, decision D8; the workspace calls are the library `DbDataKit.Authoring`): the projects people and agents author in git workspaces (an app today, plan 27 adds more kinds) and a record of what was done, a server of the suite's shape (`docs/architecture.md`); no builds yet | the host and its command line |
+| `DbDataHost/` | the host service (`dbdatakit`; the library is `DbDataKit.Host`, `docs/host-service.md`): on each machine it starts the services' containers with fixed options, joins them to the console, and gives each container an endpoint to the host and a key of its own | the host's program, its relay and its command line |
+| `DbDataSandbox/` | the sandbox launcher (`dbdatakit-sandbox`, `docs/sandbox.md`): runs author code in a fresh container for each run, and is the only holder of the container platform's socket for those runs | the launcher's program and its command line |
 | `DbDataBuild/` | CLI that builds tables and views from DuckDB-dialect SQL models, and the runtime of a Build package on a Runner (no server since plan 33 SC23); authored as a Workspace build project | the model language, lowering, targets, plans |
 | `dist/` | install scripts, MSI and Scoop generation for every product | packaging |
 | `testenv/` | SQL Server and PostgreSQL containers shared by the suites | test engines |
@@ -34,7 +36,7 @@ product, it moves to `Shared/src/DbDataKit.*` first (an adapter in the product i
   and `global.json` (SDK) apply to everything; each product's props imports the root one and adds its own.
 - Versions live only in the root `Directory.Packages.props`. A `PackageReference` has no `Version`; the one allowed `VersionOverride`
   is listed in `scripts/check_package_versions.py`.
-- `global.json` is read from the nearest folder only. `Shared/` and `DbDataGateway/` have their own copy that adds the Microsoft Testing
+- `global.json` is read from the nearest folder only. `Shared/`, `DbDataGateway/`, `DbDataHost/` and `DbDataSandbox/` have their own copy that adds the Microsoft Testing
   Platform runner (xunit v3); Sync and Build test on VSTest (xunit v2) and use the root one.
 - `DbDataKit.slnx` lists every project (`scripts/check_solution.py` keeps it complete); `<Product>.slnf` is each product's filter of it.
 - Warnings are errors in every product.
@@ -54,7 +56,7 @@ either, not on other branches).
 
 Per product, from its folder: `dotnet build`, then the suites below. Run the suites a change can affect; CI runs the rest on the pull request.
 
-- **Shared, DbDataGateway, DbDataKit, DbDataStore, DbDataRunner, DbDataWorkspace** (xunit v3, MTP): `dotnet test --project tests/<Name>`. If the test host cannot start (`Handshake failures`),
+- **Shared, DbDataGateway, DbDataHost, DbDataSandbox, DbDataKit, DbDataStore, DbDataRunner, DbDataWorkspace** (xunit v3, MTP): `dotnet test --project tests/<Name>`. If the test host cannot start (`Handshake failures`),
   run the built executable: `tests/<Name>/bin/Debug/net10.0/<Name>`; `-class` and `-method` select tests.
 - **DbDataSync**: `dotnet test --filter "Category!=Integration"` (add `DbDataSync.slnf`); `Category=Integration` needs the engines.
 - **DbDataBuild**: `scripts/fetch-native.sh` once, then `dotnet test tests/DbDataBuild.Tests.Unit`. The conformance suite needs engines.
