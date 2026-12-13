@@ -43,6 +43,7 @@ is its event-log source. In the docs and planning it is "the host service". The 
 | CTRHOST-6 | The event log and the host's commands: the host writes each container's start, stop, crash and image change to its event-log source (the journal on Linux); `config show`, `config backup` and `logs` read a service's host folder and output | CTRHOST-2 | S | tests of each command, and a test that a crashed container's entry is written |
 | CTRHOST-7 | The plan's waiting text copied into the protected files (`docs/architecture.md`, `CLAUDE.md`, `planning/ROLES.md`) in one change for the owner's approval, and the plan's direction file reduced to what is still open; the command examples in those files and in the product docs are revisited for the new architecture, since on an install the services' own programs are inside their containers and a person reaches their commands through the host service and the console, not by typing `dbdatakit-<service>` (owner, 2026-12-07) | every other task of the plan CONTAINERS | S | the owner approves the pull request, and `scripts/checks.py` passes |
 | CTRHOST-14 | A read-only view of what the host runs, on the console's posture page: each service with its image digest, its state (running, unhealthy, refused) and the result of its host folder's check, fed by the host through the host API; nothing on it changes `host.yaml`, and `docs/ui-editors.md`'s `host-settings` row names this view | CTRHOST-5 | S | a test: the console shows the services a host runs with their digests and a refused folder, from a fake host API |
+| CTRHOST-15 | The host knows each service it joined by its instance id: it keeps the id the console gave each service it joined, and asks the console for that id rather than for a server whose address names the service, so a server of another machine with the same host name never counts as this machine's service | none | S | a test: a console that lists another machine's `runner` and not this one's still gets a join request for this machine's Runner, and a joined Runner is found by its id after its address changes |
 
 ## Open designs
 
@@ -68,48 +69,6 @@ outbound network only for the services that need one, so that each service's out
 outbound allow-list would use that setting. To discuss with the owner before it becomes a task.
 
 ## Proposed decisions
-
-### CTRHOST-P12: where a service under the host gets its state settings, until the host gives them (default, awaiting the owner)
-
-A service refuses to start without a state database, and the host's settings file holds no variables. Example: Ben writes
-`/etc/dbdatakit/runner/server.yaml` with `state: { engine: postgres, connection: "Host=db.example.com;Database=runner;..." }`, owned by 10103 with
-mode 0600, before the first `dbdatakit serve`; the Runner reads it from `/data`.
-
-Options:
-
-- (a) Built (documentation only, `docs/install.md`): the administrator writes the `state:` section of each service's settings file in its host folder,
-  with the login's password in the file, readable by the service's account alone. `DbDataHost/tests/check-images.sh` does this with a PostgreSQL
-  container reached at the machine's address. No code changed.
-- (b) The host writes the section from its own settings and the password into each service's secret store (CTRHOST-10, with INSTALLER-21).
-
-Recommendation: (a) until CTRHOST-10 lands, which replaces it.
-
-### CTRHOST-P13: when the host joins a service, and how it tells that one has joined (default, awaiting the owner)
-
-Example: the host starts the console, waits for its health check, and before it starts the Runner runs `dbdatakit-console instance list --offline`
-in the console's container. The list has no server at `https://runner:...`, so the host runs `setup invite runner --url https://console:7800
---minutes 15` there and writes the answer's `request` to `/etc/dbdatakit/runner/join-request.yaml` (10103, 0600). The Runner joins at its start.
-
-Built:
-
-- A service counts as joined when the console lists a server whose address's host is the service's name (the container's host name). A server of
-  another machine with the same host name would count too.
-- The host's start waits up to 180 seconds for the console's health check. A service started before the console is ready, or whose request the
-  console could not make, starts without one; the watch makes the request once it can and starts the service again.
-- A request younger than the token's 15 minutes is left for the service; an older one is replaced with a new token. The old token stays listed on
-  the Add a server screen until it ends.
-- The token's ceiling is administrator, `setup invite`'s default; no group is named.
-- The host joins only to a console on the same machine; a service whose console runs elsewhere is joined with the `pair` command.
-
-Options:
-
-- (a) As built.
-- (b) The console's `setup.members` route (the console writes each request into a folder it shares with the service, as `dist/compose` does). The
-  console's container would then mount a folder of each other service, which the host's fixed options forbid.
-- (c) The service's own `pair --no-restart` run in its container by the host, with the token on standard input. The service writes its own request,
-  but the host must start the service before its join and then start it again.
-
-Recommendation: (a). A later task can ask the console for the service by its instance id once the host keeps one per service.
 
 ### CTRHOST-P20: the relay of a service container comes from the host (default, awaiting the owner)
 
