@@ -47,22 +47,7 @@ Before any of it is built, a spike proves the parts the design rests on, on Wind
 
 ## Proposed decisions
 
-### CTRIMAGE-P60: `images.json` is an asset of the host service's release, and a product released alone keeps the repository's runtimes (default, awaiting the owner)
-
-**Scenario.** Ben upgrades his machine to the suite release 2026.12.20.1415. He downloads `images.json` from the release `dbdatakit/v2026.12.20.1415`
-(the host service's), which lists `console`, `gateway`, `runner`, `workspace` (the names `host.yaml` uses), `runtime` and `gateway-export`, each as
-`ghcr.io/<owner>/<image>@sha256:<digest>`, with the release's version and commit. When the owner dispatches `dbdatarunner-release.yml` alone, its zips
-keep the sandbox launcher's runtimes files of the repository (Microsoft's .NET runtime image on Linux, none on Windows), since no runtime image was
-pushed with it.
-
-**Options.**
-
-1. As built (the default): one file, on the host's release, since the host reads it; a product released alone names no released runtime.
-2. A fixed release of its own (`dbdatakit-images/v<version>` with `images.json`), so the images are listed even for a snapshot that releases no host;
-   one more release per suite release.
-3. A product released alone looks up the runtime image of the newest suite release and names it: its sandbox then runs an image of another commit.
-
-**Recommendation.** Option 1.
+None open.
 
 ## Shared areas touched
 
