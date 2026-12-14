@@ -14,6 +14,9 @@ namespace DbDataHost;
 /// <item><c>status [--settings &lt;file&gt;]</c>: prints each service's container, whether it runs and its health.</item>
 /// <item><c>key export &lt;file&gt; [--settings &lt;file&gt;]</c> and <c>key import &lt;file&gt; [--settings &lt;file&gt;]</c>: write the host's master key,
 /// sealed under a passphrase read from the first line of standard input, or read one another host wrote and derive the services' keys from it.</item>
+/// <item><c>service unit [--settings &lt;file&gt;]</c>: prints the host service's systemd unit, which the install writes.</item>
+/// <item><c>settings init --images &lt;images.json&gt; [--settings &lt;file&gt;]</c>: writes a settings file that names the images of a release, each by its
+/// digest, when there is none; a file that is there is kept.</item>
 /// </list>
 /// Design: docs/host-service.md
 /// </summary>
@@ -21,7 +24,9 @@ public static class HostProgram
 {
     private static readonly string Usage =
         $"Usage: dbdatakit serve|check|status [--settings <file>]   (default {HostSettingsFile.DefaultPath})\n" +
-        "       dbdatakit key export|import <file> [--settings <file>]   (the passphrase is the first line of standard input)";
+        "       dbdatakit key export|import <file> [--settings <file>]   (the passphrase is the first line of standard input)\n" +
+        "       dbdatakit service unit [--settings <file>]\n" +
+        "       dbdatakit settings init --images <images.json> [--settings <file>]";
 
     public static async Task<int> RunAsync(string[] args, TextWriter output, TextWriter error, CancellationToken stop, ILoggerFactory? logging = null, TextReader? input = null)
     {
@@ -31,6 +36,7 @@ public static class HostProgram
             return args.Length == 0 ? 2 : 0;
         }
         var command = args[0];
+        if (command is "service" or "settings") return await InstallAsync(args, output, error);
         if (command is not ("serve" or "check" or "status" or "key"))
         {
             await error.WriteLineAsync($"dbdatakit: '{command}' is not a command. {Usage}");
@@ -107,13 +113,28 @@ public static class HostProgram
             await error.WriteLineAsync($"The host's master key in {settings.KeyFolder} cannot be used: {e.Message}");
             return 1;
         }
-        await using var endpoints = new HostEndpoints(RelayFolder, new HostApi(master.ServiceKey, loggers.CreateLogger<HostApi>()) { State = settings.State },
-            new DockerContainerProcesses(settings.Platform), loggers.CreateLogger<HostEndpoints>());
+        var api = new HostApi(master.ServiceKey, loggers.CreateLogger<HostApi>()) { State = settings.State, Stopping = stop };
+        var processes = new DockerContainerProcesses(settings.Platform);
+        await using var endpoints = new HostEndpoints(RelayFolder, api, processes, loggers.CreateLogger<HostEndpoints>());
         if (endpoints.Check() is { } noRelay)
         {
             await error.WriteLineAsync(noRelay);
             return 1;
         }
+        // the Runner's and the Workspace's sandboxed runs, from the runtime image the settings name; the runs an earlier host left are removed first
+        var runs = new HostRuns(settings.Prefix, settings.Runtime, RelayFolder, docker, processes, endpoints.OpenAsync, loggers.CreateLogger<HostRuns>());
+        if (settings.Runtime is null)
+            loggers.CreateLogger<HostRuns>().LogWarning("The settings in {Path} name no runtime image (`runtime`), so the host runs no sandboxed runs; the Runner and the Workspace then do what their sandbox.missing says.", path);
+        try
+        {
+            await runs.CleanAsync(stop);
+        }
+        catch (Exception e) when (e is InvalidOperationException or ContainerPlatformUnavailableException)
+        {
+            await error.WriteLineAsync($"The host could not remove the sandboxed runs an earlier host left on {settings.Platform}: {e.Message}");
+            return 1;
+        }
+        api.Runs = runs;
         var host = new ServiceHost(settings, new DockerServiceContainers(docker), loggers.CreateLogger<ServiceHost>()) { Endpoints = endpoints };
 
         IReadOnlyList<ServiceStatus> started;
@@ -130,6 +151,70 @@ public static class HostProgram
         await host.WatchAsync(stop);
         await output.WriteLineAsync("The host service stopped; the service containers keep running.");
         return 0;
+    }
+
+    /// <summary>
+    /// The two commands the install runs: <c>service unit</c> prints the unit, with the folder the host may write read from the settings when they
+    /// are there, and <c>settings init</c> writes the first settings file from a release's image list.
+    /// </summary>
+    private static async Task<int> InstallAsync(string[] args, TextWriter output, TextWriter error)
+    {
+        var command = args[0] + (args.Length > 1 ? " " + args[1] : "");
+        if (command is not ("service unit" or "settings init"))
+        {
+            await error.WriteLineAsync($"dbdatakit: '{command}' is not a command. {Usage}");
+            return 2;
+        }
+        var path = HostSettingsFile.DefaultPath;
+        string? images = null;
+        for (var i = 2; i < args.Length; i++)
+        {
+            if (args[i] == "--settings" && i + 1 < args.Length) path = args[++i];
+            else if (args[i] == "--images" && i + 1 < args.Length && command == "settings init") images = args[++i];
+            else
+            {
+                await error.WriteLineAsync($"dbdatakit: '{args[i]}' is not an option of {command}. {Usage}");
+                return 2;
+            }
+        }
+        if (!OperatingSystem.IsLinux())
+        {
+            await error.WriteLineAsync("dbdatakit: the host service runs on Linux.");
+            return 2;
+        }
+        path = Path.GetFullPath(path);
+        try
+        {
+            if (command == "service unit")
+            {
+                var folders = File.Exists(path) ? HostSettingsFile.Load(path).Folders : HostSettingsFile.DefaultFolders;
+                await output.WriteAsync(HostInstall.Unit(Path.Combine(AppContext.BaseDirectory, "dbdatakit"), path, folders));
+                return 0;
+            }
+            if (images is null)
+            {
+                await error.WriteLineAsync($"dbdatakit: settings init needs --images, the release's images.json. {Usage}");
+                return 2;
+            }
+            var release = HostInstall.ReadImages(images);
+            if (HostInstall.WriteSettings(path, release))
+            {
+                await output.WriteLineAsync($"Wrote {path}: the console, the Gateway, the Runner and the Workspace, each from its image of release {release.Version}.");
+                return 0;
+            }
+            var named = HostSettingsFile.Load(path).Services.ToDictionary(s => s.Name, s => s.Image, StringComparer.Ordinal);
+            var other = release.Images.Where(i => named.TryGetValue(i.Key, out var image) && image != i.Value).Select(i => i.Key).ToList();
+            await output.WriteLineAsync(other.Count == 0
+                ? $"Kept {path}: it is the administrator's, and its services run the images of release {release.Version}."
+                : $"Kept {path}: it is the administrator's. It names other images than release {release.Version} for {string.Join(", ", other)}; "
+                  + "to run this release's, copy their lines from images.json into the file and restart the host service.");
+            return 0;
+        }
+        catch (Exception e) when (e is HostSettingsException or IOException or UnauthorizedAccessException)
+        {
+            await error.WriteLineAsync(e is HostSettingsException ? e.Message : $"dbdatakit: {e.Message}");
+            return 1;
+        }
     }
 
     /// <summary>The host's relay folder: <c>relay</c> beside the program, where its release puts the relay of each container's endpoint.</summary>

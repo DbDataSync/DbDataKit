@@ -1,3 +1,4 @@
+using DbDataKit.Sandbox;
 using DbDataKit.Sandbox.Relay;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -102,7 +103,11 @@ public sealed class HostEndpoints : IAsyncDisposable
         IContainerProcess process;
         try
         {
-            process = await processes.StartAsync(container, ["dotnet", $"{RelayMount}/{RelayProgram}", SocketPath], cancel);
+            // the Runner's and the Workspace's relays also connect what the host opens to the socket where their runs' connections arrive
+            string[] command = HostRuns.Callers.Contains(service)
+                ? ["dotnet", $"{RelayMount}/{RelayProgram}", SocketPath, HostRunProtocol.CallerSocket]
+                : ["dotnet", $"{RelayMount}/{RelayProgram}", SocketPath];
+            process = await processes.StartAsync(container, command, cancel);
         }
         catch (Exception e) when (e is InvalidOperationException or IOException or System.Net.Sockets.SocketException or HttpRequestException)
         {
@@ -132,6 +137,28 @@ public sealed class HostEndpoints : IAsyncDisposable
         return (relay, null);
     }
 
+    /// <summary>
+    /// Opens a connection into the container of <paramref name="service"/>, through its relay, to <see cref="HostRunProtocol.CallerSocket"/> there:
+    /// how a run's connection reaches the service that asked for the run. Throws <see cref="IOException"/> when the service's endpoint is not served.
+    /// </summary>
+    public async Task<Stream> OpenAsync(string service, CancellationToken cancel)
+    {
+        Relay? relay;
+        await gate.WaitAsync(cancel);
+        try
+        {
+            relay = relays.GetValueOrDefault(service);
+        }
+        finally
+        {
+            gate.Release();
+        }
+        if (relay is null || relay.Ended) throw new IOException($"The host does not serve the {service}'s endpoint now, so a run's connection cannot reach it.");
+        var (mine, theirs) = PipeEnd.Pair();
+        await relay.Channel.AddAsync(theirs, cancel);
+        return mine;
+    }
+
     /// <summary>Ends every relay; the containers keep running, and a host that starts again starts their relays again.</summary>
     public async ValueTask DisposeAsync()
     {
@@ -150,6 +177,8 @@ public sealed class HostEndpoints : IAsyncDisposable
     private sealed class Relay(string container, IContainerProcess process, RelayChannel channel, Task reading) : IAsyncDisposable
     {
         public string Container => container;
+
+        public RelayChannel Channel => channel;
 
         public bool Ended => reading.IsCompleted;
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Publishes the three sample apps and makes their instances and a navigation set, on the Gateway whose data directory this machine can reach.
 #   DBDATAGATEWAY="dotnet dbdatakit-gateway.dll"  ./publish-samples.sh [<samples folder, default: this script's folder>] [-- <extra args for every command, e.g. --repo /data>]
-# In the quickstart (docs/apps-testing.md): docker compose -f dist/compose/quickstart.yml -f dist/compose/quickstart-apps.yml exec gateway /samples/apps/publish-samples.sh
+# In the apps test (docs/apps-testing.md, step 2) it runs in the Gateway's container: docker exec dbdatakit-gateway env DBDATAGATEWAY=dbdatakit-gateway bash /tmp/apps/publish-samples.sh /tmp/apps
 set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 samples="${1:-$here}"

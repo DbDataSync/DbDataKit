@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Checks the images built from this folder, all with one tag: dbdatakit-base, the four services' images and dbdatakit-runtime. No image has a setuid
 # or setgid file and every package and native part has its licence (check-image.sh, run in each); each service's image runs as its own user; the
-# runtime image runs as 65534, has no entry point, has tar and none of the services' programs. CI's images job and the release run it.
+# runtime image runs as 65534, has no entry point, has tar, a /work that 65534 owns and none of the services' programs. CI's images job and the
+# release run it.
 #   dist/images/check-images.sh dev          (after the builds the comments of Dockerfile.base show, which tag the images :dev)
 # Run from the repository's root. Exits non-zero at the first image that fails.
 set -euo pipefail
@@ -28,5 +29,5 @@ expect_user "dbdatakit-workspace:$tag" 10104:10104
 expect_user "dbdatakit-runtime:$tag" 65534:65534
 entrypoint="$(docker inspect -f '{{json .Config.Entrypoint}}' "dbdatakit-runtime:$tag")"
 [ "$entrypoint" = null ] || { echo "check-images.sh: dbdatakit-runtime:$tag has the entry point $entrypoint, and must have none" >&2; exit 1; }
-docker run --rm "dbdatakit-runtime:$tag" sh -c 'id -u; command -v tar; test ! -e /opt/dbdatakit/; found=$(find / -xdev -name "dbdatakit-*" -print -quit); test -z "$found" || { echo "the runtime image has $found"; exit 1; }'
+docker run --rm "dbdatakit-runtime:$tag" sh -c 'id -u; command -v tar; test "$(stat -c %u:%g /work)" = 65534:65534 || { echo "the runtime image has no /work owned by 65534"; exit 1; }; test ! -e /opt/dbdatakit/; found=$(find / -xdev -name "dbdatakit-*" -print -quit); test -z "$found" || { echo "the runtime image has $found"; exit 1; }'
 echo "check-images.sh: the images :$tag passed"

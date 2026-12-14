@@ -130,4 +130,97 @@ public sealed class HostProgramTests : IDisposable
         var code = await HostProgram.RunAsync(args, output, error, Cancel, input: new StringReader(input));
         return (code, output.ToString(), error.ToString());
     }
+
+    private string Images(string? runner = null, string schema = "release-images/1")
+    {
+        var path = Path.Combine(root, "images.json");
+        File.WriteAllText(path, $$"""
+            {
+              "schema": "{{schema}}",
+              "version": "2026.12.14.1200",
+              "commit": "0123456789abcdef0123456789abcdef01234567",
+              "images": {
+                "console": "ghcr.io/example/dbdatakit-console@{{Digest}}",
+                "gateway": "ghcr.io/example/dbdatakit-gateway@{{Digest}}",
+                "runner": "{{runner ?? "ghcr.io/example/dbdatakit-runner@" + Digest}}",
+                "workspace": "ghcr.io/example/dbdatakit-workspace@{{Digest}}",
+                "runtime": "ghcr.io/example/dbdatakit-runtime@{{Digest}}"
+              }
+            }
+            """);
+        return path;
+    }
+
+    [Fact]
+    public async Task Settings_init_writes_the_release_s_images_once_and_then_keeps_the_administrator_s_file()
+    {
+        if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
+        var path = Path.Combine(root, "etc", "host.yaml");
+
+        var (code, output, error) = await Run("settings", "init", "--images", Images(), "--settings", path);
+
+        Assert.True(code == 0, error);
+        Assert.Equal($"Wrote {path}: the console, the Gateway, the Runner and the Workspace, each from its image of release 2026.12.14.1200.", output.Trim());
+        var settings = DbDataKit.Host.HostSettingsFile.Load(path);
+        Assert.Equal(["console", "gateway", "runner", "workspace"], settings.Services.Select(s => s.Name));
+        Assert.Equal($"ghcr.io/example/dbdatakit-runner@{Digest}", settings.Services.Single(s => s.Name == "runner").Image);
+        Assert.Equal([7800], settings.Services.Single(s => s.Name == "console").Publish);
+        // the runtime image sandboxed runs start from, from the release too
+        Assert.Contains($"runtime: ghcr.io/example/dbdatakit-runtime@{Digest}\n", File.ReadAllText(path));
+        // the folder that holds the services' host folders is root's and closed to writes by others, as the host requires
+        Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute | UnixFileMode.GroupRead | UnixFileMode.GroupExecute
+            | UnixFileMode.OtherRead | UnixFileMode.OtherExecute, File.GetUnixFileMode(Path.GetDirectoryName(path)!));
+
+        var before = File.ReadAllText(path);
+        (code, output, _) = await Run("settings", "init", "--images", Images(), "--settings", path);
+        Assert.Equal(0, code);
+        Assert.StartsWith($"Kept {path}: it is the administrator's, and its services run the images of release 2026.12.14.1200.", output);
+
+        var newer = "ghcr.io/example/dbdatakit-runner@sha256:" + new string('b', 64);
+        (code, output, _) = await Run("settings", "init", "--images", Images(runner: newer), "--settings", path);
+        Assert.Equal(0, code);
+        Assert.Contains("It names other images than release 2026.12.14.1200 for runner; to run this release's, copy their lines", output);
+        Assert.Equal(before, File.ReadAllText(path));
+    }
+
+    [Fact]
+    public async Task Settings_init_refuses_an_image_list_it_cannot_use_naming_the_file_and_writes_nothing()
+    {
+        if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
+        var path = Path.Combine(root, "host.yaml");
+
+        var (code, _, error) = await Run("settings", "init", "--images", Images(runner: "ghcr.io/example/dbdatakit-runner:latest"), "--settings", path);
+        Assert.Equal(1, code);
+        Assert.Contains("`images.runner` is 'ghcr.io/example/dbdatakit-runner:latest', which is not an image named by its digest", error);
+        Assert.False(File.Exists(path));
+
+        (code, _, error) = await Run("settings", "init", "--images", Images(schema: "release-images/2"), "--settings", path);
+        Assert.Equal(1, code);
+        Assert.Contains("images.json: `schema` is 'release-images/2', and this host reads release-images/1.", error);
+
+        (code, _, error) = await Run("settings", "init", "--settings", path);
+        Assert.Equal(2, code);
+        Assert.Contains("settings init needs --images", error);
+        Assert.False(File.Exists(path));
+    }
+
+    [Fact]
+    public async Task Service_unit_runs_the_host_as_root_writing_only_its_folders_and_waits_for_its_first_start()
+    {
+        if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
+        var path = Settings($"schema: host/1\nfolders: {root}/services\nservices:\n  runner:\n    image: {Digest}\n");
+
+        var (code, unit, error) = await Run("service", "unit", "--settings", path);
+
+        Assert.True(code == 0, error);
+        Assert.Contains($"ExecStart={Path.Combine(AppContext.BaseDirectory, "dbdatakit")} serve --settings {path}\n", unit);
+        foreach (var line in new[] { "Type=notify", "User=root", $"ReadWritePaths={root}/services", "TimeoutStartSec=900", "ProtectSystem=strict",
+                     "CapabilityBoundingSet=CAP_CHOWN CAP_FOWNER CAP_DAC_OVERRIDE", "After=network-online.target docker.service podman.socket" })
+            Assert.Contains(line + "\n", unit);
+
+        // before the install wrote the settings, the unit names the default folder
+        (code, unit, _) = await Run("service", "unit", "--settings", Path.Combine(root, "none.yaml"));
+        Assert.Equal(0, code);
+        Assert.Contains("ReadWritePaths=/etc/dbdatakit\n", unit);
+    }
 }

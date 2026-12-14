@@ -16,6 +16,12 @@ public sealed record HostSettings(string Platform, string Folders, IReadOnlyList
     public int WatchSeconds { get; init; } = 5;
 
     /// <summary>
+    /// The runtime image of sandboxed runs, pinned like the services' images; null when the file names none, and the host then answers a request
+    /// for a run that it has no sandbox (<see cref="HostRuns"/>).
+    /// </summary>
+    public string? Runtime { get; init; }
+
+    /// <summary>
     /// The prefix of every name the host gives the platform: its containers (<c>dbdatakit-runner</c>), volumes and networks, and the value of its
     /// label <see cref="ServiceContainerSpec.HostLabel"/>. Not a key of the file: a test gives each host a prefix of its own, so two hosts on one
     /// platform do not take each other's containers.
@@ -66,17 +72,6 @@ public sealed record HostedService(SuiteService Service, string Image, IReadOnly
     /// <summary>The short name of a service of the suite: its program without <c>dbdatakit-</c>.</summary>
     public static string NameOf(SuiteService service) =>
         service.Program.StartsWith("dbdatakit-", StringComparison.Ordinal) ? service.Program["dbdatakit-".Length..] : service.Program;
-
-    /// <summary>
-    /// The variables the host gives the service's container, the same on every machine and never from the settings file. The Gateway's image keeps its
-    /// management API on the container's loopback address, where the console in its own container cannot call it; the host opens it on the
-    /// container's addresses, which only the containers of the Gateway's networks reach, since the host publishes only the ports the settings name.
-    /// </summary>
-    public IReadOnlyList<string> FixedVariables => Name switch
-    {
-        "gateway" => ["DBDATAKIT_Gateway__Management__Listen=https://0.0.0.0:7822"],
-        _ => [],
-    };
 
     /// <summary>The service whose short name is <paramref name="name"/>, or null.</summary>
     public static SuiteService? Find(string name) => SuiteServices.All.FirstOrDefault(s => NameOf(s) == name);

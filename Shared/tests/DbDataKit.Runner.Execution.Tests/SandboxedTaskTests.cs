@@ -3,11 +3,13 @@ using System.Net.Sockets;
 using DbDataKit.Connections;
 using DbDataKit.Connections.Files;
 using DbDataKit.Connectors;
+using DbDataKit.Host;
 using DbDataKit.Runner.Connections;
 using DbDataKit.Runner.Connectors;
 using DbDataKit.Sandbox;
 using DbDataKit.Secrets;
 using DbDataKit.State;
+using DbDataKit.Testing.Host;
 
 namespace DbDataKit.Runner.Execution.Tests;
 
@@ -47,12 +49,15 @@ public sealed class SandboxedTaskTests : IClassFixture<SandboxedTaskTests.Engine
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* a file a container wrote as its own account can stay in temp */ }
     }
 
-    private Func<StateDatabase, AuthorCodePolicy> Policy(string socket, SandboxMissing missing) => database =>
+    private Func<StateDatabase, AuthorCodePolicy> Policy(string socket, SandboxMissing missing) =>
+        Policy(new SandboxClient(socket, _engine.WindowsLauncher is { } windows && socket == windows.Pipe ? windows.Root : Launcher), missing);
+
+    private static Func<StateDatabase, AuthorCodePolicy> Policy(ISandboxClient launcher, SandboxMissing missing) => database =>
     {
         var choices = new PostureChoices(database);
         return new AuthorCodePolicy
         {
-            Launcher = new SandboxClient(socket, _engine.WindowsLauncher is { } windows && socket == windows.Pipe ? windows.Root : Launcher),
+            Launcher = launcher,
             Missing = missing,
             Allowance = (package, version) => choices.Find(PostureSetting.VersionScope(package, version), PostureSetting.Unsandboxed.Name),
             AuditService = "dbdatakit-runner",
@@ -164,6 +169,49 @@ public sealed class SandboxedTaskTests : IClassFixture<SandboxedTaskTests.Engine
     public async Task In_the_launchers_container_a_hosted_task_has_no_network_no_login_and_only_its_folders_and_reaches_its_slot_through_the_runner()
     {
         _engine.Need();
+        await using var served = _engine.WindowsLauncher is not null ? null : Serve();
+        var log = await RunProbeAsync(Policy(_engine.WindowsLauncher?.Pipe ?? served!.Socket, SandboxMissing.Refuse));
+        Assert.Contains("cwd: /work", log);
+    }
+
+    [Fact]
+    public async Task Through_the_host_service_a_hosted_task_runs_with_no_network_no_login_no_kerberos_and_only_its_files_and_reaches_its_slot_through_the_runner()
+    {
+        _engine.Need();
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "the host service runs on Linux");
+        var image = await InProcessHost.RuntimeImageAsync(_engine.Docker, Image, Cancel);
+        try
+        {
+            await using var host = new InProcessHost(_engine.Docker, image, _root, "runner");
+            var log = await RunProbeAsync(Policy(host.Client(Path.Combine(_root, "runs")), SandboxMissing.Refuse));
+            Assert.Contains("in the sandbox (run ", log);
+            Assert.Contains("cwd: /work", log);
+            Assert.Contains("kerberos files: none", log);
+            var variables = log.Split('\n').Single(l => l.StartsWith("variables: ", StringComparison.Ordinal));
+            Assert.DoesNotContain("KRB5", variables);
+            Assert.DoesNotContain("DBDATAKIT_HOST_ENDPOINT", variables);
+            // the run's container and volume are gone once the run ended
+            await Until(async () => (await _engine.Docker.ListAsync(HostRuns.RunLabel, Cancel)).Count == 0, "the host removed the run's container");
+        }
+        finally
+        {
+            await InProcessHost.RemoveImageAsync(_engine.Docker, image);
+        }
+    }
+
+    private static async Task Until(Func<Task<bool>> condition, string what)
+    {
+        var until = DateTime.UtcNow.AddSeconds(60);
+        while (!await condition())
+        {
+            if (DateTime.UtcNow > until) Assert.Fail($"Waited 60 seconds for {what}.");
+            await Task.Delay(250, Cancel);
+        }
+    }
+
+    // runs the sandbox probe as a hosted task with the launcher the policy names, checks what every sandbox guarantees, and gives the run's log
+    private async Task<string> RunProbeAsync(Func<StateDatabase, AuthorCodePolicy> policy)
+    {
         var hostFile = Path.Combine(_root, "state-secret.txt");
         await File.WriteAllTextAsync(hostFile, "the runner's state password", Cancel);
         // on Windows the file is read where a WSL distribution sees the Windows drives; a wslc container sees none of them
@@ -191,11 +239,9 @@ public sealed class SandboxedTaskTests : IClassFixture<SandboxedTaskTests.Engine
         ]);
         DefinitionPublisher? publisher = null;
         RunnerSlotResolver? resolver = null;
-        await using var served = _engine.WindowsLauncher is not null ? null : Serve();
-        var launcherSocket = _engine.WindowsLauncher?.Pipe ?? served!.Socket;
         using var h = new ExecutorHarness(configure: s =>
         {
-            s.AuthorCode = Policy(launcherSocket, SandboxMissing.Refuse);
+            s.AuthorCode = policy;
             s.Slots = (db, redactor) =>
             {
                 publisher = new DefinitionPublisher(db, RunnerPackages.Kinds(), new PayloadStore(db), "runner");
@@ -220,7 +266,6 @@ public sealed class SandboxedTaskTests : IClassFixture<SandboxedTaskTests.Engine
         Assert.Contains("in the sandbox (run ", log);
         // the sandbox account, its run folder as the working folder, and nothing of the Runner's environment but the endpoint and the token
         Assert.Contains("uid: 65534", log);
-        Assert.Contains("cwd: /work", log);
         var variables = log.Split('\n').Single(l => l.StartsWith("variables: ", StringComparison.Ordinal));
         Assert.DoesNotContain("DBDATAKIT_SECRET", variables);
         Assert.Contains("DBDATAKIT_RUNNER_TOKEN", variables);
@@ -235,6 +280,7 @@ public sealed class SandboxedTaskTests : IClassFixture<SandboxedTaskTests.Engine
         Assert.Contains("files: orders.csv", log);
         Assert.Contains("direct: refused", log);
         Assert.Contains("reaches its slots only through hosted connections", log);
+        return log;
     }
 
     private static string HostAddress() =>

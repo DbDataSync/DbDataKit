@@ -23,6 +23,7 @@ namespace DbDataKit.Host;
 /// state:                                  # the state database of every service: no login and no password in it
 ///   engine: postgres                      # or mssql
 ///   connection: "Host=db.example.com;Port=5432;Database=dbdatakit"
+/// runtime: ghcr.io/&lt;owner&gt;/dbdatakit-runtime@sha256:&lt;digest&gt;   # the image of sandboxed runs
 /// </code>
 /// Design: docs/host-service.md#the-settings-file
 /// </summary>
@@ -37,7 +38,7 @@ public static partial class HostSettingsFile
     /// <summary>The folder of the services' host folders unless the file names another.</summary>
     public const string DefaultFolders = "/etc/dbdatakit";
 
-    private static readonly string[] Keys = ["schema", "platform", "folders", "watch_seconds", "services", "state"];
+    private static readonly string[] Keys = ["schema", "platform", "folders", "watch_seconds", "runtime", "services", "state"];
     private static readonly string[] ServiceKeys = ["image", "publish"];
     private static readonly string[] StateKeys = ["engine", "connection"];
 
@@ -100,7 +101,15 @@ public static partial class HostSettingsFile
             services.Add(new HostedService(service, image, Publish(settings, service, source, name)));
         }
         var watch = root.Get("watch_seconds") is { } watchNode ? Whole(watchNode, source, "watch_seconds", 1, 3600) : 5;
-        return new HostSettings(platform, folders, [.. services.OrderBy(s => s.Service.StartOrder)]) { WatchSeconds = watch, State = State(root, source) };
+        string? runtime = null;
+        if (root.Get("runtime") is { } runtimeNode)
+        {
+            runtime = Text(runtimeNode, source, "runtime");
+            if (!PinnedImage().IsMatch(runtime))
+                throw new HostSettingsException($"{source}: `runtime` (line {runtimeNode.Line}) is '{runtime}', which is not pinned; name the runtime image of sandboxed runs by its digest, " +
+                    "like `<image>@sha256:<digest>`, or an image built on this machine by its id (`docker image inspect --format '{{.Id}}' <image>`).");
+        }
+        return new HostSettings(platform, folders, [.. services.OrderBy(s => s.Service.StartOrder)]) { WatchSeconds = watch, Runtime = runtime, State = State(root, source) };
     }
 
     // the state: section: the engine and a connection to the server and the database. A password is never written in this file, and each service

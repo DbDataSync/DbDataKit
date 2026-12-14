@@ -214,6 +214,10 @@ stops the start, naming the file:
 /var/lib/dbdatakit/runner/server.yaml: 'sandbox.missing: yes' is not a value of the setting; it takes 'refuse' or 'allow'.
 ```
 
+A service in a container that the host service started has `DBDATAKIT_HOST_ENDPOINT` set. It asks the host for its runs
+([host-service.md](host-service.md#sandboxed-runs)) and does not read `socket` and `root`. `missing` decides what it does when the host has no image
+for runs.
+
 ## When no sandbox answers
 
 `sandbox.missing` says what a service does with author code when the launcher, or its container platform, does not answer:

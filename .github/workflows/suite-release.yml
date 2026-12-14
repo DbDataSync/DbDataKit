@@ -487,7 +487,7 @@ jobs:
             --verify-tag \
             --latest=false \
             --title "$PRODUCT $VERSION (the host service)" \
-            --notes "The host service, $PRODUCT $VERSION, built from $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/commit/$SHA. It runs the suite's services from their images on one Linux machine and needs the .NET 10 runtime. images.json lists the images of this release, each by its digest. The version is the UTC date and time this release was built." \
+            --notes "The host service, $PRODUCT $VERSION, built from $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/commit/$SHA. It runs the suite's services from their images on one Linux machine, needs Docker or rootful Podman, and carries its own .NET runtime. images.json lists the images of this release, each by its digest. The version is the UTC date and time this release was built." \
             "${prerelease_flag[@]}" \
             assets/*
       - uses: ./.github/actions/publish-dist

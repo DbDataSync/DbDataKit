@@ -1,0 +1,22 @@
+<Project>
+  <!--
+    The test relay (dbdatakit-relay.dll) and the host's runs for a test: the relay's files are copied into relay/ beside the tests, which the host's
+    runs mount into each run's container, and InProcessHost.cs is compiled into the test project.
+  -->
+  <PropertyGroup>
+    <_TestRelayProject>$(MSBuildThisFileDirectory)DbDataKit.Host.TestRelay.csproj</_TestRelayProject>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="$(_TestRelayProject)" ReferenceOutputAssembly="false" Private="false" />
+    <Compile Include="$(MSBuildThisFileDirectory)InProcessHost.cs" Link="InProcessHost.cs" />
+  </ItemGroup>
+  <Target Name="TestRelayBeside" AfterTargets="Build">
+    <MSBuild Projects="$(_TestRelayProject)" Targets="GetTargetPath">
+      <Output TaskParameter="TargetOutputs" PropertyName="_TestRelayTargetPath" />
+    </MSBuild>
+    <ItemGroup>
+      <_TestRelayFile Include="$([System.IO.Path]::GetDirectoryName('$(_TestRelayTargetPath)'))/*.dll;$([System.IO.Path]::GetDirectoryName('$(_TestRelayTargetPath)'))/*.json" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_TestRelayFile)" DestinationFolder="$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(OutDir)', 'relay'))" SkipUnchangedFiles="true" />
+  </Target>
+</Project>

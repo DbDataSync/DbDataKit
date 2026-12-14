@@ -448,6 +448,11 @@ public sealed class SandboxProbe : RunnerJob<SandboxProbeInput, NoProgress, Sand
         Console.WriteLine($"uid: {uid}");
         Console.WriteLine("variables: " + string.Join(",", Environment.GetEnvironmentVariables().Keys.Cast<string>().Order(StringComparer.Ordinal)));
         Console.WriteLine($"cwd: {Directory.GetCurrentDirectory()}");
+        var kerberos = new List<string>();
+        foreach (var folder in new[] { "/tmp", "/work", "/input", "/etc", "/var", "/root", "/home" }.Where(Directory.Exists))
+            kerberos.AddRange(Directory.EnumerateFiles(folder, "*", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true })
+                .Where(f => Path.GetFileName(f) is var name && (name.EndsWith(".keytab", StringComparison.Ordinal) || name.StartsWith("krb5cc", StringComparison.Ordinal))));
+        Console.WriteLine("kerberos files: " + (kerberos.Count == 0 ? "none" : string.Join(",", kerberos)));
         if (Input.HostFile is { Length: > 0 } hostFile)
         {
             try

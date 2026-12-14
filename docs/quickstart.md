@@ -48,5 +48,5 @@ dbdatakit-console instance list
 ## Planned: the container install
 
 **Planned.** The four services will run from container images, started and joined by one small program on the machine, the host service. Its
-install will replace the steps on this page. The Docker Compose quickstart, which started the console and a Gateway, is gone: its compose files
-are kept only as CI's test of the images.
+install will replace the steps on this page. On Linux it can be tried now: [host-service.md](host-service.md#install-it-on-linux) says how to
+install it.

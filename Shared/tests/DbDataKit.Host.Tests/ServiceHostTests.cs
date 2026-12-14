@@ -258,13 +258,13 @@ public sealed class ServiceHostTests : IDisposable
     }
 
     [Fact]
-    public async Task Only_the_Gateway_gets_a_variable_from_the_host_its_management_API_on_the_container_s_addresses()
+    public async Task No_service_gets_a_variable_from_the_host_the_Gateway_s_management_API_listens_on_the_container_s_addresses_by_its_image()
     {
         if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
         var platform = Platform();
         await new ServiceHost(Settings([.. SuiteServices.All]), platform).StartAsync(Cancel);
-        Assert.Equal(["DBDATAKIT_Gateway__Management__Listen=https://0.0.0.0:7822"], platform.Created.Single(s => s.Service == "gateway").Variables);
-        Assert.All(platform.Created.Where(s => s.Service != "gateway"), s => Assert.Empty(s.Variables));
+        Assert.Equal(4, platform.Created.Count);
+        Assert.All(platform.Created, s => Assert.Empty(DockerServiceContainers.Body(s)["Env"]!.AsArray()));
     }
 
     /// <summary>A logger that keeps what it is given.</summary>

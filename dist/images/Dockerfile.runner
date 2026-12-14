@@ -3,9 +3,10 @@
 # its task processes talk to).
 #   docker build -f dist/images/Dockerfile.runner -t dbdatakit-runner:dev dist/images      (after the base image, dbdatakit-base:dev)
 #   docker run -v /etc/dbdatakit/runner:/data -v runner-volume:/volume -e DBDATAKIT_STATE_RUNNER_ENGINE=postgres -e DBDATAKIT_STATE_RUNNER_CONNECTION=... dbdatakit-runner:dev
-# The Runner joins a console through a join request in /data (dist/compose/services.yml hands it one), and the console calls it back at the container's
-# host name on 7840. No sandbox launcher answers in the container, so a task written for hosted connections is refused, unless `sandbox: { missing:
-# allow }` in /data/server.yaml lets it run unsandboxed (docs/sandbox.md); the suite's own tasks, such as a Build refresh, run as in any install.
+# The Runner joins a console through a join request in /data, which the host service writes there (docs/host-service.md, "Joining the services"), and
+# the console calls it back at the container's host name on 7840. No sandbox launcher answers in the container, so a task written for hosted
+# connections is refused, unless `sandbox: { missing: allow }` in /data/server.yaml lets it run unsandboxed (docs/sandbox.md); the suite's own tasks,
+# such as a Build refresh, run as in any install.
 ARG BASE=dbdatakit-base:dev
 FROM ${BASE}
 RUN install -d -o 10103 -g 10103 -m 0700 /data /volume

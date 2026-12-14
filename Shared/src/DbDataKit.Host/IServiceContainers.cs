@@ -102,12 +102,6 @@ public enum ServiceContainerState
 public sealed record ServiceContainerSpec(
     string Service, string Name, string Image, string User, string HostFolder, string Volume, IReadOnlyList<string> Networks, IReadOnlyList<int> Publish, string Host)
 {
-    /// <summary>
-    /// The variables the container gets beside its image's own, as <c>NAME=value</c>: the host's fixed ones for the service
-    /// (<see cref="HostedService.FixedVariables"/>), never one from the settings file.
-    /// </summary>
-    public IReadOnlyList<string> Variables { get; init; } = [];
-
     /// <summary>The label that marks a container, volume or network the host made; its value is the host's prefix.</summary>
     public const string HostLabel = "dbdatakit.host";
 
@@ -138,8 +132,8 @@ public sealed record ServiceContainerSpec(
         get
         {
             object[] parts = RelayFolder is null
-                ? [Service, Name, Image, User, HostFolder, Volume, Networks, Publish, Host, Variables]
-                : [Service, Name, Image, User, HostFolder, Volume, Networks, Publish, Host, Variables, RelayFolder];
+                ? [Service, Name, Image, User, HostFolder, Volume, Networks, Publish, Host]
+                : [Service, Name, Image, User, HostFolder, Volume, Networks, Publish, Host, RelayFolder];
             var text = JsonSerializer.Serialize(parts);
             return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)))[..32];
         }

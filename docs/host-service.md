@@ -12,7 +12,8 @@ The host service is built from `DbDataHost/` (the program) and `Shared/src/DbDat
 
 Each suite release releases the host service as `dbdatakit/v<version>` on GitHub. The release holds:
 
-- `dbdatakit-v<version>-linux-x64.zip`: the program `dbdatakit`, and the relay in `relay/` beside it. The program needs the .NET 10 runtime.
+- `dbdatakit-v<version>-linux-x64.zip`: the program `dbdatakit`, and the relay in `relay/` beside it. The program carries its own .NET runtime, so
+  the machine needs Docker or rootful Podman and nothing else.
 - `images.json`: the images of the same release, each named by its digest ([releases.md](releases.md#the-images-of-a-release)).
 - `SHA256SUMS`, which lists both.
 
@@ -29,6 +30,85 @@ $ cat images.json
     ...
 ```
 
+## Install it on Linux
+
+`install.sh` installs the host service from its release. Run it as root with `--system`. The machine needs Docker or rootful Podman, and no .NET
+runtime:
+
+```
+$ curl -fsSL https://github.com/DbDataSync/DbDataKit/releases/download/dbdatakit/dist/install.sh | sudo bash -s -- --system
+Installing DbDataKit 2026.12.14.1200 to /opt/dbdatakit
+Installed DbDataKit 2026.12.14.1200.
+Wrote /etc/dbdatakit/host.yaml: the console, the Gateway, the Runner and the Workspace, each from its image of release 2026.12.14.1200.
+Wrote the unit /etc/systemd/system/dbdatakit.service: the host service runs as root.
+Before the first start, name the state database in host.yaml and make each service's login (docs/host-service.md, "Install it on Linux").
+Then start the host service, which starts the services and joins them to the console: systemctl enable --now --no-block dbdatakit
+```
+
+The install does four things:
+
+1. It downloads the release's zip and `images.json`, and checks both against the release's `SHA256SUMS`. A file whose hash differs stops the install
+   before anything is copied.
+2. It puts the program in `/opt/dbdatakit` and links it as `/usr/local/bin/dbdatakit`.
+3. When `/etc/dbdatakit/host.yaml` is not there, it writes the file with `dbdatakit settings init --images images.json`. The file names the four
+   services, each with its image of the release by its digest, and the release's runtime image of sandboxed runs as `runtime`. The install makes the folder `/etc/dbdatakit` owned by root, with mode 0755.
+4. It writes the unit `/etc/systemd/system/dbdatakit.service`, which `dbdatakit service unit` prints, and has systemd read it again.
+
+The unit runs `dbdatakit serve` as root. The host service may write only in `/etc/dbdatakit`, where the services' host folders and the master key
+are. It keeps the three capabilities it needs to make each host folder for its service's account and to write the join request into it. systemd
+waits up to 15 minutes for the host's first start, which pulls the images and waits for the console's health check.
+
+The install does not start the unit. The services keep their state in one SQL Server or PostgreSQL database, each with a login of its own
+([The state database](#the-state-database)). Before the first start:
+
+1. Add the `state:` section to `/etc/dbdatakit/host.yaml`. It names the engine, the server and the database, with no login and no password:
+
+   ```yaml
+   state:
+     engine: postgres
+     connection: "Host=db.example.com;Port=5432;Database=dbdatakit"
+   ```
+
+2. On the database server, make the login of each service with a password of its own: `dbdatakit_console`, `dbdatakit_gateway_main`,
+   `dbdatakit_runner_main` and `dbdatakit_workspace_main`. Let each login create its schemas in the database. On PostgreSQL that is
+   `GRANT CREATE ON DATABASE dbdatakit TO dbdatakit_runner_main;` for each login. [state-logins.md](state-logins.md#granting) lists the rights each
+   login needs.
+
+Then start the host service without waiting for it. At its first start each service writes its own `state:` section and waits up to 3 minutes for
+its login's password:
+
+```
+$ sudo systemctl enable --now --no-block dbdatakit
+```
+
+Store each login's password in its service's own secret store, from standard input, once `dbdatakit status` lists the service's container. The
+host starts the console first and the other services once the console is healthy:
+
+```
+$ sudo docker exec -i dbdatakit-console dbdatakit-console secret set dbdatakit:server:state:host --stdin < console-password.txt
+stored dbdatakit:server:state:host
+```
+
+Do the same for `dbdatakit-gateway`, `dbdatakit-runner` and `dbdatakit-workspace`. A service whose password is not stored within the 3 minutes
+stops, and the host starts it again. When every service runs, each answers its health check:
+
+```
+$ sudo dbdatakit status
+console    running, healthy
+gateway    running, healthy
+runner     running, healthy
+workspace  running, healthy
+```
+
+Running the install again puts the program of the release in place and keeps the files that are already there:
+
+- `host.yaml` is there: the install keeps it, since the administrator may have changed it. When the file names other images than the release's, the
+  install says which services differ. To run the release's images, copy their lines from the release's `images.json` into the file and restart the
+  host service.
+- The unit is the same: the install says `The unit /etc/systemd/system/dbdatakit.service is up to date.` and changes nothing.
+
+An install without `--system`, or on another system than Linux, puts the program in place for the user who ran it and writes neither file.
+
 ## Run it
 
 ```
@@ -37,6 +117,8 @@ dbdatakit check  [--settings <file>]     # checks the settings and that the plat
 dbdatakit status [--settings <file>]     # prints each service's container, whether it runs and its health
 dbdatakit key export <file> [--settings <file>]   # writes the host's master key, sealed under a passphrase
 dbdatakit key import <file> [--settings <file>]   # reads a master key another host exported
+dbdatakit service unit [--settings <file>]        # prints the host service's systemd unit
+dbdatakit settings init --images <images.json> [--settings <file>]   # writes the settings file for a release's images, when there is none
 ```
 
 Every command reads `/etc/dbdatakit/host.yaml` unless `--settings` names another file. The host service runs as root, since the platform's socket
@@ -66,6 +148,7 @@ schema: host/1
 platform: /var/run/docker.sock          # rootful Podman: /run/podman/podman.sock
 folders: /etc/dbdatakit                 # each service's host folder is folders/<service>
 watch_seconds: 5                        # how often the host looks at its containers
+runtime: ghcr.io/example/dbdatakit-runtime@sha256:<digest>   # the image of the sandboxed runs
 services:
   console:
     image: ghcr.io/example/dbdatakit-console@sha256:<digest>
@@ -89,6 +172,9 @@ state:                                  # the state database of every service ("
 - `publish` lists the container's ports that the machine's addresses publish, at the same number. Each port must be in the service's own block
   ([install.md](install.md#ports)). When the line is missing, the console publishes 7800, the Gateway publishes 7821 (Flight SQL), and the Runner
   and the Workspace publish nothing.
+- `runtime` names the image the host starts sandboxed runs from ("Sandboxed runs"), pinned like the services' images. It is the image `runtime` of
+  the release. Without it, the host answers every request for a run as unavailable, and the Runner and the Workspace do what their setting
+  `sandbox.missing` says ([sandbox.md](sandbox.md#when-no-sandbox-answers)). The host writes a warning at its start when the line is missing.
 - `platform`, `folders` and `watch_seconds` are optional and have the defaults shown.
 - `state` is optional. It names the database server and the database every service keeps its state in. The connection names no login and no
   password; the host refuses a connection that names either. Without `state`, each service's own settings file names its database.
@@ -120,11 +206,9 @@ itself, and every service gets the same options:
 - the host name is the service's name (`runner`), so the console calls the service back at that name;
 - the ports `publish` names, and no others;
 - the platform's restart policy is off, since the host itself starts a container that stops;
-- the image's own environment variables. The Gateway gets one more from the host, the same on every machine:
-  `DBDATAKIT_Gateway__Management__Listen=https://0.0.0.0:7822`. The Gateway's image keeps its management API on the container's loopback address,
-  where the console cannot call it from its own container. With this variable the Gateway listens on its container's addresses, which the console
-  and the Runner reach over their networks. The port is published on the machine only when `publish` names 7822. The settings file holds no
-  variables, so an administrator cannot add one.
+- the image's own environment variables, and no other. The settings file holds no variables, so an administrator cannot add one. The Gateway's
+  image listens on its management port, 7822, on the container's addresses, where the console and the Runner reach it over their networks. The
+  machine's addresses publish 7822 only when `publish` names it.
 
 Each service joins one network for each service it calls or is called by ([architecture.md](architecture.md#who-calls-whom)). On each network the
 other service reaches it by its name:
@@ -178,6 +262,10 @@ When `serve` starts, the host compares what runs on the platform with its settin
 - A container the host made belongs to a service the settings no longer list: the host removes the container and keeps its volume.
 - A container of the same name exists that the host did not make: the host does not touch it and does not start that service. Remove or rename
   that container.
+
+Before it starts the services, the host removes what is left of the sandboxed runs of its last start: each run's container and volume, and the
+shared volumes ("Sandboxed runs"). The Runner and the Workspace share their files again for their next runs. A failure to remove them stops the
+start.
 
 ## Joining the services
 
@@ -287,7 +375,8 @@ Each service container reaches the host through an endpoint of its own: the Unix
 host serves it this way:
 
 1. Once the container runs, the host starts a relay process in it with Docker's exec: `dotnet /host/relay/dbdatakit-relay.dll
-   /tmp/dbdatakit-host/host.sock`, as the container's own account. The relay comes from the host's `relay` folder, which the release puts beside the
+   /tmp/dbdatakit-host/host.sock`, as the container's own account. In the Runner's and the Workspace's containers the relay gets a second socket,
+   `/tmp/dbdatakit-host/runs.sock`: the host opens a connection to it for each connection a sandboxed run makes ("Sandboxed runs"). The relay comes from the host's `relay` folder, which the release puts beside the
    `dbdatakit` program, so the relay and the host are always of the same release.
 2. The relay listens on the socket and tells the host it is ready. It carries every connection made to the socket over its standard input and output,
    in the frames of the relay's framing ([sandbox.md](sandbox.md#the-relays-framing)).
@@ -323,6 +412,60 @@ name none:
 
 ```
 {"api":1,"call":"state"}   -> {"state":{"engine":"postgres","connection":"Host=db.example.com;Port=5432;Database=dbdatakit"}}
+```
+
+The Runner's and the Workspace's containers also ask for sandboxed runs with the calls `limits`, `share` and `run` ("Sandboxed runs"). Any other
+container is refused them:
+
+```
+{"api":1,"call":"run","request":{...}}         -> from the Gateway's container: {"error":"the gateway's container may not ask for sandboxed runs;
+                                                  only the Runner's and the Workspace's may"}
+```
+
+## Sandboxed runs
+
+The Runner runs tasks written for hosted connections in a sandbox, and the Workspace runs its app builds there ([sandbox.md](sandbox.md)). In a
+host container, a service finds `DBDATAKIT_HOST_ENDPOINT` set and asks the host for each run through its endpoint. The host starts the run in the
+same container platform as the services. The container of a run has:
+
+- no network: the container has only a loopback interface;
+- the account 65534 (`nobody`), a read-only root and an in-memory `/tmp`;
+- no capabilities, `no-new-privileges` and a small init as its first process;
+- the limits on memory, CPUs, processes and time that the request asks for, within the same ceilings as the launcher's defaults;
+- a fresh volume of its own at `/work`, and each folder the service shared at `/input/<path>`, read only.
+
+The run sees no file of the service's container, so it never sees the service's keytab, ticket cache or secret store. Its variables are the ones
+the request names: no `KRB5*` variable and no `DBDATAKIT_HOST_ENDPOINT` reach it.
+
+A run goes this way on one connection of the service's endpoint:
+
+1. The service sends the request. The host checks it with the launcher's checks ([sandbox.md](sandbox.md#a-request)) and answers with the run's id:
+   `{"api":1,"call":"run","request":{...}}` gets `{"run":"0ace31ed8e0fc6d6c22d55c908b40458"}`. A request the checks refuse gets `{"error":"..."}`.
+2. The service writes the run's inputs into a folder of its own, then sends `{"start":true}` and the folder as a tar archive.
+3. The host makes the run's volume and container, and starts the relay as the container's first process. It runs `tar -x` in the container, as
+   the run's account, to put the inputs into `/work`. Then it runs the request's command in `/work`.
+4. While the command runs, each connection the run makes to `/tmp/dbdatakit-relay/<name>` reaches the service: the host carries it into the
+   service's container, to `runs.sock`, and the service joins it to the socket `<name>` of the run's folder. The Runner serves a task's hosted
+   connections this way.
+5. When the command ends, the host answers with its exit code and output. The service sends `{"outputs":true}`, and the host runs `tar -c` in the
+   container and sends `/work` back. The service writes it into its folder. It takes only folders and regular files, and never writes outside
+   the folder or through a link.
+6. The host removes the run's container and volume when the service closes the connection. A service whose process ends closes it too, so a
+   crashed service leaves no run behind.
+
+At its time limit the host kills the run and answers that it timed out, and the service gets no outputs back.
+
+A service shares the files its runs read, such as a package version or the Bun program of the app builds, with the call `share`. The host keeps
+each shared folder in a volume of its own, filled once by a container that runs `tar -x` and then mounted read only into each run that names it. A
+share belongs to the service that made it: the Runner's runs never see the Workspace's shares. A second `share` of the same path answers
+`{"shared":true}` without taking any files, so every run reads the same files until the host restarts.
+
+The image of the runs is the one `runtime` names. It must have a folder `/work` that the account 65534 owns, which the release's runtime image
+has. A new volume takes the owner of the image's folder it is mounted on, so an image without it fails each run with:
+
+```
+The host could not copy the run's files into its volume (tar exited with 2): tar: ...: Permission denied The runtime image ... must have a folder
+/work that the account 65534:65534 owns.
 ```
 
 ## The key of each service
@@ -370,9 +513,8 @@ undoes the import.
 
 - **Planned:** the host makes each service's login and stores its password in the service's store itself, on an external server or on a
   PostgreSQL or SQL Server container the host starts.
-- **Planned:** `install.sh` installs the host service as the systemd unit `dbdatakit` from its release, with the images pinned by digest.
 - **Planned:** the host service runs on Windows, on wslc. There the containers end when the host's session ends, so the host starts them again at
   its start instead of adopting them. The host keeps its master key under DPAPI for the machine, and starts each container's relay with wslc's process
   calls.
 - **Planned:** upgrades by image with a way back, the host's event-log entries, and its configuration, backup and log commands.
-- **Planned:** the host service runs sandboxed runs for the Runner and the Workspace, in place of the sandbox launcher.
+- **Planned:** sandboxed runs on Windows, on wslc, through the host as on Linux; runs on gVisor where Docker has `runsc`.

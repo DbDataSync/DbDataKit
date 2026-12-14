@@ -2,5 +2,8 @@
   <ItemGroup>
     <Using Include="Xunit" />
     <ProjectReference Include="..\..\src\DbDataKit.Apps.Bundling\DbDataKit.Apps.Bundling.csproj" />
+    <!-- the host service's runs, served in the test as the host serves them to the Workspace's container -->
+    <ProjectReference Include="..\..\src\DbDataKit.Host\DbDataKit.Host.csproj" />
   </ItemGroup>
+  <Import Project="..\DbDataKit.Host.TestRelay\relay-beside.targets" />
 </Project>

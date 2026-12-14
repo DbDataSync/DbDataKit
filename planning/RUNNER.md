@@ -47,7 +47,7 @@ way an unsandboxed version is allowed, labelled and audited.
 
 ## Needs from other subjects
 
-- CTRSANDBOX-1: RUNNER-2 (limits) and RUNNER-3 (an account per task) are to be rewritten against runs the host service starts, whose limits and user are the container's; a `setuid` helper does not fit a service image with no root.
+- RUNNER-2 (limits) and RUNNER-3 (an account per task) are to be rewritten against the runs the host service starts (`docs/host-service.md`, "Sandboxed runs"), whose limits and user are the container's; a `setuid` helper does not fit a service image with no root.
 
 ## Proposed decisions
 

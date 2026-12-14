@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!-- host-test-service: a stand-in service for the host's tests, run with dotnet inside a test image. It opens a secret store in /volume the way every
-       service opens its own, through the key protection the host's endpoint chooses. The tests copy its build output into the image. -->
+       service opens its own, through the key protection the host's endpoint chooses, and asks the host for a sandboxed run as the Runner does; in that
+       run it is the probe of what the run sees. The tests copy its build output into the image. -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <AssemblyName>host-test-service</AssemblyName>
@@ -10,5 +11,6 @@
   </PropertyGroup>
   <ItemGroup>
     <DbDataKitReference Include="Secrets.Windows" />
+    <DbDataKitReference Include="Sandbox" />
   </ItemGroup>
 </Project>

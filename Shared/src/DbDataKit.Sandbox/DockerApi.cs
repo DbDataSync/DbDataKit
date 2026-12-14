@@ -200,6 +200,16 @@ public sealed class DockerApi : IDisposable
         if (response.StatusCode != HttpStatusCode.NotFound) await EnsureAsync(response, $"remove the network {name}", cancel);
     }
 
+    /// <summary>The names of the volumes that carry the label <paramref name="label"/> (<c>name</c> or <c>name=value</c>).</summary>
+    public async Task<IReadOnlyList<string>> ListVolumesAsync(string label, CancellationToken cancel)
+    {
+        var filters = Uri.EscapeDataString(JsonSerializer.Serialize(new Dictionary<string, string[]> { ["label"] = [label] }));
+        using var response = await Call(() => http.GetAsync($"volumes?filters={filters}", cancel));
+        await EnsureAsync(response, "list volumes", cancel);
+        var list = await response.Content.ReadFromJsonAsync<JsonObject>(cancel);
+        return list?["Volumes"] is JsonArray volumes ? [.. volumes.Select(v => v!["Name"]!.GetValue<string>())] : [];
+    }
+
     /// <summary>Removes a volume; one that is not there is left as it is.</summary>
     public async Task RemoveVolumeAsync(string name, CancellationToken cancel)
     {
