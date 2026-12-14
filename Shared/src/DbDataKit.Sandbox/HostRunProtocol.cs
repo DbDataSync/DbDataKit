@@ -56,14 +56,18 @@ public static class HostRunProtocol
     {
         await using (var chunks = new ChunkWriter(stream))
         {
+            var written = 0;
             await using (var tar = new TarWriter(chunks, TarEntryFormat.Pax, leaveOpen: true))
-                await WriteEntriesAsync(tar, folder, "", skip, cancel).ConfigureAwait(false);
+                written = await WriteEntriesAsync(tar, folder, "", skip, cancel).ConfigureAwait(false);
+            // a writer with no entry writes nothing at all, which tar refuses as no archive; an empty archive is its two zero blocks
+            if (written == 0) await chunks.WriteAsync(new byte[1024], cancel).ConfigureAwait(false);
             await chunks.EndAsync(cancel).ConfigureAwait(false);
         }
     }
 
-    private static async Task WriteEntriesAsync(TarWriter tar, string folder, string prefix, IReadOnlyCollection<string> skip, CancellationToken cancel)
+    private static async Task<int> WriteEntriesAsync(TarWriter tar, string folder, string prefix, IReadOnlyCollection<string> skip, CancellationToken cancel)
     {
+        var written = 0;
         foreach (var path in Directory.EnumerateFileSystemEntries(folder).Order(StringComparer.Ordinal))
         {
             var name = prefix + Path.GetFileName(path);
@@ -71,8 +75,10 @@ public static class HostRunProtocol
             var info = new FileInfo(path);
             var isFolder = info.Attributes.HasFlag(FileAttributes.Directory) && info.LinkTarget is null;
             await tar.WriteEntryAsync(path, isFolder ? name + "/" : name, cancel).ConfigureAwait(false);
-            if (isFolder) await WriteEntriesAsync(tar, path, name + "/", skip, cancel).ConfigureAwait(false);
+            written++;
+            if (isFolder) written += await WriteEntriesAsync(tar, path, name + "/", skip, cancel).ConfigureAwait(false);
         }
+        return written;
     }
 
     /// <summary>

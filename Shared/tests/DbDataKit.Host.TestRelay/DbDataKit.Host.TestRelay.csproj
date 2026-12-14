@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- dbdatakit-relay for the tests of the services that ask the host service for sandboxed runs: the host starts it as the first process of each
+       run's container, as it starts its own relay. Tests reference it through relay-beside.targets, which copies it into relay/ beside them.
+       InProcessHost.cs is not part of it: the tests compile that file themselves. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>dbdatakit-relay</AssemblyName>
+    <UseAppHost>false</UseAppHost>
+    <RollForward>LatestMajor</RollForward>
+    <IsPackable>false</IsPackable>
+    <UseMicrosoftTestingPlatformRunner>false</UseMicrosoftTestingPlatformRunner>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Remove="xunit.v3" />
+    <PackageReference Remove="Microsoft.Testing.Extensions.Retry" />
+    <Compile Remove="InProcessHost.cs" />
+    <ProjectReference Include="..\..\src\DbDataKit.Sandbox.Relay\DbDataKit.Sandbox.Relay.csproj" />
+  </ItemGroup>
+</Project>

@@ -36,7 +36,10 @@ public sealed class HostEndpointDockerTests : IClassFixture<HostEndpointDockerTe
         if (engine.Docker is { } docker)
         {
             using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(1));
-            foreach (var id in await docker.ListAsync($"{ServiceContainerSpec.HostLabel}={prefix}", timeout.Token)) await docker.RemoveAsync(id, timeout.Token);
+            // a run's container the host is still removing answers 409; the volumes below wait for it
+            foreach (var id in await docker.ListAsync($"{ServiceContainerSpec.HostLabel}={prefix}", timeout.Token))
+                try { await docker.RemoveAsync(id, timeout.Token); } catch (InvalidOperationException e) when (e.Message.Contains("(409)", StringComparison.Ordinal)) { }
+            await Until(async () => (await docker.ListAsync($"{ServiceContainerSpec.HostLabel}={prefix}", timeout.Token)).Count == 0, "the test's containers to go");
             await docker.RemoveNetworkAsync($"{prefix}-gateway-runner", timeout.Token);
             foreach (var volume in await docker.ListVolumesAsync($"{ServiceContainerSpec.HostLabel}={prefix}", timeout.Token)) await docker.RemoveVolumeAsync(volume, timeout.Token);
             foreach (var service in new[] { "gateway", "runner" }) await docker.RemoveVolumeAsync($"{prefix}-{service}", timeout.Token);

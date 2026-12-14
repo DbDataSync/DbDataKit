@@ -15,6 +15,23 @@ public sealed class HostRunProtocolTests : IDisposable
     public void Dispose() => Directory.Delete(root, recursive: true);
 
     [Fact]
+    public async Task An_empty_folder_travels_as_an_empty_archive_which_tar_takes()
+    {
+        var from = Directory.CreateDirectory(Path.Combine(root, "empty")).FullName;
+        await File.WriteAllTextAsync(Path.Combine(from, "runner.sock"), "", Cancel);
+
+        var wire = new MemoryStream();
+        await HostRunProtocol.WriteFolderAsync(from, wire, ["runner.sock"], Cancel);
+
+        // the archive's two zero blocks in one chunk, then the end
+        Assert.Equal(4 + 1024 + 4, wire.Length);
+        wire.Position = 0;
+        var to = Directory.CreateDirectory(Path.Combine(root, "to")).FullName;
+        await HostRunProtocol.ExtractAsync(wire, to, Cancel);
+        Assert.Empty(Directory.EnumerateFileSystemEntries(to));
+    }
+
+    [Fact]
     public async Task A_folder_travels_in_chunks_with_its_folders_files_and_modes_and_without_the_entries_named_to_skip()
     {
         var from = Directory.CreateDirectory(Path.Combine(root, "from")).FullName;
