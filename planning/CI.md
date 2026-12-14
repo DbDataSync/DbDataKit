@@ -136,28 +136,6 @@ the launcher check and the spike) matter more, since wslc becomes the production
 
 ## Proposed decisions
 
-### CI-P57: where `apt-install.sh` gets Ubuntu's packages on a runner that has no source for them (default, awaiting the owner)
-
-**Context.** Some runners of GitHub's `ubuntu-26.04` image `20261207.23` on AWS started with Microsoft's package source alone, so every Ubuntu
-package was "Unable to locate" (`gateway / linux` twice, `console / playwright` once, 2026-12-10). The packages have the same names on 24.04 and
-26.04, so the jobs stay on `ubuntu-latest`. `scripts/apt-install.sh` now checks, after its `apt-get update`, that apt has a source for Ubuntu's
-archive, and when it has none writes `/etc/apt/sources.list.d/apt-install-ubuntu.sources` for `http://archive.ubuntu.com/ubuntu` (the release,
-its updates and its security pocket, `main universe`) and updates again (docs/ci-lessons.md, "Package mirror outages").
-
-**Scenario.** The gateway's `linux` job draws such a runner. The saved packages cannot be used there, so the script prints that apt has no source
-for Ubuntu's archive, adds one, downloads `unixodbc-dev` from `archive.ubuntu.com` and the job goes on.
-
-**Options.**
-
-- **A. Add `archive.ubuntu.com` (built).** Works on any Ubuntu runner and in any region; the download comes from Canonical's main servers, not
-  the runner's nearby mirror, so it is slower and depends on those servers.
-- **B. Add the image's own mirror list** (`mirror+file:/etc/apt/apt-mirrors.txt`) when the file exists, and `archive.ubuntu.com` otherwise. The
-  lists match the saved packages' file names, so the saved packages could be used, but it relies on a file of GitHub's image that was in an
-  unknown state on the broken runners.
-- **C. Pin the jobs that install packages to `ubuntu-24.04`.** Does not help if a 24.04 image breaks the same way, and has to be undone later.
-
-**Recommendation.** A: it is the simplest, it was proven on `ubuntu-24.04` and `ubuntu-26.04` runners whose sources were taken away, and such
-runners are rare.
 ## Open designs
 
 ### Replacing the Microsoft retry package
