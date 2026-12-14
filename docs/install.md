@@ -105,8 +105,13 @@ drwx------ 2 10101 10101 4096 Dec 12 10:00 console
 drwx------ 2 10103 10103 4096 Dec 12 10:00 runner
 ```
 
-Each service needs its state database before its first start: a service refuses to start without one. Name it in the `state:` section of the
-service's settings file in its host folder. Write the file as the service's account, readable by it alone:
+Each service needs its state database before its first start: a service refuses to start without one. There are two ways to name it:
+
+- The host's settings name one database for every service, in their `state:` section. Each service writes its own `state:` section from it at its
+  first start, with a login of its own, and reads the login's password from its own secret store
+  ([host-service.md](host-service.md#the-state-database)). Pick this to keep every service on one database server with no password in a file.
+- The `state:` section of the service's settings file in its host folder names the database. Pick this for a service whose database differs from
+  the others'. Write the file as the service's account, readable by it alone:
 
 | Service | Settings file in its host folder |
 | --- | --- |
@@ -129,7 +134,7 @@ The host joins the Gateway, the Runner and the Workspace to the console that run
 ([host-service.md](host-service.md#joining-the-services)). A service whose console runs on another machine joins it with the `pair` command that
 console prints ([Pairing](#pairing)).
 
-The host does not yet give the services their state database or install itself as a systemd unit ([host-service.md](host-service.md#planned-changes)).
+The host does not yet make the services' logins or store their passwords, and does not yet install itself as a systemd unit ([host-service.md](host-service.md#planned-changes)).
 
 ## The Gateway's configuration repository
 

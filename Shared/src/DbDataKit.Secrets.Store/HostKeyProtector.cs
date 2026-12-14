@@ -13,6 +13,8 @@ namespace DbDataKit.Secrets.Store;
 /// <list type="bullet">
 /// <item><c>{"api":1,"call":"key"}</c> answers <c>{"key":"&lt;base64 of 32 bytes&gt;"}</c>, the key the host derives for this container's service;
 /// a request that adds <c>"service":"runner"</c> is answered only when it names the caller's own service.</item>
+/// <item><c>{"api":1,"call":"state"}</c> answers <c>{"state":{"engine":"postgres","connection":"Host=db;Database=dbdatakit"}}</c>, the state database
+/// the host's settings name, with no login and no password, or <c>{"state":null}</c> when they name none.</item>
 /// <item>Any refusal is <c>{"error":"&lt;why&gt;"}</c>, and the connection stays open for the next request.</item>
 /// </list>
 /// Design: docs/host-service.md#the-host-api
@@ -51,9 +53,51 @@ public static class HostApiProtocol
     /// <param name="wait">How long to wait for the endpoint.</param>
     public static byte[] GetKey(string endpoint, string? service, TimeSpan wait)
     {
-        var path = SocketPath(endpoint);
         var request = new JsonObject { ["api"] = Version, ["call"] = "key" };
         if (service is not null) request["service"] = service;
+        var answer = Ask(endpoint, request, wait, "its key");
+        var text = answer["key"] is JsonValue k && k.TryGetValue<string>(out var s) ? s : null;
+        byte[] key;
+        try
+        {
+            key = Convert.FromBase64String(text ?? "");
+        }
+        catch (FormatException e)
+        {
+            throw new InvalidDataException($"The host service's answer on {endpoint} holds no key in base64.", e);
+        }
+        if (key.Length != KeyRing.KeyLength)
+        {
+            CryptographicOperations.ZeroMemory(key);
+            throw new InvalidDataException($"The host service's answer on {endpoint} holds a key of {key.Length} bytes, not {KeyRing.KeyLength}.");
+        }
+        return key;
+    }
+
+    /// <summary>
+    /// Asks the host for the state database its settings name for this container's service (the call <c>state</c>): the engine and a connection that
+    /// names the server and the database, with no login and no password. Null when the host's settings name no state database. Waits for the
+    /// endpoint as <see cref="GetKey"/> does.
+    /// Design: docs/host-service.md#the-state-database
+    /// </summary>
+    public static HostGivenState? GetState(string endpoint, TimeSpan wait)
+    {
+        var answer = Ask(endpoint, new JsonObject { ["api"] = Version, ["call"] = "state" }, wait, "its state database");
+        if (answer["state"] is not JsonObject state) return null;
+        var engine = state["engine"] is JsonValue e && e.TryGetValue<string>(out var engineText) ? engineText : null;
+        var connection = state["connection"] is JsonValue c && c.TryGetValue<string>(out var connectionText) ? connectionText : null;
+        if (string.IsNullOrWhiteSpace(engine) || string.IsNullOrWhiteSpace(connection))
+            throw new InvalidDataException($"The host service's answer on {endpoint} names a state database without its engine or its connection.");
+        return new HostGivenState(engine, connection);
+    }
+
+    /// <summary>
+    /// One request to the host, and its answer. While the endpoint is not there yet, or closes before it answers, it tries again until
+    /// <paramref name="wait"/> has passed; a refusal from the host throws at once, naming <paramref name="what"/> the container asked for.
+    /// </summary>
+    public static JsonObject Ask(string endpoint, JsonObject request, TimeSpan wait, string what)
+    {
+        var path = SocketPath(endpoint);
         var until = DateTime.UtcNow + wait;
         Exception? last = null;
         while (true)
@@ -70,23 +114,8 @@ public static class HostApiProtocol
             if (answer is not null)
             {
                 if (answer["error"] is JsonValue error)
-                    throw new InvalidOperationException($"The host service refused this container its key: {error.GetValue<string>()}");
-                var text = answer["key"] is JsonValue k && k.TryGetValue<string>(out var s) ? s : null;
-                byte[] key;
-                try
-                {
-                    key = Convert.FromBase64String(text ?? "");
-                }
-                catch (FormatException e)
-                {
-                    throw new InvalidDataException($"The host service's answer on {endpoint} holds no key in base64.", e);
-                }
-                if (key.Length != KeyRing.KeyLength)
-                {
-                    CryptographicOperations.ZeroMemory(key);
-                    throw new InvalidDataException($"The host service's answer on {endpoint} holds a key of {key.Length} bytes, not {KeyRing.KeyLength}.");
-                }
-                return key;
+                    throw new InvalidOperationException($"The host service refused this container {what}: {error.GetValue<string>()}");
+                return answer;
             }
             if (DateTime.UtcNow >= until)
                 throw new IOException($"The host service's endpoint {endpoint} did not answer within {wait.TotalSeconds:0} seconds ({last?.Message ?? "it closed the connection"}); the host starts it in the container just after the container starts.", last);
@@ -127,6 +156,11 @@ public static class HostApiProtocol
         }
     }
 }
+
+/// <summary>The state database the host's settings name, as the host API gives it to a service container.</summary>
+/// <param name="Engine">The engine as the host's settings write it: <c>postgres</c> or <c>mssql</c>.</param>
+/// <param name="Connection">The connection string of the server and the database, with no login and no password: the service adds its own login and the reference to its password.</param>
+public sealed record HostGivenState(string Engine, string Connection);
 
 /// <summary>
 /// Key protection kind 4: a data key of the key ring wrapped with AES-256-GCM under a key the host service gives this container through its endpoint

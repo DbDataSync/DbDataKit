@@ -129,7 +129,6 @@ which CTRIMAGE-5 removes with the code they check (`planning/plans/CONTAINERS/PH
 | INSTALLER-19 | Clean break messages for what leaves with the old pairing (`docs/install.md`, "Clean break"): `bundle.json` and `--announce-listen` (the console refuses to start), `DBDATAKIT_ANNOUNCE_URL` (a warning at every start), the old default ports (the release notes, `docs/suite-single-server-install.md` and the Servers page), a `server.yaml` listing a console paired the old way (a warning at start; the pairing not used), old `instances.yaml` entries (marked on the Servers page with the generated command), `server pair`, `instance add --code`, `instance pending`, `instance confirm`, `bundle init` (answered as unknown commands, exit 2). The rows about Windows registrations, `bin\<version>` copies and folder owners go with CTRIMAGE-5 | none | S | one test per row: each finding gives its message, exit code or warning; the old-port row is checked by `check_docs_commands.py` and a test that the Servers page shows the reported address |
 | INSTALLER-38 | The identity home of a Gateway group protects its signing keys with the group's session key (`dbdatakit:gateway:state:session-key`, the key the console hands at the join), so no second key is copied by hand between instances: an instance that holds `dbdatakit:gateway:identity:signing-keys` reads the signing keys once with it at its next start, protects them again with the session key and removes that secret; an instance whose state still has keys protected with the old secret, and which does not hold it, refuses to start naming it; `DbDataGateway/README.md` and `docs/install.md` stop telling the administrator to copy it | none | S | Servers suite (`GroupJoinByTokenTests`): a second Gateway instance joined to a group by token starts its identity home and accepts a token the first instance's home issued, with no secret copied; a Gateway test: a state whose signing keys are protected with `dbdatakit:gateway:identity:signing-keys` opens after the change with the session key alone and the old secret is gone |
 | INSTALLER-20 | Delete the old pairing and install code: `PairingCodes`, `pairing-codes.json`, the code verbs (`server pair`, `instance add --code`), `PairingClient`'s code exchange, the announcement, the bundle (`bundle/1` leaves `docs/formats.json` and `docs/ui-editors.md`), the group join route, and the console's operations that pair by a code or the announcement (`server pair`, `server pending-list`, `server confirm`, `server reject`, and `server join`'s code input, in `ServerAreaOperations.cs`) with their tools on the console's `/mcp`. Voids: the Gateway pairing of the Store command line (`dbdatastore gateway add`, with PUBLISHING-2). With it: `DbDataKit/docs/scale-out.md` is rewritten for joins by token (state move, another Gateway instance, a server on another machine) | INSTALLER-19 | M | the suites pass with those types gone; the removed verbs are answered as unknown verbs; `check_formats.py` and `check_ui_editors.py` pass without `bundle`; `ConsoleScaleOutTests` follow the document's commands |
-| INSTALLER-21 | A service writes its own `state:` settings at its first start from what the host service passes (the engine, and the connection with a secret reference), never a password, by `state init --topology install` (`docs/state-logins.md`): the login `dbdatakit_<service>[_<group>]`, its schemas and registry; one login per service and group | none | M | a test starts a service container with the host's state settings on SQL Server and on PostgreSQL, and it starts with the login it names; a password in the settings is refused |
 | INSTALLER-28 | Serving groups upgrade rolling, draining first, by image under the host service (waits for the first stable release) | TESTING-5, CTRHOST-4 | L | the servers suite upgrades a two-instance group with a query running; no query fails; the second instance waits for the first |
 
 ## Needs from other subjects
@@ -156,6 +155,56 @@ Moved from ENDPOINTS, whose listeners are built, because each overlaps this subj
 
 *Why here:* "The console's status and pairing calls" include code pairing, which INSTALLER-20 deletes; which calls carry `traceparent` depends on what survives.
 
+## Proposed decisions
+
+### INSTALLER-P74: how the host passes a service its state database (default, awaiting the owner)
+
+Example: Ben writes `state: { engine: postgres, connection: "Host=db.example.com;Port=5432;Database=dbdatakit" }` in `/etc/dbdatakit/host.yaml`
+and starts the host. The Runner starts with no `state:` section, asks the host through its endpoint, and writes `/etc/dbdatakit/runner/server.yaml`
+with `Username=dbdatakit_runner_main;Password=secret:dbdatakit:server:state:host` and its own schemas.
+
+Options:
+
+- (a) Built: the host API call `state` (`{"api":1,"call":"state"}`) answers the engine and the connection; the service adds its login and the
+  password's reference and writes its section once, at its first start. Nothing extra lands in the host folder, and each container is answered as
+  itself, as for its key.
+- (b) The host writes a file into the service's host folder (as it writes `join-request.yaml`), which the service reads and deletes at its start.
+  It works before the endpoint answers, but leaves one more file in the folder people edit.
+
+Recommendation: (a).
+
+### INSTALLER-P75: how the login's password reaches the service (default, awaiting the owner)
+
+Example: the Runner has written its state section and its store has no `dbdatakit:server:state:host` yet. It says so on standard error and waits;
+`docker exec -i dbdatakit-runner dbdatakit-runner secret set dbdatakit:server:state:host --stdin` stores the password, and the Runner starts with its
+login within a second.
+
+Options:
+
+- (a) Built: the service waits at its state step, up to 3 minutes, for the secret in its own store; the host (CTRHOST-10) or the administrator
+  stores it with the service's `secret set` in the running container. The console and the Runner got a `secret` noun for this, and the Runner's
+  state now reads a `secret:` reference from its store after the environment. The secret's name is fixed: `dbdatakit:server:state:host`.
+- (b) The host API's `state` answer carries the password too, and the service stores it itself. No wait and no command in the container, but the
+  host has to keep every login's password (a stored format of the host's), which CTRHOST-10's row does not have.
+
+Recommendation: (a), which is the way CTRHOST-10's row has the host store the password.
+
+### INSTALLER-P76: one database for every service of a host, written once (default, awaiting the owner)
+
+Example: the host's `state:` names `dbdatakit` on db.example.com. The console, the Gateway, the Runner and the Workspace each use that database
+with their own login and schemas (`state init --topology install`). Ben later changes the host's `state:` to another server: services that have
+already written their section stay on the first one until `state move` moves them.
+
+Options:
+
+- (a) Built: one database per host, the install topology; a service whose settings file names its state keeps it; the host's section is read only
+  at a service's first start. The login's group is the one the service's `state` commands use by default (`main`), so a Gateway or Runner of
+  another group started by the host would need its own section.
+- (b) A `state:` per service in `host.yaml` (the service topology, one database per service), and a host that rewrites the services' sections when
+  its own changes.
+
+Recommendation: (a); (b) is a task of its own if a machine needs services on different servers.
+
 ## Shared areas touched
 
 - New `Shared/src/DbDataKit.Hosting.Startup`; `DbDataKit.Web` (pairing, join), `DbDataKit.Hosting.Cli` (`ServiceCommand`, `HostingNouns`),
@@ -173,4 +222,5 @@ Moved from ENDPOINTS, whose listeners are built, because each overlaps this subj
 - The console's state: join tokens are the `join_token` table of the `trust` module (kept under the group `console`); the console's Add a server
   screen lists the waiting ones and cancels them.
 - `DbDataKit.Cli` (one-word commands: `Noun.Command`), `DbDataKit.State` (`StateLogins.Name`: the console's login names no group).
+- `DbDataKit.State.Cli` (`HostStateSettings`: the state section a service writes from the host), `DbDataKit.Secrets.Store` (`HostApiProtocol.GetState`), `DbDataKit.Host` (the `state:` section of `host.yaml` and the host API's `state` call), `DbDataKit.Secrets.Cli` (the `secret` noun opens its store when a verb runs).
 - `DbDataKit.State.Api` (`GET trust`: every kind with its keys), `DbDataKit.Runner.Api` (its route on the Runner); `docs/release-notes-pending.md` (the console's publisher key, the command lines that stopped publishing).
