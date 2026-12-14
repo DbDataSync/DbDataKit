@@ -2,13 +2,14 @@ using DbDataBuild.Core;
 using DbDataBuild.Core.Questions;
 using DbDataBuild.Planning;
 using DbDataBuild.State;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;
 
 public class PlanDocumentTests
 {
     private static Plan Sample() => new(
-        "2026-10-12-abcd1234", "sqlserver", "4af31c2", true, "0.1.0",
+        "2026-10-12-abcd1234", EngineNames.SqlServer, "4af31c2", true, "0.1.0",
         [new ObjectBase("marts.fct", ObjectState.InSync, new string('a', 64), new string('a', 64)), new ObjectBase("marts.new", ObjectState.Missing, null, null)],
         [new ResolvedAnswer("Q-history-marts.fct.discount_code", "not_backfilled", null, "No history in source.", AnswerSource.File), new ResolvedAnswer("Q-rename-marts.fct.a", "rename_to", "b \"quoted\"", null, AnswerSource.Interactive)],
         [
@@ -51,7 +52,7 @@ public class PlanDocumentTests
     [Fact]
     public void An_empty_plan_round_trips()
     {
-        var plan = new Plan("2026-10-12-00000000", "postgres", null, false, "0.1.0", [], [], [], []);
+        var plan = new Plan("2026-10-12-00000000", EngineNames.Postgres, null, false, "0.1.0", [], [], [], []);
         var diags = new List<Diagnostic>();
         var parsed = PlanDocument.Parse(PlanDocument.Serialize(plan), "plan.yml", diags);
         Assert.Empty(diags);
@@ -152,7 +153,7 @@ public class PlanDocumentTests
         Assert.Contains("`DDB-430` marts.x changed.", md);
         Assert.Contains("## Noticed but NOT done", md);
         Assert.Contains("```sql\nALTER TABLE [marts].[fct]", md);
-        Assert.Contains("nothing to do", PlanReport.Markdown(new Plan("p", "sqlserver", null, false, "0.1.0", [], [], [], [])));
+        Assert.Contains("nothing to do", PlanReport.Markdown(new Plan("p", EngineNames.SqlServer, null, false, "0.1.0", [], [], [], [])));
     }
 
     // ----- the published JSON Schema agrees with the writer and the parser -----
@@ -163,7 +164,7 @@ public class PlanDocumentTests
     public void What_the_writer_produces_satisfies_the_published_schema()
     {
         Assert.True(SchemaOk(PlanDocument.Serialize(Sample())));
-        Assert.True(SchemaOk(PlanDocument.Serialize(new Plan("2026-10-12-00000000", "postgres", null, false, "0.1.0", [], [], [], []))));
+        Assert.True(SchemaOk(PlanDocument.Serialize(new Plan("2026-10-12-00000000", EngineNames.Postgres, null, false, "0.1.0", [], [], [], []))));
     }
 
     [Theory]

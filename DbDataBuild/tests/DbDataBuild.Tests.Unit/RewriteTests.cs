@@ -2,6 +2,7 @@ using DbDataBuild.Cli;
 using DbDataBuild.Core;
 using DbDataBuild.Models;
 using DbDataBuild.Targets.Rules;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;
 
@@ -31,7 +32,7 @@ public class RewriteTests
     [Fact]
     public void Every_rewrite_the_target_rules_apply_is_in_the_catalog()
     {
-        foreach (var target in new[] { "sqlserver", "postgres", "fabric", "oracle", "spark", "bigquery" })
+        foreach (var target in new[] { EngineNames.SqlServer, EngineNames.Postgres, EngineNames.Fabric, EngineNames.Oracle, "spark", "bigquery" })
             foreach (var version in new int?[] { null, 16, 17 })
                 foreach (var name in TargetRules.RulesOf(target, version))
                     Assert.Contains(name, RewriteCatalog.Names);
@@ -64,15 +65,15 @@ public class RewriteTests
     [Fact]
     public void Native_turns_off_every_rewrite_the_targets_can_do_without_and_keeps_the_ones_they_need()
     {
-        var sqlServer = RewriteCatalog.Resolve(S("native"), null, ["sqlserver"], "m", null);
+        var sqlServer = RewriteCatalog.Resolve(S("native"), null, [EngineNames.SqlServer], "m", null);
         Assert.Contains("length-trailing-spaces", sqlServer.Disabled);
         Assert.Contains("double-to-int", sqlServer.Disabled);
         Assert.DoesNotContain("concat-plus", sqlServer.Disabled);              // SQL Server cannot run || inside strpos
         Assert.DoesNotContain("pad-to-length", sqlServer.Disabled);
         Assert.DoesNotContain("split-part", sqlServer.Disabled);               // nothing to do on SQL Server at all
-        Assert.DoesNotContain("round-double", RewriteCatalog.Resolve(S("native"), null, ["postgres"], "m", null).Disabled);   // PostgreSQL has no round(double, n)
+        Assert.DoesNotContain("round-double", RewriteCatalog.Resolve(S("native"), null, [EngineNames.Postgres], "m", null).Disabled);   // PostgreSQL has no round(double, n)
         Assert.Contains("round-double", sqlServer.Disabled);                  // and on SQL Server it is only fidelity
-        Assert.DoesNotContain("round-double", RewriteCatalog.Resolve(S("native"), null, ["sqlserver", "postgres"], "m", null).Disabled);   // one model, both connections: the stricter wins
+        Assert.DoesNotContain("round-double", RewriteCatalog.Resolve(S("native"), null, [EngineNames.SqlServer, EngineNames.Postgres], "m", null).Disabled);   // one model, both connections: the stricter wins
     }
 
     [Fact]
@@ -80,33 +81,33 @@ public class RewriteTests
     {
         var project = S("native");
         var model = S(enable: ["length-trailing-spaces"]);
-        var r = RewriteCatalog.Resolve(project, model, ["sqlserver"], "m", null);
+        var r = RewriteCatalog.Resolve(project, model, [EngineNames.SqlServer], "m", null);
         Assert.DoesNotContain("length-trailing-spaces", r.Disabled);
         Assert.Contains("double-to-int", r.Disabled);
-        Assert.True(RewriteCatalog.Resolve(project, S("exact"), ["sqlserver"], "m", null).IsDefault);       // a model can say `exact` for itself
-        Assert.Equal(["date-diff-weeks"], RewriteCatalog.Resolve(S(disable: ["date-diff-weeks"]), null, ["sqlserver"], "m", null).Disabled);
+        Assert.True(RewriteCatalog.Resolve(project, S("exact"), [EngineNames.SqlServer], "m", null).IsDefault);       // a model can say `exact` for itself
+        Assert.Equal(["date-diff-weeks"], RewriteCatalog.Resolve(S(disable: ["date-diff-weeks"]), null, [EngineNames.SqlServer], "m", null).Disabled);
     }
 
     [Fact]
     public void A_rewrite_a_target_needs_cannot_be_named_in_disable()
     {
         var diags = new List<Diagnostic>();
-        var r = RewriteCatalog.Resolve(S(disable: ["pad-to-length", "length-trailing-spaces"]), null, ["sqlserver"], "marts.m", diags);
+        var r = RewriteCatalog.Resolve(S(disable: ["pad-to-length", "length-trailing-spaces"]), null, [EngineNames.SqlServer], "marts.m", diags);
         var d = Assert.Single(diags);
         Assert.Equal("DDB-229", d.Code);
         Assert.Contains("pad-to-length", d.Found);
         Assert.Equal(["length-trailing-spaces"], r.Disabled);                  // the one that can go still goes
-        Assert.Empty(RewriteCatalog.Resolve(S(disable: ["pad-to-length"]), null, ["postgres"], "m", new List<Diagnostic>()).Disabled);   // PostgreSQL has lpad: nothing to disable, nothing to refuse
+        Assert.Empty(RewriteCatalog.Resolve(S(disable: ["pad-to-length"]), null, [EngineNames.Postgres], "m", new List<Diagnostic>()).Disabled);   // PostgreSQL has lpad: nothing to disable, nothing to refuse
     }
 
     [Fact]
     public void A_target_rule_that_is_off_is_not_applied()
     {
         const string sql = "SELECT length(s) AS n, date_diff('week', a, b) AS w FROM t";
-        Assert.Equal([TargetRules.DateDiffWeeks, TargetRules.LengthKeepsTrailingSpaces], TargetRules.Apply(sql, "sqlserver").Rules);
-        var r = TargetRules.Apply(sql, "sqlserver", new RewritePolicy([TargetRules.LengthKeepsTrailingSpaces]));
+        Assert.Equal([TargetRules.DateDiffWeeks, TargetRules.LengthKeepsTrailingSpaces], TargetRules.Apply(sql, EngineNames.SqlServer).Rules);
+        var r = TargetRules.Apply(sql, EngineNames.SqlServer, new RewritePolicy([TargetRules.LengthKeepsTrailingSpaces]));
         Assert.Equal([TargetRules.DateDiffWeeks], r.Rules);
-        Assert.Equal(sql, TargetRules.Apply(sql, "sqlserver", new RewritePolicy([TargetRules.LengthKeepsTrailingSpaces, TargetRules.DateDiffWeeks])).Sql);   // nothing left to do: the text is returned as it was
+        Assert.Equal(sql, TargetRules.Apply(sql, EngineNames.SqlServer, new RewritePolicy([TargetRules.LengthKeepsTrailingSpaces, TargetRules.DateDiffWeeks])).Sql);   // nothing left to do: the text is returned as it was
     }
 
     private static (int Exit, string Out, string Err) Run(params string[] args)

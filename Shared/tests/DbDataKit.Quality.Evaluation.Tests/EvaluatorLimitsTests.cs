@@ -19,9 +19,9 @@ public sealed class EvaluatorLimitsTests
     }
 
     [Theory]
-    [InlineData("sqlserver", "SELECT TOP (10) [chk_t].", "COUNT_BIG(*) OVER ()")]
-    [InlineData("postgres", "SELECT \"chk_t\".", " LIMIT 10")]
-    [InlineData("duckdb", "SELECT \"chk_t\".", " LIMIT 10")]
+    [InlineData(EngineNames.SqlServer, "SELECT TOP (10) [chk_t].", "COUNT_BIG(*) OVER ()")]
+    [InlineData(EngineNames.Postgres, "SELECT \"chk_t\".", " LIMIT 10")]
+    [InlineData(EngineNames.DuckDb, "SELECT \"chk_t\".", " LIMIT 10")]
     public async Task A_row_check_is_one_select_with_the_count_over_all_failing_rows_and_the_row_limit_in_it(string dialect, string start, string end)
     {
         var (_, sql) = await Sent(dialect, Check(CheckKind.NotNull, ["a", "b"]), Context("id"));
@@ -34,9 +34,9 @@ public sealed class EvaluatorLimitsTests
     }
 
     [Theory]
-    [InlineData("sqlserver", "[dbo].[Or\"d]]ers]", "[a]]b]")]
-    [InlineData("postgres", "\"dbo\".\"Or\"\"d]ers\"", "\"a]b\"")]
-    [InlineData("duckdb", "\"dbo\".\"Or\"\"d]ers\"", "\"a]b\"")]
+    [InlineData(EngineNames.SqlServer, "[dbo].[Or\"d]]ers]", "[a]]b]")]
+    [InlineData(EngineNames.Postgres, "\"dbo\".\"Or\"\"d]ers\"", "\"a]b\"")]
+    [InlineData(EngineNames.DuckDb, "\"dbo\".\"Or\"\"d]ers\"", "\"a]b\"")]
     public async Task Every_identifier_is_quoted_and_every_value_is_a_literal_of_the_dialect(string dialect, string table, string column)
     {
         var check = Check(CheckKind.AcceptedValues, ["a]b"], new AcceptedValuesParameters(["x'; DROP TABLE t; --", "plain"]));
@@ -55,7 +55,7 @@ public sealed class EvaluatorLimitsTests
     public async Task A_value_that_looks_like_a_statement_stays_a_literal()
     {
         // a column name cannot make a second statement (it is quoted) and a value is a literal: the read-only policy that looks at the statement before it is sent has nothing to refuse
-        var (result, sql) = await Sent("postgres", Check(CheckKind.AcceptedValues, ["a"], new AcceptedValuesParameters(["x'); DROP TABLE t; --"])));
+        var (result, sql) = await Sent(EngineNames.Postgres, Check(CheckKind.AcceptedValues, ["a"], new AcceptedValuesParameters(["x'); DROP TABLE t; --"])));
 
         Assert.Contains("x''); DROP TABLE t; --", sql);
         Assert.Equal(EvaluationStatus.Error, result.Status);
@@ -67,7 +67,7 @@ public sealed class EvaluatorLimitsTests
     {
         var values = Enumerable.Range(0, 501).Select(i => "v" + i).ToArray();
 
-        var (result, sql) = await Sent("postgres", Check(CheckKind.AcceptedValues, ["a"], new AcceptedValuesParameters(values)));
+        var (result, sql) = await Sent(EngineNames.Postgres, Check(CheckKind.AcceptedValues, ["a"], new AcceptedValuesParameters(values)));
 
         Assert.Equal(EvaluationStatus.Error, result.Status);
         Assert.Contains("limit reached", result.Message);
@@ -78,7 +78,7 @@ public sealed class EvaluatorLimitsTests
     [Fact]
     public async Task A_statement_that_runs_past_its_limit_is_an_error_that_says_so_and_not_a_pass()
     {
-        var evaluator = new CheckEvaluator(Dialect("postgres"), new EvaluationLimits { StatementTimeout = TimeSpan.FromMilliseconds(50) });
+        var evaluator = new CheckEvaluator(Dialect(EngineNames.Postgres), new EvaluationLimits { StatementTimeout = TimeSpan.FromMilliseconds(50) });
 
         var result = await evaluator.EvaluateAsync(Check(CheckKind.RowCountChange, [], new RowCountChangeParameters(1, 1)), FakeConnection.Hanging(), Context());
 
@@ -93,7 +93,7 @@ public sealed class EvaluatorLimitsTests
         using var cts = new CancellationTokenSource();
         var connection = new FakeConnection(async (_, token) => { await cts.CancelAsync(); token.ThrowIfCancellationRequested(); throw new InvalidOperationException(); });
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => new CheckEvaluator(Dialect("postgres")).EvaluateAsync(Check(CheckKind.NotNull, ["a"]), connection, Context(), cts.Token));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => new CheckEvaluator(Dialect(EngineNames.Postgres)).EvaluateAsync(Check(CheckKind.NotNull, ["a"]), connection, Context(), cts.Token));
     }
 
     [Theory]
@@ -104,7 +104,7 @@ public sealed class EvaluatorLimitsTests
     {
         var connection = FakeConnection.Throwing(new FakeDbException(message, state, number));
 
-        var result = await new CheckEvaluator(Dialect("postgres")).EvaluateAsync(Check(CheckKind.NotNull, ["a"]), connection, Context());
+        var result = await new CheckEvaluator(Dialect(EngineNames.Postgres)).EvaluateAsync(Check(CheckKind.NotNull, ["a"]), connection, Context());
 
         Assert.Equal(EvaluationStatus.Error, result.Status);
         Assert.DoesNotContain("SECRET-VALUE", result.Message);
@@ -121,7 +121,7 @@ public sealed class EvaluatorLimitsTests
     {
         var connection = FakeConnection.Throwing(new FakeDbException(message, state, number));
 
-        var result = await new CheckEvaluator(Dialect("postgres")).EvaluateAsync(Check(CheckKind.NotNull, ["a"]), connection, Context());
+        var result = await new CheckEvaluator(Dialect(EngineNames.Postgres)).EvaluateAsync(Check(CheckKind.NotNull, ["a"]), connection, Context());
 
         Assert.Equal(EvaluationStatus.Error, result.Status);
         Assert.Contains("The table or column is not there", result.Message);
@@ -135,7 +135,7 @@ public sealed class EvaluatorLimitsTests
     {
         var connection = FakeConnection.Throwing(new FakeDbException(message, state, number == 18456 ? 229 : number));
 
-        var result = await new CheckEvaluator(Dialect("postgres")).EvaluateAsync(Check(CheckKind.NotNull, ["a"]), connection, Context());
+        var result = await new CheckEvaluator(Dialect(EngineNames.Postgres)).EvaluateAsync(Check(CheckKind.NotNull, ["a"]), connection, Context());
 
         Assert.Equal(EvaluationStatus.Error, result.Status);
         Assert.Contains("may not read", result.Message);
@@ -144,7 +144,7 @@ public sealed class EvaluatorLimitsTests
     [Fact]
     public async Task A_check_that_names_no_connection_and_needs_one_is_an_error_and_not_an_exception()
     {
-        var result = await new CheckEvaluator(Dialect("postgres")).EvaluateAsync(Check(CheckKind.NotNull, ["a"]), null, Context());
+        var result = await new CheckEvaluator(Dialect(EngineNames.Postgres)).EvaluateAsync(Check(CheckKind.NotNull, ["a"]), null, Context());
 
         Assert.Equal(EvaluationStatus.Error, result.Status);
     }
@@ -155,7 +155,7 @@ public sealed class EvaluatorLimitsTests
         var connection = new FakeConnection((_, _) => throw new InvalidOperationException());
         var check = Check(CheckKind.RowCountChange, [], new RowCountChangeParameters(10, 10));
 
-        var result = await new CheckEvaluator(Dialect("duckdb")).EvaluateAsync(check, connection, Context());
+        var result = await new CheckEvaluator(Dialect(EngineNames.DuckDb)).EvaluateAsync(check, connection, Context());
 
         // the count could not be read here (the fake throws), so this is an error, never a pass: a baseline is recorded only from a count that was read
         Assert.Equal(EvaluationStatus.Error, result.Status);

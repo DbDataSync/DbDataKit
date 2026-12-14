@@ -13,8 +13,8 @@ namespace DbDataBuild.Tests.Unit;
 /// </summary>
 public class KeyMapRepairTests
 {
-    private static readonly KeyMapTables SqlServer = new("sqlserver", "marts", "customer_key");
-    private static readonly KeyMapTables Postgres = new("postgres", "marts", "customer_key");
+    private static readonly KeyMapTables SqlServer = new(EngineNames.SqlServer, "marts", "customer_key");
+    private static readonly KeyMapTables Postgres = new(EngineNames.Postgres, "marts", "customer_key");
 
     private static KeyMapRepairScript Script(KeyMapTables t, KeyMapOperation op, long? value = 7, string? text = "SAP\u001f1", bool force = false) =>
         KeyMapRepairScript.Build(t.Engine, t, op, op == KeyMapOperation.Reseed ? null : value, op is KeyMapOperation.Add or KeyMapOperation.SetText ? text : null, force, "Ada via Main console", Guid.Parse("11111111-2222-3333-4444-555555555555"), "bug 123");
@@ -22,18 +22,18 @@ public class KeyMapRepairTests
     public static TheoryData<string, KeyMapOperation> Cases()
     {
         var data = new TheoryData<string, KeyMapOperation>();
-        foreach (var engine in new[] { "sqlserver", "postgres" }) foreach (var op in Enum.GetValues<KeyMapOperation>()) data.Add(engine, op);
+        foreach (var engine in new[] { EngineNames.SqlServer, EngineNames.Postgres }) foreach (var op in Enum.GetValues<KeyMapOperation>()) data.Add(engine, op);
         return data;
     }
 
     [Theory, MemberData(nameof(Cases))]
     public void Every_repair_is_one_transaction_that_ends_with_its_audit_row_and_names_only_the_keys_map_and_log(string engine, KeyMapOperation op)
     {
-        var tables = engine == "sqlserver" ? SqlServer : Postgres;
+        var tables = engine == EngineNames.SqlServer ? SqlServer : Postgres;
         var text = Script(tables, op).Text;
-        var (open, close) = engine == "sqlserver" ? ("BEGIN TRANSACTION;", "COMMIT TRANSACTION;") : ("BEGIN;", "COMMIT;");
+        var (open, close) = engine == EngineNames.SqlServer ? ("BEGIN TRANSACTION;", "COMMIT TRANSACTION;") : ("BEGIN;", "COMMIT;");
         var lines = text.TrimEnd().Split('\n');
-        Assert.Equal(open, lines[engine == "sqlserver" ? 1 : 0]);
+        Assert.Equal(open, lines[engine == EngineNames.SqlServer ? 1 : 0]);
         Assert.Equal(close, lines[^1]);
         Assert.Single(Regex.Matches(text, Regex.Escape(open)));                                                       // one transaction
         Assert.DoesNotContain("ROLLBACK", text);
@@ -53,7 +53,7 @@ public class KeyMapRepairTests
     [Theory, MemberData(nameof(Cases))]
     public void The_values_are_bound_never_written_into_the_text(string engine, KeyMapOperation op)
     {
-        var tables = engine == "sqlserver" ? SqlServer : Postgres;
+        var tables = engine == EngineNames.SqlServer ? SqlServer : Postgres;
         var script = Script(tables, op, 7, "SAP\u001f1'; DROP TABLE x; --");
         Assert.DoesNotContain("DROP TABLE x", script.Text);
         Assert.DoesNotContain("SAP", script.Text);
@@ -110,7 +110,7 @@ public class KeyMapRepairTests
     [Fact]
     public void A_fabric_or_duckdb_target_has_no_map_to_repair()
     {
-        Assert.Throws<NotSupportedException>(() => KeyMapRepairScript.Build("fabric", new KeyMapTables("fabric", "marts", "customer_key"), KeyMapOperation.Reseed, null, null, false, "a", Guid.Empty, null));
+        Assert.Throws<NotSupportedException>(() => KeyMapRepairScript.Build(EngineNames.Fabric, new KeyMapTables(EngineNames.Fabric, "marts", "customer_key"), KeyMapOperation.Reseed, null, null, false, "a", Guid.Empty, null));
     }
 
     // ------------------------------------------------------------------ the checks before anything is written
@@ -118,7 +118,7 @@ public class KeyMapRepairTests
     private static readonly KeyMapState Healthy = new(true, 3, 3, 3);
     private static readonly KeyMapUse NoRows = new("marts.fct_sales", "customer_key", 0, null);
 
-    private static (string? Refusal, string? Nothing) Check(KeyMapOperation op, KeyMapState? state = null, long? value = 2, string? text = "B", string? textOfValue = "A", long? valueOfText = null, IReadOnlyList<KeyMapUse>? uses = null, bool force = false, string engine = "sqlserver") =>
+    private static (string? Refusal, string? Nothing) Check(KeyMapOperation op, KeyMapState? state = null, long? value = 2, string? text = "B", string? textOfValue = "A", long? valueOfText = null, IReadOnlyList<KeyMapUse>? uses = null, bool force = false, string engine = EngineNames.SqlServer) =>
         KeyMapCommand.Check(op, engine, state ?? Healthy, value, text, textOfValue, valueOfText, uses ?? [], force, "customer_key");
 
     [Fact]
@@ -137,7 +137,7 @@ public class KeyMapRepairTests
         Assert.Contains("1 or more", Check(KeyMapOperation.Add, value: null, textOfValue: null).Refusal);
         Assert.Contains("--text", Check(KeyMapOperation.Add, value: 9, text: "", textOfValue: null).Refusal);
         Assert.Contains("850", Check(KeyMapOperation.Add, value: 9, text: new string('x', 851), textOfValue: null).Refusal);
-        Assert.Null(Check(KeyMapOperation.Add, value: 9, text: new string('x', 851), textOfValue: null, engine: "postgres").Refusal);
+        Assert.Null(Check(KeyMapOperation.Add, value: 9, text: new string('x', 851), textOfValue: null, engine: EngineNames.Postgres).Refusal);
     }
 
     [Fact]
@@ -168,9 +168,9 @@ public class KeyMapRepairTests
     [Fact]
     public void A_reseed_has_nothing_to_do_when_the_identity_is_already_high_enough_or_the_map_is_empty()
     {
-        Assert.Equal((null, null), KeyMapCommand.Check(KeyMapOperation.Reseed, "sqlserver", new KeyMapState(true, 5, 9, 4), null, null, null, null, [], false, "k"));
-        Assert.Contains("already at or above", KeyMapCommand.Check(KeyMapOperation.Reseed, "sqlserver", new KeyMapState(true, 5, 9, 9), null, null, null, null, [], false, "k").NothingToDo);
-        Assert.Contains("empty", KeyMapCommand.Check(KeyMapOperation.Reseed, "postgres", new KeyMapState(true, 0, null, null), null, null, null, null, [], false, "k").NothingToDo);
+        Assert.Equal((null, null), KeyMapCommand.Check(KeyMapOperation.Reseed, EngineNames.SqlServer, new KeyMapState(true, 5, 9, 4), null, null, null, null, [], false, "k"));
+        Assert.Contains("already at or above", KeyMapCommand.Check(KeyMapOperation.Reseed, EngineNames.SqlServer, new KeyMapState(true, 5, 9, 9), null, null, null, null, [], false, "k").NothingToDo);
+        Assert.Contains("empty", KeyMapCommand.Check(KeyMapOperation.Reseed, EngineNames.Postgres, new KeyMapState(true, 0, null, null), null, null, null, null, [], false, "k").NothingToDo);
         Assert.True(new KeyMapState(true, 5, 9, null).IdentityBelowMaximum);                 // an identity that cannot be read is treated as low
     }
 
@@ -195,10 +195,10 @@ public class KeyMapRepairTests
         TestFiles.WriteAllText(full, text);
     }
 
-    private static string Project(string engine = "sqlserver", string method = "key_map")
+    private static string Project(string engine = EngineNames.SqlServer, string method = "key_map")
     {
         var dir = NewProjectDir();
-        Write(dir, "dbdatabuild.yml", $"defaults: {{connections: [{engine}]}}\ntracking: none\nstring_semantics:\n  case: sensitive\n  trailing_space: {(engine == "postgres" ? "significant" : "ignored")}\n  collations:\n    sqlserver: {{case_sensitive: Latin1_General_100_CS_AS}}\n");
+        Write(dir, "dbdatabuild.yml", $"defaults: {{connections: [{engine}]}}\ntracking: none\nstring_semantics:\n  case: sensitive\n  trailing_space: {(engine == EngineNames.Postgres ? "significant" : "ignored")}\n  collations:\n    sqlserver: {{case_sensitive: Latin1_General_100_CS_AS}}\n");
         Write(dir, "models/staging/sales.yml", "name: staging.sales\nkind: mapped\ncolumns:\n  - {name: source_system, type: \"VARCHAR(10)\"}\n  - {name: customer_id, type: BIGINT}\n");
         Write(dir, "models/marts/dim_customer.yml", "name: marts.dim_customer\nkind: full\ncolumns:\n  - {name: source_system, type: \"VARCHAR(10)\"}\n  - {name: customer_id, type: BIGINT}\n  - {name: customer_key, type: BIGINT}\n"
             + $"keys:\n  customer_key: {{method: {method}, from: [source_system, customer_id]}}\n");
@@ -216,13 +216,13 @@ public class KeyMapRepairTests
     public void A_key_is_found_by_its_name_and_only_a_mapped_one_has_a_map()
     {
         var ctx = ProjectContext.Load(Project());
-        var (key, problem) = KeyMapCommand.FindKey(ctx, "customer_key", "sqlserver");
+        var (key, problem) = KeyMapCommand.FindKey(ctx, "customer_key", EngineNames.SqlServer);
         Assert.Null(problem);
         Assert.Equal(new MappedKey("customer_key", "marts.dim_customer", "marts", 2, key!.Line), key);
-        Assert.Contains("is not a key of this project that is kept in a map", KeyMapCommand.FindKey(ctx, "nothing_key", "sqlserver").Problem);
-        Assert.Contains("customer_key", KeyMapCommand.FindKey(ctx, "nothing_key", "sqlserver").Problem);                 // the ones there are
-        Assert.Contains("not built on the connection", KeyMapCommand.FindKey(ctx, "customer_key", "postgres").Problem);
-        Assert.Contains("is a hash key", KeyMapCommand.FindKey(ProjectContext.Load(Project(method: "hash")), "customer_key", "sqlserver").Problem);
+        Assert.Contains("is not a key of this project that is kept in a map", KeyMapCommand.FindKey(ctx, "nothing_key", EngineNames.SqlServer).Problem);
+        Assert.Contains("customer_key", KeyMapCommand.FindKey(ctx, "nothing_key", EngineNames.SqlServer).Problem);                 // the ones there are
+        Assert.Contains("not built on the connection", KeyMapCommand.FindKey(ctx, "customer_key", EngineNames.Postgres).Problem);
+        Assert.Contains("is a hash key", KeyMapCommand.FindKey(ProjectContext.Load(Project(method: "hash")), "customer_key", EngineNames.SqlServer).Problem);
     }
 
     [Fact]

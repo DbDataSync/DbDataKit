@@ -11,7 +11,7 @@ public sealed class MsSqlDialect : SqlDialect
 
     private MsSqlDialect() { }
 
-    private static readonly ISqlDialect Shared = DialectCatalog.Builtin.Get("sqlserver");
+    private static readonly ISqlDialect Shared = DialectCatalog.Builtin.Get(EngineNames.SqlServer);
 
     public override string QuoteIdentifier(string identifier) => SharedQuoting.Quote(Shared, identifier);
 

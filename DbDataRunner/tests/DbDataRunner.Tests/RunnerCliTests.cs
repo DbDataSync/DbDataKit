@@ -5,6 +5,7 @@ using DbDataKit.Monitoring;
 using DbDataKit.State;
 using DbDataKit.Testing.State;
 using DbDataRunner.Server;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataRunner.Tests;
 
@@ -247,7 +248,7 @@ public sealed class RunnerCliTests : IDisposable
         Assert.Contains("Thumbprint", (await Run("cert", "show")).Out);
         Assert.True(File.Exists(Path.Combine(_directory, "tls.pfx")));
 
-        var grants = await Run("state", "grants", "--login", "runner_svc", "--engine", "postgres");
+        var grants = await Run("state", "grants", "--login", "runner_svc", "--engine", EngineNames.Postgres);
         Assert.Equal(0, grants.Exit);
         Assert.Contains("GRANT", grants.Out);
     }
@@ -256,11 +257,11 @@ public sealed class RunnerCliTests : IDisposable
     public async Task An_unknown_state_engine_stops_server_run_naming_the_problem()
     {
         var (output, error) = (new StringWriter(), new StringWriter());
-        var router = RunnerCli.Router(name => name == RunnerSettings.StateEngineVariable ? "oracle" : null);
+        var router = RunnerCli.Router(name => name == RunnerSettings.StateEngineVariable ? EngineNames.Oracle : null);
 
         var exit = await router.RunAsync(["server", "run", "--repo", _directory, "--listen", "https://127.0.0.1:0"], new CliContext(output, error, TextReader.Null));
 
         Assert.NotEqual(0, exit);
-        Assert.Contains("oracle", error.ToString());
+        Assert.Contains(EngineNames.Oracle, error.ToString());
     }
 }

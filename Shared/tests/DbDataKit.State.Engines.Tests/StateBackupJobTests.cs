@@ -1,4 +1,5 @@
 using DbDataKit.State.Engines.Snapshots;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataKit.State.Tests;
 
@@ -52,7 +53,7 @@ public sealed class StateBackupJobTests : IDisposable
     [Fact]
     public async Task Only_the_newest_backups_stay_and_nothing_else_in_the_folder_is_touched()
     {
-        var (_, database, _, _) = Seed("sqlite");
+        var (_, database, _, _) = Seed(EngineNames.Sqlite);
         var clock = new Clock(DateTimeOffset.Parse("2026-11-11T08:00:00Z"));
         Directory.CreateDirectory(BackupFolder());
         var mine = Directory.CreateDirectory(Path.Combine(BackupFolder(), "photos")).FullName;          // not a backup of this job
@@ -76,7 +77,7 @@ public sealed class StateBackupJobTests : IDisposable
     [Fact]
     public async Task A_backup_that_fails_leaves_no_partial_folder_and_prunes_nothing()
     {
-        var (_, database, _, _) = Seed("sqlite");
+        var (_, database, _, _) = Seed(EngineNames.Sqlite);
         var clock = new Clock(DateTimeOffset.Parse("2026-11-11T08:00:00Z"));
         var good = await new StateBackupJob(database, Modules, Scope, new StateBackupSettings(BackupFolder(), Keep: 1), clock).RunAsync(CancellationToken.None);
         clock.Advance(TimeSpan.FromHours(1));

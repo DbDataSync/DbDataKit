@@ -54,7 +54,7 @@ internal static class TableKeys
     private static string Collate(StateDialect dialect, string expression) => dialect.Engine switch
     {
         StateEngineIds.Postgres => expression + " COLLATE \"C\"",
-        StateEngineIds.MsSql => expression + " COLLATE Latin1_General_100_BIN2",
+        StateEngineIds.SqlServer => expression + " COLLATE Latin1_General_100_BIN2",
         _ => expression,
     };
 
@@ -63,7 +63,7 @@ internal static class TableKeys
     {
         StateEngineIds.Sqlite => $"length({column})",
         StateEngineIds.Postgres => $"octet_length({column})",
-        StateEngineIds.MsSql => $"DATALENGTH({column})",
+        StateEngineIds.SqlServer => $"DATALENGTH({column})",
         _ => null,
     };
 }

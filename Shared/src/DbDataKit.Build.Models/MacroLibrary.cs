@@ -114,7 +114,7 @@ public sealed class MacroLibrary
                             head + open + Marker(false) + close, head + Marker(true)));
                         continue;
                     }
-                    generated.Add(new MacroDefinition(name, false, head + open + SurrogateKey.Sql("duckdb", parts) + close, file, key.Line, [], [], head + open + markerCall + close));
+                    generated.Add(new MacroDefinition(name, false, head + open + SurrogateKey.Sql(EngineNames.DuckDb, parts) + close, file, key.Line, [], [], head + open + markerCall + close));
                 }
             }
         if (generated.Count == 0) return this;

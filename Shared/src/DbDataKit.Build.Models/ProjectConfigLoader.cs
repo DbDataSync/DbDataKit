@@ -1,5 +1,6 @@
 using DbDataBuild.Core;
 using DbDataBuild.Models.Yaml;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Models;
 
@@ -9,7 +10,7 @@ public static class ProjectConfigLoader
     private static readonly string[] TopKeys = ["defaults", "parameters", "connections", "tracking", "string_semantics", "policy", "hook_groups", "dialects", "metadata", "lowering", "lint", "rewrites", "model_layout", "tests", "plans", "refresh", "retention", "timezone", .. YamlFieldReader.InfoKeys];
     private static readonly string[] SemanticsKeys = ["case", "accent", "trailing_space", "collations"];
     private static readonly string[] ConnectionKeys = ["engine", "version", "parameters", "tracking", "allow_native_commands", "max_parallel", "string_semantics", "plans", "refresh", "timezone", .. YamlFieldReader.InfoKeys];
-    private static readonly string[] CollationEngines = ["duckdb", "sqlserver", "fabric", "postgres"];
+    private static readonly string[] CollationEngines = [EngineNames.DuckDb, EngineNames.SqlServer, EngineNames.Fabric, EngineNames.Postgres];
 
     /// <summary>Loads the project's config. A missing file yields the defaults and a DDB-109 warning; a bad file yields errors and the defaults.</summary>
     public static ProjectConfig LoadFromProject(string projectRoot, List<Diagnostic> diags)
@@ -493,7 +494,7 @@ public static class ProjectConfigLoader
                         else
                         {
                             engine = parsed.Driver; kind = parsed;
-                            if (ProfileOf(parsed, dialects) is { Catalog: CatalogStyle.Odbc } && parsed.Driver != "odbc")
+                            if (ProfileOf(parsed, dialects) is { Catalog: CatalogStyle.Odbc } && parsed.Driver != EngineNames.Odbc)
                                 Add(DiagnosticCatalog.DialectProfileInvalid, en, $"The dialect `{parsed.Dialect}` says `catalog: odbc`, which reads the catalog with an ODBC driver's functions, and the connection `{name}` is `{parsed.Driver}`.", "Use a dialect with `catalog: information_schema` (or `none`) for this connection; Flight SQL reads its own metadata calls without a setting.");
                         }
                     }
@@ -530,7 +531,7 @@ public static class ProjectConfigLoader
         {
             if (kind == null) return null;
             if (dialects.TryGetValue(kind.Dialect, out var own)) return DialectProfiles.ForDriver(kind.Driver, own);
-            if (kind.Driver is not ("odbc" or "flightsql") || !DialectProfiles.BuiltIn.TryGetValue(kind.Dialect, out var builtIn)) return null;
+            if (kind.Driver is not (EngineNames.Odbc or EngineNames.FlightSql) || !DialectProfiles.BuiltIn.TryGetValue(kind.Dialect, out var builtIn)) return null;
             var adjusted = DialectProfiles.ForDriver(kind.Driver, builtIn);
             return ReferenceEquals(adjusted, builtIn) ? null : adjusted;      // `ansi` and `duckdb` are used as they are
         }

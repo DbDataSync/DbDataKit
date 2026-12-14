@@ -7,6 +7,7 @@ using DbDataGateway.Tests.Config;
 using DbDataGateway.Tests.Support;
 using Grpc.Core;
 using Microsoft.Extensions.Logging;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataGateway.Tests.Data;
 
@@ -17,7 +18,7 @@ public class LimitsAndStartupTests
         new(new StaticMonitor(new GatewayOptions { DataSources = { ["a"] = source } }), TestSources.Registry(), limits: limits);
 
     private static DataSourceOptions Duck(int max = 0, int perUser = 0, int timeoutSeconds = 1) =>
-        new() { Provider = "duckdb", ConnectionString = "Data Source=:memory:", MaxConcurrentQueries = max, MaxConcurrentQueriesPerUser = perUser, AcquireTimeoutSeconds = timeoutSeconds };
+        new() { Provider = EngineNames.DuckDb, ConnectionString = "Data Source=:memory:", MaxConcurrentQueries = max, MaxConcurrentQueriesPerUser = perUser, AcquireTimeoutSeconds = timeoutSeconds };
 
     private static readonly QueryRequest Select = new("SELECT 1 AS n");
 
@@ -101,12 +102,12 @@ public class LimitsAndStartupTests
         {
             DataSources =
             {
-                ["optout"] = new DataSourceOptions { Provider = "sqlserver", ConnectionString = "Server=s;User Id=u;Password=SENTINEL-pw;TrustServerCertificate=True" },
-                ["plain"] = new DataSourceOptions { Provider = "sqlserver", ConnectionString = "Server=s;User Id=u;Password=SENTINEL-pw;Encrypt=False" },
-                ["secure"] = new DataSourceOptions { Provider = "sqlserver", ConnectionString = "Server=s;User Id=u;Password=SENTINEL-pw" },
-                ["odbc_secure"] = new DataSourceOptions { Provider = "odbc", ConnectionString = "Driver={ODBC Driver 18 for SQL Server};Server=s" },
-                ["odbc_optout"] = new DataSourceOptions { Provider = "odbc", ConnectionString = "Driver={ODBC Driver 18 for SQL Server};Server=s;TrustServerCertificate=yes" },
-                ["duck"] = new DataSourceOptions { Provider = "duckdb", ConnectionString = "Data Source=:memory:" },
+                ["optout"] = new DataSourceOptions { Provider = EngineNames.SqlServer, ConnectionString = "Server=s;User Id=u;Password=SENTINEL-pw;TrustServerCertificate=True" },
+                ["plain"] = new DataSourceOptions { Provider = EngineNames.SqlServer, ConnectionString = "Server=s;User Id=u;Password=SENTINEL-pw;Encrypt=False" },
+                ["secure"] = new DataSourceOptions { Provider = EngineNames.SqlServer, ConnectionString = "Server=s;User Id=u;Password=SENTINEL-pw" },
+                ["odbc_secure"] = new DataSourceOptions { Provider = EngineNames.Odbc, ConnectionString = "Driver={ODBC Driver 18 for SQL Server};Server=s" },
+                ["odbc_optout"] = new DataSourceOptions { Provider = EngineNames.Odbc, ConnectionString = "Driver={ODBC Driver 18 for SQL Server};Server=s;TrustServerCertificate=yes" },
+                ["duck"] = new DataSourceOptions { Provider = EngineNames.DuckDb, ConnectionString = "Data Source=:memory:" },
             },
         };
 

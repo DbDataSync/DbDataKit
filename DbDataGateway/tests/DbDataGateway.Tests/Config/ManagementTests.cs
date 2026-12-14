@@ -14,6 +14,7 @@ using DbDataGateway.Server.Hosting;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.Extensions.Options;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataGateway.Tests.Config;
 
@@ -174,7 +175,7 @@ public sealed partial class ManagementTests : IAsyncLifetime
         var before = File.ReadAllText(Path.Combine(ConfigDirectory, "server.yaml"));
 
         var good = JsonNode.Parse(await (await CallAsync(server, HttpMethod.Post, "/api/v1/config/validate", ServerRole.Admin,
-            JsonSerializer(new { files = new Dictionary<string, string> { ["connections/new.yaml"] = Conn.Yaml("new", "duckdb", "Data Source=:memory:", gateway: ["allow_writes: true"]) } }))).Content.ReadAsStringAsync())!;
+            JsonSerializer(new { files = new Dictionary<string, string> { ["connections/new.yaml"] = Conn.Yaml("new", EngineNames.DuckDb, "Data Source=:memory:", gateway: ["allow_writes: true"]) } }))).Content.ReadAsStringAsync())!;
         Assert.True((bool)good["valid"]!);
 
         var bad = JsonNode.Parse(await (await CallAsync(server, HttpMethod.Post, "/api/v1/config/validate", ServerRole.Admin,
@@ -271,7 +272,7 @@ public sealed partial class ManagementTests : IAsyncLifetime
 
     // ---- data sources (P04) ----
 
-    private static string Scratch(string name) => Conn.Yaml(name, "duckdb", "Data Source=:memory:", gateway: ["batch_size: 1000"]);
+    private static string Scratch(string name) => Conn.Yaml(name, EngineNames.DuckDb, "Data Source=:memory:", gateway: ["batch_size: 1000"]);
 
     private static string Put(string text, string? expected) => JsonSerializer(new { text, expected_version = expected });
 
@@ -295,13 +296,13 @@ public sealed partial class ManagementTests : IAsyncLifetime
             Assert.Single(result.Schema.FieldsList);                                         // after: it answers a query
 
         var listed = JsonNode.Parse(await (await CallAsync(server, HttpMethod.Get, "/api/v1/data-sources", ServerRole.Admin)).Content.ReadAsStringAsync())!["data_sources"]!.AsArray();
-        Assert.Contains(listed, d => (string)d!["name"]! == "scratch" && (string)d["engine"]! == "duckdb" && (bool)d["valid"]!);
+        Assert.Contains(listed, d => (string)d!["name"]! == "scratch" && (string)d["engine"]! == EngineNames.DuckDb && (bool)d["valid"]!);
         var read = JsonNode.Parse(await (await CallAsync(server, HttpMethod.Get, "/api/v1/data-sources/scratch", ServerRole.Admin)).Content.ReadAsStringAsync())!;
         Assert.Equal(version, (string)read["version"]!);
         Assert.Equal(Scratch("scratch"), (string)read["text"]!);
 
         // a change, based on the version just read
-        var changed = Conn.Yaml("scratch", "duckdb", "Data Source=:memory:", gateway: ["batch_size: 500"]);
+        var changed = Conn.Yaml("scratch", EngineNames.DuckDb, "Data Source=:memory:", gateway: ["batch_size: 500"]);
         var second = await CallAsync(server, HttpMethod.Put, "/api/v1/data-sources/scratch", ServerRole.Admin, Put(changed, version));
         Assert.Equal(HttpStatusCode.OK, second.StatusCode);
         Assert.Equal(500, Options.CurrentValue.DataSources["scratch"].BatchSize);
@@ -327,7 +328,7 @@ public sealed partial class ManagementTests : IAsyncLifetime
         var again = await CallAsync(server, HttpMethod.Put, "/api/v1/data-sources/scratch", ServerRole.Admin, Put(Scratch("scratch"), null));
         Assert.Equal(HttpStatusCode.Conflict, again.StatusCode);
         Assert.Equal(version, (string)JsonNode.Parse(await again.Content.ReadAsStringAsync())!["current_version"]!);
-        var old = await CallAsync(server, HttpMethod.Put, "/api/v1/data-sources/scratch", ServerRole.Admin, Put(Conn.Yaml("scratch", "duckdb", "Data Source=:memory:", gateway: ["batch_size: 7"]), "0000"));
+        var old = await CallAsync(server, HttpMethod.Put, "/api/v1/data-sources/scratch", ServerRole.Admin, Put(Conn.Yaml("scratch", EngineNames.DuckDb, "Data Source=:memory:", gateway: ["batch_size: 7"]), "0000"));
         Assert.Equal(HttpStatusCode.Conflict, old.StatusCode);
         Assert.Equal(Scratch("scratch"), File.ReadAllText(Path.Combine(ConfigDirectory, "connections", "scratch.yaml")));
         Assert.Equal(HttpStatusCode.Conflict, (await CallAsync(server, HttpMethod.Delete, "/api/v1/data-sources/scratch?expected_version=0000", ServerRole.Admin)).StatusCode);
@@ -372,7 +373,7 @@ public sealed partial class ManagementTests : IAsyncLifetime
         var audit = ConfigTestSupport.AuditEntries(dataDirectory);
         Assert.Equal(["created", "removed"], audit.Select(a => (string)a["outcome"]!).ToList());
         Assert.All(audit, a => { Assert.Equal("scratch", (string)a["target"]!); Assert.Equal("ada", (string)a["userId"]!); });
-        Assert.DoesNotContain("duckdb", string.Join("\n", ConfigTestSupport.AuditEntries(dataDirectory).Select(e => e.ToJsonString())));
+        Assert.DoesNotContain(EngineNames.DuckDb, string.Join("\n", ConfigTestSupport.AuditEntries(dataDirectory).Select(e => e.ToJsonString())));
     }
 
     [Fact]
@@ -396,7 +397,7 @@ public sealed partial class ManagementTests : IAsyncLifetime
             Assert.DoesNotContain("127.0.0.1", (string)failed["message"]!);
         }
 
-        await CallAsync(server, HttpMethod.Put, "/api/v1/data-sources/their-own", ServerRole.Admin, Put(Conn.Yaml("their-own", "odbc", "Driver={X};Server=s", gateway: ["pass_through: true"]), null));
+        await CallAsync(server, HttpMethod.Put, "/api/v1/data-sources/their-own", ServerRole.Admin, Put(Conn.Yaml("their-own", EngineNames.Odbc, "Driver={X};Server=s", gateway: ["pass_through: true"]), null));
         var passThrough = JsonNode.Parse(await (await CallAsync(server, HttpMethod.Post, "/api/v1/data-sources/their-own/test", ServerRole.Admin)).Content.ReadAsStringAsync())!;
         Assert.False((bool)passThrough["ok"]!);
         Assert.Contains("database credentials", (string)passThrough["message"]!);

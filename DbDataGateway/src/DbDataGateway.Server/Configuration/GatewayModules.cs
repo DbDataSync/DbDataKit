@@ -1,9 +1,11 @@
+using EngineNames = DbDataKit.Dialect.EngineNames;
+
 namespace DbDataGateway.Server.Configuration;
 
 /// <summary>The modules of the serving layer a Gateway instance can serve, and which of them one instance does (plan 20, O01).</summary>
 public static class GatewayModules
 {
-    public const string FlightSql = "flightsql";
+    public const string FlightSql = EngineNames.FlightSql;
     public const string Identity = "identity";
     public const string Apps = "apps";
     public const string Store = "store";

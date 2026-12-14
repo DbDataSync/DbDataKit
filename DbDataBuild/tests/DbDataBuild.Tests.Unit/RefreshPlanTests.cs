@@ -2,6 +2,7 @@ using DbDataBuild.Cli;
 using DbDataBuild.Core;
 using DbDataBuild.Planning;
 using static DbDataBuild.Tests.Unit.TestSupport;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;
 
@@ -34,7 +35,7 @@ public class RefreshPlanTests
     private static LoadsFile Compiled(string dir)
     {
         Assert.Equal(0, RenderFiles("--write", "--project", dir).Exit);
-        var path = Path.Combine(dir, "rendered", "sqlserver", LoadsDocument.FileName);
+        var path = Path.Combine(dir, "rendered", EngineNames.SqlServer, LoadsDocument.FileName);
         var diags = new List<Diagnostic>();
         var file = LoadsDocument.Parse(File.ReadAllText(path), path, diags);
         Assert.True(file != null, string.Join("\n", diags.Select(DiagnosticFormatter.Format)));
@@ -43,7 +44,7 @@ public class RefreshPlanTests
 
     private static RefreshPlanFile CompiledPlan(string dir, string name = "default")
     {
-        var path = Path.Combine(dir, "rendered", "sqlserver", "refresh", name + ".yml");
+        var path = Path.Combine(dir, "rendered", EngineNames.SqlServer, "refresh", name + ".yml");
         var diags = new List<Diagnostic>();
         var plan = RefreshPlanDocument.Parse(File.ReadAllText(path), path, diags);
         Assert.True(plan != null, string.Join("\n", diags.Select(DiagnosticFormatter.Format)));
@@ -55,7 +56,7 @@ public class RefreshPlanTests
     {
         var dir = Project();
         var file = Compiled(dir);
-        Assert.Equal("sqlserver", file.Connection);
+        Assert.Equal(EngineNames.SqlServer, file.Connection);
         // every load of every model, the non-default `reload` too; daily reads fct_events; the view has no load
         Assert.Equal(["marts.fct_events.daily", "marts.fct_events.reload", "marts.daily.default"], file.Loads.Select(l => l.FullName));
         var load = file.Loads[0];
@@ -149,10 +150,10 @@ public class RefreshPlanTests
     {
         var dir = Project();
         Compiled(dir);
-        var path = Path.Combine(dir, "rendered", "sqlserver", LoadsDocument.FileName);
-        var planPath = Path.Combine(dir, "rendered", "sqlserver", "refresh", "default.yml");
+        var path = Path.Combine(dir, "rendered", EngineNames.SqlServer, LoadsDocument.FileName);
+        var planPath = Path.Combine(dir, "rendered", EngineNames.SqlServer, "refresh", "default.yml");
         var before = File.ReadAllText(path); var planBefore = File.ReadAllText(planPath);
-        var retired = Path.Combine(dir, "rendered", "sqlserver", "refresh.plan.yml");
+        var retired = Path.Combine(dir, "rendered", EngineNames.SqlServer, "refresh.plan.yml");
         TestFiles.WriteAllText(retired, "refresh_plan:\n");                                    // what an older tool left
         Assert.Equal(0, RenderFiles("--write", "marts.daily", "--project", dir).Exit);
         Assert.Equal(before, File.ReadAllText(path));

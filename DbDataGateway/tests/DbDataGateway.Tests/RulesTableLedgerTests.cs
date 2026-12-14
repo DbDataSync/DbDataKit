@@ -2,6 +2,7 @@ using DbDataKit.State;
 using DbDataKit.Testing.State;
 using DbDataGateway.Server.State;
 using DbDataGateway.Tests.Config;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataGateway.Tests;
 
@@ -17,7 +18,7 @@ public sealed class RulesTableLedgerTests : IDisposable
         Directory.Delete(_dir, recursive: true);
     }
 
-    public static IEnumerable<object[]> Engines => [["mssql"], ["postgres"]];
+    public static IEnumerable<object[]> Engines => [[EngineNames.SqlServer], [EngineNames.Postgres]];
 
     private StateDatabase Open(string engine)
     {

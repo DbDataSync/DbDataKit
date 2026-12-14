@@ -4,6 +4,7 @@ using DbDataBuild.Core;
 using DbDataBuild.Define;
 using DbDataBuild.Models;
 using DbDataKit.Schema.Ddl;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Targets.Ddl;
 
@@ -83,7 +84,7 @@ public abstract partial class DdlGenerator(string target, ProjectConfig config, 
 
 public sealed partial class TSqlDdl(string target, ProjectConfig config) : DdlGenerator(target, config, new TSqlTableDdl(target))
 {
-    private readonly bool fabric = target == "fabric";
+    private readonly bool fabric = target == EngineNames.Fabric;
 
     [GeneratedRegex(@"^VARCHAR\((\d+)\)$")] private static partial Regex Varchar();
     [GeneratedRegex(@"^DECIMAL\((\d+), (\d+)\)$")] private static partial Regex Decimal();
@@ -123,7 +124,7 @@ public sealed partial class TSqlDdl(string target, ProjectConfig config) : DdlGe
     }
 }
 
-public sealed partial class PostgresDdl(ProjectConfig config) : DdlGenerator("postgres", config, new PostgresTableDdl())
+public sealed partial class PostgresDdl(ProjectConfig config) : DdlGenerator(EngineNames.Postgres, config, new PostgresTableDdl())
 {
     [GeneratedRegex(@"^VARCHAR\((\d+)\)$")] private static partial Regex Varchar();
     [GeneratedRegex(@"^DECIMAL\((\d+), (\d+)\)$")] private static partial Regex Decimal();

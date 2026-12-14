@@ -1,5 +1,6 @@
 using DbDataKit.Sql.Polyglot;
 using Xunit;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Conformance;
 
@@ -53,8 +54,8 @@ public class FloatTypeConformance
 
     /// <summary>A column definition written in DuckDB's dialect goes through the same step (the transpile alone writes FLOAT, which is 8 bytes on SQL Server, and REAL(24) or FLOAT8).</summary>
     [SkippableTheory]
-    [InlineData("sqlserver")]
-    [InlineData("postgres")]
+    [InlineData(EngineNames.SqlServer)]
+    [InlineData(EngineNames.Postgres)]
     public async Task Column_definitions_get_32_bits_for_FLOAT_and_64_for_DOUBLE(string name)
     {
         var engine = EngineEnv.RequireProbe(name);
@@ -67,7 +68,7 @@ public class FloatTypeConformance
         try
         {
             string actual;
-            if (name == "sqlserver")
+            if (name == EngineNames.SqlServer)
             {
                 var described = await engine.QueryAsync("SELECT system_type_name FROM sys.dm_exec_describe_first_result_set(N'SELECT * FROM float_width_cols', NULL, 0) ORDER BY column_ordinal");
                 actual = string.Join(",", described.Rows.Select(r => ((string)r[0]!).ToLowerInvariant()));
@@ -84,8 +85,8 @@ public class FloatTypeConformance
     }
 
     [SkippableTheory]
-    [InlineData("sqlserver")]
-    [InlineData("postgres")]
+    [InlineData(EngineNames.SqlServer)]
+    [InlineData(EngineNames.Postgres)]
     public async Task FLOAT_is_32_bits_and_DOUBLE_stays_64(string name)
     {
         var engine = EngineEnv.RequireProbe(name);

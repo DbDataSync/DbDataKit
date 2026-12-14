@@ -4,6 +4,7 @@ using DbDataKit.Jobs;
 using DbDataKit.Jobs.Api;
 using DbDataStore.Server;
 using DuckDB.NET.Data;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataStore.Tests;
 
@@ -68,16 +69,16 @@ public sealed class StoreSeedsTests : IDisposable
         var loader = new StoreSeeds();
 
         Seed("  - [open, Open]\n  - [done, Done]\n  - [gone, Gone]\n");
-        var first = await loader.LoadAsync(Model(), "ref", "duckdb", _root, db, dryRun: false, CancellationToken.None);
+        var first = await loader.LoadAsync(Model(), "ref", EngineNames.DuckDb, _root, db, dryRun: false, CancellationToken.None);
         Assert.Equal(["ref.status: +3 ~0 -0"], first.Select(c => $"{c.Table}: +{c.Inserted} ~{c.Updated} -{c.Deleted}"));
         Assert.Equal(["done|Done|1", "gone|Gone|1", "open|Open|1"], await RowsAsync(db));
 
         Seed("  - [open, Open]\n  - [done, Finished]\n  - [new, New]\n");
-        var planned = await loader.LoadAsync(Model(), "ref", "duckdb", _root, db, dryRun: true, CancellationToken.None);
+        var planned = await loader.LoadAsync(Model(), "ref", EngineNames.DuckDb, _root, db, dryRun: true, CancellationToken.None);
         Assert.Equal(["ref.status: +1 ~1 -1"], planned.Select(c => $"{c.Table}: +{c.Inserted} ~{c.Updated} -{c.Deleted}"));
         Assert.Equal(["done|Done|1", "gone|Gone|1", "open|Open|1"], await RowsAsync(db));
 
-        var second = await loader.LoadAsync(Model(), "ref", "duckdb", _root, db, dryRun: false, CancellationToken.None);
+        var second = await loader.LoadAsync(Model(), "ref", EngineNames.DuckDb, _root, db, dryRun: false, CancellationToken.None);
         Assert.Equal(["ref.status: +1 ~1 -1"], second.Select(c => $"{c.Table}: +{c.Inserted} ~{c.Updated} -{c.Deleted}"));
         Assert.Equal(["done|Finished|2", "new|New|1", "open|Open|1"], await RowsAsync(db));
     }
@@ -88,7 +89,7 @@ public sealed class StoreSeedsTests : IDisposable
         await using var db = await TargetAsync();
         Directory.CreateDirectory(Path.Combine(_root, "seeds", "ref"));
         File.WriteAllText(Path.Combine(_root, "seeds", "ref", "status.sql"), "SELECT 'x' || i AS code, 'X' AS label FROM range(getvariable('scale')) t(i)");
-        var ex = await Assert.ThrowsAsync<TaskFailureException>(() => new StoreSeeds().LoadAsync(Model(), "ref", "duckdb", _root, db, dryRun: false, CancellationToken.None));
+        var ex = await Assert.ThrowsAsync<TaskFailureException>(() => new StoreSeeds().LoadAsync(Model(), "ref", EngineNames.DuckDb, _root, db, dryRun: false, CancellationToken.None));
         Assert.Contains("seeds/ref/status.sql", ex.Message);
     }
 }

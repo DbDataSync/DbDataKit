@@ -8,6 +8,7 @@ using DbDataKit.Schema.Planning;
 using DbDataKit.Serving.Notify;
 using DbDataKit.Web.Trust;
 using static DbDataBuild.Tests.Unit.TestSupport;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;
 
@@ -21,7 +22,7 @@ public sealed class BuildContractGuardTests
     private static PlanStep Ddl(string id, string obj, string description, params string[] reasons) =>
         new(id, StepType.Ddl, obj, description, "ALTER TABLE x", reasons.Contains("col.removed") || reasons.Contains("col.type.other") ? RiskClass.Destructive : RiskClass.Safe, reasons, null, []);
 
-    private static Plan PlanWith(params PlanStep[] steps) => new("2026-11-12-abcd1234", "sqlserver", null, false, "0.1.0", [], [], steps, []);
+    private static Plan PlanWith(params PlanStep[] steps) => new("2026-11-12-abcd1234", EngineNames.SqlServer, null, false, "0.1.0", [], [], steps, []);
 
     private static readonly Dictionary<string, string?> Env = new()
     {
@@ -70,7 +71,7 @@ public sealed class BuildContractGuardTests
     /// <summary>The Gateway's graph as it holds the table the plan changes: a dashboard reads the price in production and in test, an app reads the table as a whole.</summary>
     private static Fake GatewayWith(ProjectConfig config)
     {
-        var definition = BuildLineage.IdentityOf(config, name => Env.GetValueOrDefault(name))("sqlserver");
+        var definition = BuildLineage.IdentityOf(config, name => Env.GetValueOrDefault(name))(EngineNames.SqlServer);
         var dataset = LineageIdentity.Dataset(definition, "marts", "fct");
         var column = LineageIdentity.Column(definition, dataset, "price");
         LineageNode Consumer(string id, string name, string kind, string channel) => new(id, NodeKind.Consumer, name, false, new Dictionary<string, string> { ["consumer"] = kind, ["channel"] = channel });

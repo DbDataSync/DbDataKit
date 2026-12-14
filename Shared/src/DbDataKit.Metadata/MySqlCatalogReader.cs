@@ -28,7 +28,7 @@ public class MySqlCatalogReader(DbConnection connection, ISqlDialect? dialect = 
     protected override string TablesSql => "SELECT NULL, table_schema, table_name, table_type FROM information_schema.tables";
 
     protected override bool IsSystemSchema(string? schema) =>
-        schema is not null && schema.ToLowerInvariant() is "information_schema" or "mysql" or "performance_schema" or "sys";
+        schema is not null && schema.ToLowerInvariant() is "information_schema" or EngineNames.MySql or "performance_schema" or "sys";
 
     protected override (string Sql, object?[] Args) ColumnsQuery(TableRef t)
     {

@@ -4,6 +4,7 @@ using DbDataBuild.Core;
 using DbDataBuild.Execution;
 using DuckDB.NET.Data;
 using Xunit;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Conformance;
 
@@ -15,7 +16,7 @@ namespace DbDataBuild.Tests.Conformance;
 [Trait("Group", "apply")]
 public class DuckDbOriginConformanceTests
 {
-    public static TheoryData<string> Destinations => new() { "sqlserver", "postgres" };
+    public static TheoryData<string> Destinations => new() { EngineNames.SqlServer, EngineNames.Postgres };
 
     private const string Columns =
         "columns:\n" +
@@ -80,7 +81,7 @@ public class DuckDbOriginConformanceTests
         public void Dispose() { try { Directory.Delete(dir, true); } catch (IOException) { } }
     }
 
-    private static string Sensitive(string name) => name == "postgres" ? "string_semantics:\n  case: sensitive\n  trailing_space: significant\n  collations:\n    default: { duckdb: NFC, postgres: C }\n" : "";
+    private static string Sensitive(string name) => name == EngineNames.Postgres ? "string_semantics:\n  case: sensitive\n  trailing_space: significant\n  collations:\n    default: { duckdb: NFC, postgres: C }\n" : "";
 
     private static async Task<Run> SetUp(string destination, string extraConfig = "")
     {
@@ -111,19 +112,19 @@ public class DuckDbOriginConformanceTests
         var q = e.QuoteIdent;
         string Text(string col, string type) => (e.Name, type) switch
         {
-            ("postgres", "BOOLEAN") => $"CASE WHEN {q(col)} IS NULL THEN NULL WHEN {q(col)} THEN '1' ELSE '0' END",
-            ("postgres", "TIMESTAMP") => $"to_char({q(col)}, 'YYYY-MM-DD HH24:MI:SS.US')",
-            ("postgres", "DATE") => $"to_char({q(col)}, 'YYYY-MM-DD')",
-            ("sqlserver", "BOOLEAN") => $"CAST({q(col)} AS VARCHAR(1))",
-            ("sqlserver", "TIMESTAMP") => $"CONVERT(VARCHAR(30), {q(col)}, 121)",
-            ("sqlserver", "DATE") => $"CONVERT(VARCHAR(10), {q(col)}, 23)",
-            ("sqlserver", _) => $"CAST({q(col)} AS NVARCHAR(100))",
+            (EngineNames.Postgres, "BOOLEAN") => $"CASE WHEN {q(col)} IS NULL THEN NULL WHEN {q(col)} THEN '1' ELSE '0' END",
+            (EngineNames.Postgres, "TIMESTAMP") => $"to_char({q(col)}, 'YYYY-MM-DD HH24:MI:SS.US')",
+            (EngineNames.Postgres, "DATE") => $"to_char({q(col)}, 'YYYY-MM-DD')",
+            (EngineNames.SqlServer, "BOOLEAN") => $"CAST({q(col)} AS VARCHAR(1))",
+            (EngineNames.SqlServer, "TIMESTAMP") => $"CONVERT(VARCHAR(30), {q(col)}, 121)",
+            (EngineNames.SqlServer, "DATE") => $"CONVERT(VARCHAR(10), {q(col)}, 23)",
+            (EngineNames.SqlServer, _) => $"CAST({q(col)} AS NVARCHAR(100))",
             _ => $"CAST({q(col)} AS VARCHAR(100))",
         };
         string[] cols = ["id", "small", "n", "ratio", "flag", "born", "seen", "price", "big", "code", "notes"];
         string[] types = ["BIGINT", "SMALLINT", "INTEGER", "DOUBLE", "BOOLEAN", "DATE", "TIMESTAMP", "DECIMAL", "DECIMAL", "VARCHAR", "VARCHAR"];
         var parts = cols.Select((c, i) => $"COALESCE({Text(c, types[i])}, '<null>')");
-        var concat = e.Name == "postgres" ? string.Join(" || '|' || ", parts) : string.Join(" + '|' + ", parts);
+        var concat = e.Name == EngineNames.Postgres ? string.Join(" || '|' || ", parts) : string.Join(" + '|' + ", parts);
         return await e.RowsAsync($"SELECT {concat} FROM {table} ORDER BY id");
     }
 
@@ -189,7 +190,7 @@ public class DuckDbOriginConformanceTests
         run.Write("models/dst/summary.sql", "SELECT day, COUNT(*) AS n FROM dst.events GROUP BY day\n");
         run.Origin("CREATE SCHEMA src", "CREATE TABLE src.events (id BIGINT NOT NULL, day DATE NOT NULL, v VARCHAR)", "INSERT INTO src.events VALUES (1, '2026-03-01', 'a'), (2, '2026-03-02', 'b'), (3, '2026-03-03', 'c')");
         Deploy(run);
-        async Task<List<string>> Rows() => await to.RowsAsync(destination == "postgres" ? "SELECT CAST(id AS VARCHAR(10)) || ':' || v FROM dst.events ORDER BY id" : "SELECT CAST(id AS VARCHAR(10)) + ':' + v FROM dst.events ORDER BY id");
+        async Task<List<string>> Rows() => await to.RowsAsync(destination == EngineNames.Postgres ? "SELECT CAST(id AS VARCHAR(10)) || ':' || v FROM dst.events ORDER BY id" : "SELECT CAST(id AS VARCHAR(10)) + ':' + v FROM dst.events ORDER BY id");
         Assert.Equal(["1:a", "2:b", "3:c"], await Rows());
 
         var loads = File.ReadAllText(Path.Combine(run.Dir, "rendered", destination, "loads.yml"));
@@ -275,7 +276,7 @@ public class DuckDbOriginConformanceTests
             Assert.Contains("parameter_order:", text);
             Assert.DoesNotContain(parquet, text.Replace($"value: \"{parquet}\"", ""));                                    // the file name is a bound value, never in the read text
             Ok(run.Cli("connection", "deploy", "--apply-plan", planFile), "apply");
-            Assert.Equal(["3:o3", "4:o4", "5:o5", "6:o6"], await to.RowsAsync(destination == "postgres" ? "SELECT CAST(id AS VARCHAR(10)) || ':' || label FROM dst.orders ORDER BY id" : "SELECT CAST(id AS VARCHAR(10)) + ':' + label FROM dst.orders ORDER BY id"));
+            Assert.Equal(["3:o3", "4:o4", "5:o5", "6:o6"], await to.RowsAsync(destination == EngineNames.Postgres ? "SELECT CAST(id AS VARCHAR(10)) || ':' || label FROM dst.orders ORDER BY id" : "SELECT CAST(id AS VARCHAR(10)) + ':' + label FROM dst.orders ORDER BY id"));
         }
         finally { try { File.Delete(parquet); } catch (IOException) { } }
     }

@@ -3,6 +3,7 @@ using DbDataBuild.Core;
 using DbDataBuild.Sql.Ast;
 using DbDataBuild.Targets.DuckDb;
 using DbDataKit.Sql.Polyglot;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Sql.Analysis;
 
@@ -41,7 +42,7 @@ public static class QueryAnalyzer
 {
     public static (QueryFacts? Facts, string? Error) Analyze(string sql, IReadOnlyList<SchemaTableSpec>? schema = null)
     {
-        var options = new Dictionary<string, object?> { ["dialect"] = "duckdb" };
+        var options = new Dictionary<string, object?> { ["dialect"] = EngineNames.DuckDb };
         if (schema is { Count: > 0 })
             options["schema"] = new
             {

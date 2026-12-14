@@ -3,6 +3,7 @@ using DbDataBuild.Cli.Runner;
 using DbDataKit.Monitoring;
 using DbDataKit.Jobs.Testing;
 using Xunit;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Conformance;
 
@@ -47,7 +48,7 @@ public partial class ApplyConformanceTests
             }
 
             // a copy made outside the tool, compared with the model's table
-            await engine.ExecAsync(name == "sqlserver" ? "SELECT * INTO marts.fct_orders_copy FROM marts.fct_orders" : "CREATE TABLE marts.fct_orders_copy AS SELECT * FROM marts.fct_orders");
+            await engine.ExecAsync(name == EngineNames.SqlServer ? "SELECT * INTO marts.fct_orders_copy FROM marts.fct_orders" : "CREATE TABLE marts.fct_orders_copy AS SELECT * FROM marts.fct_orders");
             using (var compare = new RunSimulator<CompareViewJob>(new CompareViewInput(name, "marts.fct_orders", Against: "marts.fct_orders_copy"), package: "sales", channel: "prod"))
             {
                 var attempt = await compare.RunAsync();

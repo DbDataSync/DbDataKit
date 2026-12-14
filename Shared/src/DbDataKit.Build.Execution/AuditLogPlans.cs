@@ -1,6 +1,7 @@
 using System.Data;
 using System.Globalization;
 using DbDataBuild.State;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Execution;
 
@@ -21,7 +22,7 @@ public static partial class AuditLog
         var limit = Math.Max(count * 6, 60);
         var filter = $"{c("connection")} = @connection AND {c("refresh_plan")} IS NOT NULL" + (plan == null ? "" : $" AND {c("refresh_plan")} = @plan");
         var cols = $"{c("plan_id")}, {c("refresh_plan")}, {c("status")}, {c("applied_utc")}, {c("selection")}";
-        var sql = scope.Engine == "postgres"
+        var sql = scope.Engine == EngineNames.Postgres
             ? $"SELECT {cols} FROM {T(scope, "migration_log")} WHERE {filter} ORDER BY {c("applied_utc")} DESC LIMIT {limit}"
             : $"SELECT TOP ({limit}) {cols} FROM {T(scope, "migration_log")} WHERE {filter} ORDER BY {c("applied_utc")} DESC";
         var parameters = plan == null ? new[] { Connection(scope) } : [Connection(scope), new GateParameter("plan", DbType.AnsiString, plan)];

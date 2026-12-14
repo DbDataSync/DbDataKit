@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using DbDataBuild.Models;
 using DbDataKit.Connections.Descriptor;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;
 
@@ -42,8 +43,8 @@ public class EngineRegistryBuildTests
     }
 
     [Theory]
-    [InlineData("oracle", "Oracle Database")]
-    [InlineData("mysql", "MySQL")]
+    [InlineData(EngineNames.Oracle, "Oracle Database")]
+    [InlineData(EngineNames.MySql, "MySQL")]
     public void An_engine_the_registry_knows_and_build_does_not_use_is_refused_with_the_registrys_words(string word, string display)
     {
         var (kind, error, _) = ConnectionKeywords.Parse([word], new HashSet<string>());

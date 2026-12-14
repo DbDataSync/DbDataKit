@@ -45,7 +45,7 @@ public sealed class QualityData : IDisposable
         return Convert.ToInt64(command.ExecuteScalar());
     }
 
-    public ConnectionDefinition Definition(string? database = null) => new() { Name = "duck", Engine = "duckdb", Address = new AddressSpec { Database = database ?? File } };
+    public ConnectionDefinition Definition(string? database = null) => new() { Name = "duck", Engine = EngineNames.DuckDb, Address = new AddressSpec { Database = database ?? File } };
 
     public static CheckDefinition NotNullCustomer(string id = "customer_present", CheckSeverity severity = CheckSeverity.Block, CheckOnError onError = CheckOnError.Alert) =>
         new(id, CheckKind.NotNull, new CheckAttachment("orders", ["customer_id"]), NoParameters.Instance, severity, onError);
@@ -59,7 +59,7 @@ public sealed class QualityData : IDisposable
     {
         var provider = new DuckDbProvider();
         var definition = Definition(down ? File + ".missing" : null);
-        return new QualityDataset(Orders, checks, DialectCatalog.Builtin.Get("duckdb"), token =>
+        return new QualityDataset(Orders, checks, DialectCatalog.Builtin.Get(EngineNames.DuckDb), token =>
         {
             Interlocked.Increment(ref OpenCount);
             return ReadOnlyConnections.Opener(provider, definition, null)(token);

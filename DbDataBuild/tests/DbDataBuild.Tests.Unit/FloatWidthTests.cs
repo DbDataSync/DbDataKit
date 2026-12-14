@@ -4,6 +4,7 @@ using DbDataBuild.Sql;
 using DbDataBuild.Targets.DuckDb;
 using DbDataBuild.Targets.Rules;
 using DuckDB.NET.Data;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;
 
@@ -32,7 +33,7 @@ public class FloatWidthTests
     [InlineData("CREATE TABLE t (a FLOAT(24))")]
     public void A_32_bit_type_is_REAL_on_every_target(string sql)
     {
-        foreach (var target in new[] { "sqlserver", "fabric", "postgres" })
+        foreach (var target in new[] { EngineNames.SqlServer, EngineNames.Fabric, EngineNames.Postgres })
         {
             var text = Render(sql, target);
             Assert.Contains("REAL", text);
@@ -49,40 +50,40 @@ public class FloatWidthTests
     [InlineData("CREATE TABLE t (a FLOAT8, b FLOAT(30))", "FLOAT", "DOUBLE PRECISION")]
     public void A_64_bit_type_stays_64_bits(string sql, string sqlServer, string postgres)
     {
-        var tsql = Render(sql, "sqlserver");
+        var tsql = Render(sql, EngineNames.SqlServer);
         Assert.Contains(sqlServer, tsql);
         Assert.DoesNotContain("REAL", tsql);
         Assert.DoesNotContain("FLOAT8", tsql);
-        Assert.Contains(postgres, Render(sql, "postgres"));
-        Assert.DoesNotContain("REAL", Render(sql, "postgres"));
-        Assert.DoesNotContain("REAL", Render(sql, "fabric"));
+        Assert.Contains(postgres, Render(sql, EngineNames.Postgres));
+        Assert.DoesNotContain("REAL", Render(sql, EngineNames.Postgres));
+        Assert.DoesNotContain("REAL", Render(sql, EngineNames.Fabric));
     }
 
     [Fact]
     public void A_mixed_column_definition_gets_each_width()
     {
-        Assert.Equal("CREATE TABLE t (a REAL, b REAL, c REAL, d REAL, e FLOAT, f FLOAT, g FLOAT)", Render("CREATE TABLE t (a FLOAT, b REAL, c FLOAT4, d FLOAT(24), e DOUBLE, f FLOAT8, g FLOAT(53))", "sqlserver"));
-        Assert.Equal("CREATE TABLE t (a REAL, b REAL, c REAL, d REAL, e DOUBLE PRECISION, f DOUBLE PRECISION, g DOUBLE PRECISION)", Render("CREATE TABLE t (a FLOAT, b REAL, c FLOAT4, d FLOAT(24), e DOUBLE, f FLOAT8, g FLOAT(53))", "postgres"));
+        Assert.Equal("CREATE TABLE t (a REAL, b REAL, c REAL, d REAL, e FLOAT, f FLOAT, g FLOAT)", Render("CREATE TABLE t (a FLOAT, b REAL, c FLOAT4, d FLOAT(24), e DOUBLE, f FLOAT8, g FLOAT(53))", EngineNames.SqlServer));
+        Assert.Equal("CREATE TABLE t (a REAL, b REAL, c REAL, d REAL, e DOUBLE PRECISION, f DOUBLE PRECISION, g DOUBLE PRECISION)", Render("CREATE TABLE t (a FLOAT, b REAL, c FLOAT4, d FLOAT(24), e DOUBLE, f FLOAT8, g FLOAT(53))", EngineNames.Postgres));
     }
 
     [Fact]
     public void The_rule_is_named_for_the_targets_that_have_it_and_a_query_without_a_FLOAT_does_not_fire_it()
     {
-        foreach (var target in new[] { "sqlserver", "fabric", "postgres" })
+        foreach (var target in new[] { EngineNames.SqlServer, EngineNames.Fabric, EngineNames.Postgres })
         {
             Assert.Contains(TargetRules.FloatWidth, TargetRules.Apply("SELECT CAST(x AS FLOAT) AS v FROM t", target).Rules);
             Assert.Contains(TargetRules.FloatWidth, TargetRules.Apply("SELECT x::FLOAT8 AS v FROM t", target).Rules);
             Assert.DoesNotContain(TargetRules.FloatWidth, TargetRules.Apply("SELECT CAST(x AS DOUBLE) AS v FROM t", target).Rules);
             Assert.DoesNotContain(TargetRules.FloatWidth, TargetRules.Apply("SELECT CAST(x AS REAL) AS v FROM t", target).Rules);
         }
-        Assert.DoesNotContain(TargetRules.FloatWidth, TargetRules.Apply("SELECT CAST(x AS FLOAT) AS v FROM t", "oracle").Rules);
+        Assert.DoesNotContain(TargetRules.FloatWidth, TargetRules.Apply("SELECT CAST(x AS FLOAT) AS v FROM t", EngineNames.Oracle).Rules);
     }
 
     [Fact]
     public void A_precision_DuckDB_refuses_is_left_alone_and_DuckDB_is_the_one_that_says_no()
     {
         // FLOAT(0) and FLOAT(54) are DuckDB parse errors (checked below), so no model reaches the target step with one
-        Assert.Empty(TargetRules.Apply("SELECT CAST(x AS FLOAT(54)) AS v FROM t", "sqlserver").Rules);
+        Assert.Empty(TargetRules.Apply("SELECT CAST(x AS FLOAT(54)) AS v FROM t", EngineNames.SqlServer).Rules);
         using var c = PlanningConnection.Open(lockDown: false);
         foreach (var bits in new[] { 0, 54 })
         {
@@ -139,7 +140,7 @@ public class FloatWidthTests
     {
         using var c = Open();
         var expected = Run(c, sql);
-        foreach (var target in new[] { "sqlserver", "fabric", "postgres" })
+        foreach (var target in new[] { EngineNames.SqlServer, EngineNames.Fabric, EngineNames.Postgres })
         {
             var actual = Run(c, TargetRules.Apply(sql, target).Sql);
             Assert.Equal(expected.Types, actual.Types);
@@ -155,7 +156,7 @@ public class FloatWidthTests
         Run(c, sql);
         var expected = Run(c, "SELECT typeof(a), typeof(b), typeof(c), typeof(d), typeof(e), typeof(f), typeof(g), typeof(h) FROM (SELECT * FROM w1 UNION ALL BY NAME SELECT NULL) LIMIT 1");
         Run(c, "DROP TABLE w1");
-        Run(c, TargetRules.Apply(sql, "sqlserver").Sql);
+        Run(c, TargetRules.Apply(sql, EngineNames.SqlServer).Sql);
         Assert.Equal(expected.Rows, Run(c, "SELECT typeof(a), typeof(b), typeof(c), typeof(d), typeof(e), typeof(f), typeof(g), typeof(h) FROM (SELECT * FROM w1 UNION ALL BY NAME SELECT NULL) LIMIT 1").Rows);
         Assert.Equal("FLOAT|FLOAT|FLOAT|FLOAT|DOUBLE|DOUBLE|DOUBLE|DOUBLE", expected.Rows[0]);
     }
@@ -172,7 +173,7 @@ public class FloatWidthTests
             using (var cmd = c.CreateCommand()) { cmd.CommandText = "DESCRIBE " + sql; using var r = cmd.ExecuteReader(); while (r.Read()) names.Add(r.GetString(0)); }
             var lowered = PlanLowerer.Lower(plan, names).Sql;
             var expected = Run(c, sql);
-            foreach (var target in new[] { "sqlserver", "fabric", "postgres" })
+            foreach (var target in new[] { EngineNames.SqlServer, EngineNames.Fabric, EngineNames.Postgres })
             {
                 var actual = Run(c, TargetRules.Apply(lowered, target).Sql);
                 Assert.Equal(expected.Types, actual.Types);

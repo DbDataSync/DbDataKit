@@ -2,6 +2,7 @@ using DbDataBuild.Cli;
 using DbDataBuild.Core;
 using DbDataBuild.Models;
 using static DbDataBuild.Tests.Unit.TestSupport;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;
 
@@ -11,7 +12,7 @@ public class IndexAdvisorTests
     private const string Cols = "columns:\n  - {name: order_id, type: BIGINT, nullable: false}\n  - {name: customer_id, type: BIGINT}\n  - {name: event_ts, type: TIMESTAMP}\n";
     private const string KeyModel = "name: marts.fct_orders\nkind: {incremental_by_unique_key: {unique_key: [order_id]}}\ngrain: [order_id]\n" + Cols;
     private const string TimeModel = "name: marts.fct_orders\nkind: {incremental_by_time_range: {time_column: event_ts}}\ngrain: [order_id]\n" + Cols;
-    private static readonly string[] Two = ["sqlserver", "postgres"];
+    private static readonly string[] Two = [EngineNames.SqlServer, EngineNames.Postgres];
 
     private static IReadOnlyList<IndexAdvice> Advise(string yaml, params string[] targets)
     {
@@ -64,8 +65,8 @@ public class IndexAdvisorTests
     {
         const string indexes = "indexes:\n  - {name: u, columns: [order_id], unique: true, connections: [sqlserver]}\n";
         var a = Assert.Single(Advise(KeyModel + indexes));
-        Assert.Equal(["postgres"], a.Targets);
-        Assert.Empty(Advise(KeyModel + indexes, "sqlserver"));
+        Assert.Equal([EngineNames.Postgres], a.Targets);
+        Assert.Empty(Advise(KeyModel + indexes, EngineNames.SqlServer));
     }
 
     [Fact]
@@ -84,7 +85,7 @@ public class IndexAdvisorTests
             "loads:\n  daily:\n    default: true\n    strategy: watermark_append\n    watermark: {column: order_id, resolver: target_max}\n  by_key:\n    strategy: merge_by_key\n    key: [customer_id]\n  reload:\n    strategy: delete_insert_by_range\n    params: {start: TIMESTAMP, end: TIMESTAMP}\n    max_span: 30 days\n";
         var (def, diags) = Load(model);
         Assert.Empty(diags.Select(DiagnosticFormatter.Format));
-        var advice = IndexAdvisor.For(def!, ["sqlserver"]);
+        var advice = IndexAdvisor.For(def!, [EngineNames.SqlServer]);
         Assert.Equal([IndexReason.MergeKey, IndexReason.TimeColumn, IndexReason.Watermark], advice.Select(a => a.Reason).Order());
         Assert.Equal(["customer_id"], advice.Single(a => a.Reason == IndexReason.MergeKey).Columns);
     }

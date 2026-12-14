@@ -158,7 +158,7 @@ public static class HostApiProtocol
 }
 
 /// <summary>The state database the host's settings name, as the host API gives it to a service container.</summary>
-/// <param name="Engine">The engine as the host's settings write it: <c>postgres</c> or <c>mssql</c>.</param>
+/// <param name="Engine">The engine as the host's settings write it: <c>postgres</c> or <c>sqlserver</c>.</param>
 /// <param name="Connection">The connection string of the server and the database, with no login and no password: the service adds its own login and the reference to its password.</param>
 public sealed record HostGivenState(string Engine, string Connection);
 

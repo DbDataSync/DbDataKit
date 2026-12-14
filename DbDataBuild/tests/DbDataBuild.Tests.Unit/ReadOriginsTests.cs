@@ -6,6 +6,7 @@ using DbDataBuild.Models;
 using DbDataBuild.Planning;
 using DbDataBuild.Targets;
 using static DbDataBuild.Tests.Unit.TestSupport;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;
 
@@ -22,18 +23,18 @@ public class ReadOriginsTests
 
     public static TheoryData<string, string, string, string> Accepted => new()
     {
-        { "postgres", "ReadWrite", "postgres", "postgres" },
-        { "readonly postgres", "ReadOnly", "postgres", "postgres" },
-        { "postgres readonly", "ReadOnly", "postgres", "postgres" },
-        { "readonly, sqlserver", "ReadOnly", "sqlserver", "sqlserver" },
-        { "readonly fabric", "ReadOnly", "fabric", "fabric" },
-        { "readonly duckdb", "ReadOnly", "duckdb", "duckdb" },
-        { "readonly odbc", "ReadOnly", "odbc", "ansi" },
-        { "readonly odbc ansi", "ReadOnly", "odbc", "ansi" },
-        { "ansi odbc readonly", "ReadOnly", "odbc", "ansi" },
-        { "readonly odbc postgres", "ReadOnly", "odbc", "postgres" },          // postgres is the dialect when the connection has a driver of its own
-        { "readonly,odbc,duckdb", "ReadOnly", "odbc", "duckdb" },
-        { "readonly flightsql backtick_sql", "ReadOnly", "flightsql", "backtick_sql" },
+        { EngineNames.Postgres, "ReadWrite", EngineNames.Postgres, EngineNames.Postgres },
+        { "readonly postgres", "ReadOnly", EngineNames.Postgres, EngineNames.Postgres },
+        { "postgres readonly", "ReadOnly", EngineNames.Postgres, EngineNames.Postgres },
+        { "readonly, sqlserver", "ReadOnly", EngineNames.SqlServer, EngineNames.SqlServer },
+        { "readonly fabric", "ReadOnly", EngineNames.Fabric, EngineNames.Fabric },
+        { "readonly duckdb", "ReadOnly", EngineNames.DuckDb, EngineNames.DuckDb },
+        { "readonly odbc", "ReadOnly", EngineNames.Odbc, EngineNames.Ansi },
+        { "readonly odbc ansi", "ReadOnly", EngineNames.Odbc, EngineNames.Ansi },
+        { "ansi odbc readonly", "ReadOnly", EngineNames.Odbc, EngineNames.Ansi },
+        { "readonly odbc postgres", "ReadOnly", EngineNames.Odbc, EngineNames.Postgres },          // postgres is the dialect when the connection has a driver of its own
+        { "readonly,odbc,duckdb", "ReadOnly", EngineNames.Odbc, EngineNames.DuckDb },
+        { "readonly flightsql backtick_sql", "ReadOnly", EngineNames.FlightSql, "backtick_sql" },
     };
 
     [Theory, MemberData(nameof(Accepted))]
@@ -44,22 +45,22 @@ public class ReadOriginsTests
         Assert.Equal(new ConnectionKind(Enum.Parse<ConnectionAccess>(access), driver, dialect) with { }, kind! with { DialectDeclared = true });
         // odbc and flightsql with no dialect keyword leave the dialect undeclared: ansi, or (Flight SQL) what `project update` committed
         var named = ConnectionKeywords.Words(engine).Any(w => w != "readonly" && w != driver);
-        Assert.Equal(named || driver is not ("odbc" or "flightsql"), kind!.DialectDeclared);
+        Assert.Equal(named || driver is not (EngineNames.Odbc or EngineNames.FlightSql), kind!.DialectDeclared);
     }
 
     public static TheoryData<string, string> Refused => new()
     {
         { "", "empty" },
         { "readonly", "names no driver" },
-        { "oracle", "not a keyword" },
+        { EngineNames.Oracle, "not a keyword" },
         { "postgres postgres", "repeated" },
         { "readonly readonly postgres", "repeated" },
         { "readonly odbc flightsql", "two drivers" },
         { "readonly postgres ansi", "already has a dialect" },
         { "readonly duckdb ansi", "already has a dialect" },
         { "readonly sqlserver postgres", "already has a dialect" },
-        { "odbc", "needs `readonly`" },
-        { "duckdb", "needs `readonly`" },
+        { EngineNames.Odbc, "needs `readonly`" },
+        { EngineNames.DuckDb, "needs `readonly`" },
         { "flightsql ansi", "needs `readonly`" },
         { "readonly odbc ansi duckdb", "two dialects" },
     };
@@ -85,11 +86,11 @@ public class ReadOriginsTests
             """, out var diags)!;
         Assert.Empty(diags);
         Assert.True(cfg.Connections["shop_east"].ReadOnly);
-        Assert.Equal("postgres", cfg.Connections["shop_east"].Engine);       // the driver, which the rest of the code reads
+        Assert.Equal(EngineNames.Postgres, cfg.Connections["shop_east"].Engine);       // the driver, which the rest of the code reads
         Assert.True(cfg.Connections["shop_west"].ReadOnly);
         Assert.False(cfg.Connections["warehouse"].ReadOnly);
-        Assert.Equal(ConnectionKind.OfEngine("postgres"), cfg.Connections["plain"].Kind);
-        Assert.Equal(ConnectionKind.OfEngine("sqlserver"), cfg.Connections["sqlserver"].Kind);              // undeclared, named after the engine
+        Assert.Equal(ConnectionKind.OfEngine(EngineNames.Postgres), cfg.Connections["plain"].Kind);
+        Assert.Equal(ConnectionKind.OfEngine(EngineNames.SqlServer), cfg.Connections[EngineNames.SqlServer].Kind);              // undeclared, named after the engine
         Assert.Contains("shop_east (readonly postgres)", cfg.Describe());
         Assert.Contains("warehouse (sqlserver)", cfg.Describe());               // as before
     }
@@ -115,8 +116,8 @@ public class ReadOriginsTests
     [Fact]
     public void Only_the_engines_the_tool_builds_on_are_build_targets()
     {
-        Assert.True(ConnectionKind.OfEngine("postgres").IsBuildTarget);
-        Assert.False(new ConnectionKind(ConnectionAccess.ReadOnly, "duckdb", "duckdb").IsBuildTarget);
+        Assert.True(ConnectionKind.OfEngine(EngineNames.Postgres).IsBuildTarget);
+        Assert.False(new ConnectionKind(ConnectionAccess.ReadOnly, EngineNames.DuckDb, EngineNames.DuckDb).IsBuildTarget);
     }
 
     // ---- dialects ----
@@ -150,7 +151,7 @@ public class ReadOriginsTests
         Assert.Equal(("`", ParameterStyle.Numbered, LimitStyle.Top, IdentifierCase.Upper, CatalogStyle.None, "backtick_sql"), (two.QuoteOpen, two.Parameters, two.Limit, two.Case, two.Catalog, two.Extends));
         Assert.Equal("SELECT 1 AS ok", two.Ping);
         var bare = cfg.Dialects["bare"];
-        Assert.Equal(("bare", "ansi", DialectProfiles.Ansi.Ping, DialectProfiles.Ansi.Parameters), (bare.Name, bare.Extends, bare.Ping, bare.Parameters));
+        Assert.Equal(("bare", EngineNames.Ansi, DialectProfiles.Ansi.Ping, DialectProfiles.Ansi.Parameters), (bare.Name, bare.Extends, bare.Ping, bare.Parameters));
         Assert.Equal(DialectProfiles.Ansi.Types, bare.Types);
         Assert.Equal("`x``y`", proxy.Quote("x`y"));
     }
@@ -185,7 +186,7 @@ public class ReadOriginsTests
     {
         var cfg = Load("dialects:\n  backtick_sql: { quote: '`' }\nconnections:\n  a: { engine: readonly postgres }\n", out var diags)!;
         Assert.Empty(diags);
-        Assert.Equal("postgres", cfg.DialectOf("a").Name);
+        Assert.Equal(EngineNames.Postgres, cfg.DialectOf("a").Name);
         Load("dialects:\n  backtick_sql: { quote: '`' }\nconnections:\n  a: { engine: readonly postgres backtick_sql }\n", out diags);
         Assert.Contains(diags, d => d.Found.Contains("already has a dialect"));
     }
@@ -329,24 +330,24 @@ public class ReadOriginsTests
     {
         var cfg = Load("dialects:\n  backtick_sql: { extends: ansi, quote: '`' }\nconnections:\n  shop: { engine: readonly postgres }\n", out _)!;
         var def = Copy(new CopyWatermark("changed", null));
-        var ddl = TargetRegistry.Get("sqlserver").CreateDdl(cfg);
+        var ddl = TargetRegistry.Get(EngineNames.SqlServer).CreateDdl(cfg);
 
         // the engines the tool builds on keep their text and bind by name
-        var (_, postgres) = Planner.CopyTransfer(cfg, def, ddl, new CopyOrigin("shop", "postgres", "src.items", null, "2024-01-01"));
+        var (_, postgres) = Planner.CopyTransfer(cfg, def, ddl, new CopyOrigin("shop", EngineNames.Postgres, "src.items", null, "2024-01-01"));
         Assert.Equal("SELECT \"id\", \"changed\", \"label\" FROM \"src\".\"items\" WHERE \"changed\" >= @watermark", postgres.ReadText);
         Assert.Null(postgres.ParameterOrder);
 
         // an origin of the ansi dialect: positional
-        var origin = new CopyOrigin("legacy", "odbc", "src.items", null, "2024-01-01");
-        var ansi = With(cfg, "legacy", "odbc", "ansi");
+        var origin = new CopyOrigin("legacy", EngineNames.Odbc, "src.items", null, "2024-01-01");
+        var ansi = With(cfg, "legacy", EngineNames.Odbc, EngineNames.Ansi);
         var (_, spec) = Planner.CopyTransfer(ansi, def, ddl, origin);
         Assert.Equal("SELECT \"id\", \"changed\", \"label\" FROM \"src\".\"items\" WHERE \"changed\" >= ?", spec.ReadText);
         Assert.Equal(["watermark"], spec.ParameterOrder);
         Assert.Equal("2024-01-01", spec.Watermark!.Value);
 
         // and one with quoting of its own
-        var proxy = With(cfg, "proxy", "flightsql", "backtick_sql");
-        var (_, viaProxy) = Planner.CopyTransfer(proxy, def, ddl, new CopyOrigin("proxy", "flightsql", "src.items", null, "x"));
+        var proxy = With(cfg, "proxy", EngineNames.FlightSql, "backtick_sql");
+        var (_, viaProxy) = Planner.CopyTransfer(proxy, def, ddl, new CopyOrigin("proxy", EngineNames.FlightSql, "src.items", null, "x"));
         Assert.Equal("SELECT `id`, `changed`, `label` FROM `src`.`items` WHERE `changed` >= ?", viaProxy.ReadText);
     }
 
@@ -354,7 +355,7 @@ public class ReadOriginsTests
     public void A_native_origin_with_values_used_twice_is_passed_twice_in_text_order()
     {
         var cfg = Load("connections:\n  shop: { engine: readonly postgres }\n", out _)!;
-        var ansi = With(cfg, "legacy", "odbc", "ansi");
+        var ansi = With(cfg, "legacy", EngineNames.Odbc, EngineNames.Ansi);
         var use = new NativeUse("src.open_items", "SELECT id, changed, label FROM items WHERE region = @p_native_region AND (owner = @p_native_region OR kind = @p_native_kind)",
             [new QueryParameter("native", "region", "VARCHAR(10)", ""), new QueryParameter("native", "kind", "VARCHAR(10)", "")]);
         var values = new Dictionary<string, ParameterValue>
@@ -362,8 +363,8 @@ public class ReadOriginsTests
             ["native.region"] = new ParameterValue("EU"),
             ["native.kind"] = new ParameterValue("x"),
         };
-        var ddl = TargetRegistry.Get("sqlserver").CreateDdl(ansi);
-        var (_, spec) = Planner.CopyTransfer(ansi, Copy(), ddl, new CopyOrigin("legacy", "odbc", "src.open_items", null, null, use, values));
+        var ddl = TargetRegistry.Get(EngineNames.SqlServer).CreateDdl(ansi);
+        var (_, spec) = Planner.CopyTransfer(ansi, Copy(), ddl, new CopyOrigin("legacy", EngineNames.Odbc, "src.open_items", null, null, use, values));
         Assert.Contains("region = ? AND (owner = ? OR kind = ?)", spec.ReadText);
         Assert.Equal(["p_native_region", "p_native_region", "p_native_kind"], spec.ParameterOrder);
     }
@@ -402,7 +403,7 @@ public class ReadOriginsTests
     public async Task The_read_session_reads_through_any_row_source_and_is_still_guarded()
     {
         var source = new FakeSource();
-        await using var session = ReadSession.ForTesting(source, "duckdb");
+        await using var session = ReadSession.ForTesting(source, EngineNames.DuckDb);
         var rows = await session.QueryAsync("SELECT id, label FROM t", [new GateParameter("x", DbType.Int32, 1)]);
         Assert.Equal(3, rows.Count);
         Assert.Equal([2L, null], rows[1]);

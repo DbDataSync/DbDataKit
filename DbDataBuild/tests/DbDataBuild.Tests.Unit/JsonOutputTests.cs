@@ -4,6 +4,7 @@ using DbDataBuild.Cli;
 using Json.Schema;
 using static DbDataBuild.Tests.Unit.PolyglotBindingTests;
 using static DbDataBuild.Tests.Unit.TestSupport;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;
 
@@ -86,12 +87,12 @@ public class JsonOutputTests
         Assert.Matches("^[0-9a-f]{64}$", model["definition_hash"]!.GetValue<string>());
         var amount = model["columns"]!.AsArray().Single(c => c!["name"]!.GetValue<string>() == "amount")!;
         Assert.Equal("DECIMAL(14, 2)", amount["logical_type"]!.GetValue<string>());
-        Assert.Equal("decimal(14, 2)", amount["native"]!["sqlserver"]!["type"]!.GetValue<string>());
-        Assert.Null(amount["native"]!["postgres"]);                         // only the model's own targets are described
+        Assert.Equal("decimal(14, 2)", amount["native"]![EngineNames.SqlServer]!["type"]!.GetValue<string>());
+        Assert.Null(amount["native"]![EngineNames.Postgres]);                         // only the model's own targets are described
         Assert.Equal("staging.orders", model["upstream"]![0]!["name"]!.GetValue<string>());
         Assert.Equal("mapped", model["upstream"]![0]!["kind"]!.GetValue<string>());
         Assert.Equal("ix_amount", model["indexes"]![0]!["name"]!.GetValue<string>());
-        Assert.Matches("^[0-9a-f]{64}$", model["expected_shape_hash"]!["sqlserver"]!.GetValue<string>());
+        Assert.Matches("^[0-9a-f]{64}$", model["expected_shape_hash"]![EngineNames.SqlServer]!.GetValue<string>());
         Assert.Equal("delete_insert_by_key", model["loads"]![0]!["strategy"]!.GetValue<string>());
         Assert.NotNull(data["project"]!["matrix_version"]);
     }
@@ -117,7 +118,7 @@ public class JsonOutputTests
         var dir = Project();
         var matrix = Run("help", "matrix");
         Assert.True(matrix.Doc["data"]!["constructs"]!.AsArray().Count > 10);
-        Assert.NotNull(matrix.Doc["data"]!["constructs"]![0]!["engines"]!["sqlserver"]!["status"]);
+        Assert.NotNull(matrix.Doc["data"]!["constructs"]![0]!["engines"]![EngineNames.SqlServer]!["status"]);
 
         var explain = Run("help", "code", "DDB-430");
         Assert.Equal("DDB-430", explain.Doc["data"]!["code"]!["code"]!.GetValue<string>());

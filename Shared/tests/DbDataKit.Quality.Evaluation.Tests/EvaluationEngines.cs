@@ -16,7 +16,7 @@ namespace DbDataKit.Quality.Evaluation.Tests;
 /// </summary>
 public sealed class EvaluationEngine : IAsyncDisposable
 {
-    public const string SqlServer = "sqlserver", Postgres = "postgres", DuckDb = "duckdb";
+    public const string SqlServer = EngineNames.SqlServer, Postgres = EngineNames.Postgres, DuckDb = EngineNames.DuckDb;
 
     private readonly string _name;
     private readonly string? _server;
@@ -103,19 +103,19 @@ public sealed class EvaluationEngine : IAsyncDisposable
             case Postgres:
             {
                 var b = new NpgsqlConnectionStringBuilder(_server);
-                var definition = new ConnectionDefinition { Name = "pg", Engine = "postgres", Address = new AddressSpec { Host = b.Host, Port = down ? 1 : b.Port, Database = b.Database }, Tls = new TlsSpec { Encrypt = false }, Timeouts = new TimeoutSpec { ConnectS = 3 } };
+                var definition = new ConnectionDefinition { Name = "pg", Engine = EngineNames.Postgres, Address = new AddressSpec { Host = b.Host, Port = down ? 1 : b.Port, Database = b.Database }, Tls = new TlsSpec { Encrypt = false }, Timeouts = new TimeoutSpec { ConnectS = 3 } };
                 return (new PostgresProvider(), definition, new ResolvedLogin(LoginRole.Read, AuthMode.Sql, "test") { UserName = b.Username, Password = SecretValue.From(b.Password ?? "") });
             }
             case SqlServer:
             {
                 var b = new SqlConnectionStringBuilder(_server);
                 var (host, p) = SplitDataSource(b.DataSource);
-                var definition = new ConnectionDefinition { Name = "mssql", Engine = "sqlserver", Address = new AddressSpec { Host = host, Port = down ? 1 : p, Database = b.InitialCatalog.Length == 0 ? null : b.InitialCatalog }, Tls = new TlsSpec { TrustServerCertificate = true }, Timeouts = new TimeoutSpec { ConnectS = 3 } };
+                var definition = new ConnectionDefinition { Name = "mssql", Engine = EngineNames.SqlServer, Address = new AddressSpec { Host = host, Port = down ? 1 : p, Database = b.InitialCatalog.Length == 0 ? null : b.InitialCatalog }, Tls = new TlsSpec { TrustServerCertificate = true }, Timeouts = new TimeoutSpec { ConnectS = 3 } };
                 return (new SqlServerProvider(), definition, new ResolvedLogin(LoginRole.Read, AuthMode.Sql, "test") { UserName = b.UserID, Password = SecretValue.From(b.Password) });
             }
             default:
             {
-                var definition = new ConnectionDefinition { Name = "duck", Engine = "duckdb", Address = new AddressSpec { Database = down ? _duckFile + ".missing" : _duckFile } };
+                var definition = new ConnectionDefinition { Name = "duck", Engine = EngineNames.DuckDb, Address = new AddressSpec { Database = down ? _duckFile + ".missing" : _duckFile } };
                 return (new DuckDbProvider(), definition, null);
             }
         }

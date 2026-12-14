@@ -1,12 +1,13 @@
 using DbDataKit.Connections;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataKit.Lineage.Tests;
 
 /// <summary>Plan 18 G18: the design lineage a Runner package carries, its tables named by their slot until the Runner names them by the connection the channel binds.</summary>
 public class PackageLineageTests
 {
-    private static readonly ConnectionDefinition Slot = PackageLineage.SlotConnection("wh", "sqlserver");
-    private static readonly ConnectionDefinition Warehouse = new() { Name = "warehouse", Engine = "sqlserver", Address = new AddressSpec { Host = "WH.example", Database = "dw" } };
+    private static readonly ConnectionDefinition Slot = PackageLineage.SlotConnection("wh", EngineNames.SqlServer);
+    private static readonly ConnectionDefinition Warehouse = new() { Name = "warehouse", Engine = EngineNames.SqlServer, Address = new AddressSpec { Host = "WH.example", Database = "dw" } };
 
     private static LineageGraph Design()
     {

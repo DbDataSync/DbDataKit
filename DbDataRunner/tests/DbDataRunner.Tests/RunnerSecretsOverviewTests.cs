@@ -4,6 +4,7 @@ using DbDataKit.Runner;
 using DbDataKit.Runner.Api;
 using DbDataKit.State;
 using DbDataKit.Web.Trust;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataRunner.Tests;
 
@@ -20,7 +21,7 @@ public sealed class RunnerSecretsOverviewTests
         var service = new RunnerPublishing(h.State);
         service.Bind("sample", "dev", new Dictionary<string, string> { ["source"] = reference }, null, RunnerActor.Local());
         var files = service.Publisher.Artifacts(RunnerPublishing.Kind, "sample", 1).Select(a => new PublishFile(a.Path, a.Sha256, a.Size, a.MediaType)).ToList();
-        var manifest = PackageManifestWriter.Write(SamplePackage.Manifest(SamplePackage.Task("ok") with { Connections = [new ConnectionSlot("source", "sqlserver")] }));
+        var manifest = PackageManifestWriter.Write(SamplePackage.Manifest(SamplePackage.Task("ok") with { Connections = [new ConnectionSlot("source", EngineNames.SqlServer)] }));
         service.Publish(new PublishInput("sample", manifest, files, "dev", PublishMode.Stage), RunnerActor.Local());
         await service.ActivateAsync("sample", "dev", 1, RunnerActor.Local(), new ActivateOptions(Anyway: true));
     }

@@ -21,7 +21,7 @@ public sealed class StateOlderEngineTests : IDisposable
         ["CREATE TABLE {table:part} (id {{key}} PRIMARY KEY, thing_id {{key}} NOT NULL REFERENCES {table:things.thing}(id));", "CREATE INDEX {index:part_by_thing} ON {table:part}(thing_id);"], dependsOn: [Things]);
 
     private static StateModule Knowledge(string engine) => new("knowledge", StateScopeKind.Install,
-        [engine == StateEngineIds.MsSql
+        [engine == StateEngineIds.SqlServer
             ? "CREATE TABLE {table:chunk} (id {{key}} PRIMARY KEY, embedding VECTOR(3) NULL);"
             : "CREATE EXTENSION IF NOT EXISTS vector; CREATE TABLE {table:chunk} (id {{key}} PRIMARY KEY, embedding vector(3) NULL);"],
         requiresFeatures: [EngineFeature.Vector]);

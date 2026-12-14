@@ -4,6 +4,7 @@ using DbDataBuild.Core;
 using DbDataBuild.Define;
 using DbDataBuild.Execution;
 using DbDataBuild.Models;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Cli;
 
@@ -114,8 +115,8 @@ internal static class ProjectUpdateCommand
             var kind = connection.Kind;
             if (!kind.DialectIsDiscoverable)
             {
-                rows.Add(new(connection.Name, kind.Driver, kind.DialectDeclared && kind.Driver is "odbc" or "flightsql" ? "explicit" : "nothing_to_discover", kind.Dialect, null, null, [],
-                    kind.Driver == "flightsql" ? $"`engine` names the dialect (`{kind.Dialect}`), which always wins; the server was not asked" : $"{kind.Driver} has nothing to discover beyond what `engine` says (dialect `{kind.Dialect}`)", null));
+                rows.Add(new(connection.Name, kind.Driver, kind.DialectDeclared && kind.Driver is EngineNames.Odbc or EngineNames.FlightSql ? "explicit" : "nothing_to_discover", kind.Dialect, null, null, [],
+                    kind.Driver == EngineNames.FlightSql ? $"`engine` names the dialect (`{kind.Dialect}`), which always wins; the server was not asked" : $"{kind.Driver} has nothing to discover beyond what `engine` says (dialect `{kind.Dialect}`)", null));
                 kept.Remove(connection.Name);      // an explicit keyword wins: a stale entry is dropped
                 continue;
             }
@@ -142,7 +143,7 @@ internal static class ProjectUpdateCommand
         }
         // an entry for a connection the project no longer has, or that now names its dialect, goes (an entry for one out of scope stays)
         foreach (var gone in kept.Keys.Where(k => !config.Connections.TryGetValue(k, out var c) || !c.Kind.DialectIsDiscoverable).ToList()) kept.Remove(gone);
-        foreach (var gone in entries.Keys.Where(k => !config.Connections.ContainsKey(k)).ToList()) { kept.Remove(gone); rows.Add(new(gone, "flightsql", "removed", null, null, null, [], "the project has no such connection any more", null)); }
+        foreach (var gone in entries.Keys.Where(k => !config.Connections.ContainsKey(k)).ToList()) { kept.Remove(gone); rows.Add(new(gone, EngineNames.FlightSql, "removed", null, null, null, [], "the project has no such connection any more", null)); }
 
         // ---- say what was found ----
         output.WriteLine();
@@ -161,7 +162,7 @@ internal static class ProjectUpdateCommand
             output.WriteLine($"  {r.Connection,-18} {r.Driver,-9} {what}");
             if (r.Status is "new" or "changed" or "unchanged" && r.Note is { Length: > 0 } n) output.WriteLine($"  {"",-18} {"",-9} ({n})");
         }
-        if (rows.Any(r => r.Driver is "odbc" or "duckdb" or "sqlserver" or "postgres" or "fabric" && r.Status == "nothing_to_discover"))
+        if (rows.Any(r => r.Driver is EngineNames.Odbc or EngineNames.DuckDb or EngineNames.SqlServer or EngineNames.Postgres or EngineNames.Fabric && r.Status == "nothing_to_discover"))
             output.WriteLine("  (ODBC, DuckDB and the built-in engines have nothing to discover beyond what `engine` and the driver say; only a Flight SQL server is asked.)");
 
         // ---- the committed file ----

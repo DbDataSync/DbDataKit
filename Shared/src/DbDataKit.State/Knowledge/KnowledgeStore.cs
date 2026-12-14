@@ -96,7 +96,7 @@ public sealed class KnowledgeStore(StateDatabase database)
     /// <summary>The GIN index's name, from the chunk table's own (PostgreSQL: no schema in an index name).</summary>
     private string IndexName => database.Layout!.Table(Module, "chunk")[(database.Layout!.Table(Module, "chunk").LastIndexOf('.') + 1)..] + "_text_search";
 
-    private bool IsMsSql => database.Dialect.Engine == StateEngineIds.MsSql;
+    private bool IsMsSql => database.Dialect.Engine == StateEngineIds.SqlServer;
 
     private string Concatenated(string alias = "") => IsMsSql ? $"{alias}heading_path + ' ' + {alias}content" : $"{alias}heading_path || ' ' || {alias}content";
 

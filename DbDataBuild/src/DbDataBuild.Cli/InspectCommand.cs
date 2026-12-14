@@ -3,6 +3,7 @@ using DbDataBuild.Core;
 using DbDataBuild.Execution;
 using DbDataBuild.Models;
 using DbDataBuild.State;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Cli;
 
@@ -99,8 +100,8 @@ internal static class InspectCommand
                 {
                     await using var read = await ReadSession.OpenAsync(readLogin!);
                     // a Flight SQL server answers with its metadata calls when it has them (then `information_schema`); an ODBC source whose dialect says `catalog: odbc`, with the driver's own catalog functions
-                    if (connection.Engine == "flightsql" || (connection.Engine == "odbc" && readLogin.Dialect.Catalog == CatalogStyle.Odbc)) return (await SourceCatalogReader.SchemasAsync(read, connection.Engine)).ToHashSet(StringComparer.Ordinal);
-                    var rows = await read.QueryAsync(connection.Engine is "postgres" or "duckdb" or "odbc" ? "SELECT schema_name FROM information_schema.schemata" : "SELECT name FROM sys.schemas");
+                    if (connection.Engine == EngineNames.FlightSql || (connection.Engine == EngineNames.Odbc && readLogin.Dialect.Catalog == CatalogStyle.Odbc)) return (await SourceCatalogReader.SchemasAsync(read, connection.Engine)).ToHashSet(StringComparer.Ordinal);
+                    var rows = await read.QueryAsync(connection.Engine is EngineNames.Postgres or EngineNames.DuckDb or EngineNames.Odbc ? "SELECT schema_name FROM information_schema.schemata" : "SELECT name FROM sys.schemas");
                     return rows.Select(r => (string)r[0]!).ToHashSet(StringComparer.Ordinal);
                 }).GetAwaiter().GetResult();
                 schemas.AddRange(names.Select(n => (n, (bool?)existing.Contains(n))));
@@ -128,14 +129,14 @@ internal static class InspectCommand
         // the dialect's own ping first: it is what says the connection answers (a DuckDB file that is not there, an ODBC driver that is missing, fail here)
         await session.QueryAsync(login.Dialect.Ping);
         // an origin known only by its driver has no version query of its own (the dialect says nothing about one): the driver says what it can
-        var server = engine == "odbc" ? session.ServerDescription ?? "ODBC source"
-            : engine == "flightsql" ? session.ServerDescription ?? "Flight SQL server"
-            : (await session.QueryAsync(engine == "postgres" ? "SELECT version()" : engine == "duckdb" ? "SELECT 'DuckDB ' || version()" : "SELECT @@VERSION"))[0][0]?.ToString()?.Split('\n')[0].Trim();
+        var server = engine == EngineNames.Odbc ? session.ServerDescription ?? "ODBC source"
+            : engine == EngineNames.FlightSql ? session.ServerDescription ?? "Flight SQL server"
+            : (await session.QueryAsync(engine == EngineNames.Postgres ? "SELECT version()" : engine == EngineNames.DuckDb ? "SELECT 'DuckDB ' || version()" : "SELECT @@VERSION"))[0][0]?.ToString()?.Split('\n')[0].Trim();
         if (server != null && server.Length > 90) server = server[..90] + "…";
         bool? create = null;
         if (login.Login == Login.Write)
         {
-            var rows = await session.QueryAsync(engine == "postgres"
+            var rows = await session.QueryAsync(engine == EngineNames.Postgres
                 ? "SELECT CASE WHEN has_database_privilege(current_user, current_database(), 'CREATE') THEN 1 ELSE 0 END"
                 : "SELECT CASE WHEN HAS_PERMS_BY_NAME(DB_NAME(), 'DATABASE', 'CREATE TABLE') = 1 THEN 1 ELSE 0 END");
             create = Convert.ToInt32(rows[0][0], System.Globalization.CultureInfo.InvariantCulture) == 1;

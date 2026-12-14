@@ -11,6 +11,7 @@ using Microsoft.Data.SqlClient;
 using MySqlConnector;
 using Npgsql;
 using Oracle.ManagedDataAccess.Client;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataSync.TaskRunner.Tests;
 
@@ -55,7 +56,7 @@ internal static class ChangeApplyTargets
         private readonly NpgsqlConnectionStringBuilder _b = new(Server);
         public override string DriverType => DriverIds.Postgres;
         public override IDriver Driver { get; } = new PostgresDriver();
-        public override string Database => _b.Database ?? "postgres";
+        public override string Database => _b.Database ?? EngineNames.Postgres;
         public override string Schema => "public";
         public override ConnectionInput Input(string name) => new() { Name = name, DriverType = DriverType, Host = _b.Host, Port = _b.Port, Database = Database, AuthMode = AuthMode.SqlAuth, UserId = _b.Username, Password = _b.Password, Properties = new Dictionary<string, string> { ["SSL Mode"] = "Disable" } };
         public override DbConnection Open() { var c = new NpgsqlConnection(_b.ConnectionString); c.Open(); return c; }
@@ -125,11 +126,11 @@ internal static class ChangeApplyTargets
 
     public static TargetEngine Make(string engine) => engine switch
     {
-        "postgres" => new PostgresTarget(),
-        "mysql" => new MySqlFamilyTarget(TestEngines.MySql.ConnectionString),
-        "mariadb" => new MySqlFamilyTarget(Environment.GetEnvironmentVariable("DBDATAKIT_TEST_MARIADB") ?? "Server=localhost;Port=13307;UserID=root;Password=DbDataSync_Test_Pw1;AllowUserVariables=true;"),
-        "oracle" => new OracleTarget(),
-        "sqlserver" => new SqlServerTargetInSource(),
+        EngineNames.Postgres => new PostgresTarget(),
+        EngineNames.MySql => new MySqlFamilyTarget(TestEngines.MySql.ConnectionString),
+        EngineNames.MariaDb => new MySqlFamilyTarget(Environment.GetEnvironmentVariable("DBDATAKIT_TEST_MARIADB") ?? "Server=localhost;Port=13307;UserID=root;Password=DbDataSync_Test_Pw1;AllowUserVariables=true;"),
+        EngineNames.Oracle => new OracleTarget(),
+        EngineNames.SqlServer => new SqlServerTargetInSource(),
         _ => throw new ArgumentOutOfRangeException(nameof(engine)),
     };
 

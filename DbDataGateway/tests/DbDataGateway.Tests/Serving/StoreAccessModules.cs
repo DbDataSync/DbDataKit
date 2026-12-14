@@ -11,6 +11,7 @@ using DbDataGateway.Server.Hosting;
 using DbDataGateway.Server.Secrets;
 using DbDataGateway.Server.Serving;
 using Microsoft.Extensions.Options;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataGateway.Tests.Serving;
 
@@ -32,7 +33,7 @@ internal sealed class StoreOracle(ModuleAccessRig rig) : IConformanceModule
     /// <summary>The column rules on <c>region</c> by group: <c>mask</c>, <c>null</c> or <c>hide</c>.</summary>
     public Dictionary<string, string> Treatments { get; } = new(StringComparer.Ordinal) { ["east"] = "mask", ["nullers"] = "hide" };
 
-    public string Name => "oracle";
+    public string Name => EngineNames.Oracle;
 
     public bool Asks(ConformanceQuestion question) => true;
 

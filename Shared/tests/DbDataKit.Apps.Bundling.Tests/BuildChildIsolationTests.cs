@@ -1,4 +1,5 @@
 using DbDataKit.Apps.Bundling;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataKit.Apps.Bundling.Tests;
 
@@ -27,7 +28,7 @@ public sealed class BuildChildIsolationTests : IDisposable
         {
             ["PATH"] = "/usr/bin", ["HOME"] = "/home/service", ["TMPDIR"] = "/tmp",
             ["DBDATAKIT_DATA"] = "/var/lib/dbdatakit", ["DBDATAKIT_DATA_WORKSPACE"] = "/var/lib/dbdatakit/workspace",
-            ["DBDATAKIT_STATE_ENGINE"] = "postgres", ["DBDATAKIT_STATE_CONNECTION"] = "Host=db;Password=secret:state",
+            ["DBDATAKIT_STATE_ENGINE"] = EngineNames.Postgres, ["DBDATAKIT_STATE_CONNECTION"] = "Host=db;Password=secret:state",
             ["DBDATAKIT_KEYRING"] = "/var/lib/dbdatakit/server/secrets/keys", ["DOTNET_DataProtection_KeyRing"] = "/keys",
             ["ASPNETCORE_URLS"] = "https://+:8480", ["ASPNETCORE_Kestrel__Certificates__Default__Password"] = "pfx-password",
             ["SIGNING_KEY"] = "seed", ["SESSION_SECRET"] = "s3cret", ["GITHUB_TOKEN"] = "ghp_x", ["HTTPS_PROXY"] = "http://proxy:3128",

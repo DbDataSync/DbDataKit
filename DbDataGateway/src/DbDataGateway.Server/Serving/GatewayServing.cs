@@ -74,7 +74,7 @@ public sealed partial class GatewayServing(
 
     public Task<ServingSession?> GetAsync(ServingCaller caller, string id, CancellationToken cancellationToken = default) =>
         Task.FromResult<ServingSession?>(sessions.TryGet(id) is { } p && (p.HomeUserId ?? p.Name) == caller.Id
-            ? new ServingSession(id, "flightsql", caller.Id, [], time.GetUtcNow().AddHours(options.CurrentValue.Auth.SessionMaxHours))
+            ? new ServingSession(id, EngineNames.FlightSql, caller.Id, [], time.GetUtcNow().AddHours(options.CurrentValue.Auth.SessionMaxHours))
             : null);
 
     // the adapters of this host keep their state themselves (prepared statements, pending answers); nothing is stored in the session

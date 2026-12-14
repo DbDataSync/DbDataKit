@@ -1,5 +1,6 @@
 using DbDataBuild.Core;
 using DbDataBuild.Models;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;
 
@@ -25,7 +26,7 @@ public class HookResolutionTests
     public void Groups_expand_in_place_in_the_order_written_and_names_are_prefixed()
     {
         var m = Model("  - {name: first, event: pre_load, script: hooks/first.sql}\n  - {use: standard}\n  - {name: last, event: post_load, script: hooks/last.sql}\n");
-        var r = Resolve(m, Config(Groups), "postgres");
+        var r = Resolve(m, Config(Groups), EngineNames.Postgres);
         Assert.Equal(["first", "standard.grant", "standard.stats", "standard.lock", "last"], r.Select(h => h.Name));
         Assert.Equal([null, "standard", "standard", "standard", null], r.Select(h => h.Group));
         Assert.Equal("hooks/p.sql", r.Single(h => h.Name == "standard.stats").ScriptPath);
@@ -35,17 +36,17 @@ public class HookResolutionTests
     public void Hooks_for_other_targets_are_dropped_and_a_per_target_script_picks_its_own_file()
     {
         var m = Model("  - {use: standard}\n");
-        var sql = Resolve(m, Config(Groups), "sqlserver");
+        var sql = Resolve(m, Config(Groups), EngineNames.SqlServer);
         Assert.Equal(["standard.grant", "standard.stats"], sql.Select(h => h.Name));       // `lock` is for postgres only
         Assert.Equal("hooks/s.sql", sql[1].ScriptPath);
-        Assert.Equal(["standard.grant"], Resolve(m, Config(Groups), "fabric").Select(h => h.Name));   // `stats` has no fabric script
+        Assert.Equal(["standard.grant"], Resolve(m, Config(Groups), EngineNames.Fabric).Select(h => h.Name));   // `stats` has no fabric script
     }
 
     [Fact]
     public void An_unknown_group_is_reported_with_the_fix()
     {
         var diags = new List<Diagnostic>();
-        var r = Resolve(Model("  - {use: nope}\n  - {name: x, event: post_load, script: hooks/x.sql}\n"), Config(Groups), "sqlserver", diags);
+        var r = Resolve(Model("  - {use: nope}\n  - {name: x, event: post_load, script: hooks/x.sql}\n"), Config(Groups), EngineNames.SqlServer, diags);
         var d = Assert.Single(diags);
         Assert.Contains("`nope`", d.Found);
         Assert.Contains("hook_groups", d.Fix);
@@ -56,14 +57,14 @@ public class HookResolutionTests
     public void A_name_clash_after_expansion_is_reported()
     {
         var diags = new List<Diagnostic>();
-        Resolve(Model("  - {use: standard}\n  - {use: standard}\n"), Config(Groups), "sqlserver", diags);
+        Resolve(Model("  - {use: standard}\n  - {use: standard}\n"), Config(Groups), EngineNames.SqlServer, diags);
         Assert.Contains(diags, d => d.Code == "DDB-102" && d.Found.Contains("standard.grant"));
     }
 
     [Fact]
     public void Effect_and_risk_are_carried_and_default_to_ddl_and_safe()
     {
-        var r = Resolve(Model("  - {name: a, event: post_load, script: hooks/a.sql}\n  - {name: b, event: post_load, script: hooks/b.sql, effect: data, risk: risky}\n"), Config(Groups), "sqlserver");
+        var r = Resolve(Model("  - {name: a, event: post_load, script: hooks/a.sql}\n  - {name: b, event: post_load, script: hooks/b.sql, effect: data, risk: risky}\n"), Config(Groups), EngineNames.SqlServer);
         Assert.Equal([("ddl", "safe"), ("data", "risky")], r.Select(h => (h.Effect, h.Risk)));
     }
 

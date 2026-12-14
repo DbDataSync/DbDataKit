@@ -5,6 +5,7 @@ using DbDataGateway.Server.Data;
 using Grpc.Core;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataGateway.Tests.Auth;
 
@@ -105,11 +106,11 @@ public class DataSourceCatalogTests
     {
         DataSources =
         {
-            ["a"] = new DataSourceOptions { Provider = "duckdb", ConnectionString = "Data Source=:memory:" },
-            ["b"] = new DataSourceOptions { Provider = "duckdb", ConnectionString = "Data Source=:memory:" },
-            ["legacy"] = new DataSourceOptions { Provider = "odbc", Bitness = "x86", ConnectionString = "Driver={Legacy};Dsn=x" },
-            ["pt"] = new DataSourceOptions { Provider = "sqlserver", PassThrough = true, ConnectionString = "Server=s;Database=d" },
-            ["badx86"] = new DataSourceOptions { Provider = "sqlserver", Bitness = "x86", ConnectionString = "Server=s" },
+            ["a"] = new DataSourceOptions { Provider = EngineNames.DuckDb, ConnectionString = "Data Source=:memory:" },
+            ["b"] = new DataSourceOptions { Provider = EngineNames.DuckDb, ConnectionString = "Data Source=:memory:" },
+            ["legacy"] = new DataSourceOptions { Provider = EngineNames.Odbc, Bitness = "x86", ConnectionString = "Driver={Legacy};Dsn=x" },
+            ["pt"] = new DataSourceOptions { Provider = EngineNames.SqlServer, PassThrough = true, ConnectionString = "Server=s;Database=d" },
+            ["badx86"] = new DataSourceOptions { Provider = EngineNames.SqlServer, Bitness = "x86", ConnectionString = "Server=s" },
         },
     };
 

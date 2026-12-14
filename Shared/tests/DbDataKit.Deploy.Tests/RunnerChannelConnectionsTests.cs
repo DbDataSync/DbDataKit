@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataKit.Deploy.Tests;
 
@@ -11,7 +12,7 @@ public sealed class RunnerChannelConnectionsTests
 
     private static JsonObject CopyAnswer(bool resolves) => new()
     {
-        ["name"] = "crm-to-dw-target-test", ["version"] = "sha256:0123456789abcdef", ["kind"] = "postgres",
+        ["name"] = "crm-to-dw-target-test", ["version"] = "sha256:0123456789abcdef", ["kind"] = EngineNames.Postgres,
         ["secrets"] = new JsonArray(new JsonObject { ["path"] = "auth.password_secret", ["reference"] = "secret:" + Secret, ["resolves"] = resolves, ["problem"] = resolves ? null : "not in the store" }),
     };
 
@@ -47,7 +48,7 @@ public sealed class RunnerChannelConnectionsTests
         Assert.Equal("crm-to-dw-target-test", (string?)JsonNode.Parse(link.Calls[2].Body!)!["slots"]!["target"]);
         Assert.Equal(Secret, result.LoginSecret);
         Assert.True(result.Bind.Bound);
-        Assert.Equal(("sha256:0123456789abcdef", "postgres"), (result.Copy.Version, result.Copy.Kind));
+        Assert.Equal(("sha256:0123456789abcdef", EngineNames.Postgres), (result.Copy.Version, result.Copy.Kind));
         Assert.Empty(result.Copy.Unresolved);
         Assert.Equal(heard, result.Steps);
         Assert.DoesNotContain(heard, l => l.Contains(Value, StringComparison.Ordinal));

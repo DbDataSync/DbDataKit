@@ -4,6 +4,7 @@ using DbDataKit.Deploy;
 using DbDataKit.State;
 using DbDataKit.Web.Trust;
 using Microsoft.Extensions.DependencyInjection;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataGateway.Tests.Config;
 
@@ -33,7 +34,7 @@ public sealed partial class ManagementTests
         {
             ["schema"] = "gateway-publish/1",
             ["models"] = new JsonArray(new JsonObject { ["name"] = model, ["file"] = $"models/{model}.catalog.json", ["sources"] = new JsonObject { ["sqlserver_sales"] = dataSource }, ["data_sources"] = new JsonArray((JsonNode?)dataSource) }),
-            ["data_sources"] = new JsonArray([.. documents.Select(d => (JsonNode?)new JsonObject { ["name"] = d.Name, ["engine"] = "duckdb", ["file"] = $"data-sources/{d.Name}.yaml", ["access"] = "readonly" })]),
+            ["data_sources"] = new JsonArray([.. documents.Select(d => (JsonNode?)new JsonObject { ["name"] = d.Name, ["engine"] = EngineNames.DuckDb, ["file"] = $"data-sources/{d.Name}.yaml", ["access"] = "readonly" })]),
         };
         File.WriteAllText(Path.Combine(folder, "gateway.json"), manifest.ToJsonString());
         return folder;

@@ -16,6 +16,7 @@ using DuckDB.NET.Data;
 using Google.Protobuf;
 using Grpc.Core;
 using Grpc.Core.Interceptors;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataKit.Runner.Execution.Tests;
 
@@ -191,7 +192,7 @@ public sealed class HostedConnectionTests : IDisposable
             FileServer = new FileServerSpec { Host = "files.example", HostKeys = ["SHA256:AAAA"] },
             SignIn = new SignInSpec { Method = "basic", User = "files", PasswordSecret = "env:INBOX_PW" },
         },
-        new() { Name = "warehouse_db", Engine = "duckdb", Access = AccessMode.Readonly, Address = new AddressSpec { Database = warehouse } },
+        new() { Name = "warehouse_db", Engine = EngineNames.DuckDb, Access = AccessMode.Readonly, Address = new AddressSpec { Database = warehouse } },
         new()
         {
             Name = "supplier_api", Kind = ConnectionKinds.Http, Endpoint = $"http://127.0.0.1:{apiPort}/",
@@ -200,7 +201,7 @@ public sealed class HostedConnectionTests : IDisposable
         new() { Name = "elsewhere_api", Kind = ConnectionKinds.Http, Endpoint = "https://elsewhere.example/" },
         new()
         {
-            Name = "moved_db", Engine = "postgres", Address = new AddressSpec { Host = "db.example", Port = 5432, Database = "d" },
+            Name = "moved_db", Engine = EngineNames.Postgres, Address = new AddressSpec { Host = "db.example", Port = 5432, Database = "d" },
             Auth = new LoginSpec { Mode = AuthMode.Sql, ConnectionStringSecret = "env:MOVED_CS" },
         },
     ];
@@ -254,7 +255,7 @@ public sealed class HostedConnectionTests : IDisposable
             publisher!.Bind(ExecutorHarness.Channel, "integration", ExecutorHarness.Package, slot, connection, "test");
 
         var release = Path.Combine(_root, "release");
-        ConnectionSlot[] slots = [new("inbox", "sftp"), new("warehouse", "duckdb"), new("supplier", "http"), new("elsewhere", "http"), new("moved", "postgres")];
+        ConnectionSlot[] slots = [new("inbox", "sftp"), new("warehouse", EngineNames.DuckDb), new("supplier", "http"), new("elsewhere", "http"), new("moved", EngineNames.Postgres)];
         var request = await h.SampleRequest("hosted", r => r.Inputs = new Dictionary<string, string> { ["release_file"] = release });
         request = request with { Slots = slots, ConnectionHandles = resolver!.Handles(request.Task, slots) };
         var run = h.Executor.RunAsync(request, CancellationToken.None);

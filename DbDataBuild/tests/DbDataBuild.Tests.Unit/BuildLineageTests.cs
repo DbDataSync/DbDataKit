@@ -3,6 +3,7 @@ using DbDataBuild.Cli;
 using DbDataBuild.Execution;
 using DbDataKit.Connections;
 using DbDataKit.Lineage;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;
 
@@ -48,7 +49,7 @@ public class BuildLineageTests
         Assert.Equal("measure", measure.PropertyMap["member_kind"]);
         var bound = Assert.Single(lineage.Upstream(measure.Id));
         Assert.Equal((EdgeKind.Binds, Granularity.Column, Confidence.Declared, "sum"), (bound.Kind, bound.Granularity, bound.Confidence, bound.Detail));
-        Assert.Equal(Column(ctx, "sqlserver", "marts.fct_sales_lines", "net_amount"), bound.From);
+        Assert.Equal(Column(ctx, EngineNames.SqlServer, "marts.fct_sales_lines", "net_amount"), bound.From);
 
         // the path from the measure back: the column of the mart, the columns it is made of, and the tables they come from
         var upstream = lineage.Provenance(measure.Id).Reached.Select(r => r.Node.Id).ToList();
@@ -56,7 +57,7 @@ public class BuildLineageTests
 
         // an attribute is bound the same way
         var attribute = lineage.Nodes.Single(n => n.Kind == NodeKind.SemanticMember && n.PropertyMap["member"] == "customers.region");
-        Assert.Equal(Column(ctx, "sqlserver", "marts.dim_customer", "region"), Assert.Single(lineage.Upstream(attribute.Id)).From);
+        Assert.Equal(Column(ctx, EngineNames.SqlServer, "marts.dim_customer", "region"), Assert.Single(lineage.Upstream(attribute.Id)).From);
     }
 
     [Theory, MemberData(nameof(Templates))]
@@ -125,7 +126,7 @@ public class BuildLineageTests
     public void Two_connections_of_a_project_never_become_one_node_until_their_address_is_known()
     {
         var (ctx, _) = Load("retail");
-        var a = Identity(ctx)("sqlserver");
+        var a = Identity(ctx)(EngineNames.SqlServer);
         var b = Identity(ctx)("other");
         Assert.NotEqual(LineageIdentity.Dataset(a, "marts", "t").ToString(), LineageIdentity.Dataset(b, "marts", "t").ToString());
     }
@@ -133,12 +134,12 @@ public class BuildLineageTests
     [Fact]
     public void A_login_gives_its_address_and_never_its_user_or_password()
     {
-        var (login, _) = LoginSettings.FromEnvironment("sqlserver", "sqlserver", Login.Read, v => v.EndsWith("_READ", StringComparison.Ordinal) ? "Server=TCP:Db.Example.com,1433;Database=Sales;User Id=sa;Password=hunter2;Encrypt=true" : null);
+        var (login, _) = LoginSettings.FromEnvironment(EngineNames.SqlServer, EngineNames.SqlServer, Login.Read, v => v.EndsWith("_READ", StringComparison.Ordinal) ? "Server=TCP:Db.Example.com,1433;Database=Sales;User Id=sa;Password=hunter2;Encrypt=true" : null);
         var definition = login!.AddressOnlyDefinition();
         Assert.DoesNotContain("hunter2", definition.ConnectionString);
         Assert.DoesNotContain("sa", definition.ConnectionString!.Split(';').Select(p => p.Split('=')[0]));
         // the address of a login is the identity another product's definition of the same server gets
-        var sync = new ConnectionDefinition { Name = "warehouse", Engine = "sqlserver", Address = new AddressSpec { Host = "db.example.com", Database = "Sales" } };
+        var sync = new ConnectionDefinition { Name = "warehouse", Engine = EngineNames.SqlServer, Address = new AddressSpec { Host = "db.example.com", Database = "Sales" } };
         Assert.Equal(LineageIdentity.Dataset(sync, "marts", "fct_orders"), LineageIdentity.Dataset(definition, "marts", "fct_orders"));
     }
 

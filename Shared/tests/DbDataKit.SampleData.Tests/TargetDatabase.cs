@@ -15,7 +15,7 @@ namespace DbDataKit.SampleData.Tests;
 /// </summary>
 internal sealed class TargetDatabase : IAsyncDisposable
 {
-    public const string DuckDb = "duckdb", SqlServer = "sqlserver", Postgres = "postgres";
+    public const string DuckDb = EngineNames.DuckDb, SqlServer = EngineNames.SqlServer, Postgres = EngineNames.Postgres;
 
     public static TheoryData<string> Engines => [DuckDb, SqlServer, Postgres];
 

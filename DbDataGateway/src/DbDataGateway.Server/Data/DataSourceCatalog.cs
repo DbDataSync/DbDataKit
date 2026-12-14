@@ -8,6 +8,7 @@ using DbDataGateway.Server.Configuration;
 using DbDataGateway.Server.Secrets;
 using Grpc.Core;
 using Microsoft.Extensions.Options;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataGateway.Server.Data;
 
@@ -45,7 +46,7 @@ public sealed class DataSourceCatalog(
     /// </summary>
     private IDbProvider ProviderFor(DataSourceOptions source, IDbProvider provider)
     {
-        if (provider.Engine.Value != "duckdb" || source.AllowedDirectories.Count == 0) return provider;
+        if (provider.Engine.Value != EngineNames.DuckDb || source.AllowedDirectories.Count == 0) return provider;
         bool raw = options.CurrentValue.LogDriverErrors;
         return _sandboxProviders.GetOrAdd(raw + "\n" + string.Join('\n', source.AllowedDirectories), _ =>
             new DuckDbProvider(new DuckDbSandboxOptions { AllowedDirectories = [.. source.AllowedDirectories] }, redactor: redactor, includeRawFailures: raw));
@@ -134,7 +135,7 @@ public sealed class DataSourceCatalog(
         // A 32-bit gateway process can load 32-bit drivers itself; a 64-bit one hands them to the worker.
         if (source.Bitness.Equals("x86", StringComparison.OrdinalIgnoreCase) && Environment.Is64BitProcess)
         {
-            if (connection.Engine != "odbc")
+            if (connection.Engine != EngineNames.Odbc)
                 throw new RpcException(new Status(StatusCode.Internal, $"Data source '{name}': only ODBC sources can use bitness x86."));
             if (worker is null)
                 throw new RpcException(new Status(StatusCode.Unavailable, "The 32-bit worker is not available on this platform."));

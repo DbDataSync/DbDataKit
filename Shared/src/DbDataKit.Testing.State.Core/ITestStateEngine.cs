@@ -8,13 +8,13 @@ namespace DbDataKit.Testing.State;
 /// </summary>
 public interface ITestStateEngine
 {
-    /// <summary>The name a run, a theory row or a test asks for: <c>postgres</c>, <c>mssql</c>, <c>sqlite</c>, or an older server such as <c>postgres16</c>.</summary>
+    /// <summary>The name a run, a theory row or a test asks for: <c>postgres</c>, <c>sqlserver</c>, <c>sqlite</c>, or an older server such as <c>postgres16</c>.</summary>
     string Name { get; }
 
     /// <summary>The engine's id in the state layer (<see cref="DbDataKit.State.StateEngineIds"/>).</summary>
     string Id { get; }
 
-    /// <summary>The engine as a product's <c>state:</c> section names it: <c>postgres</c>, <c>mssql</c> or <c>sqlite</c>.</summary>
+    /// <summary>The engine as a product's <c>state:</c> section names it: <c>postgres</c>, <c>sqlserver</c> or <c>sqlite</c>.</summary>
     string Setting { get; }
 
     /// <summary>Whether the engine is a server that several processes and logins reach (not a file).</summary>

@@ -1,4 +1,5 @@
 using DbDataKit.Dialect;
+
 namespace DbDataKit.Sync.Core.Sql;
 
 /// <summary>
@@ -34,7 +35,7 @@ public sealed class OracleDialect : SqlDialect
 
     private OracleDialect() { }
 
-    private static readonly ISqlDialect Shared = DialectCatalog.Builtin.Get("oracle");
+    private static readonly ISqlDialect Shared = DialectCatalog.Builtin.Get(EngineNames.Oracle);
 
     public override string QuoteIdentifier(string identifier) => SharedQuoting.Quote(Shared, identifier);
 

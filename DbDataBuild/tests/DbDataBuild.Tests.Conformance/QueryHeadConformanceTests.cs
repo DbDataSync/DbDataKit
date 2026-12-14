@@ -2,6 +2,7 @@ using System.Text.RegularExpressions;
 using DbDataBuild.Cli;
 using DbDataBuild.Execution;
 using Xunit;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Conformance;
 
@@ -9,10 +10,10 @@ namespace DbDataBuild.Tests.Conformance;
 [Trait("Group", "apply")]
 public class QueryHeadConformanceTests
 {
-    public static TheoryData<string> Engines => new() { "sqlserver", "postgres" };
+    public static TheoryData<string> Engines => new() { EngineNames.SqlServer, EngineNames.Postgres };
 
     private static string Config(string name) =>
-        $"defaults: {{connections: [{name}]}}\ntracking: {{ connection: {name} }}\n" + (name == "postgres" ? "string_semantics:\n  case: sensitive\n  trailing_space: significant\n  collations:\n    default: { duckdb: NFC, postgres: C }\n" : "");
+        $"defaults: {{connections: [{name}]}}\ntracking: {{ connection: {name} }}\n" + (name == EngineNames.Postgres ? "string_semantics:\n  case: sensitive\n  trailing_space: significant\n  collations:\n    default: { duckdb: NFC, postgres: C }\n" : "");
 
     [SkippableTheory, MemberData(nameof(Engines))]
     public async Task A_table_a_view_and_an_incremental_table_declared_by_their_heads_build_and_reload(string name)
@@ -33,7 +34,7 @@ public class QueryHeadConformanceTests
         string PlanOf(string output) => Path.Combine(dir, Regex.Match(output, @"plan:\s+(\S+\.plan\.yml)").Groups[1].Value);
         try
         {
-            await engine.ExecAsync(name == "postgres" ? "CREATE SCHEMA IF NOT EXISTS src" : "IF SCHEMA_ID('src') IS NULL EXEC('CREATE SCHEMA src')");
+            await engine.ExecAsync(name == EngineNames.Postgres ? "CREATE SCHEMA IF NOT EXISTS src" : "IF SCHEMA_ID('src') IS NULL EXEC('CREATE SCHEMA src')");
             await engine.ExecAsync("DROP TABLE IF EXISTS src.orders");
             await engine.ExecAsync("CREATE TABLE src.orders (order_id bigint NOT NULL, amount decimal(18,2) NOT NULL)");
             await engine.ExecAsync("INSERT INTO src.orders VALUES (1, 10.00), (2, 20.00)");
@@ -54,7 +55,7 @@ public class QueryHeadConformanceTests
             var first = Cli("connection", "deploy", name, "--write-plan");
             Ok(first, "plan");
             Ok(Cli("connection", "deploy", "--apply-plan", PlanOf(first.Out)), "apply");
-            string Sql(string table) => $"SELECT CAST(order_id AS VARCHAR(10)) + '|' + CAST(amount AS VARCHAR(20)) FROM {table}".Replace(" + '|' + ", name == "postgres" ? " || '|' || " : " + '|' + ");
+            string Sql(string table) => $"SELECT CAST(order_id AS VARCHAR(10)) + '|' + CAST(amount AS VARCHAR(20)) FROM {table}".Replace(" + '|' + ", name == EngineNames.Postgres ? " || '|' || " : " + '|' + ");
             Assert.Equal(["1|10.00", "2|20.00"], (await engine.RowsAsync(Sql("marts.plain") + " ORDER BY 1")));
             Assert.Equal(["2|20.00"], await engine.RowsAsync(Sql("marts.big")));
             Assert.Equal(["1|10.00", "2|20.00"], (await engine.RowsAsync(Sql("marts.inc") + " ORDER BY 1")));

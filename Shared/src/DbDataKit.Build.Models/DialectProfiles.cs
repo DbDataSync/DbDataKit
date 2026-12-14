@@ -1,4 +1,5 @@
 using System.Collections.Frozen;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Models;
 
@@ -73,7 +74,7 @@ public sealed record DialectProfile(string Name, string QuoteOpen, string QuoteC
 public static class DialectProfiles
 {
     public static readonly IReadOnlyList<string> ParameterStyles = ["named_at", "positional", "numbered"];
-    public static readonly IReadOnlyList<string> CatalogStyles = ["information_schema", "odbc", "none"];
+    public static readonly IReadOnlyList<string> CatalogStyles = ["information_schema", EngineNames.Odbc, "none"];
     public static readonly IReadOnlyList<string> IdentifierCases = ["preserve", "upper", "lower"];
     public static readonly IReadOnlyList<string> LimitStyles = ["limit", "top", "fetch"];
 
@@ -113,11 +114,11 @@ public static class DialectProfiles
         AnsiTypes.Concat(own).GroupBy(kv => kv.Key).ToDictionary(g => g.Key, g => g.Last().Value, StringComparer.Ordinal).ToFrozenDictionary(StringComparer.Ordinal);
 
     // sqlserver, postgres and fabric read their own catalogs with their own code (CatalogReader), whose types are the ones ImportedTypes knows; `Types` is for a driver of another kind that names one of these dialects
-    public static readonly DialectProfile SqlServer = new("sqlserver", "[", "]", ParameterStyle.NamedAt, "SELECT 1", CatalogStyle.InformationSchema, IdentifierCase.Preserve, LimitStyle.Top, OnTopOfAnsi(SqlServerExtraTypes));
-    public static readonly DialectProfile Fabric = SqlServer with { Name = "fabric" };
-    public static readonly DialectProfile Postgres = new("postgres", "\"", "\"", ParameterStyle.NamedAt, "SELECT 1", CatalogStyle.InformationSchema, IdentifierCase.Lower, LimitStyle.Limit, OnTopOfAnsi(PostgresExtraTypes));
-    public static readonly DialectProfile DuckDb = new("duckdb", "\"", "\"", ParameterStyle.Positional, "SELECT 1", CatalogStyle.InformationSchema, IdentifierCase.Preserve, LimitStyle.Limit, OnTopOfAnsi(DuckDbExtraTypes));
-    public static readonly DialectProfile Ansi = new("ansi", "\"", "\"", ParameterStyle.Positional, "SELECT 1", CatalogStyle.InformationSchema, IdentifierCase.Preserve, LimitStyle.Fetch, AnsiTypes);
+    public static readonly DialectProfile SqlServer = new(EngineNames.SqlServer, "[", "]", ParameterStyle.NamedAt, "SELECT 1", CatalogStyle.InformationSchema, IdentifierCase.Preserve, LimitStyle.Top, OnTopOfAnsi(SqlServerExtraTypes));
+    public static readonly DialectProfile Fabric = SqlServer with { Name = EngineNames.Fabric };
+    public static readonly DialectProfile Postgres = new(EngineNames.Postgres, "\"", "\"", ParameterStyle.NamedAt, "SELECT 1", CatalogStyle.InformationSchema, IdentifierCase.Lower, LimitStyle.Limit, OnTopOfAnsi(PostgresExtraTypes));
+    public static readonly DialectProfile DuckDb = new(EngineNames.DuckDb, "\"", "\"", ParameterStyle.Positional, "SELECT 1", CatalogStyle.InformationSchema, IdentifierCase.Preserve, LimitStyle.Limit, OnTopOfAnsi(DuckDbExtraTypes));
+    public static readonly DialectProfile Ansi = new(EngineNames.Ansi, "\"", "\"", ParameterStyle.Positional, "SELECT 1", CatalogStyle.InformationSchema, IdentifierCase.Preserve, LimitStyle.Fetch, AnsiTypes);
 
     /// <summary>
     /// The profile a connection of this driver really uses. `odbc` and `flightsql` bind their parameters by position, so a built-in engine dialect used with one of them (`readonly flightsql postgres`: the system behind
@@ -125,15 +126,15 @@ public static class DialectProfiles
     /// bind it. Any other driver's profile is as written.
     /// </summary>
     public static DialectProfile ForDriver(string driver, DialectProfile profile) =>
-        driver is "odbc" or "flightsql" && profile.Parameters == ParameterStyle.NamedAt ? profile with { Parameters = ParameterStyle.Positional } : profile;
+        driver is EngineNames.Odbc or EngineNames.FlightSql && profile.Parameters == ParameterStyle.NamedAt ? profile with { Parameters = ParameterStyle.Positional } : profile;
 
     public static readonly IReadOnlyDictionary<string, DialectProfile> BuiltIn = new Dictionary<string, DialectProfile>(StringComparer.Ordinal)
     {
-        ["ansi"] = Ansi, ["duckdb"] = DuckDb, ["sqlserver"] = SqlServer, ["postgres"] = Postgres, ["fabric"] = Fabric,
+        [EngineNames.Ansi] = Ansi, [EngineNames.DuckDb] = DuckDb, [EngineNames.SqlServer] = SqlServer, [EngineNames.Postgres] = Postgres, [EngineNames.Fabric] = Fabric,
     }.ToFrozenDictionary(StringComparer.Ordinal);
 
     /// <summary>The dialect of an engine the tool builds on, or of DuckDB, by the engine's name; null for any other name.</summary>
-    public static DialectProfile? OfEngine(string engine) => BuiltIn.TryGetValue(engine, out var p) && engine != "ansi" ? p : null;
+    public static DialectProfile? OfEngine(string engine) => BuiltIn.TryGetValue(engine, out var p) && engine != EngineNames.Ansi ? p : null;
 
     /// <summary>
     /// Builds a profile from the settings a project wrote. Every field left out is the base's (`extends:`, `ansi` when none is named). Returns the problems instead of a profile when a value is not one of

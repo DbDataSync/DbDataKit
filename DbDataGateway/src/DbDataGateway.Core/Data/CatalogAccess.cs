@@ -16,11 +16,11 @@ public sealed class CatalogAccess(SourceConnection source)
 {
     private const string DefaultStatementSeconds = "60";
 
-    private bool Odbc => source.Engine == "odbc";
+    private bool Odbc => source.Engine == EngineNames.Odbc;
 
     private bool UsesOdbcCatalog => source.MetadataMode switch
     {
-        "odbc" => true,
+        EngineNames.Odbc => true,
         "informationschema" => false,
         _ => Odbc,
     };
@@ -47,9 +47,9 @@ public sealed class CatalogAccess(SourceConnection source)
         var options = new CatalogReaderOptions { CommandTimeout = TimeSpan.FromSeconds(timeoutSeconds is > 0 ? timeoutSeconds.Value : int.Parse(DefaultStatementSeconds)) };
         ICatalogReader reader = source.Engine switch
         {
-            "sqlserver" => new SqlServerCatalogReader(connection, options: options),
-            "duckdb" => new DuckDbCatalogReader(connection, options: options),
-            "postgres" => new PostgresCatalogReader(connection, options: options),
+            EngineNames.SqlServer => new SqlServerCatalogReader(connection, options: options),
+            EngineNames.DuckDb => new DuckDbCatalogReader(connection, options: options),
+            EngineNames.Postgres => new PostgresCatalogReader(connection, options: options),
             _ => new InformationSchemaCatalogReader(connection, source.Dialect, options),
         };
         return await action(reader).ConfigureAwait(false);

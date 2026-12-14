@@ -162,7 +162,7 @@ services:
   workspace:
     image: ghcr.io/example/dbdatakit-workspace@sha256:<digest>
 state:                                  # the state database of every service ("The state database" below)
-  engine: postgres                      # or mssql
+  engine: postgres                      # or sqlserver
   connection: "Host=db.example.com;Port=5432;Database=dbdatakit"   # or image: postgres@sha256:<digest>, a container the host starts
 ```
 

@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using DbDataBuild.Cli;
 using DbDataBuild.Execution;
 using Xunit;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Conformance;
 
@@ -20,10 +21,10 @@ public partial class FanInFanOutTemplateConformanceTests
     [SkippableFact]
     public async Task Two_shop_systems_land_in_one_table_on_both_engines_and_the_report_built_on_both_agrees_with_the_origins()
     {
-        var east = EngineEnv.Require("postgres");
-        var west = EngineEnv.Require("postgres");
-        var warehouse = EngineEnv.Require("sqlserver");
-        var reporting = EngineEnv.Require("postgres");
+        var east = EngineEnv.Require(EngineNames.Postgres);
+        var west = EngineEnv.Require(EngineNames.Postgres);
+        var warehouse = EngineEnv.Require(EngineNames.SqlServer);
+        var reporting = EngineEnv.Require(EngineNames.Postgres);
         await east.StartAsync(); await west.StartAsync(); await warehouse.StartAsync(); await reporting.StartAsync();
         await using var _e = east; await using var _w = west; await using var _wh = warehouse; await using var _r = reporting;
         var dir = Path.Combine(Path.GetTempPath(), "ddb-stores-" + Guid.NewGuid().ToString("N"));
@@ -73,10 +74,10 @@ public partial class FanInFanOutTemplateConformanceTests
             Assert.Equal(1, before.Exit);
             Assert.Contains("schema dbdatabuild on sqlserver: not there yet", before.Out);
             Assert.Contains("connection init sqlserver --apply", before.Out);
-            Ok(Cli("connection", "init", "sqlserver", "--apply"), "init");
+            Ok(Cli("connection", "init", EngineNames.SqlServer, "--apply"), "init");
             Ok(Cli("connection", "inspect", "store_east"), "inspect once the tracking tables are there");     // the one tracking connection serves every connection of the project
 
-            foreach (var connection in new[] { "sqlserver", "postgres" })
+            foreach (var connection in new[] { EngineNames.SqlServer, EngineNames.Postgres })
             {
                 var loads = File.ReadAllText(Path.Combine(dir, "rendered", connection, "loads.yml"));
                 Assert.Contains("model: \"marts.daily_sales\"", loads);
@@ -89,8 +90,8 @@ public partial class FanInFanOutTemplateConformanceTests
                 }
             }
 
-            Deploy("sqlserver");
-            Deploy("postgres");
+            Deploy(EngineNames.SqlServer);
+            Deploy(EngineNames.Postgres);
 
             // fan-in: both shops, on both engines, one table, rows kept apart by the slice
             foreach (var (engine, sql) in new[] { (warehouse, "SELECT store_id + '|' + CAST(COUNT(*) AS VARCHAR(10)) FROM warehouse.orders GROUP BY store_id"), (reporting, "SELECT store_id || '|' || COUNT(*) FROM warehouse.orders GROUP BY store_id") })
@@ -109,11 +110,11 @@ public partial class FanInFanOutTemplateConformanceTests
             var onPostgres = await reporting.RowsAsync("SELECT store_id || '|' || to_char(ordered_on, 'YYYY-MM-DD') || '|' || channel || '|' || orders || '|' || amount FROM marts.daily_sales");
             Assert.Equal(expected, onSqlServer.Order(StringComparer.Ordinal));
             Assert.Equal(expected, onPostgres.Order(StringComparer.Ordinal));
-            Ok(Cli("connection", "compare", "sqlserver", "marts.daily_sales", "--against-connection", "postgres"), "compare the two engines");
+            Ok(Cli("connection", "compare", EngineNames.SqlServer, "marts.daily_sales", "--against-connection", EngineNames.Postgres), "compare the two engines");
 
             // a refresh moves rows between connections too: a new order at a shop reaches the warehouse with the `hourly` refresh, and the report built on it follows in the same run
             await east.ExecAsync("INSERT INTO pos.orders VALUES (1000, '2024-03-20', 'web', 99.99)");
-            var hourly = Cli("connection", "refresh", "sqlserver", "hourly");
+            var hourly = Cli("connection", "refresh", EngineNames.SqlServer, "hourly");
             Ok(hourly, "refresh sqlserver hourly");
             Assert.Contains("completed", hourly.Out);
             Assert.Equal(["E01|61", "W01|60"], await warehouse.RowsAsync("SELECT store_id + '|' + CAST(COUNT(*) AS VARCHAR(10)) FROM warehouse.orders GROUP BY store_id"));
@@ -124,7 +125,7 @@ public partial class FanInFanOutTemplateConformanceTests
             var origins = await warehouse.RowsAsync("SELECT load_name FROM dbdatabuild.run_log WHERE operation = 'transfer' AND plan_id = (SELECT MAX(plan_id) FROM dbdatabuild.run_log WHERE membership IS NOT NULL) ORDER BY load_name");
             Assert.Contains("from store_east", origins);
             Assert.Contains("from store_west", origins);
-            var daily = Cli("connection", "refresh", "postgres", "daily");
+            var daily = Cli("connection", "refresh", EngineNames.Postgres, "daily");
             Ok(daily, "refresh postgres daily");
             Assert.Equal(["E01|61", "W01|60"], await reporting.RowsAsync("SELECT store_id || '|' || COUNT(*) FROM warehouse.orders GROUP BY store_id"));
 
@@ -132,7 +133,7 @@ public partial class FanInFanOutTemplateConformanceTests
             await east.ExecAsync("INSERT INTO pos.orders VALUES (1001, '2024-03-21', 'web', 10.00)");
             string? Broken(string v) => v == "DBDATAKIT_BUILD_STORE_WEST_READ" ? null : Env(v);
             var o = new StringWriter(); var e = new StringWriter();
-            var exit = CliApp.Run(["connection", "refresh", "sqlserver", "hourly", "--project", dir], o, e, environment: Broken);
+            var exit = CliApp.Run(["connection", "refresh", EngineNames.SqlServer, "hourly", "--project", dir], o, e, environment: Broken);
             Assert.Equal(1, exit);
             Assert.Contains("failed", o.ToString());
             Assert.Contains("origin", o.ToString() + e.ToString());
@@ -141,9 +142,9 @@ public partial class FanInFanOutTemplateConformanceTests
 
             // the plan `weekly` runs the copy's `full` load: each shop is read in full and everything of that shop replaced, so an order deleted at a shop goes (the incremental load never sees a delete)
             await east.ExecAsync("DELETE FROM pos.orders WHERE order_id = 1000");
-            Ok(Cli("connection", "refresh", "sqlserver", "hourly"), "refresh sqlserver hourly after a delete");
+            Ok(Cli("connection", "refresh", EngineNames.SqlServer, "hourly"), "refresh sqlserver hourly after a delete");
             Assert.Equal(["E01|62", "W01|60"], await warehouse.RowsAsync("SELECT store_id + '|' + CAST(COUNT(*) AS VARCHAR(10)) FROM warehouse.orders GROUP BY store_id"));   // still there
-            var weekly = Cli("connection", "refresh", "sqlserver", "weekly");
+            var weekly = Cli("connection", "refresh", EngineNames.SqlServer, "weekly");
             Ok(weekly, "refresh sqlserver weekly");
             Assert.Equal(["E01|61", "W01|60"], await warehouse.RowsAsync("SELECT store_id + '|' + CAST(COUNT(*) AS VARCHAR(10)) FROM warehouse.orders GROUP BY store_id"));   // gone, and the other shop's rows kept
         }

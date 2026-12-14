@@ -2,6 +2,7 @@ using System.Text.RegularExpressions;
 using DbDataKit.Config.Yaml;
 using DbDataKit.Connections;
 using YamlDotNet.Serialization;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataKit.Sync.Core.Config;
 
@@ -54,17 +55,17 @@ internal static partial class SyncConnectionFile
 {
     private static readonly (string Driver, string Engine, string? Dialect)[] Engines =
     [
-        (DriverIds.MsSql, "sqlserver", null),
-        (DriverIds.Postgres, "postgres", null),
-        (DriverIds.MySql, "mysql", null),
-        (DriverIds.Oracle, "oracle", null),
-        (DriverIds.DuckDb, "duckdb", null),
-        (DriverIds.ArrowFlightSql, "flightsql", null),
-        (DriverIds.ArrowFlightSqlMsSql, "flightsql", "sqlserver"),
-        (DriverIds.ArrowFlightSqlPostgres, "flightsql", "postgres"),
-        (DriverIds.ArrowFlightSqlMySql, "flightsql", "mysql"),
-        (DriverIds.ArrowFlightSqlOracle, "flightsql", "oracle"),
-        (DriverIds.ArrowFlightSqlDuckDb, "flightsql", "duckdb"),
+        (DriverIds.MsSql, EngineNames.SqlServer, null),
+        (DriverIds.Postgres, EngineNames.Postgres, null),
+        (DriverIds.MySql, EngineNames.MySql, null),
+        (DriverIds.Oracle, EngineNames.Oracle, null),
+        (DriverIds.DuckDb, EngineNames.DuckDb, null),
+        (DriverIds.ArrowFlightSql, EngineNames.FlightSql, null),
+        (DriverIds.ArrowFlightSqlMsSql, EngineNames.FlightSql, EngineNames.SqlServer),
+        (DriverIds.ArrowFlightSqlPostgres, EngineNames.FlightSql, EngineNames.Postgres),
+        (DriverIds.ArrowFlightSqlMySql, EngineNames.FlightSql, EngineNames.MySql),
+        (DriverIds.ArrowFlightSqlOracle, EngineNames.FlightSql, EngineNames.Oracle),
+        (DriverIds.ArrowFlightSqlDuckDb, EngineNames.FlightSql, EngineNames.DuckDb),
     ];
 
     private const string SecretPrefix = "secret:";
@@ -284,10 +285,10 @@ internal static partial class SyncConnectionFile
     private static (string? Driver, string? Error) DriverFor(ConnectionDefinition d)
     {
         var engine = d.Engine;
-        if (engine == "flightsql")
+        if (engine == EngineNames.FlightSql)
         {
             if (d.Dialect is null) return (DriverIds.ArrowFlightSql, null);
-            var match = Engines.FirstOrDefault(e => e.Engine == "flightsql" && e.Dialect == d.Dialect);
+            var match = Engines.FirstOrDefault(e => e.Engine == EngineNames.FlightSql && e.Dialect == d.Dialect);
             return match.Driver is null ? (null, $"`dialect` is `{d.Dialect}`; a flightsql connection takes {string.Join(", ", Engines.Where(e => e.Dialect is not null).Select(e => e.Dialect))}.") : (match.Driver, null);
         }
         if (d.Dialect is not null) return (null, "`dialect` is only used with `engine: flightsql`.");

@@ -2,6 +2,7 @@ using System.Text.RegularExpressions;
 using DbDataBuild.Cli;
 using DbDataBuild.Execution;
 using Xunit;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Conformance;
 
@@ -9,13 +10,13 @@ namespace DbDataBuild.Tests.Conformance;
 [Trait("Group", "apply")]
 public partial class ParametersConformanceTests
 {
-    public static TheoryData<string> Engines => new() { "sqlserver", "postgres" };
+    public static TheoryData<string> Engines => new() { EngineNames.SqlServer, EngineNames.Postgres };
 
     private const string Query = "SELECT id, region FROM staging.t WHERE region = ${project.region} AND d >= ${project.cutoff} AND ts >= ${project.since} AND n < ${project.small} AND id < ${project.limit} AND k > ${project.tiny} AND note <> ${model.note}\n";
 
     private static string Config(string name, string region, string limit) =>
         $"defaults: {{connections: [{name}]}}\ntracking: {{ connection: {name} }}\nparameters:\n  region: {region}\n  cutoff: {{ type: DATE, value: \"2024-01-03\" }}\n  since: {{ type: TIMESTAMP, value: \"2024-01-04 00:00:00\" }}\n  limit: {{ type: BIGINT, value: {limit} }}\n  small: {{ type: INTEGER, value: 7 }}\n  tiny: {{ type: SMALLINT, value: 0 }}\n"
-        + (name == "postgres" ? "string_semantics:\n  case: sensitive\n  trailing_space: significant\n  collations:\n    default: { duckdb: NFC, postgres: C }\n" : "");
+        + (name == EngineNames.Postgres ? "string_semantics:\n  case: sensitive\n  trailing_space: significant\n  collations:\n    default: { duckdb: NFC, postgres: C }\n" : "");
 
     [SkippableTheory, MemberData(nameof(Engines))]
     public async Task Typed_parameters_are_bound_per_run_and_a_value_change_changes_the_rows_not_the_files(string name)
@@ -37,7 +38,7 @@ public partial class ParametersConformanceTests
         var q = engine.QuoteIdent;
         try
         {
-            await engine.ExecAsync(name == "postgres" ? "CREATE SCHEMA staging" : "EXEC('CREATE SCHEMA staging')");
+            await engine.ExecAsync(name == EngineNames.Postgres ? "CREATE SCHEMA staging" : "EXEC('CREATE SCHEMA staging')");
             await engine.ExecAsync($"CREATE TABLE staging.t ({q("id")} BIGINT NOT NULL, {q("region")} {engine.ColumnType("VARCHAR(20)")}, {q("d")} DATE, {q("ts")} {engine.ColumnType("TIMESTAMP")}, {q("n")} INTEGER, {q("k")} SMALLINT, {q("note")} {engine.ColumnType("VARCHAR(20)")})");
             await engine.ExecAsync("INSERT INTO staging.t VALUES " +
                 "(1, 'eu', '2024-01-03', '2024-01-04 00:00:00', 6, 1, 'x'), " +           // every condition holds

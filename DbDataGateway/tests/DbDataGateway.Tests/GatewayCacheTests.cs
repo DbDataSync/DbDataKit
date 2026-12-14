@@ -16,6 +16,7 @@ using DbDataGateway.Server.Serving;
 using DbDataGateway.Server.State;
 using DbDataGateway.Tests.Config;
 using Microsoft.Extensions.Options;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataGateway.Tests;
 
@@ -35,7 +36,7 @@ public sealed class GatewayCacheTests : IDisposable
         Directory.Delete(_dir, recursive: true);
     }
 
-    public static IEnumerable<object[]> Engines => [["mssql"], ["postgres"]];
+    public static IEnumerable<object[]> Engines => [[EngineNames.SqlServer], [EngineNames.Postgres]];
 
     private StateDatabase Open(string engine)
     {
@@ -59,7 +60,7 @@ public sealed class GatewayCacheTests : IDisposable
 
     private static DataSourceOptions Source(bool? cache = null, string ttl = "5m", string scope = "caller", bool passThrough = false, bool writes = false, bool everyone = true, string? group = null) => new()
     {
-        Provider = "sqlserver", ConnectionString = "Server=wh;Database=Sales;Integrated Security=true", Everyone = everyone, PassThrough = passThrough, AllowWrites = writes, Groups = group is null ? [] : [group],
+        Provider = EngineNames.SqlServer, ConnectionString = "Server=wh;Database=Sales;Integrated Security=true", Everyone = everyone, PassThrough = passThrough, AllowWrites = writes, Groups = group is null ? [] : [group],
         Cache = cache is null ? null : new DataSourceCacheOptions { Enabled = cache.Value, Ttl = ttl, Scope = scope },
     };
 

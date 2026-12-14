@@ -206,7 +206,7 @@ public sealed class RunStore(StateDatabase database, string service)
         {
             using var connection = database.OpenConnection();
             var sql = "INSERT INTO {table:run_log} (run_id, logged_at, level, item, message) VALUES ($run, $at, $level, $item, $message)" +
-                      (database.Dialect.Engine == StateEngineIds.MsSql ? "; SELECT CAST(SCOPE_IDENTITY() AS BIGINT);" : " RETURNING id;");
+                      (database.Dialect.Engine == StateEngineIds.SqlServer ? "; SELECT CAST(SCOPE_IDENTITY() AS BIGINT);" : " RETURNING id;");
             using var cmd = database.Command(Module, connection, sql);
             cmd.Bind(database, "run", runId).Bind(database, "at", at ?? database.Time.GetUtcNow()).Bind(database, "level", level).Bind(database, "item", item, System.Data.DbType.String).Bind(database, "message", message);
             id = Convert.ToInt64(cmd.ExecuteScalar(), System.Globalization.CultureInfo.InvariantCulture);

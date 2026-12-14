@@ -96,7 +96,7 @@ public sealed class OracleFailureMapper : IFailureMapper
 public sealed class OracleProvider : DbProviderBase
 {
     public static ReadOnlySession ReadOnlyRecipe { get; } = ReadOnlySession.NoneAvailable(
-        "oracle", "Oracle has no session setting that makes a connection read-only (SET TRANSACTION READ ONLY lasts one transaction). Use a read-only user.");
+        EngineNames.Oracle, "Oracle has no session setting that makes a connection read-only (SET TRANSACTION READ ONLY lasts one transaction). Use a read-only user.");
 
     public OracleProvider(DialectCatalog? dialects = null)
         : base(EngineId.Oracle, new OracleComposer(), ReadOnlyRecipe, new OracleFailureMapper(), dialects) { }

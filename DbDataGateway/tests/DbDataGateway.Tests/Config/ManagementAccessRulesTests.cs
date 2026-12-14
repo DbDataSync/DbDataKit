@@ -4,6 +4,7 @@ using DbDataKit.State;
 using DbDataKit.State.Api;
 using DbDataKit.Web.Trust;
 using Microsoft.Extensions.DependencyInjection;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataGateway.Tests.Config;
 
@@ -51,7 +52,7 @@ public sealed partial class ManagementTests
             command.CommandText = ddl;
             command.ExecuteNonQuery();
         }
-        return Conn.Yaml(name, "duckdb", "Data Source=" + file);
+        return Conn.Yaml(name, EngineNames.DuckDb, "Data Source=" + file);
     }
 
     [Fact]

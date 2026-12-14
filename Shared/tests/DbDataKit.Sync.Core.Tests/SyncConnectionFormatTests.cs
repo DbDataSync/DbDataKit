@@ -4,6 +4,7 @@ using DbDataKit.Sync.Core.Config;
 using DbDataKit.Sync.Core.Secrets;
 using LibGit2Sharp;
 using AuthMode = DbDataKit.Sync.Core.Config.AuthMode;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataKit.Sync.Core.Tests;
 
@@ -62,7 +63,7 @@ public sealed class SyncConnectionFormatTests : IDisposable
 
         // the shared loader, which every product uses, reads what Sync wrote (the console's view across servers, E05, needs that)
         var shared = ConnectionDefinitionLoader.LoadDatabaseConnection(text, "orders.yaml").Require();
-        Assert.Equal("sqlserver", shared.Engine);
+        Assert.Equal(EngineNames.SqlServer, shared.Engine);
         Assert.Equal("sql01", shared.Address!.Host);
         Assert.Equal("sync", shared.Auth!.User);
         Assert.Equal("secret:dbdatakit:sync:connection:orders", shared.Auth.PasswordSecret);
@@ -115,16 +116,16 @@ public sealed class SyncConnectionFormatTests : IDisposable
     }
 
     [Theory]
-    [InlineData(DriverIds.MsSql, "sqlserver", null)]
-    [InlineData(DriverIds.Postgres, "postgres", null)]
-    [InlineData(DriverIds.MySql, "mysql", null)]
-    [InlineData(DriverIds.Oracle, "oracle", null)]
-    [InlineData(DriverIds.DuckDb, "duckdb", null)]
-    [InlineData(DriverIds.ArrowFlightSql, "flightsql", null)]
-    [InlineData(DriverIds.ArrowFlightSqlMsSql, "flightsql", "sqlserver")]
-    [InlineData(DriverIds.ArrowFlightSqlMySql, "flightsql", "mysql")]
-    [InlineData(DriverIds.ArrowFlightSqlOracle, "flightsql", "oracle")]
-    [InlineData(DriverIds.ArrowFlightSqlDuckDb, "flightsql", "duckdb")]
+    [InlineData(DriverIds.MsSql, EngineNames.SqlServer, null)]
+    [InlineData(DriverIds.Postgres, EngineNames.Postgres, null)]
+    [InlineData(DriverIds.MySql, EngineNames.MySql, null)]
+    [InlineData(DriverIds.Oracle, EngineNames.Oracle, null)]
+    [InlineData(DriverIds.DuckDb, EngineNames.DuckDb, null)]
+    [InlineData(DriverIds.ArrowFlightSql, EngineNames.FlightSql, null)]
+    [InlineData(DriverIds.ArrowFlightSqlMsSql, EngineNames.FlightSql, EngineNames.SqlServer)]
+    [InlineData(DriverIds.ArrowFlightSqlMySql, EngineNames.FlightSql, EngineNames.MySql)]
+    [InlineData(DriverIds.ArrowFlightSqlOracle, EngineNames.FlightSql, EngineNames.Oracle)]
+    [InlineData(DriverIds.ArrowFlightSqlDuckDb, EngineNames.FlightSql, EngineNames.DuckDb)]
     [InlineData("mysql.generic", "mysql.generic", null)]
     public void Each_driver_id_has_an_engine_and_comes_back(string driver, string engine, string? dialect)
     {
@@ -139,8 +140,8 @@ public sealed class SyncConnectionFormatTests : IDisposable
     public void A_driver_id_that_would_be_read_back_as_a_built_in_is_refused_at_save()
     {
         var ex = Assert.Throws<ConfigValidationException>(() =>
-            _repository.SaveConnection(new ConnectionInput { Name = "c1", DriverType = "postgres", ConnectionString = "x", AuthMode = AuthMode.None }, Author));
-        Assert.Contains("postgres", ex.Message);
+            _repository.SaveConnection(new ConnectionInput { Name = "c1", DriverType = EngineNames.Postgres, ConnectionString = "x", AuthMode = AuthMode.None }, Author));
+        Assert.Contains(EngineNames.Postgres, ex.Message);
         Assert.False(File.Exists(FileOf("c1")));
     }
 

@@ -1,6 +1,7 @@
 using System.Data.Common;
 using DbDataKit.DataModel.Storage;
 using DbDataKit.Schema.Tests;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataKit.DataModel.Tests;
 
@@ -37,8 +38,8 @@ public sealed class ModelStorageTests
     }
 
     [Theory]
-    [InlineData("sqlserver")]
-    [InlineData("postgres")]
+    [InlineData(EngineNames.SqlServer)]
+    [InlineData(EngineNames.Postgres)]
     public void A_model_is_a_schema_a_table_per_entity_their_keys_and_the_foreign_keys_its_references_imply(string engine)
     {
         var plan = ModelStorage.Plan(Model(), engine);
@@ -61,8 +62,8 @@ public sealed class ModelStorageTests
     }
 
     [Theory]
-    [InlineData("sqlserver")]
-    [InlineData("postgres")]
+    [InlineData(EngineNames.SqlServer)]
+    [InlineData(EngineNames.Postgres)]
     public void An_entity_with_history_keeps_versions_so_its_key_alone_is_not_the_primary_key(string engine)
     {
         var dated = Model(Fixture.Replace("  territory:\n    key: [territory_code]", "  territory:\n    history: effective_dated\n    key: [territory_code]"));
@@ -83,9 +84,9 @@ public sealed class ModelStorageTests
     [Fact]
     public void An_engine_it_does_not_store_on_and_a_reference_between_two_types_are_refused_in_words()
     {
-        Assert.Contains("`mysql` is not one of them", Assert.Throws<StorageException>(() => ModelStorage.Plan(Model(), "mysql")).Message);
+        Assert.Contains("`mysql` is not one of them", Assert.Throws<StorageException>(() => ModelStorage.Plan(Model(), EngineNames.MySql)).Message);
         var mismatched = Model(Fixture.Replace("territory_code: {type: VARCHAR(10), references: {entity: territory}}", "territory_code: {type: VARCHAR(12), references: {entity: territory}}"));
-        Assert.Contains("a reference needs the same type at both ends", Assert.Throws<StorageException>(() => ModelStorage.Plan(mismatched, "postgres")).Message);
+        Assert.Contains("a reference needs the same type at both ends", Assert.Throws<StorageException>(() => ModelStorage.Plan(mismatched, EngineNames.Postgres)).Message);
     }
 
     [Theory, MemberData(nameof(Engines.Both), MemberType = typeof(Engines))]

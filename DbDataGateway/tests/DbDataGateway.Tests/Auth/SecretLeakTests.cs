@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.Extensions.Logging;
 using DbDataGateway.Server.Auth;
 using DbDataGateway.Server.Configuration;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataGateway.Tests.Auth;
 
@@ -47,11 +48,11 @@ public sealed class SecretLeakTests : IDisposable
         ["Gateway:DataDirectory"] = _dir,
         ["Gateway:Compression:Mode"] = "None",
         ["Gateway:RequireReferencedSecrets"] = require ? "true" : "false",
-        ["Gateway:DataSources:ref:Provider"] = "sqlserver",
+        ["Gateway:DataSources:ref:Provider"] = EngineNames.SqlServer,
         ["Gateway:DataSources:ref:ConnectionString"] = $"Server=127.0.0.1,1;User Id=svc;Password=env:{_envName};Connect Timeout=2;Encrypt=False",
-        ["Gateway:DataSources:lit:Provider"] = "sqlserver",
+        ["Gateway:DataSources:lit:Provider"] = EngineNames.SqlServer,
         ["Gateway:DataSources:lit:ConnectionString"] = $"Server=127.0.0.1,1;User Id=svc;Password={LiteralSentinel};Connect Timeout=2;Encrypt=False",
-        ["Gateway:DataSources:pt:Provider"] = "sqlserver",
+        ["Gateway:DataSources:pt:Provider"] = EngineNames.SqlServer,
         ["Gateway:DataSources:pt:PassThrough"] = "true",
         ["Gateway:DataSources:pt:ConnectionString"] = "Server=127.0.0.1,1;Connect Timeout=2;Encrypt=False",
         ["Gateway:DataSources:ref:Groups:0"] = HomeSeed.Group,

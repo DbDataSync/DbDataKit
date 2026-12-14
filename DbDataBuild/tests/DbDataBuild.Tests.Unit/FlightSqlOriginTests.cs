@@ -8,6 +8,7 @@ using DbDataBuild.Execution;
 using DbDataBuild.Models;
 using DbDataBuild.State;
 using Grpc.Core;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;
 
@@ -77,9 +78,9 @@ public class FlightSqlOriginTests
     public void A_login_is_described_by_its_variable_host_and_way_of_signing_in_and_never_by_its_value()
     {
         var cfg = ProjectConfigLoader.Load("connections:\n  proxy: { engine: readonly flightsql }\n", "dbdatabuild.yml", [])!;
-        Assert.Equal("ansi", cfg.Connections["proxy"].Kind.Dialect);
+        Assert.Equal(EngineNames.Ansi, cfg.Connections["proxy"].Kind.Dialect);
         var (login, _) = LoginSettings.FromEnvironment(cfg.Connections["proxy"], Login.Read, v => v == "DBDATAKIT_BUILD_PROXY_READ" ? "grpc+tls://proxy.internal:31337;user=reader;password=hunter2" : null);
-        Assert.Equal("flightsql", login!.Engine);
+        Assert.Equal(EngineNames.FlightSql, login!.Engine);
         Assert.Equal("reader", login.User);
         Assert.Equal("Flight SQL proxy.internal:31337, user reader (DBDATAKIT_BUILD_PROXY_READ)", login.Describe());
         Assert.DoesNotContain("hunter2", login.Describe());
@@ -99,7 +100,7 @@ public class FlightSqlOriginTests
         var cfg = ProjectConfigLoader.Load("dialects:\n  backtick_sql: { extends: ansi, quote: '`', ping: SELECT 42 }\nconnections:\n  proxy: { engine: readonly flightsql backtick_sql }\n  duck: { engine: readonly flightsql duckdb }\n", "dbdatabuild.yml", [])!;
         string? Env(string _) => "grpc://h:1";
         Assert.Equal("SELECT 42", LoginSettings.FromEnvironment(cfg, "proxy", Login.Read, Env).Settings!.Dialect.Ping);
-        Assert.Equal("duckdb", LoginSettings.FromEnvironment(cfg, "duck", Login.Read, Env).Settings!.Dialect.Name);
+        Assert.Equal(EngineNames.DuckDb, LoginSettings.FromEnvironment(cfg, "duck", Login.Read, Env).Settings!.Dialect.Name);
     }
 
     // ---- the token sources ----
@@ -303,7 +304,7 @@ public class FlightSqlOriginTests
         Assert.False(columns[0].Nullable);
         Assert.True(columns[1].Nullable);
 
-        ImportedType Of(ColumnShape c) => ImportedTypes.From("flightsql", c);
+        ImportedType Of(ColumnShape c) => ImportedTypes.From(EngineNames.FlightSql, c);
         Assert.Equal("BIGINT", Of(columns[0]).LogicalType);
         Assert.Equal("DECIMAL(18, 3)", Of(columns[6]).LogicalType);
         Assert.Equal("TIMESTAMP WITH TIME ZONE", Of(columns[9]).LogicalType);
@@ -408,14 +409,14 @@ public class FlightSqlOriginTests
     public async Task The_metadata_calls_are_asked_first_and_their_arrow_schemas_are_the_columns()
     {
         var source = new FakeFlightSource();
-        await using var session = ReadSession.ForTesting(source, "flightsql");
-        var shapes = await CatalogReader.ReadObjectsAsync(session, "flightsql", "sales");
+        await using var session = ReadSession.ForTesting(source, EngineNames.FlightSql);
+        var shapes = await CatalogReader.ReadObjectsAsync(session, EngineNames.FlightSql, "sales");
         Assert.Equal(["sales.orders", "sales.orders_v"], shapes.Keys.Order().ToArray());
         Assert.Equal(ObjectKind.View, shapes["sales.orders_v"].Kind);
         Assert.Equal(("decimal", 12, 2), (shapes["sales.orders"].Columns[1].Type, shapes["sales.orders"].Columns[1].Precision, shapes["sales.orders"].Columns[1].Scale));
-        Assert.Equal(["sales", "ops"], await SourceCatalogReader.SchemasAsync(session, "flightsql"));      // information_schema is the server's own
-        Assert.Equal(["id"], (await SourceCatalogReader.PrimaryKeysAsync(session, "flightsql", "sales"))["orders"]);
-        var fk = (await SourceCatalogReader.ForeignKeysAsync(session, "flightsql", "sales"))["orders"].Single();
+        Assert.Equal(["sales", "ops"], await SourceCatalogReader.SchemasAsync(session, EngineNames.FlightSql));      // information_schema is the server's own
+        Assert.Equal(["id"], (await SourceCatalogReader.PrimaryKeysAsync(session, EngineNames.FlightSql, "sales"))["orders"]);
+        var fk = (await SourceCatalogReader.ForeignKeysAsync(session, EngineNames.FlightSql, "sales"))["orders"].Single();
         Assert.Equal(("fk_orders_customer", "customers", "customer_id"), (fk.Name, fk.ReferencedTable, fk.Columns.Single()));
         Assert.Empty(source.Texts);                                                                          // no SQL was sent: the server answered the calls
     }
@@ -424,14 +425,14 @@ public class FlightSqlOriginTests
     public async Task A_server_without_the_metadata_calls_is_read_through_information_schema_with_values_by_position()
     {
         var source = new FakeFlightSource { MetadataOffered = false };
-        await using var session = ReadSession.ForTesting(source, "flightsql");
-        var shapes = await CatalogReader.ReadObjectsAsync(session, "flightsql", "src");
+        await using var session = ReadSession.ForTesting(source, EngineNames.FlightSql);
+        var shapes = await CatalogReader.ReadObjectsAsync(session, EngineNames.FlightSql, "src");
         Assert.Equal(["src.items"], shapes.Keys.ToArray());
         Assert.Equal(("character varying", 40), (shapes["src.items"].Columns[1].Type, shapes["src.items"].Columns[1].Length));
         Assert.False(shapes["src.items"].Columns[0].Nullable);                                                // information_schema knows NOT NULL, which an Arrow schema may not
         Assert.Contains("information_schema.columns", source.Texts[0]);
         Assert.Contains("t.table_schema = ?", source.Texts[0]);
-        Assert.Equal(["src"], await SourceCatalogReader.SchemasAsync(session, "flightsql"));
+        Assert.Equal(["src"], await SourceCatalogReader.SchemasAsync(session, EngineNames.FlightSql));
         Assert.Contains("tables src ", source.Calls);                                                           // the metadata call was tried first
     }
 
@@ -439,23 +440,23 @@ public class FlightSqlOriginTests
     public async Task A_server_with_neither_says_so_plainly_and_a_dialect_that_says_none_is_never_asked()
     {
         var neither = new FakeFlightSource { MetadataOffered = false, SqlOffered = false };
-        await using var session = ReadSession.ForTesting(neither, "flightsql");
-        var ex = await Assert.ThrowsAsync<CatalogUnavailableException>(() => CatalogReader.ReadObjectsAsync(session, "flightsql", "src"));
+        await using var session = ReadSession.ForTesting(neither, EngineNames.FlightSql);
+        var ex = await Assert.ThrowsAsync<CatalogUnavailableException>(() => CatalogReader.ReadObjectsAsync(session, EngineNames.FlightSql, "src"));
         Assert.Contains("neither the metadata calls", ex.Message);
         Assert.Contains("declare them by hand", ex.Message);
-        await Assert.ThrowsAsync<CatalogUnavailableException>(() => SourceCatalogReader.SchemasAsync(session, "flightsql"));
-        await Assert.ThrowsAsync<CatalogUnavailableException>(() => SourceCatalogReader.PrimaryKeysAsync(session, "flightsql", "src"));
+        await Assert.ThrowsAsync<CatalogUnavailableException>(() => SourceCatalogReader.SchemasAsync(session, EngineNames.FlightSql));
+        await Assert.ThrowsAsync<CatalogUnavailableException>(() => SourceCatalogReader.PrimaryKeysAsync(session, EngineNames.FlightSql, "src"));
 
         // a transport failure is not "no catalog": it surfaces as it is
         var unreachable = new UnreachableSource();
-        await using var down = ReadSession.ForTesting(unreachable, "flightsql");
-        await Assert.ThrowsAnyAsync<Exception>(() => CatalogReader.ReadObjectsAsync(down, "flightsql", "src")).ContinueWith(t => Assert.IsNotType<CatalogUnavailableException>(t.Result));
+        await using var down = ReadSession.ForTesting(unreachable, EngineNames.FlightSql);
+        await Assert.ThrowsAnyAsync<Exception>(() => CatalogReader.ReadObjectsAsync(down, EngineNames.FlightSql, "src")).ContinueWith(t => Assert.IsNotType<CatalogUnavailableException>(t.Result));
 
-        var blind = DialectProfiles.Build("blind", DialectProfiles.Ansi, "ansi", null, null, null, "none", null, null, null).Profile!;
+        var blind = DialectProfiles.Build("blind", DialectProfiles.Ansi, EngineNames.Ansi, null, null, null, "none", null, null, null).Profile!;
         var source = new FakeFlightSource();
-        await using var none = ReadSession.ForTesting(source, "flightsql", blind);
-        await Assert.ThrowsAsync<CatalogUnavailableException>(() => CatalogReader.ReadObjectsAsync(none, "flightsql", "src"));
-        await Assert.ThrowsAsync<CatalogUnavailableException>(() => SourceCatalogReader.SchemasAsync(none, "flightsql"));
+        await using var none = ReadSession.ForTesting(source, EngineNames.FlightSql, blind);
+        await Assert.ThrowsAsync<CatalogUnavailableException>(() => CatalogReader.ReadObjectsAsync(none, EngineNames.FlightSql, "src"));
+        await Assert.ThrowsAsync<CatalogUnavailableException>(() => SourceCatalogReader.SchemasAsync(none, EngineNames.FlightSql));
         Assert.Empty(source.Calls);
         Assert.Empty(source.Texts);
     }

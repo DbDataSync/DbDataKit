@@ -36,7 +36,7 @@ public sealed class StateDatabaseFactoryTests : IClassFixture<LibraryInstallFixt
     public void NonSqlite_NoConnectionString_ThrowsNamingTheMissingSetting()
     {
         var ex = Assert.Throws<InvalidOperationException>(() =>
-            StateDatabase.FromOptions(StateEngineIds.MsSql, _sqliteDbPath, null, SecretStore.ForProviders([]), _libraries));
+            StateDatabase.FromOptions(StateEngineIds.SqlServer, _sqliteDbPath, null, SecretStore.ForProviders([]), _libraries));
 
         Assert.Contains("DbDataSync:State:ConnectionString", ex.Message);
     }
@@ -53,7 +53,7 @@ public sealed class StateDatabaseFactoryTests : IClassFixture<LibraryInstallFixt
 
         var ex = Record.Exception(() =>
             StateDatabase.FromOptions(
-                StateEngineIds.MsSql, _sqliteDbPath, "Server=127.0.0.1,1;Database=x;", secrets, _libraries));
+                StateEngineIds.SqlServer, _sqliteDbPath, "Server=127.0.0.1,1;Database=x;", secrets, _libraries));
 
         Assert.NotNull(ex);
         Assert.DoesNotContain("Password", ex!.Message, StringComparison.OrdinalIgnoreCase);
@@ -72,7 +72,7 @@ public sealed class StateDatabaseFactoryTests : IClassFixture<LibraryInstallFixt
         // connection string SqlClient accepted as well-formed.
         var ex = Record.Exception(() =>
             StateDatabase.FromOptions(
-                StateEngineIds.MsSql, _sqliteDbPath, "Server=127.0.0.1,1;Database=x;", secrets, _libraries));
+                StateEngineIds.SqlServer, _sqliteDbPath, "Server=127.0.0.1,1;Database=x;", secrets, _libraries));
 
         Assert.NotNull(ex);
         Assert.IsNotType<ArgumentException>(ex);

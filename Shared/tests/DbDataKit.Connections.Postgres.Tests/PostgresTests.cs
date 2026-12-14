@@ -1,5 +1,6 @@
 using DbDataKit.Secrets;
 using Npgsql;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataKit.Connections.Postgres.Tests;
 
@@ -9,7 +10,7 @@ public class PostgresTests
 
     private static ConnectionContext Ctx(Action<ConnectionDefinition>? edit = null, ResolvedLogin? login = null, LoginRole role = LoginRole.Default)
     {
-        var d = new ConnectionDefinition { Name = "pg", Engine = "postgres", Address = new AddressSpec { Host = "db1", Port = 5432, Database = "dw" } };
+        var d = new ConnectionDefinition { Name = "pg", Engine = EngineNames.Postgres, Address = new AddressSpec { Host = "db1", Port = 5432, Database = "dw" } };
         edit?.Invoke(d);
         return new ConnectionContext { Definition = d, Login = login, Role = role };
     }
@@ -102,7 +103,7 @@ public class PostgresTests
         using var c = p.Create(Ctx(login: Sql("svc", "pw")));
         Assert.IsType<NpgsqlConnection>(c);
         Assert.Equal(System.Data.ConnectionState.Closed, c.State);
-        Assert.Equal(DbDataKit.Dialect.EngineId.Postgres, p.Dialect(new ConnectionDefinition { Engine = "postgres" }).Id);
+        Assert.Equal(DbDataKit.Dialect.EngineId.Postgres, p.Dialect(new ConnectionDefinition { Engine = EngineNames.Postgres }).Id);
         Assert.True(p.Caps.HasFlag(DbDataKit.Dialect.EngineCaps.UpsertOnConflict));
     }
 

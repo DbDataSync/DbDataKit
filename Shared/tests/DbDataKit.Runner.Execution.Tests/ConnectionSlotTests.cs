@@ -6,6 +6,7 @@ using DbDataKit.Runner.Scheduler;
 using DbDataKit.Scheduling;
 using DbDataKit.Secrets;
 using DbDataKit.State;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataKit.Runner.Execution.Tests;
 
@@ -33,7 +34,7 @@ public sealed class ConnectionSlotTests : IDisposable
     private static ConnectionDefinition Postgres(string name, string password) => new()
     {
         Name = name,
-        Engine = "postgres",
+        Engine = EngineNames.Postgres,
         Address = new AddressSpec { Host = "db.example", Database = "d" },
         Auth = new LoginSpec { Mode = AuthMode.Sql, User = "svc_run", PasswordSecret = "env:" + password },
     };
@@ -46,7 +47,7 @@ public sealed class ConnectionSlotTests : IDisposable
         "dst_db" => new ConnectionDefinition
         {
             Name = "dst_db",
-            Engine = "sqlserver",
+            Engine = EngineNames.SqlServer,
             Address = new AddressSpec { Host = "wh.example", Database = "w" },
             ReadLogin = new LoginSpec { Mode = AuthMode.Sql, User = "svc_read", PasswordSecret = "env:DST_READ_PW" },
             WriteLogin = new LoginSpec { Mode = AuthMode.Sql, User = "svc_write", PasswordSecret = "env:DST_WRITE_PW" },
@@ -54,7 +55,7 @@ public sealed class ConnectionSlotTests : IDisposable
         "ro_db" => new ConnectionDefinition
         {
             Name = "ro_db",
-            Engine = "sqlserver",
+            Engine = EngineNames.SqlServer,
             Access = AccessMode.Readonly,
             Address = new AddressSpec { Host = "wh.example", Database = "w" },
             Auth = new LoginSpec { Mode = AuthMode.Sql, User = "svc_read", PasswordSecret = "env:DST_READ_PW" },
@@ -103,7 +104,7 @@ public sealed class ConnectionSlotTests : IDisposable
         var rig = RigFor(h);
         rig.Bind("prod", "src", "src_db");
         rig.Bind("prod", "dst", "dst_db");
-        ConnectionSlot[] slots = [new("src", "postgres", SlotEnvironmentFormats.SyncSecret), new("dst", "sqlserver", SlotEnvironmentFormats.BuildLogin)];
+        ConnectionSlot[] slots = [new("src", EngineNames.Postgres, SlotEnvironmentFormats.SyncSecret), new("dst", EngineNames.SqlServer, SlotEnvironmentFormats.BuildLogin)];
         var request = (await h.ScriptRequest("slots-hold.sh")) with { ConnectionHandles = rig.Resolver.Handles(new TaskRef(Package, "prod", "run"), slots), Slots = slots, CancellationGrace = TimeSpan.FromMilliseconds(300) };
         using var cancel = new CancellationTokenSource();
         var run = h.Executor.RunAsync(request, cancel.Token);
@@ -176,7 +177,7 @@ public sealed class ConnectionSlotTests : IDisposable
         var rig = RigFor(h);
         rig.Bind("prod", "ro", "ro_db");
         rig.Bind("prod", "plain", "src_db");
-        ConnectionSlot[] slots = [new("ro", "sqlserver", SlotEnvironmentFormats.BuildLogin), new("plain", "postgres")];
+        ConnectionSlot[] slots = [new("ro", EngineNames.SqlServer, SlotEnvironmentFormats.BuildLogin), new("plain", EngineNames.Postgres)];
 
         var handles = rig.Resolver.Handles(new TaskRef(Package, "prod", "run"), slots);
         var variables = await rig.Resolver.EnvironmentAsync(handles, slots, CancellationToken.None);
@@ -197,7 +198,7 @@ public sealed class ConnectionSlotTests : IDisposable
         var resolver = new RunnerSlotResolver(rig.Publisher, new InMemoryConnectionCatalog(new[] { "src_db", "a_db", "dst_db", "ro_db" }.Select(Catalogued)),
             new SecretResolverChain([new EnvSecretProvider(n => Secrets.GetValueOrDefault(n))]), posture: posture);
         var dev = new TaskRef(Package, "dev", "run");
-        ConnectionSlot[] slots = [new("dst", "sqlserver", null)];
+        ConnectionSlot[] slots = [new("dst", EngineNames.SqlServer, null)];
 
         // prod and dev bind the one connection: what dev sends or writes would reach production's far side
         rig.Bind("prod", "dst", "dst_db");
@@ -218,7 +219,7 @@ public sealed class ConnectionSlotTests : IDisposable
         rig.Bind("dev", "dst", "a_db");
         posture.Revoke(RunnerSlotResolver.ProductionBindingScope(Package, "dst", "dev"), PostureSetting.ProductionBindingOnNonProduction.Name);
         Assert.Equal("a_db", resolver.Handles(dev, slots)["dst"]);
-        ConnectionSlot[] ro = [new("ro", "sqlserver", null)];
+        ConnectionSlot[] ro = [new("ro", EngineNames.SqlServer, null)];
         rig.Bind("prod", "ro", "ro_db");
         rig.Bind("dev", "ro", "ro_db");
         Assert.Throws<SlotResolutionException>(() => resolver.Handles(dev, ro));        // read-only is not exempt: the rule is the one the bind refuses first
@@ -234,7 +235,7 @@ public sealed class ConnectionSlotTests : IDisposable
 
         var read = await rig.Resolver.ResolveAsync("dst", "dst_db", "read", CancellationToken.None);
         var write = await rig.Resolver.ResolveAsync("dst", "dst_db", "write", CancellationToken.None);
-        Assert.Equal(("svc_read", DstRead, "sqlserver", "wh.example", "read"), (read.User, read.Password, read.Engine, read.Host, read.Role));
+        Assert.Equal(("svc_read", DstRead, EngineNames.SqlServer, "wh.example", "read"), (read.User, read.Password, read.Engine, read.Host, read.Role));
         Assert.Equal(("svc_write", DstWrite), (write.User, write.Password));
 
         var readOnly = await Assert.ThrowsAsync<SlotResolutionException>(() => rig.Resolver.ResolveAsync("ro", "ro_db", "write", CancellationToken.None));
@@ -242,7 +243,7 @@ public sealed class ConnectionSlotTests : IDisposable
 
         // a connection with a write login and no read login does not answer a read request with it
         var noRead = new RunnerSlotResolver(rig.Publisher,
-            new InMemoryConnectionCatalog([new ConnectionDefinition { Name = "w_only", Engine = "sqlserver", Address = new AddressSpec { Host = "h", Database = "d" }, WriteLogin = new LoginSpec { Mode = AuthMode.Sql, User = "w", PasswordSecret = "env:DST_WRITE_PW" } }]),
+            new InMemoryConnectionCatalog([new ConnectionDefinition { Name = "w_only", Engine = EngineNames.SqlServer, Address = new AddressSpec { Host = "h", Database = "d" }, WriteLogin = new LoginSpec { Mode = AuthMode.Sql, User = "w", PasswordSecret = "env:DST_WRITE_PW" } }]),
             new SecretResolverChain([new EnvSecretProvider(n => Secrets.GetValueOrDefault(n))]));
         var refused = await Assert.ThrowsAsync<SlotResolutionException>(() => noRead.ResolveAsync("dst", "w_only", "read", CancellationToken.None));
         Assert.Contains("no read login", refused.Message, StringComparison.Ordinal);
@@ -280,7 +281,7 @@ public sealed class ConnectionSlotTests : IDisposable
         var rig = RigFor(h);
         rig.Bind("prod", "src", "a_db");
         rig.Bind("staging", "src", "b_db");
-        var scheduler = await SchedulerFor(h, rig, ["prod", "staging"], new ConnectionSlot("src", "postgres", SlotEnvironmentFormats.SyncSecret));
+        var scheduler = await SchedulerFor(h, rig, ["prod", "staging"], new ConnectionSlot("src", EngineNames.Postgres, SlotEnvironmentFormats.SyncSecret));
 
         scheduler.RunNow(new TaskRef(Package, "prod", "run"));
         scheduler.RunNow(new TaskRef(Package, "staging", "run"));
@@ -304,7 +305,7 @@ public sealed class ConnectionSlotTests : IDisposable
         var rig = RigFor(h);
         rig.Bind("prod", "src", "src_db");                       // staging binds nothing
         var scheduler = await SchedulerFor(h, rig, ["prod", "staging"],
-            new ConnectionSlot("src", "postgres", SlotEnvironmentFormats.SyncSecret), new ConnectionSlot("dst", "sqlserver", SlotEnvironmentFormats.BuildLogin));
+            new ConnectionSlot("src", EngineNames.Postgres, SlotEnvironmentFormats.SyncSecret), new ConnectionSlot("dst", EngineNames.SqlServer, SlotEnvironmentFormats.BuildLogin));
 
         scheduler.RunNow(new TaskRef(Package, "staging", "run"));
         await Settle(scheduler);
@@ -326,7 +327,7 @@ public sealed class ConnectionSlotTests : IDisposable
         secrets.Remove("DST_WRITE_PW");
         var rig = RigFor(h, secrets);
         rig.Bind("prod", "dst", "dst_db");
-        ConnectionSlot[] slots = [new("dst", "sqlserver", SlotEnvironmentFormats.BuildLogin)];
+        ConnectionSlot[] slots = [new("dst", EngineNames.SqlServer, SlotEnvironmentFormats.BuildLogin)];
         var request = (await h.ScriptRequest("slots-hold.sh")) with { ConnectionHandles = rig.Resolver.Handles(new TaskRef(Package, "prod", "run"), slots), Slots = slots, CancellationGrace = TimeSpan.FromMilliseconds(300) };
         using var failing = new ExecutorHarnessWith(h, rig.Resolver);
 

@@ -30,7 +30,7 @@ public sealed class EngineFeatureTests : IDisposable
         "knowledge", StateScopeKind.Install,
         [engine switch
         {
-            StateEngineIds.MsSql => "CREATE TABLE {table:chunk} (id {{key}} PRIMARY KEY, embedding VECTOR(3) NULL);",
+            StateEngineIds.SqlServer => "CREATE TABLE {table:chunk} (id {{key}} PRIMARY KEY, embedding VECTOR(3) NULL);",
             StateEngineIds.Postgres => "CREATE EXTENSION IF NOT EXISTS vector; CREATE TABLE {table:chunk} (id {{key}} PRIMARY KEY, embedding vector(3) NULL);",
             _ => "CREATE TABLE {table:chunk} (id {{key}} PRIMARY KEY, embedding {{blob}} NULL);",
         }],
@@ -42,7 +42,7 @@ public sealed class EngineFeatureTests : IDisposable
     private static long Created(TestStateDatabase location) => Convert.ToInt64(location.EngineId switch
     {
         StateEngineIds.Sqlite => location.Scalar("SELECT COUNT(*) FROM sqlite_master WHERE name LIKE 'dbdatakit%'"),
-        StateEngineIds.MsSql => location.Scalar("SELECT COUNT(*) FROM sys.schemas WHERE name LIKE 'dbdatakit%'"),
+        StateEngineIds.SqlServer => location.Scalar("SELECT COUNT(*) FROM sys.schemas WHERE name LIKE 'dbdatakit%'"),
         _ => location.Scalar("SELECT COUNT(*) FROM information_schema.schemata WHERE schema_name LIKE 'dbdatakit%'"),
     });
 
@@ -56,10 +56,10 @@ public sealed class EngineFeatureTests : IDisposable
     }
 
     [Theory]
-    [InlineData(StateEngineIds.MsSql, "15.0.2000.5", FeatureStatus.Missing, FeatureStatus.Missing)]
-    [InlineData(StateEngineIds.MsSql, "16.0.4135.4", FeatureStatus.Missing, FeatureStatus.Missing)]
-    [InlineData(StateEngineIds.MsSql, "17.0.1000.7", FeatureStatus.Missing, FeatureStatus.Enabled)]
-    [InlineData(StateEngineIds.MsSql, "18.0.1", FeatureStatus.Missing, FeatureStatus.Enabled)]
+    [InlineData(StateEngineIds.SqlServer, "15.0.2000.5", FeatureStatus.Missing, FeatureStatus.Missing)]
+    [InlineData(StateEngineIds.SqlServer, "16.0.4135.4", FeatureStatus.Missing, FeatureStatus.Missing)]
+    [InlineData(StateEngineIds.SqlServer, "17.0.1000.7", FeatureStatus.Missing, FeatureStatus.Enabled)]
+    [InlineData(StateEngineIds.SqlServer, "18.0.1", FeatureStatus.Missing, FeatureStatus.Enabled)]
     [InlineData(StateEngineIds.Postgres, "16.4", FeatureStatus.Missing, FeatureStatus.Missing)]
     [InlineData(StateEngineIds.Postgres, "17.2", FeatureStatus.Creatable, FeatureStatus.Creatable)]
     [InlineData(StateEngineIds.Postgres, "17.2", FeatureStatus.Enabled, FeatureStatus.Enabled)]
@@ -74,7 +74,7 @@ public sealed class EngineFeatureTests : IDisposable
     }
 
     [Theory]
-    [InlineData(StateEngineIds.MsSql, "16.0.4135.4", "SQL Server 2022 (16.0.4135.4)", "SQL Server 2025 or later")]
+    [InlineData(StateEngineIds.SqlServer, "16.0.4135.4", "SQL Server 2022 (16.0.4135.4)", "SQL Server 2025 or later")]
     [InlineData(StateEngineIds.Postgres, "16.4", "PostgreSQL 16 (16.4)", "install the pgvector extension")]
     [InlineData(StateEngineIds.Sqlite, "3.45.1", "SQLite (3.45.1)", "pick SQL Server 2025 or later")]
     public void The_refusal_names_the_module_the_feature_the_engine_and_the_fix(string engine, string version, string engineName, string fix)

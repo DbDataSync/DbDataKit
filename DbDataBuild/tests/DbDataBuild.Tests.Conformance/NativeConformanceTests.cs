@@ -2,6 +2,7 @@ using System.Text.RegularExpressions;
 using DbDataBuild.Cli;
 using DbDataBuild.Execution;
 using Xunit;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Conformance;
 
@@ -9,9 +10,9 @@ namespace DbDataBuild.Tests.Conformance;
 [Trait("Group", "apply")]
 public partial class NativeConformanceTests
 {
-    public static TheoryData<string> Engines => new() { "sqlserver", "postgres" };
+    public static TheoryData<string> Engines => new() { EngineNames.SqlServer, EngineNames.Postgres };
 
-    private static string NumsText(string engine) => engine == "postgres"
+    private static string NumsText(string engine) => engine == EngineNames.Postgres
         ? "SELECT CAST(x AS integer) AS n FROM unnest(string_to_array(${project.list}, ',')) AS x"
         : "SELECT CAST(value AS int) AS n FROM STRING_SPLIT(${project.list}, ',')";
 
@@ -19,7 +20,7 @@ public partial class NativeConformanceTests
 
     private static string Config(string name) =>
         $"defaults: {{connections: [{name}]}}\ntracking: {{ connection: {name} }}\nparameters:\n  list: \"1,2,3,4\"\n" +
-        (name == "postgres" ? "string_semantics:\n  case: sensitive\n  trailing_space: significant\n  collations:\n    default: { duckdb: NFC, postgres: C }\n" : "");
+        (name == EngineNames.Postgres ? "string_semantics:\n  case: sensitive\n  trailing_space: significant\n  collations:\n    default: { duckdb: NFC, postgres: C }\n" : "");
 
     private const string Cols = "grain: [n]\ncolumns:\n  - {name: n, type: INTEGER, nullable: false}\n";
 
@@ -87,8 +88,8 @@ public partial class NativeConformanceTests
     [SkippableFact]
     public async Task A_native_select_on_one_engine_can_be_copied_to_another()
     {
-        var origin = EngineEnv.Require("postgres");
-        var destination = EngineEnv.Require("sqlserver");
+        var origin = EngineEnv.Require(EngineNames.Postgres);
+        var destination = EngineEnv.Require(EngineNames.SqlServer);
         await origin.StartAsync(); await destination.StartAsync();
         await using var _o = origin; await using var _d = destination;
         var dir = Path.Combine(Path.GetTempPath(), "ddb-native-copy-" + Guid.NewGuid().ToString("N"));
@@ -104,11 +105,11 @@ public partial class NativeConformanceTests
         try
         {
             Write("dbdatabuild.yml", "defaults: {connections: [sqlserver]}\ntracking: { connection: sqlserver }\nparameters:\n  list: \"7,8,9\"\n");
-            Write("models/src/nums.yml", "name: src.nums\nkind:\n  native:\n    query: " + NumsText("postgres").Replace("${project.list}", "${project.list}") + "\nconnections=: [postgres]\n" + Cols);
+            Write("models/src/nums.yml", "name: src.nums\nkind:\n  native:\n    query: " + NumsText(EngineNames.Postgres).Replace("${project.list}", "${project.list}") + "\nconnections=: [postgres]\n" + Cols);
             Write("models/dst/nums.yml", "name: dst.nums\nkind:\n  copy:\n    from: src.nums\n");
-            Ok(Cli("connection", "init", "sqlserver", "--apply"), "init");
+            Ok(Cli("connection", "init", EngineNames.SqlServer, "--apply"), "init");
             Ok(Cli("project", "compile"), "render");
-            var plan = Cli("connection", "deploy", "sqlserver", "--write-plan");
+            var plan = Cli("connection", "deploy", EngineNames.SqlServer, "--write-plan");
             Ok(plan, "plan");
             var file = Path.Combine(dir, Regex.Match(plan.Out, @"plan:\s+(\S+\.plan\.yml)").Groups[1].Value);
             var text = File.ReadAllText(file);
@@ -121,7 +122,7 @@ public partial class NativeConformanceTests
         finally { try { Directory.Delete(dir, true); } catch (IOException) { } }
     }
 
-    private static (string Create, string Call) ProcedureFor(string engine) => engine == "postgres"
+    private static (string Create, string Call) ProcedureFor(string engine) => engine == EngineNames.Postgres
         ? ("CREATE FUNCTION public.usp_nums(list text) RETURNS TABLE(n integer) LANGUAGE plpgsql AS $$ BEGIN RETURN QUERY SELECT CAST(x AS integer) FROM unnest(string_to_array(list, ',')) AS x; END $$",
            "SELECT * FROM public.usp_nums(${project.list})")
         : ("CREATE PROCEDURE dbo.usp_nums @list varchar(100) AS BEGIN INSERT INTO dbo.side_effect VALUES (1); SELECT CAST(value AS int) AS n FROM STRING_SPLIT(@list, ',') END",
@@ -144,13 +145,13 @@ public partial class NativeConformanceTests
         void Write(string rel, string text) { var p = Path.Combine(dir, rel); Directory.CreateDirectory(Path.GetDirectoryName(p)!); TestFiles.WriteAllText(p, text); }
         void Ok((int Exit, string Out, string Err) r, string what) => Assert.True(r.Exit == 0, $"{what} failed:\n{r.Out}\n{r.Err}");
         string PlanOf(string output) => Path.Combine(dir, Regex.Match(output, @"plan:\s+(\S+\.plan\.yml)").Groups[1].Value);
-        var schema = name == "postgres" ? "public" : "dbo";
+        var schema = name == EngineNames.Postgres ? "public" : "dbo";
         var (create, call) = ProcedureFor(name);
         try
         {
             await engine.ExecAsync($"DROP TABLE IF EXISTS {schema}.side_effect");
             await engine.ExecAsync($"CREATE TABLE {schema}.side_effect (v int)");
-            await engine.ExecAsync(name == "postgres" ? "DROP FUNCTION IF EXISTS public.usp_nums(text)" : "DROP PROCEDURE IF EXISTS dbo.usp_nums");
+            await engine.ExecAsync(name == EngineNames.Postgres ? "DROP FUNCTION IF EXISTS public.usp_nums(text)" : "DROP PROCEDURE IF EXISTS dbo.usp_nums");
             await engine.ExecAsync(create);
 
             Write("dbdatabuild.yml", Config(name) + $"connections:\n  {name}: {{ allow_native_commands: true }}\n");
@@ -184,7 +185,7 @@ public partial class NativeConformanceTests
             Ok(Cli("connection", "deploy", "--apply-plan", file, "--allow-risky"), "apply");
             Assert.Equal(["1", "2", "3", "4"], await engine.RowsAsync("SELECT CAST(n AS VARCHAR(10)) FROM marts.snapshot"));
             Assert.Equal("0", (await engine.RowsAsync($"SELECT CAST(COUNT(*) AS VARCHAR(10)) FROM {schema}.side_effect")).Single());          // the call ran in a transaction that was rolled back
-            if (name == "postgres")
+            if (name == EngineNames.Postgres)
             {
                 // the read login's session is read-only: a function that writes is stopped by the engine
                 await engine.ExecAsync("CREATE OR REPLACE FUNCTION public.usp_nums(list text) RETURNS TABLE(n integer) LANGUAGE plpgsql AS $$ BEGIN INSERT INTO public.side_effect VALUES (1); RETURN QUERY SELECT 1; END $$");
@@ -198,8 +199,8 @@ public partial class NativeConformanceTests
     }
 
     [SkippableTheory]
-    [InlineData("postgres", "sqlserver")]
-    [InlineData("sqlserver", "postgres")]
+    [InlineData(EngineNames.Postgres, EngineNames.SqlServer)]
+    [InlineData(EngineNames.SqlServer, EngineNames.Postgres)]
     public async Task A_native_command_on_one_engine_is_run_there_and_its_rows_are_copied_to_the_other(string originName, string destinationName)
     {
         var origin = EngineEnv.Require(originName);
@@ -217,17 +218,17 @@ public partial class NativeConformanceTests
         }
         void Write(string rel, string text) { var p = Path.Combine(dir, rel); Directory.CreateDirectory(Path.GetDirectoryName(p)!); TestFiles.WriteAllText(p, text); }
         void Ok((int Exit, string Out, string Err) r, string what) => Assert.True(r.Exit == 0, $"{what} failed:\n{r.Out}\n{r.Err}");
-        var schema = originName == "postgres" ? "public" : "dbo";
+        var schema = originName == EngineNames.Postgres ? "public" : "dbo";
         var (create, call) = ProcedureFor(originName);
         try
         {
             await origin.ExecAsync($"DROP TABLE IF EXISTS {schema}.side_effect");
             await origin.ExecAsync($"CREATE TABLE {schema}.side_effect (v int)");
-            await origin.ExecAsync(originName == "postgres" ? "DROP FUNCTION IF EXISTS public.usp_nums(text)" : "DROP PROCEDURE IF EXISTS dbo.usp_nums");
+            await origin.ExecAsync(originName == EngineNames.Postgres ? "DROP FUNCTION IF EXISTS public.usp_nums(text)" : "DROP PROCEDURE IF EXISTS dbo.usp_nums");
             await origin.ExecAsync(create);
 
             Write("dbdatabuild.yml", $"defaults: {{connections: [{destinationName}]}}\ntracking: {{ connection: {destinationName} }}\nconnections:\n  {originName}: {{ allow_native_commands: true }}\nparameters:\n  list: \"7,8,9\"\n" +
-                (destinationName == "postgres" ? "string_semantics:\n  case: sensitive\n  trailing_space: significant\n  collations:\n    default: { duckdb: NFC, postgres: C }\n" : ""));
+                (destinationName == EngineNames.Postgres ? "string_semantics:\n  case: sensitive\n  trailing_space: significant\n  collations:\n    default: { duckdb: NFC, postgres: C }\n" : ""));
             Write("models/src/nums.yml", "name: src.nums\nkind:\n  native:\n    access: command\n    query: " + call + $"\nconnections=: [{originName}]\n" + Cols);
             Write("models/dst/nums.yml", "name: dst.nums\nkind:\n  copy:\n    from: src.nums\n");
             Ok(Cli("connection", "init", destinationName, "--apply"), "init");
@@ -250,7 +251,7 @@ public partial class NativeConformanceTests
     [SkippableFact]
     public async Task A_native_command_is_refused_on_a_connection_that_does_not_allow_it()
     {
-        var engine = EngineEnv.Require("sqlserver");
+        var engine = EngineEnv.Require(EngineNames.SqlServer);
         await engine.StartAsync();
         await using var _ = engine;
         var dir = Path.Combine(Path.GetTempPath(), "ddb-command-no-" + Guid.NewGuid().ToString("N"));
@@ -258,7 +259,7 @@ public partial class NativeConformanceTests
         try
         {
             Directory.CreateDirectory(Path.Combine(dir, "models", "src"));
-            TestFiles.WriteAllText(Path.Combine(dir, "dbdatabuild.yml"), Config("sqlserver"));
+            TestFiles.WriteAllText(Path.Combine(dir, "dbdatabuild.yml"), Config(EngineNames.SqlServer));
             TestFiles.WriteAllText(Path.Combine(dir, "models", "src", "nums.yml"), "name: src.nums\nkind:\n  native:\n    access: command\n    query: EXEC dbo.usp_nums @list = 'a'\n" + Cols);
             var o = new StringWriter(); var e = new StringWriter();
             Assert.NotEqual(0, CliApp.Run(["project", "compile", "--project", dir], o, e, environment: Env));
@@ -325,8 +326,8 @@ public partial class NativeConformanceTests
         void Write(string rel, string text) { var p = Path.Combine(dir, rel); Directory.CreateDirectory(Path.GetDirectoryName(p)!); TestFiles.WriteAllText(p, text); }
         void Ok((int Exit, string Out, string Err) r, string what) => Assert.True(r.Exit == 0, $"{what} failed:\n{r.Out}\n{r.Err}");
         string PlanOf(string output) => Path.Combine(dir, Regex.Match(output, @"plan:\s+(\S+\.plan\.yml)").Groups[1].Value);
-        var schema = name == "postgres" ? "public" : "dbo";
-        string Function(string filter) => name == "postgres"
+        var schema = name == EngineNames.Postgres ? "public" : "dbo";
+        string Function(string filter) => name == EngineNames.Postgres
             ? $"CREATE OR REPLACE FUNCTION public.fn_tracked(cutoff integer) RETURNS TABLE(n integer) LANGUAGE sql AS $$ SELECT x FROM generate_series(1, 5) AS x WHERE x {filter} cutoff $$"
             : $"CREATE OR ALTER FUNCTION dbo.fn_tracked(@cutoff int) RETURNS TABLE AS RETURN SELECT CAST(value AS int) AS n FROM STRING_SPLIT('1,2,3,4,5', ',') WHERE CAST(value AS int) {filter} @cutoff";
         try
@@ -375,13 +376,13 @@ public partial class NativeConformanceTests
     [SkippableFact]
     public async Task A_read_login_without_VIEW_DEFINITION_cannot_check_a_routine_and_says_so_instead_of_reporting_a_change()
     {
-        var engine = EngineEnv.Require("sqlserver");
+        var engine = EngineEnv.Require(EngineNames.SqlServer);
         await engine.StartAsync();
         await using var _ = engine;
         var dir = Path.Combine(Path.GetTempPath(), "ddb-native-viewdef-" + Guid.NewGuid().ToString("N"));
         var lowpriv = Regex.Replace(Regex.Replace(engine.ConnectionString, "(?i)(User Id|UID)=[^;]*", "$1=ddb_lowpriv"), "(?i)(Password|PWD)=[^;]*", "$1=Low_Priv_1234!");
         var useLow = false;
-        string? Env(string v) => v == LoginSettings.VariableName("sqlserver", Login.Read) ? (useLow ? lowpriv : engine.ConnectionString) : v == LoginSettings.VariableName("sqlserver", Login.Write) ? engine.ConnectionString : null;
+        string? Env(string v) => v == LoginSettings.VariableName(EngineNames.SqlServer, Login.Read) ? (useLow ? lowpriv : engine.ConnectionString) : v == LoginSettings.VariableName(EngineNames.SqlServer, Login.Write) ? engine.ConnectionString : null;
         (int Exit, string Out, string Err) Cli(params string[] args)
         {
             var o = new StringWriter(); var e = new StringWriter();
@@ -393,12 +394,12 @@ public partial class NativeConformanceTests
         try
         {
             await engine.ExecAsync("CREATE OR ALTER FUNCTION dbo.fn_tracked(@cutoff int) RETURNS TABLE AS RETURN SELECT CAST(value AS int) AS n FROM STRING_SPLIT('1,2,3,4,5', ',') WHERE CAST(value AS int) > @cutoff");
-            Write("dbdatabuild.yml", Config("sqlserver"));
+            Write("dbdatabuild.yml", Config(EngineNames.SqlServer));
             Write("models/src/tracked.yml", "name: src.tracked\ntrack_definition: [dbo.fn_tracked]\nkind:\n  native:\n    query: SELECT n FROM dbo.fn_tracked(2)\n" + Cols);
             Write("models/marts/snapshot.yml", "name: marts.snapshot\nkind:\n  copy:\n    from: src.tracked\n");
-            Assert.Equal(0, Cli("connection", "init", "sqlserver", "--apply").Exit);
+            Assert.Equal(0, Cli("connection", "init", EngineNames.SqlServer, "--apply").Exit);
             Assert.Equal(0, Cli("project", "compile").Exit);
-            var first = Cli("connection", "deploy", "sqlserver", "--write-plan");
+            var first = Cli("connection", "deploy", EngineNames.SqlServer, "--write-plan");
             Assert.True(first.Exit == 0, first.Out + first.Err);
             Assert.True(Cli("connection", "deploy", "--apply-plan", PlanOf(first.Out)).Exit == 0);                                              // the definition is recorded (read by sa)
 
@@ -407,7 +408,7 @@ public partial class NativeConformanceTests
             await engine.ExecAsync("IF USER_ID('ddb_lowpriv') IS NULL CREATE USER ddb_lowpriv FOR LOGIN ddb_lowpriv");
             foreach (var schema in new[] { "dbo", "marts", "dbdatabuild" }) await engine.ExecAsync($"GRANT SELECT, EXECUTE ON SCHEMA::{schema} TO ddb_lowpriv");
             useLow = true;
-            var plan = Cli("connection", "deploy", "sqlserver", "--write-plan");
+            var plan = Cli("connection", "deploy", EngineNames.SqlServer, "--write-plan");
             Assert.DoesNotContain("DDB-234", plan.Err + plan.Out);                                               // not "changed": it could not be read
             Assert.Contains("DDB-235", plan.Err + plan.Out);                                                     // not checked, and said so
         }

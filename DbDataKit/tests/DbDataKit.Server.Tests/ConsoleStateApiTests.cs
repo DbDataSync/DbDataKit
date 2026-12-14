@@ -6,6 +6,7 @@ using DbDataKit.State;
 using DbDataKit.Web.Auth;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataKit.Server.Tests;
 
@@ -52,8 +53,8 @@ public sealed class ConsoleStateApiTests : IDisposable
     private IReadOnlyList<AuditRecord> Audited() => new AuditLog(app!.Services.GetRequiredService<StateDatabase>(), ConsoleState.ServiceId).Read(new AuditQuery(Verb: "state.maintenance"));
 
     [Theory]
-    [InlineData("postgres")]
-    [InlineData("mssql")]
+    [InlineData(EngineNames.Postgres)]
+    [InlineData(EngineNames.SqlServer)]
     public async Task A_viewer_reads_the_state_with_a_masked_connection_and_the_module_versions(string engine)
     {
         await Start(engine);
@@ -64,7 +65,7 @@ public sealed class ConsoleStateApiTests : IDisposable
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var state = JsonNode.Parse(text)!;
         Assert.Equal("dbdatakit-console", (string?)state["product"]);
-        Assert.Equal(engine == "mssql" ? StateEngineIds.MsSql : StateEngineIds.Postgres, (string?)state["engine"]);
+        Assert.Equal(engine == EngineNames.SqlServer ? StateEngineIds.SqlServer : StateEngineIds.Postgres, (string?)state["engine"]);
         Assert.True((bool)state["connected"]!);
         Assert.Equal(0, (int)state["pending_migrations"]!);
         var modules = state["modules"]!.AsArray();
@@ -82,7 +83,7 @@ public sealed class ConsoleStateApiTests : IDisposable
     [Fact]
     public async Task A_viewer_cannot_enable_maintenance_and_the_refusal_is_in_the_audit()
     {
-        await Start("postgres");
+        await Start(EngineNames.Postgres);
         var viewer = SessionOf("vera", UserRole.Viewer);
 
         var (response, _) = await Send(HttpMethod.Post, "/api/v1/state/maintenance", viewer, """{"enabled": true, "reason": "no"}""");
@@ -96,7 +97,7 @@ public sealed class ConsoleStateApiTests : IDisposable
     [Fact]
     public async Task An_admin_puts_the_console_into_maintenance_and_ordinary_requests_get_503_while_the_state_and_the_admin_still_work()
     {
-        await Start("postgres");
+        await Start(EngineNames.Postgres);
         var viewer = SessionOf("vera", UserRole.Viewer);
         var admin = SessionOf("ada", UserRole.Admin);
 

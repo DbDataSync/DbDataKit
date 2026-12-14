@@ -1,4 +1,5 @@
 using System.Net.Sockets;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataKit.Hosting.Startup.Tests;
 
@@ -171,7 +172,7 @@ public sealed class StartupSequenceTests : StartupTestBase
     public async Task The_state_step_names_the_engine_the_database_and_the_migration()
     {
         var text = await FailWith(StartupStep.State,
-            () => StartupStepException.State("sqlserver", "dbdatakit_runner", "0007_run_records", new InvalidOperationException("Invalid column name 'x'.")));
+            () => StartupStepException.State(EngineNames.SqlServer, "dbdatakit_runner", "0007_run_records", new InvalidOperationException("Invalid column name 'x'.")));
 
         Assert.Contains("The migration '0007_run_records' of the state database 'dbdatakit_runner' on sqlserver failed.", text);
         Assert.Contains("Engine: sqlserver", text);

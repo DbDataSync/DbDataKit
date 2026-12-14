@@ -16,7 +16,7 @@ namespace DbDataKit.Jobs.Landing.Tests;
 /// </summary>
 public class LandingTests
 {
-    public static IEnumerable<TheoryDataRow<string>> Engines() => [new("duckdb"), new("postgres"), new("sqlserver")];
+    public static IEnumerable<TheoryDataRow<string>> Engines() => [new(EngineNames.DuckDb), new(EngineNames.Postgres), new(EngineNames.SqlServer)];
 
     private static readonly TransferSchema Schema = new(
     [
@@ -82,11 +82,11 @@ public class LandingTests
         ISqlDialect dialect;
         switch (engine)
         {
-            case "duckdb":
+            case EngineNames.DuckDb:
                 dialect = DialectCatalog.For(EngineId.DuckDb);
                 connection = await DuckDbEngine.Create().OpenAsync(CancellationToken.None);
                 break;
-            case "postgres":
+            case EngineNames.Postgres:
                 if (Environment.GetEnvironmentVariable("DBDATAKIT_TEST_POSTGRES") is not { Length: > 0 } pg) return null;
                 dialect = DialectCatalog.For(EngineId.Postgres);
                 connection = new NpgsqlConnection(pg);
@@ -101,7 +101,7 @@ public class LandingTests
         }
 
         var gate = new WriteGate(new NoDispose(new AdoWriteExecutor(connection, dialect)), new WriteGateOptions("landing-test", new MemoryStatementLog()));
-        return new Harness(engine, dialect, connection, gate, new TableName(engine == "sqlserver" ? "dbo" : null, tag));
+        return new Harness(engine, dialect, connection, gate, new TableName(engine == EngineNames.SqlServer ? "dbo" : null, tag));
     }
 
     private sealed class NoDispose(IWriteExecutor inner) : IWriteExecutor

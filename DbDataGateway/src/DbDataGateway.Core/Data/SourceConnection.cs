@@ -2,6 +2,7 @@ using System.Data.Common;
 using DbDataKit.Config.Yaml;
 using DbDataKit.Connections;
 using DbDataKit.Secrets;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataGateway.Data;
 
@@ -32,7 +33,7 @@ public sealed class SourceConnection
             ? scalar.Value.ToLowerInvariant()
             : "auto";
 
-    public ParameterStyle ParameterStyle => Engine is "sqlserver" or "postgres" or "flightsql" ? ParameterStyle.NamedAtSign : ParameterStyle.Positional;
+    public ParameterStyle ParameterStyle => Engine is EngineNames.SqlServer or EngineNames.Postgres or EngineNames.FlightSql ? ParameterStyle.NamedAtSign : ParameterStyle.Positional;
 
     /// <summary>Marker scanning, quoting and statement classification for this engine.</summary>
     public DbDataKit.Dialect.ISqlDialect Dialect => ProviderDialects.For(Engine);

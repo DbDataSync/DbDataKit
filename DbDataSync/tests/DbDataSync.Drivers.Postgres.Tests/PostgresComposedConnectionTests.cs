@@ -1,6 +1,7 @@
 using DbDataKit.Sync.Core.Config;
 using Npgsql;
 using Xunit;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataSync.Drivers.Postgres.Tests;
 
@@ -72,7 +73,7 @@ public sealed class PostgresComposedConnectionTests
     [Fact]
     public void The_database_defaults_to_postgres_and_a_connection_string_keeps_its_own_timeout()
     {
-        Assert.Equal("postgres", Build(Host(c => c.Database = null)).Database);
+        Assert.Equal(EngineNames.Postgres, Build(Host(c => c.Database = null)).Database);
         var own = Build(Host(c => { c.Host = null; c.Port = null; c.ConnectionString = "Host=x;Timeout=9"; }));
         Assert.Equal(9, own.Timeout);
     }

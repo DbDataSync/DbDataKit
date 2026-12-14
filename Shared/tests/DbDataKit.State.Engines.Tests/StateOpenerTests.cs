@@ -1,6 +1,7 @@
 using DbDataKit.Secrets;
 using Microsoft.Data.SqlClient;
 using Npgsql;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataKit.State.Tests;
 
@@ -16,16 +17,35 @@ public sealed class StateOpenerTests : IDisposable
     [InlineData(null, StateEngineIds.Sqlite)]
     [InlineData("", StateEngineIds.Sqlite)]
     [InlineData("SQLite", StateEngineIds.Sqlite)]
-    [InlineData("mssql", StateEngineIds.MsSql)]
-    [InlineData("SqlServer", StateEngineIds.MsSql)]
+    [InlineData("SqlServer", StateEngineIds.SqlServer)]
+    [InlineData(EngineNames.SqlServer, StateEngineIds.SqlServer)]
     [InlineData("Postgres", StateEngineIds.Postgres)]
-    [InlineData("postgresql", StateEngineIds.Postgres)]
-    public void An_engine_is_named_in_any_case_and_by_either_of_its_usual_names(string? name, string expected) =>
+    public void An_engine_is_named_in_any_case(string? name, string expected) =>
         Assert.Equal(expected, new StateSettings(name).EngineId);
+
+    [Theory]
+    [InlineData("mssql", EngineNames.SqlServer)]
+    [InlineData("sql-server", EngineNames.SqlServer)]
+    [InlineData("postgresql", EngineNames.Postgres)]
+    [InlineData("PG", EngineNames.Postgres)]
+    public void An_alias_a_connection_takes_is_refused_naming_the_name_to_write(string alias, string name) =>
+        Assert.Equal($"The state engine '{alias}' is not a name the state takes: write '{name}'.",
+            Assert.Throws<InvalidOperationException>(() => new StateSettings(alias).EngineId).Message);
+
+    [Fact]
+    public void A_settings_file_that_says_mssql_is_refused_naming_the_file_and_the_name_to_write()
+    {
+        var file = Path.Combine(_directory, "server.yaml");
+        File.WriteAllText(file, "state:\n  engine: mssql\n  connection: Server=db;Database=d;Password=secret:state-db\n");
+
+        var refused = Assert.Throws<InvalidOperationException>(() => StateSettingsWriter.Load(file));
+
+        Assert.Equal($"{file}: state.engine: The state engine 'mssql' is not a name the state takes: write 'sqlserver'.", refused.Message);
+    }
 
     [Fact]
     public void An_unknown_engine_is_refused_with_the_names_that_are_accepted() =>
-        Assert.Contains("sqlite, mssql or postgres", Assert.Throws<InvalidOperationException>(() => new StateSettings("oracle").EngineId).Message);
+        Assert.Contains("sqlite, sqlserver or postgres", Assert.Throws<InvalidOperationException>(() => new StateSettings(EngineNames.Oracle).EngineId).Message);
 
     [Fact]
     public void Nothing_named_is_a_file_in_the_products_own_directory_and_the_connection_string_is_ignored()
@@ -38,8 +58,8 @@ public sealed class StateOpenerTests : IDisposable
     }
 
     [Theory]
-    [InlineData("mssql")]
-    [InlineData("postgres")]
+    [InlineData(EngineNames.SqlServer)]
+    [InlineData(EngineNames.Postgres)]
     public void A_server_engine_without_a_connection_string_stops_the_start_and_says_why(string engine) =>
         Assert.Contains("needs a connection string", Assert.Throws<InvalidOperationException>(() => StateOpener.Open(new StateSettings(engine), Path.Combine(_directory, "x.db"), Schema)).Message);
 
@@ -48,14 +68,14 @@ public sealed class StateOpenerTests : IDisposable
     {
         var resolver = new SecretResolverChain([]);
         var failure = Assert.Throws<InvalidOperationException>(() => StateOpener.Open(
-            new StateSettings("postgres", "Host=db;Database=state;Username=u;Password=secret:state-db"), Path.Combine(_directory, "x.db"), Schema, resolver));
+            new StateSettings(EngineNames.Postgres, "Host=db;Database=state;Username=u;Password=secret:state-db"), Path.Combine(_directory, "x.db"), Schema, resolver));
 
         Assert.Contains("state-db", failure.Message);
     }
 
     [Theory]
     [InlineData("mssql", "DBDATAKIT_TEST_SQLSERVER")]
-    [InlineData("postgres", "DBDATAKIT_TEST_POSTGRES")]
+    [InlineData(EngineNames.Postgres, "DBDATAKIT_TEST_POSTGRES")]
     public void A_server_engine_opens_a_database_the_operator_names_and_keeps_state_in_it(string engine, string variable)
     {
         var server = Environment.GetEnvironmentVariable(variable);
@@ -64,7 +84,7 @@ public sealed class StateOpenerTests : IDisposable
         var name = $"dbdatakit_opener_{Guid.NewGuid():N}";
         var scratch = engine == "mssql" ? $"CREATE DATABASE [{name}];" : $"CREATE DATABASE {name};";
         StateOpener.Open(new StateSettings(engine, server!), Path.Combine(_directory, "x.db"), Schema).Dialect.ToString();   // registers the provider
-        using (var admin = StateDialect.For(engine == "mssql" ? StateEngineIds.MsSql : StateEngineIds.Postgres).CreateConnection(server!))
+        using (var admin = StateDialect.For(engine == "mssql" ? StateEngineIds.SqlServer : StateEngineIds.Postgres).CreateConnection(server!))
         {
             admin.Open();
             using var create = admin.CreateCommand();
@@ -83,7 +103,7 @@ public sealed class StateOpenerTests : IDisposable
         {
             SqlConnection.ClearAllPools();
             NpgsqlConnection.ClearAllPools();
-            using var admin = StateDialect.For(engine == "mssql" ? StateEngineIds.MsSql : StateEngineIds.Postgres).CreateConnection(server!);
+            using var admin = StateDialect.For(engine == "mssql" ? StateEngineIds.SqlServer : StateEngineIds.Postgres).CreateConnection(server!);
             admin.Open();
             using var drop = admin.CreateCommand();
             drop.CommandText = engine == "mssql" ? $"ALTER DATABASE [{name}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{name}];" : $"DROP DATABASE IF EXISTS {name} WITH (FORCE);";

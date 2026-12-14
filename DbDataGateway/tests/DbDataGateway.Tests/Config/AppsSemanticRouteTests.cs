@@ -13,6 +13,7 @@ using DbDataGateway.Tests.Support;
 using DuckDB.NET.Data;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.Configuration;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataGateway.Tests.Config;
 
@@ -91,8 +92,8 @@ public sealed class AppsSemanticRouteTests : IAsyncLifetime
             ["Gateway:DataDirectory"] = dataDirectory, ["Gateway:Management:Enabled"] = "false", ["Gateway:Modules:0"] = "apps", ["Gateway:Modules:1"] = "identity",
             ["Gateway:Apps:Listen"] = $"https://127.0.0.1:{appsPort}", ["Gateway:Apps:Home:ClientId"] = client.ClientId,
             ["Gateway:Identity:Listen"] = $"https://127.0.0.1:{identityPort}",
-            ["Gateway:DataSources:warehouse:Provider"] = "duckdb", ["Gateway:DataSources:warehouse:ConnectionString"] = $"Data Source={warehouse}",
-            ["Gateway:DataSources:other:Provider"] = "duckdb", ["Gateway:DataSources:other:ConnectionString"] = "Data Source=:memory:",
+            ["Gateway:DataSources:warehouse:Provider"] = EngineNames.DuckDb, ["Gateway:DataSources:warehouse:ConnectionString"] = $"Data Source={warehouse}",
+            ["Gateway:DataSources:other:Provider"] = EngineNames.DuckDb, ["Gateway:DataSources:other:ConnectionString"] = "Data Source=:memory:",
             ["Gateway:Semantic:Models:0:Catalog"] = Path.Combine(AppContext.BaseDirectory, "semantic", "catalog.yaml"),
             ["Gateway:Semantic:Models:0:Sources:sqlserver_sales"] = "warehouse",
         };

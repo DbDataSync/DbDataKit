@@ -41,7 +41,7 @@ public class DescriptorTests
         test_query: SELECT 1
         """;
 
-    private static readonly DictionaryFactoryResolver Resolver = new(new Dictionary<string, System.Data.Common.DbProviderFactory> { ["odbc"] = OdbcFactory.Instance });
+    private static readonly DictionaryFactoryResolver Resolver = new(new Dictionary<string, System.Data.Common.DbProviderFactory> { [EngineNames.Odbc] = OdbcFactory.Instance });
 
     private static DescriptorProvider Provider(string yaml = MssqlOdbc)
     {

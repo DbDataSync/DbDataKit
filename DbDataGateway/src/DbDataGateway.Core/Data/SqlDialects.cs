@@ -5,14 +5,14 @@ namespace DbDataGateway.Data;
 /// <summary>The shared <see cref="ISqlDialect"/> used for each provider: marker scanning, identifier quoting and statement classification.</summary>
 public static class ProviderDialects
 {
-    public static ISqlDialect SqlServer { get; } = DialectCatalog.Builtin.Get("sqlserver");
+    public static ISqlDialect SqlServer { get; } = DialectCatalog.Builtin.Get(EngineNames.SqlServer);
 
-    public static ISqlDialect DuckDb { get; } = DialectCatalog.Builtin.Get("duckdb");
+    public static ISqlDialect DuckDb { get; } = DialectCatalog.Builtin.Get(EngineNames.DuckDb);
 
-    public static ISqlDialect Postgres { get; } = DialectCatalog.Builtin.Get("postgres");
+    public static ISqlDialect Postgres { get; } = DialectCatalog.Builtin.Get(EngineNames.Postgres);
 
     /// <summary>A Flight SQL source: the system behind it is not known, so statements are checked with the ANSI deny list (the strictest generic one); the upstream server's own login and checks are the real control.</summary>
-    public static ISqlDialect FlightSql { get; } = DialectCatalog.Builtin.Get("ansi");
+    public static ISqlDialect FlightSql { get; } = DialectCatalog.Builtin.Get(EngineNames.Ansi);
 
     /// <summary>ODBC before the driver has said anything about itself: double-quoted identifiers, positional markers, ANSI deny list.</summary>
     public static ISqlDialect Odbc { get; } = OdbcDialect.FromFacts(new OdbcFacts("generic"));
@@ -20,10 +20,10 @@ public static class ProviderDialects
     /// <summary>The dialect for a configured provider name ("sqlserver", "duckdb", "postgres"; anything else is generic ODBC).</summary>
     public static ISqlDialect For(string? provider) => provider?.ToLowerInvariant() switch
     {
-        "sqlserver" => SqlServer,
-        "duckdb" => DuckDb,
-        "postgres" => Postgres,
-        "flightsql" => FlightSql,
+        EngineNames.SqlServer => SqlServer,
+        EngineNames.DuckDb => DuckDb,
+        EngineNames.Postgres => Postgres,
+        EngineNames.FlightSql => FlightSql,
         _ => Odbc,
     };
 

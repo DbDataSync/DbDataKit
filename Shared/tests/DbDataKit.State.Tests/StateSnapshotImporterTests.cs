@@ -36,9 +36,9 @@ public sealed class StateSnapshotImporterTests : IDisposable
         get
         {
             var data = new TheoryData<string, string>();
-            foreach (var source in new[] { StateEngineIds.Sqlite, StateEngineIds.Postgres, StateEngineIds.MsSql })
+            foreach (var source in new[] { StateEngineIds.Sqlite, StateEngineIds.Postgres, StateEngineIds.SqlServer })
             {
-                foreach (var target in new[] { StateEngineIds.Sqlite, StateEngineIds.Postgres, StateEngineIds.MsSql })
+                foreach (var target in new[] { StateEngineIds.Sqlite, StateEngineIds.Postgres, StateEngineIds.SqlServer })
                     data.Add(source, target);
             }
 
@@ -570,7 +570,7 @@ public sealed class StateSnapshotImporterTests : IDisposable
 
     [Theory]
     [InlineData(StateEngineIds.Postgres)]
-    [InlineData(StateEngineIds.MsSql)]
+    [InlineData(StateEngineIds.SqlServer)]
     public async Task The_optimised_loaders_load_the_same_rows_as_the_batched_insert(string engine)
     {
         var source = OpenSource(StateEngineIds.Sqlite, AllModules);

@@ -9,6 +9,7 @@ using DbDataKit.Web.Trust;
 using DbDataGateway.Server.Configuration;
 using DbDataGateway.Server.Serving;
 using DbDataGateway.Server.State;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataGateway.Server.Management;
 
@@ -201,7 +202,7 @@ public static class GatewayLineageGraph
     private static ConnectionDefinition DefinitionOf(string name, DataSourceOptions options, string connectionString)
     {
         var engine = options.Provider.ToLowerInvariant();
-        if (engine == "duckdb")
+        if (engine == EngineNames.DuckDb)
         {
             var pairs = connectionString.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(p => p.Split('=', 2)).Where(p => p.Length == 2)
                 .ToDictionary(p => p[0].Trim().ToLowerInvariant(), p => p[1].Trim(), StringComparer.Ordinal);

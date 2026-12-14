@@ -1,4 +1,5 @@
 using DbDataKit.Dialect;
+
 namespace DbDataKit.Sync.Core.Sql;
 
 /// <summary>
@@ -18,7 +19,7 @@ public sealed class AnsiDialect : SqlDialect
 
     private AnsiDialect() { }
 
-    private static readonly ISqlDialect Shared = DialectCatalog.Builtin.Get("ansi");
+    private static readonly ISqlDialect Shared = DialectCatalog.Builtin.Get(EngineNames.Ansi);
 
     public override string QuoteIdentifier(string identifier) => SharedQuoting.Quote(Shared, identifier);
 
@@ -31,7 +32,7 @@ public sealed class AnsiDialect : SqlDialect
 
     /// <summary>The shared <c>flightsql</c> table: the ANSI names a Flight SQL client gives Arrow columns, and the types written for a target
     /// whose engine is not named.</summary>
-    private static readonly ISqlDialect Types = DialectCatalog.Builtin.Get("flightsql");
+    private static readonly ISqlDialect Types = DialectCatalog.Builtin.Get(EngineNames.FlightSql);
 
     public override TypeMapping<CanonicalType> ReadColumnType(string nativeType) => DialectTypes.Read(Types, nativeType);
 

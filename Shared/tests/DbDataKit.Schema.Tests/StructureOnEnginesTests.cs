@@ -2,6 +2,7 @@ using DbDataKit.Schema.Ddl;
 using DbDataKit.Schema.Planning;
 using DbDataKit.Schema.Questions;
 using DbDataKit.Schema.Reading;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataKit.Schema.Tests;
 
@@ -19,7 +20,7 @@ public class StructureOnEnginesTests
         public void Notice(string text) => Noticed.Add(text);
     }
 
-    private static TableDdl DdlFor(string engine) => engine == Engines.SqlServer ? new TSqlTableDdl("sqlserver") : new PostgresTableDdl();
+    private static TableDdl DdlFor(string engine) => engine == Engines.SqlServer ? new TSqlTableDdl(EngineNames.SqlServer) : new PostgresTableDdl();
 
     // the columns in the engine's own words, with the shape its catalog reports for each
     private static NativeColumn Bigint(string name, bool nullable = true) => new(name, "bigint", null, nullable, new ColumnShape(name, "bigint", null, null, null, nullable, null));

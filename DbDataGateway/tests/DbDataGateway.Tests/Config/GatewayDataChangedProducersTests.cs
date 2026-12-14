@@ -12,6 +12,7 @@ using DbDataGateway.Server.Hosting;
 using DbDataGateway.Server.State;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataGateway.Tests.Config;
 
@@ -72,7 +73,7 @@ public sealed class GatewayDataChangedProducersTests : IAsyncLifetime
     }
 
     /// <summary>The table as the product names it: its own definition of the same server and database the Gateway's data source points at.</summary>
-    private static string Orders() => LineageIdentity.Dataset(new ConnectionDefinition { Name = "warehouse", Engine = "sqlserver", Address = new AddressSpec { Host = "Warehouse01", Port = 1433, Database = "Sales" } }, "sales", "orders").ToString();
+    private static string Orders() => LineageIdentity.Dataset(new ConnectionDefinition { Name = "warehouse", Engine = EngineNames.SqlServer, Address = new AddressSpec { Host = "Warehouse01", Port = 1433, Database = "Sales" } }, "sales", "orders").ToString();
 
     private DataChangeNotifier Notifier(IGatewayPairings? pairings = null, ConsoleIdentity? identity = null) =>
         new("sync", pairings ?? new GatewayPairingsFile(Path.Combine(root, "product", "gateways.json")), _ => Task.FromResult(identity ?? product), null, new DataChangeNotifierOptions { RetryAfter = TimeSpan.FromMilliseconds(50) });

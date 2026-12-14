@@ -102,7 +102,7 @@ state:
 A service whose settings name SQLite, or name no engine, stops at start, and its `state` commands are refused. The message names the setting to change:
 
 ```
-The state engine of the Runner is 'sqlite' (named by /srv/runner/server.yaml), and a service's state is on SQL Server or PostgreSQL: SQLite is no longer a service's state engine. Name the database in the state: section of /srv/runner/server.yaml (engine: postgres or mssql, and connection), or in DBDATAKIT_STATE_RUNNER_ENGINE and DBDATAKIT_STATE_RUNNER_CONNECTION (or DBDATAKIT_STATE_ENGINE and DBDATAKIT_STATE_CONNECTION); 'state move' cannot read a SQLite state, so a state kept in SQLite is started again on the new database.
+The state engine of the Runner is 'sqlite' (named by /srv/runner/server.yaml), and a service's state is on SQL Server or PostgreSQL: SQLite is no longer a service's state engine. Name the database in the state: section of /srv/runner/server.yaml (engine: postgres or sqlserver, and connection), or in DBDATAKIT_STATE_RUNNER_ENGINE and DBDATAKIT_STATE_RUNNER_CONNECTION (or DBDATAKIT_STATE_ENGINE and DBDATAKIT_STATE_CONNECTION); 'state move' cannot read a SQLite state, so a state kept in SQLite is started again on the new database.
 ```
 
 `state move` cannot read a SQLite state. A service that kept its state in a SQLite file in an earlier release starts again with an empty state on the new database. `state init --topology service --engine postgres --connection <connection>` names the database in the settings file.

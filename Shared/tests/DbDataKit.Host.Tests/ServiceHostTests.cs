@@ -1,5 +1,6 @@
 using DbDataKit.Hosting.Startup;
 using Microsoft.Extensions.Time.Testing;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataKit.Host.Tests;
 
@@ -316,7 +317,7 @@ public sealed class ServiceHostTests : IDisposable
         var platform = Platform();
         var state = new FakeState();
         state.Serve(platform);
-        var settings = Settings(SuiteServices.Runner, SuiteServices.Workspace) with { State = new HostStateDatabase("postgres", HostStateDatabase.ContainerConnection) { Image = StateImage } };
+        var settings = Settings(SuiteServices.Runner, SuiteServices.Workspace) with { State = new HostStateDatabase(EngineNames.Postgres, HostStateDatabase.ContainerConnection) { Image = StateImage } };
 
         var statuses = await new ServiceHost(settings, platform).StartAsync(Cancel);
 
@@ -368,7 +369,7 @@ public sealed class ServiceHostTests : IDisposable
         var failing = true;
         platform.ExecInput = (id, command, input) => failing && command[0] != "psql" ? (1, "", "the store's key is not there yet") : serve(id, command, input);
         var log = new ListLogger();
-        var host = new ServiceHost(Settings(SuiteServices.Runner) with { State = new HostStateDatabase("postgres", HostStateDatabase.ContainerConnection) { Image = StateImage } }, platform, log);
+        var host = new ServiceHost(Settings(SuiteServices.Runner) with { State = new HostStateDatabase(EngineNames.Postgres, HostStateDatabase.ContainerConnection) { Image = StateImage } }, platform, log);
 
         var runner = (await host.StartAsync(Cancel))[0].Container!;
 
