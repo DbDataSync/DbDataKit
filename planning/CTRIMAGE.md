@@ -47,22 +47,6 @@ Before any of it is built, a spike proves the parts the design rests on, on Wind
 
 ## Proposed decisions
 
-### CTRIMAGE-P58: the host service's zip needs the .NET 10 runtime on the machine (default, awaiting the owner)
-
-**Scenario.** An administrator installs the host service on an Ubuntu machine with Docker. The zip `dbdatakit-v<version>-linux-x64.zip` is
-framework-dependent, like every product's Linux zip, so the machine needs the .NET 10 runtime (`requiresDotnet: 10.0` in `DbDataHost/dist.json`)
-before `dbdatakit serve` starts. The relay in `relay/` runs with the `dotnet` of each service's image either way.
-
-**Options.**
-
-1. As built (the default): framework-dependent, about 1 MB; the install puts the .NET 10 runtime on the machine.
-2. Self-contained for linux-x64 (`--self-contained true` in `DbDataHost/scripts/package.sh`, `requiresDotnet` removed), about 30 MB more: the
-   machine needs Docker or Podman only, and the host's runtime is upgraded with the host's release, not by the machine's package manager. A change of
-   one line; the install (CTRHOST-11) then installs no .NET.
-
-**Recommendation.** Option 1 until CTRHOST-11 decides how the install sets up the machine; option 2 is worth it if that install would otherwise add a
-.NET runtime only for the host.
-
 ### CTRIMAGE-P59: a dry run builds and pushes the images to a registry on the runner (default, awaiting the owner)
 
 **Scenario.** A worker dispatches `suite-release.yml` on its branch with `-f snapshot=true -f dry_run=true`. The job `images` builds the six
