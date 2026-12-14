@@ -29,19 +29,35 @@ public sealed class HostProgramTests : IDisposable
     }
 
     [Fact]
-    public async Task A_command_or_option_the_program_does_not_take_is_refused_with_its_usage()
+    public async Task An_option_the_program_does_not_take_is_refused_with_its_usage()
     {
-        var (code, _, error) = await Run("install");
-        Assert.Equal(2, code);
-        Assert.StartsWith("dbdatakit: 'install' is not a command. Usage: dbdatakit serve|check|status", error);
-
-        (code, _, error) = await Run("serve", "--platform", "/x");
+        var (code, _, error) = await Run("serve", "--platform", "/x");
         Assert.Equal(2, code);
         Assert.Contains("'--platform' is not an option of serve", error);
 
         (code, var output, _) = await Run("--help");
         Assert.Equal(0, code);
         Assert.Contains("(default /etc/dbdatakit/host.yaml)", output);
+    }
+
+    [Fact]
+    public async Task A_command_that_is_not_the_host_s_own_is_asked_of_the_console_of_the_machine_the_settings_describe()
+    {
+        if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
+        var missing = Path.Combine(root, "none.yaml");
+        var (code, _, error) = await Run("user", "list", "--settings", missing);
+        Assert.Equal(1, code);
+        Assert.StartsWith($"dbdatakit: 'user' is not a command of the host service, and the host asks the console for it with the settings in {missing}: ", error);
+
+        // a machine whose settings name no console has none to ask; the platform is asked nothing before that
+        var path = Settings($"schema: host/1\nplatform: {Path.Combine(root, "docker.sock")}\nservices:\n  runner:\n    image: {Digest}\n");
+        (code, _, error) = await Run("user", "list", "--settings", path);
+        Assert.Equal(1, code);
+        Assert.StartsWith("No container platform answers on", error);
+
+        (code, _, error) = await Run("--settings", path);
+        Assert.Equal(2, code);
+        Assert.StartsWith("dbdatakit: name a command.", error);
     }
 
     [Fact]
@@ -146,9 +162,14 @@ public sealed class HostProgramTests : IDisposable
         Assert.Contains($"and the release's SHA256SUMS lists {new string('c', 64)}: the file is not the release's. The host upgrades nothing.", error);
         Assert.Equal(before, File.ReadAllText(path));
 
+        // upgrade is the host's own command, never asked of the console
+        Assert.Contains("upgrade", DbDataKit.Host.ConsoleCommands.HostCommands);
         (code, _, error) = await Run("upgrade", "--settings", path);
         Assert.Equal(2, code);
         Assert.StartsWith("dbdatakit: upgrade needs --images", error);
+        (code, _, error) = await Run("upgrade", "--images", images, "--settings", Path.Combine(root, "missing.yaml"));
+        Assert.Equal(1, code);
+        Assert.DoesNotContain("asks the console", error);
         (code, _, error) = await RunWith("", "upgrade", "rollback", "--admin", "sa", "--settings", path);
         Assert.Equal(2, code);
         Assert.Equal("dbdatakit: the password of sa is the first line of standard input, and none came.", error.Trim());

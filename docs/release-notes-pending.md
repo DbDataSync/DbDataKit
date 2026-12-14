@@ -948,6 +948,17 @@ example the variable names of plan 33 SC31a).
   external server, `dbdatakit state grants` prints the statements that make each login, and `dbdatakit state password <service>` stores a login's
   password, read from standard input, in its service's store. What to do: nothing for an existing `state.connection`; use `dbdatakit state password`
   in place of `docker exec ... secret set`. To let the host start the database, name its image as `state.image` in place of `state.connection`.
+- **Changed: the host API is at version 2, and the host answers versions 1 and 2.** Version 2 adds the calls `health` (a container's own service's
+  image, state and health check; every service's for the console's container) and `logs` (the last lines of a container's own output). An image asks
+  in version 2 and, against a host that speaks version 1 only, asks again in version 1. A container is refused another's output, and no call starts,
+  stops or upgrades a container. What to do: nothing; images and the host of this release and of the one before work together
+  (`docs/host-service.md`, "Versions of the host API").
+- **Changed: `dbdatakit` asks the console for every command that is not its own.** `sudo dbdatakit instance list` runs `dbdatakit-console instance
+  list` in the console's container and prints its answer, without control characters; what is piped in reaches the console's standard input. A word
+  that was refused with "is not a command" before now reaches the console, which answers it. What to do: run the console's commands as
+  `sudo dbdatakit <command>` in place of `docker exec dbdatakit-console dbdatakit-console <command>` (`docs/host-service.md`, "Other commands through
+  the console").
+
 
 ## The host service upgrades the services to a release, with a way back
 
