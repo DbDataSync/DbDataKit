@@ -604,6 +604,18 @@ not start it, if it did not. The console's container is told of every service th
                                "state":"running","health":"healthy","problem":null}]}
 ```
 
+The console shows the answer on its Bindings page, in the section "What the host runs": each service with its image's digest, its state and the result of
+the checks the host makes before it starts the service: its image, its image's user and its host folder. The section is read only; the settings file is changed on the host's machine. A service the host refused shows the host's reason:
+
+```
+Service    Image digest    State      Checks before its start
+console    sha256:11aa...  running    passed
+gateway    sha256:22bb...  refused    The gateway's host folder /var/lib/dbdatakit/services/gateway has mode 0777, which lets other accounts write in it; ...
+runner     sha256:33cc...  unhealthy  passed
+```
+
+A console that runs outside the host service has no endpoint, and the section says so.
+
 The call `logs` gives a container the last lines of its own output, as the container platform keeps it: 100 lines, or the number `lines` names, up
 to 1000. An answer that would be longer than a line takes keeps the end of the output and says `"truncated":true`:
 

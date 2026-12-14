@@ -143,6 +143,10 @@ release moves the entries into its notes and empties this file.
 - **Removed: the compose files of `dist/compose`.** CI's test of the images now installs the host service with `install.sh` and starts the services
   through it. The apps test (docs/apps-testing.md) starts the console and the Gateway through the host service. What to do: a script that ran a
   compose file of `dist/compose` starts the images with the host service instead (docs/host-service.md).
+- **New: the console's Bindings page lists what the host service runs, read only.** Its section "What the host runs" shows each service the host
+  runs with its image's digest, its state (`running`, `starting`, `unhealthy`, `stopped`, `refused` or `not started`) and the result of the checks
+  the host makes before it starts a service, its host folder's among them, with the reason the host gave when it did not start one. The console asks the host through its endpoint (`GET /api/host/services`, for a
+  viewer or an administrator). A console that runs outside the host service says so in that section. What to do: nothing.
 
 ## Removed commands, servers and options are answered as unknown
 

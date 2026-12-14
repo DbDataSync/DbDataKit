@@ -4,6 +4,7 @@ import { CodeEditor, ErrorBanner, useIsAdmin } from '@dbdatakit/shell'
 import { ConsoleShell } from '../ConsoleShell'
 import { consoleApi, instancesKey } from '../api'
 import { BindingComparePanel, PostureListPanel } from './BindingCompare'
+import { HostServicesPanel } from './HostServices'
 import { agentsApi, type Diagnostic } from '../agents'
 import { deliveryApi } from '../delivery'
 import {
@@ -24,6 +25,7 @@ export function BindingsPage() {
         <BindingsPanel />
         <BindingComparePanel />
         <PostureListPanel />
+        <HostServicesPanel />
       </div>
     </ConsoleShell>
   )
