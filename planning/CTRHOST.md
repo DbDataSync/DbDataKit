@@ -17,7 +17,9 @@ is its event-log source. In the docs and planning it is "the host service". The 
   Runner and the Workspace to the console beside them (`docs/host-service.md`, "Joining the services"; the images job runs
   `DbDataHost/tests/check-images.sh`). It gives each container its own key through an endpoint of its own, served by a relay it starts in the
   container with Docker's exec, and exports and imports its master key (`docs/host-service.md`, "The host API" and "The key of each service"). It
-  does not yet give the services state, or install itself as a unit. `docs/ui-editors.md` has the row `host-settings`; the
+  does not yet give the services state. `install.sh --system` installs it from its release as the systemd unit
+  `dbdatakit`, with `/etc/dbdatakit/host.yaml` written from the release's `images.json`; the zip is self-contained, so the machine needs Docker or
+  Podman only (`docs/host-service.md`, "Install it on Linux"; CI's `images` job runs `DbDataHost/tests/check-install.sh`). `docs/ui-editors.md` has the row `host-settings`; the
   front's addresses and certificates join it with CTRHOST-8.
 - The sandbox launcher `dbdatakit-sandbox` already runs as a service, holds the Docker or Podman socket on Linux and the wslc session on Windows,
   starts containers, tells its callers apart by their account, has its own event-log source and installs with `install.sh` and Scoop. The host
@@ -34,7 +36,6 @@ is its event-log source. In the docs and planning it is "the host service". The 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
 | CTRHOST-10 | State through the host: an external SQL Server or PostgreSQL named in the host's settings, or a PostgreSQL or SQL Server container the host starts; a login per service. For a state container the host starts, the host makes the logins and their passwords itself; for an external server the administrator makes the logins (`state grants` prints the statements) and gives each password once through the host's command, or gives the host an administrator login once and the host makes them; either way the host writes each password into the service's own secret store by running the service's `secret set` in its container, reading standard input, before its first start, never through a variable or a file. A login with no password through a Kerberos account comes with KERBEROS-3 | INSTALLER-21 | M | a test starts the four services on a state container the host made, each with its own login; a second test on an external PostgreSQL |
-| CTRHOST-11 | The install on Linux: `install.sh` installs the host service as one systemd unit from its release (`dbdatakit/v<version>`, built by the suite release's job `host`) and the images by digest, from the release's `images.json`; `dist/compose`, kept only as CI's way to start the images and join them, and its CI job are deleted, since this install test starts and joins the same services through the host; with `dist/compose` gone, the Gateway's image listens on its management port (7822) on the container's addresses itself, as the Runner's and the Workspace's do, the host's fixed variable for it is removed, and the management-port test in `dist/tests/test_dist.py` changes with it; the host's zip is self-contained for linux-x64 (`--self-contained true` in `DbDataHost/scripts/package.sh`, `requiresDotnet` removed from `DbDataHost/dist.json`), so the install puts no .NET runtime on the machine | none | M | an install test on Linux installs with `install.sh`, and the four services answer their health checks and join the console; no file under `dist/compose` and no CI step that runs it remain |
 | CTRHOST-2 | The host service on Windows with wslc: it runs under a virtual account; the session on `C:\ProgramData\DbDataKit\WslcData` with Full Control for that account only and the antivirus exclusion for its `.vhdx` files where Defender is used; a volume per service made with `WslcCreateSessionVhdVolume`, owned by the service image's user; each host folder's access list checked before it is mounted, the result on the console's posture page; the WSL version checked against the tested one at start; each container's memory watched and a container over its budget restarted (wslc limits only the whole session); after a crash, a session whose name stays taken is waited for, then `WSLService` restarted; the session never turns on host loopback; the Gateway's `config/` repository in its host folder, which wslc shows as owned by root, is trusted with git's `safe.directory` for that one folder in the Gateway's container, checked first by a run of the spike on wslc; Scoop calls the program's service-install command; the host's `IContainerProcesses` on wslc's process calls, so each container's endpoint (`docs/host-service.md`, "The host API") is served there as Docker's exec serves it on Linux, and the master key under DPAPI for the machine (built in `HostMasterKey`, not yet run on Windows). A SQL Server or PostgreSQL container in wslc is offered for development and test only | none | M | a job of `sandbox-wslc.yml` installs with Scoop and the four services answer their health checks |
 | CTRHOST-8 | The Windows front: the host service listens through HTTP.sys on the machine's addresses for each service's web endpoints (the console, the Gateway's public, Flight SQL and management listeners, the Workspace's and the Runner's management listeners), serves the certificate named for each address from the machine's certificate store, signs people in with Windows (Negotiate: Kerberos, and NTLM where a browser falls back to it), and forwards each request to its container over loopback with a header signed with the service's key that names the client address and, after a Windows sign-in, the person's user principal name and group SIDs; WebSockets, HTTP/2 and gRPC pass through. A service trusts the header only when its signature checks; the shared sign-in controller trades it for a session as it trades a negotiated identity today; the audit records the client address. The install makes the firewall rules for the front's ports. HTTP.sys's kernel-mode Negotiate decrypts tickets with the machine's account, so each name the front answers on has its `HTTP/<name>` SPN on the computer account (the machine's own name is covered by its `HOST` SPN), not on the service account whose keytab the containers use | CTRHOST-2 | M | a Windows test signs in with Windows through the front and gets a session with the person's groups; the audit names the client's address; a request to a container's loopback port with no valid header is not signed in; a Flight SQL query passes through the front |
 | CTRHOST-4 | Upgrades by image: the host checks a release's metadata and image digests itself (the console may only ask for a release), keeps a way back before the new image's first start (a SQL Server database snapshot when the service has a database of its own, otherwise BACKUPRESTORE's backup set, a dump or a copy of the database on PostgreSQL), and a rollback restores it with the old image | none | M | a test upgrades a service to a newer image that migrates its state, then rolls back, and the old image starts on the restored state, on SQL Server with a snapshot and on PostgreSQL; a release whose digest does not match is refused |
@@ -70,6 +71,59 @@ outbound network only for the services that need one, so that each service's out
 outbound allow-list would use that setting. To discuss with the owner before it becomes a task.
 
 ## Proposed decisions
+
+### CTRHOST-P14: a second install keeps host.yaml (default, awaiting the owner)
+
+An administrator installed release 2026.12.14.1200, then runs `install.sh --system --version 2026.12.20.0900`. The program in `/opt/dbdatakit` is
+replaced. `/etc/dbdatakit/host.yaml` is there, so `dbdatakit settings init` keeps it and prints which services it names other images for than the
+new release's `images.json`; the services keep running the old images until the administrator copies the new lines into the file and restarts the
+host service.
+
+- A (built): keep the file and say which images differ. Nothing the administrator changed is lost; an upgrade of the images stays a step of its own
+  until CTRHOST-4 gives it a way back.
+- B: replace the `image:` lines of the services the file lists with the release's, keeping the rest. The install upgrades the services too, with no
+  way back before the new images' first start.
+- C: write the release's file beside it (`host.yaml.new`) and say so.
+
+Recommendation: A until CTRHOST-4, which upgrades by image with a way back.
+
+### CTRHOST-P15: the install writes the unit and does not start it (default, awaiting the owner)
+
+`install.sh --system` writes `/etc/systemd/system/dbdatakit.service` and prints the next two steps: write each service's `state:` section in its host
+folder, then `systemctl enable --now dbdatakit`. A service started with no `state:` section stops at its start, and the host starts it again and
+again with its backoff.
+
+- A (built): write the unit, do not enable or start it, and print the steps.
+- B: enable and start it at once; the services that have no state yet stop at their start until the administrator writes it.
+
+Recommendation: A while an administrator writes the state by hand; once CTRHOST-10 gives the services their state, the install can start the unit
+(B).
+
+### CTRHOST-P16: what the compose test checked that no test checks now (default, awaiting the owner)
+
+`dist/compose/check.sh` also ran a Build refresh as a task of the Runner's container (`dist/compose/build-refresh.sh`): it gave the Runner the
+logins in environment variables, which the host service never sets. That check is gone with `dist/compose`. The checks of where each service keeps
+its files and of the Gateway's local admin channel moved into `DbDataHost/tests/check-install.sh`.
+
+- A (built): no Build refresh in the images job; Build's own suites and the Runner's tests cover the refresh outside a container.
+- B: a task that runs a Build refresh as a task of the Runner's container started by the host, with its connection in the Runner's catalog and its
+  password in the Runner's secret store (after CTRHOST-10), not in a variable. It changes no code of this subject, so it would be a task of its own
+  (here or in TESTING).
+
+Recommendation: B, as a task of its own after CTRHOST-10.
+
+### CTRHOST-P17: the apps test's setup through the host service, by hand (default, awaiting the owner)
+
+`docs/apps-testing.md` started its console and Gateway with `dist/compose/quickstart.yml` and `quickstart-apps.yml`. It now starts them with the
+host service: the tester writes `host.yaml` with the images' ids and the Gateway's ports 7821 to 7824, the two state sections, the Gateway's modules
+and listeners, registers the apps host's client with the identity home, writes its id into the Gateway's `server.yaml` and restarts the container.
+These steps were written from the host service's docs and not run.
+
+- A (built): the steps in the page, typed by hand.
+- B: a script beside the samples (`DbDataGateway/templates/apps/`) that does the setup through the host service, run once by a CI job. It needs the
+  images, so it belongs in the console's `images` job, and adds time there.
+
+Recommendation: B, as a task of its own, run once by hand first; it would also be where INSTALLER's clean break for old ports changes the setup.
 
 ## Needs from other subjects
 

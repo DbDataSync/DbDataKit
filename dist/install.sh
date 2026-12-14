@@ -44,7 +44,9 @@ Usage: install.sh [options]
   --dry-run           show what would be installed, change nothing
   --system            install for all users (/opt, /usr/local/bin); needs root. For a service on Linux it also makes the system user the service runs as
                       (named as the program, in the group dbdatakit) and writes its systemd unit (/etc/systemd/system/<program>.service), which runs as that
-                      user; start it with 'systemctl enable --now <program>'. Running it again changes nothing that is already in place
+                      user; start it with 'systemctl enable --now <program>'. Running it again changes nothing that is already in place.
+                      For the host service (dbdatakit) it writes /etc/dbdatakit/host.yaml from the release's images.json when there is none, and the unit
+                      /etc/systemd/system/dbdatakit.service, which runs as root
   --install-dir <d>   install into <d>
   --no-link           do not put the program on the PATH
   --announce-url <u>  the console's announce address (http://console:7801). With --system (root) it writes the systemd drop-in that sets DBDATAKIT_ANNOUNCE_URL for the
@@ -171,12 +173,19 @@ ZIP_NAME="$PRODUCT-v$RELEASE_VERSION-$RID.zip"
 ZIP_URL="$(printf '%s' "$ASSETS" | awk -v n="/$ZIP_NAME" 'index($0, n) && substr($0, length($0) - length(n) + 1) == n { print; exit }')"
 SUMS_URL="$(printf '%s' "$ASSETS" | awk '/\/SHA256SUMS$/ { print; exit }')"
 [ -n "$ZIP_URL" ] && [ -n "$SUMS_URL" ] || die "Release $RELEASE_TAG has no $RID package ($ZIP_NAME)."
+# the host service's release lists the images of the same release, each by its digest
+IMAGES_URL=''
+if [ "${HOST_SERVICE:-0}" = 1 ]; then
+  IMAGES_URL="$(printf '%s' "$ASSETS" | awk '/\/images\.json$/ { print; exit }')"
+  [ -n "$IMAGES_URL" ] || die "Release $RELEASE_TAG has no images.json, the list of the images released with it."
+fi
 
 if [ "$DRY_RUN" = 1 ]; then
   suffix=''; [ "$RELEASE_PRE" = true ] && suffix=' [prerelease]'
   echo "$DISPLAY_NAME $RELEASE_VERSION ($RELEASE_TAG)$suffix"
   echo "  package   $ZIP_URL"
   echo "  checksums $SUMS_URL"
+  [ -z "$IMAGES_URL" ] || echo "  images    $IMAGES_URL"
   [ "$WITH_PDF_EXPORT" = 1 ] && [ "$EXPORT_COMPONENT" = 1 ] && echo "  then      $EXE export install --version $RELEASE_VERSION${EXPORT_SOURCE:+ --source $EXPORT_SOURCE}"
   exit 0
 fi
@@ -197,12 +206,20 @@ WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 fetch "$ZIP_URL" "$WORK/$ZIP_NAME"
 fetch "$SUMS_URL" "$WORK/SHA256SUMS"
-EXPECTED="$(awk -v n="$ZIP_NAME" '{ f=$2; sub(/\r$/, "", f); sub(/^\*/, "", f); if (f == n) { print tolower($1); exit } }' "$WORK/SHA256SUMS")"
-[ -n "$EXPECTED" ] || die "SHA256SUMS does not list the package."
-if command -v sha256sum >/dev/null 2>&1; then ACTUAL="$(sha256sum "$WORK/$ZIP_NAME" | awk '{ print $1 }')"
-elif command -v shasum >/dev/null 2>&1; then ACTUAL="$(shasum -a 256 "$WORK/$ZIP_NAME" | awk '{ print $1 }')"
-else die "sha256sum or shasum is required"; fi
-[ "$ACTUAL" = "$EXPECTED" ] || die "Checksum mismatch for $ZIP_NAME: expected $EXPECTED, got $ACTUAL."
+verify() { # verify <file name in $WORK>: its hash must be the one SHA256SUMS lists
+  local expected actual
+  expected="$(awk -v n="$1" '{ f=$2; sub(/\r$/, "", f); sub(/^\*/, "", f); if (f == n) { print tolower($1); exit } }' "$WORK/SHA256SUMS")"
+  [ -n "$expected" ] || die "SHA256SUMS does not list $1."
+  if command -v sha256sum >/dev/null 2>&1; then actual="$(sha256sum "$WORK/$1" | awk '{ print $1 }')"
+  elif command -v shasum >/dev/null 2>&1; then actual="$(shasum -a 256 "$WORK/$1" | awk '{ print $1 }')"
+  else die "sha256sum or shasum is required"; fi
+  [ "$actual" = "$expected" ] || die "Checksum mismatch for $1: expected $expected, got $actual."
+}
+verify "$ZIP_NAME"
+if [ -n "$IMAGES_URL" ]; then
+  fetch "$IMAGES_URL" "$WORK/images.json"
+  verify images.json
+fi
 
 mkdir "$WORK/files"
 if command -v unzip >/dev/null 2>&1; then unzip -q "$WORK/$ZIP_NAME" -d "$WORK/files"
@@ -252,6 +269,36 @@ if [ "$WITH_PDF_EXPORT" = 1 ]; then
     [ -z "$EXPORT_SOURCE" ] || export_args+=(--source "$EXPORT_SOURCE")
     "$INSTALL_DIR/$EXE" "${export_args[@]}" || die "$DISPLAY_NAME is installed, but its PDF export was not (see the message above). Run '$EXE ${export_args[*]}' again when it can be reached, or use the console's Server settings."
   fi
+fi
+# --- The host service's settings and unit (Linux, --system) ---
+# The host service runs as root and starts the suite's services from the images its settings name. The first install writes those settings from the
+# release's images.json; a settings file that is there is the administrator's and is kept. The unit is written but not started: each service's state
+# goes into its host folder before the first start. Design: docs/host-service.md#install-it-on-linux
+if [ "${HOST_SERVICE:-0}" = 1 ] && [ "$SYSTEM" = 1 ] && [ "$(uname -s)" = Linux ]; then
+  HOST_SETTINGS=/etc/dbdatakit/host.yaml
+  "$INSTALL_DIR/$EXE" settings init --images "$WORK/images.json" --settings "$HOST_SETTINGS" ||
+    die "the host service's settings could not be written (see the message above; is the .NET runtime installed?)."
+  UNIT_DIR="${SYSTEMD_DIR:-/etc/systemd/system}"
+  UNIT="$UNIT_DIR/$EXE.service"
+  unit_text="$("$INSTALL_DIR/$EXE" service unit --settings "$HOST_SETTINGS")" || die "the host service's unit could not be made (see the message above)."
+  if [ -f "$UNIT" ] && [ "$(cat "$UNIT")" = "$unit_text" ]; then
+    echo "The unit $UNIT is up to date."
+  else
+    mkdir -p "$UNIT_DIR"
+    printf '%s\n' "$unit_text" > "$UNIT"
+    chmod 644 "$UNIT"
+    echo "Wrote the unit $UNIT: the host service runs as root."
+    if [ -z "$SYSTEMD_DIR" ] && [ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1; then
+      systemctl daemon-reload || echo "Note: systemctl daemon-reload failed; run it before starting the host service." >&2
+    fi
+  fi
+  if ! { command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; } && [ ! -S /run/podman/podman.sock ]; then
+    echo "Note: neither Docker nor rootful Podman answers on this machine; the host service starts the services on one of them. Install one before you start it." >&2
+  fi
+  echo "Before the first start, write each service's state section in its host folder (docs/host-service.md, \"Install it on Linux\")."
+  echo "Then start the host service, which starts the services and joins them to the console: systemctl enable --now $EXE"
+elif [ "${HOST_SERVICE:-0}" = 1 ]; then
+  echo "Note: only a system install on Linux (--system, as root) sets up the host service; this one put the program in place only." >&2
 fi
 # --- The service's user and unit (Linux, --system) ---
 # Each service runs as a system user of its own, named as the program, in the group dbdatakit; the unit names that user, and systemd makes the service's

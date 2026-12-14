@@ -251,26 +251,4 @@ public sealed class ListenerPinningTests : IDisposable
         var load = GatewayConfig.Load(new Microsoft.Extensions.Configuration.ConfigurationBuilder().Add(new GatewayConfigDirectorySource(file.Directory)).Build());
         Assert.Contains(load.Diagnostics, d => d.KeyPath == "Public.Listen" && d.Message.Contains("9200", StringComparison.Ordinal) || d.KeyPath == "Public.Listen" && d.Fix!.Contains("9200", StringComparison.Ordinal));
     }
-
-    [Fact]
-    public void The_apps_quickstart_gives_identity_and_apps_a_listen_each_on_the_ports_it_publishes()
-    {
-        var path = Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "..", "dist", "compose", "quickstart-apps.yml");
-        var root = FindRepository();
-        var text = File.ReadAllText(Path.Combine(root, "dist", "compose", "quickstart-apps.yml"));
-        Assert.Contains("DBDATAKIT_Gateway__Identity__Listen: https://0.0.0.0:7823", text);
-        Assert.Contains("DBDATAKIT_Gateway__Apps__Listen: https://0.0.0.0:7824", text);
-        Assert.DoesNotContain("__Port", text);
-        Assert.DoesNotContain("__Address", text);
-        Assert.Contains("- \"7823:7823\"", text);
-        Assert.Contains("- \"7824:7824\"", text);
-        _ = path;
-    }
-
-    private static string FindRepository()
-    {
-        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
-            if (File.Exists(Path.Combine(dir.FullName, "DbDataKit.slnx"))) return dir.FullName;
-        throw new InvalidOperationException("The repository root (DbDataKit.slnx) is not above the test output.");
-    }
 }

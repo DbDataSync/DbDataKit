@@ -2,15 +2,14 @@
 
 ## Built so far
 
-- nothing yet
+- the Gateway's image listens on 7822 on the container's addresses; the host's fixed variable is removed
+- `dbdatakit service unit`, `dbdatakit settings init --images`; install.sh's host block; the self-contained zip
+- `DbDataHost/tests/check-install.sh` and its step in the images job; `dist/compose` and its CI steps deleted; docs
 
 ## Not built yet
 
-- the Gateway's image listens on 7822 on the container's addresses; the host's fixed variable removed
-- `dbdatakit service unit` and `dbdatakit settings init --images`
-- install.sh: the host service's unit and host.yaml from the release's images.json
-- the install test on Linux and its CI step; `dist/compose` and its CI steps deleted
+- a CI run of the images job (the install test has run here only with stand-in images, up to the services' start)
 
-## Open questions
+## Open questions and defaults
 
-## Defaults taken
+- CTRHOST-P14 to P17 in the subject file

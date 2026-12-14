@@ -12,7 +12,8 @@ The host service is built from `DbDataHost/` (the program) and `Shared/src/DbDat
 
 Each suite release releases the host service as `dbdatakit/v<version>` on GitHub. The release holds:
 
-- `dbdatakit-v<version>-linux-x64.zip`: the program `dbdatakit`, and the relay in `relay/` beside it. The program needs the .NET 10 runtime.
+- `dbdatakit-v<version>-linux-x64.zip`: the program `dbdatakit`, and the relay in `relay/` beside it. The program carries its own .NET runtime, so
+  the machine needs Docker or rootful Podman and nothing else.
 - `images.json`: the images of the same release, each named by its digest ([releases.md](releases.md#the-images-of-a-release)).
 - `SHA256SUMS`, which lists both.
 
@@ -29,6 +30,65 @@ $ cat images.json
     ...
 ```
 
+## Install it on Linux
+
+`install.sh` installs the host service from its release. Run it as root with `--system`. The machine needs Docker or rootful Podman, and no .NET
+runtime:
+
+```
+$ curl -fsSL https://github.com/DbDataSync/DbDataKit/releases/download/dbdatakit/dist/install.sh | sudo bash -s -- --system
+Installing DbDataKit 2026.12.14.1200 to /opt/dbdatakit
+Installed DbDataKit 2026.12.14.1200.
+Wrote /etc/dbdatakit/host.yaml: the console, the Gateway, the Runner and the Workspace, each from its image of release 2026.12.14.1200.
+Wrote the unit /etc/systemd/system/dbdatakit.service: the host service runs as root.
+Before the first start, write each service's state section in its host folder (docs/host-service.md, "Install it on Linux").
+Then start the host service, which starts the services and joins them to the console: systemctl enable --now dbdatakit
+```
+
+The install does four things:
+
+1. It downloads the release's zip and `images.json`, and checks both against the release's `SHA256SUMS`. A file whose hash differs stops the install
+   before anything is copied.
+2. It puts the program in `/opt/dbdatakit` and links it as `/usr/local/bin/dbdatakit`.
+3. When `/etc/dbdatakit/host.yaml` is not there, it writes the file with `dbdatakit settings init --images images.json`. The file names the four
+   services, each with its image of the release by its digest. The install makes the folder `/etc/dbdatakit` owned by root, with mode 0755.
+4. It writes the unit `/etc/systemd/system/dbdatakit.service`, which `dbdatakit service unit` prints, and has systemd read it again.
+
+The unit runs `dbdatakit serve` as root. The host service may write only in `/etc/dbdatakit`, where the services' host folders and the master key
+are. It keeps the three capabilities it needs to make each host folder for its service's account and to write the join request into it. systemd
+waits up to 15 minutes for the host's first start, which pulls the images and waits for the console's health check.
+
+The install does not start the unit. Each service keeps its state on SQL Server or PostgreSQL, and the settings file in its host folder names that
+database. Before the first start, make each host folder for its service's account and write the `state:` section into its settings file. For a
+Runner whose database is `runner` on the server `db.example.com`:
+
+```
+$ sudo install -d -m 0700 -o 10103 -g 10103 /etc/dbdatakit/runner
+$ printf 'state:\n  engine: postgres\n  connection: "Host=db.example.com;Database=runner;Username=runner"\n' | sudo tee /etc/dbdatakit/runner/server.yaml
+$ sudo chown 10103:10103 /etc/dbdatakit/runner/server.yaml && sudo chmod 0600 /etc/dbdatakit/runner/server.yaml
+```
+
+The settings file is `settings.yaml` for the console, `config/server.yaml` for the Gateway, and `server.yaml` for the Runner and the Workspace. Each
+service's account is in [The service containers](#the-service-containers). Then start the host service:
+
+```
+$ sudo systemctl enable --now dbdatakit
+$ sudo dbdatakit status
+console    running, healthy
+gateway    running, healthy
+runner     running, healthy
+workspace  running, healthy
+```
+
+Running the install again puts the program of the release in place and keeps the files that are already there:
+
+- `host.yaml` is there: the install keeps it, since the administrator may have changed it. When the file names other images than the release's, the
+  install says which services differ. To run the release's images, copy their lines from the release's `images.json` into the file and restart the
+  host service.
+- The unit is the same: the install says `The unit /etc/systemd/system/dbdatakit.service is up to date.` and changes nothing.
+
+An install without `--system`, or on another system than Linux, puts the program in place for the user who ran it and writes neither file.
+
 ## Run it
 
 ```
@@ -37,6 +97,8 @@ dbdatakit check  [--settings <file>]     # checks the settings and that the plat
 dbdatakit status [--settings <file>]     # prints each service's container, whether it runs and its health
 dbdatakit key export <file> [--settings <file>]   # writes the host's master key, sealed under a passphrase
 dbdatakit key import <file> [--settings <file>]   # reads a master key another host exported
+dbdatakit service unit [--settings <file>]        # prints the host service's systemd unit
+dbdatakit settings init --images <images.json> [--settings <file>]   # writes the settings file for a release's images, when there is none
 ```
 
 Every command reads `/etc/dbdatakit/host.yaml` unless `--settings` names another file. The host service runs as root, since the platform's socket
@@ -115,11 +177,9 @@ itself, and every service gets the same options:
 - the host name is the service's name (`runner`), so the console calls the service back at that name;
 - the ports `publish` names, and no others;
 - the platform's restart policy is off, since the host itself starts a container that stops;
-- the image's own environment variables. The Gateway gets one more from the host, the same on every machine:
-  `DBDATAKIT_Gateway__Management__Listen=https://0.0.0.0:7822`. The Gateway's image keeps its management API on the container's loopback address,
-  where the console cannot call it from its own container. With this variable the Gateway listens on its container's addresses, which the console
-  and the Runner reach over their networks. The port is published on the machine only when `publish` names 7822. The settings file holds no
-  variables, so an administrator cannot add one.
+- the image's own environment variables, and no other. The settings file holds no variables, so an administrator cannot add one. The Gateway's
+  image listens on its management port, 7822, on the container's addresses, where the console and the Runner reach it over their networks. The
+  machine's addresses publish 7822 only when `publish` names it.
 
 Each service joins one network for each service it calls or is called by ([architecture.md](architecture.md#who-calls-whom)). On each network the
 other service reaches it by its name:
@@ -308,7 +368,6 @@ undoes the import.
 ## Planned changes
 
 - **Planned:** the host gives each service its state database and login.
-- **Planned:** `install.sh` installs the host service as the systemd unit `dbdatakit` from its release, with the images pinned by digest.
 - **Planned:** the host service runs on Windows, on wslc. There the containers end when the host's session ends, so the host starts them again at
   its start instead of adopting them. The host keeps its master key under DPAPI for the machine, and starts each container's relay with wslc's process
   calls.

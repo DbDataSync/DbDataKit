@@ -625,13 +625,7 @@ A `setup` section that cannot be used fails the console's start at the join step
 the console (`'store' is not a server that joins the console`), a folder that is not a full path, or a folder two members name.
 
 The host service joins the services it starts in another way: it has the console make each request and writes it into the service's host folder
-itself ([host-service.md](host-service.md#joining-the-services)), so its console needs no `setup` section. CI's test of the service images with
-Docker Compose uses the `setup` section: `dist/compose/services.yml` starts the images of the console, the Gateway, the Runner and the
-Workspace, each as its own user. The console writes each member's request into its folder of the shared volume `join`. For each member, a one-off
-container of the member's image, run as root, moves the request into the member's data volume (`dist/compose/take-join-request.sh`), and the member
-then starts as its own user and joins. `dist/compose/check.sh` checks that the console lists each member as ready with no command typed, that each
-service runs as its own user, that the requests are gone from the volume, and that a restart of the console writes no new one. It then runs a Build
-refresh as a task of the Runner's container (`dist/compose/build-refresh.sh`). The compose files are a test, not a way to install the suite.
+itself ([host-service.md](host-service.md#joining-the-services)), so its console needs no `setup` section.
 
 ## Scoop
 

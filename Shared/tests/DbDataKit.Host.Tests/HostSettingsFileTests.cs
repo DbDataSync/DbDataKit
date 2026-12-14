@@ -43,6 +43,15 @@ public sealed class HostSettingsFileTests
     }
 
     [Fact]
+    public void A_Gateway_with_no_publish_line_publishes_Flight_SQL_and_never_its_management_port()
+    {
+        // the Gateway's image listens on its management port (7822) on the container's addresses for the console's network; the machine's
+        // addresses reach it only when the administrator names 7822 under publish
+        var settings = Read($"schema: host/1\nservices:\n  gateway:\n    image: {Digest}\n");
+        Assert.Equal([7821], settings.Services.Single().Publish);
+    }
+
+    [Fact]
     public void A_file_of_another_schema_or_none_is_refused_naming_both()
     {
         Assert.Equal("host.yaml: the file is `host/2`, and this host reads `host/1`.", Refusal($"schema: host/2\nservices:\n  runner:\n    image: {Digest}\n"));
