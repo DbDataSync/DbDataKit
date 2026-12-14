@@ -16,6 +16,12 @@ public sealed record HostSettings(string Platform, string Folders, IReadOnlyList
     public int WatchSeconds { get; init; } = 5;
 
     /// <summary>
+    /// The runtime image of sandboxed runs, pinned like the services' images; null when the file names none, and the host then answers a request
+    /// for a run that it has no sandbox (<see cref="HostRuns"/>).
+    /// </summary>
+    public string? Runtime { get; init; }
+
+    /// <summary>
     /// The prefix of every name the host gives the platform: its containers (<c>dbdatakit-runner</c>), volumes and networks, and the value of its
     /// label <see cref="ServiceContainerSpec.HostLabel"/>. Not a key of the file: a test gives each host a prefix of its own, so two hosts on one
     /// platform do not take each other's containers.

@@ -20,6 +20,7 @@ namespace DbDataKit.Host;
 ///     publish: [7800]                     # ports of the container published on the machine's addresses
 ///   runner:
 ///     image: ghcr.io/&lt;owner&gt;/dbdatakit-runner@sha256:&lt;digest&gt;
+/// runtime: ghcr.io/&lt;owner&gt;/dbdatakit-runtime@sha256:&lt;digest&gt;   # the image of sandboxed runs
 /// </code>
 /// Design: docs/host-service.md#the-settings-file
 /// </summary>
@@ -34,7 +35,7 @@ public static partial class HostSettingsFile
     /// <summary>The folder of the services' host folders unless the file names another.</summary>
     public const string DefaultFolders = "/etc/dbdatakit";
 
-    private static readonly string[] Keys = ["schema", "platform", "folders", "watch_seconds", "services"];
+    private static readonly string[] Keys = ["schema", "platform", "folders", "watch_seconds", "runtime", "services"];
     private static readonly string[] ServiceKeys = ["image", "publish"];
 
     /// <summary>The ports each service publishes when its entry names none: the console's web address and the Gateway's Flight SQL port.</summary>
@@ -92,7 +93,15 @@ public static partial class HostSettingsFile
             services.Add(new HostedService(service, image, Publish(settings, service, source, name)));
         }
         var watch = root.Get("watch_seconds") is { } watchNode ? Whole(watchNode, source, "watch_seconds", 1, 3600) : 5;
-        return new HostSettings(platform, folders, [.. services.OrderBy(s => s.Service.StartOrder)]) { WatchSeconds = watch };
+        string? runtime = null;
+        if (root.Get("runtime") is { } runtimeNode)
+        {
+            runtime = Text(runtimeNode, source, "runtime");
+            if (!PinnedImage().IsMatch(runtime))
+                throw new HostSettingsException($"{source}: `runtime` (line {runtimeNode.Line}) is '{runtime}', which is not pinned; name the runtime image of sandboxed runs by its digest, " +
+                    "like `<image>@sha256:<digest>`, or an image built on this machine by its id (`docker image inspect --format '{{.Id}}' <image>`).");
+        }
+        return new HostSettings(platform, folders, [.. services.OrderBy(s => s.Service.StartOrder)]) { WatchSeconds = watch, Runtime = runtime };
     }
 
     private static List<int> Publish(YamlMapping settings, SuiteService service, string source, string name)

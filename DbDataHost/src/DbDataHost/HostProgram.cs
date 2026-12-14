@@ -107,13 +107,28 @@ public static class HostProgram
             await error.WriteLineAsync($"The host's master key in {settings.KeyFolder} cannot be used: {e.Message}");
             return 1;
         }
-        await using var endpoints = new HostEndpoints(RelayFolder, new HostApi(master.ServiceKey, loggers.CreateLogger<HostApi>()),
-            new DockerContainerProcesses(settings.Platform), loggers.CreateLogger<HostEndpoints>());
+        var api = new HostApi(master.ServiceKey, loggers.CreateLogger<HostApi>()) { Stopping = stop };
+        var processes = new DockerContainerProcesses(settings.Platform);
+        await using var endpoints = new HostEndpoints(RelayFolder, api, processes, loggers.CreateLogger<HostEndpoints>());
         if (endpoints.Check() is { } noRelay)
         {
             await error.WriteLineAsync(noRelay);
             return 1;
         }
+        // the Runner's and the Workspace's sandboxed runs, from the runtime image the settings name; the runs an earlier host left are removed first
+        var runs = new HostRuns(settings.Prefix, settings.Runtime, RelayFolder, docker, processes, endpoints.OpenAsync, loggers.CreateLogger<HostRuns>());
+        if (settings.Runtime is null)
+            loggers.CreateLogger<HostRuns>().LogWarning("The settings in {Path} name no runtime image (`runtime`), so the host runs no sandboxed runs; the Runner and the Workspace then do what their sandbox.missing says.", path);
+        try
+        {
+            await runs.CleanAsync(stop);
+        }
+        catch (Exception e) when (e is InvalidOperationException or ContainerPlatformUnavailableException)
+        {
+            await error.WriteLineAsync($"The host could not remove the sandboxed runs an earlier host left on {settings.Platform}: {e.Message}");
+            return 1;
+        }
+        api.Runs = runs;
         var host = new ServiceHost(settings, new DockerServiceContainers(docker), loggers.CreateLogger<ServiceHost>()) { Endpoints = endpoints };
 
         IReadOnlyList<ServiceStatus> started;

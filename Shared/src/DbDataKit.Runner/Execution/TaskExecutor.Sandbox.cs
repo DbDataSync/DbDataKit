@@ -112,11 +112,12 @@ public sealed partial class TaskExecutor
     {
         if (!OperatingSystem.IsLinux() && !OperatingSystem.IsWindows())
             throw new SandboxUnavailableException("The Runner runs tasks in the sandbox on Linux and on Windows (wslc); this machine runs " + System.Runtime.InteropServices.RuntimeInformation.OSDescription + ".");
-        // on Linux the run reaches the socket in its folder at /work; on Windows a socket in a folder shared into the wslc container does not reach
-        // Windows, so the launcher carries the run's connections to it through a relay inside the container
-        var relayed = OperatingSystem.IsWindows();
+        // from the launcher on Linux the run reaches the socket in its folder at /work; on Windows a socket in a folder shared into the wslc container
+        // does not reach Windows, and a run the host service starts has a volume of its own, so the launcher or the host carries the run's
+        // connections to it through a relay inside the container
         var task = request.Task;
         var launcher = policy.Launcher;
+        var relayed = launcher.Relayed;
 
         // what the container reads: the task host and the package, each shared once under the hash of its files
         string? hostShare = null;
@@ -135,13 +136,13 @@ public sealed partial class TaskExecutor
         }
         catch (SandboxRefusedException ex)
         {
-            said.Add($"The sandbox launcher did not say its limits ({ex.Message}), so the task asked for its own limits as they are.");
+            said.Add($"{Capital(launcher.Name)} did not say its limits ({ex.Message}), so the task asked for its own limits as they are.");
         }
 
         int Lower(string what, string setting, int asked, int? ceiling)
         {
             if (ceiling is not { } most || asked <= most) return asked;
-            said.Add($"The task's {what} of {asked.ToString(CultureInfo.InvariantCulture)} is over the sandbox launcher's ceiling of {most.ToString(CultureInfo.InvariantCulture)} ({setting} in the launcher's settings file), so the task runs with {most.ToString(CultureInfo.InvariantCulture)}.");
+            said.Add($"The task's {what} of {asked.ToString(CultureInfo.InvariantCulture)} is over {launcher.Name}'s ceiling of {most.ToString(CultureInfo.InvariantCulture)}{(launcher is SandboxClient ? $" ({setting} in the launcher's settings file)" : "")}, so the task runs with {most.ToString(CultureInfo.InvariantCulture)}.");
             return most;
         }
 
@@ -152,7 +153,7 @@ public sealed partial class TaskExecutor
         var cpus = (double)(request.Limits.Cpu ?? (decimal)policy.Cpus);
         if (ceilings is { } c && cpus > c.Cpus)
         {
-            said.Add($"The task's CPU limit of {cpus.ToString(CultureInfo.InvariantCulture)} is over the sandbox launcher's ceiling of {c.Cpus.ToString(CultureInfo.InvariantCulture)} (limits.cpus in the launcher's settings file), so the task runs with {c.Cpus.ToString(CultureInfo.InvariantCulture)}.");
+            said.Add($"The task's CPU limit of {cpus.ToString(CultureInfo.InvariantCulture)} is over {launcher.Name}'s ceiling of {c.Cpus.ToString(CultureInfo.InvariantCulture)}{(launcher is SandboxClient ? " (limits.cpus in the launcher's settings file)" : "")}, so the task runs with {c.Cpus.ToString(CultureInfo.InvariantCulture)}.");
             cpus = c.Cpus;
         }
 
@@ -160,7 +161,7 @@ public sealed partial class TaskExecutor
         var lifetime = TimeSpan.FromSeconds(timeoutSeconds == int.MaxValue ? 86400 : timeoutSeconds) + request.CancellationGrace + _options.ExitWait + TimeSpan.FromMinutes(5);
         var token = _host.Register(new RunGrant(start, request.Chain, new RunnerEnvironment(_database, task.Package, task.Channel) { Service = _options.Service }, lifetime, _options.Slots,
             HostFinishesRun: true, Connectors: _options.Connectors, Hosted: true));
-        SandboxRun? run = null;
+        ISandboxRun? run = null;
         SocketRelay? relay = null;
         TaskEnd? end = null;
         var endReceived = false;
@@ -207,14 +208,14 @@ public sealed partial class TaskExecutor
             }
             catch (SandboxRefusedException ex)
             {
-                end = new TaskEnd(TaskEndState.Failed, Failure: new TaskFailure(TaskFailureKind.Permanent, $"The sandbox launcher did not run the task: {ex.Message}"));
+                end = new TaskEnd(TaskEndState.Failed, Failure: new TaskFailure(TaskFailureKind.Permanent, $"{Capital(launcher.Name)} did not run the task: {ex.Message}"));
                 log.Note("Error", end.Failure!.Message);
                 return Result();
             }
 
             relay = SocketRelay.Start(Path.Combine(run.Folder, AuthorCodePolicy.RelaySocket), _host.Endpoint);
             foreach (var note in said) log.Note("Warning", note);
-            log.Note("Information", $"Started {task} version {request.PackageVersion}, attempt {request.Attempt}, in the sandbox (run {run.Id} of the sandbox launcher, runtime '{policy.Runtime}'): no network, no login, " +
+            log.Note("Information", $"Started {task} version {request.PackageVersion}, attempt {request.Attempt}, in the sandbox (run {run.Id} of {launcher.Name}, runtime '{policy.Runtime}'): no network, no login, " +
                 $"its run folder and the package read only; time limit {timeoutSeconds.ToString(CultureInfo.InvariantCulture)} s, memory limit {memoryMb.ToString(CultureInfo.InvariantCulture)} MiB, " +
                 $"cpu limit {cpus.ToString(CultureInfo.InvariantCulture)}, process limit {processes.ToString(CultureInfo.InvariantCulture)}.");
 
@@ -265,7 +266,7 @@ public sealed partial class TaskExecutor
             {
                 foreach (var line in Lines(result.Stdout)) log.Stdout(line);
                 foreach (var line in Lines(result.Stderr)) log.Stderr(line);
-                if (result.OutputTruncated) log.Note("Warning", "The task's output was longer than the sandbox launcher keeps (limits.output_bytes in its settings file) and was cut.");
+                if (result.OutputTruncated) log.Note("Warning", $"The task's output was longer than {launcher.Name} keeps{(launcher is SandboxClient ? " (limits.output_bytes in its settings file)" : "")} and was cut.");
                 exitCode = result.ExitCode;
             }
 
@@ -278,7 +279,7 @@ public sealed partial class TaskExecutor
             }
             else if (result?.TimedOut == true) end = TaskEndMapping.TimedOut(TimeSpan.FromSeconds(timeoutSeconds));
             else if (asked) end = TaskEndMapping.Cancelled("The runner asked the task to stop" + (killed ? $" and it did not within the grace period of {request.CancellationGrace}; its container was stopped." : "."));
-            else if (result is { } r && (r.Refused ?? r.Failure) is { } why) end = new TaskEnd(TaskEndState.Failed, Failure: new TaskFailure(TaskFailureKind.Permanent, $"The sandbox launcher did not run the task: {why}"));
+            else if (result is { } r && (r.Refused ?? r.Failure) is { } why) end = new TaskEnd(TaskEndState.Failed, Failure: new TaskFailure(TaskFailureKind.Permanent, $"{Capital(launcher.Name)} did not run the task: {why}"));
             else end = TaskEndMapping.ProcessExited(exitCode ?? -1);
 
             log.Note(endReceived ? "Information" : "Error",
@@ -298,6 +299,8 @@ public sealed partial class TaskExecutor
                 LimitEnforcement.Enforced, LimitEnforcement.Enforced, "sandbox container", 0, false, inDoubt) { Lineage = reported is { Count: > 0 } ? reported : null };
     }
 
+    private static string Capital(string text) => text.Length == 0 ? text : char.ToUpperInvariant(text[0]) + text[1..];
+
     private static IEnumerable<string> Lines(string text) =>
         text.Length == 0 ? [] : text.TrimEnd('\n').Split('\n').Select(l => l.TrimEnd('\r'));
 
@@ -311,14 +314,14 @@ public sealed partial class TaskExecutor
 
     /// <summary>
     /// Shares the files of <paramref name="folder"/> under <c>&lt;prefix&gt;/&lt;hash of its files&gt;</c> once, and checks the shared copy against them once per process (another account the launcher serves may have
-    /// shared the path first). <paramref name="program"/> is a file of the folder that must stay a program in the copy. Returns the path under <c>shared</c>.
+    /// shared the path first; the host keeps each service's shares to its own runs, and its copy is not checked). <paramref name="program"/> is a file of the folder that must stay a program in the copy. Returns the path under <c>shared</c>.
     /// </summary>
-    private static async Task<string> ShareFolderAsync(SandboxClient launcher, string prefix, string folder, string? program, CancellationToken ct)
+    private static async Task<string> ShareFolderAsync(ISandboxClient launcher, string prefix, string folder, string? program, CancellationToken ct)
     {
         var hash = FolderHash(folder);
         var path = prefix + "/" + hash;
         var shared = await launcher.ShareOnceAsync(path, staging => CopyFolder(folder, staging, program), ct).ConfigureAwait(false);
-        if (CheckedShares.ContainsKey(path)) return path;
+        if (shared is null || CheckedShares.ContainsKey(path)) return path;
         if (ComputeFolderHash(shared) != hash)
             throw new InvalidOperationException($"The shared copy of {folder} ({shared}) does not hold the same files; nothing was run. Remove the folder {shared} as the launcher's administrator and run the task again.");
         CheckedShares[path] = true;

@@ -15,7 +15,15 @@ namespace DbDataKit.Sandbox;
 public static partial class SandboxRequestCheck
 {
     /// <summary>The request when it passes every check, otherwise why it is refused.</summary>
-    public static (SandboxRequest? Request, string? Refusal) Check(string requestJson, SandboxLauncherSettings settings)
+    public static (SandboxRequest? Request, string? Refusal) Check(string requestJson, SandboxLauncherSettings settings) =>
+        Check(requestJson, settings, path => CheckFolder(settings.Root, "shared/" + path, path, mustExist: true));
+
+    /// <summary>
+    /// The request when it passes every check, otherwise why it is refused; <paramref name="readOnly"/> says why a folder of
+    /// <see cref="SandboxRequest.ReadOnly"/> cannot be read by the run, or null, where the shares are not folders under the settings' root (the host
+    /// service keeps each share in a volume of its own). A folder's name is checked as a plain relative path before it is asked.
+    /// </summary>
+    public static (SandboxRequest? Request, string? Refusal) Check(string requestJson, SandboxLauncherSettings settings, Func<string, string?> readOnly)
     {
         JsonDocument document;
         try
@@ -52,11 +60,11 @@ public static partial class SandboxRequestCheck
             {
                 return (null, $"The request has a value of the wrong type{(e.Path is { } path ? " at " + path : "")}: {e.Message}");
             }
-            return request is null ? (null, "The request is empty.") : (Validate(request, settings) is { } why ? (null, why) : (request, null));
+            return request is null ? (null, "The request is empty.") : (Validate(request, settings, readOnly) is { } why ? (null, why) : (request, null));
         }
     }
 
-    private static string? Validate(SandboxRequest request, SandboxLauncherSettings settings)
+    private static string? Validate(SandboxRequest request, SandboxLauncherSettings settings, Func<string, string?> readOnly)
     {
         // the caller's name of the run is a label for logs and the audit; the launcher names the run's folder itself
         if (request.Run is null || !RunName().IsMatch(request.Run))
@@ -79,7 +87,7 @@ public static partial class SandboxRequestCheck
             return $"The field 'timeoutSeconds' must be between 1 and {settings.MaxTimeoutSeconds}.";
         if (CheckVariables(request.Variables, settings) is { } variables) return variables;
         foreach (var path in request.ReadOnly ?? [])
-            if (CheckFolder(settings.Root, "shared/" + path, path, mustExist: true) is { } why) return why;
+            if ((PathProblem(path) ?? readOnly(path)) is { } why) return why;
         if (request.Relay is { } relay)
         {
             if (settings.RelayProgram is null)
@@ -123,11 +131,8 @@ public static partial class SandboxRequestCheck
     // there between this check and the bind.
     private static string? CheckFolder(string root, string relative, string shown, bool mustExist)
     {
-        if (string.IsNullOrEmpty(shown) || Path.IsPathRooted(shown) || shown.Contains('\\') || shown.Contains(':') || shown.Contains(',') || shown.Contains('\0'))
-            return $"The folder '{shown}' must be a plain path relative to the launcher's shared folder.";
+        if (PathProblem(shown) is { } problem) return problem;
         var segments = relative.Split('/');
-        if (segments.Any(s => s is "" or "." or ".."))
-            return $"The folder '{shown}' must not hold '.', '..' or an empty part.";
         var current = root;
         foreach (var segment in segments)
         {
@@ -137,6 +142,16 @@ public static partial class SandboxRequestCheck
             if (!info.Exists && mustExist) return $"The folder '{shown}' does not exist under the launcher's shared folder.";
         }
         return null;
+    }
+
+    /// <summary>Why <paramref name="path"/> is not a plain path relative to the shared folder (absolute, or with <c>..</c>, <c>:</c>, <c>,</c> or an empty part), or null.</summary>
+    public static string? PathProblem(string path)
+    {
+        if (string.IsNullOrEmpty(path) || Path.IsPathRooted(path) || path.StartsWith('/') || path.Contains('\\') || path.Contains(':') || path.Contains(',') || path.Contains('\0'))
+            return $"The folder '{path}' must be a plain path relative to the launcher's shared folder.";
+        return path.Split('/').Any(s => s is "" or "." or "..")
+            ? $"The folder '{path}' must not hold '.', '..' or an empty part."
+            : null;
     }
 
     [GeneratedRegex("^[a-z0-9][a-z0-9-]{0,63}$")]

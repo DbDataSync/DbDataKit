@@ -18,6 +18,11 @@ public sealed class BunAppBundler(string bunPath = "bun") : IAppBundler
     /// <summary>The note of a build whose bundler ran in a container of the sandbox launcher.</summary>
     public const string SandboxedNote = "The bundler ran in a container of the sandbox launcher: no network, and no file of the machine but the build's own folder and, read only, Bun and the package store.";
 
+    /// <summary>The note of a build whose bundler ran in a container the host service started for this service.</summary>
+    public const string HostSandboxedNote = "The bundler ran in a container the host service started: no network, and no file of the machine but the build's own volume and, read only, Bun and the package store.";
+
+    private static string Capital(string text) => text.Length == 0 ? text : char.ToUpperInvariant(text[0]) + text[1..];
+
     /// <summary>How the note of a build that ran without the sandbox, because none answered and <c>sandbox.missing</c> is <c>allow</c>, starts.</summary>
     public const string UnsandboxedNote = "Unsandboxed (allowed): ";
 
@@ -214,20 +219,25 @@ public sealed class BunAppBundler(string bunPath = "bun") : IAppBundler
 
         var bunHash = AppBuildSandbox.ProgramHash(program);
         var bunShare = $"{AppBuildSandbox.BunShares}/{bunHash}";
-        var sharedBun = Path.Combine(await sandbox.ShareOnceAsync(bunShare, folder =>
+        var sharedBunFolder = await sandbox.ShareOnceAsync(bunShare, folder =>
         {
             var copy = Path.Combine(folder, "bun");
             File.Copy(program, copy);
             if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(copy, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-        }, cancellationToken), "bun");
+        }, cancellationToken);
         var storeShare = $"{AppBuildSandbox.StoreShares}/{store.Digest}";
         var sharedStore = await sandbox.ShareOnceAsync(storeShare, store.CopyTo, cancellationToken);
 
         // a shared folder is the launcher's and does not change, but another account the launcher serves could have shared the same path first;
-        // what runs is the shared copy, so the shared copy is what is checked
-        if (!File.Exists(sharedBun) || AppBuildSandbox.ProgramHash(sharedBun) != bunHash)
-            return AppBundleResult.Failed(started.Elapsed, $"The shared copy of Bun ({sharedBun}) is not the program {program}; nothing was built. Remove the folder {Path.GetDirectoryName(sharedBun)} as the launcher's administrator and build again.");
-        var damaged = store.Verify(sharedStore);
+        // what runs is the shared copy, so the shared copy is what is checked. The host keeps a service's shares to its own runs, and this service
+        // does not see them (null).
+        if (sharedBunFolder is not null)
+        {
+            var sharedBun = Path.Combine(sharedBunFolder, "bun");
+            if (!File.Exists(sharedBun) || AppBuildSandbox.ProgramHash(sharedBun) != bunHash)
+                return AppBundleResult.Failed(started.Elapsed, $"The shared copy of Bun ({sharedBun}) is not the program {program}; nothing was built. Remove the folder {sharedBunFolder} as the launcher's administrator and build again.");
+        }
+        IReadOnlyList<string> damaged = sharedStore is null ? [] : store.Verify(sharedStore);
         if (damaged.Count > 0)
             return AppBundleResult.Failed(started.Elapsed, [$"The shared copy of the package store ({sharedStore}) does not match {VendoredPackageStore.ManifestName}; nothing was built. Remove the folder as the launcher's administrator and build again.", .. damaged]);
 
@@ -240,13 +250,13 @@ public sealed class BunAppBundler(string bunPath = "bun") : IAppBundler
             var limits = await sandbox.Launcher.LimitsAsync(cancellationToken);
             if (timeoutSeconds > limits.TimeoutSeconds)
             {
-                said.Add($"The build's time limit of {timeoutSeconds} seconds is over the sandbox launcher's ceiling of {limits.TimeoutSeconds} seconds (limits.timeout_seconds in the launcher's settings file), so the build ran with a time limit of {limits.TimeoutSeconds} seconds.");
+                said.Add($"The build's time limit of {timeoutSeconds} seconds is over {sandbox.Launcher.Name}'s ceiling of {limits.TimeoutSeconds} seconds{(sandbox.Launcher is SandboxClient ? " (limits.timeout_seconds in the launcher's settings file)" : "")}, so the build ran with a time limit of {limits.TimeoutSeconds} seconds.");
                 timeoutSeconds = limits.TimeoutSeconds;
             }
         }
         catch (SandboxRefusedException ex)
         {
-            said.Add($"The sandbox launcher did not say its limits ({ex.Message}), so the build asked for a time limit of {timeoutSeconds} seconds as set.");
+            said.Add($"{Capital(sandbox.Launcher.Name)} did not say its limits ({ex.Message}), so the build asked for a time limit of {timeoutSeconds} seconds as set.");
         }
         AppBundleResult WithNotes(AppBundleResult result) => result with { Notes = [.. result.Notes ?? [], .. said] };
 
@@ -257,14 +267,14 @@ public sealed class BunAppBundler(string bunPath = "bun") : IAppBundler
         var run = new SandboxRequest("app-build-" + Guid.NewGuid().ToString("N")[..12], sandbox.Runtime, command, [bunShare, storeShare], variables,
             sandbox.MemoryMb, sandbox.Cpus, sandbox.Processes, timeoutSeconds);
 
-        SandboxRun open;
+        ISandboxRun open;
         try
         {
             open = await sandbox.Launcher.CreateRunAsync(run, cancellationToken);
         }
         catch (SandboxRefusedException ex)
         {
-            return WithNotes(AppBundleResult.Failed(started.Elapsed, $"The sandbox launcher did not run the build: {ex.Message}"));
+            return WithNotes(AppBundleResult.Failed(started.Elapsed, $"{Capital(sandbox.Launcher.Name)} did not run the build: {ex.Message}"));
         }
         await using (open)
         {
@@ -276,7 +286,7 @@ public sealed class BunAppBundler(string bunPath = "bun") : IAppBundler
 
             var result = await open.StartAsync(cancellationToken);
             if (result.Unavailable is { } gone) throw new SandboxUnavailableException(gone);
-            if ((result.Refused ?? result.Failure) is { } why) return WithNotes(AppBundleResult.Failed(started.Elapsed, $"The sandbox launcher did not run the build: {why}"));
+            if ((result.Refused ?? result.Failure) is { } why) return WithNotes(AppBundleResult.Failed(started.Elapsed, $"{Capital(sandbox.Launcher.Name)} did not run the build: {why}"));
             if (result.TimedOut) return WithNotes(AppBundleResult.Failed(started.Elapsed, $"The build took longer than {timeoutSeconds} seconds and was stopped."));
             // Bun names the files as the container sees them (/work/src/main.ts); the person reads them relative to the app's folder
             var bunOutput = (result.Stdout + "\n" + result.Stderr).Replace(Work + "/", "", StringComparison.Ordinal);
@@ -298,9 +308,10 @@ public sealed class BunAppBundler(string bunPath = "bun") : IAppBundler
         var notes = new List<string>
         {
             $"Built from the package store {store.Folder} ({store.Packages.Count} packages, {VendoredPackageStore.ManifestName} {store.Digest[..12]}); nothing was installed.",
-            SandboxedNote,
-            $"Bun ran from the launcher's shared folder {bunShare}, read only; its SHA-256 was checked against {bunHash} before the build.",
         };
+        notes.AddRange(sandbox.Launcher is SandboxClient
+            ? [SandboxedNote, $"Bun ran from the launcher's shared folder {bunShare}, read only; its SHA-256 was checked against {bunHash} before the build."]
+            : [HostSandboxedNote, $"Bun ran from the share {bunShare} the host service keeps for this service's runs, read only; it was shared from the program {program} (SHA-256 {bunHash})."]);
         notes.AddRange(said);
         return files.Count == 0
             ? WithNotes(AppBundleResult.Failed(started.Elapsed, "The bundler wrote nothing."))
