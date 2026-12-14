@@ -534,6 +534,24 @@ How it works, and what to keep true when you add an image or a job that installs
   It is the third check of the same kind, beside `check_duckdb_cache.py` and `check_native_cache.py`, and reuses their workflow parsing.
 - **Cloud sessions are unchanged.** A testenv engine is still pulled whole where it can be. `postgres-logical` is still built, and a cloud session,
   where the proxy refuses package repositories, has no saved packages, so its build still fails there as before.
+- **A runner can start with no source for Ubuntu's archive.** Some runners of GitHub's `ubuntu-26.04` image `20261207.23` (on AWS, in
+  `us-east-1` and `us-west-2`) had Microsoft's package source alone. `apt-get update` then printed one line,
+  `Hit:1 https://packages.microsoft.com/ubuntu/26.04/prod resolute InRelease`, and every Ubuntu package was `E: Unable to locate package`, both from
+  the saved packages (apt reads a saved list only for a source it has) and from the mirror. The gateway's `unixodbc-dev` and the Playwright job's
+  fonts failed this way; a rerun on another runner passed. The packages have the same names on 24.04 and 26.04, and Microsoft's repository has
+  `msodbcsql18` for 26.04 (`https://packages.microsoft.com/config/ubuntu/26.04/packages-microsoft-prod.deb`), so nothing else changes between the
+  two releases. After its `apt-get update`, `scripts/apt-install.sh` checks that apt has a source for Ubuntu's archive (a release line with
+  `o=Ubuntu` in `apt-cache policy`). When it has none, the script writes `/etc/apt/sources.list.d/apt-install-ubuntu.sources` for
+  `http://archive.ubuntu.com/ubuntu` (`ports.ubuntu.com` on other architectures), prints the sources it found, and updates again. Its log shows:
+
+  ```
+  apt-install: apt has no source for Ubuntu's archive on this machine; adding http://archive.ubuntu.com/ubuntu (resolute) in /etc/apt/sources.list.d/apt-install-ubuntu.sources
+  apt-install: the sources it has: /etc/apt/sources.list.d/microsoft-prod.list: deb [arch=amd64,arm64,armhf signed-by=/usr/share/keyrings/microsoft-prod.gpg] https://packages.microsoft.com/ubuntu/26.04/prod resolute main
+  apt-install: installed msodbcsql18 unixodbc-dev from the package mirror
+  ```
+
+  A runner whose sources are in place installs as before, and the script never changes the sources of a Debian image. A runner that needed the
+  added source does not use the saved packages: the job downloads its packages from Ubuntu's archive.
 - **The browser stories** of the console and of Build install Chromium's packages through the same cache, with the action
   `.github/actions/playwright-chromium`. It runs in the test folder after `npm ci`:
   1. `npx playwright install-deps --dry-run chromium` asks Playwright which of Chromium's packages the runner lacks. Playwright simulates the
@@ -562,6 +580,7 @@ How it works, and what to keep true when you add an image or a job that installs
 | `check_apt_cache.py`: `job X, step N: it builds <Dockerfile>, but no step before it uses ./.github/actions/apt-cache` | a new job builds an image that installs packages | add the action with that `dockerfile:` before the build |
 | `check_apt_cache.py`: `a run step lets Playwright install packages` | a job installs Playwright's browser with `--with-deps` | after `npm ci`, use `./.github/actions/playwright-chromium` with the job's `name:` and the test folder as `working-directory:` |
 | `::error::playwright-chromium: Playwright <version> did not say which packages Chromium needs` | the dry run failed, most often because `apt-get install -s` found no package lists on the runner, or a Playwright release printed its answer in another form | read the dry run's output above the error; when the form changed, change the parsing in the action's first step |
+| `E: Unable to locate package unixodbc-dev` (or a font package in the Playwright job) three times on an `ubuntu-26.04` or `ubuntu-latest` runner, after an `apt-get update` that printed only Microsoft's `Hit:1` line | the runner started with no source for Ubuntu's archive (image `20261207.23` on AWS) | `scripts/apt-install.sh` adds Ubuntu's archive when apt has no source for it; a log without the line `apt-install: apt has no source for Ubuntu's archive` and with this error has another cause: compare `apt-cache policy <package>` on the runner |
 
 ### Maven Central answers 429 (the JDBC test project's jars)
 
