@@ -77,6 +77,9 @@ public sealed class SystemdUnitOptions
 
     public TimeSpan TimeoutStopSec { get; init; } = TimeSpan.FromSeconds(45);
 
+    /// <summary>How long systemd waits for the service to say it is ready (<c>TimeoutStartSec=</c>); null keeps systemd's default, 90 seconds.</summary>
+    public TimeSpan? TimeoutStartSec { get; init; }
+
     /// <summary>Capabilities to keep (default none). E.g. CAP_NET_BIND_SERVICE for port 443.</summary>
     public IReadOnlyList<string> Capabilities { get; init; } = [];
 
@@ -120,6 +123,7 @@ public static class SystemdUnitGenerator
         if (o.WorkingDirectory is not null) Kv("WorkingDirectory", o.WorkingDirectory);
         Kv("Restart", o.Restart);
         Kv("RestartSec", Seconds(o.RestartSec));
+        if (o.TimeoutStartSec is { } start) Kv("TimeoutStartSec", Seconds(start));
         Kv("TimeoutStopSec", Seconds(o.TimeoutStopSec));
         if (o.WatchdogSec is { } wd) Kv("WatchdogSec", Seconds(wd));
         Line("");
@@ -225,6 +229,7 @@ public static class SystemdUnitGenerator
         }
 
         if (o.WatchdogSec is { } w && w <= TimeSpan.Zero) throw new ArgumentException("WatchdogSec must be positive.");
+        if (o.TimeoutStartSec is { } ts && ts <= TimeSpan.Zero) throw new ArgumentException("TimeoutStartSec must be positive.");
         foreach (var mode in new[] { o.StateDirectoryMode, o.LogsDirectoryMode })
         {
             if (mode is not null && (mode.Length is < 3 or > 4 || mode.Any(c => c is < '0' or > '7'))) throw new ArgumentException($"'{mode}' is not an octal mode such as 0700.");

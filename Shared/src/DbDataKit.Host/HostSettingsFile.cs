@@ -144,4 +144,4 @@ public static partial class HostSettingsFile
 }
 
 /// <summary>The host's settings file is missing or holds a value the host does not take; the message names the file and the key.</summary>
-public sealed class HostSettingsException(string message) : InvalidOperationException(message);
+public sealed class HostSettingsException(string message, Exception? inner = null) : InvalidOperationException(message, inner);

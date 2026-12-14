@@ -166,7 +166,6 @@ public sealed class ServiceHost(HostSettings settings, IServiceContainers platfo
         var spec = new ServiceContainerSpec(service.Name, ContainerName(service), service.Image, $"{account.Uid}:{account.Gid}", folder, VolumeName(service),
             ServicePairs.NetworksOf(settings.Prefix, service.Service, running), service.Publish, settings.Prefix)
         {
-            Variables = service.FixedVariables,
             RelayFolder = Endpoints?.RelayFolder,
         };
 

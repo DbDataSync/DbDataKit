@@ -65,6 +65,15 @@ public class GeneratorTests
     }
 
     [Fact]
+    public void The_start_timeout_is_written_only_when_set_and_must_be_positive()
+    {
+        Assert.DoesNotContain("TimeoutStartSec", SystemdUnitGenerator.Generate(Dynamic()));
+        var text = SystemdUnitGenerator.Generate(new SystemdUnitOptions { Name = "x", ExecStart = "/opt/x/x", TimeoutStartSec = TimeSpan.FromMinutes(15) });
+        Assert.Contains("TimeoutStartSec=900\nTimeoutStopSec=45\n", text);
+        Assert.Throws<ArgumentException>(() => SystemdUnitGenerator.Generate(new SystemdUnitOptions { Name = "x", ExecStart = "/opt/x/x", TimeoutStartSec = TimeSpan.Zero }));
+    }
+
+    [Fact]
     public void Hardening_can_be_narrowed_to_a_subset()
     {
         var text = SystemdUnitGenerator.Generate(new SystemdUnitOptions

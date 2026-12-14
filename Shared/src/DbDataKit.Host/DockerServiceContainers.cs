@@ -62,7 +62,7 @@ public sealed class DockerServiceContainers(DockerApi api) : IServiceContainers
     /// <summary>
     /// The body of <c>POST /containers/create</c> for a service: the spec's image, account, mounts, networks and ports, and the options every service
     /// container has. Nothing else reaches the container: no platform socket, no other folder of the machine but the host's relay folder (read-only), no capability, and
-    /// no variable but the spec's fixed ones and, from the host, the one that names its endpoint.
+    /// no variable from the host but the one that names its endpoint.
     /// </summary>
     internal static JsonObject Body(ServiceContainerSpec spec)
     {
@@ -75,7 +75,7 @@ public sealed class DockerServiceContainers(DockerApi api) : IServiceContainers
             bindings[key] = new JsonArray(new JsonObject { ["HostIp"] = "", ["HostPort"] = port.ToString(CultureInfo.InvariantCulture) });
         }
         var binds = new JsonArray($"{spec.HostFolder}:{ServiceContainerSpec.DataPath}:rw", $"{spec.Volume}:{ServiceContainerSpec.VolumePath}:rw");
-        var environment = new JsonArray([.. spec.Variables.Select(v => (JsonNode)v)]);
+        var environment = new JsonArray();
         if (spec.RelayFolder is not null)
         {
             // the host's relay program, which serves the container's endpoint, and the variable that names the endpoint (never a key)
