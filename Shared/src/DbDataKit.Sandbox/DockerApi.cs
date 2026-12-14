@@ -244,6 +244,81 @@ public sealed class DockerApi : IDisposable
         return (exitCode, stdout, stderr);
     }
 
+    /// <summary>
+    /// Runs a command in a running container with <paramref name="input"/> as its standard input, closed after it, and returns its exit code and
+    /// output. What the command reads arrives on the exec's own connection, which the platform hands over to the process (<c>Upgrade: tcp</c>), so it
+    /// is never in the command's arguments, a variable or a file. <paramref name="user"/> runs it as another account of the container; null runs it
+    /// as the container's own.
+    /// </summary>
+    public async Task<(int ExitCode, string Stdout, string Stderr)> ExecAsync(string id, string[] command, ReadOnlyMemory<byte> input, string? user, CancellationToken cancel)
+    {
+        var create = new JsonObject
+        {
+            ["Cmd"] = new JsonArray([.. command.Select(c => (JsonNode)c)]),
+            ["AttachStdin"] = true,
+            ["AttachStdout"] = true,
+            ["AttachStderr"] = true,
+            ["Tty"] = false,
+        };
+        if (user is not null) create["User"] = user;
+        using var created = await Call(() => http.PostAsJsonAsync($"containers/{id}/exec", create, cancel));
+        await EnsureAsync(created, "create an exec", cancel);
+        var exec = (await created.Content.ReadFromJsonAsync<JsonObject>(cancel))!["Id"]!.GetValue<string>();
+
+        var socket = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
+        string stdout, stderr;
+        try
+        {
+            await socket.ConnectAsync(new UnixDomainSocketEndPoint(SocketPath), cancel);
+        }
+        catch (SocketException e)
+        {
+            socket.Dispose();
+            throw new ContainerPlatformUnavailableException($"No container platform answers on {SocketPath}: {e.Message}", e);
+        }
+        await using (var stream = new NetworkStream(socket, ownsSocket: true))
+        {
+            var body = Encoding.UTF8.GetBytes("""{"Detach":false,"Tty":false}""");
+            var head = $"POST /v1.44/exec/{exec}/start HTTP/1.1\r\nHost: docker\r\nContent-Type: application/json\r\nConnection: Upgrade\r\nUpgrade: tcp\r\n" +
+                $"Content-Length: {body.Length.ToString(System.Globalization.CultureInfo.InvariantCulture)}\r\n\r\n";
+            await stream.WriteAsync(Encoding.ASCII.GetBytes(head), cancel);
+            await stream.WriteAsync(body, cancel);
+            await stream.FlushAsync(cancel);
+            var answer = await ReadHeadAsync(stream, cancel);
+            // the engine answers 101 and hands the connection over; an older engine answers 200 and does the same
+            if (answer.Split(' ', 3) is not [_, "101" or "200", ..])
+                throw new InvalidOperationException($"The container platform could not start the exec: {answer.Split("\r\n")[0]}");
+            await stream.WriteAsync(input, cancel);
+            await stream.FlushAsync(cancel);
+            // closing the connection for writing closes the process's standard input
+            socket.Shutdown(SocketShutdown.Send);
+            (stdout, stderr, _) = await DemultiplexAsync(stream, 1024 * 1024, cancel);
+        }
+        // the output ends a moment before the platform records the exit code
+        for (var look = 0; ; look++)
+        {
+            using var inspected = await Call(() => http.GetAsync($"exec/{exec}/json", cancel));
+            await EnsureAsync(inspected, "read the exec's exit code", cancel);
+            var found = (await inspected.Content.ReadFromJsonAsync<JsonObject>(cancel))!;
+            if (found["Running"]?.GetValue<bool>() != true || look == 50) return (found["ExitCode"]?.GetValue<int>() ?? -1, stdout, stderr);
+            await Task.Delay(100, cancel);
+        }
+    }
+
+    // the head of the platform's answer, read a byte at a time so nothing of the process's own output is taken with it
+    private static async Task<string> ReadHeadAsync(Stream stream, CancellationToken cancel)
+    {
+        var head = new List<byte>();
+        var one = new byte[1];
+        while (head.Count < 16 * 1024)
+        {
+            if (await stream.ReadAsync(one, cancel) == 0) break;
+            head.Add(one[0]);
+            if (head.Count >= 4 && head[^4] == '\r' && head[^3] == '\n' && head[^2] == '\r' && head[^1] == '\n') break;
+        }
+        return Encoding.ASCII.GetString([.. head]);
+    }
+
     public void Dispose() => http.Dispose();
 
     // A call that cannot reach the socket says so in a type of its own, so the launcher can tell "no container platform" from a platform that

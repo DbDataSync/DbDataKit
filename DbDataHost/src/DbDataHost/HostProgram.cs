@@ -17,6 +17,10 @@ namespace DbDataHost;
 /// <item><c>service unit [--settings &lt;file&gt;]</c>: prints the host service's systemd unit, which the install writes.</item>
 /// <item><c>settings init --images &lt;images.json&gt; [--settings &lt;file&gt;]</c>: writes a settings file that names the images of a release, each by its
 /// digest, when there is none; a file that is there is kept.</item>
+/// <item><c>state grants [&lt;service&gt;] [--settings &lt;file&gt;]</c>: prints the statements that make each service's login on the external state server the
+/// settings name.</item>
+/// <item><c>state password &lt;service&gt; [--settings &lt;file&gt;]</c>: stores the password of the service's login, the first line of standard input, in the
+/// service's own store, through its <c>secret set</c> in its running container.</item>
 /// </list>
 /// Design: docs/host-service.md
 /// </summary>
@@ -26,7 +30,9 @@ public static class HostProgram
         $"Usage: dbdatakit serve|check|status [--settings <file>]   (default {HostSettingsFile.DefaultPath})\n" +
         "       dbdatakit key export|import <file> [--settings <file>]   (the passphrase is the first line of standard input)\n" +
         "       dbdatakit service unit [--settings <file>]\n" +
-        "       dbdatakit settings init --images <images.json> [--settings <file>]";
+        "       dbdatakit settings init --images <images.json> [--settings <file>]\n" +
+        "       dbdatakit state grants [<service>] [--settings <file>]\n" +
+        "       dbdatakit state password <service> [--settings <file>]   (the password is the first line of standard input)";
 
     public static async Task<int> RunAsync(string[] args, TextWriter output, TextWriter error, CancellationToken stop, ILoggerFactory? logging = null, TextReader? input = null)
     {
@@ -37,6 +43,7 @@ public static class HostProgram
         }
         var command = args[0];
         if (command is "service" or "settings") return await InstallAsync(args, output, error);
+        if (command == "state") return await StateAsync(args, output, error, input ?? Console.In, stop);
         if (command is not ("serve" or "check" or "status" or "key"))
         {
             await error.WriteLineAsync($"dbdatakit: '{command}' is not a command. {Usage}");
@@ -215,6 +222,108 @@ public static class HostProgram
             await error.WriteLineAsync(e is HostSettingsException ? e.Message : $"dbdatakit: {e.Message}");
             return 1;
         }
+    }
+
+    /// <summary>
+    /// The commands for an external state server: <c>state grants</c> prints the statements an administrator runs to make each service's login, and
+    /// <c>state password</c> gives one login's password to its service's store. A state container the host starts needs neither: the host makes the
+    /// logins and their passwords itself.
+    /// </summary>
+    private static async Task<int> StateAsync(string[] args, TextWriter output, TextWriter error, TextReader input, CancellationToken stop)
+    {
+        var verb = args.Length > 1 ? args[1] : "";
+        if (verb is not ("grants" or "password"))
+        {
+            await error.WriteLineAsync($"dbdatakit: state takes grants or password. {Usage}");
+            return 2;
+        }
+        var path = HostSettingsFile.DefaultPath;
+        string? named = null;
+        for (var i = 2; i < args.Length; i++)
+        {
+            if (args[i] == "--settings" && i + 1 < args.Length) path = args[++i];
+            else if (!args[i].StartsWith('-') && named is null) named = args[i];
+            else
+            {
+                await error.WriteLineAsync($"dbdatakit: '{args[i]}' is not an option of state {verb}. {Usage}");
+                return 2;
+            }
+        }
+        if (verb == "password" && named is null)
+        {
+            await error.WriteLineAsync($"dbdatakit: state password names the service whose login's password it stores, like `dbdatakit state password runner`. {Usage}");
+            return 2;
+        }
+        if (!OperatingSystem.IsLinux())
+        {
+            await error.WriteLineAsync("dbdatakit: the host service runs on Linux.");
+            return 2;
+        }
+        HostSettings settings;
+        try
+        {
+            settings = HostSettingsFile.Load(path);
+        }
+        catch (HostSettingsException e)
+        {
+            await error.WriteLineAsync(e.Message);
+            return 1;
+        }
+        if (settings.State is not { } state)
+        {
+            await error.WriteLineAsync($"dbdatakit: {path} names no state database (`state`), so each service's own settings file names its database and login.");
+            return 1;
+        }
+        if (state.Image is not null)
+        {
+            await error.WriteLineAsync($"dbdatakit: {path} has the host start the state database (`state.image`), and the host makes each service's login and stores its password itself.");
+            return 1;
+        }
+        var services = settings.Services.Where(s => named is null || s.Name == named).ToList();
+        if (services.Count == 0)
+        {
+            await error.WriteLineAsync($"dbdatakit: {path} does not run a service named '{named}'; it runs {string.Join(", ", settings.Services.Select(s => s.Name))}.");
+            return 1;
+        }
+
+        if (verb == "grants")
+        {
+            await output.WriteLineAsync($"-- run as an administrator of the server in {path}; the database {HostStateServer.DatabaseOf(state.Connection)} must be there");
+            foreach (var each in services)
+                foreach (var line in HostStateServer.Grants(state, each.Name))
+                    await output.WriteLineAsync(line);
+            return 0;
+        }
+
+        var password = await input.ReadLineAsync(stop);
+        if (string.IsNullOrEmpty(password))
+        {
+            await error.WriteLineAsync("dbdatakit: the password is the first line of standard input, and none came.");
+            return 2;
+        }
+        using var docker = new DockerApi(settings.Platform);
+        if (!await docker.PingAsync(stop))
+        {
+            await error.WriteLineAsync($"No container platform answers on {settings.Platform}: start Docker (or rootful Podman's socket), or name its socket as `platform` in {path}.");
+            return 1;
+        }
+        var platform = new DockerServiceContainers(docker);
+        var service = services[0];
+        var container = $"{settings.Prefix}-{service.Name}";
+        var found = await platform.FindAsync(container, stop);
+        if (found is not { State: ServiceContainerState.Running } || found.Host != settings.Prefix)
+        {
+            await error.WriteLineAsync($"dbdatakit: the {service.Name}'s container {container} is not running; start the host service first, and give the password while the {service.Name} waits for it.");
+            return 1;
+        }
+        var (ok, problem) = await HostStateServer.StorePasswordAsync(platform, found.Id, service, password, stop);
+        if (!ok)
+        {
+            await error.WriteLineAsync($"dbdatakit: {problem}");
+            return 1;
+        }
+        await output.WriteLineAsync($"Stored the password of the {service.Name}'s login {HostStateServer.LoginOf(service.Name)} in the {service.Name}'s own store, as {HostStateServer.PasswordSecret}.");
+        return 0;
     }
 
     /// <summary>The host's relay folder: <c>relay</c> beside the program, where its release puts the relay of each container's endpoint.</summary>

@@ -58,7 +58,24 @@ public sealed record HostSettings(string Platform, string Folders, IReadOnlyList
 /// </summary>
 /// <param name="Engine"><c>postgres</c> or <c>mssql</c>.</param>
 /// <param name="Connection">The server and the database, such as <c>Host=db.example.com;Port=5432;Database=dbdatakit</c>.</param>
-public sealed record HostStateDatabase(string Engine, string Connection);
+public sealed record HostStateDatabase(string Engine, string Connection)
+{
+    /// <summary>
+    /// The image of the state database's container when the host starts it itself (<see cref="HostStateServer"/>), pinned like the services'
+    /// images; null for an external server, whose logins the administrator makes. With an image the connection is the container's,
+    /// <see cref="ContainerConnection"/>.
+    /// </summary>
+    public string? Image { get; init; }
+
+    /// <summary>The name the services reach the state container at, on the network each of them shares with it.</summary>
+    public const string ContainerHost = "state";
+
+    /// <summary>The database the host makes in its state container, where every service keeps its schemas.</summary>
+    public const string ContainerDatabase = "dbdatakit";
+
+    /// <summary>The connection to the state container the services are given: its host name on their networks, and the host's database.</summary>
+    public const string ContainerConnection = $"Host={ContainerHost};Port=5432;Database={ContainerDatabase}";
+}
 
 /// <summary>One service this machine runs, as the settings file names it.</summary>
 /// <param name="Service">The service, from the suite's table.</param>
