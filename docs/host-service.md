@@ -66,6 +66,7 @@ schema: host/1
 platform: /var/run/docker.sock          # rootful Podman: /run/podman/podman.sock
 folders: /etc/dbdatakit                 # each service's host folder is folders/<service>
 watch_seconds: 5                        # how often the host looks at its containers
+runtime: ghcr.io/example/dbdatakit-runtime@sha256:<digest>   # the image of the sandboxed runs
 services:
   console:
     image: ghcr.io/example/dbdatakit-console@sha256:<digest>
@@ -86,6 +87,9 @@ services:
 - `publish` lists the container's ports that the machine's addresses publish, at the same number. Each port must be in the service's own block
   ([install.md](install.md#ports)). When the line is missing, the console publishes 7800, the Gateway publishes 7821 (Flight SQL), and the Runner
   and the Workspace publish nothing.
+- `runtime` names the image the host starts sandboxed runs from ("Sandboxed runs"), pinned like the services' images. It is the image `runtime` of
+  the release. Without it, the host answers every request for a run as unavailable, and the Runner and the Workspace do what their setting
+  `sandbox.missing` says ([sandbox.md](sandbox.md#when-no-sandbox-answers)). The host writes a warning at its start when the line is missing.
 - `platform`, `folders` and `watch_seconds` are optional and have the defaults shown.
 
 A key the host does not take, a tag in place of a digest, or another schema stops the host, naming the file, the line and the key:
@@ -174,6 +178,10 @@ When `serve` starts, the host compares what runs on the platform with its settin
 - A container of the same name exists that the host did not make: the host does not touch it and does not start that service. Remove or rename
   that container.
 
+Before it starts the services, the host removes what is left of the sandboxed runs of its last start: each run's container and volume, and the
+shared volumes ("Sandboxed runs"). The Runner and the Workspace share their files again for their next runs. A failure to remove them stops the
+start.
+
 ## Joining the services
 
 The host joins every service it starts to the console that runs on the same machine. Nobody types a `pair` command:
@@ -233,7 +241,8 @@ Each service container reaches the host through an endpoint of its own: the Unix
 host serves it this way:
 
 1. Once the container runs, the host starts a relay process in it with Docker's exec: `dotnet /host/relay/dbdatakit-relay.dll
-   /tmp/dbdatakit-host/host.sock`, as the container's own account. The relay comes from the host's `relay` folder, which the release puts beside the
+   /tmp/dbdatakit-host/host.sock`, as the container's own account. In the Runner's and the Workspace's containers the relay gets a second socket,
+   `/tmp/dbdatakit-host/runs.sock`: the host opens a connection to it for each connection a sandboxed run makes ("Sandboxed runs"). The relay comes from the host's `relay` folder, which the release puts beside the
    `dbdatakit` program, so the relay and the host are always of the same release.
 2. The relay listens on the socket and tells the host it is ready. It carries every connection made to the socket over its standard input and output,
    in the frames of the relay's framing ([sandbox.md](sandbox.md#the-relays-framing)).
@@ -253,7 +262,7 @@ The host's side of the endpoint never touches the container's files: the socket 
 through the relay's standard streams.
 
 A request is one line of JSON, and the host answers each with one line of JSON on the same connection, which stays open for the next request. A line
-is at most 64 KB. The one call today asks for the service's key:
+is at most 64 KB. The call `key` asks for the service's key:
 
 ```
 {"api":1,"call":"key"}                         -> {"key":"q2Vb...="}
@@ -263,6 +272,60 @@ is at most 64 KB. The one call today asks for the service's key:
 ```
 
 A request for another service's key is refused and written to the host's output as a warning.
+
+The Runner's and the Workspace's containers also ask for sandboxed runs with the calls `limits`, `share` and `run` ("Sandboxed runs"). Any other
+container is refused them:
+
+```
+{"api":1,"call":"run","request":{...}}         -> from the Gateway's container: {"error":"the gateway's container may not ask for sandboxed runs;
+                                                  only the Runner's and the Workspace's may"}
+```
+
+## Sandboxed runs
+
+The Runner runs tasks written for hosted connections in a sandbox, and the Workspace runs its app builds there ([sandbox.md](sandbox.md)). In a
+host container, a service finds `DBDATAKIT_HOST_ENDPOINT` set and asks the host for each run through its endpoint. The host starts the run in the
+same container platform as the services. The container of a run has:
+
+- no network: the container has only a loopback interface;
+- the account 65534 (`nobody`), a read-only root and an in-memory `/tmp`;
+- no capabilities, `no-new-privileges` and a small init as its first process;
+- the limits on memory, CPUs, processes and time that the request asks for, within the same ceilings as the launcher's defaults;
+- a fresh volume of its own at `/work`, and each folder the service shared at `/input/<path>`, read only.
+
+The run sees no file of the service's container, so it never sees the service's keytab, ticket cache or secret store. Its variables are the ones
+the request names: no `KRB5*` variable and no `DBDATAKIT_HOST_ENDPOINT` reach it.
+
+A run goes this way on one connection of the service's endpoint:
+
+1. The service sends the request. The host checks it with the launcher's checks ([sandbox.md](sandbox.md#a-request)) and answers with the run's id:
+   `{"api":1,"call":"run","request":{...}}` gets `{"run":"0ace31ed8e0fc6d6c22d55c908b40458"}`. A request the checks refuse gets `{"error":"..."}`.
+2. The service writes the run's inputs into a folder of its own, then sends `{"start":true}` and the folder as a tar archive.
+3. The host makes the run's volume and container, and starts the relay as the container's first process. It runs `tar -x` in the container, as
+   the run's account, to put the inputs into `/work`. Then it runs the request's command in `/work`.
+4. While the command runs, each connection the run makes to `/tmp/dbdatakit-relay/<name>` reaches the service: the host carries it into the
+   service's container, to `runs.sock`, and the service joins it to the socket `<name>` of the run's folder. The Runner serves a task's hosted
+   connections this way.
+5. When the command ends, the host answers with its exit code and output. The service sends `{"outputs":true}`, and the host runs `tar -c` in the
+   container and sends `/work` back. The service writes it into its folder. It takes only folders and regular files, and never writes outside
+   the folder or through a link.
+6. The host removes the run's container and volume when the service closes the connection. A service whose process ends closes it too, so a
+   crashed service leaves no run behind.
+
+At its time limit the host kills the run and answers that it timed out, and the service gets no outputs back.
+
+A service shares the files its runs read, such as a package version or the Bun program of the app builds, with the call `share`. The host keeps
+each shared folder in a volume of its own, filled once by a container that runs `tar -x` and then mounted read only into each run that names it. A
+share belongs to the service that made it: the Runner's runs never see the Workspace's shares. A second `share` of the same path answers
+`{"shared":true}` without taking any files, so every run reads the same files until the host restarts.
+
+The image of the runs is the one `runtime` names. It must have a folder `/work` that the account 65534 owns, which the release's runtime image
+has. A new volume takes the owner of the image's folder it is mounted on, so an image without it fails each run with:
+
+```
+The host could not copy the run's files into its volume (tar exited with 2): tar: ...: Permission denied The runtime image ... must have a folder
+/work that the account 65534:65534 owns.
+```
 
 ## The key of each service
 
@@ -313,4 +376,4 @@ undoes the import.
   its start instead of adopting them. The host keeps its master key under DPAPI for the machine, and starts each container's relay with wslc's process
   calls.
 - **Planned:** upgrades by image with a way back, the host's event-log entries, and its configuration, backup and log commands.
-- **Planned:** the host service runs sandboxed runs for the Runner and the Workspace, in place of the sandbox launcher.
+- **Planned:** sandboxed runs on Windows, on wslc, through the host as on Linux; runs on gVisor where Docker has `runsc`.

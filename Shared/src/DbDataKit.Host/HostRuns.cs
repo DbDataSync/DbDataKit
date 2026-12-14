@@ -353,8 +353,14 @@ public sealed class HostRuns
         await tar.Input.DisposeAsync();
         await output;
         var code = await tar.ExitCodeAsync(cancel);
-        return code == 0 ? null
-            : new SandboxResult(-1, "", "", false) { Failure = $"The host could not copy the run's files into its volume (tar exited with {code?.ToString(CultureInfo.InvariantCulture) ?? "no code"}): {tar.Errors.Trim()}" };
+        if (code == 0) return null;
+        // a new volume takes the owner of the image's folder it is mounted on; a runtime image without /work gives it to root
+        var owner = tar.Errors.Contains("Permission denied", StringComparison.Ordinal)
+            ? $" The runtime image {Image} must have a folder {Work} that the account {RunAccount} owns." : "";
+        return new SandboxResult(-1, "", "", false)
+        {
+            Failure = $"The host could not copy the run's files into its volume (tar exited with {code?.ToString(CultureInfo.InvariantCulture) ?? "no code"}): {tar.Errors.Trim()}{owner}",
+        };
     }
 
     // runs the request's command until it ends, its time limit passes or the caller closes the connection
