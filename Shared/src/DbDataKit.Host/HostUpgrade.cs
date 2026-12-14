@@ -81,7 +81,7 @@ public sealed partial class HostUpgrade(HostSettings settings, string settingsPa
             }
             catch (Exception again) when (again is HostUpgradeException or IOException or UnauthorizedAccessException)
             {
-                throw new HostUpgradeException($"{problem} Dropping the way back it had taken failed too ({again.Message}); drop {state.Copy} by hand.", e);
+                throw new HostUpgradeException($"{problem} Dropping the way back it had taken failed too ({again.Message}); drop {state.Copy} by hand.", new AggregateException(e, again));
             }
             throw new HostUpgradeException(problem, e);
         }

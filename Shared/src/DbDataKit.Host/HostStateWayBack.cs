@@ -257,7 +257,7 @@ public sealed class SqlServerWayBack(string connection, HostAdminLogin admin) : 
         }
         catch (HostUpgradeException e) when (failed is not null)
         {
-            throw new HostUpgradeException($"{failed.Message} Opening {Database} to every login again failed too: {e.Message}", failed);
+            throw new HostUpgradeException($"{failed.Message} Opening {Database} to every login again failed too: {e.Message}", new AggregateException(failed, e));
         }
         if (failed is not null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(failed);
         await DropAsync(db, cancel);

@@ -21,7 +21,9 @@ is its event-log source. In the docs and planning it is "the host service". The 
   password`), or a PostgreSQL container it starts itself, where it makes each service's login and stores its password in the service's own store
   (`docs/host-service.md`, "The state database"). `install.sh --system` installs it from its release as the systemd unit
   `dbdatakit`, with `/etc/dbdatakit/host.yaml` written from the release's `images.json`; the zip is self-contained, so the machine needs Docker or
-  Podman only (`docs/host-service.md`, "Install it on Linux"; CI's `images` job runs `DbDataHost/tests/check-install.sh`). `docs/ui-editors.md` has the row `host-settings`; the
+  Podman only (`docs/host-service.md`, "Install it on Linux"; CI's `images` job runs `DbDataHost/tests/check-install.sh`). `dbdatakit upgrade
+  --images` upgrades the services to a release's images with a way back (a copy of the state database on PostgreSQL, a snapshot on SQL Server, the
+  host folders and the old images), and `upgrade rollback` goes back (`docs/host-service.md`, "Upgrade to a release"). `docs/ui-editors.md` has the row `host-settings`; the
   front's addresses and certificates join it with CTRHOST-8.
 - The sandbox launcher `dbdatakit-sandbox` already runs as a service, holds the Docker or Podman socket on Linux and the wslc session on Windows,
   starts containers, tells its callers apart by their account, has its own event-log source and installs with `install.sh` and Scoop. The host
@@ -40,7 +42,7 @@ is its event-log source. In the docs and planning it is "the host service". The 
 | CTRHOST-10 | The rest of state through the host: a SQL Server container the host starts as the state database, with each login made and its password stored as on the PostgreSQL container (CTRHOST-P24); and for an external server, the host makes the logins itself through an administrator's login given once on standard input and kept nowhere (CTRHOST-P25). A login with no password through a Kerberos account comes with KERBEROS-3 | none | M | a test starts the services on a SQL Server container the host made, each with its own login; a test where the host makes the logins on an external PostgreSQL from an administrator's login |
 | CTRHOST-2 | The host service on Windows with wslc: it runs under a virtual account; the session on `C:\ProgramData\DbDataKit\WslcData` with Full Control for that account only and the antivirus exclusion for its `.vhdx` files where Defender is used; a volume per service made with `WslcCreateSessionVhdVolume`, owned by the service image's user; each host folder's access list checked before it is mounted, the result on the console's posture page; the WSL version checked against the tested one at start; each container's memory watched and a container over its budget restarted (wslc limits only the whole session); after a crash, a session whose name stays taken is waited for, then `WSLService` restarted; the session never turns on host loopback; the Gateway's `config/` repository in its host folder, which wslc shows as owned by root, is trusted with git's `safe.directory` for that one folder in the Gateway's container, checked first by a run of the spike on wslc; Scoop calls the program's service-install command; the host's `IContainerProcesses` on wslc's process calls, so each container's endpoint (`docs/host-service.md`, "The host API") is served there as Docker's exec serves it on Linux, and the master key under DPAPI for the machine (built in `HostMasterKey`, not yet run on Windows). A SQL Server or PostgreSQL container in wslc is offered for development and test only | none | M | a job of `sandbox-wslc.yml` installs with Scoop and the four services answer their health checks |
 | CTRHOST-8 | The Windows front: the host service listens through HTTP.sys on the machine's addresses for each service's web endpoints (the console, the Gateway's public, Flight SQL and management listeners, the Workspace's and the Runner's management listeners), serves the certificate named for each address from the machine's certificate store, signs people in with Windows (Negotiate: Kerberos, and NTLM where a browser falls back to it), and forwards each request to its container over loopback with a header signed with the service's key that names the client address and, after a Windows sign-in, the person's user principal name and group SIDs; WebSockets, HTTP/2 and gRPC pass through. A service trusts the header only when its signature checks; the shared sign-in controller trades it for a session as it trades a negotiated identity today; the audit records the client address. The install makes the firewall rules for the front's ports. HTTP.sys's kernel-mode Negotiate decrypts tickets with the machine's account, so each name the front answers on has its `HTTP/<name>` SPN on the computer account (the machine's own name is covered by its `HOST` SPN), not on the service account whose keytab the containers use | CTRHOST-2 | M | a Windows test signs in with Windows through the front and gets a session with the person's groups; the audit names the client's address; a request to a container's loopback port with no valid header is not signed in; a Flight SQL query passes through the front |
-| CTRHOST-4 | Upgrades by image: the host checks a release's metadata and image digests itself (the console may only ask for a release), keeps a way back before the new image's first start (a SQL Server database snapshot when the service has a database of its own, otherwise BACKUPRESTORE's backup set, a dump or a copy of the database on PostgreSQL), and a rollback restores it with the old image | none | M | a test upgrades a service to a newer image that migrates its state, then rolls back, and the old image starts on the restored state, on SQL Server with a snapshot and on PostgreSQL; a release whose digest does not match is refused |
+| CTRHOST-4 | The console asks for an upgrade: a host API call that only the console's container may make names a release by its version (or asks for a rollback or a finish); the host fetches that release's `images.json` and `SHA256SUMS` itself and runs the upgrade that `dbdatakit upgrade` runs today, stopping and starting the services within `serve` (CTRHOST-P32); the console's view of the host (CTRHOST-14) shows the way back and offers its rollback | CTRHOST-5, CTRHOST-14 | M | a test: the console's container asks the fake host for a release, the host fetches and checks it and upgrades; the Gateway's container is refused the call; a release whose `SHA256SUMS` does not match is refused |
 | CTRHOST-5 | The host API versioned: the calls between the host and the images (key, runs, health, logs) are a format in `docs/formats.json`, and an image works with the host's current and previous versions; what each container may ask is fixed (every service its own key; the Runner and the Workspace sandboxed runs; no container starts, stops, upgrades or reads the logs of another); any other command the host is given is asked of the console, whose answer is data the host checks, never a command it runs | none | M | a test runs an image against the previous host version; a test of the call matrix refuses the Gateway's container a run and another container's logs; a command the host does not know is answered through the console |
 | CTRHOST-6 | The event log and the host's commands: the host writes each container's start, stop, crash and image change to its event-log source (the journal on Linux); `config show`, `config backup` and `logs` read a service's host folder and output | CTRHOST-2 | S | tests of each command, and a test that a crashed container's entry is written |
 | CTRHOST-7 | The plan's waiting text copied into the protected files (`docs/architecture.md`, `CLAUDE.md`, `planning/ROLES.md`) in one change for the owner's approval, and the plan's direction file reduced to what is still open; the command examples in those files and in the product docs are revisited for the new architecture, since on an install the services' own programs are inside their containers and a person reaches their commands through the host service and the console, not by typing `dbdatakit-<service>` (owner, 2026-12-07) | every other task of the plan CONTAINERS | S | the owner approves the pull request, and `scripts/checks.py` passes |
@@ -81,13 +83,13 @@ replaced. `/etc/dbdatakit/host.yaml` is there, so `dbdatakit settings init` keep
 new release's `images.json`; the services keep running the old images until the administrator copies the new lines into the file and restarts the
 host service.
 
-- A (built): keep the file and say which images differ. Nothing the administrator changed is lost; an upgrade of the images stays a step of its own
-  until CTRHOST-4 gives it a way back.
+- A (built): keep the file and say which images differ, naming `dbdatakit upgrade --images /opt/dbdatakit/release/images.json`, which upgrades with
+  a way back. Nothing the administrator changed is lost, and the upgrade of the images stays a step of its own.
 - B: replace the `image:` lines of the services the file lists with the release's, keeping the rest. The install upgrades the services too, with no
   way back before the new images' first start.
 - C: write the release's file beside it (`host.yaml.new`) and say so.
 
-Recommendation: A until CTRHOST-4, which upgrades by image with a way back.
+Recommendation: A.
 
 ### CTRHOST-P15: the install writes the unit and does not start it (default, awaiting the owner)
 
@@ -194,6 +196,84 @@ named a PostgreSQL image.
   install, so it is a task of its own.
 
 Recommendation: B, as a task of its own; a machine with an external server keeps editing `host.yaml` first.
+
+### CTRHOST-P32: an upgrade runs with the host service stopped (default, awaiting the owner)
+
+Ben installs release 2026.12.20.0900 and runs `sudo dbdatakit upgrade --images /opt/dbdatakit/release/images.json` while the host service runs. The
+command stops before it changes anything: "The host service runs (it holds /etc/dbdatakit/host.lock); stop it first". He runs `systemctl stop
+dbdatakit`, the upgrade, then `systemctl start dbdatakit`; the services start from their new images.
+
+- A (built): `serve` holds the lock, and the upgrade, the rollback and the finish take it, so the host's watch never starts a service the upgrade
+  stopped.
+- B: the running host service does the upgrade itself when the command asks it (through a socket of the host's own), stopping its watch for the
+  services meanwhile. It is the path the console's request takes (the rest of CTRHOST-4).
+
+Recommendation: A for the command line; B comes with the console's request.
+
+### CTRHOST-P33: every service is upgraded and rolled back together (default, awaiting the owner)
+
+A machine runs the console, the Gateway and the Runner. The release changes only the Runner's image. The upgrade still stops all three before it
+keeps the way back, and a rollback puts the state of all three back as it was before the upgrade, since they keep their schemas in one database.
+
+- A (built): the whole machine moves together; one way back covers every service.
+- B: an upgrade of one service keeps a dump of that service's schemas alone and stops only that service. It needs a dump and a restore per schema
+  (pg_dump, or the service's own `state backup`), a task of its own.
+
+Recommendation: A.
+
+### CTRHOST-P34: the services' volumes are not part of the way back (default, awaiting the owner)
+
+The new Workspace image rewrites a file in its volume at its first start (`/volume/...`). After a rollback the old image starts on its restored
+state and its restored host folder, and finds the file the new image wrote.
+
+- A (built): the volumes stay as they are; the state database and the host folders are put back.
+- B: the upgrade copies each service's volume too (a container the host starts with the volume and a copy of it), and the rollback puts it back. It
+  is the volume part of BACKUPRESTORE-1's backup set; it would make this task larger than it is, so it is a task of its own, with BACKUPRESTORE-1.
+
+Recommendation: B, as a task of its own with BACKUPRESTORE-1.
+
+### CTRHOST-P35: no way back without the host's state section (default, awaiting the owner)
+
+Ana's `host.yaml` has no `state` section: each service's own settings file names its database. `dbdatakit upgrade` stops with "names no state
+database (`state`), so the host cannot keep the services' state before the new images migrate it", and changes nothing.
+
+- A (built): refuse; the administrator changes the images in `host.yaml` by hand, with no way back.
+- B: `--no-way-back` upgrades without one.
+- C: the way back runs each service's `state backup` into BACKUPRESTORE's backup set and `state restore` at a rollback, when BACKUPRESTORE-1 lands.
+
+Recommendation: A until BACKUPRESTORE-1, then C.
+
+### CTRHOST-P36: an external server's way back needs an administrator's login each time (default, awaiting the owner)
+
+The state database is on the company's SQL Server. Ben runs `sudo dbdatakit upgrade --images ... --admin dbadmin < dbadmin.txt`; the host signs in
+as `dbadmin` (password from standard input, kept nowhere), makes the snapshot and signs out. `upgrade rollback` and `upgrade finish` ask for the
+login again. The host program now carries the SQL Server and PostgreSQL clients (Microsoft.Data.SqlClient, Npgsql) for this.
+
+- A (built): the login on standard input for each command.
+- B: the administrator makes and reverts the snapshot by hand; the host only checks that it is there.
+
+Recommendation: A; it is also the path CTRHOST-10 takes for an external server's logins.
+
+### CTRHOST-P37: the way back stays until it is dropped (default, awaiting the owner)
+
+After an upgrade on SQL Server the snapshot `dbdatakit_before_upgrade` stays until `dbdatakit upgrade finish`, a rollback or the next upgrade.
+`dbdatakit status` shows it on a line of its own. A snapshot left for weeks slows the database's writes and grows.
+
+- A (built): it stays until the administrator drops it.
+- B: the host drops it after a number of days set in `host.yaml`, and writes a warning from the day before.
+
+Recommendation: A until the console's view of the host (CTRHOST-14) shows it, which makes it hard to forget.
+
+### CTRHOST-P38: a release is checked by its hashes, not by a signature (default, awaiting the owner)
+
+The upgrade checks `images.json` against the `SHA256SUMS` beside it and each image against its digest. Both files come from the same release, so
+someone who can change the release's files can change both.
+
+- A (built): the hashes, which catch a damaged or mixed-up download.
+- B: the host checks a signature of the release (GitHub's artifact attestation, or a key the host's release carries), a task of its own with a new
+  dependency.
+
+Recommendation: B, as a task of its own before the first stable release.
 
 ## Needs from other subjects
 
