@@ -259,7 +259,7 @@ in a subject nor merged. The owner decides which plans exist and their order. Th
 list in order as work moves.
 
 Example: the plan `SYNCREADY` says "A person installs the suite on Linux, authors a Sync project in the Designer, deploys it and runs it, with no step
-done by hand", and lists INSTALLER-21, INSTALLER-7, SYNCAUTHORING-6, TESTING-4 and SYNC-1. The command shows the first two merged and the rest not
+done by hand", and lists five tasks in order, `EXAMPLE-1` to `EXAMPLE-5`. The command shows the first two merged and the rest not
 started.
 
 ## Statuses in the index
