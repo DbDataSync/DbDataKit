@@ -133,8 +133,9 @@ release moves the entries into its notes and empties this file.
 - **New: `install.sh --system` installs the host service, `dbdatakit`, from its release.** It checks the release's zip and `images.json` against
   `SHA256SUMS`, puts the program in `/opt/dbdatakit`, writes `/etc/dbdatakit/host.yaml` with each service's image and the runtime image of the release by its digest
   (`dbdatakit settings init --images`) when the file is not there, and writes the systemd unit `dbdatakit` (`dbdatakit service unit`). The host's
-  zip carries its own .NET runtime, so the machine needs Docker or rootful Podman and nothing else. What to do: write each service's `state:` section
-  in its host folder, then `systemctl enable --now dbdatakit` (docs/host-service.md, "Install it on Linux").
+  zip carries its own .NET runtime, so the machine needs Docker or rootful Podman and nothing else. What to do: name the state database in `host.yaml`
+  and make each service's login, run `systemctl enable --now --no-block dbdatakit`, then store each login's password with the service's
+  `secret set` (docs/host-service.md, "Install it on Linux").
 - **Changed: the Gateway's container image listens on its management port, 7822, on the container's addresses.** Before, it listened on the
   container's loopback address, and the host service gave the Gateway's container a variable that widened it. The image still does not expose the
   port. What to do: a `docker run` of the Gateway's image that publishes 7822 with `-p 7822:7822` now reaches the management API on every address of

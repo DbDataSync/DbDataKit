@@ -89,14 +89,14 @@ Recommendation: A until CTRHOST-4, which upgrades by image with a way back.
 
 ### CTRHOST-P15: the install writes the unit and does not start it (default, awaiting the owner)
 
-`install.sh --system` writes `/etc/systemd/system/dbdatakit.service` and prints the next two steps: write each service's `state:` section in its host
-folder, then `systemctl enable --now dbdatakit`. A service started with no `state:` section stops at its start, and the host starts it again and
-again with its backoff.
+`install.sh --system` writes `/etc/systemd/system/dbdatakit.service` and prints the next steps: name the state database in `host.yaml`'s `state:` section
+and make each service's login, then `systemctl enable --now --no-block dbdatakit`, then store each login's password with the service's `secret set`.
+A service whose password is not stored within 3 minutes stops at its start, and the host starts it again and again with its backoff.
 
 - A (built): write the unit, do not enable or start it, and print the steps.
 - B: enable and start it at once; the services that have no state yet stop at their start until the administrator writes it.
 
-Recommendation: A while an administrator writes the state by hand; once CTRHOST-10 gives the services their state, the install can start the unit
+Recommendation: A while an administrator makes the logins and stores their passwords by hand; once CTRHOST-10 gives the services their state, the install can start the unit
 (B).
 
 ### CTRHOST-P16: what the compose test checked that no test checks now (default, awaiting the owner)

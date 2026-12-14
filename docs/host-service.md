@@ -41,8 +41,8 @@ Installing DbDataKit 2026.12.14.1200 to /opt/dbdatakit
 Installed DbDataKit 2026.12.14.1200.
 Wrote /etc/dbdatakit/host.yaml: the console, the Gateway, the Runner and the Workspace, each from its image of release 2026.12.14.1200.
 Wrote the unit /etc/systemd/system/dbdatakit.service: the host service runs as root.
-Before the first start, write each service's state section in its host folder (docs/host-service.md, "Install it on Linux").
-Then start the host service, which starts the services and joins them to the console: systemctl enable --now dbdatakit
+Before the first start, name the state database in host.yaml and make each service's login (docs/host-service.md, "Install it on Linux").
+Then start the host service, which starts the services and joins them to the console: systemctl enable --now --no-block dbdatakit
 ```
 
 The install does four things:
@@ -58,21 +58,41 @@ The unit runs `dbdatakit serve` as root. The host service may write only in `/et
 are. It keeps the three capabilities it needs to make each host folder for its service's account and to write the join request into it. systemd
 waits up to 15 minutes for the host's first start, which pulls the images and waits for the console's health check.
 
-The install does not start the unit. Each service keeps its state on SQL Server or PostgreSQL, and the settings file in its host folder names that
-database. Before the first start, make each host folder for its service's account and write the `state:` section into its settings file. For a
-Runner whose database is `runner` on the server `db.example.com`:
+The install does not start the unit. The services keep their state in one SQL Server or PostgreSQL database, each with a login of its own
+([The state database](#the-state-database)). Before the first start:
+
+1. Add the `state:` section to `/etc/dbdatakit/host.yaml`. It names the engine, the server and the database, with no login and no password:
+
+   ```yaml
+   state:
+     engine: postgres
+     connection: "Host=db.example.com;Port=5432;Database=dbdatakit"
+   ```
+
+2. On the database server, make the login of each service with a password of its own: `dbdatakit_console`, `dbdatakit_gateway_main`,
+   `dbdatakit_runner_main` and `dbdatakit_workspace_main`. Let each login create its schemas in the database. On PostgreSQL that is
+   `GRANT CREATE ON DATABASE dbdatakit TO dbdatakit_runner_main;` for each login. [state-logins.md](state-logins.md#granting) lists the rights each
+   login needs.
+
+Then start the host service without waiting for it. At its first start each service writes its own `state:` section and waits up to 3 minutes for
+its login's password:
 
 ```
-$ sudo install -d -m 0700 -o 10103 -g 10103 /etc/dbdatakit/runner
-$ printf 'state:\n  engine: postgres\n  connection: "Host=db.example.com;Database=runner;Username=runner"\n' | sudo tee /etc/dbdatakit/runner/server.yaml
-$ sudo chown 10103:10103 /etc/dbdatakit/runner/server.yaml && sudo chmod 0600 /etc/dbdatakit/runner/server.yaml
+$ sudo systemctl enable --now --no-block dbdatakit
 ```
 
-The settings file is `settings.yaml` for the console, `config/server.yaml` for the Gateway, and `server.yaml` for the Runner and the Workspace. Each
-service's account is in [The service containers](#the-service-containers). Then start the host service:
+Store each login's password in its service's own secret store, from standard input, once `dbdatakit status` lists the service's container. The
+host starts the console first and the other services once the console is healthy:
 
 ```
-$ sudo systemctl enable --now dbdatakit
+$ sudo docker exec -i dbdatakit-console dbdatakit-console secret set dbdatakit:server:state:host --stdin < console-password.txt
+stored dbdatakit:server:state:host
+```
+
+Do the same for `dbdatakit-gateway`, `dbdatakit-runner` and `dbdatakit-workspace`. A service whose password is not stored within the 3 minutes
+stops, and the host starts it again. When every service runs, each answers its health check:
+
+```
 $ sudo dbdatakit status
 console    running, healthy
 gateway    running, healthy

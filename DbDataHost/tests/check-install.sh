@@ -2,10 +2,11 @@
 # The install on Linux (docs/host-service.md, "Install it on Linux"), from a release made on this machine: the services' images are pushed to a
 # registry on this machine, so each is named by its digest in the release's images.json, as a release names them; the host's zip, images.json and
 # SHA256SUMS are served as GitHub's releases API lists them (dist/tests/fake_releases.py); install.sh --system installs the host service from them.
-# The check then writes each service's state section in its host folder, starts the unit and waits until the four services answer their health
-# checks and the Gateway, the Runner and the Workspace are listed as ready by the console. A second install changes nothing.
-# The services keep their state in one PostgreSQL container that trusts every connection from the machine's address, so no password is written
-# anywhere; it stands in for an external database server, which the containers reach at this machine's address.
+# The check then does what the administrator does before and at the first start: it names the state database in host.yaml's state: section,
+# makes each service's login, starts the unit and stores each login's password in its service's own store with the service's `secret set`. It
+# waits until the four services answer their health checks and the Gateway, the Runner and the Workspace are listed as ready by the console.
+# A second install changes nothing. The state database is one PostgreSQL container, which stands in for an external database server and which
+# the containers reach at this machine's address; the logins' passwords are made for the run and never written into a file or a variable.
 # Run as root, as the install and the host service are, from the root of the repository, with the images built and the host's zip packaged
 # (DbDataHost/scripts/package.sh <version> <release folder>, self-contained, so the machine needs no .NET runtime):
 #   sudo DbDataHost/tests/check-install.sh <release folder> <version> <commit> console=<image> gateway=<image> runner=<image> \
@@ -59,7 +60,7 @@ trap "exit 143" TERM INT
 # The release: each image pushed to the registry on this machine and named by the digest the push gives, then images.json and SHA256SUMS
 docker run -d --name dbdatakit-check-registry -p "127.0.0.1:$registry_port:5000" "${DBDATAKIT_TEST_REGISTRY_IMAGE:-registry:2}" > /dev/null
 for _ in $(seq 1 30); do curl -sf "http://127.0.0.1:$registry_port/v2/" > /dev/null && break; sleep 1; done
-declare -A images=() users=()
+declare -A images=()
 entries=()
 for given in "$@"; do
   name=${given%%=*}
@@ -68,7 +69,6 @@ for given in "$@"; do
   digest=$(sed -n 's/.*digest: \(sha256:[0-9a-f]\{64\}\).*/\1/p' "$work/push.log" | tail -n 1)
   [[ -n $digest ]] || { cat "$work/push.log"; echo "the push of $name gave no digest"; exit 1; }
   images[$name]=$registry/dbdatakit-$name@$digest
-  users[$name]=$(docker image inspect --format '{{.Config.User}}' "${given#*=}")
   entries+=("$name=${images[$name]}")
 done
 packages=$work/packages/release-dbdatakit
@@ -96,31 +96,58 @@ grep -qx "runtime: ${images[runtime]}" /etc/dbdatakit/host.yaml || { cat /etc/db
 [[ $(stat -c '%U %a' /etc/dbdatakit) == "root 755" ]] || { echo "/etc/dbdatakit is not root's with mode 755: $(stat -c '%U %a' /etc/dbdatakit)"; exit 1; }
 echo "the install put the program, the unit and host.yaml with each image by its digest in place"
 
-# The state: one PostgreSQL with a database per service, published on this machine's address, trusting connections (no password is written)
+# The state: one PostgreSQL published on this machine's address, with the database dbdatakit and the login of each service, which may create its
+# own schemas there (docs/host-service.md, "Install it on Linux"). The administrator works in the container's local socket, which the image trusts;
+# a connection over the network signs in with a password, so each service's password is checked (the image's trust for the network, which it
+# sets when it is given no administrator password, is turned off before any login is made)
 address=$(hostname -I | awk '{ print $1 }')
 docker run -d --name "$state" -p "$address::5432" -e POSTGRES_HOST_AUTH_METHOD=trust "${DBDATAKIT_TEST_POSTGRES_IMAGE:-postgres:17}" > /dev/null
 for _ in $(seq 1 60); do docker exec "$state" pg_isready -h 127.0.0.1 -U postgres > /dev/null 2>&1 && break; sleep 1; done
+sql() { docker exec -i "$state" psql -v ON_ERROR_STOP=1 -qtA -U postgres -d "${1:-postgres}"; }
+docker exec "$state" sh -c 'sed -i "s/^host all all all trust$/host all all all scram-sha-256/" "$PGDATA/pg_hba.conf"'
+sql <<< "SELECT pg_reload_conf()" > /dev/null
+[[ $(sql <<< "SELECT count(*) FROM pg_hba_file_rules WHERE type = 'host' AND address = 'all' AND 'trust' = auth_method") == 0 ]] \
+  || { echo "the state database still trusts connections over the network"; exit 1; }
 state_port=$(docker port "$state" 5432/tcp | head -1 | sed 's/.*://')
-for name in console gateway runner workspace; do docker exec "$state" psql -q -U postgres -c "CREATE DATABASE $name" > /dev/null; done
-# Each service's state section, written by the administrator in its host folder before the first start; the folder is the image's account's
+sql <<< "CREATE DATABASE dbdatakit"
+declare -A logins=([console]=dbdatakit_console [gateway]=dbdatakit_gateway_main [runner]=dbdatakit_runner_main [workspace]=dbdatakit_workspace_main)
+declare -A passwords=()
 for name in console gateway runner workspace; do
-  case $name in console) file=settings.yaml ;; gateway) file=config/server.yaml ;; *) file=server.yaml ;; esac
-  folder=/etc/dbdatakit/$name
-  install -d -m 0700 -o "${users[$name]%%:*}" -g "${users[$name]##*:}" "$folder" "$(dirname "$folder/$file")"
-  printf 'state:\n  engine: postgres\n  connection: "Host=%s;Port=%s;Database=%s;Username=postgres"\n' "$address" "$state_port" "$name" > "$folder/$file"
-  chown "${users[$name]}" "$folder/$file"
-  chmod 0600 "$folder/$file"
+  passwords[$name]=Login-$RANDOM$RANDOM-Bb2
+  sql dbdatakit <<< "CREATE ROLE ${logins[$name]} LOGIN PASSWORD '${passwords[$name]}'; GRANT CREATE ON DATABASE dbdatakit TO ${logins[$name]};"
 done
+printf 'state:\n  engine: postgres\n  connection: "Host=%s;Port=%s;Database=dbdatakit"\n' "$address" "$state_port" >> /etc/dbdatakit/host.yaml
+dbdatakit check > /dev/null || { cat /etc/dbdatakit/host.yaml; echo "the host does not take host.yaml with its state section"; exit 1; }
 
 echo "=== the host service starts"
 if [[ $systemd == true ]]; then
-  # the unit is of type notify: this returns once the host started the services
-  systemctl enable --now dbdatakit
-  systemctl is-active --quiet dbdatakit || { echo "the unit dbdatakit is not active"; exit 1; }
+  # the unit is of type notify and its start waits for the console's health check, which waits for its login's password: no waiting here
+  systemctl enable --now --no-block dbdatakit
 else
   echo "no systemd on this machine: the unit's command runs in the background"
   $(sed -n 's/^ExecStart=//p' "$unit") > "$work/host.log" 2>&1 &
   host_pid=$!
+fi
+
+# Each service writes its state section with its own login and waits for the login's password, which goes into its own store from standard input;
+# the host starts the console first and the others once the console is healthy, so each password is stored once the service's container takes it
+for name in console gateway runner workspace; do
+  for _ in $(seq 1 90); do
+    stored=false
+    docker exec -i "dbdatakit-$name" "dbdatakit-$name" secret set dbdatakit:server:state:host --stdin <<< "${passwords[$name]}" > "$work/secret.txt" 2>&1 \
+      && stored=true && break
+    sleep 2
+  done
+  [[ $stored == true ]] || { echo "the $name's login password could not be stored in its store:"; cat "$work/secret.txt"; exit 1; }
+  case $name in console) file=settings.yaml ;; gateway) file=config/server.yaml ;; *) file=server.yaml ;; esac
+  for _ in $(seq 1 60); do grep -q "Password=secret:" "/etc/dbdatakit/$name/$file" 2> /dev/null && break; sleep 2; done
+  grep -q "Username=${logins[$name]};Password=secret:dbdatakit:server:state:host" "/etc/dbdatakit/$name/$file" \
+    || { echo "the $name's state section does not name its login ${logins[$name]}:"; cat "/etc/dbdatakit/$name/$file"; exit 1; }
+  echo "the $name wrote its state section with its login ${logins[$name]}, and its password is in its store"
+done
+if [[ $systemd == true ]]; then
+  for _ in $(seq 1 100); do systemctl is-active --quiet dbdatakit && break; sleep 3; done
+  systemctl is-active --quiet dbdatakit || { echo "the unit dbdatakit is not active"; exit 1; }
 fi
 
 # Each service answers its health check, and the console lists the Gateway, the Runner and the Workspace at their containers' host names as ready

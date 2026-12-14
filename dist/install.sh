@@ -295,8 +295,8 @@ if [ "${HOST_SERVICE:-0}" = 1 ] && [ "$SYSTEM" = 1 ] && [ "$(uname -s)" = Linux 
   if ! { command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; } && [ ! -S /run/podman/podman.sock ]; then
     echo "Note: neither Docker nor rootful Podman answers on this machine; the host service starts the services on one of them. Install one before you start it." >&2
   fi
-  echo "Before the first start, write each service's state section in its host folder (docs/host-service.md, \"Install it on Linux\")."
-  echo "Then start the host service, which starts the services and joins them to the console: systemctl enable --now $EXE"
+  echo "Before the first start, name the state database in host.yaml and make each service's login (docs/host-service.md, \"Install it on Linux\")."
+  echo "Then start the host service, which starts the services and joins them to the console: systemctl enable --now --no-block $EXE"
 elif [ "${HOST_SERVICE:-0}" = 1 ]; then
   echo "Note: only a system install on Linux (--system, as root) sets up the host service; this one put the program in place only." >&2
 fi

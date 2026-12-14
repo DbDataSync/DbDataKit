@@ -484,10 +484,11 @@ class HostServiceInstallTests(DistTestCase):
         self.assertTrue((home / "data" / "hoster" / "hoster").exists())
         self.assertIn("only a system install on Linux (--system, as root) sets up the host service", r.stderr)
         template = (DIST / "install.sh").read_text()
-        for word in ('settings init --images "$WORK/images.json" --settings "$HOST_SETTINGS"', 'service unit --settings "$HOST_SETTINGS"', "systemctl enable --now $EXE"):
+        for word in ('settings init --images "$WORK/images.json" --settings "$HOST_SETTINGS"', 'service unit --settings "$HOST_SETTINGS"', "systemctl enable --now --no-block $EXE"):
             self.assertIn(word, template)
 
 
+@unittest.skipIf(os.name == "nt", "install.sh is for Linux and macOS")
 class BashInstallerTests(DistTestCase):
     def run_sh(self, home, *args):
         env = {**os.environ, "HOME": str(home), "XDG_DATA_HOME": str(home / "data")}
