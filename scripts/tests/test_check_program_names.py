@@ -71,6 +71,13 @@ class CheckProgramNames(unittest.TestCase):
         })
         self.assertEqual(["c.md"], sorted(p.split(":")[0] for p in problems))
 
+    def test_the_host_service_s_install_folder_and_its_service_command_are_not_the_console_s(self):
+        problems, _ = self.run_check({
+            "a.md": f"It puts the program in `/opt/{CONSOLE}` and links it; `{CONSOLE} service unit` prints the unit.\n",
+            "b.md": f"ExecStart=/opt/{CONSOLE}/dbdatakit-console server run\n",
+        })
+        self.assertEqual(["b.md"], sorted(p.split(":")[0] for p in problems))
+
     def test_an_old_install_folder_is_found(self):
         problems, _ = self.run_check({
             "a.md": f"`install.sh --system` installs it in `/opt/{GATEWAY}`.\n",
@@ -79,9 +86,8 @@ class CheckProgramNames(unittest.TestCase):
             "d.md": "It installs to `%ProgramFiles%\\DbDataGateway`.\n",
             "e.ps1": "$console = Join-Path $env:ProgramFiles 'DbDataKit\\dbdatakit-console.exe'\n",
             "f.cs": '[InlineData(@"C:\\Program Files\\DbDataRunner\\dbdatakit-runner.exe")]\n',
-            "g.md": f"`/opt/{CONSOLE}`\n",
         })
-        self.assertEqual(["a.md", "b.service", "c.cs", "d.md", "e.ps1", "f.cs", "g.md"], sorted(p.split(":")[0] for p in problems))
+        self.assertEqual(["a.md", "b.service", "c.cs", "d.md", "e.ps1", "f.cs"], sorted(p.split(":")[0] for p in problems))
 
     def test_an_old_program_typed_with_a_command_is_found_with_file_and_line(self):
         problems, _ = self.run_check({"docs/a.md": f"intro\n`{GATEWAY} server pair --max-role admin`\n", "s.sh": f"{CONSOLE} server run --listen https://x\n"})

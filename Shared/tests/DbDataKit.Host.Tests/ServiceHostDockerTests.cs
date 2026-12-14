@@ -72,8 +72,8 @@ public sealed class ServiceHostDockerTests : IClassFixture<ServiceHostDockerTest
             Assert.False(config["Privileged"]!.GetValue<bool>());
             Assert.Equal(["no-new-privileges"], Strings(config["SecurityOpt"]));
             Assert.Equal("no", config["RestartPolicy"]!["Name"]!.GetValue<string>());
-            // no variable but the image's own and the host's fixed ones for the service (the Gateway's management API on the container's addresses)
-            Assert.Equal(imageEnv.Concat(service.FixedVariables).Order(StringComparer.Ordinal), Strings(inspected["Config"]!["Env"]).Order(StringComparer.Ordinal));
+            // no variable but the image's own: the host gives none of its own to a container it serves no endpoint
+            Assert.Equal(imageEnv.Order(StringComparer.Ordinal), Strings(inspected["Config"]!["Env"]).Order(StringComparer.Ordinal));
             // two mounts: the service's host folder and its own volume; nothing else of the machine, no platform socket
             var mounts = inspected["Mounts"]!.AsArray().Select(m => (Type: m!["Type"]!.GetValue<string>(), Source: m["Source"]!.GetValue<string>(),
                 Name: m["Name"]?.GetValue<string>(), Destination: m["Destination"]!.GetValue<string>(), Rw: m["RW"]!.GetValue<bool>())).OrderBy(m => m.Destination).ToList();

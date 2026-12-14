@@ -15,7 +15,7 @@ file and the line, for any tracked text file that still uses an old program name
     (`dbdatarunner-v<version>-win-x64.zip`, `dbdatagateway-export-v...`), a dry run's artifact (`release-dbdataworkspace`), an image
     (`ghcr.io/<owner>/dbdatagateway`, `ghcr.io/<owner>/dbdatakit`), the `product` of a `dist.json` or of `dist/suite.json`. The console's old
     release name `dbdatakit` names the host service's release now: its tag `dbdatakit/v<version>`, its zip and its artifact are not hits;
-  * an old install folder: `/opt/dbdatagateway`, `/opt/dbdatakit` and `/opt/dbdatakit/dbdatakit-console` (the console's), `/etc/dbdatarunner`,
+  * an old install folder: `/opt/dbdatagateway`, `/opt/dbdatakit/dbdatakit-console` (the console's), `/etc/dbdatarunner`,
     `/var/lib/dbdataworkspace`, `%ProgramFiles%\DbDataGateway`, `C:\Program Files\DbDataKit\dbdatakit-console`.
 
 The four services' product ids are their programs' names too: what a server reports on `/version`, joins and announces itself with, the console's keys
@@ -118,6 +118,9 @@ def words_of(root, old):
         finally:
             check_docs_commands.PRODUCTS.clear()
             check_docs_commands.PRODUCTS.update(saved)
+    # the host service's program `dbdatakit` has a `service` command of its own (`dbdatakit service unit`)
+    if old == "dbdatakit":
+        words.discard("service")
     return words
 
 
@@ -157,7 +160,8 @@ def patterns(root):
     # the install folders
     for old in SERVERS:
         found.append((re.compile(r"/(?:opt|etc|var/lib|var/log)/" + old + r"(?![\w-])"), old, None))
-    found.append((re.compile(r"/opt/dbdatakit(?:/dbdatakit-console\b|(?![\w/.-]))"), "dbdatakit", None))
+    # `/opt/dbdatakit` is the host service's install folder now (install.sh --system); the console's program in it is still a hit
+    found.append((re.compile(r"/opt/dbdatakit/dbdatakit-console\b"), "dbdatakit", None))
     for old, windows in zip(SERVERS, WINDOWS_NAMES):
         found.append((re.compile(PROGRAM_FILES + r"(?i:" + windows + r")(?![\w-])"), old, None))
     found.append((re.compile(PROGRAM_FILES + r"(?i:DbDataKit)[\\/]+dbdatakit-console\b"), "dbdatakit", None))

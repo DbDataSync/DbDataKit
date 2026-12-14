@@ -128,6 +128,21 @@ release moves the entries into its notes and empties this file.
   `dbdatasync provisioning plan --from-cache` and `dbdatabuild project import --from-cache`, naming the file: delete it and refresh the catalog of each
   connection (the Catalog tab), then commit the new file.
 
+## The host service installs with install.sh on Linux
+
+- **New: `install.sh --system` installs the host service, `dbdatakit`, from its release.** It checks the release's zip and `images.json` against
+  `SHA256SUMS`, puts the program in `/opt/dbdatakit`, writes `/etc/dbdatakit/host.yaml` with each service's image and the runtime image of the release by its digest
+  (`dbdatakit settings init --images`) when the file is not there, and writes the systemd unit `dbdatakit` (`dbdatakit service unit`). The host's
+  zip carries its own .NET runtime, so the machine needs Docker or rootful Podman and nothing else. What to do: write each service's `state:` section
+  in its host folder, then `systemctl enable --now dbdatakit` (docs/host-service.md, "Install it on Linux").
+- **Changed: the Gateway's container image listens on its management port, 7822, on the container's addresses.** Before, it listened on the
+  container's loopback address, and the host service gave the Gateway's container a variable that widened it. The image still does not expose the
+  port. What to do: a `docker run` of the Gateway's image that publishes 7822 with `-p 7822:7822` now reaches the management API on every address of
+  the machine; publish it on the loopback address (`-p 127.0.0.1:7822:7822`) or not at all.
+- **Removed: the compose files of `dist/compose`.** CI's test of the images now installs the host service with `install.sh` and starts the services
+  through it. The apps test (docs/apps-testing.md) starts the console and the Gateway through the host service. What to do: a script that ran a
+  compose file of `dist/compose` starts the images with the host service instead (docs/host-service.md).
+
 ## Removed commands, servers and options are answered as unknown
 
 - **A command, option or server that was removed is answered as any unknown one, without a sentence about where its feature went.** `dbdatabuild server`, `service`, `health`, `state`, `secret`, `lineage`, `semantic publish` and `semantic rollback`, `dbdatasync server`, `dbdatastore server`, `service`, `health`, `state` and `secret`, `dbdatakit runner`, `dbdataworkspace publisher`, and `dbdatarunner package pair`, `package publish` and `package promote` say they are not a command or not a verb, with exit code 2. `dbdatasync package publish` refuses `--server` and `--code` as unknown options, `dbdatabuild project publish` refuses its former sending options the same way, and `dbdatagateway apps publish --to` prints its usage. The console refuses an announcement from a Build, Sync or Store server as a product it does not manage, and its Servers page no longer shows a note beside one still listed. What to do: remove such a server from the Servers page, and take the removed commands out of scripts; packages and apps reach a Runner or a Gateway through the console's deploy.

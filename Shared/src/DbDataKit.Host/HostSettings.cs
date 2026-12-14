@@ -73,17 +73,6 @@ public sealed record HostedService(SuiteService Service, string Image, IReadOnly
     public static string NameOf(SuiteService service) =>
         service.Program.StartsWith("dbdatakit-", StringComparison.Ordinal) ? service.Program["dbdatakit-".Length..] : service.Program;
 
-    /// <summary>
-    /// The variables the host gives the service's container, the same on every machine and never from the settings file. The Gateway's image keeps its
-    /// management API on the container's loopback address, where the console in its own container cannot call it; the host opens it on the
-    /// container's addresses, which only the containers of the Gateway's networks reach, since the host publishes only the ports the settings name.
-    /// </summary>
-    public IReadOnlyList<string> FixedVariables => Name switch
-    {
-        "gateway" => ["DBDATAKIT_Gateway__Management__Listen=https://0.0.0.0:7822"],
-        _ => [],
-    };
-
     /// <summary>The service whose short name is <paramref name="name"/>, or null.</summary>
     public static SuiteService? Find(string name) => SuiteServices.All.FirstOrDefault(s => NameOf(s) == name);
 }

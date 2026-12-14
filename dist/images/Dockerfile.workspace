@@ -3,9 +3,9 @@
 # builds apps is in bun/ beside the program.
 #   docker build -f dist/images/Dockerfile.workspace -t dbdatakit-workspace:dev dist/images      (after the base image, dbdatakit-base:dev)
 #   docker run -v /etc/dbdatakit/workspace:/data -v workspace-volume:/volume -e DBDATAKIT_STATE_WORKSPACE_ENGINE=postgres -e DBDATAKIT_STATE_WORKSPACE_CONNECTION=... dbdatakit-workspace:dev
-# The Workspace joins a console through a join request in /data (dist/compose/services.yml hands it one), and the console calls it back at the
-# container's host name on 7860. No sandbox launcher answers in the container, so an app build runs only where `sandbox: { missing: allow }` in
-# /data/server.yaml lets it run unsandboxed, with the `apps:` settings docs/apps.md describes.
+# The Workspace joins a console through a join request in /data, which the host service writes there (docs/host-service.md, "Joining the services"),
+# and the console calls it back at the container's host name on 7860. No sandbox launcher answers in the container, so an app build runs only where
+# `sandbox: { missing: allow }` in /data/server.yaml lets it run unsandboxed, with the `apps:` settings docs/apps.md describes.
 ARG BASE=dbdatakit-base:dev
 FROM ${BASE}
 RUN install -d -o 10104 -g 10104 -m 0700 /data /volume
