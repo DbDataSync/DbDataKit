@@ -184,16 +184,16 @@ Recommendation: A.
 
 ### CTRHOST-P28: the install starts the host service with a state container (default, awaiting the owner)
 
-CTRHOST-11's install writes `host.yaml` from the release's `images.json` and leaves the unit unstarted until the administrator writes each
-service's state (its own proposal, waiting with that task's branch). With a state container the host makes every login itself, so the install could start the unit at once if `host.yaml`
+The install (`docs/host-service.md`, "Install it on Linux") writes `host.yaml` from the release's `images.json` and leaves the unit unstarted until
+the administrator names the state database and makes each service's login (CTRHOST-P15). With a state container the host makes every login itself, so the install could start the unit at once if `host.yaml`
 named a PostgreSQL image.
 
 - A (built): nothing changes in the install; the administrator adds `state.image` (or `state.connection`) to `host.yaml`, then starts the unit.
 - B: the release pins a PostgreSQL image by digest in `images.json` (a new key, `state`), `dbdatakit settings init` writes `state: { engine: postgres,
   image: ... }` from it, and the install enables and starts the unit. It changes the release's image list (`release-images/1`, in `docs/formats.json`) and the
-  install (CTRHOST-11), so it is a task of its own.
+  install, so it is a task of its own.
 
-Recommendation: B, as a task of its own after CTRHOST-11 lands; a machine with an external server keeps editing `host.yaml` first.
+Recommendation: B, as a task of its own; a machine with an external server keeps editing `host.yaml` first.
 
 ## Needs from other subjects
 
