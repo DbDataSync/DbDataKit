@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using DbDataKit.Apps.Bundling;
 using DbDataKit.Sandbox;
+using DbDataKit.Testing.Host;
 
 namespace DbDataKit.Apps.Bundling.Tests;
 
@@ -12,7 +13,8 @@ namespace DbDataKit.Apps.Bundling.Tests;
 /// <c>sandbox.missing</c> decides: <c>refuse</c> fails the build naming it, and <c>allow</c> runs Bun as a build ran before the sandbox, in a
 /// network namespace with no route. The tests that start containers skip where no Docker engine answers on <c>/var/run/docker.sock</c> (or on
 /// <c>DBDATAKIT_TEST_CONTAINER_SOCKET</c>), and fail there with <c>DBDATAKIT_TEST_REQUIRE_DOCKER=true</c> (the Linux CI job sets it); the ones that
-/// run Bun need it on the path, as the other build tests do.
+/// run Bun need it on the path, as the other build tests do. The same builds run through the host service, as in the Workspace's container: Bun
+/// and the store are shares the host keeps, and the build's folder travels into and out of the run's volume.
 /// </summary>
 public sealed class SandboxedBuildTests : IClassFixture<SandboxedBuildTests.Engine>, IDisposable
 {
@@ -120,6 +122,67 @@ public sealed class SandboxedBuildTests : IClassFixture<SandboxedBuildTests.Engi
         Assert.All(connects, l => Assert.True(l.StartsWith("connect to ", StringComparison.Ordinal) && (l.Contains("Network is unreachable", StringComparison.Ordinal)
             || l.Contains("Connection refused", StringComparison.Ordinal)), said));
         Assert.False(fakes.Listener!.Pending(), "the listener saw a connection from the build");
+    }
+
+    [Fact]
+    public async Task Through_the_host_service_a_build_from_the_store_succeeds_and_says_it_ran_in_a_container_the_host_started()
+    {
+        engine.Need();
+        var bun = NeedBun();
+        Write("src/main.ts", "import { greeting } from 'lib';\ndocument.title = greeting('apps');\n");
+        var image = await InProcessHost.RuntimeImageAsync(engine.Docker, Image, Cancel);
+        try
+        {
+            await using var host = new InProcessHost(engine.Docker, image, root, "workspace");
+            var sandbox = new AppBuildSandbox(host.Client(Path.Combine(root, "runs")), SandboxMissing.Refuse, 512, 1, 256);
+
+            var result = await new BunAppBundler(bun) { Sandbox = sandbox }
+                .BundleAsync(new AppBundleRequest(Source, "src/main.ts", Output, PackageStore: VendoredPackageStore.Load(Store), Isolation: NetworkIsolation.Required), Cancel);
+
+            Assert.True(result.Succeeded, string.Join("; ", result.Diagnostics.Select(d => d.Message)));
+            Assert.Contains("Hello, ", File.ReadAllText(Path.Combine(Output, "main.js")));
+            Assert.Contains(BunAppBundler.HostSandboxedNote, result.Notes!);
+            Assert.DoesNotContain(result.Notes!, n => n.StartsWith(BunAppBundler.UnsandboxedNote, StringComparison.Ordinal));
+            // Bun and the store are shares of the host's, made once: a second build uses them as they are
+            var shares = await engine.Docker.ListVolumesAsync($"dbdatakit.host={host.Prefix}", Cancel);
+            Assert.Equal(2, shares.Count(v => v.StartsWith(host.Prefix + "-share-workspace-", StringComparison.Ordinal)));
+            var again = await new BunAppBundler(bun) { Sandbox = sandbox }
+                .BundleAsync(new AppBundleRequest(Source, "src/main.ts", Output, PackageStore: VendoredPackageStore.Load(Store)), Cancel);
+            Assert.True(again.Succeeded, string.Join("; ", again.Diagnostics.Select(d => d.Message)));
+        }
+        finally
+        {
+            await InProcessHost.RemoveImageAsync(engine.Docker, image);
+        }
+    }
+
+    [Fact]
+    public async Task Through_the_host_service_a_build_cannot_read_the_servers_state_folder_or_connect_anywhere_and_says_so()
+    {
+        engine.Need();
+        Write("src/main.ts", "document.title = 'x';\n");
+        var image = await InProcessHost.RuntimeImageAsync(engine.Docker, Image, Cancel);
+        try
+        {
+            await using var host = new InProcessHost(engine.Docker, image, root, "workspace");
+            var result = await new BunAppBundler(fakes.TryToEscape!) { Sandbox = new AppBuildSandbox(host.Client(Path.Combine(root, "runs")), SandboxMissing.Refuse, 512, 1, 256) }
+                .BundleAsync(new AppBundleRequest(Source, "src/main.ts", Output, PackageStore: VendoredPackageStore.Load(Store)), Cancel);
+
+            Assert.False(result.Succeeded);
+            var said = string.Join('\n', result.Diagnostics.Select(d => d.Message));
+            Assert.Contains("The bundler refused the source.", said);
+            Assert.Contains("No such file or directory", Line(said, "state:"));
+            Assert.DoesNotContain(FakeBundlerFixture.StateText, said);
+            var connects = said.Split('\n').Where(l => l.StartsWith("connect", StringComparison.Ordinal)).ToList();
+            Assert.Equal(2, connects.Count);
+            Assert.All(connects, l => Assert.True(l.StartsWith("connect to ", StringComparison.Ordinal) && (l.Contains("Network is unreachable", StringComparison.Ordinal)
+                || l.Contains("Connection refused", StringComparison.Ordinal)), said));
+            Assert.False(fakes.Listener!.Pending(), "the listener saw a connection from the build");
+        }
+        finally
+        {
+            await InProcessHost.RemoveImageAsync(engine.Docker, image);
+        }
     }
 
     [Fact]
