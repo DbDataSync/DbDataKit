@@ -37,7 +37,9 @@ public sealed class HostUpgradeDockerTests : IClassFixture<HostUpgradeDockerTest
 
     public ValueTask InitializeAsync()
     {
-        // the folder of the host folders must be closed to other accounts' writes, as /etc/dbdatakit is
+        // the folder of the host folders must be closed to other accounts' writes, as /etc/dbdatakit is; elsewhere than on Linux there are no
+        // Unix modes to set, and each test skips at engine.Need()
+        if (!OperatingSystem.IsLinux()) return ValueTask.CompletedTask;
         File.SetUnixFileMode(root, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute | UnixFileMode.GroupRead
             | UnixFileMode.GroupExecute | UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
         return ValueTask.CompletedTask;
