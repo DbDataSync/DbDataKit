@@ -177,6 +177,62 @@ public sealed class HostEndpointDockerTests : IClassFixture<HostEndpointDockerTe
         Assert.Contains("the gateway's container may not ask for sandboxed runs", refused.Stdout);
     }
 
+    [Fact]
+    public async Task An_image_of_this_release_runs_against_a_host_of_the_previous_version_of_the_host_api()
+    {
+        engine.Need();
+        var docker = engine.Docker!;
+        var image = await engine.ImageAsync(root, Cancel);
+        var settings = new HostSettings(DockerApi.DockerSocket, root, [new HostedService(SuiteServices.Runner, image, [])]) { Prefix = prefix, WatchSeconds = 1 };
+        var master = new HostMasterKey(settings.KeyFolder);
+        master.Ensure();
+        // the host of the release before: it answers version 1 only, as that host did
+        var previous = new HostApi(master.ServiceKey, log) { Versions = [DbDataKit.Secrets.Store.HostApiProtocol.PreviousVersion] };
+        await using var endpoints = new HostEndpoints(Path.Combine(AppContext.BaseDirectory, "relay"), previous, new DockerContainerProcesses(DockerApi.DockerSocket), log);
+        var host = new ServiceHost(settings, new DockerServiceContainers(docker), log) { Endpoints = endpoints };
+
+        var started = await host.StartAsync(Cancel);
+
+        Assert.All(started, s => Assert.Null(s.Problem));
+        var runner = host.ContainerName(settings.Services[0]);
+        // the image asks in version 2, is refused, and asks again in version 1: its store opens with the key the host gives it
+        Assert.StartsWith("ok stored-", await ResultAsync(docker, runner));
+        var key = await docker.ExecAsync(runner, ["sh", "-c", $"{Stand} key"], Cancel);
+        Assert.Equal((0, "key 32"), (key.ExitCode, key.Stdout.Trim()));
+        // a call of version 2 is one that host does not have
+        var health = await docker.ExecAsync(runner, ["sh", "-c", $"{Stand} health"], Cancel);
+        Assert.Equal((1, "The host service refused this container the health of its services: the host API has no call 'health'"), (health.ExitCode, health.Stdout.Trim()));
+    }
+
+    [Fact]
+    public async Task A_container_reads_its_own_health_and_output_and_the_gateway_s_is_refused_the_runner_s_output()
+    {
+        engine.Need();
+        var docker = engine.Docker!;
+        var image = await engine.ImageAsync(root, Cancel);
+        var settings = new HostSettings(DockerApi.DockerSocket, root,
+            [new HostedService(SuiteServices.Gateway, image, []), new HostedService(SuiteServices.Runner, image, [])]) { Prefix = prefix, WatchSeconds = 1 };
+        var master = new HostMasterKey(settings.KeyFolder);
+        master.Ensure();
+        var api = new HostApi(master.ServiceKey, log);
+        await using var endpoints = new HostEndpoints(Path.Combine(AppContext.BaseDirectory, "relay"), api, new DockerContainerProcesses(DockerApi.DockerSocket), log);
+        var host = new ServiceHost(settings, new DockerServiceContainers(docker), log) { Endpoints = endpoints };
+        api.Statuses = host.StatusAsync;
+        api.Logs = host.LogsAsync;
+        var started = await host.StartAsync(Cancel);
+        Assert.All(started, s => Assert.Null(s.Problem));
+        var gateway = host.ContainerName(settings.Services[0]);
+        await ResultAsync(docker, gateway);
+
+        var health = await docker.ExecAsync(gateway, ["sh", "-c", $"{Stand} health"], Cancel);
+        Assert.Equal((0, $"gateway running {image}"), (health.ExitCode, health.Stdout.Trim()));
+        var own = await docker.ExecAsync(gateway, ["sh", "-c", $"{Stand} logs"], Cancel);
+        Assert.Equal((0, "host-test-service serves"), (own.ExitCode, own.Stdout.Trim()));
+        var other = await docker.ExecAsync(gateway, ["sh", "-c", $"{Stand} logs runner"], Cancel);
+        Assert.Equal((1, "The host service refused this container its output: the endpoint of the gateway's container gives the gateway's own output only, never the runner's"),
+            (other.ExitCode, other.Stdout.Trim()));
+    }
+
     // what the stand-in wrote at its start, once it is there
     private async Task<string> ResultAsync(DockerApi docker, string container)
     {

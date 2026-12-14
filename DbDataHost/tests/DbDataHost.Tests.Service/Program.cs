@@ -6,6 +6,8 @@ using DbDataKit.Secrets.Windows;
 //   there, reads it back and writes the result to /volume/probe.result (`ok <value>` or `error <why>`), then waits until it is stopped.
 // host-test-service key [<service>]: asks the host's endpoint for a key (this container's own, or the one named) and prints `key <bytes>` or the
 //   refusal (exit 1).
+// host-test-service health: asks the host how the services are and prints a line for each, or the refusal (exit 1).
+// host-test-service logs [<service>]: asks the host for the output of this container (or of the one named) and prints it, or the refusal (exit 1).
 // host-test-service open <folder>: opens the secret store in <folder> and prints the secret `probe`, or why it cannot (exit 1).
 // host-test-service run: asks the host for a sandboxed run, as the Runner does: shares its own program, writes input.txt into the run's folder,
 //   listens on probe.sock there, runs `host-test-service probe` in the run and prints the run's result, its output and the out.txt it left.
@@ -16,6 +18,7 @@ var name = SecretName.Parse("dbdatakit:test:probe:value");
 switch (args)
 {
     case ["serve"]:
+        Console.WriteLine("host-test-service serves");
         string result;
         try
         {
@@ -55,6 +58,31 @@ switch (args)
             Console.WriteLine(e.Message);
             return 1;
         }
+    case ["health"]:
+        try
+        {
+            var endpoint = Environment.GetEnvironmentVariable(HostApiProtocol.VariableName) ?? throw new InvalidOperationException($"{HostApiProtocol.VariableName} is not set");
+            foreach (var service in HostApiProtocol.GetHealth(endpoint, TimeSpan.FromSeconds(10)))
+                Console.WriteLine($"{service.Service} {service.State ?? "none"} {service.Image}");
+            return 0;
+        }
+        catch (Exception e)
+        {
+            Console.WriteLine(e.Message);
+            return 1;
+        }
+    case ["logs", ..]:
+        try
+        {
+            var endpoint = Environment.GetEnvironmentVariable(HostApiProtocol.VariableName) ?? throw new InvalidOperationException($"{HostApiProtocol.VariableName} is not set");
+            Console.Write(HostApiProtocol.GetLogs(endpoint, 50, args.Length > 1 ? args[1] : null, TimeSpan.FromSeconds(10)));
+            return 0;
+        }
+        catch (Exception e)
+        {
+            Console.WriteLine(e.Message);
+            return 1;
+        }
     case ["open", var folder]:
         try
         {
@@ -79,7 +107,7 @@ switch (args)
     case ["probe"]:
         return await Sandboxed.ProbeAsync();
     default:
-        Console.Error.WriteLine("usage: host-test-service serve | key [<service>] | open <folder> | run | probe");
+        Console.Error.WriteLine("usage: host-test-service serve | key [<service>] | health | logs [<service>] | open <folder> | run | probe");
         return 2;
 }
 
