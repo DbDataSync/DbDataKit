@@ -142,6 +142,9 @@ other service reaches it by its name:
 | `dbdatakit-console-workspace` | the console and the Workspace |
 | `dbdatakit-gateway-runner` | the Gateway and the Runner |
 
+With `state.image`, each service also joins `dbdatakit-state-<service>`, which it shares with the state container alone ([A state container the
+host starts](#a-state-container-the-host-starts)).
+
 A network is made only when both of its services run on the machine. The Workspace shares a network with the console alone, so it cannot reach
 the Gateway or the Runner by name or by address. A service whose partners all run on other machines gets a network of its own,
 `dbdatakit-<service>`, so it still reaches the outside.
