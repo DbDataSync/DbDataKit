@@ -233,6 +233,73 @@ public sealed class HostEndpointDockerTests : IClassFixture<HostEndpointDockerTe
             (other.ExitCode, other.Stdout.Trim()));
     }
 
+    [Fact]
+    public async Task Two_runs_at_once_are_kept_apart_and_a_run_sees_no_service_s_socket_and_a_share_holds_only_files_of_its_own_service()
+    {
+        engine.Need();
+        var docker = engine.Docker!;
+        var image = await engine.ImageAsync(root, Cancel);
+        var runtime = await engine.RuntimeImageAsync(Cancel);
+        var settings = new HostSettings(DockerApi.DockerSocket, root,
+            [new HostedService(SuiteServices.Runner, image, []), new HostedService(SuiteServices.Workspace, image, [])]) { Prefix = prefix, WatchSeconds = 1, Runtime = runtime };
+        var master = new HostMasterKey(settings.KeyFolder);
+        master.Ensure();
+        var api = new HostApi(master.ServiceKey, log);
+        var processes = new DockerContainerProcesses(DockerApi.DockerSocket);
+        var relayFolder = Path.Combine(AppContext.BaseDirectory, "relay");
+        await using var endpoints = new HostEndpoints(relayFolder, api, processes, log);
+        api.Runs = new HostRuns(prefix, runtime, relayFolder, docker, processes, endpoints.OpenAsync, log);
+        var host = new ServiceHost(settings, new DockerServiceContainers(docker), log) { Endpoints = endpoints };
+        var started = await host.StartAsync(Cancel);
+        Assert.All(started, s => Assert.Null(s.Problem));
+        var runner = host.ContainerName(settings.Services[0]);
+        var workspace = host.ContainerName(settings.Services[1]);
+        await ResultAsync(docker, runner);
+        await ResultAsync(docker, workspace);
+
+        // run B leaves a file, a socket and a process named after a mark and holds on; run A, at the same time, looks for them
+        var (code, text, errors) = await docker.ExecAsync(runner, ["sh", "-c", $"{Stand} pair"], Cancel);
+
+        Assert.True(code == 0, $"{text}\n{errors}\n{log}");
+        TestContext.Current.TestOutputHelper?.WriteLine(text);
+        Assert.Matches("(?m)^b: held [0-9a-f]{32}$", text);
+        Assert.Contains("named after b's mark: none", text);
+        Assert.Contains("processes naming b's mark: 0 of ", text);
+        Assert.Contains("755 /input/test/host-test-service,", text);
+        // the only socket run A finds is its own relay's: neither run B's nor the services' host.sock and runs.sock
+        Assert.Contains("\nsockets: /tmp/dbdatakit-relay/probe.sock\n", text);
+        Assert.Contains("\nunix sockets bound: /tmp/dbdatakit-relay/probe.sock\n", text);
+        // its own volume, its share and the relay's folder, read only; no volume, folder or socket of a service or of run B
+        Assert.Contains("\nmounts: /host/relay,/input/test/host-test-service,/work\n", text);
+        Assert.Contains("\nwork: \n", text);
+        Assert.Contains("644 /input/test/host-test-service/host-test-service.dll", text);
+        Assert.Contains("share writable: no", text);
+        // run A's relay reaches run A's caller, though run B's caller listens on a socket of the same name
+        Assert.Contains("relay: run a's caller got ping from a", text);
+        Assert.Contains("a exit: 0", text);
+        Assert.Contains("b exit: 0", text);
+        Assert.Contains("a's folder: a.txt,probe.sock", text);
+        Assert.Matches("(?m)^b's folder: b-[0-9a-f]{32}\\.txt,probe.sock$", text);
+
+        // a share that holds a link is refused, as the launcher refuses one, and leaves no volume
+        var linked = await docker.ExecAsync(runner, ["sh", "-c", $"{Stand} share-link"], Cancel);
+        Assert.Equal("refused: The folder to share holds passwd, which is a link or not a file or a folder; a shared folder holds only files and folders.", linked.Stdout.Trim());
+
+        // the Workspace's runs never read the Runner's shares
+        var unshared = await docker.ExecAsync(workspace, ["sh", "-c", $"{Stand} unshared"], Cancel);
+        Assert.Equal("refused: The folder 'test/host-test-service' is not shared for the workspace's runs; share it first.", unshared.Stdout.Trim());
+
+        IReadOnlyList<string> volumes = [];
+        await Until(async () =>
+        {
+            volumes = await docker.ListVolumesAsync($"{ServiceContainerSpec.HostLabel}={prefix}", Cancel);
+            return !volumes.Any(v => v.StartsWith(prefix + "-run-", StringComparison.Ordinal));
+        }, $"the host removed both runs' volumes. {log}");
+        // the Runner's one share; neither the refused share nor any share of the Workspace's has a volume
+        Assert.Single(volumes, v => v.StartsWith(prefix + "-share-", StringComparison.Ordinal));
+        Assert.Single(volumes, v => v.StartsWith(prefix + "-share-runner-", StringComparison.Ordinal));
+    }
+
     // what the stand-in wrote at its start, once it is there
     private async Task<string> ResultAsync(DockerApi docker, string container)
     {

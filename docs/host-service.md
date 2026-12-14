@@ -666,7 +666,8 @@ same container platform as the services. The container of a run has:
 - the account 65534 (`nobody`), a read-only root and an in-memory `/tmp`;
 - no capabilities, `no-new-privileges` and a small init as its first process;
 - the limits on memory, CPUs, processes and time that the request asks for, within the same ceilings as the launcher's defaults;
-- a fresh volume of its own at `/work`, and each folder the service shared at `/input/<path>`, read only.
+- a fresh volume of its own at `/work`, and each folder the service shared at `/input/<path>`, read only;
+- the host's `relay` folder at `/host/relay`, read only, for the run's relay.
 
 The run sees no file of the service's container, so it never sees the service's keytab, ticket cache or secret store. Its variables are the ones
 the request names: no `KRB5*` variable and no `DBDATAKIT_HOST_ENDPOINT` reach it.
@@ -693,6 +694,25 @@ A service shares the files its runs read, such as a package version or the Bun p
 each shared folder in a volume of its own, filled once by a container that runs `tar -x` and then mounted read only into each run that names it. A
 share belongs to the service that made it: the Runner's runs never see the Workspace's shares. A second `share` of the same path answers
 `{"shared":true}` without taking any files, so every run reads the same files until the host restarts.
+
+The host checks a share's files as the launcher checks a folder it seals ([sandbox.md](sandbox.md#sharing-files-with-runs)). It reads the service's
+archive entry by entry and passes only folders and regular files on to `tar -x`. Folders, and files with an execute bit, get mode 0755; other files
+get mode 0644. When the archive holds a link, a device, a pipe or a name outside the folder, the host refuses the share and removes the volume it
+was filling:
+
+```
+{"api":1,"call":"share","path":"apps/bun/4f1c..."}   -> {"error":"The folder to share holds bun, which is a link or not a file or a folder; a
+                                                         shared folder holds only files and folders."}
+```
+
+Two runs at once never see each other, also when they are runs of the same service:
+
+- Each run has a container and a volume of its own. Its container mounts only its own volume, the shares its request names and the relay folder,
+  so a run finds no folder of another run, as no caller can list the launcher's `runs` folder.
+- A run's processes, `/tmp` and sockets belong to its container. The only socket a run finds is its relay's. The services' `host.sock` and
+  `runs.sock` are not in its container.
+- The host names the run on each connection it carries to the service. The service joins the connection to the socket in that run's folder, so a
+  run reaches only its own caller, also when two runs name sockets of the same name.
 
 The image of the runs is the one `runtime` names. It must have a folder `/work` that the account 65534 owns, which the release's runtime image
 has. A new volume takes the owner of the image's folder it is mounted on, so an image without it fails each run with:

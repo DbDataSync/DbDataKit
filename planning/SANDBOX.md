@@ -255,8 +255,8 @@ the folders a run reads.
 - The sandbox account may write only its run's folder, and only it and the calling service reach that folder; a package's files reach `shared`
   through a share the launcher seals (`docs/sandbox.md`, "A run and its folder" and "Sharing files with runs").
 
-The plan CONTAINERS reopens this choice for runs started by the host service beside the service containers (CTRSANDBOX-2): wslc has no
-volume subpaths, so a run gets a volume of its own or a host folder. Two other ways were compared and not used: named volumes with a subpath (Docker 26 and later), which ties the layout to Docker's volumes and was
+Runs that the host service starts beside the service containers each get a volume of their own (`docs/host-service.md`, "Sandboxed runs"),
+since wslc has no volume subpaths. Two other ways were compared and not used: named volumes with a subpath (Docker 26 and later), which ties the layout to Docker's volumes and was
 not checked on Podman; and a launcher that translates paths by asking the platform for the calling container's mounts, which has to find the
 calling container from its process and breaks when a mount changes.
 
