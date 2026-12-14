@@ -29,37 +29,18 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, ubuntu-26.04]
+        os: [ubuntu-26.04]
+        n: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
-      - name: Show apt's configuration
+      - name: Show apt's sources and what update sees
         run: |
           echo "ImageOS=$ImageOS ImageVersion=$ImageVersion"
-          cat /etc/os-release
-          apt --version || true
-          for f in /etc/apt/sources.list /etc/apt/sources.list.d/*; do echo "--- $f"; cat "$f" 2>/dev/null; done
-          echo "--- apt-mirrors.txt"; cat /etc/apt/apt-mirrors.txt || true
-          echo "--- apt.conf.d"; ls -la /etc/apt/apt.conf.d; for f in /etc/apt/apt.conf.d/*; do echo "== $f"; cat "$f"; done
-          echo "--- lists"; ls -la /var/lib/apt/lists | head -50
-          apt-config dump | grep -i -E "snapshot|sources|Dir::Etc" || true
-      - name: apt-get update and policy
-        run: |
-          sudo apt-get -o APT::Update::Error-Mode=any update -q || echo "update failed: $?"
-          apt-cache policy unixodbc-dev unixodbc fonts-liberation fonts-noto-color-emoji xfonts-scalable fonts-wqy-zenhei fonts-freefont-ttf || true
-          ls -la /var/lib/apt/lists | head -50
-      - name: Add Microsoft's package source and install like the gateway job
-        env:
-          ACCEPT_EULA: Y
-        run: |
-          curl -fsSL --retry 5 --retry-all-errors -O "https://packages.microsoft.com/config/ubuntu/$(lsb_release -rs)/packages-microsoft-prod.deb"
-          sudo dpkg -i packages-microsoft-prod.deb
-          sudo --preserve-env=ACCEPT_EULA scripts/apt-install.sh --archives .apt-archives/none msodbcsql18 unixodbc-dev
-          odbcinst -q -d
-      - name: Playwright's dry run for Chromium
-        working-directory: DbDataKit/tests/DbDataKit.Server.Web.Tests
-        run: |
-          npm ci
-          npx --no-install playwright --version
-          npx --no-install playwright install-deps --dry-run chromium || true
+          ls -la /etc/apt/sources.list.d/ /etc/apt/apt-mirrors.txt || true
+          for f in /etc/apt/sources.list /etc/apt/sources.list.d/* /etc/apt/apt-mirrors.txt /etc/cloud/templates/sources.list.ubuntu.deb822.tmpl; do echo "--- $f"; grep -v '^#' "$f" 2>/dev/null | grep -v '^$'; done
+          ls /etc/apt/apt.conf.d/
+          sudo apt-get update 2>&1 | grep -v '^Get:[0-9]* .*Translation\|Packages' || true
+          apt-cache policy | head -30
+          apt-cache policy unixodbc-dev fonts-liberation | head -20
+          echo "PROBE-RESULT $(apt-cache show unixodbc-dev >/dev/null 2>&1 && echo found || echo MISSING)"
