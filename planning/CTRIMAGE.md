@@ -47,42 +47,6 @@ Before any of it is built, a spike proves the parts the design rests on, on Wind
 
 ## Proposed decisions
 
-### CTRIMAGE-P57: the host service's release takes the console's old release name `dbdatakit` (default, awaiting the owner)
-
-**Scenario.** The suite release tags the host service `dbdatakit/v2026.12.20.1415` and publishes its install files into the fixed release
-`dbdatakit/dist`. That fixed release, `dbdatakit/dist-beta` and `dbdatakit/dist-snapshot`, and the tags `dbdatakit/v2026.11.13.1657-beta` and older,
-are the console's from before its rename to `dbdatakit-console`. A stable release replaces `install.sh` in `dbdatakit/dist` with the host's, but the
-console's old `install.ps1`, `dbdatakit.json` (Scoop) and `dbdatakit.msi` stay there beside it, and `scoop install` of that manifest still installs an
-old console. `scripts/check_program_names.py` no longer flags the tag, zip and artifact names `dbdatakit` (the host's now); it still flags
-`ghcr.io/<owner>/dbdatakit` and the other old uses. `scripts/check_compatibility.py` still counts `dbdatakit/v...` tags as the console's earlier
-releases; since the host is released only with the console, the console's own tag of the same version wins, so the check reads the same commit.
-
-**Options.**
-
-1. As built (the default): the release name is the program's, `dbdatakit`, as for every service; the owner deletes the three old fixed releases
-   `dbdatakit/dist*` and their tags before the first release that holds the host service (`scripts/branches-to-delete.txt` deletes branches, not
-   releases, so by hand: `gh release delete dbdatakit/dist --cleanup-tag`, and the same for `dist-beta` and `dist-snapshot`).
-2. Release the host service as `dbdatakit-host` (tag `dbdatakit-host/v<version>`, zip `dbdatakit-host-v<version>-linux-x64.zip`), with the program
-   still `dbdatakit`. No old release shares its name, but its release name is no longer its program's.
-
-**Recommendation.** Option 1, with the old fixed releases deleted.
-
-### CTRIMAGE-P58: the host service's zip needs the .NET 10 runtime on the machine (default, awaiting the owner)
-
-**Scenario.** An administrator installs the host service on an Ubuntu machine with Docker. The zip `dbdatakit-v<version>-linux-x64.zip` is
-framework-dependent, like every product's Linux zip, so the machine needs the .NET 10 runtime (`requiresDotnet: 10.0` in `DbDataHost/dist.json`)
-before `dbdatakit serve` starts. The relay in `relay/` runs with the `dotnet` of each service's image either way.
-
-**Options.**
-
-1. As built (the default): framework-dependent, about 1 MB; the install puts the .NET 10 runtime on the machine.
-2. Self-contained for linux-x64 (`--self-contained true` in `DbDataHost/scripts/package.sh`, `requiresDotnet` removed), about 30 MB more: the
-   machine needs Docker or Podman only, and the host's runtime is upgraded with the host's release, not by the machine's package manager. A change of
-   one line; the install (CTRHOST-11) then installs no .NET.
-
-**Recommendation.** Option 1 until CTRHOST-11 decides how the install sets up the machine; option 2 is worth it if that install would otherwise add a
-.NET runtime only for the host.
-
 ### CTRIMAGE-P59: a dry run builds and pushes the images to a registry on the runner (default, awaiting the owner)
 
 **Scenario.** A worker dispatches `suite-release.yml` on its branch with `-f snapshot=true -f dry_run=true`. The job `images` builds the six
@@ -117,7 +81,6 @@ pushed with it.
 3. A product released alone looks up the runtime image of the newest suite release and names it: its sandbox then runs an image of another commit.
 
 **Recommendation.** Option 1.
-
 
 ## Shared areas touched
 
