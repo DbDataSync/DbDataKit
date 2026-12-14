@@ -607,23 +607,16 @@ The host's own commands are `serve`, `check`, `status`, `key`, `service unit`, `
 is the console's: the host runs `dbdatakit-console` with the same words in the console's running container, as the console's account, and prints what
 the console answers. The console's exit code is the command's exit code.
 
-```
-$ sudo dbdatakit instance list
-runner  https://runner:7840  dbdatakit-runner 0.9.0  ready
-```
-
-runs `dbdatakit-console instance list` in the container `dbdatakit-console`. `--settings <file>` among the words names the host's settings file and is not
-passed on.
+For example, `sudo dbdatakit instance list` runs `dbdatakit-console instance list` in the container `dbdatakit-console` and prints the servers the <!-- retired-name-ok -->
+console lists, such as `runner  https://runner:7840  dbdatakit-runner 0.9.0  ready`. `--settings <file>` among the words names the host's settings
+file and is not passed on.
 
 The console's answer is text that the host prints, never a command that the host runs. Before printing it, the host removes every control character
 except the newline and the tab, and the characters that reverse the direction of text, so an answer cannot move the terminal's cursor, change its
 title or hide part of a line. The host prints at most 4,194,304 characters of each stream and says when it cut one.
 
-What is piped into the command reaches the console's command on its standard input, up to 1 MiB, so a secret is never an argument:
-
-```
-$ sudo dbdatakit secret set dbdatakit:server:state:host --stdin < console-password.txt
-```
+What is piped into the command reaches the console's command on its standard input, up to 1 MiB, so a secret is never an argument. For example,
+`sudo dbdatakit secret set dbdatakit:server:state:host --stdin < console-password.txt` stores the console's state password in its own store. <!-- retired-name-ok -->
 
 When standard input is a terminal, the console's command gets nothing on it, and a command that asks a question cannot be answered.
 
