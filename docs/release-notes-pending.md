@@ -131,7 +131,7 @@ release moves the entries into its notes and empties this file.
 ## The host service installs with install.sh on Linux
 
 - **New: `install.sh --system` installs the host service, `dbdatakit`, from its release.** It checks the release's zip and `images.json` against
-  `SHA256SUMS`, puts the program in `/opt/dbdatakit`, writes `/etc/dbdatakit/host.yaml` with each service's image of the release by its digest
+  `SHA256SUMS`, puts the program in `/opt/dbdatakit`, writes `/etc/dbdatakit/host.yaml` with each service's image and the runtime image of the release by its digest
   (`dbdatakit settings init --images`) when the file is not there, and writes the systemd unit `dbdatakit` (`dbdatakit service unit`). The host's
   zip carries its own .NET runtime, so the machine needs Docker or rootful Podman and nothing else. What to do: write each service's `state:` section
   in its host folder, then `systemctl enable --now dbdatakit` (docs/host-service.md, "Install it on Linux").

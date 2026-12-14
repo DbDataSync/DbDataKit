@@ -92,6 +92,7 @@ grep -qx "User=root" "$unit" || { echo "the unit does not run as root"; exit 1; 
 for name in console gateway runner workspace; do
   grep -qx "    image: ${images[$name]}" /etc/dbdatakit/host.yaml || { cat /etc/dbdatakit/host.yaml; echo "host.yaml does not name the $name's image of the release"; exit 1; }
 done
+grep -qx "runtime: ${images[runtime]}" /etc/dbdatakit/host.yaml || { cat /etc/dbdatakit/host.yaml; echo "host.yaml does not name the runtime image of the release"; exit 1; }
 [[ $(stat -c '%U %a' /etc/dbdatakit) == "root 755" ]] || { echo "/etc/dbdatakit is not root's with mode 755: $(stat -c '%U %a' /etc/dbdatakit)"; exit 1; }
 echo "the install put the program, the unit and host.yaml with each image by its digest in place"
 

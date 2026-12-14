@@ -165,6 +165,8 @@ public sealed class HostProgramTests : IDisposable
         Assert.Equal(["console", "gateway", "runner", "workspace"], settings.Services.Select(s => s.Name));
         Assert.Equal($"ghcr.io/example/dbdatakit-runner@{Digest}", settings.Services.Single(s => s.Name == "runner").Image);
         Assert.Equal([7800], settings.Services.Single(s => s.Name == "console").Publish);
+        // the runtime image sandboxed runs start from, from the release too
+        Assert.Contains($"runtime: ghcr.io/example/dbdatakit-runtime@{Digest}\n", File.ReadAllText(path));
         // the folder that holds the services' host folders is root's and closed to writes by others, as the host requires
         Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute | UnixFileMode.GroupRead | UnixFileMode.GroupExecute
             | UnixFileMode.OtherRead | UnixFileMode.OtherExecute, File.GetUnixFileMode(Path.GetDirectoryName(path)!));

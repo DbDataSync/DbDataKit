@@ -79,12 +79,16 @@ public static partial class HostInstall
                 throw new HostSettingsException($"{path}: `images.{name}` is '{text}', which is not an image named by its digest, like `<image>@sha256:<digest>`.");
             found[name] = text;
         }
-        return new ReleaseImages(version, found);
+        if (!images.TryGetProperty("runtime", out var runtime) || runtime.ValueKind != JsonValueKind.String || runtime.GetString() is not { } runtimeImage)
+            throw new HostSettingsException($"{path}: `images.runtime` is missing; the release lists the runtime image of sandboxed runs.");
+        if (!Digested().IsMatch(runtimeImage))
+            throw new HostSettingsException($"{path}: `images.runtime` is '{runtimeImage}', which is not an image named by its digest, like `<image>@sha256:<digest>`.");
+        return new ReleaseImages(version, found, runtimeImage);
     }
 
     /// <summary>
     /// A first settings file for the release's images: every service of the suite on this machine, each with the release's image and the ports it
-    /// publishes by default.
+    /// publishes by default, and the runtime image sandboxed runs start from.
     /// </summary>
     public static string SettingsText(ReleaseImages release)
     {
@@ -92,6 +96,7 @@ public static partial class HostInstall
             .Append("# The host service's settings (docs/host-service.md, \"The settings file\"), first written by the install from the images of release ")
             .Append(release.Version).Append(".\n")
             .Append("schema: ").Append(HostSettingsFile.Schema).Append('\n')
+            .Append("runtime: ").Append(release.Runtime).Append('\n')
             .Append("services:\n");
         foreach (var service in Hosting.Startup.SuiteServices.All)
         {
@@ -145,5 +150,5 @@ public static partial class HostInstall
     private static partial Regex Digested();
 }
 
-/// <summary>The images of one release: its version and each service's image, by the names the settings file uses.</summary>
-public sealed record ReleaseImages(string Version, IReadOnlyDictionary<string, string> Images);
+/// <summary>The images of one release: its version, each service's image by the names the settings file uses, and the runtime image of sandboxed runs.</summary>
+public sealed record ReleaseImages(string Version, IReadOnlyDictionary<string, string> Images, string Runtime);

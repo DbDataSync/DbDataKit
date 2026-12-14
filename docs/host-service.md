@@ -51,7 +51,7 @@ The install does four things:
    before anything is copied.
 2. It puts the program in `/opt/dbdatakit` and links it as `/usr/local/bin/dbdatakit`.
 3. When `/etc/dbdatakit/host.yaml` is not there, it writes the file with `dbdatakit settings init --images images.json`. The file names the four
-   services, each with its image of the release by its digest. The install makes the folder `/etc/dbdatakit` owned by root, with mode 0755.
+   services, each with its image of the release by its digest, and the release's runtime image of sandboxed runs as `runtime`. The install makes the folder `/etc/dbdatakit` owned by root, with mode 0755.
 4. It writes the unit `/etc/systemd/system/dbdatakit.service`, which `dbdatakit service unit` prints, and has systemd read it again.
 
 The unit runs `dbdatakit serve` as root. The host service may write only in `/etc/dbdatakit`, where the services' host folders and the master key
