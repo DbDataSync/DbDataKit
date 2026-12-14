@@ -38,6 +38,7 @@ public sealed class HostEndpointDockerTests : IClassFixture<HostEndpointDockerTe
             using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(1));
             foreach (var id in await docker.ListAsync($"{ServiceContainerSpec.HostLabel}={prefix}", timeout.Token)) await docker.RemoveAsync(id, timeout.Token);
             await docker.RemoveNetworkAsync($"{prefix}-gateway-runner", timeout.Token);
+            foreach (var volume in await docker.ListVolumesAsync($"{ServiceContainerSpec.HostLabel}={prefix}", timeout.Token)) await docker.RemoveVolumeAsync(volume, timeout.Token);
             foreach (var service in new[] { "gateway", "runner" }) await docker.RemoveVolumeAsync($"{prefix}-{service}", timeout.Token);
         }
         // the services wrote into their host folders as their own account; the test's account may not delete what root's stand-in account made
@@ -113,6 +114,66 @@ public sealed class HostEndpointDockerTests : IClassFixture<HostEndpointDockerTe
         Assert.Equal(2, log.Count("The host serves the runner's endpoint in its container."));
     }
 
+    [Fact]
+    public async Task The_runner_s_container_asks_the_host_for_a_run_that_sees_only_its_own_files_no_network_and_no_kerberos_and_reaches_the_runner_through_the_relay()
+    {
+        engine.Need();
+        var docker = engine.Docker!;
+        var image = await engine.ImageAsync(root, Cancel);
+        var runtime = await engine.RuntimeImageAsync(Cancel);
+        var settings = new HostSettings(DockerApi.DockerSocket, root,
+            [new HostedService(SuiteServices.Gateway, image, []), new HostedService(SuiteServices.Runner, image, [])]) { Prefix = prefix, WatchSeconds = 1, Runtime = runtime };
+        var master = new HostMasterKey(settings.KeyFolder);
+        master.Ensure();
+        var api = new HostApi(master.ServiceKey, log);
+        var processes = new DockerContainerProcesses(DockerApi.DockerSocket);
+        var relayFolder = Path.Combine(AppContext.BaseDirectory, "relay");
+        await using var endpoints = new HostEndpoints(relayFolder, api, processes, log);
+        api.Runs = new HostRuns(prefix, runtime, relayFolder, docker, processes, endpoints.OpenAsync, log);
+        var host = new ServiceHost(settings, new DockerServiceContainers(docker), log) { Endpoints = endpoints };
+        var started = await host.StartAsync(Cancel);
+        Assert.All(started, s => Assert.Null(s.Problem));
+        var runner = host.ContainerName(settings.Services[1]);
+        var gateway = host.ContainerName(settings.Services[0]);
+        await ResultAsync(docker, runner);
+
+        // the Runner has a ticket cache and a keytab of its own, and the variable that names the cache; none of it reaches the run
+        var (made, _, madeErrors) = await docker.ExecAsync(runner, ["sh", "-c", "echo cache > /volume/krb5cc_10103 && echo key > /volume/runner.keytab"], Cancel);
+        Assert.True(made == 0, madeErrors);
+        var (code, text, errors) = await docker.ExecAsync(runner, ["sh", "-c", $"KRB5CCNAME=FILE:/volume/krb5cc_10103 KRB5_KTNAME=/volume/runner.keytab {Stand} run"], Cancel);
+
+        Assert.True(code == 0, $"{text}\n{errors}\n{log}");
+        Assert.Contains("limits: ", text);
+        Assert.Contains("uid: 65534", text);
+        var variables = text.Split('\n').Single(l => l.StartsWith("variables: ", StringComparison.Ordinal));
+        Assert.Contains("PROBE", variables);
+        Assert.DoesNotContain("KRB5", variables);
+        Assert.DoesNotContain("DBDATAKIT_HOST_ENDPOINT", variables);
+        Assert.Contains("kerberos files: none", text);
+        // its own volume and the share, and neither the Runner's host folder nor its volume
+        Assert.Contains("mounts: /input/test/host-test-service,/work", text);
+        Assert.Contains("input: hello from the caller", text);
+        Assert.Contains("network: failed", text);
+        Assert.Contains("caller: pong ping", text);
+        Assert.Contains("out: made in the run", text);
+
+        // the host removes the run's container and volume once the run closed; the share stays for the Runner's next run
+        IReadOnlyList<string> volumes = [];
+        await Until(async () =>
+        {
+            volumes = await docker.ListVolumesAsync($"{ServiceContainerSpec.HostLabel}={prefix}", Cancel);
+            return (await docker.ListAsync($"{ServiceContainerSpec.HostLabel}={prefix}", Cancel)).Count == 2
+                && !volumes.Any(v => v.StartsWith(prefix + "-run-", StringComparison.Ordinal));
+        }, $"the host removed the run's container and volume. {log}");
+        Assert.Empty(await docker.ListAsync(HostRuns.RunLabel, Cancel));
+        Assert.Single(volumes, v => v.StartsWith(prefix + "-share-runner-", StringComparison.Ordinal));
+
+        // the Gateway may not ask for runs
+        var refused = await docker.ExecAsync(gateway, ["sh", "-c", $"{Stand} run"], Cancel);
+        Assert.Equal(1, refused.ExitCode);
+        Assert.Contains("the gateway's container may not ask for sandboxed runs", refused.Stdout);
+    }
+
     // what the stand-in wrote at its start, once it is there
     private async Task<string> ResultAsync(DockerApi docker, string container)
     {
@@ -184,6 +245,9 @@ public sealed class HostEndpointDockerTests : IClassFixture<HostEndpointDockerTe
         /// <summary>The stand-in image's base: the .NET runtime, which runs the stand-in and the relay.</summary>
         public const string BaseImage = "mcr.microsoft.com/dotnet/runtime:10.0-alpine";
 
+        /// <summary>The base of the runtime image of the runs, as <c>dist/images/Dockerfile.runtime</c> has it: the .NET runtime with GNU tar.</summary>
+        public const string RuntimeBase = "mcr.microsoft.com/dotnet/runtime:10.0";
+
         private string? missing;
         private readonly List<string> images = [];
 
@@ -206,6 +270,7 @@ public sealed class HostEndpointDockerTests : IClassFixture<HostEndpointDockerTe
             {
                 using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(5));
                 if (!await Docker.ImageExistsAsync(BaseImage, timeout.Token)) await Docker.PullAsync(BaseImage, timeout.Token);
+                if (!await Docker.ImageExistsAsync(RuntimeBase, timeout.Token)) await Docker.PullAsync(RuntimeBase, timeout.Token);
             }
             catch (Exception e) when (e is HttpRequestException or SocketException or InvalidOperationException or OperationCanceledException or ContainerPlatformUnavailableException)
             {
@@ -252,6 +317,37 @@ public sealed class HostEndpointDockerTests : IClassFixture<HostEndpointDockerTe
                     ["Cmd"] = new JsonArray("dotnet", "/opt/service/host-test-service.dll", "serve"),
                     ["Labels"] = new JsonObject { ["dbdatakit.test.mark"] = Guid.NewGuid().ToString("N") },
                 };
+                using var committed = await Http().PostAsJsonAsync($"commit?container={maker}", config, cancel);
+                var body = await committed.Content.ReadAsStringAsync(cancel);
+                Assert.True(committed.IsSuccessStatusCode, $"commit failed: {body}");
+                var id = JsonNode.Parse(body)!["Id"]!.GetValue<string>();
+                images.Add(id);
+                return id;
+            }
+            finally
+            {
+                await Docker.RemoveAsync(maker, CancellationToken.None);
+            }
+        }
+
+        /// <summary>
+        /// The runtime image of the runs, by its id, made as <c>dist/images/Dockerfile.runtime</c> makes it: the .NET runtime with <c>/work</c> owned by
+        /// 65534, which is its <c>USER</c>.
+        /// </summary>
+        public async Task<string> RuntimeImageAsync(CancellationToken cancel)
+        {
+            var maker = await Docker!.CreateAsync(new JsonObject
+            {
+                ["Image"] = RuntimeBase,
+                ["User"] = "0",
+                ["Cmd"] = new JsonArray("sh", "-c", "install -d -o 65534 -g 65534 -m 0700 /work"),
+                ["Labels"] = new JsonObject { [ServiceContainerSpec.HostLabel] = "test-image" },
+            }, cancel);
+            try
+            {
+                await Docker.StartAsync(maker, cancel);
+                Assert.Equal(0, await Docker.WaitAsync(maker, cancel));
+                var config = new JsonObject { ["User"] = "65534:65534", ["Labels"] = new JsonObject { ["dbdatakit.test.mark"] = Guid.NewGuid().ToString("N") } };
                 using var committed = await Http().PostAsJsonAsync($"commit?container={maker}", config, cancel);
                 var body = await committed.Content.ReadAsStringAsync(cancel);
                 Assert.True(committed.IsSuccessStatusCode, $"commit failed: {body}");
