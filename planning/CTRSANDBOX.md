@@ -52,9 +52,6 @@ shared volume to cross, the host carries the run's relay across sessions, as it 
 
 ## Needs from other subjects
 
-- CTRHOST-11: the install writes `runtime:` into `/etc/dbdatakit/host.yaml`, with the image `runtime` of the release's `images.json`, so the host
-  serves sandboxed runs after an install (`docs/host-service.md`, "The settings file"). Without the line, every run of author code on that machine
-  does what `sandbox.missing` says.
 - RUNNER-2 and RUNNER-3 (limits per task, an account per task) are to be rewritten against runs started by the host service: a run's limits and
   user are the container's.
 
@@ -70,7 +67,7 @@ Runner does what `sandbox.missing` says (refuse, unless she set `allow`).
 - Option 2: required whenever `services` lists the Runner or the Workspace; a missing line stops the host's start, naming the key.
 - Option 3: no key; the host reads the image `runtime` from the release's `images.json` beside its program.
 
-Recommendation: option 1, with the install writing the line (a need on CTRHOST-11). Option 2 would stop a host whose services need no sandbox;
+Recommendation: option 1, with the install writing the line (built: `docs/host-service.md`, "Install it on Linux"). Option 2 would stop a host whose services need no sandbox;
 option 3 ties the host to a file a development host does not have.
 
 ### CTRSANDBOX-P4: a service in a host container always asks the host for runs (default, awaiting the owner)
