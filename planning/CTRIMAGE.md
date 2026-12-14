@@ -47,24 +47,6 @@ Before any of it is built, a spike proves the parts the design rests on, on Wind
 
 ## Proposed decisions
 
-### CTRIMAGE-P59: a dry run builds and pushes the images to a registry on the runner (default, awaiting the owner)
-
-**Scenario.** A worker dispatches `suite-release.yml` on its branch with `-f snapshot=true -f dry_run=true`. The job `images` builds the six
-images, checks them, starts the console's image on PostgreSQL and the export image's browser, then starts a registry container on the runner
-(`registry:2` on 127.0.0.1:5000) and pushes the images there. Their digests go into the dry run's `images.json` under the names people would pull
-(`ghcr.io/<owner>/dbdatakit-console@sha256:...`), which nobody can pull, and into the Runner's and the Workspace's zips. A snapshot that is not a dry
-run still builds no images. The dry run's install tests (`suite-install-linux` and the Windows ones) then install a sandbox launcher whose `dotnet`
-image cannot be pulled, so its probe fails; the install script reports that as a note and goes on.
-
-**Options.**
-
-1. As built (the default): the dry run runs the same push and digest steps as a release, against a registry that disappears with the job.
-2. Push a dry run's images to GHCR under a tag of their own (`dryrun-<version>`): the digests can be pulled and tried, but every dry run leaves
-   images in the registry that need cleaning up.
-3. A dry run builds and checks the images but pushes nothing and writes no digests: `images.json` is then only checked on a real release.
-
-**Recommendation.** Option 1.
-
 ### CTRIMAGE-P60: `images.json` is an asset of the host service's release, and a product released alone keeps the repository's runtimes (default, awaiting the owner)
 
 **Scenario.** Ben upgrades his machine to the suite release 2026.12.20.1415. He downloads `images.json` from the release `dbdatakit/v2026.12.20.1415`
