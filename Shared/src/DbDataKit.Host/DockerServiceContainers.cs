@@ -27,6 +27,7 @@ public sealed class DockerServiceContainers(DockerApi api) : IServiceContainers
         return new ServiceImage(found["Id"]!.GetValue<string>(), found["Config"]?["User"]?.GetValue<string>() ?? "")
         {
             Volumes = found["Config"]?["Volumes"] is JsonObject volumes ? [.. volumes.Select(v => v.Key)] : [],
+            RepoDigests = found["RepoDigests"] is JsonArray digests ? [.. digests.Select(d => d!.GetValue<string>())] : [],
         };
     }
 

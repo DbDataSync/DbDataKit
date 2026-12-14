@@ -212,7 +212,7 @@ public sealed class HostProgramTests : IDisposable
         var newer = "ghcr.io/example/dbdatakit-runner@sha256:" + new string('b', 64);
         (code, output, _) = await Run("settings", "init", "--images", Images(runner: newer), "--settings", path);
         Assert.Equal(0, code);
-        Assert.Contains("It names other images than release 2026.12.14.1200 for runner; to run this release's, copy their lines", output);
+        Assert.Contains("It names other images than release 2026.12.14.1200 for runner; to run this release's, stop the host service and run `dbdatakit upgrade --images", output);
         Assert.Equal(before, File.ReadAllText(path));
     }
 
