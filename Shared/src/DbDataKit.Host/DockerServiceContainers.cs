@@ -10,8 +10,11 @@ namespace DbDataKit.Host;
 /// the image, the account, the host folder, the volume, the networks and the ports, and this class adds the options that are the same for every service.
 /// Design: docs/host-service.md#the-service-containers
 /// </summary>
-public sealed class DockerServiceContainers(DockerApi api) : IServiceContainers
+public sealed class DockerServiceContainers(DockerApi api) : IServiceContainers, IContainerLogs
 {
+    /// <summary>The most bytes of a container's output <see cref="TailAsync"/> keeps, from its end.</summary>
+    public const int MaxLogBytes = 256 * 1024;
+
     /// <summary>The size of the in-memory <c>/tmp</c> each service container gets, in megabytes; the rest of its root cannot be written.</summary>
     public const int TmpMb = 256;
 
@@ -54,6 +57,8 @@ public sealed class DockerServiceContainers(DockerApi api) : IServiceContainers
     }
 
     public Task StartAsync(string id, CancellationToken cancel) => api.StartAsync(id, cancel);
+
+    public Task<string> TailAsync(string id, int lines, CancellationToken cancel) => api.TailAsync(id, lines, MaxLogBytes, cancel);
 
     public Task StopAsync(string id, int seconds, CancellationToken cancel) => api.StopAsync(id, seconds, cancel);
 

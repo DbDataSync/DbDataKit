@@ -16,7 +16,12 @@ is its event-log source. In the docs and planning it is "the host service". The 
   checks each host folder, restarts a container that stops and adopts the running containers when it starts again, and joins the Gateway, the
   Runner and the Workspace to the console beside them (`docs/host-service.md`, "Joining the services"; the images job runs
   `DbDataHost/tests/check-images.sh`). It gives each container its own key through an endpoint of its own, served by a relay it starts in the
-  container with Docker's exec, and exports and imports its master key (`docs/host-service.md`, "The host API" and "The key of each service"). It
+  container with Docker's exec, and exports and imports its master key (`docs/host-service.md`, "The host API" and "The key of each service"). The
+  host API (`host-api` in `docs/formats.json`) is at version 2; the host answers versions 1 and 2, an image asks a host of version 1 again in that
+  version, and what each container may ask is one table (`HostApiCalls`): its own key, the state database, its own health and output (the console
+  is told of every service's health), and sandboxed runs for the Runner and the Workspace only. Any command of `dbdatakit` that is not the host's
+  own runs as `dbdatakit-console` with the same words in the console's container, and the host prints the answer cleaned of control characters
+  (`docs/host-service.md`, "What each container may ask", "Versions of the host API", "Other commands through the console"). It
   gives the services their state database: an external server whose logins the administrator makes (`dbdatakit state grants`, `dbdatakit state
   password`), or a PostgreSQL container it starts itself, where it makes each service's login and stores its password in the service's own store
   (`docs/host-service.md`, "The state database"). `install.sh --system` installs it from its release as the systemd unit
@@ -41,10 +46,9 @@ is its event-log source. In the docs and planning it is "the host service". The 
 | CTRHOST-2 | The host service on Windows with wslc: it runs under a virtual account; the session on `C:\ProgramData\DbDataKit\WslcData` with Full Control for that account only and the antivirus exclusion for its `.vhdx` files where Defender is used; a volume per service made with `WslcCreateSessionVhdVolume`, owned by the service image's user; each host folder's access list checked before it is mounted, the result on the console's posture page; the WSL version checked against the tested one at start; each container's memory watched and a container over its budget restarted (wslc limits only the whole session); after a crash, a session whose name stays taken is waited for, then `WSLService` restarted; the session never turns on host loopback; the Gateway's `config/` repository in its host folder, which wslc shows as owned by root, is trusted with git's `safe.directory` for that one folder in the Gateway's container, checked first by a run of the spike on wslc; Scoop calls the program's service-install command; the host's `IContainerProcesses` on wslc's process calls, so each container's endpoint (`docs/host-service.md`, "The host API") is served there as Docker's exec serves it on Linux, and the master key under DPAPI for the machine (built in `HostMasterKey`, not yet run on Windows). A SQL Server or PostgreSQL container in wslc is offered for development and test only | none | M | a job of `sandbox-wslc.yml` installs with Scoop and the four services answer their health checks |
 | CTRHOST-8 | The Windows front: the host service listens through HTTP.sys on the machine's addresses for each service's web endpoints (the console, the Gateway's public, Flight SQL and management listeners, the Workspace's and the Runner's management listeners), serves the certificate named for each address from the machine's certificate store, signs people in with Windows (Negotiate: Kerberos, and NTLM where a browser falls back to it), and forwards each request to its container over loopback with a header signed with the service's key that names the client address and, after a Windows sign-in, the person's user principal name and group SIDs; WebSockets, HTTP/2 and gRPC pass through. A service trusts the header only when its signature checks; the shared sign-in controller trades it for a session as it trades a negotiated identity today; the audit records the client address. The install makes the firewall rules for the front's ports. HTTP.sys's kernel-mode Negotiate decrypts tickets with the machine's account, so each name the front answers on has its `HTTP/<name>` SPN on the computer account (the machine's own name is covered by its `HOST` SPN), not on the service account whose keytab the containers use | CTRHOST-2 | M | a Windows test signs in with Windows through the front and gets a session with the person's groups; the audit names the client's address; a request to a container's loopback port with no valid header is not signed in; a Flight SQL query passes through the front |
 | CTRHOST-4 | Upgrades by image: the host checks a release's metadata and image digests itself (the console may only ask for a release), keeps a way back before the new image's first start (a SQL Server database snapshot when the service has a database of its own, otherwise BACKUPRESTORE's backup set, a dump or a copy of the database on PostgreSQL), and a rollback restores it with the old image | none | M | a test upgrades a service to a newer image that migrates its state, then rolls back, and the old image starts on the restored state, on SQL Server with a snapshot and on PostgreSQL; a release whose digest does not match is refused |
-| CTRHOST-5 | The host API versioned: the calls between the host and the images (key, runs, health, logs) are a format in `docs/formats.json`, and an image works with the host's current and previous versions; what each container may ask is fixed (every service its own key; the Runner and the Workspace sandboxed runs; no container starts, stops, upgrades or reads the logs of another); any other command the host is given is asked of the console, whose answer is data the host checks, never a command it runs | none | M | a test runs an image against the previous host version; a test of the call matrix refuses the Gateway's container a run and another container's logs; a command the host does not know is answered through the console |
 | CTRHOST-6 | The event log and the host's commands: the host writes each container's start, stop, crash and image change to its event-log source (the journal on Linux); `config show`, `config backup` and `logs` read a service's host folder and output | CTRHOST-2 | S | tests of each command, and a test that a crashed container's entry is written |
 | CTRHOST-7 | The plan's waiting text copied into the protected files (`docs/architecture.md`, `CLAUDE.md`, `planning/ROLES.md`) in one change for the owner's approval, and the plan's direction file reduced to what is still open; the command examples in those files and in the product docs are revisited for the new architecture, since on an install the services' own programs are inside their containers and a person reaches their commands through the host service and the console, not by typing `dbdatakit-<service>` (owner, 2026-12-07) | every other task of the plan CONTAINERS | S | the owner approves the pull request, and `scripts/checks.py` passes |
-| CTRHOST-14 | A read-only view of what the host runs, on the console's posture page: each service with its image digest, its state (running, unhealthy, refused) and the result of its host folder's check, fed by the host through the host API; nothing on it changes `host.yaml`, and `docs/ui-editors.md`'s `host-settings` row names this view | CTRHOST-5 | S | a test: the console shows the services a host runs with their digests and a refused folder, from a fake host API |
+| CTRHOST-14 | A read-only view of what the host runs, on the console's posture page: each service with its image digest, its state (running, unhealthy, refused) and the result of its host folder's check, fed by the host API's call `health` from the console's container (`HostApiProtocol.GetHealth`: each service's image, state, health and the reason the host did not start it); nothing on it changes `host.yaml`, and `docs/ui-editors.md`'s `host-settings` row names this view | none | S | a test: the console shows the services a host runs with their digests and a refused folder, from a fake host API |
 | CTRHOST-15 | The host knows each service it joined by its instance id: it keeps the id the console gave each service it joined, and asks the console for that id rather than for a server whose address names the service, so a server of another machine with the same host name never counts as this machine's service | none | S | a test: a console that lists another machine's `runner` and not this one's still gets a join request for this machine's Runner, and a joined Runner is found by its id after its address changes |
 | CTRHOST-16 | The host's master key sealed to the machine's TPM on Linux: with a setting in `host.yaml` the host keeps the key with `systemd-creds` sealed to the TPM, so a copy of the disk alone does not open it; the host checks for a TPM at start and refuses the setting without one, naming it; `dbdatakit key export` unseals the key before sealing it under the passphrase | none | S | a test with a fake `systemd-creds`: the key is sealed and unsealed through it, the setting is refused with no TPM, and an export of a sealed key imports on another machine |
 | CTRHOST-17 | A hidden prompt for the master key's passphrase: `dbdatakit key export` and `key import` ask for it without echo when standard input is a terminal (export asks twice), as `secret key-backup` does, and still read the first line of standard input otherwise | none | S | a test runs both commands on a pseudo-terminal and with the passphrase piped in |
@@ -159,6 +163,48 @@ container share. The connection is not encrypted.
   host's certificate authority in each service). It adds a certificate the host keeps and renews.
 
 Recommendation: A.
+
+### CTRHOST-P29: the console's container is told how every service is (default, awaiting the owner)
+
+The console asks the host API's call `health` from its own container and gets every service the host runs: `runner running healthy`, `gateway`
+with no container and "its host folder /etc/dbdatakit/gateway is open to other accounts", each with its image digest. The Runner's container asks the
+same call and gets the Runner's own line only. CTRHOST-14's view on the posture page is fed by this.
+
+- A (built): one call, `health`; the console's container gets every service's line, every other container its own.
+- B: two calls, `health` for the caller's own container and a console-only `services` for every service.
+- C: every container gets its own line only, and the console's view reads the host some other way.
+
+Recommendation: A. The answer holds no secret and changes nothing; the console already manages these servers.
+
+### CTRHOST-P30: other commands run as the console's program with the same words (default, awaiting the owner)
+
+Ben types `sudo dbdatakit instance list`. `instance` is not the host's own command, so the host runs `dbdatakit-console instance list` in the
+container `dbdatakit-console`, as the console's account, through no shell, and prints what it answers with every control character but the newline
+and the tab removed; the exit code is the console's. `sudo dbdatakit runner task list` reaches the console too, which answers that `runner` is not one
+of its commands. What Ben pipes in reaches the console's command on its standard input (up to 1 MiB), so `sudo dbdatakit secret set
+dbdatakit:server:state:host --stdin < password.txt` stores the console's state password.
+
+- A (built): the words are passed to the console's own command line as they were typed (`--settings <file>` stays the host's), with the piped input.
+- B: the console's command line gets one command for the host (`dbdatakit-console host ask`) that takes the words as JSON on standard input and
+  answers JSON the host checks field by field; the console decides which of its commands a host may reach. A change to the console's command line,
+  so a task of its own.
+- C: A, and words that name another service (`dbdatakit runner ...`) are asked of the console, which relays them to that service's operation. Needs
+  the console to map commands to operations (the subject CLI), a task of its own.
+
+Recommendation: A. Root on the machine can run any command in the console's container already, so passing the words on gives nobody more than they
+have; the host's check is about what it prints, not what it runs.
+
+### CTRHOST-P31: the previous host is the current host limited to version 1 (default, awaiting the owner)
+
+The test of an image against the previous host version (`HostEndpointDockerTests.An_image_of_this_release_runs_against_a_host_of_the_previous_version_of_the_host_api`)
+starts the stand-in image with today's host, told to answer version 1 only (`HostApi.Versions`). That host answers, and refuses, as the host of
+version 1 did, word for word.
+
+- A (built): the current host limited to the previous version.
+- B: the images job downloads the host of the previous release (`dbdatakit/v<previous>`) and runs the release's images against it. It needs a
+  release of the host on GitHub before it can run, and a download in CI, so it is a task of its own once there is one.
+
+Recommendation: A until the first release of the host; B from then, as a task of its own.
 
 ## Needs from other subjects
 

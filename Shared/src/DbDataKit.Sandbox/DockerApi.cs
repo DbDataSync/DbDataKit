@@ -123,6 +123,42 @@ public sealed class DockerApi : IDisposable
         return await DemultiplexAsync(stream, maxBytes, cancel);
     }
 
+    /// <summary>
+    /// The last <paramref name="lines"/> lines of the container's output, both streams in the order the container wrote them, at most
+    /// <paramref name="maxBytes"/> from their end.
+    /// </summary>
+    public async Task<string> TailAsync(string id, int lines, int maxBytes, CancellationToken cancel)
+    {
+        using var response = await Call(() => http.GetAsync($"containers/{id}/logs?stdout=1&stderr=1&tail={lines.ToString(System.Globalization.CultureInfo.InvariantCulture)}", HttpCompletionOption.ResponseHeadersRead, cancel));
+        await EnsureAsync(response, "read the container's output", cancel);
+        await using var stream = await response.Content.ReadAsStreamAsync(cancel);
+        var kept = new MemoryStream();
+        var header = new byte[8];
+        var buffer = new byte[81920];
+        while (await ReadFullyAsync(stream, header, cancel) == 8)
+        {
+            var left = (long)BinaryPrimitives.ReadUInt32BigEndian(header.AsSpan(4, 4));
+            while (left > 0)
+            {
+                var read = await stream.ReadAsync(buffer.AsMemory(0, (int)Math.Min(buffer.Length, left)), cancel);
+                if (read == 0) break;
+                left -= read;
+                kept.Write(buffer, 0, read);
+                // a long output keeps its end only: what is over twice the limit is dropped from the start
+                if (kept.Length > 2L * maxBytes)
+                {
+                    var end = kept.GetBuffer().AsSpan((int)kept.Length - maxBytes, maxBytes).ToArray();
+                    kept.SetLength(0);
+                    kept.Write(end);
+                }
+            }
+        }
+        var from = (int)Math.Max(0, kept.Length - maxBytes);
+        // a cut in the middle of a character starts at the next one
+        while (from > 0 && from < kept.Length && (kept.GetBuffer()[from] & 0xC0) == 0x80) from++;
+        return Encoding.UTF8.GetString(kept.GetBuffer(), from, (int)kept.Length - from);
+    }
+
     public async Task RemoveAsync(string id, CancellationToken cancel)
     {
         using var response = await Call(() => http.DeleteAsync($"containers/{id}?force=true&v=true", cancel));
