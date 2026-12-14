@@ -45,6 +45,39 @@ public sealed class HostProgramTests : IDisposable
     }
 
     [Fact]
+    public async Task State_grants_prints_each_service_s_login_on_an_external_server_and_state_password_reads_standard_input_only()
+    {
+        if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
+        var path = Settings($"schema: host/1\nservices:\n  console:\n    image: {Digest}\n  runner:\n    image: {Digest}\nstate:\n  engine: postgres\n  connection: \"Host=db.example.com;Database=suite\"\n");
+
+        var (code, output, _) = await Run("state", "grants", "--settings", path);
+        Assert.Equal(0, code);
+        Assert.Contains("CREATE ROLE dbdatakit_console LOGIN;", output);
+        Assert.Contains("GRANT CREATE ON DATABASE suite TO dbdatakit_runner_main;", output);
+
+        (code, output, _) = await Run("state", "grants", "runner", "--settings", path);
+        Assert.DoesNotContain("dbdatakit_console", output);
+        (code, _, var error) = await Run("state", "grants", "gateway", "--settings", path);
+        Assert.Equal(1, code);
+        Assert.Contains("does not run a service named 'gateway'; it runs console, runner", error);
+
+        // the password is never an argument: a second word is refused, and with no line on standard input nothing is stored
+        (code, _, error) = await Run("state", "password", "runner", "hunter2", "--settings", path);
+        Assert.Equal(2, code);
+        Assert.Contains("'hunter2' is not an option of state password", error);
+        var none = new StringWriter();
+        code = await HostProgram.RunAsync(["state", "password", "runner", "--settings", path], new StringWriter(), none, Cancel, input: new StringReader(""));
+        Assert.Equal(2, code);
+        Assert.Contains("the password is the first line of standard input, and none came", none.ToString());
+
+        // a state container the host starts needs neither command
+        var container = Settings($"schema: host/1\nservices:\n  runner:\n    image: {Digest}\nstate:\n  engine: postgres\n  image: postgres@{Digest}\n");
+        (code, _, error) = await Run("state", "grants", "--settings", container);
+        Assert.Equal(1, code);
+        Assert.Contains("the host makes each service's login and stores its password itself", error);
+    }
+
+    [Fact]
     public async Task Settings_the_host_does_not_take_stop_it_naming_the_file()
     {
         if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");

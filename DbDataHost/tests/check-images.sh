@@ -84,7 +84,7 @@ done
 
 # Each service connects to the state container with its own login, which owns its schemas, and no password is in a settings file or a variable
 psql_state() { docker exec -i dbdatakit-state psql -X -qtA -v ON_ERROR_STOP=1 -U postgres -d dbdatakit; }
-sessions=$(psql_state <<< "SELECT DISTINCT usename FROM pg_stat_activity WHERE datname = 'dbdatakit' AND usename IS NOT NULL ORDER BY 1")
+sessions=$(psql_state <<< "SELECT DISTINCT usename FROM pg_stat_activity WHERE datname = 'dbdatakit' AND usename IS NOT NULL AND pid <> pg_backend_pid() ORDER BY 1")
 for service in "${services[@]}"; do
   login=dbdatakit_$service; [[ $service == console ]] || login=${login}_main
   grep -qx "$login" <<< "$sessions" || { echo "the $service has no session of its login $login on the state database: $sessions"; exit 1; }
