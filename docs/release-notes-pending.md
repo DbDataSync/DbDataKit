@@ -976,3 +976,14 @@ example the variable names of plan 33 SC31a).
   names the upgrade command. What to do: after installing a new release's program, stop the host service, run `sudo dbdatakit upgrade --images
   /opt/dbdatakit/release/images.json` and start the host service; once the services work on their new images, run `sudo dbdatakit upgrade finish`
   (docs/host-service.md, "Upgrade to a release").
+
+## The host service's install starts the suite on its own state database
+
+- **Changed: `install.sh --system` for the host service starts the suite on a PostgreSQL container the host runs, unless it is given
+  `--state-database none`.** The release's `images.json` (now `release-images/2`) names `state`, PostgreSQL's image pinned by its digest. A first
+  install writes `host.yaml` with `state: { engine: postgres, image: ... }` (`dbdatakit settings init --state-database postgres`, the default), then
+  enables and starts the unit `dbdatakit`; the host makes each service's login and its password, so nobody types one. `--state-database none` writes
+  `host.yaml` without a `state:` section and leaves the unit stopped, as the install did before. `--state-database sqlserver` is refused: the host
+  does not start a SQL Server container. An `images.json` of `release-images/1` is refused naming the file. What to do: to keep the state on your
+  own database server, install with `--state-database none` and follow docs/host-service.md, "Your own database server". A machine installed
+  before keeps its `host.yaml` at the next install.

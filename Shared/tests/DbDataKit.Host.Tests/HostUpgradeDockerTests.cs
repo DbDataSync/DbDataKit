@@ -133,7 +133,9 @@ public sealed class HostUpgradeDockerTests : IClassFixture<HostUpgradeDockerTest
         await ReadyAsync(container, first);
         Assert.Equal("1 0", await version());
 
-        var release = new ReleaseImages("2026.12.20.0900", new Dictionary<string, string> { ["runner"] = v2 }, Settings(path).Runtime!);
+        // the upgrade changes the services' images and the runtime image; the release's state image is not read
+        var release = new ReleaseImages("2026.12.20.0900", new Dictionary<string, string> { ["runner"] = v2 }, Settings(path).Runtime!,
+            "docker.io/library/postgres@sha256:" + new string('6', 64));
         var changes = await new HostUpgrade(Settings(path), path, platform).UpgradeAsync(release, admin, Cancel);
 
         Assert.Equal([("runner", v1, v2)], changes);

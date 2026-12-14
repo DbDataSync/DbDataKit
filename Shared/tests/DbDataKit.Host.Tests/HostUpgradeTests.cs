@@ -28,7 +28,7 @@ public sealed class HostUpgradeTests : IDisposable
         var path = Path.Combine(folder, "images.json");
         var images = string.Join(",\n", SuiteServices.All.Select(s => HostedService.NameOf(s)).Select(n =>
             $"    \"{n}\": \"{(n == "runner" ? runner : $"ghcr.io/example/dbdatakit-{n}@sha256:{new string('4', 64)}")}\""));
-        File.WriteAllText(path, $"{{\n  \"schema\": \"release-images/1\",\n  \"version\": \"2026.12.20.0900\",\n  \"commit\": \"abc\",\n  \"images\": {{\n{images},\n    \"runtime\": \"{Runtime}\"\n  }}\n}}\n");
+        File.WriteAllText(path, $"{{\n  \"schema\": \"release-images/2\",\n  \"version\": \"2026.12.20.0900\",\n  \"commit\": \"abc\",\n  \"images\": {{\n{images},\n    \"runtime\": \"{Runtime}\",\n    \"state\": \"docker.io/library/postgres@sha256:{new string('6', 64)}\"\n  }}\n}}\n");
         var hash = listedHash ?? Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(path)));
         if (sums) File.WriteAllText(Path.Combine(folder, "SHA256SUMS"), $"{new string('5', 64)}  dbdatakit-v2026.12.20.0900-linux-x64.zip\n{hash}  images.json\n");
         return path;

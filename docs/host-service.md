@@ -14,7 +14,8 @@ Each suite release releases the host service as `dbdatakit/v<version>` on GitHub
 
 - `dbdatakit-v<version>-linux-x64.zip`: the program `dbdatakit`, and the relay in `relay/` beside it. The program carries its own .NET runtime, so
   the machine needs Docker or rootful Podman and nothing else.
-- `images.json`: the images of the same release, each named by its digest ([releases.md](releases.md#the-images-of-a-release)).
+- `images.json`: the images of the same release, each named by its digest ([releases.md](releases.md#the-images-of-a-release)), and the
+  PostgreSQL image the host starts as the state database.
 - `SHA256SUMS`, which lists both.
 
 The services in `images.json` have the names the settings file uses, so each image is copied from it into `/etc/dbdatakit/host.yaml` as it is:
@@ -22,45 +23,94 @@ The services in `images.json` have the names the settings file uses, so each ima
 ```
 $ cat images.json
 {
-  "schema": "release-images/1",
+  "schema": "release-images/2",
   ...
   "images": {
     "console": "ghcr.io/example/dbdatakit-console@sha256:5b1f...",
     "runner": "ghcr.io/example/dbdatakit-runner@sha256:9c1e...",
     ...
+    "state": "docker.io/library/postgres@sha256:2a3f..."
 ```
 
 ## Install it on Linux
 
 `install.sh` installs the host service from its release. Run it as root with `--system`. The machine needs Docker or rootful Podman, and no .NET
-runtime:
+runtime.
+
+The services keep their state in one SQL Server or PostgreSQL database, each with a login of its own ([The state database](#the-state-database)).
+Choose where with `--state-database`:
+
+- `postgres`, the default: the host starts a PostgreSQL container from the image the release names, and makes each service's login and its password
+  itself. Choose it to have the suite running on this machine with nothing more to do.
+- `none`: the install names no state database. Choose it to keep the state on a database server of your own, with its own backups and monitoring;
+  you name the server in `host.yaml` and make the logins before the first start.
+
+A SQL Server database is always a server of your own: choose `none` and name it in `host.yaml`. `--state-database sqlserver` stops the install
+before it downloads anything, since the host does not start a SQL Server container.
+
+With the default, the install ends with the suite running:
 
 ```
 $ curl -fsSL https://github.com/DbDataSync/DbDataKit/releases/download/dbdatakit/dist/install.sh | sudo bash -s -- --system
 Installing DbDataKit 2026.12.14.1200 to /opt/dbdatakit
 Installed DbDataKit 2026.12.14.1200.
-Wrote /etc/dbdatakit/host.yaml: the console, the Gateway, the Runner and the Workspace, each from its image of release 2026.12.14.1200.
+Wrote /etc/dbdatakit/host.yaml: the console, the Gateway, the Runner and the Workspace, each from its image of release 2026.12.14.1200, and their state database in a PostgreSQL container the host starts (docker.io/library/postgres@sha256:2a3f...).
 Wrote the unit /etc/systemd/system/dbdatakit.service: the host service runs as root.
-Before the first start, name the state database in host.yaml and make each service's login (docs/host-service.md, "Install it on Linux").
-Then start the host service, which starts the services and joins them to the console: systemctl enable --now --no-block dbdatakit
+Starting the host service: its first start pulls the images, starts the state database and the services, and waits for the console; this takes some minutes.
+console    running, healthy
+gateway    running, starting
+runner     running, starting
+workspace  running, starting
+state      running
+The host service runs and joins the Gateway, the Runner and the Workspace to the console; 'dbdatakit status' shows each service's health.
 ```
 
-The install does four things:
+The install does these things:
 
 1. It downloads the release's zip and `images.json`, and checks both against the release's `SHA256SUMS`. A file whose hash differs stops the install
    before anything is copied.
 2. It puts the program in `/opt/dbdatakit` and links it as `/usr/local/bin/dbdatakit`, and the release's `images.json` and `SHA256SUMS` in
    `/opt/dbdatakit/release`.
-3. When `/etc/dbdatakit/host.yaml` is not there, it writes the file with `dbdatakit settings init --images images.json`. The file names the four
-   services, each with its image of the release by its digest, and the release's runtime image of sandboxed runs as `runtime`. The install makes the folder `/etc/dbdatakit` owned by root, with mode 0755.
+3. When `/etc/dbdatakit/host.yaml` is not there, it writes the file with `dbdatakit settings init --images images.json --state-database <choice>`.
+   The file names the four services, each with its image of the release by its digest, and the release's runtime image of sandboxed runs as
+   `runtime`. With `postgres` it also has the `state:` section of the state container, from the release's `state` image:
+
+   ```yaml
+   state:
+     engine: postgres
+     image: docker.io/library/postgres@sha256:2a3f...
+   ```
+
+   The install makes the folder `/etc/dbdatakit` owned by root, with mode 0755.
 4. It writes the unit `/etc/systemd/system/dbdatakit.service`, which `dbdatakit service unit` prints, and has systemd read it again.
+5. With `postgres`, it enables and starts the unit, and prints `dbdatakit status`. The start returns once the host has started the state container
+   and the services and the console answers its health check. The host then joins the Gateway, the Runner and the Workspace to the console.
 
 The unit runs `dbdatakit serve` as root. The host service may write only in `/etc/dbdatakit`, where the services' host folders and the master key
 are. It keeps the three capabilities it needs to make each host folder for its service's account and to write the join request into it. systemd
 waits up to 15 minutes for the host's first start, which pulls the images and waits for the console's health check.
 
-The install does not start the unit. The services keep their state in one SQL Server or PostgreSQL database, each with a login of its own
-([The state database](#the-state-database)). Before the first start:
+The install does not start the unit in these cases, and prints the command that starts it instead:
+
+- Neither Docker nor rootful Podman answers on the machine. Install one, then run `systemctl enable --now --no-block dbdatakit`.
+- systemd does not run on the machine.
+- `--state-database none` was given.
+
+When the start fails, the install stops with `the host service did not start; 'journalctl -u dbdatakit' says why`. The program, `host.yaml` and the
+unit stay in place: fix what the journal names, then run `systemctl start dbdatakit`.
+
+### Your own database server
+
+With `--state-database none` the install writes `host.yaml` without a `state:` section and leaves the unit stopped:
+
+```
+$ curl -fsSL https://github.com/DbDataSync/DbDataKit/releases/download/dbdatakit/dist/install.sh | sudo bash -s -- --system --state-database none
+...
+Before the first start, name the state database in host.yaml and make each service's login (docs/host-service.md, "Install it on Linux").
+Then start the host service, which starts the services and joins them to the console: systemctl enable --now --no-block dbdatakit
+```
+
+Before the first start:
 
 1. Add the `state:` section to `/etc/dbdatakit/host.yaml`. It names the engine, the server and the database, with no login and no password:
 
@@ -71,9 +121,8 @@ The install does not start the unit. The services keep their state in one SQL Se
    ```
 
 2. On the database server, make the login of each service with a password of its own: `dbdatakit_console`, `dbdatakit_gateway_main`,
-   `dbdatakit_runner_main` and `dbdatakit_workspace_main`. Let each login create its schemas in the database. On PostgreSQL that is
-   `GRANT CREATE ON DATABASE dbdatakit TO dbdatakit_runner_main;` for each login. [state-logins.md](state-logins.md#granting) lists the rights each
-   login needs.
+   `dbdatakit_runner_main` and `dbdatakit_workspace_main`. Let each login create its schemas in the database. `dbdatakit state grants` prints the
+   statements ([An external server](#an-external-server)).
 
 Then start the host service without waiting for it. At its first start each service writes its own `state:` section and waits up to 3 minutes for
 its login's password:
@@ -82,16 +131,16 @@ its login's password:
 $ sudo systemctl enable --now --no-block dbdatakit
 ```
 
-Store each login's password in its service's own secret store, from standard input, once `dbdatakit status` lists the service's container. The
-host starts the console first and the other services once the console is healthy:
+Give each login's password to the host once `dbdatakit status` lists the service's container. The host starts the console first and the other
+services once the console is healthy:
 
 ```
-$ sudo docker exec -i dbdatakit-console dbdatakit-console secret set dbdatakit:server:state:host --stdin < console-password.txt
-stored dbdatakit:server:state:host
+$ sudo dbdatakit state password console < console-password.txt
+Stored the password of the console's login dbdatakit_console in the console's own store, as dbdatakit:server:state:host.
 ```
 
-Do the same for `dbdatakit-gateway`, `dbdatakit-runner` and `dbdatakit-workspace`. A service whose password is not stored within the 3 minutes
-stops, and the host starts it again. When every service runs, each answers its health check:
+Do the same for `gateway`, `runner` and `workspace`. A service whose password is not stored within the 3 minutes stops, and the host starts it
+again. When every service runs, each answers its health check:
 
 ```
 $ sudo dbdatakit status
@@ -101,12 +150,16 @@ runner     running, healthy
 workspace  running, healthy
 ```
 
+### Installing again
+
 Running the install again puts the program of the release in place and keeps the files that are already there:
 
 - `host.yaml` is there: the install keeps it, since the administrator may have changed it. When the file names other images than the release's, the
   install says which services differ. To run the release's images, upgrade to them with `dbdatakit upgrade` ([Upgrade to a
   release](#upgrade-to-a-release)).
 - The unit is the same: the install says `The unit /etc/systemd/system/dbdatakit.service is up to date.` and changes nothing.
+- The install starts nothing, whatever `--state-database` says: a host service that runs keeps running. When it is not running, start it with
+  `systemctl enable --now --no-block dbdatakit`.
 
 An install without `--system`, or on another system than Linux, puts the program in place for the user who ran it and writes neither file.
 
@@ -119,7 +172,7 @@ dbdatakit status [--settings <file>]     # prints each service's container, whet
 dbdatakit key export <file> [--settings <file>]   # writes the host's master key, sealed under a passphrase
 dbdatakit key import <file> [--settings <file>]   # reads a master key another host exported
 dbdatakit service unit [--settings <file>]        # prints the host service's systemd unit
-dbdatakit settings init --images <images.json> [--settings <file>]   # writes the settings file for a release's images, when there is none
+dbdatakit settings init --images <images.json> [--state-database postgres|none] [--settings <file>]   # writes the settings file for a release's images, when there is none
 dbdatakit state grants [<service>] [--settings <file>]     # prints the statements that make each service's login on an external server
 dbdatakit state password <service> [--settings <file>]     # stores a login's password, read from standard input, in its service's store
 dbdatakit upgrade --images <images.json> [--admin <login>] [--settings <file>]   # upgrades the services to a release's images, with a way back
@@ -374,6 +427,9 @@ state:
   image: postgres@sha256:<digest>
 ```
 
+The install writes this section with the release's PostgreSQL image, unless it is given `--state-database none` ([Install it on
+Linux](#install-it-on-linux)).
+
 The host starts the container `dbdatakit-state` before the services and keeps it running as it keeps the services:
 
 - Its database's files are in the volume `dbdatakit-state`, mounted at the image's own volume (`/var/lib/postgresql/data` for PostgreSQL 17). A new
@@ -469,7 +525,7 @@ The upgrade goes in this order, and stops at the first step that fails:
    together.
 4. It keeps the way back ([The way back](#the-way-back)).
 5. It writes the release's images into `host.yaml`: the `image:` line of each service and the `runtime:` line. Every other line stays as the
-   administrator wrote it.
+   administrator wrote it, so the state container keeps the image its `state.image` line names.
 
 When the host service starts, it makes each service's container from its new image, and each service migrates its state at its first start.
 

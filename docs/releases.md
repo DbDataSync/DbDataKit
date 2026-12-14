@@ -116,11 +116,13 @@ Before it pushes, the job runs `dist/images/check-images.sh` (no setuid or setgi
 image without the services), starts the console's image on a PostgreSQL state database until its health check passes, and starts the export
 image's browser. Each image gets the release's version as its tag; a stable release also moves `latest` (`latest-export` for the export variant).
 
-The host service's release carries `images.json`, which names each image by its digest. `dist/release_images.py` writes and checks it:
+The host service's release carries `images.json`, which names each image by its digest. It also names `state`, the PostgreSQL image the host service
+starts as the services' state database: the job pulls PostgreSQL's own image `postgres:17` from Docker Hub and pins the digest its tag has at the
+release. `dist/release_images.py` writes and checks the file:
 
 ```json
 {
-  "schema": "release-images/1",
+  "schema": "release-images/2",
   "version": "2026.12.13.1415",
   "commit": "<the released commit>",
   "images": {
@@ -129,6 +131,7 @@ The host service's release carries `images.json`, which names each image by its 
     "runner": "ghcr.io/<owner>/dbdatakit-runner@sha256:<digest>",
     "workspace": "ghcr.io/<owner>/dbdatakit-workspace@sha256:<digest>",
     "runtime": "ghcr.io/<owner>/dbdatakit-runtime@sha256:<digest>",
+    "state": "docker.io/library/postgres@sha256:<digest>",
     "gateway-export": "ghcr.io/<owner>/dbdatakit-gateway@sha256:<digest>"
   }
 }

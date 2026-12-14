@@ -25,8 +25,10 @@ is its event-log source. In the docs and planning it is "the host service". The 
   gives the services their state database: an external server whose logins the administrator makes (`dbdatakit state grants`, `dbdatakit state
   password`), or a PostgreSQL container it starts itself, where it makes each service's login and stores its password in the service's own store
   (`docs/host-service.md`, "The state database"). `install.sh --system` installs it from its release as the systemd unit
-  `dbdatakit`, with `/etc/dbdatakit/host.yaml` written from the release's `images.json`; the zip is self-contained, so the machine needs Docker or
-  Podman only (`docs/host-service.md`, "Install it on Linux"; CI's `images` job runs `DbDataHost/tests/check-install.sh`). `dbdatakit upgrade
+  `dbdatakit`, with `/etc/dbdatakit/host.yaml` written from the release's `images.json`; by default the file names the state container from the
+  release's pinned PostgreSQL image and the install starts the unit, and `--state-database none` leaves the state to the administrator's own server
+  and the unit stopped. The zip is self-contained, so the machine needs Docker or Podman only (`docs/host-service.md`, "Install it on Linux"; CI's
+  `images` job runs `DbDataHost/tests/check-install.sh`). `dbdatakit upgrade
   --images` upgrades the services to a release's images with a way back (a copy of the state database on PostgreSQL, a snapshot on SQL Server, the
   host folders and the old images), and `upgrade rollback` goes back (`docs/host-service.md`, "Upgrade to a release"). `docs/ui-editors.md` has the row `host-settings`; the
   front's addresses and certificates join it with CTRHOST-8.
@@ -53,7 +55,6 @@ is its event-log source. In the docs and planning it is "the host service". The 
 | CTRHOST-15 | The host knows each service it joined by its instance id: it keeps the id the console gave each service it joined, and asks the console for that id rather than for a server whose address names the service, so a server of another machine with the same host name never counts as this machine's service | none | S | a test: a console that lists another machine's `runner` and not this one's still gets a join request for this machine's Runner, and a joined Runner is found by its id after its address changes |
 | CTRHOST-16 | The host's master key sealed to the machine's TPM on Linux: with a setting in `host.yaml` the host keeps the key with `systemd-creds` sealed to the TPM, so a copy of the disk alone does not open it; the host checks for a TPM at start and refuses the setting without one, naming it; `dbdatakit key export` unseals the key before sealing it under the passphrase | none | S | a test with a fake `systemd-creds`: the key is sealed and unsealed through it, the setting is refused with no TPM, and an export of a sealed key imports on another machine |
 | CTRHOST-17 | A hidden prompt for the master key's passphrase: `dbdatakit key export` and `key import` ask for it without echo when standard input is a terminal (export asks twice), as `secret key-backup` does, and still read the first line of standard input otherwise | none | S | a test runs both commands on a pseudo-terminal and with the passphrase piped in |
-| CTRHOST-18 | The install chooses the state database: `install.sh` takes `--state-database <postgres|none>` (default `postgres`; `sqlserver` once the host can start a SQL Server state container, "A SQL Server state container" under Open designs; the values are the engine names connections use, and the state settings use the same names). With `postgres`, the release pins a PostgreSQL image by digest in `images.json` (a new `state` entry; `release-images/1` in `docs/formats.json` gets its next version), `dbdatakit settings init` writes `state: { engine: postgres, image: ... }` into `host.yaml` from it, and the install enables and starts the unit, so the install ends in a running, joined suite with no password handled by anyone. With `none`, the install writes `host.yaml` without `state:`, writes the unit and leaves it unstarted, and prints the steps for an administrator's own database (`docs/host-service.md`, "Install it on Linux"), as the install does today; `docs/host-service.md` describes both | none | S | the install test installs with the default and sees the four services healthy and joined on the host's state container with no step between; a second run with `--state-database none` leaves the unit unstarted and `host.yaml` without `state:` |
 
 ## Open designs
 
@@ -284,6 +285,58 @@ someone who can change the release's files can change both.
   dependency.
 
 Recommendation: B, as a task of its own before the first stable release.
+
+### CTRHOST-P39: the install waits for the host service's start (default, awaiting the owner)
+
+Ana runs `curl ... install.sh | sudo bash -s -- --system` on a new machine. After the unit is written the install prints "Starting the host service:
+its first start pulls the images, ..." and waits, for about four minutes, until the host has started the state container and the services and the
+console answers its health check. Then it prints `dbdatakit status` and ends. The Gateway, the Runner and the Workspace join the console in the
+next minute, after the install has ended.
+
+- A (built): `systemctl start dbdatakit`, which waits for the host's readiness (at most the unit's 15 minutes); a start that fails stops the install
+  with the journal's command.
+- B: `systemctl enable --now --no-block dbdatakit`, so the install ends at once and Ana watches `dbdatakit status`.
+- C: A, then the install also waits until `dbdatakit status` shows every service healthy and the console lists the three as joined.
+
+Recommendation: A. The install ends on a running suite, and a failed start is seen at once; C would make the install wait on the joins, which the
+console's screens show anyway.
+
+### CTRHOST-P40: the release pins PostgreSQL's own image from Docker Hub (default, awaiting the owner)
+
+The suite release pulls `postgres:17` from Docker Hub and writes `"state": "docker.io/library/postgres@sha256:..."` into `images.json`. A machine
+that installs the release pulls that image from Docker Hub by its digest at the host's first start.
+
+- A (built): PostgreSQL's own image, `postgres:17`, pinned at each release, so each release takes PostgreSQL 17's latest patch.
+- B: `pgvector/pgvector:pg17`, PostgreSQL 17 with the pgvector extension, which the knowledge index's vector search needs on PostgreSQL. No module
+  needs it yet.
+- C: the release copies the image it pins to `ghcr.io/<owner>/dbdatakit-state`, so a machine pulls every image of the release from one registry
+  and Docker Hub's limits for anonymous pulls never stop an install. The release job then pushes an image the suite did not build.
+
+Recommendation: A now; B when the first module that needs `vector` ships, which also needs the extension trusted or created by the host.
+
+### CTRHOST-P41: an upgrade keeps the state container's image (default, awaiting the owner)
+
+Ben installed release 2026.12.14.1200 with the state container `postgres@sha256:2a3f...`. Release 2026.12.20.0900 pins a newer PostgreSQL 17
+patch, `postgres@sha256:77b0...`. `dbdatakit upgrade --images /opt/dbdatakit/release/images.json` writes the services' and the runtime's images
+into `host.yaml` and leaves `state.image` as it was, so the state container keeps running the patch of the first install.
+
+- A (built): the upgrade changes only the services' images and the runtime image.
+- B: the upgrade also writes the release's state image when it is the same PostgreSQL major version, after it has kept the way back; a new major
+  version needs a dump and a restore, which stays a step of its own. It changes `HostUpgrade` and its way back, so a task of its own.
+
+Recommendation: B, as a task of its own before the first stable release.
+
+### CTRHOST-P42: a second install starts nothing (default, awaiting the owner)
+
+Ana's first install stopped at the host's start because Docker was not running. She starts Docker and runs the install again. `host.yaml` is there
+from the first run (with the state container), so the install keeps it, and prints "The install started nothing. If the host service is not
+running, start it: systemctl enable --now --no-block dbdatakit".
+
+- A (built): an install that finds `host.yaml` changes nothing about the host service and says how to start it; `--state-database` only shapes a
+  new `host.yaml`.
+- B: an install that finds `host.yaml` naming a state container (`state.image`) also enables and starts the unit; a unit that runs is left as it is.
+
+Recommendation: A. The second install stays a replacement of the program only, which is what CTRHOST-P14 describes.
 
 ### CTRHOST-P45: every signed-in person sees what the host runs (default, awaiting the owner)
 

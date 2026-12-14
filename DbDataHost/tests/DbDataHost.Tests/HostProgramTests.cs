@@ -236,7 +236,7 @@ public sealed class HostProgramTests : IDisposable
         return (code, output.ToString(), error.ToString());
     }
 
-    private string Images(string? runner = null, string schema = "release-images/1")
+    private string Images(string? runner = null, string schema = "release-images/2")
     {
         var path = Path.Combine(root, "images.json");
         File.WriteAllText(path, $$"""
@@ -249,7 +249,8 @@ public sealed class HostProgramTests : IDisposable
                 "gateway": "ghcr.io/example/dbdatakit-gateway@{{Digest}}",
                 "runner": "{{runner ?? "ghcr.io/example/dbdatakit-runner@" + Digest}}",
                 "workspace": "ghcr.io/example/dbdatakit-workspace@{{Digest}}",
-                "runtime": "ghcr.io/example/dbdatakit-runtime@{{Digest}}"
+                "runtime": "ghcr.io/example/dbdatakit-runtime@{{Digest}}",
+                "state": "docker.io/library/postgres@{{Digest}}"
               }
             }
             """);
@@ -265,8 +266,12 @@ public sealed class HostProgramTests : IDisposable
         var (code, output, error) = await Run("settings", "init", "--images", Images(), "--settings", path);
 
         Assert.True(code == 0, error);
-        Assert.Equal($"Wrote {path}: the console, the Gateway, the Runner and the Workspace, each from its image of release 2026.12.14.1200.", output.Trim());
+        Assert.Equal($"Wrote {path}: the console, the Gateway, the Runner and the Workspace, each from its image of release 2026.12.14.1200, " +
+            $"and their state database in a PostgreSQL container the host starts (docker.io/library/postgres@{Digest}).", output.Trim());
         var settings = DbDataKit.Host.HostSettingsFile.Load(path);
+        // by default the host starts the state database from the release's PostgreSQL image and makes every service's login itself
+        Assert.Equal("postgres", settings.State!.Engine);
+        Assert.Equal($"docker.io/library/postgres@{Digest}", settings.State.Image);
         Assert.Equal(["console", "gateway", "runner", "workspace"], settings.Services.Select(s => s.Name));
         Assert.Equal($"ghcr.io/example/dbdatakit-runner@{Digest}", settings.Services.Single(s => s.Name == "runner").Image);
         Assert.Equal([7800], settings.Services.Single(s => s.Name == "console").Publish);
@@ -299,14 +304,43 @@ public sealed class HostProgramTests : IDisposable
         Assert.Contains("`images.runner` is 'ghcr.io/example/dbdatakit-runner:latest', which is not an image named by its digest", error);
         Assert.False(File.Exists(path));
 
-        (code, _, error) = await Run("settings", "init", "--images", Images(schema: "release-images/2"), "--settings", path);
+        (code, _, error) = await Run("settings", "init", "--images", Images(schema: "release-images/1"), "--settings", path);
         Assert.Equal(1, code);
-        Assert.Contains("images.json: `schema` is 'release-images/2', and this host reads release-images/1.", error);
+        Assert.Contains("images.json: `schema` is 'release-images/1', and this host reads release-images/2.", error);
+
+        // a release that names no state image
+        var images = Images();
+        File.WriteAllText(images, File.ReadAllText(images).Replace($",\n    \"state\": \"docker.io/library/postgres@{Digest}\"", ""));
+        (code, _, error) = await Run("settings", "init", "--images", images, "--settings", path);
+        Assert.Equal(1, code);
+        Assert.Contains("`images.state` is missing", error);
+
+        // a state database the host cannot start
+        (code, _, error) = await Run("settings", "init", "--images", Images(), "--state-database", "sqlserver", "--settings", path);
+        Assert.Equal(1, code);
+        Assert.Contains("The state database 'sqlserver' is not one the host starts yet", error);
+        (code, _, error) = await Run("settings", "init", "--images", Images(), "--state-database", "postgresql", "--settings", path);
+        Assert.Equal(1, code);
+        Assert.Contains("The state database is one of postgres or none, not 'postgresql'.", error);
 
         (code, _, error) = await Run("settings", "init", "--settings", path);
         Assert.Equal(2, code);
         Assert.Contains("settings init needs --images", error);
         Assert.False(File.Exists(path));
+    }
+
+    [Fact]
+    public async Task Settings_init_with_no_state_database_writes_no_state_section()
+    {
+        if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
+        var path = Path.Combine(root, "etc", "host.yaml");
+
+        var (code, output, error) = await Run("settings", "init", "--images", Images(), "--state-database", "none", "--settings", path);
+
+        Assert.True(code == 0, error);
+        Assert.EndsWith("and no state database: name yours in its state: section before the first start.", output.Trim());
+        Assert.Null(DbDataKit.Host.HostSettingsFile.Load(path).State);
+        Assert.DoesNotContain("state:", File.ReadAllText(path));
     }
 
     [Fact]
