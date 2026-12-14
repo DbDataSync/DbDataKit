@@ -43,6 +43,16 @@ public sealed class HostSettingsFileTests
     }
 
     [Fact]
+    public void The_runtime_image_of_sandboxed_runs_is_pinned_like_the_services_and_a_file_without_one_has_none()
+    {
+        Assert.Null(Read($"schema: host/1\nservices:\n  runner:\n    image: {Digest}\n").Runtime);
+        Assert.Equal($"ghcr.io/example/dbdatakit-runtime@{Digest}",
+            Read($"schema: host/1\nruntime: ghcr.io/example/dbdatakit-runtime@{Digest}\nservices:\n  runner:\n    image: {Digest}\n").Runtime);
+        var message = Refusal($"schema: host/1\nruntime: dbdatakit-runtime:dev\nservices:\n  runner:\n    image: {Digest}\n");
+        Assert.Contains("`runtime` (line 2) is 'dbdatakit-runtime:dev', which is not pinned", message);
+    }
+
+    [Fact]
     public void A_file_of_another_schema_or_none_is_refused_naming_both()
     {
         Assert.Equal("host.yaml: the file is `host/2`, and this host reads `host/1`.", Refusal($"schema: host/2\nservices:\n  runner:\n    image: {Digest}\n"));
