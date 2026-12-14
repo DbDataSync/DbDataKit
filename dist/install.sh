@@ -276,7 +276,10 @@ fi
 # goes into its host folder before the first start. Design: docs/host-service.md#install-it-on-linux
 if [ "${HOST_SERVICE:-0}" = 1 ] && [ "$SYSTEM" = 1 ] && [ "$(uname -s)" = Linux ]; then
   HOST_SETTINGS=/etc/dbdatakit/host.yaml
-  "$INSTALL_DIR/$EXE" settings init --images "$WORK/images.json" --settings "$HOST_SETTINGS" ||
+  # the release's image list and its hashes stay beside the program, where `dbdatakit upgrade --images` reads and checks them
+  mkdir -p "$INSTALL_DIR/release"
+  cp -f "$WORK/images.json" "$WORK/SHA256SUMS" "$INSTALL_DIR/release/"
+  "$INSTALL_DIR/$EXE" settings init --images "$INSTALL_DIR/release/images.json" --settings "$HOST_SETTINGS" ||
     die "the host service's settings could not be written (see the message above; is the .NET runtime installed?)."
   UNIT_DIR="${SYSTEMD_DIR:-/etc/systemd/system}"
   UNIT="$UNIT_DIR/$EXE.service"

@@ -49,7 +49,8 @@ The install does four things:
 
 1. It downloads the release's zip and `images.json`, and checks both against the release's `SHA256SUMS`. A file whose hash differs stops the install
    before anything is copied.
-2. It puts the program in `/opt/dbdatakit` and links it as `/usr/local/bin/dbdatakit`.
+2. It puts the program in `/opt/dbdatakit` and links it as `/usr/local/bin/dbdatakit`, and the release's `images.json` and `SHA256SUMS` in
+   `/opt/dbdatakit/release`.
 3. When `/etc/dbdatakit/host.yaml` is not there, it writes the file with `dbdatakit settings init --images images.json`. The file names the four
    services, each with its image of the release by its digest, and the release's runtime image of sandboxed runs as `runtime`. The install makes the folder `/etc/dbdatakit` owned by root, with mode 0755.
 4. It writes the unit `/etc/systemd/system/dbdatakit.service`, which `dbdatakit service unit` prints, and has systemd read it again.
@@ -103,8 +104,8 @@ workspace  running, healthy
 Running the install again puts the program of the release in place and keeps the files that are already there:
 
 - `host.yaml` is there: the install keeps it, since the administrator may have changed it. When the file names other images than the release's, the
-  install says which services differ. To run the release's images, copy their lines from the release's `images.json` into the file and restart the
-  host service.
+  install says which services differ. To run the release's images, upgrade to them with `dbdatakit upgrade` ([Upgrade to a
+  release](#upgrade-to-a-release)).
 - The unit is the same: the install says `The unit /etc/systemd/system/dbdatakit.service is up to date.` and changes nothing.
 
 An install without `--system`, or on another system than Linux, puts the program in place for the user who ran it and writes neither file.
@@ -121,6 +122,9 @@ dbdatakit service unit [--settings <file>]        # prints the host service's sy
 dbdatakit settings init --images <images.json> [--settings <file>]   # writes the settings file for a release's images, when there is none
 dbdatakit state grants [<service>] [--settings <file>]     # prints the statements that make each service's login on an external server
 dbdatakit state password <service> [--settings <file>]     # stores a login's password, read from standard input, in its service's store
+dbdatakit upgrade --images <images.json> [--admin <login>] [--settings <file>]   # upgrades the services to a release's images, with a way back
+dbdatakit upgrade rollback [--admin <login>] [--settings <file>]   # goes back to the images, the state and the host folders of before the upgrade
+dbdatakit upgrade finish [--admin <login>] [--settings <file>]     # keeps the upgrade and drops its way back
 ```
 
 Every command reads `/etc/dbdatakit/host.yaml` unless `--settings` names another file. The host service runs as root, since the platform's socket
@@ -437,6 +441,103 @@ The host stores it by running the Runner's `secret set dbdatakit:server:state:ho
 running: the command refuses a container that has stopped. With `state.image`, both commands refuse to run, since the host makes the logins and their
 passwords itself.
 
+## Upgrade to a release
+
+`dbdatakit upgrade` moves the services of the machine to the images of a release and keeps a way back. First install the release's program, which
+puts its `images.json` and `SHA256SUMS` in `/opt/dbdatakit/release` and keeps `host.yaml`. The services keep running while the program is replaced.
+Then stop the host service, upgrade, and start it again:
+
+```
+$ curl -fsSL https://github.com/DbDataSync/DbDataKit/releases/download/dbdatakit/dist/install.sh | sudo bash -s -- --system --version 2026.12.20.0900
+$ sudo systemctl stop dbdatakit
+$ sudo dbdatakit upgrade --images /opt/dbdatakit/release/images.json
+info: DbDataKit.Host.HostUpgrade[0] The host stops the runner's container dbdatakit-runner.
+info: DbDataKit.Host.HostUpgrade[0] The host keeps the state database dbdatakit as it is, in dbdatakit_before_upgrade.
+console    ghcr.io/example/dbdatakit-console@sha256:5b1f... -> ghcr.io/example/dbdatakit-console@sha256:77a0...
+runner     ghcr.io/example/dbdatakit-runner@sha256:9c1e... -> ghcr.io/example/dbdatakit-runner@sha256:e4d2...
+Upgraded /etc/dbdatakit/host.yaml to the images of release 2026.12.20.0900, with a way back. Start the host service: systemctl start dbdatakit. ...
+$ sudo systemctl start dbdatakit
+```
+
+The upgrade goes in this order, and stops at the first step that fails:
+
+1. It checks the release's `images.json` against the `SHA256SUMS` beside it. A file whose hash the list does not hold stops the upgrade before
+   anything changes.
+2. It pulls each image the release names and checks that the machine holds it under the digest the release names. An image under another digest
+   stops the upgrade before anything changes.
+3. It stops the container of every service, the console last. Every service keeps its state in the one state database, so they are all upgraded
+   together.
+4. It keeps the way back ([The way back](#the-way-back)).
+5. It writes the release's images into `host.yaml`: the `image:` line of each service and the `runtime:` line. Every other line stays as the
+   administrator wrote it.
+
+When the host service starts, it makes each service's container from its new image, and each service migrates its state at its first start.
+
+The host service holds the file `/etc/dbdatakit/host.lock` while it runs, so an upgrade and a host service never run at the same time. Run while the
+host service runs, the upgrade stops before it changes anything:
+
+```
+dbdatakit: The host service runs (it holds /etc/dbdatakit/host.lock); stop it first (`systemctl stop dbdatakit`), then run the command again. The
+service containers keep running while it is stopped.
+```
+
+The upgrade needs the `state` section in `host.yaml`, which names where the services keep their state. Without it the upgrade stops; change the
+images in `host.yaml` by hand instead, with no way back.
+
+### The way back
+
+Before the new images first start, the upgrade keeps three things:
+
+- The state database as it is:
+  - A state container the host starts: a copy of the database, `dbdatakit_before_upgrade`, which the host makes as the container's superuser.
+  - An external PostgreSQL server: the same copy of the database, made through an administrator's login.
+  - An external SQL Server: a database snapshot, `<database>_before_upgrade`, made through an administrator's login. Its sparse files are beside
+    the database's data files.
+- A copy of each service's host folder, with the owner and mode of each file, in `/etc/dbdatakit/rollback/folders/`.
+- The images each service ran, in `/etc/dbdatakit/rollback/rollback.json`, which only root can read.
+
+The services' volumes are not copied. A rollback leaves in each volume what the new image wrote there.
+
+On an external server, name an administrator's login with `--admin`. Its password is the first line of standard input, and the host keeps it
+nowhere. On SQL Server the login needs to create a database and restore the state database, for example as a member of `dbcreator` that owns the
+state database. On PostgreSQL it needs to create a database and own the state database, or be a superuser:
+
+```
+$ sudo dbdatakit upgrade --images /opt/dbdatakit/release/images.json --admin dbadmin < dbadmin-password.txt
+```
+
+`dbdatakit status` shows the way back the machine keeps:
+
+```
+upgrade    to release 2026.12.20.0900 on 2026-12-20 09:14 UTC, with its way back: `dbdatakit upgrade rollback` goes back, `dbdatakit upgrade finish` keeps it
+```
+
+The way back stays until one of these:
+
+- `dbdatakit upgrade rollback` goes back to it.
+- `dbdatakit upgrade finish` keeps the upgrade and drops the way back. Run it once the services work on their new images: on SQL Server, the
+  snapshot slows each write to the state database and grows with each change.
+- The next upgrade drops it before it keeps its own, since SQL Server reverts a database only to its one snapshot.
+
+### Roll back
+
+```
+$ sudo systemctl stop dbdatakit
+$ sudo dbdatakit upgrade rollback
+Rolled back the upgrade to release 2026.12.20.0900: the state database dbdatakit and the host folders are as they were before it, and
+/etc/dbdatakit/host.yaml names the images the services ran then. Start the host service: systemctl start dbdatakit
+$ sudo systemctl start dbdatakit
+```
+
+The rollback stops every service and puts the state database back:
+
+- PostgreSQL: the copy takes the database's place, with the database's owner and rights, and the database the new images changed is dropped.
+- SQL Server: the database reverts to its snapshot, and the snapshot is dropped. A revert breaks the database's log backup chain, so take a full
+  backup of it afterwards. SQL Server reverts a database only while it has one snapshot; the rollback names any other snapshot of it, to drop first.
+
+Then it puts each host folder back as it was, writes the old images into `host.yaml` and removes `/etc/dbdatakit/rollback`. When the host service
+starts, each service runs its old image on its old state. What the services wrote after the upgrade is lost.
+
 ## Watching the containers
 
 Every `watch_seconds`, the host looks at each container:
@@ -478,13 +579,12 @@ The host's side of the endpoint never touches the container's files: the socket 
 through the relay's standard streams.
 
 A request is one line of JSON, and the host answers each with one line of JSON on the same connection, which stays open for the next request. A line
-is at most 64 KB. The call `key` asks for the service's key:
+is at most 64 KB. Each request names the version of the API it is written for (`api`) and the call. The call `key` asks for the service's key:
 
 ```
-{"api":1,"call":"key"}                         -> {"key":"q2Vb...="}
-{"api":1,"call":"key","service":"runner"}      -> from the Gateway's container: {"error":"the endpoint of the gateway's container gives the
+{"api":2,"call":"key"}                         -> {"key":"q2Vb...="}
+{"api":2,"call":"key","service":"runner"}      -> from the Gateway's container: {"error":"the endpoint of the gateway's container gives the
                                                   gateway's key only, never the runner's"}
-{"api":2,"call":"key"}                         -> {"error":"this host speaks version 1 of the host API, and the request names 2"}
 ```
 
 A request for another service's key is refused and written to the host's output as a warning.
@@ -493,16 +593,68 @@ The call `state` asks for the state database the host's settings name ([The stat
 name none:
 
 ```
-{"api":1,"call":"state"}   -> {"state":{"engine":"postgres","connection":"Host=db.example.com;Port=5432;Database=dbdatakit"}}
+{"api":2,"call":"state"}   -> {"state":{"engine":"postgres","connection":"Host=db.example.com;Port=5432;Database=dbdatakit"}}
 ```
 
-The Runner's and the Workspace's containers also ask for sandboxed runs with the calls `limits`, `share` and `run` ("Sandboxed runs"). Any other
-container is refused them:
+The call `health` tells a container how its own service is: its image, its container's state, its health check's last result and why the host did
+not start it, if it did not. The console's container is told of every service the host runs, and of the state database the host starts:
 
 ```
-{"api":1,"call":"run","request":{...}}         -> from the Gateway's container: {"error":"the gateway's container may not ask for sandboxed runs;
-                                                  only the Runner's and the Workspace's may"}
+{"api":2,"call":"health"}   -> from the Runner's container: {"services":[{"service":"runner","image":"ghcr.io/example/dbdatakit-runner@sha256:9c1e...",
+                               "state":"running","health":"healthy","problem":null}]}
 ```
+
+The call `logs` gives a container the last lines of its own output, as the container platform keeps it: 100 lines, or the number `lines` names, up
+to 1000. An answer that would be longer than a line takes keeps the end of the output and says `"truncated":true`:
+
+```
+{"api":2,"call":"logs","lines":20}                  -> {"logs":"info: ...\n","truncated":false}
+{"api":2,"call":"logs","service":"runner"}          -> from the Gateway's container: {"error":"the endpoint of the gateway's container gives the
+                                                       gateway's own output only, never the runner's"}
+```
+
+The Runner's and the Workspace's containers also ask for sandboxed runs with the calls `limits`, `share` and `run` ("Sandboxed runs").
+
+### What each container may ask
+
+The calls are the whole of what a container can ask the host. Each container may ask:
+
+| Call | Version | Who may ask | What it gives |
+| --- | --- | --- | --- |
+| `key` | 1 | every service | its own service's key |
+| `state` | 1 | every service | the state database the host's settings name |
+| `limits`, `share`, `run` | 1 | the Runner and the Workspace | sandboxed runs, and folders kept for their own runs |
+| `health` | 2 | every service | its own container's state; the console is told of every service |
+| `logs` | 2 | every service | its own container's output |
+
+No call starts, stops, restarts or upgrades a container, and no container is given another's key or output. A container that asks for what it may not
+have is refused, and the host writes a warning to its output:
+
+```
+{"api":2,"call":"run","request":{...}}   -> from the Gateway's container: {"error":"the gateway's container may not ask for sandboxed runs;
+                                            only the Runner's and the Workspace's may"}
+{"api":2,"call":"stop"}                  -> {"error":"the host API has no call 'stop'"}
+```
+
+### Versions of the host API
+
+The host service is released apart from the images, so a machine can run images of one release with the host of the release before. The host
+answers two versions of the API: its own and the one before it. The host speaks version 2; version 1 has the calls `key`, `state`, `limits`,
+`share` and `run`, and version 2 adds `health` and `logs`.
+
+- An image of the same release as the host asks in version 2, and the host answers.
+- An image of the release before asks in version 1, and the host answers it as version 1 did. A call of version 2 asked in version 1 is refused,
+  naming its version.
+- An image asks a host of the release before, which speaks version 1 only. The host refuses version 2, and the image asks again in version 1 on the
+  same connection and keeps to it. Every call of version 1 works; `health` and `logs` are refused, since that host does not have them.
+
+A host refuses a version it does not speak, and names the versions it does:
+
+```
+{"api":3,"call":"key"}   -> {"error":"this host speaks versions 1 and 2 of the host API, and the request names 3","versions":[1,2]}
+```
+
+The host of version 1 answers `{"error":"this host speaks version 1 of the host API, and the request names 2"}`, which is how an image recognises it.
 
 ## Sandboxed runs
 
@@ -549,6 +701,34 @@ has. A new volume takes the owner of the image's folder it is mounted on, so an 
 The host could not copy the run's files into its volume (tar exited with 2): tar: ...: Permission denied The runtime image ... must have a folder
 /work that the account 65534:65534 owns.
 ```
+
+## Other commands through the console
+
+The host's own commands are `serve`, `check`, `status`, `key`, `service unit`, `settings init`, `state` and `upgrade`. Any other command given to `dbdatakit`
+is the console's: the host runs `dbdatakit-console` with the same words in the console's running container, as the console's account, and prints what
+the console answers. The console's exit code is the command's exit code.
+
+For example, `sudo dbdatakit instance list` runs `dbdatakit-console instance list` in the container `dbdatakit-console` and prints the servers the <!-- retired-name-ok -->
+console lists, such as `runner  https://runner:7840  dbdatakit-runner 0.9.0  ready`. `--settings <file>` among the words names the host's settings
+file and is not passed on.
+
+The console's answer is text that the host prints, never a command that the host runs. Before printing it, the host removes every control character
+except the newline and the tab, and the characters that reverse the direction of text, so an answer cannot move the terminal's cursor, change its
+title or hide part of a line. The host prints at most 4,194,304 characters of each stream and says when it cut one.
+
+What is piped into the command reaches the console's command on its standard input, up to 1 MiB, so a secret is never an argument. For example,
+`sudo dbdatakit secret set dbdatakit:server:state:host --stdin < console-password.txt` stores the console's state password in its own store. <!-- retired-name-ok -->
+
+When standard input is a terminal, the console's command gets nothing on it, and a command that asks a question cannot be answered.
+
+The command fails, and the host says why, when:
+
+- the host's settings do not list `console`: this machine runs no console to ask;
+- the console's container is not running: start the host service, and see `dbdatakit status`;
+- no container platform answers on the settings' `platform`.
+
+The host's commands, these included, are for the machine's administrator. They read the host's settings and use the container platform's socket,
+which only root can use, so they run with `sudo`.
 
 ## The key of each service
 
@@ -598,5 +778,6 @@ undoes the import.
 - **Planned:** the host service runs on Windows, on wslc. There the containers end when the host's session ends, so the host starts them again at
   its start instead of adopting them. The host keeps its master key under DPAPI for the machine, and starts each container's relay with wslc's process
   calls.
-- **Planned:** upgrades by image with a way back, the host's event-log entries, and its configuration, backup and log commands.
+- **Planned:** the console asks the host for an upgrade to a release by its version, and the host fetches the release and checks it itself.
+- **Planned:** the host's event-log entries, and its configuration, backup and log commands.
 - **Planned:** sandboxed runs on Windows, on wslc, through the host as on Linux; runs on gVisor where Docker has `runsc`.
