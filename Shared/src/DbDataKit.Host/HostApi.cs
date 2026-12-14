@@ -10,13 +10,16 @@ namespace DbDataKit.Host;
 
 /// <summary>
 /// The host API as the host serves it: each connection a container's relay carried is answered for that container's service, which the relay that
-/// carried it names, never what a request says (<see cref="HostApiProtocol"/> has the calls). Today the one call is <c>key</c>: a service is given its
-/// own key and is refused another service's.
+/// carried it names, never what a request says (<see cref="HostApiProtocol"/> has the calls): <c>key</c> gives a service its own key and refuses it
+/// another service's, and <c>state</c> gives the state database the host's settings name, with no login and no password.
 /// Design: docs/host-service.md#the-host-api
 /// </summary>
 public sealed class HostApi(Func<string, byte[]> serviceKey, ILogger? log = null)
 {
     private readonly ILogger log = log ?? NullLogger.Instance;
+
+    /// <summary>The state database the host's settings name (<see cref="HostSettings.State"/>), which the call <c>state</c> answers; null when they name none.</summary>
+    public HostStateDatabase? State { get; init; }
 
     /// <summary>A connection from the container of <paramref name="service"/>: the end the relay's channel reads from and writes to.</summary>
     public Stream Accept(string service)
@@ -84,6 +87,12 @@ public sealed class HostApi(Func<string, byte[]> serviceKey, ILogger? log = null
                 {
                     CryptographicOperations.ZeroMemory(key);
                 }
+            case "state":
+                // the same database for every service: what keeps them apart is each service's own login and schemas, which the service adds
+                return new JsonObject
+                {
+                    ["state"] = State is null ? null : new JsonObject { ["engine"] = State.Engine, ["connection"] = State.Connection },
+                };
             default:
                 return Refuse(service, $"the host API has no call '{call}'");
         }

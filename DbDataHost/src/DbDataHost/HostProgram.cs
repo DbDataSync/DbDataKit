@@ -113,7 +113,7 @@ public static class HostProgram
             await error.WriteLineAsync($"The host's master key in {settings.KeyFolder} cannot be used: {e.Message}");
             return 1;
         }
-        await using var endpoints = new HostEndpoints(RelayFolder, new HostApi(master.ServiceKey, loggers.CreateLogger<HostApi>()),
+        await using var endpoints = new HostEndpoints(RelayFolder, new HostApi(master.ServiceKey, loggers.CreateLogger<HostApi>()) { State = settings.State },
             new DockerContainerProcesses(settings.Platform), loggers.CreateLogger<HostEndpoints>());
         if (endpoints.Check() is { } noRelay)
         {

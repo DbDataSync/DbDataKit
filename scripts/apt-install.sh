@@ -67,7 +67,39 @@ rounds() {
 }
 
 # an index that cannot be fetched is an error (Error-Mode=any), not a warning that leaves the old lists, or none, in place
-update_from_mirror() { rounds "apt-get update" apt-get "${mirror[@]}" -o APT::Update::Error-Mode=any update -q; }
+update_from_mirror() {
+  rounds "apt-get update" apt-get "${mirror[@]}" -o APT::Update::Error-Mode=any update -q
+  if add_ubuntu_source; then
+    rounds "apt-get update" apt-get "${mirror[@]}" -o APT::Update::Error-Mode=any update -q
+  fi
+}
+
+# add_ubuntu_source: on Ubuntu, when apt has no source for Ubuntu's own archive, writes one and returns true (the caller updates again).
+# A runner of GitHub's image ubuntu-26.04 20261207.23 started with Microsoft's source alone, so `apt-get update` fetched nothing from Ubuntu and
+# every Ubuntu package was "Unable to locate" (docs/ci-lessons.md, "Package mirror outages"). An image whose sources are in place is left as it is.
+add_ubuntu_source() {
+  local id codename arch uri file=/etc/apt/sources.list.d/apt-install-ubuntu.sources
+  id="$(. /etc/os-release && printf '%s' "$ID")"
+  codename="$(. /etc/os-release && printf '%s' "${VERSION_CODENAME:-}")"
+  [ "$id" = ubuntu ] && [ -n "$codename" ] || return 1
+  # a release line of Ubuntu's archive reads "release v=26.04,o=Ubuntu,a=resolute,..."
+  if apt-cache policy | grep -q 'o=Ubuntu,'; then return 1; fi
+  if [ -f "$file" ]; then return 1; fi
+  arch="$(dpkg --print-architecture)"
+  case "$arch" in amd64|i386) uri=http://archive.ubuntu.com/ubuntu ;; *) uri=http://ports.ubuntu.com/ubuntu-ports ;; esac
+  echo "apt-install: apt has no source for Ubuntu's archive on this machine; adding $uri ($codename) in $file" >&2
+  for f in /etc/apt/sources.list /etc/apt/sources.list.d/*; do
+    [ -f "$f" ] && echo "apt-install: the sources it has: $f: $(grep -v '^#' "$f" | grep -E '^(deb|URIs:|Suites:)' | tr '\n' ' ')" >&2
+  done
+  cat > "$file" <<SOURCES
+Types: deb
+URIs: $uri
+Suites: $codename $codename-updates $codename-security
+Components: main universe
+Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg
+SOURCES
+  return 0
+}
 
 from_mirror() {
   update_from_mirror

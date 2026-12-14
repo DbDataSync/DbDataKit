@@ -36,7 +36,23 @@ public sealed record HostSettings(string Platform, string Folders, IReadOnlyList
     /// mounts it (<see cref="HostMasterKey"/>).
     /// </summary>
     public string KeyFolder => Path.Combine(Folders, "host-keys");
+
+    /// <summary>
+    /// The state database every service of this machine keeps its state in, each with its own login and schemas; null when the file names none, and
+    /// each service's own settings file then names its database.
+    /// </summary>
+    public HostStateDatabase? State { get; init; }
 }
+
+/// <summary>
+/// The state database the host's settings name: the engine and the connection to the server and the database, with no login and no password. Each
+/// service asks the host for it through its endpoint at its first start, adds its own login (<c>dbdatakit_&lt;service&gt;[_&lt;group&gt;]</c>) and the
+/// reference to its password in its own secret store, and writes its <c>state:</c> section.
+/// Design: docs/host-service.md#the-state-database
+/// </summary>
+/// <param name="Engine"><c>postgres</c> or <c>mssql</c>.</param>
+/// <param name="Connection">The server and the database, such as <c>Host=db.example.com;Port=5432;Database=dbdatakit</c>.</param>
+public sealed record HostStateDatabase(string Engine, string Connection);
 
 /// <summary>One service this machine runs, as the settings file names it.</summary>
 /// <param name="Service">The service, from the suite's table.</param>

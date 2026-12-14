@@ -41,8 +41,8 @@ Installing DbDataKit 2026.12.14.1200 to /opt/dbdatakit
 Installed DbDataKit 2026.12.14.1200.
 Wrote /etc/dbdatakit/host.yaml: the console, the Gateway, the Runner and the Workspace, each from its image of release 2026.12.14.1200.
 Wrote the unit /etc/systemd/system/dbdatakit.service: the host service runs as root.
-Before the first start, write each service's state section in its host folder (docs/host-service.md, "Install it on Linux").
-Then start the host service, which starts the services and joins them to the console: systemctl enable --now dbdatakit
+Before the first start, name the state database in host.yaml and make each service's login (docs/host-service.md, "Install it on Linux").
+Then start the host service, which starts the services and joins them to the console: systemctl enable --now --no-block dbdatakit
 ```
 
 The install does four things:
@@ -58,21 +58,41 @@ The unit runs `dbdatakit serve` as root. The host service may write only in `/et
 are. It keeps the three capabilities it needs to make each host folder for its service's account and to write the join request into it. systemd
 waits up to 15 minutes for the host's first start, which pulls the images and waits for the console's health check.
 
-The install does not start the unit. Each service keeps its state on SQL Server or PostgreSQL, and the settings file in its host folder names that
-database. Before the first start, make each host folder for its service's account and write the `state:` section into its settings file. For a
-Runner whose database is `runner` on the server `db.example.com`:
+The install does not start the unit. The services keep their state in one SQL Server or PostgreSQL database, each with a login of its own
+([The state database](#the-state-database)). Before the first start:
+
+1. Add the `state:` section to `/etc/dbdatakit/host.yaml`. It names the engine, the server and the database, with no login and no password:
+
+   ```yaml
+   state:
+     engine: postgres
+     connection: "Host=db.example.com;Port=5432;Database=dbdatakit"
+   ```
+
+2. On the database server, make the login of each service with a password of its own: `dbdatakit_console`, `dbdatakit_gateway_main`,
+   `dbdatakit_runner_main` and `dbdatakit_workspace_main`. Let each login create its schemas in the database. On PostgreSQL that is
+   `GRANT CREATE ON DATABASE dbdatakit TO dbdatakit_runner_main;` for each login. [state-logins.md](state-logins.md#granting) lists the rights each
+   login needs.
+
+Then start the host service without waiting for it. At its first start each service writes its own `state:` section and waits up to 3 minutes for
+its login's password:
 
 ```
-$ sudo install -d -m 0700 -o 10103 -g 10103 /etc/dbdatakit/runner
-$ printf 'state:\n  engine: postgres\n  connection: "Host=db.example.com;Database=runner;Username=runner"\n' | sudo tee /etc/dbdatakit/runner/server.yaml
-$ sudo chown 10103:10103 /etc/dbdatakit/runner/server.yaml && sudo chmod 0600 /etc/dbdatakit/runner/server.yaml
+$ sudo systemctl enable --now --no-block dbdatakit
 ```
 
-The settings file is `settings.yaml` for the console, `config/server.yaml` for the Gateway, and `server.yaml` for the Runner and the Workspace. Each
-service's account is in [The service containers](#the-service-containers). Then start the host service:
+Store each login's password in its service's own secret store, from standard input, once `dbdatakit status` lists the service's container. The
+host starts the console first and the other services once the console is healthy:
 
 ```
-$ sudo systemctl enable --now dbdatakit
+$ sudo docker exec -i dbdatakit-console dbdatakit-console secret set dbdatakit:server:state:host --stdin < console-password.txt
+stored dbdatakit:server:state:host
+```
+
+Do the same for `dbdatakit-gateway`, `dbdatakit-runner` and `dbdatakit-workspace`. A service whose password is not stored within the 3 minutes
+stops, and the host starts it again. When every service runs, each answers its health check:
+
+```
 $ sudo dbdatakit status
 console    running, healthy
 gateway    running, healthy
@@ -138,6 +158,9 @@ services:
     image: ghcr.io/example/dbdatakit-runner@sha256:<digest>
   workspace:
     image: ghcr.io/example/dbdatakit-workspace@sha256:<digest>
+state:                                  # the state database of every service ("The state database" below)
+  engine: postgres                      # or mssql
+  connection: "Host=db.example.com;Port=5432;Database=dbdatakit"
 ```
 
 - `schema` is required and must be `host/1`.
@@ -149,6 +172,8 @@ services:
   ([install.md](install.md#ports)). When the line is missing, the console publishes 7800, the Gateway publishes 7821 (Flight SQL), and the Runner
   and the Workspace publish nothing.
 - `platform`, `folders` and `watch_seconds` are optional and have the defaults shown.
+- `state` is optional. It names the database server and the database every service keeps its state in. The connection names no login and no
+  password; the host refuses a connection that names either. Without `state`, each service's own settings file names its database.
 
 A key the host does not take, a tag in place of a digest, or another schema stops the host, naming the file, the line and the key:
 
@@ -273,6 +298,55 @@ What the host does before each start of a service, including a start after a cra
 A join that the console refuses stops the service at its join step, and the service's startup-failure file in its host folder says what the console
 answered. The host starts the service again with its usual wait, and replaces the request once its token has ended.
 
+## The state database
+
+The `state:` section of the host's settings names one SQL Server or PostgreSQL database for every service of the machine. Each service connects
+to it with a login of its own and keeps its tables in schemas of its own ([state-logins.md](state-logins.md)).
+
+What a service does at its first start in a container the host started:
+
+1. Nothing names its state engine or connection: no `state:` section in its settings file and no `DBDATAKIT_STATE_*` variable.
+2. The service asks the host for the state database through its endpoint ([The host API](#the-host-api)). The host answers with the engine and the
+   connection from its settings.
+3. The service adds its own login and a reference to the login's password, and writes the `state:` section of its settings file in its host
+   folder. The section is the one `state init --topology install` writes: the namespaces and the registry start with the login's name.
+4. The service waits, for up to 3 minutes, until its own secret store holds the login's password, `dbdatakit:server:state:host`. Then it opens its
+   state with that login.
+
+For example, with the settings above, the Runner writes this into `/etc/dbdatakit/runner/server.yaml`:
+
+```yaml
+state:
+  engine: postgres
+  connection: "Host=db.example.com;Port=5432;Database=dbdatakit;Username=dbdatakit_runner_main;Password=secret:dbdatakit:server:state:host"
+  namespaces:
+    default: { schema: "dbdatakit_runner_main_{module}" }
+  registry: { schema: "dbdatakit_runner_main_registry" }
+```
+
+At its next start the service reads this section and does not ask the host again. A change to the host's `state:` section does not move a service that
+has already written its own; `state move` moves it.
+
+Before the services start, the administrator makes each login on the database server and lets it create its schemas in the database. `state
+grants` prints the statements. Then the administrator stores each login's password in its service's store, from standard input, while the
+service waits for it:
+
+```
+$ docker exec -i dbdatakit-runner dbdatakit-runner secret set dbdatakit:server:state:host --stdin < runner-password.txt
+stored dbdatakit:server:state:host
+```
+
+The password is never in the host's settings, in a service's settings file or in a variable. A connection with a password in the host's settings
+stops the host before it starts anything:
+
+```
+/etc/dbdatakit/host.yaml: `state.connection` (line 12) has a password in it (password=...), and a password is never written in the host's
+settings. Remove it: each service reads its login's password from its own secret store, as the secret dbdatakit:server:state:host.
+```
+
+When the password is not stored within the 3 minutes, the service stops at its state step, and its startup-failure file names the secret it could
+not read. The host starts it again with its usual wait.
+
 ## Watching the containers
 
 Every `watch_seconds`, the host looks at each container:
@@ -313,7 +387,7 @@ The host's side of the endpoint never touches the container's files: the socket 
 through the relay's standard streams.
 
 A request is one line of JSON, and the host answers each with one line of JSON on the same connection, which stays open for the next request. A line
-is at most 64 KB. The one call today asks for the service's key:
+is at most 64 KB. The call `key` asks for the service's key:
 
 ```
 {"api":1,"call":"key"}                         -> {"key":"q2Vb...="}
@@ -323,6 +397,13 @@ is at most 64 KB. The one call today asks for the service's key:
 ```
 
 A request for another service's key is refused and written to the host's output as a warning.
+
+The call `state` asks for the state database the host's settings name ([The state database](#the-state-database)). The answer is `null` when they
+name none:
+
+```
+{"api":1,"call":"state"}   -> {"state":{"engine":"postgres","connection":"Host=db.example.com;Port=5432;Database=dbdatakit"}}
+```
 
 ## The key of each service
 
@@ -367,7 +448,8 @@ undoes the import.
 
 ## Planned changes
 
-- **Planned:** the host gives each service its state database and login.
+- **Planned:** the host makes each service's login and stores its password in the service's store itself, on an external server or on a
+  PostgreSQL or SQL Server container the host starts.
 - **Planned:** the host service runs on Windows, on wslc. There the containers end when the host's session ends, so the host starts them again at
   its start instead of adopting them. The host keeps its master key under DPAPI for the machine, and starts each container's relay with wslc's process
   calls.
