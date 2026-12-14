@@ -104,7 +104,7 @@ jobs:
   linux:
     needs: changes
     if: ${{ needs.changes.outputs.build == 'true' && needs.changes.outputs.dotnet == 'true' }}
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-24.04
     # Measured 2026-11-22: 10.5 to 12 minutes on a fast runner and about 16 on a slow one (the test step alone is 8 to 11.7 minutes,
     # and it grows with the suite). The limit keeps about half again the slowest run, so a hung test still fails; when a run nears
     # it, measure again and raise it with the same headroom.

@@ -163,7 +163,7 @@ jobs:
   playwright:
     needs: changes
     if: ${{ needs.changes.outputs.build == 'true' && needs.changes.outputs.web == 'true' }}
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-24.04
     timeout-minutes: ${{ github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'ci:full') && 20 || 30 }}
     # A PostgreSQL for the stories that need one (the apps host and authoring stories, the state move).
     services:
