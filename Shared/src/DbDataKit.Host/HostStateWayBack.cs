@@ -279,8 +279,9 @@ public sealed class SqlServerWayBack(string connection, HostAdminLogin admin) : 
         await using (var reader = await command.ExecuteReaderAsync(cancel))
         {
             if (!await reader.ReadAsync(cancel)) return;
-            source = reader.IsDBNull(0) ? null : reader.GetInt32(0);
-            of = reader.IsDBNull(1) ? null : reader.GetInt32(1);
+            // source_database_id is an int and DB_ID a smallint
+            source = reader.IsDBNull(0) ? null : Convert.ToInt32(reader.GetValue(0), System.Globalization.CultureInfo.InvariantCulture);
+            of = reader.IsDBNull(1) ? null : Convert.ToInt32(reader.GetValue(1), System.Globalization.CultureInfo.InvariantCulture);
         }
         if (source is null || source != of)
             throw new HostUpgradeException($"The SQL Server has a database named {Copy} that is not a snapshot of {Database}; the host keeps its way back under that name. Rename that database.");
