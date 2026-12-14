@@ -48,12 +48,29 @@ public interface IServiceContainers
     /// exit code and output. The host runs only the service's own program this way, such as the console's <c>setup invite</c>.
     /// </summary>
     Task<(int ExitCode, string Stdout, string Stderr)> ExecAsync(string id, IReadOnlyList<string> command, CancellationToken cancel);
+
+    /// <summary>
+    /// Runs <paramref name="command"/> in the running container as the container's own account, with <paramref name="input"/> on its standard input,
+    /// and returns its exit code and output. The host gives a secret to a command only this way, never in its arguments, a variable or a file: a
+    /// service's <c>secret set --stdin</c>, or the SQL that sets a login's password in the state container.
+    /// </summary>
+    Task<(int ExitCode, string Stdout, string Stderr)> ExecAsync(string id, IReadOnlyList<string> command, ReadOnlyMemory<byte> input, CancellationToken cancel);
+
+    /// <summary>
+    /// Creates the state database's container, not started yet, with the host's fixed options for it and the networks and volume the spec names (made
+    /// when missing), and returns its id.
+    /// </summary>
+    Task<string> CreateAsync(StateContainerSpec spec, CancellationToken cancel);
 }
 
 /// <summary>An image on the machine.</summary>
 /// <param name="Id">The platform's id of the image.</param>
 /// <param name="User">The image's <c>USER</c>, as it wrote it (<c>10103:10103</c>), or empty.</param>
-public sealed record ServiceImage(string Id, string User);
+public sealed record ServiceImage(string Id, string User)
+{
+    /// <summary>The folders the image declares as volumes (<c>VOLUME</c>), such as a database image's data folder.</summary>
+    public IReadOnlyList<string> Volumes { get; init; } = [];
+}
 
 /// <summary>What the platform says of one container.</summary>
 /// <param name="Id">The platform's id.</param>
