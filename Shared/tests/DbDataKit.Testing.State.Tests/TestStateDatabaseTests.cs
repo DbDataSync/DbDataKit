@@ -188,7 +188,7 @@ public sealed class TestStateDatabaseTests
         Assert.Equal(StateEngineIds.Postgres, TestEngines.For("postgres16").Id);
         Assert.True(TestEngines.For(TestEngines.AnyServer).IsServer);
         var refused = Assert.Throws<ArgumentException>(() => TestEngines.For(EngineNames.Oracle));
-        Assert.Contains("postgres, mssql, sqlite", refused.Message, StringComparison.Ordinal);
+        Assert.Contains("postgres, sqlserver, sqlite", refused.Message, StringComparison.Ordinal);
     }
 
     [Fact]
