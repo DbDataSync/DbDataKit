@@ -20,8 +20,8 @@ internal static class Apart
             foreach (var file in Directory.GetFiles(AppContext.BaseDirectory)) File.Copy(file, Path.Combine(folder, Path.GetFileName(file)));
         }, CancellationToken.None);
 
-    private static SandboxRequest Request(string name, params string[] arguments) =>
-        new(name, "dotnet", ["dotnet", $"/input/{Sandboxed.Share}/host-test-service.dll", .. arguments], [Sandboxed.Share], null, 256, 1, 64, 120) { Relay = Relay };
+    private static SandboxRequest Request(string name, string[] arguments, Dictionary<string, string>? variables = null) =>
+        new(name, "dotnet", ["dotnet", $"/input/{Sandboxed.Share}/host-test-service.dll", .. arguments], [Sandboxed.Share], variables, 256, 1, 64, 120) { Relay = Relay };
 
     public static async Task<int> PairAsync()
     {
@@ -30,7 +30,7 @@ internal static class Apart
         var mark = Guid.NewGuid().ToString("N");
 
         // run B holds its relay connection open until run A has looked
-        await using var b = await sandbox.CreateRunAsync(Request("host-pair-b", "hold", mark), CancellationToken.None);
+        await using var b = await sandbox.CreateRunAsync(Request("host-pair-b", ["hold", mark]), CancellationToken.None);
         var held = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         using var listenB = Listen(b.Folder, async (line, stream) =>
@@ -50,7 +50,7 @@ internal static class Apart
         Console.WriteLine("b: " + await held.Task);
 
         // run A, at the same time, with a relay socket of the same name
-        await using var a = await sandbox.CreateRunAsync(Request("host-pair-a", "look", mark), CancellationToken.None);
+        await using var a = await sandbox.CreateRunAsync(Request("host-pair-a", ["look"], new() { ["MARK"] = mark }), CancellationToken.None);
         using var listenA = Listen(a.Folder, async (line, stream) => await stream.WriteAsync(Encoding.UTF8.GetBytes($"run a's caller got {line}\n")));
         var resultA = await a.StartAsync(CancellationToken.None);
         release.TrySetResult();
@@ -82,9 +82,11 @@ internal static class Apart
         return answer == "go" ? 0 : 3;
     }
 
-    // in run A: every path, socket and process it can find, and what its relay reaches
-    public static async Task<int> LookAsync(string mark)
+    // in run A: every path, socket and process it can find, and what its relay reaches; the mark comes as a variable, so no command line of run A
+    // holds it
+    public static async Task<int> LookAsync()
     {
+        var mark = Environment.GetEnvironmentVariable("MARK") ?? throw new InvalidOperationException("MARK is not set");
         var prune = "\\( -path /proc -o -path /sys \\) -prune -o";
         var named = await ShellAsync($"find / {prune} -name '*{mark}*' -print 2>/dev/null");
         Console.WriteLine("named after b's mark: " + (named.Count == 0 ? "none" : string.Join(",", named)));
@@ -140,7 +142,7 @@ internal static class Apart
     {
         try
         {
-            await using var run = await Client().CreateRunAsync(Request("host-unshared", "look", "none"), CancellationToken.None);
+            await using var run = await Client().CreateRunAsync(Request("host-unshared", ["look"]), CancellationToken.None);
             Console.WriteLine("accepted " + run.Id);
             return 0;
         }

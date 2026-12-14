@@ -205,9 +205,11 @@ public sealed class HostEndpointDockerTests : IClassFixture<HostEndpointDockerTe
         var (code, text, errors) = await docker.ExecAsync(runner, ["sh", "-c", $"{Stand} pair"], Cancel);
 
         Assert.True(code == 0, $"{text}\n{errors}\n{log}");
+        TestContext.Current.TestOutputHelper?.WriteLine(text);
         Assert.Matches("(?m)^b: held [0-9a-f]{32}$", text);
         Assert.Contains("named after b's mark: none", text);
         Assert.Contains("processes naming b's mark: 0 of ", text);
+        Assert.Contains("755 /input/test/host-test-service,", text);
         // the only socket run A finds is its own relay's: neither run B's nor the services' host.sock and runs.sock
         Assert.Contains("\nsockets: /tmp/dbdatakit-relay/probe.sock\n", text);
         Assert.Contains("\nunix sockets bound: /tmp/dbdatakit-relay/probe.sock\n", text);

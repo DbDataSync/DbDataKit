@@ -12,7 +12,7 @@ using DbDataKit.Secrets.Windows;
 // host-test-service probe: inside a run, prints what the run sees: its account, its variables, any Kerberos file, its input, whether it can
 //   connect out, and the answer of the socket its caller listens on through the relay; writes out.txt.
 // host-test-service pair: asks for two runs at once, both with a relay socket named probe.sock: run B (`hold <mark>`) leaves a file, a socket and a
-//   process named after a random mark and holds on while run A (`look <mark>`) prints what it finds of them; prints both runs' results.
+//   process named after a random mark and holds on while run A (`look`, the mark in the variable MARK) prints what it finds of them; prints both runs' results.
 // host-test-service share-link: shares a folder that holds a link and prints the host's refusal.
 // host-test-service unshared: asks for a run that reads the share of `run` without sharing it first, and prints the host's refusal.
 var purpose = "DbDataHostTest"u8.ToArray();
@@ -86,8 +86,8 @@ switch (args)
         return await Apart.PairAsync();
     case ["hold", var held]:
         return await Apart.HoldAsync(held);
-    case ["look", var looked]:
-        return await Apart.LookAsync(looked);
+    case ["look"]:
+        return await Apart.LookAsync();
     case ["share-link"]:
         return await Apart.ShareLinkAsync();
     case ["unshared"]:

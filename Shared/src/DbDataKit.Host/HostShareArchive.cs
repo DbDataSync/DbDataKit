@@ -24,6 +24,8 @@ internal static class HostShareArchive
     {
         await using var reader = new TarReader(archive, leaveOpen: true);
         await using var writer = new TarWriter(into, TarEntryFormat.Pax, leaveOpen: true);
+        // the share's own folder: tar gives the folder it unpacks into the mode of this entry
+        await writer.WriteEntryAsync(new PaxTarEntry(TarEntryType.Directory, "./") { Mode = Executable }, cancel);
         while (await reader.GetNextEntryAsync(copyData: false, cancel) is { } entry)
         {
             if (entry.EntryType == TarEntryType.GlobalExtendedAttributes) continue;
@@ -43,7 +45,7 @@ internal static class HostShareArchive
                     {
                         Mode = (entry.Mode & AnyExecute) != 0 ? Executable : Readable,
                         ModificationTime = entry.ModificationTime,
-                        DataStream = entry.DataStream,
+                        DataStream = entry.DataStream is { } data ? new Sized(data, entry.Length) : null,
                     };
                     await writer.WriteEntryAsync(file, cancel);
                     break;
@@ -52,5 +54,53 @@ internal static class HostShareArchive
             }
         }
         return null;
+    }
+
+    /// <summary>
+    /// A file's data as the archive it is read from gives it, read once from its start, with the size its header gave: a writer to a stream that cannot
+    /// seek takes only data whose length it knows.
+    /// </summary>
+    private sealed class Sized(Stream data, long length) : Stream
+    {
+        private long position;
+
+        public override bool CanRead => true;
+        public override bool CanSeek => true;
+        public override bool CanWrite => false;
+        public override long Length => length;
+
+        public override long Position
+        {
+            get => position;
+            set => Seek(value, SeekOrigin.Begin);
+        }
+
+        public override int Read(byte[] buffer, int offset, int count) => Count(data.Read(buffer, offset, count));
+
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) =>
+            Count(await data.ReadAsync(buffer, cancellationToken));
+
+        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) =>
+            ReadAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
+
+        // the data is read in one pass: a seek may only name where the reading is
+        public override long Seek(long offset, SeekOrigin origin)
+        {
+            var to = origin switch { SeekOrigin.Begin => offset, SeekOrigin.Current => position + offset, _ => length + offset };
+            if (to != position) throw new NotSupportedException("A shared file's data is read once, from its start.");
+            return position;
+        }
+
+        public override void Flush() { }
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        private int Count(int read)
+        {
+            position += read;
+            return read;
+        }
     }
 }

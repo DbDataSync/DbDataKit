@@ -24,8 +24,21 @@ public sealed class HostShareArchiveTests
         Assert.Null(refused);
         var entries = await ReadAsync(copied);
         Assert.Equal(
-            ["lib/ Directory 755", "lib/job.dll RegularFile 644 dll", "lib/tool RegularFile 755 tool", "readme.txt RegularFile 644 open to all"],
+            ["./ Directory 755", "lib/ Directory 755", "lib/job.dll RegularFile 644 dll", "lib/tool RegularFile 755 tool", "readme.txt RegularFile 644 open to all"],
             entries);
+    }
+
+    [Fact]
+    public async Task An_archive_read_and_written_as_streams_that_cannot_seek_passes_whole()
+    {
+        var big = new string('x', 300_000);
+        var archive = await ArchiveAsync(File("big.txt", big, 0x1A4), File("small.txt", "small", 0x1A4));
+        using var copied = new MemoryStream();
+
+        var refused = await HostShareArchive.CopyAsync(new OneWay(archive), new OneWay(copied), Cancel);
+
+        Assert.Null(refused);
+        Assert.Equal(["./ Directory 755", $"big.txt RegularFile 644 {big}", "small.txt RegularFile 644 small"], await ReadAsync(copied));
     }
 
     [Theory]
@@ -45,7 +58,7 @@ public sealed class HostShareArchiveTests
 
         Assert.Equal("The folder to share holds lib/other, which is a link or not a file or a folder; a shared folder holds only files and folders.", refused);
         // what passed before the refusal is a whole archive, which the host throws away with its volume; nothing after it is copied
-        Assert.Equal(["lib/job.dll RegularFile 644 dll"], await ReadAsync(copied));
+        Assert.Equal(["./ Directory 755", "lib/job.dll RegularFile 644 dll"], await ReadAsync(copied));
     }
 
     [Theory]
@@ -60,6 +73,21 @@ public sealed class HostShareArchiveTests
         var refused = await HostShareArchive.CopyAsync(archive, copied, Cancel);
 
         Assert.Equal($"The folder to share names '{name}', which is not a path inside it; a shared folder holds only its own files and folders.", refused);
+    }
+
+    // a connection's stream: it reads or writes in one pass and cannot seek
+    private sealed class OneWay(Stream inner) : Stream
+    {
+        public override bool CanRead => inner.CanRead;
+        public override bool CanSeek => false;
+        public override bool CanWrite => inner.CanWrite;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override void Flush() => inner.Flush();
+        public override int Read(byte[] buffer, int offset, int count) => inner.Read(buffer, offset, count);
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => inner.Write(buffer, offset, count);
     }
 
     private static PaxTarEntry File(string name, string text, int mode) =>
