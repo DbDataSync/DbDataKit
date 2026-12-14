@@ -1,57 +1,89 @@
 name: Test loop
 
-# TEMPORARY probe on backup/ci-51: what an ubuntu-26.04 runner's apt sees. Reverted before the branch is ready.
+# One named test of one test project, run many times in a row on the system chosen (Windows by default), each run on its own and with no retry,
+# so a fix for a test that fails now and then is confirmed by its runs rather than inferred from one green run. Started by hand only:
+#   gh workflow run test-loop.yml --ref <branch> -f project=DbDataKit/tests/DbDataKit.Server.Tests -f test='DbDataKit.Server.Tests.ConsoleDeployTests.A_build_*'
+# The step summary has a row per run; the output of each run that did not pass is in the artifact test-loop-<run id>-<attempt>.
+# docs/ci-lessons.md, "A test run many times: the workflow Test loop".
+
 on:
   workflow_dispatch:
     inputs:
       project:
+        description: "The test project's folder, from the repository root (DbDataKit/tests/DbDataKit.Server.Tests)."
         type: string
         required: true
       test:
+        description: "The test: its fully qualified name, or a pattern with * (xunit v3, -method); for a VSTest project (Sync, Build) a part of the fully qualified name."
         type: string
         required: true
       runs:
+        description: "How many times to run it."
         type: string
         default: '20'
       os:
+        description: "The runner."
         type: choice
         options: [windows-latest, ubuntu-latest]
         default: windows-latest
       engines:
+        description: "Start the test SQL Server and PostgreSQL first (Linux only: Docker is on the Linux runner only)."
         type: boolean
         default: false
 
 permissions:
   contents: read
 
+concurrency:
+  group: test-loop-${{ github.run_id }}
+  cancel-in-progress: false
+
 jobs:
-  probe:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-24.04, ubuntu-26.04]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+  loop:
+    runs-on: ${{ inputs.os }}
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
-      - name: Take Ubuntu's sources away, as on the broken runner
-        run: |
-          sudo rm -f /etc/apt/sources.list.d/ubuntu.sources
-          sudo truncate -s0 /etc/apt/sources.list || true
-          curl -fsSL --retry 5 --retry-all-errors -O "https://packages.microsoft.com/config/ubuntu/$(lsb_release -rs)/packages-microsoft-prod.deb"
-          sudo dpkg -i packages-microsoft-prod.deb
-          sudo apt-get update -q
-          if apt-cache show unixodbc-dev >/dev/null 2>&1; then echo "::error::unixodbc-dev is still found"; exit 1; fi
-      - name: Install like the gateway job
+      # the product is the project's first folder; its global.json picks the SDK and the test platform when it has one
+      - name: Find the product
+        id: product
+        shell: bash
         env:
-          ACCEPT_EULA: Y
+          PROJECT: ${{ inputs.project }}
         run: |
-          sudo --preserve-env=ACCEPT_EULA scripts/apt-install.sh --archives .apt-archives/none msodbcsql18 unixodbc-dev
-          odbcinst -q -d
-      - name: Install the fonts the Playwright job installs
-        run: sudo scripts/apt-install.sh --archives .apt-archives/none fonts-freefont-ttf fonts-ipafont-gothic fonts-tlwg-loma-otf fonts-unifont fonts-wqy-zenhei xfonts-cyrillic xfonts-scalable fonts-liberation fonts-noto-color-emoji
-      - name: An image with its sources is left as it is
+          product="${PROJECT%%/*}"
+          if [ ! -d "$PROJECT" ] || [ "$product" = "$PROJECT" ]; then echo "::error::No test project folder '$PROJECT' in the repository."; exit 1; fi
+          json=global.json; [ -f "$product/global.json" ] && json="$product/global.json"
+          echo "product=$product" >> "$GITHUB_OUTPUT"
+          echo "global-json=$json" >> "$GITHUB_OUTPUT"
+      - uses: ./.github/actions/setup-product
+        with:
+          product: ${{ steps.product.outputs.product }}
+          global-json: ${{ steps.product.outputs.global-json }}
+      - name: Build the test project
+        shell: bash
+        env:
+          PROJECT: ${{ inputs.project }}
+        run: dotnet build "$PROJECT" -c Release
+      - name: Start the test SQL Server and PostgreSQL
+        if: ${{ inputs.engines && runner.os == 'Linux' }}
+        shell: bash
         run: |
-          ls /etc/apt/sources.list.d/
-          sudo scripts/apt-install.sh --fill /tmp/fill unixodbc 2>&1 | tee /tmp/fill.log
-          if grep -q "adding" /tmp/fill.log; then echo "::error::the source was added a second time"; exit 1; fi
+          testenv/testenv.sh up mssql postgres
+          testenv/testenv.sh env dbdatakit --dotenv >> "$GITHUB_ENV"
+      - name: Run the test ${{ inputs.runs }} times
+        shell: bash
+        env:
+          PROJECT: ${{ inputs.project }}
+          TEST: ${{ inputs.test }}
+          RUNS: ${{ inputs.runs }}
+        run: |
+          py=$(command -v python3 || command -v python)
+          "$py" -u -I scripts/test_loop.py run --project "$PROJECT" --test "$TEST" --runs "$RUNS" --out "$RUNNER_TEMP/test-loop"
+      - name: Upload the output of the runs that did not pass
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-loop-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/test-loop
+          if-no-files-found: ignore
