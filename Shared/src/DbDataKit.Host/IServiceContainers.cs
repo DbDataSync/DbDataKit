@@ -81,6 +81,9 @@ public sealed record ServiceImage(string Id, string User)
 {
     /// <summary>The folders the image declares as volumes (<c>VOLUME</c>), such as a database image's data folder.</summary>
     public IReadOnlyList<string> Volumes { get; init; } = [];
+
+    /// <summary>The names by digest the platform knows the image by (<c>ghcr.io/example/dbdatakit-runner@sha256:...</c>); empty for an image built here.</summary>
+    public IReadOnlyList<string> RepoDigests { get; init; } = [];
 }
 
 /// <summary>What the platform says of one container.</summary>

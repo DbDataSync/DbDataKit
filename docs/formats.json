@@ -382,6 +382,16 @@
       "files": [ { "path": "Shared/src/DbDataKit.Host/HostSettingsFile.cs", "sha256": null } ]
     },
     {
+      "id": "host-rollback",
+      "title": "The host service's record of a way back before an upgrade (/etc/dbdatakit/rollback/rollback.json, schema: host-rollback/N)",
+      "current": 1,
+      "previous": 1,
+      "status": "open",
+      "note": "written by `dbdatakit upgrade` (HostUpgrade of DbDataKit.Host) once it has kept the way back, read by `upgrade rollback`, `upgrade finish` and `status`; JSON, readable by root alone: the release upgraded to, when, the images each service ran before and after (and the runtime image), the way back of the state database (`kind` postgres-copy or mssql-snapshot, the database and the copy's name) and the services whose host folders were copied beside it in folders/<service>. Another schema or a record that is not whole is refused naming the file. Design: docs/host-service.md#the-way-back",
+      "version_source": { "file": "Shared/src/DbDataKit.Host/HostUpgrade.cs", "pattern": "public const string Schema = \"host-rollback/(\\d+)\";" },
+      "files": [ { "path": "Shared/src/DbDataKit.Host/HostUpgrade.cs", "sha256": null } ]
+    },
+    {
       "id": "host-api",
       "title": "The host API (the calls a service container makes to the host service through its endpoint, version N)",
       "current": 2,

@@ -143,6 +143,62 @@ public sealed class HostProgramTests : IDisposable
     }
 
     [Fact]
+    public async Task An_upgrade_to_a_release_whose_image_list_does_not_match_its_SHA256SUMS_is_refused_and_changes_nothing()
+    {
+        if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
+        var path = Settings($"schema: host/1\nfolders: {root}\nservices:\n  runner:\n    image: {Digest}\n");
+        var before = File.ReadAllText(path);
+        var images = Images(runner: "ghcr.io/example/dbdatakit-runner@sha256:" + new string('b', 64));
+
+        // no SHA256SUMS beside the release's image list
+        var (code, _, error) = await Run("upgrade", "--images", images, "--settings", path);
+        Assert.Equal(1, code);
+        Assert.Contains("the release's SHA256SUMS is not beside it, so the host cannot check the file", error);
+
+        // a SHA256SUMS that lists another hash: images.json is not the release's
+        File.WriteAllText(Path.Combine(root, "SHA256SUMS"), $"{new string('c', 64)}  images.json\n");
+        (code, _, error) = await Run("upgrade", "--images", images, "--settings", path);
+        Assert.Equal(1, code);
+        Assert.Contains($"and the release's SHA256SUMS lists {new string('c', 64)}: the file is not the release's. The host upgrades nothing.", error);
+        Assert.Equal(before, File.ReadAllText(path));
+
+        // upgrade is the host's own command, never asked of the console
+        Assert.Contains("upgrade", DbDataKit.Host.ConsoleCommands.HostCommands);
+        (code, _, error) = await Run("upgrade", "--settings", path);
+        Assert.Equal(2, code);
+        Assert.StartsWith("dbdatakit: upgrade needs --images", error);
+        (code, _, error) = await Run("upgrade", "--images", images, "--settings", Path.Combine(root, "missing.yaml"));
+        Assert.Equal(1, code);
+        Assert.DoesNotContain("asks the console", error);
+        (code, _, error) = await RunWith("", "upgrade", "rollback", "--admin", "sa", "--settings", path);
+        Assert.Equal(2, code);
+        Assert.Equal("dbdatakit: the password of sa is the first line of standard input, and none came.", error.Trim());
+    }
+
+    [Fact]
+    public async Task A_rollback_with_no_upgrade_to_roll_back_and_one_while_the_host_service_runs_are_refused()
+    {
+        if (!OperatingSystem.IsLinux() || !File.Exists("/var/run/docker.sock"))
+        {
+            Assert.False(string.Equals(Environment.GetEnvironmentVariable("DBDATAKIT_TEST_REQUIRE_DOCKER"), "true", StringComparison.OrdinalIgnoreCase),
+                "Docker is required but no engine socket is at /var/run/docker.sock");
+            Assert.Skip("no Docker engine socket at /var/run/docker.sock");
+        }
+        var path = Settings($"schema: host/1\nfolders: {root}\nservices:\n  workspace:\n    image: {Digest}\n");
+
+        var (code, _, error) = await Run("upgrade", "rollback", "--settings", path);
+        Assert.Equal(1, code);
+        Assert.Equal($"dbdatakit: There is no upgrade to roll back: {Path.Combine(root, "rollback", "rollback.json")} is not there.", error.Trim());
+
+        using (DbDataKit.Host.HostLock.Acquire(root))
+        {
+            (code, _, error) = await Run("upgrade", "finish", "--settings", path);
+            Assert.Equal(1, code);
+            Assert.Contains("The host service runs (it holds", error);
+        }
+    }
+
+    [Fact]
     public async Task The_master_key_exported_with_a_passphrase_is_imported_by_another_host_and_a_missing_passphrase_is_refused()
     {
         if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
@@ -228,7 +284,7 @@ public sealed class HostProgramTests : IDisposable
         var newer = "ghcr.io/example/dbdatakit-runner@sha256:" + new string('b', 64);
         (code, output, _) = await Run("settings", "init", "--images", Images(runner: newer), "--settings", path);
         Assert.Equal(0, code);
-        Assert.Contains("It names other images than release 2026.12.14.1200 for runner; to run this release's, copy their lines", output);
+        Assert.Contains("It names other images than release 2026.12.14.1200 for runner; to run this release's, stop the host service and run `dbdatakit upgrade --images", output);
         Assert.Equal(before, File.ReadAllText(path));
     }
 

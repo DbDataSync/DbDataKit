@@ -85,6 +85,8 @@ run_install() { bash "$work/bound/install.sh" --system --api-base "http://127.0.
 echo "=== install.sh --system"
 run_install first
 [[ -x /opt/dbdatakit/dbdatakit && -f /opt/dbdatakit/relay/dbdatakit-relay.dll ]] || { echo "the program and its relay are not in /opt/dbdatakit"; exit 1; }
+# the release's image list and its hashes, which `dbdatakit upgrade --images` reads and checks
+[[ -f /opt/dbdatakit/release/images.json && -f /opt/dbdatakit/release/SHA256SUMS ]] || { echo "the release's images.json and SHA256SUMS are not in /opt/dbdatakit/release"; exit 1; }
 [[ $(readlink /usr/local/bin/dbdatakit) == /opt/dbdatakit/dbdatakit ]] || { echo "dbdatakit is not on the PATH"; exit 1; }
 unit=/etc/systemd/system/dbdatakit.service
 grep -qx "ExecStart=/opt/dbdatakit/dbdatakit serve --settings /etc/dbdatakit/host.yaml" "$unit" || { cat "$unit"; echo "the unit does not run the host service"; exit 1; }

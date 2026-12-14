@@ -21,6 +21,10 @@ namespace DbDataHost;
 /// settings name.</item>
 /// <item><c>state password &lt;service&gt; [--settings &lt;file&gt;]</c>: stores the password of the service's login, the first line of standard input, in the
 /// service's own store, through its <c>secret set</c> in its running container.</item>
+/// <item><c>upgrade --images &lt;images.json&gt; [--admin &lt;login&gt;] [--settings &lt;file&gt;]</c>: with the host service stopped, checks the release, pulls its
+/// images, keeps a way back of the state and the host folders, and writes the release's images into the settings; <c>upgrade rollback</c> puts the
+/// state, the host folders and the old images back, and <c>upgrade finish</c> drops the way back. An external state server's administrator login is
+/// named with <c>--admin</c>, its password the first line of standard input.</item>
 /// <item>Any other command is the console's: the host runs <c>dbdatakit-console</c> with the same words in the console's running container and prints
 /// what it answers, checked (<see cref="ConsoleCommands"/>); <c>--settings &lt;file&gt;</c> among the words is the host's and is not passed on.</item>
 /// </list>
@@ -36,6 +40,8 @@ public static class HostProgram
         "       dbdatakit settings init --images <images.json> [--settings <file>]\n" +
         "       dbdatakit state grants [<service>] [--settings <file>]\n" +
         "       dbdatakit state password <service> [--settings <file>]   (the password is the first line of standard input)\n" +
+        "       dbdatakit upgrade --images <images.json> [--admin <login>] [--settings <file>]\n" +
+        "       dbdatakit upgrade rollback|finish [--admin <login>] [--settings <file>]   (the --admin login's password is the first line of standard input)\n" +
         "       dbdatakit <any other command> [--settings <file>]   (asked of the console: runs as `dbdatakit-console <command>` in its container)";
 
     public static async Task<int> RunAsync(string[] args, TextWriter output, TextWriter error, CancellationToken stop, ILoggerFactory? logging = null, TextReader? input = null)
@@ -48,6 +54,7 @@ public static class HostProgram
         var command = args[0];
         if (command is "service" or "settings") return await InstallAsync(args, output, error);
         if (command == "state") return await StateAsync(args, output, error, input ?? Console.In, stop);
+        if (command == "upgrade") return await UpgradeAsync(args, output, error, input ?? Console.In, stop, logging);
         if (!ConsoleCommands.HostCommands.Contains(command)) return await ConsoleAsync(args, output, error, input ?? (Console.IsInputRedirected ? Console.In : null), stop);
         var first = 1;
         string? keyFile = null;
@@ -105,9 +112,25 @@ public static class HostProgram
         var loggers = logging ?? ownLogging!;
         if (command == "status")
         {
-            await WriteAsync(output, await new ServiceHost(settings, new DockerServiceContainers(docker), loggers.CreateLogger<ServiceHost>()).StatusAsync(stop));
+            var platform = new DockerServiceContainers(docker);
+            await WriteAsync(output, await new ServiceHost(settings, platform, loggers.CreateLogger<ServiceHost>()).StatusAsync(stop));
+            if (WayBack(settings, path, platform) is { } pending)
+                await output.WriteLineAsync($"{"upgrade",-10} to release {pending.Release} on {pending.Taken:yyyy-MM-dd HH:mm} UTC, with its way back: `dbdatakit upgrade rollback` goes back, `dbdatakit upgrade finish` keeps it");
             return 0;
         }
+
+        // one serve at a time, and none while an upgrade or a rollback runs: each holds the lock until it ends
+        IDisposable running;
+        try
+        {
+            running = HostLock.Acquire(settings.Folders);
+        }
+        catch (HostUpgradeException)
+        {
+            await error.WriteLineAsync($"dbdatakit: another host service, or an upgrade or a rollback, runs on {settings.Folders} (it holds {HostLock.PathIn(settings.Folders)}); the host does not start a second time.");
+            return 1;
+        }
+        using var held = running;
 
         // the master key the services' keys come from, made at the first start; and the relay that serves each container's endpoint
         var master = new HostMasterKey(settings.KeyFolder);
@@ -216,7 +239,7 @@ public static class HostProgram
             await output.WriteLineAsync(other.Count == 0
                 ? $"Kept {path}: it is the administrator's, and its services run the images of release {release.Version}."
                 : $"Kept {path}: it is the administrator's. It names other images than release {release.Version} for {string.Join(", ", other)}; "
-                  + "to run this release's, copy their lines from images.json into the file and restart the host service.");
+                  + $"to run this release's, stop the host service and run `dbdatakit upgrade --images {Path.GetFullPath(images)}`, which keeps a way back.");
             return 0;
         }
         catch (Exception e) when (e is HostSettingsException or IOException or UnauthorizedAccessException)
@@ -393,6 +416,114 @@ public static class HostProgram
         {
             await error.WriteLineAsync($"dbdatakit: {e.Message}");
             return 1;
+        }
+    }
+
+    /// <summary>
+    /// The upgrade commands: <c>upgrade --images</c> upgrades the services to a release's images with a way back, <c>upgrade rollback</c> goes back,
+    /// <c>upgrade finish</c> drops the way back. Each runs with the host service stopped and leaves the services stopped for its next start.
+    /// </summary>
+    private static async Task<int> UpgradeAsync(string[] args, TextWriter output, TextWriter error, TextReader input, CancellationToken stop, ILoggerFactory? logging)
+    {
+        var verb = args.Length > 1 && args[1] is "rollback" or "finish" ? args[1] : "";
+        var path = HostSettingsFile.DefaultPath;
+        string? images = null, admin = null;
+        for (var i = verb.Length == 0 ? 1 : 2; i < args.Length; i++)
+        {
+            if (args[i] == "--settings" && i + 1 < args.Length) path = args[++i];
+            else if (args[i] == "--images" && i + 1 < args.Length && verb.Length == 0) images = args[++i];
+            else if (args[i] == "--admin" && i + 1 < args.Length) admin = args[++i];
+            else
+            {
+                await error.WriteLineAsync($"dbdatakit: '{args[i]}' is not an option of upgrade{(verb.Length == 0 ? "" : " " + verb)}. {Usage}");
+                return 2;
+            }
+        }
+        if (verb.Length == 0 && images is null)
+        {
+            await error.WriteLineAsync($"dbdatakit: upgrade needs --images, the release's images.json with its SHA256SUMS beside it; or rollback or finish. {Usage}");
+            return 2;
+        }
+        if (!OperatingSystem.IsLinux())
+        {
+            await error.WriteLineAsync("dbdatakit: the host service runs on Linux.");
+            return 2;
+        }
+        HostSettings settings;
+        ReleaseImages? release = null;
+        try
+        {
+            settings = HostSettingsFile.Load(path);
+            // the release is checked before anything else: a file whose hash the release does not list changes nothing
+            if (images is not null) release = HostRelease.Read(images);
+        }
+        catch (HostSettingsException e)
+        {
+            await error.WriteLineAsync(e.Message);
+            return 1;
+        }
+        HostAdminLogin? login = null;
+        if (admin is not null)
+        {
+            var password = await input.ReadLineAsync(stop);
+            if (string.IsNullOrEmpty(password))
+            {
+                await error.WriteLineAsync($"dbdatakit: the password of {admin} is the first line of standard input, and none came.");
+                return 2;
+            }
+            login = new HostAdminLogin(admin, password);
+        }
+        using var docker = new DockerApi(settings.Platform);
+        if (!await docker.PingAsync(stop))
+        {
+            await error.WriteLineAsync($"No container platform answers on {settings.Platform}: start Docker (or rootful Podman's socket), or name its socket as `platform` in {path}.");
+            return 1;
+        }
+        using var ownLogging = logging is null ? LoggerFactory.Create(b => b.AddSimpleConsole(o => o.SingleLine = true).SetMinimumLevel(LogLevel.Information)) : null;
+        var upgrade = new HostUpgrade(settings, path, new DockerServiceContainers(docker), (logging ?? ownLogging!).CreateLogger<HostUpgrade>());
+        try
+        {
+            if (verb == "rollback")
+            {
+                var back = await upgrade.RollbackAsync(login, stop);
+                await output.WriteLineAsync($"Rolled back the upgrade to release {back.Release}: the state database {back.Database} and the host folders are as they were before it, and {path} names the images the services ran then. Start the host service: systemctl start {HostInstall.UnitName}");
+                return 0;
+            }
+            if (verb == "finish")
+            {
+                var kept = await upgrade.FinishAsync(login, stop);
+                await output.WriteLineAsync($"Kept the upgrade to release {kept.Release}: the way back ({kept.Copy} and the copies of the host folders) is dropped.");
+                return 0;
+            }
+            var changes = await upgrade.UpgradeAsync(release!, login, stop);
+            if (changes.Count == 0 && release!.Runtime == settings.Runtime)
+            {
+                await output.WriteLineAsync($"The services in {path} run the images of release {release.Version} already; nothing changed.");
+                return 0;
+            }
+            foreach (var (service, from, to) in changes) await output.WriteLineAsync($"{service,-10} {from} -> {to}");
+            await output.WriteLineAsync($"Upgraded {path} to the images of release {release!.Version}, with a way back. Start the host service: systemctl start {HostInstall.UnitName}. " +
+                "Each service's new image migrates the state at its first start. `dbdatakit upgrade rollback` goes back to the images, the state and the host folders of before; `dbdatakit upgrade finish` keeps the upgrade and drops the way back.");
+            return 0;
+        }
+        catch (Exception e) when (e is HostUpgradeException or HostSettingsException or IOException or UnauthorizedAccessException)
+        {
+            await error.WriteLineAsync($"dbdatakit: {e.Message}");
+            return 1;
+        }
+    }
+
+    // the way back an upgrade left on this machine, or null; a record that cannot be read is reported by the upgrade commands, not by status
+    [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
+    private static HostRollbackRecord? WayBack(HostSettings settings, string path, IServiceContainers platform)
+    {
+        try
+        {
+            return new HostUpgrade(settings, path, platform).Pending();
+        }
+        catch (Exception e) when (e is HostUpgradeException or IOException or UnauthorizedAccessException)
+        {
+            return null;
         }
     }
 
