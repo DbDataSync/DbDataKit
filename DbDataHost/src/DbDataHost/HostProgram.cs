@@ -21,7 +21,10 @@ namespace DbDataHost;
 /// settings name.</item>
 /// <item><c>state password &lt;service&gt; [--settings &lt;file&gt;]</c>: stores the password of the service's login, the first line of standard input, in the
 /// service's own store, through its <c>secret set</c> in its running container.</item>
+/// <item>Any other command is the console's: the host runs <c>dbdatakit-console</c> with the same words in the console's running container and prints
+/// what it answers, checked (<see cref="ConsoleCommands"/>); <c>--settings &lt;file&gt;</c> among the words is the host's and is not passed on.</item>
 /// </list>
+/// The commands are for the machine's administrator: they read the host's settings and reach the container platform's socket, which root holds.
 /// Design: docs/host-service.md
 /// </summary>
 public static class HostProgram
@@ -32,7 +35,8 @@ public static class HostProgram
         "       dbdatakit service unit [--settings <file>]\n" +
         "       dbdatakit settings init --images <images.json> [--settings <file>]\n" +
         "       dbdatakit state grants [<service>] [--settings <file>]\n" +
-        "       dbdatakit state password <service> [--settings <file>]   (the password is the first line of standard input)";
+        "       dbdatakit state password <service> [--settings <file>]   (the password is the first line of standard input)\n" +
+        "       dbdatakit <any other command> [--settings <file>]   (asked of the console: runs as `dbdatakit-console <command>` in its container)";
 
     public static async Task<int> RunAsync(string[] args, TextWriter output, TextWriter error, CancellationToken stop, ILoggerFactory? logging = null, TextReader? input = null)
     {
@@ -44,11 +48,7 @@ public static class HostProgram
         var command = args[0];
         if (command is "service" or "settings") return await InstallAsync(args, output, error);
         if (command == "state") return await StateAsync(args, output, error, input ?? Console.In, stop);
-        if (command is not ("serve" or "check" or "status" or "key"))
-        {
-            await error.WriteLineAsync($"dbdatakit: '{command}' is not a command. {Usage}");
-            return 2;
-        }
+        if (!ConsoleCommands.HostCommands.Contains(command)) return await ConsoleAsync(args, output, error, input ?? (Console.IsInputRedirected ? Console.In : null), stop);
         var first = 1;
         string? keyFile = null;
         if (command == "key")
@@ -143,6 +143,8 @@ public static class HostProgram
         }
         api.Runs = runs;
         var host = new ServiceHost(settings, new DockerServiceContainers(docker), loggers.CreateLogger<ServiceHost>()) { Endpoints = endpoints };
+        api.Statuses = host.StatusAsync;
+        api.Logs = host.LogsAsync;
 
         IReadOnlyList<ServiceStatus> started;
         try
@@ -324,6 +326,74 @@ public static class HostProgram
         }
         await output.WriteLineAsync($"Stored the password of the {service.Name}'s login {HostStateServer.LoginOf(service.Name)} in the {service.Name}'s own store, as {HostStateServer.PasswordSecret}.");
         return 0;
+    }
+
+    /// <summary>
+    /// A command that is not the host's own: the console of this machine answers it. The words are passed on as they were typed, without the host's
+    /// <c>--settings &lt;file&gt;</c>, with what was piped into this command on the console's standard input (nothing when standard input is a
+    /// terminal); the answer's text is printed, cleaned, and its exit code returned.
+    /// </summary>
+    private static async Task<int> ConsoleAsync(string[] args, TextWriter output, TextWriter error, TextReader? input, CancellationToken stop)
+    {
+        var path = HostSettingsFile.DefaultPath;
+        var words = new List<string>();
+        for (var i = 0; i < args.Length; i++)
+        {
+            if (args[i] == "--settings" && i + 1 < args.Length) path = args[++i];
+            else words.Add(args[i]);
+        }
+        if (words.Count == 0)
+        {
+            await error.WriteLineAsync($"dbdatakit: name a command. {Usage}");
+            return 2;
+        }
+        if (!OperatingSystem.IsLinux())
+        {
+            await error.WriteLineAsync("dbdatakit: the host service runs on Linux.");
+            return 2;
+        }
+        HostSettings settings;
+        try
+        {
+            settings = HostSettingsFile.Load(path);
+        }
+        catch (HostSettingsException e)
+        {
+            await error.WriteLineAsync($"dbdatakit: '{words[0]}' is not a command of the host service, and the host asks the console for it with the settings in {path}: {e.Message}");
+            return 1;
+        }
+        byte[]? piped = null;
+        if (input is not null)
+        {
+            var buffer = new char[ConsoleCommands.MaxInputBytes + 1];
+            var read = 0;
+            int got;
+            while (read < buffer.Length && (got = await input.ReadAsync(buffer.AsMemory(read), stop)) > 0) read += got;
+            piped = System.Text.Encoding.UTF8.GetBytes(buffer, 0, read);
+            if (piped.Length > ConsoleCommands.MaxInputBytes)
+            {
+                await error.WriteLineAsync($"dbdatakit: the host passes at most {ConsoleCommands.MaxInputBytes} bytes of standard input to the console.");
+                return 2;
+            }
+        }
+        using var docker = new DockerApi(settings.Platform);
+        if (!await docker.PingAsync(stop))
+        {
+            await error.WriteLineAsync($"No container platform answers on {settings.Platform}: start Docker (or rootful Podman's socket), or name its socket as `platform` in {path}.");
+            return 1;
+        }
+        try
+        {
+            var answer = await ConsoleCommands.AskAsync(settings, new DockerServiceContainers(docker), words, stop, piped);
+            await output.WriteAsync(answer.Output);
+            await error.WriteAsync(answer.Errors);
+            return answer.ExitCode;
+        }
+        catch (ConsoleCommandException e)
+        {
+            await error.WriteLineAsync($"dbdatakit: {e.Message}");
+            return 1;
+        }
     }
 
     /// <summary>The host's relay folder: <c>relay</c> beside the program, where its release puts the relay of each container's endpoint.</summary>

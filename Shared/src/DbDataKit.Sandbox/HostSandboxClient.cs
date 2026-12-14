@@ -112,17 +112,36 @@ public sealed class HostSandboxClient(string endpoint, string folder, string cal
         }
     }
 
-    // sends a request and reads its answer; a refusal throws
-    private static async Task<JsonObject> CallAsync(Stream stream, JsonObject request, CancellationToken cancel)
+    // sends a request in the version the host answers and reads its answer; a refusal throws. A host of the release before refuses this build's
+    // version and keeps the connection open, so the request is sent again on it in the previous version.
+    private async Task<JsonObject> CallAsync(Stream stream, JsonObject request, CancellationToken cancel)
     {
+        var path = Address;
+        var version = HostApiProtocol.VersionFor(path);
+        request["api"] = version;
         await HostRunProtocol.WriteLineAsync(stream, request, cancel);
-        return await ReadAnswerAsync(stream, cancel);
+        var line = await HostRunProtocol.ReadLineAsync(stream, HostRunProtocol.MaxAnswerLine, cancel)
+            ?? throw new SandboxRefusedException("The host service closed the connection without an answer.");
+        if (JsonNode.Parse(line) is JsonObject refused && HostApiProtocol.OlderVersion(refused, version) is { } older)
+        {
+            HostApiProtocol.Remember(path, older);
+            request["api"] = older;
+            await HostRunProtocol.WriteLineAsync(stream, request, cancel);
+            return await ReadAnswerAsync(stream, cancel);
+        }
+        return Check(line);
     }
 
     internal static async Task<JsonObject> ReadAnswerAsync(Stream stream, CancellationToken cancel)
     {
         var line = await HostRunProtocol.ReadLineAsync(stream, HostRunProtocol.MaxAnswerLine, cancel)
             ?? throw new SandboxRefusedException("The host service closed the connection without an answer.");
+        return Check(line);
+    }
+
+    // an answer line as an object; an answer that says no throws
+    private static JsonObject Check(string line)
+    {
         var answer = JsonNode.Parse(line) as JsonObject ?? throw new InvalidDataException("The host service answered with JSON that is not an object.");
         if (answer["unavailable"] is JsonValue unavailable) throw new SandboxUnavailableException(unavailable.GetValue<string>());
         if (answer["error"] is JsonValue error) throw new SandboxRefusedException(error.GetValue<string>());

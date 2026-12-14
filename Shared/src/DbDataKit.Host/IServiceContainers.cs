@@ -63,6 +63,17 @@ public interface IServiceContainers
     Task<string> CreateAsync(StateContainerSpec spec, CancellationToken cancel);
 }
 
+/// <summary>
+/// The output a container platform keeps of each container, which the host gives a service of its own container only (the host API's call
+/// <c>logs</c>). A platform that keeps none does not implement it.
+/// Design: docs/host-service.md#what-each-container-may-ask
+/// </summary>
+public interface IContainerLogs
+{
+    /// <summary>The last <paramref name="lines"/> lines of the container's output, both streams in the order it wrote them.</summary>
+    Task<string> TailAsync(string id, int lines, CancellationToken cancel);
+}
+
 /// <summary>An image on the machine.</summary>
 /// <param name="Id">The platform's id of the image.</param>
 /// <param name="User">The image's <c>USER</c>, as it wrote it (<c>10103:10103</c>), or empty.</param>
