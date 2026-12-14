@@ -948,3 +948,19 @@ example the variable names of plan 33 SC31a).
   external server, `dbdatakit state grants` prints the statements that make each login, and `dbdatakit state password <service>` stores a login's
   password, read from standard input, in its service's store. What to do: nothing for an existing `state.connection`; use `dbdatakit state password`
   in place of `docker exec ... secret set`. To let the host start the database, name its image as `state.image` in place of `state.connection`.
+
+## The state names SQL Server `sqlserver`, the name a connection uses
+
+- **Changed: a state database on SQL Server is `engine: sqlserver`, in place of `mssql`.** The engine names are the same everywhere: a connection's
+  `engine`, a SQL dialect, a Build target, a Gateway data source's provider and a state database all say `sqlserver`, `postgres`, `duckdb`,
+  `odbc` or `flightsql`. A connection still takes the aliases (`mssql` and `sql-server` for `sqlserver`; `postgresql`, `pgsql` and `pg` for
+  `postgres`). The state settings take only the names: the `state:` section of a service's settings file, `DBDATAKIT_STATE_<SERVICE>_ENGINE`
+  and `DBDATAKIT_STATE_ENGINE`, `--engine`, `--to-engine` and `--other-engine` of the `state` commands, `state.engine` of the host's
+  `host.yaml` and the console's state connections (`state-connections.json`). An alias there stops the service, the host or the command with a
+  message that names the file and the name to write, such as
+  `/srv/runner/server.yaml: state.engine: The state engine 'mssql' is not a name the state takes: write 'sqlserver'.` The state API and
+  `state show` say `sqlserver` where they said `MsSql`, `postgres` for `Postgres` and `sqlite` for `Sqlite`, and so does the `engine` of a new
+  state snapshot's manifest. What to do: in each settings file, `host.yaml` and environment variable that says `mssql` (or `postgresql`,
+  `sql-server`), write `sqlserver` (or `postgres`), and replace `"engine": "mssql"` with `"engine": "sqlserver"` in the console's
+  `state-connections.json`. `DBDATAKIT_TEST_STATE_ENGINE`
+  of a test run takes `sqlserver` (it still takes `mssql`).

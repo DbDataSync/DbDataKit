@@ -123,7 +123,7 @@ Every test that keeps a state gets a database of its own from the library `DbDat
 (`Shared/src/DbDataKit.Testing.State/README.md` has the examples). One variable chooses the engine of a whole run:
 
 - `DBDATAKIT_TEST_STATE_ENGINE` not set, or `postgres`: a database on the PostgreSQL that `DBDATAKIT_TEST_POSTGRES` names.
-- `mssql`: a database on the SQL Server that `DBDATAKIT_TEST_SQLSERVER` names.
+- `sqlserver`: a database on the SQL Server that `DBDATAKIT_TEST_SQLSERVER` names.
 - `sqlite`: a file in a temporary folder. A service refuses a SQLite state, so the suites of the console, the Gateway, the Runner and the
   Workspace server run on `postgres` or `sqlserver`; `sqlite` is for the suites of local state (the state library, Sync, the job tests).
 

@@ -74,7 +74,7 @@ public sealed class StateOpenerTests : IDisposable
     }
 
     [Theory]
-    [InlineData("mssql", "DBDATAKIT_TEST_SQLSERVER")]
+    [InlineData(EngineNames.SqlServer, "DBDATAKIT_TEST_SQLSERVER")]
     [InlineData(EngineNames.Postgres, "DBDATAKIT_TEST_POSTGRES")]
     public void A_server_engine_opens_a_database_the_operator_names_and_keeps_state_in_it(string engine, string variable)
     {
@@ -82,9 +82,9 @@ public sealed class StateOpenerTests : IDisposable
         if (server is null) Assert.Skip($"set {variable} to run on {engine}");
 
         var name = $"dbdatakit_opener_{Guid.NewGuid():N}";
-        var scratch = engine == "mssql" ? $"CREATE DATABASE [{name}];" : $"CREATE DATABASE {name};";
+        var scratch = engine == EngineNames.SqlServer ? $"CREATE DATABASE [{name}];" : $"CREATE DATABASE {name};";
         StateOpener.Open(new StateSettings(engine, server!), Path.Combine(_directory, "x.db"), Schema).Dialect.ToString();   // registers the provider
-        using (var admin = StateDialect.For(engine == "mssql" ? StateEngineIds.SqlServer : StateEngineIds.Postgres).CreateConnection(server!))
+        using (var admin = StateDialect.For(engine == EngineNames.SqlServer ? StateEngineIds.SqlServer : StateEngineIds.Postgres).CreateConnection(server!))
         {
             admin.Open();
             using var create = admin.CreateCommand();
@@ -93,7 +93,7 @@ public sealed class StateOpenerTests : IDisposable
         }
         try
         {
-            var connectionString = engine == "mssql" ? new SqlConnectionStringBuilder(server) { InitialCatalog = name }.ConnectionString : new NpgsqlConnectionStringBuilder(server) { Database = name }.ConnectionString;
+            var connectionString = engine == EngineNames.SqlServer ? new SqlConnectionStringBuilder(server) { InitialCatalog = name }.ConnectionString : new NpgsqlConnectionStringBuilder(server) { Database = name }.ConnectionString;
             var database = StateOpener.Open(new StateSettings(engine, connectionString), Path.Combine(_directory, "x.db"), Schema);
             var store = new NotificationStore(database);
             Assert.NotNull(store);
@@ -103,10 +103,10 @@ public sealed class StateOpenerTests : IDisposable
         {
             SqlConnection.ClearAllPools();
             NpgsqlConnection.ClearAllPools();
-            using var admin = StateDialect.For(engine == "mssql" ? StateEngineIds.SqlServer : StateEngineIds.Postgres).CreateConnection(server!);
+            using var admin = StateDialect.For(engine == EngineNames.SqlServer ? StateEngineIds.SqlServer : StateEngineIds.Postgres).CreateConnection(server!);
             admin.Open();
             using var drop = admin.CreateCommand();
-            drop.CommandText = engine == "mssql" ? $"ALTER DATABASE [{name}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{name}];" : $"DROP DATABASE IF EXISTS {name} WITH (FORCE);";
+            drop.CommandText = engine == EngineNames.SqlServer ? $"ALTER DATABASE [{name}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{name}];" : $"DROP DATABASE IF EXISTS {name} WITH (FORCE);";
             drop.ExecuteNonQuery();
         }
     }

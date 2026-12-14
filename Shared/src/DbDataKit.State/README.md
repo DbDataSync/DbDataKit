@@ -99,6 +99,16 @@ state:
   connection: Host=db;Database=runner;Username=runner;Password=secret:state-db
 ```
 
+The engine is `sqlserver`, `postgres` or `sqlite`, the names a connection's `engine` uses too. A connection also takes aliases such as `mssql` or
+`postgresql`, but the state settings do not. A settings file whose `engine` is an alias stops the service at start, and the message names the file and the name to write:
+
+```
+/srv/runner/server.yaml: state.engine: The state engine 'mssql' is not a name the state takes: write 'sqlserver'.
+```
+
+The same holds for `--engine` and `--to-engine` of the `state` commands, for `DBDATAKIT_STATE_<SERVICE>_ENGINE`, for `state.engine` in the host's
+`host.yaml` and for the console's state connections.
+
 A service whose settings name SQLite, or name no engine, stops at start, and its `state` commands are refused. The message names the setting to change:
 
 ```

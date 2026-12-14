@@ -160,7 +160,7 @@ public sealed class PostgresTestEngine(string name, string variable, string requ
 
 /// <summary>SQL Server: a database per test, dropped after every other session on it is rolled back.</summary>
 public sealed class MsSqlTestEngine(string name, string variable, string requireVariable, string testenvProfile)
-    : ServerTestEngine(name, StateEngineIds.SqlServer, "mssql", variable, requireVariable, testenvProfile)
+    : ServerTestEngine(name, StateEngineIds.SqlServer, EngineNames.SqlServer, variable, requireVariable, testenvProfile)
 {
     public override string CountTables(string like) => $"SELECT COUNT(*) FROM sys.tables WHERE name LIKE '{Quote(like)}'";
 
