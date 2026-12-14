@@ -48,6 +48,7 @@ is its event-log source. In the docs and planning it is "the host service". The 
 | CTRHOST-15 | The host knows each service it joined by its instance id: it keeps the id the console gave each service it joined, and asks the console for that id rather than for a server whose address names the service, so a server of another machine with the same host name never counts as this machine's service | none | S | a test: a console that lists another machine's `runner` and not this one's still gets a join request for this machine's Runner, and a joined Runner is found by its id after its address changes |
 | CTRHOST-16 | The host's master key sealed to the machine's TPM on Linux: with a setting in `host.yaml` the host keeps the key with `systemd-creds` sealed to the TPM, so a copy of the disk alone does not open it; the host checks for a TPM at start and refuses the setting without one, naming it; `dbdatakit key export` unseals the key before sealing it under the passphrase | none | S | a test with a fake `systemd-creds`: the key is sealed and unsealed through it, the setting is refused with no TPM, and an export of a sealed key imports on another machine |
 | CTRHOST-17 | A hidden prompt for the master key's passphrase: `dbdatakit key export` and `key import` ask for it without echo when standard input is a terminal (export asks twice), as `secret key-backup` does, and still read the first line of standard input otherwise | none | S | a test runs both commands on a pseudo-terminal and with the passphrase piped in |
+| CTRHOST-18 | The install chooses the state database: `install.sh` takes `--state-database <postgresql|none>` (default `postgresql`; `sqlserver` is accepted once CTRHOST-10 gives the host a SQL Server state container). With `postgresql`, the release pins a PostgreSQL image by digest in `images.json` (a new `state` entry; `release-images/1` in `docs/formats.json` gets its next version), `dbdatakit settings init` writes `state: { engine: postgres, image: ... }` into `host.yaml` from it, and the install enables and starts the unit, so the install ends in a running, joined suite with no password handled by anyone. With `none`, the install writes `host.yaml` without `state:`, writes the unit and leaves it unstarted, and prints the steps for an administrator's own database (`docs/host-service.md`, "Install it on Linux"), as the install does today; `docs/host-service.md` describes both | none | S | the install test installs with the default and sees the four services healthy and joined on the host's state container with no step between; a second run with `--state-database none` leaves the unit unstarted and `host.yaml` without `state:` |
 
 ## Open designs
 
@@ -88,18 +89,6 @@ host service.
 - C: write the release's file beside it (`host.yaml.new`) and say so.
 
 Recommendation: A until CTRHOST-4, which upgrades by image with a way back.
-
-### CTRHOST-P15: the install writes the unit and does not start it (default, awaiting the owner)
-
-`install.sh --system` writes `/etc/systemd/system/dbdatakit.service` and prints the next steps: name the state database in `host.yaml`'s `state:` section
-and make each service's login, then `systemctl enable --now --no-block dbdatakit`, then store each login's password with the service's `secret set`.
-A service whose password is not stored within 3 minutes stops at its start, and the host starts it again and again with its backoff.
-
-- A (built): write the unit, do not enable or start it, and print the steps.
-- B: enable and start it at once; the services that have no state yet stop at their start until the administrator writes it.
-
-Recommendation: A while an administrator makes the logins and stores their passwords by hand; once CTRHOST-10 gives the services their state, the install can start the unit
-(B).
 
 ### CTRHOST-P16: what the compose test checked that no test checks now (default, awaiting the owner)
 
@@ -181,19 +170,6 @@ container share. The connection is not encrypted.
   host's certificate authority in each service). It adds a certificate the host keeps and renews.
 
 Recommendation: A.
-
-### CTRHOST-P28: the install starts the host service with a state container (default, awaiting the owner)
-
-The install (`docs/host-service.md`, "Install it on Linux") writes `host.yaml` from the release's `images.json` and leaves the unit unstarted until
-the administrator names the state database and makes each service's login (CTRHOST-P15). With a state container the host makes every login itself, so the install could start the unit at once if `host.yaml`
-named a PostgreSQL image.
-
-- A (built): nothing changes in the install; the administrator adds `state.image` (or `state.connection`) to `host.yaml`, then starts the unit.
-- B: the release pins a PostgreSQL image by digest in `images.json` (a new key, `state`), `dbdatakit settings init` writes `state: { engine: postgres,
-  image: ... }` from it, and the install enables and starts the unit. It changes the release's image list (`release-images/1`, in `docs/formats.json`) and the
-  install, so it is a task of its own.
-
-Recommendation: B, as a task of its own; a machine with an external server keeps editing `host.yaml` first.
 
 ## Needs from other subjects
 
