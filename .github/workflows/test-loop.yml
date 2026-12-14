@@ -36,9 +36,10 @@ jobs:
     steps:
       - name: Show apt's sources and what update sees
         run: |
+          set +e
           echo "ImageOS=$ImageOS ImageVersion=$ImageVersion"
           ls -la /etc/apt/sources.list.d/ /etc/apt/apt-mirrors.txt || true
-          for f in /etc/apt/sources.list /etc/apt/sources.list.d/* /etc/apt/apt-mirrors.txt /etc/cloud/templates/sources.list.ubuntu.deb822.tmpl; do echo "--- $f"; grep -v '^#' "$f" 2>/dev/null | grep -v '^$'; done
+          for f in /etc/apt/sources.list /etc/apt/sources.list.d/* /etc/apt/apt-mirrors.txt /etc/cloud/templates/sources.list.ubuntu.deb822.tmpl; do echo "--- $f"; grep -v '^#' "$f" 2>/dev/null | grep -v "^$" || true; done
           ls /etc/apt/apt.conf.d/
           sudo apt-get update 2>&1 | grep -v '^Get:[0-9]* .*Translation\|Packages' || true
           apt-cache policy | head -30
