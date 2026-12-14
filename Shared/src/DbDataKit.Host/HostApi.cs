@@ -11,7 +11,9 @@ namespace DbDataKit.Host;
 /// <summary>
 /// The host API as the host serves it: each connection a container's relay carried is answered for that container's service, which the relay that
 /// carried it names, never what a request says (<see cref="HostApiProtocol"/> has the calls): <c>key</c> gives a service its own key and refuses it
-/// another service's, and <c>state</c> gives the state database the host's settings name, with no login and no password.
+/// another service's, and <c>state</c> gives the state database the host's settings name, with no login and no password. The Runner's and the
+/// Workspace's containers also ask for sandboxed runs (<c>limits</c>, <c>share</c>, <c>run</c>), which <see cref="Runs"/> serves; a <c>share</c> or a
+/// <c>run</c> takes the rest of its connection.
 /// Design: docs/host-service.md#the-host-api
 /// </summary>
 public sealed class HostApi(Func<string, byte[]> serviceKey, ILogger? log = null)
@@ -20,6 +22,12 @@ public sealed class HostApi(Func<string, byte[]> serviceKey, ILogger? log = null
 
     /// <summary>The state database the host's settings name (<see cref="HostSettings.State"/>), which the call <c>state</c> answers; null when they name none.</summary>
     public HostStateDatabase? State { get; init; }
+
+    /// <summary>The sandboxed runs the host serves, or null for a host that serves none: a call for a run is then answered as unavailable.</summary>
+    public HostRuns? Runs { get; set; }
+
+    /// <summary>Ends the calls that run when the host stops.</summary>
+    public CancellationToken Stopping { get; init; }
 
     /// <summary>A connection from the container of <paramref name="service"/>: the end the relay's channel reads from and writes to.</summary>
     public Stream Accept(string service)
@@ -36,6 +44,15 @@ public sealed class HostApi(Func<string, byte[]> serviceKey, ILogger? log = null
         {
             while (await ReadLineAsync(stream) is { } line)
             {
+                if (RunCall(service, line) is { } call)
+                {
+                    // a share or a run holds the connection until it ends
+                    if (call["call"]!.GetValue<string>() == "share")
+                        await Runs!.ServeShareAsync(service, call["path"] is JsonValue p && p.TryGetValue<string>(out var path) ? path : null, stream, Stopping);
+                    else
+                        await Runs!.ServeRunAsync(service, call["request"], stream, Stopping);
+                    return;
+                }
                 var answer = Answer(service, line);
                 await stream.WriteAsync(Encoding.UTF8.GetBytes(answer.ToJsonString() + "\n"));
                 await stream.FlushAsync();
@@ -49,6 +66,25 @@ public sealed class HostApi(Func<string, byte[]> serviceKey, ILogger? log = null
         catch (Exception e) when (e is IOException or ObjectDisposedException or OperationCanceledException)
         {
             // the relay closed the connection
+        }
+        catch (Exception e) when (e is JsonException or System.Net.Sockets.SocketException)
+        {
+            log.LogWarning(e, "A call of the {Service}'s container ended on an error; the host closed that connection.", service);
+        }
+    }
+
+    // a well-formed share or run that the runs serve on the connection itself, or null for a call Answer answers
+    private JsonObject? RunCall(string service, string line)
+    {
+        if (Runs is null || !HostRuns.Callers.Contains(service)) return null;
+        try
+        {
+            return JsonNode.Parse(line) is JsonObject request && request["api"] is JsonValue a && a.TryGetValue<int>(out var api) && api == HostApiProtocol.Version
+                && request["call"] is JsonValue c && c.TryGetValue<string>(out var call) && call is "share" or "run" ? request : null;
+        }
+        catch (JsonException)
+        {
+            return null;
         }
     }
 
@@ -93,6 +129,15 @@ public sealed class HostApi(Func<string, byte[]> serviceKey, ILogger? log = null
                 {
                     ["state"] = State is null ? null : new JsonObject { ["engine"] = State.Engine, ["connection"] = State.Connection },
                 };
+            case "limits" or "share" or "run":
+                if (!HostRuns.Callers.Contains(service))
+                {
+                    log.LogWarning("The {Service}'s container asked the host for a sandboxed run; the host refused it.", service);
+                    return Refuse(service, $"the {service}'s container may not ask for sandboxed runs; only the Runner's and the Workspace's may");
+                }
+                if (Runs is null)
+                    return new JsonObject { ["unavailable"] = "The host service serves no sandboxed runs here." };
+                return Runs.LimitsAnswer();
             default:
                 return Refuse(service, $"the host API has no call '{call}'");
         }

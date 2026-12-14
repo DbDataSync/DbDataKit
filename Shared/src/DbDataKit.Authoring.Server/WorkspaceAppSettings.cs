@@ -130,16 +130,18 @@ public sealed record WorkspaceAppSettings(string? PackageStore = null, IReadOnly
         }
         var bun = FindBun();
         if (!bun.Usable) problems.Add(bun.Problem!);
-        // the launcher's socket is the first thing a build asks for; whether its container platform answers, only a build finds out
-        var launcher = sandbox is not null && File.Exists(sandbox.Socket);
+        // the launcher's socket, or the host's endpoint in this container, is the first thing a build asks for; whether a container platform
+        // answers behind it, only a build finds out
+        var launcher = sandbox is not null && File.Exists(sandbox.Address);
         if (sandbox is { Missing: SandboxMissing.Refuse } && !launcher)
-            problems.Add(SandboxMissingSetting.RefusalMessage(WorkspaceBuilds.WorkspaceService, $"No sandbox launcher answers on {sandbox.Socket}: the socket is not there."));
+            problems.Add(SandboxMissingSetting.RefusalMessage(WorkspaceBuilds.WorkspaceService,
+                sandbox.HostEndpoint is null ? $"No sandbox launcher answers on {sandbox.Socket}: the socket is not there." : $"The host service's endpoint {sandbox.Address} is not there."));
         else if (!launcher && Isolation == NetworkIsolation.Required && !NetworkIsolator.IsAvailable)
             problems.Add($"Builds are set to run with no network (apps.isolation: required), and {NetworkIsolator.WhyNot}. Allow user namespaces, or set apps.isolation to auto in server.yaml to build anyway (the build then says it was not isolated).");
         return new WorkspaceBuildReadiness(problems, store, bun.Usable ? bun.Location.Path : null, bun.Location.Source, Isolation == NetworkIsolation.Required ? "required" : "auto", NetworkIsolator.IsAvailable)
         {
             Bun = bun,
-            Sandbox = sandbox is null ? null : new WorkspaceBuildSandbox(sandbox.Missing == SandboxMissing.Allow ? "allow" : "refuse", sandbox.Socket, launcher),
+            Sandbox = sandbox is null ? null : new WorkspaceBuildSandbox(sandbox.Missing == SandboxMissing.Allow ? "allow" : "refuse", sandbox.Address, launcher),
         };
     }
 }

@@ -918,3 +918,10 @@ example the variable names of plan 33 SC31a).
   and let it create its schemas (`state grants` prints the statements), add `state:` to `host.yaml`, and store each login's password with
   `docker exec -i dbdatakit-<service> dbdatakit-<service> secret set dbdatakit:server:state:host --stdin` (`docs/host-service.md`, "The state
   database"). A service whose settings file already names its state keeps it.
+- **New: the host service runs the sandboxed runs of the Runner and the Workspace it starts.** A Runner or a Workspace in a host container asks the
+  host through its endpoint for each run of author code (a task written for hosted connections, an app build), in place of the sandbox launcher. The
+  host starts the run from the image that the new line `runtime:` of `/etc/dbdatakit/host.yaml` names, with no network, the account 65534 and a fresh
+  volume of its own; it copies the run's files in and out with `tar` in the run's container and carries the run's connections to the service. Shared
+  files are volumes the host fills once. The runtime image now has `/work` owned by 65534, which each run needs. What to do: add `runtime:` with the
+  image `runtime` of the release's `images.json` to `host.yaml` and restart the host service; without it, the Runner and the Workspace in host
+  containers do what `sandbox.missing` says (`docs/host-service.md`, "Sandboxed runs").

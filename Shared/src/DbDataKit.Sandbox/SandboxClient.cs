@@ -20,13 +20,26 @@ namespace DbDataKit.Sandbox;
 /// </summary>
 /// <param name="socketPath">The launcher's socket, as this caller sees it; on Windows its named pipe, <c>\\.\pipe\dbdatakit-sandbox</c>.</param>
 /// <param name="root">The launcher's root folder, as this caller sees it (the host's folder, or where it is mounted in the caller's container).</param>
-public sealed class SandboxClient(string socketPath, string root)
+public sealed class SandboxClient(string socketPath, string root) : ISandboxClient
 {
     /// <summary>The launcher's socket.</summary>
     public string SocketPath { get; } = socketPath;
 
     /// <summary>The launcher's root folder as this caller sees it.</summary>
     public string Root { get; } = root;
+
+    /// <inheritdoc />
+    public string Name => "the sandbox launcher";
+
+    /// <inheritdoc />
+    public string Address => SocketPath;
+
+    /// <summary>On Windows a run reaches its caller's socket through the launcher's relay; on Linux it reaches the socket in its folder itself.</summary>
+    public bool Relayed => OperatingSystem.IsWindows();
+
+    async Task<ISandboxRun> ISandboxClient.CreateRunAsync(SandboxRequest request, CancellationToken cancel) => await CreateRunAsync(request, cancel);
+
+    async Task<string?> ISandboxClient.ShareOnceAsync(string path, Action<string> fill, CancellationToken cancel) => await ShareOnceAsync(path, fill, cancel);
 
     /// <summary>The prefix that marks <see cref="SocketPath"/> as a named pipe on Windows.</summary>
     public const string PipePrefix = @"\\.\pipe\";
@@ -198,7 +211,7 @@ public sealed class SandboxClient(string socketPath, string root)
 }
 
 /// <summary>An open run on the launcher: its id, its folder as the caller sees it, and the connection that keeps it open.</summary>
-public sealed class SandboxRun : IAsyncDisposable
+public sealed class SandboxRun : ISandboxRun
 {
     private readonly Stream stream;
     private readonly SandboxProtocol.LineReader reader;

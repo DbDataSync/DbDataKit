@@ -31,6 +31,13 @@ public interface IContainerProcess : IAsyncDisposable
     string Errors { get; }
 }
 
+/// <summary>How a process the host starts in a container runs: its account, its variables beside the container's, and its working folder.</summary>
+/// <param name="User">The account, <c>uid:gid</c>; null for the container's own.</param>
+/// <param name="Variables">The variables, <c>NAME=value</c>, added to the container's own.</param>
+/// <param name="WorkingFolder">The working folder; null for the container's own.</param>
+/// <param name="ErrorBytes">The most bytes of its standard error that are kept (<see cref="IContainerProcess.Errors"/>).</param>
+public sealed record ExecOptions(string? User, IReadOnlyList<string>? Variables, string? WorkingFolder, int ErrorBytes = 64 * 1024);
+
 /// <summary>
 /// Docker's exec as the way to start a process in a service container: the exec is made with its three streams attached, then started on a
 /// connection of its own that the engine hands over to the process (<c>Upgrade: tcp</c>). What the host writes on it is the process's standard input;
@@ -41,10 +48,17 @@ public sealed class DockerContainerProcesses(string socketPath) : IContainerProc
 {
     private const string ApiVersion = "v1.44";
 
-    public async Task<IContainerProcess> StartAsync(string container, IReadOnlyList<string> command, CancellationToken cancel)
+    public async Task<IContainerProcess> StartAsync(string container, IReadOnlyList<string> command, CancellationToken cancel) =>
+        await ExecAsync(container, command, null, cancel);
+
+    /// <summary>
+    /// Starts <paramref name="command"/> in the running container <paramref name="container"/> with its three streams attached, as
+    /// <paramref name="options"/> says (the account, the variables, the working folder), or as the container's own account when it is null.
+    /// </summary>
+    public async Task<ContainerProcess> ExecAsync(string container, IReadOnlyList<string> command, ExecOptions? options, CancellationToken cancel)
     {
         string exec;
-        using (var http = new HttpClient(new SocketsHttpHandler { ConnectCallback = async (_, token) => await ConnectAsync(token) }) { BaseAddress = new Uri($"http://docker/{ApiVersion}/") })
+        using (var http = Http())
         {
             var body = new JsonObject
             {
@@ -54,28 +68,63 @@ public sealed class DockerContainerProcesses(string socketPath) : IContainerProc
                 ["AttachStderr"] = true,
                 ["Tty"] = false,
             };
+            if (options?.User is { } user) body["User"] = user;
+            if (options?.Variables is { } variables) body["Env"] = new JsonArray([.. variables.Select(v => (JsonNode)v)]);
+            if (options?.WorkingFolder is { } folder) body["WorkingDir"] = folder;
             using var created = await http.PostAsJsonAsync($"containers/{Uri.EscapeDataString(container)}/exec", body, cancel);
             var text = await created.Content.ReadAsStringAsync(cancel);
             if (!created.IsSuccessStatusCode)
                 throw new InvalidOperationException($"The container platform could not make a process in the container {container} ({(int)created.StatusCode}): {text.Trim()}");
             exec = JsonNode.Parse(text)!["Id"]!.GetValue<string>();
         }
+        var stream = await UpgradeAsync($"exec/{exec}/start", """{"Detach":false,"Tty":false}""", $"start a process in the container {container}", cancel);
+        return new ContainerProcess(stream, this, exec, options?.ErrorBytes ?? 64 * 1024);
+    }
 
+    /// <summary>
+    /// Attaches to the first process of the container <paramref name="container"/>, which was created with its standard input open and is not
+    /// started yet: what the host writes is that process's standard input once the container starts.
+    /// </summary>
+    public async Task<ContainerProcess> AttachAsync(string container, CancellationToken cancel)
+    {
+        var stream = await UpgradeAsync($"containers/{Uri.EscapeDataString(container)}/attach?stream=1&stdin=1&stdout=1&stderr=1", null,
+            $"attach to the container {container}", cancel);
+        return new ContainerProcess(stream, this, null, 64 * 1024);
+    }
+
+    /// <summary>The exit code of a process <see cref="ExecAsync"/> started, once it ended; null while it runs.</summary>
+    internal async Task<int?> ExitCodeAsync(string exec, CancellationToken cancel)
+    {
+        using var http = Http();
+        using var inspected = await http.GetAsync($"exec/{exec}/json", cancel);
+        var text = await inspected.Content.ReadAsStringAsync(cancel);
+        if (!inspected.IsSuccessStatusCode)
+            throw new InvalidOperationException($"The container platform could not read a process's exit code ({(int)inspected.StatusCode}): {text.Trim()}");
+        var found = JsonNode.Parse(text)!;
+        return found["Running"]?.GetValue<bool>() == true ? null : found["ExitCode"]?.GetValue<int>();
+    }
+
+    private HttpClient Http() =>
+        new(new SocketsHttpHandler { ConnectCallback = async (_, token) => await ConnectAsync(token) }) { BaseAddress = new Uri($"http://docker/{ApiVersion}/") };
+
+    // a call the engine answers by handing the connection over to the process's streams (Upgrade: tcp)
+    private async Task<NetworkStream> UpgradeAsync(string path, string? body, string what, CancellationToken cancel)
+    {
         var stream = await ConnectAsync(cancel);
         try
         {
-            var start = Encoding.UTF8.GetBytes("""{"Detach":false,"Tty":false}""");
-            var head = $"POST /{ApiVersion}/exec/{exec}/start HTTP/1.1\r\nHost: docker\r\nContent-Type: application/json\r\nConnection: Upgrade\r\nUpgrade: tcp\r\n" +
-                $"Content-Length: {start.Length.ToString(CultureInfo.InvariantCulture)}\r\n\r\n";
+            var content = Encoding.UTF8.GetBytes(body ?? "");
+            var head = $"POST /{ApiVersion}/{path} HTTP/1.1\r\nHost: docker\r\nContent-Type: application/json\r\nConnection: Upgrade\r\nUpgrade: tcp\r\n" +
+                $"Content-Length: {content.Length.ToString(CultureInfo.InvariantCulture)}\r\n\r\n";
             await stream.WriteAsync(Encoding.ASCII.GetBytes(head), cancel);
-            await stream.WriteAsync(start, cancel);
+            await stream.WriteAsync(content, cancel);
             await stream.FlushAsync(cancel);
             var answer = await ReadHeadAsync(stream, cancel);
             var status = answer.Split(' ', 3) is [_, var code, ..] ? code : "";
             // the engine answers 101 and hands the connection over; an older engine answers 200 and does the same
             if (status is not ("101" or "200"))
-                throw new InvalidOperationException($"The container platform could not start a process in the container {container}: {answer.Split("\r\n")[0]}");
-            return new DockerProcess(stream);
+                throw new InvalidOperationException($"The container platform could not {what}: {answer.Split("\r\n")[0]}");
+            return stream;
         }
         catch
         {
@@ -113,19 +162,33 @@ public sealed class DockerContainerProcesses(string socketPath) : IContainerProc
         return Encoding.ASCII.GetString([.. head]);
     }
 
-    private sealed class DockerProcess : IContainerProcess
+    /// <summary>
+    /// A process the host started in a container through Docker's API: its standard input and output as streams, what it wrote to its standard
+    /// error, and its exit code once it ended.
+    /// </summary>
+    public sealed class ContainerProcess : IContainerProcess
     {
-        private const int MaxErrors = 64 * 1024;
-
         private readonly NetworkStream connection;
         private readonly StringBuilder errors = new();
+        private readonly DockerContainerProcesses platform;
+        private readonly string? exec;
+        private readonly int maxErrors;
 
-        public DockerProcess(NetworkStream connection)
+        internal ContainerProcess(NetworkStream connection, DockerContainerProcesses platform, string? exec, int maxErrors)
         {
             this.connection = connection;
+            this.platform = platform;
+            this.exec = exec;
+            this.maxErrors = maxErrors;
             Input = new InputStream(connection);
             Output = new OutputStream(this);
         }
+
+        /// <summary>
+        /// The exit code of a process started with <see cref="ExecAsync"/>, read once its output ended; null for the container's first process
+        /// (its container's state has it) or while the process still runs.
+        /// </summary>
+        public Task<int?> ExitCodeAsync(CancellationToken cancel) => exec is null ? Task.FromResult<int?>(null) : platform.ExitCodeAsync(exec, cancel);
 
         public Stream Input { get; }
 
@@ -139,6 +202,9 @@ public sealed class DockerContainerProcesses(string socketPath) : IContainerProc
             }
         }
 
+        /// <summary>True when the process wrote more to its standard error than is kept.</summary>
+        public bool ErrorsTruncated { get; private set; }
+
         public ValueTask DisposeAsync()
         {
             connection.Dispose();
@@ -146,7 +212,7 @@ public sealed class DockerContainerProcesses(string socketPath) : IContainerProc
         }
 
         // the process's standard output: the engine's frames are read here, standard output's bytes handed on and standard error's kept
-        private sealed class OutputStream(DockerProcess process) : Stream
+        private sealed class OutputStream(ContainerProcess process) : Stream
         {
             private readonly byte[] header = new byte[8];
             private long left;
@@ -175,7 +241,12 @@ public sealed class DockerContainerProcesses(string socketPath) : IContainerProc
                         var text = new byte[length];
                         if (!await FillAsync(text, cancellationToken)) return 0;
                         lock (process.errors)
-                            if (process.errors.Length < MaxErrors) process.errors.Append(Encoding.UTF8.GetString(text));
+                        {
+                            var room = Math.Max(0, process.maxErrors - process.errors.Length);
+                            var piece = Encoding.UTF8.GetString(text);
+                            process.errors.Append(piece.Length <= room ? piece : piece[..room]);
+                            if (piece.Length > room) process.ErrorsTruncated = true;
+                        }
                         continue;
                     }
                     left = length;
