@@ -48,7 +48,6 @@ is its event-log source. In the docs and planning it is "the host service". The 
 | CTRHOST-4 | Upgrades by image: the host checks a release's metadata and image digests itself (the console may only ask for a release), keeps a way back before the new image's first start (a SQL Server database snapshot when the service has a database of its own, otherwise BACKUPRESTORE's backup set, a dump or a copy of the database on PostgreSQL), and a rollback restores it with the old image | none | M | a test upgrades a service to a newer image that migrates its state, then rolls back, and the old image starts on the restored state, on SQL Server with a snapshot and on PostgreSQL; a release whose digest does not match is refused |
 | CTRHOST-6 | The event log and the host's commands: the host writes each container's start, stop, crash and image change to its event-log source (the journal on Linux); `config show`, `config backup` and `logs` read a service's host folder and output | CTRHOST-2 | S | tests of each command, and a test that a crashed container's entry is written |
 | CTRHOST-7 | The plan's waiting text copied into the protected files (`docs/architecture.md`, `CLAUDE.md`, `planning/ROLES.md`) in one change for the owner's approval, and the plan's direction file reduced to what is still open; the command examples in those files and in the product docs are revisited for the new architecture, since on an install the services' own programs are inside their containers and a person reaches their commands through the host service and the console, not by typing `dbdatakit-<service>` (owner, 2026-12-07) | every other task of the plan CONTAINERS | S | the owner approves the pull request, and `scripts/checks.py` passes |
-| CTRHOST-14 | A read-only view of what the host runs, on the console's posture page: each service with its image digest, its state (running, unhealthy, refused) and the result of its host folder's check, fed by the host API's call `health` from the console's container (`HostApiProtocol.GetHealth`: each service's image, state, health and the reason the host did not start it); nothing on it changes `host.yaml`, and `docs/ui-editors.md`'s `host-settings` row names this view | none | S | a test: the console shows the services a host runs with their digests and a refused folder, from a fake host API |
 | CTRHOST-15 | The host knows each service it joined by its instance id: it keeps the id the console gave each service it joined, and asks the console for that id rather than for a server whose address names the service, so a server of another machine with the same host name never counts as this machine's service | none | S | a test: a console that lists another machine's `runner` and not this one's still gets a join request for this machine's Runner, and a joined Runner is found by its id after its address changes |
 | CTRHOST-16 | The host's master key sealed to the machine's TPM on Linux: with a setting in `host.yaml` the host keeps the key with `systemd-creds` sealed to the TPM, so a copy of the disk alone does not open it; the host checks for a TPM at start and refuses the setting without one, naming it; `dbdatakit key export` unseals the key before sealing it under the passphrase | none | S | a test with a fake `systemd-creds`: the key is sealed and unsealed through it, the setting is refused with no TPM, and an export of a sealed key imports on another machine |
 | CTRHOST-17 | A hidden prompt for the master key's passphrase: `dbdatakit key export` and `key import` ask for it without echo when standard input is a terminal (export asks twice), as `secret key-backup` does, and still read the first line of standard input otherwise | none | S | a test runs both commands on a pseudo-terminal and with the passphrase piped in |
@@ -168,7 +167,7 @@ Recommendation: A.
 
 The console asks the host API's call `health` from its own container and gets every service the host runs: `runner running healthy`, `gateway`
 with no container and "its host folder /etc/dbdatakit/gateway is open to other accounts", each with its image digest. The Runner's container asks the
-same call and gets the Runner's own line only. CTRHOST-14's view on the posture page is fed by this.
+same call and gets the Runner's own line only. The section "What the host runs" of the console's Bindings page is fed by this.
 
 - A (built): one call, `health`; the console's container gets every service's line, every other container its own.
 - B: two calls, `health` for the caller's own container and a console-only `services` for every service.
@@ -205,6 +204,18 @@ version 1 did, word for word.
   release of the host on GitHub before it can run, and a download in CI, so it is a task of its own once there is one.
 
 Recommendation: A until the first release of the host; B from then, as a task of its own.
+
+### CTRHOST-P45: every signed-in person sees what the host runs (default, awaiting the owner)
+
+A viewer opens the console's Bindings page and sees, in "What the host runs", each service the host runs with its image digest and, for a service
+the host refused, the host's reason, such as "The gateway's host folder /var/lib/dbdatakit/services/gateway has mode 0777, which lets other accounts
+write in it". `GET /api/host/services` answers a viewer as it answers an administrator, as the posture list beside it does.
+
+- A (built): a viewer and an administrator see it, as they see the rest of the Bindings page.
+- B: administrators only; a viewer sees no section. The reasons name folders and accounts of the host's machine, which a viewer has no use for.
+
+Recommendation: A. It holds no secret and changes nothing, and a viewer who reports a stopped service can say which one. B is a change of one
+policy on the route and a check on the page.
 
 ## Needs from other subjects
 

@@ -13,6 +13,7 @@
     <Using Include="DbDataKit.Testing.State" />
     <DbDataKitReference Include="Testing.Ports" />
     <DbDataKitReference Include="Testing.State" />
+    <DbDataKitReference Include="Host" />   <!-- the host API served from a test socket: what the host tells the console's container -->
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <ProjectReference Include="..\..\src\DbDataKit.Server\DbDataKit.Server.csproj" />
     <ProjectReference Include="..\..\..\DbDataWorkspace\src\DbDataWorkspace.Server\DbDataWorkspace.Server.csproj" />   <!-- a real Workspace server in this process: the build the console deploys -->
