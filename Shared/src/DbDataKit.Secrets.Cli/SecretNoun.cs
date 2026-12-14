@@ -8,7 +8,10 @@ namespace DbDataKit.Secrets.Cli;
 /// </summary>
 public static class SecretNoun
 {
-    public static Noun Create(SecretCli cli, Func<CliContext, IConsole> console) => new("secret", "Secret references and protected values",
+    public static Noun Create(SecretCli cli, Func<CliContext, IConsole> console) => Create(() => cli, console);
+
+    /// <summary>The noun over a <see cref="SecretCli"/> made when a verb runs, so a store whose opening makes its key is opened only by a secret command.</summary>
+    public static Noun Create(Func<SecretCli> cli, Func<CliContext, IConsole> console) => new("secret", "Secret references and protected values",
     [
         Forward(cli, console, "set", "Store one secret; the value comes from a prompt or standard input, never an argument", EffectClass.RepoFilesOnly, "<name> [--stdin]"),
         Forward(cli, console, "list", "Names and when each was written, never values", EffectClass.OfflineOnly, "[<prefix>]"),
@@ -22,8 +25,8 @@ public static class SecretNoun
         Forward(cli, console, "protect", "An inline, encrypted form of one value for a single field", EffectClass.OfflineOnly, "[--stdin]"),
     ]);
 
-    private static Verb Forward(SecretCli cli, Func<CliContext, IConsole> console, string name, string summary, EffectClass effect, string usage) =>
-        new(name, summary, effect, usage, (args, context) => cli.ExecuteAsync([name, .. args], console(context), context.Cancellation), DataSchemas.None);
+    private static Verb Forward(Func<SecretCli> cli, Func<CliContext, IConsole> console, string name, string summary, EffectClass effect, string usage) =>
+        new(name, summary, effect, usage, (args, context) => cli().ExecuteAsync([name, .. args], console(context), context.Cancellation), DataSchemas.None);
 
     /// <summary>
     /// A console whose output goes to the context (so the JSON form captures it) and whose input, hidden prompt and redirection come from <paramref name="input"/> (normally a <see cref="SystemConsole"/>):

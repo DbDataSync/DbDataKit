@@ -909,3 +909,12 @@ example the variable names of plan 33 SC31a).
   on Linux in place of Microsoft's .NET runtime image and on Windows where no runtime was named. What to do: copy the images of `images.json` into
   `/etc/dbdatakit/host.yaml`; a volume the export image wrote as root needs `chown -R 10102:10102` before the new image can open it. On Windows the
   sandbox launcher's install writes the runtime `dotnet` from the release in place of one listed by hand under that name.
+- **New: the host service gives the services their state database.** The `state:` section of `/etc/dbdatakit/host.yaml` names the engine
+  (`postgres` or `mssql`) and a connection to the server and the database, with no login and no password; the host refuses a connection that names
+  either. A service the host starts with no state named asks the host for it at its first start and writes its own `state:` section, with its login
+  `dbdatakit_<service>[_<group>]`, its own schemas and registry, and `Password=secret:dbdatakit:server:state:host`. It waits up to 3 minutes for that
+  secret in its own store. The console and the Runner have the `secret` verbs for it (`dbdatakit-console secret set`, `dbdatakit-runner secret set`),
+  and the Runner now also reads a `secret:` reference in its state connection from its own store. What to do: to use it, make each service's login
+  and let it create its schemas (`state grants` prints the statements), add `state:` to `host.yaml`, and store each login's password with
+  `docker exec -i dbdatakit-<service> dbdatakit-<service> secret set dbdatakit:server:state:host --stdin` (`docs/host-service.md`, "The state
+  database"). A service whose settings file already names its state keeps it.

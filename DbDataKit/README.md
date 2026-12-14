@@ -23,6 +23,7 @@ dbdatakit-console state export --to <directory> [--include-secrets-check] [--eng
 dbdatakit-console state import --from <directory> [--migrate-after true|false] [--engine mssql|postgres] [--repo <console directory>]   # into an empty state database
 dbdatakit-console state verify --snapshot <directory> [--db] [--rehash-payloads] [--engine mssql|postgres] [--repo <console directory>]   # the snapshot against itself, or the state against it; also --other-engine ... or --against <settings file>
 dbdatakit-console state move --to-engine mssql|postgres --to-connection "<connection string with secret references>" [--yes] [--keep-snapshot] [--repo <console directory>]   # export, import, verify, then write settings.yaml; the old database is untouched
+dbdatakit-console secret set|list|delete|... [--stdin]   # the console's own secret store (the shared secret verbs): the password of its state login, `dbdatakit:server:state:<name>`
 dbdatakit-console service install|uninstall|status|start|stop|restart|check|unit
 dbdatakit-console health check [--url <url>] [--repo <console directory>]
 ```
