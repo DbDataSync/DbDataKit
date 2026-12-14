@@ -120,6 +120,22 @@ public sealed class HostSettingsFileTests
     }
 
     [Fact]
+    public void A_state_image_has_the_host_start_a_PostgreSQL_container_that_the_services_reach_as_state()
+    {
+        var settings = Read($"schema: host/1\nservices:\n  runner:\n    image: {Digest}\nstate:\n  engine: postgres\n  image: postgres@{Digest}\n");
+        Assert.Equal("postgres", settings.State!.Engine);
+        Assert.Equal($"postgres@{Digest}", settings.State.Image);
+        Assert.Equal("Host=state;Port=5432;Database=dbdatakit", settings.State.Connection);
+
+        Assert.Contains("`state.connection` (line 8) and `state.image` (line 7) are both given",
+            Refusal($"schema: host/1\nservices:\n  runner:\n    image: {Digest}\nstate:\n  engine: postgres\n  image: postgres@{Digest}\n  connection: \"Host=db\"\n"));
+        Assert.Contains("`state.image` (line 7) starts a state container, which the host runs for postgres only",
+            Refusal($"schema: host/1\nservices:\n  runner:\n    image: {Digest}\nstate:\n  engine: mssql\n  image: mssql@{Digest}\n"));
+        Assert.Contains("`state.image` (line 7) is 'postgres:17', which is not pinned",
+            Refusal($"schema: host/1\nservices:\n  runner:\n    image: {Digest}\nstate:\n  engine: postgres\n  image: postgres:17\n"));
+    }
+
+    [Fact]
     public void The_networks_join_only_the_pairs_that_call_each_other()
     {
         IReadOnlyCollection<SuiteService> all = SuiteServices.All.ToList();

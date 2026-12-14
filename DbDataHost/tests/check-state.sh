@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# The host service gives a service its state database: the host's settings name the engine and the server with no login and no password, the
-# service asks for them through its endpoint at its first start and writes its state: section with its own login, dbdatakit_<service>[_<group>],
-# and it starts once that login's password is in its own secret store. The database server is a SQL Server or PostgreSQL container that stands in for
-# an external one: the service's container reaches it at this machine's address. The check also gives the host settings with a password in the
-# connection, which the host refuses before it starts anything.
+# The host service gives a service its state database on an external server: the host's settings name the engine and the server with no login and
+# no password, the service asks for them through its endpoint at its first start and writes its state: section with its own login,
+# dbdatakit_<service>[_<group>], and it starts once that login's password is in its own secret store. The administrator makes the login with the
+# statements `dbdatakit state grants` prints and gives its password once to `dbdatakit state password`, which stores it in the service's store. The
+# database server is a SQL Server or PostgreSQL container that stands in for an external one: the service's container reaches it at this machine's
+# address. The check also gives the host settings with a password in the connection, which the host refuses before it starts anything.
 # Run as root (the host makes the host folder for the service's account), with the image built and the host's program published:
 #   sudo DbDataHost/tests/check-state.sh <the dbdatakit program> postgres|mssql <service>=<image>
 # It uses the names the host gives on any machine (the container dbdatakit-<service>, its network and volume), so run it where no host service
@@ -47,23 +48,20 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# The database server, published on this machine's address; the administrator makes the database and the service's login, and lets the login make
-# its own schemas in that database
+# The database server, published on this machine's address, with the database the host's settings name
 address=$(hostname -I | awk '{ print $1 }')
 if [[ $engine == postgres ]]; then
   docker run -d --name "$state" -p "$address::5432" -e POSTGRES_PASSWORD="$admin_password" postgres:17 > /dev/null
   for _ in $(seq 1 60); do docker exec "$state" pg_isready -h 127.0.0.1 -U postgres > /dev/null 2>&1 && break; sleep 1; done
   sql() { docker exec -i "$state" psql -v ON_ERROR_STOP=1 -qtA -U postgres -d "${1:-postgres}"; }
   sql <<< "CREATE DATABASE dbdatakit"
-  sql dbdatakit <<< "CREATE ROLE $login LOGIN PASSWORD '$password'; GRANT CREATE ON DATABASE dbdatakit TO $login;"
   port=$(docker port "$state" 5432/tcp | head -1 | sed 's/.*://')
   connection="Host=$address;Port=$port;Database=dbdatakit"
 else
   docker run -d --name "$state" -p "$address::1433" -e ACCEPT_EULA=Y -e MSSQL_SA_PASSWORD="$admin_password" "$mssql_image" > /dev/null
   sql() { docker exec -i "$state" /opt/mssql-tools18/bin/sqlcmd -C -b -h -1 -W -S localhost -U sa -P "$admin_password" -d "${1:-master}"; }
   for _ in $(seq 1 90); do sql <<< "SELECT 1" > /dev/null 2>&1 && break; sleep 2; done
-  sql <<< "CREATE DATABASE dbdatakit; CREATE LOGIN $login WITH PASSWORD = '$password', CHECK_POLICY = OFF;"
-  sql dbdatakit <<< "CREATE USER $login FOR LOGIN $login; ALTER ROLE db_ddladmin ADD MEMBER $login; ALTER ROLE db_datareader ADD MEMBER $login; ALTER ROLE db_datawriter ADD MEMBER $login;"
+  sql <<< "CREATE DATABASE dbdatakit"
   port=$(docker port "$state" 1433/tcp | head -1 | sed 's/.*://')
   connection="Server=$address,$port;Database=dbdatakit;TrustServerCertificate=true"
 fi
@@ -85,6 +83,20 @@ echo "the host refuses a state connection with a password in it"
 
 host_settings "$connection" > "$root/host.yaml"
 "$program" check --settings "$root/host.yaml"
+
+# The administrator makes the login with the statements the host prints, putting in a password of their own where the statements ask for one
+"$program" state grants "$service" --settings "$root/host.yaml" > "$root/grants.sql"
+cat "$root/grants.sql"
+grep -q "$login" "$root/grants.sql" || { echo "the host's statements do not name the $service's login $login"; exit 1; }
+while IFS= read -r line; do
+  case $line in
+    '\password '*) echo "ALTER ROLE ${line#'\password '} PASSWORD '$password';" ;;
+    *"N'<the $service''s password>'"*) echo "${line/"N'<the $service''s password>'"/"N'$password'"}" ;;
+    *) echo "$line" ;;
+  esac
+done < "$root/grants.sql" > "$root/grants-run.sql"
+if [[ $engine == postgres ]]; then sql dbdatakit < "$root/grants-run.sql"; else sql < "$root/grants-run.sql"; fi
+
 "$program" serve --settings "$root/host.yaml" > "$root/host.log" 2>&1 &
 host_pid=$!
 
@@ -102,9 +114,9 @@ grep -q "schema: \"\\?${login}_registry" "$settings" || { echo "the $service's s
 ! grep -q -- "$password" "$settings" || { echo "the $service's settings hold the password"; exit 1; }
 echo "the $service wrote its state section with its login $login and no password"
 
-# The host gives the password into the service's own store, through the service's command in its running container
+# The administrator gives the password once to the host, which stores it in the service's own store through the service's command in its container
 for _ in $(seq 1 30); do
-  docker exec -i "dbdatakit-$service" "dbdatakit-$service" secret set "$secret" --stdin <<< "$password" > "$root/secret.txt" 2>&1 && break
+  "$program" state password "$service" --settings "$root/host.yaml" <<< "$password" > "$root/secret.txt" 2>&1 && break
   sleep 2
 done
 grep -q "$secret" "$root/secret.txt" || { echo "the password could not be stored in the $service's store:"; cat "$root/secret.txt"; exit 1; }

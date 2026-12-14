@@ -941,3 +941,10 @@ example the variable names of plan 33 SC31a).
   files are volumes the host fills once. The runtime image now has `/work` owned by 65534, which each run needs. What to do: add `runtime:` with the
   image `runtime` of the release's `images.json` to `host.yaml` and restart the host service; without it, the Runner and the Workspace in host
   containers do what `sandbox.missing` says (`docs/host-service.md`, "Sandboxed runs").
+- **New: the host service starts the state database itself, or gives each login's password to its service.** With `state: { engine: postgres,
+  image: postgres@sha256:<digest> }` in `/etc/dbdatakit/host.yaml`, the host starts the PostgreSQL container `dbdatakit-state` with the volume
+  `dbdatakit-state`, makes the database `dbdatakit`, and makes each service's login with a password of its own. It stores each password in the
+  service's own store through the service's `secret set --stdin` in its container; nobody types a password and the host keeps no copy. For an
+  external server, `dbdatakit state grants` prints the statements that make each login, and `dbdatakit state password <service>` stores a login's
+  password, read from standard input, in its service's store. What to do: nothing for an existing `state.connection`; use `dbdatakit state password`
+  in place of `docker exec ... secret set`. To let the host start the database, name its image as `state.image` in place of `state.connection`.

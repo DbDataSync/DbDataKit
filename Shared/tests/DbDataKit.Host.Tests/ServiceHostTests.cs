@@ -267,6 +267,119 @@ public sealed class ServiceHostTests : IDisposable
         Assert.All(platform.Created, s => Assert.Empty(DockerServiceContainers.Body(s)["Env"]!.AsArray()));
     }
 
+    private const string StateImage = "postgres@sha256:2222222222222222222222222222222222222222222222222222222222222222";
+
+    /// <summary>
+    /// A state container and the services' stores in memory: the logins psql makes or changes with their verifiers, and the passwords each service's
+    /// <c>secret set</c> stores, by container.
+    /// </summary>
+    private sealed class FakeState
+    {
+        public Dictionary<string, string> Logins { get; } = [];
+        public Dictionary<string, string> Stored { get; } = [];
+        public List<string> Sql { get; } = [];
+
+        public void Serve(FakeContainers platform)
+        {
+            platform.Volumes[StateImage] = ["/var/lib/postgresql/data"];
+            platform.Exec = (id, command) => command[0] switch
+            {
+                "pg_isready" => (0, "", ""),
+                _ when command[1] == "secret" && command[2] == "list" => (0, Stored.ContainsKey(id) ? "dbdatakit:server:state:host  written 2026-12-14 10:00 UTC  key k1\n" : "", Stored.ContainsKey(id) ? "" : "no secrets found."),
+                _ => (127, "", "no such command"),
+            };
+            platform.ExecInput = (id, command, input) =>
+            {
+                if (command[0] == "psql")
+                {
+                    Sql.Add(input);
+                    var asked = System.Text.RegularExpressions.Regex.Match(input, "^SELECT 'present' FROM pg_roles WHERE rolname = '([a-z_]+)';");
+                    if (asked.Success) return (0, Logins.ContainsKey(asked.Groups[1].Value) ? "present\n" : "", "");
+                    foreach (System.Text.RegularExpressions.Match set in System.Text.RegularExpressions.Regex.Matches(input, "ALTER ROLE ([a-z_]+) LOGIN PASSWORD '([^']+)'"))
+                        Logins[set.Groups[1].Value] = set.Groups[2].Value;
+                    return (0, "", "");
+                }
+                if (command is [_, "secret", "set", "dbdatakit:server:state:host", "--stdin"])
+                {
+                    Stored[id] = input.TrimEnd('\n');
+                    return (0, "stored dbdatakit:server:state:host\n", "");
+                }
+                return (127, "", "no such command");
+            };
+        }
+    }
+
+    [Fact]
+    public async Task With_a_state_image_the_host_starts_the_state_database_and_makes_each_service_s_login_with_its_password_in_the_service_s_store()
+    {
+        if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
+        var platform = Platform();
+        var state = new FakeState();
+        state.Serve(platform);
+        var settings = Settings(SuiteServices.Runner, SuiteServices.Workspace) with { State = new HostStateDatabase("postgres", HostStateDatabase.ContainerConnection) { Image = StateImage } };
+
+        var statuses = await new ServiceHost(settings, platform).StartAsync(Cancel);
+
+        // the state container: its image's volume, one network per service, and each service also joins the network it shares with it alone
+        var spec = Assert.Single(platform.StateCreated);
+        Assert.Equal(("test-state", "/var/lib/postgresql/data"), (spec.Name, spec.DataPath));
+        Assert.Equal(["test-state-runner", "test-state-workspace"], spec.Networks);
+        Assert.Contains("test-state-runner", platform.Created.Single(s => s.Service == "runner").Networks);
+        Assert.DoesNotContain("test-state-runner", platform.Created.Single(s => s.Service == "workspace").Networks);
+        Assert.Contains(state.Sql, sql => sql.Contains("CREATE DATABASE dbdatakit", StringComparison.Ordinal));
+
+        // each login's verifier is of the password the service's store holds, and the password itself never went to the database
+        Assert.Equal(["dbdatakit_runner_main", "dbdatakit_workspace_main"], state.Logins.Keys.Order());
+        foreach (var (service, login) in new[] { (statuses[0], "dbdatakit_runner_main"), (statuses[1], "dbdatakit_workspace_main") })
+        {
+            var password = state.Stored[service.Container!];
+            var verifier = state.Logins[login];
+            var salt = Convert.FromBase64String(verifier.Split('$')[1].Split(':')[1]);
+            Assert.Equal(HostStateServer.ScramVerifier(password, salt), verifier);
+            Assert.DoesNotContain(state.Sql, sql => sql.Contains(password, StringComparison.Ordinal));
+        }
+        Assert.Contains(state.Sql, sql => sql.Contains("GRANT CREATE ON DATABASE dbdatakit TO dbdatakit_runner_main;", StringComparison.Ordinal));
+        Assert.NotEqual(state.Stored[statuses[0].Container!], state.Stored[statuses[1].Container!]);
+
+        // a host that starts again finds both logins and both passwords, and changes nothing
+        var changes = state.Sql.Count(sql => sql.Contains("ALTER ROLE", StringComparison.Ordinal));
+        var again = await new ServiceHost(settings, platform).StartAsync(Cancel);
+        Assert.Equal(changes, state.Sql.Count(sql => sql.Contains("ALTER ROLE", StringComparison.Ordinal)));
+        Assert.Single(platform.StateCreated);
+
+        // a service whose store lost the password gets a new one, set on its login first
+        var runnerPassword = state.Stored[statuses[0].Container!];
+        state.Stored.Remove(statuses[0].Container!);
+        await new ServiceHost(settings, platform).StartAsync(Cancel);
+        Assert.NotEqual(runnerPassword, state.Stored[statuses[0].Container!]);
+        Assert.Equal(HostStateServer.ScramVerifier(state.Stored[statuses[0].Container!], Convert.FromBase64String(state.Logins["dbdatakit_runner_main"].Split('$')[1].Split(':')[1])),
+            state.Logins["dbdatakit_runner_main"]);
+        Assert.Contains(again, s => s.Service == "runner");
+    }
+
+    [Fact]
+    public async Task A_login_the_host_could_not_make_is_made_by_the_watch()
+    {
+        if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
+        var platform = Platform();
+        var state = new FakeState();
+        state.Serve(platform);
+        var serve = platform.ExecInput;
+        var failing = true;
+        platform.ExecInput = (id, command, input) => failing && command[0] != "psql" ? (1, "", "the store's key is not there yet") : serve(id, command, input);
+        var log = new ListLogger();
+        var host = new ServiceHost(Settings(SuiteServices.Runner) with { State = new HostStateDatabase("postgres", HostStateDatabase.ContainerConnection) { Image = StateImage } }, platform, log);
+
+        var runner = (await host.StartAsync(Cancel))[0].Container!;
+
+        Assert.Empty(state.Stored);
+        Assert.Contains(log.Entries, e => e.Message.Contains("could not store its password in the runner's store") && e.Message.Contains("the store's key is not there yet"));
+        failing = false;
+        await host.CheckAsync(Cancel);
+        Assert.True(state.Stored.ContainsKey(runner));
+        Assert.Equal("running", (await host.StatusAsync(Cancel)).Single(s => s.Service == "state").State!.Value.ToString().ToLowerInvariant());
+    }
+
     /// <summary>A logger that keeps what it is given.</summary>
     private sealed class ListLogger : Microsoft.Extensions.Logging.ILogger
     {
@@ -294,6 +407,10 @@ public sealed class ServiceHostTests : IDisposable
         public List<(string Id, bool RequestWritten)> Started { get; } = [];
         public List<(string Id, IReadOnlyList<string> Command)> Commands { get; } = [];
         public Func<string, IReadOnlyList<string>, (int, string, string)> Exec { get; set; } = (_, _) => (127, "", "no such command");
+        public Func<string, IReadOnlyList<string>, string, (int, string, string)> ExecInput { get; set; } = (_, _, _) => (127, "", "no such command");
+        public List<(string Id, IReadOnlyList<string> Command, string Input)> Inputs { get; } = [];
+        public List<StateContainerSpec> StateCreated { get; } = [];
+        public Dictionary<string, IReadOnlyList<string>> Volumes { get; } = [];
         public Action<string>? BeforeStart { get; set; }
 
         /// <summary>The health every container reports; null as for an image with no health check.</summary>
@@ -305,7 +422,23 @@ public sealed class ServiceHostTests : IDisposable
 
         public void Stop(string id) => containers[id] = containers[id] with { State = ServiceContainerState.Exited, ExitCode = 1 };
 
-        public Task<ServiceImage?> ImageAsync(string image, CancellationToken cancel) => Task.FromResult<ServiceImage?>(new ServiceImage(image, Users.GetValueOrDefault(image, User)));
+        public Task<ServiceImage?> ImageAsync(string image, CancellationToken cancel) =>
+            Task.FromResult<ServiceImage?>(new ServiceImage(image, Users.GetValueOrDefault(image, User)) { Volumes = Volumes.GetValueOrDefault(image, []) });
+
+        public Task<(int ExitCode, string Stdout, string Stderr)> ExecAsync(string id, IReadOnlyList<string> command, ReadOnlyMemory<byte> input, CancellationToken cancel)
+        {
+            var text = System.Text.Encoding.UTF8.GetString(input.Span);
+            Inputs.Add((id, command, text));
+            return Task.FromResult(ExecInput(id, command, text));
+        }
+
+        public Task<string> CreateAsync(StateContainerSpec spec, CancellationToken cancel)
+        {
+            var id = $"c{++next}";
+            StateCreated.Add(spec);
+            containers[id] = new ServiceContainer(id, spec.Name, spec.Labels, ServiceContainerState.Created, null, 0);
+            return Task.FromResult(id);
+        }
 
         public Task PullAsync(string image, CancellationToken cancel) => Task.CompletedTask;
 

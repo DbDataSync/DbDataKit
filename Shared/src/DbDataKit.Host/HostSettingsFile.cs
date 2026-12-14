@@ -23,6 +23,8 @@ namespace DbDataKit.Host;
 /// state:                                  # the state database of every service: no login and no password in it
 ///   engine: postgres                      # or mssql
 ///   connection: "Host=db.example.com;Port=5432;Database=dbdatakit"
+///   # or, in place of connection, a PostgreSQL container the host starts and makes each service's login in:
+///   # image: postgres@sha256:&lt;digest&gt;
 /// runtime: ghcr.io/&lt;owner&gt;/dbdatakit-runtime@sha256:&lt;digest&gt;   # the image of sandboxed runs
 /// </code>
 /// Design: docs/host-service.md#the-settings-file
@@ -40,7 +42,7 @@ public static partial class HostSettingsFile
 
     private static readonly string[] Keys = ["schema", "platform", "folders", "watch_seconds", "runtime", "services", "state"];
     private static readonly string[] ServiceKeys = ["image", "publish"];
-    private static readonly string[] StateKeys = ["engine", "connection"];
+    private static readonly string[] StateKeys = ["engine", "connection", "image"];
 
     // the keys of a connection string that name a login or its password, in the spellings SqlClient and Npgsql take
     private static readonly string[] LoginKeys = ["user id", "userid", "uid", "user", "username", "user name"];
@@ -124,8 +126,24 @@ public static partial class HostSettingsFile
         var engine = Text(engineNode, source, "state.engine");
         if (engine is not ("postgres" or "mssql"))
             throw new HostSettingsException($"{source}: `state.engine` (line {engineNode.Line}) is '{engine}'; the services' state is on postgres or mssql.");
+        if (state.Get("image") is { } imageNode)
+        {
+            // the host starts the state database itself: the services reach it at its container's name, so the file names no connection
+            if (state.Get("connection") is { } both)
+                throw new HostSettingsException($"{source}: `state.connection` (line {both.Line}) and `state.image` (line {imageNode.Line}) are both given; name an external server " +
+                    "with `connection`, or the image of a state container the host starts with `image`, not both.");
+            if (engine != "postgres")
+                throw new HostSettingsException($"{source}: `state.image` (line {imageNode.Line}) starts a state container, which the host runs for postgres only; name an external " +
+                    "SQL Server with `state.connection` instead.");
+            var image = Text(imageNode, source, "state.image");
+            if (!PinnedImage().IsMatch(image))
+                throw new HostSettingsException($"{source}: `state.image` (line {imageNode.Line}) is '{image}', which is not pinned; name it by its digest, " +
+                    "like `postgres@sha256:<digest>`, or an image on this machine by its id (`docker image inspect --format '{{.Id}}' <image>`).");
+            return new HostStateDatabase(engine, HostStateDatabase.ContainerConnection) { Image = image };
+        }
         var connectionNode = state.Get("connection")
-            ?? throw new HostSettingsException($"{source}: `state.connection` is missing; it names the server and the database, like \"Host=db.example.com;Port=5432;Database=dbdatakit\".");
+            ?? throw new HostSettingsException($"{source}: `state.connection` is missing; it names the server and the database, like \"Host=db.example.com;Port=5432;Database=dbdatakit\", " +
+                "or `state.image` names the image of a PostgreSQL container the host starts.");
         var connection = Text(connectionNode, source, "state.connection");
         var builder = new System.Data.Common.DbConnectionStringBuilder();
         try

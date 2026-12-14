@@ -24,7 +24,10 @@ public sealed class DockerServiceContainers(DockerApi api) : IServiceContainers
     {
         var found = await api.InspectImageAsync(image, cancel);
         if (found is null) return null;
-        return new ServiceImage(found["Id"]!.GetValue<string>(), found["Config"]?["User"]?.GetValue<string>() ?? "");
+        return new ServiceImage(found["Id"]!.GetValue<string>(), found["Config"]?["User"]?.GetValue<string>() ?? "")
+        {
+            Volumes = found["Config"]?["Volumes"] is JsonObject volumes ? [.. volumes.Select(v => v.Key)] : [],
+        };
     }
 
     public Task PullAsync(string image, CancellationToken cancel) => api.PullAsync(image, cancel);
@@ -58,6 +61,57 @@ public sealed class DockerServiceContainers(DockerApi api) : IServiceContainers
 
     public Task<(int ExitCode, string Stdout, string Stderr)> ExecAsync(string id, IReadOnlyList<string> command, CancellationToken cancel) =>
         api.ExecAsync(id, [.. command], cancel);
+
+    public Task<(int ExitCode, string Stdout, string Stderr)> ExecAsync(string id, IReadOnlyList<string> command, ReadOnlyMemory<byte> input, CancellationToken cancel) =>
+        api.ExecAsync(id, [.. command], input, null, cancel);
+
+    public async Task<string> CreateAsync(StateContainerSpec spec, CancellationToken cancel)
+    {
+        var owned = new Dictionary<string, string> { [ServiceContainerSpec.HostLabel] = spec.Host };
+        foreach (var network in spec.Networks) await api.EnsureNetworkAsync(network, owned, cancel);
+        await api.EnsureVolumeAsync(spec.Volume, owned, cancel);
+        return await api.CreateAsync(StateBody(spec), cancel, spec.Name);
+    }
+
+    /// <summary>
+    /// The body of <c>POST /containers/create</c> for the state database: the image's own entrypoint running <see cref="StateContainerSpec.InitScript"/>,
+    /// as the image's account, with the same fixed options as a service container and no port published. The server writes its socket into an
+    /// in-memory folder, and its files only into its volume.
+    /// </summary>
+    internal static JsonObject StateBody(StateContainerSpec spec)
+    {
+        var endpoints = new JsonObject();
+        foreach (var network in spec.Networks)
+            endpoints[network] = new JsonObject { ["Aliases"] = new JsonArray(HostStateDatabase.ContainerHost) };
+        return new JsonObject
+        {
+            ["Image"] = spec.Image,
+            ["User"] = StateContainerSpec.User,
+            ["Hostname"] = HostStateDatabase.ContainerHost,
+            ["Cmd"] = new JsonArray("sh", "-c", StateContainerSpec.InitScript),
+            ["Labels"] = new JsonObject(spec.Labels.Select(l => KeyValuePair.Create(l.Key, (JsonNode?)l.Value))),
+            ["Env"] = new JsonArray(),
+            ["ExposedPorts"] = new JsonObject(),
+            ["HostConfig"] = new JsonObject
+            {
+                ["Binds"] = new JsonArray($"{spec.Volume}:{spec.DataPath}:rw"),
+                ["ReadonlyRootfs"] = true,
+                ["Tmpfs"] = new JsonObject
+                {
+                    ["/tmp"] = $"rw,nosuid,nodev,size={TmpMb}m,mode=1777",
+                    ["/var/run/postgresql"] = "rw,nosuid,nodev,size=16m,mode=1777",
+                },
+                ["Privileged"] = false,
+                ["CapDrop"] = new JsonArray("ALL"),
+                ["SecurityOpt"] = new JsonArray("no-new-privileges"),
+                ["IpcMode"] = "private",
+                ["PortBindings"] = new JsonObject(),
+                ["NetworkMode"] = spec.Networks[0],
+                ["RestartPolicy"] = new JsonObject { ["Name"] = "no" },
+            },
+            ["NetworkingConfig"] = new JsonObject { ["EndpointsConfig"] = endpoints },
+        };
+    }
 
     /// <summary>
     /// The body of <c>POST /containers/create</c> for a service: the spec's image, account, mounts, networks and ports, and the options every service
