@@ -29,19 +29,29 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-26.04]
-        n: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]
+        os: [ubuntu-24.04, ubuntu-26.04]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
-      - name: Show apt's sources and what update sees
+      - uses: actions/checkout@v7
+      - name: Take Ubuntu's sources away, as on the broken runner
         run: |
-          set +e
-          echo "ImageOS=$ImageOS ImageVersion=$ImageVersion"
-          ls -la /etc/apt/sources.list.d/ /etc/apt/apt-mirrors.txt || true
-          for f in /etc/apt/sources.list /etc/apt/sources.list.d/* /etc/apt/apt-mirrors.txt /etc/cloud/templates/sources.list.ubuntu.deb822.tmpl; do echo "--- $f"; grep -v '^#' "$f" 2>/dev/null | grep -v "^$" || true; done
-          ls /etc/apt/apt.conf.d/
-          sudo apt-get update 2>&1 | grep -v '^Get:[0-9]* .*Translation\|Packages' || true
-          apt-cache policy | head -30
-          apt-cache policy unixodbc-dev fonts-liberation | head -20
-          echo "PROBE-RESULT $(apt-cache show unixodbc-dev >/dev/null 2>&1 && echo found || echo MISSING)"
+          sudo rm -f /etc/apt/sources.list.d/ubuntu.sources
+          sudo truncate -s0 /etc/apt/sources.list || true
+          curl -fsSL --retry 5 --retry-all-errors -O "https://packages.microsoft.com/config/ubuntu/$(lsb_release -rs)/packages-microsoft-prod.deb"
+          sudo dpkg -i packages-microsoft-prod.deb
+          sudo apt-get update -q
+          if apt-cache show unixodbc-dev >/dev/null 2>&1; then echo "::error::unixodbc-dev is still found"; exit 1; fi
+      - name: Install like the gateway job
+        env:
+          ACCEPT_EULA: Y
+        run: |
+          sudo --preserve-env=ACCEPT_EULA scripts/apt-install.sh --archives .apt-archives/none msodbcsql18 unixodbc-dev
+          odbcinst -q -d
+      - name: Install the fonts the Playwright job installs
+        run: sudo scripts/apt-install.sh --archives .apt-archives/none fonts-freefont-ttf fonts-ipafont-gothic fonts-tlwg-loma-otf fonts-unifont fonts-wqy-zenhei xfonts-cyrillic xfonts-scalable fonts-liberation fonts-noto-color-emoji
+      - name: An image with its sources is left as it is
+        run: |
+          ls /etc/apt/sources.list.d/
+          sudo scripts/apt-install.sh --fill /tmp/fill unixodbc 2>&1 | tee /tmp/fill.log
+          if grep -q "adding" /tmp/fill.log; then echo "::error::the source was added a second time"; exit 1; fi
