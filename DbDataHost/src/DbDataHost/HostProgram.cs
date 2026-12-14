@@ -15,8 +15,9 @@ namespace DbDataHost;
 /// <item><c>key export &lt;file&gt; [--settings &lt;file&gt;]</c> and <c>key import &lt;file&gt; [--settings &lt;file&gt;]</c>: write the host's master key,
 /// sealed under a passphrase read from the first line of standard input, or read one another host wrote and derive the services' keys from it.</item>
 /// <item><c>service unit [--settings &lt;file&gt;]</c>: prints the host service's systemd unit, which the install writes.</item>
-/// <item><c>settings init --images &lt;images.json&gt; [--settings &lt;file&gt;]</c>: writes a settings file that names the images of a release, each by its
-/// digest, when there is none; a file that is there is kept.</item>
+/// <item><c>settings init --images &lt;images.json&gt; [--state-database postgres|none] [--settings &lt;file&gt;]</c>: writes a settings file that names the
+/// images of a release, each by its digest, when there is none, with the state container the host starts from the release's PostgreSQL image
+/// (<c>postgres</c>, the default) or with no state database (<c>none</c>); a file that is there is kept.</item>
 /// <item><c>state grants [&lt;service&gt;] [--settings &lt;file&gt;]</c>: prints the statements that make each service's login on the external state server the
 /// settings name.</item>
 /// <item><c>state password &lt;service&gt; [--settings &lt;file&gt;]</c>: stores the password of the service's login, the first line of standard input, in the
@@ -37,7 +38,7 @@ public static class HostProgram
         $"Usage: dbdatakit serve|check|status [--settings <file>]   (default {HostSettingsFile.DefaultPath})\n" +
         "       dbdatakit key export|import <file> [--settings <file>]   (the passphrase is the first line of standard input)\n" +
         "       dbdatakit service unit [--settings <file>]\n" +
-        "       dbdatakit settings init --images <images.json> [--settings <file>]\n" +
+        "       dbdatakit settings init --images <images.json> [--state-database postgres|none] [--settings <file>]\n" +
         "       dbdatakit state grants [<service>] [--settings <file>]\n" +
         "       dbdatakit state password <service> [--settings <file>]   (the password is the first line of standard input)\n" +
         "       dbdatakit upgrade --images <images.json> [--admin <login>] [--settings <file>]\n" +
@@ -199,10 +200,12 @@ public static class HostProgram
         }
         var path = HostSettingsFile.DefaultPath;
         string? images = null;
+        var stateDatabase = HostInstall.StateContainerEngine;
         for (var i = 2; i < args.Length; i++)
         {
             if (args[i] == "--settings" && i + 1 < args.Length) path = args[++i];
             else if (args[i] == "--images" && i + 1 < args.Length && command == "settings init") images = args[++i];
+            else if (args[i] == "--state-database" && i + 1 < args.Length && command == "settings init") stateDatabase = args[++i];
             else
             {
                 await error.WriteLineAsync($"dbdatakit: '{args[i]}' is not an option of {command}. {Usage}");
@@ -228,10 +231,13 @@ public static class HostProgram
                 await error.WriteLineAsync($"dbdatakit: settings init needs --images, the release's images.json. {Usage}");
                 return 2;
             }
+            HostInstall.CheckStateDatabase(stateDatabase);
             var release = HostInstall.ReadImages(images);
-            if (HostInstall.WriteSettings(path, release))
+            if (HostInstall.WriteSettings(path, release, stateDatabase))
             {
-                await output.WriteLineAsync($"Wrote {path}: the console, the Gateway, the Runner and the Workspace, each from its image of release {release.Version}.");
+                await output.WriteLineAsync($"Wrote {path}: the console, the Gateway, the Runner and the Workspace, each from its image of release {release.Version}, " + (stateDatabase == HostInstall.StateContainerEngine
+                    ? $"and their state database in a PostgreSQL container the host starts ({release.State})."
+                    : "and no state database: name yours in its state: section before the first start."));
                 return 0;
             }
             var named = HostSettingsFile.Load(path).Services.ToDictionary(s => s.Name, s => s.Image, StringComparer.Ordinal);

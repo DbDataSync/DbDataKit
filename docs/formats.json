@@ -404,10 +404,10 @@
     {
       "id": "release-images",
       "title": "The images of a suite release (images.json of the host service's release, schema: release-images/N)",
-      "current": 1,
+      "current": 2,
       "previous": 1,
       "status": "open",
-      "note": "written by dist/release_images.py in the suite release: the release's version and commit, and each image it pushed (console, gateway, runner, workspace, runtime, and gateway-export when the commit has the export layer) named by its digest; the host service reads it when it upgrades by image. Another schema, a missing image, an unknown name or an image named by a tag is refused naming the file. Design: docs/releases.md#the-images-of-a-release",
+      "note": "written by dist/release_images.py in the suite release: the release's version and commit, and each image it pushed (console, gateway, runner, workspace, runtime, and gateway-export when the commit has the export layer) named by its digest, and `state`, the PostgreSQL image the host service starts as its state database, pinned by its digest. Version 2 added `state`; a file of version 1 is refused naming the file. The host service reads it when it is installed (`dbdatakit settings init`) and when it upgrades by image. Another schema, a missing image, an unknown name or an image named by a tag is refused naming the file. Design: docs/releases.md#the-images-of-a-release",
       "version_source": { "file": "dist/release_images.py", "pattern": "SCHEMA = \"release-images/(\\d+)\"" },
       "files": [ { "path": "dist/release_images.py", "sha256": null } ]
     }
