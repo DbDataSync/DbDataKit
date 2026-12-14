@@ -17,7 +17,9 @@ is its event-log source. In the docs and planning it is "the host service". The 
   Runner and the Workspace to the console beside them (`docs/host-service.md`, "Joining the services"; the images job runs
   `DbDataHost/tests/check-images.sh`). It gives each container its own key through an endpoint of its own, served by a relay it starts in the
   container with Docker's exec, and exports and imports its master key (`docs/host-service.md`, "The host API" and "The key of each service"). It
-  does not yet give the services state, or install itself as a unit. `docs/ui-editors.md` has the row `host-settings`; the
+  gives the services their state database: an external server whose logins the administrator makes (`dbdatakit state grants`, `dbdatakit state
+  password`), or a PostgreSQL container it starts itself, where it makes each service's login and stores its password in the service's own store
+  (`docs/host-service.md`, "The state database"). It does not yet install itself as a unit. `docs/ui-editors.md` has the row `host-settings`; the
   front's addresses and certificates join it with CTRHOST-8.
 - The sandbox launcher `dbdatakit-sandbox` already runs as a service, holds the Docker or Podman socket on Linux and the wslc session on Windows,
   starts containers, tells its callers apart by their account, has its own event-log source and installs with `install.sh` and Scoop. The host
@@ -33,7 +35,7 @@ is its event-log source. In the docs and planning it is "the host service". The 
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
-| CTRHOST-10 | State through the host: an external SQL Server or PostgreSQL named in the host's settings, or a PostgreSQL or SQL Server container the host starts; a login per service. For a state container the host starts, the host makes the logins and their passwords itself; for an external server the administrator makes the logins (`state grants` prints the statements) and gives each password once through the host's command, or gives the host an administrator login once and the host makes them; either way the host writes each password into the service's own secret store by running the service's `secret set` in its container, reading standard input, before its first start, never through a variable or a file. A login with no password through a Kerberos account comes with KERBEROS-3 | none | M | a test starts the four services on a state container the host made, each with its own login; a second test on an external PostgreSQL |
+| CTRHOST-10 | The rest of state through the host: a SQL Server container the host starts as the state database, with each login made and its password stored as on the PostgreSQL container (CTRHOST-P24); and for an external server, the host makes the logins itself through an administrator's login given once on standard input and kept nowhere (CTRHOST-P25). A login with no password through a Kerberos account comes with KERBEROS-3 | none | M | a test starts the services on a SQL Server container the host made, each with its own login; a test where the host makes the logins on an external PostgreSQL from an administrator's login |
 | CTRHOST-11 | The install on Linux: `install.sh` installs the host service as one systemd unit from its release (`dbdatakit/v<version>`, built by the suite release's job `host`) and the images by digest, from the release's `images.json`; `dist/compose`, kept only as CI's way to start the images and join them, and its CI job are deleted, since this install test starts and joins the same services through the host; with `dist/compose` gone, the Gateway's image listens on its management port (7822) on the container's addresses itself, as the Runner's and the Workspace's do, the host's fixed variable for it is removed, and the management-port test in `dist/tests/test_dist.py` changes with it; the host's zip is self-contained for linux-x64 (`--self-contained true` in `DbDataHost/scripts/package.sh`, `requiresDotnet` removed from `DbDataHost/dist.json`), so the install puts no .NET runtime on the machine | none | M | an install test on Linux installs with `install.sh`, and the four services answer their health checks and join the console; no file under `dist/compose` and no CI step that runs it remain |
 | CTRHOST-2 | The host service on Windows with wslc: it runs under a virtual account; the session on `C:\ProgramData\DbDataKit\WslcData` with Full Control for that account only and the antivirus exclusion for its `.vhdx` files where Defender is used; a volume per service made with `WslcCreateSessionVhdVolume`, owned by the service image's user; each host folder's access list checked before it is mounted, the result on the console's posture page; the WSL version checked against the tested one at start; each container's memory watched and a container over its budget restarted (wslc limits only the whole session); after a crash, a session whose name stays taken is waited for, then `WSLService` restarted; the session never turns on host loopback; the Gateway's `config/` repository in its host folder, which wslc shows as owned by root, is trusted with git's `safe.directory` for that one folder in the Gateway's container, checked first by a run of the spike on wslc; Scoop calls the program's service-install command; the host's `IContainerProcesses` on wslc's process calls, so each container's endpoint (`docs/host-service.md`, "The host API") is served there as Docker's exec serves it on Linux, and the master key under DPAPI for the machine (built in `HostMasterKey`, not yet run on Windows). A SQL Server or PostgreSQL container in wslc is offered for development and test only | none | M | a job of `sandbox-wslc.yml` installs with Scoop and the four services answer their health checks |
 | CTRHOST-8 | The Windows front: the host service listens through HTTP.sys on the machine's addresses for each service's web endpoints (the console, the Gateway's public, Flight SQL and management listeners, the Workspace's and the Runner's management listeners), serves the certificate named for each address from the machine's certificate store, signs people in with Windows (Negotiate: Kerberos, and NTLM where a browser falls back to it), and forwards each request to its container over loopback with a header signed with the service's key that names the client address and, after a Windows sign-in, the person's user principal name and group SIDs; WebSockets, HTTP/2 and gRPC pass through. A service trusts the header only when its signature checks; the shared sign-in controller trades it for a session as it trades a negotiated identity today; the audit records the client address. The install makes the firewall rules for the front's ports. HTTP.sys's kernel-mode Negotiate decrypts tickets with the machine's account, so each name the front answers on has its `HTTP/<name>` SPN on the computer account (the machine's own name is covered by its `HOST` SPN), not on the service account whose keytab the containers use | CTRHOST-2 | M | a Windows test signs in with Windows through the front and gets a session with the person's groups; the audit names the client's address; a request to a container's loopback port with no valid header is not signed in; a Flight SQL query passes through the front |
@@ -70,6 +72,74 @@ outbound network only for the services that need one, so that each service's out
 outbound allow-list would use that setting. To discuss with the owner before it becomes a task.
 
 ## Proposed decisions
+
+### CTRHOST-P24: the state container is PostgreSQL only (default, awaiting the owner)
+
+Ben writes `state: { engine: mssql, image: mcr.microsoft.com/mssql/server@sha256:... }` in `host.yaml`. The host refuses the file: "`state.image`
+starts a state container, which the host runs for postgres only; name an external SQL Server with `state.connection` instead." With `engine:
+postgres` and a PostgreSQL image, the host starts `dbdatakit-state`, whose superuser signs in only over the container's own socket, so the host
+needs no administrator password at all.
+
+- A (built): PostgreSQL only. SQL Server is an external server, whose logins the administrator makes with `dbdatakit state grants`.
+- B: a SQL Server container too. SQL Server has no sign-in over a local socket without a password, and its image takes the `sa` password from a
+  variable at its first start; the host would have to set `sa`'s password another way (through `mssql-conf` on standard input before the first
+  start, or a password derived from the master key), keep it or derive it again, and run `sqlcmd` with it. It is a task of its own (the rewritten
+  CTRHOST-10), and the image is large (about 1.5 GB).
+
+Recommendation: A for the first release; B only if a customer needs SQL Server on the same machine as the services.
+
+### CTRHOST-P25: the host does not make the logins on an external server (default, awaiting the owner)
+
+Ana's company keeps the suite's state on its PostgreSQL cluster `db.example.com`. She runs `sudo dbdatakit state grants` and gets the statements for
+the four logins, runs them with `psql` as an administrator (`\password` asks for each password), starts the host service and gives each password with
+`sudo dbdatakit state password runner < runner.txt`.
+
+- A (built): the administrator makes the logins with the printed statements and gives each password once to the host.
+- B: the administrator gives the host an administrator login once (`dbdatakit state admin < admin.txt`), and the host makes each login, its
+  password and its grants, and stores each password in its service's store, keeping the administrator's password nowhere. The host program then needs
+  a PostgreSQL and a SQL Server client (Npgsql and Microsoft.Data.SqlClient), a new dependency of the host, which so far reaches databases only
+  through `psql` in its own state container. A task of its own (the rewritten CTRHOST-10).
+
+Recommendation: A; B when an install shows that typing four passwords is a real burden.
+
+### CTRHOST-P26: a password changed by hand on one side is not found by the host (default, awaiting the owner)
+
+The host starts the Runner and finds the login `dbdatakit_runner_main` in its state container and `dbdatakit:server:state:host` in the Runner's store,
+so it changes nothing. Someone had run `dbdatakit-runner secret set dbdatakit:server:state:host` in the container by hand with another value: the Runner
+fails at its state step with "password authentication failed", and the host starts it again and again.
+
+- A (built): the host checks only that the login and the secret are both there. To give the Runner a new password, delete the secret
+  (`docker exec dbdatakit-runner dbdatakit-runner secret delete dbdatakit:server:state:host`) and restart the host service: the host then makes a new
+  password for the login and the store.
+- B: a command `dbdatakit state reset <service>` that makes a new password for the login and the store at once.
+- C: the host sets a new password whenever the service stopped at its state step with an authentication failure (it would read the service's
+  startup-failure file).
+
+Recommendation: B as a small task of its own if it is needed; A until then.
+
+### CTRHOST-P27: the services reach the state container without TLS (default, awaiting the owner)
+
+The Runner connects to `Host=state;Port=5432;Database=dbdatakit` on the network `dbdatakit-state-runner`, which only the Runner and the state
+container share. The connection is not encrypted.
+
+- A (built): no TLS on these networks. No other container is on them, and the traffic does not leave the machine.
+- B: the host makes a certificate for the state container and the connection the services are given asks for TLS (`SSL Mode=VerifyFull` with the
+  host's certificate authority in each service). It adds a certificate the host keeps and renews.
+
+Recommendation: A.
+
+### CTRHOST-P28: the install starts the host service with a state container (default, awaiting the owner)
+
+CTRHOST-11's install writes `host.yaml` from the release's `images.json` and leaves the unit unstarted until the administrator writes each
+service's state (its own proposal, waiting with that task's branch). With a state container the host makes every login itself, so the install could start the unit at once if `host.yaml`
+named a PostgreSQL image.
+
+- A (built): nothing changes in the install; the administrator adds `state.image` (or `state.connection`) to `host.yaml`, then starts the unit.
+- B: the release pins a PostgreSQL image by digest in `images.json` (a new key, `state`), `dbdatakit settings init` writes `state: { engine: postgres,
+  image: ... }` from it, and the install enables and starts the unit. It changes the release's image list (`release-images/1`, in `docs/formats.json`) and the
+  install (CTRHOST-11), so it is a task of its own.
+
+Recommendation: B, as a task of its own after CTRHOST-11 lands; a machine with an external server keeps editing `host.yaml` first.
 
 ## Needs from other subjects
 

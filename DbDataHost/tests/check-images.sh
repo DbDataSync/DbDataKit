@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # The host service with the services' own images (dist/images): it starts the console and the services named here, each with the host's fixed
-# options, and each service joins the console with nothing typed. The services keep their state in one PostgreSQL container, which stands in for an
-# external database server: the containers reach it at this machine's address, as they would reach a database on another machine, and each
-# service's settings file in its host folder names its database (an administrator writes that section today). The check then restarts the host
-# service and checks that it adopts the running containers and makes no new join request.
+# options, and each service joins the console with nothing typed. The services keep their state in the PostgreSQL container the host starts itself
+# (`state.image`): the host makes each service's login and stores its password in the service's own store, and each service writes its state
+# section and connects with that login, with nothing typed. The check then restarts the host service and checks that it adopts the running containers,
+# makes no new join request and changes no login.
 # Run as root (the host makes each host folder for its service's account), with the images built and the host's program published:
 #   sudo DbDataHost/tests/check-images.sh <the dbdatakit program> console=<image> runner=<image> [gateway=<image>] [workspace=<image>]
+# The state container's image is postgres:17 unless DBDATAKIT_TEST_STATE_IMAGE names another.
 # It uses the names the host gives on any machine (the containers dbdatakit-<service>, their networks and volumes), so run it where no host service
 # runs, and it removes them when it ends.
 set -euo pipefail
@@ -14,8 +15,6 @@ program=$1; shift
 
 root=$(mktemp -d /tmp/dbdatakit-host-check.XXXXXX)
 chmod 0755 "$root"
-state=dbdatakit-check-state
-password=check-$RANDOM$RANDOM
 host_pid=
 cleanup() {
   status=$?
@@ -27,7 +26,7 @@ cleanup() {
       echo "--- $(docker inspect -f '{{.Name}}' "$container")"; docker logs --tail 60 "$container" 2>&1 || true
     done
   fi
-  docker rm -f $(docker ps -aq --filter label=dbdatakit.host=dbdatakit) "$state" > /dev/null 2>&1 || true
+  docker rm -f $(docker ps -aq --filter label=dbdatakit.host=dbdatakit) > /dev/null 2>&1 || true
   docker network rm $(docker network ls -q --filter label=dbdatakit.host=dbdatakit) > /dev/null 2>&1 || true
   docker volume rm $(docker volume ls -q --filter label=dbdatakit.host=dbdatakit) > /dev/null 2>&1 || true
   rm -rf "$root"
@@ -45,29 +44,9 @@ for given in "$@"; do
 done
 [[ -n ${images[console]:-} ]] || { echo "name the console's image: console=<image>" >&2; exit 2; }
 
-# The state: one PostgreSQL with a database per service, published on this machine's address with a password made for this run
-address=$(hostname -I | awk '{ print $1 }')
-docker run -d --name "$state" -p "$address::5432" -e POSTGRES_PASSWORD="$password" postgres:17 > /dev/null
-for _ in $(seq 1 60); do docker exec "$state" pg_isready -h 127.0.0.1 -U postgres > /dev/null 2>&1 && break; sleep 1; done
-port=$(docker port "$state" 5432/tcp | head -1 | sed 's/.*://')
-for service in "${services[@]}"; do docker exec "$state" psql -q -U postgres -c "CREATE DATABASE $service" > /dev/null; done
-
-# Each service's host folder, owned by its image's account, with the settings file that names its state; the host checks them before each start
+# The state: a PostgreSQL container the host starts from this image, pinned by its id; nothing in the services' host folders names it
+state_image=$(docker image inspect --format '{{.Id}}' "${DBDATAKIT_TEST_STATE_IMAGE:-postgres:17}")
 mkdir -m 0755 "$root/etc"
-settings_file() {
-  case $1 in
-    console) echo settings.yaml ;;
-    gateway) echo config/server.yaml ;;
-    *) echo server.yaml ;;
-  esac
-}
-for service in "${services[@]}"; do
-  folder=$root/etc/$service file=$root/etc/$service/$(settings_file "$service")
-  install -d -m 0700 -o "${users[$service]%%:*}" -g "${users[$service]##*:}" "$folder" "$(dirname "$file")"
-  printf 'state:\n  engine: postgres\n  connection: "Host=%s;Port=%s;Database=%s;Username=postgres;Password=%s"\n' "$address" "$port" "$service" "$password" > "$file"
-  chown "${users[$service]}" "$file"
-  chmod 0600 "$file"
-done
 
 {
   echo "schema: host/1"
@@ -79,6 +58,9 @@ done
     echo "    image: ${images[$service]}"
     echo "    publish: []"
   done
+  echo "state:"
+  echo "  engine: postgres"
+  echo "  image: $state_image"
 } > "$root/host.yaml"
 
 "$program" check --settings "$root/host.yaml"
@@ -100,6 +82,26 @@ for service in "${services[@]}"; do
   echo "the $service joined the console with nothing typed, and its join request is gone"
 done
 
+# Each service connects to the state container with its own login, which owns its schemas, and no password is in a settings file or a variable
+psql_state() { docker exec -i dbdatakit-state psql -X -qtA -v ON_ERROR_STOP=1 -U postgres -d dbdatakit; }
+sessions=$(psql_state <<< "SELECT DISTINCT usename FROM pg_stat_activity WHERE datname = 'dbdatakit' AND usename IS NOT NULL ORDER BY 1")
+for service in "${services[@]}"; do
+  login=dbdatakit_$service; [[ $service == console ]] || login=${login}_main
+  grep -qx "$login" <<< "$sessions" || { echo "the $service has no session of its login $login on the state database: $sessions"; exit 1; }
+  owners=$(psql_state <<< "SELECT DISTINCT pg_get_userbyid(nspowner) FROM pg_namespace WHERE nspname LIKE '${login}\\_%'")
+  [[ $owners == "$login" ]] || { echo "the $service's schemas are not its login's own: $owners"; exit 1; }
+  if grep -rq -i "password=[^s]" "$root/etc/$service"; then echo "the $service's host folder holds a password:"; grep -r -i "password=" "$root/etc/$service"; exit 1; fi
+  docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "dbdatakit-$service" | grep -qi password && { echo "the $service's container has a password in a variable"; exit 1; }
+done
+[[ $(wc -l <<< "$sessions") == "${#services[@]}" ]] || { echo "other logins than the services' have sessions on the state database: $sessions"; exit 1; }
+echo "each service keeps its state in the host's state container with its own login, which owns its schemas"
+# The state container's superuser signs in over the container's own socket only: over the network it has no password
+if docker run --rm --network dbdatakit-state-console -e PGCONNECT_TIMEOUT=5 "$state_image" psql -h state -U postgres -d dbdatakit -c 'SELECT 1' < /dev/null > "$root/superuser.txt" 2>&1; then
+  echo "the state container's superuser signed in over the network"; exit 1
+fi
+grep -q "password authentication failed\|no password supplied" "$root/superuser.txt" || { echo "the superuser's sign-in failed for another reason:"; cat "$root/superuser.txt"; exit 1; }
+echo "the state container's superuser cannot sign in over the network"
+
 # Each service runs as its image's own account, with the host's options
 for service in "${services[@]}"; do
   uid=$(docker exec "dbdatakit-$service" awk '/^Uid:/ { print $2 }' /proc/1/status)
@@ -116,8 +118,9 @@ for service in "${services[@]}"; do
 done
 echo "no service tried to write outside /data, /volume and /tmp"
 
-# The host service restarts: it adopts the running containers and writes no join request
+# The host service restarts: it adopts the running containers, writes no join request and sets no login's password again
 before=$(docker ps -q --no-trunc --filter label=dbdatakit.host=dbdatakit | sort)
+verifiers=$(psql_state <<< "SELECT rolname || ' ' || rolpassword FROM pg_authid WHERE rolname LIKE 'dbdatakit\\_%' ORDER BY 1")
 kill "$host_pid"; wait "$host_pid" || true
 "$program" serve --settings "$root/host.yaml" >> "$root/host.log" 2>&1 &
 host_pid=$!
@@ -127,5 +130,7 @@ after=$(docker ps -q --no-trunc --filter label=dbdatakit.host=dbdatakit | sort)
 for service in "${services[@]}"; do
   [[ ! -e $root/etc/$service/join-request.yaml ]] || { echo "the host wrote a join request for the $service again after its restart"; exit 1; }
 done
-echo "after its restart the host adopted the running containers and wrote no join request"
+[[ $(psql_state <<< "SELECT rolname || ' ' || rolpassword FROM pg_authid WHERE rolname LIKE 'dbdatakit\\_%' ORDER BY 1") == "$verifiers" ]] \
+  || { echo "the host set a login's password again after its restart"; exit 1; }
+echo "after its restart the host adopted the running containers, wrote no join request and changed no login"
 "$program" status --settings "$root/host.yaml"

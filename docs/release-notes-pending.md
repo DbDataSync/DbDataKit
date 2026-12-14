@@ -918,3 +918,10 @@ example the variable names of plan 33 SC31a).
   and let it create its schemas (`state grants` prints the statements), add `state:` to `host.yaml`, and store each login's password with
   `docker exec -i dbdatakit-<service> dbdatakit-<service> secret set dbdatakit:server:state:host --stdin` (`docs/host-service.md`, "The state
   database"). A service whose settings file already names its state keeps it.
+- **New: the host service starts the state database itself, or gives each login's password to its service.** With `state: { engine: postgres,
+  image: postgres@sha256:<digest> }` in `/etc/dbdatakit/host.yaml`, the host starts the PostgreSQL container `dbdatakit-state` with the volume
+  `dbdatakit-state`, makes the database `dbdatakit`, and makes each service's login with a password of its own. It stores each password in the
+  service's own store through the service's `secret set --stdin` in its container; nobody types a password and the host keeps no copy. For an
+  external server, `dbdatakit state grants` prints the statements that make each login, and `dbdatakit state password <service>` stores a login's
+  password, read from standard input, in its service's store. What to do: nothing for an existing `state.connection`; use `dbdatakit state password`
+  in place of `docker exec ... secret set`. To let the host start the database, name its image as `state.image` in place of `state.connection`.
