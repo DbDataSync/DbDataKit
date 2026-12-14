@@ -15,7 +15,8 @@ public sealed class ConsoleCommandException(string message, Exception? inner = n
 
 /// <summary>
 /// The commands of <c>dbdatakit</c> that are not the host's own: the host asks the console of its machine, by running the console's program with the
-/// same words in the console's running container, as the console's account, with nothing on its standard input and through no shell. What the console
+/// same words in the console's running container, as the console's account, through no shell, with what was piped into the host's command on its
+/// standard input (at most <see cref="MaxInputBytes"/>), so a secret reaches a console command such as <c>secret set --stdin</c> without being an argument. What the console
 /// answers is text the host prints and an exit code it returns; the host never runs anything the answer says. Before it prints the text, the host drops
 /// every control character but the newline and the tab, and the characters that reorder text, so an answer cannot move the terminal's cursor, set its
 /// title or hide words; and it keeps at most <see cref="MaxCharacters"/> characters of each stream.
@@ -26,6 +27,9 @@ public static class ConsoleCommands
     /// <summary>The most characters of each stream of the console's answer the host prints.</summary>
     public const int MaxCharacters = 4 * 1024 * 1024;
 
+    /// <summary>The most bytes of standard input the host passes to the console.</summary>
+    public const int MaxInputBytes = 1024 * 1024;
+
     /// <summary>The commands that are the host's own; every other first word is the console's.</summary>
     public static IReadOnlySet<string> HostCommands { get; } = new HashSet<string>(StringComparer.Ordinal)
     {
@@ -34,10 +38,10 @@ public static class ConsoleCommands
 
     /// <summary>
     /// Asks the console of the machine <paramref name="settings"/> describe to answer <paramref name="arguments"/>, the words of the command as they were
-    /// typed after <c>dbdatakit</c>.
+    /// typed after <c>dbdatakit</c>, with <paramref name="input"/> on the console's standard input, or nothing when it is null.
     /// </summary>
     /// <exception cref="ConsoleCommandException">The settings name no console, or its container is not running.</exception>
-    public static async Task<ConsoleAnswer> AskAsync(HostSettings settings, IServiceContainers platform, IReadOnlyList<string> arguments, CancellationToken cancel)
+    public static async Task<ConsoleAnswer> AskAsync(HostSettings settings, IServiceContainers platform, IReadOnlyList<string> arguments, CancellationToken cancel, ReadOnlyMemory<byte>? input = null)
     {
         var console = settings.Services.FirstOrDefault(s => s.Service == SuiteServices.Console)
             ?? throw new ConsoleCommandException($"'{arguments.FirstOrDefault()}' is not a command of the host service, and this machine runs no console to ask: its settings name {string.Join(", ", settings.Services.Select(s => s.Name))}.");
@@ -45,7 +49,10 @@ public static class ConsoleCommands
         var found = await platform.FindAsync(name, cancel);
         if (found is not { State: ServiceContainerState.Running } || found.Host != settings.Prefix)
             throw new ConsoleCommandException($"'{arguments.FirstOrDefault()}' is not a command of the host service, and the console's container {name} is not running to answer it; start the host service, or see `dbdatakit status`.");
-        var (exit, stdout, stderr) = await platform.ExecAsync(found.Id, [ServiceJoins.ConsoleProgram, .. arguments], cancel);
+        string[] command = [ServiceJoins.ConsoleProgram, .. arguments];
+        var (exit, stdout, stderr) = input is { } given
+            ? await platform.ExecAsync(found.Id, command, given, cancel)
+            : await platform.ExecAsync(found.Id, command, cancel);
         return Check(exit, stdout, stderr);
     }
 

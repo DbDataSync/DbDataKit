@@ -31,6 +31,17 @@ public sealed class ConsoleCommandsTests
     }
 
     [Fact]
+    public async Task What_was_piped_into_the_command_reaches_the_console_s_standard_input()
+    {
+        var platform = new Platform { Console = new ServiceContainer("c1", "dbdatakit-console", Labels("console"), ServiceContainerState.Running, null, 0) };
+
+        await ConsoleCommands.AskAsync(Settings(SuiteServices.Console), platform, ["secret", "set", "dbdatakit:server:state:host", "--stdin"], Cancel, "s3cret\n"u8.ToArray());
+
+        Assert.Equal("s3cret\n", platform.Input);
+        Assert.Equal(["dbdatakit-console", "secret", "set", "dbdatakit:server:state:host", "--stdin"], platform.Ran!.Value.Command);
+    }
+
+    [Fact]
     public async Task A_machine_without_a_running_console_says_so_and_runs_nothing()
     {
         var platform = new Platform();
@@ -97,8 +108,13 @@ public sealed class ConsoleCommandsTests
 
         public Task RemoveAsync(string id, CancellationToken cancel) => throw new NotSupportedException();
 
-        public Task<(int ExitCode, string Stdout, string Stderr)> ExecAsync(string id, IReadOnlyList<string> command, ReadOnlyMemory<byte> input, CancellationToken cancel) =>
-            throw new NotSupportedException();
+        public string? Input { get; private set; }
+
+        public Task<(int ExitCode, string Stdout, string Stderr)> ExecAsync(string id, IReadOnlyList<string> command, ReadOnlyMemory<byte> input, CancellationToken cancel)
+        {
+            Input = System.Text.Encoding.UTF8.GetString(input.Span);
+            return ExecAsync(id, command, cancel);
+        }
 
         public Task<string> CreateAsync(StateContainerSpec spec, CancellationToken cancel) => throw new NotSupportedException();
     }

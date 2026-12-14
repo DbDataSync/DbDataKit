@@ -48,7 +48,7 @@ public static class HostProgram
         var command = args[0];
         if (command is "service" or "settings") return await InstallAsync(args, output, error);
         if (command == "state") return await StateAsync(args, output, error, input ?? Console.In, stop);
-        if (!ConsoleCommands.HostCommands.Contains(command)) return await ConsoleAsync(args, output, error, stop);
+        if (!ConsoleCommands.HostCommands.Contains(command)) return await ConsoleAsync(args, output, error, input ?? (Console.IsInputRedirected ? Console.In : null), stop);
         var first = 1;
         string? keyFile = null;
         if (command == "key")
@@ -330,9 +330,10 @@ public static class HostProgram
 
     /// <summary>
     /// A command that is not the host's own: the console of this machine answers it. The words are passed on as they were typed, without the host's
-    /// <c>--settings &lt;file&gt;</c>; the answer's text is printed, cleaned, and its exit code returned.
+    /// <c>--settings &lt;file&gt;</c>, with what was piped into this command on the console's standard input (nothing when standard input is a
+    /// terminal); the answer's text is printed, cleaned, and its exit code returned.
     /// </summary>
-    private static async Task<int> ConsoleAsync(string[] args, TextWriter output, TextWriter error, CancellationToken stop)
+    private static async Task<int> ConsoleAsync(string[] args, TextWriter output, TextWriter error, TextReader? input, CancellationToken stop)
     {
         var path = HostSettingsFile.DefaultPath;
         var words = new List<string>();
@@ -361,6 +362,20 @@ public static class HostProgram
             await error.WriteLineAsync($"dbdatakit: '{words[0]}' is not a command of the host service, and the host asks the console for it with the settings in {path}: {e.Message}");
             return 1;
         }
+        byte[]? piped = null;
+        if (input is not null)
+        {
+            var buffer = new char[ConsoleCommands.MaxInputBytes + 1];
+            var read = 0;
+            int got;
+            while (read < buffer.Length && (got = await input.ReadAsync(buffer.AsMemory(read), stop)) > 0) read += got;
+            piped = System.Text.Encoding.UTF8.GetBytes(buffer, 0, read);
+            if (piped.Length > ConsoleCommands.MaxInputBytes)
+            {
+                await error.WriteLineAsync($"dbdatakit: the host passes at most {ConsoleCommands.MaxInputBytes} bytes of standard input to the console.");
+                return 2;
+            }
+        }
         using var docker = new DockerApi(settings.Platform);
         if (!await docker.PingAsync(stop))
         {
@@ -369,7 +384,7 @@ public static class HostProgram
         }
         try
         {
-            var answer = await ConsoleCommands.AskAsync(settings, new DockerServiceContainers(docker), words, stop);
+            var answer = await ConsoleCommands.AskAsync(settings, new DockerServiceContainers(docker), words, stop, piped);
             await output.WriteAsync(answer.Output);
             await error.WriteAsync(answer.Errors);
             return answer.ExitCode;
