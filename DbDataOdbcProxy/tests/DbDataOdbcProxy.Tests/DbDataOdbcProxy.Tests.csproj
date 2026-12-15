@@ -9,6 +9,7 @@
     <PackageReference Include="xunit.v3" />
     <PackageReference Include="Microsoft.Testing.Extensions.Retry" />
     <ProjectReference Include="..\..\src\DbDataOdbcProxy\DbDataOdbcProxy.csproj" />
+    <DbDataKitReference Include="Testing.Ports" />
     <Using Include="Xunit" />
   </ItemGroup>
 </Project>

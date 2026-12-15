@@ -1,5 +1,4 @@
 using System.Net;
-using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using DbDataKit.Cli;
@@ -7,6 +6,7 @@ using DbDataKit.Connections.Api;
 using DbDataKit.Connections.Api.Database;
 using DbDataKit.Hosting.Startup;
 using DbDataKit.OdbcProxy;
+using DbDataKit.Testing;
 using DbDataKit.Web.Trust;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -33,28 +33,24 @@ public sealed class ProxyTests : IAsyncLifetime
     {
         var certificate = SelfSigned("console");
         _consoleFingerprint = PairingProof.CertificateFingerprint(certificate);
-        var port = FreePort();
-        var builder = WebApplication.CreateSlimBuilder();
-        builder.Logging.ClearProviders();
-        builder.WebHost.ConfigureKestrel(k => k.Listen(IPAddress.Loopback, port, l => l.UseHttps(certificate)));
-        _consoleHost = builder.Build();
-        _consoleHost.MapJoin(new JoinService(_console, "Test console", () => _consoleFingerprint, _tokens, new HttpJoinCallback(TimeSpan.FromSeconds(10)),
-            new FileAuditLog(Path.Combine(_folder.FullName, "console-audit.log"))));
-        await _consoleHost.StartAsync(Ct);
-        _consoleUrl = new Uri($"https://127.0.0.1:{port}");
+        _consoleHost = await TestPorts.StartAsync(() =>
+        {
+            var port = TestPorts.Free();
+            _consoleUrl = new Uri($"https://127.0.0.1:{port}");
+            var builder = WebApplication.CreateSlimBuilder();
+            builder.Logging.ClearProviders();
+            builder.WebHost.ConfigureKestrel(k => k.Listen(IPAddress.Loopback, port, l => l.UseHttps(certificate)));
+            var app = builder.Build();
+            app.MapJoin(new JoinService(_console, "Test console", () => _consoleFingerprint, _tokens, new HttpJoinCallback(TimeSpan.FromSeconds(10)),
+                new FileAuditLog(Path.Combine(_folder.FullName, "console-audit.log"))));
+            return app;
+        });
     }
 
     public async ValueTask DisposeAsync()
     {
         await _consoleHost.DisposeAsync();
         _folder.Delete(recursive: true);
-    }
-
-    private static int FreePort()
-    {
-        using var listener = new TcpListener(IPAddress.Loopback, 0);
-        listener.Start();
-        return ((IPEndPoint)listener.LocalEndpoint).Port;
     }
 
     private static X509Certificate2 SelfSigned(string name)
@@ -82,10 +78,13 @@ public sealed class ProxyTests : IAsyncLifetime
         Assert.True(exit == 0, error.ToString());
         Assert.True(File.Exists(ServerJoin.RequestPath(_folder.FullName)));
 
-        var settings = new ProxySettings(service, _folder.FullName, [new Uri($"https://127.0.0.1:{FreePort()}")], new Uri($"https://127.0.0.1:{FreePort()}"));
         using var certificate = ProxyServer.Certificate(service, _folder.FullName);
-        await using var app = ProxyServer.Build(settings, certificate, _ => { });
-        await app.StartAsync(Ct);
+        ProxySettings settings = null!;
+        await using var app = await TestPorts.StartAsync(() =>
+        {
+            settings = new ProxySettings(service, _folder.FullName, [new Uri($"https://127.0.0.1:{TestPorts.Free()}")], new Uri($"https://127.0.0.1:{TestPorts.Free()}"));
+            return ProxyServer.Build(settings, certificate, _ => { });
+        });
         await ProxyServer.JoinAsync(app, settings, certificate, Ct);
 
         Assert.False(File.Exists(ServerJoin.RequestPath(_folder.FullName)));
