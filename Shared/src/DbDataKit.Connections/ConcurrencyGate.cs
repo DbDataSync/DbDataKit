@@ -5,6 +5,7 @@ namespace DbDataKit.Connections;
 /// <see cref="ConnectionPool"/> uses for its limits, and what a consumer uses when the thing to limit is not a pooled <c>DbConnection</c>
 /// (a streaming result, work handed to another process).
 /// </summary>
+[System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1001", Justification = "Its slots are released by tickets that can outlive the gate's owner (a streaming result after its pool is disposed, or after the gate was replaced); a SemaphoreSlim whose wait handle is never asked for holds nothing to free.")]
 public sealed class ConcurrencyGate
 {
     private readonly SemaphoreSlim _global;

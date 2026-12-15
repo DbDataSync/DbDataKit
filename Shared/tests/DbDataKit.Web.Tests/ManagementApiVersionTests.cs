@@ -151,7 +151,9 @@ public sealed class ManagementApiVersionTests
         var known = await http.GetAsync(new Uri(server.Url, ManagementApi.PairingPath), TestContext.Current.CancellationToken);
         Assert.Equal("1", known.Headers.GetValues(ManagementApi.VersionHeader).Single());
 
+        #pragma warning disable CA5359 // a test server with a certificate made for the test; the test checks what it serves, not who it is
         using var raw = new HttpClient(new SocketsHttpHandler { SslOptions = new() { RemoteCertificateValidationCallback = (_, _, _, _) => true } });
+        #pragma warning restore CA5359
         var missing = await raw.GetAsync(new Uri(server.Url, "/nothing/here"), TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
         Assert.Equal("1", missing.Headers.GetValues(ManagementApi.VersionHeader).Single());
@@ -177,7 +179,9 @@ public sealed class ManagementApiVersionTests
 
         using var tcp = new System.Net.Sockets.TcpClient();
         await tcp.ConnectAsync(System.Net.IPAddress.Loopback, port, TestContext.Current.CancellationToken);
+        #pragma warning disable CA5359 // a test server with a certificate made for the test; the test checks what it serves, not who it is
         await using var tls = new System.Net.Security.SslStream(tcp.GetStream(), false, (_, _, _, _) => true);
+        #pragma warning restore CA5359
         await tls.AuthenticateAsClientAsync("localhost");
         await tls.WriteAsync("GET /ok HTTP/1.1\r\nHost: localhost\r\n"u8.ToArray(), TestContext.Current.CancellationToken);   // no blank line: the headers never end
         using var reader = new StreamReader(tls);

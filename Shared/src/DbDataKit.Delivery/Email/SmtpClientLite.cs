@@ -66,6 +66,7 @@ public static class SmtpClientLite
                 if (!Extensions(hello).Contains("STARTTLS", StringComparer.OrdinalIgnoreCase))
                     throw new SmtpRefusedException("EHLO (STARTTLS is required by the channel's tls: starttls)", new SmtpReply(530, "the server does not offer STARTTLS"));
                 Expect(await session.CommandAsync("STARTTLS", cancellationToken).ConfigureAwait(false), "STARTTLS", 220);
+                session.Dispose();
                 session = new Session(await UpgradeAsync(stream, settings, cancellationToken).ConfigureAwait(false));
                 hello = await session.CommandAsync($"EHLO {settings.Helo}", cancellationToken).ConfigureAwait(false);
                 Expect(hello, "EHLO after STARTTLS", 250);
@@ -85,6 +86,10 @@ public static class SmtpClientLite
         {
             try { await session.WriteLineAsync("QUIT", CancellationToken.None).ConfigureAwait(false); } catch (Exception) { /* closing anyway */ }
             throw;
+        }
+        finally
+        {
+            session.Dispose();
         }
     }
 
@@ -144,10 +149,13 @@ public static class SmtpClientLite
     }
 
     /// <summary>One conversation: lines in, lines out, CRLF.</summary>
-    private sealed class Session(Stream stream)
+    private sealed class Session(Stream stream) : IDisposable
     {
         private readonly StreamReader _reader = new(stream, new UTF8Encoding(false), false, 4096, leaveOpen: true);
         private readonly Stream _stream = stream;
+
+        /// <summary>Frees the reader's buffer; the stream stays open (it is the connection's).</summary>
+        public void Dispose() => _reader.Dispose();
 
         public async Task WriteLineAsync(string line, CancellationToken ct)
         {

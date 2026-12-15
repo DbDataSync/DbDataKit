@@ -13,7 +13,7 @@ namespace DbDataGateway.Server.Serving;
 /// groups are read in one place. The home's access tokens are checked against its signing keys when this instance holds their key (the identity module's secret); without it only personal access tokens work. Nothing is made here: a key
 /// that appears later (the identity module starts) is looked for again after <see cref="Retry"/>.
 /// </summary>
-public sealed class HomeCallers(IOptionsMonitor<GatewayOptions> options, StateDatabase state, TimeProvider? time = null)
+public sealed class HomeCallers(IOptionsMonitor<GatewayOptions> options, StateDatabase state, TimeProvider? time = null) : IDisposable
 {
     /// <summary>How long a missing signing key is believed before this instance looks again.</summary>
     public static readonly TimeSpan Retry = TimeSpan.FromSeconds(30);
@@ -22,6 +22,8 @@ public sealed class HomeCallers(IOptionsMonitor<GatewayOptions> options, StateDa
     private readonly TimeProvider _time = time ?? TimeProvider.System;
     private StoreCallers? _callers;
     private DateTimeOffset _lookAgainAt;
+
+    public void Dispose() => _gate.Dispose();
 
     public async ValueTask<StoreCallers> GetAsync(CancellationToken cancellationToken = default)
     {

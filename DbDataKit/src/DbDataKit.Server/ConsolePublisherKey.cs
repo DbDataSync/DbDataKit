@@ -11,12 +11,14 @@ namespace DbDataKit.Server;
 /// seed is encrypted like any other secret and is never in a file, a log, an answer or the audit; only the 32-byte public half leaves the console.
 /// Design: docs/install.md#the-consoles-publisher-key
 /// </summary>
-public sealed class ConsolePublisherKeyStore(ISecretStore store, ISecretProvider provider)
+public sealed class ConsolePublisherKeyStore(ISecretStore store, ISecretProvider provider) : IDisposable
 {
     public static readonly SecretName Name = new("server", "identity", "publisher-key");
 
     private readonly SemaphoreSlim _gate = new(1, 1);
     private ConsoleSigningKey? _known;
+
+    public void Dispose() => _gate.Dispose();
 
     /// <summary>The console's publisher key, made the first time.</summary>
     public async Task<ConsoleSigningKey> GetOrCreateAsync(CancellationToken ct = default)

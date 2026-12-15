@@ -110,12 +110,13 @@ reviewer whole, as one ready branch for the next batch.
 
 A subagent (`.claude/agents/reviewer.md`) that combines and merges. It builds no features. It works in two steps:
 
-1. **Combines** the ready task branches into one batch branch, `work/batch-<n>`, made from `next`. It takes every ready branch across subjects, in
+1. **Combines** the ready task branches into one batch branch, `work/batch-<n>`, made from `next`, when two or more are ready together; a single
+   ready branch gets its own pull request into `next`, with no batch branch. It takes every ready branch across subjects, in
    priority order (`planning/README.md`), one at a time, building and running the affected tests after each merge. A branch that conflicts with another
    subject's design, or that breaks a test, is left out and reported. The others go on.
 2. **Prepares the merge** of the batch's pull request into `next`. The title lists the slugs (`SEMANTICS, CI, AGENTTOOLS: ...`), and the description
-   lists each subject's tasks. It merges `next` in and waits for CI to be green. Only one batch is open at a time. Branches that become ready meanwhile
-   wait for the next batch, unless the session asks to add them before CI starts. A move of `next`
+   lists each subject's tasks. It merges `next` in and waits for CI to be green. Several pull requests into `next` may be open at once; each merges `next` into itself
+   before it merges. A branch that becomes ready meanwhile gets its own pull request rather than waiting. A move of `next`
    only in `planning/`, `docs/` or `*.md` files with no conflict does not need a new run. A test failure in code the pull request does not change gets a
    flake entry and a fix task and is reported; it is not rerun, because CI already retried it once in the job. An infrastructure failure gets one
    rerun. When CI is green it reports "ready", and the session makes the merge call.
@@ -226,7 +227,9 @@ owner as a proposed decision in the subject that came second.
    product works (what it does, why, an example), in the doc that describes that part, or, while the work is not built, into the subject's tasks or open
    designs as plain design. No date and no attribution go with it. The commit names the proposal id and says `answered by the owner: <the answer>`;
    the commit message is the record of who decided what.
-5. An answer is acted on at once when it can be: a session that hears an answer and writes it into the tasks in the same change removes the proposal
+5. A proposal that is only on `next` (its task merged there, not yet promoted) is answered on `next`: the session commits the answer there in a
+   planning commit, merged like any other into `next`, never kept back until promotion.
+6. An answer is acted on at once when it can be: a session that hears an answer and writes it into the tasks in the same change removes the proposal
    then, and writes no `Answer from the owner` line. That line is only for an answer nothing has acted on yet.
 
 A subject file never holds decided content beyond its goal, its tasks, its open designs and recorded answers waiting to be acted on; a product doc never

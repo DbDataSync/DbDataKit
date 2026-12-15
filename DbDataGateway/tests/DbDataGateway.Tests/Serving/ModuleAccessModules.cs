@@ -62,10 +62,12 @@ internal sealed class FlightModule(ModuleAccessRig rig, bool sql) : RigModule(ri
     {
         var ask = ModuleAccessRig.AskOf(question);
         var p = Person(person);
+        #pragma warning disable CA5359 // a test server with a certificate made for the test; the test checks what it serves, not who it is
         using var client = new GatewayFlightClient(Rig.FlightAddress, new GrpcChannelOptions { HttpHandler = new SocketsHttpHandler { SslOptions = new SslClientAuthenticationOptions { RemoteCertificateValidationCallback = (_, _, _, _) => true } } });
+        #pragma warning restore CA5359
         try
         {
-            await client.AuthenticateAsync(p.Address, p.Token);
+            await client.AuthenticateAsync(p.Address, p.Token, cancellationToken);
             var result = await client.QueryAsync(sql ? ask.Sql! : ask.Json, new QueryOptions { DataSource = "semantic:" + ModuleAccessRig.Model }, cancellationToken);
             var rows = new List<string>();
             await foreach (var batch in result)
@@ -286,10 +288,12 @@ internal sealed class PassThroughModule(ModuleAccessRig rig) : RigModule(rig, "f
     public override async Task<ModuleAnswer> AskAsync(string person, ConformanceQuestion question, CancellationToken cancellationToken = default)
     {
         var p = Person(person);
+        #pragma warning disable CA5359 // a test server with a certificate made for the test; the test checks what it serves, not who it is
         using var client = new GatewayFlightClient(Rig.FlightAddress, new GrpcChannelOptions { HttpHandler = new SocketsHttpHandler { SslOptions = new SslClientAuthenticationOptions { RemoteCertificateValidationCallback = (_, _, _, _) => true } } });
+        #pragma warning restore CA5359
         try
         {
-            await client.AuthenticateAsync(p.Address, p.Token);
+            await client.AuthenticateAsync(p.Address, p.Token, cancellationToken);
             var result = await client.QueryAsync(question.Id == "plain" ? "SELECT id, note FROM plain_notes" : "SELECT region FROM dim_customer", new QueryOptions { DataSource = ModuleAccessRig.Source }, cancellationToken);
             var rows = new List<string>();
             await foreach (var batch in result)

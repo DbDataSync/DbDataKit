@@ -4,12 +4,14 @@ namespace DbDataKit.Runner;
 /// Read-only views shared by every run that needs them (plan 28c E04): a runtime package's files are the engine and its natives, often 100 MB and more, so a view per run would copy them per run wherever a link is refused. The first run of a
 /// version builds the view, the runs that start while it is in use share it, and the last one to finish removes it; the objects stay in the artifact cache either way. A definition's own view stays per run.
 /// </summary>
-public sealed class SharedViewCache(ArtifactCache cache)
+public sealed class SharedViewCache(ArtifactCache cache) : IDisposable
 {
     private sealed class Entry(MaterializedVersion view) { public MaterializedVersion View { get; } = view; public int Users; }
 
     private readonly Dictionary<string, Entry> _entries = new(StringComparer.Ordinal);
     private readonly SemaphoreSlim _gate = new(1, 1);
+
+    public void Dispose() => _gate.Dispose();
 
     /// <summary>The number of shared views that exist now (tests).</summary>
     public int Count { get { _gate.Wait(); try { return _entries.Count; } finally { _gate.Release(); } } }

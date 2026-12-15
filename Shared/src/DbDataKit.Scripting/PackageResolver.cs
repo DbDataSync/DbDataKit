@@ -69,10 +69,12 @@ public sealed class PackageResolutionException(string message) : InvalidOperatio
 /// satisfies a fixed range, the highest of a floating one), a package the script names itself wins over a transitive request, and the assets taken are the run-time and compile assemblies and the native files of the best runtime
 /// identifier. <c>build/</c> props and targets, analyzers and tools are never evaluated. Every package is hashed when it is stored and checked on every use.
 /// </summary>
-public sealed class PackageResolver(PackageResolverOptions options)
+public sealed class PackageResolver(PackageResolverOptions options) : IDisposable
 {
     private readonly PackageStore _store = options.Store;
     private readonly SourceCacheContext _cache = new() { NoCache = true, DirectDownload = true };
+
+    public void Dispose() => _cache.Dispose();
 
     public async Task<Closure> ResolveAsync(IEnumerable<PackageRequest> roots, CancellationToken ct = default)
     {

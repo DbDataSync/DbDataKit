@@ -112,7 +112,7 @@ export function linkOps(doc: ViewsDoc, command: LinkCommand): Op[] {
       const section = task ? 'inputs' : change!.insert !== undefined ? 'insert' : change!.delete !== undefined ? '' : 'set'
       if (section === '') throw new EditError('nothing_to_set', 'A delete writes no value.')
       const holder = (task ?? change) as Record<string, unknown>
-      const values = { ...((holder[section] as Record<string, unknown> | undefined) ?? {}) }
+      const values = { ...(holder[section] as Record<string, unknown> | undefined) }
       if (command.value === undefined) { if (!(command.field in values)) return []; delete values[command.field] }
       else {
         if (!/^[A-Za-z][A-Za-z0-9_-]{0,63}$/.test(command.field)) throw new EditError('bad_name', `\`${command.field}\` is not a field name.`)
@@ -167,7 +167,7 @@ export function linkOps(doc: ViewsDoc, command: LinkCommand): Op[] {
     case 'setLinkValue': {
       const link = linkOf(doc, command.name)
       const key = valuesKeyOf(link)
-      const values = { ...((link[key] as Record<string, unknown> | undefined) ?? {}) }
+      const values = { ...(link[key] as Record<string, unknown> | undefined) }
       if (command.value === undefined) {
         if (!(command.param in values)) return []
         delete values[command.param]

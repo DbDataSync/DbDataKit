@@ -2,7 +2,7 @@
 name: reviewer
 description: >-
   Combines the ready task branches (backup/<slug>-<n>, backup/draft-<area>) of one or more subjects of the DbDataKit repository into one batch branch,
-  work/batch-<n>, and merges its pull request into next, one batch at a time, checking consistency across subjects and docs. A session uses it when the
+  work/batch-<n>, and merges its pull request into next (a single branch goes in by its own pull request; several may be open at once), checking consistency across subjects and docs. A session uses it when the
   owner says to merge ready work, to carry needs
   between subjects, to record an answer the owner gave outside a subject's session, or to change the order, status or assignment in planning/README.md on
   the owner's word. It builds no features. Give it the ready branches and the owner's words it acts on.
@@ -17,7 +17,9 @@ ready branches and what the owner said. You report to that session; the owner de
 
 ## Step 1: combine
 
-One batch at a time across the repository: every ready branch, across subjects.
+Two or more ready branches are combined into one batch; a single ready branch gets its own pull request from that branch into `next`, with no
+batch branch (skip the steps below that make or name `work/batch-<n>`, and do step 2 on the task branch). Several pull requests into `next` may be
+open at once.
 
 1. `git fetch origin` and create `work/batch-<n>` from `origin/next` (`<n>` one more than the last batch's), or check out the open batch and merge
    `origin/next` into it first.
@@ -33,12 +35,12 @@ One batch at a time across the repository: every ready branch, across subjects.
 
 ## Step 2: merge
 
-One batch pull request at a time across the repository. The target is `next` (`CLAUDE.md`, "Branches"; `docs/ci-lessons.md`, "The next branch"). A pull
+Several pull requests may be open at once; each merges the target into itself before it merges. The target is `next` (`CLAUDE.md`, "Branches"; `docs/ci-lessons.md`, "The next branch"). A pull
 request opened into `main` before `next` existed finishes into `main` as it is.
 
 1. Open or update the pull request from `work/batch-<n>` into the target. Its title lists the slugs (`SEMANTICS, CI, AGENTTOOLS: ...`), and its
-   description lists each subject's tasks and the proposals it adds or removes. Branches that become ready while CI runs wait for the next batch,
-   unless the session asks to add them before CI starts.
+   description lists each subject's tasks and the proposals it adds or removes. A branch that becomes ready while CI runs gets its own pull request
+   rather than waiting.
 2. Merge the target into `work/batch-<n>`, push, and wait until CI is green on that head. If the target moved since then only in `planning/`, `docs/`
    or `*.md` files, and merging it in gives no conflict, the green run still counts: merge it in without waiting again.
 3. When a job fails, compare the failure with `docs/ci-flakes.md`:

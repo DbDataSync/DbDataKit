@@ -84,7 +84,7 @@ public static class JobRunner
         var progress = (Progress)Activator.CreateInstance(job.ProgressType)!;
         var slots = (Slots)Activator.CreateInstance(job.SlotsType)!;
         var layout = ProgressLayout.For(job.ProgressType);
-        var inputValue = input ?? DefaultInput(job.InputType);
+        var inputValue = input ?? DefaultInput(job.InputType, nameof(input));
         if (!job.InputType.IsInstanceOfType(inputValue)) throw new ArgumentException($"{jobType.Name} takes an input of type {job.InputType.Name}, not {inputValue.GetType().Name}.", nameof(input));
 
         await backend.StartAsync(ct).ConfigureAwait(false);
@@ -151,7 +151,7 @@ public static class JobRunner
         return progress;
     }
 
-    private static object DefaultInput(Type type)
+    private static object DefaultInput(Type type, string parameter)
     {
         try
         {
@@ -159,7 +159,7 @@ public static class JobRunner
         }
         catch (Exception ex) when (ex is MissingMethodException or InvalidOperationException)
         {
-            throw new ArgumentException($"The job takes an input of type {type.Name}, which has no parameterless constructor: pass the input.", "input", ex);
+            throw new ArgumentException($"The job takes an input of type {type.Name}, which has no parameterless constructor: pass the input.", parameter, ex);
         }
     }
 

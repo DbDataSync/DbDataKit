@@ -51,12 +51,12 @@ public sealed class AppsClientStore(string directory)
         File.WriteAllText(ServersFile, JsonSerializer.Serialize(All().Where(p => p.Name != gateway.Name).Append(gateway).OrderBy(p => p.Name, StringComparer.Ordinal), Json), new UTF8Encoding(false));
     }
 
-    public Task<ConsoleIdentity> IdentityAsync(Func<string, string?>? environment = null, CancellationToken ct = default)
+    public async Task<ConsoleIdentity> IdentityAsync(Func<string, string?>? environment = null, CancellationToken ct = default)
     {
         System.IO.Directory.CreateDirectory(Directory);
         IKeyProtector? protector = DbDataKit.Secrets.Windows.KeyProtectors.ForService(Encoding.UTF8.GetBytes("DbDataGatewayClient"));
-        var store = new EncryptedFileSecretStore(SecretKeys.StoreDirectory(Directory), SecretKeys.Open(Directory, new SecretKeyOptions(), protector, environment));
-        return new ConsoleKeyStore(store, store).GetOrCreateAsync(ct);
+        using var store = new EncryptedFileSecretStore(SecretKeys.StoreDirectory(Directory), SecretKeys.Open(Directory, new SecretKeyOptions(), protector, environment));
+        return await new ConsoleKeyStore(store, store).GetOrCreateAsync(ct).ConfigureAwait(false);
     }
 }
 

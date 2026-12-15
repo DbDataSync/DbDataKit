@@ -8,7 +8,7 @@ namespace DbDataKit.Jobs.Testing;
 /// landing the same key again changed nothing, and what a dry run would have sent. It understands the statements of the lander only (probe, count of a key, batch insert, delete of a batch, transactions); it is not a SQL engine, and the lander
 /// itself is tested on real engines (<c>LandingTests</c>). Rows are kept as the lander coerced them.
 /// </summary>
-public sealed class MemoryWarehouse
+public sealed class MemoryWarehouse : IAsyncDisposable
 {
     private readonly object _gate = new();
     private readonly Dictionary<string, List<object?[]>> _batches = new(StringComparer.Ordinal);
@@ -19,6 +19,8 @@ public sealed class MemoryWarehouse
         Dialect = dialect ?? DialectCatalog.For(EngineId.DuckDb);
         _executor = new Executor(this);
     }
+
+    public ValueTask DisposeAsync() => _executor.DisposeAsync();
 
     public ISqlDialect Dialect { get; }
 

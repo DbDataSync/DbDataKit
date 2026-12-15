@@ -187,14 +187,15 @@ public class RunnerHost(RunnerHostSettings settings, StateDatabase state, ILogge
         scheduler.SuspendHeartbeats = _silent;
         scheduler.Draining = _draining;
         _control = new RunnerControl(state, scheduler, settings.ServiceId);
-        _loop = Task.Run(() => scheduler.RunAsync(_stopping.Token));
-        _beat = Task.Run(() => HeartbeatAsync(instances, _stopping.Token));
+        // the loops stop on _stopping, not on the token that started the host
+        _loop = Task.Run(() => scheduler.RunAsync(_stopping.Token), CancellationToken.None);
+        _beat = Task.Run(() => HeartbeatAsync(instances, _stopping.Token), CancellationToken.None);
 
         // staging (plan 28a R17): every staged version of a package is prepared here and reported; whichever instance sees every live one ready activates it (R18: after the runs in flight, with the progress migration)
         var activator = new PackageActivator(state, publisher, new ActivationOptions { MaxWait = settings.ActivationMaxWait, Service = RunnerNames.EngineService, Logger = _log });
         var follower = new StagingFollower(state, publisher, cache, activator, new StagingOptions { Instance = () => _instance, Lease = settings.InstanceLease, Poll = settings.Tick, Contracts = settings.StagingContracts ?? RunnerContracts.Check, Gate = settings.VersionGate, Platform = settings.Platform, Logger = _log });
         _follower = follower;
-        if (settings.Staging) _staging = Task.Run(() => follower.RunAsync(_stopping.Token));
+        if (settings.Staging) _staging = Task.Run(() => follower.RunAsync(_stopping.Token), CancellationToken.None);
         _log.LogInformation("Runner {Instance} serving the channels {Channels} (task host {TaskHost}).", _instance, string.Join(", ", settings.Channels), TaskHostPath);
     }
 
@@ -296,6 +297,8 @@ public class RunnerHost(RunnerHostSettings settings, StateDatabase state, ILogge
     {
         if (_host is not null) await _host.DisposeAsync().ConfigureAwait(false);
         _host = null;
+        // a loop that still runs (the host was not stopped) keeps its scheduler
+        if (_loop is null || _loop.IsCompleted) _scheduler?.Dispose();
         _stopping.Dispose();
     }
 }

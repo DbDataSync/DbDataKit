@@ -25,7 +25,7 @@ public sealed class DdlRunApprovalTests
 
     private static string Approval(RunnerHarness h, Dictionary<string, string>? inputs = null, string task = "sample/dev/ddl", string statements = "CREATE TABLE t (id int);")
     {
-        TaskRef.TryParse(task, out var reference);
+        Assert.True(TaskRef.TryParse(task, out var reference));
         return ControlRunApprovals.Sign(h.Console.Id, h.Console.Key,
             new ControlRunRequest(h.InstanceId, reference!, null, inputs ?? [], ControlRunApprovals.StatementsDigest(statements), "ada", "Ada"));
     }

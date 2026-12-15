@@ -12,7 +12,7 @@ namespace DbDataKit.Identity;
 /// audience, the roles and the scope are read the same way. Only ES256 is accepted (the home's key), and only a key the home published: an unknown key id is looked for in the home's list again (at most once per
 /// <see cref="Retry"/>, so a flood of tokens with invented ids cannot make this host ask the home for each), never accepted.
 /// </summary>
-public sealed class JwksTokenVerifier(string issuer, HttpClient http, TimeProvider? clock = null)
+public sealed class JwksTokenVerifier(string issuer, HttpClient http, TimeProvider? clock = null) : IDisposable
 {
     /// <summary>The longest this host waits between two asks of the home for its keys.</summary>
     public static readonly TimeSpan Retry = TimeSpan.FromSeconds(30);
@@ -22,6 +22,8 @@ public sealed class JwksTokenVerifier(string issuer, HttpClient http, TimeProvid
     private readonly SemaphoreSlim _asking = new(1, 1);
     private volatile Dictionary<string, ECParameters> _keys = [];
     private DateTimeOffset _askedAt = DateTimeOffset.MinValue;
+
+    public void Dispose() => _asking.Dispose();
 
     /// <summary>Where the home's keys are: <c>&lt;issuer&gt;/jwks</c> for a home mounted under a path (<c>https://gateway:7820/identity</c>), <c>&lt;issuer&gt;/identity/jwks</c> for a home with an address of its own.</summary>
     public string JwksUri => (Uri.TryCreate(_issuer, UriKind.Absolute, out var uri) && uri.AbsolutePath.Trim('/').Length > 0) ? _issuer + "/jwks" : _issuer + "/identity/jwks";

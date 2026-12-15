@@ -14,7 +14,9 @@ public static class SyncLineageRuns
         var runs = new List<EdgeRun>();
         foreach (var edge in design.Edges.Where(e => e.Kind == EdgeKind.Replicates && e.Granularity == Granularity.Table && e.Detail is { } d && d.Contains('/')))
         {
-            var (task, mapping) = (edge.Detail![..edge.Detail.IndexOf('/')], edge.Detail[(edge.Detail.IndexOf('/') + 1)..]);
+            var detail = edge.Detail!;
+            var slash = detail.IndexOf('/');
+            var (task, mapping) = (detail[..slash], detail[(slash + 1)..]);
             var last = new[] { RunKind.Primary, RunKind.BulkLoad }
                 .SelectMany(kind => store.GetMappingRunHistory(task, kind, mapping, 5))
                 .Concat((more ?? []).Where(r => r.TaskName == task && r.MappingName == mapping && r.RunKind is RunKind.Primary or RunKind.BulkLoad))
