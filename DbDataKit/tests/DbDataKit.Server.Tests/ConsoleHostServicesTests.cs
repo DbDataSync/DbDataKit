@@ -33,6 +33,8 @@ public sealed class ConsoleHostServicesTests : IAsyncDisposable
         ]),
     };
 
+    private string? _admin;
+
     private async Task<string> StartConsoleAsync(string? endpoint)
     {
         Directory.CreateDirectory(_directory);
@@ -42,6 +44,8 @@ public sealed class ConsoleHostServicesTests : IAsyncDisposable
         await _app.StartAsync();
         _http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true, UseCookies = false }) { BaseAddress = new Uri(_app.Urls.First()) };
         var user = _app.Services.GetRequiredService<IUserAccounts>().CreateUser("Viewer person", null, UserRole.Viewer);
+        var admin = _app.Services.GetRequiredService<IUserAccounts>().CreateUser("Admin person", null, UserRole.Admin);
+        _admin = _app.Services.GetRequiredService<ISessionStore>().Create(admin.Id).Id;
         return _app.Services.GetRequiredService<ISessionStore>().Create(user.Id).Id;
     }
 
@@ -104,6 +108,114 @@ public sealed class ConsoleHostServicesTests : IAsyncDisposable
         Assert.True(view!["underHost"]!.GetValue<bool>());
         Assert.Contains("lists no services", (string?)view["problem"]);
         Assert.Empty(view["services"]!.AsArray());
+    }
+
+    private async Task<(HttpStatusCode Status, JsonNode? Body)> PostAsync(string path, string? session, object? body = null)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, path) { Content = System.Net.Http.Json.JsonContent.Create(body ?? new { }) };
+        if (session is not null) request.Headers.Add("Cookie", $"{ConsoleHost.Auth.SessionCookie}={session}");
+        using var response = await _http!.SendAsync(request);
+        var text = await response.Content.ReadAsStringAsync();
+        return (response.StatusCode, text.Length > 0 && text.StartsWith('{') ? JsonNode.Parse(text) : null);
+    }
+
+    [Fact]
+    public async Task An_administrator_asks_the_host_for_a_release_and_sees_where_its_upgrades_stand()
+    {
+        if (!OperatingSystem.IsLinux()) return;   // the host service runs on Linux
+        Directory.CreateDirectory(_directory);
+        var hostFolder = Directory.CreateDirectory(Path.Combine(_directory, "host")).FullName;
+        var settingsPath = Path.Combine(hostFolder, "host.yaml");
+        const string old = "ghcr.io/example/dbdatakit-runner@sha256:1111111111111111111111111111111111111111111111111111111111111111";
+        const string newer = "ghcr.io/example/dbdatakit-runner@sha256:2222222222222222222222222222222222222222222222222222222222222222";
+        File.WriteAllText(settingsPath, $"schema: host/1\nfolders: {hostFolder}\nservices:\n  runner:\n    image: {old}\n" +
+            "state:\n  engine: postgres\n  image: postgres@sha256:8888888888888888888888888888888888888888888888888888888888888888\n");
+        var asked = new List<string>();
+        var upgrades = new HostUpgrades(HostSettingsFile.Load(settingsPath), settingsPath, new NoImages())
+        {
+            Stopping = _stop.Token,
+            // the host's fetch and its check against SHA256SUMS are the host's tests'; here the release is the one the console named
+            Fetch = (_, version, _) =>
+            {
+                asked.Add(version);
+                return Task.FromResult(new ReleaseImages(version, new Dictionary<string, string> { ["runner"] = newer }, "", "postgres@sha256:" + new string('8', 64)));
+            },
+        };
+        var api = FakeHost();
+        api.Upgrades = upgrades;
+        var viewer = await StartConsoleAsync(Serve(api, "console"));
+
+        var (_, before) = await GetAsync(viewer);
+        Assert.True(before!["upgrade"]!["allowed"]!.GetValue<bool>());
+        Assert.Null(before["upgrade"]!["wayBack"]);
+
+        // a viewer may look, and only an administrator may ask
+        Assert.Equal(HttpStatusCode.Forbidden, (await PostAsync("/api/host/upgrade", viewer, new { version = "2026.12.20.900" })).Status);
+        Assert.Empty(asked);
+
+        var (status, accepted) = await PostAsync("/api/host/upgrade", _admin, new { version = "2026.12.20.900" });
+        Assert.Equal(HttpStatusCode.OK, status);
+        Assert.Equal(["2026.12.20.900"], asked);
+        Assert.Equal("release", (string?)accepted!["action"]);
+        var change = Assert.Single(accepted["changes"]!.AsArray())!;
+        Assert.Equal(old, (string?)change["before"]);
+        Assert.Equal(newer, (string?)change["after"]);
+
+        // the host pulls the images first: this machine holds none, so the upgrade ends there, before a service is stopped
+        await upgrades.Settled;
+        var (_, after) = await GetAsync(viewer);
+        Assert.Null(after!["upgrade"]!["running"]);
+        Assert.Contains("is not on this machine after the pull", (string?)after["upgrade"]!["last"]!["problem"]);
+        Assert.Equal("release", (string?)after["upgrade"]!["last"]!["action"]);
+
+        var (refused, why) = await PostAsync("/api/host/rollback", _admin);
+        Assert.Equal(HttpStatusCode.Conflict, refused);
+        Assert.Contains("the host keeps no way back of an upgrade", (string?)why!["error"]);
+        Assert.Equal(HttpStatusCode.Conflict, (await PostAsync("/api/host/upgrade", _admin, new { version = "not a version" })).Status);
+    }
+
+    [Fact]
+    public async Task A_console_outside_a_host_is_refused_an_upgrade()
+    {
+        await StartConsoleAsync(null);
+
+        var (status, body) = await PostAsync("/api/host/finish", _admin);
+
+        Assert.Equal(HttpStatusCode.Conflict, status);
+        Assert.Contains("does not run under the host service", (string?)body!["error"]);
+    }
+
+    [Fact]
+    public void The_way_back_lists_each_image_the_upgrade_changed()
+    {
+        var view = ConsoleHostServices.Upgrade(JsonNode.Parse("""
+            {"allowed":true,"why":null,"wayBack":{"release":"2026.12.20.900","taken":"2026-12-20T09:12:00.0000000+00:00","state":"dbdatakit_before_upgrade",
+             "before":{"console":"c@sha256:1","runner":"r@sha256:1"},"after":{"console":"c@sha256:1","runner":"r@sha256:2"}},
+             "running":null,"last":{"action":"release","version":"2026.12.20.900","finished":"2026-12-20T09:13:00Z","problem":null}}
+            """)!.AsObject());
+
+        Assert.True(view.Allowed);
+        Assert.Equal("2026.12.20.900", view.WayBack!.Release);
+        Assert.Equal([new HostImageChange("runner", "r@sha256:1", "r@sha256:2")], view.WayBack.Images);
+        Assert.Equal(new DateTimeOffset(2026, 12, 20, 9, 12, 0, TimeSpan.Zero), view.WayBack.Taken);
+        Assert.Null(view.Last!.Problem);
+    }
+
+    // a container platform that holds no image and has no container
+    private sealed class NoImages : IServiceContainers
+    {
+        public string Name => "fake";
+        public Task<ServiceImage?> ImageAsync(string image, CancellationToken cancel) => Task.FromResult<ServiceImage?>(null);
+        public Task PullAsync(string image, CancellationToken cancel) => Task.CompletedTask;
+        public Task<IReadOnlyList<ServiceContainer>> ListAsync(string host, CancellationToken cancel) => Task.FromResult<IReadOnlyList<ServiceContainer>>([]);
+        public Task<ServiceContainer?> FindAsync(string name, CancellationToken cancel) => Task.FromResult<ServiceContainer?>(null);
+        public Task<string> CreateAsync(ServiceContainerSpec spec, CancellationToken cancel) => throw new InvalidOperationException("not expected");
+        public Task StartAsync(string id, CancellationToken cancel) => throw new InvalidOperationException("not expected");
+        public Task StopAsync(string id, int seconds, CancellationToken cancel) => throw new InvalidOperationException("not expected");
+        public Task RemoveAsync(string id, CancellationToken cancel) => throw new InvalidOperationException("not expected");
+        public Task<(int ExitCode, string Stdout, string Stderr)> ExecAsync(string id, IReadOnlyList<string> command, CancellationToken cancel) => throw new InvalidOperationException("not expected");
+        public Task<(int ExitCode, string Stdout, string Stderr)> ExecAsync(string id, IReadOnlyList<string> command, ReadOnlyMemory<byte> input, CancellationToken cancel) => throw new InvalidOperationException("not expected");
+        public Task<string> CreateAsync(StateContainerSpec spec, CancellationToken cancel) => throw new InvalidOperationException("not expected");
     }
 
     [Fact]
