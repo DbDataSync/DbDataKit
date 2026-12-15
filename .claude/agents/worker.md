@@ -42,6 +42,8 @@ that started you gave you the subject, the task ids and what the owner said. You
   channel like any other: never leave it out of a feature or refuse it; warn instead.
 - Before adding a format, a library, a shared component or a screen, look for what already does part of it (`docs/formats.json`, `Shared/src`,
   `Shared/web`, the subjects in `planning/`), reuse or extend it where it fits, and name each overlap in your report with what you did about it.
+- Before adding a constant, a list of known values or a `switch` over them, find where that set is defined and use it (`docs/code-standards.md`); name
+  in your report any copies you found.
 - New code that runs author code or reaches an outside system for it follows CLAUDE.md's "Sandboxing principles for new code": no secrets,
   network or files beyond what the feature needs (named), no isolation built for one feature alone, connections opened by our code, a fake or a
   recording for a new connection kind, and the SANDBOX step named in the subject.

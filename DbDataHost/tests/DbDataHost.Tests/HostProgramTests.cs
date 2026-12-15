@@ -1,3 +1,4 @@
+using EngineNames = DbDataKit.Dialect.EngineNames;
 namespace DbDataHost.Tests;
 
 /// <summary>
@@ -29,19 +30,35 @@ public sealed class HostProgramTests : IDisposable
     }
 
     [Fact]
-    public async Task A_command_or_option_the_program_does_not_take_is_refused_with_its_usage()
+    public async Task An_option_the_program_does_not_take_is_refused_with_its_usage()
     {
-        var (code, _, error) = await Run("install");
-        Assert.Equal(2, code);
-        Assert.StartsWith("dbdatakit: 'install' is not a command. Usage: dbdatakit serve|check|status", error);
-
-        (code, _, error) = await Run("serve", "--platform", "/x");
+        var (code, _, error) = await Run("serve", "--platform", "/x");
         Assert.Equal(2, code);
         Assert.Contains("'--platform' is not an option of serve", error);
 
         (code, var output, _) = await Run("--help");
         Assert.Equal(0, code);
         Assert.Contains("(default /etc/dbdatakit/host.yaml)", output);
+    }
+
+    [Fact]
+    public async Task A_command_that_is_not_the_host_s_own_is_asked_of_the_console_of_the_machine_the_settings_describe()
+    {
+        if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
+        var missing = Path.Combine(root, "none.yaml");
+        var (code, _, error) = await Run("user", "list", "--settings", missing);
+        Assert.Equal(1, code);
+        Assert.StartsWith($"dbdatakit: 'user' is not a command of the host service, and the host asks the console for it with the settings in {missing}: ", error);
+
+        // a machine whose settings name no console has none to ask; the platform is asked nothing before that
+        var path = Settings($"schema: host/1\nplatform: {Path.Combine(root, "docker.sock")}\nservices:\n  runner:\n    image: {Digest}\n");
+        (code, _, error) = await Run("user", "list", "--settings", path);
+        Assert.Equal(1, code);
+        Assert.StartsWith("No container platform answers on", error);
+
+        (code, _, error) = await Run("--settings", path);
+        Assert.Equal(2, code);
+        Assert.StartsWith("dbdatakit: name a command.", error);
     }
 
     [Fact]
@@ -127,6 +144,62 @@ public sealed class HostProgramTests : IDisposable
     }
 
     [Fact]
+    public async Task An_upgrade_to_a_release_whose_image_list_does_not_match_its_SHA256SUMS_is_refused_and_changes_nothing()
+    {
+        if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
+        var path = Settings($"schema: host/1\nfolders: {root}\nservices:\n  runner:\n    image: {Digest}\n");
+        var before = File.ReadAllText(path);
+        var images = Images(runner: "ghcr.io/example/dbdatakit-runner@sha256:" + new string('b', 64));
+
+        // no SHA256SUMS beside the release's image list
+        var (code, _, error) = await Run("upgrade", "--images", images, "--settings", path);
+        Assert.Equal(1, code);
+        Assert.Contains("the release's SHA256SUMS is not beside it, so the host cannot check the file", error);
+
+        // a SHA256SUMS that lists another hash: images.json is not the release's
+        File.WriteAllText(Path.Combine(root, "SHA256SUMS"), $"{new string('c', 64)}  images.json\n");
+        (code, _, error) = await Run("upgrade", "--images", images, "--settings", path);
+        Assert.Equal(1, code);
+        Assert.Contains($"and the release's SHA256SUMS lists {new string('c', 64)}: the file is not the release's. The host upgrades nothing.", error);
+        Assert.Equal(before, File.ReadAllText(path));
+
+        // upgrade is the host's own command, never asked of the console
+        Assert.Contains("upgrade", DbDataKit.Host.ConsoleCommands.HostCommands);
+        (code, _, error) = await Run("upgrade", "--settings", path);
+        Assert.Equal(2, code);
+        Assert.StartsWith("dbdatakit: upgrade needs --images", error);
+        (code, _, error) = await Run("upgrade", "--images", images, "--settings", Path.Combine(root, "missing.yaml"));
+        Assert.Equal(1, code);
+        Assert.DoesNotContain("asks the console", error);
+        (code, _, error) = await RunWith("", "upgrade", "rollback", "--admin", "sa", "--settings", path);
+        Assert.Equal(2, code);
+        Assert.Equal("dbdatakit: the password of sa is the first line of standard input, and none came.", error.Trim());
+    }
+
+    [Fact]
+    public async Task A_rollback_with_no_upgrade_to_roll_back_and_one_while_the_host_service_runs_are_refused()
+    {
+        if (!OperatingSystem.IsLinux() || !File.Exists("/var/run/docker.sock"))
+        {
+            Assert.False(string.Equals(Environment.GetEnvironmentVariable("DBDATAKIT_TEST_REQUIRE_DOCKER"), "true", StringComparison.OrdinalIgnoreCase),
+                "Docker is required but no engine socket is at /var/run/docker.sock");
+            Assert.Skip("no Docker engine socket at /var/run/docker.sock");
+        }
+        var path = Settings($"schema: host/1\nfolders: {root}\nservices:\n  workspace:\n    image: {Digest}\n");
+
+        var (code, _, error) = await Run("upgrade", "rollback", "--settings", path);
+        Assert.Equal(1, code);
+        Assert.Equal($"dbdatakit: There is no upgrade to roll back: {Path.Combine(root, "rollback", "rollback.json")} is not there.", error.Trim());
+
+        using (DbDataKit.Host.HostLock.Acquire(root))
+        {
+            (code, _, error) = await Run("upgrade", "finish", "--settings", path);
+            Assert.Equal(1, code);
+            Assert.Contains("The host service runs (it holds", error);
+        }
+    }
+
+    [Fact]
     public async Task The_master_key_exported_with_a_passphrase_is_imported_by_another_host_and_a_missing_passphrase_is_refused()
     {
         if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
@@ -164,7 +237,7 @@ public sealed class HostProgramTests : IDisposable
         return (code, output.ToString(), error.ToString());
     }
 
-    private string Images(string? runner = null, string schema = "release-images/1")
+    private string Images(string? runner = null, string schema = "release-images/2")
     {
         var path = Path.Combine(root, "images.json");
         File.WriteAllText(path, $$"""
@@ -177,7 +250,8 @@ public sealed class HostProgramTests : IDisposable
                 "gateway": "ghcr.io/example/dbdatakit-gateway@{{Digest}}",
                 "runner": "{{runner ?? "ghcr.io/example/dbdatakit-runner@" + Digest}}",
                 "workspace": "ghcr.io/example/dbdatakit-workspace@{{Digest}}",
-                "runtime": "ghcr.io/example/dbdatakit-runtime@{{Digest}}"
+                "runtime": "ghcr.io/example/dbdatakit-runtime@{{Digest}}",
+                "state": "docker.io/library/postgres@{{Digest}}"
               }
             }
             """);
@@ -193,8 +267,12 @@ public sealed class HostProgramTests : IDisposable
         var (code, output, error) = await Run("settings", "init", "--images", Images(), "--settings", path);
 
         Assert.True(code == 0, error);
-        Assert.Equal($"Wrote {path}: the console, the Gateway, the Runner and the Workspace, each from its image of release 2026.12.14.1200.", output.Trim());
+        Assert.Equal($"Wrote {path}: the console, the Gateway, the Runner and the Workspace, each from its image of release 2026.12.14.1200, " +
+            $"and their state database in a PostgreSQL container the host starts (docker.io/library/postgres@{Digest}).", output.Trim());
         var settings = DbDataKit.Host.HostSettingsFile.Load(path);
+        // by default the host starts the state database from the release's PostgreSQL image and makes every service's login itself
+        Assert.Equal(EngineNames.Postgres, settings.State!.Engine);
+        Assert.Equal($"docker.io/library/postgres@{Digest}", settings.State.Image);
         Assert.Equal(["console", "gateway", "runner", "workspace"], settings.Services.Select(s => s.Name));
         Assert.Equal($"ghcr.io/example/dbdatakit-runner@{Digest}", settings.Services.Single(s => s.Name == "runner").Image);
         Assert.Equal([7800], settings.Services.Single(s => s.Name == "console").Publish);
@@ -212,7 +290,7 @@ public sealed class HostProgramTests : IDisposable
         var newer = "ghcr.io/example/dbdatakit-runner@sha256:" + new string('b', 64);
         (code, output, _) = await Run("settings", "init", "--images", Images(runner: newer), "--settings", path);
         Assert.Equal(0, code);
-        Assert.Contains("It names other images than release 2026.12.14.1200 for runner; to run this release's, copy their lines", output);
+        Assert.Contains("It names other images than release 2026.12.14.1200 for runner; to run this release's, stop the host service and run `dbdatakit upgrade --images", output);
         Assert.Equal(before, File.ReadAllText(path));
     }
 
@@ -227,14 +305,43 @@ public sealed class HostProgramTests : IDisposable
         Assert.Contains("`images.runner` is 'ghcr.io/example/dbdatakit-runner:latest', which is not an image named by its digest", error);
         Assert.False(File.Exists(path));
 
-        (code, _, error) = await Run("settings", "init", "--images", Images(schema: "release-images/2"), "--settings", path);
+        (code, _, error) = await Run("settings", "init", "--images", Images(schema: "release-images/1"), "--settings", path);
         Assert.Equal(1, code);
-        Assert.Contains("images.json: `schema` is 'release-images/2', and this host reads release-images/1.", error);
+        Assert.Contains("images.json: `schema` is 'release-images/1', and this host reads release-images/2.", error);
+
+        // a release that names no state image
+        var images = Images();
+        File.WriteAllText(images, File.ReadAllText(images).Replace($",\n    \"state\": \"docker.io/library/postgres@{Digest}\"", ""));
+        (code, _, error) = await Run("settings", "init", "--images", images, "--settings", path);
+        Assert.Equal(1, code);
+        Assert.Contains("`images.state` is missing", error);
+
+        // a state database the host cannot start
+        (code, _, error) = await Run("settings", "init", "--images", Images(), "--state-database", EngineNames.SqlServer, "--settings", path);
+        Assert.Equal(1, code);
+        Assert.Contains("The state database 'sqlserver' is not one the host starts yet", error);
+        (code, _, error) = await Run("settings", "init", "--images", Images(), "--state-database", "postgresql", "--settings", path);
+        Assert.Equal(1, code);
+        Assert.Contains("The state database is one of postgres or none, not 'postgresql'.", error);
 
         (code, _, error) = await Run("settings", "init", "--settings", path);
         Assert.Equal(2, code);
         Assert.Contains("settings init needs --images", error);
         Assert.False(File.Exists(path));
+    }
+
+    [Fact]
+    public async Task Settings_init_with_no_state_database_writes_no_state_section()
+    {
+        if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
+        var path = Path.Combine(root, "etc", "host.yaml");
+
+        var (code, output, error) = await Run("settings", "init", "--images", Images(), "--state-database", "none", "--settings", path);
+
+        Assert.True(code == 0, error);
+        Assert.EndsWith("and no state database: name yours in its state: section before the first start.", output.Trim());
+        Assert.Null(DbDataKit.Host.HostSettingsFile.Load(path).State);
+        Assert.DoesNotContain("state:", File.ReadAllText(path));
     }
 
     [Fact]

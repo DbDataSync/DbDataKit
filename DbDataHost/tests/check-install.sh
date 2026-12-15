@@ -2,15 +2,15 @@
 # The install on Linux (docs/host-service.md, "Install it on Linux"), from a release made on this machine: the services' images are pushed to a
 # registry on this machine, so each is named by its digest in the release's images.json, as a release names them; the host's zip, images.json and
 # SHA256SUMS are served as GitHub's releases API lists them (dist/tests/fake_releases.py); install.sh --system installs the host service from them.
-# The check then does what the administrator does before and at the first start: it names the state database in host.yaml's state: section,
-# makes each service's login, starts the unit and stores each login's password in its service's own store with the service's `secret set`. It
-# waits until the four services answer their health checks and the Gateway, the Runner and the Workspace are listed as ready by the console.
-# A second install changes nothing. The state database is one PostgreSQL container, which stands in for an external database server and which
-# the containers reach at this machine's address; the logins' passwords are made for the run and never written into a file or a variable.
+# The release's state image (`state`) is the PostgreSQL image the host starts as the state database.
+# First `install.sh --system --state-database none`: the program, host.yaml without a state section and the unit are in place, and the unit is not
+# started. That install is removed, and then `install.sh --system` with the default state database: host.yaml names the state container, and the
+# install starts the unit itself. With nothing typed between, the four services answer their health checks on the state container, each with the
+# login the host made, and the console lists the Gateway, the Runner and the Workspace as ready. A second install changes nothing.
 # Run as root, as the install and the host service are, from the root of the repository, with the images built and the host's zip packaged
 # (DbDataHost/scripts/package.sh <version> <release folder>, self-contained, so the machine needs no .NET runtime):
 #   sudo DbDataHost/tests/check-install.sh <release folder> <version> <commit> console=<image> gateway=<image> runner=<image> \
-#     workspace=<image> runtime=<image>
+#     workspace=<image> runtime=<image> state=<image>
 # It installs into the places an install uses (/opt/dbdatakit, /etc/dbdatakit, the unit dbdatakit), so run it where the host service is not installed;
 # it refuses to start when they are there, and removes them, the containers, their volumes and networks when it ends.
 set -euo pipefail
@@ -28,7 +28,6 @@ port=${DBDATAKIT_TEST_RELEASES_PORT:-8099}
 registry_port=${DBDATAKIT_TEST_REGISTRY_PORT:-5000}
 registry=localhost:$registry_port
 repo=dbdatakit-test/host
-state=dbdatakit-check-install-state
 systemd=false
 [[ -d /run/systemd/system ]] && command -v systemctl > /dev/null && systemd=true
 server_pid= host_pid=
@@ -45,7 +44,7 @@ cleanup() {
   [[ -z $host_pid ]] || kill "$host_pid" 2> /dev/null || true
   [[ -z $server_pid ]] || kill "$server_pid" 2> /dev/null || true
   wait 2> /dev/null || true
-  docker rm -f $(docker ps -aq --filter label=dbdatakit.host=dbdatakit) "$state" dbdatakit-check-registry > /dev/null 2>&1 || true
+  docker rm -f $(docker ps -aq --filter label=dbdatakit.host=dbdatakit) dbdatakit-check-registry > /dev/null 2>&1 || true
   docker network rm $(docker network ls -q --filter label=dbdatakit.host=dbdatakit) > /dev/null 2>&1 || true
   docker volume rm $(docker volume ls -q --filter label=dbdatakit.host=dbdatakit) > /dev/null 2>&1 || true
   docker rmi $(docker images --format '{{.Repository}}:{{.Tag}}' | grep "^$registry/") > /dev/null 2>&1 || true
@@ -80,84 +79,73 @@ python3 -I dist/tests/fake_releases.py --packages "$work/packages" --version "$v
 server_pid=$!
 for _ in $(seq 1 30); do curl -sf "http://127.0.0.1:$port/repos/$repo/releases" > /dev/null && break; sleep 1; done
 python3 -I dist/dist.py bind --meta DbDataHost/dist.json --out "$work/bound" --repo "$repo" > /dev/null
+[[ -n ${images[state]:-} ]] || { echo "the release needs the state database's image: state=<image>" >&2; exit 2; }
 
-run_install() { bash "$work/bound/install.sh" --system --api-base "http://127.0.0.1:$port" --repo "$repo" --version "$version" 2>&1 | tee "$work/install-$1.txt"; }
+run_install() { local name=$1; shift; bash "$work/bound/install.sh" --system --api-base "http://127.0.0.1:$port" --repo "$repo" --version "$version" "$@" 2>&1 | tee "$work/install-$name.txt"; }
+unit=/etc/systemd/system/dbdatakit.service
+# what every install puts in place: the program, the release's files, the unit and host.yaml with each image of the release by its digest
+installed() {
+  [[ -x /opt/dbdatakit/dbdatakit && -f /opt/dbdatakit/relay/dbdatakit-relay.dll ]] || { echo "the program and its relay are not in /opt/dbdatakit"; exit 1; }
+  # the release's image list and its hashes, which `dbdatakit upgrade --images` reads and checks
+  [[ -f /opt/dbdatakit/release/images.json && -f /opt/dbdatakit/release/SHA256SUMS ]] || { echo "the release's images.json and SHA256SUMS are not in /opt/dbdatakit/release"; exit 1; }
+  [[ $(readlink /usr/local/bin/dbdatakit) == /opt/dbdatakit/dbdatakit ]] || { echo "dbdatakit is not on the PATH"; exit 1; }
+  grep -qx "ExecStart=/opt/dbdatakit/dbdatakit serve --settings /etc/dbdatakit/host.yaml" "$unit" || { cat "$unit"; echo "the unit does not run the host service"; exit 1; }
+  grep -qx "User=root" "$unit" || { echo "the unit does not run as root"; exit 1; }
+  for name in console gateway runner workspace; do
+    grep -qx "    image: ${images[$name]}" /etc/dbdatakit/host.yaml || { cat /etc/dbdatakit/host.yaml; echo "host.yaml does not name the $name's image of the release"; exit 1; }
+  done
+  grep -qx "runtime: ${images[runtime]}" /etc/dbdatakit/host.yaml || { cat /etc/dbdatakit/host.yaml; echo "host.yaml does not name the runtime image of the release"; exit 1; }
+  [[ $(stat -c '%U %a' /etc/dbdatakit) == "root 755" ]] || { echo "/etc/dbdatakit is not root's with mode 755: $(stat -c '%U %a' /etc/dbdatakit)"; exit 1; }
+}
+
+echo "=== install.sh --system --state-database none"
+run_install none --state-database none
+installed
+! grep -q "^state:" /etc/dbdatakit/host.yaml || { cat /etc/dbdatakit/host.yaml; echo "with no state database, host.yaml has a state section"; exit 1; }
+if [[ $systemd == true ]]; then
+  ! systemctl is-active --quiet dbdatakit || { echo "with no state database, the install started the unit"; exit 1; }
+  [[ $(systemctl is-enabled dbdatakit 2> /dev/null || true) != enabled ]] || { echo "with no state database, the install enabled the unit"; exit 1; }
+fi
+[[ -z $(docker ps -aq --filter label=dbdatakit.host=dbdatakit) ]] || { echo "with no state database, a container of the host runs"; exit 1; }
+grep -q "Before the first start, name the state database in host.yaml" "$work/install-none.txt" || { echo "the install did not print the steps for the administrator's database"; exit 1; }
+echo "with no state database the install put the program, the unit and host.yaml without a state section in place, and started nothing"
+rm -rf /opt/dbdatakit /etc/dbdatakit /usr/local/bin/dbdatakit "$unit"
+if [[ $systemd == true ]]; then systemctl daemon-reload; fi
+
 echo "=== install.sh --system"
 run_install first
-[[ -x /opt/dbdatakit/dbdatakit && -f /opt/dbdatakit/relay/dbdatakit-relay.dll ]] || { echo "the program and its relay are not in /opt/dbdatakit"; exit 1; }
-[[ $(readlink /usr/local/bin/dbdatakit) == /opt/dbdatakit/dbdatakit ]] || { echo "dbdatakit is not on the PATH"; exit 1; }
-unit=/etc/systemd/system/dbdatakit.service
-grep -qx "ExecStart=/opt/dbdatakit/dbdatakit serve --settings /etc/dbdatakit/host.yaml" "$unit" || { cat "$unit"; echo "the unit does not run the host service"; exit 1; }
-grep -qx "User=root" "$unit" || { echo "the unit does not run as root"; exit 1; }
-for name in console gateway runner workspace; do
-  grep -qx "    image: ${images[$name]}" /etc/dbdatakit/host.yaml || { cat /etc/dbdatakit/host.yaml; echo "host.yaml does not name the $name's image of the release"; exit 1; }
-done
-grep -qx "runtime: ${images[runtime]}" /etc/dbdatakit/host.yaml || { cat /etc/dbdatakit/host.yaml; echo "host.yaml does not name the runtime image of the release"; exit 1; }
-[[ $(stat -c '%U %a' /etc/dbdatakit) == "root 755" ]] || { echo "/etc/dbdatakit is not root's with mode 755: $(stat -c '%U %a' /etc/dbdatakit)"; exit 1; }
-echo "the install put the program, the unit and host.yaml with each image by its digest in place"
+installed
+grep -qx "  engine: postgres" /etc/dbdatakit/host.yaml && grep -qx "  image: ${images[state]}" /etc/dbdatakit/host.yaml \
+  || { cat /etc/dbdatakit/host.yaml; echo "host.yaml does not name the state container of the release's PostgreSQL image"; exit 1; }
+echo "the install put the program, the unit and host.yaml with each image by its digest and the state container in place"
 
-# The state: one PostgreSQL published on this machine's address, with the database dbdatakit and the login of each service, which may create its
-# own schemas there (docs/host-service.md, "Install it on Linux"). The administrator works in the container's local socket, which the image trusts;
-# a connection over the network signs in with a password, so each service's password is checked (the image's trust for the network, which it
-# sets when it is given no administrator password, is turned off before any login is made)
-address=$(hostname -I | awk '{ print $1 }')
-docker run -d --name "$state" -p "$address::5432" -e POSTGRES_HOST_AUTH_METHOD=trust "${DBDATAKIT_TEST_POSTGRES_IMAGE:-postgres:17}" > /dev/null
-for _ in $(seq 1 60); do docker exec "$state" pg_isready -h 127.0.0.1 -U postgres > /dev/null 2>&1 && break; sleep 1; done
-sql() { docker exec -i "$state" psql -v ON_ERROR_STOP=1 -qtA -U postgres -d "${1:-postgres}"; }
-docker exec "$state" sh -c 'sed -i "s/^host all all all trust$/host all all all scram-sha-256/" "$PGDATA/pg_hba.conf"'
-sql <<< "SELECT pg_reload_conf()" > /dev/null
-[[ $(sql <<< "SELECT count(*) FROM pg_hba_file_rules WHERE type = 'host' AND address = 'all' AND 'trust' = auth_method") == 0 ]] \
-  || { echo "the state database still trusts connections over the network"; exit 1; }
-state_port=$(docker port "$state" 5432/tcp | head -1 | sed 's/.*://')
-sql <<< "CREATE DATABASE dbdatakit"
-declare -A logins=([console]=dbdatakit_console [gateway]=dbdatakit_gateway_main [runner]=dbdatakit_runner_main [workspace]=dbdatakit_workspace_main)
-declare -A passwords=()
-for name in console gateway runner workspace; do
-  passwords[$name]=Login-$RANDOM$RANDOM-Bb2
-  sql dbdatakit <<< "CREATE ROLE ${logins[$name]} LOGIN PASSWORD '${passwords[$name]}'; GRANT CREATE ON DATABASE dbdatakit TO ${logins[$name]};"
-done
-printf 'state:\n  engine: postgres\n  connection: "Host=%s;Port=%s;Database=dbdatakit"\n' "$address" "$state_port" >> /etc/dbdatakit/host.yaml
-dbdatakit check > /dev/null || { cat /etc/dbdatakit/host.yaml; echo "the host does not take host.yaml with its state section"; exit 1; }
-
-echo "=== the host service starts"
 if [[ $systemd == true ]]; then
-  # the unit is of type notify and its start waits for the console's health check, which waits for its login's password: no waiting here
-  systemctl enable --now --no-block dbdatakit
+  # the install started the unit: its start returned once the state container and the services ran and the console answered its health check
+  systemctl is-active --quiet dbdatakit || { echo "the install did not start the unit dbdatakit"; exit 1; }
+  [[ $(systemctl is-enabled dbdatakit) == enabled ]] || { echo "the install did not enable the unit dbdatakit"; exit 1; }
 else
-  echo "no systemd on this machine: the unit's command runs in the background"
+  echo "no systemd on this machine: the install could not start the unit, so its command runs in the background"
   $(sed -n 's/^ExecStart=//p' "$unit") > "$work/host.log" 2>&1 &
   host_pid=$!
-fi
-
-# Each service writes its state section with its own login and waits for the login's password, which goes into its own store from standard input;
-# the host starts the console first and the others once the console is healthy, so each password is stored once the service's container takes it
-for name in console gateway runner workspace; do
-  for _ in $(seq 1 90); do
-    stored=false
-    docker exec -i "dbdatakit-$name" "dbdatakit-$name" secret set dbdatakit:server:state:host --stdin <<< "${passwords[$name]}" > "$work/secret.txt" 2>&1 \
-      && stored=true && break
-    sleep 2
-  done
-  [[ $stored == true ]] || { echo "the $name's login password could not be stored in its store:"; cat "$work/secret.txt"; exit 1; }
-  case $name in console) file=settings.yaml ;; gateway) file=config/server.yaml ;; *) file=server.yaml ;; esac
-  for _ in $(seq 1 60); do grep -q "Password=secret:" "/etc/dbdatakit/$name/$file" 2> /dev/null && break; sleep 2; done
-  grep -q "Username=${logins[$name]};Password=secret:dbdatakit:server:state:host" "/etc/dbdatakit/$name/$file" \
-    || { echo "the $name's state section does not name its login ${logins[$name]}:"; cat "/etc/dbdatakit/$name/$file"; exit 1; }
-  echo "the $name wrote its state section with its login ${logins[$name]}, and its password is in its store"
-done
-if [[ $systemd == true ]]; then
-  for _ in $(seq 1 100); do systemctl is-active --quiet dbdatakit && break; sleep 3; done
-  systemctl is-active --quiet dbdatakit || { echo "the unit dbdatakit is not active"; exit 1; }
 fi
 
 # Each service answers its health check, and the console lists the Gateway, the Runner and the Workspace at their containers' host names as ready
 for _ in $(seq 1 100); do
   status=$(dbdatakit status 2>&1 || true)
-  [[ $(grep -c "running, healthy" <<< "$status") == 4 ]] && break
+  [[ $(grep -cE "^(console|gateway|runner|workspace) +running, healthy" <<< "$status") == 4 ]] && break
   sleep 3
 done
 echo "$status"
-[[ $(grep -c "running, healthy" <<< "$status") == 4 ]] || { echo "the four services did not all answer their health checks"; exit 1; }
+[[ $(grep -cE "^(console|gateway|runner|workspace) +running, healthy" <<< "$status") == 4 ]] || { echo "the four services did not all answer their health checks"; exit 1; }
+grep -q "^state  *running" <<< "$status" || { echo "the state container does not run"; exit 1; }
+# each service wrote its state section with the login the host made on the state container, whose password the host put in its store
+declare -A logins=([console]=dbdatakit_console [gateway]=dbdatakit_gateway_main [runner]=dbdatakit_runner_main [workspace]=dbdatakit_workspace_main)
+for name in console gateway runner workspace; do
+  case $name in console) file=settings.yaml ;; gateway) file=config/server.yaml ;; *) file=server.yaml ;; esac
+  grep -q "Host=state;Port=5432;Database=dbdatakit;Username=${logins[$name]};Password=secret:dbdatakit:server:state:host" "/etc/dbdatakit/$name/$file" \
+    || { echo "the $name's state section does not name the state container and its login ${logins[$name]}:"; cat "/etc/dbdatakit/$name/$file"; exit 1; }
+done
+echo "each service runs on the state container with its own login"
 for name in gateway runner workspace; do
   for _ in $(seq 1 60); do
     listed=$(docker exec dbdatakit-console dbdatakit-console instance list --format json 2> /dev/null || true)
@@ -197,4 +185,5 @@ run_install second
 [[ $before == "$(sha256sum "$unit" /etc/dbdatakit/host.yaml)" ]] || { echo "the second install changed the unit or host.yaml"; exit 1; }
 grep -q "The unit $unit is up to date." "$work/install-second.txt" || { echo "the second install did not say its unit is up to date"; exit 1; }
 grep -q "Kept /etc/dbdatakit/host.yaml" "$work/install-second.txt" || { echo "the second install did not keep host.yaml"; exit 1; }
+grep -q "The install started nothing." "$work/install-second.txt" || { echo "the second install did not say it started nothing"; exit 1; }
 echo "the second install kept the unit and host.yaml"

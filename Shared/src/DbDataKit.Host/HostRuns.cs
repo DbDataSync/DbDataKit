@@ -22,8 +22,8 @@ namespace DbDataKit.Host;
 /// <see cref="HostRunProtocol.CallerSocket"/>, behind a line that names the run;</item>
 /// <item>the caller sends the run's inputs as a tar archive, which <c>tar -x</c> unpacks in the run's container as the run's account before the
 /// command starts, and takes the outputs back as the archive <c>tar -c</c> makes there after it ended;</item>
-/// <item>a share is a read-only volume of the caller's service, filled once by a container of its own with <c>tar -x</c>, then sealed: it never
-/// changes, and only that service's runs mount it.</item>
+/// <item>a share is a read-only volume of the caller's service, filled once by a container of its own with <c>tar -x</c> from an archive that
+/// holds only folders and regular files (<see cref="HostShareArchive"/>), then sealed: it never changes, and only that service's runs mount it.</item>
 /// </list>
 /// A run gets no variable but its request's, and no file of the host or of a service: no keytab, ticket cache or <c>KRB5*</c> variable reaches it.
 /// Design: docs/host-service.md#sandboxed-runs
@@ -178,17 +178,27 @@ public sealed class HostRuns
         {
             await EnsureImageAsync(cancel);
             var labels = new Dictionary<string, string> { [ServiceContainerSpec.HostLabel] = prefix, [ShareLabel] = path, [CallerLabel] = service };
+            // a volume left by a fill that failed holds files no check passed; a share is filled from one archive only
+            await docker.RemoveVolumeAsync(volume, cancel);
             await docker.EnsureVolumeAsync(volume, labels, cancel);
             container = await docker.CreateAsync(Body(["tar", "-x", "-p", "-f", "-", "-C", Work], labels, [$"{volume}:{Work}:rw"], 256, 1, 64, firstProcessInput: true), cancel);
             await using var tar = await processes.AttachAsync(container, cancel);
             await docker.StartAsync(container, cancel);
             var output = tar.Output.CopyToAsync(Stream.Null, cancel);
-            await archive.CopyToAsync(tar.Input, cancel);
+            var refused = await HostShareArchive.CopyAsync(archive, tar.Input, cancel);
+            await DrainAsync(archive);
             await tar.Input.DisposeAsync();
             await output;
             var code = await docker.WaitAsync(container, cancel);
-            if (code == 0) return null;
-            await docker.RemoveVolumeAsync(volume, CancellationToken.None);
+            if (code == 0 && refused is null) return null;
+            // the volume goes with its container, which holds it until then
+            await RemoveQuietlyAsync(container, volume);
+            container = null;
+            if (refused is not null)
+            {
+                log.LogWarning("The host refused the share {Path} of the {Service}: {Refusal}", path, service, refused);
+                return Error(refused);
+            }
             return Error($"The host could not fill the share {path} (tar exited with {code}): {tar.Errors.Trim()}");
         }
         catch (ContainerPlatformUnavailableException e)
@@ -196,11 +206,12 @@ public sealed class HostRuns
             await DrainAsync(archive);
             return Unavailable(e.Message);
         }
-        catch (Exception e) when (e is InvalidOperationException or IOException or System.Net.Sockets.SocketException)
+        catch (Exception e) when (e is InvalidOperationException or IOException or System.Net.Sockets.SocketException or InvalidDataException or FormatException)
         {
             log.LogError(e, "The host could not fill the share {Path} of the {Service}.", path, service);
             await DrainAsync(archive);
-            await RemoveQuietlyAsync(null, volume);
+            await RemoveQuietlyAsync(container, volume);
+            container = null;
             return Error($"The host could not fill the share {path}: {e.Message}");
         }
         finally

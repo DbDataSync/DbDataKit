@@ -2,12 +2,14 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using DbDataKit.Hosting.Systemd;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataKit.Host;
 
 /// <summary>
 /// What the install on Linux writes for the host service: its systemd unit, and a first settings file that names the images of the release it was
-/// installed from, each by its digest, as the release's <c>images.json</c> (<c>release-images/1</c>) lists them.
+/// installed from, each by its digest, as the release's <c>images.json</c> (<c>release-images/2</c>) lists them, with the state database the install
+/// chose: the PostgreSQL container the host starts from the release's <c>state</c> image, or none.
 /// Design: docs/host-service.md#install-it-on-linux
 /// </summary>
 public static partial class HostInstall
@@ -16,7 +18,7 @@ public static partial class HostInstall
     public const string UnitName = "dbdatakit";
 
     /// <summary>The schema of a release's image list.</summary>
-    public const string ImagesSchema = "release-images/1";
+    public const string ImagesSchema = "release-images/2";
 
     /// <summary>
     /// How long systemd waits for the host to say it is ready. Its first start pulls the services' images and waits for the console's health check
@@ -44,8 +46,21 @@ public static partial class HostInstall
     });
 
     /// <summary>
-    /// The services' images a release's <c>images.json</c> lists, by the names the settings file uses. A file of another schema, or one that lacks a
-    /// service or names one by anything but its digest, fails naming the file and what is wrong.
+    /// The state databases the install can choose, by the engine names connections use: <c>postgres</c>, a PostgreSQL container the host starts from
+    /// the release's image, and <c>none</c>, a settings file without a <c>state:</c> section, for an administrator's own database server.
+    /// </summary>
+    public static readonly IReadOnlyList<string> StateDatabases = [StateContainerEngine, NoStateDatabase];
+
+    /// <summary>The engine of the state container the host starts, and the install's default state database.</summary>
+    public const string StateContainerEngine = EngineNames.Postgres;
+
+    /// <summary>The install's choice of no state database: the administrator names one in the settings file before the first start.</summary>
+    public const string NoStateDatabase = "none";
+
+    /// <summary>
+    /// The images a release's <c>images.json</c> lists: each service's, by the names the settings file uses, the runtime image of sandboxed runs and
+    /// the image of the state container. A file of another schema, or one that lacks one of them or names one by anything but its digest, fails
+    /// naming the file and what is wrong.
     /// </summary>
     public static ReleaseImages ReadImages(string path)
     {
@@ -83,15 +98,22 @@ public static partial class HostInstall
             throw new HostSettingsException($"{path}: `images.runtime` is missing; the release lists the runtime image of sandboxed runs.");
         if (!Digested().IsMatch(runtimeImage))
             throw new HostSettingsException($"{path}: `images.runtime` is '{runtimeImage}', which is not an image named by its digest, like `<image>@sha256:<digest>`.");
-        return new ReleaseImages(version, found, runtimeImage);
+        if (!images.TryGetProperty("state", out var state) || state.ValueKind != JsonValueKind.String || state.GetString() is not { } stateImage)
+            throw new HostSettingsException($"{path}: `images.state` is missing; the release lists the PostgreSQL image of the state container the host starts.");
+        if (!Digested().IsMatch(stateImage))
+            throw new HostSettingsException($"{path}: `images.state` is '{stateImage}', which is not an image named by its digest, like `<image>@sha256:<digest>`.");
+        return new ReleaseImages(version, found, runtimeImage, stateImage);
     }
 
     /// <summary>
     /// A first settings file for the release's images: every service of the suite on this machine, each with the release's image and the ports it
-    /// publishes by default, and the runtime image sandboxed runs start from.
+    /// publishes by default, and the runtime image sandboxed runs start from. With the state database <c>postgres</c> it also names the state
+    /// container the host starts from the release's image, so the host makes every service's login and nobody handles a password; with <c>none</c>
+    /// it has no <c>state:</c> section.
     /// </summary>
-    public static string SettingsText(ReleaseImages release)
+    public static string SettingsText(ReleaseImages release, string stateDatabase)
     {
+        CheckStateDatabase(stateDatabase);
         var text = new StringBuilder()
             .Append("# The host service's settings (docs/host-service.md, \"The settings file\"), first written by the install from the images of release ")
             .Append(release.Version).Append(".\n")
@@ -103,18 +125,30 @@ public static partial class HostInstall
             var name = HostedService.NameOf(service);
             text.Append("  ").Append(name).Append(":\n    image: ").Append(release.Images[name]).Append('\n');
         }
+        if (stateDatabase == StateContainerEngine)
+            text.Append("state:\n  engine: ").Append(StateContainerEngine).Append("\n  image: ").Append(release.State).Append('\n');
         return text.ToString();
     }
 
+    /// <summary>Refuses a state database the install cannot set up, naming the ones it can.</summary>
+    public static void CheckStateDatabase(string stateDatabase)
+    {
+        if (StateDatabases.Contains(stateDatabase)) return;
+        throw new HostSettingsException(stateDatabase == EngineNames.SqlServer
+            ? "The state database 'sqlserver' is not one the host starts yet: choose postgres, or none and name your SQL Server in host.yaml's state: section."
+            : $"The state database is one of {string.Join(" or ", StateDatabases)}, not '{stateDatabase}'.");
+    }
+
     /// <summary>
-    /// Writes the settings file for the release's images when there is none: its folder is made, owned by root, readable by every account and
-    /// writable by root alone, as the host requires of the folder that holds the services' host folders. A file that is there already is the
-    /// administrator's, and it is kept as it is.
+    /// Writes the settings file for the release's images and the chosen state database (<see cref="SettingsText"/>) when there is none: its folder is
+    /// made, owned by root, readable by every account and writable by root alone, as the host requires of the folder that holds the services' host
+    /// folders. A file that is there already is the administrator's, and it is kept as it is.
     /// </summary>
     /// <returns>True when the file was written, false when it was kept.</returns>
     [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
-    public static bool WriteSettings(string path, ReleaseImages release)
+    public static bool WriteSettings(string path, ReleaseImages release, string stateDatabase)
     {
+        CheckStateDatabase(stateDatabase);
         if (File.Exists(path)) return false;
         var folder = Path.GetDirectoryName(Path.GetFullPath(path))!;
         if (!Directory.Exists(folder))
@@ -125,7 +159,7 @@ public static partial class HostInstall
                 | UnixFileMode.GroupExecute | UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
         }
         var temporary = path + ".new";
-        File.WriteAllText(temporary, SettingsText(release));
+        File.WriteAllText(temporary, SettingsText(release, stateDatabase));
         File.SetUnixFileMode(temporary, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.OtherRead);
         // the file is read back before it takes its place, so a file the host would refuse is never left behind
         try
@@ -150,5 +184,8 @@ public static partial class HostInstall
     private static partial Regex Digested();
 }
 
-/// <summary>The images of one release: its version, each service's image by the names the settings file uses, and the runtime image of sandboxed runs.</summary>
-public sealed record ReleaseImages(string Version, IReadOnlyDictionary<string, string> Images, string Runtime);
+/// <summary>
+/// The images of one release: its version, each service's image by the names the settings file uses, the runtime image of sandboxed runs and the
+/// PostgreSQL image of the state container the host starts.
+/// </summary>
+public sealed record ReleaseImages(string Version, IReadOnlyDictionary<string, string> Images, string Runtime, string State);

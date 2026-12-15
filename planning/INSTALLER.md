@@ -157,54 +157,6 @@ Moved from ENDPOINTS, whose listeners are built, because each overlaps this subj
 
 ## Proposed decisions
 
-### INSTALLER-P74: how the host passes a service its state database (default, awaiting the owner)
-
-Example: Ben writes `state: { engine: postgres, connection: "Host=db.example.com;Port=5432;Database=dbdatakit" }` in `/etc/dbdatakit/host.yaml`
-and starts the host. The Runner starts with no `state:` section, asks the host through its endpoint, and writes `/etc/dbdatakit/runner/server.yaml`
-with `Username=dbdatakit_runner_main;Password=secret:dbdatakit:server:state:host` and its own schemas.
-
-Options:
-
-- (a) Built: the host API call `state` (`{"api":1,"call":"state"}`) answers the engine and the connection; the service adds its login and the
-  password's reference and writes its section once, at its first start. Nothing extra lands in the host folder, and each container is answered as
-  itself, as for its key.
-- (b) The host writes a file into the service's host folder (as it writes `join-request.yaml`), which the service reads and deletes at its start.
-  It works before the endpoint answers, but leaves one more file in the folder people edit.
-
-Recommendation: (a).
-
-### INSTALLER-P75: how the login's password reaches the service (default, awaiting the owner)
-
-Example: the Runner has written its state section and its store has no `dbdatakit:server:state:host` yet. It says so on standard error and waits;
-`docker exec -i dbdatakit-runner dbdatakit-runner secret set dbdatakit:server:state:host --stdin` stores the password, and the Runner starts with its
-login within a second.
-
-Options:
-
-- (a) Built: the service waits at its state step, up to 3 minutes, for the secret in its own store; the host (CTRHOST-10) or the administrator
-  stores it with the service's `secret set` in the running container. The console and the Runner got a `secret` noun for this, and the Runner's
-  state now reads a `secret:` reference from its store after the environment. The secret's name is fixed: `dbdatakit:server:state:host`.
-- (b) The host API's `state` answer carries the password too, and the service stores it itself. No wait and no command in the container, but the
-  host has to keep every login's password (a stored format of the host's), which CTRHOST-10's row does not have.
-
-Recommendation: (a), which is the way CTRHOST-10's row has the host store the password.
-
-### INSTALLER-P76: one database for every service of a host, written once (default, awaiting the owner)
-
-Example: the host's `state:` names `dbdatakit` on db.example.com. The console, the Gateway, the Runner and the Workspace each use that database
-with their own login and schemas (`state init --topology install`). Ben later changes the host's `state:` to another server: services that have
-already written their section stay on the first one until `state move` moves them.
-
-Options:
-
-- (a) Built: one database per host, the install topology; a service whose settings file names its state keeps it; the host's section is read only
-  at a service's first start. The login's group is the one the service's `state` commands use by default (`main`), so a Gateway or Runner of
-  another group started by the host would need its own section.
-- (b) A `state:` per service in `host.yaml` (the service topology, one database per service), and a host that rewrites the services' sections when
-  its own changes.
-
-Recommendation: (a); (b) is a task of its own if a machine needs services on different servers.
-
 ## Shared areas touched
 
 - New `Shared/src/DbDataKit.Hosting.Startup`; `DbDataKit.Web` (pairing, join), `DbDataKit.Hosting.Cli` (`ServiceCommand`, `HostingNouns`),

@@ -24,6 +24,8 @@ public sealed class ServiceHost(HostSettings settings, IServiceContainers platfo
     private string? stateContainer;
     // the services whose login in the state container is not made yet, or whose password is not in their store; the watch tries again
     private readonly HashSet<string> withoutLogin = new(StringComparer.Ordinal);
+    // why the host last did not start each service, until it starts it; the call health reports it
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> refused = new(StringComparer.Ordinal);
 
     /// <summary>The settings the host runs with.</summary>
     public HostSettings Settings => settings;
@@ -63,18 +65,31 @@ public sealed class ServiceHost(HostSettings settings, IServiceContainers platfo
         foreach (var service in settings.Services)
         {
             var found = await platform.FindAsync(ContainerName(service), cancel);
-            statuses.Add(found is null || found.Host != settings.Prefix
-                ? new ServiceStatus(service.Name, null, null, null, "no container")
-                : new ServiceStatus(service.Name, found.Id, found.State, found.Health, null));
+            statuses.Add((found is null || found.Host != settings.Prefix
+                ? new ServiceStatus(service.Name, null, null, null, refused.GetValueOrDefault(service.Name) ?? "no container")
+                : new ServiceStatus(service.Name, found.Id, found.State, found.Health, null)) with { Image = service.Image });
         }
         if (stateServer is not null)
         {
             var found = await platform.FindAsync(stateServer.ContainerName, cancel);
-            statuses.Add(found is null || found.Host != settings.Prefix
+            statuses.Add((found is null || found.Host != settings.Prefix
                 ? new ServiceStatus(HostStateServer.Service, null, null, null, "no container")
-                : new ServiceStatus(HostStateServer.Service, found.Id, found.State, found.Health, null));
+                : new ServiceStatus(HostStateServer.Service, found.Id, found.State, found.Health, null)) with { Image = settings.State?.Image });
         }
         return statuses;
+    }
+
+    /// <summary>
+    /// The last <paramref name="lines"/> lines of the output of the container of <paramref name="service"/> (a service the settings name, or
+    /// <c>state</c>), as the platform keeps it; null when the service has no container of this host or the platform keeps no output.
+    /// </summary>
+    public async Task<string?> LogsAsync(string service, int lines, CancellationToken cancel)
+    {
+        if (platform is not IContainerLogs logs) return null;
+        var name = service == HostStateServer.Service && stateServer is not null ? stateServer.ContainerName
+            : settings.Services.FirstOrDefault(s => s.Name == service) is { } hosted ? ContainerName(hosted) : null;
+        if (name is null || await platform.FindAsync(name, cancel) is not { } found || found.Host != settings.Prefix) return null;
+        return await logs.TailAsync(found.Id, lines, cancel);
     }
 
     /// <summary>Watches the containers until <paramref name="cancel"/> ends, looking at them every <see cref="HostSettings.WatchSeconds"/>.</summary>
@@ -209,6 +224,7 @@ public sealed class ServiceHost(HostSettings settings, IServiceContainers platfo
             if (await JoinAsync(service, account, folder, waitForConsole: false, cancel) is JoinStep.Written) await RestartToJoinAsync(service, found.Id, cancel);
             if (Endpoints is { } adopted) await adopted.EnsureAsync(service.Name, found.Id, cancel);
             await LoginAsync(service, found.Id, cancel);
+            refused.TryRemove(service.Name, out _);
             return new ServiceStatus(service.Name, found.Id, found.State, found.Health, null);
         }
         var id = found?.Id ?? await platform.CreateAsync(spec, cancel);
@@ -218,6 +234,7 @@ public sealed class ServiceHost(HostSettings settings, IServiceContainers platfo
         if (Endpoints is { } endpoints) await endpoints.EnsureAsync(service.Name, id, cancel);
         // the service waits at its state step until its login's password is in its store; the host puts it there now
         await LoginAsync(service, id, cancel);
+        refused.TryRemove(service.Name, out _);
         var started = await platform.FindAsync(id, cancel);
         return new ServiceStatus(service.Name, id, started?.State ?? ServiceContainerState.Other, started?.Health, null);
     }
@@ -300,6 +317,7 @@ public sealed class ServiceHost(HostSettings settings, IServiceContainers platfo
     private ServiceStatus Refused(HostedService service, string problem, Exception? cause = null)
     {
         log.LogError(cause, "The host does not start the {Service}: {Problem}", service.Name, problem);
+        refused[service.Name] = problem;
         return new ServiceStatus(service.Name, null, null, null, problem);
     }
 
@@ -312,4 +330,8 @@ public sealed class ServiceHost(HostSettings settings, IServiceContainers platfo
 /// <param name="State">Whether the container runs.</param>
 /// <param name="Health">The image's health check's last result, or null.</param>
 /// <param name="Problem">Why the host did not start it, or null.</param>
-public sealed record ServiceStatus(string Service, string? Container, ServiceContainerState? State, string? Health, string? Problem);
+public sealed record ServiceStatus(string Service, string? Container, ServiceContainerState? State, string? Health, string? Problem)
+{
+    /// <summary>The image the host's settings name for it, pinned by digest; null when not known.</summary>
+    public string? Image { get; init; }
+}

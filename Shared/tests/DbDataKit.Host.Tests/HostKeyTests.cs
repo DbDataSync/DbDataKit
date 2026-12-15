@@ -76,8 +76,8 @@ public sealed class HostKeyTests : IDisposable
         Assert.Null(other["key"]);
         Assert.Equal("the endpoint of the gateway's container gives the gateway's key only, never the runner's", other["error"]!.GetValue<string>());
 
-        Assert.Equal("this host speaks version 1 of the host API, and the request names 2", api.Answer("gateway", """{"api":2,"call":"key"}""")["error"]!.GetValue<string>());
-        Assert.Equal("the host API has no call 'logs'", api.Answer("gateway", """{"api":1,"call":"logs"}""")["error"]!.GetValue<string>());
+        Assert.Equal("this host speaks versions 1 and 2 of the host API, and the request names 3", api.Answer("gateway", """{"api":3,"call":"key"}""")["error"]!.GetValue<string>());
+        Assert.Equal("the host API has no call 'nothing'", api.Answer("gateway", """{"api":2,"call":"nothing"}""")["error"]!.GetValue<string>());
         Assert.Equal("a request is one JSON object on a line", api.Answer("gateway", "key please")["error"]!.GetValue<string>());
     }
 

@@ -73,6 +73,8 @@ batch. Never revert a merged pull request unless the session says the owner deci
   never cut.
 - A new format, library, shared component or screen names the existing ones it overlaps (`docs/formats.json`, `Shared/src`, `Shared/web`, the
   subjects in `planning/`) and reuses or extends them, or says why it differs; a near-duplicate with no reason is sent back.
+- A value or a list of values already defined elsewhere, written again as a literal, is sent back with the definition to use
+  (`docs/code-standards.md`).
 - No new code starts a separate process that `docs/architecture.md`, "How our code calls our code", does not list; such a branch is sent
   back.
 - New code that runs author code or reaches an outside system for it follows CLAUDE.md's "Sandboxing principles for new code"; isolation built

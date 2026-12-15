@@ -143,6 +143,10 @@ release moves the entries into its notes and empties this file.
 - **Removed: the compose files of `dist/compose`.** CI's test of the images now installs the host service with `install.sh` and starts the services
   through it. The apps test (docs/apps-testing.md) starts the console and the Gateway through the host service. What to do: a script that ran a
   compose file of `dist/compose` starts the images with the host service instead (docs/host-service.md).
+- **New: the console's Bindings page lists what the host service runs, read only.** Its section "What the host runs" shows each service the host
+  runs with its image's digest, its state (`running`, `starting`, `unhealthy`, `stopped`, `refused` or `not started`) and the result of the checks
+  the host makes before it starts a service, its host folder's among them, with the reason the host gave when it did not start one. The console asks the host through its endpoint (`GET /api/host/services`, for a
+  viewer or an administrator). A console that runs outside the host service says so in that section. What to do: nothing.
 
 ## Removed commands, servers and options are answered as unknown
 
@@ -949,6 +953,17 @@ example the variable names of plan 33 SC31a).
   password, read from standard input, in its service's store. What to do: nothing for an existing `state.connection`; use `dbdatakit state password`
   in place of `docker exec ... secret set`. To let the host start the database, name its image as `state.image` in place of `state.connection`.
 
+- **Changed: the host API is at version 2, and the host answers versions 1 and 2.** Version 2 adds the calls `health` (a container's own service's
+  image, state and health check; every service's for the console's container) and `logs` (the last lines of a container's own output). An image asks
+  in version 2 and, against a host that speaks version 1 only, asks again in version 1. A container is refused another's output, and no call starts,
+  stops or upgrades a container. What to do: nothing; images and the host of this release and of the one before work together
+  (`docs/host-service.md`, "Versions of the host API").
+- **Changed: `dbdatakit` asks the console for every command that is not its own.** `sudo dbdatakit instance list` runs `dbdatakit-console instance
+  list` in the console's container and prints its answer, without control characters; what is piped in reaches the console's standard input. A word
+  that was refused with "is not a command" before now reaches the console, which answers it. What to do: run the console's commands as
+  `sudo dbdatakit <command>` in place of `docker exec dbdatakit-console dbdatakit-console <command>` (`docs/host-service.md`, "Other commands through
+  the console").
+
 ## The state names SQL Server `sqlserver`, the name a connection uses
 
 - **Changed: a state database on SQL Server is `engine: sqlserver`, in place of `mssql`.** The engine names are the same everywhere: a connection's
@@ -964,3 +979,27 @@ example the variable names of plan 33 SC31a).
   `sql-server`), write `sqlserver` (or `postgres`), and replace `"engine": "mssql"` with `"engine": "sqlserver"` in the console's
   `state-connections.json`. `DBDATAKIT_TEST_STATE_ENGINE`
   of a test run takes `sqlserver` (it still takes `mssql`).
+
+## The host service upgrades the services to a release, with a way back
+
+- **New: `dbdatakit upgrade --images <images.json>` moves the services of a machine to the images of a release; `dbdatakit upgrade rollback` goes
+  back, and `dbdatakit upgrade finish` keeps the upgrade.** The upgrade checks the release's `images.json` against its `SHA256SUMS`, pulls each
+  image and checks its digest, stops every service, keeps a way back (a copy of the state database on PostgreSQL, a database snapshot on SQL Server,
+  a copy of each host folder and the images the services ran, in `/etc/dbdatakit/rollback`), then writes the release's images into `host.yaml`. It
+  runs with the host service stopped: `serve` now holds `/etc/dbdatakit/host.lock`, and a second `serve` on the same folder stops at its start. On an
+  external state server, `--admin <login>` names an administrator's login, whose password is the first line of standard input. `install.sh --system`
+  now keeps the release's `images.json` and `SHA256SUMS` in `/opt/dbdatakit/release`, and a second install that finds other images in `host.yaml`
+  names the upgrade command. What to do: after installing a new release's program, stop the host service, run `sudo dbdatakit upgrade --images
+  /opt/dbdatakit/release/images.json` and start the host service; once the services work on their new images, run `sudo dbdatakit upgrade finish`
+  (docs/host-service.md, "Upgrade to a release").
+
+## The host service's install starts the suite on its own state database
+
+- **Changed: `install.sh --system` for the host service starts the suite on a PostgreSQL container the host runs, unless it is given
+  `--state-database none`.** The release's `images.json` (now `release-images/2`) names `state`, PostgreSQL's image pinned by its digest. A first
+  install writes `host.yaml` with `state: { engine: postgres, image: ... }` (`dbdatakit settings init --state-database postgres`, the default), then
+  enables and starts the unit `dbdatakit`; the host makes each service's login and its password, so nobody types one. `--state-database none` writes
+  `host.yaml` without a `state:` section and leaves the unit stopped, as the install did before. `--state-database sqlserver` is refused: the host
+  does not start a SQL Server container. An `images.json` of `release-images/1` is refused naming the file. What to do: to keep the state on your
+  own database server, install with `--state-database none` and follow docs/host-service.md, "Your own database server". A machine installed
+  before keeps its `host.yaml` at the next install.

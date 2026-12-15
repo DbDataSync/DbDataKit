@@ -434,7 +434,7 @@ class HostServiceInstallTests(DistTestCase):
     the zip; a system install on Linux then writes host.yaml and the unit (dist/tests/host-install-e2e.sh runs that part on a machine with systemd)."""
 
     HOST = dict(META, product="hoster", displayName="Hoster", platforms={"linux-x64": {"exe": "hoster"}}, hostService=True)
-    IMAGES = json.dumps({"schema": "release-images/1", "images": {}}).encode()
+    IMAGES = json.dumps({"schema": "release-images/2", "images": {}}).encode()
 
     @classmethod
     def setUpClass(cls):
@@ -467,6 +467,19 @@ class HostServiceInstallTests(DistTestCase):
         home, r = self.run_host("--dry-run", "--version", "2026.6.6.0600")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("images    " + self.gh.base + "/dl/hoster/v2026.6.6.0600/images.json", r.stdout)
+        self.assertIn("state     postgres, a container the host starts from the image images.json names", r.stdout)
+        home, r = self.run_host("--dry-run", "--version", "2026.6.6.0600", "--state-database", "none")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("state     none: name your database server in host.yaml before the first start", r.stdout)
+
+    def test_a_state_database_the_host_cannot_start_is_refused_before_anything_is_fetched(self):
+        home, r = self.run_host("--version", "2026.6.6.0600", "--state-database", "sqlserver")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("--state-database sqlserver is not one the host starts yet", r.stderr)
+        self.assertFalse((home / "data" / "hoster").exists())
+        home, r = self.run_host("--version", "2026.6.6.0600", "--state-database", "postgresql")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("--state-database is postgres or none, not 'postgresql'.", r.stderr)
 
     def test_a_release_without_images_json_or_with_another_hash_installs_nothing(self):
         home, r = self.run_host("--version", "2026.7.7.0700")
@@ -484,7 +497,8 @@ class HostServiceInstallTests(DistTestCase):
         self.assertTrue((home / "data" / "hoster" / "hoster").exists())
         self.assertIn("only a system install on Linux (--system, as root) sets up the host service", r.stderr)
         template = (DIST / "install.sh").read_text()
-        for word in ('settings init --images "$WORK/images.json" --settings "$HOST_SETTINGS"', 'service unit --settings "$HOST_SETTINGS"', "systemctl enable --now --no-block $EXE"):
+        for word in ('settings init --images "$INSTALL_DIR/release/images.json" --state-database "$STATE_DATABASE" --settings "$HOST_SETTINGS"',
+                     'service unit --settings "$HOST_SETTINGS"', 'systemctl start "$EXE"', "systemctl enable --now --no-block $EXE"):
             self.assertIn(word, template)
 
 
