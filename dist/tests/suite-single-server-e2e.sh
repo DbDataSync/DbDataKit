@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # `dbdatakit-console setup single-server` on a real Linux machine with systemd (docs/install.md, "Setting up one machine, or inviting another"), after
 # suite-systemd-e2e.sh installed the four programs with install.sh --system (/opt/<program>/<program>), named each one's state database in
-# /etc/<program>/state.env and left their services stopped. The setup reads the console's state (it writes each member's join token there), so it runs
-# with the console's state variables, read from that file as an administrator does (docs/install.md, "The state database of a service installed on its own"):
+# /etc/<program>/state.env, stored each login's password in the service's own secret store, and left their services stopped. The setup makes each
+# member's join token in the console's state, which only the console's account reaches (its key ring holds the password), so it runs that step as
+# dbdatakit-console; it runs with the console's state variables, read from that file as an administrator does (docs/install.md, "The state database of
+# a service installed on its own"):
 #   - one run registers (each unit enabled), starts and joins every service: four progress lines reach their last stage, the console lists the three
 #     servers in its instances.yaml, and the summary prints the console's address and the first administrator's setup link;
 #   - each program folder is root's and nobody else can write to it or to anything in it;

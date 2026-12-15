@@ -4,9 +4,12 @@
 #   - install.sh makes one system user per service, named as the program, in the group dbdatakit, and a unit that runs as it; a second run changes nothing;
 #   - the install makes nothing under /var/lib/dbdatakit or /var/log/dbdatakit: systemd makes each service's folders at its start;
 #   - each service's state database is named before its first start, as docs/install.md ("The state database of a service installed on its own") says: a
-#     PostgreSQL on this machine (a container on 127.0.0.1:15432), a database per service, and /etc/<program>/state.env, readable by root alone and read by
-#     the unit through a drop-in, with the engine, the connection and the login's password, which the connection names as env:DBDATAKIT_STATE_LOGIN_PASSWORD;
+#     PostgreSQL on this machine (a container on 127.0.0.1:15432), a database per service, /etc/<program>/state.env, read by the unit through a drop-in,
+#     with the engine and the connection, which names the login's password as secret:dbdatakit:server:state:host, and the password stored once in the
+#     service's own secret store by `<program> secret set --stdin` run as the service's user;
 #   - after the first start every file under each service's data and logs folders is owned by its user, and /var/log/dbdatakit/<program> is mode 0700;
+#   - the sandbox launcher that install.sh sets up for the Runner and the Workspace is running: its start probes the runtime image the release pins (a dry
+#     run's image is served by a registry on the machine, which DBDATAKIT_TEST_RUNTIME_REGISTRY names);
 #   - a failed start (the Runner's port held) leaves /var/log/dbdatakit/dbdatakit-runner/startup-failure-dbdatakit-runner.txt, and a start after the fix removes it.
 # Run by the job suite-install-linux of .github/workflows/suite-release.yml (a dry run), as a user with passwordless sudo, on a machine with the .NET 10
 # runtime (ASP.NET Core) in /usr/share/dotnet and Docker. It leaves the state container running for dist/tests/suite-single-server-e2e.sh.
@@ -22,6 +25,8 @@ REPO=dbdatakit-test/suite
 GROUP=dbdatakit
 STATE_PORT=15432
 STATE_CONTAINER=dbdatakit-suite-state
+# the secret the connection names for the login's password (docs/install.md, "The state database of a service installed on its own")
+STATE_SECRET=dbdatakit:server:state:host
 # program (the service's user, its unit and its logs folder), product folder, data folder under /var/lib/dbdatakit; in start order (SuiteServices)
 SERVICES=("dbdatakit-console DbDataKit server" "dbdatakit-gateway DbDataGateway gateway" "dbdatakit-runner DbDataRunner runner" "dbdatakit-workspace DbDataWorkspace workspace")
 
@@ -31,6 +36,9 @@ fail() { echo "FAILED: $*" >&2; exit 1; }
 diagnose() {
   echo '--- units'
   for s in "${SERVICES[@]}"; do set -- $s; sudo systemctl status "$1" --no-pager -l 2>&1 | head -30 || true; sudo journalctl -u "$1" --no-pager -n 60 2>&1 || true; done
+  echo '--- the sandbox launcher'
+  sudo systemctl status dbdatakit-sandbox --no-pager -l 2>&1 | head -30 || true; sudo journalctl -u dbdatakit-sandbox --no-pager -n 60 2>&1 || true
+  sudo cat /etc/dbdatakit-sandbox/sandbox.yaml 2>&1 || true
   echo '--- folders'
   sudo ls -laR /var/lib/dbdatakit /var/log/dbdatakit 2>&1 | head -200 || true
   for f in /var/log/dbdatakit/*/startup-failure-*.txt; do sudo test -f "$f" && { echo "## $f"; sudo cat "$f"; }; done 2>/dev/null || true
@@ -91,22 +99,43 @@ for s in "${SERVICES[@]}"; do
   set -- $s
   service="${1#dbdatakit-}"; upper="$(printf '%s' "$3" | tr '[:lower:]' '[:upper:]')"
   docker exec "$STATE_CONTAINER" psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 -qc "CREATE DATABASE dbdatakit_$service" > /dev/null || fail "the database dbdatakit_$service was made"
-  # the password is in a file only root reads; the connection names it, so the unit's own settings (systemctl show) never hold it
+  # the engine and the connection, which names the login's password in the service's own secret store; quoted, so systemd and a shell (an
+  # administrator's command, `set -a; . state.env`) read the same values
   sudo install -d -m 0755 "/etc/$1"
-  # quoted, so systemd and a shell (an administrator's command, `set -a; . state.env`) read the same values
   printf '%s="%s"\n' "DBDATAKIT_STATE_${upper}_ENGINE" postgres \
-    "DBDATAKIT_STATE_${upper}_CONNECTION" "Host=127.0.0.1;Port=$STATE_PORT;Database=dbdatakit_$service;Username=postgres;Password=env:DBDATAKIT_STATE_LOGIN_PASSWORD" \
-    DBDATAKIT_STATE_LOGIN_PASSWORD "$STATE_PASSWORD" | sudo sh -c 'umask 077; cat > "$1"' sh "/etc/$1/state.env"
+    "DBDATAKIT_STATE_${upper}_CONNECTION" "Host=127.0.0.1;Port=$STATE_PORT;Database=dbdatakit_$service;Username=postgres;Password=secret:$STATE_SECRET" \
+    | sudo sh -c 'umask 077; cat > "$1"' sh "/etc/$1/state.env"
   sudo install -d -m 0755 "/etc/systemd/system/$1.service.d"
   printf '[Service]\nEnvironmentFile=/etc/%s/state.env\n' "$1" | sudo sh -c 'umask 022; cat > "$1"' sh "/etc/systemd/system/$1.service.d/state.conf"
+  # the password goes into the service's own store once, as the service's user, so the key ring is that user's; the folder is the one systemd
+  # gives the unit (StateDirectory), made here before the first start
+  sudo install -d -o "$1" -g "$GROUP" -m 0700 "/var/lib/dbdatakit/$3"
+  printf '%s' "$STATE_PASSWORD" | sudo -u "$1" env DBDATAKIT_DATA=/var/lib/dbdatakit "/opt/$1/$1" secret set "$STATE_SECRET" --stdin \
+    || fail "$1 secret set stored the state password as $1"
 done
 sudo systemctl daemon-reload
 for s in "${SERVICES[@]}"; do
   set -- $s
   [ "$(sudo stat -c '%U %a' "/etc/$1/state.env")" = 'root 600' ] || fail "/etc/$1/state.env is root's with mode 0600"
+  ! sudo grep -q "$STATE_PASSWORD" "/etc/$1/state.env" || fail "/etc/$1/state.env does not hold the state password"
   ! systemctl show -p Environment "$1" | grep -q "$STATE_PASSWORD" || fail "the unit of $1 does not show the state password"
+  others="$(sudo find "/var/lib/dbdatakit/$3" ! -user "$1" -printf '%u %p\n')"
+  [ -z "$others" ] || fail "the store secret set made under /var/lib/dbdatakit/$3 is $1's; these are not: $others"
 done
-ok 'each service has its own state database, named in a file only root reads'
+ok "each service has its own state database, its password in the service's own secret store"
+
+echo '=== the sandbox launcher runs for the Runner and the Workspace'
+SANDBOX_SETTINGS=/etc/dbdatakit-sandbox/sandbox.yaml
+sudo test -f "$SANDBOX_SETTINGS" || fail "install.sh wrote $SANDBOX_SETTINGS (Docker answers on this machine)"
+if [ -n "${DBDATAKIT_TEST_RUNTIME_REGISTRY:-}" ]; then
+  # a dry run published no image: the same image, with the digest the packages pin, is in a registry on this machine
+  sudo sed -i -E "s#^(  dotnet: )ghcr\.io/#\1$DBDATAKIT_TEST_RUNTIME_REGISTRY/#" "$SANDBOX_SETTINGS"
+  sudo grep -q "^  dotnet: $DBDATAKIT_TEST_RUNTIME_REGISTRY/" "$SANDBOX_SETTINGS" || fail "the launcher's runtime image points at $DBDATAKIT_TEST_RUNTIME_REGISTRY"
+fi
+sudo systemctl reset-failed dbdatakit-sandbox || true
+sudo systemctl restart dbdatakit-sandbox || fail 'the sandbox launcher starts (its probe ran on the runtime image)'
+systemctl is-active --quiet dbdatakit-sandbox || fail 'the sandbox launcher is running'
+ok 'the sandbox launcher is running, its probe ran on the release'"'"'s runtime image'
 
 echo '=== each service starts as its own user'
 for s in "${SERVICES[@]}"; do

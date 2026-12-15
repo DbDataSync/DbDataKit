@@ -51,18 +51,18 @@ A service installed by the MSI, `install.ps1 -InstallService`, Scoop's `dbdataki
 single-server` keeps its state on SQL Server or PostgreSQL. It stops at its first start until a database is named for it, with a message that names
 the settings to set. `dbdatakit-full` and `setup single-server` start the services they register, so name the databases before you run them.
 
-Make an empty database for each service on your database server, with a login that may create tables in it. Then name each database where the
-service reads it at every start:
+Make an empty database for each service on your database server, with a login that may create tables in it. Then, for each service:
 
-- On Windows, in two machine variables per service: `DBDATAKIT_STATE_<SERVICE>_ENGINE` (`postgres` or `sqlserver`) and
-  `DBDATAKIT_STATE_<SERVICE>_CONNECTION`, where `<SERVICE>` is `SERVER` for the console, `GATEWAY`, `RUNNER` or `WORKSPACE`. Every user on the
-  machine can read a machine variable, so the connection names the login's password as `secret:dbdatakit:server:state:host`, and the password goes
-  into the service's own secret store with `<program> secret set dbdatakit:server:state:host`, from an elevated prompt.
-- On Linux with `install.sh --system`, in a file only root reads, `/etc/<program>/state.env`, which the unit reads through a drop-in. The file holds
-  the two variables and the login's password, which the connection names as `env:DBDATAKIT_STATE_LOGIN_PASSWORD`. An administrator's command run as
-  root that reads a service's state, such as `setup single-server`, reads the same file first.
-- With the host service on Linux, the host's settings name one database for every service ([The services in containers on
-  Linux](#the-services-in-containers-on-linux)).
+1. Name the engine and the connection where the service reads them at every start. The connection names the login's password as
+   `secret:dbdatakit:server:state:host`, never the password itself.
+   - On Windows, in two machine variables: `DBDATAKIT_STATE_<SERVICE>_ENGINE` (`postgres` or `sqlserver`) and `DBDATAKIT_STATE_<SERVICE>_CONNECTION`,
+     where `<SERVICE>` is `SERVER` for the console, `GATEWAY`, `RUNNER` or `WORKSPACE`.
+   - On Linux with `install.sh --system`, in the same two variables in `/etc/<program>/state.env`, which the unit reads through a drop-in.
+   - With the host service on Linux, the host's settings name one database for every service ([The services in containers on
+     Linux](#the-services-in-containers-on-linux)).
+2. Store the password once in the service's own secret store, with `<program> secret set dbdatakit:server:state:host`, run as the account that owns
+   the service's folder: an elevated prompt on Windows, the service's user on Linux. The store's key ring is opened only by that account, so a
+   password stored by another account is a password the service cannot read.
 
 On Windows, for the Runner, in an elevated PowerShell:
 
@@ -76,30 +76,42 @@ dbdatakit-runner secret set dbdatakit:server:state:host
 `secret set` asks for the password and stores it in `%ProgramData%\DbDataKit\runner\secrets`, where the Runner's service reads it. Set
 `DBDATAKIT_DATA` first in a terminal that does not have it yet: without it, the command writes to another folder than the service reads. Any copy of
 the program of the same release writes the same store. Before `dbdatakit-full` installs the programs, run `secret set` from the release's zip
-extracted to a folder of your own.
+extracted to a folder of your own. Every user on the machine can read a machine variable, which is why the password stays in the store.
 
 Do not name the Gateway's database with `dbdatakit-gateway state init` before the Gateway's first start on Windows. That command writes the
 `state:` section into `config\server.yaml` as the administrator, and the Gateway then cannot make its configuration repository in a folder another
 account owns ([The Gateway's configuration repository](#the-gateways-configuration-repository)).
 
-On Linux, for the Runner:
+On Linux, for the Runner, after `install.sh --system` and before the Runner's first start:
 
 ```
 $ sudo install -d -m 0755 /etc/dbdatakit-runner /etc/systemd/system/dbdatakit-runner.service.d
 $ sudo sh -c 'umask 077; cat > /etc/dbdatakit-runner/state.env' <<'ENV'
 DBDATAKIT_STATE_RUNNER_ENGINE="postgres"
-DBDATAKIT_STATE_RUNNER_CONNECTION="Host=db.example.com;Database=dbdatakit_runner;Username=dbdatakit_runner;Password=env:DBDATAKIT_STATE_LOGIN_PASSWORD"
-DBDATAKIT_STATE_LOGIN_PASSWORD="<the login's password>"
+DBDATAKIT_STATE_RUNNER_CONNECTION="Host=db.example.com;Database=dbdatakit_runner;Username=dbdatakit_runner;Password=secret:dbdatakit:server:state:host"
 ENV
 $ printf '[Service]\nEnvironmentFile=/etc/dbdatakit-runner/state.env\n' | sudo tee /etc/systemd/system/dbdatakit-runner.service.d/state.conf
 $ sudo systemctl daemon-reload
+$ sudo install -d -o dbdatakit-runner -g dbdatakit -m 0700 /var/lib/dbdatakit/runner
+$ sudo -u dbdatakit-runner env DBDATAKIT_DATA=/var/lib/dbdatakit /opt/dbdatakit-runner/dbdatakit-runner secret set dbdatakit:server:state:host
 ```
 
-`systemctl show` lists a unit's `Environment=` lines to every user, so the password stays in the file that `EnvironmentFile=` names. The password
-is in that file, and not in the Runner's secret store, because root cannot open a key ring that another user owns: the store refuses the key file
-with `KeyPermissionException: ... is owned by another user`. `setup single-server` runs as root and reads the console's state, so run it with the
-console's file read first. The console opens its secret store only when the state's password is a `secret:` reference, so the command reads the
-password from the file and never touches the console's key ring:
+The folder `/var/lib/dbdatakit/runner` is the one systemd gives the unit at its start. Make it first, owned by the service's user, so that `secret
+set` can make the store in it. `secret set` asks for the password, or reads it from standard input with `--stdin`.
+
+A command run as root against a service's folder stops when it needs that service's store, and names the account to run it as:
+
+```
+$ sudo dbdatakit-console setup link
+The secret key file '/var/lib/dbdatakit/server/secrets/keys/active' is owned by dbdatakit-console, and this command runs as root. The key folder
+'/var/lib/dbdatakit/server/secrets/keys' is dbdatakit-console's, and a key ring is opened only by the account that owns it. Run the command as
+dbdatakit-console, for example with: sudo -u dbdatakit-console <the command>.
+```
+
+`setup single-server` runs as root, because it registers and starts the services. It makes each server's join token in the console's state, which
+needs the password in the console's store, so on Linux it runs that step as the account that owns the console's folder: it runs the console's own
+`setup invite <server> --format json` with `runuser -u dbdatakit-console`, and writes the join request it returns into the server's folder. Run the
+setup with the console's `state.env` read first, so the console's command finds its database:
 
 ```
 $ sudo sh -c 'set -a; . /etc/dbdatakit-console/state.env; set +a; exec /opt/dbdatakit-console/dbdatakit-console setup single-server'

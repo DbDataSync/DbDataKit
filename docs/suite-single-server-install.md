@@ -11,7 +11,7 @@ Windows is the only platform with route A. The Linux zips of the Gateway and the
 
 ## Before either route: the state databases
 
-Each service keeps its state on SQL Server or PostgreSQL and stops at its first start until its database is named. Make an empty database for each service and name it in the machine variables `DBDATAKIT_STATE_<SERVICE>_ENGINE` and `DBDATAKIT_STATE_<SERVICE>_CONNECTION`, with the login's password in the service's own store, before the install starts the services (`docs/install.md`, "The state database of a service installed on its own", has the commands).
+Each service keeps its state on SQL Server or PostgreSQL and stops at its first start until its database is named. Make an empty database for each service and name it in the machine variables `DBDATAKIT_STATE_<SERVICE>_ENGINE` and `DBDATAKIT_STATE_<SERVICE>_CONNECTION`, with a connection that names the login's password as `secret:dbdatakit:server:state:host`, and store the password in the service's own store with `<program> secret set`, before the install starts the services (`docs/install.md`, "The state database of a service installed on its own", has the commands).
 
 ## Route A: one command
 
