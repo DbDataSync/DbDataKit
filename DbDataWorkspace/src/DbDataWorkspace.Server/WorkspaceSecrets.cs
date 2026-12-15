@@ -4,7 +4,7 @@ using DbDataKit.Secrets.Store;
 
 namespace DbDataWorkspace.Server;
 
-/// <summary>The server's own encrypted secret store, in its directory: what a state connection's password refers to (<c>secret:dbdatakit:server:state:...</c>). Never read through the management API.</summary>
+/// <summary>The server's own encrypted secret store, in its volume: what a state connection's password refers to (<c>secret:dbdatakit:server:state:...</c>) and the password of the server's own certificate. Never read through the management API.</summary>
 public static class WorkspaceSecrets
 {
     /// <summary>The names a publisher key was kept under, when this server still published to Runners and Gateways itself.</summary>
@@ -13,11 +13,11 @@ public static class WorkspaceSecrets
     /// <summary>The file that listed the Runners and Gateways those keys were paired with.</summary>
     public const string PublishTargetsFile = "publish-targets.json";
 
-    public static EncryptedFileSecretStore Open(string serverDirectory)
+    public static EncryptedFileSecretStore Open(string serverDirectory, Func<string, string?>? environment = null)
     {
-        var directory = WorkspaceSettings.VolumeOf(serverDirectory);
-        IKeyProtector? protector = DbDataKit.Secrets.Windows.KeyProtectors.ForService(Encoding.UTF8.GetBytes("DbDataWorkspace"));
-        return new EncryptedFileSecretStore(SecretKeys.StoreDirectory(directory), SecretKeys.Open(directory, new SecretKeyOptions(), protector));
+        var directory = WorkspaceSettings.VolumeOf(serverDirectory, environment);
+        IKeyProtector? protector = DbDataKit.Secrets.Windows.KeyProtectors.ForService(Encoding.UTF8.GetBytes("DbDataWorkspace"), environment);
+        return new EncryptedFileSecretStore(SecretKeys.StoreDirectory(directory), SecretKeys.Open(directory, new SecretKeyOptions(), protector, environment));
     }
 
     /// <summary>

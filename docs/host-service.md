@@ -436,6 +436,12 @@ settings. Remove it: each service reads its login's password from its own secret
 When the password is not stored within the 3 minutes, the service stops at its state step, and its startup-failure file names the secret it could
 not read. The host starts it again with its usual wait.
 
+The password belongs to the service, so the secrets screens and the secrets API leave it out, as they leave out the password of the service's own
+certificate ([install.md](install.md#the-servers-own-certificate)). A service's secrets overview does not list a name under
+`dbdatakit:server:state:`, and the Runner's `PUT` and `DELETE /api/v1/secrets/<name>` refuse one with 409 and record the refusal in its audit. The
+answer names the two ways to change the password: `dbdatakit state reset <service>` on the host, or `<program> secret set <name> --stdin` on the
+service's machine.
+
 ### A state container the host starts
 
 ```yaml

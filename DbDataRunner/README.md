@@ -47,7 +47,7 @@ dbdatakit-runner health check [--url <url>] [--repo <server directory>]
 
 | Path | What |
 | --- | --- |
-| `tls.pfx`, `tls-pfx-password` | the server's self-signed certificate; a client pins its fingerprint when it pairs |
+| `tls.pfx`, `tls.cer` | the server's self-signed certificate; a client pins its fingerprint when it pairs. Its password is in the secret store (`dbdatakit:server:tls:pfx-password`, [docs/install.md](../docs/install.md#the-servers-own-certificate)) |
 | `cache/` | the materialized package versions: each file once by hash, a read-only directory per version; a run reads it and never writes it |
 | `scratch/` | one directory per run (its working and temp directory), removed after the run |
 | `run/` | the socket the task processes talk to, in a directory only the runner's account can use (mode 0700) |

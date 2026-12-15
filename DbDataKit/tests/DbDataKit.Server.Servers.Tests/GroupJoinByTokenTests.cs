@@ -234,7 +234,7 @@ public sealed class GroupJoinByTokenTests
 
             // a login sent to the group's registered instance and one sent to the second are both the group's: kept in the state, listed by the first
             var relay = console.Services.GetRequiredService<ConsoleRelay>();
-            var second = group with { Url = runnerUrls[1], CertificateFingerprint = PairingProof.CertificateFingerprint(DbDataKit.Hosting.Certificates.DirectoryCertificate.Load(runnerDirectories[1])) };
+            var second = group with { Url = runnerUrls[1], CertificateFingerprint = PairingProof.CertificateFingerprint(System.Security.Cryptography.X509Certificates.X509CertificateLoader.LoadCertificateFromFile(Path.Combine(runnerDirectories[1], "tls.cer"))) };
             foreach (var (instance, name) in new[] { (group, "dbdatakit:sync:connection:erp:run"), (second, "dbdatakit:sync:connection:crm:run") })
             {
                 var (status, body) = await relay.CallAsConsoleAsync(instance, ServerRole.Admin, HttpMethod.Put, $"/api/v1/secrets/{Uri.EscapeDataString(name)}", new { value = "s3nt-" + name }, default);

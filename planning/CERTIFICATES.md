@@ -11,7 +11,8 @@ never turns a server into plain HTTP.
 ## What exists today
 
 - Each server makes and renews its own managed self-signed certificate (`DbDataKit.Hosting.Certificates`: `SelfSigned`, `CertificateProvider`,
-  `ProtectedPasswordFile`); the shared `cert` command has `status` and `renew` for it (`Shared/src/DbDataKit.Hosting.Cli/CertCommand.cs`).
+  `DirectoryCertificate`), with the PFX's password in the server's own secret store (`StoredPfxPassword`, `docs/install.md`, "The server's own
+  certificate"); the shared `cert` command has `status` and `renew` for it (`Shared/src/DbDataKit.Hosting.Cli/CertCommand.cs`).
 - The console remembers one fingerprint per paired server's management certificate (a pin); the join library in `DbDataKit.Web` (`JoinedServer`, `JoinedConsole`) makes the pin go both ways: the console keeps each server's in `instances.yaml`, and each server keeps the console's in its group's settings (`JoinedConsoles`). Renewing a
   self-signed management certificate changes its fingerprint, so today the link breaks until the server is paired again.
 - An AD CS enroller exists as a library and nothing exposes it: `DbDataKit.Hosting.Certificates.Windows` has CA discovery (`CaDiscovery`), the template
@@ -21,15 +22,9 @@ never turns a server into plain HTTP.
 - The design here comes from a 2026-11-02 proposal on an old branch (in git under the old plans folder's `needs-review/`). The owner dropped its rename of
   the console to "DbDataKit Studio" (2026-11-17); its command line is the open design below, where its diagnostic command is named `check`.
 
-## Tasks
-
-| Task | What | Depends on | Size | Done when |
-| --- | --- | --- | --- | --- |
-| CERTIFICATES-1 | The self-signed certificate a server makes when it has no other (`Shared/src/DbDataKit.Hosting.Certificates/DirectoryCertificate.cs`) keeps its pfx password in the server's own secret store instead of the plain-text file `tls-pfx-password` beside it; a server that finds the old file moves the password into its store and deletes the file; the docs that list `tls-pfx-password` (`docs/install.md`, `DbDataRunner/README.md` and the others) say where the password is now | none | S | a test: a server with no certificate makes one and no password file exists in its directory; a server started on a directory with the old file moves the password into its store and deletes the file |
-
 ## Open designs
 
-Not scheduled. Each becomes tasks only when the owner schedules it. The subject's tasks became the first design below when the plan CONTAINERS moved
+Not scheduled. Each becomes tasks only when the owner schedules it. The subject's earlier tasks became the first design below when the plan CONTAINERS moved
 the console and the Gateway into Linux containers, where the AD CS enroller (which needs a domain-joined Windows host) cannot run (owner, 2026-12-06:
 low priority, an open design with its concepts and no tasks).
 
