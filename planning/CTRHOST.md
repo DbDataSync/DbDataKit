@@ -28,7 +28,8 @@ is its event-log source. In the docs and planning it is "the host service". The 
   `dbdatakit`, with `/etc/dbdatakit/host.yaml` written from the release's `images.json`; by default the file names the state container from the
   release's pinned PostgreSQL image and the install starts the unit, and `--state-database none` leaves the state to the administrator's own server
   and the unit stopped. The zip is self-contained, so the machine needs Docker or Podman only (`docs/host-service.md`, "Install it on Linux"; CI's
-  `images` job runs `DbDataHost/tests/check-install.sh`). `dbdatakit upgrade
+  `images` job runs `DbDataHost/tests/check-install.sh`, which also runs a Build package's task on the Runner with its connections in the
+  Runner's catalog and their logins in its secret store). `dbdatakit upgrade
   --images` upgrades the services to a release's images with a way back (a copy of the state database on PostgreSQL, a snapshot on SQL Server, the
   host folders and the old images), and `upgrade rollback` goes back (`docs/host-service.md`, "Upgrade to a release"). `docs/ui-editors.md` has the row `host-settings`; the
   front's addresses and certificates join it with CTRHOST-8.
@@ -57,7 +58,6 @@ is its event-log source. In the docs and planning it is "the host service". The 
 | CTRHOST-17 | A hidden prompt for the master key's passphrase: `dbdatakit key export` and `key import` ask for it without echo when standard input is a terminal (export asks twice), as `secret key-backup` does, and still read the first line of standard input otherwise | none | S | a test runs both commands on a pseudo-terminal and with the passphrase piped in |
 | CTRHOST-19 | `dbdatakit state reset <service>`: the host makes a new password for the service's state login and stores it in the service's secret store in one step, for when the two no longer match (a password changed by hand on one side leaves the service restarting with "password authentication failed") | none | S | a test changes the Runner's stored password by hand, sees it fail at its state step, runs `state reset runner`, and sees it start with its login |
 | CTRHOST-20 | The release copies the PostgreSQL image it pins for the state container to `ghcr.io/<owner>/dbdatakit-state` and writes that name and digest into `images.json`, so an install pulls every image of the release from one registry and Docker Hub's limits for anonymous pulls never stop it; before the first stable release | none | S | a release dry run pushes the copy to its throwaway registry and `images.json` names it by digest; the install test pulls the state image from there |
-| CTRHOST-21 | The host's install test runs a package: it publishes a small Build package to the Runner the host started and runs its task in the Runner's container, with the source and target connections in the Runner's catalog and their passwords in the Runner's secret store, never in environment variables. It replaces the Build refresh the deleted compose test ran | none | S | `DbDataHost/tests/check-install.sh` (or the images job) runs the package's task on the installed suite and finds its rows in the target database |
 | CTRHOST-22 | The apps test's setup as a script: a script beside the apps samples (`DbDataGateway/templates/apps/`) starts the console and the Gateway through the host service as `docs/apps-testing.md` describes (the images by id, the Gateway's ports 7821 to 7824, the state sections, the Gateway's modules and listeners, the apps host's client registered with the identity home and its id in the Gateway's `server.yaml`), and the page tells the tester to run it instead of typing the steps | none | S | the console's `images` job runs the script and the Gateway serves a sample app at its apps host |
 
 ## Open designs
@@ -122,6 +122,21 @@ into `host.yaml` and leaves `state.image` as it was, so the state container keep
   version needs a dump and a restore, which stays a step of its own. It changes `HostUpgrade` and its way back, so a task of its own.
 
 Recommendation: B, as a task of its own before the first stable release.
+
+### CTRHOST-P46: the install test binds and installs the Build package with the Runner's own command line (default, awaiting the owner)
+
+`DbDataHost/tests/check-install.sh` runs a Build package on the Runner the host started. It writes the Runner's two catalog connections into
+`/volume/connections`, stores their logins with `dbdatakit-runner secret set --stdin`, and then runs, in the Runner's container,
+`dbdatakit-runner package bind cafe source=cafe_source target=cafe_target --channel dev` and `package install` for the Build runtime and the
+project's package. An administrator would instead publish the project from the Workspace, or the folder from the Runner's Packages screen, and pick
+each slot's connection on the Bindings page. `package bind` is a new verb of the Runner's command line, the development path beside
+`package install`, through the same code as the publishing API's bind.
+
+- A (built): the Runner's own command line, with the new `package bind`.
+- B: the test signs in to the console as an administrator and publishes and binds through the console's API, as a person does. It needs a
+  signed-in session in a shell script (an invitation, a password and the sign-in), which no test of the host does yet; a task of its own.
+
+Recommendation: A for this test; B when a test of the console's deploy through the host is wanted.
 
 ## Needs from other subjects
 

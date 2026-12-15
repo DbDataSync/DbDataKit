@@ -11,6 +11,7 @@ dbdatakit-runner package require-signatures [on|off] [--repo <server directory>]
 dbdatakit-runner package require-trial-run [on|off] [--repo <server directory>]   # require-sandbox-run, the former name, still works and warns
 dbdatakit-runner package allow-production-binding <package> <slot> <channel> [--confirm] [--revoke] [--note <text>] [--repo <server directory>]
 dbdatakit-runner package install <manifest.yaml> <directory> [--channel dev] [--repo <server directory>]   # the development path, see below
+dbdatakit-runner package bind <package> <slot>=<connection>... [--channel dev] [--repo <server directory>]   # the development path, see below
 dbdatakit-runner package build <project directory> --out <directory> [--source <feed>]... [--cache <directory>] [--offline] [--locked] [--no-lock-write]   # an integration project into package.yaml and files/, csx without the SDK
 dbdatakit-runner package test <project directory> [--source <feed>]... [--cache <directory>] [--offline] [--locked] [--no-lock-write]   # build, then run tests/*.csx against the package with RunSimulator
 dbdatakit-runner tasks list [--repo <server directory>]
@@ -85,6 +86,19 @@ After a publish with `serve` (the default of a published version is `stage`; `pa
 ## Packages: `package install` is the development path
 
 `dbdatakit-runner package install <manifest.yaml> <directory> --channel dev` is the same code in process, without HTTP or pairing: it reads a `package/1` manifest and a directory of files (the published output of a .NET project, for instance), checks the manifest with the manifest's own validator, stores the files and makes the version active on the channel in the runner's own state, and replaces that channel's task schedule with the manifest's tasks. Installing the same content again changes nothing; changed content is the next version, which the scheduler switches to between runs. It needs the server's directory, not the server: it can run before the first start. The launch assembly must be among the files.
+
+A version whose tasks declare connection slots is refused in a channel where a slot is not bound, so bind the slots first. `dbdatakit-runner
+package bind <package> <slot>=<connection>... --channel dev` binds them in the runner's own state through the same code as the Packages screen: the
+names are checked, a channel other than `prod` that would use the connection `prod` uses for the slot is refused, and the bind is audited as
+`runner.package.bind`. Each connection is a name of the runner's catalog: a `connection/1` file in `connections/` of its volume, whose logins
+are secret references the runner's store resolves. For example, a Build package with the slots `source` and `target`:
+
+```
+$ dbdatakit-runner secret set dbdatakit:runner:connection:cafe_target:write --stdin < target-login.txt
+$ dbdatakit-runner package bind cafe source=cafe_source target=cafe_target --channel dev
+cafe in dev: source -> cafe_source, target -> cafe_target.
+$ dbdatakit-runner package install package/package.yaml package/files --channel dev
+```
 
 The runner serves the channels `prod` and `dev` by default (`--channels`, or `DBDATAKIT_RUNNER_CHANNELS`, to change that); a task on another channel is stored but not scheduled.
 

@@ -6,14 +6,20 @@
 # First `install.sh --system --state-database none`: the program, host.yaml without a state section and the unit are in place, and the unit is not
 # started. That install is removed, and then `install.sh --system` with the default state database: host.yaml names the state container, and the
 # install starts the unit itself. With nothing typed between, the four services answer their health checks on the state container, each with the
-# login the host made, and the console lists the Gateway, the Runner and the Workspace as ready. A second install changes nothing.
-# Run as root, as the install and the host service are, from the root of the repository, with the images built and the host's zip packaged
-# (DbDataHost/scripts/package.sh <version> <release folder>, self-contained, so the machine needs no .NET runtime):
-#   sudo DbDataHost/tests/check-install.sh <release folder> <version> <commit> console=<image> gateway=<image> runner=<image> \
-#     workspace=<image> runtime=<image> state=<image>
+# login the host made, and the console lists the Gateway, the Runner and the Workspace as ready. Then a Build package runs as a task of the Runner:
+# it copies a table of a source database into a target database, both on the state container, with the two connections in the Runner's catalog
+# and their logins in the Runner's secret store, never in a variable (DbDataHost/tests/check-build-package.sh). A second install changes nothing.
+# Run as root, as the install and the host service are, from the root of the repository, with the images built, the host's zip packaged
+# (DbDataHost/scripts/package.sh <version> <release folder>, self-contained, so the machine needs no .NET runtime) and the Build runtime package
+# written (DbDataBuild/scripts/publish-runtime.sh linux-x64 <folder>):
+#   sudo DbDataHost/tests/check-install.sh --build-runtime <folder> <release folder> <version> <commit> console=<image> gateway=<image> \
+#     runner=<image> workspace=<image> runtime=<image> state=<image>
 # It installs into the places an install uses (/opt/dbdatakit, /etc/dbdatakit, the unit dbdatakit), so run it where the host service is not installed;
 # it refuses to start when they are there, and removes them, the containers, their volumes and networks when it ends.
 set -euo pipefail
+[[ ${1:-} == --build-runtime && -f ${2:-}/package.yaml ]] || { echo "check-install.sh needs --build-runtime <the Build runtime package's folder> first" >&2; exit 2; }
+build_runtime=$(cd "$2" && pwd)
+shift 2
 release=$(cd "$1" && pwd) version=$2 commit=$3
 shift 3
 [[ $(id -u) == 0 ]] || { echo "check-install.sh runs as root, as install.sh --system does" >&2; exit 2; }
@@ -178,6 +184,9 @@ echo "each service keeps its settings and logs in its host folder and its certif
 # a command in the Gateway's container reaches the running Gateway through the socket in its volume
 answer=$(docker exec dbdatakit-gateway dbdatakit-gateway access mask-key-status 2>&1) || { echo "the Gateway's local admin channel did not answer: $answer"; exit 1; }
 echo "the Gateway's local admin channel answers in its container"
+
+echo "=== a Build package runs as a task of the Runner, its connections in the Runner's catalog and their logins in its secret store"
+DbDataHost/tests/check-build-package.sh "$build_runtime" "$work/build"
 
 echo "=== a second install.sh --system changes nothing"
 before=$(sha256sum "$unit" /etc/dbdatakit/host.yaml)

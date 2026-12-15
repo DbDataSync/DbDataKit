@@ -465,6 +465,9 @@ public static class RunnerCli
         new Verb("install", "Put a package into this runner's own state, served at once: reads a package/1 manifest and a directory of files, stores them, makes them the channel's active version and replaces the channel's task schedule", EffectClass.TargetDataWrites,
             $"<manifest.yaml> <directory> [--channel <name>] {Where}", (args, context) => PackageInstallAsync(args, context, environment),
             DataSchemas.Object([("package", DataSchemas.String), ("channel", DataSchemas.String), ("version", DataSchemas.Integer), ("changed", DataSchemas.Boolean), ("files", DataSchemas.Integer), ("tasks", DataSchemas.StringList)], "package", "channel", "version", "changed")),
+        new Verb("bind", "Bind connection slots of a package in a channel, in this runner's own state (the development path, beside install): each word is <slot>=<connection>, a connection of this runner's catalog; a production connection shared with another channel is refused, as on the Packages screen", EffectClass.TargetDataWrites,
+            $"<package> <slot>=<connection>... [--channel <name>] {Where}", (args, context) => PackageBindAsync(args, context, environment),
+            DataSchemas.Object([("package", DataSchemas.String), ("channel", DataSchemas.String), ("slots", DataSchemas.StringList)], "package", "channel", "slots")),
         new Verb("build", IntegrationVerbs.BuildSummary, EffectClass.RepoFilesOnly,
             $"<project directory> --out <directory> {IntegrationVerbs.Options}", (args, context) => IntegrationVerbs.BuildAsync(args, context, environment), IntegrationVerbs.BuildSchema),
         new Verb("test", IntegrationVerbs.TestSummary, EffectClass.RepoFilesOnly,
@@ -497,6 +500,42 @@ public static class RunnerCli
             return CliExit.Ok;
         }
         catch (PackageInstallException ex)
+        {
+            await context.Error.WriteLineAsync(ex.Message);
+            return CliExit.Failure;
+        }
+    }
+
+    // Binds through the same service layer as the publishing API's bind, so the names, the production check and the audit are the API's; a package
+    // whose version declares a slot can then be installed in the channel.
+    private static async Task<int> PackageBindAsync(string[] args, CliContext context, Func<string, string?>? environment)
+    {
+        var parsed = CliArgs.Parse(args, new HashSet<string>(), new HashSet<string> { "channel", "repo" });
+        var slots = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var word in parsed.Words.Skip(1))
+        {
+            var equals = word.IndexOf('=', StringComparison.Ordinal);
+            if (equals <= 0 || equals == word.Length - 1 || !slots.TryAdd(word[..equals], word[(equals + 1)..])) { slots.Clear(); break; }
+        }
+
+        if (parsed.Unknown.Count > 0 || parsed.Words.Count < 2 || slots.Count != parsed.Words.Count - 1)
+        {
+            await context.Error.WriteLineAsync($"Usage: package bind <package> <slot>=<connection>... [--channel <name>] {Where}");
+            return CliExit.Usage;
+        }
+
+        var (package, channel) = (parsed.Words[0], parsed.Get("channel") ?? RunnerPackages.DevChannel);
+        var state = OpenState(parsed, environment);
+        try
+        {
+            var bound = new RunnerPublishing(state).Bind(package, channel, slots, null, new RunnerActor("local:" + Environment.UserName, "local:" + Environment.UserName, "command"));
+            await context.Out.WriteLineAsync($"{package} in {channel}: {string.Join(", ", bound.Select(b => $"{b.Slot} -> {b.BoundTo}"))}.");
+            context.Data["package"] = package;
+            context.Data["channel"] = channel;
+            context.Data["slots"] = slots.Keys.Order(StringComparer.Ordinal).ToList();
+            return CliExit.Ok;
+        }
+        catch (RunnerPublishException ex)
         {
             await context.Error.WriteLineAsync(ex.Message);
             return CliExit.Failure;

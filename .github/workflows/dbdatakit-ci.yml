@@ -326,6 +326,13 @@ jobs:
       - uses: actions/setup-dotnet@v6
         with:
           global-json-file: DbDataHost/global.json
+      # the Build runtime package the install test installs on the Runner, to run a Build package's task there (DbDataHost/tests/check-build-package.sh)
+      - name: The Build runtime package
+        working-directory: DbDataBuild
+        run: |
+          scripts/fetch-native.sh linux-x64
+          scripts/publish-runtime.sh linux-x64 "$RUNNER_TEMP/build-runtime"
+          find "$GITHUB_WORKSPACE/Shared" "$GITHUB_WORKSPACE/DbDataBuild" -type d \( -name bin -o -name obj \) -prune -exec rm -rf {} +
       - name: Build the images
         run: |
           docker build -f dist/images/Dockerfile.base -t dbdatakit-base:dev .
@@ -378,11 +385,12 @@ jobs:
           sudo env "DOTNET_ROOT=$(dirname "$(readlink -f "$(command -v dotnet)")")" DbDataHost/tests/check-state.sh "$RUNNER_TEMP/host/dbdatakit" sqlserver workspace=dbdatakit-workspace:dev
       # The install on Linux from a release made here: the images pushed to a registry on the runner and named by their digests in images.json,
       # with PostgreSQL's as the state database's, and the host's self-contained zip. install.sh --system --state-database none starts nothing;
-      # install.sh --system starts the unit itself, which starts the state container and the four services (DbDataHost/tests/check-install.sh)
-      - name: install.sh installs the host service and starts the four services on its state container, which join the console
+      # install.sh --system starts the unit itself, which starts the state container and the four services, and a Build package runs as a task of
+      # the Runner with its connections in the Runner's catalog (DbDataHost/tests/check-install.sh)
+      - name: install.sh installs the host service and starts the four services on its state container, which join the console and run a Build package
         run: |
           version="$(date -u +%Y.%-m.%-d.%H%M)"
           DbDataHost/scripts/package.sh "$version" "$RUNNER_TEMP/host-release"
-          sudo DbDataHost/tests/check-install.sh "$RUNNER_TEMP/host-release" "$version" "$GITHUB_SHA" console=dbdatakit-console:dev \
+          sudo DbDataHost/tests/check-install.sh --build-runtime "$RUNNER_TEMP/build-runtime" "$RUNNER_TEMP/host-release" "$version" "$GITHUB_SHA" console=dbdatakit-console:dev \
             gateway=dbdatakit-gateway:dev runner=dbdatakit-runner:dev workspace=dbdatakit-workspace:dev runtime=dbdatakit-runtime:dev \
             state=postgres:17
