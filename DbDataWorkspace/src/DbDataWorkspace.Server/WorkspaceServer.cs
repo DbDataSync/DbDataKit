@@ -31,7 +31,7 @@ public static class WorkspaceServer
 
     private static string InstanceId(IGroupSettings settings) => GroupIdentity.InstanceId(settings, "workspace");
 
-    public static X509Certificate2 Certificate(string directory) => DirectoryCertificate.Load(WorkspaceSettings.VolumeOf(directory));
+    public static X509Certificate2 Certificate(string directory) => DirectoryCertificate.Load(WorkspaceSettings.VolumeOf(directory), () => WorkspaceSecrets.Open(directory));
 
     private sealed record JoinTarget(StateDatabase State, IPairedClientStore Clients, string InstanceId, string Fingerprint);
 

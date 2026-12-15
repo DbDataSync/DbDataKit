@@ -15,6 +15,7 @@ namespace DbDataKit.Runner.Api;
 /// <list type="bullet">
 /// <item><c>PUT /api/v1/secrets/{name}</c>, body <c>{"value": "..."}</c>: stores the value under the name (<c>dbdatakit:&lt;service&gt;:&lt;kind&gt;:&lt;name&gt;[:&lt;part&gt;]</c>) in the runner's encrypted store. Administrator.</item>
 /// <item><c>GET /api/v1/secrets[?prefix=]</c>: the names the store holds, never a value. Administrator. <c>DELETE /api/v1/secrets/{name}</c>: removes one. Administrator.</item>
+/// <item>A secret the runner keeps for itself (<see cref="ServerOwnedSecrets"/>: its state login's password, its certificate's password) is not listed, and a <c>PUT</c> or <c>DELETE</c> of it answers 409 with the command that changes it; the refusal is audited.</item>
 /// </list>
 /// A value is read from the body, handed to the store and nowhere else: it is not in the audit, a log line, an answer or an error. The audit says who stored or removed which name and, for a refused call, why. A runner that cannot open
 /// its store (no key it may create, a file it may not write) answers 503 saying so, and stores nothing. The names are the product's own references (<c>dbdatakit:sync:connection:&lt;name&gt;:run</c>), which a connection of the runner
@@ -62,6 +63,7 @@ public static class RunnerSecretsApi
         {
             if (Deny(context, SetVerb, name) is { } denied) return denied;
             if (!SecretName.TryParse(name, out var parsed)) return Error(400, $"'{name}' is not a secret name; expected 'dbdatakit:<service>:<kind>:<name>[:<part>]'.");
+            if (ServerOwnedSecrets.Holds(parsed)) return Refuse(audit, SetVerb, callerOf(context).Actor, parsed, serviceId);
             JsonObject? body;
             try
             {
@@ -126,7 +128,7 @@ public static class RunnerSecretsApi
             catch (Exception ex) when (ex is not OperationCanceledException) { return Error(503, $"This runner cannot store a secret: {ex.Message}"); }
             var names = new JsonArray();
             await foreach (var name in opened.ListAsync(context.Request.Query["prefix"].ToString(), context.RequestAborted))
-                names.Add(name.ToString());
+                if (!ServerOwnedSecrets.Holds(name)) names.Add(name.ToString());
             return Results.Json(new JsonObject { ["names"] = names });
         });
 
@@ -134,6 +136,7 @@ public static class RunnerSecretsApi
         {
             if (Deny(context, DeleteVerb, name) is { } denied) return denied;
             if (!SecretName.TryParse(name, out var parsed)) return Error(400, $"'{name}' is not a secret name; expected 'dbdatakit:<service>:<kind>:<name>[:<part>]'.");
+            if (ServerOwnedSecrets.Holds(parsed)) return Refuse(audit, DeleteVerb, callerOf(context).Actor, parsed, serviceId);
             ISecretStore opened;
             try { opened = store(); }
             catch (Exception ex) when (ex is not OperationCanceledException) { return Error(503, $"This runner cannot store a secret: {ex.Message}"); }
@@ -141,6 +144,14 @@ public static class RunnerSecretsApi
             Record(audit, DeleteVerb, callerOf(context).Actor, parsed.ToString(), AuditEvent.Ok, null);
             return Results.Json(new JsonObject { ["name"] = parsed.ToString() });
         });
+    }
+
+    // a secret the runner keeps for itself (its state login's password, its certificate's password): replacing or deleting it here would stop the runner
+    // starting or break every pairing, so the API names the command that changes it instead
+    private static IResult Refuse(AuditLog audit, string verb, RunnerActor actor, SecretName name, string program)
+    {
+        Record(audit, verb, actor, name.ToString(), AuditEvent.Refused, new { status = 409, reason = "a secret the runner keeps for itself" });
+        return Error(409, ServerOwnedSecrets.HowToChange(name, program));
     }
 
     private static IResult Error(int status, string message) => Results.Json(new { error = message }, statusCode: status);

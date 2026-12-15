@@ -1,32 +1,37 @@
 using System.Security.Cryptography.X509Certificates;
+using DbDataKit.Secrets.Store;
 
 namespace DbDataKit.Hosting.Certificates;
 
 /// <summary>
-/// The self-signed certificate a server that has nothing else keeps in its own directory (plan 13, R01 and U07): <c>tls.pfx</c>, with its password in <c>tls-pfx-password</c> beside it, readable only by the server's account.
+/// The self-signed certificate a server that has nothing else keeps in its own directory: <c>tls.pfx</c> (and the public <c>tls.cer</c>), readable only
+/// by the server's account, with its password in the server's own secret store under <see cref="DbDataKit.Secrets.CertificateSecrets.Server"/>.
 /// Made on first use and read after. A client pins its fingerprint when it pairs, so nothing else about the certificate needs to be trusted.
+/// Design: docs/install.md#the-servers-own-certificate
 /// </summary>
 public static class DirectoryCertificate
 {
     public const string PfxFileName = "tls.pfx";
+
+    /// <summary>The file beside the PFX that held its password in plain text before the password moved into the secret store; moved and deleted when found.</summary>
     public const string PasswordFileName = "tls-pfx-password";
 
-    /// <summary>Loads the certificate in <paramref name="directory"/>, making it (and the password file) when there is none.</summary>
-    public static X509Certificate2 Load(string directory)
+    /// <summary>The options, password source and provider of the certificate in <paramref name="directory"/>, for loading it and for the <c>cert</c> command.</summary>
+    /// <param name="directory">The server's volume, where <c>tls.pfx</c> is kept.</param>
+    /// <param name="openStore">Opens the server's own secret store (the one in the same volume).</param>
+    /// <param name="log">Told when a password file of an earlier version is moved into the store.</param>
+    public static (CertificateOptions Options, StoredPfxPassword Secrets, CertificateProvider Provider) Setup(string directory, Func<EncryptedFileSecretStore> openStore, Action<string>? log = null)
+    {
+        var secrets = new StoredPfxPassword(openStore, Path.Combine(directory, PasswordFileName), log: log);
+        var options = new CertificateOptions { Mode = CertificateMode.SelfSigned, Path = Path.Combine(directory, PfxFileName), PasswordSecretName = DbDataKit.Secrets.CertificateSecrets.Server.ToString() };
+        return (options, secrets, new CertificateProvider(secrets, restrictFileAccess: Restrict));
+    }
+
+    /// <summary>Loads the certificate in <paramref name="directory"/>, making it (and its password in the store) when there is none.</summary>
+    public static X509Certificate2 Load(string directory, Func<EncryptedFileSecretStore> openStore, Action<string>? log = null)
     {
         Directory.CreateDirectory(directory);
-        var passwordFile = Path.Combine(directory, PasswordFileName);
-        var provider = new CertificateProvider(
-            new DelegateSecretSource((_, generate) =>
-            {
-                if (File.Exists(passwordFile)) return File.ReadAllText(passwordFile).Trim();
-                var made = generate();
-                File.WriteAllText(passwordFile, made);
-                Restrict(passwordFile);
-                return made;
-            }),
-            restrictFileAccess: Restrict);
-        var options = new CertificateOptions { Mode = CertificateMode.SelfSigned, Path = Path.Combine(directory, PfxFileName) };
+        var (options, _, provider) = Setup(directory, openStore, log);
         return provider.LoadAsync(options).GetAwaiter().GetResult();
     }
 

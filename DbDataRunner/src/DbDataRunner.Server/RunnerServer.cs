@@ -27,7 +27,7 @@ public static class RunnerServer
     public static string Version { get; } =
         (typeof(RunnerServer).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "0.0.0").Split('+')[0];
 
-    public static X509Certificate2 Certificate(string directory) => DirectoryCertificate.Load(RunnerSettings.VolumeOf(directory));
+    public static X509Certificate2 Certificate(string directory) => DirectoryCertificate.Load(RunnerSettings.VolumeOf(directory), new RunnerSecretStore(directory).Open);
 
     /// <summary>The server's instance id, made the first time and kept in its state database.</summary>
     /// <summary>

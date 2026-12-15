@@ -158,7 +158,7 @@ public sealed class JoinByTokenTests
                 Assert.True(status.Ready, product);
                 Assert.Equal(product, status.Product);
             }
-            Assert.Equal(PairingProof.CertificateFingerprint(DbDataKit.Hosting.Certificates.DirectoryCertificate.Load(runnerDirectory)), runnerListed.CertificateFingerprint);
+            Assert.Equal(PairingProof.CertificateFingerprint(System.Security.Cryptography.X509Certificates.X509CertificateLoader.LoadCertificateFromFile(Path.Combine(runnerDirectory, "tls.cer"))), runnerListed.CertificateFingerprint);
 
             // the Runner and the Gateway trust the console's publisher key for every kind they take, with no administrator adding it; a version the console signs verifies on the Runner
             var publisherKey = await console.Services.GetRequiredService<ConsolePublisherKeyStore>().GetOrCreateAsync();

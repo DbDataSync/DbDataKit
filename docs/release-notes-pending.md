@@ -1043,6 +1043,21 @@ console's `images` job runs it and checks that the apps host serves the sample c
 program that runs from the old files, such as the host service under its unit, keeps running through a second install; before, the install wrote
 into the files under it and it could crash. The new files take effect at the program's next start.
 
+## The password of a server's own certificate is in its secret store
+
+- **Changed: the console, the Workspace, the Runner and the Gateway keep the password of their self-signed certificate in their own secret store
+  (`dbdatakit:server:tls:pfx-password`; the Gateway's public certificate under `dbdatakit:server:tls:public-pfx-password`), never in a file.** At
+  its first start after the upgrade, a service that finds the old file (`tls-pfx-password` beside `tls.pfx`, or the Gateway's
+  `dbdatagateway-selfsigned.pfx.pwd` and `dbdatagateway-public-selfsigned.pfx.pwd`) moves the password into the store, deletes the file and logs
+  it; the certificate stays the same. A Gateway's PFX written with an empty password by an early version is no longer re-encrypted: the Gateway
+  makes a new certificate. What to do: nothing, unless a Gateway still had an empty-password PFX; then pair its consoles again. A backup of a
+  service's volume needs its `secrets/` folder and the store's key to open the certificate.
+- **The secrets API of a Runner and the secrets overview of a Runner and a Gateway leave out the secrets a service keeps for itself: its state
+  login's password (`dbdatakit:server:state:...`) and its certificate's password (`dbdatakit:server:tls:...`).** A `PUT` or `DELETE` of such a name
+  on a Runner answers 409, is recorded as refused in the audit, and names the command that changes it: `dbdatakit state reset <service>` on the host
+  or `<program> secret set <name> --stdin` for the state password, `<program> cert renew` for the certificate. What to do: nothing; a script that set
+  a Runner's state password through its API uses one of those commands.
+
 ## The host makes the logins on an external state server
 
 - **New: `dbdatakit state logins [<service>] --admin <login>` makes each service's login on the external state server that `host.yaml` names, through an administrator's login of that server, and stores each login's new password in its service's own store.** The administrator's password is the first line of standard input, or is typed without echo at a terminal, and the host keeps it only in memory while the command runs. A login whose password the running service holds already is kept. `dbdatakit state reset <service> --admin <login>` now also works on an external server: it gives the login a new password and stores it in one step. `state grants` and `state password` stay, for administrators who make the logins themselves. `upgrade --admin` and `upgrade rollback|finish --admin` now ask for the password without echo at a terminal. What to do: nothing; after `install.sh --system --state-database none`, run `dbdatakit state logins --admin <login>` once the host service has started the services, in place of `state grants` and one `state password` per service.

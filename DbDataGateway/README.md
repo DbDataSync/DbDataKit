@@ -49,12 +49,13 @@ before it ends, and serves the new one without a restart; `/health` reports its 
 or `Tls:CertificateSubject` and the gateway uses the one that is valid for longest; `Tls:StoreLocation` is `LocalMachine` by default). The service account
 needs read access to the private key. A running gateway picks up a renewed store certificate within hours; `DbDataGateway cert show|check` describes it. The names clients reach the public and Flight SQL listeners at, each with its certificate, are the group's host-name list, edited on the console's Server settings screen (`docs/serving-layer.md`, "Host names"); the management listener always serves the certificate above.
 
-The generated PFX is encrypted with a random password. The password is kept in `dbdatagateway-selfsigned.pfx.pwd`, protected
-with DPAPI (machine scope) on Windows and readable only by the owner (mode 0600) elsewhere; the PFX, that file and a
-data directory the gateway creates are restricted to the service identity, Administrators and SYSTEM. A PFX written by an
-earlier version (empty password) is re-encrypted in place on the first start, keeping the same certificate. A
-`Tls:CertificatePassword` set in the configuration is still honoured for the self-signed file; remove it to use the
-protected password. Manage the certificate with `DbDataGateway cert show|ensure|renew|check`.
+The generated PFX is encrypted with a random password, kept in the gateway's own secret store as
+`dbdatakit:server:tls:pfx-password` ([docs/install.md](../docs/install.md#the-servers-own-certificate)). The PFX and a data directory the gateway
+creates are restricted to the service identity, Administrators and SYSTEM. A gateway that finds the password file of an earlier version
+(`dbdatagateway-selfsigned.pfx.pwd`) moves the password into the store and deletes the file, keeping the same certificate. A PFX an earlier
+version wrote with an empty password cannot be opened with the stored password, so the gateway makes a new certificate and each console pairs
+again. A `Tls:CertificatePassword` set in the configuration is still honoured for the self-signed file; remove it to use the password in the
+store. Manage the certificate with `DbDataGateway cert show|ensure|renew|check`.
 
 ## JSON output
 

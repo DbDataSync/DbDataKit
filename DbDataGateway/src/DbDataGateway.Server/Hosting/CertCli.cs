@@ -4,7 +4,6 @@ using CertificateExpiry = DbDataKit.Hosting.Certificates.CertificateExpiry;
 using DbDataKit.Hosting.Cli;
 using DbDataGateway.Server.Configuration;
 using DbDataGateway.Server.Tls;
-using Microsoft.Extensions.Logging.Abstractions;
 
 namespace DbDataGateway.Server.Hosting;
 
@@ -39,27 +38,15 @@ public static class CertCli
         if (tls.Mode == TlsMode.Store)
             return StoreMode(rest, tls, console, time);
 
-        var setup = CertificateProvider.CreateSetup(tls, dataDirectory, serviceName, time);
+        var setup = CertificateProvider.CreateSetup(tls, dataDirectory, serviceName, () => DbDataGateway.Server.Secrets.SecretsRuntime.OpenStore(options, dataDirectory), time, log: console.Out.WriteLine);
         var command = new CertCommand(setup.Options, setup.Secrets, setup.Provider, time);
 
         switch (verb)
         {
             case "show" or "status" or "check":
-                // A PFX from an earlier version has an empty password and no password file yet: show it as it is.
-                if (IsUnprotected(setup, out var legacy))
-                {
-                    using (legacy)
-                    {
-                        Describe(legacy!, console, time);
-                        console.Out.WriteLine("Note: this certificate file has an empty password. It is re-encrypted with a random protected password at the next start or 'cert ensure'.");
-                        return verb == "check" && CertificateProvider.NeedsRotation(legacy!, time) ? ExitCodes.Failure : ExitCodes.Ok;
-                    }
-                }
-
                 return command.Execute(rest.ToArray(), console);
 
             case "ensure" or "renew":
-                CertificateProvider.MigrateUnprotectedPfx(setup, NullLogger.Instance, GatewayAcl.KeyFileIdentities(serviceName));
                 string? directory = Path.GetDirectoryName(Path.GetFullPath(setup.PfxPath));
                 if (directory is not null && !Directory.Exists(directory))
                     DbDataKit.Security.Acl.AclHelper.EnsureRestrictedDirectory(directory, GatewayAcl.KeyFileIdentities(serviceName));
@@ -132,21 +119,6 @@ public static class CertCli
         {
             console.Out.WriteLine($"Cannot load the certificate from the store: {ex.Message}");
             return ExitCodes.Failure;
-        }
-    }
-
-    private static bool IsUnprotected(CertificateProvider.SelfSignedSetup setup, out X509Certificate2? legacy)
-    {
-        legacy = null;
-        if (setup.PasswordConfigured || !File.Exists(setup.PfxPath) || File.Exists(setup.PasswordFile)) return false;
-        try
-        {
-            legacy = X509CertificateLoader.LoadPkcs12FromFile(setup.PfxPath, null, X509KeyStorageFlags.EphemeralKeySet);
-            return true;
-        }
-        catch (CryptographicException)
-        {
-            return false;
         }
     }
 

@@ -36,7 +36,7 @@ internal sealed class PairableServer : IAsyncDisposable
     public static async Task<PairableServer> StartAsync(int port = 0, string? directory = null, string product = "fake-server", string instanceId = InstanceId, Action<WebApplication, PairingCodes, PairedClientsFile>? map = null, IReadOnlyList<string>? loosened = null)
     {
         directory ??= System.IO.Directory.CreateTempSubdirectory("ddk-pairable").FullName;
-        var certificate = DirectoryCertificate.Load(directory);
+        var certificate = DirectoryCertificate.Load(directory, () => new DbDataKit.Secrets.Store.EncryptedFileSecretStore(DbDataKit.Secrets.Store.SecretKeys.StoreDirectory(directory), DbDataKit.Secrets.Store.SecretKeys.Open(directory)));
         var fingerprint = PairingProof.CertificateFingerprint(certificate);
         var clients = new PairedClientsFile(Path.Combine(directory, "server.yaml"));
         var codes = new PairingCodes(Path.Combine(directory, "pairing-codes.json"));
