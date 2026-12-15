@@ -257,7 +257,10 @@ mkdir -p "$INSTALL_DIR"
   for k in $PRESERVE; do [ "$k" = "$rel" ] && [ -e "$INSTALL_DIR/$rel" ] && keep=1; done
   if [ "$keep" = 1 ]; then echo "Kept your existing $rel."; continue; fi
   mkdir -p "$INSTALL_DIR/$(dirname "$rel")"
-  cp -f "$WORK/files/$rel" "$INSTALL_DIR/$rel"
+  # a new file beside the old one, renamed over it: a program that runs from the old file keeps it until it ends, where writing into the old
+  # file would change the code under it
+  cp -f "$WORK/files/$rel" "$INSTALL_DIR/$rel.installing"
+  mv -f "$INSTALL_DIR/$rel.installing" "$INSTALL_DIR/$rel"
 done
 chmod +x "$INSTALL_DIR/$EXE"
 

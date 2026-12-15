@@ -1036,3 +1036,9 @@ a new install writes the copy (docs/releases.md, "The images of a release").
 service, on a state container the host starts, and publishes the sample apps; `--stop` removes everything it made. It replaces the setup typed by
 hand in docs/apps-testing.md, which turned on the apps host before its client at the identity home existed, so the Gateway did not start. The
 console's `images` job runs it and checks that the apps host serves the sample code app.
+
+## A second install leaves the running program alone
+
+`install.sh` now puts each file of a package beside the installed one and renames it into place, instead of writing into the installed file. A
+program that runs from the old files, such as the host service under its unit, keeps running through a second install; before, the install wrote
+into the files under it and it could crash. The new files take effect at the program's next start.

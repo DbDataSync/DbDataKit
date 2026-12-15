@@ -117,6 +117,11 @@ Before it pushes, the job runs `dist/images/check-images.sh` (no setuid or setgi
 image without the services), starts the console's image on a PostgreSQL state database until its health check passes, and starts the export
 image's browser. Each image gets the release's version as its tag; a stable release also moves `latest` (`latest-export` for the export variant).
 
+GHCR makes the package of an image private when the first release pushes it, and a machine that installs the suite pulls without signing in. After
+the first release that pushes an image, make its package public once: on GitHub, the owner's **Packages**, the package (for example
+`dbdatakit-state`), **Package settings**, **Change visibility**, **Public**. Every image in the table above needs it; `dbdatakit-state` is the
+newest. An install that cannot pull a private image stops at the pull with `denied` or `unauthorized` from `ghcr.io`.
+
 The host service's release carries `images.json`, which names each image by its digest. It also names `state`, the PostgreSQL image the host service
 starts as the services' state database: the job pulls PostgreSQL's own image `postgres:17` from Docker Hub as its tag is at the release and
 pushes it to `ghcr.io/<owner>/dbdatakit-state`, with the same tags as the suite's images. A machine that installs the release then pulls every
