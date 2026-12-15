@@ -1161,7 +1161,6 @@ Shared/src/DbDataKit.Dialect/README.md: 2
 Shared/src/DbDataKit.Dialect/SurrogateKey.cs: 4
 Shared/src/DbDataKit.Hosting.Abstractions/README.md: 1
 Shared/src/DbDataKit.Hosting.Certificates/CertificateOptions.cs: 1
-Shared/src/DbDataKit.Hosting.Certificates/DirectoryCertificate.cs: 1
 Shared/src/DbDataKit.Hosting.Cli/HostingNouns.cs: 1
 Shared/src/DbDataKit.Hosting.WindowsService/DirectoryLayout.cs: 2
 Shared/src/DbDataKit.Hosting/DbDataHostExtensions.cs: 1
