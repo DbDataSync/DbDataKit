@@ -162,7 +162,10 @@ for name in gateway runner workspace; do
   done
   jq -e --arg s "$name" '.data.instances[]? | select((.url | test("^https://" + $s + ":")) and .ready == true)' <<< "$listed" > /dev/null \
     || { echo "the $name did not join the console: $listed"; exit 1; }
-  echo "the $name joined the console"
+  # the console lists it under the instance id the service tells, which the host asks the console for
+  id=$(docker exec "dbdatakit-$name" "dbdatakit-$name" server id) || { echo "the $name's server id did not answer: $id"; exit 1; }
+  jq -e --arg id "$id" '.data.instances[]? | select(.id == $id)' <<< "$listed" > /dev/null || { echo "the console does not list the $name under its id $id: $listed"; exit 1; }
+  echo "the $name joined the console as $id"
 done
 echo "the four services answer their health checks and the console lists its three members as ready"
 
