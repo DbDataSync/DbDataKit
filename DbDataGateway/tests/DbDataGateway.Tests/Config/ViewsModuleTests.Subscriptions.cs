@@ -88,7 +88,8 @@ public sealed partial class ViewsModuleTests
         var result = await subscriptions.RunPassAsync(default);
 
         Assert.NotNull(result);
-        Assert.Equal(3, result!.End.Processed);
+        // the gateway's own scheduled pass may have claimed some of them first (a due subscription goes to one pass only): each has its outcome, whichever pass took it
+        await OutcomesRecordedAsync(store, result!, adas, bobs, gone);
         // Ada's data source group is the one the data source names: her document is rendered with the rows and goes to the outbox, addressed to her
         var sent = store.Find(adas)!;
         Assert.True(sent.LastOutcome == SubscriptionOutcomes.Sent, $"{sent.LastOutcome}: {sent.LastDetail}");
@@ -126,9 +127,9 @@ public sealed partial class ViewsModuleTests
         Assert.NotNull(run);
         Assert.Equal(ViewsExportTasks.Package, run!.Package);
 
-        // the sender of this instance hands the outbox to the channel
+        // the sender of this instance hands the outbox to the channel (this pass's sender or the gateway's own)
         await subscriptions.Delivery!.RunOnceAsync(default);
-        Assert.Contains(channels.Received, p => p.Recipients.Contains("ada@example.invalid") && p.Attachments.Count == 1);
+        await ReceivedAsync(channels, p => p.Recipients.Contains("ada@example.invalid") && p.Attachments.Count == 1);
     }
 
     [Fact]
@@ -171,12 +172,44 @@ public sealed partial class ViewsModuleTests
         var result = await subscriptions.RunPassAsync(default);
 
         Assert.NotNull(result);
+        // the gateway's own scheduled pass may have claimed them first (a due subscription goes to one pass only), so this pass found nothing and that pass records the outcomes
+        await OutcomesRecordedAsync(subscriptions.Subscriptions, result!, known, unknown);
         Assert.Equal(SubscriptionOutcomes.Sent, subscriptions.Subscriptions.Find(known)!.LastOutcome);
         var message = Assert.Single(new DeliveryStore(state).List(source: $"subscription:{known:D}"));
         Assert.Equal(("mail", "pending"), (message.Channel, message.Status));        // written for the console's sender; this process holds no channel and sends nothing
         Assert.Equal(["ada@example.invalid"], message.Recipients);
         Assert.Equal(SubscriptionOutcomes.Failed, subscriptions.Subscriptions.Find(unknown)!.LastOutcome);   // no stored kind: not enqueued, and it says why
         Assert.Empty(new DeliveryStore(state).List(source: $"subscription:{unknown:D}"));
+    }
+
+    /// <summary>
+    /// Waits until each subscription has an outcome, whichever pass took it: the test's own or the gateway's scheduled one, which runs when the host starts and every minute after.
+    /// A subscription whose outcome stays unrecorded fails naming the test's pass, so a pass that failed before recording (an exception in the task) shows here.
+    /// </summary>
+    private static Task OutcomesRecordedAsync(SubscriptionStore store, DbDataKit.Runner.Execution.TaskRunResult pass, params Guid[] ids) =>
+        OutcomesRecordedAsync(store, pass, seconds: 30, ids);
+
+    /// <summary>As above, for a pass that takes longer than the faked exporter's (a real browser draws each document).</summary>
+    private static Task OutcomesRecordedAsync(SubscriptionStore store, DbDataKit.Runner.Execution.TaskRunResult pass, int seconds, params Guid[] ids) =>
+        UntilAsync(() => ids.All(id => store.Find(id)?.LastOutcome is not null), seconds,
+            () => $"No outcome was recorded for {string.Join(", ", ids.Where(id => store.Find(id)?.LastOutcome is null))} within {seconds} seconds; the test's pass ended {pass.End.State} " +
+                $"(processed {pass.End.Processed}): {pass.End.Failure?.Message ?? pass.End.FirstFailedItem ?? "no failure"}.");
+
+    /// <summary>
+    /// Waits until the delivery channel received a payload that <paramref name="expected"/> accepts (any, when null): the test's <c>RunOnceAsync</c> or the gateway's own sender,
+    /// which runs when the host has channels, may have claimed the message, and a message the other sender is sending is not in the outbox for this one.
+    /// </summary>
+    private static Task ReceivedAsync(CapturingChannels channels, Func<DeliveryPayload, bool>? expected = null) =>
+        UntilAsync(() => channels.Received.Any(p => expected?.Invoke(p) ?? true), 30, () => $"The channel received {channels.Received.Count} payload(s) within 30 seconds, none of them the one expected.");
+
+    private static async Task UntilAsync(Func<bool> done, int seconds, Func<string> failure)
+    {
+        var until = DateTimeOffset.UtcNow.AddSeconds(seconds);
+        while (!done())
+        {
+            if (DateTimeOffset.UtcNow > until) Assert.Fail(failure());
+            await Task.Delay(100, TestContext.Current.CancellationToken);
+        }
     }
 
     [Fact]
@@ -208,7 +241,10 @@ public sealed partial class ViewsModuleTests
         var result = await subscriptions.RunPassAsync(default);
 
         Assert.Equal(TaskEndState.Succeeded, result!.End.State);
+        // the gateway's own pass may have taken it, and its sender may be the one that sends it
+        await OutcomesRecordedAsync(subscriptions.Subscriptions, result, seconds: 120, id);
         await subscriptions.Delivery!.RunOnceAsync(default);
+        await ReceivedAsync(channels);
         var payload = Assert.Single(channels.Received);
         var attachment = Assert.Single(payload.Attachments);
         Assert.Equal("application/pdf", attachment.MediaType);
