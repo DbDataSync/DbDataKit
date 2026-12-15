@@ -34,6 +34,8 @@ session:
 
 - It starts `scripts/dev-instance.sh prepare` in the background and returns at once. Prepare's output goes to `.dev/prepare.log`, between a start
   line and an end line that gives its exit code. A first build of the four services takes about 12 minutes; a later one rebuilds only what changed.
+  One background prepare runs at a time per checkout: a second start or resume while one runs leaves it and its log alone. The hook exits 0 also
+  when prepare fails, so a failed build never stops the session from starting; read `.dev/prepare.log`.
 - It starts the machine's PostgreSQL in the background, where the development instance keeps its state ([below](#the-state-in-postgresql)), and
   gives every command of the session its connection in `DBDATAKIT_TEST_POSTGRES`:
 
@@ -65,9 +67,9 @@ What the variables change:
 
 | Command | What it does |
 | --- | --- |
-| `prepare [service ...]` | Builds the console's web app and the services, or the ones named. A step whose inputs did not change is skipped. |
+| `prepare [service ...]` | Builds the console's web app and the services, or the ones named. A step whose inputs did not change is skipped. One prepare runs at a time per checkout. |
 | `start [service ...]` | Prepares, then starts each service that is not running, the console first. A service that has not joined this console joins it. |
-| `stop [service ...]` | Stops the services, the Workspace first and the console last. |
+| `stop [service ...]` | Stops the services, the Workspace first and the console last. A service that has not stopped 30 seconds after it was asked to is killed, and `stop` says so. |
 | `status [service ...]` | Shows each service's process and address. |
 | `restart <service ...>` | Prepares the services named, then stops and starts only them. |
 | `approvals` | Lists the steps that wait for the development administrator, in the console's inbox and in the Gateway's `mcp` inbox ([below](#answering-a-step-from-the-sessions-chat)). |
@@ -88,6 +90,9 @@ Each service keeps its state in PostgreSQL ([below](#the-state-in-postgresql)) a
 Every service runs in development mode (`server run --development`): a request without credentials is the development administrator, so neither a
 browser nor an agent signs in. The console's pages show a "Development mode" banner. `Shared/src/DbDataKit.Web/README.md`, "Development mode",
 describes it.
+
+`start` turns on the Gateway's Flight SQL and `mcp` modules on its command line (`--Gateway:Modules:0=flightsql --Gateway:Modules:1=mcp`), so the
+Gateway's `config/server.yaml` stays as the Gateway wrote it.
 
 `start` also writes the tokens an agent of the session uses:
 
