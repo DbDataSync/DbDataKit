@@ -2,7 +2,7 @@
 name: worker
 description: >-
   Builds the tasks of one subject of planning/ (often one task) in the DbDataKit repository, on the task's branch backup/<slug>-<n>, keeping its
-  work-in-progress file and reporting defaults and questions back without deciding them. A session uses it for any product code work: writing code,
+  work-in-progress file and building what it recommends for choices the task leaves open and reporting significant choices and questions back. A session uses it for any product code work: writing code,
   fixing tests, finishing or resuming a task (its backup branch and wip file are the handover). Give it the subject, the task ids in order and anything
   the owner has said about them.
 ---

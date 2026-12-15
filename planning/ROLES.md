@@ -53,8 +53,7 @@ subject keep colliding, the subject is split into two subjects (the owner's call
 - **keeps one thread**: while a question is waiting for the owner's answer, the session sends nothing else about another item. A worker or
   reviewer result that arrives meanwhile is held, and reported in one line after the answer is handled. A question already asked is not asked
   again, and an answer is handled before anything new is said. Items are always named with their subject (`<SLUG>-P<n>`, never `P<n>` alone);
-- **re-checks every open question and default before showing it, and again after each answer**. It reads each open proposal and each default a
-  worker took against what the owner has decided since the text was written (answers, settings removed or renamed, paths moved, tasks added). One
+- **re-checks every open question and proposal before showing it, and again after each answer**. It reads each open proposal against what the owner has decided since the text was written (answers, settings removed or renamed, paths moved, tasks added). One
   that an answer decided, replaced or made meaningless is not shown: in the same change it is removed or rewritten, and what it still says that
   matters goes into the task or open design that now carries it. The owner is shown only what is still open, in terms of the current plan;
 - **shows the exact text it proposes for docs and planning** (a paragraph of a product doc, a section of a subject file, a rule in this file or
@@ -206,7 +205,7 @@ A session may read anything, and build or run something only to answer a questio
 change an environment are used the same way: after the plan names the change and the owner has agreed it.
 
 **One worker on a subject.** The session starts a worker on a task. The worker creates `backup/<slug>-<n>` from `next`, builds, commits with the task id,
-pushes at every stopping point, keeps the wip file, and reports defaults and questions to the session, which takes them to the owner. When the task is
+pushes at every stopping point, keeps the wip file, and reports significant choices and questions to the session, which takes them to the owner. When the task is
 done, the worker resolves the wip file and reports the branch ready. When the owner says so, the reviewer takes the branch into the next batch.
 
 **Several workers on one subject.** The session starts one worker per task, on separate tasks that do not change the same code (otherwise the second waits
@@ -297,7 +296,7 @@ Before it merges a pull request into `next` (or into `main`, for one opened befo
   says the product does;
 - every proposal removed from a subject file is backed by a recorded owner answer (`Answer from the owner, ...` in the subject file or what the owner said
   in the session, cited) and a commit `answered by the owner: ...`; no worker default reached a product doc or the subject's tasks as settled; new
-  proposals and defaults are named to the session;
+  proposals are named to the session;
 - every removed piece of design text says, in its commit message, where it went;
 - a subject that changes the architecture has its entry in "Planned architecture changes" of `docs/architecture.md`, marked Planned or In
   progress as its tasks stand, and a landed task shortened its entry and described what it built;
