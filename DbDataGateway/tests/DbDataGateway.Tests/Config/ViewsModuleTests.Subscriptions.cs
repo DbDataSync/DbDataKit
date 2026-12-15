@@ -171,12 +171,30 @@ public sealed partial class ViewsModuleTests
         var result = await subscriptions.RunPassAsync(default);
 
         Assert.NotNull(result);
+        // the gateway's own scheduled pass may have claimed them first (a due subscription goes to one pass only), so this pass found nothing and that pass records the outcomes
+        await OutcomesRecordedAsync(subscriptions.Subscriptions, result!, known, unknown);
         Assert.Equal(SubscriptionOutcomes.Sent, subscriptions.Subscriptions.Find(known)!.LastOutcome);
         var message = Assert.Single(new DeliveryStore(state).List(source: $"subscription:{known:D}"));
         Assert.Equal(("mail", "pending"), (message.Channel, message.Status));        // written for the console's sender; this process holds no channel and sends nothing
         Assert.Equal(["ada@example.invalid"], message.Recipients);
         Assert.Equal(SubscriptionOutcomes.Failed, subscriptions.Subscriptions.Find(unknown)!.LastOutcome);   // no stored kind: not enqueued, and it says why
         Assert.Empty(new DeliveryStore(state).List(source: $"subscription:{unknown:D}"));
+    }
+
+    /// <summary>
+    /// Waits until each subscription has an outcome, whichever pass took it: the test's own or the gateway's scheduled one, which runs when the host starts and every minute after.
+    /// A subscription whose outcome stays unrecorded fails naming the test's pass, so a pass that failed before recording (an exception in the task) shows here.
+    /// </summary>
+    private static async Task OutcomesRecordedAsync(SubscriptionStore store, DbDataKit.Runner.Execution.TaskRunResult pass, params Guid[] ids)
+    {
+        var until = DateTimeOffset.UtcNow.AddSeconds(30);
+        while (ids.Any(id => store.Find(id)?.LastOutcome is null))
+        {
+            if (DateTimeOffset.UtcNow > until)
+                Assert.Fail($"No outcome was recorded for {string.Join(", ", ids.Where(id => store.Find(id)?.LastOutcome is null))} within 30 seconds; the test's pass ended {pass.End.State} " +
+                    $"(processed {pass.End.Processed}): {pass.End.Failure?.Message ?? pass.End.FirstFailedItem ?? "no failure"}.");
+            await Task.Delay(100, TestContext.Current.CancellationToken);
+        }
     }
 
     [Fact]
