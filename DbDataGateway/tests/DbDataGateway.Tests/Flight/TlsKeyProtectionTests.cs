@@ -4,13 +4,14 @@ using SelfSignedCertificateGenerator = DbDataKit.Hosting.Certificates.SelfSigned
 using DbDataKit.Security.Acl;
 using DbDataGateway.Server.Configuration;
 using DbDataGateway.Server.Hosting;
+using DbDataGateway.Server.Secrets;
 using DbDataGateway.Server.Tls;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
 
 namespace DbDataGateway.Tests.Flight;
 
-/// <summary>Finding H4: the generated PFX is protected, restricted, migrated from older versions and rotated.</summary>
+/// <summary>The generated PFX is protected with a password in the secret store, restricted, moved from an earlier version's password file and rotated.</summary>
 public sealed class TlsKeyProtectionTests : IDisposable
 {
     private readonly string _root = Path.Combine(Path.GetTempPath(), "dbgateway-tlskey-" + Guid.NewGuid().ToString("N"));
@@ -30,39 +31,51 @@ public sealed class TlsKeyProtectionTests : IDisposable
         Tls = { Mode = TlsMode.SelfSigned, CertificatePassword = password },
     };
 
+    private async Task<string?> StoredPasswordAsync()
+    {
+        using var held = await SecretsRuntime.OpenStore(Options(), _root).TryResolveAsync(DbDataKit.Hosting.Certificates.StoredPfxPassword.ServerCertificate.ToRef());
+        return held?.RevealString();
+    }
+
     [Fact]
-    public void Generated_pfx_is_not_openable_with_an_empty_password_and_opens_with_the_stored_one()
+    public async Task Generated_pfx_is_not_openable_with_an_empty_password_and_opens_with_the_one_in_the_secret_store()
     {
         using var cert = CertificateProvider.Load(Options(), _root, NullLogger.Instance)!;
 
         Assert.ThrowsAny<CryptographicException>(() => X509CertificateLoader.LoadPkcs12FromFile(Pfx, null));
         Assert.ThrowsAny<CryptographicException>(() => X509CertificateLoader.LoadPkcs12FromFile(Pfx, ""));
 
-        var store = new ProtectedPasswordFile(PasswordFile, []);
-        Assert.True(store.TryRead(out var password));
+        var password = await StoredPasswordAsync();
+        Assert.NotNull(password);
         Assert.True(password.Length >= 40, "the password is random and long");
         using var reopened = X509CertificateLoader.LoadPkcs12FromFile(Pfx, password);
         Assert.Equal(cert.Thumbprint, reopened.Thumbprint);
+        Assert.False(File.Exists(PasswordFile), "no password sits in a file of its own");
     }
 
     [Fact]
-    public void Password_file_does_not_contain_the_password_in_the_clear_on_windows()
+    public async Task A_password_file_of_an_earlier_version_is_moved_into_the_secret_store_and_deleted()
     {
-        Assert.SkipUnless(OperatingSystem.IsWindows(), "DPAPI is Windows-only; elsewhere the file is plain text with mode 0600.");
-        using var cert = CertificateProvider.Load(Options(), _root, NullLogger.Instance)!;
-        Assert.True(new ProtectedPasswordFile(PasswordFile, []).TryRead(out var password));
-        Assert.DoesNotContain(password, File.ReadAllText(PasswordFile));
-        Assert.Contains("dpapi-machine", File.ReadAllText(PasswordFile));
+        Directory.CreateDirectory(_root);
+        using var existing = DbDataKit.Hosting.Certificates.SelfSignedCertificateGenerator.Create(
+            DbDataKit.Hosting.Certificates.SelfSignedCertificateGenerator.Discover([], TimeProvider.System, 825));
+        File.WriteAllBytes(Pfx, existing.Export(X509ContentType.Pfx, "earlier-password"));
+        new ProtectedPasswordFile(PasswordFile, []).Write("earlier-password");
+
+        using var loaded = CertificateProvider.Load(Options(), _root, NullLogger.Instance)!;
+
+        Assert.Equal(existing.Thumbprint, loaded.Thumbprint); // the console's pin still matches
+        Assert.False(File.Exists(PasswordFile));
+        Assert.Equal("earlier-password", await StoredPasswordAsync());
     }
 
     [Fact]
-    public void Pfx_and_password_file_are_mode_0600_on_unix()
+    public void Pfx_is_mode_0600_on_unix()
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix file modes");
         if (OperatingSystem.IsWindows()) return; // unreachable after the skip; lets the platform analyzer see the guard
         using var cert = CertificateProvider.Load(Options(), _root, NullLogger.Instance)!;
         Assert.Equal(AclHelper.DefaultFileMode, File.GetUnixFileMode(Pfx));
-        Assert.Equal(AclHelper.DefaultFileMode, File.GetUnixFileMode(PasswordFile));
     }
 
     [Fact]
@@ -74,11 +87,10 @@ public sealed class TlsKeyProtectionTests : IDisposable
 
         var identities = GatewayAcl.KeyFileIdentities("DbDataGateway");
         Assert.True(AclHelper.Verify(Pfx, identities).InSync, string.Join("; ", AclHelper.Verify(Pfx, identities).Drift));
-        Assert.True(AclHelper.Verify(PasswordFile, identities).InSync);
         Assert.True(AclHelper.Verify(_root, identities).InSync, string.Join("; ", AclHelper.Verify(_root, identities).Drift));
 
         var acl = new FileSystemAclService();
-        foreach (var path in new[] { Pfx, PasswordFile, _root })
+        foreach (var path in new[] { Pfx, _root })
         {
             var observed = acl.Read(path)!;
             Assert.True(observed.InheritanceProtected, path);
@@ -92,23 +104,7 @@ public sealed class TlsKeyProtectionTests : IDisposable
     private static bool IsBroadGroup(string sid) => sid is "S-1-5-32-545" or "S-1-1-0" or "S-1-5-11";
 
     [Fact]
-    public void Existing_pfx_with_an_empty_password_is_reencrypted_keeping_the_same_certificate()
-    {
-        Directory.CreateDirectory(_root);
-        using var legacy = DbDataKit.Hosting.Certificates.SelfSignedCertificateGenerator.Create(
-            DbDataKit.Hosting.Certificates.SelfSignedCertificateGenerator.Discover([], TimeProvider.System, 825));
-        File.WriteAllBytes(Pfx, legacy.Export(X509ContentType.Pfx)); // what earlier versions wrote: no password
-        string thumbprint = legacy.Thumbprint;
-
-        using var loaded = CertificateProvider.Load(Options(), _root, NullLogger.Instance)!;
-
-        Assert.Equal(thumbprint, loaded.Thumbprint); // clients that trust the .cer are unaffected
-        Assert.True(File.Exists(PasswordFile));
-        Assert.ThrowsAny<CryptographicException>(() => X509CertificateLoader.LoadPkcs12FromFile(Pfx, null));
-    }
-
-    [Fact]
-    public void A_configured_certificate_password_keeps_working_and_no_password_file_is_written()
+    public async Task A_configured_certificate_password_keeps_working_and_no_password_file_is_written()
     {
         Directory.CreateDirectory(_root);
         using var existing = DbDataKit.Hosting.Certificates.SelfSignedCertificateGenerator.Create(
@@ -119,6 +115,7 @@ public sealed class TlsKeyProtectionTests : IDisposable
 
         Assert.Equal(existing.Thumbprint, loaded.Thumbprint);
         Assert.False(File.Exists(PasswordFile));
+        Assert.Null(await StoredPasswordAsync());
     }
 
     [Fact]
@@ -158,13 +155,13 @@ public sealed class TlsKeyProtectionTests : IDisposable
     }
 
     [Fact]
-    public void Lost_password_file_means_a_new_certificate_instead_of_a_failed_start()
+    public async Task A_lost_password_means_a_new_certificate_instead_of_a_failed_start()
     {
         using var first = CertificateProvider.Load(Options(), _root, NullLogger.Instance)!;
-        File.Delete(PasswordFile);
+        await SecretsRuntime.OpenStore(Options(), _root).DeleteAsync(DbDataKit.Hosting.Certificates.StoredPfxPassword.ServerCertificate);
         using var second = CertificateProvider.Load(Options(), _root, NullLogger.Instance)!;
         Assert.NotEqual(first.Thumbprint, second.Thumbprint);
-        Assert.True(File.Exists(PasswordFile));
+        Assert.NotNull(await StoredPasswordAsync());
     }
 
     [Fact]
@@ -218,28 +215,6 @@ public sealed class CertCliTests : IDisposable
         var renewed = Run(options, _root, "renew");
         Assert.Equal(0, renewed.Code);
         Assert.NotEqual(shown.Out, Run(options, _root, "show").Out);
-    }
-
-    [Fact]
-    public void Show_reads_a_pfx_from_an_earlier_version_without_changing_it()
-    {
-        Directory.CreateDirectory(_root);
-        using var legacy = SelfSignedCertificateGenerator.Create(SelfSignedCertificateGenerator.Discover([], TimeProvider.System, 825));
-        string path = Path.Combine(_root, CertificateProvider.SelfSignedFileName);
-        byte[] bytes = legacy.Export(X509ContentType.Pfx);
-        File.WriteAllBytes(path, bytes);
-
-        var shown = Run(Options(), _root, "show");
-
-        Assert.Equal(0, shown.Code);
-        Assert.Contains(legacy.Thumbprint, shown.Out);
-        Assert.Contains("empty password", shown.Out);
-        Assert.Equal(bytes, File.ReadAllBytes(path));
-        Assert.False(File.Exists(path + CertificateProvider.PasswordFileSuffix));
-
-        Assert.Equal(0, Run(Options(), _root, "ensure").Code); // ensure protects it, same certificate
-        Assert.Contains(legacy.Thumbprint, Run(Options(), _root, "show").Out);
-        Assert.True(File.Exists(path + CertificateProvider.PasswordFileSuffix));
     }
 
     [Fact]

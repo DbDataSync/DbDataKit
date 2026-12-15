@@ -99,7 +99,7 @@ public sealed class CertCommand(
             case CertificateMode.File:
                 if (options.Path is null || !File.Exists(options.Path)) return null;
                 if (options.Mode == CertificateMode.File && options.Path.EndsWith(".pem", StringComparison.OrdinalIgnoreCase)) break;
-                var name = options.PasswordSecretName ?? (options.Mode == CertificateMode.SelfSigned ? "tls-pfx-password" : null);
+                var name = options.PasswordSecretName ?? (options.Mode == CertificateMode.SelfSigned ? StoredPfxPassword.ServerCertificate.ToString() : null);
                 var password = name is null ? null : secrets.GetOrCreatePassword(name, () => throw new InvalidOperationException("No stored password for the certificate."));
                 return X509CertificateLoader.LoadPkcs12FromFile(options.Path, password);
         }
