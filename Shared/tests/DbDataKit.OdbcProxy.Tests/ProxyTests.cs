@@ -231,4 +231,13 @@ public sealed class ProxyTests(ProxyFixture fixture) : IClassFixture<ProxyFixtur
         Assert.Equal(["id"], orders.PrimaryKey);
         Assert.NotNull(orders.Columns.GetFieldByName("amount").Metadata?[DatabaseApi.NativeTypeKey]);
     }
+
+    [Fact]
+    public async Task The_server_facts_say_what_the_sources_database_is()
+    {
+        await using var connection = Rig.Connect("sales");
+        var facts = await connection.ReadServerFactsAsync(Token);
+        Assert.Equal("DuckDB", facts.ProductName);
+        Assert.False(string.IsNullOrEmpty(facts.ProductVersion));
+    }
 }

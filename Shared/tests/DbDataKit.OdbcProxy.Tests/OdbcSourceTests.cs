@@ -39,5 +39,15 @@ public sealed class OdbcSourceTests
         var refused = await Assert.ThrowsAsync<ConnectionApiException>(() =>
             connection.QueryAsync(new DatabaseCommand("SELECT name INTO #copied FROM sys.databases"), cancellationToken: Token));
         Assert.Equal(OdbcProxyRules.NotASelect, refused.Failure.Code);
+
+        // the driver says how it quotes names, as the Gateway's dialect of an ODBC source needs
+        var facts = await connection.ReadServerFactsAsync(Token);
+        Assert.Contains("SQL Server", facts.ProductName, StringComparison.Ordinal);
+        Assert.Equal("\"", facts.QuoteOpen);
+
+        // the driver's failure reaches the caller as its kind and SQLSTATE, without the driver's words, which name the column
+        var failed = await Assert.ThrowsAsync<ConnectionApiException>(() => connection.QueryAsync(new DatabaseCommand("SELECT regoin FROM sys.databases"), cancellationToken: Token));
+        Assert.Equal("The request or statement was not accepted. [42S22/207]", failed.Message);
+        Assert.DoesNotContain("regoin", failed.InnerException!.Message, StringComparison.Ordinal);
     }
 }

@@ -6,7 +6,7 @@ namespace DbDataKit.OdbcProxy;
 
 /// <summary>
 /// The wire contract of the ODBC proxy, an Arrow Flight server that reads data sources through the ODBC drivers of the machine it runs on. A query is a
-/// <c>DoGet</c> whose ticket is a JSON <see cref="OdbcProxyQuery"/>; the catalog is the action <see cref="CatalogAction"/>. Nothing else is served: no
+/// <c>DoGet</c> whose ticket is a JSON <see cref="OdbcProxyQuery"/>; the catalog is the action <see cref="CatalogAction"/> and the server's facts the action <see cref="ServerFactsAction"/>. Nothing else is served: no
 /// statement that changes data, no upload. Every call carries <see cref="VersionHeader"/>, the caller's credential in <see cref="GrantHeader"/> and the
 /// caller's own certificate in the TLS handshake.
 /// Design: docs/odbc-proxy.md#the-protocol
@@ -30,12 +30,16 @@ public static class OdbcProxyProtocol
     /// <summary>The action that describes the tables and views of a source (<see cref="OdbcProxyCatalogRequest"/>), one result per table.</summary>
     public const string CatalogAction = "catalog";
 
+    /// <summary>The action that answers what a source's database says about itself (<see cref="OdbcProxyFactsRequest"/>): one result, the source's <c>ServerFacts</c> as JSON.</summary>
+    public const string ServerFactsAction = "server-facts";
+
     /// <summary>The most rows a record batch holds; a query that asks for more gets batches of this size.</summary>
     public const int MaxBatchRows = 65536;
 
     public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+        Converters = { new JsonStringEnumConverter() },
     };
 
     public static byte[] Serialize<T>(T value) => JsonSerializer.SerializeToUtf8Bytes(value, Json);
@@ -87,6 +91,9 @@ public sealed record OdbcProxyQuery(
 
 /// <summary>Asks for the tables and views of a source; a null part matches every name.</summary>
 public sealed record OdbcProxyCatalogRequest(string Source, string? Schema = null, string? Table = null);
+
+/// <summary>Asks what a source's database says about itself: product, version, and how its driver quotes identifiers and cases names.</summary>
+public sealed record OdbcProxyFactsRequest(string Source);
 
 /// <summary>
 /// A table or view of a source's catalog: <paramref name="Columns"/> is its columns as an Arrow schema in the IPC stream format (base64), each field

@@ -115,6 +115,23 @@ public sealed class OdbcProxyConnection : IDatabaseConnection
         }
     }
 
+    /// <summary>What the source's database says about itself: product, version, and how its driver quotes identifiers and cases names.</summary>
+    public async Task<DbDataKit.Metadata.ServerFacts> ReadServerFactsAsync(CancellationToken cancellationToken = default)
+    {
+        var body = OdbcProxyProtocol.Serialize(new OdbcProxyFactsRequest(_source));
+        using var call = _client.DoAction(new FlightAction(OdbcProxyProtocol.ServerFactsAction, body), Headers(), null, cancellationToken);
+        try
+        {
+            await foreach (var result in call.ResponseStream.ReadAllAsync(cancellationToken).ConfigureAwait(false))
+                return OdbcProxyProtocol.Deserialize<DbDataKit.Metadata.ServerFacts>(result.Body.Span);
+        }
+        catch (RpcException ex)
+        {
+            throw Failure(ex);
+        }
+        throw new ConnectionApiException(new ConnectionApiFailure(ConnectionApiFailureKind.Other, "odbc-proxy-no-facts"), "The ODBC proxy answered no facts for the source.");
+    }
+
     public Task<long> WriteAsync(DatabaseTable table, IAsyncEnumerable<RecordBatch> batches, CancellationToken cancellationToken = default) =>
         throw ReadOnly($"writing to {table}");
 

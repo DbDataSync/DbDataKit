@@ -70,8 +70,14 @@ public sealed class OdbcProxyFlightServer(
     public override async Task DoAction(FlightAction request, IAsyncStreamWriter<FlightResult> responseStream, ServerCallContext context)
     {
         CheckVersion(context);
+        if (request.Type == OdbcProxyProtocol.ServerFactsAction)
+        {
+            await ServerFactsAsync(request, responseStream, context).ConfigureAwait(false);
+            return;
+        }
         if (request.Type != OdbcProxyProtocol.CatalogAction)
-            throw Refuse(StatusCode.PermissionDenied, OdbcProxyRules.ReadOnly, $"The ODBC proxy has no action '{request.Type}'; it only reads, with a query or the action '{OdbcProxyProtocol.CatalogAction}'.");
+            throw Refuse(StatusCode.PermissionDenied, OdbcProxyRules.ReadOnly,
+                $"The ODBC proxy has no action '{request.Type}'; it only reads, with a query or the actions '{OdbcProxyProtocol.CatalogAction}' and '{OdbcProxyProtocol.ServerFactsAction}'.");
 
         var catalog = Read<OdbcProxyCatalogRequest>(request.Body.Span);
         var (caller, source) = Authorize(context, catalog.Source);
@@ -92,8 +98,27 @@ public sealed class OdbcProxyFlightServer(
         }
     }
 
-    public override Task ListActions(IAsyncStreamWriter<FlightActionType> responseStream, ServerCallContext context) =>
-        responseStream.WriteAsync(new FlightActionType(OdbcProxyProtocol.CatalogAction, "The tables and views of a source, each with its columns and primary key."));
+    private async Task ServerFactsAsync(FlightAction request, IAsyncStreamWriter<FlightResult> responseStream, ServerCallContext context)
+    {
+        var asked = Read<OdbcProxyFactsRequest>(request.Body.Span);
+        var (caller, source) = Authorize(context, asked.Source);
+        try
+        {
+            await using var connection = await DatabaseConnector.OpenAsync(source.Context, ProviderOf(source), cancellationToken: context.CancellationToken).ConfigureAwait(false);
+            var facts = await DatabaseConnector.ReadServerFactsAsync(connection, context.CancellationToken).ConfigureAwait(false);
+            await responseStream.WriteAsync(new FlightResult(ByteString.CopyFrom(OdbcProxyProtocol.Serialize(facts)))).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException and not RpcException)
+        {
+            throw Fail(ex, source.Name, caller);
+        }
+    }
+
+    public override async Task ListActions(IAsyncStreamWriter<FlightActionType> responseStream, ServerCallContext context)
+    {
+        await responseStream.WriteAsync(new FlightActionType(OdbcProxyProtocol.CatalogAction, "The tables and views of a source, each with its columns and primary key.")).ConfigureAwait(false);
+        await responseStream.WriteAsync(new FlightActionType(OdbcProxyProtocol.ServerFactsAction, "What a source's database says about itself: product, version, identifier quoting and case.")).ConfigureAwait(false);
+    }
 
     public override Task DoPut(FlightServerRecordBatchStreamReader requestStream, IAsyncStreamWriter<FlightPutResult> responseStream, ServerCallContext context) =>
         throw Refuse(StatusCode.PermissionDenied, OdbcProxyRules.ReadOnly, "The ODBC proxy only reads: it takes no data.");

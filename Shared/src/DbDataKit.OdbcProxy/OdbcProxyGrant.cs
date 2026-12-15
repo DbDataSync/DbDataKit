@@ -149,6 +149,7 @@ public sealed class OdbcProxyGrantValidator(string instanceId, IPairedClients co
         }
         catch (JsonException)
         {
+            // A malformed credential is refused; the refusal, logged by the server, is the record.
             return OdbcProxyGrantResult.Refused(OdbcProxyGrantFailure.Malformed, "the header is not JSON");
         }
         using (header)
@@ -159,6 +160,7 @@ public sealed class OdbcProxyGrantValidator(string instanceId, IPairedClients co
             }
             catch (JsonException)
             {
+                // A malformed credential is refused; the refusal, logged by the server, is the record.
                 return OdbcProxyGrantResult.Refused(OdbcProxyGrantFailure.Malformed, "the claims are not JSON");
             }
             using (claims)
