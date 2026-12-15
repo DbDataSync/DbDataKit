@@ -9,6 +9,10 @@ The single-server install is the three service types of plan 33, **DbDataKit (th
 
 Windows is the only platform with route A. The Linux zips of the Gateway and the Runner are installed with `install.sh`, see "Linux" below. Nothing here auto-approves a pairing: the person who runs the commands is the elevated administrator of the machine, a pairing code is made, used once and never written to a file, and the console pins each member's certificate.
 
+## Before either route: the state databases
+
+Each service keeps its state on SQL Server or PostgreSQL and stops at its first start until its database is named. Make an empty database for each service and name it in the machine variables `DBDATAKIT_STATE_<SERVICE>_ENGINE` and `DBDATAKIT_STATE_<SERVICE>_CONNECTION`, with the login's password in the service's own store, before the install starts the services (`docs/install.md`, "The state database of a service installed on its own", has the commands).
+
 ## Route A: one command
 
 In an elevated PowerShell, with [Scoop](https://scoop.sh) and the .NET 10 runtime (ASP.NET Core) installed:
@@ -56,7 +60,7 @@ dbdatakit-console instance add https://127.0.0.1:7840 --code <code> --name dbdat
 
 The code is single-use and expires in ten minutes; five wrong codes cancel all of a server's codes. The addresses are the members' default management listeners (`docs/suite-listeners-and-auth.md`): the Gateway's management API is on by default and answers on this machine only, https on 7822 with its generated certificate; the Runner's is `https://127.0.0.1:7840`. A Runner or Workspace that found its default port taken at its first start took the next free port of its sub-block and wrote it as the `listen:` line of its `server.yaml`: pair it by that address. A member moved to another address by its own setting is paired by that address. Before this release the defaults were 8480 (the console), 8482 (the identity home on its own), 8495 (the Runner) and 8471 (the Workspace); they are now 7800, 7819, 7840 and 7860 (`docs/install.md`, "Ports"). The ceilings (`--max-role`) are what a console administrator may use on that server, never what anyone holds; the Store takes `viewer,operator,author,approver,admin` and the Workspace `viewer,operator,author,admin`.
 
-**4. Check:** `dbdatakit-console instance list` shows each server with its product, version and whether it answers. The first administrator opens the setup link (`dbdatakit-console setup link` prints it again; the console also keeps it in `%ProgramData%\DbDataKit\server\FIRST-RUN.txt`). No state settings are written: every service starts on its SQLite default; `<program> state init` puts it in a shared database later.
+**4. Check:** `dbdatakit-console instance list` shows each server with its product, version and whether it answers. The first administrator opens the setup link (`dbdatakit-console setup link` prints it again; the console also keeps it in `%ProgramData%\DbDataKit\server\FIRST-RUN.txt`). No state settings are written: each service starts on the database named for it before the install (`docs/install.md`, "The state database of a service installed on its own").
 
 Repeating is safe. `service install` says a service is registered already, `instance list --offline` shows which members the console has, and a member that is listed is not paired again.
 

@@ -48,7 +48,33 @@ Before any of it is built, a spike proves the parts the design rests on, on Wind
 
 ## Proposed decisions
 
-None open.
+### CTRIMAGE-P61: a service installed on its own gets its state database from variables the administrator sets before the install (default, awaiting the owner)
+
+**Scenario.** Ana installs the suite on a Windows server with `scoop install -g dbdatakit-full`. Before that she makes four empty databases on her
+PostgreSQL server, sets the machine variables `DBDATAKIT_STATE_SERVER_ENGINE=postgres` and `DBDATAKIT_STATE_SERVER_CONNECTION=Host=db;Database=dbdatakit_console;Username=dbdatakit_console;Password=secret:dbdatakit:server:state:host`
+(and the same for `GATEWAY`, `RUNNER` and `WORKSPACE`), and stores each login's password with `<program> secret set dbdatakit:server:state:host`,
+run from the release's zips extracted to a folder of her own. The install then starts every service on its database. On Linux, Ben installs each
+service with `install.sh --system` and writes `/etc/<program>/state.env` (root, 0600: the two variables and `DBDATAKIT_STATE_LOGIN_PASSWORD`) with a
+drop-in `EnvironmentFile=` for each unit; he runs `setup single-server` with the console's file read first. No installer changed; the suite dry
+run's install legs do exactly this (`dist/tests/suite-state.ps1`, `dist/tests/suite-systemd-e2e.sh`), and `docs/install.md`, "The state database of
+a service installed on its own", says it.
+
+Why not `state init`: on Windows it writes the Gateway's `config\server.yaml` as the administrator, and the Gateway then cannot make its configuration
+repository in a folder another account owns. Why the Linux password is in a file and not in the service's store: `setup single-server` runs as root
+and reads the console's state, and the key ring refuses a key file another user owns (`KeyPermissionException ... is owned by another user`).
+
+**Options.**
+
+1. As built (the default): the administrator names the databases before the install, as above; the installers stay as they are. These install
+   paths are removed by CTRIMAGE-5 (the host service and the images replace them), so nothing is added to them.
+2. The installers ask for it: `setup single-server --state-engine --state-connection` and a password read once from standard input, which the setup
+   stores in each service's store, and the Scoop package reading the same from the administrator's environment. Simpler for Ana, but it adds options
+   to code CTRIMAGE-5 deletes (this option keeps and extends code that plan removes).
+3. On Linux, root may read a key ring another user owns, as Administrators may on Windows, so the password goes in each service's store there too;
+   a root `secret set` would then also write a file the service cannot read, unless the store gives a file it writes the owner of its folder.
+
+**Recommendation.** Option 1: the host service already names the state with nothing typed on Linux, and the Windows host (CTRHOST-2) will do the same
+there.
 
 ## Shared areas touched
 
