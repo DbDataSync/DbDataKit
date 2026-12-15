@@ -15,7 +15,8 @@ namespace DbDataKit.Host;
 /// in its record <c>&lt;folders&gt;/rollback/rollback.json</c> (<c>host-rollback/1</c>). Last it writes the new images into the settings file, so the
 /// host's next start makes each container from its new image, whose first start migrates the state. A rollback stops the services, puts the state
 /// database and the host folders back, and writes the old images into the settings file; the host's next start runs them on the restored state.
-/// The host service must be stopped while either runs (<see cref="HostLock"/>), since its watch would start the stopped services again.
+/// Its watch would start the stopped services again, so either runs with the host service stopped (<see cref="HostLock"/>), or inside it with its watch
+/// paused when the console asked for it (<see cref="HostUpgrades"/>).
 /// Design: docs/host-service.md#upgrade-to-a-release
 /// </summary>
 [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
@@ -28,6 +29,31 @@ public sealed partial class HostUpgrade(HostSettings settings, string settingsPa
 
     private string RecordPath => Path.Combine(Folder, "rollback.json");
 
+    /// <summary>
+    /// Whether the caller holds <see cref="HostLock"/> already: the host service, which runs an upgrade the console asked for with its watch paused
+    /// (<see cref="HostUpgrades"/>). Otherwise each command takes the lock, and refuses while the host service runs.
+    /// </summary>
+    public bool LockHeld { get; init; }
+
+    private IDisposable? Lock() => LockHeld ? null : HostLock.Acquire(settings.Folders);
+
+    /// <summary>The services whose image <paramref name="release"/> changes, with the old and the new image.</summary>
+    public IReadOnlyList<(string Service, string From, string To)> Changes(ReleaseImages release) =>
+        [.. settings.Services.Where(s => release.Images.TryGetValue(s.Name, out var image) && image != s.Image).Select(s => (s.Name, s.Image, release.Images[s.Name]))];
+
+    /// <summary>
+    /// Pulls each image of <paramref name="release"/> the machine does not run yet, and checks that the platform holds it under the digest the release
+    /// names; throws, naming each image that does not match, before anything is stopped.
+    /// </summary>
+    public async Task CheckImagesAsync(ReleaseImages release, CancellationToken cancel)
+    {
+        var problems = new List<string>();
+        foreach (var image in Changes(release).Select(c => c.To).Append(release.Runtime).Distinct(StringComparer.Ordinal))
+            if (await HostRelease.CheckImageAsync(platform, image, cancel) is { } problem) problems.Add(problem);
+        if (problems.Count > 0)
+            throw new HostUpgradeException($"The images of release {release.Version} do not match what it names, so the host upgrades nothing: {string.Join("; ", problems)}.");
+    }
+
     /// <summary>The way back an earlier upgrade kept, or null when there is none.</summary>
     public HostRollbackRecord? Pending() => File.Exists(RecordPath) ? HostRollbackRecord.Read(RecordPath) : null;
 
@@ -39,18 +65,13 @@ public sealed partial class HostUpgrade(HostSettings settings, string settingsPa
     /// <returns>The services whose image changes, with the old and the new image; empty when the machine runs the release already.</returns>
     public async Task<IReadOnlyList<(string Service, string From, string To)>> UpgradeAsync(ReleaseImages release, HostAdminLogin? admin, CancellationToken cancel)
     {
-        using var held = HostLock.Acquire(settings.Folders);
-        var changes = settings.Services.Where(s => release.Images.TryGetValue(s.Name, out var image) && image != s.Image)
-            .Select(s => (Service: s.Name, From: s.Image, To: release.Images[s.Name])).ToList();
+        using var held = Lock();
+        var changes = Changes(release);
         var runtimeChanges = release.Runtime != settings.Runtime;
         if (changes.Count == 0 && !runtimeChanges) return [];
 
         // the release, checked by the host itself: each image the platform holds after the pull is the one the release names
-        var problems = new List<string>();
-        foreach (var image in changes.Select(c => c.To).Append(release.Runtime).Distinct(StringComparer.Ordinal))
-            if (await HostRelease.CheckImageAsync(platform, image, cancel) is { } problem) problems.Add(problem);
-        if (problems.Count > 0)
-            throw new HostUpgradeException($"The images of release {release.Version} do not match what it names, so the host upgrades nothing: {string.Join("; ", problems)}.");
+        await CheckImagesAsync(release, cancel);
 
         var state = await WayBackAsync(admin, cancel);
         if (Pending() is { } earlier)
@@ -96,7 +117,7 @@ public sealed partial class HostUpgrade(HostSettings settings, string settingsPa
     /// </summary>
     public async Task<HostRollbackRecord> RollbackAsync(HostAdminLogin? admin, CancellationToken cancel)
     {
-        using var held = HostLock.Acquire(settings.Folders);
+        using var held = Lock();
         var record = Pending() ?? throw new HostUpgradeException($"There is no upgrade to roll back: {RecordPath} is not there.");
         var state = await WayBackAsync(admin, cancel);
         if (state.Kind != record.StateKind || state.Copy != record.Copy)
@@ -117,7 +138,7 @@ public sealed partial class HostUpgrade(HostSettings settings, string settingsPa
     /// <summary>Keeps the upgrade: drops the way back the record names, the snapshot or the copy and the host folders' copies.</summary>
     public async Task<HostRollbackRecord> FinishAsync(HostAdminLogin? admin, CancellationToken cancel)
     {
-        using var held = HostLock.Acquire(settings.Folders);
+        using var held = Lock();
         var record = Pending() ?? throw new HostUpgradeException($"There is no way back to drop: {RecordPath} is not there.");
         await (await WayBackAsync(admin, cancel)).DropAsync(cancel);
         Directory.Delete(Folder, recursive: true);

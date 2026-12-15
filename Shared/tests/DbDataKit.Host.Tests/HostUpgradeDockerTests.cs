@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Json.Nodes;
 using DbDataKit.Hosting.Startup;
 using DbDataKit.Sandbox;
+using DbDataKit.Secrets.Store;
 using Microsoft.Data.SqlClient;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 using PostgresDefaults = DbDataKit.Dialect.PostgresDefaults;
@@ -79,6 +80,71 @@ public sealed class HostUpgradeDockerTests : IClassFixture<HostUpgradeDockerTest
             $"SELECT v || ' ' || (SELECT count(*) FROM pg_tables WHERE tablename = 'migrated') FROM {login}_test.version"], Cancel)).Stdout.Trim();
 
         await UpgradeAndRollBackAsync(platform, path, v1, v2, admin: null, Version, beforeStart: null);
+    }
+
+    [Fact]
+    public async Task The_console_asks_the_host_for_a_release_which_the_host_upgrades_to_with_its_watch_stopped_and_then_for_its_rollback()
+    {
+        engine.Need();
+        var docker = engine.Docker!;
+        await engine.EnsureImageAsync(PostgresImage, Cancel);
+        var postgres = (await docker.InspectImageAsync(PostgresImage, Cancel))!["Id"]!.GetValue<string>();
+        var login = HostStateServer.LoginOf("runner");
+        string Query(string sql) => $"psql -X -q -tA -v ON_ERROR_STOP=1 -h state -U {login} -d dbdatakit -c \"{sql}\"";
+        var connect = $"umask 077; printf '*:*:*:{login}:%s\\n' \"$(cat /volume/secret)\" > /tmp/pgpass; export PGPASSFILE=/tmp/pgpass";
+        var v1 = await StandInAsync(postgres, 1, login, connect, Query, Cancel);
+        var v2 = await StandInAsync(postgres, 2, login, connect, Query, Cancel);
+        var path = WriteSettings(v1, $"state:\n  engine: postgres\n  image: {postgres}\n");
+        var platform = new DockerServiceContainers(docker);
+        var state = $"{prefix}-state";
+        async Task<string> Version() => (await docker.ExecAsync(state, ["psql", "-X", "-tA", "-U", PostgresDefaults.Superuser, "-d", "dbdatakit", "-c",
+            $"SELECT v || ' ' || (SELECT count(*) FROM pg_tables WHERE tablename = 'migrated') FROM {login}_test.version"], Cancel)).Stdout.Trim();
+        // the release: the Runner on the new image, the runtime unchanged. Images built here have no digest a release could name, so the release is
+        // given as fetched; the fetch and its check against SHA256SUMS are HostUpgradesTests'
+        const string release = "2026.12.20.900";
+        var fetched = new ReleaseImages(release, new Dictionary<string, string> { ["runner"] = v2 }, v1, "docker.io/library/postgres@sha256:" + new string('6', 64));
+
+        var container = $"{prefix}-runner";
+        await ReadyAsync(container, await StartAsync(platform, path, null));
+        Assert.Equal("1 0", await Version());
+
+        // the host as serve runs it: the console's endpoint and the Gateway's, and the upgrades handed to its loop
+        var upgrades = new HostUpgrades(Settings(path), path, platform)
+        {
+            Stopping = Cancel,
+            Fetch = (_, version, _) => version == release ? Task.FromResult(fetched) : throw new HostSettingsException($"no release {version}"),
+        };
+        var api = new HostApi(_ => new byte[32]) { Upgrades = upgrades, Stopping = Cancel };
+        var console = HostApiSocket.Serve(api, "console", Path.Combine(root, "c.sock"), Cancel);
+        var gateway = HostApiSocket.Serve(api, "gateway", Path.Combine(root, "g.sock"), Cancel);
+        async Task ServeLoopAsync()
+        {
+            var watch = upgrades.WatchToken(Cancel);
+            await Task.Delay(Timeout.Infinite, watch).ContinueWith(_ => { }, TaskScheduler.Default);
+            Assert.True(await upgrades.RunWaitingAsync(Cancel), "the host handed serve no work");
+            await upgrades.Settled;
+            upgrades.Settings = Settings(path);
+        }
+
+        Assert.Contains("only the console's may", Assert.Throws<InvalidOperationException>(() => HostApiProtocol.AskUpgrade(gateway, "release", release, TimeSpan.FromSeconds(10))).Message);
+        var accepted = HostApiProtocol.AskUpgrade(console, "release", release, TimeSpan.FromSeconds(10));
+        Assert.Equal(v2, accepted["changes"]![0]!["to"]!.GetValue<string>());
+        await ServeLoopAsync();
+
+        var status = HostApiProtocol.GetUpgrade(console, TimeSpan.FromSeconds(10))!;
+        Assert.True(status["last"]!["problem"] is null, status["last"]!["problem"]?.GetValue<string>());
+        Assert.Equal(release, status["wayBack"]!["release"]!.GetValue<string>());
+        Assert.Equal(v2, Settings(path).Services.Single().Image);
+        Assert.False((await docker.InspectAsync(container, Cancel))["State"]!["Running"]!.GetValue<bool>(), "the upgrade left the runner running");
+        await ReadyAsync(container, await StartAsync(platform, path, null));
+        Assert.Equal("2 1", await Version());
+
+        HostApiProtocol.AskUpgrade(console, "rollback", null, TimeSpan.FromSeconds(10));
+        await ServeLoopAsync();
+        Assert.True(HostApiProtocol.GetUpgrade(console, TimeSpan.FromSeconds(10))!["last"]!["problem"] is null);
+        Assert.Equal(v1, Settings(path).Services.Single().Image);
+        await ReadyAsync(container, await StartAsync(platform, path, null));
+        Assert.Equal("1 0", await Version());
     }
 
     [Fact]

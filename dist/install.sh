@@ -330,8 +330,9 @@ if [ "${HOST_SERVICE:-0}" = 1 ] && [ "$SYSTEM" = 1 ] && [ "$(uname -s)" = Linux 
     [ "$STATE_DATABASE_GIVEN" = 0 ] || echo "Note: --state-database is for a new host.yaml; the one that is there was kept as it is." >&2
     echo "The install started nothing. If the host service is not running, start it: systemctl enable --now --no-block $EXE"
   elif [ "$STATE_DATABASE" = none ]; then
-    echo "Before the first start, name the state database in host.yaml and make each service's login (docs/host-service.md, \"Install it on Linux\")."
+    echo "Before the first start, name the state database in host.yaml (docs/host-service.md, \"Install it on Linux\")."
     echo "Then start the host service, which starts the services and joins them to the console: systemctl enable --now --no-block $EXE"
+    echo "Then make each service's login through an administrator's login of that server, its password on standard input: $EXE state logins --admin <login>"
   elif [ -n "$SYSTEMD_DIR" ] || [ ! -d /run/systemd/system ] || ! command -v systemctl >/dev/null 2>&1 || [ "$PLATFORM_ANSWERS" = 0 ]; then
     echo "Start the host service, which starts the state database and the services and joins them to the console: systemctl enable --now --no-block $EXE"
   else
