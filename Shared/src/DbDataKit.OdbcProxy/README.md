@@ -1,0 +1,33 @@
+# DbDataKit.OdbcProxy
+
+The protocol of the ODBC proxy: a program on a Windows machine that reads data sources through that machine's ODBC drivers for the suite's services,
+which run in Linux containers. This library has both ends of it. A host serves the proxy with `OdbcProxyListener` and `OdbcProxyFlightServer`; a
+caller reads a source with `OdbcProxyConnection`, a database connection of the database connection API; a console signs a caller's credential with
+`OdbcProxyGrantIssuer`.
+
+How the protocol works, what a caller needs and what the proxy refuses is described in `docs/odbc-proxy.md`.
+
+## Serving
+
+```csharp
+var builder = WebApplication.CreateSlimBuilder();
+builder.WebHost.ConfigureKestrel(k => OdbcProxyListener.Listen(k, port, certificate));
+builder.Services.AddOdbcProxy(new OdbcProxyGrantValidator(instanceId, pairedConsoles), sources);
+var app = builder.Build();
+app.MapOdbcProxy();
+await app.RunAsync();
+```
+
+`sources` names each source the proxy serves with its connection (`OdbcProxySource`); a source must be read-only. `pairedConsoles` are the consoles
+whose credentials the proxy accepts.
+
+## Reading
+
+```csharp
+await using var connection = new OdbcProxyConnection(new OdbcProxyEndpoint(address, proxyFingerprint), "sales", groupCertificate, grant);
+await using var result = await connection.QueryAsync(new DatabaseCommand("SELECT id, name FROM customers WHERE region = @region",
+    new Dictionary<string, object?> { ["region"] = "east" }));
+```
+
+A write or a statement is refused on the connection itself. A failure is a `ConnectionApiException`: a refusal of the proxy has the rule it named as
+its code (`OdbcProxyRules`), and a failure of the source keeps the kind and code the proxy classified it with.

@@ -21,7 +21,7 @@ public sealed class WorkerQueryExecutor(IWorkerLink link, string connectionStrin
 
     /// <summary>A worker status that carries a classified failure becomes that failure again (kind and code); anything else passes through.</summary>
     internal static Exception Map(Exception ex) =>
-        ex is RpcException rpc && FailureTranslator.FromTrailers(rpc.Trailers, Odbc) is { } failure ? new DbDataKit.Connections.ConnectionFailureException(failure) : ex;
+        ex is RpcException rpc && DbDataKit.Connections.FlightSql.FailureTrailers.FromTrailers(rpc.Trailers, Odbc) is { } failure ? new DbDataKit.Connections.ConnectionFailureException(failure) : ex;
 
     private static async Task<T> GuardAsync<T>(Func<Task<T>> call)
     {

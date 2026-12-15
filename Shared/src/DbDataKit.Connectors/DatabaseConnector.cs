@@ -63,6 +63,15 @@ public static class DatabaseConnector
     internal const string OdbcEngine = EngineNames.Odbc;
 
     /// <summary>
+    /// What the database of a connection this connector opened says about itself (<see cref="ServerFacts"/>): product, version and, for an ODBC data source, how the driver quotes identifiers and cases names.
+    /// It is read with the engine's catalog reader, as the catalog is. A connection of another kind is refused with <see cref="ArgumentException"/>.
+    /// </summary>
+    public static Task<ServerFacts> ReadServerFactsAsync(IDatabaseConnection connection, CancellationToken cancellationToken = default) =>
+        connection is DatabaseConnection opened
+            ? opened.ReadServerFactsAsync(cancellationToken)
+            : throw new ArgumentException("Only a connection DatabaseConnector opened can be asked for its server's facts.", nameof(connection));
+
+    /// <summary>
     /// The catalog reader of an engine over an open connection; an engine with no reader of its own is read through <c>INFORMATION_SCHEMA</c>. An ODBC data source is read with the driver's catalog functions (<see cref="OdbcCatalogReader"/>)
     /// on a connection of its own, opened here with <paramref name="odbcLogin"/> and closed when the reader is disposed. A Flight SQL server has no reader here: its catalog is read with the protocol's metadata calls (<see cref="FlightSqlCatalog"/>).
     /// </summary>
@@ -269,6 +278,25 @@ internal sealed class DatabaseConnection : IDatabaseConnection
             await _gate.DisposeAsync().ConfigureAwait(false);
         }
         finally { _catalogLogin?.Dispose(); }
+    }
+
+    internal async Task<ServerFacts> ReadServerFactsAsync(CancellationToken cancellationToken)
+    {
+        if (_connection is FlightSqlConnection)
+            throw ApiFailures.Refused(ConnectionApiFailureKind.Unsupported, "engine-facts", "A Flight SQL connection reports its server's facts through the protocol's own metadata calls.");
+        try
+        {
+            var reader = await DatabaseConnector.CatalogReaderOfAsync(Engine, _connection, _dialect, _catalogLogin, TimeSpan.FromSeconds(_commandSeconds), cancellationToken).ConfigureAwait(false);
+            try
+            {
+                return await reader.GetServerFactsAsync(cancellationToken).ConfigureAwait(false);
+            }
+            finally
+            {
+                if (reader is IAsyncDisposable owned) await owned.DisposeAsync().ConfigureAwait(false);
+            }
+        }
+        catch (Exception e) when (e is not OperationCanceledException || !cancellationToken.IsCancellationRequested) { throw Classified(e); }
     }
 
     internal ConnectionApiException Classified(Exception e) => e switch
