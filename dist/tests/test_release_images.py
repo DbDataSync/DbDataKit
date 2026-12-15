@@ -17,7 +17,9 @@ def ref(name, digit="a"):
     return f"ghcr.io/example/dbdatakit-{name}@sha256:{digit * 64}"
 
 
-EVERY = {"console": ref("console"), "gateway": ref("gateway"), "runner": ref("runner"), "workspace": ref("workspace"), "runtime": ref("runtime")}
+STATE = "docker.io/library/postgres@sha256:" + "c" * 64
+EVERY = {"console": ref("console"), "gateway": ref("gateway"), "runner": ref("runner"), "workspace": ref("workspace"), "runtime": ref("runtime"),
+         "state": STATE}
 
 
 def run(*args):
@@ -38,10 +40,11 @@ class WriteTests(unittest.TestCase):
         out, r = self.write(images)
         self.assertEqual(0, r.returncode, r.stderr)
         document = json.loads(out.read_text(encoding="utf-8"))
-        self.assertEqual({"schema": "release-images/1", "version": "2026.12.13.1415", "commit": COMMIT, "images": images}, document)
+        self.assertEqual({"schema": "release-images/2", "version": "2026.12.13.1415", "commit": COMMIT, "images": images}, document)
         r = run("check", str(out))
         self.assertEqual(0, r.returncode, r.stderr)
         self.assertIn(ref("runtime"), r.stdout)
+        self.assertIn(STATE, r.stdout)
 
     def test_a_beta_and_a_snapshot_version_are_release_versions(self):
         for version in ("2026.12.13.1415-beta", "2026.12.13.1415-snapshot.g0123456"):
@@ -63,6 +66,14 @@ class WriteTests(unittest.TestCase):
         self.assertIn("`images` has no `runtime`", r.stderr)
         self.assertFalse(out.exists())
 
+    def test_a_release_without_the_state_database_s_image_is_refused(self):
+        images = dict(EVERY)
+        del images["state"]
+        out, r = self.write(images)
+        self.assertNotEqual(0, r.returncode)
+        self.assertIn("`images` has no `state`", r.stderr)
+        self.assertFalse(out.exists())
+
     def test_an_unknown_image_is_refused(self):
         _, r = self.write(dict(EVERY, store=ref("store")))
         self.assertNotEqual(0, r.returncode)
@@ -70,11 +81,11 @@ class WriteTests(unittest.TestCase):
 
     def test_check_names_the_file_and_what_is_wrong(self):
         path = self.tmp / "images.json"
-        path.write_text(json.dumps({"schema": "release-images/2", "version": "2026.12.13.1415", "commit": COMMIT, "images": EVERY}), encoding="utf-8")
+        path.write_text(json.dumps({"schema": "release-images/1", "version": "2026.12.13.1415", "commit": COMMIT, "images": EVERY}), encoding="utf-8")
         r = run("check", str(path))
         self.assertNotEqual(0, r.returncode)
         self.assertIn(str(path), r.stderr)
-        self.assertIn("`schema` is 'release-images/2'", r.stderr)
+        self.assertIn("`schema` is 'release-images/1', and this file must be 'release-images/2'", r.stderr)
 
 
 class PinRuntimeTests(unittest.TestCase):

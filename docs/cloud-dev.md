@@ -5,6 +5,9 @@ them as one development instance. You see the console through screenshots from t
 and the session calls the instance's MCP tools through two development MCP servers: the console's tools as its administrator, and the Gateway's `mcp` module as an end user. The instance and the MCP servers work the same in a
 cloud session and on a developer's own machine. None of it ships in a release.
 
+The same checkout also builds the services' images and starts them under the host service, as an install runs them
+([The images under the host service](#the-images-under-the-host-service)).
+
 ## The loop
 
 1. The session starts. In a cloud session the start hook builds the instance in the background (below).
@@ -345,6 +348,188 @@ tools changes, `scripts/check_dev_mcp_tools.py` names this file too. Start the i
 $ python3 -I scripts/dev-gateway-mcp.py --write-tools
 dev-gateway-mcp: 24 tools written to scripts/dev-gateway-mcp-tools.json
 ```
+
+## The images under the host service
+
+The development instance runs the services as processes. To try what an install runs instead, build the services' images from the checkout and
+start them with the host service ([host-service.md](host-service.md)): the images of `dist/images`, the host's fixed options for each container, the
+join of each service to the console, and the PostgreSQL container the host starts for their state. In a cloud session the whole of it takes about
+five minutes.
+
+The host runs as root. In a cloud session the session's commands already run as root. On your own machine, run the commands below in a root shell
+(`sudo -s`), with Docker or rootful Podman installed.
+
+### What a cloud session cannot do
+
+- **Pull from Docker Hub.** Docker Hub answers an anonymous pull with `429 Too Many Requests`. Pull its images through `mirror.gcr.io` and tag them
+  with their usual name:
+
+  ```
+  $ docker pull mirror.gcr.io/library/postgres:17 && docker tag mirror.gcr.io/library/postgres:17 postgres:17
+  ```
+
+  The .NET images come from `mcr.microsoft.com`, which answers.
+- **Download over https in an image's build.** The session's proxy answers each https connection with a certificate of its own, and the containers
+  of a build do not trust it. A plain `docker build -f dist/images/Dockerfile.base .` stops at its first download: `npm ci` fails, and Bun, DuckDB and
+  the polyglot-sql library fail with `curl: (60) SSL certificate problem: self-signed certificate in certificate chain`. So you build the programs on
+  the machine, whose tools trust the proxy, and hand them to the image's build (below).
+- **Install packages from a mirror the session's network refuses.** The base image's last stage installs its packages from Ubuntu's mirror over
+  plain http (`apt-install: installed unixodbc ... from the package mirror`). In a session whose network refuses that, `apt-get` fails with
+  `403 Forbidden` and the base image cannot be built there. Build it on a machine that reaches Ubuntu's mirror.
+
+### Build the images
+
+1. Start Docker when `docker info` cannot connect (a cloud session starts with its daemon stopped), and pull PostgreSQL through the mirror:
+
+   ```
+   $ (nohup dockerd > /tmp/dockerd.log 2>&1 &); sleep 8; docker info
+   $ docker pull mirror.gcr.io/library/postgres:17 && docker tag mirror.gcr.io/library/postgres:17 postgres:17
+   ```
+
+2. Build the programs on the machine. These are the steps of the stage `build` of `dist/images/Dockerfile.base`; when that stage changes, compare
+   them with it. The folder is outside the checkout, because the base image's build reads the whole checkout and would copy the folder each time:
+
+   ```
+   $ out=/tmp/dbdatakit-images
+   $ mkdir -p "$out/out" "$out/licenses/DbDataKit"
+   $ scripts/web-install.sh
+   $ (cd Shared/web && npm run build -w @dbdatakit/console && npm run build -w @dbdatakit/view-app)
+   $ scripts/fetch-duckdb.sh linux-x64 && DbDataBuild/scripts/fetch-native.sh linux-x64 && scripts/fetch-bun.sh linux-x64
+   $ for service in console:DbDataKit/src/DbDataKit.Server gateway:DbDataGateway/src/DbDataGateway.Server \
+         runner:DbDataRunner/src/DbDataRunner.Server workspace:DbDataWorkspace/src/DbDataWorkspace.Server; do
+       dotnet publish "${service#*:}" -c Release -r linux-x64 --self-contained false -p:SkipWebBuild=true \
+         -p:DebugType=none -p:DebugSymbols=false -o "$out/out/${service%%:*}"
+     done
+   $ rm -f "$out"/out/*/web.config "$out"/out/*/runtimes/*/native/.polyglot-commit
+   $ cp -r Shared/web/console/dist "$out/out/console/wwwroot"
+   $ cp -r Shared/web/view-app/dist "$out/out/gateway/apps-views"
+   $ mkdir -p "$out/out/workspace/bun" && cp .bun/linux-x64/bun bun.pin "$out/out/workspace/bun/"
+   $ cp -r licenses/native/. "$out/licenses/" && cp LICENSE "$out/licenses/DbDataKit/LICENSE"
+   ```
+
+   When other builds run on the machine, run the `dotnet` and `npm` commands through `scripts/build-slot.sh`
+   ([agent-workflow.md](agent-workflow.md)). In a cloud session the step took about 3 minutes.
+
+3. Build the base image from that folder, then the four services' images and the runtime image of sandboxed runs, and check them:
+
+   ```
+   $ docker build -f dist/images/Dockerfile.base --build-context build=/tmp/dbdatakit-images -t dbdatakit-base:dev .
+   $ for image in console gateway runner workspace; do
+       docker build -f "dist/images/Dockerfile.$image" -t "dbdatakit-$image:dev" dist/images
+     done
+   $ docker build -f dist/images/Dockerfile.runtime -t dbdatakit-runtime:dev dist/images
+   $ dist/images/check-images.sh dev
+   check-images.sh: the images :dev passed
+   ```
+
+   `--build-context build=<folder>` takes the place of the stage `build`, so Docker builds neither that stage nor the stages `web` and `bun` it
+   reads. The base image's last stage still installs its packages and makes the services' users. On a machine whose containers reach npm, GitHub and
+   NuGet, leave out step 2 and `--build-context`, and the Dockerfile builds the programs itself.
+
+4. Publish the host service's program:
+
+   ```
+   $ dotnet publish DbDataHost/src/DbDataHost -c Release -o /tmp/dbdatakit-host
+   ```
+
+   The program runs on the machine's .NET. When .NET is installed for your own account only, give a root shell its folder:
+   `export DOTNET_ROOT=<the folder that holds dotnet>`.
+
+### Start them under the host service
+
+Write the host's settings file. It names each image by its id, since the host refuses a tag, and has the host start its own PostgreSQL container
+for the services' state. Keep it in a folder of its own, owned by root and written by root alone ([host-service.md](host-service.md#the-host-folders)),
+so `/etc/dbdatakit` stays free for an install of the host service:
+
+```
+$ mkdir -m 0755 /etc/dbdatakit-dev
+$ image() { docker image inspect --format '{{.Id}}' "$1"; }
+$ cat > /etc/dbdatakit-dev/host.yaml <<EOF
+schema: host/1
+folders: /etc/dbdatakit-dev
+runtime: $(image dbdatakit-runtime:dev)
+services:
+  console:
+    image: $(image dbdatakit-console:dev)
+    publish: [7800]
+  gateway:
+    image: $(image dbdatakit-gateway:dev)
+  runner:
+    image: $(image dbdatakit-runner:dev)
+  workspace:
+    image: $(image dbdatakit-workspace:dev)
+state:
+  engine: postgres
+  image: $(image postgres:17)
+EOF
+$ /tmp/dbdatakit-host/dbdatakit check --settings /etc/dbdatakit-dev/host.yaml
+The settings in /etc/dbdatakit-dev/host.yaml are right, and the container platform answers on /var/run/docker.sock.
+```
+
+The console publishes port 7800, the port of the development instance's console. Stop the development instance first
+(`scripts/dev-instance.sh stop`), or write `publish: []` to publish nothing.
+
+Start the host, with its output in a file:
+
+```
+$ /tmp/dbdatakit-host/dbdatakit serve --settings /etc/dbdatakit-dev/host.yaml > /tmp/dbdatakit-host.log 2>&1 &
+```
+
+The host starts the state container and the console, makes each service's login in the state database, writes each service's join request and
+starts the Gateway, the Runner and the Workspace. In a cloud session the four answered their health checks within 30 seconds, and each had joined the
+console:
+
+```
+$ /tmp/dbdatakit-host/dbdatakit status --settings /etc/dbdatakit-dev/host.yaml
+console    running, healthy
+gateway    running, healthy
+runner     running, healthy
+workspace  running, healthy
+state      running
+$ docker exec dbdatakit-console dbdatakit-console instance list
+gateway  https://gateway:7822/  dbdatakit-gateway 1.0.0  ready  generation 1  id gateway-05f7d38768784929a5ead6bc8fc3d36e
+runner  https://runner:7840/  dbdatakit-runner 0.1.0  ready  generation 1  id runner-6ae03c6b0e84440d849bcb8fa434de7d
+workspace  https://workspace:7860/  dbdatakit-workspace 0.1.0  ready  generation 1  id workspace-4914810555dc44b38e91ea796a6eaddb
+```
+
+The services run as an install runs them, without development mode. The console at `https://localhost:7800` asks people to sign in, and its first
+administrator comes in through the setup link in `/etc/dbdatakit-dev/console/FIRST-RUN.txt`. The development MCP servers reach the development
+instance only, never these containers.
+
+### After a change
+
+Build the programs and the images again (steps 2 and 3), put the new image ids in `host.yaml`, and start the host again. Stopping the host leaves
+the containers running. At its start the host replaces the container of each service whose image changed, keeps that service's volume, and adopts
+the others:
+
+```
+$ pkill -f 'dbdatakit serve --settings /etc/dbdatakit-dev/host.yaml'
+$ /tmp/dbdatakit-host/dbdatakit serve --settings /etc/dbdatakit-dev/host.yaml > /tmp/dbdatakit-host.log 2>&1 &
+$ cat /tmp/dbdatakit-host.log
+info: DbDataKit.Host.ServiceHost[0] The host adopts the console's running container dbdatakit-console.
+...
+info: DbDataKit.Host.ServiceHost[0] The host replaces the runner's container dbdatakit-runner: the settings changed (image sha256:b4dc575be728...).
+info: DbDataKit.Host.ServiceHost[0] The host started the runner (sha256:b4dc575be728...) in the container dbdatakit-runner.
+...
+```
+
+The Runner keeps its join and its login: the console still lists it as ready.
+
+### Remove them
+
+Stop the host, then remove what it made (each carries the label `dbdatakit.host`), its folder, the build's folders and the images:
+
+```
+$ pkill -f 'dbdatakit serve --settings /etc/dbdatakit-dev/host.yaml'
+$ docker rm -f $(docker ps -aq --filter label=dbdatakit.host)
+$ docker network rm $(docker network ls -q --filter label=dbdatakit.host)
+$ docker volume rm $(docker volume ls -q --filter label=dbdatakit.host)
+$ rm -rf /etc/dbdatakit-dev /tmp/dbdatakit-images /tmp/dbdatakit-host /tmp/dbdatakit-host.log
+$ docker rmi dbdatakit-base:dev dbdatakit-console:dev dbdatakit-gateway:dev dbdatakit-runner:dev dbdatakit-workspace:dev dbdatakit-runtime:dev
+```
+
+The containers have fixed names (`dbdatakit-console`, `dbdatakit-state`), so one host runs on a machine at a time. `DbDataHost/tests/check-images.sh`
+uses the same names: run it once these are removed.
 
 ## When a step fails
 

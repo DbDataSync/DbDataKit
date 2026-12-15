@@ -17,16 +17,16 @@ its own user; each run sees only its own folder and reaches the Runner's socket 
 - On Linux, a Runner or a Workspace in a container of the host service asks the host for each run through its endpoint (`docs/host-service.md`,
   "Sandboxed runs"): the host checks the request with `SandboxRequestCheck`, starts the run from the image `runtime` of `host.yaml` with a fresh
   volume, copies the files in and out with `tar` in the run's container, carries the run's connections to the service, and keeps each service's
-  shares as volumes it filled once. A service outside a host container still asks the launcher.
+  shares as volumes it filled once, from folders and regular files only, as the launcher seals a shared folder. Two runs at once see neither each
+  other's files nor any service's socket (a Docker test). A service outside a host container still asks the launcher.
 - gVisor is optional on Linux (`install-gvisor.sh`); wslc cannot run it. SANDBOX-29 registers `runsc` with `--host-uds=open`.
 
 ## Tasks
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
-| CTRSANDBOX-2 | Run isolation on Linux: the volume per run, the run's channel through the relay and the host, and each service's shares as sealed read-only volumes are built (`docs/host-service.md`, "Sandboxed runs"); left: the launcher's rules for sealed shared folders and no listing checked and restated for the host's volumes, and two runs at once kept apart (SANDBOX-13 then removes a share's volume) | none | M | a test checks that run A sees neither run B's files nor any service's socket |
 | CTRSANDBOX-3 | gVisor on Linux: when `runsc` is registered with Docker, the host uses it for runs (with `--host-uds=open`, SANDBOX-29's registration); when it is not, the host warns once at start | SANDBOX-29 | S | tests of both cases |
-| CTRSANDBOX-4 | Runs from the containers on Windows with wslc: the Runner's container asks the host for a run in the wslc session, with a volume per run and the run's channel as on Linux; the relay stays as the run's channel, carried by the host as on Linux, and the relay's old path through a folder shared from Windows goes | CTRHOST-2, CTRSANDBOX-2 | M | a task declaring `hosted-connections` runs sandboxed from a Runner container in a job of `sandbox-wslc.yml`; the relay's old run path is gone |
+| CTRSANDBOX-4 | Runs from the containers on Windows with wslc: the Runner's container asks the host for a run in the wslc session, with a volume per run and the run's channel as on Linux; the relay stays as the run's channel, carried by the host as on Linux, and the relay's old path through a folder shared from Windows goes | CTRHOST-2 | M | a task declaring `hosted-connections` runs sandboxed from a Runner container in a job of `sandbox-wslc.yml`; the relay's old run path is gone |
 
 ## Open designs
 

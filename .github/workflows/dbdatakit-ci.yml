@@ -294,7 +294,8 @@ jobs:
   # licence (check-image.sh); each service's image runs as its own user; the runtime image has tar, its own unprivileged user, no entry point and none
   # of the services' programs. The console's image becomes healthy on its own and serves its web app. Then the host service starts the same images
   # and joins the services to the console (DbDataHost/tests/check-images.sh), and last the install on Linux: install.sh --system installs the host
-  # service from a release made on the runner, and the unit starts the four services, which answer their health checks and join the console
+  # service from a release made on the runner and starts its unit, which starts the state container and the four services, which answer their
+  # health checks and join the console
   # (DbDataHost/tests/check-install.sh; docs/host-service.md, "Install it on Linux").
   images:
     needs: changes
@@ -376,10 +377,12 @@ jobs:
           sudo env "DOTNET_ROOT=$(dirname "$(readlink -f "$(command -v dotnet)")")" DbDataHost/tests/check-state.sh "$RUNNER_TEMP/host/dbdatakit" postgres runner=dbdatakit-runner:dev
           sudo env "DOTNET_ROOT=$(dirname "$(readlink -f "$(command -v dotnet)")")" DbDataHost/tests/check-state.sh "$RUNNER_TEMP/host/dbdatakit" mssql workspace=dbdatakit-workspace:dev
       # The install on Linux from a release made here: the images pushed to a registry on the runner and named by their digests in images.json,
-      # the host's self-contained zip, install.sh --system, then the unit dbdatakit starts the services (DbDataHost/tests/check-install.sh)
-      - name: install.sh installs the host service, and its unit starts the four services, which join the console
+      # with PostgreSQL's as the state database's, and the host's self-contained zip. install.sh --system --state-database none starts nothing;
+      # install.sh --system starts the unit itself, which starts the state container and the four services (DbDataHost/tests/check-install.sh)
+      - name: install.sh installs the host service and starts the four services on its state container, which join the console
         run: |
           version="$(date -u +%Y.%-m.%-d.%H%M)"
           DbDataHost/scripts/package.sh "$version" "$RUNNER_TEMP/host-release"
           sudo DbDataHost/tests/check-install.sh "$RUNNER_TEMP/host-release" "$version" "$GITHUB_SHA" console=dbdatakit-console:dev \
-            gateway=dbdatakit-gateway:dev runner=dbdatakit-runner:dev workspace=dbdatakit-workspace:dev runtime=dbdatakit-runtime:dev
+            gateway=dbdatakit-gateway:dev runner=dbdatakit-runner:dev workspace=dbdatakit-workspace:dev runtime=dbdatakit-runtime:dev \
+            state=postgres:17

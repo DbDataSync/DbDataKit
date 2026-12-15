@@ -10,15 +10,36 @@ namespace DbDataKit.Host;
 
 /// <summary>
 /// The host API as the host serves it: each connection a container's relay carried is answered for that container's service, which the relay that
-/// carried it names, never what a request says (<see cref="HostApiProtocol"/> has the calls): <c>key</c> gives a service its own key and refuses it
-/// another service's, and <c>state</c> gives the state database the host's settings name, with no login and no password. The Runner's and the
-/// Workspace's containers also ask for sandboxed runs (<c>limits</c>, <c>share</c>, <c>run</c>), which <see cref="Runs"/> serves; a <c>share</c> or a
-/// <c>run</c> takes the rest of its connection.
+/// carried it names, never what a request says (<see cref="HostApiProtocol"/> has the calls). What each container may ask is fixed by
+/// <see cref="HostApiCalls"/>: <c>key</c> gives a service its own key and refuses it another service's, <c>state</c> gives the state database the
+/// host's settings name, with no login and no password, <c>health</c> reports the caller's own container (every service's to the console), and
+/// <c>logs</c> gives the caller's own container's output and never another's. The Runner's and the Workspace's containers also ask for sandboxed runs
+/// (<c>limits</c>, <c>share</c>, <c>run</c>), which <see cref="Runs"/> serves; a <c>share</c> or a <c>run</c> takes the rest of its connection. No call
+/// starts, stops or upgrades a container. The host answers the requests of its own version of the API and of the one before it.
 /// Design: docs/host-service.md#the-host-api
 /// </summary>
 public sealed class HostApi(Func<string, byte[]> serviceKey, ILogger? log = null)
 {
     private readonly ILogger log = log ?? NullLogger.Instance;
+
+    /// <summary>The most lines of output one <c>logs</c> call gives.</summary>
+    public const int MaxLogLines = 1000;
+
+    /// <summary>
+    /// The versions of the host API this host answers, oldest first: <see cref="HostApiProtocol.PreviousVersion"/> and <see cref="HostApiProtocol.Version"/>.
+    /// A host given only the previous version answers as the host of the release before did, calls and refusals alike, which is how an image is tested
+    /// against that host.
+    /// </summary>
+    public IReadOnlyList<int> Versions { get; init; } = [HostApiProtocol.PreviousVersion, HostApiProtocol.Version];
+
+    /// <summary>Each service's state as the host sees it, which the call <c>health</c> answers; null for a host that reports none.</summary>
+    public Func<CancellationToken, Task<IReadOnlyList<ServiceStatus>>>? Statuses { get; set; }
+
+    /// <summary>
+    /// The last lines of a service's container's output, at most the given count, which the call <c>logs</c> answers; null when the service has no
+    /// container. Null for a host that gives no output.
+    /// </summary>
+    public Func<string, int, CancellationToken, Task<string?>>? Logs { get; set; }
 
     /// <summary>The state database the host's settings name (<see cref="HostSettings.State"/>), which the call <c>state</c> answers; null when they name none.</summary>
     public HostStateDatabase? State { get; init; }
@@ -53,7 +74,7 @@ public sealed class HostApi(Func<string, byte[]> serviceKey, ILogger? log = null
                         await Runs!.ServeRunAsync(service, call["request"], stream, Stopping);
                     return;
                 }
-                var answer = Answer(service, line);
+                var answer = await AnswerAsync(service, line, Stopping);
                 await stream.WriteAsync(Encoding.UTF8.GetBytes(answer.ToJsonString() + "\n"));
                 await stream.FlushAsync();
             }
@@ -79,7 +100,7 @@ public sealed class HostApi(Func<string, byte[]> serviceKey, ILogger? log = null
         if (Runs is null || !HostRuns.Callers.Contains(service)) return null;
         try
         {
-            return JsonNode.Parse(line) is JsonObject request && request["api"] is JsonValue a && a.TryGetValue<int>(out var api) && api == HostApiProtocol.Version
+            return JsonNode.Parse(line) is JsonObject request && request["api"] is JsonValue a && a.TryGetValue<int>(out var api) && Versions.Contains(api)
                 && request["call"] is JsonValue c && c.TryGetValue<string>(out var call) && call is "share" or "run" ? request : null;
         }
         catch (JsonException)
@@ -88,8 +109,11 @@ public sealed class HostApi(Func<string, byte[]> serviceKey, ILogger? log = null
         }
     }
 
+    /// <summary>The answer to one request line from the container of <paramref name="service"/>, for a call that needs no wait.</summary>
+    internal JsonObject Answer(string service, string line) => AnswerAsync(service, line, CancellationToken.None).GetAwaiter().GetResult();
+
     /// <summary>The answer to one request line from the container of <paramref name="service"/>.</summary>
-    internal JsonObject Answer(string service, string line)
+    internal async Task<JsonObject> AnswerAsync(string service, string line, CancellationToken cancel)
     {
         JsonObject? request;
         try
@@ -102,13 +126,20 @@ public sealed class HostApi(Func<string, byte[]> serviceKey, ILogger? log = null
         }
         if (request is null) return Refuse(service, "a request is one JSON object on a line");
         var api = request["api"] is JsonValue a && a.TryGetValue<int>(out var v) ? v : (int?)null;
-        if (api != HostApiProtocol.Version)
-            return Refuse(service, $"this host speaks version {HostApiProtocol.Version} of the host API, and the request names {(api is null ? "none" : api.Value.ToString(System.Globalization.CultureInfo.InvariantCulture))}");
-        var call = request["call"] is JsonValue c && c.TryGetValue<string>(out var s) ? s : null;
-        switch (call)
+        if (api is null || !Versions.Contains(api.Value)) return RefuseVersion(api);
+        var name = request["call"] is JsonValue c && c.TryGetValue<string>(out var s) ? s : null;
+        var newest = Versions.Max();
+        if (HostApiCalls.Find(name) is not { } call || call.Since > newest) return Refuse(service, $"the host API has no call '{name}'");
+        if (call.Since > api) return Refuse(service, $"the call '{name}' is of version {call.Since} of the host API, and the request names {api}");
+        if (!call.MayAsk(service))
+        {
+            log.LogWarning("The {Service}'s container asked the host for the call {Call}, which it may not make; the host refused it.", service, name);
+            return Refuse(service, call.Refusal(service));
+        }
+        switch (call.Name)
         {
             case "key":
-                var asked = request["service"] is JsonValue n && n.TryGetValue<string>(out var named) ? named : service;
+                var asked = Named(request) ?? service;
                 if (asked != service)
                 {
                     log.LogWarning("The {Service}'s container asked the host for the {Asked}'s key; the host refused it.", service, asked);
@@ -129,18 +160,72 @@ public sealed class HostApi(Func<string, byte[]> serviceKey, ILogger? log = null
                 {
                     ["state"] = State is null ? null : new JsonObject { ["engine"] = State.Engine, ["connection"] = State.Connection },
                 };
-            case "limits" or "share" or "run":
-                if (!HostRuns.Callers.Contains(service))
-                {
-                    log.LogWarning("The {Service}'s container asked the host for a sandboxed run; the host refused it.", service);
-                    return Refuse(service, $"the {service}'s container may not ask for sandboxed runs; only the Runner's and the Workspace's may");
-                }
+            case "health":
+                return await HealthAsync(service, cancel);
+            case "logs":
+                return await LogsAsync(service, request, cancel);
+            default:
+                // limits, share and run: a share or a run that is well formed never comes here, it takes its connection in ServeAsync
                 if (Runs is null)
                     return new JsonObject { ["unavailable"] = "The host service serves no sandboxed runs here." };
                 return Runs.LimitsAnswer();
-            default:
-                return Refuse(service, $"the host API has no call '{call}'");
         }
+    }
+
+    // the console's container is told of every service the host runs; any other container of its own service only
+    private async Task<JsonObject> HealthAsync(string service, CancellationToken cancel)
+    {
+        if (Statuses is null) return new JsonObject { ["unavailable"] = "The host service reports no health here." };
+        var services = new JsonArray();
+        foreach (var status in await Statuses(cancel))
+        {
+            if (service != HostedService.NameOf(DbDataKit.Hosting.Startup.SuiteServices.Console) && status.Service != service) continue;
+            services.Add(new JsonObject
+            {
+                ["service"] = status.Service,
+                ["image"] = status.Image,
+                ["state"] = status.State?.ToString().ToLowerInvariant(),
+                ["health"] = status.Health,
+                ["problem"] = status.Problem,
+            });
+        }
+        return new JsonObject { ["services"] = services };
+    }
+
+    // the caller's own container's output, the end of it when it is longer than an answer line takes
+    private async Task<JsonObject> LogsAsync(string service, JsonObject request, CancellationToken cancel)
+    {
+        var asked = Named(request) ?? service;
+        if (asked != service)
+        {
+            log.LogWarning("The {Service}'s container asked the host for the {Asked}'s output; the host refused it.", service, asked);
+            return Refuse(service, $"the endpoint of the {service}'s container gives the {service}'s own output only, never the {asked}'s");
+        }
+        var lines = request["lines"] is JsonValue l && l.TryGetValue<int>(out var n) ? n : 100;
+        if (lines is < 1 or > MaxLogLines) return Refuse(service, $"'lines' is from 1 to {MaxLogLines}, and the request names {lines}");
+        if (Logs is null) return new JsonObject { ["unavailable"] = "The host service gives no output here." };
+        var text = await Logs(service, lines, cancel) ?? "";
+        // an answer is one line of at most MaxLine bytes, and the encoding of the text can be longer than the text: keep less of the start until it fits
+        var keep = text.Length;
+        while (true)
+        {
+            var answer = new JsonObject { ["logs"] = text[^keep..], ["truncated"] = keep < text.Length };
+            if (Encoding.UTF8.GetByteCount(answer.ToJsonString()) < HostApiProtocol.MaxLine) return answer;
+            keep /= 2;
+        }
+    }
+
+    // the service a request names, or null when it names none
+    private static string? Named(JsonObject request) => request["service"] is JsonValue n && n.TryGetValue<string>(out var named) ? named : null;
+
+    // a version this host does not answer; a host of version 1 named its version in its words only, a later one lists them too
+    private JsonObject RefuseVersion(int? asked)
+    {
+        var named = asked is null ? "none" : asked.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var spoken = Versions.Count == 1 ? $"version {Versions[0]}" : $"versions {string.Join(", ", Versions.Take(Versions.Count - 1))} and {Versions[^1]}";
+        var answer = new JsonObject { ["error"] = $"this host speaks {spoken} of the host API, and the request names {named}" };
+        if (Versions.Max() >= 2) answer["versions"] = new JsonArray([.. Versions.Select(v => (JsonNode?)v)]);
+        return answer;
     }
 
     private static JsonObject Refuse(string service, string why) => new() { ["error"] = why };
@@ -158,4 +243,43 @@ public sealed class HostApi(Func<string, byte[]> serviceKey, ILogger? log = null
             buffer.WriteByte(one[0]);
         }
     }
+}
+
+/// <summary>
+/// The calls of the host API and which containers may make each. The table is the whole of what a container may ask the host: a call that is not here
+/// is refused, and none of them starts, stops or upgrades a container or gives one container another's key or output.
+/// Design: docs/host-service.md#what-each-container-may-ask
+/// </summary>
+public static class HostApiCalls
+{
+    /// <summary>Every call, in the order the docs list them.</summary>
+    public static IReadOnlyList<HostApiCall> All { get; } =
+    [
+        new("key", 1, null, "its own service's key"),
+        new("state", 1, null, "the state database the host's settings name"),
+        new("limits", 1, HostRuns.Callers, "the limits of sandboxed runs"),
+        new("share", 1, HostRuns.Callers, "a folder its runs read, kept for its own runs"),
+        new("run", 1, HostRuns.Callers, "a sandboxed run"),
+        new("health", 2, null, "its own container's state; the console's container, every service's"),
+        new("logs", 2, null, "its own container's output"),
+    ];
+
+    /// <summary>The call named <paramref name="name"/>, or null.</summary>
+    public static HostApiCall? Find(string? name) => All.FirstOrDefault(c => c.Name == name);
+}
+
+/// <summary>One call of the host API.</summary>
+/// <param name="Name">The call, as a request names it.</param>
+/// <param name="Since">The version of the API that added it.</param>
+/// <param name="Callers">The services whose containers may make it, or null for every service.</param>
+/// <param name="Gives">What it gives the caller, in the docs' words.</param>
+public sealed record HostApiCall(string Name, int Since, IReadOnlySet<string>? Callers, string Gives)
+{
+    /// <summary>Whether the container of <paramref name="service"/> may make this call.</summary>
+    public bool MayAsk(string service) => Callers is null || Callers.Contains(service);
+
+    /// <summary>Why the container of <paramref name="service"/> is refused this call.</summary>
+    public string Refusal(string service) => Name is "limits" or "share" or "run"
+        ? $"the {service}'s container may not ask for sandboxed runs; only the Runner's and the Workspace's may"
+        : $"the {service}'s container may not make the call '{Name}'";
 }
