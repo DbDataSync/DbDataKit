@@ -77,7 +77,8 @@ $ docker exec runner ls /volume
 cache  run  scratch  secrets  tls.cer  tls.pfx
 ```
 
-No container mounts another service's volume.
+No container mounts another service's volume. The Gateway's local admin channel is a socket in its volume (`/volume/run/local/channel.sock`), so
+only the Gateway's user and root inside the Gateway's container reach it. `docker exec gateway dbdatakit-gateway access mask-key-status` asks the running Gateway through it.
 
 ### The server's own certificate
 
@@ -92,6 +93,10 @@ The PFX is encrypted with a random password. The service keeps that password in 
 written to a file of its own or to an environment variable, so a copy of the PFX is useless without the secret store and its key. The service
 reads the password at each start and when it renews the certificate.
 
+The password belongs to the service, so the Secrets screens and the secrets API leave it out. The secrets overview of a Runner or a Gateway does
+not list it, and the Runner's `PUT` and `DELETE /api/v1/secrets/<name>` refuse a name under `dbdatakit:server:tls:` with 409, naming
+`cert renew`. The service's own `secret` command on its machine lists it:
+
 ```
 $ docker exec runner dbdatakit-runner secret list dbdatakit:server:tls:
 dbdatakit:server:tls:pfx-password  written 2026-12-15 09:12 UTC  key <key id>
@@ -103,8 +108,7 @@ deletes the file and logs the move. The certificate stays the same, so a console
 be read (a Gateway's file copied from another Windows machine) is deleted, and the service makes a new certificate.
 
 Deleting the password from the secret store, or losing the store's key, makes the PFX unreadable. The service then makes a new certificate at its
-next start, and each console that pinned the old one has to pair again. The Gateway's local admin channel is a socket in its volume (`/volume/run/local/channel.sock`), so
-only the Gateway's user and root inside the Gateway's container reach it. `docker exec gateway dbdatakit-gateway access mask-key-status` asks the running Gateway through it.
+next start, and each console that pinned the old one has to pair again.
 
 ## The services in containers on Linux
 

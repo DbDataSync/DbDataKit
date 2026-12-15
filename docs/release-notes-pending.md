@@ -1052,3 +1052,6 @@ into the files under it and it could crash. The new files take effect at the pro
   it; the certificate stays the same. A Gateway's PFX written with an empty password by an early version is no longer re-encrypted: the Gateway
   makes a new certificate. What to do: nothing, unless a Gateway still had an empty-password PFX; then pair its consoles again. A backup of a
   service's volume needs its `secrets/` folder and the store's key to open the certificate.
+- **The secrets API of a Runner and the secrets overview of a Runner and a Gateway leave the certificate's password out.** A `PUT` or `DELETE` of a
+  name under `dbdatakit:server:tls:` on a Runner answers 409 and names `cert renew`. What to do: nothing; renew a certificate with the service's
+  `cert renew`.

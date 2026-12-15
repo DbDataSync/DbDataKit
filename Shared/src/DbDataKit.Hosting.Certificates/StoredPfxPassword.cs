@@ -5,7 +5,7 @@ namespace DbDataKit.Hosting.Certificates;
 
 /// <summary>
 /// The password of a PFX a server makes for itself, kept in the server's own encrypted secret store and never in a file of its own or an environment
-/// variable. The name asked for (<see cref="CertificateOptions.PasswordSecretName"/>, else <see cref="ServerCertificate"/>) is the secret's name in the store.
+/// variable. The name asked for (<see cref="CertificateOptions.PasswordSecretName"/>, else <see cref="CertificateSecrets.Server"/>) is the secret's name in the store.
 /// <para>
 /// A server that kept the password in a file beside the PFX (<paramref name="legacyFile"/>) moves it on first use: the value the file holds is written
 /// into the store, replacing what the store held under that name (the PFX on disk was written with the file's password), and the file is deleted. A file
@@ -18,12 +18,6 @@ namespace DbDataKit.Hosting.Certificates;
 public sealed class StoredPfxPassword(Func<EncryptedFileSecretStore> openStore, string? legacyFile = null, Func<string, string?>? readLegacy = null, Action<string>? log = null)
     : ICertificateSecretSource
 {
-    /// <summary>The secret that holds the password of a server's own self-signed certificate: <c>dbdatakit:server:tls:pfx-password</c>.</summary>
-    public static readonly SecretName ServerCertificate = new("server", "tls", "pfx-password");
-
-    /// <summary>Who uses <see cref="ServerCertificate"/>, as a server's secrets overview names it.</summary>
-    public const string ServerCertificateUser = "the server's certificate";
-
     public string GetOrCreatePassword(string name, Func<string> generate)
     {
         var secret = SecretName.Parse(name);

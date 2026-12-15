@@ -74,7 +74,7 @@ public static class CertificateProvider
 
     /// <param name="openStore">Opens the Gateway's secret store in the data directory, where the PFX's random password is kept; opened only when the password is needed.</param>
     /// <param name="hostNames">Names the self-signed certificate covers besides the machine's names, localhost and the loopback addresses.</param>
-    /// <param name="passwordSecret">The secret the password is kept under (<see cref="StoredPfxPassword.ServerCertificate"/> unless the PFX is another one).</param>
+    /// <param name="passwordSecret">The secret the password is kept under (<see cref="DbDataKit.Secrets.CertificateSecrets.Server"/> unless the PFX is another one).</param>
     /// <param name="log">Told when a password file of an earlier version is moved into the store.</param>
     public static SelfSignedSetup CreateSetup(TlsOptions tls, string dataDirectory, string serviceName, Func<DbDataKit.Secrets.Store.EncryptedFileSecretStore> openStore, TimeProvider? time = null,
         IEnumerable<string>? hostNames = null, DbDataKit.Secrets.SecretName? passwordSecret = null, Action<string>? log = null)
@@ -95,7 +95,7 @@ public static class CertificateProvider
             Path = path,
             ValidityDays = tls.SelfSignedValidityDays,
             RenewBeforeDays = RenewBeforeDays,
-            PasswordSecretName = (passwordSecret ?? StoredPfxPassword.ServerCertificate).ToString(),
+            PasswordSecretName = (passwordSecret ?? DbDataKit.Secrets.CertificateSecrets.Server).ToString(),
         };
         foreach (var host in (hostNames ?? []).Where(h => !string.IsNullOrWhiteSpace(h))) options.AdditionalHostNames.Add(host.Trim());
 

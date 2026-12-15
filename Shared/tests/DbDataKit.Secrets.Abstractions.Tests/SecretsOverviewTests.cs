@@ -33,4 +33,16 @@ public class SecretsOverviewTests
         Assert.Empty(overview["missing"]!.AsArray());
         Assert.Empty(overview["unused"]!.AsArray());
     }
+
+    [Fact]
+    public void The_passwords_of_the_servers_own_certificates_are_left_out()
+    {
+        var overview = SecretsOverview.Build("dbdatakit-gateway", "store",
+            [new SecretHeld(CertificateSecrets.Server, null), new SecretHeld(CertificateSecrets.GatewayPublic, null), Held("dbdatakit:gateway:ds:old")], []);
+
+        Assert.Equal(["dbdatakit:gateway:ds:old"], Strings(overview["unused"]));
+        Assert.Single(overview["secrets"]!.AsArray());
+        Assert.True(CertificateSecrets.Holds(SecretName.Parse("dbdatakit:server:tls:pfx-password")));
+        Assert.False(CertificateSecrets.Holds(SecretName.Parse("dbdatakit:server:state:host")));
+    }
 }

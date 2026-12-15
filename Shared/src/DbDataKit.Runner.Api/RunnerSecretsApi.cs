@@ -62,6 +62,7 @@ public static class RunnerSecretsApi
         {
             if (Deny(context, SetVerb, name) is { } denied) return denied;
             if (!SecretName.TryParse(name, out var parsed)) return Error(400, $"'{name}' is not a secret name; expected 'dbdatakit:<service>:<kind>:<name>[:<part>]'.");
+            if (CertificateSecrets.Holds(parsed)) return Refuse(audit, SetVerb, callerOf(context).Actor, parsed);
             JsonObject? body;
             try
             {
@@ -126,7 +127,7 @@ public static class RunnerSecretsApi
             catch (Exception ex) when (ex is not OperationCanceledException) { return Error(503, $"This runner cannot store a secret: {ex.Message}"); }
             var names = new JsonArray();
             await foreach (var name in opened.ListAsync(context.Request.Query["prefix"].ToString(), context.RequestAborted))
-                names.Add(name.ToString());
+                if (!CertificateSecrets.Holds(name)) names.Add(name.ToString());
             return Results.Json(new JsonObject { ["names"] = names });
         });
 
@@ -134,6 +135,7 @@ public static class RunnerSecretsApi
         {
             if (Deny(context, DeleteVerb, name) is { } denied) return denied;
             if (!SecretName.TryParse(name, out var parsed)) return Error(400, $"'{name}' is not a secret name; expected 'dbdatakit:<service>:<kind>:<name>[:<part>]'.");
+            if (CertificateSecrets.Holds(parsed)) return Refuse(audit, DeleteVerb, callerOf(context).Actor, parsed);
             ISecretStore opened;
             try { opened = store(); }
             catch (Exception ex) when (ex is not OperationCanceledException) { return Error(503, $"This runner cannot store a secret: {ex.Message}"); }
@@ -141,6 +143,14 @@ public static class RunnerSecretsApi
             Record(audit, DeleteVerb, callerOf(context).Actor, parsed.ToString(), AuditEvent.Ok, null);
             return Results.Json(new JsonObject { ["name"] = parsed.ToString() });
         });
+    }
+
+    // the runner keeps its certificate's password itself; replacing or deleting it would make the certificate unreadable and break every pairing
+    private static IResult Refuse(AuditLog audit, string verb, RunnerActor actor, SecretName name)
+    {
+        var message = $"{name} is the password of this runner's own certificate and is kept by the runner; renew the certificate with 'dbdatakit-runner cert renew' on its machine.";
+        Record(audit, verb, actor, name.ToString(), AuditEvent.Refused, new { status = 409, reason = "the runner's certificate password" });
+        return Error(409, message);
     }
 
     private static IResult Error(int status, string message) => Results.Json(new { error = message }, statusCode: status);

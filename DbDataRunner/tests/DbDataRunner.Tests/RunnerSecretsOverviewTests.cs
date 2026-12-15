@@ -69,4 +69,25 @@ public sealed class RunnerSecretsOverviewTests
         Assert.Empty(overview["missing"]!.AsArray());
         Assert.Equal(HttpStatusCode.Forbidden, (await h.GetAsync("/api/v1/secrets/overview", ServerRole.Operator)).Status);
     }
+
+    [Fact]
+    public async Task The_password_of_the_runners_own_certificate_is_not_listed_written_or_deleted_through_the_api()
+    {
+        await using var h = new RunnerHarness();
+        await h.StartAsync();
+        var certificate = Uri.EscapeDataString(DbDataKit.Secrets.CertificateSecrets.Server.ToString());
+        Assert.True(new DbDataRunner.Server.RunnerSecretStore(h.Directory).Exists, "the runner keeps its certificate's password in its store");
+
+        var (_, list) = await h.GetAsync("/api/v1/secrets", ServerRole.Admin);
+        Assert.Empty(list!["names"]!.AsArray());
+        var (_, overview) = await h.GetAsync("/api/v1/secrets/overview", ServerRole.Admin);
+        Assert.Empty(overview!["secrets"]!.AsArray());
+        Assert.Empty(overview["unused"]!.AsArray());
+
+        var (written, refusal) = await h.CallAsync(HttpMethod.Put, $"/api/v1/secrets/{certificate}", ServerRole.Admin, new { value = Value });
+        Assert.Equal(HttpStatusCode.Conflict, written);
+        Assert.Contains("cert renew", (string)refusal!["error"]!);
+        var (deleted, _) = await h.CallAsync(HttpMethod.Delete, $"/api/v1/secrets/{certificate}", ServerRole.Admin);
+        Assert.Equal(HttpStatusCode.Conflict, deleted);
+    }
 }

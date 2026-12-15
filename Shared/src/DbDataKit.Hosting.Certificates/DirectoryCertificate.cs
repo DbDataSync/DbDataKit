@@ -5,7 +5,7 @@ namespace DbDataKit.Hosting.Certificates;
 
 /// <summary>
 /// The self-signed certificate a server that has nothing else keeps in its own directory: <c>tls.pfx</c> (and the public <c>tls.cer</c>), readable only
-/// by the server's account, with its password in the server's own secret store under <see cref="StoredPfxPassword.ServerCertificate"/>.
+/// by the server's account, with its password in the server's own secret store under <see cref="DbDataKit.Secrets.CertificateSecrets.Server"/>.
 /// Made on first use and read after. A client pins its fingerprint when it pairs, so nothing else about the certificate needs to be trusted.
 /// Design: docs/install.md#the-servers-own-certificate
 /// </summary>
@@ -23,7 +23,7 @@ public static class DirectoryCertificate
     public static (CertificateOptions Options, StoredPfxPassword Secrets, CertificateProvider Provider) Setup(string directory, Func<EncryptedFileSecretStore> openStore, Action<string>? log = null)
     {
         var secrets = new StoredPfxPassword(openStore, Path.Combine(directory, PasswordFileName), log: log);
-        var options = new CertificateOptions { Mode = CertificateMode.SelfSigned, Path = Path.Combine(directory, PfxFileName), PasswordSecretName = StoredPfxPassword.ServerCertificate.ToString() };
+        var options = new CertificateOptions { Mode = CertificateMode.SelfSigned, Path = Path.Combine(directory, PfxFileName), PasswordSecretName = DbDataKit.Secrets.CertificateSecrets.Server.ToString() };
         return (options, secrets, new CertificateProvider(secrets, restrictFileAccess: Restrict));
     }
 

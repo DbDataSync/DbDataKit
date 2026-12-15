@@ -11,7 +11,7 @@ public sealed class DirectoryCertificateTests
 
     private static async Task<string?> StoredAsync(string directory)
     {
-        using var held = await StoreIn(directory)().TryResolveAsync(StoredPfxPassword.ServerCertificate.ToRef());
+        using var held = await StoreIn(directory)().TryResolveAsync(DbDataKit.Secrets.CertificateSecrets.Server.ToRef());
         return held?.RevealString();
     }
 
@@ -49,7 +49,7 @@ public sealed class DirectoryCertificateTests
         Assert.Equal(earlier.Thumbprint, loaded.Thumbprint); // the same certificate: what a console pinned still matches
         Assert.False(File.Exists(dir.File(DirectoryCertificate.PasswordFileName)));
         Assert.Equal("earlier-password", await StoredAsync(dir.Path));
-        Assert.Contains(said, line => line.Contains(DirectoryCertificate.PasswordFileName, StringComparison.Ordinal) && line.Contains(StoredPfxPassword.ServerCertificate.ToString(), StringComparison.Ordinal));
+        Assert.Contains(said, line => line.Contains(DirectoryCertificate.PasswordFileName, StringComparison.Ordinal) && line.Contains(DbDataKit.Secrets.CertificateSecrets.Server.ToString(), StringComparison.Ordinal));
     }
 
     [Fact]
@@ -57,7 +57,7 @@ public sealed class DirectoryCertificateTests
     {
         using var dir = new TempDir();
         using (var value = Secrets.SecretValue.From("stale"))
-            await StoreIn(dir.Path)().SetAsync(StoredPfxPassword.ServerCertificate, value, TestContext.Current.CancellationToken);
+            await StoreIn(dir.Path)().SetAsync(DbDataKit.Secrets.CertificateSecrets.Server, value, TestContext.Current.CancellationToken);
         using var earlier = SelfSignedCertificateGenerator.Create(SelfSignedCertificateGenerator.Discover([], TimeProvider.System, 365));
         await File.WriteAllBytesAsync(dir.File(DirectoryCertificate.PfxFileName), earlier.Export(X509ContentType.Pfx, "from-the-file"), TestContext.Current.CancellationToken);
         await File.WriteAllTextAsync(dir.File(DirectoryCertificate.PasswordFileName), "from-the-file", TestContext.Current.CancellationToken);
@@ -77,7 +77,7 @@ public sealed class DirectoryCertificateTests
 
         Assert.False(File.Exists(options.Path));
         Assert.False(opened);
-        Assert.Equal(StoredPfxPassword.ServerCertificate.ToString(), options.PasswordSecretName);
+        Assert.Equal(DbDataKit.Secrets.CertificateSecrets.Server.ToString(), options.PasswordSecretName);
         Assert.NotNull(secrets);
         Assert.False(Directory.Exists(SecretKeys.StoreDirectory(dir.Path)));
     }

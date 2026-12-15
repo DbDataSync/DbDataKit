@@ -33,7 +33,7 @@ public sealed class TlsKeyProtectionTests : IDisposable
 
     private async Task<string?> StoredPasswordAsync()
     {
-        using var held = await SecretsRuntime.OpenStore(Options(), _root).TryResolveAsync(DbDataKit.Hosting.Certificates.StoredPfxPassword.ServerCertificate.ToRef());
+        using var held = await SecretsRuntime.OpenStore(Options(), _root).TryResolveAsync(DbDataKit.Secrets.CertificateSecrets.Server.ToRef());
         return held?.RevealString();
     }
 
@@ -158,7 +158,7 @@ public sealed class TlsKeyProtectionTests : IDisposable
     public async Task A_lost_password_means_a_new_certificate_instead_of_a_failed_start()
     {
         using var first = CertificateProvider.Load(Options(), _root, NullLogger.Instance)!;
-        await SecretsRuntime.OpenStore(Options(), _root).DeleteAsync(DbDataKit.Hosting.Certificates.StoredPfxPassword.ServerCertificate);
+        await SecretsRuntime.OpenStore(Options(), _root).DeleteAsync(DbDataKit.Secrets.CertificateSecrets.Server);
         using var second = CertificateProvider.Load(Options(), _root, NullLogger.Instance)!;
         Assert.NotEqual(first.Thumbprint, second.Thumbprint);
         Assert.NotNull(await StoredPasswordAsync());
