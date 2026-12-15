@@ -36,6 +36,9 @@ KVM, nested virtualization on). The fixes below are the ones the run needed so f
 
 - The owner agreed to the WSL download: `roles/wsl/defaults/main.yml` sets `wsl_msi` to the WSL 3.0.5 x64 MSI of the `microsoft/WSL` release, which
   srv1 downloads itself (368 MB).
-- The SQL Server installer's download step (`roles/sql_server`) ran `installer.exe /Action=Download ... /Quiet` for 50 minutes with no connection and no media
-  (srv1 reached `go.microsoft.com` and `download.microsoft.com`). The owner agreed to accept the SQL Server Developer licence for the lab: the download
-  command now passes `/IAcceptSqlServerLicenseTerms`, as the install command already did. Whether that was the cause is not yet shown.
+- The SQL Server installer's download step (`roles/sql_server`) ran `installer.exe /Action=Download ... /Quiet` for about 50 minutes with no connection and no
+  media. The installer's own log (`C:\Program Files\Microsoft SQL Server\160\SSEI\LogFiles\`) says why: the installer the default link
+  (`go.microsoft.com/fwlink/p/?linkid=2215158`, `SQL2022-SSEI-Dev.exe`, modified 2025-01-29, version 16.2211.5693.3) fetches is "no longer supported": Microsoft's
+  manifest requires 16.2607.0.1 or newer, and the installer shows that as a window that `/Quiet` never closes. The SQL Server 2022 Developer link is dead.
+  A first try added `/IAcceptSqlServerLicenseTerms` to the download command (the owner agreed to the licence); it was not the cause and is reverted.
+  Open: which edition and which installer the lab uses now (see the owner's answer).
