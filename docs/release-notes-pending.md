@@ -1042,3 +1042,8 @@ console's `images` job runs it and checks that the apps host serves the sample c
 `install.sh` now puts each file of a package beside the installed one and renames it into place, instead of writing into the installed file. A
 program that runs from the old files, such as the host service under its unit, keeps running through a second install; before, the install wrote
 into the files under it and it could crash. The new files take effect at the program's next start.
+
+## The ODBC proxy runs as a Windows service
+
+- **New: `dbdatakit-proxy-x64` and `dbdatakit-proxy-x32`, the ODBC proxy as two Windows services (`DbDataOdbcProxy64`, `DbDataOdbcProxy32`), installed with `scoop install -g` from a manifest that `dist/dist.py bind` makes, from an elevated prompt.** No release publishes the proxy's packages yet. The install registers and starts the service, and adds an inbound firewall rule for the program on the domain and private networks. The console's Add a server screen and `dbdatakit-console setup invite proxy-x64` (or `proxy-x32`) make the command that joins it. The proxy serves no source yet. What to do: nothing; install it on a Windows machine whose ODBC drivers the suite should read through (docs/odbc-proxy.md, "The proxy as a Windows service").
+- **The spare ports of the suite are now 7890 to 7899.** The ODBC proxy's programs take 7880 to 7884 and 7885 to 7889, which were spare. What to do: a program of your own that listens on one of 7880 to 7889 on a machine where the proxy runs moves to another port.

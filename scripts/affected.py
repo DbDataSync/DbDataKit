@@ -80,6 +80,8 @@ SUITES = {
     "store": Suite("dbdatastore-ci.yml", folders=["DbDataStore/"]),
     "sync": Suite("dbdatasync-ci.yml", folders=["DbDataSync/"], web=["shell", "admin"]),
     "workspace": Suite("dbdataworkspace-ci.yml", folders=["DbDataWorkspace/"]),
+    # the ODBC proxy's Windows install joins a console built from the same commit
+    "odbcproxy": Suite("dbdataodbcproxy-ci.yml", folders=["DbDataOdbcProxy/"], builds=["DbDataKit/src/DbDataKit.Server/DbDataKit.Server.csproj"]),
     "dist": Suite("dist-ci.yml"),
     "sandbox-wslc": Suite("sandbox-wslc.yml", windows_only=True),
 }
@@ -152,7 +154,9 @@ PATH_RULES = [
     # from a release made there (DbDataHost/tests/check-install.sh)
     (["DbDataHost/**", "Shared/src/DbDataKit.Host/**", "dist/install.sh", "dist/dist.py", "dist/release_images.py", "dist/tests/fake_releases.py"],
      {"console": ("dotnet", "own", "engines")}),
-    (["dist/**", "**/dist.json"], {"dist": None}),
+    (["dist/**", "**/dist.json", "DbDataOdbcProxy/dist-*.json"], {"dist": None}),
+    # the proxy's Scoop manifests are bound from these and installed by its Windows job
+    (["dist/dist.py", "dist/suite-scripts.ps1", "dist/service-scripts.ps1", "dist/tests/odbc-proxy-scoop-e2e.ps1", "DbDataOdbcProxy/dist-*.json"], {"odbcproxy": None}),
     (SANDBOX_WSLC, {"sandbox-wslc": None}),
     ([".github/workflows/_shared.yml", ".github/workflows/shared-ci.yml"], {"shared": None}),
     # every suite's own workflow: the suite with every leg
@@ -172,6 +176,7 @@ WINDOWS_PROJECTS = [
 WINDOWS = [f"Shared/src/DbDataKit.{name}/**" for name in WINDOWS_PROJECTS] + [f"Shared/tests/DbDataKit.{name}.Tests/**" for name in WINDOWS_PROJECTS] + SANDBOX_WSLC + [
     "DbDataGateway/src/DbDataGateway.Worker/**",          # the 32-bit ODBC worker
     "DbDataGateway/build/**",                             # the Windows package script
+    "DbDataOdbcProxy/**",                                 # a Windows service only
     "dist/msi.py",
     "dist/tests/**",
     "**.ps1",
