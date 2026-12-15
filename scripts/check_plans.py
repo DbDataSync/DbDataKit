@@ -28,12 +28,18 @@
              row, since the adding task's row and its marker leave the subject when it merges, but the id must be a task row of a subject or
              merged, as for a marker), or scripts/adapter_rows_baseline.txt lists it (the rows that were there when this check was added; the
              list only shrinks, and a line whose row is gone or now passes is a warning to delete it)
+  follow-up  follow-up work is done in the task that finds it, not queued (planning/ROLES.md, "Follow-up work"): no task row and no proposed
+             decision (its heading and the text under it) of a subject says "a task of its own" (in any letter case); and a task row added after
+             the commit ROWS_SINCE, when the rule began, says "Why not now:" unless the commit that added it says it is the owner's (its message
+             contains "the owner" or "owner's request", in any letter case). A row that is not committed yet needs "Why not now:". The commits
+             are read from git history (git log -p from ROWS_SINCE to HEAD): a missing or shallow history fails, or is a warning with
+             --history-optional, as for a plan's ids; when ROWS_SINCE is not an ancestor of HEAD (a branch from before the rule) it is a warning
 
 Work-in-progress notes under planning/wip/ are not read here; scripts/premerge_no_wip.py refuses them on main.
 
 Run from anywhere: python3 -I scripts/check_plans.py [root] [--history-optional]
 
-The merged ids are read from git history, and a shallow clone (CI's default checkout, fetch-depth 1) or a folder that is not a git repository does
+The merged ids and the commits that added task rows are read from git history, and a shallow clone (CI's default checkout, fetch-depth 1) or a folder that is not a git repository does
 not have it. Without --history-optional that fails like any other problem, so that a run on a full clone (the "before you push" list) is the real
 check. With --history-optional, a plan's id that is in no subject is a warning, not a problem, when the history is missing; when the history is
 complete it still fails. CI passes the flag (.github/workflows/repo-checks.yml).
@@ -72,6 +78,12 @@ ADAPTER_MARKER = re.compile(r"\bAdapter removed by ([A-Z][A-Z0-9]*-\d+)\b")
 ADAPTER_OF = re.compile(r"\b(?i:the adapter of) ([A-Z][A-Z0-9]*-\d+)\b")
 ADAPTER_WORD = re.compile(r"\badapters?\b", re.I)
 ADAPTER_BASELINE = "scripts/adapter_rows_baseline.txt"
+# The commit that began the rule on follow-up work (planning/ROLES.md, "Follow-up work"); task rows that existed then are not checked.
+ROWS_SINCE = "acc927808f1ece8afdee4f57a5daf218fdcfe569"
+QUEUED = re.compile(r"\ba task of its own\b", re.I)
+WHY_NOT_NOW = "Why not now:"
+OWNERS = re.compile(r"\bthe owner\b|\bowner's request\b", re.I)
+HEADING = re.compile(r"^(#{1,6})\s")
 
 
 def read(path):
@@ -103,9 +115,10 @@ def markdown_files(root):
                 yield os.path.join(folder, name)
 
 
-def problems(root, history_optional=False, warnings=None):
+def problems(root, history_optional=False, warnings=None, rows_since=ROWS_SINCE):
     """The problems of the planning folder under root. With history_optional, a plan's id that only the missing git history could prove merged
-    goes to warnings (a list, when given) instead."""
+    goes to warnings (a list, when given) instead, and so does a missing history of the task rows added since rows_since (None: those rows
+    are not checked)."""
     out = []
     planning = os.path.join(root, "planning")
     if not os.path.isdir(planning):
@@ -182,6 +195,9 @@ def problems(root, history_optional=False, warnings=None):
     merged = MergedIds(root)
     out.extend(plan_problems(root, tasks, history_optional, warnings, merged))
     out.extend(adapter_problems(root, planning, subjects, tasks, history_optional, warnings, merged))
+    out.extend(queued_problems(planning, subjects))
+    if rows_since:
+        out.extend(new_row_problems(root, planning, subjects, rows_since, history_optional, warnings))
 
     deps = task_dependencies(planning, subjects)
     out.extend(cycle_problems(deps))
@@ -341,6 +357,107 @@ def adapter_problems(root, planning, subjects, tasks, history_optional, warnings
     for rel, ident in sorted(set(baseline) - unmarked):
         warnings.append(f"{ADAPTER_BASELINE}:{baseline[(rel, ident)]}: {rel}: {ident} no longer needs its line (the row is gone, has the marker, "
                         f"names the adapter it removes or no longer says 'adapter'); delete the line")
+    return out
+
+
+FOLLOW_UP = "do the work in the task that finds it (planning/ROLES.md, 'Follow-up work')"
+
+
+def proposal_sections(text):
+    """(proposal id, its heading and the text under it up to the next heading of the same or a higher level) for each proposed decision."""
+    out, current, level = [], None, 0
+    for line in text.splitlines():
+        heading = HEADING.match(line)
+        if heading and current and len(heading.group(1)) <= level:
+            current = None
+        found = PROPOSAL_HEADING.match(line + "\n")
+        if found:
+            current, level = [line], len(heading.group(1))
+            out.append((f"{found.group(1)}-P{found.group(2)}", current))
+        elif current is not None:
+            current.append(line)
+    return [(ident, "\n".join(lines)) for ident, lines in out]
+
+
+def queued_problems(planning, subjects):
+    """A problem for each task row or proposed decision of a subject that says "a task of its own"."""
+    out = []
+    for name, ident, cells in task_rows(planning, subjects):
+        if QUEUED.search(" | ".join(cells)):
+            out.append(f"planning/{name}: {ident} says 'a task of its own'; {FOLLOW_UP}, or say under '{WHY_NOT_NOW}' in the row why it "
+                       f"cannot be done now")
+    for name in subjects:
+        for ident, section in proposal_sections(read(os.path.join(planning, name))):
+            if QUEUED.search(section):
+                out.append(f"planning/{name}: {ident} says 'a task of its own'; {FOLLOW_UP}: say what is open instead of queuing a task")
+    return out
+
+
+def row_ids(lines):
+    """The task ids of the task rows among lines."""
+    return {f"{m.group(1)}-{m.group(2)}" for m in (TASK_ROW.match(line + "\n") for line in lines) if m}
+
+
+def rows_added_since(root, since):
+    """({task id: (commit, subject of its message, whether the message says the row is the owner's)} for the task rows each commit after since
+    added to a subject file, the latest addition winning, and the ids of the task rows of the subject files at since); None when the history
+    does not have it."""
+    import plan_status  # it imports this module; imported here so that neither import runs before the other is complete
+
+    subjects_at = ":(glob)planning/*.md"
+    code, out = plan_status.git(root, "grep", "-h", "-e", "^|", since, "--", subjects_at)
+    if code not in (0, 1):
+        return None
+    existing = row_ids(out.splitlines())
+    code, out = plan_status.git(root, "log", "-p", "--reverse", "--no-renames", "--format=%x00%H%n%B%x00", f"{since}..HEAD", "--",
+                                subjects_at, *(f":(exclude)planning/{n}" for n in NOT_SUBJECTS))
+    if code != 0:
+        return None
+    added = {}
+    parts = out.split("\x00")
+    for header, diff in zip(parts[1::2], parts[2::2]):
+        commit, _, message = header.partition("\n")
+        lines = diff.splitlines()
+        plus = row_ids(line[1:] for line in lines if line.startswith("+") and not line.startswith("+++"))
+        minus = row_ids(line[1:] for line in lines if line.startswith("-") and not line.startswith("---"))
+        for ident in plus - minus:
+            added[ident] = (commit[:9], message.strip().split("\n")[0], bool(OWNERS.search(message)))
+    return added, existing
+
+
+def new_row_problems(root, planning, subjects, since, history_optional, warnings):
+    """A problem for each task row added after since without "Why not now:" by a commit whose message does not say it is the owner's."""
+    import plan_status  # it imports this module; imported here so that neither import runs before the other is complete
+
+    rows = [(name, ident, cells) for name, ident, cells in task_rows(planning, subjects) if WHY_NOT_NOW not in " | ".join(cells)]
+    if not rows:
+        return []
+    out = []
+    code, _ = plan_status.git(root, "rev-parse", "--verify", "--quiet", since + "^{commit}")
+    history = None if code != 0 or plan_status.is_shallow(root) else rows_added_since(root, since)
+    if history is None:
+        message = f"planning/: the task rows added since {since[:9]} cannot be read from the git history"
+        if history_optional:
+            warnings.append(message + " - the git history is missing or shallow, so this is a warning")
+        else:
+            out.append(message + f"; the git history is missing or shallow: run on a full clone, or pass {HISTORY_OPTIONAL}")
+        return out
+    code, _ = plan_status.git(root, "merge-base", "--is-ancestor", since, "HEAD")
+    if code != 0:
+        warnings.append(f"planning/: HEAD does not contain {since[:9]}, when the rule on follow-up work began, so new task rows are not checked; "
+                        f"merge the current main")
+        return out
+    added, existing = history
+    for name, ident, _ in rows:
+        if ident in existing:
+            continue
+        commit, subject, owners = added.get(ident, (None, None, False))
+        if owners:
+            continue
+        where = f"added by {commit} '{subject}'" if commit else "not committed yet"
+        out.append(f"planning/{name}: {ident} is a new task row ({where}) without '{WHY_NOT_NOW}'; {FOLLOW_UP}, or say under "
+                   f"'{WHY_NOT_NOW}' in the row why it cannot be done now (it needs something not at hand, its area is being changed, or it is "
+                   f"a new feature the owner should weigh), or add it in a commit whose message says it is the owner's request")
     return out
 
 
