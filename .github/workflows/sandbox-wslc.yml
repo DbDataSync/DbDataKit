@@ -15,25 +15,8 @@ name: Sandbox wslc check (Windows Server 2025)
 # A pull request does not start this workflow: the workflow Pull request (pull-request.yml) calls it when the sandbox library or the probe
 # changed (scripts/affected.py).
 on:
-  push:
-    branches: [dev]
-    paths:
-      - ".github/workflows/sandbox-wslc.yml"
-      - "Shared/tests/DbDataKit.Sandbox.WslcProbe/**"
-      - "Shared/tests/DbDataKit.Containers.Spike/**"
-      - "Shared/tests/DbDataKit.Containers.Spike.Probe/**"
-      - "testenv/samba-ad/**"
-      - "Shared/src/DbDataKit.Sandbox/**"
-      - "Shared/src/DbDataKit.Sandbox.Wslc/**"
-      - "Shared/src/DbDataKit.Sandbox.Relay/**"
-      - "Shared/src/DbDataKit.Runner/Execution/TaskExecutor.Sandbox.cs"
-      - "Shared/src/DbDataKit.Runner/Execution/SocketRelay.cs"
-      - "Shared/tests/DbDataKit.Runner.Execution.Tests/SandboxedTaskTests.cs"
-      - "Shared/tests/DbDataKit.Sandbox.Tests/**"
-      - "DbDataSandbox/**"
-      - "dist/images/Dockerfile.runtime"
-      - "Directory.Packages.props"
-      - "!**.md"    # Markdown alone starts nothing (scripts/ci_paths.py); the last match wins, so this is last
+  # A pull request into `dev` and a push to it do not start this workflow: the workflow Pull request (pull-request.yml) calls it with
+  # the legs scripts/affected.py chose for the change. The promotion run calls it with every leg (tier 3).
   workflow_dispatch:
   workflow_call:
     inputs:

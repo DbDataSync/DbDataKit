@@ -22,8 +22,9 @@ with every leg, on `test`, and when it is green fast-forwards `main` to the test
 
   pick [--dev-ref origin/dev] [--test-ref origin/test] [--result FILE] [--repo owner/name]
       The commit `test` takes: walking the first parents of `dev` from its head, the newest commit that `test` lacks, that `test` can take by a
-      fast-forward, and whose push to `dev` has a Repository checks run and only finished, green runs of the CI suites (PUSH_SUITES; a job that
-      scripts/ci_required.py reports without requiring does not count). Writes the commit, or `-` when there is none, to FILE.
+      fast-forward, and whose push to `dev` has a finished run of the workflow Pull request whose job "Pull request passed" passed (it ran the
+      suites the push affects; a job that scripts/ci_required.py reports without requiring does not count). Writes the commit, or `-` when there
+      is none, to FILE.
 
   promote --sha COMMIT --target-ref origin/main [--target main] [--result FILE]
       How a branch (`test` or `main`) takes a commit: `current` when it holds it already, `fast-forward` when it is an ancestor of it, and
@@ -311,7 +312,7 @@ def require_green(sha, repo, get=gh_json, checks_green=None, changed_between=Non
     def default_changed(a, b):
         return [line for line in ci_paths._git("diff", "--name-only", a, b).splitlines() if line]
 
-    checks_green = checks_green or (lambda c: ci_paths._green(repo, c, ci_paths.CHECKS_WORKFLOW))
+    checks_green = checks_green or (lambda c: ci_paths.checks_green(repo, c))
     found, reason = ci_paths.find_green(sha, ci_paths.PRODUCT_IGNORE, lambda c: promotion_green(repo, c, get),
                                         changed_between or default_changed, parent or default_parent)
     start = f"gh workflow run {WORKFLOW_FILE} --ref main"
@@ -336,54 +337,29 @@ def require_green(sha, repo, get=gh_json, checks_green=None, changed_between=Non
 # The workflows a push to `dev` starts that test the code, by file, with the key of the suite job promotion.yml calls them by (SUITES).
 # The commit `test` takes is the newest commit of `dev` whose runs of these are all finished and green. The Status page and the branch
 # cleanups also run on a push to `dev`, and are left out: they test nothing.
-PUSH_SUITES = {
-    "repo-checks.yml": "checks",
-    "planning-wip.yml": "wip",
-    "shared-ci.yml": "shared",
-    "dbdatabuild-ci.yml": "build",
-    "dbdatagateway-ci.yml": "gateway",
-    "dbdatakit-ci.yml": "console",
-    "dbdatarunner-ci.yml": "runner",
-    "dbdatastore-ci.yml": "store",
-    "dbdatasync-ci.yml": "sync",
-    "dbdataworkspace-ci.yml": "workspace",
-    "dist-ci.yml": "dist",
-    "sandbox-wslc.yml": "sandbox-wslc",
-}
-PASSED = ("success", "skipped", "neutral")
+PUSH_WORKFLOW = "pull-request.yml"
+PUSH_PASSED_JOB = "Pull request passed"
 PICK_LIMIT = 100   # first-parent commits of dev looked at, newest first
 
 
 def push_runs_green(repo, sha, branch="dev", get=gh_json):
-    """(green, reason) of the CI a push to `branch` started for `sha`: green when it has a Repository checks run and every run of PUSH_SUITES
-    is finished and passed. A suite run whose only failed jobs are ones scripts/ci_required.py reports without requiring passes."""
-    data = get(f"repos/{repo}/actions/runs?head_sha={sha}&event=push&per_page=100") or {}
-    latest = {}
-    for run in data.get("workflow_runs") or []:
-        name = os.path.basename(run.get("path") or "")
-        if name not in PUSH_SUITES or run.get("head_branch") != branch:
-            continue
-        if name not in latest or run.get("created_at", "") > latest[name].get("created_at", ""):
-            latest[name] = run
-    if "repo-checks.yml" not in latest:
-        return False, "no Repository checks run on it"
-    for name, run in sorted(latest.items()):
-        if run.get("status") != "completed":
-            return False, f"its {name} run is not finished"
-        conclusion = run.get("conclusion")
-        if conclusion in PASSED:
-            continue
-        key = PUSH_SUITES[name]
-        allowed = ci_required.REPORTED_ONLY.get(key)
-        if allowed and conclusion in ("failure", "cancelled"):
-            try:
-                jobs = ci_required.failed_jobs(repo, run["id"], get)
-            except (subprocess.CalledProcessError, ValueError, KeyError):
-                jobs = None
-            if jobs and all(job in allowed for job in jobs):
-                continue
-        return False, f"its {name} run ended in {conclusion}"
-    return True, f"{len(latest)} CI run(s), all green"
+    """(green, reason) of the CI a push to `branch` started for `sha`: the newest run of the workflow Pull request (PUSH_WORKFLOW) for the push,
+    green when its summary job (PUSH_PASSED_JOB) passed. That job ignores the suites the push did not affect and the jobs scripts/ci_required.py
+    only reports, so a push of documentation alone is green on its repository checks."""
+    data = get(f"repos/{repo}/actions/workflows/{PUSH_WORKFLOW}/runs?head_sha={sha}&event=push&per_page=100") or {}
+    runs = [r for r in data.get("workflow_runs") or [] if r.get("head_branch") == branch]
+    if not runs:
+        return False, "no Pull request run of its push"
+    run = max(runs, key=lambda r: r.get("created_at", ""))
+    if run.get("status") != "completed":
+        return False, "its Pull request run is not finished"
+    jobs = (get(f"repos/{repo}/actions/runs/{run['id']}/jobs?per_page=100") or {}).get("jobs") or []
+    done = [j for j in jobs if j.get("name") == PUSH_PASSED_JOB]
+    if not done:
+        return False, f"its Pull request run has no job '{PUSH_PASSED_JOB}'"
+    if done[0].get("conclusion") != "success":
+        return False, f"its job '{PUSH_PASSED_JOB}' ended in {done[0].get('conclusion')}"
+    return True, "its Pull request run passed"
 
 
 def pick_commit(dev_ref, test_ref, is_green, limit=PICK_LIMIT):

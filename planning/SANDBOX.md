@@ -791,7 +791,7 @@ What the early version leaves out, each to be worked out and split into tasks wh
 - **More connection APIs:** documents, search, key-value, directory, messages, each with its connectors, connection fake and conformance suite.
 - **Writes over a Flight SQL connection:** a hosted `database/1` connection to a Flight SQL server reads only today (`ExecuteAsync` and
   `WriteAsync` fail with `engine-read-only`, `Shared/src/DbDataKit.Connectors/README.md`, "Databases"). When a job needs to write to a Flight SQL
-  server, a task of its own adds Flight SQL's update calls (`CommandStatementUpdate`, a prepared statement's update, and ingest for `WriteAsync`)
+  server, Flight SQL's update calls (`CommandStatementUpdate`, a prepared statement's update, and ingest for `WriteAsync`) are added
   to `DbDataKit.Connections.FlightSql`, so a server that accepts writes takes statements and batched inserts through the write gate as the other
   engines do.
 - **Added connectors:** a connector package's manifest, trusting a specific version, the label and the audit (the section "Building and testing

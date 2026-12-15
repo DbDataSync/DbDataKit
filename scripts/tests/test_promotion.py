@@ -78,7 +78,7 @@ class FakeGitHub:
             runs = [{"head_branch": "test"}] if sha in self.green else []
             runs += [{"head_branch": "dev"}] if sha in self.started_on_dev else []
             return {"total_count": len(runs), "workflow_runs": runs}
-        if "/actions/runs?" in path:
+        if "/workflows/pull-request.yml/runs?" in path:
             assert "event=push" in path, path
             return {"workflow_runs": self.push_runs.get(re.search(r"head_sha=(\w+)", path).group(1), [])}
         raise AssertionError(path)
@@ -292,13 +292,13 @@ class WorkflowTests(unittest.TestCase):
                 with self.subTest(job=key):
                     self.assertIn("github.ref_name != 'dev'", text if key != "promote" else jobs["report"])
 
-    def test_every_suite_a_push_to_dev_starts_is_one_tier_3_calls(self):
-        jobs = jobs_of(workflow("promotion.yml"))
-        called = {re.search(r"uses: \./\.github/workflows/([\w.-]+)", text).group(1): key for key, text in jobs.items() if "uses: ./" in text}
-        self.assertEqual({f: called[f] for f in promotion.PUSH_SUITES}, promotion.PUSH_SUITES)
-        for name in promotion.PUSH_SUITES:
-            with self.subTest(workflow=name):
-                self.assertRegex(workflow(name), r"(?m)^  push:\n(?:    .*\n)*?    branches: \[dev\]\n")
+    def test_a_push_to_dev_starts_the_pull_request_workflow_and_no_suite_of_its_own(self):
+        self.assertRegex(workflow(promotion.PUSH_WORKFLOW), r"(?m)^  push:\n    branches: \[dev\]\n")
+        self.assertIn(f"    name: {promotion.PUSH_PASSED_JOB}\n", workflow(promotion.PUSH_WORKFLOW))
+        for suite in list(affected.SUITES.values()):
+            with self.subTest(workflow=suite.workflow):
+                self.assertNotRegex(workflow(suite.workflow), r"(?m)^  push:", suite.workflow)
+        self.assertNotRegex(workflow("planning-wip.yml"), r"(?m)^  push:")
 
     def test_the_shared_suite_builds_and_tests_when_it_is_not_narrowed_to_the_affected_projects(self):
         # the step that counts the job's projects runs on every event (no `if`), so a push, which tests the whole solution, never reads an
@@ -326,15 +326,12 @@ class WorkflowTests(unittest.TestCase):
                 self.assertIn("scripts/promotion.py require-green", text)
                 self.assertIn("if: ${{ !inputs.dry_run && !inputs.snapshot && !inputs.beta }}\n", text)
 
-    def test_the_push_switch_is_off_unless_the_variable_says_true_and_every_suite_names_itself(self):
-        changes = workflow("_changes.yml")
-        self.assertIn("PUSH_AFFECTED: ${{ vars.DBDATAKIT_CI_PUSH_AFFECTED }}", changes)
-        self.assertIn('[ "$PUSH_AFFECTED" = "true" ]', changes)
-        for key, suite in affected.SUITES.items():
-            text = workflow(suite.workflow)
-            if "_changes.yml" in text:
-                with self.subTest(suite=key):
-                    self.assertIn(f"      suite: {key}\n", text)
+    def test_a_push_is_read_as_the_pull_request_of_the_commits_it_brought(self):
+        text = workflow(promotion.PUSH_WORKFLOW)
+        self.assertIn('base="$BEFORE"', text)
+        self.assertIn("LABELS=ci:full", text)   # nothing to compare with: everything runs
+        self.assertIn('python3 -I scripts/affected.py --base "$base" --labels "$LABELS" --github-output', text)
+        self.assertNotIn("PUSH_AFFECTED", workflow("_changes.yml"))
 
 IDENTITY = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
 
@@ -488,37 +485,49 @@ class PickTests(PromoteTests):
 
 
 class PushRunsTests(unittest.TestCase):
-    def run_of(self, name, conclusion="success", status="completed", branch="dev", created="2026-12-15T10:00:00Z", ident=1):
-        return {"path": f".github/workflows/{name}", "status": status, "conclusion": conclusion, "head_branch": branch, "created_at": created,
-                "id": ident}
+    def run_of(self, conclusion="success", status="completed", branch="dev", created="2026-12-15T10:00:00Z", ident=1):
+        return {"status": status, "conclusion": conclusion, "head_branch": branch, "created_at": created, "id": ident}
 
-    def green(self, runs, jobs=()):
+    def green(self, runs, done="success"):
+        jobs = [{"name": "checks / Repository checks", "conclusion": "success"}]
+        if done is not None:
+            jobs.append({"name": promotion.PUSH_PASSED_JOB, "conclusion": done})
         gh = FakeGitHub(push_runs={"abc": runs}, jobs=jobs)
         return promotion.push_runs_green("o/r", "abc", get=gh.get)
 
-    def test_green_needs_repository_checks_and_every_suite_run_finished_and_passed(self):
-        self.assertEqual((False, "no Repository checks run on it"), self.green([self.run_of("dbdatakit-ci.yml")]))
-        self.assertTrue(self.green([self.run_of("repo-checks.yml"), self.run_of("dbdatakit-ci.yml", "skipped")])[0])
-        self.assertEqual((False, "its dbdatakit-ci.yml run is not finished"),
-                         self.green([self.run_of("repo-checks.yml"), self.run_of("dbdatakit-ci.yml", None, "in_progress")]))
-        self.assertEqual((False, "its shared-ci.yml run ended in failure"),
-                         self.green([self.run_of("repo-checks.yml"), self.run_of("shared-ci.yml", "failure")]))
+    def test_green_is_the_summary_job_of_the_push_run(self):
+        self.assertEqual((True, "its Pull request run passed"), self.green([self.run_of()]))
+        # the run's own conclusion is not read: a job the summary only reports may fail and leave the run red
+        self.assertTrue(self.green([self.run_of("failure")])[0])
+        self.assertEqual((False, f"its job '{promotion.PUSH_PASSED_JOB}' ended in failure"), self.green([self.run_of("failure")], "failure"))
+        self.assertEqual((False, f"its Pull request run has no job '{promotion.PUSH_PASSED_JOB}'"), self.green([self.run_of()], None))
 
-    def test_runs_that_test_nothing_or_of_another_branch_do_not_count_and_the_newest_run_of_a_workflow_does(self):
-        runs = [self.run_of("repo-checks.yml"), self.run_of("status.yml", "failure"), self.run_of("shared-ci.yml", "failure", branch="feature"),
-                self.run_of("dist-ci.yml", "failure", created="2026-12-15T09:00:00Z"), self.run_of("dist-ci.yml", created="2026-12-15T11:00:00Z")]
-        self.assertTrue(self.green(runs)[0])
+    def test_a_missing_or_unfinished_run_is_not_green(self):
+        self.assertEqual((False, "no Pull request run of its push"), self.green([]))
+        self.assertEqual((False, "no Pull request run of its push"), self.green([self.run_of(branch="feature")]))
+        self.assertEqual((False, "its Pull request run is not finished"), self.green([self.run_of(None, "in_progress")]))
 
-    def test_a_reported_only_job_failing_alone_leaves_the_commit_green(self):
-        runs = [self.run_of("repo-checks.yml"), self.run_of("sandbox-wslc.yml", "cancelled", ident=7)]
-        self.assertTrue(self.green(runs, jobs=[{"name": "wslc on Windows Server 2025", "conclusion": "cancelled"}])[0])
-        self.assertFalse(self.green(runs, jobs=[{"name": "container spike", "conclusion": "failure"}])[0])
+    def test_the_newest_run_counts(self):
+        runs = [self.run_of(None, "queued", created="2026-12-15T11:00:00Z"), self.run_of(created="2026-12-15T09:00:00Z")]
+        self.assertEqual((False, "its Pull request run is not finished"), self.green(runs))
 
 
 class GateDevRunsTests(unittest.TestCase):
     def test_a_promotion_run_on_dev_tests_nothing_and_does_not_count(self):
         self.assertFalse(promotion.promotion_green("o/r", "c1", FakeGitHub(started_on_dev={"c1"}).get))
         self.assertTrue(promotion.promotion_green("o/r", "c1", FakeGitHub(green={"c1"}).get))
+
+
+
+class PushConcurrency(unittest.TestCase):
+    def test_each_push_run_has_a_concurrency_group_of_its_own(self):
+        # GitHub keeps one waiting run per group and cancels the older one, so a group per branch would leave most commits of dev without
+        # a verdict, and the promotion run moves test only to a commit whose own push run is green.
+        names = [promotion.PUSH_WORKFLOW, "planning-wip.yml"] + [suite.workflow for suite in affected.SUITES.values()]
+        for name in names:
+            for group in re.findall(r"^\s*group:\s*(.+)$", workflow(name), re.M):
+                self.assertNotRegex(group, r"event_name == 'push' && github\.ref", name)
+        self.assertIn("group: pull-request-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}", workflow(promotion.PUSH_WORKFLOW))
 
 
 if __name__ == "__main__":
