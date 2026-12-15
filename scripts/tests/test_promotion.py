@@ -521,5 +521,19 @@ class GateDevRunsTests(unittest.TestCase):
         self.assertTrue(promotion.promotion_green("o/r", "c1", FakeGitHub(green={"c1"}).get))
 
 
+
+class PushSuitesConcurrency(unittest.TestCase):
+    def test_no_push_suite_shares_a_concurrency_group_across_pushes(self):
+        # GitHub keeps one waiting run per group and cancels the older one, so a group per branch would leave most commits of dev without
+        # a verdict, and the promotion run moves test only to a commit whose own push runs are green.
+        root = os.path.join(os.path.dirname(__file__), "..", "..", ".github", "workflows")
+        for name in promotion.PUSH_SUITES:
+            with open(os.path.join(root, name), encoding="utf-8") as f:
+                text = f.read()
+            groups = re.findall(r"^\s*group:\s*(.+)$", text, re.M)
+            for group in groups:
+                self.assertNotRegex(group, r"event_name == 'push' && github\.ref", name)
+
+
 if __name__ == "__main__":
     unittest.main()
