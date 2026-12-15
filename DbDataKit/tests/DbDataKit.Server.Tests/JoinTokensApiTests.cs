@@ -130,7 +130,8 @@ public sealed class JoinTokensApiTests : IAsyncLifetime
     }
 
     [Theory]
-    [InlineData("""{"product":"store"}""", "Choose the server that joins: gateway, runner, workspace, proxy-x64 or proxy-x32.")]
+    // {products}: the list the console names, from ConsoleJoins.ProductList (an attribute takes constants only)
+    [InlineData("""{"product":"store"}""", "Choose the server that joins: {products}.")]
     [InlineData("""{"product":"runner","roles":["chief"]}""", "is not a role ceiling")]
     [InlineData("""{"product":"runner","minutes":2000}""", "from 1 to 1440 minutes")]
     [InlineData("""{"product":"runner","group":"no spaces"}""", "the group is letters")]
@@ -140,7 +141,7 @@ public sealed class JoinTokensApiTests : IAsyncLifetime
     {
         var (admin, _) = Session(UserRole.Admin, "Ada");
         var refused = await Json(await Send(HttpMethod.Post, "/api/join-tokens", admin, body), HttpStatusCode.BadRequest);
-        Assert.Contains(words, (string)refused["error"]!);
+        Assert.Contains(words.Replace("{products}", ConsoleJoins.ProductList), (string)refused["error"]!);
         Assert.Empty(app.Services.GetRequiredService<ConsoleJoins>().Tokens.All());
     }
 

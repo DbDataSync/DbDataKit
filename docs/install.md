@@ -108,8 +108,9 @@ The secret key file '/var/lib/dbdatakit/server/secrets/keys/active' is owned by 
 dbdatakit-console, for example with: sudo -u dbdatakit-console <the command>.
 ```
 
-`setup single-server` runs as root, because it registers and starts the services. It makes each server's join token in the console's state, which
-needs the password in the console's store, so on Linux it runs that step as the account that owns the console's folder: it runs the console's own
+`setup single-server` runs as root, because it registers and starts the services. It makes each server's join token in the console's state and names
+the console's certificate in the join request. The state's password and the certificate's password are both in the console's store, so on Linux it
+runs that step as the account that owns the console's folder: it runs the console's own
 `setup invite <server> --format json` with `runuser -u dbdatakit-console`, and writes the join request it returns into the server's folder. Run the
 setup with the console's `state.env` read first, so the console's command finds its database:
 

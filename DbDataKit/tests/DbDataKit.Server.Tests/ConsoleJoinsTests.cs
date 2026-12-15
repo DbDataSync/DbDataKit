@@ -136,6 +136,26 @@ public sealed class ConsoleJoinsTests : IDisposable
     }
 
     [Fact]
+    public void Setup_single_server_run_as_root_never_opens_the_console_s_store_for_its_certificate()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix modes");
+        // the certificate's password is in the console's store, which root may not open: a store this process refuses (a key file others can read,
+        // the same refusal as a key another account owns) must not stop the join, which the console's own command makes
+        _ = ConsoleHost.Certificate(directory);
+        File.WriteAllText(ConsoleState.SettingsFileIn(directory), "listen: https://127.0.0.1:7800\n");
+        foreach (var key in Directory.EnumerateFiles(Path.Combine(directory, "secrets", "keys"), "*.key"))
+            if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(key, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead);
+        Assert.Throws<DbDataKit.Secrets.Store.KeyPermissionException>(() => ConsoleHost.Certificate(directory));
+
+        var request = JoinRequestFile.From("https://127.0.0.1:7800", Thumbprints.Format(new string('a', 64)), JoinTokens.Mint(new JoinScope("gateway", ServerRole.Admin), "test").Token).Text();
+        var json = System.Text.Json.JsonSerializer.Serialize(new { data = new { request } });
+        var console = new ConsoleSingleServer(directory, TestConsole.Environment(directory, System.Environment.GetEnvironmentVariable),
+            new ConsoleCommandAccount("dbdatakit-console", _ => new ConsoleCommandResult(0, json, "")));
+        var path = console.WriteJoinRequest(new DbDataKit.Hosting.Cli.SetupMember(DbDataKit.Hosting.Startup.SuiteServices.Gateway, "dbdatakit-gateway", Path.Combine(directory, "gateway")));
+        Assert.Equal(request, File.ReadAllText(path));
+    }
+
+    [Fact]
     public void A_join_request_text_that_is_not_a_request_is_refused_naming_the_file_and_left_nowhere()
     {
         var path = Path.Combine(directory, "join-request.yaml");
