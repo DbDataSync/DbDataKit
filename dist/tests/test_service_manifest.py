@@ -1,6 +1,7 @@
 """Tests for a product's own Scoop manifest that registers its Windows service (`"scoopService": true` in its dist.json, dist/service-scripts.ps1):
 the ODBC proxy's two programs, the 64-bit one as a `64bit` manifest and the 32-bit one as a `32bit` manifest, each registering its own service."""
 import json
+import re
 import pathlib
 import subprocess
 import sys
@@ -74,6 +75,16 @@ class ServiceManifestTests(unittest.TestCase):
         self.assertIn("Remove-NetFirewallRule", removing)
         self.assertIn("(Words $Unregister)", removing)
         self.assertNotIn("Remove-NetFirewallRule", undo[undo.index("} elseif (UnderFolder"):])
+
+    def test_no_variable_is_spelled_two_ways(self):
+        # PowerShell names ignore case: `$service = Get-Service ...` replaces the bound $Service, and the service name becomes an object
+        for path in (DIST / "service-scripts.ps1", DIST / "tests" / "odbc-proxy-scoop-e2e.ps1"):
+            text = "\n".join(line for line in path.read_text(encoding="utf-8").splitlines() if not line.lstrip().startswith("#"))
+            spellings = {}
+            for name in re.findall(r"\$([A-Za-z_]\w*)", text):
+                spellings.setdefault(name.lower(), set()).add(name)
+            clashes = {k: sorted(v) for k, v in spellings.items() if len(v) > 1}
+            self.assertEqual(clashes, {}, path.name)
 
     def test_the_scripts_are_balanced_powershell(self):
         for x in ("x64", "x32"):

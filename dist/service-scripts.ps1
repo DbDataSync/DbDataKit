@@ -65,8 +65,8 @@ if ($FirewallRule) {
   New-NetFirewallRule -Name $FirewallRule -DisplayName $FirewallName -Direction Inbound -Action Allow -Protocol TCP -Program $programExe -Profile Domain, Private | Out-Null
   Say "the firewall lets $FirewallName be reached on the domain and private networks (rule $FirewallRule)"
 }
-$service = Get-Service -Name $Service
-if ($service.Status -ne 'Running') { Start-Service -Name $Service; $service.WaitForStatus('Running', '00:01:00') }
+$svc = Get-Service -Name $Service
+if ($svc.Status -ne 'Running') { Start-Service -Name $Service; $svc.WaitForStatus('Running', '00:01:00') }
 $healthy = $false
 for ($i = 0; $i -lt 60 -and -not $healthy; $i++) {
   if ((Run $programExe @('health', 'check')).Code -eq 0) { $healthy = $true } else { Start-Sleep -Seconds 2 }
