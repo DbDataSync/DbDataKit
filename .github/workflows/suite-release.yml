@@ -439,7 +439,10 @@ jobs:
         run: |
           set -euo pipefail
           image="${{ steps.push.outputs.runtime }}"
-          skopeo copy --preserve-digests --src-tls-verify=false "docker://localhost:5000/${image#ghcr.io/}" "dir:$RUNNER_TEMP/runtime-image"
+          # --all: the pinned digest may be an index of several manifests (platforms, attestations), copied whole so it keeps its digest
+          skopeo copy --all --preserve-digests --src-tls-verify=false "docker://localhost:5000/${image#ghcr.io/}" "dir:$RUNNER_TEMP/runtime-image"
+          # the ref the packages pin, which the install leg checks the copy against
+          echo "$image" > "$RUNNER_TEMP/runtime-image/pinned"
           tar -C "$RUNNER_TEMP" -cf "$RUNNER_TEMP/runtime-image.tar" runtime-image
       - uses: actions/upload-artifact@v7
         if: ${{ inputs.dry_run }}
@@ -708,7 +711,14 @@ jobs:
           docker run -d --name registry -p 127.0.0.1:5000:5000 registry:2
           for i in $(seq 1 20); do curl -sf http://127.0.0.1:5000/v2/ > /dev/null && break; sleep 1; done
           tar -C "$RUNNER_TEMP" -xf "$RUNNER_TEMP/runtime-image.tar"
-          skopeo copy --preserve-digests --dest-tls-verify=false "dir:$RUNNER_TEMP/runtime-image" "docker://127.0.0.1:5000/${GITHUB_REPOSITORY_OWNER,,}/dbdatakit-runtime:dry-run"
+          pinned="$(cat "$RUNNER_TEMP/runtime-image/pinned")"; rm "$RUNNER_TEMP/runtime-image/pinned"
+          served="127.0.0.1:5000/${pinned#ghcr.io/}"; served="${served%@*}"
+          skopeo copy --all --preserve-digests --dest-tls-verify=false "dir:$RUNNER_TEMP/runtime-image" "docker://$served:dry-run"
+          # the launcher pulls the pinned digest from this registry: it must resolve here, or the probe fails with "not found"
+          if ! skopeo inspect --raw --tls-verify=false "docker://$served@${pinned##*@}" > /dev/null; then
+            echo "::error::the registry on this runner does not serve the pinned digest ${pinned##*@}; the copy's manifest is $(skopeo inspect --raw --tls-verify=false "docker://$served:dry-run" | sha256sum | cut -d' ' -f1 | sed 's/^/sha256:/')"
+            exit 1
+          fi
           echo "DBDATAKIT_TEST_RUNTIME_REGISTRY=127.0.0.1:5000" >> "$GITHUB_ENV"
       - name: Install, start and check the four services with install.sh --system
         run: dist/tests/suite-systemd-e2e.sh "$PWD/release" "${{ needs.guard.outputs.version }}"
