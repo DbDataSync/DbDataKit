@@ -283,8 +283,8 @@ jobs:
   # the export layer's browser must start. Each is pushed to ghcr.io/<owner>/dbdatakit-<image> with the version's tag (a stable release also moves
   # `latest`; the export variant is the tag <version>-export of dbdatakit-gateway). A dry run pushes the same images to a registry on the runner
   # instead, so the same steps run and give the digests. The digests go into images.json (dist/release_images.py), which the host service's release
-  # carries, with the PostgreSQL image the host service starts as the state database (`state`, pinned by its digest at the release), and the
-  # runtime image's into the Runner's and the Workspace's packages (the sandbox launcher's runtimes files). A snapshot that is not
+  # carries, with the PostgreSQL image the host service starts as the state database (`state`: postgres:17 as its tag is at the release, copied
+  # to ghcr.io/<owner>/dbdatakit-state so a machine pulls every image of a release from one registry), and the runtime image's into the Runner's and the Workspace's packages (the sandbox launcher's runtimes files). A snapshot that is not
   # a dry run builds no images: they are for releases people deploy.
   images:
     needs: guard
@@ -415,10 +415,15 @@ jobs:
             docker tag dbdatakit-gateway-export:release "$PUSH_TO/dbdatakit-gateway:latest-export"
             docker push "$PUSH_TO/dbdatakit-gateway:latest-export"
           fi
-          # the state database the host service starts: PostgreSQL's own image, pinned by the digest its tag has at the release
+          # the state database the host service starts: PostgreSQL's own image as its tag is at the release, copied beside the suite's images,
+          # so an install pulls every image of the release from one registry
           docker pull postgres:17 >&2
-          state="$(docker image inspect --format '{{index .RepoDigests 0}}' postgres:17)"
-          entries+=("state=docker.io/library/postgres@${state#*@}")
+          digest="$(push postgres:17 "$PUSH_TO/dbdatakit-state:$VERSION")"
+          entries+=("state=$release/dbdatakit-state@$digest")
+          if [ "$PRERELEASE" != true ] && [ "$DRY_RUN" != true ]; then
+            docker tag postgres:17 "$PUSH_TO/dbdatakit-state:latest"
+            docker push "$PUSH_TO/dbdatakit-state:latest"
+          fi
           mkdir -p "$RUNNER_TEMP/images"
           python3 -I dist/release_images.py write --version "$VERSION" --commit "$SHA" --out "$RUNNER_TEMP/images/images.json" "${entries[@]}"
       # the host service's release carries images.json (the job `host`)

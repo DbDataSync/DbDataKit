@@ -29,7 +29,7 @@ $ cat images.json
     "console": "ghcr.io/example/dbdatakit-console@sha256:5b1f...",
     "runner": "ghcr.io/example/dbdatakit-runner@sha256:9c1e...",
     ...
-    "state": "docker.io/library/postgres@sha256:2a3f..."
+    "state": "ghcr.io/example/dbdatakit-state@sha256:2a3f..."
 ```
 
 ## Install it on Linux
@@ -54,7 +54,7 @@ With the default, the install ends with the suite running:
 $ curl -fsSL https://github.com/DbDataSync/DbDataKit/releases/download/dbdatakit/dist/install.sh | sudo bash -s -- --system
 Installing DbDataKit 2026.12.14.1200 to /opt/dbdatakit
 Installed DbDataKit 2026.12.14.1200.
-Wrote /etc/dbdatakit/host.yaml: the console, the Gateway, the Runner and the Workspace, each from its image of release 2026.12.14.1200, and their state database in a PostgreSQL container the host starts (docker.io/library/postgres@sha256:2a3f...).
+Wrote /etc/dbdatakit/host.yaml: the console, the Gateway, the Runner and the Workspace, each from its image of release 2026.12.14.1200, and their state database in a PostgreSQL container the host starts (ghcr.io/example/dbdatakit-state@sha256:2a3f...).
 Wrote the unit /etc/systemd/system/dbdatakit.service: the host service runs as root.
 Starting the host service: its first start pulls the images, starts the state database and the services, and waits for the console; this takes some minutes.
 console    running, healthy
@@ -78,7 +78,7 @@ The install does these things:
    ```yaml
    state:
      engine: postgres
-     image: docker.io/library/postgres@sha256:2a3f...
+     image: ghcr.io/example/dbdatakit-state@sha256:2a3f...
    ```
 
    The install makes the folder `/etc/dbdatakit` owned by root, with mode 0755.
@@ -175,6 +175,7 @@ dbdatakit service unit [--settings <file>]        # prints the host service's sy
 dbdatakit settings init --images <images.json> [--state-database postgres|none] [--settings <file>]   # writes the settings file for a release's images, when there is none
 dbdatakit state grants [<service>] [--settings <file>]     # prints the statements that make each service's login on an external server
 dbdatakit state password <service> [--settings <file>]     # stores a login's password, read from standard input, in its service's store
+dbdatakit state reset <service> [--settings <file>]        # gives a login in the state container a new password, stored in its service's store
 dbdatakit upgrade --images <images.json> [--admin <login>] [--settings <file>]   # upgrades the services to a release's images, with a way back
 dbdatakit upgrade rollback [--admin <login>] [--settings <file>]   # goes back to the images, the state and the host folders of before the upgrade
 dbdatakit upgrade finish [--admin <login>] [--settings <file>]     # keeps the upgrade and drops its way back
@@ -342,7 +343,9 @@ The host joins every service it starts to the console that runs on the same mach
 1. The host starts the console first. Before it starts the Gateway, the Runner or the Workspace, it waits until the console's health check passes,
    for up to 3 minutes.
 2. The host asks the console whether it lists the service, by running `dbdatakit-console instance list` in the console's container as the console's
-   account. The console lists a service at the address it calls it at, such as `https://runner:7840`.
+   account. The host looks for the service's instance id, which the service makes at its first start and tells with `dbdatakit-runner server id`
+   in its container. A server listed at an address that names the service, such as `https://runner:7840`, under another id is another machine's
+   Runner and does not count. A service that has not started yet has no id, so the console does not list it.
 3. When the console does not list the service, the host runs `dbdatakit-console setup invite runner --url https://console:7800 --minutes 15` in the
    console's container. The console makes a single-use join token and answers with the join request that spends it.
 4. The host writes the request as `join-request.yaml` into the service's host folder (`/etc/dbdatakit/runner/join-request.yaml`), owned by the
@@ -356,14 +359,17 @@ info: DbDataKit.Host.ServiceHost[0] The host wrote the runner's join request int
 info: DbDataKit.Host.ServiceHost[0] The host started the runner (sha256:9c1e…) in the container dbdatakit-runner.
 
 $ docker exec dbdatakit-console dbdatakit-console instance list
-runner  https://runner:7840  dbdatakit-runner 0.9.0  ready
+runner  https://runner:7840  dbdatakit-runner 0.9.0  ready  id runner-0f3c9a…
 ```
 
 The console's audit records each token the host has the console make as `server.invite`, made by `dbdatakit-console (command line)`.
 
 What the host does before each start of a service, including a start after a crash:
 
-- The console lists the service: nothing. A service that has joined keeps its join through restarts and upgrades.
+- The console lists the service's id: nothing, wherever the console lists it now. A service that has joined keeps its join through restarts.
+- The host does not know the service's id yet, because the host service itself started again since it last asked: the host starts the service,
+  asks its id once it runs, and when the console does not list it, writes a request and starts the service again so it joins. A container made
+  again, at an upgrade or after a change of its settings, gets a request before its start, and the service joins again under the id it has.
 - A join request the host wrote less than 15 minutes ago is still in the service's host folder: the host leaves it for the service to take.
 - A join request is older than 15 minutes: its token has ended, so the host has the console make a new one and replaces the request.
 - The console does not run on this machine: the host does not join the service. Join it with the `pair` command the console prints
@@ -454,12 +460,32 @@ The host keeps no copy of a password. The login is given the password as its SCR
 its log. A service whose volume was replaced gets a new password the same way at its next start.
 
 ```
-info: DbDataKit.Host.ServiceHost[0] The host started the state database (postgres@sha256:2a3f…) in the container dbdatakit-state.
+info: DbDataKit.Host.ServiceHost[0] The host started the state database (ghcr.io/example/dbdatakit-state@sha256:2a3f…) in the container dbdatakit-state.
 info: DbDataKit.Host.ServiceHost[0] The host started the runner (sha256:9c1e…) in the container dbdatakit-runner.
 info: DbDataKit.Host.ServiceHost[0] The host made the runner's login dbdatakit_runner_main in the state database and stored its password in the runner's own store.
 ```
 
 When a step fails, for example because the service's store cannot open its key yet, the host writes why and tries again every `watch_seconds`.
+
+The login and the store can stop holding the same password, for example when someone changes one of them by hand. The service then stops at its
+state step with "password authentication failed", and the host starts it again and again. `dbdatakit state reset <service>` puts them back in one
+step:
+
+1. It stops the service's container.
+2. It starts a short-lived container, `dbdatakit-<service>-state-reset`, from the service's image, with the service's host folder, volume and
+   endpoint and no network. That container runs nothing of the service, so the service's restarts cannot cut the next step short.
+3. It makes a new password, sets it on the login, and stores it in the service's store through the short-lived container, as at the first start.
+4. It removes the short-lived container and starts the service, which reads the new password from its store.
+
+```
+$ sudo dbdatakit state reset runner
+The runner's login dbdatakit_runner_main has a new password, stored in the runner's own store as dbdatakit:server:state:host, and the runner starts again with it.
+```
+
+Run it while the host service runs: the service reaches its store's key through the host service once it starts again. A short-lived container that
+an interrupted reset left behind is removed the next time the host service starts. On an external server the host has no login that may change
+another login's password, so `state reset` refuses and names the other way: the administrator sets the new password on the server, then gives it to
+the service with `dbdatakit state password <service>`.
 `dbdatakit status` lists the state container on a line of its own:
 
 ```
@@ -495,9 +521,11 @@ $ sudo dbdatakit state password runner < runner-password.txt
 Stored the password of the runner's login dbdatakit_runner_main in the runner's own store, as dbdatakit:server:state:host.
 ```
 
-The host stores it by running the Runner's `secret set dbdatakit:server:state:host --stdin` in the Runner's container. The service's container must be
-running: the command refuses a container that has stopped. With `state.image`, both commands refuse to run, since the host makes the logins and their
-passwords itself.
+The host stores it by running the Runner's `secret set dbdatakit:server:state:host --stdin` in the Runner's container, where the waiting Runner takes
+it at once. A Runner that keeps stopping at its state step, for example after its password was changed on the server, is not running when the
+command comes: the host then stops it, stores the password from `dbdatakit-runner-state-reset`, a short-lived container of the Runner's image with
+its host folder, volume and endpoint and no network, removes that container and starts the Runner. With `state.image`, both commands refuse to run,
+since the host makes the logins and their passwords itself; `dbdatakit state reset` gives such a login a new password.
 
 ## Upgrade to a release
 
@@ -848,7 +876,9 @@ The services' volumes are of no use on a new machine without the master key they
 and import it on the machine that takes this host's place before its services start:
 
 ```
-$ sudo dbdatakit key export /root/dbdatakit-master.yaml < passphrase.txt
+$ sudo dbdatakit key export /root/dbdatakit-master.yaml
+Passphrase:
+Confirm passphrase:
 The host's master key is in /root/dbdatakit-master.yaml, sealed under the passphrase. ...
 
 # on the new machine
@@ -856,7 +886,9 @@ $ sudo dbdatakit key import /root/dbdatakit-master.yaml < passphrase.txt
 The host derives the services' keys from the master key 3f9c0a12be47 of /root/dbdatakit-master.yaml from its next start. Restart the host service.
 ```
 
-The passphrase is the first line of standard input, and is at least 12 characters. The file is the secret store's key backup
+At a terminal the command asks for the passphrase without showing what is typed; an export asks twice and does nothing when the two differ. With
+standard input piped from a file or another program, as in the import above, the passphrase is its first line. Either way it is at least 12
+characters. The file is the secret store's key backup
 (`secret-key` in [formats.json](formats.json)): the key sealed with AES-256-GCM under a key derived from the passphrase, and nothing about the machine. An
 import makes the imported key the one the services' keys come from; the master key the host had stays in its folder, so importing its own export
 undoes the import.

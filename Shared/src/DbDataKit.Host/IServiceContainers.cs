@@ -155,6 +155,12 @@ public sealed record ServiceContainerSpec(
     public string? RelayFolder { get; init; }
 
     /// <summary>
+    /// The program the container runs in place of its image's own, or null for the image's. The host gives one only to a short-lived container that
+    /// runs nothing of the service and in which the host runs one of the service's commands.
+    /// </summary>
+    public IReadOnlyList<string>? Entrypoint { get; init; }
+
+    /// <summary>
     /// A hash of everything the spec asks for. A running container whose label holds the same fingerprint is what the settings ask for, and the host
     /// adopts it; another fingerprint (a new image digest, another port) makes the host replace the container.
     /// </summary>
@@ -165,6 +171,7 @@ public sealed record ServiceContainerSpec(
             object[] parts = RelayFolder is null
                 ? [Service, Name, Image, User, HostFolder, Volume, Networks, Publish, Host]
                 : [Service, Name, Image, User, HostFolder, Volume, Networks, Publish, Host, RelayFolder];
+            if (Entrypoint is not null) parts = [.. parts, Entrypoint];
             var text = JsonSerializer.Serialize(parts);
             return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)))[..32];
         }

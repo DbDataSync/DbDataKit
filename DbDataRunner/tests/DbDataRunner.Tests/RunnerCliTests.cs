@@ -170,6 +170,40 @@ public sealed class RunnerCliTests : IDisposable
     }
 
     [Fact]
+    public async Task A_package_with_connection_slots_installs_once_its_slots_are_bound_from_the_command_line()
+    {
+        var task = SamplePackage.Task("refresh") with { Connections = [new ConnectionSlot("source", EngineNames.Postgres, SlotEnvironmentFormats.BuildLogin), new ConnectionSlot("target", EngineNames.Postgres, SlotEnvironmentFormats.BuildLogin)] };
+        var manifest = SamplePackage.WriteManifest(SamplePackage.Manifest(task));
+
+        var unbound = await Run("package", "install", manifest, SamplePackage.Directory, "--channel", "dev");
+        Assert.Equal(1, unbound.Exit);
+        Assert.Contains("source", unbound.Error);
+
+        var bind = await Run("package", "bind", SamplePackage.Name, "source=cafe_source", "target=cafe_target", "--channel", "dev");
+        Assert.True(bind.Exit == 0, bind.Error);
+        Assert.Contains($"{SamplePackage.Name} in dev: source -> cafe_source, target -> cafe_target.", bind.Out);
+        var install = await Run("package", "install", manifest, SamplePackage.Directory, "--channel", "dev");
+        Assert.True(install.Exit == 0, install.Error);
+
+        // a word that is not slot=connection, no slot, or a slot named twice is a usage error; a name the runner does not take is refused
+        Assert.Equal(2, (await Run("package", "bind", SamplePackage.Name, "source")).Exit);
+        Assert.Equal(2, (await Run("package", "bind", SamplePackage.Name)).Exit);
+        Assert.Equal(2, (await Run("package", "bind", SamplePackage.Name, "source=a", "source=b")).Exit);
+        var badSlot = await Run("package", "bind", SamplePackage.Name, "Not A Slot=cafe_source");
+        Assert.Equal(1, badSlot.Exit);
+        Assert.Contains("is not a slot name", badSlot.Error);
+
+        // prod may not take the connection dev uses for the slot until an administrator confirms it
+        var shared = await Run("package", "bind", SamplePackage.Name, "target=cafe_target", "--channel", "prod");
+        Assert.Equal(1, shared.Exit);
+        Assert.Contains("Production's connection would serve a non-production channel", shared.Error);
+
+        var entries = new AuditLog(RunnerState.Open(_directory, State.ResolvedSettings), RunnerState.ServiceId).Read(new AuditQuery(VerbPrefix: RunnerPublishing.BindVerb)).Select(e => e.Entry.Outcome).ToList();
+        Assert.Contains(AuditEvent.Ok, entries);
+        Assert.Contains(AuditEvent.Refused, entries);
+    }
+
+    [Fact]
     public async Task A_task_queued_from_the_command_line_is_run_by_a_server_on_the_same_state_and_listed_with_its_runs()
     {
         await using var h = new RunnerHarness();

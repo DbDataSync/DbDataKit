@@ -160,6 +160,23 @@ release moves the entries into its notes and empties this file.
 
 - **A task with `capabilities: [ddl]` runs only on the console's signed approval.** A package task that creates, alters or drops tables can declare the capability `ddl`; it must then have no schedule and no trigger but `manual`. The Runner refuses a run of it from its own screens, `tasks run` and any paired client that does not carry the console's approval (403, audited as `runner.task.run`), and its task page shows no Run now button. The console starts it with `POST api/runner-runs/<server>/<package>/<channel>/<task>` after a person approves the exact statements. A dry run needs no approval. Packages that do not declare `ddl` are unchanged. A Runner older than this release ignores the capability, so upgrade the Runner before relying on it.
 
+## The master key's passphrase asked without echo
+
+- **Changed: `dbdatakit key export` and `dbdatakit key import` ask for the passphrase at a terminal without showing it**, as `secret key-backup` does; an export asks twice and stops when the two differ. A passphrase piped on standard input is still read from its first line. What to do: nothing; scripts that pipe the passphrase work as before.
+
+## The host service knows each service it joins by its instance id
+
+- **Changed: the host service asks the console whether it lists a service by the service's instance id, not by an address that names the service.** A console that lists another machine's Runner at `https://runner:7840` no longer counts as listing this machine's Runner, so this Runner gets its join request; a Runner the console lists under its id is joined wherever its address is now. After the host service itself starts again, a stopped service is started first and joined, with one more start, only if the console does not list its id; a container made again at an upgrade joins again under the id it has. What to do: nothing.
+- **New: `server id` on the Gateway, the Runner and the Workspace prints the instance id a console lists the server under** (`dbdatakit-runner server id`), without making one; before the server's first start it exits 1.
+
+## A service's state password made again in one step
+
+- **New: `dbdatakit state reset <service>` gives a service's login in the state container the host starts a new password and stores it in the service's own store.** When the login and the store no longer hold the same password, the service stops at its state step with "password authentication failed" and the host restarts it again and again. The command stops the service, stores the new password from a short-lived container of the service's image that runs nothing of the service (`dbdatakit-<service>-state-reset`, no network), then starts the service again. What to do: nothing; run it when a service keeps failing its state login. On an external server, set the password there and use `dbdatakit state password <service>`, which now also works while the service keeps stopping at its state step: it stores the password through the same short-lived container.
+
+## A Runner's slots bound from its command line
+
+- **New: `dbdatakit-runner package bind <package> <slot>=<connection>... [--channel <name>]` binds a package's connection slots in the Runner's own state.** It is the development path beside `package install`, as the Packages screen binds them: a version that declares a slot installs only once the slot is bound in the channel, a channel other than `prod` that would use the connection `prod` uses is refused, and each bind is audited as `runner.package.bind`. What to do: nothing; to install a package with slots from a terminal, bind its slots first.
+
 ## A Runner dry run only for a task that declares one
 
 - **Breaking: `tasks run --dry-run` and `{"dry_run": true}` on `POST /api/v1/tasks/<package>/<channel>/<task>/run` are refused for a task whose manifest does not declare the capability `dry-run`.** Such a task ignored the flag and ran for real: a Sync drain loaded its target, `provision` created tables, a Build refresh loaded its target, a Store `deploy` with `dry_run=false` created tables. The command now exits 1 and the API answers 400, naming the task and saying it would run for real; nothing is queued and the refusal is audited as `runner.task.run`. A `ddl` task's dry run needs no approval only when the task declares `dry-run`; a `ddl` task without it cannot be dry-run, so it starts only on the console's approval. The built-in packages declare it for Build's `apply_plan`, `ack`, `sample_data`, `tests`, `status`, `compare`, `check` and `preflight`, and for Sync's `preflight`. What to do: republish a Build project or a Sync set so its manifest carries the capability; for your own package, add `capabilities: [dry-run]` to a task only when every write its run makes honours `Run.DryRun`. A version published before this release declares nothing, so every dry run of it is refused until it is republished.
@@ -1003,3 +1020,25 @@ example the variable names of plan 33 SC31a).
   does not start a SQL Server container. An `images.json` of `release-images/1` is refused naming the file. What to do: to keep the state on your
   own database server, install with `--state-database none` and follow docs/host-service.md, "Your own database server". A machine installed
   before keeps its `host.yaml` at the next install.
+
+## Every image of a release comes from one registry
+
+A release now copies the PostgreSQL image of the state container to `ghcr.io/<owner>/dbdatakit-state`, with the same tags as the suite's images,
+and its `images.json` names that copy by its digest instead of `docker.io/library/postgres`. A machine that installs or upgrades the suite pulls
+every image from `ghcr.io`, so Docker Hub's limits on anonymous pulls never stop an install, and a registry mirror or a list of allowed hosts needs
+only `ghcr.io`. `dist/release_images.py` refuses an `images.json` whose images are not all under the console's registry and owner. A `host.yaml`
+written from an earlier release keeps its `docker.io` state image, which still works, since an upgrade leaves the state container's image as it is;
+a new install writes the copy (docs/releases.md, "The images of a release").
+
+## The apps test starts with one script
+
+`sudo DbDataGateway/templates/apps/start-apps-host.sh` starts the console and a Gateway with its identity home and apps host through the host
+service, on a state container the host starts, and publishes the sample apps; `--stop` removes everything it made. It replaces the setup typed by
+hand in docs/apps-testing.md, which turned on the apps host before its client at the identity home existed, so the Gateway did not start. The
+console's `images` job runs it and checks that the apps host serves the sample code app.
+
+## A second install leaves the running program alone
+
+`install.sh` now puts each file of a package beside the installed one and renames it into place, instead of writing into the installed file. A
+program that runs from the old files, such as the host service under its unit, keeps running through a second install; before, the install wrote
+into the files under it and it could crash. The new files take effect at the program's next start.

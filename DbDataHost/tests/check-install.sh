@@ -6,14 +6,22 @@
 # First `install.sh --system --state-database none`: the program, host.yaml without a state section and the unit are in place, and the unit is not
 # started. That install is removed, and then `install.sh --system` with the default state database: host.yaml names the state container, and the
 # install starts the unit itself. With nothing typed between, the four services answer their health checks on the state container, each with the
-# login the host made, and the console lists the Gateway, the Runner and the Workspace as ready. A second install changes nothing.
-# Run as root, as the install and the host service are, from the root of the repository, with the images built and the host's zip packaged
-# (DbDataHost/scripts/package.sh <version> <release folder>, self-contained, so the machine needs no .NET runtime):
-#   sudo DbDataHost/tests/check-install.sh <release folder> <version> <commit> console=<image> gateway=<image> runner=<image> \
-#     workspace=<image> runtime=<image> state=<image>
+# login the host made, and the console lists the Gateway, the Runner and the Workspace as ready. Then a Build package runs as a task of the Runner:
+# it copies a table of a source database into a target database, both on the state container, with the two connections in the Runner's catalog
+# and their logins in the Runner's secret store, never in a variable (DbDataHost/tests/check-build-package.sh). The Runner's store is then given
+# a password its login does not take, and `dbdatakit state reset runner` puts the two back in step (DbDataHost/tests/check-state-reset.sh). A
+# second install changes nothing and leaves the host service running.
+# Run as root, as the install and the host service are, from the root of the repository, with the images built, the host's zip packaged
+# (DbDataHost/scripts/package.sh <version> <release folder>, self-contained, so the machine needs no .NET runtime) and the Build runtime package
+# written (DbDataBuild/scripts/publish-runtime.sh linux-x64 <folder>):
+#   sudo DbDataHost/tests/check-install.sh --build-runtime <folder> <release folder> <version> <commit> console=<image> gateway=<image> \
+#     runner=<image> workspace=<image> runtime=<image> state=<image>
 # It installs into the places an install uses (/opt/dbdatakit, /etc/dbdatakit, the unit dbdatakit), so run it where the host service is not installed;
 # it refuses to start when they are there, and removes them, the containers, their volumes and networks when it ends.
 set -euo pipefail
+[[ ${1:-} == --build-runtime && -f ${2:-}/package.yaml ]] || { echo "check-install.sh needs --build-runtime <the Build runtime package's folder> first" >&2; exit 2; }
+build_runtime=$(cd "$2" && pwd)
+shift 2
 release=$(cd "$1" && pwd) version=$2 commit=$3
 shift 3
 [[ $(id -u) == 0 ]] || { echo "check-install.sh runs as root, as install.sh --system does" >&2; exit 2; }
@@ -138,6 +146,9 @@ done
 echo "$status"
 [[ $(grep -cE "^(console|gateway|runner|workspace) +running, healthy" <<< "$status") == 4 ]] || { echo "the four services did not all answer their health checks"; exit 1; }
 grep -q "^state  *running" <<< "$status" || { echo "the state container does not run"; exit 1; }
+# the state container runs the release's copy of PostgreSQL's image, pulled from the registry every other image of the release is in
+[[ $(docker inspect --format '{{.Config.Image}}' dbdatakit-state) == "${images[state]}" && ${images[state]} == "$registry/dbdatakit-state@"* ]] \
+  || { echo "the state container does not run the release's state image ${images[state]}: $(docker inspect --format '{{.Config.Image}}' dbdatakit-state)"; exit 1; }
 # each service wrote its state section with the login the host made on the state container, whose password the host put in its store
 declare -A logins=([console]=dbdatakit_console [gateway]=dbdatakit_gateway_main [runner]=dbdatakit_runner_main [workspace]=dbdatakit_workspace_main)
 for name in console gateway runner workspace; do
@@ -154,7 +165,10 @@ for name in gateway runner workspace; do
   done
   jq -e --arg s "$name" '.data.instances[]? | select((.url | test("^https://" + $s + ":")) and .ready == true)' <<< "$listed" > /dev/null \
     || { echo "the $name did not join the console: $listed"; exit 1; }
-  echo "the $name joined the console"
+  # the console lists it under the instance id the service tells, which the host asks the console for
+  id=$(docker exec "dbdatakit-$name" "dbdatakit-$name" server id) || { echo "the $name's server id did not answer: $id"; exit 1; }
+  jq -e --arg id "$id" '.data.instances[]? | select(.id == $id)' <<< "$listed" > /dev/null || { echo "the console does not list the $name under its id $id: $listed"; exit 1; }
+  echo "the $name joined the console as $id"
 done
 echo "the four services answer their health checks and the console lists its three members as ready"
 
@@ -179,11 +193,22 @@ echo "each service keeps its settings and logs in its host folder and its certif
 answer=$(docker exec dbdatakit-gateway dbdatakit-gateway access mask-key-status 2>&1) || { echo "the Gateway's local admin channel did not answer: $answer"; exit 1; }
 echo "the Gateway's local admin channel answers in its container"
 
+echo "=== a Build package runs as a task of the Runner, its connections in the Runner's catalog and their logins in its secret store"
+DbDataHost/tests/check-build-package.sh "$build_runtime" "$work/build"
+
+echo "=== dbdatakit state reset puts the Runner's login and its store back in step"
+DbDataHost/tests/check-state-reset.sh
+
 echo "=== a second install.sh --system changes nothing"
 before=$(sha256sum "$unit" /etc/dbdatakit/host.yaml)
+if [[ $systemd == true ]]; then running_pid=$(systemctl show -p MainPID --value dbdatakit); else running_pid=$host_pid; fi
 run_install second
+# the install put the program's files in place beside the running ones: the host that runs keeps running, and answers
+sleep 5
+kill -0 "$running_pid" 2> /dev/null || { cat "$work/host.log" 2> /dev/null || true; echo "the host service that ran stopped when the second install put its program in place"; exit 1; }
+/opt/dbdatakit/dbdatakit status --settings /etc/dbdatakit/host.yaml | grep -q "^console  *running, healthy" || { echo "after the second install, the console is not running and healthy"; exit 1; }
 [[ $before == "$(sha256sum "$unit" /etc/dbdatakit/host.yaml)" ]] || { echo "the second install changed the unit or host.yaml"; exit 1; }
 grep -q "The unit $unit is up to date." "$work/install-second.txt" || { echo "the second install did not say its unit is up to date"; exit 1; }
 grep -q "Kept /etc/dbdatakit/host.yaml" "$work/install-second.txt" || { echo "the second install did not keep host.yaml"; exit 1; }
 grep -q "The install started nothing." "$work/install-second.txt" || { echo "the second install did not say it started nothing"; exit 1; }
-echo "the second install kept the unit and host.yaml"
+echo "the second install kept the unit and host.yaml, and the host service ran on through it"

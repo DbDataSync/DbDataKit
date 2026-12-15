@@ -129,22 +129,10 @@ public sealed class HostStateServer(HostSettings settings, IServiceContainers pl
             var stored = listed.ExitCode == 0 && listed.Stdout.Split('\n').Any(line => line.Split(' ', 2)[0].Trim() == PasswordSecret);
             if (role.Stdout.Contains("present", StringComparison.Ordinal) && stored) return true;
 
-            var password = NewPassword();
-            var verifier = ScramVerifier(password, RandomNumberGenerator.GetBytes(16));
-            // the login is made only when it is missing; its password is set either way, so the login and the service's store hold the same one
-            var sql = $"SELECT 'CREATE ROLE {login} LOGIN' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = '{login}')\\gexec\n" +
-                $"ALTER ROLE {login} LOGIN PASSWORD '{verifier}';\n" +
-                $"GRANT CREATE ON DATABASE {HostStateDatabase.ContainerDatabase} TO {login};\n";
-            var set = await PsqlAsync(state, sql, cancel);
-            if (set.ExitCode != 0)
-            {
-                log.LogWarning("The host could not make the {Service}'s login {Login} in the state container: {Problem}", service.Name, login, Output(set));
-                return false;
-            }
-            var (ok, problem) = await StorePasswordAsync(platform, container, service, password, cancel);
+            var (ok, problem) = await SetPasswordAsync(state, service, container, cancel);
             if (!ok)
             {
-                log.LogWarning("The host made the {Service}'s login {Login}, and could not store its password in the {Service}'s store: {Problem}", service.Name, login, service.Name, problem);
+                log.LogWarning("The host could not make the {Service}'s login {Login}: {Problem}", service.Name, login, problem);
                 return false;
             }
             log.LogInformation("The host made the {Service}'s login {Login} in the state database and stored its password in the {Service}'s own store.", service.Name, login, service.Name);
@@ -155,6 +143,27 @@ public sealed class HostStateServer(HostSettings settings, IServiceContainers pl
             log.LogWarning(e, "The host could not make the {Service}'s login in the state database: {Problem}", service.Name, e.Message);
             return false;
         }
+    }
+
+    /// <summary>
+    /// Gives the login of <paramref name="service"/> a new password and stores it in the service's own store, in the container
+    /// <paramref name="container"/> that runs the service's program: the login is made first when it is missing (and may make its schemas), its
+    /// password set, then the password stored. The login and the store then hold the same password, whatever each held before. Returns the step
+    /// that failed, if one did.
+    /// </summary>
+    public async Task<(bool Ok, string? Problem)> SetPasswordAsync(string state, HostedService service, string container, CancellationToken cancel)
+    {
+        var login = LoginOf(service.Name);
+        var password = NewPassword();
+        var verifier = ScramVerifier(password, RandomNumberGenerator.GetBytes(16));
+        // the login is made only when it is missing; its password is set either way, so the login and the service's store hold the same one
+        var sql = $"SELECT 'CREATE ROLE {login} LOGIN' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = '{login}')\\gexec\n" +
+            $"ALTER ROLE {login} LOGIN PASSWORD '{verifier}';\n" +
+            $"GRANT CREATE ON DATABASE {HostStateDatabase.ContainerDatabase} TO {login};\n";
+        var set = await PsqlAsync(state, sql, cancel);
+        if (set.ExitCode != 0) return (false, $"the login {login} could not be given its password in the state container: {Output(set)}");
+        var (ok, problem) = await StorePasswordAsync(platform, container, service, password, cancel);
+        return ok ? (true, null) : (false, $"the login {login} has its new password, and the host could not store its password in the {service.Name}'s store: {problem}");
     }
 
     /// <summary>

@@ -139,11 +139,17 @@ public sealed class ServiceHostTests : IDisposable
 
     private const string Request = "# a join request\nschema: join-request/1\nconsole: https://console:7800\n";
 
-    // a console that lists the servers in `listed` and makes a request for each invite, counting the invites
-    private static Func<string, IReadOnlyList<string>, (int, string, string)> Console(List<string> listed, List<string> invites) => (_, command) =>
+    // a console that lists the servers whose ids are in `listed`, each at an address that names it, and makes a request for each invite, counting
+    // the invites; each service tells its instance id with `server id`, its name unless `ids` gives another
+    private static Func<string, IReadOnlyList<string>, (int, string, string)> Console(List<string> listed, List<string> invites, Dictionary<string, string>? ids = null, Dictionary<string, string>? addresses = null) => (_, command) =>
     {
+        if (command[1] == "server" && command[2] == "id")
+        {
+            var service = command[0]["dbdatakit-".Length..];
+            return ConsoleAnswer(new { id = ids?.GetValueOrDefault(service) ?? service });
+        }
         if (command[1] == "instance")
-            return ConsoleAnswer(new { instances = listed.Select(l => new { id = l, name = l, url = $"https://{l}:7840/", fingerprint = "x" }) });
+            return ConsoleAnswer(new { instances = listed.Select(l => new { id = l, name = l, url = addresses?.GetValueOrDefault(l) ?? $"https://{l}:7840/", fingerprint = "x" }) });
         if (command[1] != "setup") return (2, "", "unknown");
         var answer = ConsoleAnswer(new { request = Request + $"# {invites.Count}\n", command = "...", product = command[3] });
         invites.Add(command[3]);
@@ -184,6 +190,46 @@ public sealed class ServiceHostTests : IDisposable
     }
 
     [Fact]
+    public async Task The_host_knows_a_joined_service_by_its_instance_id_and_not_by_an_address_that_names_it()
+    {
+        if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
+        var platform = Platform();
+        List<string> listed = [], invites = [];
+        var ids = new Dictionary<string, string> { ["runner"] = "runner-here" };
+        // the console lists another machine's Runner, which also answers at https://runner:7840 since its container is named the same
+        var addresses = new Dictionary<string, string> { ["runner-elsewhere"] = "https://runner:7840/" };
+        listed.Add("runner-elsewhere");
+        platform.Exec = Console(listed, invites, ids, addresses);
+        var host = new ServiceHost(Settings(SuiteServices.Console, SuiteServices.Runner), platform);
+
+        var runner = (await host.StartAsync(Cancel))[1].Container!;
+
+        // this machine's Runner is not the one the console lists: it gets a join request before its first start
+        Assert.Equal(["runner"], invites);
+        var request = Path.Combine(root, "runner", "join-request.yaml");
+        Assert.True(File.Exists(request));
+
+        // it joined; the console lists it under its id at another address. The watch learns its id, and a host that starts it again finds it
+        File.Delete(request);
+        listed.Add("runner-here");
+        addresses["runner-here"] = "https://10.1.2.3:7840/";
+        await host.CheckAsync(Cancel);
+        platform.Stop(runner);
+        await host.CheckAsync(Cancel);
+        Assert.Equal(["runner"], invites);
+        Assert.False(File.Exists(request));
+
+        // a running Runner that the console does not list under its id gets a request and is started again to join, although the console lists a
+        // server at an address that names it
+        listed.Remove("runner-here");
+        var starts = platform.Starts[runner];
+        await new ServiceHost(Settings(SuiteServices.Console, SuiteServices.Runner), platform).StartAsync(Cancel);
+        Assert.Equal(["runner", "runner"], invites);
+        Assert.Equal(starts + 1, platform.Starts[runner]);
+        Assert.Contains(platform.Commands, c => c.Id == runner && c.Command.SequenceEqual(["dbdatakit-runner", "server", "id", "--format", "json"]));
+    }
+
+    [Fact]
     public async Task A_request_still_waiting_is_left_for_the_service_and_one_whose_token_has_ended_is_replaced()
     {
         if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
@@ -200,12 +246,18 @@ public sealed class ServiceHostTests : IDisposable
         await host.CheckAsync(Cancel);
         Assert.Equal(["workspace"], invites);
 
-        // a request older than the token's 15 minutes is replaced by a new one
+        // a request older than the token's 15 minutes is replaced by a new one: a host that starts again learns the workspace's id once it runs,
+        // finds the console does not list it, and starts it again with the new request
         File.SetLastWriteTimeUtc(request, DateTime.UtcNow.AddMinutes(-16));
         platform.Stop(workspace);
-        await new ServiceHost(Settings(SuiteServices.Console, SuiteServices.Workspace), platform).StartAsync(Cancel);
+        var again = new ServiceHost(Settings(SuiteServices.Console, SuiteServices.Workspace), platform);
+        await again.StartAsync(Cancel);
+        Assert.Equal(["workspace"], invites);
+        var starts = platform.Starts[workspace];
+        await again.CheckAsync(Cancel);
         Assert.Equal(["workspace", "workspace"], invites);
         Assert.EndsWith("# 1\n", File.ReadAllText(request));
+        Assert.Equal(starts + 1, platform.Starts[workspace]);
     }
 
     [Fact]
@@ -379,6 +431,89 @@ public sealed class ServiceHostTests : IDisposable
         await host.CheckAsync(Cancel);
         Assert.True(state.Stored.ContainsKey(runner));
         Assert.Equal("running", (await host.StatusAsync(Cancel)).Single(s => s.Service == "state").State!.Value.ToString().ToLowerInvariant());
+    }
+
+    [Fact]
+    public async Task A_reset_gives_the_login_a_new_password_stored_from_a_container_that_runs_nothing_of_the_service_then_starts_the_service_again()
+    {
+        if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
+        var platform = Platform();
+        var state = new FakeState();
+        state.Serve(platform);
+        var settings = Settings(SuiteServices.Runner) with { State = new HostStateDatabase(EngineNames.Postgres, HostStateDatabase.ContainerConnection) { Image = StateImage } };
+        var host = new ServiceHost(settings, platform);
+        var runner = (await host.StartAsync(Cancel))[0].Container!;
+        var verifier = state.Logins["dbdatakit_runner_main"];
+        // a password changed by hand in the store: the login no longer takes it, and the service keeps stopping at its state step
+        state.Stored[runner] = "changed-by-hand";
+        platform.Stop(runner);
+
+        Assert.Null(await host.ResetStateLoginAsync(settings.Services[0], Cancel));
+
+        var helper = platform.Created.Single(s => s.Name == "test-runner-state-reset");
+        Assert.Equal(["sleep", "infinity"], helper.Entrypoint);
+        Assert.Empty(helper.Networks);
+        Assert.Empty(helper.Publish);
+        Assert.Equal((platform.Created[0].HostFolder, platform.Created[0].Volume, platform.Created[0].Image), (helper.HostFolder, helper.Volume, helper.Image));
+        Assert.Equal("none", DockerServiceContainers.Body(helper)["HostConfig"]!["NetworkMode"]!.GetValue<string>());
+        Assert.Equal("sleep", DockerServiceContainers.Body(helper)["Entrypoint"]![0]!.GetValue<string>());
+        // the password went to the store from the helper, its verifier to the login, and the helper is gone
+        var stored = Assert.Single(state.Stored, p => p.Key != runner).Value;
+        Assert.NotEqual(verifier, state.Logins["dbdatakit_runner_main"]);
+        Assert.Equal(HostStateServer.ScramVerifier(stored, Convert.FromBase64String(state.Logins["dbdatakit_runner_main"].Split('$')[1].Split(':')[1])), state.Logins["dbdatakit_runner_main"]);
+        Assert.Contains(platform.Removed, id => state.Stored.ContainsKey(id) && id != runner);
+        Assert.Null(await platform.FindAsync("test-runner-state-reset", Cancel));
+        Assert.Equal(ServiceContainerState.Running, (await platform.FindAsync(runner, Cancel))!.State);
+
+        // a host that starts removes a helper an interrupted reset left behind, as a container of no service it runs
+        var left = await platform.CreateAsync(helper, Cancel);
+        await new ServiceHost(settings, platform).StartAsync(Cancel);
+        Assert.Contains(left, platform.Removed);
+    }
+
+    [Fact]
+    public async Task A_password_for_an_external_server_goes_through_the_running_service_or_else_a_container_of_its_image()
+    {
+        if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
+        var platform = Platform();
+        var stored = new Dictionary<string, string>();
+        platform.ExecInput = (id, command, input) =>
+        {
+            if (command is not [_, "secret", "set", HostStateServer.PasswordSecret, "--stdin"]) return (127, "", "no such command");
+            stored[id] = input.TrimEnd('\n');
+            return (0, "", "");
+        };
+        var settings = Settings(SuiteServices.Runner) with { State = new HostStateDatabase(EngineNames.Postgres, "Host=db.example.com;Database=suite") };
+        var host = new ServiceHost(settings, platform);
+        var runner = (await host.StartAsync(Cancel))[0].Container!;
+
+        // the Runner runs (it waits at its state step): the password goes into its own container
+        Assert.Null(await host.StoreStatePasswordAsync(settings.Services[0], "first", Cancel));
+        Assert.Equal("first", stored[runner]);
+        Assert.DoesNotContain(platform.Created, s => s.Name == "test-runner-state-reset");
+
+        // the Runner keeps stopping at its state step: the password goes through a container of its image, and the Runner starts again
+        platform.Stop(runner);
+        Assert.Null(await host.StoreStatePasswordAsync(settings.Services[0], "second", Cancel));
+        var helper = platform.Created.Single(s => s.Name == "test-runner-state-reset");
+        Assert.Equal(["sleep", "infinity"], helper.Entrypoint);
+        Assert.Contains(stored, p => p.Key != runner && p.Value == "second");
+        Assert.Null(await platform.FindAsync("test-runner-state-reset", Cancel));
+        Assert.Equal(ServiceContainerState.Running, (await platform.FindAsync(runner, Cancel))!.State);
+    }
+
+    [Fact]
+    public async Task A_reset_without_a_running_state_container_changes_nothing()
+    {
+        if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
+        var platform = Platform();
+        var settings = Settings(SuiteServices.Runner) with { State = new HostStateDatabase(EngineNames.Postgres, HostStateDatabase.ContainerConnection) { Image = StateImage } };
+
+        var problem = await new ServiceHost(settings, platform).ResetStateLoginAsync(settings.Services[0], Cancel);
+
+        Assert.Contains("the state container test-state is not running", problem);
+        Assert.Empty(platform.Created);
+        Assert.Contains("state.image", await new ServiceHost(Settings(SuiteServices.Runner), platform).ResetStateLoginAsync(settings.Services[0], Cancel));
     }
 
     /// <summary>A logger that keeps what it is given.</summary>

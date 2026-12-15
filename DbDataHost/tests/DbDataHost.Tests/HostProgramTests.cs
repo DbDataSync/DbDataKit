@@ -92,6 +92,19 @@ public sealed class HostProgramTests : IDisposable
         (code, _, error) = await Run("state", "grants", "--settings", container);
         Assert.Equal(1, code);
         Assert.Contains("the host makes each service's login and stores its password itself", error);
+
+        // a reset is for the state container the host starts, and names its service
+        (code, _, error) = await Run("state", "reset", "--settings", container);
+        Assert.Equal(2, code);
+        Assert.Contains("state reset names the service", error);
+        (code, _, error) = await Run("state", "reset", "gateway", "--settings", container);
+        Assert.Equal(1, code);
+        Assert.Contains("does not run a service named 'gateway'", error);
+        // the settings file is written again with the external server
+        Settings($"schema: host/1\nservices:\n  runner:\n    image: {Digest}\nstate:\n  engine: postgres\n  connection: \"Host=db.example.com;Database=suite\"\n");
+        (code, _, error) = await Run("state", "reset", "runner", "--settings", path);
+        Assert.Equal(1, code);
+        Assert.Contains("then give it to the runner's store with `dbdatakit state password runner`", error);
     }
 
     [Fact]
@@ -227,6 +240,82 @@ public sealed class HostProgramTests : IDisposable
         (code, _, error) = await RunWith("", "key", "backup", file);
         Assert.Equal(2, code);
         Assert.StartsWith("dbdatakit: key takes export or import and a file.", error);
+    }
+
+    [Fact]
+    public async Task At_a_terminal_the_master_key_s_passphrase_is_asked_without_echo_and_an_export_asks_it_twice()
+    {
+        if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
+        var first = Directory.CreateDirectory(Path.Combine(root, "first")).FullName;
+        var second = Directory.CreateDirectory(Path.Combine(root, "second")).FullName;
+        var one = Settings($"schema: host/1\nfolders: {first}\nservices:\n  runner:\n    image: {Digest}\n");
+        var two = Path.Combine(second, "host.yaml");
+        File.WriteAllText(two, $"schema: host/1\nfolders: {second}\nservices:\n  runner:\n    image: {Digest}\n");
+        var file = Path.Combine(root, "master.yaml");
+
+        var (code, text) = await OnTerminal(["key", "export", file, "--settings", one], "correct horse battery staple", "correct horse battery staple");
+        Assert.True(code == 0, text);
+        Assert.Contains("Passphrase: ", text);
+        Assert.Contains("Confirm passphrase: ", text);
+        Assert.Contains("sealed under the passphrase", text);
+        Assert.DoesNotContain("correct horse", text);
+
+        (code, text) = await OnTerminal(["key", "export", Path.Combine(root, "other.yaml"), "--settings", one], "correct horse battery staple", "another one");
+        Assert.Equal(2, code);
+        Assert.Contains("the passphrases do not match; nothing done.", text);
+        Assert.False(File.Exists(Path.Combine(root, "other.yaml")));
+
+        // an import asks once; the passphrase piped in instead is read as before
+        (code, text) = await OnTerminal(["key", "import", file, "--settings", two], "correct horse battery staple");
+        Assert.True(code == 0, text);
+        Assert.DoesNotContain("Confirm", text);
+        Assert.Equal(new DbDataKit.Host.HostMasterKey(Path.Combine(first, "host-keys")).ServiceKey("runner"),
+            new DbDataKit.Host.HostMasterKey(Path.Combine(second, "host-keys")).ServiceKey("runner"));
+        var (piped, _, error) = await RunWith("correct horse battery staple\n", "key", "import", file, "--settings", two);
+        Assert.True(piped == 0, error);
+    }
+
+    // runs the host's program on a pseudo-terminal, typing each answer once its prompt is there; returns its exit code and all it wrote there
+    private static async Task<(int Code, string Text)> OnTerminal(string[] args, params string[] answers)
+    {
+        const string Driver = """
+            import json, os, pty, select, sys, time
+            command, answers = json.loads(sys.argv[1]), json.loads(sys.argv[2])
+            pid, fd = pty.fork()
+            if pid == 0:
+                os.execvp(command[0], command)
+            out, typed, deadline = b"", 0, time.time() + 120
+            while time.time() < deadline:
+                if typed < len(answers) and out.count(b"assphrase: ") > typed:
+                    time.sleep(1)  # the program turns echo off as it waits for the first key
+                    os.write(fd, answers[typed].encode() + b"\r")
+                    typed += 1
+                    continue
+                ready, _, _ = select.select([fd], [], [], 1)
+                if not ready:
+                    continue
+                try:
+                    chunk = os.read(fd, 4096)
+                except OSError:
+                    break
+                if not chunk:
+                    break
+                out += chunk
+            else:
+                os.kill(pid, 9)
+            _, status = os.waitpid(pid, 0)
+            sys.stdout.write(out.decode(errors="replace"))
+            sys.exit(os.waitstatus_to_exitcode(status))
+            """;
+        var program = Path.Combine(AppContext.BaseDirectory, "dbdatakit.dll");
+        var start = new System.Diagnostics.ProcessStartInfo("python3") { RedirectStandardOutput = true, RedirectStandardError = true };
+        foreach (var word in (string[])["-I", "-c", Driver, System.Text.Json.JsonSerializer.Serialize((string[])["dotnet", program, .. args]), System.Text.Json.JsonSerializer.Serialize(answers)])
+            start.ArgumentList.Add(word);
+        using var process = System.Diagnostics.Process.Start(start)!;
+        var text = await process.StandardOutput.ReadToEndAsync(Cancel);
+        var problems = await process.StandardError.ReadToEndAsync(Cancel);
+        await process.WaitForExitAsync(Cancel);
+        return (process.ExitCode, text + problems);
     }
 
     private async Task<(int Code, string Output, string Error)> RunWith(string input, params string[] args)

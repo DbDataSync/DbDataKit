@@ -39,7 +39,6 @@ public static class GroupIdentity
 
     /// <summary>The id in <paramref name="serverYaml"/> when it is not the group's (that server was paired as itself before it joined the group); null when it is the same or there is none.</summary>
     public static string? Differs(string groupId, string serverYaml) =>
-        File.Exists(serverYaml) && System.Text.RegularExpressions.Regex.Match(File.ReadAllText(serverYaml), @"^instanceId:\s*(\S+)\s*$", System.Text.RegularExpressions.RegexOptions.Multiline) is { Success: true } found
-            && found.Groups[1].Value != groupId ? found.Groups[1].Value : null;
+        ServerIdentity.Read(serverYaml) is { } found && found != groupId ? found : null;
 }
 
