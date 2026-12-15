@@ -1,7 +1,7 @@
 name: Shared CI
 
-# The shared libraries' own suite (Shared/), run once on Linux and Windows against the shared engines from testenv/, on every push to `main` or
-# `next` that touches the shared code or the test environment. A pull request does not start it: the workflow Pull request (pull-request.yml) calls
+# The shared libraries' own suite (Shared/), run once on Linux and Windows against the shared engines from testenv/, on every push to `dev`
+# that touches the shared code or the test environment. A pull request does not start it: the workflow Pull request (pull-request.yml) calls
 # it with the legs scripts/affected.py chose, and then builds and tests only the shared projects the change affects, on Windows only when a
 # Windows-specific project changed, with the engines only when a shared project's own files changed. Each product's CI also runs when Shared/
 # changes, so a shared change is proven against every product; this is the libraries' own tests, which used to run once per product.
@@ -10,7 +10,7 @@ name: Shared CI
 
 on:
   push:
-    branches: [main, next]
+    branches: [dev]
     paths:
       - "Shared/**"
       - "DbDataSandbox/**"   # the sandbox launcher's program, tested in the job that tests its library under gVisor
@@ -63,7 +63,7 @@ on:
         type: boolean
         default: false
 
-# A newer push to a PR supersedes the older run; runs on main and next always complete.
+# A newer push to a PR supersedes the older run; runs on dev always complete.
 concurrency:
   group: shared-ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}

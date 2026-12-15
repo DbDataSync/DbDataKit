@@ -53,14 +53,16 @@ that started you gave you the subject, the task ids and what the owner said. You
 
 ## Branch
 
-- The branch names, and who writes each branch, are in `CLAUDE.md`, "Branches"; use those names and no other. Code reaches `main` through
-  `next`: your work goes into `next` by the reviewer's pull request, never straight to `main` or `next`.
-- One task, one branch: `backup/<slug>-<n>`, the slug in lower case (`backup/installer-3` for `INSTALLER-3`), started from the current `origin/next`
-  (`git fetch origin next && git checkout -b backup/installer-3 origin/next`), or checked out from the remote when the task is being resumed. If your
+- The branch names, and who writes each branch, are in `CLAUDE.md`, "Branches"; use those names and no other. Your work reaches `dev`
+  by the reviewer's pull request, never by a push to `dev`, `test` or `main`.
+- One task, one branch: `backup/<slug>-<n>`, the slug in lower case (`backup/installer-3` for `INSTALLER-3`), started from the current `origin/dev`
+  (`git fetch origin dev && git checkout -b backup/installer-3 origin/dev`), or checked out from the remote when the task is being resumed. If your
   harness started you on a branch of another name, switch to the standard name before your first push and keep pushing there.
 - Commit often; every commit message starts with the task id (`INSTALLER-3: ...`). Push at every stopping point: the pushed branch is the backup and
   the handover if your session or machine goes away.
-- When `next` moves, merge it into your branch (`git fetch origin next && git merge origin/next`); `next` always contains `main`. Never rewrite a pushed branch: no amend, squash,
+- A commit that fixes a flaky test says `Flaky test: <test>` in its message, and you name that commit in the test's entry in `docs/ci-flakes.md`
+  (its Fix column).
+- When `dev` moves, merge it into your branch (`git fetch origin dev && git merge origin/dev`). Never rewrite a pushed branch: no amend, squash,
   rebase or reset of pushed commits.
 - Finishing a drafting worker's batch (`planning/ROLES.md`, "A drafting worker"): keep working on its branch `backup/draft-<area>`, one task at a
   time, each commit starting with its task id; the branch is ready, whole, when no wip file is left on it.
@@ -70,7 +72,7 @@ that started you gave you the subject, the task ids and what the owner said. You
 ## The wip file
 
 Keep `planning/wip/<SLUG>/<SLUG>-<n>.md` on your branch while you work (`planning/wip/INSTALLER/INSTALLER-3.md`): what is built so far and what is not;
-each open question; each choice you made. Write each question and default with an example: what a person does and what happens.
+each open question; each choice you made. Write each question and significant choice with an example: what a person does and what happens.
 
 Before you report the branch **ready**, resolve the wip file on the same branch, item by item, then delete it. The branch is ready when its head has no
 wip file for the task:
@@ -107,11 +109,11 @@ Then the product's build and the suites your change can affect (`CLAUDE.md`, "Bu
 
 To the session that started you: the branch and its head commit; ready or not (and what is left); what was built; the tests run with counts and what was
 not run; each significant choice and open question (the proposals you added), and what you fixed beyond the task; needs from other subjects. Never
-merge into `main`, `next` or a batch branch `work/batch-<n>`: the reviewer does.
+merge into `dev` or a batch branch `work/batch-<n>`, and never push to `dev`, `test` or `main`: the reviewer does.
 
 ## Pushing
 
-Nothing stays only on one machine. Every commit is pushed to its own branch as soon as it is made, and before any wait, report or stop; a commit meant for `main` that has to wait (for CI to go idle, for a review) is first pushed to a `backup/<topic>` branch. Every report to a session names the branch and commit where its work is pushed, so the owner never has to ask whether something is stored.
+Nothing stays only on one machine. Every commit is pushed to its own branch as soon as it is made, and before any wait, report or stop. Every report to a session names the branch and commit where its work is pushed, so the owner never has to ask whether something is stored.
 
 ## The old plans
 

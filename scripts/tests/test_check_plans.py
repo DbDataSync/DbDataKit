@@ -42,7 +42,7 @@ class CheckPlans(unittest.TestCase):
     def problems(self, changes=None, drop=()):
         files = {k: v for k, v in GOOD.items() if k not in drop}
         files.update(changes or {})
-        return check.problems(tree(files))
+        return check.problems(tree(files), rows_since=None)
 
     def test_a_consistent_planning_folder_passes(self):
         self.assertEqual([], self.problems())
@@ -61,7 +61,7 @@ class CheckPlans(unittest.TestCase):
     def test_a_dependency_on_a_lower_ranked_subject_is_reported_not_refused(self):
         root = tree({**GOOD, "planning/ALPHABETA.md": subject("ALPHABETA", [(1, "GAMMADELTA-1"), (2, "ALPHABETA-1")], [1]),
                      "planning/GAMMADELTA.md": subject("GAMMADELTA", [(1, "none")], needs="- ALPHABETA-1: the thing; see ALPHABETA-P1.")})
-        self.assertEqual([], check.problems(root))
+        self.assertEqual([], check.problems(root, rows_since=None))
         self.assertEqual(["ALPHABETA-1 (rank 1) depends on GAMMADELTA-1 (rank 2)"], check.priority_report(root))
         self.assertEqual([], check.priority_report(tree(GOOD)))
 
@@ -165,7 +165,7 @@ class CheckPlans(unittest.TestCase):
         if baseline is not None:
             changes["scripts/adapter_rows_baseline.txt"] = baseline
         warnings = []
-        found = check.problems(tree({**GOOD, **changes}), False, warnings)
+        found = check.problems(tree({**GOOD, **changes}), False, warnings, rows_since=None)
         return found, warnings
 
     def test_an_adapter_marker_naming_a_task_of_the_subject_passes(self):
@@ -230,11 +230,48 @@ class CheckPlans(unittest.TestCase):
         self.assertEqual(1, len(warnings), warnings)
         self.assertIn("ALPHABETA-2 no longer needs its line", warnings[0])
 
+    def test_a_task_row_or_proposal_that_queues_a_task_of_its_own_fails(self):
+        found, _ = self.with_rows((1, "what", "none"), (2, "The rest is A Task Of Its Own.", "ALPHABETA-1"))
+        self.assertEqual(1, len(found), found)
+        self.assertTrue(found[0].startswith("planning/ALPHABETA.md: ALPHABETA-2 says 'A Task Of Its Own'; do the work in the task that finds it"),
+                        found)
+        text = subject("ALPHABETA", [(1, "none"), (2, "ALPHABETA-1")], [1, 2]).replace(
+            "### ALPHABETA-P2: a question\n\nScenario.", "### ALPHABETA-P2: a question\n\nScenario.\n\n#### Options\n\nThe larger one is a task of its own.")
+        self.assertEqual(["planning/ALPHABETA.md: ALPHABETA-P2 says 'a task of its own'; do the work in the task that finds it (planning/ROLES.md, "
+                          "'Follow-up work'): say what is open instead of queuing a task"], self.problems({"planning/ALPHABETA.md": text}))
+        # outside a task row or a proposed decision (an open design, the goal) the phrase is not read
+        text = subject("ALPHABETA", [(1, "none"), (2, "ALPHABETA-1")], [1]) + "## Open designs\n\nLater, a task of its own.\n"
+        self.assertEqual([], self.problems({"planning/ALPHABETA.md": text}))
+
+    def test_each_phrase_that_queues_work_fails_in_a_row(self):
+        for phrase in check.QUEUED_PHRASES:
+            found, _ = self.with_rows((1, f"The rest goes to {phrase}.", "none"), (2, "what", "ALPHABETA-1"))
+            self.assertEqual(1, len(found), (phrase, found))
+            self.assertIn(f"says '{phrase}'", found[0])
+
+    def test_a_why_not_now_that_is_empty_or_only_says_bigger_fails(self):
+        for reason in ("", "it is bigger.", "too much work for this task.", "out of scope."):
+            found, _ = self.with_rows((1, f"The rest. Why not now: {reason}", "none"), (2, "what", "ALPHABETA-1"))
+            self.assertEqual(1, len(found), (reason, found))
+            self.assertIn("ALPHABETA-1 says 'Why not now:' without a reason", found[0])
+        for reason in ("it needs the owner's lab machines.",
+                       "it is bigger: it needs the SQL Server 2025 runners, which the CI account does not have yet."):
+            self.assertEqual(([], []), self.with_rows((1, f"The rest. Why not now: {reason}", "none"), (2, "what", "ALPHABETA-1")), reason)
+
+    def test_retired_wording_in_a_rule_file_fails_naming_the_line(self):
+        for line in ("A worker never decides a design question.", "Report the defaults it took.", "Merge into `next`.",
+                     "Run it on origin/next first.", "Open a fix task for it.", "Merge one batch at a time.", "Combine them on work/<slug>."):
+            found = self.problems({"docs/agent-workflow.md": f"# Workflow\n\n{line}\n"})
+            self.assertEqual(1, len(found), (line, found))
+            self.assertTrue(found[0].startswith("docs/agent-workflow.md:3: retired wording"), found)
+        # the old name said as history passes, and a file that is not a rule file is not read
+        self.assertEqual([], self.problems({"docs/agent-workflow.md": "# W\n\nRuns on `next`, the old name of `dev`, count.\n"}))
+        self.assertEqual([], self.problems({"docs/other.md": "# W\n\nMerge into `next`.\n"}))
+
     def test_the_repository_is_consistent(self):
-        # Run as the workflow step runs the check (--history-optional): CI checks out a shallow clone, where a plan's merged task cannot be
-        # found in the history. On a full clone the option changes nothing; CheckPlanFiles proves the history check on a repository of its own.
+        # Run as the workflow step runs the check: on the whole history (Repository checks checks out with fetch-depth 0).
         root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-        self.assertEqual([], check.problems(root, history_optional=True))
+        self.assertEqual([], check.problems(root))
 
 
 if __name__ == "__main__":
@@ -251,7 +288,7 @@ class CheckPlanFiles(PlanRepo, unittest.TestCase):
 
     def found(self, root=None, history_optional=False):
         warnings = []
-        found = check.problems(root or self.work, history_optional, warnings)
+        found = check.problems(root or self.work, history_optional, warnings, rows_since=None)
         return found, warnings
 
     def test_a_plan_of_subject_tasks_and_merged_tasks_passes_and_needs_no_index_row(self):
@@ -355,3 +392,81 @@ class CheckPlanFiles(PlanRepo, unittest.TestCase):
         self.assertEqual([], found)
         self.assertEqual(1, len(warnings), warnings)
         self.assertIn("removes the adapter of ALPHABETA-1", warnings[0])
+
+
+class CheckNewTaskRows(PlanRepo, unittest.TestCase):
+    """Task rows added after the commit the rule on follow-up work began with (plan_repo.py has the history; the rule begins at its HEAD)."""
+
+    def setUp(self):
+        super().setUp()
+        self.since = run_git(self.work, "rev-parse", "HEAD").strip()
+        self.path = os.path.join(self.work, "planning", "ALPHABETA.md")
+        with open(self.path, encoding="utf-8") as f:
+            self.text = f.read()
+
+    def found(self, root=None, history_optional=False):
+        warnings = []
+        found = check.problems(root or self.work, history_optional, warnings, rows_since=self.since)
+        return found, warnings
+
+    def add_row(self, n, what, message=None):
+        self.text = self.text.replace("| ALPHABETA-7 | what | none | S | a test |\n",
+                                      f"| ALPHABETA-7 | what | none | S | a test |\n| ALPHABETA-{n} | {what} | none | S | a test |\n")
+        with open(self.path, "w", encoding="utf-8") as f:
+            f.write(self.text)
+        if message:
+            self.commit(message)
+
+    def test_rows_from_before_the_rule_pass(self):
+        self.assertEqual(([], []), self.found())
+
+    def test_a_new_row_without_why_not_now_fails_naming_the_file_the_id_and_what_to_do(self):
+        self.add_row(8, "The larger option.", "ALPHABETA-5: the rest is a new row")
+        found, _ = self.found()
+        self.assertEqual(1, len(found), found)
+        self.assertTrue(found[0].startswith("planning/ALPHABETA.md: ALPHABETA-8 is a new task row (added by "), found)
+        self.assertIn("'ALPHABETA-5: the rest is a new row') without 'Why not now:'; do the work in the task that finds it", found[0])
+        # with the full history, the flag changes nothing
+        self.assertEqual(found, self.found(history_optional=True)[0])
+
+    def test_a_new_row_with_why_not_now_passes(self):
+        self.add_row(8, "Run it on the lab's machines. Why not now: it needs the owner's lab.", "ALPHABETA-5: the lab part")
+        self.assertEqual(([], []), self.found())
+
+    def test_a_new_row_the_owner_asked_for_passes(self):
+        for n, message in ((8, "Planning: ALPHABETA-8 written (approved by the owner)"), (9, "Planning: ALPHABETA-P3 answered by the owner: yes")):
+            self.add_row(n, "what", message)
+        self.assertEqual(([], []), self.found())
+
+    def test_a_new_row_whose_message_only_mentions_the_owner_fails(self):
+        self.add_row(8, "what", "Planning: ALPHABETA-8 at the owner's request")
+        found, _ = self.found()
+        self.assertEqual(1, len(found), found)
+        self.assertIn("ALPHABETA-8 is a new task row", found[0])
+
+    def test_an_edited_old_row_is_not_new_and_an_uncommitted_new_row_fails(self):
+        self.text = self.text.replace("| ALPHABETA-2 | what |", "| ALPHABETA-2 | what, changed |")
+        self.add_row(8, "what")
+        self.commit("ALPHABETA-2: changed")
+        found, _ = self.found()
+        self.assertEqual(1, len(found), found)
+        self.assertTrue(found[0].startswith("planning/ALPHABETA.md: ALPHABETA-8 is a new task row (added by "), found)
+        self.add_row(9, "what")
+        found, _ = self.found()
+        self.assertEqual(2, len(found), found)
+        self.assertTrue(found[1].startswith("planning/ALPHABETA.md: ALPHABETA-9 is a new task row (not committed yet)"), found)
+
+    def test_in_a_shallow_clone_the_rows_fail_even_with_the_history_optional(self):
+        shallow = os.path.join(self.tmp.name, "shallow")
+        run_git(self.tmp.name, "clone", "-q", "--depth", "1", "file://" + self.remote, shallow)
+        for optional in (False, True):
+            found, _ = self.found(shallow, history_optional=optional)
+            self.assertEqual(1, len(found), found)
+            self.assertIn("the task rows added since", found[0])
+            self.assertIn("fetch-depth 0", found[0])
+
+    def test_a_history_that_does_not_contain_the_rule_fails(self):
+        git(self.work, "checkout", "-q", "-b", "old", "HEAD~1")
+        found, _ = self.found()
+        self.assertEqual(1, len(found), found)
+        self.assertIn("does not contain", found[0])

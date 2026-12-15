@@ -1,10 +1,11 @@
-# Deletes the `backup/*` branches that main has caught up with (their tip is contained in main), at once. Pending work is pushed to those branches by
-# scripts/backup_branches.py (docs/agent-workflow.md, "Backups"). On every push to main, hourly as a safety net, and by hand (dry run unless apply is true).
+# Deletes the `backup/*` branches that dev has caught up with (their tip is contained in dev, where all work lands), at once. Pending work is pushed
+# to those branches by scripts/backup_branches.py (docs/agent-workflow.md, "Backups"). On every push to dev, hourly as a safety net, and by hand
+# (dry run unless apply is true).
 name: Backup branch cleanup
 
 on:
   push:
-    branches: [main]
+    branches: [dev]
   schedule:
     - cron: '17 * * * *'
   workflow_dispatch:
@@ -28,7 +29,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - name: Delete the backup branches main has caught up with
+      - name: Delete the backup branches dev has caught up with
         env:
           APPLY: ${{ github.event_name != 'workflow_dispatch' && 'true' || inputs.apply }}
           HOURS: ${{ inputs.hours || '0' }}

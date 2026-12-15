@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The status page: where every plan and subject stands, and how the backlog moves.
 
-  python3 -I scripts/status_page.py [--root <checkout>] [--base next] [--repo owner/name] [--days 7] [--no-retried] [--no-measures]
+  python3 -I scripts/status_page.py [--root <checkout>] [--base dev] [--repo owner/name] [--days 7] [--no-retried] [--no-measures]
                                     [--out STATUS.md]
 
 It reads the checkout at `--root` (its HEAD and its `planning/`) and writes Markdown that GitHub draws, with Mermaid charts:
@@ -10,7 +10,7 @@ It reads the checkout at `--root` (its HEAD and its `planning/`) and writes Mark
   plans      for each plan of planning/plans/, its tasks counted by status
   subjects   for each subject, in the order of planning/README.md, its open tasks by status and its open proposed decisions
   trend      tasks opened and closed per day and the open tasks at the end of each day, from the first commit of planning/ to today
-  measures   how the work goes: five weekly measures and the 14 days before and after each change of the working instructions
+  measures   how the work goes: six weekly measures and the 14 days before and after each change of the working instructions
              (scripts/status_measures.py; the git history, and the GitHub API with `gh` and `--repo`; `--no-measures` leaves it out)
   retried    the tests retried in the last `--days` days, from the jobs' retry reports (scripts/promotion.py; needs `gh` and `--repo`)
 
@@ -20,7 +20,7 @@ A task's status is the one scripts/plan_status.py gives, with merged meaning nam
 planning/: a task is opened on the day its row first appears in a subject and closed on the day the row leaves it. The rows of the first commit of
 planning/ are the backlog it started with, not tasks opened that day.
 
-CI runs it on `next` (.github/workflows/status.yml), with `main` fetched, and commits the page to the branch `status`. Standard library only.
+CI runs it on `dev` (.github/workflows/status.yml), with `main` fetched, and commits the page to the branch `status`. Standard library only.
 Design: docs/ci-lessons.md#the-status-page
 """
 import argparse
@@ -266,7 +266,7 @@ def retried_section(repo, days, now, fetch=None):
     return promotion.retried_markdown(rows, count, days)[2:]
 
 
-def measures_section(root, now, repo, get=None, remote="origin"):
+def measures_section(root, now, repo, get=None, remote="origin", top=None):
     blobs, cache = Blobs(root), {}
 
     def read(sha):
@@ -276,12 +276,12 @@ def measures_section(root, now, repo, get=None, remote="origin"):
 
     try:
         return status_measures.section(root, now, mermaid_xy, read, fetch=lambda commits, wanted: fetch_missing(root, commits, wanted, remote),
-                                       repo=repo, get=get, main_ref=f"refs/remotes/{remote}/main")
+                                       repo=repo, get=get, main_ref=f"refs/remotes/{remote}/main", top=top)
     finally:
         blobs.close()
 
 
-def page(root, base="next", remote="origin", repo="", days=7, now=None, retried=True, fetch_retried=None, measures=True, get_api=None):
+def page(root, base="dev", remote="origin", repo="", days=7, now=None, retried=True, fetch_retried=None, measures=True, get_api=None):
     """The Markdown of the status page of the checkout at root."""
     now = now or datetime.datetime.now(UTC)
     sha = git(root, "rev-parse", "HEAD").strip()
@@ -295,12 +295,14 @@ def page(root, base="next", remote="origin", repo="", days=7, now=None, retried=
         plan_status_of.update(task_statuses(root, ids, base, remote))
     proposals = sum(len(p) for *_, p in subjects)
     totals = _counts(status.values())
+    top = []
+    measured = measures_section(root, now, repo, get_api, remote, top) if measures else ["Not read in this run."]
 
     stamp = "%Y-%m-%d %H:%M UTC"
     lines = ["# Status", "",
              f"Written {now.strftime(stamp)} from `{base}` at {f'[{sha[:10]}](https://github.com/{repo}/commit/{sha})' if repo else sha[:10]} "
-             f"(committed {committed.strftime(stamp)}). It counts on `{base}`, which holds all planning: planning pushed to `main` reaches it by "
-             "the workflow \"Merge main into next\", and the task branches merge into it. A task is merged when its row has left its subject and a "
+             f"(committed {committed.strftime(stamp)}). It counts on `{base}`, which holds all planning: sessions commit planning to it, and the task "
+             "branches merge into it. A task is merged when its row has left its subject and a "
              f"commit on `{base}` names it.",
              "",
              "Statuses: **merged**; **ready**, its branch `backup/<slug>-<n>` has no wip file left (waiting for the reviewer); **in progress**, its "
@@ -309,6 +311,7 @@ def page(root, base="next", remote="origin", repo="", days=7, now=None, retried=
              "## Totals", "",
              f"{len(all_ids)} open tasks in {len(subjects)} subjects: {totals['ready']} ready, {totals['in progress']} in progress, "
              f"{totals['blocked']} blocked, {totals['not started']} not started. {proposals} open proposed decisions.",
+             *(["", *top] if top else []),
              "", "## Plans", ""]
     if plans:
         lines += ["| Plan | Tasks | " + " | ".join(c.capitalize() for c in COLUMNS) + " |", "| --- | --- |" + " --- |" * len(COLUMNS)]
@@ -332,11 +335,7 @@ def page(root, base="next", remote="origin", repo="", days=7, now=None, retried=
               "under a new id, or dropped). The rows of the first commit of `planning/` are the backlog it started with. Read from the first-parent "
               f"history of `{base}`, by the day each commit landed.", ""]
     lines += trend_markdown(daily(tasks_at(root, planning_commits(root)), now.date()))
-    lines += ["", "## How the work goes", ""]
-    if measures:
-        lines += measures_section(root, now, repo, get_api, remote)
-    else:
-        lines.append("Not read in this run.")
+    lines += ["", "## How the work goes", ""] + measured
     lines += ["", f"## Tests retried in the last {days} days", ""]
     if retried:
         lines += retried_section(repo, days, now, fetch_retried)
@@ -348,7 +347,7 @@ def page(root, base="next", remote="origin", repo="", days=7, now=None, retried=
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--root", default=os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")))
-    parser.add_argument("--base", default="next", help="the branch a task's commit must be on to count as merged (origin/<base>)")
+    parser.add_argument("--base", default="dev", help="the branch a task's commit must be on to count as merged (origin/<base>)")
     parser.add_argument("--repo", default=os.environ.get("GITHUB_REPOSITORY", ""), help="owner/name: links, and the retry reports")
     parser.add_argument("--days", type=int, default=7)
     parser.add_argument("--no-retried", action="store_true", help="do not read the retry reports")

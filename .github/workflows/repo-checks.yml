@@ -1,12 +1,12 @@
 name: Repository checks
 
 # Rules about the repository as a whole rather than one product: one version of each NuGet package (scripts/check_package_versions.py),
-# every job that needs the DuckDB engine reads it from the cache (scripts/check_duckdb_cache.py), and so does every job that needs the Build native library (scripts/check_native_cache.py) or the pinned Bun (scripts/check_bun_cache.py), every image build and job installs its apt packages through the cache (scripts/check_apt_cache.py), every job that builds the JDBC test projects reads their jars from the cache (scripts/check_jdbc_cache.py), every test run in CI retries a failed test once and reports it (scripts/check_test_retry.py), one solution that lists every project and builds (DbDataKit.slnx, scripts/check_solution.py), no document or script that uses a retired command name or one that does not exist (scripts/check_docs_commands.py), and a UI coverage matrix (docs/ui-coverage.md) that names every screen file (scripts/check_ui_coverage.py), an editors table (docs/ui-editors.md) with a row for every registered stored format (scripts/check_ui_editors.py), and a planning folder whose index, subjects, task ids and references agree, with no document linking to a plan or subject that is gone (scripts/check_plans.py), and formats that keep the freeze rule: a frozen format is not edited and a bumped version has its entry in docs/formats.json (scripts/check_formats.py), no environment variable name with a product prefix in any tracked file (scripts/check_env_names.py), and no secret named `dbdatakit:...` (scripts/check_secret_names.py), and no `catch` that throws a new exception without passing the caught one (scripts/check_caught_exceptions.py), and no new reference to a deleted plan or its row ids (scripts/check_old_plan_refs.py), and no workflow or script that writes main other than the promotion run, nor one that guards main and not next (scripts/check_branches.py), and a list of the development MCP forwarder's tools that agrees with the products' goldens of MCP tools (scripts/check_dev_mcp_tools.py), and no serving module that reaches a library which opens a data source, directly or through another library, or names a type that runs a statement (scripts/check_module_references.py).
+# every job that needs the DuckDB engine reads it from the cache (scripts/check_duckdb_cache.py), and so does every job that needs the Build native library (scripts/check_native_cache.py) or the pinned Bun (scripts/check_bun_cache.py), every image build and job installs its apt packages through the cache (scripts/check_apt_cache.py), every job that builds the JDBC test projects reads their jars from the cache (scripts/check_jdbc_cache.py), every test run in CI retries a failed test once and reports it (scripts/check_test_retry.py), one solution that lists every project and builds (DbDataKit.slnx, scripts/check_solution.py), no document or script that uses a retired command name or one that does not exist (scripts/check_docs_commands.py), and a UI coverage matrix (docs/ui-coverage.md) that names every screen file (scripts/check_ui_coverage.py), an editors table (docs/ui-editors.md) with a row for every registered stored format (scripts/check_ui_editors.py), and a planning folder whose index, subjects, task ids and references agree, with no document linking to a plan or subject that is gone (scripts/check_plans.py), and formats that keep the freeze rule: a frozen format is not edited and a bumped version has its entry in docs/formats.json (scripts/check_formats.py), no environment variable name with a product prefix in any tracked file (scripts/check_env_names.py), and no secret named `dbdatakit:...` (scripts/check_secret_names.py), and no `catch` that throws a new exception without passing the caught one (scripts/check_caught_exceptions.py), and no new reference to a deleted plan or its row ids (scripts/check_old_plan_refs.py), and no workflow or script that writes test or main other than the promotion run, nor one that runs for test or main and not for dev (scripts/check_branches.py), and a list of the development MCP forwarder's tools that agrees with the products' goldens of MCP tools (scripts/check_dev_mcp_tools.py), and no serving module that reaches a library which opens a data source, directly or through another library, or names a type that runs a statement (scripts/check_module_references.py).
 
 # A pull request does not start this workflow: the workflow Pull request (pull-request.yml) calls it as its first tier.
 on:
   push:
-    branches: [main, next]
+    branches: [dev]
     paths:
       - '**/*.csproj'
       - '**/*.slnx'
@@ -42,9 +42,9 @@ permissions:
   contents: read
 
 concurrency:
-  # Pushes to a branch take turns; a run called by another workflow (Pull request, Promotion) is grouped by that run, so a push to `next`
-  # cannot leave the promotion run's call waiting or cancelled.
-  group: repo-checks-${{ github.event_name == 'push' && github.ref || github.run_id }}
+  # Each push and each call has a group of its own: the promotion run moves `test` only to a commit of `dev` whose own push runs are green,
+  # and a shared group per branch would cancel the waiting run of every push but the newest, so a busy `dev` would leave no commit green.
+  group: repo-checks-${{ github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -64,10 +64,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      # the whole history: check_plans reads it to find a plan's merged task and the commit that added each new task row
       - uses: actions/checkout@v7
-      # every scripts/check_*.py, found by the runner, and their tests (scripts/checks.py); the checkout is shallow (fetch-depth 1), so a plan's merged
-      # task cannot be found in the history: --history-optional makes that a warning of check_plans here, a failure on a full clone
-      - run: python3 -I scripts/checks.py --tests --history-optional
+        with:
+          fetch-depth: 0
+      # every scripts/check_*.py, found by the runner, and their tests (scripts/checks.py)
+      - run: python3 -I scripts/checks.py --tests
 
   solution:
     needs: changes

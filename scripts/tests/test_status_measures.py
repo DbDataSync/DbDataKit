@@ -78,6 +78,10 @@ class FixtureHistory(unittest.TestCase):
             self.commit(message, when)
         self.git("checkout", "-q", "next")
 
+    def flakes(self, *rows):
+        self.write("docs/ci-flakes.md", "# Known flaky tests\n\n| Test | Signature of the failure | First seen | Fix |\n| --- | --- | --- | --- |\n"
+                   + "".join(f"| `{test}` | it failed | {seen} | {fix} |\n" for test, seen, fix in rows))
+
     def build(self):
         alpha = [(1, "x"), (2, "x")]
         self.write("CLAUDE.md", "# Rules\n")
@@ -88,6 +92,8 @@ class FixtureHistory(unittest.TestCase):
         self.commit("Planning: start", at(5))                                                     # backlog: ALPHA-1, ALPHA-2, CI-1
         alpha.append((3, "x"))
         self.write("planning/ALPHA.md", subject("ALPHA", alpha, PROPOSALS))
+        self.flakes(("T1", "2026-01-04", "none yet"), ("T2", "2026-01-06", "fix task: none"))
+        self.commit("CI: two flakes listed", at(6, 9))                                            # 2 flakes found
         self.commit("Planning: ALPHA-3, new work", at(6, 10))                                     # new work
         alpha.append((4, "x"))
         self.write("planning/ALPHA.md", subject("ALPHA", alpha, PROPOSALS))
@@ -101,6 +107,9 @@ class FixtureHistory(unittest.TestCase):
         self.batch1 = self.merge(11, "work/batch-1", at(8, 12))                                   # into next: 3 h, 2 tasks
         self.write("planning/ROLES.md", "# Roles\n\nMore.\n")
         self.marked = self.commit("Planning: ROLES.md says more", at(12, 8))                      # the change of the instructions
+        self.flakes(("T1", "2026-01-04", "fix merged (the wait)"), ("T2", "2026-01-06", "fix task: none"))
+        self.write("src/wait.txt", "one\ntwo\nthree\n")
+        self.commit("Fix the wait\n\nFlaky test: T1", at(13, 8))                                  # T1 fixed after 9.3 days; 5 lines
         self.write("planning/CI.md", subject("CI", [(1, "x"), (2, "x")]))
         self.commit("Planning: a new flake, its fix task CI-2", at(13, 9))                        # CI
         alpha += [(6, "x"), (7, "the flake of docs/ci-flakes.md")]
@@ -109,6 +118,8 @@ class FixtureHistory(unittest.TestCase):
         self.git("checkout", "-q", "-b", "work/batch-2", self.batch1)
         self.commit("ALPHA-6: build it", at(13, 10))
         self.git("checkout", "-q", "next")
+        self.flakes(("T1", "2026-01-04", "fix merged (the wait)"), ("T3", "2026-01-14", "none yet"))
+        self.commit("CI: T2 left the list, T3 listed", at(14, 8))                                 # T2 closed, T3 found
         self.write("planning/ALPHA.md", subject("ALPHA", alpha))
         self.commit("ALPHA-P3 to ALPHA-P4: answered by the owner\n\n- ALPHA-P3: answered by the owner: \"B\".\n"
                     "- ALPHA-P4: answered by the owner: \"as built\".\n\nCo-Authored-By: t <t@t>", at(14, 9))  # unknown, confirmed
@@ -127,8 +138,11 @@ class FixtureHistory(unittest.TestCase):
              "created_at": iso(at(9, 0)), "updated_at": iso(at(9, 1))},
             {"head_branch": "next", "event": "workflow_dispatch", "status": "completed", "conclusion": "failure", "head_sha": self.batch1,
              "created_at": iso(at(14, 12)), "updated_at": iso(at(14, 13))},
-            {"head_branch": "next", "event": "workflow_dispatch", "status": "completed", "conclusion": "success", "head_sha": self.batch2,
+            # tier 3 runs on test since dev and test replaced next; a run on dev only moves test and starts it, and does not count
+            {"head_branch": "test", "event": "workflow_dispatch", "status": "completed", "conclusion": "success", "head_sha": self.batch2,
              "created_at": iso(at(15, 0)), "updated_at": iso(at(15, 2))},
+            {"head_branch": "dev", "event": "workflow_dispatch", "status": "completed", "conclusion": "failure", "head_sha": self.batch2,
+             "created_at": iso(at(14, 23)), "updated_at": iso(at(14, 23))},
             {"head_branch": "backup/x", "event": "push", "status": "completed", "conclusion": "failure", "head_sha": self.batch2,
              "created_at": iso(at(15, 3)), "updated_at": iso(at(15, 4))},
         ]
@@ -138,12 +152,17 @@ class FixtureHistory(unittest.TestCase):
             self.calls.append(path)
             if broken:
                 raise subprocess.CalledProcessError(1, ["gh", "api", path])
+            if "/actions/artifacts?" in path:
+                return {"artifacts": [{"name": "retry-report-y-2", "created_at": iso(at(20))},
+                                      {"name": "retry-report-x-1", "created_at": iso(at(13, 10))},
+                                      {"name": "test-results", "created_at": iso(at(12, 1))}]}
             if "/pulls?" in path:
                 return [{"number": 11, "merged_at": iso(at(8, 12)), "created_at": iso(at(8, 9))},
                         {"number": 12, "merged_at": iso(at(14, 10)), "created_at": iso(at(13, 10))},
                         {"number": 13, "merged_at": None, "created_at": iso(at(13, 11))}]
             if "/workflows/promotion.yml/runs" in path:
-                return {"workflow_runs": promotions}
+                branch = re.search(r"branch=([^&]+)", path).group(1)
+                return {"workflow_runs": [r for r in promotions if r["head_branch"] == branch]}
             branch = re.search(r"branch=([^&]+)", path).group(1)
             return {"workflow_runs": runs.get(branch, [])}
         return get
@@ -166,22 +185,26 @@ class FixtureHistory(unittest.TestCase):
         self.build()
         text = self.section()
         self.assertIn("The 3 rows of the first commit of `planning/` are the backlog", text)
-        self.assertEqual({"2026-01-05": ["3", "1", "0", "1", "1", "0"], "2026-01-12": ["3", "0", "2", "0", "0", "1"],
-                          "2026-01-19": ["0", "0", "0", "0", "0", "0"]}, self.weekly(text, "### Where new task rows come from"))
+        self.assertEqual({"2026-01-05": ["3", "1", "1", "1", "0"], "2026-01-12": ["3", "0", "0", "1", "2"],
+                          "2026-01-19": ["0", "0", "0", "0", "0"]}, self.weekly(text, "### Where new task rows come from"))
         self.assertEqual({"2026-01-05": ["2", "1", "1", "0", "50%"], "2026-01-12": ["2", "1", "0", "1", "0%"],
                           "2026-01-19": ["0", "0", "0", "0", "–"]}, self.weekly(text, "### Answers that changed what was built"))
         self.assertEqual({"2026-01-05": ["2", "4.5", "2.0", "1.5"], "2026-01-12": ["1", "24.0", "1.0", "1.0"],
                           "2026-01-19": ["0", "–", "–", "–"]}, self.weekly(text, "### Review pull requests"))
         self.assertEqual({"2026-01-05": ["0", "–", "0"], "2026-01-12": ["1", "16.0", "1"], "2026-01-19": ["0", "–", "0"]},
-                         self.weekly(text, "### From next to main"))
+                         self.weekly(text, "### From dev to main"))
         self.assertEqual({"2026-01-05": ["4", "0.4"], "2026-01-12": ["1", "1.7"], "2026-01-19": ["0", "–"]},
                          self.weekly(text, "### Lead time of a task"))
+        # T1 and T2 listed in the first week; T1 fixed 9.3 days after its First seen date and T3 listed in the second, when T2 left the
+        # list; the retry reports start in the second week (the oldest artifact the API holds); one rerun of work/batch-1 in the first
+        self.assertEqual({"2026-01-05": ["2", "0", "–", "2", "0", "0", "–", "1"], "2026-01-12": ["1", "1", "9.3", "1", "1", "5", "1", "0"],
+                          "2026-01-19": ["0", "0", "–", "1", "0", "0", "1", "0"]}, self.weekly(text, "### Flaky tests"))
         charts = re.findall(r"```mermaid\n(.*?)```", text, re.S)
-        self.assertEqual(5, len(charts))
+        self.assertEqual(6, len(charts))
         self.assertIn('x-axis ["01-05", "01-12", "01-19"]', charts[0])
         self.assertIn("bar [3, 3, 0]", charts[0])
-        self.assertIn("line [2, 2, 0]", charts[0])
-        self.assertIn("GitHub API calls in this run: 5.", text)
+        self.assertIn("line [2, 0, 0]", charts[0])
+        self.assertIn("GitHub API calls in this run: 8.", text)  # pulls and Promotion runs, each under both branch names, and the artifacts
 
     def test_the_change_of_the_instructions_has_the_14_days_before_and_after_it(self):
         self.build()
@@ -193,11 +216,13 @@ class FixtureHistory(unittest.TestCase):
                 for cells in [[c.strip() for c in line.strip().strip("|").split("|")]]}
         self.assertEqual(["14 days before", "9 days after"], rows["Measure"])
         self.assertEqual({
-            "New task rows": ["3", "3"], "Of them follow-ups (answer, CI, task)": ["67%", "67%"], "Proposals answered": ["2", "2"],
+            "New task rows": ["3", "3"], "Of them follow-ups (owner, task)": ["67%", "0%"], "Proposals answered": ["2", "2"],
             "Answered otherwise than built": ["50%", "0%"], "Review pull requests": ["2", "1"], "Hours from first push to merge (median)": ["4.5", "24.0"],
             "CI rounds per review (mean)": ["2.0", "1.0"], "Tasks per review (mean)": ["1.5", "1.0"],
-            "Hours a merge into next waits for main (median)": ["–", "16.0"], "Promotion runs that failed": ["0", "1"], "Tasks on main": ["4", "1"],
-            "Lead time in days (median)": ["0.4", "1.7"]}, {k: v for k, v in rows.items() if k != "Measure"})
+            "Hours a merge into dev waits for main (median)": ["–", "16.0"], "Promotion runs that failed": ["0", "1"], "Tasks on main": ["4", "1"],
+            "Lead time in days (median)": ["0.4", "1.7"], "Flaky tests found": ["2", "1"], "Flaky tests fixed": ["0", "1"],
+            "Lines changed by Flaky test: commits": ["0", "5"], "CI jobs that retried a test": ["0", "2"]},
+            {k: v for k, v in rows.items() if k != "Measure"})
         self.assertIn("All 2 changes, newest first", part)
         self.assertIn("| Planning: start | 14 | 0 → 6 |", part)
 
@@ -214,7 +239,8 @@ class FixtureHistory(unittest.TestCase):
         self.build()
         text = self.section(broken=True)
         self.assertIn("Not read in this run: the GitHub API could not be read:", text)
-        self.assertEqual(["3", "1", "0", "1", "1", "0"], self.weekly(text, "### Where new task rows come from")["2026-01-05"])
+        self.assertEqual(["3", "1", "1", "1", "0"], self.weekly(text, "### Where new task rows come from")["2026-01-05"])
+        self.assertEqual(["1", "1", "9.3", "1", "1", "5", "–", "–"], self.weekly(text, "### Flaky tests")["2026-01-12"])
         self.assertEqual(["2", "4.5", "–", "1.5"], self.weekly(text, "### Review pull requests")["2026-01-05"])
         self.assertEqual(["0", "–"], self.weekly(text, "### Lead time of a task")["2026-01-05"])
 
@@ -222,6 +248,9 @@ class FixtureHistory(unittest.TestCase):
         self.build()
         page = status_page.page(self.root, base="next", now=NOW, retried=False, repo="o/r", get_api=self.api())
         self.assertIn("## How the work goes\n\nWeekly, from the week of 2026-01-05", page)
+        totals = page.split("## Totals", 1)[1].split("## Plans", 1)[0]
+        self.assertIn("New task rows, by where they come from: this week 0 (owner 0, follow-up 0, new work 0, unknown 0); last week 3 "
+                      "(owner 0, follow-up 0, new work 1, unknown 2).", totals)
         self.assertIn("## How the work goes\n\nNot read in this run.", status_page.page(self.root, base="next", now=NOW, retried=False, measures=False))
         self.assertIn("no repository was given (`--repo`)", status_page.page(self.root, base="next", now=NOW, retried=False))
 
@@ -250,10 +279,12 @@ class Answers(unittest.TestCase):
 
 class Origins(unittest.TestCase):
     def test_each_kind_of_commit(self):
-        cases = (("X-P1: answered by the owner: yes", "ALPHA", "ALPHA-9", "", "answer"),
-                 ("Planning: two more CI flakes, fixed by CI-10", "CI", "CI-10", "", "CI"),
+        cases = (("X-P1: answered by the owner: yes", "ALPHA", "ALPHA-9", "", "owner"),
+                 ("Planning: ALPHA-9 written (approved by the owner)", "ALPHA", "ALPHA-9", "", "owner"),
+                 ("Planning: ALPHA-9, not answered by the owner yet", "ALPHA", "ALPHA-9", "", "new work"),
+                 ("Planning: two more CI flakes, fixed by CI-10", "CI", "CI-10", "", "new work"),
                  ("Planning: CI-43, the status page", "CI", "CI-43", "", "new work"),
-                 ("Planning: a row", "ALPHA", "ALPHA-9", "| ALPHA-9 | docs/ci-flakes.md |", "CI"),
+                 ("Planning: a row", "ALPHA", "ALPHA-9", "| ALPHA-9 | docs/ci-flakes.md |", "new work"),
                  ("ALPHA-3: done; the rest is ALPHA-9", "ALPHA", "ALPHA-9", "", "follow-up"),
                  ("ALPHA-9: add the task row", "ALPHA", "ALPHA-9", "", "new work"),
                  ("APPHOSTING: the goal", "APPHOSTING", "APPHOSTING-2", "", "new work"),

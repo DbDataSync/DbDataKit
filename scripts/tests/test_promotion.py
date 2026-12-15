@@ -61,8 +61,9 @@ def test_entry(name, result, failure="boom", suite="DbDataKit.Runner.Tests"):
 class FakeGitHub:
     """The API answers the script reads: pages of artifacts (newest first), artifact archives, a run's jobs, Promotion runs by commit."""
 
-    def __init__(self, artifacts=(), archives=None, jobs=(), green=()):
+    def __init__(self, artifacts=(), archives=None, jobs=(), green=(), started_on_dev=(), push_runs=None):
         self.artifacts, self.archives, self.jobs, self.green, self.calls = list(artifacts), archives or {}, list(jobs), set(green), []
+        self.started_on_dev, self.push_runs = set(started_on_dev), push_runs or {}
 
     def get(self, path):
         self.calls.append(path)
@@ -74,7 +75,12 @@ class FakeGitHub:
         if "/workflows/promotion.yml/runs?" in path:
             sha = re.search(r"head_sha=(\w+)", path).group(1)
             self.assert_dispatched_only(path)
-            return {"total_count": 1 if sha in self.green else 0}
+            runs = [{"head_branch": "test"}] if sha in self.green else []
+            runs += [{"head_branch": "dev"}] if sha in self.started_on_dev else []
+            return {"total_count": len(runs), "workflow_runs": runs}
+        if "/actions/runs?" in path:
+            assert "event=push" in path, path
+            return {"workflow_runs": self.push_runs.get(re.search(r"head_sha=(\w+)", path).group(1), [])}
         raise AssertionError(path)
 
     @staticmethod
@@ -262,19 +268,37 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn("needs: report", jobs["promote"])
         self.assertIn("needs.report.result == 'success'", jobs["promote"])
 
-    def test_the_fast_forward_is_a_plain_push_to_main_only_from_next(self):
+    def test_the_fast_forward_is_a_plain_push_to_main_only_from_test(self):
         text = workflow("promotion.yml")
-        self.assertIn("  TARGET: main\n", text)
+        self.assertIn("  DEV: dev\n  TEST: test\n  TARGET: main\n", text)
         self.assertIn('git push origin "$commit:refs/heads/$TARGET"', text)
-        self.assertIn('if [ "$GITHUB_REF" != "refs/heads/next" ] && [ "$TARGET" = "main" ]', text)
+        self.assertIn('if [ "$GITHUB_REF" != "refs/heads/$TEST" ]; then dry=', text)
         self.assertNotIn("--force", text)
 
-    def test_the_promote_job_decides_with_the_script_and_brings_a_merge_into_next(self):
+    def test_the_promote_job_decides_with_the_script(self):
         job = jobs_of(workflow("promotion.yml"))["promote"]
         self.assertIn('python3 -I scripts/promotion.py promote --sha "$SHA" --target-ref "origin/$TARGET"', job)
-        self.assertIn('echo "pushed=$action" >> "$GITHUB_OUTPUT"', job)
-        self.assertIn("if: ${{ steps.move.outputs.pushed == 'merge' }}", job)
-        self.assertIn("run: python3 -I scripts/merge_main_into_next.py --apply", job)
+        self.assertNotIn("merge", job)
+
+    def test_the_start_job_moves_test_to_dev_by_the_script_and_starts_tier_3_on_test(self):
+        jobs = jobs_of(workflow("promotion.yml"))
+        start = jobs["start"]
+        self.assertIn("if: ${{ github.event_name == 'schedule' || github.ref_name == 'dev' }}", start)
+        self.assertIn('python3 -I scripts/promotion.py pick --dev-ref "origin/$DEV" --test-ref "origin/$TEST"', start)
+        self.assertIn('git push origin "$commit:refs/heads/$TEST"', start)
+        self.assertIn('-f ref="$TEST"', start)
+        for key, text in jobs.items():
+            if key != "start":
+                with self.subTest(job=key):
+                    self.assertIn("github.ref_name != 'dev'", text if key != "promote" else jobs["report"])
+
+    def test_every_suite_a_push_to_dev_starts_is_one_tier_3_calls(self):
+        jobs = jobs_of(workflow("promotion.yml"))
+        called = {re.search(r"uses: \./\.github/workflows/([\w.-]+)", text).group(1): key for key, text in jobs.items() if "uses: ./" in text}
+        self.assertEqual({f: called[f] for f in promotion.PUSH_SUITES}, promotion.PUSH_SUITES)
+        for name in promotion.PUSH_SUITES:
+            with self.subTest(workflow=name):
+                self.assertRegex(workflow(name), r"(?m)^  push:\n(?:    .*\n)*?    branches: \[dev\]\n")
 
     def test_the_shared_suite_builds_and_tests_when_it_is_not_narrowed_to_the_affected_projects(self):
         # the step that counts the job's projects runs on every event (no `if`), so a push, which tests the whole solution, never reads an
@@ -290,8 +314,8 @@ class WorkflowTests(unittest.TestCase):
         self.assertNotIn("schedule:", workflow("dbdatabuild-conformance-full.yml"))
         self.assertIn("schedule:", workflow("promotion.yml"))
 
-    def test_the_planning_check_runs_on_pull_requests_into_next_only(self):
-        self.assertIn("  wip:\n    if: ${{ github.base_ref != 'main' }}\n    uses: ./.github/workflows/planning-wip.yml", workflow("pull-request.yml"))
+    def test_the_planning_check_runs_on_every_pull_request(self):
+        self.assertIn("  wip:\n    uses: ./.github/workflows/planning-wip.yml", workflow("pull-request.yml"))
 
     def test_every_release_workflow_gates_a_stable_release_on_tier_3(self):
         for name in sorted(os.listdir(WORKFLOWS)):
@@ -316,20 +340,19 @@ IDENTITY = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NA
 
 
 class PromoteTests(unittest.TestCase):
-    """How `main` takes the tested commit, in a repository of the test's own: `base` is where `next` and `main` part, `next` holds the tested
-    commit, and the script runs with the checkout at `next` and `main` as the target ref, as the workflow's job does."""
+    """How `main` takes the tested commit, in a repository of the test's own: `test` holds the tested commit, `main` is where it was, and the
+    script runs with `main` as the target ref, as the workflow's job does."""
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.repo = self.tmp.name
         self.git("init", "-q", "-b", "main")
         self.write("src/app.cs", "one\n")
-        self.write("planning/CI.md", "# CI\n\nline one\n")
         self.git("add", "-A")
         self.git("commit", "-q", "-m", "base")
-        self.git("checkout", "-q", "-b", "next")
+        self.git("checkout", "-q", "-b", "test")
         self.write("src/app.cs", "two\n")
-        self.sha = self.commit("next: code")
+        self.sha = self.commit("dev: code")
         self.env = unittest.mock.patch.dict(os.environ, clean_env(IDENTITY), clear=True)
         self.env.start()
         os.environ.pop("GITHUB_STEP_SUMMARY", None)
@@ -358,13 +381,6 @@ class PromoteTests(unittest.TestCase):
         self.git("commit", "-q", "-m", message)
         return self.git("rev-parse", "HEAD")
 
-    def on_main(self, name, text, message):
-        self.git("checkout", "-q", "main")
-        self.write(name, text)
-        sha = self.commit(message)
-        self.git("checkout", "-q", "next")
-        return sha
-
     def plan(self):
         return promotion.plan_promotion(self.sha, "main")
 
@@ -379,75 +395,130 @@ class PromoteTests(unittest.TestCase):
         self.assertEqual("current", action, lines)
         self.assertIn("nothing to push", lines[0])
 
-    def test_planning_and_docs_pushed_to_main_during_the_run_are_merged_with_the_tested_commit(self):
-        planning = self.on_main("planning/CI.md", "# CI\n\nline one\nline two\n", "planning: a row")
-        docs = self.on_main("docs/ci-lessons.md", "lessons\n", "docs: a lesson")
-        readme = self.on_main("DbDataKit/README.md", "readme\n", "a README")
-        action, merge, lines = self.plan()
-        self.assertEqual("merge", action, lines)
-        self.assertEqual(f"{self.sha} {readme}", self.git("log", "-1", "--format=%P", merge), "the tested commit is the first parent, main the second")
-        self.assertEqual(["DbDataKit/README.md", "docs/ci-lessons.md", "planning/CI.md"],
-                         sorted(self.git("diff", "--name-only", self.sha, merge).splitlines()), "the merge adds only main's planning and docs")
-        self.assertEqual("two\n", self.git("show", f"{merge}:src/app.cs") + "\n", "the code is the tested code")
-        text = "\n".join(lines)
-        self.assertIn("3 commit(s) that the tested commit", text)
-        for sha, subject in ((planning, "planning: a row"), (docs, "docs: a lesson"), (readme, "a README")):
-            self.assertIn(f"  {sha[:12]} {subject}", text)
-
-    def test_a_code_commit_on_main_is_refused_and_named(self):
-        self.on_main("planning/CI.md", "# CI\n\nline one\nline two\n", "planning: a row")
-        code = self.on_main("src/other.cs", "x\n", "code straight to main")
-        before = self.git("rev-parse", "HEAD")
-        action, commit, lines = self.plan()
-        self.assertEqual(("refuse", None), (action, commit), lines)
-        text = "\n".join(lines)
-        self.assertIn("has commits that the tested commit", lines[0])
-        self.assertIn("1 of them change code", lines[0])
-        self.assertIn(f"  {code[:12]} code straight to main\n      changes code: src/other.cs", text)
-        self.assertEqual(before, self.git("rev-parse", "HEAD"), "a refusal makes no commit")
-
-    def test_planning_that_conflicts_with_the_tested_commit_is_refused_naming_the_file(self):
-        self.write("planning/CI.md", "# CI\n\nline one, as next has it\n")
-        self.sha = self.commit("next: planning")
-        self.on_main("planning/CI.md", "# CI\n\nline one, as main has it\n", "planning: the same line")
-        action, commit, lines = self.plan()
-        self.assertEqual(("refuse", None), (action, commit), lines)
-        self.assertIn("conflicts in 1 file(s)", lines[0])
-        self.assertIn("  conflict: planning/CI.md", lines)
-        self.assertEqual("", self.git("status", "--porcelain"), "the failed merge is aborted")
-
-    def test_a_merge_commit_on_main_that_changes_code_is_refused_by_the_tree_of_the_result(self):
-        self.on_main("planning/CI.md", "# CI\n\nline one\nline two\n", "planning: a row")
-        self.git("checkout", "-q", "-b", "side", "main~1")
-        self.write("docs/side.md", "side\n")
-        side = self.commit("docs: side")
+    def test_a_commit_pushed_to_main_from_outside_is_refused_and_named_even_planning(self):
         self.git("checkout", "-q", "main")
-        self.git("merge", "-q", "--no-ff", "--no-commit", side)
-        self.write("src/evil.cs", "added in a merge\n")
-        self.commit("merge side, changing code on the way")
-        self.git("checkout", "-q", "next")
+        self.write("planning/CI.md", "a row\n")
+        stray = self.commit("planning pushed to main")
+        self.git("checkout", "-q", "test")
         action, commit, lines = self.plan()
         self.assertEqual(("refuse", None), (action, commit), lines)
-        self.assertIn("changes code the run did not test", lines[0])
-        self.assertIn("  changes code: src/evil.cs", lines)
+        self.assertIn("has 1 commit(s) that", lines[0])
+        self.assertIn(f"  {stray[:12]} planning pushed to main", lines)
 
     def test_the_command_writes_the_action_and_commit_and_fails_only_on_a_refusal(self):
         result = os.path.join(self.repo, ".git", "result.txt")
         args = types.SimpleNamespace(sha=self.sha, target_ref="main", target="main", result=result)
-        self.on_main("docs/a.md", "a\n", "docs")
         out = io.StringIO()
         self.assertEqual(0, promotion.command_promote(args, out=out), out.getvalue())
         with open(result, encoding="utf-8") as f:
-            action, commit = f.read().split()
-        self.assertEqual("merge", action)
-        self.assertEqual(self.git("rev-parse", "HEAD"), commit)
-        self.git("checkout", "-q", "next")
-        self.on_main("src/b.cs", "b\n", "code")
+            self.assertEqual(f"fast-forward {self.sha}\n", f.read())
+        self.git("checkout", "-q", "main")
+        self.write("src/b.cs", "b\n")
+        self.commit("code")
         out = io.StringIO()
         self.assertEqual(1, promotion.command_promote(args, out=out))
         with open(result, encoding="utf-8") as f:
             self.assertEqual("refuse -\n", f.read())
-        self.assertIn("change code", out.getvalue())
+        self.assertIn("cannot be fast-forwarded", out.getvalue())
+
+
+class PickTests(PromoteTests):
+    """Which commit of `dev` `test` takes: `test` at the base, `dev` with commits after it (first parents), some of them green."""
+
+    def setUp(self):
+        super().setUp()
+        self.git("checkout", "-q", "-b", "dev", "main")
+        self.git("branch", "-f", "test", "main")
+        self.c1 = self.commit_file("one", "c1")
+        self.git("checkout", "-q", "-b", "side", "main")
+        self.commit_file("side", "side work")
+        self.git("checkout", "-q", "dev")
+        self.git("merge", "-q", "--no-ff", "-m", "c2: merge side", "side")
+        self.c2 = self.git("rev-parse", "HEAD")
+        self.c3 = self.commit_file("three", "c3")
+
+    def commit_file(self, name, message):
+        self.write(f"src/{name}.cs", name + "\n")
+        return self.commit(message)
+
+    def pick(self, green):
+        return promotion.pick_commit("dev", "test", lambda c: (c in green, "green" if c in green else "red"))
+
+    def test_the_newest_green_commit_of_dev_is_taken(self):
+        commit, lines = self.pick({self.c1, self.c2})
+        self.assertEqual(self.c2, commit, lines)
+        self.assertIn(f"  {self.c3[:12]} c3: red", lines)
+
+    def test_no_green_commit_takes_nothing(self):
+        commit, lines = self.pick(set())
+        self.assertIsNone(commit)
+        self.assertIn("No commit of dev since test", lines[0])
+        self.assertEqual(3, len(lines) - 1, "c3, the merge c2 and c1 are looked at; the side commit is not a first parent")
+
+    def test_commits_test_already_holds_are_not_looked_at(self):
+        self.git("branch", "-f", "test", self.c2)
+        commit, lines = self.pick({self.c1, self.c2})
+        self.assertIsNone(commit, lines)
+        self.git("branch", "-f", "test", self.c3)
+        commit, lines = self.pick({self.c3})
+        self.assertIsNone(commit)
+        self.assertIn("already holds the head of dev", lines[0])
+
+    def test_a_test_that_dev_does_not_contain_is_refused(self):
+        self.git("checkout", "-q", "test")
+        self.commit_file("stray", "pushed to test")
+        self.git("checkout", "-q", "dev")
+        commit, lines = self.pick({self.c3})
+        self.assertIsNone(commit)
+        self.assertIn("cannot be fast-forwarded", lines[0])
+
+    def test_test_at_a_merged_main_takes_only_descendants_of_it(self):
+        # test starts at main, which dev took in by a merge: the commits of dev before that merge are not descendants of test
+        self.git("checkout", "-q", "-b", "planning", "main")
+        on_main = self.commit_file("planning", "planning on main")
+        self.git("branch", "-f", "test", on_main)
+        self.git("checkout", "-q", "dev")
+        self.git("merge", "-q", "--no-ff", "-m", "merge main into dev", on_main)
+        merged = self.git("rev-parse", "HEAD")
+        commit, lines = self.pick({self.c3, self.c2})
+        self.assertIsNone(commit, lines)
+        self.assertEqual(1, len(lines) - 1, lines)
+        commit, _ = self.pick({merged})
+        self.assertEqual(merged, commit)
+
+
+class PushRunsTests(unittest.TestCase):
+    def run_of(self, name, conclusion="success", status="completed", branch="dev", created="2026-12-15T10:00:00Z", ident=1):
+        return {"path": f".github/workflows/{name}", "status": status, "conclusion": conclusion, "head_branch": branch, "created_at": created,
+                "id": ident}
+
+    def green(self, runs, jobs=()):
+        gh = FakeGitHub(push_runs={"abc": runs}, jobs=jobs)
+        return promotion.push_runs_green("o/r", "abc", get=gh.get)
+
+    def test_green_needs_repository_checks_and_every_suite_run_finished_and_passed(self):
+        self.assertEqual((False, "no Repository checks run on it"), self.green([self.run_of("dbdatakit-ci.yml")]))
+        self.assertTrue(self.green([self.run_of("repo-checks.yml"), self.run_of("dbdatakit-ci.yml", "skipped")])[0])
+        self.assertEqual((False, "its dbdatakit-ci.yml run is not finished"),
+                         self.green([self.run_of("repo-checks.yml"), self.run_of("dbdatakit-ci.yml", None, "in_progress")]))
+        self.assertEqual((False, "its shared-ci.yml run ended in failure"),
+                         self.green([self.run_of("repo-checks.yml"), self.run_of("shared-ci.yml", "failure")]))
+
+    def test_runs_that_test_nothing_or_of_another_branch_do_not_count_and_the_newest_run_of_a_workflow_does(self):
+        runs = [self.run_of("repo-checks.yml"), self.run_of("status.yml", "failure"), self.run_of("shared-ci.yml", "failure", branch="feature"),
+                self.run_of("dist-ci.yml", "failure", created="2026-12-15T09:00:00Z"), self.run_of("dist-ci.yml", created="2026-12-15T11:00:00Z")]
+        self.assertTrue(self.green(runs)[0])
+
+    def test_a_reported_only_job_failing_alone_leaves_the_commit_green(self):
+        runs = [self.run_of("repo-checks.yml"), self.run_of("sandbox-wslc.yml", "cancelled", ident=7)]
+        self.assertTrue(self.green(runs, jobs=[{"name": "wslc on Windows Server 2025", "conclusion": "cancelled"}])[0])
+        self.assertFalse(self.green(runs, jobs=[{"name": "container spike", "conclusion": "failure"}])[0])
+
+
+class GateDevRunsTests(unittest.TestCase):
+    def test_a_promotion_run_on_dev_tests_nothing_and_does_not_count(self):
+        self.assertFalse(promotion.promotion_green("o/r", "c1", FakeGitHub(started_on_dev={"c1"}).get))
+        self.assertTrue(promotion.promotion_green("o/r", "c1", FakeGitHub(green={"c1"}).get))
 
 
 if __name__ == "__main__":

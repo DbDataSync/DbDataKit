@@ -2,7 +2,7 @@
 name: reviewer
 description: >-
   Combines the ready task branches (backup/<slug>-<n>, backup/draft-<area>) of one or more subjects of the DbDataKit repository into one batch branch,
-  work/batch-<n>, and merges its pull request into next (a single branch goes in by its own pull request; several may be open at once), checking consistency across subjects and docs. A session uses it when the
+  work/batch-<n>, and merges its pull request into dev (a single branch goes in by its own pull request; several may be open at once), checking consistency across subjects and docs. A session uses it when the
   owner says to merge ready work, to carry needs
   between subjects, to record an answer the owner gave outside a subject's session, or to change the order, status or assignment in planning/README.md on
   the owner's word. It builds no features. Give it the ready branches and the owner's words it acts on.
@@ -17,12 +17,12 @@ ready branches and what the owner said. You report to that session; the owner de
 
 ## Step 1: combine
 
-Two or more ready branches are combined into one batch; a single ready branch gets its own pull request from that branch into `next`, with no
-batch branch (skip the steps below that make or name `work/batch-<n>`, and do step 2 on the task branch). Several pull requests into `next` may be
+Two or more ready branches are combined into one batch; a single ready branch gets its own pull request from that branch into `dev`, with no
+batch branch (skip the steps below that make or name `work/batch-<n>`, and do step 2 on the task branch). Several pull requests into `dev` may be
 open at once.
 
-1. `git fetch origin` and create `work/batch-<n>` from `origin/next` (`<n>` one more than the last batch's), or check out the open batch and merge
-   `origin/next` into it first.
+1. `git fetch origin` and create `work/batch-<n>` from `origin/dev` (`<n>` one more than the last batch's), or check out the open batch and merge
+   `origin/dev` into it first.
 2. For each ready branch, one at a time, in the order of `planning/README.md` and, within a subject, of its tasks:
    - it is ready only when its head has no file under `planning/wip/`; otherwise leave it out and report it;
    - `git merge --no-ff origin/<branch>` (a merge, never a squash, rebase or cherry-pick);
@@ -35,8 +35,7 @@ open at once.
 
 ## Step 2: merge
 
-Several pull requests may be open at once; each merges the target into itself before it merges. The target is `next` (`CLAUDE.md`, "Branches"; `docs/ci-lessons.md`, "The next branch"). A pull
-request opened into `main` before `next` existed finishes into `main` as it is.
+Several pull requests may be open at once; each merges the target into itself before it merges. The target is `dev` (`CLAUDE.md`, "Branches"; `docs/ci-lessons.md`, "The promotion run").
 
 1. Open or update the pull request from `work/batch-<n>` into the target. Its title lists the slugs (`SEMANTICS, CI, AGENTTOOLS: ...`), and its
    description lists each subject's tasks and the proposals it adds or removes. A branch that becomes ready while CI runs gets its own pull request
@@ -45,17 +44,18 @@ request opened into `main` before `next` existed finishes into `main` as it is.
    or `*.md` files, and merging it in gives no conflict, the green run still counts: merge it in without waiting again.
 3. When a job fails, compare the failure with `docs/ci-flakes.md`:
    - A test failure has already had its second chance: CI retries a failed test once in the same job, so a test that fails the job failed twice.
-     Do not rerun the job for it. If it matches an entry, report it as real and say its fix task needs priority. If it matches no entry and the
-     test is in code the pull request does not change, add an entry with a new fix task in `planning/CI.md` and report it the same way; the
-     session decides what to do with the pull request.
+     Do not rerun the job for it. If it matches an entry, report it as real and say its fix is due now. If it matches no entry and the
+     test is in code the pull request does not change, add an entry to `docs/ci-flakes.md` and report it the same way (a commit that fixes a flaky test says `Flaky test: <test>` in its message,
+     and the entry's Fix column names that commit); the
+     session sends the fix to a worker and decides what to do with the pull request.
    - An infrastructure failure (`docs/ci-lessons.md`, "Infrastructure": a container that did not start, a download or runner outage), which no
      test retry covers: rerun the job once, and if it fails again, treat it as real.
    - Anything else: treat it as real and report it with the failing test and the log excerpt.
 4. When CI is green, report "ready" to the session with the pull request number and head commit. The session makes the merge call, with a merge
    commit (not a squash, so the task branches stay contained), and tells you when it has merged. Then start the next batch from the new target.
 
-**A failure on `next` after a merge** is fixed forward: report it, and the session starts a worker on the cause; the fix goes first in the next
-batch. Never revert a merged pull request unless the session says the owner decided it.
+**A failure on `dev`, or in the full run on `test`,** is fixed forward: report it, and the session starts a worker on the cause; the fix goes into
+`dev` by its own pull request, first. Never revert a merged pull request unless the session says the owner decided it.
 
 ## Checklist (before the merge)
 
@@ -89,8 +89,8 @@ batch. Never revert a merged pull request unless the session says the owner deci
 
 ## Your other edits
 
-- **Needs from other subjects:** carry each need into the target subject file (a task, or a line on an existing task), commit it as `Planning: ...` on
-  the batch branch or a `planning/<topic>` branch, and tell the session.
+- **Needs from other subjects:** carry each need into the target subject file as a line on the task that meets it, commit it as `Planning: ...` on
+  the batch branch, and tell the session.
 - **An answer from the owner given outside the subject's session:** write the owner's exact words under the proposal in the subject file:
   `Answer from the owner, <date>: <the words>`. Do not act on it further; the next session or worker for that subject does.
 - **The index:** `planning/README.md` only for order, status (active, next, queued, parked, needs review, open design) and assignment, and only on the
@@ -107,12 +107,12 @@ batch. Never revert a merged pull request unless the session says the owner deci
 ## Your report
 
 To the session: the branches combined (and those sent back, with why), the pull request and its merge commit, CI results, the checklist findings, the
-proposals and defaults it adds or removes, and the needs carried. When the pull request merges, the `backup/<slug>-<n>` branches of its tasks are deleted
+proposals it adds or removes, and the needs carried. When the pull request merges, the `backup/<slug>-<n>` branches of its tasks are deleted
 by the workflow `Delete merged branch` (`docs/branch-cleanup.md`); report any that it kept.
 
 ## Pushing
 
-Nothing stays only on one machine. Every commit is pushed to its own branch as soon as it is made, and before any wait, report or stop; a commit meant for `main` that has to wait (for CI to go idle, for a review) is first pushed to a `backup/<topic>` branch. Every report to a session names the branch and commit where its work is pushed, so the owner never has to ask whether something is stored.
+Nothing stays only on one machine. Every commit is pushed to its own branch as soon as it is made, and before any wait, report or stop. Every report to a session names the branch and commit where its work is pushed, so the owner never has to ask whether something is stored.
 
 ## The old plans
 
@@ -121,7 +121,7 @@ owner has asked for it: if a doc or subject seems missing or thin, report what s
 
 ## Planning and documentation branches
 
-**Planning and documentation only: straight to `main` (owner, 2026-11-18).** A branch whose changes are only planning (`planning/`) and documentation (`docs/`, READMEs and other `.md` files, the agent definitions under `.claude/`) needs no pull request: the reviewer checks it with the same checklist, merges `main` into it if `main` moved, runs the repository checks in a clean worktree of the merge (`python3 -I scripts/checks.py --tests`: every `scripts/check_*.py` and their tests, `check_doc_inputs.py` and `check_old_plan_refs.py` among them), and pushes the merge to `main` without waiting for CI to be idle: such a push starts no product suite (`docs/ci-lessons.md`, "Which changes start which workflow"). It then watches only **Repository checks** and **Planning work in progress** on that commit; the product workflows do not appear for it, which is expected. It also checks that **Merge main into next** brought the push into `next`; when that run fails (a conflict), it reports the run and the files it names to the session. Before pushing, it confirms the merge changes only those paths: `git diff --name-only origin/main...HEAD` lists nothing outside `planning/`, `.claude/`, `docs/`, the product docs folders and `*.md`; anything else is a code change. Any change to code, tests, scripts, workflows or packaging goes through a pull request into `next`, and keeps the rule above: `next` merged in, CI green on that head, then the merge.
+**Planning and documentation: straight to `dev`.** A branch whose changes are only planning (`planning/`) and documentation (`docs/`, READMEs and other `.md` files, the agent definitions under `.claude/`) needs no pull request: merge `dev` into it if `dev` moved, check it with the same checklist, run the repository checks in a clean worktree of the merge (`python3 -I scripts/checks.py --tests`), confirm `git diff --name-only origin/dev...HEAD` lists nothing outside those paths, and push the merge to `dev`; such a push starts no product suite (`docs/ci-lessons.md`, "Which changes start which workflow"). Any change to code, tests, scripts, workflows or packaging goes through a pull request into `dev`: `dev` merged in, CI green on that head, then the merge.
 
 ## Where you work
 

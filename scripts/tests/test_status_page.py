@@ -80,7 +80,7 @@ class StatusPageOfAPlanningFolder(PlanRepo, unittest.TestCase):
         sha = git(self.work, "rev-parse", "HEAD").strip()
         page = self.page(base="next", repo="o/r")
         self.assertIn(f"from `next` at [{sha[:10]}](https://github.com/o/r/commit/{sha})", page)
-        self.assertIn("It counts on `next`, which holds all planning", page)
+        self.assertIn("It counts on `next`, which holds all planning: sessions commit planning to it", page)
         self.assertIn(f"](https://github.com/o/r/blob/{sha}/planning/ALPHABETA.md)", page)
 
     def test_the_trend_has_a_point_per_day_from_the_first_commit_of_planning(self):
@@ -152,7 +152,7 @@ class StatusPageOfThisRepository(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.page = status_page.page(REPO, base="next", now=datetime.datetime.now(datetime.timezone.utc), retried=False, measures=False)
+        cls.page = status_page.page(REPO, base="dev", now=datetime.datetime.now(datetime.timezone.utc), retried=False, measures=False)
 
     def test_each_subject_row_counts_the_rows_of_its_file(self):
         planning = os.path.join(REPO, "planning")
@@ -166,7 +166,7 @@ class StatusPageOfThisRepository(unittest.TestCase):
     def test_each_plan_row_counts_what_plan_status_answers(self):
         rows = table(self.page, "## Plans")
         for name, _, ids in status_page.plans_now(REPO):
-            answer, _ = plan_status.statuses(REPO, [(i, "") for i in ids], base="next")
+            answer, _ = plan_status.statuses(REPO, [(i, "") for i in ids], base="dev")
             cells = [int(c) for c in rows[name]]
             got = dict(zip(("tasks",) + status_page.COLUMNS, cells))
             for status in ("merged", "blocked", "not started", "unknown"):
@@ -218,10 +218,10 @@ class StatusPageWorkflow(unittest.TestCase):
             cls.text = f.read()
         cls.on = workflow_triggers(cls.text)
 
-    def test_it_runs_on_a_push_to_next_a_daily_schedule_and_by_hand(self):
+    def test_it_runs_on_a_push_to_dev_a_daily_schedule_and_by_hand(self):
         self.assertEqual({"push", "schedule", "workflow_dispatch"}, set(self.on))
         branches, _ = check_branches.trigger_branches(self.text, "push")
-        self.assertEqual(["next"], branches)
+        self.assertEqual(["dev"], branches)
 
     def test_the_schedule_fires_once_a_day_outside_the_busy_hours_of_github(self):
         crons = [re.search(r"cron:\s*['\"]([^'\"]+)['\"]", line).group(1) for line in self.on["schedule"] if "cron:" in line]

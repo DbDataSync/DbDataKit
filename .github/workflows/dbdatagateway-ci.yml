@@ -1,9 +1,8 @@
 name: DbDataGateway CI
 
-# DbDataGateway on the trunk model (docs/releases.md): short feature branches, a pull request
-# into `main` that runs this, and a rebase merge. There is no dev/test lane and nothing here moves a branch. A rebase merge makes new
-# commits, so the run on `main` is the one that validates what landed, and it is what dbdatagateway-release.yml looks for.
-# Code reaches `main` through `next`, so pull requests into `next` and pushes to it run this too (docs/ci-lessons.md, "The next branch").
+# DbDataGateway on the trunk model (docs/releases.md): short feature branches whose pull requests go into `dev` and run this, merged with a
+# merge commit; a push to `dev` runs it again on the commit as it landed, and that run is what the release workflow looks for. Nothing here
+# moves a branch: `test` and `main` take commits of `dev` by the promotion run (docs/ci-lessons.md, "The branches dev, test and main").
 #
 # A `changes` job skips the suites when nothing of DbDataGateway's, of the Shared/ code it builds against, or of the test
 # environment changed; the run then still reports success. The shared libraries' own suite is shared-ci.yml, run once, not per product.
@@ -14,7 +13,7 @@ on:
   # Repository checks reads what the build takes from them. Nor does the data of the repository checks (their baselines, the list of branches to
   # delete; CHECK_DATA there), which no build or test reads.
   push:
-    branches: [main, next]
+    branches: [dev]
     paths-ignore:
       - 'planning/**'
       - '.claude/**'
@@ -35,7 +34,7 @@ on:
         type: string
         default: ''
 
-# A newer push to a PR supersedes the older run; runs on main and next always complete.
+# A newer push to a PR supersedes the older run; runs on dev always complete.
 concurrency:
   group: dbdatagateway-ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}

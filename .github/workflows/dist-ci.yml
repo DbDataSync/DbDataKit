@@ -6,7 +6,7 @@ name: Distribution files CI
 # A pull request does not start this workflow: the workflow Pull request (pull-request.yml) calls it when a file of dist/ changed.
 on:
   push:
-    branches: [main, next]
+    branches: [dev]
     paths:
       - 'dist/**'
       - '**/dist.json'
@@ -27,7 +27,7 @@ permissions:
   contents: read
 
 concurrency:
-  # Pushes to a branch take turns; a run called by another workflow (Pull request, Promotion) is grouped by that run, so a push to `next`
+  # Pushes to a branch take turns; a run called by another workflow (Pull request, Promotion) is grouped by that run, so a push to `dev`
   # cannot leave the promotion run's call waiting or cancelled.
   group: dist-ci-${{ github.event_name == 'push' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
