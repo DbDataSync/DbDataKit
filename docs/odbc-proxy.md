@@ -137,6 +137,8 @@ scoop install -g https://github.com/DbDataSync/DbDataKit/releases/download/dbdat
 scoop install -g https://github.com/DbDataSync/DbDataKit/releases/download/dbdatakit-proxy-x32/dist/dbdatakit-proxy-x32.json
 ```
 
+The 32-bit program's manifest installs its 32-bit zip on 64-bit and on 32-bit Windows alike.
+
 The install does the following for each program:
 
 - It refuses a per-user install (`scoop install` without `-g`) and an install from a prompt that is not elevated, because a service belongs to the

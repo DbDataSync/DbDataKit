@@ -45,6 +45,8 @@ function Native([string]$name, [scriptblock]$command) {
   if (-not (Test-Path -LiteralPath $file)) { New-Item -ItemType File -Path $file | Out-Null }
   return [pscustomobject]@{ Code = $code; File = $file; Text = (Get-Content $file -Raw) }
 }
+# Scoop exits 0 after some of its refusals (an architecture the manifest lacks, a package that is not installed); they are its ERROR lines
+function ScoopDone($result) { return ($result.Code -eq 0 -and $result.Text -notmatch '(?m)^ERROR ') }
 function ServiceExists([string]$name) {
   & sc.exe query $name 2>&1 | Out-Null
   return ($LASTEXITCODE -ne 1060)
@@ -158,7 +160,7 @@ try {
   Heading 'A global install registers, opens and starts each program''s service'
   foreach ($p in $proxies) {
     $install = Native "install-$($p.X)" { scoop install -g (Manifest $p) }
-    Assert ($install.Code -eq 0) "scoop install -g $($p.Program) succeeded"
+    Assert (ScoopDone $install) "scoop install -g $($p.Program) succeeded"
     Assert ($install.Text -match "setup invite $($p.Join)") 'the install says how to join it to a console'
     AssertInstalled $p 'after the install' $Version
   }
@@ -182,7 +184,7 @@ try {
   Bind $second
   foreach ($p in $proxies) {
     $update = Native "update-$($p.X)" { scoop update $p.Program -g }
-    Assert ($update.Code -eq 0) "scoop update -g $($p.Program) succeeded"
+    Assert (ScoopDone $update) "scoop update -g $($p.Program) succeeded"
     AssertInstalled $p 'after the update' $second
     Assert (-not (Test-Path (Join-Path $data "programs\$($p.Program)\$Version"))) "the copy of version $Version of $($p.Program) is removed"
     AssertJoined $p 'after the update'
@@ -191,7 +193,7 @@ try {
   Heading 'An uninstall removes the service and its firewall rule, and keeps the data'
   foreach ($p in $proxies) {
     $remove = Native "uninstall-$($p.X)" { scoop uninstall -g $p.Program }
-    Assert ($remove.Code -eq 0) "scoop uninstall -g $($p.Program) succeeded"
+    Assert (ScoopDone $remove) "scoop uninstall -g $($p.Program) succeeded"
     Assert (-not (ServiceExists $p.Name)) "$($p.Name) no longer exists"
     Assert ($null -eq (Get-NetFirewallRule -Name $p.Name -ErrorAction SilentlyContinue)) "the firewall rule $($p.Name) is removed"
     Assert (-not (Test-Path (Join-Path $data "programs\$($p.Program)"))) "the copies of $($p.Program) are removed"

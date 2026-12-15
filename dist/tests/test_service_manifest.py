@@ -34,12 +34,15 @@ class ServiceManifestTests(unittest.TestCase):
         return r, (json.loads((out / f"{meta['product']}.json").read_text(encoding="utf-8")) if r.returncode == 0 else None)
 
     def test_each_program_is_a_manifest_of_its_own_architecture_with_its_service(self):
-        for bits, rid, arch in (("64", "win-x64", "64bit"), ("32", "win-x86", "32bit")):
+        # the 32-bit program runs on 64-bit Windows too: Scoop refuses a manifest with no entry for the machine's architecture
+        for bits, rid, archs in (("64", "win-x64", ["64bit"]), ("32", "win-x86", ["64bit", "32bit"])):
             x = "x64" if bits == "64" else "x32"
             r, m = self.bind(REPO_ROOT / f"DbDataOdbcProxy/dist-{x}.json", base_url="http://127.0.0.1:8099")
             self.assertEqual(r.returncode, 0, r.stderr)
-            self.assertEqual(list(m["architecture"]), [arch])
-            self.assertEqual(m["architecture"][arch]["url"], f"http://127.0.0.1:8099/dbdatakit-proxy-{x}/v{VERSION}/dbdatakit-proxy-{x}-v{VERSION}-{rid}.zip")
+            self.assertEqual(list(m["architecture"]), archs)
+            for arch in archs:
+                self.assertEqual(m["architecture"][arch]["url"], f"http://127.0.0.1:8099/dbdatakit-proxy-{x}/v{VERSION}/dbdatakit-proxy-{x}-v{VERSION}-{rid}.zip")
+                self.assertEqual(m["architecture"][arch]["hash"], "ab" * 32)
             self.assertEqual(m["bin"], f"dbdatakit-proxy-{x}.exe")
             post, undo = "\n".join(m["post_install"]), "\n".join(m["pre_uninstall"])
             # the service's name is the suite's table's, never spelled in the dist.json
@@ -75,6 +78,13 @@ class ServiceManifestTests(unittest.TestCase):
         self.assertIn("Remove-NetFirewallRule", removing)
         self.assertIn("(Words $Unregister)", removing)
         self.assertNotIn("Remove-NetFirewallRule", undo[undo.index("} elseif (UnderFolder"):])
+
+    def test_the_install_test_counts_a_scoop_error_as_a_failure(self):
+        # Scoop exits 0 after refusing a manifest whose architectures leave this machine out
+        text = (DIST / "tests" / "odbc-proxy-scoop-e2e.ps1").read_text(encoding="utf-8")
+        for verb, var in (("install", "install"), ("update", "update"), ("uninstall", "remove")):
+            self.assertIn(f"Assert (ScoopDone ${var}) \"scoop {verb} -g", text)
+        self.assertIn("$result.Text -notmatch '(?m)^ERROR '", text)
 
     def test_no_variable_is_spelled_two_ways(self):
         # PowerShell names ignore case: `$service = Get-Service ...` replaces the bound $Service, and the service name becomes an object

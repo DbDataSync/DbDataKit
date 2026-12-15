@@ -152,9 +152,10 @@ def _global_env_notes(entries):
     return text
 
 
-# The Windows platforms of a dist.json and the Scoop architecture each one is: a program built for 32-bit Windows (the ODBC proxy's x32 program) is a
-# manifest of its own whose only architecture is 32bit, which Scoop installs on 64-bit Windows too.
-SCOOP_ARCHITECTURES = {"win-x64": "64bit", "win-x86": "32bit"}
+# The Windows platforms of a dist.json and the Scoop architectures each one installs on. A program built for 32-bit Windows (the ODBC proxy's x32
+# program) runs on 64-bit Windows too, so its zip is the manifest's 64bit and 32bit architecture both: Scoop refuses a manifest that has no entry for
+# the machine's architecture.
+SCOOP_ARCHITECTURES = {"win-x64": ("64bit",), "win-x86": ("64bit", "32bit")}
 
 
 def _windows_platform(meta):
@@ -179,10 +180,11 @@ def scoop_manifest(meta, version, repo, sums, base_url=None):
         "homepage": meta["homepage"],
         "license": meta["license"],
         "architecture": {
-            SCOOP_ARCHITECTURES[rid]: {
+            arch: {
                 "url": _release_url(meta, version, name, repo, base_url),
                 "hash": sums[name],
             }
+            for arch in SCOOP_ARCHITECTURES[rid]
         },
         "bin": meta["platforms"][rid]["exe"],
     }
