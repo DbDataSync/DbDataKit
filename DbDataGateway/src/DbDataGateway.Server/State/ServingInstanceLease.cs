@@ -19,6 +19,10 @@ public sealed class ServingInstanceLease(StateDatabase state, ILogger<ServingIns
     private ITimer? _timer;
     private bool _registered;
     private volatile bool _paused;
+    // held by a heartbeat while it runs; Release takes it after stopping the timer, so a heartbeat already under way ends (and writes its log entry) before the
+    // lease's disposal returns, and so before the host disposes the loggers it was given. A timer's own Dispose does not wait for a callback in flight.
+    private readonly Lock _beat = new();
+    private volatile bool _stopped;
 
     public string InstanceKey => _key;
 
@@ -53,11 +57,14 @@ public sealed class ServingInstanceLease(StateDatabase state, ILogger<ServingIns
 
     private void Heartbeat()
     {
-        if (_paused) return;
-        try { Write(_clock.GetUtcNow(), insert: false); }
-        catch (Exception ex) when (ex is System.Data.Common.DbException or InvalidOperationException or TimeoutException)
+        lock (_beat)
         {
-            log.LogWarning("This instance's row in the state could not be refreshed ({Reason}).", ex.GetType().Name);
+            if (_paused || _stopped) return;
+            try { Write(_clock.GetUtcNow(), insert: false); }
+            catch (Exception ex) when (ex is System.Data.Common.DbException or InvalidOperationException or TimeoutException)
+            {
+                log.LogWarning("This instance's row in the state could not be refreshed ({Reason}).", ex.GetType().Name);
+            }
         }
     }
 
@@ -132,23 +139,28 @@ public sealed class ServingInstanceLease(StateDatabase state, ILogger<ServingIns
     /// <summary>Removes this instance's row (once); also done on disposal, so a host that failed part way through starting (a port taken) does not leave a live-looking row behind for the next start.</summary>
     private void Release()
     {
+        _stopped = true;
         _timer?.Dispose();
         _timer = null;
-        if (!_registered) return;
-        _registered = false;
-        try
+        // waits for a heartbeat that the timer started before it was stopped; a later one sees _stopped and does nothing
+        lock (_beat)
         {
-            state.Retry(() =>
+            if (!_registered) return;
+            _registered = false;
+            try
             {
-                using var connection = state.OpenConnection();
-                using var cmd = state.Command("serving", connection, "DELETE FROM {table:serving_instance} WHERE instance_key = $key;");
-                cmd.Bind(state, "key", _key);
-                cmd.ExecuteNonQuery();
-            });
-        }
-        catch (Exception ex) when (ex is System.Data.Common.DbException or InvalidOperationException)
-        {
-            log.LogWarning("This instance's row in the state could not be removed ({Reason}); it lapses in {Seconds} seconds.", ex.GetType().Name, Stale.TotalSeconds);
+                state.Retry(() =>
+                {
+                    using var connection = state.OpenConnection();
+                    using var cmd = state.Command("serving", connection, "DELETE FROM {table:serving_instance} WHERE instance_key = $key;");
+                    cmd.Bind(state, "key", _key);
+                    cmd.ExecuteNonQuery();
+                });
+            }
+            catch (Exception ex) when (ex is System.Data.Common.DbException or InvalidOperationException)
+            {
+                log.LogWarning("This instance's row in the state could not be removed ({Reason}); it lapses in {Seconds} seconds.", ex.GetType().Name, Stale.TotalSeconds);
+            }
         }
     }
 
