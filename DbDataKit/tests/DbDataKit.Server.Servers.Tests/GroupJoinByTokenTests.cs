@@ -51,14 +51,18 @@ public sealed class GroupJoinByTokenTests
         using var tcp = new TcpClient();
         await tcp.ConnectAsync(host, port);
         string? seen = null;
+        #pragma warning disable CA5359 // a test server with a certificate made for the test; the test checks what it serves, not who it is
         await using var tls = new SslStream(tcp.GetStream(), false, (_, certificate, _, _) => { seen = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(certificate!.GetRawCertData())); return true; });
+        #pragma warning restore CA5359
         await tls.AuthenticateAsClientAsync("localhost");
         return seen!;
     }
 
     private static GatewayFlightClient Flight(string host, int port) => new($"https://{host}:{port}", new GrpcChannelOptions
     {
+        #pragma warning disable CA5359 // a test server with a certificate made for the test; the test checks what it serves, not who it is
         HttpHandler = new SocketsHttpHandler { SslOptions = new SslClientAuthenticationOptions { RemoteCertificateValidationCallback = (_, _, _, _) => true } },
+        #pragma warning restore CA5359
     });
 
     private static async Task<long> FirstValueAsync(GatewayFlightClient client)

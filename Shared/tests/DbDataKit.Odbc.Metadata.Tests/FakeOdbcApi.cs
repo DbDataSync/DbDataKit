@@ -26,7 +26,7 @@ internal sealed class FakeOdbcApi : IOdbcApi
 
     public ManualResetEventSlim? FetchEntered;      // set when a fetch blocks
     public bool BlockFetchUntilCancelled;
-    private readonly ManualResetEventSlim cancelled = new();
+    private readonly TaskCompletionSource cancelled = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     private nint next = 1000;
     private readonly Dictionary<nint, int> cursor = [];
@@ -117,7 +117,7 @@ internal sealed class FakeOdbcApi : IOdbcApi
         if (BlockFetchUntilCancelled)
         {
             FetchEntered?.Set();
-            cancelled.Wait(TimeSpan.FromSeconds(10));
+            cancelled.Task.Wait(TimeSpan.FromSeconds(10));
             State = "HY008";
             return -1;
         }
@@ -148,7 +148,7 @@ internal sealed class FakeOdbcApi : IOdbcApi
     public short Cancel(nint stmt)
     {
         Interlocked.Increment(ref Cancels);
-        cancelled.Set();
+        cancelled.TrySetResult();
         return 0;
     }
 

@@ -25,7 +25,9 @@ public sealed class OwnCertificate(Func<Uri?> address, string? configured = null
             using var tcp = new TcpClient();
             tcp.Connect(host, url.Port);
             string? seen = null;
+            #pragma warning disable CA5359 // the certificate is only read, to learn its fingerprint; nothing is sent over this connection
             using var ssl = new SslStream(tcp.GetStream(), false, (_, certificate, _, _) =>
+            #pragma warning restore CA5359
             {
                 if (certificate is not null) seen = PairingProof.CertificateFingerprint(certificate);
                 return true;   // only reading it: nothing is sent over this connection

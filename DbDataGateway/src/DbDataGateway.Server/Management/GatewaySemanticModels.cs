@@ -22,11 +22,13 @@ namespace DbDataGateway.Server.Management;
 /// </summary>
 public sealed partial class GatewaySemanticModels(
     PublishedSemanticModels store, SemanticModels models, Func<GatewayOptions> options, string configDirectory, Func<DataSourceCatalog> catalog, IAuditLog audit, TimeProvider? clock = null, DataSourceAdoptions? adoptions = null, Func<RuledTables>? ruled = null,
-    Func<string?, string?>? ownerNow = null)
+    Func<string?, string?>? ownerNow = null) : IDisposable
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
     private readonly SemaphoreSlim _publishing = new(1, 1);
+
+    public void Dispose() => _publishing.Dispose();
 
     private sealed record PublishRequest(string? Catalog, Dictionary<string, string>? Sources, Dictionary<string, string>? Ssas, [property: JsonPropertyName("expected_version")] int? ExpectedVersion, JsonNode? Adopt = null);
 

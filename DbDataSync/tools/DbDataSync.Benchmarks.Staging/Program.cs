@@ -69,7 +69,7 @@ if (Arg("--provider") is { } providerName)
         "mssql-batch-insert" => new MsSqlDriver().StagingProviders.OfType<BatchInsertStagingProvider>().Single(),
         "postgres-copy" => new PostgresDriver().StagingProviders.OfType<PgCopyStagingProvider>().Single(),
         "postgres-batch-insert" => new PostgresDriver().StagingProviders.OfType<BatchInsertStagingProvider>().Single(),
-        _ => throw new ArgumentOutOfRangeException(nameof(providerName), providerName, null),
+        _ => throw new InvalidOperationException($"Unknown staging provider '{providerName}'."),
     };
 
     var target = new TableRef { ConnectionName = "bench", Database = database, Schema = isMsSql ? "dbo" : "public", Table = table };

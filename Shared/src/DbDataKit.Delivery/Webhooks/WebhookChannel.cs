@@ -148,7 +148,7 @@ public abstract class WebhookChannel(ChannelContext context, string kind) : IDel
         var address = await AddressAsync(cancellationToken).ConfigureAwait(false);
         if (!Uri.TryCreate(address, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https")) return DeliveryResult.Permanent($"The address of the channel '{Name}' (url) is not an http or https address.");
         var host = uri.Host;
-        IPAddress.TryParse(host.Trim('[', ']'), out var literal);
+        _ = IPAddress.TryParse(host.Trim('[', ']'), out var literal);   // null for a host name
         var listed = AllowPrivate.Any(e => PrivateAddresses.Allows(e, host, literal));
         if (uri.Scheme == "http" && !listed) return DeliveryResult.Permanent($"The channel '{Name}' points at {host} over plain http; only https addresses are used unless allow_private lists the host.");
         if (literal is not null && PrivateAddresses.IsPrivate(literal) && !listed) return DeliveryResult.Permanent(PrivateMessage(host, literal));

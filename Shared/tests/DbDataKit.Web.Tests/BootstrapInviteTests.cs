@@ -11,10 +11,12 @@ namespace DbDataKit.Web.Tests;
 /// rather than open. These ran in Sync's suite until plan 13, X05 took the first-run invitation out of Sync (its users and invitations are the console's); the class is
 /// shared and the console still runs it, so its behaviour is pinned here, for a product that is not Sync.
 /// </summary>
-public sealed class BootstrapInviteTests
+public sealed class BootstrapInviteTests : IDisposable
 {
     private readonly TestStateDatabases states = new();
     private static readonly AuthProduct Product = new("DbDataKit");
+
+    public void Dispose() => states.Dispose();
 
     private static BootstrapInvite Bootstrap(UserStore users, InviteStore invites, string root, bool networkAdminLoopback = false) =>
         new(users, invites,

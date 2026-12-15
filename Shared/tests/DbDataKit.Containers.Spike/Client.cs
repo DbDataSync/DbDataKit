@@ -42,7 +42,9 @@ internal static class Client
                 UseProxy = false,
                 Credentials = signIn ? CredentialCache.DefaultCredentials : null,
                 PreAuthenticate = false,
+                #pragma warning disable CA5359 // a spike against a container server with a certificate it made itself; it records the certificate it was shown
                 SslOptions = { RemoteCertificateValidationCallback = (_, certificate, _, _) => { Certificate = certificate?.Subject; return true; } },
+                #pragma warning restore CA5359
                 ConnectCallback = async (context, cancel) =>
                 {
                     var socket = new Socket(SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };

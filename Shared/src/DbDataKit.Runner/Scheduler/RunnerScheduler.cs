@@ -26,7 +26,7 @@ namespace DbDataKit.Runner.Scheduler;
 /// </list>
 /// The clock is the state database's (<see cref="StateDatabase.Time"/>): the queue's leases and the schedules are judged on one clock, which a test can move. The tick and the heartbeat wait in real time.
 /// </summary>
-public sealed partial class RunnerScheduler
+public sealed partial class RunnerScheduler : IDisposable
 {
     /// <summary>The kind of every work item of the runner.</summary>
     public const string Kind = "task";
@@ -145,6 +145,15 @@ public sealed partial class RunnerScheduler
         {
             await StopAsync().ConfigureAwait(false);
         }
+    }
+
+    /// <summary>Frees the loop's locks and caches; call it once <see cref="RunAsync"/> has ended.</summary>
+    public void Dispose()
+    {
+        _tickGate.Dispose();
+        _stop.Dispose();
+        _runtimeViews.Dispose();
+        _triggers.Dispose();
     }
 
     /// <summary>Cancels the running tasks, waits for them (the grace period and a little more), and releases every lease this loop holds. <see cref="RunAsync"/> calls it when it ends.</summary>
@@ -982,7 +991,7 @@ public sealed partial class RunnerScheduler
     public (RunCancelOutcome Outcome, TaskRef? Task) CancelRun(Guid runId)
     {
         if (_queue.FindByRun(runId) is not { } item) return (RunCancelOutcome.Unknown, null);
-        TaskRef.TryParse(WorkPayload.TryParse(item.PayloadJson, out _)?.Task, out var task);
+        _ = TaskRef.TryParse(WorkPayload.TryParse(item.PayloadJson, out _)?.Task, out var task);   // null when the payload names no task
         if (item.Status is WorkItemStatus.Done or WorkItemStatus.Failed or WorkItemStatus.Cancelled) return (RunCancelOutcome.AlreadyEnded, task);
         // the executor records the run's end before its loop finishes the queue item, so a run whose record has ended is over even while its item still reads as held
         if (_runs.Get(runId)?.Run.Finished is not null) return (RunCancelOutcome.AlreadyEnded, task);

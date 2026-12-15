@@ -193,7 +193,7 @@ public sealed class MsSqlBulkInsertWriter : IPassThroughWriter, IStatementPrevie
         var gate = StagingValueGate.For(EngineId.SqlServer, $"{shape.Target.Schema}.{shape.Target.Table}", mapped, typeByName, schema);
         var counter = new StagingBatches.Counter();
         var batches = StagingBatches.Batch(
-            InsertsOnly(rows, mappingName), schema, mapped, sourceColumnByTarget, includeChangeOrdering: false, counter, gate,
+            InsertsOnly(rows, mappingName, cancellationToken), schema, mapped, sourceColumnByTarget, includeChangeOrdering: false, counter, gate,
             cancellationToken: cancellationToken, hasOperationColumn: false);
 
         var bulkOptions = new BulkOptions

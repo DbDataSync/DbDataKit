@@ -20,7 +20,7 @@ public sealed record DrainTrackingResult(bool Applies, string? Identity, int Cop
 /// copy after its passes, at most once in <see cref="MinInterval"/> and once more when it ends, and it never fails the run: a target that is down, a copy the runner refused or a grant the run does not hold are lines in the log.
 /// </summary>
 public sealed class DrainTracking(string replication, ConfigRepository config, Func<string, CancellationToken, Task<System.Data.Common.DbConnection>> open, IRemoteTrackingCopy copy,
-    Func<string, string, string?> positionOf, ILogger log, TimeProvider? time = null)
+    Func<string, string, string?> positionOf, ILogger log, TimeProvider? time = null) : IDisposable
 {
     /// <summary>The least time between two follows inside one drain (default taken: 30 seconds).</summary>
     public static readonly TimeSpan MinInterval = TimeSpan.FromSeconds(30);
@@ -31,6 +31,8 @@ public sealed class DrainTracking(string replication, ConfigRepository config, F
     private readonly TimeProvider _time = time ?? TimeProvider.System;
     private readonly SemaphoreSlim _one = new(1, 1);
     private DateTimeOffset _last = DateTimeOffset.MinValue;
+
+    public void Dispose() => _one.Dispose();
 
     /// <summary>Follows now when <paramref name="force"/> or <see cref="MinInterval"/> has passed; skips when a follow is already running (the passes of a drain end at the same moment). Never throws.</summary>
     public async Task MaybeFollowAsync(bool force, CancellationToken cancellationToken)

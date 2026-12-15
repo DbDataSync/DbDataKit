@@ -125,7 +125,7 @@ function SlotCard({ slot, view, isAdmin, onSaved, startEditing = false, onCancel
     onSuccess: ([key, r]) => setTested((t) => ({ ...t, [key]: r })),
   })
   const releases = orderedReleases(editing ? Object.keys(draft) : slot.rows.map((r) => r.release))
-  const change = (release: string, list: SlotDraft[string]) => setDraft({ ...(draft ?? {}), [release]: list })
+  const change = (release: string, list: SlotDraft[string]) => setDraft({ ...draft, [release]: list })
   const modelsOf = (name: string) => connections.find((c) => c.name === name)?.models ?? []
   const first = (): { connection: string; model: string } => { const c = connections[0]; return { connection: c?.name ?? '', model: needsModel(slot.kind) ? c?.models[0] ?? '' : '' } }
   const rowOf = (release: string) => slot.rows.find((r) => r.release === release)

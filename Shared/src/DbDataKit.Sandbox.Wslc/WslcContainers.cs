@@ -310,6 +310,7 @@ public sealed class WslcContainers : ISandboxContainers, IDisposable
     /// process is the relay and the run's command is a second process started by <see cref="StartCommandAsync"/>; the output and the exit are the
     /// command's.
     /// </summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1001", Justification = "The memory streams hold no unmanaged resources and are read after the run ended (Output); the relay's streams and channel close in CloseRelayAsync, the container in Delete.")]
     private sealed class Run
     {
         private readonly MemoryStream stdout = new();

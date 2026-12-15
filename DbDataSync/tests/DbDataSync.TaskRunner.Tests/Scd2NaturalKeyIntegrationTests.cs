@@ -25,6 +25,7 @@ namespace DbDataSync.TaskRunner.Tests;
 /// </para>
 /// </summary>
 [Trait("Category", "Integration")]
+[System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1001", Justification = "xUnit calls DisposeAsync (IAsyncLifetime), which disposes these fields in the order the teardown needs.")]
 public sealed class Scd2NaturalKeyIntegrationTests : IAsyncLifetime
 {
     private static readonly GitAuthor Author = new("Test", "test@example.com");
@@ -115,6 +116,7 @@ public sealed class Scd2NaturalKeyIntegrationTests : IAsyncLifetime
 
     public async Task DisposeAsync()
     {
+        _logWriter?.Dispose();
         _adminConnection.Dispose();
 
         await using var bootstrap = new SqlConnection(ServerConnectionString);

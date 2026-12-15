@@ -23,13 +23,15 @@ namespace DbDataKit.Containers.Spike;
 /// can read; the service account's password, when a check needs it, comes in the body of the call and is kept only in memory.
 /// </summary>
 [SupportedOSPlatform("windows10.0.19041.0")]
-public sealed class Control(SpikeSettings settings, SpikeSession session, Checks checks, ILogger<Control> log)
+public sealed class Control(SpikeSettings settings, SpikeSession session, Checks checks, ILogger<Control> log) : IDisposable
 {
     public const string Prefix = "/spike-control";
     public const string TokenHeader = "X-Spike-Token";
 
     private readonly ConcurrentDictionary<string, Task<CheckRecord>> jobs = new(StringComparer.Ordinal);
     private readonly SemaphoreSlim oneAtATime = new(1, 1);
+
+    public void Dispose() => oneAtATime.Dispose();
 
     /// <summary>Why a control call is refused, or null: it must come from this machine and carry the control token.</summary>
     public string? Refusal(HttpContext context)

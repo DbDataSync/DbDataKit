@@ -2409,7 +2409,7 @@ Shared/web/shell/src/components/TrustStore.tsx: 2
 Shared/web/shell/src/docs/DocsSource.ts: 1
 Shared/web/shell/src/docs/DocsViewer.tsx: 1
 Shared/web/shell/src/forms/SchemaForm.tsx: 1
-Shared/web/shell/src/module.tsx: 2
+Shared/web/shell/src/module.tsx: 1
 Shared/web/store-ui/README.md: 3
 Shared/web/store-ui/src/client.test.ts: 1
 Shared/web/store-ui/src/client.ts: 1
