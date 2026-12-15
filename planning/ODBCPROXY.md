@@ -38,47 +38,6 @@ plan [CONTAINERS](plans/CONTAINERS.md) and its [direction](plans/CONTAINERS/DIRE
 
 ## Proposed decisions
 
-### ODBCPROXY-P3: the Scoop install opens the Windows Firewall for the proxy on domain and private networks
-
-Awaiting the owner. The console and the services that read through the proxy are on other machines, so the proxy's two ports must be reachable
-from the network. Example: an administrator runs `scoop install -g dbdatakit-proxy-x64` on `winsrv01`; a Runner on a Linux host then reads `sales`
-through `winsrv01:7881`. Options:
-
-- (a) The install adds an inbound rule named after the service (`DbDataOdbcProxy64`) that allows the program it registered, on the domain and private
-  network profiles, and the uninstall removes it. A public network stays closed. This is built (`dist/service-scripts.ps1`, `"firewall": true` in
-  `DbDataOdbcProxy/dist-x64.json`).
-- (b) The install opens nothing; the administrator adds a rule by hand, and the notes say which. A first read from a Runner fails with a timeout until
-  then.
-- (c) As (a), on every profile, public included.
-
-Recommendation: (a). The proxy refuses every read without a console-signed credential and the caller's own certificate, and its management API
-answers only a paired console's token, so opening it on trusted networks adds no access a caller could use without the console; (b) makes every
-install fail its first read for a reason the administrator cannot see from the suite.
-
-### ODBCPROXY-P4: the proxy listens on every address of the machine by default
-
-Awaiting the owner. The other services of the suite default to `localhost` for their management API on Windows installs (the Gateway's is on this
-machine only). The proxy is managed and read from another machine, so a loopback default would make every install edit `server.yaml` before the
-console can join it. Example: `dbdatakit-proxy-x64 server run` with no `listen:` line takes `https://0.0.0.0:7880` (management) and
-`https://0.0.0.0:7881` (Flight). Options:
-
-- (a) Every address by default, pinned in `server.yaml` at the first start; `listen:`, `flight_listen:`, `--listen` and `--flight-listen` narrow it.
-  This is built (`ProxyProgram.DefaultListen`).
-- (b) `localhost` by default, and the join command takes the address to listen on.
-
-Recommendation: (a), for the reasons in ODBCPROXY-P3: both listeners refuse every caller the console has not vouched for.
-
-### ODBCPROXY-P5: both programs ship self-contained
-
-Awaiting the owner. A machine with only 32-bit drivers needs the 32-bit .NET runtime for `dbdatakit-proxy-x32`, which Windows does not have by default
-and the other products never ask for. Example: `scoop install -g dbdatakit-proxy-x32` on a machine with no .NET works at once. Options:
-
-- (a) Each zip carries its own runtime (`--self-contained`), about 70 MB per program, and the program needs nothing installed. This is built (the
-  CI job `scoop-windows` of `dbdataodbcproxy-ci.yml` publishes it so).
-- (b) Framework-dependent zips, as the other products ship, and the notes ask for the x64 or x86 ASP.NET Core runtime.
-
-Recommendation: (a) until Native AOT (an open design above) makes the programs smaller.
-
 ## Shared areas touched
 
 - `DbDataGateway.Worker`, `DbDataGateway.Core` (worker protocol), the pairing code, `DbDataKit.Connections*`, `DbDataKit.Semantic.Ssas`, `dist/`
