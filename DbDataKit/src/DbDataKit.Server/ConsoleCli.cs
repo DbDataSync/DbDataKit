@@ -618,10 +618,10 @@ public static class ConsoleCli
         if (parsed.Unknown.Count > 0 || parsed.Words.Count != 1) { await context.Error.WriteLineAsync(usage); return CliExit.Usage; }
         var product = parsed.Words[0].ToLowerInvariant();
         if (!ConsoleJoins.Products.ContainsKey(product)) { await context.Error.WriteLineAsync($"'{parsed.Words[0]}' is not a server that joins the console: {ConsoleJoins.ProductList}."); return CliExit.Usage; }
-        var ceiling = ServerRole.Admin;
+        var ceiling = JoinTokens.DefaultCeiling;
         if (parsed.Get("role") is { } roles && (!ServerRoles.TryParse(roles.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries), out ceiling) || ceiling == ServerRole.None))
         {
-            await context.Error.WriteLineAsync($"'{roles}' is not a role ceiling: give roles separated by commas (viewer, operator, author, approver, admin, publisher).");
+            await context.Error.WriteLineAsync($"'{roles}' is not a role ceiling: give roles separated by commas ({string.Join(", ", ServerRoles.Names(ServerRoles.All))}).");
             return CliExit.Usage;
         }
         TimeSpan? lifetime = null;

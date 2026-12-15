@@ -19,12 +19,23 @@ public sealed class ConsoleJoins(StateDatabase state, ConsoleKeyStore? keys = nu
     DbDataKit.Secrets.Store.EncryptedFileSecretStore? groupKeys = null)
 {
     /// <summary>
-    /// The products a token can be made for, as <c>setup invite</c> names them (the service's folder name: <c>runner</c>, <c>proxy-x64</c>), and the
-    /// program each runs <c>pair</c> with. The ODBC proxy's 64-bit and 32-bit programs join as two servers.
+    /// The servers that join the console by a token, in the order the Add a server screen offers them, with the name the screen shows for each and the
+    /// name a sentence uses. The ODBC proxy's 64-bit and 32-bit programs join as two servers. The screen reads this list (<c>GET /api/join-tokens/choices</c>).
     /// </summary>
-    public static readonly IReadOnlyDictionary<string, string> Products =
-        new[] { SuiteServices.Gateway, SuiteServices.Runner, SuiteServices.Workspace, SuiteServices.OdbcProxy64, SuiteServices.OdbcProxy32 }
-            .ToDictionary(s => s.DataFolder, s => s.Program, StringComparer.Ordinal);
+    public static readonly IReadOnlyList<JoinProduct> Joinable =
+    [
+        JoinProduct.Of(SuiteServices.Gateway, "Gateway", "gateway"),
+        JoinProduct.Of(SuiteServices.Runner, "Runner", "runner"),
+        JoinProduct.Of(SuiteServices.Workspace, "Workspace", "workspace"),
+        JoinProduct.Of(SuiteServices.OdbcProxy64, "ODBC proxy (64-bit)", "64-bit ODBC proxy"),
+        JoinProduct.Of(SuiteServices.OdbcProxy32, "ODBC proxy (32-bit)", "32-bit ODBC proxy"),
+    ];
+
+    /// <summary>
+    /// The products a token can be made for, as <c>setup invite</c> names them (the service's folder name: <c>runner</c>, <c>proxy-x64</c>), and the
+    /// program each runs <c>pair</c> with.
+    /// </summary>
+    public static readonly IReadOnlyDictionary<string, string> Products = Joinable.ToDictionary(p => p.Id, p => p.Program, StringComparer.Ordinal);
 
     /// <summary>The products a token can be made for, as a sentence lists them: "gateway, runner, workspace, proxy-x64 or proxy-x32".</summary>
     public static string ProductList => string.Join(", ", Products.Keys.SkipLast(1)) + " or " + Products.Keys.Last();
@@ -120,4 +131,14 @@ public sealed class ConsoleJoins(StateDatabase state, ConsoleKeyStore? keys = nu
 
         public IReadOnlyList<AuditEntry> Read(int limit = 100) => [];
     }
+}
+
+/// <summary>A server that joins the console by a token.</summary>
+/// <param name="Id">What <c>setup invite</c> and a token name it: the service's folder name (<c>runner</c>, <c>proxy-x64</c>).</param>
+/// <param name="Label">The name the Add a server screen shows for it ("ODBC proxy (64-bit)").</param>
+/// <param name="Noun">The name a sentence uses for it ("Run this on the 64-bit ODBC proxy's machine").</param>
+/// <param name="Program">The program that runs <c>pair</c> with the token (<c>dbdatakit-proxy-x64</c>).</param>
+public sealed record JoinProduct(string Id, string Label, string Noun, string Program)
+{
+    public static JoinProduct Of(SuiteService service, string label, string noun) => new(service.DataFolder, label, noun, service.Program);
 }

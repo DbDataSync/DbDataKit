@@ -167,9 +167,9 @@ public sealed class ServerAreaOperations(ConsoleInstances instances, ConsoleRela
     {
         var product = (input.Product ?? "").Trim().ToLowerInvariant();
         if (!ConsoleJoins.Products.ContainsKey(product)) throw new OperationFailedException("Choose the server that joins: a Gateway, a Runner, a Workspace or an ODBC proxy (proxy-x64, proxy-x32).");
-        var ceiling = ServerRole.Admin;
+        var ceiling = JoinTokens.DefaultCeiling;
         if (input.Roles is { Count: > 0 } roles && (!ServerRoles.TryParse(roles, out ceiling) || ceiling == ServerRole.None))
-            throw new OperationFailedException($"'{string.Join(',', roles)}' is not a role ceiling: choose from viewer, operator, author, approver, admin and publisher.");
+            throw new OperationFailedException($"'{string.Join(',', roles)}' is not a role ceiling: choose from {string.Join(", ", ServerRoles.Names(ServerRoles.All))}.");
         if (input.Minutes is { } minutes && (minutes < 1 || minutes > JoinTokens.MaxLifetime.TotalMinutes))
             throw new OperationFailedException($"A token works from 1 to {JoinTokens.MaxLifetime.TotalMinutes:0} minutes.");
         var scope = new JoinScope(product, ceiling, string.IsNullOrWhiteSpace(input.Group) ? null : input.Group.Trim());

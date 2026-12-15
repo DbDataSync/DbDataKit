@@ -2,9 +2,9 @@ import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { ApiError, Field, useIsAdmin } from '@dbdatakit/shell'
-import { consoleApi, instancesKey, joinTokensKey, type JoinTokenMade, type WaitingJoinToken } from '../api'
+import { consoleApi, instancesKey, joinChoicesKey, joinTokensKey, type JoinChoices, type JoinProduct, type JoinTokenMade, type WaitingJoinToken } from '../api'
 import { ConsoleShell } from '../ConsoleShell'
-import { emptyInviteForm, endsIn, inviteProblems, inviteRequest, joinProducts, joinRoles, MAX_MINUTES, productLabel, toggleRole, type InviteForm } from '../joinTokens'
+import { emptyInviteForm, endsIn, inviteProblems, inviteRequest, productLabel, productNoun, toggleRole, type InviteForm } from '../joinTokens'
 
 /** How often the waiting tokens are asked for again, so a token a server has just spent leaves the list without anyone pressing anything. */
 export const WAITING_REFRESH_MS = 5_000
@@ -22,6 +22,8 @@ export function tokenFailure(error: unknown): string | null {
 }
 
 export interface InviteFormViewProps {
+  /** The servers, roles and limits the console offers. */
+  choices: JoinChoices
   form: InviteForm
   /** Whether the person has pressed Make once: problems are shown from then on, not while the form is first filled in. */
   tried: boolean
@@ -32,8 +34,8 @@ export interface InviteFormViewProps {
 }
 
 /** The form that makes a join token: which server, the most the console may do there, the group, how long the command works and the address the server reaches the console at. */
-export function InviteFormView({ form, tried, making, failure, onChange, onMake }: InviteFormViewProps) {
-  const problems = inviteProblems(form)
+export function InviteFormView({ choices, form, tried, making, failure, onChange, onMake }: InviteFormViewProps) {
+  const problems = inviteProblems(form, choices)
   const shown = tried ? problems : {}
   const problem = (field: keyof InviteForm) => shown[field] ? <div className="hint error" data-testid={`add-server-problem-${field}`}>{shown[field]}</div> : null
   return (
@@ -44,7 +46,7 @@ export function InviteFormView({ form, tried, making, failure, onChange, onMake 
         {failure && <div className="banner error" role="alert" data-testid="add-server-error"><span className="mark">!</span><span>{failure}</span></div>}
         <Field label="Server">
           <span className="row" style={{ gap: 14 }} role="radiogroup" aria-label="Server">
-            {joinProducts.map((p) => (
+            {choices.products.map((p) => (
               <label key={p.id} className="row" style={{ gap: 6 }}>
                 <input type="radio" name="add-server-product" value={p.id} checked={form.product === p.id} onChange={() => onChange({ ...form, product: p.id })} data-testid={`add-server-product-${p.id}`} />
                 {p.label}
@@ -56,7 +58,7 @@ export function InviteFormView({ form, tried, making, failure, onChange, onMake 
         <Field label="Role ceiling">
           <span className="hint">The most the console may do on that server; a person&apos;s own role there is never more than this.</span>
           <span className="row" style={{ gap: 14, flexWrap: 'wrap' }}>
-            {joinRoles.map((role) => (
+            {choices.roles.map((role) => (
               <label key={role} className="row" style={{ gap: 6 }}>
                 <input type="checkbox" checked={form.roles.includes(role)} onChange={(e) => onChange({ ...form, roles: toggleRole(form.roles, role, e.target.checked) })} data-testid={`add-server-role-${role}`} />
                 {role}
@@ -71,7 +73,7 @@ export function InviteFormView({ form, tried, making, failure, onChange, onMake 
         </Field>
         <Field label="Works for (minutes)">
           <input className="input" inputMode="numeric" value={form.minutes} onChange={(e) => onChange({ ...form, minutes: e.target.value })} data-testid="add-server-minutes-input" />
-          <span className="hint">From 1 to {MAX_MINUTES}. The command works once, within this time.</span>
+          <span className="hint">From 1 to {choices.maxMinutes}. The command works once, within this time.</span>
           {problem('minutes')}
         </Field>
         <Field label="The console's address, as the server's machine reaches it">
@@ -87,8 +89,8 @@ export function InviteFormView({ form, tried, making, failure, onChange, onMake 
 }
 
 /** The command just made, shown this once: the console keeps no copy of the token in it. */
-export function MadeCommandView({ made, now, onCopy }: { made: JoinTokenMade; now: number; onCopy: (command: string) => void }) {
-  const noun = joinProducts.find((p) => p.id === made.product)?.noun ?? made.product
+export function MadeCommandView({ made, products, now, onCopy }: { made: JoinTokenMade; products: JoinProduct[]; now: number; onCopy: (command: string) => void }) {
+  const noun = productNoun(products, made.product)
   return (
     <div className="card" style={{ marginTop: 20 }} data-testid="add-server-made">
       <div className="card-head"><span className="card-title">Run this on the {noun}&apos;s machine</span></div>
@@ -109,6 +111,8 @@ export function MadeCommandView({ made, now, onCopy }: { made: JoinTokenMade; no
 
 export interface WaitingTokensViewProps {
   tokens: WaitingJoinToken[] | undefined
+  /** The servers that join, for the name each token's server is shown by. */
+  products: JoinProduct[]
   loading: boolean
   listError: string | null
   /** The id of the token a cancel is under way for. */
@@ -119,7 +123,7 @@ export interface WaitingTokensViewProps {
 }
 
 /** The tokens made and not yet used, with who made each and when it ends; Cancel ends one, so its command no longer joins anything. No token's value is here. */
-export function WaitingTokensView({ tokens, loading, listError, busy, failure, now, onCancel }: WaitingTokensViewProps) {
+export function WaitingTokensView({ tokens, products, loading, listError, busy, failure, now, onCancel }: WaitingTokensViewProps) {
   return (
     <div className="card" style={{ marginTop: 20 }} data-testid="add-server-waiting">
       <div className="card-head"><span className="card-title">Waiting to be used</span></div>
@@ -137,7 +141,7 @@ export function WaitingTokensView({ tokens, loading, listError, busy, failure, n
         )}
         {(tokens ?? []).map((token) => (
           <div key={token.id} className="grid-row" style={{ gridTemplateColumns: COLUMNS, gap: 14 }} data-testid={`waiting-token-${token.id}`}>
-            <span>{productLabel(token.product)}</span>
+            <span>{productLabel(products, token.product)}</span>
             <span className="mono">{token.roles.join(', ')}</span>
             <span>{token.group ?? '—'}</span>
             <span title={token.madeAt}>{token.madeBy}</span>
@@ -160,12 +164,42 @@ export function WaitingTokensView({ tokens, loading, listError, busy, failure, n
  */
 export function AddServerPage() {
   const isAdmin = useIsAdmin()
+  // the same for every visit and every person: asked once per page load
+  const choices = useQuery({ queryKey: joinChoicesKey, queryFn: consoleApi.joinTokens.choices, enabled: isAdmin, staleTime: Infinity })
+
+  if (!isAdmin) {
+    return (
+      <ConsoleShell crumbs={[{ label: 'Servers', to: '/instances' }, { label: 'Add a server' }]}>
+        <div className="pane"><div className="empty">This screen is for administrators.</div></div>
+      </ConsoleShell>
+    )
+  }
+
+  return (
+    <ConsoleShell crumbs={[{ label: 'Servers', to: '/instances' }, { label: 'Add a server' }]}>
+      <div className="pane" data-testid="add-server-page">
+        <div className="page-head">
+          <h1 className="page-title">Add a server</h1>
+          <span className="page-note">A Gateway, a Runner, a Workspace or an ODBC proxy joins this console by a command made here. Nothing is typed into the console afterwards.</span>
+        </div>
+        {choices.data
+          ? <AddServerBody choices={choices.data} />
+          : choices.error
+            ? <div className="banner error" role="alert" data-testid="add-server-choices-error"><span className="mark">!</span><span>{tokenFailure(choices.error)}</span></div>
+            : <div className="empty">Loading…</div>}
+      </div>
+    </ConsoleShell>
+  )
+}
+
+/** The form, the command just made and the waiting tokens, once the console has said what the form offers. */
+function AddServerBody({ choices }: { choices: JoinChoices }) {
   const queryClient = useQueryClient()
-  const [form, setForm] = useState<InviteForm>(() => emptyInviteForm(window.location.origin))
+  const [form, setForm] = useState<InviteForm>(() => emptyInviteForm(window.location.origin, choices))
   const [tried, setTried] = useState(false)
-  const waiting = useQuery({ queryKey: joinTokensKey, queryFn: consoleApi.joinTokens.waiting, enabled: isAdmin, refetchInterval: WAITING_REFRESH_MS })
+  const waiting = useQuery({ queryKey: joinTokensKey, queryFn: consoleApi.joinTokens.waiting, refetchInterval: WAITING_REFRESH_MS })
   const make = useMutation({
-    mutationFn: () => consoleApi.joinTokens.make(inviteRequest(form)),
+    mutationFn: () => consoleApi.joinTokens.make(inviteRequest(form, choices)),
     onSuccess: () => {
       setTried(false)
       void queryClient.invalidateQueries({ queryKey: joinTokensKey })
@@ -177,33 +211,19 @@ export function AddServerPage() {
   })
   // a token spent by a join means a new server: the servers' list (and the navigation) is asked again when the waiting list shrinks
   const waitingIds = (waiting.data ?? []).map((t) => t.id).join('|')
-  useEffect(() => { if (isAdmin) void queryClient.invalidateQueries({ queryKey: instancesKey }) }, [waitingIds, isAdmin, queryClient])
-
-  if (!isAdmin) {
-    return (
-      <ConsoleShell crumbs={[{ label: 'Servers', to: '/instances' }, { label: 'Add a server' }]}>
-        <div className="pane"><div className="empty">This screen is for administrators.</div></div>
-      </ConsoleShell>
-    )
-  }
+  useEffect(() => { void queryClient.invalidateQueries({ queryKey: instancesKey }) }, [waitingIds, queryClient])
 
   const onMake = () => {
     setTried(true)
-    if (Object.keys(inviteProblems(form)).length === 0) make.mutate()
+    if (Object.keys(inviteProblems(form, choices)).length === 0) make.mutate()
   }
 
   return (
-    <ConsoleShell crumbs={[{ label: 'Servers', to: '/instances' }, { label: 'Add a server' }]}>
-      <div className="pane" data-testid="add-server-page">
-        <div className="page-head">
-          <h1 className="page-title">Add a server</h1>
-          <span className="page-note">A Gateway, a Runner, a Workspace or an ODBC proxy joins this console by a command made here. Nothing is typed into the console afterwards.</span>
-        </div>
-        <InviteFormView form={form} tried={tried} making={make.isPending} failure={tokenFailure(make.error)} onChange={setForm} onMake={onMake} />
-        {make.data && <MadeCommandView made={make.data} now={Date.now()} onCopy={(command) => void navigator.clipboard?.writeText(command)} />}
-        <WaitingTokensView tokens={waiting.data} loading={waiting.isLoading} listError={tokenFailure(waiting.error)} busy={cancel.isPending ? cancel.variables ?? null : null}
-          failure={tokenFailure(cancel.error)} now={Date.now()} onCancel={(id) => cancel.mutate(id)} />
-      </div>
-    </ConsoleShell>
+    <>
+      <InviteFormView choices={choices} form={form} tried={tried} making={make.isPending} failure={tokenFailure(make.error)} onChange={setForm} onMake={onMake} />
+      {make.data && <MadeCommandView made={make.data} products={choices.products} now={Date.now()} onCopy={(command) => void navigator.clipboard?.writeText(command)} />}
+      <WaitingTokensView tokens={waiting.data} products={choices.products} loading={waiting.isLoading} listError={tokenFailure(waiting.error)} busy={cancel.isPending ? cancel.variables ?? null : null}
+        failure={tokenFailure(cancel.error)} now={Date.now()} onCancel={(id) => cancel.mutate(id)} />
+    </>
   )
 }

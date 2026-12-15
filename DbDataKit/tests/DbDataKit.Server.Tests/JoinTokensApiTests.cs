@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text;
 using System.Text.Json.Nodes;
+using DbDataKit.Hosting.Startup;
 using DbDataKit.State;
 using DbDataKit.Web.Trust;
 using Microsoft.AspNetCore.Builder;
@@ -94,6 +95,24 @@ public sealed class JoinTokensApiTests : IAsyncLifetime
         Assert.Empty(Audit(ConsoleJoins.InviteVerb));
         Assert.Empty(Audit("join_token.list"));
         Assert.Empty(Audit("console.write"));
+    }
+
+    [Fact]
+    public async Task The_form_s_choices_are_the_console_s_own_lists_and_need_a_signed_in_person()
+    {
+        var (viewer, _) = Session(UserRole.Viewer, "Vic");
+        var choices = await Json(await Send(HttpMethod.Get, "/api/join-tokens/choices", viewer), HttpStatusCode.OK);
+
+        var products = choices["products"]!.AsArray().Select(p => new JoinProduct((string)p!["id"]!, (string)p["label"]!, (string)p["noun"]!, (string)p["program"]!));
+        Assert.Equal(ConsoleJoins.Joinable, products);
+        Assert.Contains(products, p => p.Id == SuiteServices.OdbcProxy32.DataFolder && p.Program == SuiteServices.OdbcProxy32.Program);
+        Assert.Equal(ServerRoles.Names(ServerRoles.All), choices["roles"]!.AsArray().Select(r => (string)r!));
+        Assert.Equal(ServerRoles.Names(JoinTokens.DefaultCeiling), choices["defaultRoles"]!.AsArray().Select(r => (string)r!));
+        Assert.Equal(JoinTokens.DefaultLifetime.TotalMinutes, (int)choices["defaultMinutes"]!);
+        Assert.Equal(JoinTokens.MaxLifetime.TotalMinutes, (int)choices["maxMinutes"]!);
+
+        using var anonymous = await http.GetAsync("/api/join-tokens/choices");
+        Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);
     }
 
     [Fact]

@@ -78,6 +78,9 @@ public static class JoinTokens
     public static readonly TimeSpan DefaultLifetime = TimeSpan.FromMinutes(15);
     public static readonly TimeSpan MaxLifetime = TimeSpan.FromHours(24);
 
+    /// <summary>The role ceiling of a token made with none chosen: the console may administer the server that joins.</summary>
+    public const ServerRole DefaultCeiling = ServerRole.Admin;
+
     /// <summary>Refused tries with one token before it is cancelled.</summary>
     public const int MaxTries = 5;
 

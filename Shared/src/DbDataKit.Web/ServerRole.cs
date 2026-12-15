@@ -45,6 +45,9 @@ public static class ServerRoles
 
     public static bool Allows(ServerRole held, ServerRole needed) => needed != ServerRole.None && (Close(held) & needed) == needed;
 
+    /// <summary>Every role, each on its own.</summary>
+    public static ServerRole All => Enum.GetValues<ServerRole>().Aggregate(ServerRole.None, (all, one) => all | one);
+
     public static IReadOnlyList<string> Names(ServerRole role) =>
         Enum.GetValues<ServerRole>().Where(r => r != ServerRole.None && role.HasFlag(r)).Select(r => r.ToString().ToLowerInvariant()).ToList();
 
