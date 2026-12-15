@@ -1,0 +1,24 @@
+{
+  "product": "dbdatakit-proxy-x32",
+  "displayName": "DbDataKit ODBC proxy (32-bit)",
+  "description": "The ODBC proxy, 32-bit: a Windows service that reads data sources through this machine's 32-bit ODBC drivers for the services of the console it joins, read-only, over Arrow Flight. Self-contained: needs no .NET runtime.",
+  "homepage": "https://github.com/DbDataSync/DbDataKit/tree/main/DbDataOdbcProxy",
+  "license": "MIT",
+  "platforms": {
+    "win-x86": {
+      "exe": "dbdatakit-proxy-x32.exe"
+    }
+  },
+  "windowsScope": "machine",
+  "globalEnv": [
+    { "name": "DBDATAKIT_DATA", "programData": "DbDataKit" }
+  ],
+  "service": {
+    "register": "service install",
+    "unregister": "service uninstall"
+  },
+  "scoopService": true,
+  "firewall": true,
+  "joinProduct": "proxy-x32",
+  "notes": "Install it with scoop install -g dbdatakit-proxy-x32 from an elevated prompt: the install registers and starts the service DbDataOdbcProxy32, which keeps its settings, certificate and paired consoles in %ProgramData%\\DbDataKit\\proxy-x32, and lets it be reached on the domain and private networks. Join it to a console: choose the ODBC proxy (32-bit) on the console's Add server page (or run dbdatakit-console setup invite proxy-x32 on the console's machine) and run the command it prints on this machine. Uninstalling removes the service and its firewall rule; the folder stays."
+}

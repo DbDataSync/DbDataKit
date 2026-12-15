@@ -332,6 +332,16 @@
       "files": [ { "path": "Shared/src/DbDataKit.Web/JoinRequestFile.cs", "sha256": null } ]
     },
     {
+      "id": "server-settings",
+      "title": "The settings of a server without a state database (server-settings.json in its data folder, schema: server-settings/N)",
+      "current": 1,
+      "previous": 1,
+      "status": "open",
+      "note": "a JSON object of names to text values with its `schema`: the same names and values as a group's `setting` rows (the consoles the server joined, `joined-console:<id>`); read and written by `FileServerSettings` of DbDataKit.Web under a lock, for the ODBC proxy; another schema or a value that is not text is refused naming the file",
+      "version_source": { "file": "Shared/src/DbDataKit.Web/FileServerSettings.cs", "pattern": "Schema = \"server-settings/(\\d+)\";" },
+      "files": [ { "path": "Shared/src/DbDataKit.Web/FileServerSettings.cs", "sha256": null } ]
+    },
+    {
       "id": "build-record",
       "title": "The record of the build a deployed version comes from (definition_version.build_record and the console's deploys, schema: build-record/N)",
       "current": 1,

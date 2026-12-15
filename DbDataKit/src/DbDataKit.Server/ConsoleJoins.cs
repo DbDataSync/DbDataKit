@@ -1,4 +1,5 @@
 using System.Text.Json;
+using DbDataKit.Hosting.Startup;
 using DbDataKit.State;
 using DbDataKit.Web.Trust;
 
@@ -17,13 +18,16 @@ namespace DbDataKit.Server;
 public sealed class ConsoleJoins(StateDatabase state, ConsoleKeyStore? keys = null, InstanceRegistry? registry = null, TimeProvider? clock = null, string? certificateFingerprint = null,
     DbDataKit.Secrets.Store.EncryptedFileSecretStore? groupKeys = null)
 {
-    /// <summary>The products a token can be made for, as <c>setup invite</c> names them, and the program each runs <c>pair</c> with.</summary>
-    public static readonly IReadOnlyDictionary<string, string> Products = new Dictionary<string, string>(StringComparer.Ordinal)
-    {
-        ["gateway"] = "dbdatakit-gateway",
-        ["runner"] = "dbdatakit-runner",
-        ["workspace"] = "dbdatakit-workspace",
-    };
+    /// <summary>
+    /// The products a token can be made for, as <c>setup invite</c> names them (the service's folder name: <c>runner</c>, <c>proxy-x64</c>), and the
+    /// program each runs <c>pair</c> with. The ODBC proxy's 64-bit and 32-bit programs join as two servers.
+    /// </summary>
+    public static readonly IReadOnlyDictionary<string, string> Products =
+        new[] { SuiteServices.Gateway, SuiteServices.Runner, SuiteServices.Workspace, SuiteServices.OdbcProxy64, SuiteServices.OdbcProxy32 }
+            .ToDictionary(s => s.DataFolder, s => s.Program, StringComparer.Ordinal);
+
+    /// <summary>The products a token can be made for, as a sentence lists them: "gateway, runner, workspace, proxy-x64 or proxy-x32".</summary>
+    public static string ProductList => string.Join(", ", Products.Keys.SkipLast(1)) + " or " + Products.Keys.Last();
 
     public const string InviteVerb = "server.invite";
 

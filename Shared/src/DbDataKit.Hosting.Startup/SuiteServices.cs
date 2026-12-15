@@ -59,7 +59,7 @@ public sealed record SuiteService(string Product, string Program, string Windows
 }
 
 /// <summary>
-/// The four services of the suite: the one place a service's name, account, description and folders are spelled. Each server's <c>service install</c>
+/// The four services of the suite, and the ODBC proxy's two programs: the one place a service's name, account, description and folders are spelled. Each server's <c>service install</c>
 /// (the Windows service and the systemd unit), the startup sequence and <c>dist/dist.py</c> (the products' installers and the suite's Scoop manifest, through
 /// <c>dist/suite_services.py</c>, which reads this file) take them from here.
 /// Design: docs/install.md#one-startup-sequence
@@ -82,8 +82,20 @@ public static class SuiteServices
         "DbDataKit workspace: where people and agents author, test and publish apps, data models, replications and master data.", "workspace", 4);
 
     /// <summary>
+    /// The ODBC proxy's 64-bit program, a Windows service on a machine of its own (not a member of <see cref="All"/>): it reads data sources through
+    /// that machine's 64-bit ODBC drivers for the services, which run in Linux containers.
+    /// Design: docs/odbc-proxy.md#the-proxy-as-a-windows-service
+    /// </summary>
+    public static SuiteService OdbcProxy64 { get; } = new("dbdatakit-proxy-x64", "dbdatakit-proxy-x64", "DbDataOdbcProxy64",
+        "DbDataKit ODBC proxy (64-bit): reads data sources through this machine's 64-bit ODBC drivers for the services of a paired console.", "proxy-x64", 5);
+
+    /// <summary>The ODBC proxy's 32-bit program: the same code as <see cref="OdbcProxy64"/>, built for x86, for the drivers that exist only as 32-bit libraries.</summary>
+    public static SuiteService OdbcProxy32 { get; } = new("dbdatakit-proxy-x32", "dbdatakit-proxy-x32", "DbDataOdbcProxy32",
+        "DbDataKit ODBC proxy (32-bit): reads data sources through this machine's 32-bit ODBC drivers for the services of a paired console.", "proxy-x32", 6);
+
+    /// <summary>
     /// The ports of the suite, 7800 to 7899: outside Windows' default ports (80, 443, 135, 445, 3389, 5040, 5357, 5985, 5986, 7680, 47001, the dynamic
-    /// range 49152 to 65535) and common developer ports. Each service listens on a port of its own sub-block below; 7880 to 7899 are spare.
+    /// range 49152 to 65535) and common developer ports. Each service listens on a port of its own sub-block below; 7890 to 7899 are spare.
     /// <c>scripts/check_default_ports.py</c> reads these declarations and checks that the sub-blocks lie in the range and do not overlap.
     /// Design: docs/install.md#ports
     /// </summary>
@@ -101,8 +113,14 @@ public static class SuiteServices
     /// <summary>The Workspace's ports.</summary>
     public static PortRange WorkspacePorts { get; } = new(7860, 7879);
 
+    /// <summary>The 64-bit ODBC proxy's ports: its management API on the first free one, its Flight listener on the next.</summary>
+    public static PortRange OdbcProxy64Ports { get; } = new(7880, 7884);
+
+    /// <summary>The 32-bit ODBC proxy's ports, so both proxies run on one machine.</summary>
+    public static PortRange OdbcProxy32Ports { get; } = new(7885, 7889);
+
     /// <summary>The ports no service uses yet.</summary>
-    public static PortRange SparePorts { get; } = new(7880, 7899);
+    public static PortRange SparePorts { get; } = new(7890, 7899);
 
     /// <summary>The sub-block of <paramref name="service"/>.</summary>
     public static PortRange PortsOf(SuiteService service) => service.Program switch
@@ -111,11 +129,16 @@ public static class SuiteServices
         "dbdatakit-gateway" => GatewayPorts,
         "dbdatakit-runner" => RunnerPorts,
         "dbdatakit-workspace" => WorkspacePorts,
+        "dbdatakit-proxy-x64" => OdbcProxy64Ports,
+        "dbdatakit-proxy-x32" => OdbcProxy32Ports,
         _ => throw new ArgumentException($"'{service.Program}' is not a service of the suite.", nameof(service)),
     };
 
     /// <summary>The four services in their start order.</summary>
     public static IReadOnlyList<SuiteService> All { get; } = [Console, Gateway, Runner, Workspace];
+
+    /// <summary>The ODBC proxy's two programs, 64-bit first: Windows services installed apart from the four, each paired with a console on another machine.</summary>
+    public static IReadOnlyList<SuiteService> OdbcProxies { get; } = [OdbcProxy64, OdbcProxy32];
 
     /// <summary>The service whose program, product or Windows name is <paramref name="name"/> (any case), or null.</summary>
     public static SuiteService? Find(string name) =>

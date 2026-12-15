@@ -26,7 +26,7 @@ public sealed class HostStateServer(HostSettings settings, IServiceContainers pl
     public const string Service = "state";
 
     /// <summary>The secret in each service's own store that holds its login's password, as the service's state connection refers to it.</summary>
-    public const string PasswordSecret = "dbdatakit:server:state:host";
+    public const string PasswordSecret = DbDataKit.Secrets.ServerOwnedSecrets.StatePasswordName;
 
     /// <summary>The database's superuser in the container. It signs in only over the container's own socket, as the container's account (peer).</summary>
     public const string Superuser = PostgresDefaults.Superuser;

@@ -165,6 +165,10 @@ jobs:
     if: ${{ github.event_name != 'schedule' && github.ref_name != 'dev' }}
     uses: ./.github/workflows/dbdataworkspace-ci.yml
 
+  odbcproxy:
+    if: ${{ github.event_name != 'schedule' && github.ref_name != 'dev' }}
+    uses: ./.github/workflows/dbdataodbcproxy-ci.yml
+
   dist:
     if: ${{ github.event_name != 'schedule' && github.ref_name != 'dev' }}
     uses: ./.github/workflows/dist-ci.yml
@@ -177,7 +181,7 @@ jobs:
   # scripts/ci_required.py only reports is a warning).
   report:
     name: Tier 3 report
-    needs: [checks, wip, shared, build, build-conformance, gateway, console, runner, store, sync, workspace, dist, sandbox-wslc]
+    needs: [checks, wip, shared, build, build-conformance, gateway, console, runner, store, sync, workspace, odbcproxy, dist, sandbox-wslc]
     if: ${{ always() && github.event_name != 'schedule' && github.ref_name != 'dev' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15

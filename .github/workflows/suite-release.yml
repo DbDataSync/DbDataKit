@@ -2,7 +2,8 @@ name: Suite release
 
 # One release of the whole suite from one commit (plan 13a, L06): the console's zips and MSI, the host service's zip (dbdatakit, DbDataHost/), the
 # images, and each product's own release (its zips, MSI and install files), which this workflow calls: dbdatabuild-release.yml,
-# dbdatagateway-release.yml, dbdatarunner-release.yml, dbdatastore-release.yml, dbdataworkspace-release.yml and dbdatasync-release.yml. The images are
+# dbdatagateway-release.yml, dbdatarunner-release.yml, dbdatastore-release.yml, dbdataworkspace-release.yml, dbdatasync-release.yml and
+# dbdataodbcproxy-release.yml (the ODBC proxy's two programs, dbdatakit-proxy-x64 and dbdatakit-proxy-x32). The images are
 # those of dist/images: the four services' (ghcr.io/<owner>/dbdatakit-console, -gateway, -runner, -workspace), the runtime image of sandboxed runs
 # (dbdatakit-runtime) and the Gateway's export variant (the tag <version>-export of dbdatakit-gateway); the host service's release lists each by its
 # digest in images.json.
@@ -50,67 +51,23 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
-      sha: ${{ steps.pick.outputs.sha }}
-      version: ${{ steps.version.outputs.version }}
-      prerelease: ${{ steps.version.outputs.prerelease }}
+      sha: ${{ steps.guard.outputs.sha }}
+      version: ${{ steps.guard.outputs.version }}
+      prerelease: ${{ steps.guard.outputs.prerelease }}
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - name: Pick the commit, which must be on main
-        id: pick
-        env:
-          WANTED: ${{ inputs.sha }}
-          SNAPSHOT: ${{ inputs.snapshot }}
-        run: |
-          if [ "$SNAPSHOT" = "true" ]; then
-            # A snapshot is cut from any branch or commit, with none of the release guards: the commit this run was dispatched against, or `sha`.
-            sha=$(git rev-parse "${WANTED:-HEAD}^{commit}")
-            echo "snapshot of $sha, dispatched against $GITHUB_REF_NAME"
-          else
-            if [ "$GITHUB_REF_NAME" != "main" ]; then
-              echo "::error::suite-release.yml must be dispatched against 'main' (got '$GITHUB_REF_NAME'); pass -f sha=<commit> to release an older commit, or -f snapshot=true to cut a snapshot from this branch."
-              exit 1
-            fi
-            git fetch origin main
-            sha=$(git rev-parse "${WANTED:-origin/main}^{commit}")
-            if ! git merge-base --is-ancestor "$sha" origin/main; then
-              echo "::error::$sha is not on main. Only commits on main are released (a snapshot can be cut from anywhere: -f snapshot=true)."
-              exit 1
-            fi
-          fi
-          echo "releasing $sha"
-          echo "sha=$sha" >> "$GITHUB_OUTPUT"
-      # A stable release ships only a commit that tier 3 passed: a successful Promotion run on it, or on the nearest commit before it when only
-      # planning, documentation or Markdown changed since (scripts/promotion.py). A beta, a snapshot and a dry run do not need one.
-      - name: Require a green tier 3 run (a stable release)
-        if: ${{ !inputs.dry_run && !inputs.snapshot && !inputs.beta }}
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          SHA: ${{ steps.pick.outputs.sha }}
-        run: python3 -I scripts/promotion.py require-green --sha "$SHA"
-      # The console's own version, and the tag every image of this release carries.
-      - name: Compute the version
-        id: version
-        env:
-          BETA: ${{ inputs.beta }}
-          SNAPSHOT: ${{ inputs.snapshot }}
-          PICKED_SHA: ${{ steps.pick.outputs.sha }}
-        run: |
-          IFS=. read -r y m d hm <<< "$(date -u +%Y.%m.%d.%H%M)"
-          version="$((10#$y)).$((10#$m)).$((10#$d)).$((10#$hm))"
-          prerelease=false
-          if [ "$BETA" = "true" ]; then
-            version="${version}-beta"
-            prerelease=true
-          fi
-          if [ "$SNAPSHOT" = "true" ]; then
-            if [ "$BETA" = "true" ]; then echo "::error::choose beta or snapshot, not both"; exit 1; fi
-            version="${version}-snapshot.g${PICKED_SHA:0:7}"
-            prerelease=true
-          fi
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "prerelease=$prerelease" >> "$GITHUB_OUTPUT"
+      # the commit, the green runs it needs and the version (docs/releases.md, "Cutting a release")
+      - id: guard
+        uses: ./.github/actions/release-guard
+        with:
+          workflow-file: suite-release.yml
+          sha: ${{ inputs.sha }}
+          beta: ${{ inputs.beta }}
+          snapshot: ${{ inputs.snapshot }}
+          dry-run: ${{ inputs.dry_run }}
+          token: ${{ secrets.GITHUB_TOKEN }}
 
   # The console: its zips (framework-dependent, so both platforms build on Linux), its MSI, checksums, the tag and the GitHub Release.
   console:
@@ -267,6 +224,18 @@ jobs:
   sync:
     needs: guard
     uses: ./.github/workflows/dbdatasync-release.yml
+    with:
+      sha: ${{ needs.guard.outputs.sha }}
+      beta: ${{ inputs.beta }}
+      snapshot: ${{ inputs.snapshot }}
+      version: ${{ needs.guard.outputs.version }}
+      dry_run: ${{ inputs.dry_run }}
+    permissions:
+      contents: write
+      actions: read
+  odbcproxy:
+    needs: guard
+    uses: ./.github/workflows/dbdataodbcproxy-release.yml
     with:
       sha: ${{ needs.guard.outputs.sha }}
       beta: ${{ inputs.beta }}
@@ -559,7 +528,7 @@ jobs:
   verify:
     # Not the default condition (every need succeeded): a job a need skips is not a failure here.
     if: ${{ inputs.dry_run && !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
-    needs: [console, build, gateway, runner, store, workspace, sync, images, host]
+    needs: [console, build, gateway, runner, store, workspace, sync, odbcproxy, images, host]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -572,7 +541,7 @@ jobs:
       - name: Every artifact has its checksum
         run: |
           set -euo pipefail
-          for product in dbdatakit-console dbdatabuild dbdatakit-gateway dbdatakit-runner dbdatastore dbdatakit-workspace dbdatasync dbdatakit; do
+          for product in dbdatakit-console dbdatabuild dbdatakit-gateway dbdatakit-runner dbdatastore dbdatakit-workspace dbdatasync dbdatakit-proxy-x64 dbdatakit-proxy-x32 dbdatakit; do
             dir="release/release-$product"
             sums="$dir/SHA256SUMS"
             [ -f "$sums" ] || { echo "::error::$product has no SHA256SUMS"; exit 1; }
@@ -582,6 +551,8 @@ jobs:
             case "$product" in dbdatastore|dbdatabuild|dbdatasync) wants=('-win-x64.zip' '-linux-x64.zip') ;; esac
             # the host service: a Linux zip, and the digest of every image this release built (a dry run always builds them)
             case "$product" in dbdatakit) wants=('-linux-x64.zip' 'images.json') ;; esac
+            # the ODBC proxy: one Windows zip per program, of its own bitness, and no installer (Scoop registers the service)
+            case "$product" in dbdatakit-proxy-x64) wants=('-win-x64.zip') ;; dbdatakit-proxy-x32) wants=('-win-x86.zip') ;; esac
             for want in "${wants[@]}"; do
               ls "$dir"/*"$want" > /dev/null || { echo "::error::$product has no *$want"; exit 1; }
               grep -q -- "$want" "$sums" || { echo "::error::$product's SHA256SUMS does not list *$want"; exit 1; }

@@ -152,10 +152,26 @@ def _global_env_notes(entries):
     return text
 
 
-def scoop_manifest(meta, version, repo, sums):
-    if "win-x64" not in meta["platforms"]:
+# The Windows platforms of a dist.json and the Scoop architectures each one installs on. A program built for 32-bit Windows (the ODBC proxy's x32
+# program) runs on 64-bit Windows too, so its zip is the manifest's 64bit and 32bit architecture both: Scoop refuses a manifest that has no entry for
+# the machine's architecture.
+SCOOP_ARCHITECTURES = {"win-x64": ("64bit",), "win-x86": ("64bit", "32bit")}
+
+
+def _windows_platform(meta):
+    """The platform the Scoop manifest installs: win-x64 when the product has it, else win-x86; None when it has neither."""
+    return next((rid for rid in SCOOP_ARCHITECTURES if rid in meta["platforms"]), None)
+
+
+def _release_url(meta, version, name, repo, base_url):
+    return f"{base_url.rstrip('/')}/{meta['product']}/v{version}/{name}" if base_url else f"https://github.com/{repo}/releases/download/{meta['product']}/v{version}/{name}"
+
+
+def scoop_manifest(meta, version, repo, sums, base_url=None):
+    rid = _windows_platform(meta)
+    if not rid:
         return None
-    name = zip_name(meta["product"], version, "win-x64")
+    name = zip_name(meta["product"], version, rid)
     if name not in sums:
         raise SystemExit(f"SHA256SUMS does not list {name}")
     manifest = {
@@ -164,18 +180,23 @@ def scoop_manifest(meta, version, repo, sums):
         "homepage": meta["homepage"],
         "license": meta["license"],
         "architecture": {
-            "64bit": {
-                "url": f"https://github.com/{repo}/releases/download/{meta['product']}/v{version}/{name}",
+            arch: {
+                "url": _release_url(meta, version, name, repo, base_url),
                 "hash": sums[name],
             }
+            for arch in SCOOP_ARCHITECTURES[rid]
         },
-        "bin": meta["platforms"]["win-x64"]["exe"],
+        "bin": meta["platforms"][rid]["exe"],
     }
     if meta.get("preserve"):
         manifest["persist"] = meta["preserve"]
     notes = meta.get("notes", "")
     env = meta.get("globalEnv") or []
-    if env:
+    if meta.get("scoopService"):
+        manifest["post_install"], manifest["pre_uninstall"] = service_scripts(meta, rid, env)
+        if env:
+            notes = (notes + "\n" if notes else "") + _global_env_notes(env) + " Open a new terminal to see it."
+    elif env:
         manifest["post_install"] = _global_env_set(env)
         if unset := _global_env_unset(env):
             manifest["pre_uninstall"] = unset
@@ -264,10 +285,10 @@ def suite_notes(members):
     return "\n".join(lines)
 
 
-def _suite_regions():
-    """suite-scripts.ps1 cut into its regions: {name: [lines]}; the lines outside every region are the 'bound' block, which this file writes."""
+def _suite_regions(file="suite-scripts.ps1"):
+    """A scripts file (suite-scripts.ps1, service-scripts.ps1) cut into its regions: {name: [lines]}; the lines outside every region are the 'bound' block, which this file writes."""
     regions, current = {}, None
-    for line in (HERE / "suite-scripts.ps1").read_text(encoding="utf-8").splitlines():
+    for line in (HERE / file).read_text(encoding="utf-8").splitlines():
         if line.startswith("#region "):
             current = line[len("#region "):].strip()
             regions[current] = []
@@ -306,7 +327,37 @@ def suite_scripts(members, env):
     """(post_install, pre_uninstall) as the lines of the manifest's two scripts (plan 33 SC12, SC13)."""
     regions = _suite_regions()
     bound = _suite_bound(members, env)
-    common = bound + _code_lines(regions["common"])
+    common = bound + _code_lines(regions["helpers"]) + _code_lines(regions["common"])
+    post = common + _code_lines(regions["post_install_check"]) + (_global_env_set(env) if env else []) + _code_lines(regions["post_install"])
+    undo = common + _code_lines(regions["pre_uninstall"]) + (_global_env_unset(env) if env else [])
+    return post, undo
+
+
+def service_scripts(meta, rid, env):
+    """(post_install, pre_uninstall) of a product's own manifest that registers its service (`scoopService`, dist/service-scripts.ps1): a global, elevated
+    install only; the program is copied under %ProgramData%, registered with its `service.register` command, given an inbound firewall rule for the
+    domain and private networks when `firewall` is set, started and checked; an uninstall unregisters it and removes the rule, an update only stops it."""
+    service = meta.get("service") or {}
+    if not service.get("register") or not service.get("unregister"):
+        raise SystemExit(f"{meta['product']}: scoopService needs service.register and service.unregister")
+    if meta.get("windowsScope") != "machine":
+        raise SystemExit(f"{meta['product']}: scoopService needs windowsScope 'machine' (a service belongs to the machine)")
+    if not meta.get("joinProduct"):
+        raise SystemExit(f"{meta['product']}: scoopService needs joinProduct, the name the console's setup invite takes for it")
+    regions = _suite_regions("service-scripts.ps1")
+    helpers = _code_lines(_suite_regions()["helpers"])
+    bound = [
+        f"$Product = {_ps(meta['product'])}",
+        f"$Exe = {_ps(meta['platforms'][rid]['exe'])}",
+        f"$Service = {_ps(service['name'])}",
+        f"$Register = {_ps(service['register'].replace('{name}', service['name']))}",
+        f"$Unregister = {_ps(service['unregister'].replace('{name}', service['name']))}",
+        f"$JoinProduct = {_ps(meta['joinProduct'])}",
+        f"$FirewallRule = {_ps(service['name'] if meta.get('firewall') else '')}",
+        f"$FirewallName = {_ps(meta['displayName'])}",
+        "$MachineVars = @(" + ", ".join(f"@{{ Name = {_ps(e['name'])}; Folder = {_ps(e['programData'])} }}" for e in _distinct_env(env)) + ")",
+    ]
+    common = bound + helpers + _code_lines(regions["common"])
     post = common + _code_lines(regions["post_install_check"]) + (_global_env_set(env) if env else []) + _code_lines(regions["post_install"])
     undo = common + _code_lines(regions["pre_uninstall"]) + (_global_env_unset(env) if env else [])
     return post, undo
@@ -324,7 +375,7 @@ def suite_manifest(members, version, repo, sums, base_url=None):
         if name not in sums:
             missing.append(f"{meta['product']} ({name})")
             continue
-        urls.append(f"{base_url.rstrip('/')}/{meta['product']}/v{version}/{name}" if base_url else f"https://github.com/{repo}/releases/download/{meta['product']}/v{version}/{name}")
+        urls.append(_release_url(meta, version, name, repo, base_url))
         hashes.append(sums[name])
         folders.append(folder)
         bins.append([f"{folder}\\{meta['platforms']['win-x64']['exe']}", _alias(meta)])
@@ -384,12 +435,14 @@ def _ps(value):
 
 def bind_ps1(template, meta, repo):
     service = meta.get("service") or {}
+    rid = _windows_platform(meta)
     body = "\n".join([
         "$Bound = @{",
         f"  Product = {_ps(meta['product'])}",
         f"  DisplayName = {_ps(meta['displayName'])}",
         f"  Repo = {_ps(repo)}",
-        f"  Exe = {_ps(meta['platforms']['win-x64']['exe'])}",
+        f"  Rid = {_ps(rid)}",
+        f"  Exe = {_ps(meta['platforms'][rid]['exe'])}",
         f"  WindowsScope = {_ps(meta.get('windowsScope', 'user'))}",
         f"  Preserve = @({', '.join(_ps(p) for p in meta.get('preserve', []))})",
         f"  ServiceName = {_ps(service.get('name', ''))}",
@@ -440,13 +493,13 @@ def bind(args):
         if not args.sums:
             raise SystemExit("--sums is required with --version")
         sums = parse_sums(pathlib.Path(args.sums[0]).read_text(encoding="utf-8"))
-        manifest = scoop_manifest(meta, args.version, args.repo, sums)
+        manifest = scoop_manifest(meta, args.version, args.repo, sums, args.base_url)
         if manifest:
             target = out / f"{meta['product']}.json"
             target.write_text(json.dumps(manifest, indent=4) + "\n", encoding="utf-8", newline="\n")
             written.append(target.name)
 
-    if "win-x64" in meta["platforms"]:
+    if _windows_platform(meta):
         text = bind_ps1((HERE / "install.ps1").read_text(encoding="utf-8"), meta, args.repo)
         (out / "install.ps1").write_text(text, encoding="utf-8", newline="\n")
         written.append("install.ps1")
@@ -470,7 +523,7 @@ def main():
     b.add_argument("--version", help="the release version (no leading v); needed for the Scoop manifest")
     b.add_argument("--sums", nargs="+", help="the release's SHA256SUMS; needed with --version (with --suite, one per member or one for all)")
     b.add_argument("--repo", default=DEFAULT_REPO)
-    b.add_argument("--base-url", help="with --suite: serve the zips from <base-url>/<product>/v<version>/<zip> instead of the GitHub releases (the Windows install test serves them from this machine)")
+    b.add_argument("--base-url", help="serve the zips from <base-url>/<product>/v<version>/<zip> instead of the GitHub releases (the Windows install tests serve them from that machine)")
     b.add_argument("--out", required=True)
     b.set_defaults(func=bind)
     args = parser.parse_args()

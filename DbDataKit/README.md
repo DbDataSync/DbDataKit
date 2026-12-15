@@ -36,8 +36,8 @@ Where the console keeps its files:
 - A run from a terminal with none of these: `%LOCALAPPDATA%\dbdatakit-console\server` on Windows, `~/.local/share/dbdatakit-console/server` on
   Linux and `~/Library/Application Support/dbdatakit-console/server` on macOS. The identity home's folder is `identity` beside it.
 
-The folder holds `state.db` (users, sessions, invitations, notifications), the self-signed certificate (`tls.pfx` and its password file, readable
-only by the account that runs the console) and `FIRST-RUN.txt`. The Runner and the Workspace name their folders the same way
+The folder holds `state.db` (users, sessions, invitations, notifications), the self-signed certificate (`tls.pfx`, readable only by the account that
+runs the console, with its password in the console's secret store: [docs/install.md](../docs/install.md#the-servers-own-certificate)) and `FIRST-RUN.txt`. The Runner and the Workspace name their folders the same way
 (`%LOCALAPPDATA%\dbdatakit-runner\server`, `%LOCALAPPDATA%\dbdatakit-workspace\server`).
 
 ## First run

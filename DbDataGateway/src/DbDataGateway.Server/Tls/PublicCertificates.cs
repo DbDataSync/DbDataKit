@@ -24,6 +24,7 @@ public sealed class PublicCertificates(GatewayHostNames names, TlsCertificateHol
     /// <summary>The file the public self-signed certificate is kept in, in the data directory, beside the Gateway's own.</summary>
     public const string SelfSignedFileName = "dbdatagateway-public-selfsigned.pfx";
 
+
     private readonly ConcurrentDictionary<string, X509Certificate2?> _loaded = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, bool> _reported = new(StringComparer.Ordinal);
     private readonly object _selfSignedGate = new();
@@ -106,7 +107,7 @@ public sealed class PublicCertificates(GatewayHostNames names, TlsCertificateHol
     {
         var dataDirectory = GatewayHost.ResolveDataDirectory(current);
         var tls = new TlsOptions { Mode = TlsMode.SelfSigned, CertificatePath = Path.Combine(dataDirectory, SelfSignedFileName), SelfSignedValidityDays = current.Tls.SelfSignedValidityDays };
-        var setup = CertificateProvider.CreateSetup(tls, dataDirectory, GatewayHost.ServiceName, null, wanted);
+        var setup = CertificateProvider.CreateSetup(tls, dataDirectory, GatewayHost.ServiceName, () => SecretsRuntime.OpenStore(current, dataDirectory), null, wanted, DbDataKit.Secrets.CertificateSecrets.GatewayPublic);
         var directory = Path.GetDirectoryName(Path.GetFullPath(setup.PfxPath));
         if (directory is not null && !Directory.Exists(directory)) AclHelper.EnsureRestrictedDirectory(directory, GatewayAcl.KeyFileIdentities(GatewayHost.ServiceName));
         return setup.Provider.LoadAsync(setup.Options).GetAwaiter().GetResult();

@@ -127,7 +127,7 @@ everything else the service writes for itself.
   first-run file `FIRST-RUN.txt` (the Gateway's is in `identity/`), the startup logs (`logs/`) and the state backups a relative
   `state.housekeeping.backup_directory` names. The Gateway also writes the data sources its group publishes to `group/connections/` there, beside
   `config/`, where its configuration reads them.
-- **The volume** (`DBDATAKIT_VOLUME_<SERVICE>`): the secret store and its key ring (`secrets/`), the certificate and its password file, the
+- **The volume** (`DBDATAKIT_VOLUME_<SERVICE>`): the secret store and its key ring (`secrets/`), the certificate (its password is in the secret store), the
   sign-in keys (`dataprotection/`), the audit files, the console's list of servers (`instances.yaml`) and the configuration it keeps in git, the
   Workspace's projects and git workspaces, the Runner's package cache, its runs' scratch folders and the socket its tasks talk to, and the caches.
 
@@ -146,11 +146,41 @@ $ docker run -d --name runner -v /etc/dbdatakit/runner:/data -v runner-volume:/v
 $ ls /etc/dbdatakit/runner
 logs  server.yaml
 $ docker exec runner ls /volume
-cache  run  scratch  tls-pfx-password  tls.pfx
+cache  run  scratch  secrets  tls.cer  tls.pfx
 ```
 
 No container mounts another service's volume. The Gateway's local admin channel is a socket in its volume (`/volume/run/local/channel.sock`), so
 only the Gateway's user and root inside the Gateway's container reach it. `docker exec gateway dbdatakit-gateway access mask-key-status` asks the running Gateway through it.
+
+### The server's own certificate
+
+A service that is given no other certificate makes a self-signed one at its first start and keeps it in its volume:
+
+- The console, the Workspace and the Runner keep it in `tls.pfx`, with the public certificate in `tls.cer` beside it.
+- The Gateway keeps it in `dbdatagateway-selfsigned.pfx` and `.cer` in its data directory. The certificate it serves for the names of its
+  host-name list is `dbdatagateway-public-selfsigned.pfx` ([serving-layer.md](serving-layer.md#host-names)).
+
+The PFX is encrypted with a random password. The service keeps that password in its own secret store, under
+`dbdatakit:server:tls:pfx-password` (the Gateway's public certificate under `dbdatakit:server:tls:public-pfx-password`). The password is never
+written to a file of its own or to an environment variable, so a copy of the PFX is useless without the secret store and its key. The service
+reads the password at each start and when it renews the certificate.
+
+The password belongs to the service, so the secrets screens and the secrets API leave it out, as they leave out the password of the service's state
+login ([host-service.md](host-service.md#the-state-database)). The secrets overview of a Runner or a Gateway does not list it, and the Runner's
+`PUT` and `DELETE /api/v1/secrets/<name>` refuse a name under `dbdatakit:server:tls:` with 409, record the refusal in the audit and name
+`cert renew`. The service's own `secret` command on its machine lists it:
+
+```
+$ docker exec runner dbdatakit-runner secret list dbdatakit:server:tls:
+dbdatakit:server:tls:pfx-password  written 2026-12-15 09:12 UTC  key <key id>
+```
+
+Earlier versions kept the password in a file beside the PFX: `tls-pfx-password` for the console, the Workspace and the Runner, and `dbdatagateway-selfsigned.pfx.pwd` for the Gateway. A service that finds such a file at its start moves the password into its secret store,
+deletes the file and logs the move. The certificate stays the same, so a console that pinned it does not need to pair again. A file that cannot
+be read (a Gateway's file copied from another Windows machine) is deleted, and the service makes a new certificate.
+
+Deleting the password from the secret store, or losing the store's key, makes the PFX unreadable. The service then makes a new certificate at its
+next start, and each console that pinned the old one has to pair again.
 
 ## The services in containers on Linux
 
@@ -326,6 +356,11 @@ descriptions:
 - `DbDataRunner`: "DbDataKit runner: runs published tasks (data loads, replication, deployments and quality checks) on schedule or on demand."
 - `DbDataWorkspace`: "DbDataKit workspace: where people and agents author, test and publish apps, data models, replications and master data."
 
+The ODBC proxy's two programs are Windows services of their own, installed on a machine apart from the suite (`docs/odbc-proxy.md`):
+
+- `DbDataOdbcProxy64`: "DbDataKit ODBC proxy (64-bit): reads data sources through this machine's 64-bit ODBC drivers for the services of a paired console."
+- `DbDataOdbcProxy32`: "DbDataKit ODBC proxy (32-bit): reads data sources through this machine's 32-bit ODBC drivers for the services of a paired console."
+
 Each Windows service's display name, the name `services.msc` lists, is its service name (`DbDataRunner`).
 
 On Linux each service has a system user named as its program (`dbdatakit-gateway`) in the group `dbdatakit`, made by `install.sh --system`. Its
@@ -346,7 +381,8 @@ to it.
 
 The suite uses one range, **7800 to 7899**, outside Windows' default ports (80, 443, 135, 445, 3389, 5040, 5357, 5985, 5986, 7680, 47001, the dynamic
 range 49152 to 65535) and common developer ports. Each service has a sub-block: the console 7800 to 7819 (default 7800), the Gateway 7820 to 7839, the
-Runner 7840 to 7859 (default 7840), the Workspace 7860 to 7879 (default 7860); 7880 to 7899 are spare. With no port configured, a service takes a free
+Runner 7840 to 7859 (default 7840), the Workspace 7860 to 7879 (default 7860), the ODBC proxy's 64-bit program 7880 to 7884 and its 32-bit program
+7885 to 7889 (`docs/odbc-proxy.md`); 7890 to 7899 are spare. With no port configured, a service takes a free
 port of its sub-block at first start and pins it in its own settings. Windows' excluded port ranges (Hyper-V and WinNAT reserve ranges that move at boot)
 are still skipped, because a machine whose dynamic range was lowered can reserve inside any range; when the whole sub-block is excluded the service fails
 and the failure file names the ranges. A configured port is never moved. A free port is found by binding it, which skips a port another program holds. The service reads the excluded ranges from Windows at each start, because Windows can let a loopback listener bind inside an excluded range. The identity home, when it runs on its own, keeps a port in the console's sub-block. The service reports its address to the console
@@ -644,7 +680,7 @@ Example: on a fresh machine `dbdatakit-console setup single-server` prints four 
 setup link; if the Runner's configured port is held, its line stops at `started`, the contents of `startup-failure-dbdatakit-runner.txt` follow, the summary
 names the Runner as not ready, and a second run after the port is freed finishes it and leaves the other three alone.
 
-`dbdatakit-console setup invite <gateway|runner|workspace> [--role <ceiling>] [--group <g>]` mints a join token and prints the pairing command for a remote
+`dbdatakit-console setup invite <gateway|runner|workspace|proxy-x64|proxy-x32> [--role <ceiling>] [--group <g>]` mints a join token and prints the pairing command for a remote
 machine; the console's Add a server screen makes the same call.
 
 ```

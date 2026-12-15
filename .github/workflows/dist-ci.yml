@@ -42,6 +42,9 @@ jobs:
           for meta in DbDataBuild DbDataSync DbDataGateway DbDataRunner DbDataStore DbDataWorkspace DbDataHost; do
             python3 -I dist/dist.py bind --meta "$meta/dist.json" --out "$RUNNER_TEMP/$meta"
           done
+          for x in x64 x32; do
+            python3 -I dist/dist.py bind --meta "DbDataOdbcProxy/dist-$x.json" --out "$RUNNER_TEMP/DbDataOdbcProxy-$x"
+          done
 
   # On a pull request, only when a Windows-specific file (install.ps1, a PowerShell test) changed (scripts/affected.py).
   windows:

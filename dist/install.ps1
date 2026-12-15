@@ -58,7 +58,7 @@ if ($ExportSource -and -not $WithPdfExport) { throw '-ExportSource goes with -Wi
 $display = $Bound.DisplayName
 if (-not $Repo) { $Repo = $Bound.Repo }
 $onWindows = ($PSVersionTable.PSVersion.Major -lt 6) -or $IsWindows
-$rid = 'win-x64'
+$rid = $Bound.Rid   # win-x64, or win-x86 for a 32-bit program, which runs on 32-bit and 64-bit Windows
 
 # --- Find the release ---
 $tagPrefix = "$product/v"
@@ -102,10 +102,12 @@ if ($DryRun) {
 $machineWide = $Machine -or $InstallService -or ($Bound.WindowsScope -eq 'machine')
 if (-not $InstallDir) {
   # the folder is named for the release, as the tag and the zips are (dbdatakit-gateway), on Linux too (/opt/dbdatakit-gateway)
-  $InstallDir = if ($machineWide) { Join-Path $env:ProgramFiles $product } else { Join-Path $env:LOCALAPPDATA "Programs\$product" }
+  # a 32-bit program goes where Windows puts them, Program Files (x86), on a 64-bit machine
+  $programFiles = if ($rid -eq 'win-x86' -and ${env:ProgramFiles(x86)}) { ${env:ProgramFiles(x86)} } else { $env:ProgramFiles }
+  $InstallDir = if ($machineWide) { Join-Path $programFiles $product } else { Join-Path $env:LOCALAPPDATA "Programs\$product" }
 }
 if ($onWindows) {
-  if (-not [Environment]::Is64BitOperatingSystem) { throw "$display requires 64-bit Windows." }
+  if ($rid -eq 'win-x64' -and -not [Environment]::Is64BitOperatingSystem) { throw "$display requires 64-bit Windows." }
   if ($machineWide) {
     $principal = [Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
     if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {

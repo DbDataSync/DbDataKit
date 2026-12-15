@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <UseMicrosoftTestingPlatformRunner>true</UseMicrosoftTestingPlatformRunner>
+    <NoWarn>$(NoWarn);xUnit1051</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="Microsoft.Testing.Extensions.Retry" />
+    <ProjectReference Include="..\..\src\DbDataOdbcProxy\DbDataOdbcProxy.csproj" />
+    <DbDataKitReference Include="Testing.Ports" />
+    <Using Include="Xunit" />
+  </ItemGroup>
+</Project>

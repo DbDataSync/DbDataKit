@@ -513,7 +513,7 @@ class ShippedSuiteTests(unittest.TestCase):
         self.assertEqual(folders[0], "console")
 
     def test_the_members_are_the_services_of_the_suites_table_in_its_start_order(self):
-        table = suite_services.load()
+        table = suite_services.members()
         self.assertEqual([s["program"] for s in table], [e["product"] for e in self.entries])
         self.assertEqual([s["program"] for s in table], ["dbdatakit-console", "dbdatakit-gateway", "dbdatakit-runner", "dbdatakit-workspace"])
         self.assertEqual([s["windowsName"] for s in table], ["DbDataKit", "DbDataGateway", "DbDataRunner", "DbDataWorkspace"])
@@ -529,7 +529,7 @@ class ShippedSuiteTests(unittest.TestCase):
         r = run_bind(DIST / "suite.json", REPO_ROOT, tmp / "out", VERSION, [sums])
         self.assertEqual(r.returncode, 0, r.stderr)
         post = "\n".join(json.loads((tmp / "out" / "dbdatakit-full.json").read_text())["post_install"])
-        for s in suite_services.load():
+        for s in suite_services.members():
             self.assertIn(f"Product = '{s['program']}'", post)
             self.assertIn(f"Service = '{s['windowsName']}'", post)
         self.assertIn("Register = 'service install --name DbDataGateway'", post)
@@ -540,6 +540,12 @@ class ShippedSuiteTests(unittest.TestCase):
         r = subprocess.run([sys.executable, "-I", str(DIST / "dist.py"), "bind", "--meta", str(REPO_ROOT / "DbDataGateway" / "dist.json"), "--out", str(tmp)], capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("ServiceName = 'DbDataGateway'", (tmp / "install.ps1").read_text(encoding="utf-8"))
+
+    def test_the_odbc_proxy_programs_are_in_the_table_and_not_members(self):
+        proxies = [s for s in suite_services.load() if not s["member"]]
+        self.assertEqual([s["program"] for s in proxies], ["dbdatakit-proxy-x64", "dbdatakit-proxy-x32"])
+        self.assertEqual([s["windowsName"] for s in proxies], ["DbDataOdbcProxy64", "DbDataOdbcProxy32"])
+        self.assertEqual([s["dataFolder"] for s in proxies], ["proxy-x64", "proxy-x32"])
 
     def test_the_descriptions_in_docs_install_md_are_the_tables(self):
         text = (REPO_ROOT / "docs" / "install.md").read_text(encoding="utf-8")

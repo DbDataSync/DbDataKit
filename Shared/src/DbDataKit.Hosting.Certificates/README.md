@@ -8,6 +8,8 @@
 
 Decisions
 - The PFX password is random (256-bit) and comes from the injected `ICertificateSecretSource.GetOrCreatePassword`; null/empty is rejected, so there is no empty-password PFX.
+- A server keeps the password of its own self-signed PFX in its secret store: `StoredPfxPassword` is the source, under `dbdatakit:server:tls:pfx-password` (`StoredPfxPassword.ServerCertificate`). It moves a password file an earlier version kept beside the PFX into the store and deletes the file. `DirectoryCertificate` is the certificate of the console, the Workspace and the Runner (`tls.pfx` in the volume) on that source.
+- `ProtectedPasswordFile` reads the Gateway's earlier password files (DPAPI on Windows) when they are moved into the store.
 - The PFX is written to a temp file, passed to the `restrictFileAccess` callback (products plug in their ACL helper), then moved into place.
 - `CertificateExpiry`/`CertificateReadinessProbe` report the rotation state on `/health`.
 - `PlainHttpGuard.Enforce(urls, allowOverride)` refuses `http://` on any non-loopback bind (wildcards included).

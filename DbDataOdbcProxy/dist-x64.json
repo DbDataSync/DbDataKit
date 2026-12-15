@@ -1,0 +1,24 @@
+{
+  "product": "dbdatakit-proxy-x64",
+  "displayName": "DbDataKit ODBC proxy (64-bit)",
+  "description": "The ODBC proxy, 64-bit: a Windows service that reads data sources through this machine's 64-bit ODBC drivers for the services of the console it joins, read-only, over Arrow Flight. Self-contained: needs no .NET runtime.",
+  "homepage": "https://github.com/DbDataSync/DbDataKit/tree/main/DbDataOdbcProxy",
+  "license": "MIT",
+  "platforms": {
+    "win-x64": {
+      "exe": "dbdatakit-proxy-x64.exe"
+    }
+  },
+  "windowsScope": "machine",
+  "globalEnv": [
+    { "name": "DBDATAKIT_DATA", "programData": "DbDataKit" }
+  ],
+  "service": {
+    "register": "service install",
+    "unregister": "service uninstall"
+  },
+  "scoopService": true,
+  "firewall": true,
+  "joinProduct": "proxy-x64",
+  "notes": "Install it with scoop install -g dbdatakit-proxy-x64 from an elevated prompt: the install registers and starts the service DbDataOdbcProxy64, which keeps its settings, certificate and paired consoles in %ProgramData%\\DbDataKit\\proxy-x64, and lets it be reached on the domain and private networks. Join it to a console: choose the ODBC proxy (64-bit) on the console's Add server page (or run dbdatakit-console setup invite proxy-x64 on the console's machine) and run the command it prints on this machine. Uninstalling removes the service and its firewall rule; the folder stays."
+}

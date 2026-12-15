@@ -27,7 +27,7 @@ public static class SuiteServiceRegistration
 
     /// <summary>
     /// The shared service command's inputs for <paramref name="service"/>, run from <paramref name="binaryPath"/> on the data folder
-    /// <paramref name="dataFolder"/>. The console, the Runner and the Workspace are registered with the folder on their command line
+    /// <paramref name="dataFolder"/>. The console, the Runner, the Workspace and the ODBC proxy are registered with the folder on their command line
     /// (<c>server run --repo &lt;folder&gt;</c>); the Gateway is registered as <c>server run</c> and finds its folder from the service's environment, unless
     /// <paramref name="namedDataFolder"/> asks for the folder on its command line as well (<c>--Gateway:DataDirectory=&lt;folder&gt;</c>).
     /// <paramref name="name"/> is the Windows service's name, the table's (<see cref="SuiteService.WindowsName"/>) when null.
@@ -127,6 +127,8 @@ public static class SuiteServiceRegistration
             "The server's state, certificate, package cache and scratch space; Users have no access."),
         "dbdatakit-workspace" => ("Binaries; the service can read and run them but not change them.",
             "The server's identity, paired clients, certificate, projects and workspaces; Users have no access."),
+        "dbdatakit-proxy-x64" or "dbdatakit-proxy-x32" => ("Binaries; the service can read and run them but not change them.",
+            "Settings, paired consoles, the certificate and its protected password; Users have no access."),
         _ => throw new ArgumentException($"'{service.Program}' is not a service of the suite.", nameof(service)),
     };
 }

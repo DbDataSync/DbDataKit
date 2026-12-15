@@ -8,12 +8,16 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Hosting.Systemd;
 using Microsoft.Extensions.Hosting.WindowsServices;
+using Microsoft.Extensions.Logging;
 using DbDataKit.Outbound;
 
 namespace DbDataKit.Hosting;
 
 public static class DbDataHostExtensions
 {
+    /// <summary>The Windows event log's logging provider, by the name logging rules match (its type is Windows-only).</summary>
+    public const string EventLogProvider = "Microsoft.Extensions.Logging.EventLog.EventLogLoggerProvider";
+
     /// <summary>
     /// Standard host wiring: console vs Windows service vs systemd, drain on stop, request limits, health/version
     /// state. Returns the chosen mode. Call <see cref="UseDbDataPipeline"/> and <see cref="MapDbDataEndpoints"/> on the app.
@@ -55,6 +59,9 @@ public static class DbDataHostExtensions
         {
             case HostMode.WindowsService:
                 services.AddWindowsService(o => o.ServiceName = options.ServiceName ?? options.Product);
+                // The Application event log gets warnings and errors only, as the default host gives it; the slim builders every service uses
+                // add no such filter, so each request's information lines would otherwise fill the log.
+                services.Configure<LoggerFilterOptions>(o => o.Rules.Add(new LoggerFilterRule(EventLogProvider, null, null, (_, _, level) => level >= LogLevel.Warning)));
                 break;
             case HostMode.Systemd:
                 services.AddSystemd();
