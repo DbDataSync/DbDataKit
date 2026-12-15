@@ -1,4 +1,28 @@
 ---
+# WSL needs two Windows features, and they are off on a fresh Server 2025: with them off `wsl.exe` is a stub that answers "not installed" to
+# every command, `--install` included. A restart finishes them.
+- name: Turn on the Windows features WSL needs
+  ansible.windows.win_powershell:
+    error_action: stop
+    script: |
+      $Ansible.Changed = $false
+      $restart = $false
+      foreach ($name in 'Microsoft-Windows-Subsystem-Linux', 'VirtualMachinePlatform') {
+          if ((Get-WindowsOptionalFeature -Online -FeatureName $name).State -ne 'Enabled') {
+              $result = Enable-WindowsOptionalFeature -Online -FeatureName $name -All -NoRestart
+              $Ansible.Changed = $true
+              if ($result.RestartNeeded) { $restart = $true }
+          }
+      }
+      $Ansible.Result = @{ restart = $restart }
+  become: true
+  register: wsl_features
+
+- name: Restart to finish the Windows features
+  ansible.windows.win_reboot:
+    reboot_timeout: 1800
+  when: wsl_features.result.restart | default(false)
+
 - name: Read the installed WSL
   ansible.windows.win_powershell:
     error_action: stop

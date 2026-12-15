@@ -63,7 +63,7 @@
       when: sql_server_setup.rc == 3010
 
 - name: Let the network reach SQL Server
-  ansible.windows.win_firewall_rule:
+  community.windows.win_firewall_rule:
     name: Lab SQL Server
     direction: in
     action: allow
