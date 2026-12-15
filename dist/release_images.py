@@ -2,13 +2,14 @@
 """The images of one suite release, and the runtime image the sandbox launcher's files name.
 
 The suite release pushes an image per service (the console, the Gateway, the Runner and the Workspace), the runtime image of sandboxed runs and the
-Gateway's export variant, each to ghcr.io/<owner>/<image>, and pins the PostgreSQL image the host service starts as its state database (`state`).
-This script writes the file that lists them, `images.json`, which the host service's release carries: each image named by its digest, so a machine
-that installs or upgrades the services pulls exactly the images that were released.
+Gateway's export variant, each to ghcr.io/<owner>/<image>, and copies there the PostgreSQL image the host service starts as its state database
+(`state`, ghcr.io/<owner>/dbdatakit-state). This script writes the file that lists them, `images.json`, which the host service's release carries:
+each image named by its digest and all of them in one registry, so a machine that installs or upgrades the services pulls exactly the images that
+were released, from one place.
 
     release_images.py write --version 2026.12.13.1415 --commit <sha> --out images.json \\
         console=ghcr.io/example/dbdatakit-console@sha256:<digest> gateway=... runner=... workspace=... runtime=... gateway-export=... \\
-        state=docker.io/library/postgres@sha256:<digest>
+        state=ghcr.io/example/dbdatakit-state@sha256:<digest>
     release_images.py check images.json
     release_images.py pin-runtime --file sandbox/runtimes.yaml --image ghcr.io/example/dbdatakit-runtime@sha256:<digest>
 
@@ -67,7 +68,19 @@ def problems_of(document):
             found.append(f"`images` names `{name}`, which is not one of {', '.join(REQUIRED + OPTIONAL)}")
         elif not isinstance(image, str) or not PINNED.fullmatch(image):
             found.append(f"`images.{name}` is {image!r}, which is not an image named by its digest (<registry>/<name>@sha256:<64 hex digits>)")
+    # an install pulls every image of a release from the place the console's comes from
+    home = repository_of(images.get("console"))
+    for name, image in images.items():
+        if home and isinstance(image, str) and PINNED.fullmatch(image) and repository_of(image) != home:
+            found.append(f"`images.{name}` is in {repository_of(image)}, and every image of a release is in {home}, where the console's is")
     return found
+
+
+def repository_of(image):
+    """The registry and owner an image is under (`ghcr.io/example` of `ghcr.io/example/dbdatakit-runner@sha256:...`), or None."""
+    if not isinstance(image, str) or "/" not in image.split("@", 1)[0]:
+        return None
+    return image.split("@", 1)[0].rsplit("/", 1)[0]
 
 
 def write(args):

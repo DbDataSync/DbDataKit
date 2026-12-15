@@ -17,7 +17,7 @@ def ref(name, digit="a"):
     return f"ghcr.io/example/dbdatakit-{name}@sha256:{digit * 64}"
 
 
-STATE = "docker.io/library/postgres@sha256:" + "c" * 64
+STATE = ref("state", "c")
 EVERY = {"console": ref("console"), "gateway": ref("gateway"), "runner": ref("runner"), "workspace": ref("workspace"), "runtime": ref("runtime"),
          "state": STATE}
 
@@ -51,6 +51,11 @@ class WriteTests(unittest.TestCase):
             with self.subTest(version=version):
                 _, r = self.write(EVERY, version)
                 self.assertEqual(0, r.returncode, r.stderr)
+
+    def test_an_image_in_another_registry_than_the_console_s_is_refused(self):
+        _, r = self.write(dict(EVERY, state="docker.io/library/postgres@sha256:" + "c" * 64))
+        self.assertNotEqual(0, r.returncode)
+        self.assertIn("`images.state` is in docker.io/library, and every image of a release is in ghcr.io/example", r.stderr)
 
     def test_an_image_named_by_a_tag_is_refused(self):
         _, r = self.write(dict(EVERY, runner="ghcr.io/example/dbdatakit-runner:2026.12.13.1415"))

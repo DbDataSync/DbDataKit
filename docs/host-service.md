@@ -29,7 +29,7 @@ $ cat images.json
     "console": "ghcr.io/example/dbdatakit-console@sha256:5b1f...",
     "runner": "ghcr.io/example/dbdatakit-runner@sha256:9c1e...",
     ...
-    "state": "docker.io/library/postgres@sha256:2a3f..."
+    "state": "ghcr.io/example/dbdatakit-state@sha256:2a3f..."
 ```
 
 ## Install it on Linux
@@ -54,7 +54,7 @@ With the default, the install ends with the suite running:
 $ curl -fsSL https://github.com/DbDataSync/DbDataKit/releases/download/dbdatakit/dist/install.sh | sudo bash -s -- --system
 Installing DbDataKit 2026.12.14.1200 to /opt/dbdatakit
 Installed DbDataKit 2026.12.14.1200.
-Wrote /etc/dbdatakit/host.yaml: the console, the Gateway, the Runner and the Workspace, each from its image of release 2026.12.14.1200, and their state database in a PostgreSQL container the host starts (docker.io/library/postgres@sha256:2a3f...).
+Wrote /etc/dbdatakit/host.yaml: the console, the Gateway, the Runner and the Workspace, each from its image of release 2026.12.14.1200, and their state database in a PostgreSQL container the host starts (ghcr.io/example/dbdatakit-state@sha256:2a3f...).
 Wrote the unit /etc/systemd/system/dbdatakit.service: the host service runs as root.
 Starting the host service: its first start pulls the images, starts the state database and the services, and waits for the console; this takes some minutes.
 console    running, healthy
@@ -78,7 +78,7 @@ The install does these things:
    ```yaml
    state:
      engine: postgres
-     image: docker.io/library/postgres@sha256:2a3f...
+     image: ghcr.io/example/dbdatakit-state@sha256:2a3f...
    ```
 
    The install makes the folder `/etc/dbdatakit` owned by root, with mode 0755.
@@ -460,7 +460,7 @@ The host keeps no copy of a password. The login is given the password as its SCR
 its log. A service whose volume was replaced gets a new password the same way at its next start.
 
 ```
-info: DbDataKit.Host.ServiceHost[0] The host started the state database (postgres@sha256:2a3f…) in the container dbdatakit-state.
+info: DbDataKit.Host.ServiceHost[0] The host started the state database (ghcr.io/example/dbdatakit-state@sha256:2a3f…) in the container dbdatakit-state.
 info: DbDataKit.Host.ServiceHost[0] The host started the runner (sha256:9c1e…) in the container dbdatakit-runner.
 info: DbDataKit.Host.ServiceHost[0] The host made the runner's login dbdatakit_runner_main in the state database and stored its password in the runner's own store.
 ```

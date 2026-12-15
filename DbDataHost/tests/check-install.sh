@@ -146,6 +146,9 @@ done
 echo "$status"
 [[ $(grep -cE "^(console|gateway|runner|workspace) +running, healthy" <<< "$status") == 4 ]] || { echo "the four services did not all answer their health checks"; exit 1; }
 grep -q "^state  *running" <<< "$status" || { echo "the state container does not run"; exit 1; }
+# the state container runs the release's copy of PostgreSQL's image, pulled from the registry every other image of the release is in
+[[ $(docker inspect --format '{{.Config.Image}}' dbdatakit-state) == "${images[state]}" && ${images[state]} == "$registry/dbdatakit-state@"* ]] \
+  || { echo "the state container does not run the release's state image ${images[state]}: $(docker inspect --format '{{.Config.Image}}' dbdatakit-state)"; exit 1; }
 # each service wrote its state section with the login the host made on the state container, whose password the host put in its store
 declare -A logins=([console]=dbdatakit_console [gateway]=dbdatakit_gateway_main [runner]=dbdatakit_runner_main [workspace]=dbdatakit_workspace_main)
 for name in console gateway runner workspace; do

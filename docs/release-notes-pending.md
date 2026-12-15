@@ -1020,3 +1020,12 @@ example the variable names of plan 33 SC31a).
   does not start a SQL Server container. An `images.json` of `release-images/1` is refused naming the file. What to do: to keep the state on your
   own database server, install with `--state-database none` and follow docs/host-service.md, "Your own database server". A machine installed
   before keeps its `host.yaml` at the next install.
+
+## Every image of a release comes from one registry
+
+A release now copies the PostgreSQL image of the state container to `ghcr.io/<owner>/dbdatakit-state`, with the same tags as the suite's images,
+and its `images.json` names that copy by its digest instead of `docker.io/library/postgres`. A machine that installs or upgrades the suite pulls
+every image from `ghcr.io`, so Docker Hub's limits on anonymous pulls never stop an install, and a registry mirror or a list of allowed hosts needs
+only `ghcr.io`. `dist/release_images.py` refuses an `images.json` whose images are not all under the console's registry and owner. A `host.yaml`
+written from an earlier release keeps its `docker.io` state image, which still works, since an upgrade leaves the state container's image as it is;
+a new install writes the copy (docs/releases.md, "The images of a release").

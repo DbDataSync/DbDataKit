@@ -111,14 +111,17 @@ The job `images` of `suite-release.yml` builds the images of `dist/images` from 
 | `ghcr.io/<owner>/dbdatakit-runner` | the Runner |
 | `ghcr.io/<owner>/dbdatakit-workspace` | the Workspace |
 | `ghcr.io/<owner>/dbdatakit-runtime` | the runtime image of sandboxed runs (`dist/images/Dockerfile.runtime`) |
+| `ghcr.io/<owner>/dbdatakit-state` | PostgreSQL's own image `postgres:17` as its tag is at the release, the state database the host service starts |
 
 Before it pushes, the job runs `dist/images/check-images.sh` (no setuid or setgid file, every licence, each service as its own user, the runtime
 image without the services), starts the console's image on a PostgreSQL state database until its health check passes, and starts the export
 image's browser. Each image gets the release's version as its tag; a stable release also moves `latest` (`latest-export` for the export variant).
 
 The host service's release carries `images.json`, which names each image by its digest. It also names `state`, the PostgreSQL image the host service
-starts as the services' state database: the job pulls PostgreSQL's own image `postgres:17` from Docker Hub and pins the digest its tag has at the
-release. `dist/release_images.py` writes and checks the file:
+starts as the services' state database: the job pulls PostgreSQL's own image `postgres:17` from Docker Hub as its tag is at the release and
+pushes it to `ghcr.io/<owner>/dbdatakit-state`, with the same tags as the suite's images. A machine that installs the release then pulls every
+image from one registry, and a registry mirror or an allow-list of hosts needs only `ghcr.io`. `dist/release_images.py` writes and checks the file,
+and refuses an image that is not under the same registry and owner as the console's:
 
 ```json
 {
@@ -131,7 +134,7 @@ release. `dist/release_images.py` writes and checks the file:
     "runner": "ghcr.io/<owner>/dbdatakit-runner@sha256:<digest>",
     "workspace": "ghcr.io/<owner>/dbdatakit-workspace@sha256:<digest>",
     "runtime": "ghcr.io/<owner>/dbdatakit-runtime@sha256:<digest>",
-    "state": "docker.io/library/postgres@sha256:<digest>",
+    "state": "ghcr.io/<owner>/dbdatakit-state@sha256:<digest>",
     "gateway-export": "ghcr.io/<owner>/dbdatakit-gateway@sha256:<digest>"
   }
 }
