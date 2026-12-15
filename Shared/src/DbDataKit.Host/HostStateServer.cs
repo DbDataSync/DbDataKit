@@ -15,8 +15,9 @@ namespace DbDataKit.Host;
 /// PostgreSQL container that shares a network with each service and with no other, makes the database every service keeps its schemas in, and makes
 /// each service's login with a password of its own. The password goes straight from the host into the database (as a SCRAM verifier, so the server
 /// never sees it) and into the service's own secret store, through the service's <c>secret set</c> in its running container, reading standard input;
-/// the host keeps no copy. For an external server the administrator makes the logins (<see cref="Grants"/> prints the statements) and gives each
-/// password once to <see cref="StorePasswordAsync"/>.
+/// the host keeps no copy. On an external server the host makes the logins the same way through an administrator's login given for one command
+/// (<see cref="StateLogins.OnServer"/>), or the administrator makes them (<see cref="Grants"/> prints the statements) and gives each password once
+/// to <see cref="StorePasswordAsync"/>.
 /// Design: docs/host-service.md#the-state-database
 /// </summary>
 public sealed class HostStateServer(HostSettings settings, IServiceContainers platform, ILogger? log = null, TimeProvider? clock = null)
@@ -108,6 +109,9 @@ public sealed class HostStateServer(HostSettings settings, IServiceContainers pl
     public StateContainerSpec Spec(string image, string dataPath) =>
         new(ContainerName, image, VolumeName, dataPath, [.. settings.Services.Select(s => NetworkOf(settings.Prefix, s.Name))], settings.Prefix);
 
+    /// <summary>The logins in the state container <paramref name="state"/>, made by its superuser over the container's own socket.</summary>
+    public IStateLogins ContainerLogins(string state) => new PostgresLogins(new PsqlInContainer(platform, state), HostStateDatabase.ContainerDatabase);
+
     /// <summary>
     /// Makes sure the login of <paramref name="service"/> is in the state container and its password is in the service's own store, in the service's
     /// running container <paramref name="container"/>. When both are there nothing changes. Otherwise the host makes a new password, sets it on the
@@ -117,19 +121,11 @@ public sealed class HostStateServer(HostSettings settings, IServiceContainers pl
     public async Task<bool> EnsureLoginAsync(string state, HostedService service, string container, CancellationToken cancel)
     {
         var login = LoginOf(service.Name);
+        var logins = ContainerLogins(state);
         try
         {
-            var role = await PsqlAsync(state, $"SELECT 'present' FROM pg_roles WHERE rolname = '{login}';\n", cancel, quiet: true);
-            if (role.ExitCode != 0)
-            {
-                log.LogWarning("The host could not look for the {Service}'s login {Login} in the state container: {Problem}", service.Name, login, Output(role));
-                return false;
-            }
-            var listed = await platform.ExecAsync(container, [service.Service.Program, "secret", "list", PasswordSecret], cancel);
-            var stored = listed.ExitCode == 0 && listed.Stdout.Split('\n').Any(line => line.Split(' ', 2)[0].Trim() == PasswordSecret);
-            if (role.Stdout.Contains("present", StringComparison.Ordinal) && stored) return true;
-
-            var (ok, problem) = await SetPasswordAsync(state, service, container, cancel);
+            if (await HasLoginAsync(platform, logins, service, container, cancel)) return true;
+            var (ok, problem) = await SetPasswordAsync(platform, logins, service, container, cancel);
             if (!ok)
             {
                 log.LogWarning("The host could not make the {Service}'s login {Login}: {Problem}", service.Name, login, problem);
@@ -140,28 +136,47 @@ public sealed class HostStateServer(HostSettings settings, IServiceContainers pl
         }
         catch (InvalidOperationException e)
         {
-            log.LogWarning(e, "The host could not make the {Service}'s login in the state database: {Problem}", service.Name, e.Message);
+            log.LogWarning(e, "The host could not make the {Service}'s login {Login} in the state database: {Problem}", service.Name, login, e.Message);
             return false;
         }
     }
 
     /// <summary>
+    /// Whether the login of <paramref name="service"/> is on the server and the service's store, in its running container
+    /// <paramref name="container"/>, holds its password: then the two were given the same password and nothing needs to change.
+    /// </summary>
+    public static async Task<bool> HasLoginAsync(IServiceContainers platform, IStateLogins logins, HostedService service, string container, CancellationToken cancel)
+    {
+        if (!await logins.ExistsAsync(LoginOf(service.Name), cancel)) return false;
+        var listed = await platform.ExecAsync(container, [service.Service.Program, "secret", "list", PasswordSecret], cancel);
+        return listed.ExitCode == 0 && listed.Stdout.Split('\n').Any(line => line.Split(' ', 2)[0].Trim() == PasswordSecret);
+    }
+
+    /// <summary>
+    /// Gives the login of <paramref name="service"/> in the state container <paramref name="state"/> a new password and stores it in the service's
+    /// own store, in the container <paramref name="container"/> that runs the service's program (<see cref="SetPasswordAsync(IServiceContainers, IStateLogins, HostedService, string, CancellationToken)"/>).
+    /// </summary>
+    public Task<(bool Ok, string? Problem)> SetPasswordAsync(string state, HostedService service, string container, CancellationToken cancel) =>
+        SetPasswordAsync(platform, ContainerLogins(state), service, container, cancel);
+
+    /// <summary>
     /// Gives the login of <paramref name="service"/> a new password and stores it in the service's own store, in the container
     /// <paramref name="container"/> that runs the service's program: the login is made first when it is missing (and may make its schemas), its
     /// password set, then the password stored. The login and the store then hold the same password, whatever each held before. Returns the step
-    /// that failed, if one did.
+    /// that failed, if one did. The password is kept nowhere else.
     /// </summary>
-    public async Task<(bool Ok, string? Problem)> SetPasswordAsync(string state, HostedService service, string container, CancellationToken cancel)
+    public static async Task<(bool Ok, string? Problem)> SetPasswordAsync(IServiceContainers platform, IStateLogins logins, HostedService service, string container, CancellationToken cancel)
     {
         var login = LoginOf(service.Name);
         var password = NewPassword();
-        var verifier = ScramVerifier(password, RandomNumberGenerator.GetBytes(16));
-        // the login is made only when it is missing; its password is set either way, so the login and the service's store hold the same one
-        var sql = $"SELECT 'CREATE ROLE {login} LOGIN' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = '{login}')\\gexec\n" +
-            $"ALTER ROLE {login} LOGIN PASSWORD '{verifier}';\n" +
-            $"GRANT CREATE ON DATABASE {HostStateDatabase.ContainerDatabase} TO {login};\n";
-        var set = await PsqlAsync(state, sql, cancel);
-        if (set.ExitCode != 0) return (false, $"the login {login} could not be given its password in the state container: {Output(set)}");
+        try
+        {
+            await logins.SetPasswordAsync(login, password, cancel);
+        }
+        catch (InvalidOperationException e)
+        {
+            return (false, $"the login {login} could not be given its password: {e.Message}");
+        }
         var (ok, problem) = await StorePasswordAsync(platform, container, service, password, cancel);
         return ok ? (true, null) : (false, $"the login {login} has its new password, and the host could not store its password in the {service.Name}'s store: {problem}");
     }
@@ -192,7 +207,7 @@ public sealed class HostStateServer(HostSettings settings, IServiceContainers pl
                 $"CREATE LOGIN [{login}] WITH PASSWORD = N'<the {service}''s password>';",
                 $"USE [{database}];",
                 $"CREATE USER [{login}] FOR LOGIN [{login}];",
-                $"GRANT CREATE SCHEMA, CREATE TABLE TO [{login}];",
+                .. SqlServerGrants(login).Select(g => g + ";"),
             ]
             :
             [
@@ -203,6 +218,9 @@ public sealed class HostStateServer(HostSettings settings, IServiceContainers pl
             ];
     }
 
+    /// <summary>The rights a service's user has in a SQL Server state database: to make its schemas and its tables, which it then owns.</summary>
+    public static IReadOnlyList<string> SqlServerGrants(string login) => [$"GRANT CREATE SCHEMA, CREATE TABLE TO [{login.Replace("]", "]]", StringComparison.Ordinal)}]"];
+
     /// <summary>The database a connection names (<c>Database</c> or <c>Initial Catalog</c>), or <c>dbdatakit</c> when it names none.</summary>
     public static string DatabaseOf(string connection)
     {
@@ -212,9 +230,18 @@ public sealed class HostStateServer(HostSettings settings, IServiceContainers pl
         return HostStateDatabase.ContainerDatabase;
     }
 
-    /// <summary>A new password: 32 random bytes, in the URL-safe base64 alphabet, so it needs no quoting in a connection.</summary>
-    public static string NewPassword() =>
-        Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+    /// <summary>
+    /// A new password: 32 random bytes, in the URL-safe base64 alphabet, so it needs no quoting in a connection. It always has an upper-case and a
+    /// lower-case letter and a digit, which SQL Server's password policy asks of a login on a server that checks it.
+    /// </summary>
+    public static string NewPassword()
+    {
+        while (true)
+        {
+            var password = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+            if (password.Any(char.IsAsciiLetterUpper) && password.Any(char.IsAsciiLetterLower) && password.Any(char.IsAsciiDigit)) return password;
+        }
+    }
 
     /// <summary>
     /// The SCRAM-SHA-256 verifier PostgreSQL keeps for <paramref name="password"/> (RFC 5802 and 7677, with 4096 iterations, PostgreSQL's own default):
@@ -255,8 +282,8 @@ public sealed class HostStateServer(HostSettings settings, IServiceContainers pl
     }
 
     // runs SQL as the superuser over the container's own socket, with the statements on standard input
-    private Task<(int ExitCode, string Stdout, string Stderr)> PsqlAsync(string id, string sql, CancellationToken cancel, bool quiet = false) =>
-        platform.ExecAsync(id, ["psql", "-X", "-q", "-v", "ON_ERROR_STOP=1", "-U", Superuser, "-d", PostgresDefaults.Database, .. quiet ? (string[])["-tA"] : []], Encoding.UTF8.GetBytes(sql), cancel);
+    private Task<(int ExitCode, string Stdout, string Stderr)> PsqlAsync(string id, string sql, CancellationToken cancel) =>
+        platform.ExecAsync(id, ["psql", "-X", "-q", "-v", "ON_ERROR_STOP=1", "-U", Superuser, "-d", PostgresDefaults.Database], Encoding.UTF8.GetBytes(sql), cancel);
 
     private static string Output((int ExitCode, string Stdout, string Stderr) result) =>
         (result.Stderr.Trim() + " " + result.Stdout.Trim()).Trim() is { Length: > 400 } longer ? longer[..400] + "..." : (result.Stderr.Trim() + " " + result.Stdout.Trim()).Trim();

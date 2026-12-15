@@ -38,6 +38,15 @@ class PlanStatus(PlanRepo, unittest.TestCase):
         self.assertIn("READY: A person does the thing from start to end.", out)
         self.assertIn("merged 2, in progress 1, blocked 1, not started 3", out)
 
+    def test_merged_counts_on_dev_by_default_and_base_names_another_branch(self):
+        self.add_plan("READY", "ALPHABETA-1")
+        self.assertTrue(self.status_of()[0]["ALPHABETA-1"].startswith("merged"))
+        # main holds only the first commit, from before the task landed: counted on main, the task is not merged
+        git(self.work, "push", "origin", "dev~4:refs/heads/main")
+        git(self.work, "fetch", "-q", "origin")
+        status, out = self.status_of("--base", "main")
+        self.assertTrue(status["ALPHABETA-1"].startswith("unknown"), out)
+
     def test_an_id_that_only_starts_like_a_merged_one_is_not_merged(self):
         self.assertFalse(plan_status.named_by("ALPHABETA-1", ["ALPHABETA-10: x", "ALPHABETA-1x"]))
         self.assertTrue(plan_status.named_by("ALPHABETA-1", ["ALPHABETA-1: x"]))
@@ -45,16 +54,16 @@ class PlanStatus(PlanRepo, unittest.TestCase):
 
     def test_remote_reads_the_branches_from_the_remote_not_the_local_refs(self):
         self.add_plan("READY", "ALPHABETA-5")
-        git(self.work, "push", "origin", "main:refs/heads/backup/alphabeta-5")
+        git(self.work, "push", "origin", "dev:refs/heads/backup/alphabeta-5")
         git(self.work, "update-ref", "-d", "refs/remotes/origin/backup/alphabeta-5")
         self.assertTrue(self.status_of()[0]["ALPHABETA-5"].startswith("not started"))
         self.assertTrue(self.status_of("--remote")[0]["ALPHABETA-5"].startswith("in progress"))
 
-    def test_without_origin_main_it_says_so_and_shows_nothing_merged(self):
+    def test_without_origin_dev_it_says_so_and_shows_nothing_merged(self):
         self.add_plan("READY", "ALPHABETA-1", "ALPHABETA-2", push=False)
-        git(self.work, "update-ref", "-d", "refs/remotes/origin/main")
+        git(self.work, "update-ref", "-d", "refs/remotes/origin/dev")
         status, out = self.status_of()
-        self.assertIn("origin/main is missing", out)
+        self.assertIn("origin/dev is missing", out)
         self.assertTrue(status["ALPHABETA-1"].startswith("unknown"), out)
         self.assertIn("unknown 1", out)
 

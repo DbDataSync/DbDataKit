@@ -348,6 +348,7 @@ public sealed class ServiceHostTests : IDisposable
                     Sql.Add(input);
                     var asked = System.Text.RegularExpressions.Regex.Match(input, "^SELECT 'present' FROM pg_roles WHERE rolname = '([a-z_]+)';");
                     if (asked.Success) return (0, Logins.ContainsKey(asked.Groups[1].Value) ? "present\n" : "", "");
+                    if (input.StartsWith("SELECT 'present' FROM pg_database WHERE datname = 'dbdatakit';", StringComparison.Ordinal)) return (0, "present\n", "");
                     foreach (System.Text.RegularExpressions.Match set in System.Text.RegularExpressions.Regex.Matches(input, "ALTER ROLE ([a-z_]+) LOGIN PASSWORD '([^']+)'"))
                         Logins[set.Groups[1].Value] = set.Groups[2].Value;
                     return (0, "", "");
@@ -500,6 +501,87 @@ public sealed class ServiceHostTests : IDisposable
         Assert.Contains(stored, p => p.Key != runner && p.Value == "second");
         Assert.Null(await platform.FindAsync("test-runner-state-reset", Cancel));
         Assert.Equal(ServiceContainerState.Running, (await platform.FindAsync(runner, Cancel))!.State);
+    }
+
+    /// <summary>An external server's logins in memory, as an administrator's login makes them: each login with the password it was given last.</summary>
+    private sealed class FakeServer : IStateLogins
+    {
+        public Dictionary<string, string> Passwords { get; } = [];
+        public string? Refuse { get; set; }
+
+        public string Database => "suite";
+
+        public Task<bool> ExistsAsync(string login, CancellationToken cancel) =>
+            Refuse is { } refused ? throw new InvalidOperationException(refused) : Task.FromResult(Passwords.ContainsKey(login));
+
+        public Task SetPasswordAsync(string login, string password, CancellationToken cancel)
+        {
+            if (Refuse is { } refused) throw new InvalidOperationException(refused);
+            Passwords[login] = password;
+            return Task.CompletedTask;
+        }
+    }
+
+    [Fact]
+    public async Task On_an_external_server_the_host_makes_each_login_through_an_administrator_s_login_and_stores_its_password_in_the_service_s_store()
+    {
+        if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
+        var platform = Platform();
+        var stored = new Dictionary<string, string>();
+        platform.Exec = (id, command) => command is [_, "secret", "list", HostStateServer.PasswordSecret]
+            ? (0, stored.ContainsKey(id) ? $"{HostStateServer.PasswordSecret}  written 2026-12-14 10:00 UTC  key k1\n" : "", "")
+            : (127, "", "no such command");
+        platform.ExecInput = (id, command, input) =>
+        {
+            if (command is not [_, "secret", "set", HostStateServer.PasswordSecret, "--stdin"]) return (127, "", "no such command");
+            stored[id] = input.TrimEnd('\n');
+            return (0, "", "");
+        };
+        var settings = Settings(SuiteServices.Runner, SuiteServices.Workspace) with { State = new HostStateDatabase(EngineNames.Postgres, "Host=db.example.com;Database=suite") };
+        var server = new FakeServer();
+        var host = new ServiceHost(settings, platform);
+
+        // before the host service made the containers, nothing changes on the server: the password would have no store to go to
+        var (step, problem) = await host.MakeStateLoginAsync(settings.Services[0], server, Cancel);
+        Assert.Equal(StateLoginStep.Failed, step);
+        Assert.Contains("has no container of this host yet", problem);
+        Assert.Empty(server.Passwords);
+
+        var statuses = await host.StartAsync(Cancel);
+        var (runner, workspace) = (statuses[0].Container!, statuses[1].Container!);
+
+        // each service waits at its state step: its login is made with a password of its own, which goes into its running container
+        Assert.Equal((StateLoginStep.Made, (string?)null), await host.MakeStateLoginAsync(settings.Services[0], server, Cancel));
+        Assert.Equal((StateLoginStep.Made, (string?)null), await host.MakeStateLoginAsync(settings.Services[1], server, Cancel));
+        Assert.Equal(server.Passwords["dbdatakit_runner_main"], stored[runner]);
+        Assert.Equal(server.Passwords["dbdatakit_workspace_main"], stored[workspace]);
+        Assert.NotEqual(stored[runner], stored[workspace]);
+
+        // made again, a login whose password the running service holds is kept
+        var password = stored[runner];
+        Assert.Equal((StateLoginStep.Kept, (string?)null), await host.MakeStateLoginAsync(settings.Services[0], server, Cancel));
+        Assert.Equal(password, server.Passwords["dbdatakit_runner_main"]);
+
+        // a login dropped on the server is made again with a new password
+        server.Passwords.Remove("dbdatakit_runner_main");
+        Assert.Equal(StateLoginStep.Made, (await host.MakeStateLoginAsync(settings.Services[0], server, Cancel)).Step);
+        Assert.NotEqual(password, stored[runner]);
+        Assert.Equal(server.Passwords["dbdatakit_runner_main"], stored[runner]);
+
+        // a reset through the administrator's login: a new password, stored from a container of the Runner's image, and the Runner starts again
+        password = stored[runner];
+        Assert.Null(await host.ResetStateLoginAsync(settings.Services[0], Cancel, server));
+        Assert.NotEqual(password, server.Passwords["dbdatakit_runner_main"]);
+        Assert.Contains(stored, p => p.Key != runner && p.Key != workspace && p.Value == server.Passwords["dbdatakit_runner_main"]);
+        Assert.Equal(ServiceContainerState.Running, (await platform.FindAsync(runner, Cancel))!.State);
+
+        // a server that refuses the administrator says why, and the store is not changed
+        server.Refuse = "The host could not sign in to the state server as dbadmin: password authentication failed";
+        var before = stored[workspace];
+        (step, problem) = await host.MakeStateLoginAsync(settings.Services[1], server, Cancel);
+        Assert.Equal(StateLoginStep.Failed, step);
+        Assert.Contains("password authentication failed", problem);
+        Assert.Equal(before, stored[workspace]);
     }
 
     [Fact]

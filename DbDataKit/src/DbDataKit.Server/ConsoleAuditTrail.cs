@@ -71,6 +71,11 @@ public static partial class ConsoleAuditTrail
         if (HttpMethods.IsPut(method) && StateConnectionOf().Match(path) is { Success: true } saved) return new Rule("state.connection.save", "state_connection", Uri.UnescapeDataString(saved.Groups[1].Value));
         if (HttpMethods.IsDelete(method) && StateConnectionOf().Match(path) is { Success: true } removed) return new Rule("state.connection.remove", "state_connection", Uri.UnescapeDataString(removed.Groups[1].Value));
 
+        // an upgrade, a rollback or a finish the console asks the host service for
+        if (HttpMethods.IsPost(method) && path.Equals("/api/host/upgrade", StringComparison.OrdinalIgnoreCase)) return new Rule("host.upgrade", "path", path);
+        if (HttpMethods.IsPost(method) && path.Equals("/api/host/rollback", StringComparison.OrdinalIgnoreCase)) return new Rule("host.rollback", "path", path);
+        if (HttpMethods.IsPost(method) && path.Equals("/api/host/finish", StringComparison.OrdinalIgnoreCase)) return new Rule("host.finish", "path", path);
+
         // any other change made through the console's own API (state connections, a copy of a connection, an upgrade, the runner's settings)
         if (HttpMethods.IsPost(method) && ReadingSegments.Contains(path.Split('/')[^1])) return null;
         return new Rule("console.write", "path", path);
