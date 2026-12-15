@@ -18,6 +18,21 @@ public class ProviderTests
     }
 
     [Fact]
+    public async Task Lazy_OpensItsProviderOnlyForASecretReference()
+    {
+        var opened = 0;
+        var lazy = new LazySecretProvider("store", () => { opened++; return new EnvSecretProvider(Env(("DBDATAKIT_SECRET_DBDATAKIT_SERVER_STATE_HOST", "pw"))); });
+        var chain = new SecretResolverChain([lazy, new EnvSecretProvider(Env(("DBDATAKIT_STATE_LOGIN_PASSWORD", "from-env")))]);
+
+        Assert.Equal("from-env", (await chain.ResolveAsync(SecretRef.Parse("env:DBDATAKIT_STATE_LOGIN_PASSWORD"))).RevealString());
+        Assert.Equal(0, opened);
+
+        Assert.Equal("pw", (await chain.ResolveAsync(SecretRef.Parse("secret:dbdatakit:server:state:host"))).RevealString());
+        Assert.Equal("pw", (await chain.ResolveAsync(SecretRef.Parse("secret:dbdatakit:server:state:host"))).RevealString());
+        Assert.Equal(1, opened);
+    }
+
+    [Fact]
     public async Task Env_ResolvesEnvRef_AndSecretViaDefaultMapping()
     {
         var p = new EnvSecretProvider(Env(("MY_VAR", "v1"), ("DBDATAKIT_SECRET_DBDATAKIT_SYNC_CONNECTION_ERP", "v2")));

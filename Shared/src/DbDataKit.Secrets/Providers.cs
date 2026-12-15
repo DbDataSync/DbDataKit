@@ -81,3 +81,19 @@ public sealed class FileSecretProvider(FileSecretOptions? options = null) : ISec
         return text.Length == 0 ? null : SecretValue.From(text);
     }
 }
+
+/// <summary>
+/// A provider made on first use: <paramref name="open"/> runs the first time a <c>secret:</c> reference is asked about, never for an <c>env:</c> one. A
+/// command that reads a service's state with a password in the environment then never opens the service's store, which another account may own (root
+/// reading a service's files on Linux, where the key ring refuses a key file another user owns).
+/// </summary>
+public sealed class LazySecretProvider(string name, Func<ISecretProvider> open) : ISecretProvider
+{
+    private readonly Lazy<ISecretProvider> _provider = new(open, LazyThreadSafetyMode.ExecutionAndPublication);
+
+    public string Name => name;
+
+    public bool CanHandle(SecretRef reference) => reference.Kind == SecretRefKind.Secret && _provider.Value.CanHandle(reference);
+
+    public ValueTask<SecretValue?> TryResolveAsync(SecretRef reference, CancellationToken ct = default) => _provider.Value.TryResolveAsync(reference, ct);
+}
