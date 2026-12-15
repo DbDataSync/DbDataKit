@@ -24,7 +24,9 @@ Any conversation the owner chats with. Several may run at once, on any machine. 
   before anything changes;
 - talks with the owner, designs, and writes and changes planning: subject files, proposed decisions, open designs (on a `planning/<topic>` branch when
   the change is not part of a subject's task);
-- starts workers and reviewers, and brings their results, defaults and questions to the owner;
+- starts workers and reviewers, and brings their results, significant choices and questions to the owner before the batch merges;
+- sends a problem it sees in a report back to that worker, or to a worker on the same branch, to be fixed now, and does not write it up as a task or
+  ask the owner whether to;
 - starts every worker and reviewer with `isolation: "worktree"`, so none works in the session's checkout, and names in the brief a branch that no
   other checkout has open;
 - **does no product code work**: it writes no product code, fixes no tests and resolves no merge conflicts. A failing test or a conflict goes to a worker
@@ -51,8 +53,7 @@ subject keep colliding, the subject is split into two subjects (the owner's call
 - **keeps one thread**: while a question is waiting for the owner's answer, the session sends nothing else about another item. A worker or
   reviewer result that arrives meanwhile is held, and reported in one line after the answer is handled. A question already asked is not asked
   again, and an answer is handled before anything new is said. Items are always named with their subject (`<SLUG>-P<n>`, never `P<n>` alone);
-- **re-checks every open question and default before showing it, and again after each answer**. It reads each open proposal and each default a
-  worker took against what the owner has decided since the text was written (answers, settings removed or renamed, paths moved, tasks added). One
+- **re-checks every open question and proposal before showing it, and again after each answer**. It reads each open proposal against what the owner has decided since the text was written (answers, settings removed or renamed, paths moved, tasks added). One
   that an answer decided, replaced or made meaningless is not shown: in the same change it is removed or rewritten, and what it still says that
   matters goes into the task or open design that now carries it. The owner is shown only what is still open, in terms of the current plan;
 - **shows the exact text it proposes for docs and planning** (a paragraph of a product doc, a section of a subject file, a rule in this file or
@@ -90,7 +91,8 @@ A subagent (`.claude/agents/worker.md`) limited to one subject, often one task. 
 - before it builds, checks its task against the code: work the task plans that is already built is reported to the session (a task that re-plans
   built work goes to the owner as a proposed decision, never silently dropped or rebuilt);
 - builds its tasks on its branch `backup/<slug>-<n>` and keeps the task's wip file (below);
-- reports its defaults and questions back to the session that started it, and **never decides**: a default it takes is a proposal until the owner answers;
+- decides what its task's design leaves open and builds what it recommends, in full; brings to the session only significant choices (`worker.md`
+  says which) and questions only the owner can answer, as proposals; fixes what it finds in its area on the same branch;
 - edits only its subject file and the code and docs its tasks need; it edits another subject's file only to clear references to a task it finished (Task rows), and never edits `planning/README.md`;
 - starts each commit message with the task id (`<SLUG>-<n>: ...`), reads `docs/ci-lessons.md` before it pushes and runs the repository checks;
 - merges `next` into its branch whenever `next` moves (`next` always contains `main`); it never rewrites a pushed branch (no amend, squash, rebase or reset of pushed commits).
@@ -203,7 +205,7 @@ A session may read anything, and build or run something only to answer a questio
 change an environment are used the same way: after the plan names the change and the owner has agreed it.
 
 **One worker on a subject.** The session starts a worker on a task. The worker creates `backup/<slug>-<n>` from `next`, builds, commits with the task id,
-pushes at every stopping point, keeps the wip file, and reports defaults and questions to the session, which takes them to the owner. When the task is
+pushes at every stopping point, keeps the wip file, and reports significant choices and questions to the session, which takes them to the owner. When the task is
 done, the worker resolves the wip file and reports the branch ready. When the owner says so, the reviewer takes the branch into the next batch.
 
 **Several workers on one subject.** The session starts one worker per task, on separate tasks that do not change the same code (otherwise the second waits
@@ -215,7 +217,7 @@ owner as a proposed decision in the subject that came second.
 
 ## Proposed decisions and answers
 
-1. An open question or a default a worker took goes into its wip file, and back to the session that started it.
+1. A significant choice or an open question goes into the worker's wip file, and back to the session that started it.
 2. If the owner has not answered when the task is ready, it becomes a proposed decision `<SLUG>-P<n>` in the subject file. A proposal that keeps or extends code a plan removes or replaces says which plan it conflicts with.
 3. The owner may answer anywhere: in the subject's session or in another one. Whoever hears the answer outside the subject's session (the reviewer, or
    the session) writes the owner's exact words under the proposal: `Answer from the owner, <date>: ...`. The next session or worker for that subject acts
@@ -229,6 +231,13 @@ owner as a proposed decision in the subject that came second.
 
 A subject file never holds decided content beyond its goal, its tasks, its open designs and recorded answers waiting to be acted on; a product doc never
 holds a worker's default.
+
+## Follow-up work
+
+Work found while doing a task is done in that task. A task row is added only by the owner's request, or when the work cannot be done now, and then
+its row says why under "Why not now:": it needs something not at hand (the owner's lab, a release, hardware), it is in another area that is being
+changed, or it is a new feature the owner should weigh. "The better option is larger" is never a reason. The status page counts where new task rows
+come from; the session shows the owner that count once a week.
 
 ## Open designs
 
@@ -287,7 +296,7 @@ Before it merges a pull request into `next` (or into `main`, for one opened befo
   says the product does;
 - every proposal removed from a subject file is backed by a recorded owner answer (`Answer from the owner, ...` in the subject file or what the owner said
   in the session, cited) and a commit `answered by the owner: ...`; no worker default reached a product doc or the subject's tasks as settled; new
-  proposals and defaults are named to the session;
+  proposals are named to the session;
 - every removed piece of design text says, in its commit message, where it went;
 - a subject that changes the architecture has its entry in "Planned architecture changes" of `docs/architecture.md`, marked Planned or In
   progress as its tasks stand, and a landed task shortened its entry and described what it built;

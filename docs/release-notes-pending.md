@@ -162,7 +162,7 @@ release moves the entries into its notes and empties this file.
 
 ## A service's state password made again in one step
 
-- **New: `dbdatakit state reset <service>` gives a service's login in the state container the host starts a new password and stores it in the service's own store.** When the login and the store no longer hold the same password, the service stops at its state step with "password authentication failed" and the host restarts it again and again. The command stops the service, stores the new password from a short-lived container of the service's image that runs nothing of the service (`dbdatakit-<service>-state-reset`, no network), then starts the service again. What to do: nothing; run it when a service keeps failing its state login. On an external server, set the password there and use `dbdatakit state password <service>`.
+- **New: `dbdatakit state reset <service>` gives a service's login in the state container the host starts a new password and stores it in the service's own store.** When the login and the store no longer hold the same password, the service stops at its state step with "password authentication failed" and the host restarts it again and again. The command stops the service, stores the new password from a short-lived container of the service's image that runs nothing of the service (`dbdatakit-<service>-state-reset`, no network), then starts the service again. What to do: nothing; run it when a service keeps failing its state login. On an external server, set the password there and use `dbdatakit state password <service>`, which now also works while the service keeps stopping at its state step: it stores the password through the same short-lived container.
 
 ## A Runner's slots bound from its command line
 

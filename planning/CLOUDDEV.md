@@ -136,43 +136,13 @@ offers the running instance's MCP endpoints to the session through a development
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
+| CLOUDDEV-14 | One copy of the steps that build the services' programs for the images: `dist/images/build-programs.sh <folder>` holds them, the `build` stage of `dist/images/Dockerfile.base` runs it, and `docs/cloud-dev.md`, "The images under the host service", step 2 is that one command | none | S | the images job builds through the script, and the doc's step 2 names it |
 
 ## Needs from other subjects
 
 None.
 
 ## Proposed decisions
-
-### CLOUDDEV-P27: one copy of the steps that build the services' programs for the images (default, awaiting the owner)
-
-Example: Ana adds a step to the stage `build` of `dist/images/Dockerfile.base` (a new file copied beside the Gateway). CI's images pass. A developer in
-a cloud session follows `docs/cloud-dev.md`, "The images under the host service", whose step 2 runs the same commands on the machine because the
-build's containers cannot download over https there. Ana's new step is not in the doc, so the developer's Gateway image lacks the file.
-
-Options:
-
-- (a) Built: the commands of the stage `build` are written out in `docs/cloud-dev.md` and say to compare them with the stage when it changes.
-  Nothing else changes.
-- (b) A script, `dist/images/build-programs.sh <folder>`, holds the steps once; the stage `build` runs it and the doc's step 2 is that one command.
-  It changes `dist/images` and the Dockerfile, which this documentation task did not change, so it is a task of its own (about S).
-
-Recommendation: (b), so the doc's route cannot fall behind the Dockerfile.
-
-### CLOUDDEV-P28: what CLAUDE.md says a cloud session's image builds cannot do (awaiting the owner)
-
-Example: a worker reads CLAUDE.md, "an `apt-get` inside a build fails with 403", and rewrites a Dockerfile to avoid apt. In the session of
-2026-12-14 the base image's `apt-install.sh` installed its packages from Ubuntu's mirror over http inside `docker build`; what failed were the
-downloads over https (`npm ci`, and `curl: (60) SSL certificate problem: self-signed certificate in certificate chain` for Bun, DuckDB and the
-polyglot-sql library), because the build's containers do not trust the session proxy's certificate. `docs/cloud-dev.md` now says both, and the
-route around them.
-
-Options:
-
-- (a) The owner changes CLAUDE.md's Docker note: downloads over https inside a build fail on the proxy's certificate, an `apt-get` over http may work
-  or be refused depending on the environment's network, and the images are built as `docs/cloud-dev.md`, "The images under the host service" says.
-- (b) CLAUDE.md stays as it is.
-
-Recommendation: (a). CLAUDE.md changes only with the owner's approval, so no worker changes it.
 
 ## Shared areas touched
 
