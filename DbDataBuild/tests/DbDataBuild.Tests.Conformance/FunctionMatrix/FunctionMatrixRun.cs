@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using Xunit;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Conformance.FunctionMatrix;
 
@@ -22,7 +23,7 @@ public sealed class OverloadResult(FunctionOverload function)
     public bool FabricCompared { get; set; }
     public bool RunOnly { get; set; }
     /// <summary>Per target: how many variants ended in each combined outcome.</summary>
-    public Dictionary<string, Dictionary<string, int>> Counts { get; } = new() { ["sqlserver"] = [], ["postgres"] = [] };
+    public Dictionary<string, Dictionary<string, int>> Counts { get; } = new() { [EngineNames.SqlServer] = [], [EngineNames.Postgres] = [] };
 }
 
 /// <summary>
@@ -31,7 +32,7 @@ public sealed class OverloadResult(FunctionOverload function)
 /// </summary>
 public class FunctionMatrixRun
 {
-    private static readonly string[] Engines = ["sqlserver", "postgres"];
+    private static readonly string[] Engines = [EngineNames.SqlServer, EngineNames.Postgres];
 
     /// <summary>Called by name: the answer depends on the clock, the session, randomness, or on the order of rows, so the values are not compared (the call must still run).</summary>
     private static readonly HashSet<string> RunOnlyFunctions = new(StringComparer.Ordinal)
@@ -71,10 +72,10 @@ public class FunctionMatrixRun
 
         var meta = new Dictionary<string, string>
         {
-            ["sqlserver"] = ((string?)await x.SqlServer.ScalarAsync("SELECT @@VERSION"))?.Split('\n')[0].Trim() ?? "",
+            [EngineNames.SqlServer] = ((string?)await x.SqlServer.ScalarAsync("SELECT @@VERSION"))?.Split('\n')[0].Trim() ?? "",
             ["sqlserver_tool_version_setting"] = "16 (the T-SQL of SQL Server 2022)",
-            ["postgres"] = (string?)await x.Postgres.ScalarAsync("SELECT version()") ?? "",
-            ["fabric"] = "not run",
+            [EngineNames.Postgres] = (string?)await x.Postgres.ScalarAsync("SELECT version()") ?? "",
+            [EngineNames.Fabric] = "not run",
         };
         FunctionMatrixCsv.Write(outDir!, version, results, tables, meta);
     }
@@ -136,7 +137,7 @@ public class FunctionMatrixRun
             var outcomes = new Dictionary<string, TargetOutcome>();
             foreach (var t in Engines) outcomes[t] = await OutcomeFor(f, v, sql, t, st, duck, x, pipeline, result);
             perVariant.Add((v, sql, outcomes, duckStatus));
-            if (st.Targets.TryGetValue("fabric", out var fabric) && st.Targets.TryGetValue("sqlserver", out var mssql) && fabric.Final != null && mssql.Final != null)
+            if (st.Targets.TryGetValue(EngineNames.Fabric, out var fabric) && st.Targets.TryGetValue(EngineNames.SqlServer, out var mssql) && fabric.Final != null && mssql.Final != null)
             {
                 result.FabricCompared = true;
                 if (fabric.Final != mssql.Final) result.FabricSameText = false;

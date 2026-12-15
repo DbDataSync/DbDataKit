@@ -2,6 +2,7 @@ using DbDataBuild.Cli;
 using DbDataBuild.Core;
 using DbDataBuild.Models;
 using static DbDataBuild.Tests.Unit.TestSupport;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;
 
@@ -100,7 +101,7 @@ public class QueryHeadTests
         var render = new StringWriter(); var err = new StringWriter();
         Assert.Equal(0, CliApp.Run(["project", "compile", "--project", dir], render, err, environment: _ => null));
         Assert.Contains("FROM staging.orders", File.ReadAllText(Path.Combine(dir, "rendered", "lowered", "marts.fct", "lowered.sql")));
-        var script = File.ReadAllText(Path.Combine(dir, "rendered", "sqlserver", "marts.fct", "load.default.sql"));
+        var script = File.ReadAllText(Path.Combine(dir, "rendered", EngineNames.SqlServer, "marts.fct", "load.default.sql"));
         Assert.Contains("order_id", script);                                                     // the load is by the unique key the head gave
         Assert.Contains("delete_insert_by_key", script);
     }

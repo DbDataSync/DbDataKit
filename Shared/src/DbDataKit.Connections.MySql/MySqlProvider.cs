@@ -76,7 +76,7 @@ public sealed class MySqlProvider : DbProviderBase
 {
     /// <summary><c>SET SESSION TRANSACTION READ ONLY</c> after open. The session can undo it, so this stops accidents, not a hostile statement: pair it with a read-only account.</summary>
     public static ReadOnlySession ReadOnlyRecipe { get; } = new(
-        "mysql", ReadOnlyEnforcement.SessionDefault, ["SET SESSION TRANSACTION READ ONLY"], null,
+        EngineNames.MySql, ReadOnlyEnforcement.SessionDefault, ["SET SESSION TRANSACTION READ ONLY"], null,
         "A session can undo it. Use a read-only account for enforcement.");
 
     public MySqlProvider(DialectCatalog? dialects = null)

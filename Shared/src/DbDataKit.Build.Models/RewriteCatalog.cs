@@ -1,4 +1,5 @@
 using DbDataBuild.Core;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Models;
 
@@ -24,7 +25,7 @@ public static class RewriteCatalog
     private static readonly string[] Both = [TargetNames.SqlServer, TargetNames.Fabric, TargetNames.Postgres];
     private static readonly string[] None = [];
     private static readonly string[] Spark = ["spark"];
-    private static readonly string[] Oracle = ["oracle"];
+    private static readonly string[] Oracle = [EngineNames.Oracle];
     private static readonly string[] SqlServer17 = [TargetNames.SqlServer];      // SQL Server 2025 and later: version 17 in `targets.sqlserver.version`
     private static readonly string[] BigQuery = ["bigquery"];
 

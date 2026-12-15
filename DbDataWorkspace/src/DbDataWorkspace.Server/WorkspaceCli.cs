@@ -92,7 +92,7 @@ public static class WorkspaceCli
             var directory = Path.GetFullPath(args.Get("repo") ?? WorkspaceSettings.DefaultDirectory(environment));
             return DbDataKit.State.Cli.StateTarget.From(WorkspaceState.Resolve(directory, environment, args.Get("engine"), engineFlagName: "--engine"), Path.Combine(WorkspaceSettings.VolumeOf(directory, environment), WorkspaceState.FileName), () => WorkspaceState.Secrets(directory, environment), WorkspaceState.SettingsFile(directory));
         },
-        WorkspaceState.Modules, WorkspaceState.Scope, ["engine", "repo"], "[--engine mssql|postgres] [--repo <server directory>]") { ServerEnginesOnly = true });
+        WorkspaceState.Modules, WorkspaceState.Scope, ["engine", "repo"], "[--engine sqlserver|postgres] [--repo <server directory>]") { ServerEnginesOnly = true });
 
     /// <summary>The server's certificate is self-signed, so a probe of its own address cannot validate it; it is accepted for a loopback address only, where the answer is this machine and the probe reads a status code and no body.</summary>
     private static HttpClient LoopbackTolerantClient() => new(new HttpClientHandler
@@ -122,7 +122,7 @@ public static class WorkspaceCli
         var parsed = CliArgs.Parse(args, new HashSet<string> { FolderPermissions.FlagName, DevelopmentFlag.FlagName }, new HashSet<string> { "repo", "listen", "state-engine", "state-connection" });
         if (parsed.Unknown.Count > 0 || parsed.Words.Count > 0)
         {
-            await context.Error.WriteLineAsync($"Unexpected: {string.Join(' ', parsed.Unknown.Concat(parsed.Words))}. Usage: server run [--repo <server directory>] [--listen https://<address>:<port>] [--state-engine mssql|postgres --state-connection <connection string>] [--skip-folder-permissions-check] [--development].");
+            await context.Error.WriteLineAsync($"Unexpected: {string.Join(' ', parsed.Unknown.Concat(parsed.Words))}. Usage: server run [--repo <server directory>] [--listen https://<address>:<port>] [--state-engine sqlserver|postgres --state-connection <connection string>] [--skip-folder-permissions-check] [--development].");
             return CliExit.Usage;
         }
         IReadOnlyList<Uri>? listenFlag = null;

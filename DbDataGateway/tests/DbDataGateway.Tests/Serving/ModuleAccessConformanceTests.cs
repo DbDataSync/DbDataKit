@@ -1,5 +1,6 @@
 using DbDataKit.Serving.Conformance;
 using DbDataGateway.Tests.Config;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataGateway.Tests.Serving;
 
@@ -13,9 +14,9 @@ namespace DbDataGateway.Tests.Serving;
 [Collection(ProcessStateCollection.Name)]
 public sealed class ModuleAccessConformanceTests
 {
-    public static IEnumerable<object[]> Setups => new[] { "mssql", "postgres" }.SelectMany(engine => new[] { "rules", "caller", "off" }.Select(cache => new object[] { engine, cache }));
+    public static IEnumerable<object[]> Setups => new[] { EngineNames.SqlServer, EngineNames.Postgres }.SelectMany(engine => new[] { "rules", "caller", "off" }.Select(cache => new object[] { engine, cache }));
 
-    public static IEnumerable<object[]> Engines => [["mssql"], ["postgres"]];
+    public static IEnumerable<object[]> Engines => [[EngineNames.SqlServer], [EngineNames.Postgres]];
 
     private static readonly string[] People = ["ada", "bea", "cy", "dee"];
 

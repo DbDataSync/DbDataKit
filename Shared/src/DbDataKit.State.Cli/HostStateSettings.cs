@@ -1,6 +1,7 @@
 using System.Data.Common;
 using DbDataKit.Secrets;
 using DbDataKit.Secrets.Store;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataKit.State.Cli;
 
@@ -92,7 +93,7 @@ public static class HostStateSettings
 
         // added to the text as the host's settings wrote it, so the settings file shows the administrator's own spelling
         var engine = StateTopology.EngineName(new StateSettings(given.Engine).EngineId);
-        var connection = $"{given.Connection.Trim().TrimEnd(';')};{(engine == "mssql" ? "User ID" : "Username")}={login};Password=secret:{PasswordSecret}";
+        var connection = $"{given.Connection.Trim().TrimEnd(';')};{(engine == EngineNames.SqlServer ? "User ID" : "Username")}={login};Password=secret:{PasswordSecret}";
         return StateTopology.Settings(StateTopologyKind.Install, current, engine, connection, program, StateLogins.Namespaces(login));
     }
 

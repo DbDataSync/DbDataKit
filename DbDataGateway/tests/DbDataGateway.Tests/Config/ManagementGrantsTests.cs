@@ -4,6 +4,7 @@ using DbDataKit.Web.Trust;
 using DbDataGateway.Server.Auth;
 using DbDataGateway.Server.Data;
 using Grpc.Core;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataGateway.Tests.Config;
 
@@ -126,7 +127,7 @@ public sealed partial class ManagementTests
         Assert.False(File.Exists(Path.Combine(ConfigDirectory, "connections", "old.yaml")));
 
         // a hand-made file keeps its own policy, and the screen says it is the file's
-        var made = await CallAsync(admin, HttpMethod.Put, "/api/v1/data-sources/byhand", ServerRole.Admin, Put(Conn.Yaml("byhand", "duckdb", "Data Source=:memory:", gateway: ["groups: [ops]"]), null));
+        var made = await CallAsync(admin, HttpMethod.Put, "/api/v1/data-sources/byhand", ServerRole.Admin, Put(Conn.Yaml("byhand", EngineNames.DuckDb, "Data Source=:memory:", gateway: ["groups: [ops]"]), null));
         Assert.Equal(HttpStatusCode.OK, made.StatusCode);
         Assert.True(MayUse("byhand", "ops"));
         var shown = JsonNode.Parse(await (await CallAsync(admin, HttpMethod.Get, "/api/v1/data-sources/byhand", ServerRole.Admin)).Content.ReadAsStringAsync())!["grants"]!;

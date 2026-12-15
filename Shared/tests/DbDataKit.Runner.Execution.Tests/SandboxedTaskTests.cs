@@ -10,6 +10,7 @@ using DbDataKit.Sandbox;
 using DbDataKit.Secrets;
 using DbDataKit.State;
 using DbDataKit.Testing.Host;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataKit.Runner.Execution.Tests;
 
@@ -233,7 +234,7 @@ public sealed class SandboxedTaskTests : IClassFixture<SandboxedTaskTests.Engine
             },
             new ConnectionDefinition
             {
-                Name = "direct_db", Engine = "postgres", Address = new AddressSpec { Host = "db.example", Port = 5432, Database = "d" },
+                Name = "direct_db", Engine = EngineNames.Postgres, Address = new AddressSpec { Host = "db.example", Port = 5432, Database = "d" },
                 Auth = new LoginSpec { Mode = AuthMode.Sql, ConnectionStringSecret = "env:DIRECT_CS" },
             },
         ]);
@@ -254,7 +255,7 @@ public sealed class SandboxedTaskTests : IClassFixture<SandboxedTaskTests.Engine
         });
         foreach (var (slot, connection) in new[] { ("inbox", "inbox_files"), ("direct", "direct_db") })
             publisher!.Bind(ExecutorHarness.Channel, "integration", ExecutorHarness.Package, slot, connection, "test");
-        ConnectionSlot[] slots = [new("inbox", "sftp"), new("direct", "postgres", Env: SlotEnvironmentFormats.SyncSecret)];
+        ConnectionSlot[] slots = [new("inbox", "sftp"), new("direct", EngineNames.Postgres, Env: SlotEnvironmentFormats.SyncSecret)];
         var request = await h.SampleRequest("sandbox-probe", r => r.Inputs = new Dictionary<string, string> { ["host_file"] = hostFileInside, ["address"] = address });
         request = request with { Code = RunCode.Author, Hosted = true, Slots = slots, ConnectionHandles = resolver!.Handles(request.Task, slots), Limits = new TaskLimits(Timeout: TimeSpan.FromSeconds(120), MemoryMb: 512) };
 

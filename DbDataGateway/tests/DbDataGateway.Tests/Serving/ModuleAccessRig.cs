@@ -22,6 +22,7 @@ using DbDataGateway.Tests.Support;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.Extensions.Options;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataGateway.Tests.Serving;
 
@@ -252,7 +253,7 @@ internal sealed class ModuleAccessRig : IAsyncDisposable
     {
         _scratch = TestStateDatabase.Create(Engine);
         _connection = _scratch.RealConnection;
-        if (Engine == "postgres") _connection += ";SSL Mode=Disable";
+        if (Engine == EngineNames.Postgres) _connection += ";SSL Mode=Disable";
         foreach (var statement in Seed) Execute(statement);
 
         var config = GatewayConfigFile.DirectoryIn(_dir);
@@ -267,12 +268,12 @@ internal sealed class ModuleAccessRig : IAsyncDisposable
             var settings = new Dictionary<string, string?>
             {
                 ["Gateway:DataDirectory"] = _dir, ["Gateway:Management:Enabled"] = "false", ["Gateway:FlightSql:Listen"] = "https://127.0.0.1:0", ["Gateway:DefinitionPollSeconds"] = "1",
-                ["Gateway:Modules:0"] = "flightsql", ["Gateway:Modules:1"] = "feeds", ["Gateway:Modules:2"] = "mcp", ["Gateway:Modules:3"] = "views", ["Gateway:Modules:4"] = "store",
+                ["Gateway:Modules:0"] = EngineNames.FlightSql, ["Gateway:Modules:1"] = "feeds", ["Gateway:Modules:2"] = "mcp", ["Gateway:Modules:3"] = "views", ["Gateway:Modules:4"] = "store",
                 ["Gateway:Store:Listen"] = $"https://127.0.0.1:{StorePort}",
                 ["Gateway:Rest:Listen"] = $"https://127.0.0.1:{FeedsPort}",
                 ["Gateway:Mcp:Listen"] = $"https://127.0.0.1:{McpPort}",
                 ["Gateway:Views:Listen"] = $"https://127.0.0.1:{ViewsPort}",
-                [$"Gateway:DataSources:{Source}:Provider"] = Engine == "mssql" ? "sqlserver" : "postgres",
+                [$"Gateway:DataSources:{Source}:Provider"] = Engine == EngineNames.SqlServer ? EngineNames.SqlServer : EngineNames.Postgres,
                 [$"Gateway:DataSources:{Source}:ConnectionString"] = _connection,
             };
             HomeSeed.Open(settings, [Source], group: DataGroup);
@@ -338,7 +339,7 @@ internal sealed class ModuleAccessRig : IAsyncDisposable
         var data = _scratch!.OpenConnection();
         await using (data)
         {
-            var engine = Engine == "mssql" ? "sqlserver" : "postgres";
+            var engine = Engine == EngineNames.SqlServer ? EngineNames.SqlServer : EngineNames.Postgres;
             await DbDataKit.DataModel.Storage.ModelStorage.CreateAsync(data, DbDataKit.DataModel.Storage.ModelStorage.Plan(served.Model, engine));
             foreach (var statement in new[]
             {
@@ -364,7 +365,7 @@ internal sealed class ModuleAccessRig : IAsyncDisposable
     /// <summary>The producer says a rules table of the entity model was refreshed.</summary>
     public int RefreshEntityRules(string table)
     {
-        var notice = new DataChangedNotice(GatewayLineageGraph.DatasetIdentity(Get<IOptionsMonitor<GatewayOptions>>().CurrentValue.DataSources, (name, text) => Get<DbDataGateway.Server.Secrets.SecretsRuntime>().ResolveConnectionString($"Gateway:DataSources:{name}:ConnectionString", text, Engine == "mssql" ? "sqlserver" : "postgres"), Source, table)!, "build", DateTimeOffset.UtcNow);
+        var notice = new DataChangedNotice(GatewayLineageGraph.DatasetIdentity(Get<IOptionsMonitor<GatewayOptions>>().CurrentValue.DataSources, (name, text) => Get<DbDataGateway.Server.Secrets.SecretsRuntime>().ResolveConnectionString($"Gateway:DataSources:{name}:ConnectionString", text, Engine == EngineNames.SqlServer ? EngineNames.SqlServer : EngineNames.Postgres), Source, table)!, "build", DateTimeOffset.UtcNow);
         Get<GatewayAccess>().Changed(notice);
         return Get<GatewayCache>().Invalidator.Apply(notice).Removed;
     }
@@ -378,7 +379,7 @@ internal sealed class ModuleAccessRig : IAsyncDisposable
     }
 
     public string Identity(string table) =>
-        GatewayLineageGraph.DatasetIdentity(Get<IOptionsMonitor<GatewayOptions>>().CurrentValue.DataSources, (name, text) => Get<DbDataGateway.Server.Secrets.SecretsRuntime>().ResolveConnectionString($"Gateway:DataSources:{name}:ConnectionString", text, Engine == "mssql" ? "sqlserver" : "postgres"), Source, table)!;
+        GatewayLineageGraph.DatasetIdentity(Get<IOptionsMonitor<GatewayOptions>>().CurrentValue.DataSources, (name, text) => Get<DbDataGateway.Server.Secrets.SecretsRuntime>().ResolveConnectionString($"Gateway:DataSources:{name}:ConnectionString", text, Engine == EngineNames.SqlServer ? EngineNames.SqlServer : EngineNames.Postgres), Source, table)!;
 
     /// <summary>The producer says the rules table was refreshed: what the management call <c>cache changed</c> does. Returns how many cache entries went.</summary>
     public int Refresh(string table)

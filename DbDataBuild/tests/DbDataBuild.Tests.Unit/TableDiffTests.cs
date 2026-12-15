@@ -3,6 +3,7 @@ using DbDataBuild.Cli;
 using DbDataBuild.Execution;
 using DbDataBuild.State;
 using static DbDataBuild.Tests.Unit.TestSupport;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;
 
@@ -14,7 +15,7 @@ public class TableDiffTests
 
     private static DiffTable T(string schema, string name, params ColumnShape[] columns) => new(schema, name, columns);
 
-    private static DiffPlan Plan(string target = "sqlserver")
+    private static DiffPlan Plan(string target = EngineNames.SqlServer)
     {
         var left = T("marts", "fct", C("id"), C("amount", "decimal", precision: 14, scale: 2), C("name", "nvarchar", 20, collation: "Latin1_General_100_BIN2"), C("only_left"));
         var right = T("dev", "fct", C("id", "int"), C("amount", "decimal", precision: 18, scale: 3), C("name", "nvarchar", 20, collation: "Latin1_General_100_CI_AS"), C("only_right"));
@@ -39,7 +40,7 @@ public class TableDiffTests
     {
         var left = T("a", "t", C("id"), C("doc", "xml"), C("v", "varchar", 10), C("n", "int"));
         var right = T("b", "t", C("id"), C("doc", "xml"), C("v", "int"), C("n", "bigint"));
-        var (plan, _) = TableDiffer.Plan("sqlserver", left, right, ["id"]);
+        var (plan, _) = TableDiffer.Plan(EngineNames.SqlServer, left, right, ["id"]);
         Assert.Equal(["id", "n"], plan!.Compared.Select(c => c.Name));                              // int and bigint are the same kind
         Assert.Contains(plan.Skipped, s => s.Column == "doc" && s.Reason.Contains("no equality"));
         Assert.Contains(plan.Skipped, s => s.Column == "v" && s.Reason.Contains("different kinds"));
@@ -52,7 +53,7 @@ public class TableDiffTests
     {
         var left = T("a", "t", C("id"), C("doc", "xml"));
         var right = T("b", "t", C("id"), C("doc", "xml"));
-        var (plan, problem) = TableDiffer.Plan("sqlserver", left, right, [key]);
+        var (plan, problem) = TableDiffer.Plan(EngineNames.SqlServer, left, right, [key]);
         Assert.Null(plan);
         Assert.Contains(reason, problem);
     }
@@ -62,21 +63,21 @@ public class TableDiffTests
     {
         var left = T("a", "t", C("id"), C("x"), C("y"));
         var right = T("b", "t", C("id"), C("x"), C("y"));
-        Assert.Equal(["id", "x"], TableDiffer.Plan("postgres", left, right, ["id"], only: ["x"]).Plan!.Compared.Select(c => c.Name));
-        Assert.Equal(["id", "x"], TableDiffer.Plan("postgres", left, right, ["id"], except: ["y", "id"]).Plan!.Compared.Select(c => c.Name));
+        Assert.Equal(["id", "x"], TableDiffer.Plan(EngineNames.Postgres, left, right, ["id"], only: ["x"]).Plan!.Compared.Select(c => c.Name));
+        Assert.Equal(["id", "x"], TableDiffer.Plan(EngineNames.Postgres, left, right, ["id"], except: ["y", "id"]).Plan!.Compared.Select(c => c.Name));
     }
 
     [Fact]
     public void The_summary_is_one_full_outer_join_that_counts_and_compares_with_NULL_equal_to_NULL()
     {
-        var sql = TableDiffer.SummarySql(Plan("sqlserver"));
+        var sql = TableDiffer.SummarySql(Plan(EngineNames.SqlServer));
         Assert.StartsWith("SELECT SUM(CASE WHEN a.ddb_present IS NOT NULL AND b.ddb_present IS NULL THEN 1 ELSE 0 END) AS only_left", sql);
         Assert.Contains("FROM (SELECT [id] AS [id], [amount] AS [amount], [name] AS [name], 1 AS ddb_present FROM [marts].[fct]) a FULL OUTER JOIN (SELECT [id] AS [id], [amount] AS [amount], [name] AS [name], 1 AS ddb_present FROM [dev].[fct]) b ON a.[id] = b.[id]", sql);
         Assert.Contains("(a.[amount] <> b.[amount] OR (a.[amount] IS NULL AND b.[amount] IS NOT NULL) OR (a.[amount] IS NOT NULL AND b.[amount] IS NULL))", sql);
         Assert.Contains("AS d0", sql);
         Assert.Contains("AS d1", sql);
         Assert.DoesNotContain("AS d2", sql);                                                          // the key is matched on, not compared
-        var pg = TableDiffer.SummarySql(Plan("postgres"));
+        var pg = TableDiffer.SummarySql(Plan(EngineNames.Postgres));
         Assert.Contains("FROM (SELECT \"id\" AS \"id\"", pg);
         Assert.Contains("a.\"id\" = b.\"id\"", pg);
     }
@@ -84,28 +85,28 @@ public class TableDiffTests
     [Fact]
     public void Text_columns_of_different_collations_are_compared_in_the_left_ones()
     {
-        Assert.Contains("b.[name] COLLATE Latin1_General_100_BIN2", TableDiffer.SummarySql(Plan("sqlserver")));
+        Assert.Contains("b.[name] COLLATE Latin1_General_100_BIN2", TableDiffer.SummarySql(Plan(EngineNames.SqlServer)));
     }
 
     [Fact]
     public void Samples_are_limited_and_ordered_by_the_key_in_each_dialect()
     {
-        var sql = TableDiffer.OnlySql(Plan("sqlserver"), true, 5);
+        var sql = TableDiffer.OnlySql(Plan(EngineNames.SqlServer), true, 5);
         Assert.StartsWith("SELECT TOP (5) a.[id], a.[amount], a.[name] FROM ", sql);
         Assert.EndsWith("WHERE b.ddb_present IS NULL ORDER BY a.[id]", sql);
         Assert.Contains("LEFT JOIN", sql);
-        var pg = TableDiffer.OnlySql(Plan("postgres"), false, 7);
+        var pg = TableDiffer.OnlySql(Plan(EngineNames.Postgres), false, 7);
         Assert.StartsWith("SELECT b.\"id\", b.\"amount\", b.\"name\" FROM ", pg);
         Assert.EndsWith("WHERE a.ddb_present IS NULL ORDER BY b.\"id\" LIMIT 7", pg);
         Assert.Contains("RIGHT JOIN", pg);
-        var diff = TableDiffer.DifferingSql(Plan("sqlserver"), 3);
+        var diff = TableDiffer.DifferingSql(Plan(EngineNames.SqlServer), 3);
         Assert.StartsWith("SELECT TOP (3) a.[id], a.[amount], b.[amount], a.[name], b.[name] FROM ", diff);
     }
 
     [Fact]
     public void Values_are_only_asked_for_when_requested()
     {
-        var p = Plan("postgres");
+        var p = Plan(EngineNames.Postgres);
         Assert.DoesNotContain("MIN(", TableDiffer.CountSql(p, p.Left, true, false));
         Assert.Contains("MIN(\"amount\")", TableDiffer.CountSql(p, p.Left, true, true));
         Assert.Contains("COUNT(\"amount\") AS n1", TableDiffer.CountSql(p, p.Left, true, false));       // the non-NULL counts are counts, always
@@ -114,7 +115,7 @@ public class TableDiffTests
     [Fact]
     public void Every_query_passes_the_read_guard()
     {
-        foreach (var target in new[] { "sqlserver", "postgres" })
+        foreach (var target in new[] { EngineNames.SqlServer, EngineNames.Postgres })
         {
             var p = Plan(target);
             foreach (var sql in new[] { TableDiffer.CountSql(p, p.Left, true, true), TableDiffer.DuplicateKeySql(p, p.Left, true), TableDiffer.SummarySql(p), TableDiffer.OnlySql(p, true, 5), TableDiffer.OnlySql(p, false, 5), TableDiffer.DifferingSql(p, 5) })

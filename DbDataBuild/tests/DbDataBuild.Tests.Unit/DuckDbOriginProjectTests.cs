@@ -7,6 +7,7 @@ using DbDataBuild.Planning;
 using DbDataBuild.Targets;
 using DuckDB.NET.Data;
 using static DbDataBuild.Tests.Unit.TestSupport;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;
 
@@ -135,16 +136,16 @@ public class DuckDbOriginProjectTests : IDisposable
         Assert.False(ProjectValidator.Validate(dir).HasErrors, string.Join("\n", ProjectValidator.Validate(dir).Diagnostics.Select(DiagnosticFormatter.Format)));
         var ctx = ProjectContext.Load(dir);
         var copy = ctx.Project.BuiltModels.Single(s => s.Definition.Name == "dst.events").Definition;
-        var origin = Assert.Single(ctx.OriginsOf(copy, "sqlserver"));
-        Assert.Equal(("analytics", "duckdb"), (origin.Connection, origin.Engine));
-        var ddl = TargetRegistry.Get("sqlserver").CreateDdl(ctx.Config);
+        var origin = Assert.Single(ctx.OriginsOf(copy, EngineNames.SqlServer));
+        Assert.Equal(("analytics", EngineNames.DuckDb), (origin.Connection, origin.Engine));
+        var ddl = TargetRegistry.Get(EngineNames.SqlServer).CreateDdl(ctx.Config);
         var (_, spec) = Planner.CopyTransfer(ctx.Config, copy, ddl, origin with { WatermarkValue = "2026-03-01" });
         Assert.Equal("SELECT \"id\", \"day\", \"label\", \"amount\" FROM \"src\".\"events\" WHERE \"day\" >= ?", spec.ReadText);
         Assert.Equal(["watermark"], spec.ParameterOrder);
 
         // the refresh keeps both reads and the order in the load plan
         Assert.Equal(0, RenderFiles("--write", "--project", dir).Exit);
-        var loads = File.ReadAllText(Path.Combine(dir, "rendered", "sqlserver", "loads.yml"));
+        var loads = File.ReadAllText(Path.Combine(dir, "rendered", EngineNames.SqlServer, "loads.yml"));
         Assert.Contains("read_incremental: \"SELECT \\\"id\\\", \\\"day\\\", \\\"label\\\", \\\"amount\\\" FROM \\\"src\\\".\\\"events\\\" WHERE \\\"day\\\" >= ?\"", loads);
         Assert.Contains("parameter_order:", loads);
         Assert.Contains("engine: \"duckdb\"", loads);
@@ -156,7 +157,7 @@ public class DuckDbOriginProjectTests : IDisposable
         MakeDb(); Project();
         var ctx = ProjectContext.Load(dir);
         var copy = ctx.Project.BuiltModels.Single(s => s.Definition.Name == "dst.events").Definition;
-        var origin = Assert.Single(ctx.OriginsOf(copy, "sqlserver"));
+        var origin = Assert.Single(ctx.OriginsOf(copy, EngineNames.SqlServer));
         var ok = await CopyOriginCheck.RunOneAsync(ctx, copy, origin, Env);
         Assert.DoesNotContain(ok.Findings, f => f.Severity == Severity.Error);
         using (var c = new DuckDBConnection($"Data Source={Db}")) { c.Open(); Exec(c, "ALTER TABLE src.events DROP COLUMN label"); }
@@ -178,8 +179,8 @@ public class DuckDbOriginProjectTests : IDisposable
 
         var ctx = ProjectContext.Load(dir);
         var copy = ctx.Project.BuiltModels.Single(s => s.Definition.Name == "dst.orders").Definition;
-        var origin = Assert.Single(ctx.OriginsOf(copy, "sqlserver"));
-        var ddl = TargetRegistry.Get("sqlserver").CreateDdl(ctx.Config);
+        var origin = Assert.Single(ctx.OriginsOf(copy, EngineNames.SqlServer));
+        var ddl = TargetRegistry.Get(EngineNames.SqlServer).CreateDdl(ctx.Config);
         var (_, spec) = Planner.CopyTransfer(ctx.Config, copy, ddl, origin);
         Assert.Contains("read_parquet(?)", spec.ReadText);
         Assert.Contains(">= ?", spec.ReadText);
@@ -210,7 +211,7 @@ public class DuckDbOriginProjectTests : IDisposable
                 "      start: {resolver: {source: \"SELECT min(day) FROM src.events WHERE day >= DATE '2026-03-01'\"}}\n      end: {resolver: {expression: \"DATE '2026-03-04'\"}}\n");
         var compiled = RenderFiles("--write", "--project", dir);
         Assert.True(compiled.Exit == 0, compiled.Out + compiled.Err);
-        var loads = File.ReadAllText(Path.Combine(dir, "rendered", "sqlserver", "loads.yml"));
+        var loads = File.ReadAllText(Path.Combine(dir, "rendered", EngineNames.SqlServer, "loads.yml"));
         Assert.Contains("engine: \"duckdb\"", loads);
         Assert.Contains("min(day)", loads, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("-- connection: analytics", loads);

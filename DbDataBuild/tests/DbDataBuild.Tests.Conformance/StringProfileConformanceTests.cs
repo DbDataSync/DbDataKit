@@ -2,6 +2,7 @@ using System.Text.RegularExpressions;
 using DbDataBuild.Cli;
 using DbDataBuild.Execution;
 using Xunit;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Conformance;
 
@@ -9,7 +10,7 @@ namespace DbDataBuild.Tests.Conformance;
 [Trait("Group", "apply")]
 public class StringProfileConformanceTests
 {
-    public static TheoryData<string> Engines => new() { "sqlserver", "postgres" };
+    public static TheoryData<string> Engines => new() { EngineNames.SqlServer, EngineNames.Postgres };
 
     [SkippableTheory, MemberData(nameof(Engines))]
     public async Task Check_counts_the_values_that_end_in_a_space_in_a_column_declared_trimmed(string name)
@@ -28,11 +29,11 @@ public class StringProfileConformanceTests
         void Write(string rel, string text) { var p = Path.Combine(dir, rel); Directory.CreateDirectory(Path.GetDirectoryName(p)!); TestFiles.WriteAllText(p, text); }
         try
         {
-            await engine.ExecAsync(name == "postgres" ? "CREATE SCHEMA IF NOT EXISTS src" : "IF SCHEMA_ID('src') IS NULL EXEC('CREATE SCHEMA src')");
+            await engine.ExecAsync(name == EngineNames.Postgres ? "CREATE SCHEMA IF NOT EXISTS src" : "IF SCHEMA_ID('src') IS NULL EXEC('CREATE SCHEMA src')");
             await engine.ExecAsync("DROP TABLE IF EXISTS src.codes");
             await engine.ExecAsync("CREATE TABLE src.codes (id bigint NOT NULL, code varchar(10) NOT NULL, label varchar(10) NOT NULL)");
             await engine.ExecAsync("INSERT INTO src.codes VALUES (1, 'a', 'x '), (2, 'b ', 'y'), (3, 'c  ', 'z')");
-            Write("dbdatabuild.yml", $"defaults: {{connections: [{name}]}}\ntracking: none\n" + (name == "postgres" ? "string_semantics:\n  case: sensitive\n  trailing_space: significant\n  collations:\n    default: { duckdb: NFC, postgres: C }\n" : ""));
+            Write("dbdatabuild.yml", $"defaults: {{connections: [{name}]}}\ntracking: none\n" + (name == EngineNames.Postgres ? "string_semantics:\n  case: sensitive\n  trailing_space: significant\n  collations:\n    default: { duckdb: NFC, postgres: C }\n" : ""));
             Write("models/src/codes.yml", "name: src.codes\nkind: mapped\ngrain: [id]\ncolumns:\n  - {name: id, type: BIGINT, nullable: false}\n  - {name: code, type: \"VARCHAR(10)\", nullable: false, trimmed: true}\n  - {name: label, type: \"VARCHAR(10)\", nullable: false}\n");
             Write("models/marts/m.yml", "name: marts.m\nkind: full\ncolumns:\n  - {name: id, type: BIGINT, nullable: false}\n");
             Write("models/marts/m.sql", "SELECT id FROM src.codes\n");
@@ -45,7 +46,7 @@ public class StringProfileConformanceTests
             Assert.Contains("2 row(s) hold a value that ends in a space", broken.Err + broken.Out);                  // the two rows of `code`; `label` is not declared, its row is not counted
             Assert.DoesNotContain("'b '", broken.Err + broken.Out);                                                    // a count, never a value
 
-            await engine.ExecAsync(name == "postgres" ? "UPDATE src.codes SET code = rtrim(code)" : "UPDATE src.codes SET code = RTRIM(code)");
+            await engine.ExecAsync(name == EngineNames.Postgres ? "UPDATE src.codes SET code = rtrim(code)" : "UPDATE src.codes SET code = RTRIM(code)");
             var fixedUp = Cli("connection", "status", name);
             Assert.DoesNotContain("DDB-237", fixedUp.Err + fixedUp.Out);
         }
@@ -55,9 +56,9 @@ public class StringProfileConformanceTests
     public static TheoryData<string, string, int, long, int> Profiles => new()
     {
         // engine, the collation its text column has, groups of a / A / "a " , rows of a self-join on them, rows equal to 'a'
-        { "sqlserver", "Latin1_General_100_CI_AS", 1, 9, 3 },        // case-insensitive, trailing spaces ignored
-        { "sqlserver", "Latin1_General_100_BIN2", 2, 5, 2 },         // case-sensitive, trailing spaces ignored
-        { "postgres", "C", 3, 3, 1 },                                // case-sensitive, trailing spaces significant
+        { EngineNames.SqlServer, "Latin1_General_100_CI_AS", 1, 9, 3 },        // case-insensitive, trailing spaces ignored
+        { EngineNames.SqlServer, "Latin1_General_100_BIN2", 2, 5, 2 },         // case-sensitive, trailing spaces ignored
+        { EngineNames.Postgres, "C", 3, 3, 1 },                                // case-sensitive, trailing spaces significant
     };
 
     /// <summary>The numbers the emulation gives in DuckDB (`StringEmulationTests`) are the numbers the engine gives for the same data and collation.</summary>
@@ -67,9 +68,9 @@ public class StringProfileConformanceTests
         var engine = EngineEnv.Require(name);
         await engine.StartAsync();
         await using var _ = engine;
-        await engine.ExecAsync(name == "postgres" ? "CREATE SCHEMA IF NOT EXISTS src" : "IF SCHEMA_ID('src') IS NULL EXEC('CREATE SCHEMA src')");
+        await engine.ExecAsync(name == EngineNames.Postgres ? "CREATE SCHEMA IF NOT EXISTS src" : "IF SCHEMA_ID('src') IS NULL EXEC('CREATE SCHEMA src')");
         await engine.ExecAsync("DROP TABLE IF EXISTS src.codes");
-        await engine.ExecAsync($"CREATE TABLE src.codes (id bigint NOT NULL, code varchar(10) COLLATE {(name == "postgres" ? $"\"{collation}\"" : collation)} NOT NULL)");
+        await engine.ExecAsync($"CREATE TABLE src.codes (id bigint NOT NULL, code varchar(10) COLLATE {(name == EngineNames.Postgres ? $"\"{collation}\"" : collation)} NOT NULL)");
         await engine.ExecAsync("INSERT INTO src.codes VALUES (1, 'a'), (2, 'A'), (3, 'a ')");
         async Task<long> One(string sql) => long.Parse((await engine.RowsAsync(sql)).Single());
         Assert.Equal(groups, await One("SELECT CAST(COUNT(*) AS VARCHAR(20)) FROM (SELECT code FROM src.codes GROUP BY code) g"));

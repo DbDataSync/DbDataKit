@@ -1,6 +1,7 @@
 using System.Data;
 using DbDataBuild.Core;
 using DbDataBuild.State;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Execution;
 
@@ -130,7 +131,7 @@ public static class MetadataStore
     public static Task StoreAsync(MutationGate gate, TrackingScope scope, string stepId, string subjectKind, string subject, string json, string hash, string toolVersion, string? planId, string? gitCommit, CancellationToken ct = default)
     {
         string c(string n) => C(scope.Engine, n);
-        var document = scope.Engine == "postgres" ? "CAST(@document AS jsonb)" : "@document";
+        var document = scope.Engine == EngineNames.Postgres ? "CAST(@document AS jsonb)" : "@document";
         var text = $"INSERT INTO {c(scope.SchemaName)}.{c("metadata_document")} ({c("connection")}, {c("subject_kind")}, {c("subject")}, {c("document")}, {c("document_hash")}, {c("recorded_utc")}, {c("tool_version")}, {c("plan_id")}, {c("git_commit")}, {c("model_kind")}) " +
                    $"VALUES (@connection, @subject_kind, @subject, {document}, @document_hash, @recorded_utc, @tool_version, @plan_id, @git_commit, @model_kind)";
         return new JournaledGate(gate, scope, "metadata_document").ExecuteAsync(GateStatement.Tracking(stepId, text,

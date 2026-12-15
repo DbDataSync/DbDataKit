@@ -319,7 +319,7 @@ public sealed class CheckEvaluator(ISqlDialect dialect, EvaluationLimits? limits
 
     // ---------------------------------------------------------------- text
 
-    private string CountAll => dialect.Id.Value is "sqlserver" or "fabric" ? "COUNT_BIG(*)" : "COUNT(*)";
+    private string CountAll => dialect.Id.Value is EngineNames.SqlServer or EngineNames.Fabric ? "COUNT_BIG(*)" : "COUNT(*)";
 
     private static string Alias(string name) => name;
 

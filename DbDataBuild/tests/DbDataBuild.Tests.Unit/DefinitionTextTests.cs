@@ -2,6 +2,7 @@ using DbDataBuild.Core;
 using DbDataBuild.Define;
 using DbDataBuild.Models;
 using static DbDataBuild.Tests.Unit.SchemaConformanceTests;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;
 
@@ -85,7 +86,7 @@ public class DefinitionWriterTests
     [Fact]
     public void Matches_the_design_document_example_exactly()
     {
-        var text = DefinitionWriter.Create(Def("incremental_by_unique_key", ["order_id"], grain: ["order_id"], targets: ["sqlserver", "fabric"],
+        var text = DefinitionWriter.Create(Def("incremental_by_unique_key", ["order_id"], grain: ["order_id"], targets: [EngineNames.SqlServer, EngineNames.Fabric],
             cols: [new("order_id", "BIGINT", false), new("customer_id", "BIGINT"), new("order_date", "DATE"), new("amount", "DECIMAL(14, 2)"), new("discount_code", "VARCHAR(20)")]));
         Assert.Equal("""
             name: marts.fct_orders
@@ -141,7 +142,7 @@ public class DefinitionWriterTests
     [Fact]
     public void Every_written_definition_is_valid_for_the_schema_and_the_loader_and_round_trips()
     {
-        var def = Def("incremental_by_unique_key", ["Order Id", "yes"], grain: ["Order Id", "yes"], targets: ["postgres"],
+        var def = Def("incremental_by_unique_key", ["Order Id", "yes"], grain: ["Order Id", "yes"], targets: [EngineNames.Postgres],
             cols: [new("Order Id", "BIGINT", false), new("yes", "VARCHAR(5)", true, "default"), new("naïve", "TIMESTAMP")]);
         var text = DefinitionWriter.Create(def);
         Assert.True(SchemaAccepts(LoadSchema("model"), text));

@@ -32,7 +32,7 @@ public sealed class PassThroughThrottleTests : IAsyncLifetime
             ["Gateway:Compression:Mode"] = "None",
             ["Gateway:Auth:MaxFailedLogins"] = "3",
             ["Gateway:Auth:LockoutMinutes"] = "5",
-            ["Gateway:DataSources:pt:Provider"] = "odbc",
+            ["Gateway:DataSources:pt:Provider"] = EngineNames.Odbc,
             ["Gateway:DataSources:pt:PassThrough"] = "true",
             ["Gateway:DataSources:pt:ConnectionString"] = "Driver={Fake};Server=s",
         };
@@ -102,7 +102,7 @@ public sealed class PassThroughThrottleTests : IAsyncLifetime
 
     /// <summary>An ODBC provider whose connections always fail with a login failure (SQLSTATE 28000), counting the attempts.</summary>
     private sealed class RejectingProvider(Action onOpen)
-        : DbProviderBase(new EngineId("odbc"), new OdbcComposer(), ReadOnlySession.NoneAvailable("odbc", "test"), new LoginMapper())
+        : DbProviderBase(new EngineId(EngineNames.Odbc), new OdbcComposer(), ReadOnlySession.NoneAvailable(EngineNames.Odbc, "test"), new LoginMapper())
     {
         protected override DbConnection NewConnection(string connectionString, ConnectionContext context) => new RejectingConnection(onOpen);
     }

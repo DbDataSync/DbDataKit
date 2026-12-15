@@ -39,7 +39,12 @@ public static class StateSettingsReader
         if (section is null) return new StateSettings();
         Known(section, SectionKeys, path);
 
-        return new StateSettings(Text(section, "engine", path), Text(section, "connection", path))
+        var engine = Text(section, "engine", path);
+        // the engine is checked here, where the section is read, so a name the state does not take is reported with the file that holds it
+        try { _ = StateSettings.Id(engine); }
+        catch (InvalidOperationException ex) { throw new InvalidOperationException($"{path}.engine: {ex.Message}", ex); }
+
+        return new StateSettings(engine, Text(section, "connection", path))
         {
             Namespaces = ReadNamespaces(section, path),
             Retention = ReadRetention(section, path),

@@ -83,7 +83,7 @@ state_engine() {
     postgres|postgresql|Postgres) echo postgres ;;
     mssql|sqlserver|MsSql) echo mssql ;;
     sqlite|Sqlite) ;;
-    *) echo "DBDATAKIT_TEST_STATE_ENGINE is '$DBDATAKIT_TEST_STATE_ENGINE', which is not a state engine: use postgres, mssql or sqlite" >&2; exit 2 ;;
+    *) echo "DBDATAKIT_TEST_STATE_ENGINE is '$DBDATAKIT_TEST_STATE_ENGINE', which is not a state engine: use postgres, sqlserver or sqlite" >&2; exit 2 ;;
   esac
 }
 

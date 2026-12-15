@@ -72,7 +72,7 @@ public static unsafe class OdbcAccessMode
 
 /// <summary>The ODBC read-only recipe: driver keywords at compose time (see <see cref="OdbcComposer"/>) plus the access mode attribute after open.</summary>
 public sealed class OdbcReadOnlySession() : ReadOnlySession(
-    "odbc", ReadOnlyEnforcement.SessionDefault, [], null,
+    EngineNames.Odbc, ReadOnlyEnforcement.SessionDefault, [], null,
     "Driver keywords where the driver is known (SQL Server ApplicationIntent, PostgreSQL ReadOnly, DuckDB access_mode) and SQL_ATTR_ACCESS_MODE after open; both are hints. The read login is the control.")
 {
     public OdbcAccessModeResult? LastResult { get; private set; }
@@ -88,7 +88,7 @@ public sealed class OdbcReadOnlySession() : ReadOnlySession(
 public sealed class OdbcProvider : DbProviderBase
 {
     public OdbcProvider(string? fixedDriver = null, DialectCatalog? dialects = null, DbDataKit.Secrets.IRedactor? redactor = null, bool includeRawFailures = false)
-        : base(new EngineId("odbc"), new OdbcComposer(fixedDriver), new OdbcReadOnlySession(), new OdbcFailureMapper(), dialects, redactor, includeRawFailures) { }
+        : base(new EngineId(EngineNames.Odbc), new OdbcComposer(fixedDriver), new OdbcReadOnlySession(), new OdbcFailureMapper(), dialects, redactor, includeRawFailures) { }
 
     protected override DbConnection NewConnection(string connectionString, ConnectionContext context) => new OdbcConnection(connectionString);
 

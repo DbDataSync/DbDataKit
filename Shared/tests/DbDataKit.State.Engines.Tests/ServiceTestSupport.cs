@@ -3,6 +3,7 @@ using DbDataKit.Monitoring;
 using DbDataKit.Secrets;
 using DbDataKit.State.Engines.Snapshots;
 using DbDataKit.Testing.State;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataKit.State.Tests;
 
@@ -35,24 +36,24 @@ public sealed class ServiceScratch : IDisposable
         get
         {
             var data = new TheoryData<string, string>();
-            foreach (var source in new[] { "sqlite", "postgres", "mssql" })
+            foreach (var source in new[] { EngineNames.Sqlite, EngineNames.Postgres, EngineNames.SqlServer })
             {
-                foreach (var target in new[] { "sqlite", "postgres", "mssql" }) data.Add(source, target);
+                foreach (var target in new[] { EngineNames.Sqlite, EngineNames.Postgres, EngineNames.SqlServer }) data.Add(source, target);
             }
 
             return data;
         }
     }
 
-    public static TheoryData<string> Engines => ["sqlite", "postgres", "mssql"];
+    public static TheoryData<string> Engines => [EngineNames.Sqlite, EngineNames.Postgres, EngineNames.SqlServer];
 
-    public static string Id(string engine) => engine switch { "mssql" => StateEngineIds.MsSql, "postgres" => StateEngineIds.Postgres, _ => StateEngineIds.Sqlite };
+    public static string Id(string engine) => engine switch { EngineNames.SqlServer => StateEngineIds.SqlServer, EngineNames.Postgres => StateEngineIds.Postgres, _ => StateEngineIds.Sqlite };
 
     /// <summary>A new empty database on the engine, as an endpoint a product would be configured with.</summary>
     public StateEndpoint Provision(string engine, string? passwordOverride = null)
     {
         var n = ++_counter;
-        if (engine == "sqlite") return new StateEndpoint(new StateSettings(StateEngineIds.Sqlite), Path.Combine(Directory, $"state-{n}.db"));
+        if (engine == EngineNames.Sqlite) return new StateEndpoint(new StateSettings(StateEngineIds.Sqlite), Path.Combine(Directory, $"state-{n}.db"));
 
         // a database of the test's own (DbDataKit.Testing.State), skipped when its server is not up
         var database = TestStateDatabase.Create(engine);

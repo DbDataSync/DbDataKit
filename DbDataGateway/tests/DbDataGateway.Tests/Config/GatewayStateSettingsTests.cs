@@ -9,6 +9,7 @@ using DbDataGateway.Server.Configuration;
 using DbDataGateway.Server.Hosting;
 using DbDataGateway.Server.State;
 using Microsoft.AspNetCore.Builder;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataGateway.Tests.Config;
 
@@ -90,7 +91,7 @@ public sealed class GatewayStateSettingsTests : IAsyncLifetime
     private bool Audited(TestStateDatabase database) =>
         new StateAuditLog(GatewayState.Open(_dir, database.ResolvedSettings)).Read().Any(e => e.UserId == "grace");
 
-    private static string Id(string engine) => engine == "mssql" ? StateEngineIds.MsSql : StateEngineIds.Postgres;
+    private static string Id(string engine) => engine == EngineNames.SqlServer ? StateEngineIds.SqlServer : StateEngineIds.Postgres;
 
     [Fact]
     public async Task With_nothing_named_the_start_and_state_show_are_refused_naming_the_setting()
@@ -111,8 +112,8 @@ public sealed class GatewayStateSettingsTests : IAsyncLifetime
     }
 
     [Theory]
-    [InlineData("postgres")]
-    [InlineData("mssql")]
+    [InlineData(EngineNames.Postgres)]
+    [InlineData(EngineNames.SqlServer)]
     public async Task A_state_section_with_a_secret_reference_starts_the_gateway_on_that_engine(string engine)
     {
         using var db = TestStateDatabase.Create(engine);
@@ -130,8 +131,8 @@ public sealed class GatewayStateSettingsTests : IAsyncLifetime
     }
 
     [Theory]
-    [InlineData("postgres")]
-    [InlineData("mssql")]
+    [InlineData(EngineNames.Postgres)]
+    [InlineData(EngineNames.SqlServer)]
     public async Task The_environment_beats_the_file_and_the_flag_beats_the_environment_and_state_show_names_each(string engine)
     {
         using var databases = new TestStateDatabases();
@@ -227,8 +228,8 @@ public sealed class GatewayStateSettingsTests : IAsyncLifetime
     }
 
     [Theory]
-    [InlineData("postgres")]
-    [InlineData("mssql")]
+    [InlineData(EngineNames.Postgres)]
+    [InlineData(EngineNames.SqlServer)]
     public async Task State_init_for_a_group_writes_the_gateways_own_file_and_the_gateway_then_uses_it(string engine)
     {
         using var db = TestStateDatabase.Create(engine);

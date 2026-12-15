@@ -2,6 +2,7 @@ using DbDataBuild.Cli;
 using DbDataBuild.Core;
 using DbDataBuild.Models;
 using static DbDataBuild.Tests.Unit.TestSupport;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;
 
@@ -171,7 +172,7 @@ public class CopyModelTests
     {
         var cfg = ProjectConfigLoader.Load(Stores, "dbdatabuild.yml", [])!;
         Assert.Equal("017", cfg.Connections["store_17"].Parameters["store_id"].Value);
-        Assert.Empty(cfg.Connections["sqlserver"].Parameters);
+        Assert.Empty(cfg.Connections[EngineNames.SqlServer].Parameters);
         foreach (var bad in new[] { "connections:\n  a: { engine: postgres, parameters: [x] }\n", "connections:\n  a: { engine: postgres, parameters: { Bad Name: 1 } }\n", "connections:\n  a: { engine: postgres, parameters: { x: [1] } }\n" })
         {
             var diags = new List<Diagnostic>();

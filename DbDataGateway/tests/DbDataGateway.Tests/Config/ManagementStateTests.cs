@@ -5,6 +5,7 @@ using DbDataKit.Testing.State;
 using DbDataKit.Web.Trust;
 using DbDataGateway.Tests.Hosting;
 using Microsoft.Extensions.DependencyInjection;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataGateway.Tests.Config;
 
@@ -34,7 +35,7 @@ public sealed partial class ManagementTests
             var state = JsonNode.Parse(text)!;
             Assert.Equal("dbdatakit-gateway", (string?)state["product"]);
             Assert.Equal(server.InstanceId, (string?)state["instance_id"]);
-            Assert.Equal(engine == "mssql" ? StateEngineIds.MsSql : StateEngineIds.Postgres, (string?)state["engine"]);
+            Assert.Equal(engine == EngineNames.SqlServer ? StateEngineIds.SqlServer : StateEngineIds.Postgres, (string?)state["engine"]);
             Assert.True((bool)state["connected"]!);
             Assert.Equal(0, (int)state["pending_migrations"]!);
             var modules = state["modules"]!.AsArray();
@@ -78,7 +79,7 @@ public sealed partial class ManagementTests
 
             Assert.Contains($"env:{database.PasswordVariable}", (string?)state["connection"]);   // as written, never what it resolves to
             Assert.DoesNotContain(Environment.GetEnvironmentVariable(database.PasswordVariable)!, text);
-            Assert.Equal(engine == "mssql" ? "mssql" : "postgres", ((string?)state["engine"])!.ToLowerInvariant());
+            Assert.Equal(engine == EngineNames.SqlServer ? EngineNames.SqlServer : EngineNames.Postgres, ((string?)state["engine"])!.ToLowerInvariant());
 
             // a viewer reads; nobody without a role does
             Assert.Equal(HttpStatusCode.OK, (await CallAsync(server, HttpMethod.Get, "/api/v1/state/maintenance", ServerRole.Viewer)).StatusCode);

@@ -7,6 +7,7 @@ using DbDataKit.Server;
 using DbDataKit.State;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataKit.Server.Tests;
 
@@ -50,7 +51,7 @@ public sealed class ConsoleKnowledgeIndexTests : IAsyncLifetime
     private string admin = "";
     private string viewer = "";
 
-    public static TheoryData<string> Engines => ["mssql", "postgres"];
+    public static TheoryData<string> Engines => [EngineNames.SqlServer, EngineNames.Postgres];
 
     public ValueTask InitializeAsync()
     {

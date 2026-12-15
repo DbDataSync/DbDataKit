@@ -4,6 +4,7 @@ using DbDataKit.Runner;
 using DbDataKit.Runner.Api;
 using DbDataKit.State;
 using DbDataKit.Web.Trust;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataRunner.Tests;
 
@@ -21,7 +22,7 @@ public sealed class ConnectionInventoryTests
         // a slot is bound once the package exists, and a version that declares it is accepted once it is bound
         service.Bind("sample", "dev", new Dictionary<string, string> { ["source"] = "env:DBDATAKIT_TEST_E23_ERP_PASSWORD" }, null, RunnerActor.Local());
         var files = service.Publisher.Artifacts(RunnerPublishing.Kind, "sample", 1).Select(a => new PublishFile(a.Path, a.Sha256, a.Size, a.MediaType)).ToList();
-        var manifest = PackageManifestWriter.Write(SamplePackage.Manifest(SamplePackage.Task("ok") with { Connections = [new ConnectionSlot("source", "sqlserver")] }));
+        var manifest = PackageManifestWriter.Write(SamplePackage.Manifest(SamplePackage.Task("ok") with { Connections = [new ConnectionSlot("source", EngineNames.SqlServer)] }));
         service.Publish(new PublishInput("sample", manifest, files, "dev", PublishMode.Stage), RunnerActor.Local());
         await service.ActivateAsync("sample", "dev", 1, RunnerActor.Local(), new ActivateOptions(Anyway: true));
     }
@@ -41,7 +42,7 @@ public sealed class ConnectionInventoryTests
             Assert.Equal(HttpStatusCode.OK, status);
             var connection = Assert.Single(body!["connections"]!.AsArray())!;
             Assert.Equal("env:DBDATAKIT_TEST_E23_ERP_PASSWORD", Text(connection, "name"));
-            Assert.Equal("sqlserver", Text(connection, "kind"));
+            Assert.Equal(EngineNames.SqlServer, Text(connection, "kind"));
             Assert.Equal("reference", Text(connection, "source"));   // E27: bound straight to a secret reference, no definition
             Assert.Equal("env:DBDATAKIT_TEST_E23_ERP_PASSWORD", Text(connection, "secret_ref"));   // a reference, as bound
             var task = Assert.Single(connection["used_by"]!.AsArray(), u => Text(u, "process") == "task")!;
@@ -77,7 +78,7 @@ public sealed class ConnectionInventoryTests
     private const string Variable = "DBDATAKIT_TEST_E27_ERP_PASSWORD";
     private const string Value = "e27-secret-value-90417";
 
-    private static string Db(string name, string host, string database, string engine = "sqlserver") =>
+    private static string Db(string name, string host, string database, string engine = EngineNames.SqlServer) =>
         $"schema: connection/1\nname: {name}\nengine: {engine}\naddress: {{ host: {host}, port: 1433, database: {database} }}\nauth:\n  mode: sql\n  user: reader\n  password_secret: 'env:{Variable}'\n";
 
     private static JsonObject Entry(JsonNode? body, string name) => (JsonObject)body!["connections"]!.AsArray().Single(c => Text(c, "name") == name)!;
@@ -93,18 +94,18 @@ public sealed class ConnectionInventoryTests
             var yaml = Db("erp", "sql01", "Erp");
             var copies = new ConnectionCopies(h.State);
             copies.Put("erp", "database", yaml, "console:admin");
-            copies.Put("spare", "database", Db("spare", "sql02", "Spare", "postgres"), "console:admin");
+            copies.Put("spare", "database", Db("spare", "sql02", "Spare", EngineNames.Postgres), "console:admin");
             var service = new RunnerPublishing(h.State);
             service.Bind("sample", "dev", new Dictionary<string, string> { ["source"] = "erp" }, null, RunnerActor.Local());
             var files = service.Publisher.Artifacts(RunnerPublishing.Kind, "sample", 1).Select(a => new PublishFile(a.Path, a.Sha256, a.Size, a.MediaType)).ToList();
-            service.Publish(new PublishInput("sample", PackageManifestWriter.Write(SamplePackage.Manifest(SamplePackage.Task("ok") with { Connections = [new ConnectionSlot("source", "sqlserver")] })), files, "dev", PublishMode.Stage), RunnerActor.Local());
+            service.Publish(new PublishInput("sample", PackageManifestWriter.Write(SamplePackage.Manifest(SamplePackage.Task("ok") with { Connections = [new ConnectionSlot("source", EngineNames.SqlServer)] })), files, "dev", PublishMode.Stage), RunnerActor.Local());
             await service.ActivateAsync("sample", "dev", 1, RunnerActor.Local(), new ActivateOptions(Anyway: true));
             await h.StartAsync();
 
             var (status, body) = await h.GetAsync("/api/v1/connections");
             Assert.Equal(HttpStatusCode.OK, status);
             var erp = Entry(body, "erp");
-            Assert.Equal("sqlserver", Text(erp, "engine"));
+            Assert.Equal(EngineNames.SqlServer, Text(erp, "engine"));
             Assert.Equal("sql01:1433", Text(erp, "host"));
             Assert.Equal("Erp", Text(erp, "database"));
             Assert.Equal("copy", Text(erp, "source"));
@@ -114,7 +115,7 @@ public sealed class ConnectionInventoryTests
 
             var spare = Entry(body, "spare");
             Assert.Empty(spare["used_by"]!.AsArray());
-            Assert.Equal("postgres", Text(spare, "engine"));
+            Assert.Equal(EngineNames.Postgres, Text(spare, "engine"));
             Assert.Equal("copy", Text(spare, "source"));
 
             // sent again with another text, the version moves (the console reads that as stale)
@@ -139,7 +140,7 @@ public sealed class ConnectionInventoryTests
         var service = new RunnerPublishing(h.State);
         service.Bind("sample", "dev", new Dictionary<string, string> { ["source"] = "nowhere" }, null, RunnerActor.Local());
         var files = service.Publisher.Artifacts(RunnerPublishing.Kind, "sample", 1).Select(a => new PublishFile(a.Path, a.Sha256, a.Size, a.MediaType)).ToList();
-        service.Publish(new PublishInput("sample", PackageManifestWriter.Write(SamplePackage.Manifest(SamplePackage.Task("ok") with { Connections = [new ConnectionSlot("source", "sqlserver")] })), files, "dev", PublishMode.Stage), RunnerActor.Local());
+        service.Publish(new PublishInput("sample", PackageManifestWriter.Write(SamplePackage.Manifest(SamplePackage.Task("ok") with { Connections = [new ConnectionSlot("source", EngineNames.SqlServer)] })), files, "dev", PublishMode.Stage), RunnerActor.Local());
         await service.ActivateAsync("sample", "dev", 1, RunnerActor.Local(), new ActivateOptions(Anyway: true));
         await h.StartAsync();
 

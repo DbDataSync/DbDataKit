@@ -117,7 +117,7 @@ public static class RunnerCli
             var directory = DirectoryOf(args, environment);
             return DbDataKit.State.Cli.StateTarget.From(RunnerState.Resolve(directory, environment, args.Get("engine"), "--engine"), RunnerState.PathIn(directory), () => RunnerState.StateSecrets(directory, environment), RunnerState.SettingsFile(directory));
         },
-        RunnerState.Modules, RunnerState.ScopeOf(), ["engine", "repo"], "[--engine mssql|postgres] [--repo <server directory>]") { ServerEnginesOnly = true });
+        RunnerState.Modules, RunnerState.ScopeOf(), ["engine", "repo"], "[--engine sqlserver|postgres] [--repo <server directory>]") { ServerEnginesOnly = true });
 
     /// <summary>The server's certificate is self-signed, so a probe of its own address cannot validate it; it is accepted for a loopback address only, where the answer is this machine and the probe reads a status code and no body.</summary>
     private static HttpClient LoopbackTolerantClient() => new(new HttpClientHandler

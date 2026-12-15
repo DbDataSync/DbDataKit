@@ -17,6 +17,7 @@ using DbDataGateway.Server.Serving;
 using DbDataGateway.Tests.Support;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataGateway.Tests.Config;
 
@@ -69,7 +70,7 @@ public sealed class FeedsModuleTests : IAsyncLifetime
             command.CommandText = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "semantic", "seed.sql"));
             command.ExecuteNonQuery();
         }
-        File.WriteAllText(Path.Combine(ConfigDirectory, "connections", Source + ".yaml"), Conn.Yaml(Source, "duckdb", "Data Source=" + file, gateway: [$"groups: [{Analysts}]"]));
+        File.WriteAllText(Path.Combine(ConfigDirectory, "connections", Source + ".yaml"), Conn.Yaml(Source, EngineNames.DuckDb, "Data Source=" + file, gateway: [$"groups: [{Analysts}]"]));
         return ValueTask.CompletedTask;
     }
 

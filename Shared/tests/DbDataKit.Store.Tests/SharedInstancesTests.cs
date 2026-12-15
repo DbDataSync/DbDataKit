@@ -1,6 +1,7 @@
 using DbDataKit.DataModel;
 using DbDataKit.DataModel.Storage;
 using DbDataKit.Schema.Tests;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataKit.Store.Tests;
 
@@ -178,13 +179,13 @@ public sealed class SharedInstancesTests
     {
         var model = Model();
         foreach (var bad in new[] { "acme'; DROP TABLE x;--", "Acme", "", "-x", new string('a', 65), "a b" })
-            Assert.Throws<StoreNotSupportedException>(() => new ModelWriter(model, null!, "postgres", instance: bad));
+            Assert.Throws<StoreNotSupportedException>(() => new ModelWriter(model, null!, EngineNames.Postgres, instance: bad));
     }
 
     [Fact]
     public void The_plan_puts_the_instance_first_in_every_key_and_leaves_foreign_keys_to_the_write_rules()
     {
-        var plan = ModelStorage.Plan(Model(), "postgres");
+        var plan = ModelStorage.Plan(Model(), EngineNames.Postgres);
         var text = string.Join("\n", plan.Statements.Select(s => s.Text));
 
         Assert.Contains("\"_instance\" varchar(64) NOT NULL", text);

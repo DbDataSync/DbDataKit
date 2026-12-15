@@ -2,6 +2,7 @@ using DbDataBuild.Cli;
 using DbDataBuild.Core;
 using DbDataBuild.Planning;
 using static DbDataBuild.Tests.Unit.TestSupport;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;
 
@@ -60,8 +61,8 @@ public class RefreshCopyTests
         Assert.Equal(("ordered_on", "DATE", "7 days"), (copy.Watermark!.Column, copy.Watermark.Type, copy.Watermark.Lookback));
         Assert.Equal(["east", "west"], copy.Origins.Select(o => o.Connection));
         var (east, west) = (copy.Origins[0], copy.Origins[1]);
-        Assert.Equal("postgres", east.Engine);
-        Assert.Equal("sqlserver", west.Engine);
+        Assert.Equal(EngineNames.Postgres, east.Engine);
+        Assert.Equal(EngineNames.SqlServer, west.Engine);
         Assert.Equal("SELECT \"order_id\", \"ordered_on\", \"amount\" FROM \"pos\".\"orders\"", east.ReadText);        // quoted as PostgreSQL does; the added slice column is written by the tool, not read
         Assert.Equal("SELECT [order_id], [ordered_on], [amount] FROM [pos].[orders]", west.ReadText);
         Assert.EndsWith("WHERE \"ordered_on\" >= @watermark", east.ReadWithWatermark);

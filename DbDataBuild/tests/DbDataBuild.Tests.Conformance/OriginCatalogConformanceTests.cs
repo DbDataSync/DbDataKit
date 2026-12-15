@@ -5,6 +5,7 @@ using DbDataBuild.Models;
 using DuckDB.NET.Data;
 using Npgsql;
 using Xunit;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Conformance;
 
@@ -157,7 +158,7 @@ public class OriginCatalogConformanceTests
         await from.StartAsync();
         var login = OdbcValue(driver, from);
         var project = Project.Create($"{dialects}connections:\n  legacy: {{ engine: {legacyEngine} }}\n", v => v == "DBDATAKIT_BUILD_LEGACY_READ" ? login : null);
-        try { await using var probe = await ReadSession.OpenAsync(LoginSettings.FromEnvironment("legacy", "odbc", Login.Read, v => v == "DBDATAKIT_BUILD_LEGACY_READ" ? login : null).Settings!); }
+        try { await using var probe = await ReadSession.OpenAsync(LoginSettings.FromEnvironment("legacy", EngineNames.Odbc, Login.Read, v => v == "DBDATAKIT_BUILD_LEGACY_READ" ? login : null).Settings!); }
         catch (Exception ex) when (DbDataKit.Connections.Odbc.OdbcPrerequisite.Describe(ex) is { } why) { project.Dispose(); await from.DisposeAsync(); Skip.If(true, $"The ODBC driver manager or the psqlodbc driver cannot be used on this machine: {why}"); }
         return (from, project);
     }
@@ -236,14 +237,14 @@ public class OriginCatalogConformanceTests
     // ---- limit: the zero-row read is valid where its style is the engine's ----
 
     [SkippableTheory]
-    [InlineData("sqlserver", "top")]
-    [InlineData("postgres", "limit")]
-    [InlineData("postgres", "fetch")]
+    [InlineData(EngineNames.SqlServer, "top")]
+    [InlineData(EngineNames.Postgres, "limit")]
+    [InlineData(EngineNames.Postgres, "fetch")]
     public async Task The_zero_row_read_of_each_limit_style_runs_on_the_engine_that_takes_it(string engine, string style)
     {
         await using var e = EngineEnv.Require(engine);
         await e.StartAsync();
-        var profile = DialectProfiles.Build("x", DialectProfiles.Ansi, "ansi", null, null, null, null, null, style, null).Profile!;
+        var profile = DialectProfiles.Build("x", DialectProfiles.Ansi, EngineNames.Ansi, null, null, null, null, null, style, null).Profile!;
         var rows = await e.RowsAsync(profile.Bounded("SELECT 1 AS a, 'x' AS b", 0));
         Assert.Empty(rows);
         var one = await e.RowsAsync(profile.Bounded("SELECT 1 AS a UNION ALL SELECT 2", 1));

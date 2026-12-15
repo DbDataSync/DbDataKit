@@ -1,5 +1,6 @@
 using DbDataKit.Access;
 using DbDataKit.Semantic.Authoring;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataKit.Semantic.Tests;
 
@@ -11,7 +12,7 @@ public sealed class AuthoredCatalogTests
 {
     private sealed class Layer(params (string Model, string Source, PhysicalTable Table)[] tables) : IPhysicalLayer
     {
-        public string? SourceKind(string source) => source is "warehouse" or "reporting" ? "sqlserver" : null;
+        public string? SourceKind(string source) => source is "warehouse" or "reporting" ? EngineNames.SqlServer : null;
         public bool KnowsModel(string model) => tables.Any(t => t.Model == model);
         public PhysicalTable? Table(string model, string source) => tables.FirstOrDefault(t => t.Model == model && t.Source == source).Table;
     }
@@ -68,7 +69,7 @@ public sealed class AuthoredCatalogTests
         Assert.Empty(problems);
         Assert.NotNull(result);
         Assert.Equal(["marts.dim_customer", "marts.fct_sales"], result.Tables.Select(t => t.Name).Order().ToArray());
-        Assert.Equal("sqlserver", result.Sources["warehouse"]);
+        Assert.Equal(EngineNames.SqlServer, result.Sources["warehouse"]);
         Assert.Contains("customers.region", result.Catalog.Doc.Attributes.Keys);
         Assert.Contains("orders.revenue", result.Catalog.Doc.Measures.Keys);
         var fact = result.Catalog.Doc.Sources["warehouse"];

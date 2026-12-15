@@ -2,6 +2,7 @@ using DbDataBuild.Cli;
 using DbDataBuild.Cli.Runner;
 using DbDataBuild.Core;
 using DbDataKit.Runner;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;
 
@@ -47,7 +48,7 @@ public sealed class BuildOperationsTests : IDisposable
             Assert.Null(t.Limits.Attempts);                                          // a write is never repeated by the runner
             Assert.True(t.SupportsDryRun);                                           // each honours the Runner's dry run, so the Runner accepts one
             // only what the project uses (owner, 2026-11-15): its models build on `sqlserver`, so the built-in `postgres` and `fabric` it never touches are no slot
-            Assert.Equal(["sqlserver"], t.Connections.Select(c => c.Name));
+            Assert.Equal([EngineNames.SqlServer], t.Connections.Select(c => c.Name));
             Assert.All(t.Connections, c => Assert.Equal(SlotEnvironmentFormats.BuildLogin, c.Env));
         });
         Assert.All(built.Manifest.Tasks, t => Assert.DoesNotContain('-', t.Name));   // a refresh task is `connection-plan`: a plan is never taken for an operation

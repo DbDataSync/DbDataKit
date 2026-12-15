@@ -2,6 +2,7 @@ using DbDataBuild.Cli;
 using DbDataBuild.Core;
 using DbDataBuild.Targets;
 using static DbDataBuild.Tests.Unit.TestSupport;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;
 
@@ -90,10 +91,10 @@ public class RenderCommandTests
 
         var dir2 = Project();
         Model(dir2, "marts.fct_orders", FctYaml, FctSql);
-        var only = Render(dir2, "--connection", "postgres").Out;
+        var only = Render(dir2, "--connection", EngineNames.Postgres).Out;
         Assert.DoesNotContain("rendered/sqlserver", only);
         Assert.Contains("rendered/postgres", only);
-        Assert.Equal(CliApp.ExitUsage, Render(dir2, "--connection", "oracle").Exit);
+        Assert.Equal(CliApp.ExitUsage, Render(dir2, "--connection", EngineNames.Oracle).Exit);
     }
 
     [Fact]

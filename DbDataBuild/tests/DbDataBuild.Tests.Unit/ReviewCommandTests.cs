@@ -3,6 +3,7 @@ using DbDataBuild.Cli;
 using DbDataBuild.Core;
 using DbDataBuild.Planning;
 using DbDataBuild.State;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;
 
@@ -11,18 +12,18 @@ public class ReviewCommandTests : IDisposable
 {
     private readonly string dir = Path.Combine(Path.GetTempPath(), "ddb-review-" + Guid.NewGuid().ToString("N")[..8]);
 
-    public ReviewCommandTests() { Directory.CreateDirectory(Path.Combine(dir, "plans", "postgres")); }
+    public ReviewCommandTests() { Directory.CreateDirectory(Path.Combine(dir, "plans", EngineNames.Postgres)); }
     public void Dispose() { try { Directory.Delete(dir, true); } catch (IOException) { } }
 
-    private static Plan Sample(string id, RiskClass risk) => new(id, "postgres", "4af31c2", false, "0.1.0",
+    private static Plan Sample(string id, RiskClass risk) => new(id, EngineNames.Postgres, "4af31c2", false, "0.1.0",
         [new ObjectBase("marts.fct", ObjectState.InSync, new string('a', 64), new string('a', 64))], [],
         [new PlanStep("1", StepType.Ddl, "marts.fct", "drop column x", "ALTER TABLE marts.fct DROP COLUMN x;", risk, ["col.dropped"], new string('b', 64), [])], []);
 
     private string Write(string id, RiskClass risk, bool report = true)
     {
-        var path = Path.Combine(dir, "plans", "postgres", id + ".plan.yml");
+        var path = Path.Combine(dir, "plans", EngineNames.Postgres, id + ".plan.yml");
         TestFiles.WriteAllText(path, PlanDocument.Serialize(Sample(id, risk)));
-        if (report) TestFiles.WriteAllText(Path.Combine(dir, "plans", "postgres", id + ".plan.md"), "# Plan report\n");
+        if (report) TestFiles.WriteAllText(Path.Combine(dir, "plans", EngineNames.Postgres, id + ".plan.md"), "# Plan report\n");
         return path;
     }
 
@@ -46,7 +47,7 @@ public class ReviewCommandTests : IDisposable
         Assert.False((bool)plans[0]!["intact"]!);
         Assert.NotEmpty(plans[0]!["problems"]!.AsArray());
         Assert.True((bool)plans[1]!["intact"]!);
-        Assert.Empty(((JsonArray)(Review("--project", dir, "--connection", "sqlserver").Doc["data"]!["plans"]!)));
+        Assert.Empty(((JsonArray)(Review("--project", dir, "--connection", EngineNames.SqlServer).Doc["data"]!["plans"]!)));
     }
 
     [Fact]

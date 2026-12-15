@@ -7,6 +7,7 @@ using DbDataBuild.Targets;
 using DbDataBuild.Targets.DuckDb;
 using DbDataBuild.Targets.Rules;
 using DuckDB.NET.Data;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Conformance.FunctionMatrix;
 
@@ -25,10 +26,10 @@ public sealed class StaticPipeline(DuckDBConnection duck)
     private readonly MatrixLinter linter = new(MatrixLoader.LoadEmbedded([]));
     private readonly Dictionary<string, StaticResult> cache = new(StringComparer.Ordinal);
 
-    public static readonly string[] Targets = ["sqlserver", "postgres", "fabric"];
+    public static readonly string[] Targets = [EngineNames.SqlServer, EngineNames.Postgres, EngineNames.Fabric];
 
     /// <summary>The engine versions the tool is told to generate for: SQL Server 2022 (16). Fabric and PostgreSQL carry none.</summary>
-    private static int? VersionOf(string target) => target == "sqlserver" ? 16 : null;
+    private static int? VersionOf(string target) => target == EngineNames.SqlServer ? 16 : null;
 
     public static bool IsQueryError(string message) =>
         message.StartsWith("Binder Error", StringComparison.Ordinal) || message.StartsWith("Catalog Error", StringComparison.Ordinal) || message.StartsWith("Parser Error", StringComparison.Ordinal)
@@ -78,7 +79,7 @@ public sealed class StaticPipeline(DuckDBConnection duck)
         var (outcome, text) = TargetRules.Transpile(ruled.Sql.Trim().TrimEnd(';'), Dialects.Canonical, tgt.Dialect);
         if (!outcome.Ok || text == null) return new("error", "transpile: " + FirstLine(outcome.Error ?? "failed"), null, lintCodes, "", ruled.Rules);
         var final = TargetRules.Finish(text, tgt.Name).Trim().TrimEnd(';');
-        if (tgt.Dialect is "tsql" or "fabric") final = Regex.Replace(final, @"(GENERATE_SERIES\([^()]*\)) AS (\w+)\(value\)", "$1 AS $2", RegexOptions.IgnoreCase);
+        if (tgt.Dialect is "tsql" or EngineNames.Fabric) final = Regex.Replace(final, @"(GENERATE_SERIES\([^()]*\)) AS (\w+)\(value\)", "$1 AS $2", RegexOptions.IgnoreCase);
 
         IReadOnlyList<Diagnostic> validation;
         try { validation = tgt.Validate(final, "probe.sql", VersionOf(target)); }

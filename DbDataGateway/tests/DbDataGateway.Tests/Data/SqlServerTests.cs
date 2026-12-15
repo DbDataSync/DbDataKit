@@ -4,6 +4,7 @@ using DbDataGateway.Data;
 using DbDataGateway.Server.Data;
 using DbDataGateway.Tests.Support;
 using Microsoft.Data.SqlClient;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataGateway.Tests.Data;
 
@@ -164,13 +165,13 @@ public class SqlServerTests
     public void Credentials_are_injected_into_provider_connection_strings_with_proper_quoting()
     {
         var registry = TestSources.Registry();
-        var sql = registry.Get("sqlserver").Composer.ApplyPassThroughCredentials("Server=x;Integrated Security=True", "bob", DbDataKit.Secrets.SecretValue.From("p;ass=word'\""));
+        var sql = registry.Get(EngineNames.SqlServer).Composer.ApplyPassThroughCredentials("Server=x;Integrated Security=True", "bob", DbDataKit.Secrets.SecretValue.From("p;ass=word'\""));
         var builder = new SqlConnectionStringBuilder(sql);
         Assert.False(builder.IntegratedSecurity);
         Assert.Equal("bob", builder.UserID);
         Assert.Equal("p;ass=word'\"", builder.Password);
 
-        var odbc = registry.Get("odbc").Composer.ApplyPassThroughCredentials("Driver={SQL Server};Server=x;Trusted_Connection=Yes;UID=old", "bob", DbDataKit.Secrets.SecretValue.From("p};ass"));
+        var odbc = registry.Get(EngineNames.Odbc).Composer.ApplyPassThroughCredentials("Driver={SQL Server};Server=x;Trusted_Connection=Yes;UID=old", "bob", DbDataKit.Secrets.SecretValue.From("p};ass"));
         var parsed = new System.Data.Odbc.OdbcConnectionStringBuilder(odbc);
         Assert.Equal("bob", parsed["UID"]);
         Assert.Contains("PWD={p}};ass}", odbc); // braces are escaped so the value cannot break out of the connection string

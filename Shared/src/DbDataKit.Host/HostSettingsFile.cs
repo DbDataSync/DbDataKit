@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
 using DbDataKit.Config.Yaml;
+using DbDataKit.Dialect;
 using DbDataKit.Hosting.Startup;
 using DbDataKit.Sandbox;
 
@@ -21,7 +22,7 @@ namespace DbDataKit.Host;
 ///   runner:
 ///     image: ghcr.io/&lt;owner&gt;/dbdatakit-runner@sha256:&lt;digest&gt;
 /// state:                                  # the state database of every service: no login and no password in it
-///   engine: postgres                      # or mssql
+///   engine: postgres                      # or sqlserver
 ///   connection: "Host=db.example.com;Port=5432;Database=dbdatakit"
 ///   # or, in place of connection, a PostgreSQL container the host starts and makes each service's login in:
 ///   # image: postgres@sha256:&lt;digest&gt;
@@ -122,17 +123,19 @@ public static partial class HostSettingsFile
         if (node is not YamlMapping state)
             throw new HostSettingsException($"{source}: `state` (line {node.Line}) must be a mapping, like `state: {{ engine: postgres, connection: \"Host=db;Database=dbdatakit\" }}`.");
         Known(state, StateKeys, source, "state.");
-        var engineNode = state.Get("engine") ?? throw new HostSettingsException($"{source}: `state.engine` is missing; it is postgres or mssql.");
+        var engineNode = state.Get("engine") ?? throw new HostSettingsException($"{source}: `state.engine` is missing; it is postgres or sqlserver.");
         var engine = Text(engineNode, source, "state.engine");
-        if (engine is not ("postgres" or "mssql"))
-            throw new HostSettingsException($"{source}: `state.engine` (line {engineNode.Line}) is '{engine}'; the services' state is on postgres or mssql.");
+        if (EngineNames.TryAlias(engine, out var name) && name is EngineNames.Postgres or EngineNames.SqlServer)
+            throw new HostSettingsException($"{source}: `state.engine` (line {engineNode.Line}) is '{engine}', which the host's settings do not take; write '{name}'.");
+        if (engine is not (EngineNames.Postgres or EngineNames.SqlServer))
+            throw new HostSettingsException($"{source}: `state.engine` (line {engineNode.Line}) is '{engine}'; the services' state is on {EngineNames.Postgres} or {EngineNames.SqlServer}.");
         if (state.Get("image") is { } imageNode)
         {
             // the host starts the state database itself: the services reach it at its container's name, so the file names no connection
             if (state.Get("connection") is { } both)
                 throw new HostSettingsException($"{source}: `state.connection` (line {both.Line}) and `state.image` (line {imageNode.Line}) are both given; name an external server " +
                     "with `connection`, or the image of a state container the host starts with `image`, not both.");
-            if (engine != "postgres")
+            if (engine != EngineNames.Postgres)
                 throw new HostSettingsException($"{source}: `state.image` (line {imageNode.Line}) starts a state container, which the host runs for postgres only; name an external " +
                     "SQL Server with `state.connection` instead.");
             var image = Text(imageNode, source, "state.image");

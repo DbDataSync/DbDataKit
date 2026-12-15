@@ -13,6 +13,7 @@ using Grpc.Core;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.Extensions.Logging;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataGateway.Tests.Flight;
 
@@ -43,16 +44,16 @@ public sealed class FlightSqlSourceTests(GatewayFixture upstream) : IClassFixtur
             ["Gateway:Compression:Mode"] = "None",
         };
 
-        settings["Gateway:DataSources:fs_strict:Provider"] = "flightsql";
+        settings["Gateway:DataSources:fs_strict:Provider"] = EngineNames.FlightSql;
         settings["Gateway:DataSources:fs_strict:ConnectionString"] = UpstreamLogin();
         settings["Gateway:DataSources:fs_strict:Classifier"] = "strict";
 
         // the classifier off: the upstream server (here read only DuckDB behind a Gateway that does not check text either) is the only control
-        settings["Gateway:DataSources:fs_off:Provider"] = "flightsql";
+        settings["Gateway:DataSources:fs_off:Provider"] = EngineNames.FlightSql;
         settings["Gateway:DataSources:fs_off:ConnectionString"] = UpstreamLogin();
         settings["Gateway:DataSources:fs_off:Classifier"] = "off";
 
-        settings["Gateway:DataSources:fs_badpw:Provider"] = "flightsql";
+        settings["Gateway:DataSources:fs_badpw:Provider"] = EngineNames.FlightSql;
         settings["Gateway:DataSources:fs_badpw:ConnectionString"] = UpstreamLogin("not-the-password");
         settings["Gateway:DataSources:fs_badpw:Classifier"] = "strict";
 
@@ -195,7 +196,7 @@ public sealed class FlightSqlSourceTests(GatewayFixture upstream) : IClassFixtur
     {
         var options = new GatewayOptions
         {
-            DataSources = { ["a"] = new DataSourceOptions { Provider = "flightsql", ConnectionString = UpstreamLogin(), MaxConcurrentQueries = 1, AcquireTimeoutSeconds = 1 } },
+            DataSources = { ["a"] = new DataSourceOptions { Provider = EngineNames.FlightSql, ConnectionString = UpstreamLogin(), MaxConcurrentQueries = 1, AcquireTimeoutSeconds = 1 } },
         };
         var catalog = new DataSourceCatalog(new StaticMonitor(options), TestSources.Registry(), limits: new QueryLimits());
         async Task<IQueryResult> Run(string user) =>
@@ -212,7 +213,7 @@ public sealed class FlightSqlSourceTests(GatewayFixture upstream) : IClassFixtur
 
     private static ConnectionContext Context(string connectionString) => new()
     {
-        Definition = SourceConnection.BuildDefinition("x", "flightsql", connectionString, readOnly: true),
+        Definition = SourceConnection.BuildDefinition("x", EngineNames.FlightSql, connectionString, readOnly: true),
         Login = new ResolvedLogin(LoginRole.Default, AuthMode.Sql, "test") { ConnectionString = SecretValue.From(connectionString) },
     };
 
@@ -248,9 +249,9 @@ public sealed class FlightSqlSourceTests(GatewayFixture upstream) : IClassFixtur
         {
             DataSources =
             {
-                ["plain"] = new DataSourceOptions { Provider = "flightsql", ConnectionString = "grpc://h:1;user=u;password=SENTINEL-pw" },
-                ["skip"] = new DataSourceOptions { Provider = "flightsql", ConnectionString = "grpc+tls://h:1;user=u;password=SENTINEL-pw;tls_skip_verify=true" },
-                ["tls"] = new DataSourceOptions { Provider = "flightsql", ConnectionString = "grpc+tls://h:1;user=u;password=SENTINEL-pw" },
+                ["plain"] = new DataSourceOptions { Provider = EngineNames.FlightSql, ConnectionString = "grpc://h:1;user=u;password=SENTINEL-pw" },
+                ["skip"] = new DataSourceOptions { Provider = EngineNames.FlightSql, ConnectionString = "grpc+tls://h:1;user=u;password=SENTINEL-pw;tls_skip_verify=true" },
+                ["tls"] = new DataSourceOptions { Provider = EngineNames.FlightSql, ConnectionString = "grpc+tls://h:1;user=u;password=SENTINEL-pw" },
             },
         };
         var named = ConnectionStartupChecks.WarnAboutTlsOptOuts(options, null, logs.CreateLogger("t"));

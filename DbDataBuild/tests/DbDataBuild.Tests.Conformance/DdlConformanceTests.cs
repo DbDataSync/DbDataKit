@@ -5,6 +5,7 @@ using DbDataBuild.Targets;
 using DbDataBuild.Targets.Ddl;
 using DbDataKit.Sql.Polyglot;
 using Xunit;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Conformance;
 
@@ -14,7 +15,7 @@ namespace DbDataBuild.Tests.Conformance;
 /// </summary>
 public class DdlConformanceTests
 {
-    public static TheoryData<string> Engines => new() { "sqlserver", "postgres" };
+    public static TheoryData<string> Engines => new() { EngineNames.SqlServer, EngineNames.Postgres };
 
     private static ProjectConfig Config(string engine) => ProjectConfig.Default with
     {
@@ -22,8 +23,8 @@ public class DdlConformanceTests
         {
             Collations = new Dictionary<string, IReadOnlyDictionary<string, string>>
             {
-                ["default"] = new Dictionary<string, string> { ["duckdb"] = "NOCASE", ["sqlserver"] = "Latin1_General_100_CI_AS", ["postgres"] = "C" },
-                ["exact"] = new Dictionary<string, string> { ["duckdb"] = "BINARY", ["sqlserver"] = "Latin1_General_100_BIN2", ["postgres"] = "POSIX" },
+                ["default"] = new Dictionary<string, string> { [EngineNames.DuckDb] = "NOCASE", [EngineNames.SqlServer] = "Latin1_General_100_CI_AS", [EngineNames.Postgres] = "C" },
+                ["exact"] = new Dictionary<string, string> { [EngineNames.DuckDb] = "BINARY", [EngineNames.SqlServer] = "Latin1_General_100_BIN2", [EngineNames.Postgres] = "POSIX" },
             },
         },
     };
@@ -110,6 +111,6 @@ public class DdlConformanceTests
         await engine.ExecAsync(ddl.CreateOrReplaceView("marts", "v_fct", [N(id)], body2!));
         Assert.Equal(["id"], (await Live("v_fct")).Columns.Select(c => c.Name));
 
-        await engine.ExecAsync(ddl.DropTable("marts", "fct") is var drop && name == "postgres" ? "DROP VIEW \"marts\".\"v_fct\"; " + drop : "DROP VIEW [marts].[v_fct]; " + drop);
+        await engine.ExecAsync(ddl.DropTable("marts", "fct") is var drop && name == EngineNames.Postgres ? "DROP VIEW \"marts\".\"v_fct\"; " + drop : "DROP VIEW [marts].[v_fct]; " + drop);
     }
 }

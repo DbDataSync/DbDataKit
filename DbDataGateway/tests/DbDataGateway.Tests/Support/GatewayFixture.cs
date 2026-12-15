@@ -13,6 +13,7 @@ using Grpc.Net.Client;
 using System.Net;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataGateway.Tests.Support;
 
@@ -55,22 +56,22 @@ public sealed class GatewayFixture : IAsyncLifetime
             ["Gateway:Compression:Mode"] = "None",
             // Explicit schema 1: these tests exercise its defaults (Classifier warn).
             ["Gateway:SchemaVersion"] = "1",
-            ["Gateway:DataSources:duck:Provider"] = "duckdb",
+            ["Gateway:DataSources:duck:Provider"] = EngineNames.DuckDb,
             ["Gateway:DataSources:duck:ConnectionString"] = $"Data Source={DuckDbPath}",
             ["Gateway:DataSources:duck:AllowWrites"] = "true",
-            ["Gateway:DataSources:duck_ro:Provider"] = "duckdb",
+            ["Gateway:DataSources:duck_ro:Provider"] = EngineNames.DuckDb,
             ["Gateway:DataSources:duck_ro:ConnectionString"] = $"Data Source={DuckDbPath}",
-            ["Gateway:DataSources:duck_strict:Provider"] = "duckdb",
+            ["Gateway:DataSources:duck_strict:Provider"] = EngineNames.DuckDb,
             ["Gateway:DataSources:duck_strict:ConnectionString"] = $"Data Source={DuckDbPath}",
             ["Gateway:DataSources:duck_strict:Classifier"] = "strict",
-            ["Gateway:DataSources:duck_off:Provider"] = "duckdb",
+            ["Gateway:DataSources:duck_off:Provider"] = EngineNames.DuckDb,
             ["Gateway:DataSources:duck_off:ConnectionString"] = $"Data Source={DuckDbPath}",
             ["Gateway:DataSources:duck_off:Classifier"] = "off",
-            ["Gateway:DataSources:duck_lake:Provider"] = "duckdb",
+            ["Gateway:DataSources:duck_lake:Provider"] = EngineNames.DuckDb,
             ["Gateway:DataSources:duck_lake:ConnectionString"] = $"Data Source={DuckDbPath}",
             ["Gateway:DataSources:duck_lake:Classifier"] = "off",
             ["Gateway:DataSources:duck_lake:AllowedDirectories:0"] = LakeDirectory,
-            ["Gateway:DataSources:other:Provider"] = "duckdb",
+            ["Gateway:DataSources:other:Provider"] = EngineNames.DuckDb,
             ["Gateway:DataSources:other:ConnectionString"] = "Data Source=:memory:",
         };
         HomeSeed.Open(settings, ["duck", "duck_ro", "duck_strict", "duck_off", "duck_lake"], defaultSource: "duck");

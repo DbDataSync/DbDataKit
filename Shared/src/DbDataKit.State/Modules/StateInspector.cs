@@ -111,7 +111,7 @@ public sealed class StateInspector : IDisposable
             case StateEngineIds.Postgres:
                 var number = Convert.ToInt32(Scalar("SHOW server_version_num;"), CultureInfo.InvariantCulture);
                 return $"{number / 10000}.{number % 10000}";
-            case StateEngineIds.MsSql:
+            case StateEngineIds.SqlServer:
                 return Convert.ToString(Scalar("SELECT CAST(SERVERPROPERTY('ProductVersion') AS nvarchar(64));"), CultureInfo.InvariantCulture);
             default:
                 return Convert.ToString(Scalar("SELECT sqlite_version();"), CultureInfo.InvariantCulture);
@@ -125,7 +125,7 @@ public sealed class StateInspector : IDisposable
     public string? CurrentLogin() => Connection is null ? null : Engine switch
     {
         StateEngineIds.Postgres => Convert.ToString(Scalar("SELECT current_user;"), CultureInfo.InvariantCulture),
-        StateEngineIds.MsSql => Convert.ToString(Scalar("SELECT USER_NAME();"), CultureInfo.InvariantCulture),
+        StateEngineIds.SqlServer => Convert.ToString(Scalar("SELECT USER_NAME();"), CultureInfo.InvariantCulture),
         _ => null,
     };
 

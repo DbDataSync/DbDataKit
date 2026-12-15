@@ -47,7 +47,7 @@ public sealed class MsSqlStateDialect : StateDialect
 
     public MsSqlStateDialect(Func<string, DbProviderFactory> factories) => _factories = factories;
 
-    public override string Engine => StateEngineIds.MsSql;
+    public override string Engine => StateEngineIds.SqlServer;
 
     public override DbConnection CreateConnection(string connectionString)
     {

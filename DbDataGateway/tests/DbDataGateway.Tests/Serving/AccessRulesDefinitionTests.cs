@@ -2,6 +2,7 @@ using DbDataGateway.Server.Serving;
 using DbDataKit.State;
 using DbDataKit.Testing.State;
 using System.Text.Json;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataGateway.Tests.Serving;
 
@@ -38,8 +39,8 @@ public sealed class AccessRulesDefinitionTests : IDisposable
     private static string EntityManifest(string model) => JsonSerializer.Serialize(new { model, dataSource = "mdm_sql" });
 
     [Theory]
-    [InlineData("mssql")]
-    [InlineData("postgres")]
+    [InlineData(EngineNames.SqlServer)]
+    [InlineData(EngineNames.Postgres)]
     public void The_version_carries_the_rules_the_hash_covers_them_and_a_rollback_returns_the_old_ones(string engine)
     {
         var store = Open(engine);
@@ -63,8 +64,8 @@ public sealed class AccessRulesDefinitionTests : IDisposable
     }
 
     [Theory]
-    [InlineData("mssql")]
-    [InlineData("postgres")]
+    [InlineData(EngineNames.SqlServer)]
+    [InlineData(EngineNames.Postgres)]
     public void A_promotion_between_channels_moves_the_definition_and_its_rules_together(string engine)
     {
         var store = Open(engine);
@@ -81,8 +82,8 @@ public sealed class AccessRulesDefinitionTests : IDisposable
     }
 
     [Theory]
-    [InlineData("mssql")]
-    [InlineData("postgres")]
+    [InlineData(EngineNames.SqlServer)]
+    [InlineData(EngineNames.Postgres)]
     public void An_entity_model_carries_its_section_in_format_2_and_a_bad_section_is_refused_by_the_validator(string engine)
     {
         var store = Open(engine);
@@ -101,8 +102,8 @@ public sealed class AccessRulesDefinitionTests : IDisposable
 
     /// <summary>The done-when of plan 23a FQ05: the sections `checks` (and `cache`) of format 2 are stored and carried as the `access` section is.</summary>
     [Theory]
-    [InlineData("mssql")]
-    [InlineData("postgres")]
+    [InlineData(EngineNames.SqlServer)]
+    [InlineData(EngineNames.Postgres)]
     public void A_definition_with_checks_publishes_its_version_carries_them_and_a_rollback_restores_the_old_checks(string engine)
     {
         var store = Open(engine);

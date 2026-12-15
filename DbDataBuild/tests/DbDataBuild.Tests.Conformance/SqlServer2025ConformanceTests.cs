@@ -1,6 +1,7 @@
 using DbDataBuild.Core;
 using DuckDB.NET.Data;
 using Xunit;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Conformance;
 
@@ -19,7 +20,7 @@ public partial class ApplyConformanceTests
     public async Task A_project_at_version_17_loads_regular_expressions_on_SQL_Server_2025_and_gets_DuckDBs_rows()
     {
         Skip.If(EngineEnv.Get(EngineEnv.SqlServer2025) == null, $"Set {EngineEnv.SqlServer2025} (testenv/testenv.sh up mssql2025).");
-        var run = await SetUp("sqlserver", () => new SqlServerEngine(EngineEnv.SqlServer2025, 170, "sqlserver2025", 17), "connections:\n  sqlserver: { version: 17 }\n");
+        var run = await SetUp(EngineNames.SqlServer, () => new SqlServerEngine(EngineEnv.SqlServer2025, 170, "sqlserver2025", 17), "connections:\n  sqlserver: { version: 17 }\n");
         await using var engine = run.Engine;
         try
         {
@@ -32,7 +33,7 @@ public partial class ApplyConformanceTests
 
             Ok(run.Cli("connection", "init", "--apply"), "init");
             Ok(run.Cli("project", "compile"), "render --write");
-            var rendered = File.ReadAllText(Path.Combine(run.Dir, "rendered", "sqlserver", "marts.regex_probe", "load.default.sql"));
+            var rendered = File.ReadAllText(Path.Combine(run.Dir, "rendered", EngineNames.SqlServer, "marts.regex_probe", "load.default.sql"));
             Assert.Contains("REGEXP_SUBSTR(", rendered);
             Assert.Contains("REGEXP_REPLACE(", rendered);
             Assert.DoesNotContain("ddb_regexp", rendered, StringComparison.OrdinalIgnoreCase);

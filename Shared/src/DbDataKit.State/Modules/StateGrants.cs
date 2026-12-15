@@ -34,7 +34,7 @@ public static partial class StateGrants
         return layout.Engine switch
         {
             StateEngineIds.Postgres => Postgres(layout, principal, level),
-            StateEngineIds.MsSql => MsSql(layout, principal, level),
+            StateEngineIds.SqlServer => MsSql(layout, principal, level),
             _ => throw new InvalidOperationException($"The engine {layout.Engine} has no rights to grant: a SQLite database is a file, and who may open it is the file system's business."),
         };
     }

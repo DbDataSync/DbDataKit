@@ -7,6 +7,7 @@ using DbDataBuild.Targets.DuckDb;
 using DbDataBuild.Targets.Rules;
 using DbDataKit.Sql.Polyglot;
 using DuckDB.NET.Data;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;
 
@@ -57,38 +58,38 @@ public class FunctionRulesTests
     [InlineData("SELECT id, log(x + 1) AS v FROM t WHERE x > 0", "LOG10(x + 1)")]
     public void Log_with_one_argument_is_the_base_ten_logarithm_on_SQL_Server_and_Fabric(string sql, string expected)
     {
-        foreach (var target in new[] { "sqlserver", "fabric" })
+        foreach (var target in new[] { EngineNames.SqlServer, EngineNames.Fabric })
         {
             Assert.Equal([TargetRules.LogIsBaseTen], TargetRules.Apply(sql, target).Rules);
             Assert.Contains(expected, PolyglotSql.TranspileOne(TargetRules.Apply(sql, target).Sql, Dialects.Canonical, Dialects.ForTarget(target)).Sql!);
         }
-        Assert.Empty(TargetRules.Apply(sql, "postgres").Rules);                       // PostgreSQL's log(x) is base 10 already
+        Assert.Empty(TargetRules.Apply(sql, EngineNames.Postgres).Rules);                       // PostgreSQL's log(x) is base 10 already
     }
 
     [Fact]
     public void Log_with_a_base_is_left_alone_because_the_transpile_already_swaps_the_arguments()
     {
         const string sql = "SELECT log(2, x) AS v FROM t";
-        Assert.Empty(TargetRules.Apply(sql, "sqlserver").Rules);
-        Assert.Contains("LOG(x, 2)", PolyglotSql.TranspileOne(sql, Dialects.Canonical, Dialects.ForTarget("sqlserver")).Sql!);
+        Assert.Empty(TargetRules.Apply(sql, EngineNames.SqlServer).Rules);
+        Assert.Contains("LOG(x, 2)", PolyglotSql.TranspileOne(sql, Dialects.Canonical, Dialects.ForTarget(EngineNames.SqlServer)).Sql!);
     }
 
     [Fact]
     public void Log_rewritten_for_SQL_Server_gives_DuckDBs_values()
     {
-        Differential(TargetRules.LogIsBaseTen, "sqlserver", "SELECT id, log(x) AS v FROM t WHERE x > 0");
-        Differential(TargetRules.LogIsBaseTen, "sqlserver", "SELECT id, log(CAST(x AS DOUBLE) + 1) AS v FROM t");
+        Differential(TargetRules.LogIsBaseTen, EngineNames.SqlServer, "SELECT id, log(x) AS v FROM t WHERE x > 0");
+        Differential(TargetRules.LogIsBaseTen, EngineNames.SqlServer, "SELECT id, log(CAST(x AS DOUBLE) + 1) AS v FROM t");
     }
 
     [Fact]
     public void Log_with_a_base_is_the_ratio_of_natural_logarithms_on_PostgreSQL_as_DuckDB_computes_it()
     {
         const string sql = "SELECT id, log(2, x) AS v FROM t WHERE x > 0";
-        var r = TargetRules.Apply(sql, "postgres");
+        var r = TargetRules.Apply(sql, EngineNames.Postgres);
         Assert.Equal([TargetRules.LogWithBase], r.Rules);
-        Assert.Contains("LN(CAST(x AS DOUBLE PRECISION)) AS DOUBLE PRECISION) / NULLIF(LN(CAST(2 AS DOUBLE PRECISION)), 0)", PolyglotSql.TranspileOne(r.Sql, Dialects.Canonical, Dialects.ForTarget("postgres")).Sql!);
-        Assert.Empty(TargetRules.Apply(sql, "sqlserver").Rules);
-        Differential(TargetRules.LogWithBase, "postgres", sql);
+        Assert.Contains("LN(CAST(x AS DOUBLE PRECISION)) AS DOUBLE PRECISION) / NULLIF(LN(CAST(2 AS DOUBLE PRECISION)), 0)", PolyglotSql.TranspileOne(r.Sql, Dialects.Canonical, Dialects.ForTarget(EngineNames.Postgres)).Sql!);
+        Assert.Empty(TargetRules.Apply(sql, EngineNames.SqlServer).Rules);
+        Differential(TargetRules.LogWithBase, EngineNames.Postgres, sql);
         using var c = Edge();                                                      // the same to the last digit but at most one bit (the engines compute the quotient themselves)
         Assert.Equal("5", Rows(c, "SELECT count(*) FROM t WHERE x > 0 AND abs(log(2, x) - ln(CAST(x AS DOUBLE)) / ln(CAST(2 AS DOUBLE))) <= abs(log(2, x)) * 4e-16"));
     }
@@ -121,8 +122,8 @@ public class FunctionRulesTests
     {
         var sql = $"SELECT id, {expression} AS v FROM d";
         using var c = Dates();
-        var rewritten = TargetRules.Apply(sql, "sqlserver");
-        foreach (var target in new[] { "sqlserver", "fabric" })
+        var rewritten = TargetRules.Apply(sql, EngineNames.SqlServer);
+        foreach (var target in new[] { EngineNames.SqlServer, EngineNames.Fabric })
         {
             var r = TargetRules.Apply(sql, target);
             if (r.Rules.Count == 0) continue;                       // a single date-part unit on the right is already DATEADD
@@ -131,15 +132,15 @@ public class FunctionRulesTests
             Assert.DoesNotContain("INTERVAL", text, StringComparison.OrdinalIgnoreCase);
             if (!expression.Contains("'0 days'")) Assert.Contains("DATEADD(", text);        // (an interval of nothing is the date itself)
         }
-        Assert.Empty(TargetRules.Apply(sql, "postgres").Rules);                                   // PostgreSQL has the interval type
+        Assert.Empty(TargetRules.Apply(sql, EngineNames.Postgres).Rules);                                   // PostgreSQL has the interval type
         Assert.Equal(Rows(c, sql), Rows(c, rewritten.Sql));                                       // the differential: the nested form is the same value on DuckDB
     }
 
     [Fact]
     public void The_months_come_first_then_the_days_then_the_time()
     {
-        var r = TargetRules.Apply("SELECT ts + INTERVAL '1 month 2 days 03:04:05' AS v FROM d", "sqlserver");
-        var sql = TargetRules.Finish(PolyglotSql.TranspileOne(r.Sql, Dialects.Canonical, Dialects.ForTarget("sqlserver")).Sql!, "sqlserver");
+        var r = TargetRules.Apply("SELECT ts + INTERVAL '1 month 2 days 03:04:05' AS v FROM d", EngineNames.SqlServer);
+        var sql = TargetRules.Finish(PolyglotSql.TranspileOne(r.Sql, Dialects.Canonical, Dialects.ForTarget(EngineNames.SqlServer)).Sql!, EngineNames.SqlServer);
         Assert.Contains("DATEADD(MONTH, 1,", sql);
         Assert.True(sql.IndexOf("DATEADD(MONTH", StringComparison.Ordinal) > sql.IndexOf("DATEADD(DAY", StringComparison.Ordinal), sql);      // the months are the innermost call, so they are applied first
         Assert.True(sql.IndexOf("DATEADD(DAY", StringComparison.Ordinal) > sql.IndexOf("DATEADD(HOUR", StringComparison.Ordinal), sql);        // then the days, then the time (the outermost)
@@ -148,7 +149,7 @@ public class FunctionRulesTests
     [Fact]
     public void A_date_becomes_a_timestamp_before_a_time_unit_is_added_only_where_the_lowerer_says_a_date_is_involved()
     {
-        string Render(string sql) => TargetRules.Finish(PolyglotSql.TranspileOne(TargetRules.Apply(sql, "sqlserver").Sql, Dialects.Canonical, Dialects.ForTarget("sqlserver")).Sql!, "sqlserver");
+        string Render(string sql) => TargetRules.Finish(PolyglotSql.TranspileOne(TargetRules.Apply(sql, EngineNames.SqlServer).Sql, Dialects.Canonical, Dialects.ForTarget(EngineNames.SqlServer)).Sql!, EngineNames.SqlServer);
         Assert.Contains("DATEADD(HOUR, 3, CAST(dt AS DATETIME2))", Render("SELECT CAST((dt + INTERVAL 3 HOUR) AS TIMESTAMP) AS v FROM d"));
         Assert.Contains("DATEADD(HOUR, -1, SYSDATETIMEOFFSET())", Render("SELECT now() - INTERVAL 1 HOUR AS v FROM d"));          // a timestamp with a zone keeps its offset
         Assert.DoesNotContain("CAST(ts AS DATETIME2)", Render("SELECT ts + INTERVAL 3 HOUR AS v FROM d"));
@@ -160,7 +161,7 @@ public class FunctionRulesTests
     [InlineData("SELECT dt + INTERVAL 1 YEAR AS v FROM d")]
     public void A_single_date_part_unit_is_left_to_the_transpile(string sql)
     {
-        Assert.Empty(TargetRules.Apply(sql, "sqlserver").Rules);
+        Assert.Empty(TargetRules.Apply(sql, EngineNames.SqlServer).Rules);
     }
 
     [Theory]
@@ -169,17 +170,17 @@ public class FunctionRulesTests
     [InlineData("SELECT dt + CAST('5' AS INTERVAL) AS v FROM d")]                                  // no unit
     public void An_interval_text_the_reader_does_not_know_is_not_rewritten_and_the_matrix_refuses_it(string sql)
     {
-        Assert.Empty(TargetRules.Apply(sql, "sqlserver").Rules);
+        Assert.Empty(TargetRules.Apply(sql, EngineNames.SqlServer).Rules);
         var linter = new DbDataBuild.Sql.Matrix.MatrixLinter(DbDataBuild.Sql.Matrix.MatrixLoader.LoadEmbedded([]));
-        Assert.Contains(linter.Lint(TargetRules.Apply(sql, "sqlserver").Sql, "m.sql", ["sqlserver"]), d => d.Code == "DDB-301" && d.Found.Contains("op.interval_text"));
-        Assert.DoesNotContain(linter.Lint(TargetRules.Apply(sql, "postgres").Sql, "m.sql", ["postgres"]), d => d.Code == "DDB-301");
+        Assert.Contains(linter.Lint(TargetRules.Apply(sql, EngineNames.SqlServer).Sql, "m.sql", [EngineNames.SqlServer]), d => d.Code == "DDB-301" && d.Found.Contains("op.interval_text"));
+        Assert.DoesNotContain(linter.Lint(TargetRules.Apply(sql, EngineNames.Postgres).Sql, "m.sql", [EngineNames.Postgres]), d => d.Code == "DDB-301");
     }
 
     [Fact]
     public void An_interval_the_rule_rewrote_is_not_reported_by_the_matrix()
     {
-        var sql = TargetRules.Apply("SELECT dt + INTERVAL '1 month 2 days' AS v FROM d", "sqlserver").Sql;
-        var diags = new DbDataBuild.Sql.Matrix.MatrixLinter(DbDataBuild.Sql.Matrix.MatrixLoader.LoadEmbedded([])).Lint(sql, "m.sql", ["sqlserver"]);
+        var sql = TargetRules.Apply("SELECT dt + INTERVAL '1 month 2 days' AS v FROM d", EngineNames.SqlServer).Sql;
+        var diags = new DbDataBuild.Sql.Matrix.MatrixLinter(DbDataBuild.Sql.Matrix.MatrixLoader.LoadEmbedded([])).Lint(sql, "m.sql", [EngineNames.SqlServer]);
         Assert.DoesNotContain(diags, d => d.Code == "DDB-301");
     }
 
@@ -232,39 +233,39 @@ public class FunctionRulesTests
     public void Shifts_are_written_as_exact_arithmetic_on_each_engine()
     {
         const string left = "SELECT CAST(i AS INTEGER) << CAST(j AS INTEGER) AS v FROM t";
-        var tsql = Transpiled(left, "sqlserver");
+        var tsql = Transpiled(left, EngineNames.SqlServer);
         Assert.Contains("CAST(CAST(i AS NUMERIC(38, 0)) * POWER(CAST(2 AS NUMERIC(38, 0)), CAST(j AS INTEGER)) AS INTEGER)", tsql);
-        Assert.Equal(TargetRules.Apply(left, "sqlserver").Rules, [TargetRules.ShiftLeft]);
-        Assert.Contains("* 8 AS INTEGER)", Transpiled("SELECT CAST(i AS INTEGER) << 3 AS v FROM t", "sqlserver"));
+        Assert.Equal(TargetRules.Apply(left, EngineNames.SqlServer).Rules, [TargetRules.ShiftLeft]);
+        Assert.Contains("* 8 AS INTEGER)", Transpiled("SELECT CAST(i AS INTEGER) << 3 AS v FROM t", EngineNames.SqlServer));
         Assert.DoesNotContain("<<", tsql);
-        Assert.DoesNotContain("<<", Transpiled(left, "postgres"));                                           // PostgreSQL's << wraps silently
-        var right = Transpiled("SELECT CAST(i AS INTEGER) >> CAST(j AS INTEGER) AS v FROM t", "sqlserver");
+        Assert.DoesNotContain("<<", Transpiled(left, EngineNames.Postgres));                                           // PostgreSQL's << wraps silently
+        var right = Transpiled("SELECT CAST(i AS INTEGER) >> CAST(j AS INTEGER) AS v FROM t", EngineNames.SqlServer);
         Assert.DoesNotContain(">>", right);
         Assert.DoesNotContain("DDB_IDIV", right, StringComparison.OrdinalIgnoreCase);                          // the marker is gone: a whole-number division
         Assert.Contains("~((~CAST(i AS BIGINT)) / (", right.Replace("\n", "").Replace("  ", " "));
-        Assert.Contains("CAST(i AS INT) >> CAST(", Transpiled("SELECT CAST(i AS INTEGER) >> CAST(j AS INTEGER) AS v FROM t", "postgres"));
-        Assert.Contains("CASE WHEN b < 0 THEN -1 ELSE 0 END", Transpiled("SELECT CAST(b AS BIGINT) >> 63 AS v FROM t", "sqlserver"));      // 2^63 does not fit a BIGINT
-        Assert.DoesNotContain("POWER(CAST(2 AS BIGINT)", Transpiled("SELECT CAST(b AS BIGINT) >> 3 AS v FROM t", "sqlserver"));              // a literal count needs no POWER
+        Assert.Contains("CAST(i AS INT) >> CAST(", Transpiled("SELECT CAST(i AS INTEGER) >> CAST(j AS INTEGER) AS v FROM t", EngineNames.Postgres));
+        Assert.Contains("CASE WHEN b < 0 THEN -1 ELSE 0 END", Transpiled("SELECT CAST(b AS BIGINT) >> 63 AS v FROM t", EngineNames.SqlServer));      // 2^63 does not fit a BIGINT
+        Assert.DoesNotContain("POWER(CAST(2 AS BIGINT)", Transpiled("SELECT CAST(b AS BIGINT) >> 3 AS v FROM t", EngineNames.SqlServer));              // a literal count needs no POWER
     }
 
     [Fact]
     public void The_exclusive_or_is_the_caret_on_SQL_Server_the_hash_on_PostgreSQL_and_a_big_literal_is_a_bigint()
     {
-        Assert.Contains("((i) ^ (j))", Transpiled("SELECT xor(i, j) AS v FROM t", "sqlserver").Replace("\n", ""));
-        Assert.Contains("i # j", Transpiled("SELECT xor(i, j) AS v FROM t", "postgres"));
-        Assert.Contains("CAST(4294967295 AS BIGINT)", Transpiled("SELECT (b & 4294967295) AS v FROM t", "sqlserver"));
-        Assert.Contains("(b & 4294967295)", Transpiled("SELECT (b & 4294967295) AS v FROM t", "postgres"));
-        Assert.Empty(TargetRules.Apply("SELECT (i & 255) AS v FROM t", "sqlserver").Rules);                         // an INT-sized literal is fine
+        Assert.Contains("((i) ^ (j))", Transpiled("SELECT xor(i, j) AS v FROM t", EngineNames.SqlServer).Replace("\n", ""));
+        Assert.Contains("i # j", Transpiled("SELECT xor(i, j) AS v FROM t", EngineNames.Postgres));
+        Assert.Contains("CAST(4294967295 AS BIGINT)", Transpiled("SELECT (b & 4294967295) AS v FROM t", EngineNames.SqlServer));
+        Assert.Contains("(b & 4294967295)", Transpiled("SELECT (b & 4294967295) AS v FROM t", EngineNames.Postgres));
+        Assert.Empty(TargetRules.Apply("SELECT (i & 255) AS v FROM t", EngineNames.SqlServer).Rules);                         // an INT-sized literal is fine
     }
 
     [Fact]
     public void The_factorial_table_covers_0_to_33_and_overflows_beyond()
     {
-        var sql = Transpiled("SELECT factorial(i) AS v FROM t", "sqlserver");
+        var sql = Transpiled("SELECT factorial(i) AS v FROM t", EngineNames.SqlServer);
         Assert.Contains("WHEN 33 THEN CAST('8683317618811886495518194401280000000' AS NUMERIC(38, 0))", sql);
         Assert.DoesNotContain("WHEN 34", sql);
         Assert.Contains("ELSE CAST(CAST(i AS FLOAT) * 1E38 AS NUMERIC(38, 0))", sql.Replace("1e38", "1E38"));
-        Assert.Equal([TargetRules.FactorialTable], TargetRules.Apply("SELECT factorial(i) AS v FROM t", "postgres").Rules);
+        Assert.Equal([TargetRules.FactorialTable], TargetRules.Apply("SELECT factorial(i) AS v FROM t", EngineNames.Postgres).Rules);
     }
 
     private static DuckDBConnection Numbers()
@@ -294,7 +295,7 @@ public class FunctionRulesTests
     public void A_right_shift_written_as_arithmetic_gives_DuckDBs_value_on_the_edges(string sql)
     {
         using var c = Numbers();
-        foreach (var target in new[] { "sqlserver", "postgres" })
+        foreach (var target in new[] { EngineNames.SqlServer, EngineNames.Postgres })
         {
             var r = TargetRules.Apply(sql, target);
             Assert.Equal([TargetRules.ShiftRight], r.Rules);
@@ -310,7 +311,7 @@ public class FunctionRulesTests
     public void A_left_shift_written_as_a_product_gives_DuckDBs_value_where_DuckDB_has_one(string sql)
     {
         using var c = Numbers();
-        foreach (var target in new[] { "sqlserver", "postgres" })
+        foreach (var target in new[] { EngineNames.SqlServer, EngineNames.Postgres })
         {
             var r = TargetRules.Apply(sql, target);
             Assert.Equal([TargetRules.ShiftLeft], r.Rules);
@@ -324,7 +325,7 @@ public class FunctionRulesTests
     public void The_factorial_table_gives_DuckDBs_digits(string sql)
     {
         using var c = Numbers();
-        foreach (var target in new[] { "sqlserver", "postgres" })
+        foreach (var target in new[] { EngineNames.SqlServer, EngineNames.Postgres })
         {
             var r = TargetRules.Apply(sql.Replace("CAST(abs(j) AS INTEGER)!", "factorial(CAST(abs(j) AS INTEGER))"), target);
             Assert.Contains(TargetRules.FactorialTable, r.Rules);
@@ -339,7 +340,7 @@ public class FunctionRulesTests
     {
         using var c = Numbers();
         Assert.ThrowsAny<DuckDBException>(() => Rows(c, sql));
-        Assert.ThrowsAny<DuckDBException>(() => Rows(c, TargetRules.Apply(sql, "sqlserver").Sql));
+        Assert.ThrowsAny<DuckDBException>(() => Rows(c, TargetRules.Apply(sql, EngineNames.SqlServer).Sql));
     }
 
     [Fact]
@@ -368,7 +369,7 @@ public class FunctionRulesTests
     {
         var lowered = Lowered(sql);
         var linter = new DbDataBuild.Sql.Matrix.MatrixLinter(DbDataBuild.Sql.Matrix.MatrixLoader.LoadEmbedded([]));
-        foreach (var target in new[] { "sqlserver", "fabric", "postgres" })
+        foreach (var target in new[] { EngineNames.SqlServer, EngineNames.Fabric, EngineNames.Postgres })
         {
             var diags = linter.Lint(TargetRules.Apply(lowered, target).Sql, "m.sql", [target]).Where(d => d.Severity != DbDataBuild.Core.Severity.Note && d.Code != "DDB-304").ToList();
             Assert.True(diags.Count == 0, $"{sql} on {target}: {string.Join(" | ", diags.Select(d => d.Code + " " + d.Found))}");
@@ -425,7 +426,7 @@ public class FunctionRulesTests
         {
             var sql = $"SELECT id, {probe} AS v FROM probe";
             var expected = Rows(c, sql);
-            foreach (var target in new[] { "sqlserver", "fabric", "postgres" })
+            foreach (var target in new[] { EngineNames.SqlServer, EngineNames.Fabric, EngineNames.Postgres })
             {
                 var r = TargetRules.Apply(sql, target);
                 if (!t.Targets.Contains(target)) { if (t.Unit == null) Assert.DoesNotContain(t.Rule, r.Rules); continue; }
@@ -453,17 +454,17 @@ public class FunctionRulesTests
     [Fact]
     public void The_atan2_marker_becomes_ATN2_and_the_hyperbolics_leave_PostgreSQL_alone()
     {
-        Assert.Contains("ATN2(", TargetRules.Finish(PolyglotSql.TranspileOne(TargetRules.Apply("SELECT atan2(d, 1.0) AS v FROM probe", "sqlserver").Sql, Dialects.Canonical, Dialects.ForTarget("sqlserver")).Sql!, "sqlserver"));
-        Assert.Empty(TargetRules.Apply("SELECT cosh(d) AS v FROM probe", "postgres").Rules);
-        Assert.Empty(TargetRules.Apply("SELECT atan2(d, 1.0) AS v FROM probe", "postgres").Rules);
-        Assert.Empty(TargetRules.Apply("SELECT cbrt(d) AS v FROM probe", "postgres").Rules);
+        Assert.Contains("ATN2(", TargetRules.Finish(PolyglotSql.TranspileOne(TargetRules.Apply("SELECT atan2(d, 1.0) AS v FROM probe", EngineNames.SqlServer).Sql, Dialects.Canonical, Dialects.ForTarget(EngineNames.SqlServer)).Sql!, EngineNames.SqlServer));
+        Assert.Empty(TargetRules.Apply("SELECT cosh(d) AS v FROM probe", EngineNames.Postgres).Rules);
+        Assert.Empty(TargetRules.Apply("SELECT atan2(d, 1.0) AS v FROM probe", EngineNames.Postgres).Rules);
+        Assert.Empty(TargetRules.Apply("SELECT cbrt(d) AS v FROM probe", EngineNames.Postgres).Rules);
     }
 
     [Fact]
     public void A_native_fidelity_project_keeps_the_rules_an_engine_needs()
     {
-        var policy = RewriteCatalog_Native("sqlserver");
-        Assert.Contains(TargetRules.HyperbolicFunctionsRule, TargetRules.Apply("SELECT cosh(d) AS v FROM probe", "sqlserver", policy).Rules);     // SQL Server has no COSH: the rule is not optional
+        var policy = RewriteCatalog_Native(EngineNames.SqlServer);
+        Assert.Contains(TargetRules.HyperbolicFunctionsRule, TargetRules.Apply("SELECT cosh(d) AS v FROM probe", EngineNames.SqlServer, policy).Rules);     // SQL Server has no COSH: the rule is not optional
         Assert.Contains("log-base-ten", policy.Disabled);                                                                                              // the one that only keeps the answer equal is
     }
 
@@ -496,9 +497,9 @@ public class FunctionRulesTests
     public void A_FLOAT_cast_is_REAL_on_both_engines_and_a_rounded_FLOAT_is_widened_first()
     {
         var round = LoweredFloat("SELECT round(x, 2) AS v FROM f");
-        Assert.Contains("CAST(x AS REAL)", Transpiled("SELECT CAST(x AS FLOAT) AS v FROM f", "sqlserver"));
-        Assert.Contains("CAST(x AS REAL)", Transpiled("SELECT CAST(x AS FLOAT) AS v FROM f", "postgres"));
-        Assert.Contains("CAST(CAST(x AS REAL) AS FLOAT) * 100.0", Transpiled(round, "sqlserver").Replace("  ", " "));         // not REAL * 100.0, which is 100.5 for 1.005 and rounds to 1.01
+        Assert.Contains("CAST(x AS REAL)", Transpiled("SELECT CAST(x AS FLOAT) AS v FROM f", EngineNames.SqlServer));
+        Assert.Contains("CAST(x AS REAL)", Transpiled("SELECT CAST(x AS FLOAT) AS v FROM f", EngineNames.Postgres));
+        Assert.Contains("CAST(CAST(x AS REAL) AS FLOAT) * 100.0", Transpiled(round, EngineNames.SqlServer).Replace("  ", " "));         // not REAL * 100.0, which is 100.5 for 1.005 and rounds to 1.01
     }
 
     [Theory]
@@ -510,10 +511,10 @@ public class FunctionRulesTests
         using var c = PlanningConnection.Open(lockDown: false);
         Run(c, "CREATE TABLE t2 (id INTEGER, d DOUBLE)");
         Run(c, "INSERT INTO t2 VALUES (1, 2.5), (2, -2.5), (3, 2.9999999999999996), (4, 1.15), (5, 0.285), (6, NULL), (7, 123456.789), (8, -0.0001), (9, 1e15)");
-        var r = TargetRules.Apply(sql, "postgres");
+        var r = TargetRules.Apply(sql, EngineNames.Postgres);
         Assert.Equal([TargetRules.TruncDigits], r.Rules);
         Assert.Equal(Rows(c, sql), Rows(c, r.Sql));
-        Assert.Empty(TargetRules.Apply(sql, "sqlserver").Rules);                                  // ROUND(x, n, 1) is the engine's own
+        Assert.Empty(TargetRules.Apply(sql, EngineNames.SqlServer).Rules);                                  // ROUND(x, n, 1) is the engine's own
     }
 
     // ---- strftime and format ----
@@ -588,7 +589,7 @@ public class FunctionRulesTests
     {
         using var c = AgePairs();
         var sql = $"SELECT a, b, {expression} AS v FROM ages";
-        var r = TargetRules.Apply(sql, "sqlserver");
+        var r = TargetRules.Apply(sql, EngineNames.SqlServer);
         Assert.Contains(TargetRules.AgeParts, r.Rules);
         Assert.DoesNotContain("age(", r.Sql.ToLowerInvariant().Replace("last_day", ""));
         Assert.DoesNotContain("normalized_interval", r.Sql);
@@ -600,11 +601,11 @@ public class FunctionRulesTests
     {
         using var c = AgePairs();
         var wrapped = "SELECT a, b, normalized_interval(age(a, b)) > normalized_interval(CAST('1 year' AS INTERVAL)) AS v FROM ages";
-        var r = TargetRules.Apply(wrapped, "postgres");
+        var r = TargetRules.Apply(wrapped, EngineNames.Postgres);
         Assert.Equal([TargetRules.NormalizedIntervalStrip], r.Rules);
         Assert.DoesNotContain("normalized_interval", r.Sql);
         Assert.Equal(Rows(c, wrapped), Rows(c, r.Sql));
-        var second = TargetRules.Apply("SELECT date_part('second', age(a, b)) AS v FROM ages", "postgres");
+        var second = TargetRules.Apply("SELECT date_part('second', age(a, b)) AS v FROM ages", EngineNames.Postgres);
         Assert.Equal([TargetRules.AgeSecond], second.Rules);
         Assert.Contains("trunc(", second.Sql.ToLowerInvariant());
     }
@@ -618,10 +619,10 @@ public class FunctionRulesTests
     [InlineData("SELECT date_part('year', age(random() * a, b)) AS v FROM ages")]
     public void The_shapes_age_cannot_be_exact_in_are_left_for_the_matrix_to_refuse_on_SQL_Server(string sql)
     {
-        var r = TargetRules.Apply(sql, "sqlserver");
+        var r = TargetRules.Apply(sql, EngineNames.SqlServer);
         var linter = new DbDataBuild.Sql.Matrix.MatrixLinter(DbDataBuild.Sql.Matrix.MatrixLoader.LoadEmbedded([]));
-        Assert.Contains(linter.Lint(r.Sql, "m.sql", ["sqlserver"]), d => d.Code == "DDB-301" && d.Found.Contains("fn.age"));
-        Assert.DoesNotContain(linter.Lint(TargetRules.Apply(sql, "postgres").Sql, "m.sql", ["postgres"]), d => d.Code == "DDB-301");
+        Assert.Contains(linter.Lint(r.Sql, "m.sql", [EngineNames.SqlServer]), d => d.Code == "DDB-301" && d.Found.Contains("fn.age"));
+        Assert.DoesNotContain(linter.Lint(TargetRules.Apply(sql, EngineNames.Postgres).Sql, "m.sql", [EngineNames.Postgres]), d => d.Code == "DDB-301");
     }
 
     [Theory]
@@ -641,7 +642,7 @@ public class FunctionRulesTests
             $"SELECT {function}(d, i) AS v FROM probe WHERE id = 5",                                                  // no pair: NULL
         })
         {
-            var r = TargetRules.Apply(sql, "postgres");
+            var r = TargetRules.Apply(sql, EngineNames.Postgres);
             Assert.Equal([TargetRules.CovarianceExact], r.Rules);
             // The first query pairs every row with every other, an outlier of 1e10 among them: independent columns, so the exact covariance is 0, and the exact sums give 0. DuckDB 2.0's running
             // update leaves rounding noise relative to the size of the products (1e20 here: about -78 for covar_pop, 1e-18 of it), so that query is judged against that scale, not to the unit.
@@ -653,7 +654,7 @@ public class FunctionRulesTests
             }
             Assert.True(SameWithin(Rows(c, sql), Rows(c, r.Sql)), $"{sql}: DuckDB [{Rows(c, sql)}], rewritten [{Rows(c, r.Sql)}]");
         }
-        Assert.Empty(TargetRules.Apply($"SELECT {function}(d, i) OVER () AS v FROM probe", "postgres").Rules);          // a window is left alone
-        Assert.Empty(TargetRules.Apply($"SELECT {function}(d, i) AS v FROM probe", "sqlserver").Rules);
+        Assert.Empty(TargetRules.Apply($"SELECT {function}(d, i) OVER () AS v FROM probe", EngineNames.Postgres).Rules);          // a window is left alone
+        Assert.Empty(TargetRules.Apply($"SELECT {function}(d, i) AS v FROM probe", EngineNames.SqlServer).Rules);
     }
 }

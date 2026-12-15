@@ -13,7 +13,7 @@ public class MatrixTests
     public void Every_strategy_has_a_row_for_every_builtin_engine_except_ansi()
     {
         foreach (var s in M.Strategies)
-            foreach (var e in new[] { "duckdb", "sqlserver", "postgres", "mysql", "oracle", "fabric" })
+            foreach (var e in new[] { EngineNames.DuckDb, EngineNames.SqlServer, EngineNames.Postgres, EngineNames.MySql, EngineNames.Oracle, EngineNames.Fabric })
                 Assert.NotNull(M.Entry(s, new EngineId(e)));
         Assert.Equal(9, StrategyCatalog.Strategies.Count);
         Assert.Equal(M.Strategies.Order(), StrategyCatalog.Strategies.Select(s => s.Name).Order());
@@ -56,7 +56,7 @@ public class MatrixTests
         Assert.False(M.Check("scd2", EngineId.Postgres).Allowed);
         Assert.False(M.Check("Snapshot", EngineId.Postgres).Allowed);       // Sync-only kind
         var ex = Assert.Throws<StrategyNotSupportedException>(() => StrategyCatalog.Build("full_replace", Request(), DialectCatalog.For(EngineId.Ansi)));
-        Assert.Equal("ansi", ex.Engine);
+        Assert.Equal(EngineNames.Ansi, ex.Engine);
     }
 
     [Fact]
@@ -109,7 +109,7 @@ public class StagingTests
     public void Names_never_exceed_the_engine_limit_and_are_deterministic()
     {
         var target = new TableName("s", new string('t', 300));
-        foreach (var id in new[] { "postgres", "sqlserver", "mysql", "oracle", "duckdb" })
+        foreach (var id in new[] { EngineNames.Postgres, EngineNames.SqlServer, EngineNames.MySql, EngineNames.Oracle, EngineNames.DuckDb })
         {
             var d = DialectCatalog.For(new EngineId(id));
             var limit = d.Identifiers.MaxLength > 0 ? d.Identifiers.MaxLength : 63;

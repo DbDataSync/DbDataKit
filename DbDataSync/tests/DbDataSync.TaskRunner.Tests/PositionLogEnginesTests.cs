@@ -1,6 +1,7 @@
 using System.Data.Common;
 using DbDataKit.Sync.Drivers.Abstractions;
 using Xunit;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataSync.TaskRunner.Tests;
 
@@ -13,11 +14,11 @@ namespace DbDataSync.TaskRunner.Tests;
 public sealed class PositionLogEnginesTests
 {
     [Theory]
-    [InlineData("sqlserver")]
-    [InlineData("postgres")]
-    [InlineData("mysql")]
-    [InlineData("mariadb")]
-    [InlineData("oracle")]
+    [InlineData(EngineNames.SqlServer)]
+    [InlineData(EngineNames.Postgres)]
+    [InlineData(EngineNames.MySql)]
+    [InlineData(EngineNames.MariaDb)]
+    [InlineData(EngineNames.Oracle)]
     public async Task The_state_table_keeps_entries_in_order_atomically_with_its_transaction_and_prunes_what_is_old(string name)
     {
         var target = ChangeApplyTargets.Make(name);

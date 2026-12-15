@@ -3,6 +3,7 @@ using DbDataBuild.Core;
 using DbDataBuild.Models;
 using DbDataBuild.Sql.Matrix;
 using DbDataBuild.Targets.Rendering;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Cli;
 
@@ -602,11 +603,11 @@ public static class CliApp
             output.WriteLine($"\n{RewriteCatalog.All.Count} rewrite(s). Turn the optional ones off with `rewrites: {{ fidelity: native }}` or `rewrites: {{ disable: [name] }}` in dbdatabuild.yml or in a model.");
             return ExitOk;
         }
-        output.WriteLine($"{"construct",-26} {"sqlserver",-13} {"fabric",-13} {"postgres",-13}");
+        output.WriteLine($"{"construct",-26} {EngineNames.SqlServer,-13} {EngineNames.Fabric,-13} {EngineNames.Postgres,-13}");
         foreach (var row in matrix.Rows)
         {
             string Cell(string t) => row.Targets[t].Status.ToString().ToLowerInvariant() + (row.Targets[t].MinVersion is { } v ? $" (>= {v})" : "");
-            output.WriteLine($"{row.Id,-26} {Cell("sqlserver"),-13} {Cell("fabric"),-13} {Cell("postgres"),-13}");
+            output.WriteLine($"{row.Id,-26} {Cell(EngineNames.SqlServer),-13} {Cell(EngineNames.Fabric),-13} {Cell(EngineNames.Postgres),-13}");
             foreach (var t in SupportMatrix.Targets.Where(t => row.Targets[t].Note is { Length: > 0 }))
                 output.WriteLine($"    {t}: {row.Targets[t].Note}");
         }

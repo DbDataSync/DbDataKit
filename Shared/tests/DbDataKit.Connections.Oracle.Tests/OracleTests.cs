@@ -1,5 +1,6 @@
 using DbDataKit.Secrets;
 using Oracle.ManagedDataAccess.Client;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataKit.Connections.Oracle.Tests;
 
@@ -9,7 +10,7 @@ public class OracleTests
 
     private static ConnectionContext Ctx(Action<ConnectionDefinition>? edit = null, ResolvedLogin? login = null)
     {
-        var d = new ConnectionDefinition { Name = "ora", Engine = "oracle", Address = new AddressSpec { Host = "db1", Database = "FREEPDB1" } };
+        var d = new ConnectionDefinition { Name = "ora", Engine = EngineNames.Oracle, Address = new AddressSpec { Host = "db1", Database = "FREEPDB1" } };
         edit?.Invoke(d);
         return new ConnectionContext { Definition = d, Login = login };
     }

@@ -1,6 +1,7 @@
 using System.Data;
 using System.Data.Common;
 using System.Diagnostics.CodeAnalysis;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataKit.State.Tests;
 
@@ -10,9 +11,9 @@ namespace DbDataKit.State.Tests;
 /// </summary>
 public sealed class MigrationLockReleaseTests
 {
-    public static TheoryData<string> Dialects => ["mssql", "postgres"];
+    public static TheoryData<string> Dialects => [EngineNames.SqlServer, EngineNames.Postgres];
 
-    private static StateDialect Dialect(string name) => name == "mssql"
+    private static StateDialect Dialect(string name) => name == EngineNames.SqlServer
         ? new MsSqlStateDialect(_ => throw new InvalidOperationException("no provider in this test"))
         : new PostgresStateDialect(_ => throw new InvalidOperationException("no provider in this test"));
 
@@ -26,7 +27,7 @@ public sealed class MigrationLockReleaseTests
         Dialect(name).AcquireMigrationLock(connection)!.Dispose();
 
         Assert.Equal(2, connection.Executed.Count);
-        Assert.Contains(name == "mssql" ? "sp_releaseapplock" : "pg_advisory_unlock", connection.Executed[1]);
+        Assert.Contains(name == EngineNames.SqlServer ? "sp_releaseapplock" : "pg_advisory_unlock", connection.Executed[1]);
     }
 
     [Theory]

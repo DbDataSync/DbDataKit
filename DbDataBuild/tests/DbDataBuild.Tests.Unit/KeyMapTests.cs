@@ -21,7 +21,7 @@ public class KeyMapTests
     private static string Project(string engine, string factQuery = "SELECT customer_key(source_system, customer_id) AS customer_key FROM staging.sales\n", string keyMethod = "method: key_map, ")
     {
         var dir = NewProjectDir();
-        Write(dir, "dbdatabuild.yml", $"defaults: {{connections: [{engine}]}}\ntracking: none\nstring_semantics:\n  case: sensitive\n  trailing_space: {(engine == "postgres" ? "significant" : "ignored")}\n  collations:\n    default: {{ duckdb: NFC, {engine}: {(engine == "postgres" ? "en_US.utf8" : "Latin1_General_100_CS_AS_SC_UTF8")} }}\n");
+        Write(dir, "dbdatabuild.yml", $"defaults: {{connections: [{engine}]}}\ntracking: none\nstring_semantics:\n  case: sensitive\n  trailing_space: {(engine == EngineNames.Postgres ? "significant" : "ignored")}\n  collations:\n    default: {{ duckdb: NFC, {engine}: {(engine == EngineNames.Postgres ? "en_US.utf8" : "Latin1_General_100_CS_AS_SC_UTF8")} }}\n");
         Write(dir, "models/staging/sales.yml", "name: staging.sales\nkind: mapped\ncolumns:\n  - {name: source_system, type: \"VARCHAR(10)\"}\n  - {name: customer_id, type: BIGINT}\n");
         Write(dir, "models/marts/dim_customer.yml", "name: marts.dim_customer\nkind: full\n" + Columns + $"keys:\n  customer_key: {{{keyMethod}from: [source_system, customer_id]}}\n");
         Write(dir, "models/marts/dim_customer.sql", "SELECT customer_key(s.source_system, s.customer_id) AS customer_key, s.source_system, s.customer_id FROM staging.sales s\n");
@@ -52,8 +52,8 @@ public class KeyMapTests
     }
 
     [Theory]
-    [InlineData("sqlserver", "IF OBJECT_ID(N'[marts].[customer_key_map]', N'U') IS NULL", "IGNORE_DUP_KEY = ON", "COLLATE Latin1_General_100_BIN2")]
-    [InlineData("postgres", "CREATE TABLE IF NOT EXISTS \"marts\".\"customer_key_map\"", "GENERATED ALWAYS AS IDENTITY", "ON CONFLICT (\"key_text\") DO NOTHING")]
+    [InlineData(EngineNames.SqlServer, "IF OBJECT_ID(N'[marts].[customer_key_map]', N'U') IS NULL", "IGNORE_DUP_KEY = ON", "COLLATE Latin1_General_100_BIN2")]
+    [InlineData(EngineNames.Postgres, "CREATE TABLE IF NOT EXISTS \"marts\".\"customer_key_map\"", "GENERATED ALWAYS AS IDENTITY", "ON CONFLICT (\"key_text\") DO NOTHING")]
     public void A_load_that_calls_a_mapped_key_creates_the_map_adds_the_new_business_keys_then_reads_it(string engine, string create, string identity, string insert)
     {
         var dir = Project(engine);
@@ -68,7 +68,7 @@ public class KeyMapTests
             Assert.Contains("key_map", script);
             Assert.DoesNotContain("ddb_key", script);
             // the map is filled before the load's own statements read it
-            Assert.True(script.IndexOf("customer_key_map", StringComparison.Ordinal) < script.IndexOf(engine == "postgres" ? "CREATE TEMP TABLE" : "INTO #ddb_stage", StringComparison.Ordinal));
+            Assert.True(script.IndexOf("customer_key_map", StringComparison.Ordinal) < script.IndexOf(engine == EngineNames.Postgres ? "CREATE TEMP TABLE" : "INTO #ddb_stage", StringComparison.Ordinal));
         }
         Assert.DoesNotContain("HASHBYTES", Script(dir, engine, "marts.dim_customer"));
     }
@@ -76,7 +76,7 @@ public class KeyMapTests
     [Fact]
     public void A_call_that_is_not_a_selected_column_is_refused_because_there_is_no_column_to_add_the_keys_from()
     {
-        var dir = Project("sqlserver", "SELECT 1 AS one FROM staging.sales s WHERE customer_key(s.source_system, s.customer_id) > 0\n");
+        var dir = Project(EngineNames.SqlServer, "SELECT 1 AS one FROM staging.sales s WHERE customer_key(s.source_system, s.customer_id) > 0\n");
         var (exit, err) = Compile(dir);
         Assert.NotEqual(0, exit);
         Assert.Contains("is selected as a column", err);
@@ -85,7 +85,7 @@ public class KeyMapTests
     [Fact]
     public void A_query_that_calls_a_mapped_key_cannot_run_on_duckdb()
     {
-        var dir = Project("sqlserver");
+        var dir = Project(EngineNames.SqlServer);
         var ctx = ProjectContext.Load(dir);
         var built = ctx.Project.BuiltModels.Single(m => m.Definition.Name == "marts.fct_sales");
         var (sql, error) = ctx.Lowering.LowerForDuckDb(built, File.ReadAllText(Path.Combine(ctx.Root, built.QueryFile)));
@@ -97,8 +97,8 @@ public class KeyMapTests
     public void The_text_of_a_business_key_is_the_text_the_hash_is_taken_over()
     {
         var parts = new[] { new KeyPart("[a]", KeyPartType.Text), new KeyPart("[b]", KeyPartType.Integer) };
-        Assert.Contains("NCHAR(31)", SurrogateKey.TextSql("sqlserver", parts));
-        Assert.Contains("chr(31)", SurrogateKey.TextSql("postgres", [new("a", KeyPartType.Text), new("b", KeyPartType.Date)]));
-        Assert.Throws<NotSupportedException>(() => SurrogateKey.TextSql("fabric", parts));
+        Assert.Contains("NCHAR(31)", SurrogateKey.TextSql(EngineNames.SqlServer, parts));
+        Assert.Contains("chr(31)", SurrogateKey.TextSql(EngineNames.Postgres, [new("a", KeyPartType.Text), new("b", KeyPartType.Date)]));
+        Assert.Throws<NotSupportedException>(() => SurrogateKey.TextSql(EngineNames.Fabric, parts));
     }
 }

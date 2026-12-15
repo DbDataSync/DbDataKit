@@ -2,6 +2,7 @@ using System.Net;
 using System.Text.Json.Nodes;
 using DbDataKit.Authoring;
 using DbDataKit.Authoring.Server;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataWorkspace.Tests;
 
@@ -98,7 +99,7 @@ public sealed class WorkspaceSyncOfflineCheckTests
     private static readonly string Mapping = MappingText.ReplaceLineEndings("\n");
     private static readonly string Cache = CacheText.ReplaceLineEndings("\n");
 
-    private static string Draft(string? mapping = null, string? cache = "", string sourceEngine = "sqlserver", string? task = null, (string Path, string Text)[]? files = null)
+    private static string Draft(string? mapping = null, string? cache = "", string sourceEngine = EngineNames.SqlServer, string? task = null, (string Path, string Text)[]? files = null)
     {
         var root = Directory.CreateTempSubdirectory("ddw-sync-offline-").FullName;
         void Write(string path, string text)
@@ -273,7 +274,7 @@ public sealed class WorkspaceSyncOfflineCheckTests
     [Fact]
     public void A_flight_sql_connection_with_no_dialect_reads_its_types_as_ansi_names()
     {
-        var found = CheckOf(Draft(sourceEngine: "flightsql"));
+        var found = CheckOf(Draft(sourceEngine: EngineNames.FlightSql));
         var unknown = One(found, SyncOfflineCheck.UnknownType, "'location'");
         Assert.Contains("the flightsql driver's type map", unknown.Message);
         Assert.Single(found, d => d.Code == SyncOfflineCheck.UnknownType && d.Message.Contains("'status'", StringComparison.Ordinal));
@@ -405,7 +406,7 @@ public sealed class WorkspaceSyncOfflineCheckTests
     public void A_logical_slot_reader_on_a_keyed_table_is_no_finding()
     {
         var slot = Edited(WatermarkTask, "kind: Watermark\n    options:\n      column: created", "kind: PgLogicalSlot");
-        var found = CheckOf(Draft(sourceEngine: "postgres", task: slot));
+        var found = CheckOf(Draft(sourceEngine: EngineNames.Postgres, task: slot));
         Assert.DoesNotContain(found, d => d.Message.Contains("'PgLogicalSlot'", StringComparison.Ordinal));
     }
 

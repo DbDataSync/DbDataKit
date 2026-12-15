@@ -1,4 +1,5 @@
 using DbDataKit.Schema.Ddl;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataKit.Schema.Tests;
 
@@ -8,8 +9,8 @@ public class TableDdlTests
     private static NativeColumn Col(string name, string declaration, bool nullable = true, string? collation = null) =>
         new(name, declaration, collation, nullable, new ColumnShape(name, declaration.Split('(')[0], null, null, null, nullable, collation));
 
-    private static readonly TableDdl SqlServer = new TSqlTableDdl("sqlserver");
-    private static readonly TableDdl Fabric = new TSqlTableDdl("fabric");
+    private static readonly TableDdl SqlServer = new TSqlTableDdl(EngineNames.SqlServer);
+    private static readonly TableDdl Fabric = new TSqlTableDdl(EngineNames.Fabric);
     private static readonly TableDdl Postgres = new PostgresTableDdl();
 
     [Fact]

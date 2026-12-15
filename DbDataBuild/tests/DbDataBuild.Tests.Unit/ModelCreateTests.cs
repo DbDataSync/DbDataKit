@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using DbDataBuild.Cli;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;
 
@@ -59,7 +60,7 @@ public class ModelCreateTests
         var dir = Starter();
         File.AppendAllText(Path.Combine(dir, "dbdatabuild.yml"), "\nmodel_layout: dotted\n");
         // the starter's files are in folders: the layout only matters for the new one
-        var r = Run("project", "model", "create", "marts.fresh", "--connection", "sqlserver", "--project", dir, "--format", "json");
+        var r = Run("project", "model", "create", "marts.fresh", "--connection", EngineNames.SqlServer, "--project", dir, "--format", "json");
         Assert.Equal(0, r.Exit);
         var files = JsonNode.Parse(r.Out)!["data"]!["files"]!.AsArray().Select(f => (string)f!).ToList();
         Assert.Equal(["models/marts.fresh.yml", "models/marts.fresh.sql"], files);

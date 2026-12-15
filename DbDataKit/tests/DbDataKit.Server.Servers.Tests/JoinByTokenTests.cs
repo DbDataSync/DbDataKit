@@ -3,6 +3,7 @@ using DbDataKit.State;
 using DbDataKit.Web.Trust;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataKit.Server.Servers.Tests;
 
@@ -15,7 +16,7 @@ namespace DbDataKit.Server.Servers.Tests;
 /// </summary>
 public sealed class JoinByTokenTests
 {
-    public static TheoryData<string> Engines => ["mssql", "postgres"];
+    public static TheoryData<string> Engines => [EngineNames.SqlServer, EngineNames.Postgres];
 
     private static string Workspace
     {
@@ -105,7 +106,7 @@ public sealed class JoinByTokenTests
             await console.StartAsync();
             var consoleUrl = new Uri(new Uri(console.Urls.First()).GetLeftPart(UriPartial.Authority).Replace("localhost", "127.0.0.1", StringComparison.Ordinal));
             stateOnEngine = console.Services.GetRequiredService<StateDatabase>();
-            Assert.Equal(engine == "mssql" ? StateEngineIds.MsSql : StateEngineIds.Postgres, stateOnEngine.Dialect.Engine);
+            Assert.Equal(engine == EngineNames.SqlServer ? StateEngineIds.SqlServer : StateEngineIds.Postgres, stateOnEngine.Dialect.Engine);
             var cli = ConsoleCli.Router(name => environment.GetValueOrDefault(name) ?? Environment.GetEnvironmentVariable(name));
             var registry = console.Services.GetRequiredService<InstanceRegistry>();
             var instances = console.Services.GetRequiredService<ConsoleInstances>();

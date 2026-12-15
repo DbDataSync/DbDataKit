@@ -2,6 +2,7 @@ using DbDataBuild.Cli;
 using DbDataBuild.Models;
 using DbDataBuild.Semantic;
 using Xunit;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;
 
@@ -109,7 +110,7 @@ public class ForeignKeysOnModelsTests : IDisposable
         var dir = Retail();
         DeclareKey(dir);
 
-        var checks = ForeignKeyChecks.Generate(ProjectModels.Of(ProjectContext.Load(dir).Project, ["sqlserver"]), ProjectContext.Load(dir).Config);
+        var checks = ForeignKeyChecks.Generate(ProjectModels.Of(ProjectContext.Load(dir).Project, [EngineNames.SqlServer]), ProjectContext.Load(dir).Config);
         var orphans = Assert.Single(checks, c => c.Kind == "foreign_key_orphans");
         Assert.Equal("model.marts.fct_sales_lines.foreign_key.sales_to_customer.orphans@sqlserver", orphans.Name);
         Assert.Contains("LEFT JOIN [marts].[dim_customer]", orphans.Sql);

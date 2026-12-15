@@ -2,6 +2,7 @@ using System.Data;
 using DbDataBuild.State;
 using DbDataKit.Jobs.Api;
 using DbDataKit.State.Tracking;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Execution;
 
@@ -44,7 +45,7 @@ public sealed class BuildTrackingSource(ReadSession read, TrackingScope scope, s
         return ($"{columns}, {order}", $"{Table(stream.Table)} t", $"{ConnectionWhere(stream)} AND {order} IS NOT NULL", order);
     }
 
-    private (string Top, string Limit) RowLimit(int n) => scope.Engine == "postgres" ? ("", $" LIMIT {n}") : ($"TOP ({n}) ", "");
+    private (string Top, string Limit) RowLimit(int n) => scope.Engine == EngineNames.Postgres ? ("", $" LIMIT {n}") : ($"TOP ({n}) ", "");
 
     private async Task<List<(long Order, string Key, string Document)>> FetchAsync(BuildStream stream, long? orderAtLeast, DateTime? orderAtMost, bool newestFirst, int n, CancellationToken ct)
     {

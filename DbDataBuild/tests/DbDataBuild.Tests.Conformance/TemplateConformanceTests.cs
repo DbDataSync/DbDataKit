@@ -3,6 +3,7 @@ using System.Text.Json;
 using DbDataBuild.Cli;
 using DbDataBuild.Execution;
 using Xunit;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Conformance;
 
@@ -16,7 +17,7 @@ public class TemplateConformanceTests
     public static TheoryData<string, string> Cases()
     {
         var data = new TheoryData<string, string>();
-        foreach (var engine in new[] { "sqlserver", "postgres" })
+        foreach (var engine in new[] { EngineNames.SqlServer, EngineNames.Postgres })
             foreach (var template in new[] { "starter", "retail", "chinook", "adventureworks", "macro_examples" })
                 data.Add(engine, template);
         return data;
@@ -25,7 +26,7 @@ public class TemplateConformanceTests
     public static TheoryData<string, string> NativeCases()
     {
         var data = new TheoryData<string, string>();
-        foreach (var engine in new[] { "sqlserver", "postgres" })
+        foreach (var engine in new[] { EngineNames.SqlServer, EngineNames.Postgres })
             foreach (var template in new[] { "retail", "adventureworks" })
                 data.Add(engine, template);
         return data;
@@ -62,7 +63,7 @@ public class TemplateConformanceTests
             void Ok((int Exit, string Out, string Err) r, string what) => Assert.True(r.Exit == 0, $"{what} failed ({r.Exit}):\n{r.Out}\n{r.Err}");
 
             Ok(Cli("project", "create", template, dir), "new");
-            if (name == "postgres")
+            if (name == EngineNames.Postgres)
             {
                 // the PostgreSQL profile replaces the file; what the template declares apart from the engine (the NAME parameters of `macros`) is kept
                 var original = File.ReadAllText(Path.Combine(dir, "dbdatabuild.yml"));

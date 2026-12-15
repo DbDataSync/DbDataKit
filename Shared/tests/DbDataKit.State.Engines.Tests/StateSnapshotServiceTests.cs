@@ -1,6 +1,7 @@
 using DbDataKit.State.Engines.Snapshots;
 using DbDataKit.State.Snapshots;
 using DbDataKit.State.Verification;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataKit.State.Tests;
 
@@ -58,16 +59,16 @@ public sealed class StateSnapshotServiceTests : IDisposable
     {
         var loader = SnapshotBulkLoaders.For(ServiceScratch.Id(engine));
         await Task.CompletedTask;
-        Assert.Equal(engine == "sqlite", loader is null);
-        if (engine == "postgres") Assert.IsType<PostgresCopyBulkLoader>(loader);
-        if (engine == "mssql") Assert.IsType<SqlServerBulkCopyLoader>(loader);
+        Assert.Equal(engine == EngineNames.Sqlite, loader is null);
+        if (engine == EngineNames.Postgres) Assert.IsType<PostgresCopyBulkLoader>(loader);
+        if (engine == EngineNames.SqlServer) Assert.IsType<SqlServerBulkCopyLoader>(loader);
     }
 
     [Theory]
     [MemberData(nameof(ServiceScratch.Engines), MemberType = typeof(ServiceScratch))]
     public async Task The_importer_with_the_bulk_loader_gives_the_same_digests_as_with_plain_inserts(string engine)
     {
-        var (source, _, _) = Seed("sqlite");
+        var (source, _, _) = Seed(EngineNames.Sqlite);
         var directory = NewDirectory();
         var exported = await Export(source, directory);
 
@@ -82,7 +83,7 @@ public sealed class StateSnapshotServiceTests : IDisposable
         var bulk = await Import(directory, bulkEndpoint);
 
         Assert.Equal(plain.Rows, bulk.Import.Rows);
-        if (engine == "sqlite")
+        if (engine == EngineNames.Sqlite)
         {
             Assert.Equal(0, bulk.BulkBatches);
         }
@@ -196,7 +197,7 @@ public sealed class StateSnapshotServiceTests : IDisposable
     [Fact]
     public async Task A_damaged_snapshot_names_each_damaged_file_without_a_database()
     {
-        var (source, payload, _) = Seed("sqlite");
+        var (source, payload, _) = Seed(EngineNames.Sqlite);
         var directory = NewDirectory();
         await Export(source, directory);
         Assert.True((await _service.VerifyAsync(directory, null, CancellationToken.None)).Equal);
@@ -232,7 +233,7 @@ public sealed class StateSnapshotServiceTests : IDisposable
         Assert.Contains("nothing.db", missing.Message);
 
         // an empty database is not a state database
-        var empty = _scratch.Provision("sqlite");
+        var empty = _scratch.Provision(EngineNames.Sqlite);
         StateOpener.OpenWithoutMigrating(empty.Settings, empty.SqliteFile, Modules, Scope);
         Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
         await using (var create = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={empty.SqliteFile};Pooling=False"))
@@ -247,7 +248,7 @@ public sealed class StateSnapshotServiceTests : IDisposable
         Assert.Equal(StateServiceRefusal.NotAStateDatabase, notState.Reason);
 
         // a module the software has and the database lacks, and one the database has newer
-        var (source, _, _) = Seed("sqlite");
+        var (source, _, _) = Seed(EngineNames.Sqlite);
         var needs = await Assert.ThrowsAsync<StateServiceException>(() => _service.ExportAsync(source, [.. Modules, ServiceData.Runner], Scope, NewDirectory(), null, null, CancellationToken.None));
         Assert.Equal(StateServiceRefusal.NeedsMigration, needs.Reason);
         Assert.Contains("runner", needs.Message);
@@ -266,8 +267,8 @@ public sealed class StateSnapshotServiceTests : IDisposable
     }
 
     [Theory]
-    [InlineData("postgres")]
-    [InlineData("mssql")]
+    [InlineData(EngineNames.Postgres)]
+    [InlineData(EngineNames.SqlServer)]
     public async Task A_wrong_password_or_an_unknown_secret_is_named_and_the_value_never_appears(string engine)
     {
         var wrong = _scratch.Provision(engine, passwordOverride: "Wrong_Passw0rd_Not_The_Real_One");
@@ -276,7 +277,7 @@ public sealed class StateSnapshotServiceTests : IDisposable
         Assert.DoesNotContain("Wrong_Passw0rd_Not_The_Real_One", failure.ToString(), StringComparison.Ordinal);
         foreach (var password in _scratch.Passwords) Assert.DoesNotContain(password, failure.ToString(), StringComparison.Ordinal);
 
-        var unknown = new StateEndpoint(new StateSettings(engine, (engine == "mssql" ? "Server=127.0.0.1,1;User Id=sa;" : "Host=127.0.0.1;Username=u;") + "Password=secret:not-in-any-provider"));
+        var unknown = new StateEndpoint(new StateSettings(engine, (engine == EngineNames.SqlServer ? "Server=127.0.0.1,1;User Id=sa;" : "Host=127.0.0.1;Username=u;") + "Password=secret:not-in-any-provider"));
         var secret = await Assert.ThrowsAsync<StateServiceException>(() => Export(unknown, NewDirectory()));
         Assert.Equal(StateServiceRefusal.SecretMissing, secret.Reason);
         Assert.Contains("not-in-any-provider", secret.Message);

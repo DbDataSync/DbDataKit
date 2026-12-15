@@ -5,6 +5,7 @@ using DbDataBuild.Cli;
 using DbDataBuild.Models;
 using DbDataBuild.Targets.DuckDb;
 using static DbDataBuild.Tests.Unit.TestSupport;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;
 
@@ -83,7 +84,7 @@ public class GraphTests
         Model(dir, "stg/customers", "stg.customers", "view", "SELECT customer_id, upper(name) AS name FROM staging.customers", "  - {name: customer_id, type: BIGINT}\n  - {name: name, type: \"VARCHAR(50)\"}\n");
         Model(dir, "marts/fct_orders", "marts.fct_orders", "view", "SELECT o.order_id, o.amount * 2 AS double_amount, c.name FROM stg.orders o JOIN stg.customers c ON c.customer_id = o.customer_id",
             "  - {name: order_id, type: BIGINT}\n  - {name: double_amount, type: \"DECIMAL(18, 3)\"}\n  - {name: name, type: \"VARCHAR(50)\"}\n");
-        Model(dir, "marts/big", "marts.big", "full", "SELECT order_id FROM marts.fct_orders WHERE double_amount > 100", "  - {name: order_id, type: BIGINT}\n", targets: "sqlserver");
+        Model(dir, "marts/big", "marts.big", "full", "SELECT order_id FROM marts.fct_orders WHERE double_amount > 100", "  - {name: order_id, type: BIGINT}\n", targets: EngineNames.SqlServer);
         return dir;
     }
 
@@ -118,7 +119,7 @@ public class GraphTests
         var big = nodes.Single(n => (string?)n!["name"] == "marts.big")!;
         Assert.Equal(("model", "full", "marts/big.sql"), ((string)big["category"]!, (string)big["kind"]!, ((string)big["file"]!).Replace("models/", "")));
         Assert.Equal("mapped", (string?)nodes.Single(n => (string?)n!["name"] == "staging.orders")!["kind"]);        // a mapped model is a node of the kind mapped, not a "source"
-        Assert.Equal(["sqlserver"], big["connections"]!.AsArray().Select(t => (string)t!));
+        Assert.Equal([EngineNames.SqlServer], big["connections"]!.AsArray().Select(t => (string)t!));
     }
 
     [Theory]

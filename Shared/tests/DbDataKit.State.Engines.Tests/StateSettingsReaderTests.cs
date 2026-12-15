@@ -1,3 +1,5 @@
+using EngineNames = DbDataKit.Dialect.EngineNames;
+
 namespace DbDataKit.State.Tests;
 
 /// <summary>Plan 29a Q06: the <c>state:</c> section of server.yaml, strictly, and the opener that builds a database from modules.</summary>
@@ -25,7 +27,7 @@ public sealed class StateSettingsReaderTests : IDisposable
     public void The_whole_section_is_read()
     {
         var section = Map(
-            ("engine", "postgres"),
+            ("engine", EngineNames.Postgres),
             ("connection", "Host=db;Database=x"),
             ("registry", Map(("schema", "ops"))),
             ("namespaces", Map(
@@ -126,7 +128,7 @@ public sealed class StateSettingsReaderTests : IDisposable
     [Fact]
     public void A_server_engine_without_a_connection_string_still_says_what_is_missing()
     {
-        var ex = Assert.Throws<InvalidOperationException>(() => StateOpener.Open(new StateSettings("postgres"), Path.Combine(_directory, "x.db"), [Things()]));
+        var ex = Assert.Throws<InvalidOperationException>(() => StateOpener.Open(new StateSettings(EngineNames.Postgres), Path.Combine(_directory, "x.db"), [Things()]));
 
         Assert.Contains("needs a connection string", ex.Message);
     }

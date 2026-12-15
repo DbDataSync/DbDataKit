@@ -9,6 +9,7 @@ using DbDataKit.Runner.Limits;
 using DbDataKit.Scheduling;
 using DbDataKit.State;
 using DbDataRunner.Server;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataRunner.Tests;
 
@@ -147,7 +148,7 @@ public sealed class GroupTests
         var directory = System.IO.Directory.CreateTempSubdirectory("dbdatarunner-sqlite-").FullName;
         try
         {
-            var named = Assert.Throws<ServiceStateEngineException>(() => RunnerState.Open(directory, environment: name => name == RunnerSettings.StateEngineVariable ? "sqlite" : null));
+            var named = Assert.Throws<ServiceStateEngineException>(() => RunnerState.Open(directory, environment: name => name == RunnerSettings.StateEngineVariable ? EngineNames.Sqlite : null));
             Assert.Contains($"The state engine of the Runner is 'sqlite' (named by environment variable {RunnerSettings.StateEngineVariable})", named.Message);
             Assert.Contains("SQLite is no longer a service's state engine", named.Message);
 

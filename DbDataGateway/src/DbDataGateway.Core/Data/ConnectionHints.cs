@@ -3,6 +3,7 @@ using System.Globalization;
 using DbDataKit.Connections;
 using DbDataKit.Connections.FlightSql;
 using DbDataKit.Odbc.Metadata;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataGateway.Data;
 
@@ -20,7 +21,7 @@ public static class ConnectionHints
     public static TlsSpec TlsFrom(string engine, string connectionString)
     {
         var tls = new TlsSpec();
-        if (engine.Equals("flightsql", StringComparison.OrdinalIgnoreCase))
+        if (engine.Equals(EngineNames.FlightSql, StringComparison.OrdinalIgnoreCase))
         {
             // The scheme says whether the channel is encrypted, tls_skip_verify whether the certificate is checked.
             if (TryFlightSql(connectionString) is { } login) { tls.Encrypt = login.Tls; if (login.TlsSkipVerify) tls.TrustServerCertificate = true; }
@@ -76,7 +77,7 @@ public static class ConnectionHints
         if (string.IsNullOrWhiteSpace(connectionString)) return keys;
         try
         {
-            if (engine.Equals("odbc", StringComparison.OrdinalIgnoreCase))
+            if (engine.Equals(EngineNames.Odbc, StringComparison.OrdinalIgnoreCase))
             {
                 foreach (var (key, value) in OdbcConnectionString.Parse(OdbcConnectionString.Normalize(connectionString)))
                     keys[CredentialPolicy.NormalizeKey(key)] = value;

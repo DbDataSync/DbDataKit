@@ -92,7 +92,7 @@ public class ProviderTests
     public void Dialect_falls_back_from_odbc_names_and_unknown_engines()
     {
         var p = Provider(new FakeFactory());
-        Assert.Equal(EngineId.SqlServer, p.Dialect(new ConnectionDefinition { Engine = "fake", Dialect = "sqlserver" }).Id);
+        Assert.Equal(EngineId.SqlServer, p.Dialect(new ConnectionDefinition { Engine = "fake", Dialect = EngineNames.SqlServer }).Id);
         Assert.Equal(EngineId.Postgres, p.Dialect(new ConnectionDefinition { Engine = "postgres:thing" }).Id);
         Assert.Equal(EngineId.Ansi, p.Dialect(new ConnectionDefinition { Engine = "nothing" }).Id);
     }
@@ -101,14 +101,15 @@ public class ProviderTests
     public void Registry_resolves_ids_aliases_and_odbc_names()
     {
         var generic = Provider(new FakeFactory());
-        var odbc = new GenericAdoProvider(new EngineId("odbc"), new FakeFactory(), new OdbcComposer());
-        var mssql = new GenericAdoProvider(new EngineId("sqlserver"), new FakeFactory(), new GenericAdoComposer(new EngineId("sqlserver")));
+        var odbc = new GenericAdoProvider(new EngineId(EngineNames.Odbc), new FakeFactory(), new OdbcComposer());
+        var mssql = new GenericAdoProvider(new EngineId(EngineNames.SqlServer), new FakeFactory(), new GenericAdoComposer(new EngineId(EngineNames.SqlServer)));
         var reg = new ProviderRegistry().Register(generic).Register(odbc).Register(mssql, "ms");
         Assert.Same(generic, reg.Get("FAKE"));
         Assert.Same(odbc, reg.Get("odbc:Some Driver"));
-        Assert.Same(mssql, reg.Get("mssql"));
+        foreach (var alias in EngineNames.Aliases.Where(a => a.Value == EngineNames.SqlServer).Select(a => a.Key))
+            Assert.Same(mssql, reg.Get(alias.ToUpperInvariant()));
         Assert.Same(mssql, reg.Get("ms"));
-        var ex = Assert.Throws<NotSupportedException>(() => reg.Get("oracle"));
+        var ex = Assert.Throws<NotSupportedException>(() => reg.Get(EngineNames.Oracle));
         Assert.Contains("fake, ms, odbc, sqlserver", ex.Message, StringComparison.Ordinal);
         Assert.False(reg.TryGet("", out _));
     }

@@ -250,7 +250,7 @@ public class SqlServerReaderTests
         Assert.Equal("[", facts.QuoteOpen);
         Assert.Equal("]", facts.QuoteClose);
         Assert.True(facts.SupportsTop);
-        Assert.Equal("sqlserver", DialectProfiles.ToDialect(facts).Id.Value);
+        Assert.Equal(EngineNames.SqlServer, DialectProfiles.ToDialect(facts).Id.Value);
     }
 }
 
@@ -355,7 +355,7 @@ public class PostgresReaderTests
         Assert.Equal("PostgreSQL", facts.ProductName);
         Assert.Equal("16.2", facts.ProductVersion);
         Assert.Equal(63, facts.MaxIdentifierLength);
-        Assert.Equal("postgres", DialectProfiles.ToDialect(facts).Id.Value);
+        Assert.Equal(EngineNames.Postgres, DialectProfiles.ToDialect(facts).Id.Value);
     }
 
     [Fact]

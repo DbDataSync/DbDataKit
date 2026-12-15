@@ -5,6 +5,7 @@ using DbDataBuild.Models;
 using DbDataBuild.Planning;
 using DbDataBuild.State;
 using static DbDataBuild.Tests.Unit.TestSupport;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;
 
@@ -273,7 +274,7 @@ public class FuzzTests
     [Fact]
     public void A_damaged_plan_file_is_refused_with_a_diagnostic()
     {
-        var plan = new Plan("2026-10-12-abcd1234", "sqlserver", "4af31c2", true, "0.1.0",
+        var plan = new Plan("2026-10-12-abcd1234", EngineNames.SqlServer, "4af31c2", true, "0.1.0",
             [new ObjectBase("marts.fct", ObjectState.InSync, new string('a', 64), new string('a', 64))],
             [new ResolvedAnswer("Q-history-marts.fct.x", "not_backfilled", null, "n", AnswerSource.File)],
             [new PlanStep("1", StepType.Ddl, "marts.fct", "add column", "ALTER TABLE t ADD x int;", RiskClass.Safe, ["col.added"], new string('b', 64), []),

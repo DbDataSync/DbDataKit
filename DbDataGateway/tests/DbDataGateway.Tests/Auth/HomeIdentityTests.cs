@@ -8,6 +8,7 @@ using DbDataGateway.Tests.Support;
 using Grpc.Core;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataGateway.Tests.Auth;
 
@@ -35,7 +36,7 @@ public sealed class HomeIdentityTests : IDisposable
                 ["lake"] = Duck(groups: ["analysts", "finance"]),
                 ["open"] = Duck(everyone: true),
                 ["closed"] = Duck(),
-                ["pt"] = new DataSourceOptions { Provider = "sqlserver", PassThrough = true, ConnectionString = "Server=s;Database=d" },
+                ["pt"] = new DataSourceOptions { Provider = EngineNames.SqlServer, PassThrough = true, ConnectionString = "Server=s;Database=d" },
             },
         };
         _monitor = new StaticMonitor(_options);
@@ -49,7 +50,7 @@ public sealed class HomeIdentityTests : IDisposable
     }
 
     private static DataSourceOptions Duck(string[]? groups = null, bool everyone = false, bool isDefault = false) =>
-        new() { Provider = "duckdb", ConnectionString = "Data Source=:memory:", Groups = [.. groups ?? []], Everyone = everyone, Default = isDefault };
+        new() { Provider = EngineNames.DuckDb, ConnectionString = "Data Source=:memory:", Groups = [.. groups ?? []], Everyone = everyone, Default = isDefault };
 
     private HomeCredentialValidator Validator() => new(_callers, _monitor);
 

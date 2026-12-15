@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using DbDataBuild.State;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Execution;
 
@@ -91,7 +92,7 @@ public static class TableDiffer
         c.Type + (c.Precision != null ? $"({c.Precision}{(c.Scale != null ? $",{c.Scale}" : "")})" : c.Length != null ? $"({(c.Length == -1 ? "max" : c.Length.ToString())})" : "");
 
     /// <summary>`text` has no equality on SQL Server (the old large-object type) and is an ordinary string on PostgreSQL.</summary>
-    private static bool HasNoEquality(string engine, string type) => NoEquality.Contains(type) && !(engine == "postgres" && string.Equals(type, "text", StringComparison.OrdinalIgnoreCase));
+    private static bool HasNoEquality(string engine, string type) => NoEquality.Contains(type) && !(engine == EngineNames.Postgres && string.Equals(type, "text", StringComparison.OrdinalIgnoreCase));
 
     private static string? Incomparable(string engine, ColumnShape l, ColumnShape r)
     {
@@ -120,11 +121,11 @@ public static class TableDiffer
         var a = $"a.{Q(p.Target, c.Name)}";
         var b = $"b.{Q(p.Target, c.Name)}";
         if (Families.GetValueOrDefault(c.Left.Type) == "text" && c.Left.Collation != null && c.Right.Collation != null && c.Left.Collation != c.Right.Collation && System.Text.RegularExpressions.Regex.IsMatch(c.Left.Collation, "^[A-Za-z0-9_.\\-]+$"))
-            b += p.Target == "postgres" ? $" COLLATE {Q(p.Target, c.Left.Collation)}" : $" COLLATE {c.Left.Collation}";
+            b += p.Target == EngineNames.Postgres ? $" COLLATE {Q(p.Target, c.Left.Collation)}" : $" COLLATE {c.Left.Collation}";
         return $"({a} <> {b} OR ({a} IS NULL AND {b} IS NOT NULL) OR ({a} IS NOT NULL AND {b} IS NULL))";
     }
 
-    private static string Limit(string target, int n, string select, string tail) => target == "postgres" ? $"{select} {tail} LIMIT {n}" : $"SELECT TOP ({n}){select["SELECT".Length..]} {tail}";
+    private static string Limit(string target, int n, string select, string tail) => target == EngineNames.Postgres ? $"{select} {tail} LIMIT {n}" : $"SELECT TOP ({n}){select["SELECT".Length..]} {tail}";
 
     internal static string CountSql(DiffPlan p, DiffTable t, bool left, bool values)
     {

@@ -1,3 +1,5 @@
+using EngineNames = DbDataKit.Dialect.EngineNames;
+
 namespace DbDataKit.Host.Tests;
 
 /// <summary>The logins the host names and makes on the state database, and the statements it prints for an external server.</summary>
@@ -31,11 +33,11 @@ public sealed class HostStateServerTests
     [Fact]
     public void The_statements_for_an_external_server_make_the_login_and_let_it_make_its_schemas_and_hold_no_password()
     {
-        var postgres = HostStateServer.Grants(new HostStateDatabase("postgres", "Host=db.example.com;Database=suite"), "runner");
+        var postgres = HostStateServer.Grants(new HostStateDatabase(EngineNames.Postgres, "Host=db.example.com;Database=suite"), "runner");
         Assert.Equal(["CREATE ROLE dbdatakit_runner_main LOGIN;", "\\password dbdatakit_runner_main", "GRANT CREATE ON DATABASE suite TO dbdatakit_runner_main;"], postgres.Skip(1));
         Assert.StartsWith("-- the runner's login dbdatakit_runner_main", postgres[0]);
 
-        var mssql = HostStateServer.Grants(new HostStateDatabase("mssql", "Server=db;Initial Catalog=suite;TrustServerCertificate=true"), "console");
+        var mssql = HostStateServer.Grants(new HostStateDatabase(EngineNames.SqlServer, "Server=db;Initial Catalog=suite;TrustServerCertificate=true"), "console");
         Assert.Contains("CREATE LOGIN [dbdatakit_console] WITH PASSWORD = N'<the console''s password>';", mssql);
         Assert.Contains("USE [suite];", mssql);
         Assert.Contains("GRANT CREATE SCHEMA, CREATE TABLE TO [dbdatakit_console];", mssql);

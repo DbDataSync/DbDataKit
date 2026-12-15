@@ -7,6 +7,7 @@ using DbDataBuild.Planning;
 using DbDataBuild.State;
 using DbDataBuild.Tui.Model;
 using static DbDataBuild.Tests.Unit.TestSupport;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;
 
@@ -187,7 +188,7 @@ public class TuiModelTests
 
     // ---- plans ----
 
-    private static Plan SamplePlan(RiskClass risk = RiskClass.Safe) => new("2026-10-12-abcd1234", "postgres", "4af31c2", true, "0.1.0",
+    private static Plan SamplePlan(RiskClass risk = RiskClass.Safe) => new("2026-10-12-abcd1234", EngineNames.Postgres, "4af31c2", true, "0.1.0",
         [new ObjectBase("marts.fct", ObjectState.InSync, new string('a', 64), new string('a', 64))],
         [],
         [
@@ -199,15 +200,15 @@ public class TuiModelTests
     public void A_plan_file_is_browsable_with_its_steps_details_report_and_the_flags_applying_it_needs()
     {
         var dir = NewProjectDir();
-        var plans = Path.Combine(dir, "plans", "postgres");
+        var plans = Path.Combine(dir, "plans", EngineNames.Postgres);
         Directory.CreateDirectory(plans);
         var path = Path.Combine(plans, "2026-10-12-abcd1234.plan.yml");
         File.WriteAllText(path, PlanDocument.Serialize(SamplePlan(RiskClass.Destructive)));
         File.WriteAllText(Path.Combine(plans, "2026-10-12-abcd1234.plan.md"), "# Plan report\n");
         File.WriteAllText(Path.Combine(plans, "2026-10-01-00000000.plan.yml"), PlanDocument.Serialize(SamplePlan()));
 
-        Assert.Equal(["2026-10-12-abcd1234.plan.yml", "2026-10-01-00000000.plan.yml"], PlanBrowser.Find(dir, "postgres").Select(Path.GetFileName));
-        Assert.Empty(PlanBrowser.Find(dir, "sqlserver"));
+        Assert.Equal(["2026-10-12-abcd1234.plan.yml", "2026-10-01-00000000.plan.yml"], PlanBrowser.Find(dir, EngineNames.Postgres).Select(Path.GetFileName));
+        Assert.Empty(PlanBrowser.Find(dir, EngineNames.SqlServer));
 
         var (browser, problems) = PlanBrowser.Load(path);
         Assert.Empty(problems);

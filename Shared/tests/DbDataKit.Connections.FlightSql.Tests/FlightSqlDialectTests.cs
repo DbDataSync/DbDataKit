@@ -11,9 +11,9 @@ public class FlightSqlDialectTests
     {
         var provider = new FlightSqlProvider();
 
-        Assert.Equal("ansi", provider.Dialect(new ConnectionDefinition { Name = "lake", Engine = "flightsql" }).Id.Value);
-        Assert.Equal("ansi", provider.Dialect(new ConnectionDefinition { Name = "lake", Engine = "flightsql", Dialect = "flightsql" }).Id.Value);
-        Assert.Equal("postgres", provider.Dialect(new ConnectionDefinition { Name = "lake", Engine = "flightsql", Dialect = "postgres" }).Id.Value);
+        Assert.Equal(EngineNames.Ansi, provider.Dialect(new ConnectionDefinition { Name = "lake", Engine = EngineNames.FlightSql }).Id.Value);
+        Assert.Equal(EngineNames.Ansi, provider.Dialect(new ConnectionDefinition { Name = "lake", Engine = EngineNames.FlightSql, Dialect = EngineNames.FlightSql }).Id.Value);
+        Assert.Equal(EngineNames.Postgres, provider.Dialect(new ConnectionDefinition { Name = "lake", Engine = EngineNames.FlightSql, Dialect = EngineNames.Postgres }).Id.Value);
         Assert.Equal(EngineCaps.None, provider.Caps);
     }
 }

@@ -1,3 +1,5 @@
+using EngineNames = DbDataKit.Dialect.EngineNames;
+
 namespace DbDataBuild.Sql.Matrix;
 
 /// <summary>Status tiers of DESIGN.md 7.1.</summary>
@@ -23,7 +25,7 @@ public sealed record SupportMatrix(IReadOnlyList<ConstructRow> Rows, IReadOnlyLi
     /// <summary>Load strategy rows (matrix/strategies.yml). Ids are `strategy.<name>`.</summary>
     public IReadOnlyList<ConstructRow> Strategies => StrategyRows ?? [];
 
-    public static readonly IReadOnlyList<string> Targets = ["sqlserver", "fabric", "postgres"];
+    public static readonly IReadOnlyList<string> Targets = [EngineNames.SqlServer, EngineNames.Fabric, EngineNames.Postgres];
 
     public bool IsCoveredNode(string tag) => Covered.Any(c => c.Kind == DetectKind.Node && c.Name == tag);
     public bool IsCoveredFunction(string name) =>

@@ -1,6 +1,7 @@
 using DbDataBuild.Cli;
 using DbDataBuild.Execution;
 using Xunit;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Conformance;
 
@@ -13,7 +14,7 @@ public partial class CopyConformanceTests
     [SkippableFact]
     public async Task Max_parallel_on_an_origin_keeps_the_copies_that_run_together_to_that_many_sessions_there()
     {
-        const string origin = "postgres", destination = "sqlserver";
+        const string origin = EngineNames.Postgres, destination = EngineNames.SqlServer;
         var from = EngineEnv.Require(origin);
         var to = EngineEnv.Require(destination);
         await from.StartAsync();

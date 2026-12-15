@@ -1,5 +1,6 @@
 using Microsoft.Data.SqlClient;
 using Npgsql;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataKit.Semantic.Tests;
 
@@ -10,10 +11,10 @@ namespace DbDataKit.Semantic.Tests;
 /// </summary>
 public sealed class EngineFixture : IAsyncLifetime
 {
-    public const string SqlServer = "mssql";
-    public const string Postgres = "postgres";
+    public const string SqlServer = EngineNames.SqlServer;
+    public const string Postgres = EngineNames.Postgres;
     /// <summary>DuckDB needs no server: the fixtures run on a seeded file, opened read-only through <c>DbDataKit.Connections.DuckDb</c>.</summary>
-    public const string DuckDb = "duckdb";
+    public const string DuckDb = EngineNames.DuckDb;
     /// <summary>SQL Server Analysis Services (Tabular), Windows only: <c>DBDATAKIT_TEST_SSAS</c> is the connection string of the instance without a Catalog (<c>Data Source=localhost:2383</c>); the sample model is deployed once as database <c>qis_budget</c>.</summary>
     public const string Ssas = "ssas";
 

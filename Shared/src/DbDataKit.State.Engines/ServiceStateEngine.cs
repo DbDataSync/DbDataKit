@@ -1,3 +1,5 @@
+using EngineNames = DbDataKit.Dialect.EngineNames;
+
 namespace DbDataKit.State;
 
 /// <summary>A service's state settings name no server engine: SQLite, or nothing at all.</summary>
@@ -54,13 +56,13 @@ public static class ServiceStateEngine
 
     /// <summary>Whether <paramref name="engine"/> (a name as a setting gives it) is SQLite, which no service's state is on.</summary>
     public static bool IsSqlite(string? engine) =>
-        string.Equals(engine?.Trim(), "sqlite", StringComparison.OrdinalIgnoreCase) || string.Equals(engine?.Trim(), StateEngineIds.Sqlite, StringComparison.OrdinalIgnoreCase);
+        string.Equals(engine?.Trim(), EngineNames.Sqlite, StringComparison.OrdinalIgnoreCase) || string.Equals(engine?.Trim(), StateEngineIds.Sqlite, StringComparison.OrdinalIgnoreCase);
 
     private static string Where(string service, string? settingsFile)
     {
         var variables = $"{SuiteEnvironment.StateEngineVariableOf(service)} and {SuiteEnvironment.StateConnectionVariableOf(service)} " +
                         $"(or {SuiteEnvironment.StateEngineVariable} and {SuiteEnvironment.StateConnectionVariable})";
-        var file = settingsFile is { Length: > 0 } ? $"in the state: section of {settingsFile} (engine: postgres or mssql, and connection)" : "with --state-engine postgres|mssql and --state-connection";
+        var file = settingsFile is { Length: > 0 } ? $"in the state: section of {settingsFile} (engine: postgres or sqlserver, and connection)" : "with --state-engine postgres|sqlserver and --state-connection";
         return $"{file}, or in {variables}";
     }
 }

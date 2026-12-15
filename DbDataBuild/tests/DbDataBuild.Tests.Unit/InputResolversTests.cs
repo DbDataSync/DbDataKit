@@ -4,6 +4,7 @@ using DbDataBuild.Execution;
 using DbDataBuild.Planning;
 using DbDataBuild.State;
 using static DbDataBuild.Tests.Unit.TestSupport;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;
 
@@ -135,9 +136,9 @@ public class InputResolversTests
         var d = new List<Diagnostic>();
         var ok = ProjectConfigLoader.Load("timezone: Europe/Berlin\nconnections:\n  sqlserver: { timezone: America/New_York }\n  postgres: {}\n", "dbdatabuild.yml", d);
         Assert.Empty(d);
-        Assert.Equal("America/New_York", ok!.TimezoneOf("sqlserver"));
-        Assert.Equal("Europe/Berlin", ok.TimezoneOf("postgres"));
-        Assert.Equal("UTC", ProjectConfigLoader.Load("{}\n", "dbdatabuild.yml", new List<Diagnostic>())!.TimezoneOf("sqlserver"));
+        Assert.Equal("America/New_York", ok!.TimezoneOf(EngineNames.SqlServer));
+        Assert.Equal("Europe/Berlin", ok.TimezoneOf(EngineNames.Postgres));
+        Assert.Equal("UTC", ProjectConfigLoader.Load("{}\n", "dbdatabuild.yml", new List<Diagnostic>())!.TimezoneOf(EngineNames.SqlServer));
         foreach (var bad in new[] { "timezone: Mars/Olympus\n", "timezone: 3\n", "timezone: [a]\n", "connections:\n  sqlserver: { timezone: nowhere }\n" })
         {
             var diags = new List<Diagnostic>();
@@ -245,7 +246,7 @@ public class InputResolversTests
 
     // ---------------- resolving (a fake connection) ----------------
 
-    private static readonly InputRunContext Context = new(new DateTimeOffset(2026, 3, 1, 23, 30, 15, TimeSpan.Zero), "UTC", "daily", "sqlserver");
+    private static readonly InputRunContext Context = new(new DateTimeOffset(2026, 3, 1, 23, 30, 15, TimeSpan.Zero), "UTC", "daily", EngineNames.SqlServer);
 
     private sealed class FakeRunner(Func<string, InputQueryResult> answer) : IInputQueryRunner
     {
@@ -415,7 +416,7 @@ public class InputResolversTests
     {
         var def = new ModelDefinition("dst.orders", ModelKinds.Copy, [], null, null, ["id"], null, [new ColumnDefinition("id", "BIGINT", false), new ColumnDefinition("store_id", "VARCHAR(10)", false), new ColumnDefinition("day", "DATE", false)], [],
             From: "pos.orders") with { Slice = new CopySlice("store_id", "${origin.store_id}", "VARCHAR(10)"), SliceColumnAdded = true };
-        var model = new PlannedModel(def, "SELECT 1", "models/dst/orders.yml", "h", [], Origins: [new CopyOrigin("store_17", "postgres", "pos.orders", "017"), new CopyOrigin("store_18", "postgres", "pos.orders", "018")]);
+        var model = new PlannedModel(def, "SELECT 1", "models/dst/orders.yml", "h", [], Origins: [new CopyOrigin("store_17", EngineNames.Postgres, "pos.orders", "017"), new CopyOrigin("store_18", EngineNames.Postgres, "pos.orders", "018")]);
         var load = new RenderedLoad("default", true, "-- load script", new string('a', 64), null, [new("start", "DATE", "runtime", null), new("end", "DATE", "runtime", null)], null);
 
         PlannedInput Input(string name, string value, string source, string? origin = null) =>
@@ -425,7 +426,7 @@ public class InputResolversTests
             [PlanInput.InputsKey("dst.orders", "default", "store_17")] = new([Input("start", "2026-02-01", "resolver:source", "store_17"), Input("end", "2026-03-01", "resolver:expression")], null, false),
             [PlanInput.InputsKey("dst.orders", "default", "store_18")] = new([Input("start", "2026-02-10", "resolver:source", "store_18"), Input("end", "2026-03-01", "resolver:expression")], null, false),
         };
-        var input = new PlanInput("sqlserver", ProjectConfig.Default, [model], new Dictionary<string, ObjectShape>(), new HashSet<string>(), new Dictionary<string, string>(), new Dictionary<string, string>(), new Dictionary<string, string>(),
+        var input = new PlanInput(EngineNames.SqlServer, ProjectConfig.Default, [model], new Dictionary<string, ObjectShape>(), new HashSet<string>(), new Dictionary<string, string>(), new Dictionary<string, string>(), new Dictionary<string, string>(),
             new HashSet<string>(), new Dictionary<string, IReadOnlyList<RenderedLoad>> { ["dst.orders"] = [load] }, new Dictionary<string, ResolverOutcome>()) { LoadInputs = sets };
         var plan = Planner.Plan(input, []);
         Assert.Empty(plan.Blocks);
@@ -437,11 +438,11 @@ public class InputResolversTests
         Assert.All(loads, l => Assert.Equal("2026-03-01", l.Parameters.Single(p => p.Name == "end").Value));
         Assert.Equal("store_18", loads[1].Inputs!.Single(i => i.Name == "start").Origin);
 
-        var report = PlanReport.Markdown(new Plan("p1", "sqlserver", null, false, "t", [], [], plan.Steps, []));
+        var report = PlanReport.Markdown(new Plan("p1", EngineNames.SqlServer, null, false, "t", [], [], plan.Steps, []));
         Assert.Contains("`start` (DATE) = 2026-02-10  [resolver:source at store_18]", report);
 
         // the plan file keeps the inputs with how each is computed, and reads back the same
-        var file = new Plan("p1", "sqlserver", null, false, "t", [], [], plan.Steps, []);
+        var file = new Plan("p1", EngineNames.SqlServer, null, false, "t", [], [], plan.Steps, []);
         var text = PlanDocument.Serialize(file);
         var diags = new List<Diagnostic>();
         var back = PlanDocument.Parse(text, "plan.yml", diags);

@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json.Nodes;
 using DbDataKit.Secrets;
 using DbDataKit.Secrets.Store;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataKit.Host.Tests;
 
@@ -83,9 +84,9 @@ public sealed class HostKeyTests : IDisposable
     [Fact]
     public void A_container_is_given_the_state_database_of_the_host_s_settings_with_no_login_and_null_when_they_name_none()
     {
-        var api = new HostApi(_ => new byte[32]) { State = new HostStateDatabase("postgres", "Host=db;Database=dbdatakit") };
+        var api = new HostApi(_ => new byte[32]) { State = new HostStateDatabase(EngineNames.Postgres, "Host=db;Database=dbdatakit") };
         var state = api.Answer("runner", """{"api":1,"call":"state"}""")["state"]!;
-        Assert.Equal("postgres", state["engine"]!.GetValue<string>());
+        Assert.Equal(EngineNames.Postgres, state["engine"]!.GetValue<string>());
         Assert.Equal("Host=db;Database=dbdatakit", state["connection"]!.GetValue<string>());
 
         var none = new HostApi(_ => new byte[32]).Answer("runner", """{"api":1,"call":"state"}""");
@@ -97,7 +98,7 @@ public sealed class HostKeyTests : IDisposable
     public async Task A_service_asks_the_host_for_its_state_database_over_its_endpoint()
     {
         if (OperatingSystem.IsWindows()) return;
-        var api = new HostApi(_ => new byte[32]) { State = new HostStateDatabase("mssql", "Server=db,1433;Database=dbdatakit;TrustServerCertificate=true") };
+        var api = new HostApi(_ => new byte[32]) { State = new HostStateDatabase(EngineNames.SqlServer, "Server=db,1433;Database=dbdatakit;TrustServerCertificate=true") };
         var path = Path.Combine(root, "host.sock");
         using var listener = new System.Net.Sockets.Socket(System.Net.Sockets.AddressFamily.Unix, System.Net.Sockets.SocketType.Stream, System.Net.Sockets.ProtocolType.Unspecified);
         listener.Bind(new System.Net.Sockets.UnixDomainSocketEndPoint(path));
@@ -115,7 +116,7 @@ public sealed class HostKeyTests : IDisposable
 
         var given = HostApiProtocol.GetState("unix:" + path, TimeSpan.FromSeconds(10));
 
-        Assert.Equal(new HostGivenState("mssql", "Server=db,1433;Database=dbdatakit;TrustServerCertificate=true"), given);
+        Assert.Equal(new HostGivenState(EngineNames.SqlServer, "Server=db,1433;Database=dbdatakit;TrustServerCertificate=true"), given);
         listener.Close();
         await Task.WhenAny(serve, Task.Delay(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken));
     }

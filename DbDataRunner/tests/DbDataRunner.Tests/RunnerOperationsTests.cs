@@ -8,6 +8,7 @@ using DbDataKit.Runner.Api;
 using DbDataKit.Scheduling;
 using DbDataKit.State;
 using DbDataKit.Web.Trust;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataRunner.Tests;
 
@@ -140,7 +141,7 @@ public sealed class RunnerOperationsTests
         await using var h = new RunnerHarness();
         await h.StartAsync();
         using var publisher = await PublisherClient.PairAsync(h, "builder-a");
-        var package = FakePackage.Make("orders", "1", SamplePackage.Task("load") with { Connections = [new ConnectionSlot("source", "sqlserver")] });
+        var package = FakePackage.Make("orders", "1", SamplePackage.Task("load") with { Connections = [new ConnectionSlot("source", EngineNames.SqlServer)] });
         await package.UploadAllAsync(publisher);
 
         var bind = new { package = "orders", channel = "dev", slots = new { source = "erp" } };

@@ -56,7 +56,7 @@ public sealed record HostSettings(string Platform, string Folders, IReadOnlyList
 /// reference to its password in its own secret store, and writes its <c>state:</c> section.
 /// Design: docs/host-service.md#the-state-database
 /// </summary>
-/// <param name="Engine"><c>postgres</c> or <c>mssql</c>.</param>
+/// <param name="Engine"><c>postgres</c> or <c>sqlserver</c>.</param>
 /// <param name="Connection">The server and the database, such as <c>Host=db.example.com;Port=5432;Database=dbdatakit</c>.</param>
 public sealed record HostStateDatabase(string Engine, string Connection)
 {

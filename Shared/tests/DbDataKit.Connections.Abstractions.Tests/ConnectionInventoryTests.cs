@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using DbDataKit.Connections.Inventory;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataKit.Connections.Abstractions.Tests;
 
@@ -11,7 +12,7 @@ public sealed class ConnectionInventoryTests
     [Fact]
     public void A_value_where_a_reference_belongs_is_never_echoed()
     {
-        var typed = new InventoryConnection("erp", "sqlserver", "sqlserver", "user:hunter2@db.example", "Erp", "hunter2", [Server]);
+        var typed = new InventoryConnection("erp", EngineNames.SqlServer, EngineNames.SqlServer, "user:hunter2@db.example", "Erp", "hunter2", [Server]);
         var text = ConnectionInventoryJson.Write("dbdatasync", [typed]).ToJsonString();
         Assert.DoesNotContain("hunter2", text);
         Assert.Contains("(not a reference)", text);
@@ -39,7 +40,7 @@ public sealed class ConnectionInventoryTests
     [Fact]
     public void The_runners_source_and_version_are_written_only_when_there_are_some_and_read_back()
     {
-        var with = ConnectionInventoryJson.Write("dbdatakit-runner", [new InventoryConnection("erp", "database", "sqlserver", "sql01:1433", "Erp", "env:X", [], Source: "copy", Version: "sha256:aa")]);
+        var with = ConnectionInventoryJson.Write("dbdatakit-runner", [new InventoryConnection("erp", "database", EngineNames.SqlServer, "sql01:1433", "Erp", "env:X", [], Source: "copy", Version: "sha256:aa")]);
         Assert.Equal("copy", (string?)with["connections"]![0]!["source"]);
         var back = Assert.Single(ConnectionInventoryJson.Read(JsonNode.Parse(with.ToJsonString())));
         Assert.Equal(("copy", "sha256:aa"), (back.Source, back.Version));

@@ -53,7 +53,7 @@ public sealed class KnowledgeVectorStore(StateDatabase database)
     private readonly HashSet<int> _ensured = [];
     private readonly object _ensure = new();
 
-    private bool IsMsSql => database.Dialect.Engine == StateEngineIds.MsSql;
+    private bool IsMsSql => database.Dialect.Engine == StateEngineIds.SqlServer;
 
     private bool IsPostgres => database.Dialect.Engine == StateEngineIds.Postgres;
 

@@ -1,6 +1,7 @@
 using DbDataBuild.Core;
 using DbDataBuild.Models;
 using static DbDataBuild.Tests.Unit.TestSupport;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;
 
@@ -15,7 +16,7 @@ public class ModelDefinitionTests
         Assert.Equal("marts.fct_orders", def!.Name);
         Assert.Equal(ModelKinds.IncrementalByUniqueKey, def.Kind);
         Assert.Equal(["order_id"], def.UniqueKey);
-        Assert.Equal(["sqlserver", "fabric"], def.Targets);
+        Assert.Equal([EngineNames.SqlServer, EngineNames.Fabric], def.Targets);
         Assert.Equal(3, def.Columns.Count);
         Assert.False(def.Columns[0].Nullable);
         Assert.True(def.Columns[1].Nullable);

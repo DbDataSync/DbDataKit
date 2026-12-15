@@ -43,13 +43,13 @@ public class ServerFactsTests
     }
 
     [Theory]
-    [InlineData("Microsoft SQL Server", "sqlserver")]
-    [InlineData("PostgreSQL", "postgres")]
-    [InlineData("MariaDB", "mysql")]
-    [InlineData("MySQL", "mysql")]
-    [InlineData("Oracle", "oracle")]
-    [InlineData("DuckDB", "duckdb")]
-    [InlineData("Microsoft Fabric", "fabric")]
+    [InlineData("Microsoft SQL Server", EngineNames.SqlServer)]
+    [InlineData("PostgreSQL", EngineNames.Postgres)]
+    [InlineData("MariaDB", EngineNames.MySql)]
+    [InlineData("MySQL", EngineNames.MySql)]
+    [InlineData("Oracle", EngineNames.Oracle)]
+    [InlineData("DuckDB", EngineNames.DuckDb)]
+    [InlineData("Microsoft Fabric", EngineNames.Fabric)]
     public void Known_products_use_builtin_dialects(string product, string id) =>
         Assert.Equal(id, DialectProfiles.ToDialect(new ServerFacts(product)).Id.Value);
 

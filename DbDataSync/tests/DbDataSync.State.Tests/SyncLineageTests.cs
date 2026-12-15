@@ -2,6 +2,7 @@ using DbDataKit.Connections;
 using DbDataKit.Lineage;
 using DbDataKit.Sync.Core.Config;
 using DbDataKit.Sync.Core.Lineage;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataSync.State.Tests;
 
@@ -47,7 +48,7 @@ public sealed class SyncLineageTests : IDisposable
 
     private static string Dataset(string connection, string schema, string table)
     {
-        var (engine, _) = (Connections[connection].DriverType == DriverIds.MsSql ? "sqlserver" : "postgres", 0);
+        var (engine, _) = (Connections[connection].DriverType == DriverIds.MsSql ? EngineNames.SqlServer : EngineNames.Postgres, 0);
         var definition = new ConnectionDefinition { Name = connection, Engine = engine, Address = new AddressSpec { Host = Connections[connection].Host, Database = Connections[connection].Database } };
         return LineageIdentity.Dataset(definition, schema, table).ToString();
     }

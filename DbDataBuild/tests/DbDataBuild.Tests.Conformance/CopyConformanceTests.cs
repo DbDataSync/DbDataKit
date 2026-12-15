@@ -3,6 +3,7 @@ using DbDataBuild.Cli;
 using DbDataBuild.Core;
 using DbDataBuild.Execution;
 using Xunit;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Conformance;
 
@@ -13,7 +14,7 @@ namespace DbDataBuild.Tests.Conformance;
 [Trait("Group", "apply")]
 public partial class CopyConformanceTests
 {
-    public static TheoryData<string, string> Directions => new() { { "postgres", "sqlserver" }, { "sqlserver", "postgres" } };
+    public static TheoryData<string, string> Directions => new() { { EngineNames.Postgres, EngineNames.SqlServer }, { EngineNames.SqlServer, EngineNames.Postgres } };
 
     private const string Columns =
         "columns:\n" +
@@ -55,7 +56,7 @@ public partial class CopyConformanceTests
         }
     }
 
-    private static string Sensitive(string name) => name == "postgres" ? "string_semantics:\n  case: sensitive\n  trailing_space: significant\n  collations:\n    default: { duckdb: NFC, postgres: C }\n" : "";
+    private static string Sensitive(string name) => name == EngineNames.Postgres ? "string_semantics:\n  case: sensitive\n  trailing_space: significant\n  collations:\n    default: { duckdb: NFC, postgres: C }\n" : "";
 
     private static async Task<Pair> SetUp(string origin, string destination)
     {
@@ -67,15 +68,15 @@ public partial class CopyConformanceTests
         pair.Write("dbdatabuild.yml", $"defaults: {{connections: [{destination}]}}\ntracking: {{ connection: {destination} }}\n" + Sensitive(destination));
         pair.Write("models/src/items.yml", $"name: src.items\nkind: mapped\nconnections=: [{origin}]\ngrain: [id]\n{Columns}");
         pair.Write("models/dst/items.yml", "name: dst.items\nkind: {copy: {from: src.items}}\nindexes:\n  - {name: ix_items_code, columns: [code]}\n");
-        await from.ExecAsync(origin == "postgres" ? "CREATE SCHEMA src" : "EXEC('CREATE SCHEMA src')");
+        await from.ExecAsync(origin == EngineNames.Postgres ? "CREATE SCHEMA src" : "EXEC('CREATE SCHEMA src')");
         var q = from.QuoteIdent;
-        await from.ExecAsync($"CREATE TABLE src.items ({q("id")} BIGINT NOT NULL, {q("small")} SMALLINT, {q("n")} INTEGER, {q("ratio")} {(origin == "postgres" ? "DOUBLE PRECISION" : "FLOAT(53)")}, {q("flag")} {(origin == "postgres" ? "BOOLEAN" : "BIT")}, " +
-                             $"{q("born")} DATE, {q("seen")} {from.ColumnType("TIMESTAMP")}, {q("price")} {from.ColumnType("DECIMAL(18,3)")}, {q("big")} {from.ColumnType("DECIMAL(28,6)")}, {q("code")} {from.ColumnType("VARCHAR(40)")}, {q("notes")} {(origin == "postgres" ? "TEXT" : "NVARCHAR(MAX)")})");
+        await from.ExecAsync($"CREATE TABLE src.items ({q("id")} BIGINT NOT NULL, {q("small")} SMALLINT, {q("n")} INTEGER, {q("ratio")} {(origin == EngineNames.Postgres ? "DOUBLE PRECISION" : "FLOAT(53)")}, {q("flag")} {(origin == EngineNames.Postgres ? "BOOLEAN" : "BIT")}, " +
+                             $"{q("born")} DATE, {q("seen")} {from.ColumnType("TIMESTAMP")}, {q("price")} {from.ColumnType("DECIMAL(18,3)")}, {q("big")} {from.ColumnType("DECIMAL(28,6)")}, {q("code")} {from.ColumnType("VARCHAR(40)")}, {q("notes")} {(origin == EngineNames.Postgres ? "TEXT" : "NVARCHAR(MAX)")})");
         await from.ExecAsync("INSERT INTO src.items VALUES " +
-            $"(1, 7, 100000, 3.5, {(origin == "postgres" ? "TRUE" : "1")}, '2024-02-29', '2024-02-29 13:14:15.123456', 12345.678, 12345678901234567890.123456, N'café ☕', N'long text'), " +
-            $"(2, -32768, -2147483648, -0.25, {(origin == "postgres" ? "FALSE" : "0")}, '0001-01-01', '1999-12-31 23:59:59.999999', -0.001, -0.000001, N'', N''), " +
+            $"(1, 7, 100000, 3.5, {(origin == EngineNames.Postgres ? "TRUE" : "1")}, '2024-02-29', '2024-02-29 13:14:15.123456', 12345.678, 12345678901234567890.123456, N'café ☕', N'long text'), " +
+            $"(2, -32768, -2147483648, -0.25, {(origin == EngineNames.Postgres ? "FALSE" : "0")}, '0001-01-01', '1999-12-31 23:59:59.999999', -0.001, -0.000001, N'', N''), " +
             "(3, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL), " +
-            $"(4, 32767, 2147483647, 1e100, {(origin == "postgres" ? "TRUE" : "1")}, '9999-12-31', '2000-01-01 00:00:00', 0, 0, N'it''s \"quoted\"', N'line1{(origin == "postgres" ? "\n" : "' + CHAR(10) + N'")}line2')".Replace("1e100", origin == "postgres" ? "1e100" : "1e100"));
+            $"(4, 32767, 2147483647, 1e100, {(origin == EngineNames.Postgres ? "TRUE" : "1")}, '9999-12-31', '2000-01-01 00:00:00', 0, 0, N'it''s \"quoted\"', N'line1{(origin == EngineNames.Postgres ? "\n" : "' + CHAR(10) + N'")}line2')".Replace("1e100", origin == EngineNames.Postgres ? "1e100" : "1e100"));
         return pair;
     }
 
@@ -87,19 +88,19 @@ public partial class CopyConformanceTests
         var q = e.QuoteIdent;
         string Text(string col, string type) => (e.Name, type) switch
         {
-            ("postgres", "BOOLEAN") => $"CASE WHEN {q(col)} IS NULL THEN NULL WHEN {q(col)} THEN '1' ELSE '0' END",
-            ("postgres", "TIMESTAMP") => $"to_char({q(col)}, 'YYYY-MM-DD HH24:MI:SS.US')",
-            ("postgres", "DATE") => $"to_char({q(col)}, 'YYYY-MM-DD')",
-            ("sqlserver", "BOOLEAN") => $"CAST({q(col)} AS VARCHAR(1))",
-            ("sqlserver", "TIMESTAMP") => $"CONVERT(VARCHAR(30), {q(col)}, 121)",
-            ("sqlserver", "DATE") => $"CONVERT(VARCHAR(10), {q(col)}, 23)",
-            ("sqlserver", _) => $"CAST({q(col)} AS NVARCHAR(100))",
+            (EngineNames.Postgres, "BOOLEAN") => $"CASE WHEN {q(col)} IS NULL THEN NULL WHEN {q(col)} THEN '1' ELSE '0' END",
+            (EngineNames.Postgres, "TIMESTAMP") => $"to_char({q(col)}, 'YYYY-MM-DD HH24:MI:SS.US')",
+            (EngineNames.Postgres, "DATE") => $"to_char({q(col)}, 'YYYY-MM-DD')",
+            (EngineNames.SqlServer, "BOOLEAN") => $"CAST({q(col)} AS VARCHAR(1))",
+            (EngineNames.SqlServer, "TIMESTAMP") => $"CONVERT(VARCHAR(30), {q(col)}, 121)",
+            (EngineNames.SqlServer, "DATE") => $"CONVERT(VARCHAR(10), {q(col)}, 23)",
+            (EngineNames.SqlServer, _) => $"CAST({q(col)} AS NVARCHAR(100))",
             _ => $"CAST({q(col)} AS VARCHAR(100))",
         };
         string[] cols = ["id", "small", "n", "ratio", "flag", "born", "seen", "price", "big", "code", "notes"];
         string[] types = ["BIGINT", "SMALLINT", "INTEGER", "DOUBLE", "BOOLEAN", "DATE", "TIMESTAMP", "DECIMAL", "DECIMAL", "VARCHAR", "VARCHAR"];
         var parts = cols.Select((c, i) => $"COALESCE({Text(c, types[i])}, '<null>')");
-        var concat = e.Name == "postgres" ? string.Join(" || '|' || ", parts) : string.Join(" + '|' + ", parts);
+        var concat = e.Name == EngineNames.Postgres ? string.Join(" || '|' || ", parts) : string.Join(" + '|' + ", parts);
         return await e.RowsAsync($"SELECT {concat} FROM {table}");
     }
 
@@ -147,20 +148,20 @@ public partial class CopyConformanceTests
     [SkippableFact]
     public async Task A_missing_origin_login_stops_the_apply_at_that_origins_transfer_and_a_value_that_cannot_be_held_stops_the_copy()
     {
-        var pair = await SetUp("postgres", "sqlserver");
+        var pair = await SetUp(EngineNames.Postgres, EngineNames.SqlServer);
         await using var fromEngine = pair.Origin;
         await using var toEngine = pair.Destination;
         try
         {
-            Ok(pair.Cli("connection", "init", "sqlserver", "--apply"), "init");
+            Ok(pair.Cli("connection", "init", EngineNames.SqlServer, "--apply"), "init");
             Ok(pair.Cli("project", "compile"), "render --write");
-            var plan = pair.Cli("connection", "deploy", "sqlserver", "--write-plan");
+            var plan = pair.Cli("connection", "deploy", EngineNames.SqlServer, "--write-plan");
             Ok(plan, "plan");
             var planFile = Path.Combine(pair.Dir, Regex.Match(plan.Out, @"plan:\s+(\S+\.plan\.yml)").Groups[1].Value);
 
             // no login for the origin: the apply stops at the transfer from it (the steps before it, the DDL of the destination, have run)
             var o = new StringWriter(); var e = new StringWriter();
-            var exit = CliApp.Run(["connection", "deploy", "--apply-plan", planFile, "--project", pair.Dir], o, e, environment: v => v == LoginSettings.VariableName("sqlserver", Login.Read) || v == LoginSettings.VariableName("sqlserver", Login.Write) ? toEngine.ConnectionString : null);
+            var exit = CliApp.Run(["connection", "deploy", "--apply-plan", planFile, "--project", pair.Dir], o, e, environment: v => v == LoginSettings.VariableName(EngineNames.SqlServer, Login.Read) || v == LoginSettings.VariableName(EngineNames.SqlServer, Login.Write) ? toEngine.ConnectionString : null);
             Assert.NotEqual(0, exit);
             Assert.Contains("DBDATAKIT_BUILD_POSTGRES_READ", e.ToString() + o.ToString());
             Assert.Empty(await toEngine.RowsAsync("SELECT 1 FROM dst.items"));                                  // and nothing was copied
@@ -186,7 +187,7 @@ public partial class CopyConformanceTests
         {
             var Rows = int.TryParse(Environment.GetEnvironmentVariable("DDB_SCALE_ROWS"), out var scaled) && Environment.GetEnvironmentVariable("DDB_SCALE") == "1" ? scaled : 300_000;       // DDB_SCALE=1 DDB_SCALE_ROWS=3000000 for a larger run
             await fromEngine.ExecAsync("DELETE FROM src.items");
-            await fromEngine.ExecAsync(origin == "postgres"
+            await fromEngine.ExecAsync(origin == EngineNames.Postgres
                 ? $"INSERT INTO src.items (id, n, price, code, notes, seen) SELECT g, g % 1000, g / 7.0, 'code-' || g, repeat('x', 100), TIMESTAMP '2024-01-01' + g * INTERVAL '1 second' FROM generate_series(1, {Rows}) g"
                 : $"INSERT INTO src.items (id, n, price, code, notes, seen) SELECT TOP ({Rows}) n, n % 1000, n / 7.0, 'code-' + CAST(n AS NVARCHAR(20)), REPLICATE(N'x', 100), DATEADD(SECOND, n, '2024-01-01') FROM (SELECT ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) AS n FROM sys.all_objects a CROSS JOIN sys.all_objects b) t");
             Ok(pair.Cli("connection", "init", destination, "--apply"), "init");
@@ -208,9 +209,9 @@ public partial class CopyConformanceTests
     [SkippableFact]
     public async Task One_application_on_several_systems_lands_in_one_table_one_origin_at_a_time()
     {
-        var store17 = EngineEnv.Require("postgres");
-        var store18 = EngineEnv.Require("postgres");
-        var warehouse = EngineEnv.Require("sqlserver");
+        var store17 = EngineEnv.Require(EngineNames.Postgres);
+        var store18 = EngineEnv.Require(EngineNames.Postgres);
+        var warehouse = EngineEnv.Require(EngineNames.SqlServer);
         await store17.StartAsync(); await store18.StartAsync(); await warehouse.StartAsync();
         await using var _17 = store17; await using var _18 = store18; await using var _wh = warehouse;
         var dir = Path.Combine(Path.GetTempPath(), "ddb-fanin-" + Guid.NewGuid().ToString("N"));
@@ -237,9 +238,9 @@ public partial class CopyConformanceTests
             Write("models/pos/orders.yml", "name: pos.orders\nkind: mapped\nconnections=: [store_17, store_18]\ngrain: [order_id]\ncolumns:\n  - {name: order_id, type: BIGINT, nullable: false}\n  - {name: total, type: \"DECIMAL(10, 2)\"}\n");
             Write("models/warehouse/orders.yml", "name: warehouse.orders\nkind:\n  copy:\n    from: pos.orders\n    slice: {column: store_id, value: \"${origin.store_id}\", type: \"VARCHAR(10)\"}\n");
 
-            Ok(Cli("connection", "init", "sqlserver", "--apply"), "init");
+            Ok(Cli("connection", "init", EngineNames.SqlServer, "--apply"), "init");
             Ok(Cli("project", "compile"), "render --write");
-            var plan = Cli("connection", "deploy", "sqlserver", "--write-plan");
+            var plan = Cli("connection", "deploy", EngineNames.SqlServer, "--write-plan");
             Ok(plan, "plan");
             var text = File.ReadAllText(PlanOf(plan.Out));
             Assert.Equal(2, Regex.Matches(text, "type: transfer").Count);                                         // one transfer per origin
@@ -249,7 +250,7 @@ public partial class CopyConformanceTests
             // a row that belongs to no origin of this copy is not touched by a run, and each origin's run replaces only its own rows
             await warehouse.ExecAsync("INSERT INTO warehouse.orders (order_id, total, store_id) VALUES (9, 90.00, '999')");
             await store17.ExecAsync("DELETE FROM pos.orders WHERE order_id = 1; INSERT INTO pos.orders VALUES (4, 40.00)");
-            var again = Cli("connection", "deploy", "sqlserver", "--write-plan");
+            var again = Cli("connection", "deploy", EngineNames.SqlServer, "--write-plan");
             Ok(again, "second plan");
             Ok(Cli("connection", "deploy", "--apply-plan", PlanOf(again.Out)), "second apply");
             Assert.Equal(["1|018|11.00", "2|017|20.00", "3|018|33.00", "4|017|40.00", "9|999|90.00"], await warehouse.RowsAsync("SELECT CAST(order_id AS VARCHAR(10)) + '|' + store_id + '|' + CAST(total AS VARCHAR(20)) FROM warehouse.orders"));
@@ -262,7 +263,7 @@ public partial class CopyConformanceTests
             string Variant(string onMismatch, params string[] indexes) => "name: warehouse.orders\nkind:\n  copy:\n    from: pos.orders\n    on_mismatch: " + onMismatch + "\n    slice: {column: store_id, value: \"${origin.store_id}\", type: \"VARCHAR(10)\"}\nindexes:\n" + string.Concat(indexes.Select(i => $"  - {{name: ix_orders_{i}, columns: [{i}]}}\n"));
             Write("models/warehouse/orders.yml", Variant("fail", "order_id"));
             Ok(Cli("project", "compile"), "render --write");
-            var skew = Cli("connection", "deploy", "sqlserver", "--write-plan");
+            var skew = Cli("connection", "deploy", EngineNames.SqlServer, "--write-plan");
             Ok(skew, "plan with a drifted origin");
             var skewApply = Cli("connection", "deploy", "--apply-plan", PlanOf(skew.Out));
             Assert.NotEqual(0, skewApply.Exit);
@@ -275,7 +276,7 @@ public partial class CopyConformanceTests
             Write("models/warehouse/orders.yml", Variant("skip", "order_id", "store_id"));
             Ok(Cli("project", "compile"), "render --write");
             await store17.ExecAsync("INSERT INTO pos.orders VALUES (5, 50.00)");
-            var skipped = Cli("connection", "deploy", "sqlserver", "--write-plan");
+            var skipped = Cli("connection", "deploy", EngineNames.SqlServer, "--write-plan");
             Ok(skipped, "plan with a drifted origin that may be skipped");
             Assert.Equal(2, Regex.Matches(File.ReadAllText(PlanOf(skipped.Out)), "type: transfer").Count);       // both origins are in the plan: the choice is made when the origin's turn comes
             var skippedApply = Cli("connection", "deploy", "--apply-plan", PlanOf(skipped.Out));
@@ -288,7 +289,7 @@ public partial class CopyConformanceTests
             await store17.ExecAsync("INSERT INTO pos.orders VALUES (7, 70.00)");
             Write("models/warehouse/orders.yml", Variant("skip", "order_id", "store_id", "total"));
             Ok(Cli("project", "compile"), "render --write");
-            var down = Cli("connection", "deploy", "sqlserver", "--write-plan");
+            var down = Cli("connection", "deploy", EngineNames.SqlServer, "--write-plan");
             Ok(down, "plan before an origin goes away");
             var o = new StringWriter(); var e = new StringWriter();
             var downExit = CliApp.Run(["connection", "deploy", "--apply-plan", PlanOf(down.Out), "--project", dir], o, e, environment: v => v == "DBDATAKIT_BUILD_STORE_18_READ" ? null : Env(v));
@@ -312,10 +313,10 @@ public partial class CopyConformanceTests
             pair.Write("dbdatabuild.yml", $"defaults: {{connections: [{destination}]}}\ntracking: {{ connection: {destination} }}\n" + Sensitive(destination));
             pair.Write("models/src/events.yml", $"name: src.events\nkind: mapped\nconnections=: [{origin}]\ngrain: [id]\ncolumns:\n  - {{name: id, type: BIGINT, nullable: false}}\n  - {{name: note, type: \"VARCHAR(40)\"}}\n  - {{name: updated_at, type: TIMESTAMP, nullable: false}}\n");
             pair.Write("models/dst/events.yml", "name: dst.events\nkind:\n  copy:\n    from: src.events\n    unique_key: [id]\n    watermark: {column: updated_at, lookback: 1 hour}\nloads:\n  default: {default: true, strategy: delete_insert_by_key}\n  full: {strategy: full_replace}\n");
-            await from.ExecAsync(origin == "postgres" ? "CREATE SCHEMA src" : "EXEC('CREATE SCHEMA src')");
+            await from.ExecAsync(origin == EngineNames.Postgres ? "CREATE SCHEMA src" : "EXEC('CREATE SCHEMA src')");
             var q = from.QuoteIdent;
             await from.ExecAsync($"CREATE TABLE src.events ({q("id")} BIGINT NOT NULL, {q("note")} {from.ColumnType("VARCHAR(40)")}, {q("updated_at")} {from.ColumnType("TIMESTAMP")} NOT NULL)");
-            await from.ExecAsync("INSERT INTO src.events VALUES (1, N'one', '2024-01-01 10:00:00'), (2, N'two', '2024-01-01 11:00:00'), (3, N'three', '2024-01-01 12:00:00')".Replace("N'", origin == "postgres" ? "'" : "N'"));
+            await from.ExecAsync("INSERT INTO src.events VALUES (1, N'one', '2024-01-01 10:00:00'), (2, N'two', '2024-01-01 11:00:00'), (3, N'three', '2024-01-01 12:00:00')".Replace("N'", origin == EngineNames.Postgres ? "'" : "N'"));
 
             Ok(pair.Cli("connection", "init", destination, "--apply"), "init");
             Ok(pair.Cli("project", "compile"), "render");
@@ -328,7 +329,7 @@ public partial class CopyConformanceTests
                 Ok(pair.Cli("connection", "deploy", "--apply-plan", file), what + " apply");
                 return text;
             }
-            async Task<List<string>> Dest() => await to.RowsAsync($"SELECT CAST({to.QuoteIdent("id")} AS VARCHAR(10)) + '|' + {to.QuoteIdent("note")} FROM dst.events".Replace(" + '|' + ", destination == "postgres" ? " || '|' || " : " + '|' + ").Replace("VARCHAR(10)", destination == "postgres" ? "VARCHAR(10)" : "NVARCHAR(10)"));
+            async Task<List<string>> Dest() => await to.RowsAsync($"SELECT CAST({to.QuoteIdent("id")} AS VARCHAR(10)) + '|' + {to.QuoteIdent("note")} FROM dst.events".Replace(" + '|' + ", destination == EngineNames.Postgres ? " || '|' || " : " + '|' + ").Replace("VARCHAR(10)", destination == EngineNames.Postgres ? "VARCHAR(10)" : "NVARCHAR(10)"));
 
             var first = await Applied("first");
             Assert.DoesNotContain("@watermark", first);                                                      // nothing in the destination yet: everything is read
@@ -367,7 +368,7 @@ public partial class CopyConformanceTests
     public async Task A_copy_of_a_model_built_on_the_origin_is_checked_against_that_models_columns()
     {
         // two connections of one engine, each in its own database: the system that builds a model, and the warehouse that copies it
-        var server = EngineEnv.Require("sqlserver");
+        var server = EngineEnv.Require(EngineNames.SqlServer);
         await server.StartAsync();
         await using var _ = server;
         var warehouseDb = "ddb_wh_" + Guid.NewGuid().ToString("N")[..8];
@@ -459,7 +460,7 @@ public partial class CopyConformanceTests
             pair.Write("dbdatabuild.yml", $"defaults: {{connections: [{destination}]}}\ntracking: {{ connection: {destination} }}\n" + Sensitive(destination));
             pair.Write("models/src/typed.yml", $"name: src.typed\nkind: mapped\nconnections=: [{origin}]\ngrain: [id]\ncolumns:\n  - {{name: id, type: BIGINT, nullable: false}}\n  - {{name: blob, type: BLOB}}\n  - {{name: uid, type: UUID}}\n  - {{name: tm, type: TIME}}\n  - {{name: tz, type: TIMESTAMP WITH TIME ZONE}}\n");
             pair.Write("models/dst/typed.yml", "name: dst.typed\nkind: {copy: {from: src.typed}}\n");
-            var pg = origin == "postgres";
+            var pg = origin == EngineNames.Postgres;
             await from.ExecAsync(pg ? "CREATE SCHEMA src" : "EXEC('CREATE SCHEMA src')");
             await from.ExecAsync(pg
                 ? "CREATE TABLE src.typed (id BIGINT NOT NULL, blob BYTEA, uid UUID, tm TIME(6), tz TIMESTAMPTZ(6))"
@@ -494,7 +495,7 @@ public partial class CopyConformanceTests
             pair.Write("dbdatabuild.yml", $"defaults: {{connections: [{destination}]}}\ntracking: {{ connection: {destination} }}\n" + Sensitive(destination));
             pair.Write("models/src/words.yml", $"name: src.words\nkind: mapped\nconnections=: [{origin}]\ngrain: [id]\ncolumns:\n  - {{name: id, type: BIGINT, nullable: false}}\n  - {{name: w, type: \"VARCHAR(4000)\"}}\n  - {{name: u, type: VARCHAR}}\n");
             pair.Write("models/dst/words.yml", "name: dst.words\nkind: {copy: {from: src.words}}\n");
-            var pg = origin == "postgres";
+            var pg = origin == EngineNames.Postgres;
             await from.ExecAsync(pg ? "CREATE SCHEMA src" : "EXEC('CREATE SCHEMA src')");
             await from.ExecAsync(pg ? "CREATE TABLE src.words (id BIGINT NOT NULL, w VARCHAR(4000), u TEXT)" : "CREATE TABLE src.words (id BIGINT NOT NULL, w NVARCHAR(4000), u NVARCHAR(MAX))");
             // each value is built from code points, so neither the shell nor the test file's encoding can change it
