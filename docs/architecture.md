@@ -36,7 +36,7 @@ How the four services fit together, what runs where, and the changes planned. De
 - **Management and data use separate listeners.** The control service calls a service's management listener; end users and external tools call the
   Gateway's data listeners.
 - **Installing**: all four services can be installed together on a single server, or on separate servers for greater control of security and
-  load. `dbdatakit-full` installs all four on one server. To join a service on another server, you run a command that the control service generates
+  load. On Linux, `install.sh` installs the host service, which starts all four as containers. To join a service on another server, you run a command that the control service generates
   for it, and the command works only once (`docs/install.md`).
 
 ## Who calls whom
@@ -87,10 +87,10 @@ secret store as that person. The Workspace service never sees the login.
 
 ## State, backups and shared formats
 
-- **Each service keeps its own state database**: SQLite by default, SQL Server or PostgreSQL for a group of services or a whole install. One database
+- **Each service keeps its own state database**, on SQL Server or PostgreSQL. One database
   server can hold a database or schema, and a login, for each service and group.
 - **One backup set holds every service's snapshot**, and the control service backs up the keys once.
-- **Every service reads the same formats** for connections (`connection/1`), secret references, identity and its git-tracked configuration, with the
+- **Every service reads the same formats** for connections (`connection/2`), secret references, identity and its git-tracked configuration, with the
   same code, so the console shows and edits them the same way everywhere. Each service owns its own definitions and runs without the control service and
   without the other services.
 
@@ -135,16 +135,16 @@ Each service's program only runs and configures its service. Everything else is 
 
 ## How our code calls our code
 
-- **One part of the suite calls another in the same process, as a library.** Our code never starts one of our own programs and parses what it prints.
-- **A separate process is used only for** the cases below; any other is a change to this architecture:
-  - an external program: git, a database's own tool, a browser;
-  - isolation, so a crash or a hang does not take the service down (each Runner task runs in its own process for this);
-  - a security sandbox, so code cannot reach the service's memory, files or network;
-  - a 32-bit ODBC driver on the Gateway.
-  - the host service working inside a service's container through the container platform: it runs the console's own command there to invite a server
-    that joins, the service's own command to store its state login's password, and the relay that serves the container's endpoint to the host.
-- **Code that more than one part of the suite can use is a library under `Shared/src`.** A service's own project wires settings, routes and services
-  together.
+- **Parts of the suite call each other in the same process, as libraries.** A service's own project wires settings, routes and services together;
+  code that more than one part of the suite uses is a library under `Shared/src`.
+- **A separate process exists only where the work needs a boundary a library can't give:**
+  - **a program we don't own:** git, a database's own tool, a browser;
+  - **a failure kept apart:** each Runner task runs in its own process, so a crash or a hang doesn't take the Runner down;
+  - **a security boundary:** author code runs in a sandbox, where it can't reach the service's memory, files, secrets or network;
+  - **a place our process can't load or reach:** a 32-bit ODBC driver beside the Gateway, or a service's container. The host service runs a
+    service's own command inside that service's container, or in a short-lived container of its image.
+- **When one of our programs runs another of ours,** it uses a command made for programs: arguments or stdin in, versioned JSON and documented exit
+  codes out. It never reads text written for people.
 
 ## Planned architecture changes
 
