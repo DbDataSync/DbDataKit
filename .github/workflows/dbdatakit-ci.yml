@@ -296,7 +296,8 @@ jobs:
   # and joins the services to the console (DbDataHost/tests/check-images.sh), and last the install on Linux: install.sh --system installs the host
   # service from a release made on the runner and starts its unit, which starts the state container and the four services, which answer their
   # health checks and join the console
-  # (DbDataHost/tests/check-install.sh; docs/host-service.md, "Install it on Linux").
+  # (DbDataHost/tests/check-install.sh; docs/host-service.md, "Install it on Linux"). Last, the apps test's setup starts the console and a Gateway
+  # with its apps host through the host service and publishes the sample apps (DbDataGateway/templates/apps/start-apps-host.sh).
   images:
     needs: changes
     if: ${{ needs.changes.outputs.build == 'true' && needs.changes.outputs.own == 'true' }}
@@ -394,3 +395,28 @@ jobs:
           sudo DbDataHost/tests/check-install.sh --build-runtime "$RUNNER_TEMP/build-runtime" "$RUNNER_TEMP/host-release" "$version" "$GITHUB_SHA" console=dbdatakit-console:dev \
             gateway=dbdatakit-gateway:dev runner=dbdatakit-runner:dev workspace=dbdatakit-workspace:dev runtime=dbdatakit-runtime:dev \
             state=postgres:17
+      # The apps test's setup (docs/apps-testing.md, step 1): the host service starts the console and a Gateway with its identity home and apps host
+      # on its state container, and the sample apps are published (DbDataGateway/templates/apps/start-apps-host.sh). The apps host serves the code
+      # app's page under its policy and sends a person who is not signed in to the identity home with the client the script registered.
+      - name: The apps test's setup starts the apps host through the host service and it serves a sample app
+        run: |
+          set -euo pipefail
+          sudo env "DOTNET_ROOT=$(dirname "$(readlink -f "$(command -v dotnet)")")" DbDataGateway/templates/apps/start-apps-host.sh \
+            --host "$RUNNER_TEMP/host/dbdatakit" | tee "$RUNNER_TEMP/apps-host.txt"
+          curl -skf -D "$RUNNER_TEMP/notes.headers" -o "$RUNNER_TEMP/notes.html" https://localhost:7824/apps/notes/_app/index.html
+          grep -q '<h1>Territory notes</h1>' "$RUNNER_TEMP/notes.html"
+          grep -qi '^content-security-policy:.*sandbox allow-scripts allow-forms allow-popups' "$RUNNER_TEMP/notes.headers"
+          client="$(sed -n 's/^Registered the apps host at the identity home as the client \([0-9a-z]*\) .*/\1/p' "$RUNNER_TEMP/apps-host.txt")"
+          [ -n "$client" ] || { echo "the script registered no client for the apps host"; exit 1; }
+          location="$(curl -sk -o /dev/null -w '%{redirect_url}' https://localhost:7824/apps/notes/)"
+          case "$location" in https://localhost:7823/identity/authorize?*"client_id=$client"*) ;; *) echo "the apps host sends a person to $location"; exit 1 ;; esac
+          sudo docker exec dbdatakit-console dbdatakit-console instance list > "$RUNNER_TEMP/instances.txt"
+          grep -q '^gateway .* ready ' "$RUNNER_TEMP/instances.txt"
+      - name: Stop the apps test's setup
+        if: always()
+        run: |
+          # nothing to stop when the job failed before the host service's program was published
+          [ -x "$RUNNER_TEMP/host/dbdatakit" ] || exit 0
+          sudo tail -n 50 /tmp/apps-host/host.log || true
+          sudo env "DOTNET_ROOT=$(dirname "$(readlink -f "$(command -v dotnet)")")" DbDataGateway/templates/apps/start-apps-host.sh --stop \
+            --host "$RUNNER_TEMP/host/dbdatakit"

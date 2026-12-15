@@ -5,40 +5,38 @@ How to walk an app through its whole life on one machine: write, validate, publi
 ## Prerequisites
 
 * Docker, a browser (Chromium, Edge or Chrome) and a checkout of this repository. A passkey is needed to sign in: a platform authenticator, a security key, or Chromium's virtual authenticator (DevTools, WebAuthn).
-* The console's and the Gateway's images, built first with the first three `docker build` commands at the top of `dist/images/Dockerfile.base` (about ten minutes the first time), and the host service's program, `dotnet publish DbDataHost/src/DbDataHost -c Release -o /tmp/host`, which starts them ([host-service.md](host-service.md)). Everything is self-signed: accept the browser's certificate warning for `localhost`, on 7823 (the identity home) and 7824 (the apps host).
+* The console's and the Gateway's images, built first with the first three `docker build` commands at the top of `dist/images/Dockerfile.base` (about ten minutes the first time), and the host service's program, `dotnet publish DbDataHost/src/DbDataHost -c Release -o /tmp/host`, which starts them ([host-service.md](host-service.md)). The setup script also uses `curl` and `python3`. Everything is self-signed: accept the browser's certificate warning for `localhost`, on 7823 (the identity home) and 7824 (the apps host).
 * The sample apps in [DbDataGateway/templates/apps](../DbDataGateway/templates/apps/README.md): `territory-notes` (a code app over the Store model `territories`), `front-portal` (a declared portal) and `territory-views` (an app of views only).
-* Without Docker: run a Gateway yourself with `modules: [flightsql, identity, apps]` (see the Gateway's README, "Modules") and replace the `DP` and `DS` shorthands below with `dotnet dbdatakit-gateway.dll` and `dotnet dbdatastore.dll`. The Store's half (steps 1 and 2) needs a PostgreSQL for the model's tables.
+* Without Docker: run a Gateway yourself with `modules: [flightsql, identity, apps]` (see the Gateway's README, "Modules"; register the apps host's client at the identity home before you add `apps`, as step 3 of the script below does) and replace the `DP` and `DS` shorthands below with `dotnet dbdatakit-gateway.dll` and `dotnet dbdatastore.dll`. The Store's half (steps 1 and 2) needs a PostgreSQL for the model's tables.
 
 ## Manual script
 
-Run from the repository root. The host service starts the console and the Gateway from the images you built, and joins the Gateway to the console.
-Its settings name each image by its id and publish the Gateway's identity home (7823), apps host (7824) and management API (7822) on the machine.
-7822 is the administration API, so do this on a test machine only. A PostgreSQL container keeps both services' state:
+Run from the repository root. One script starts the console and the Gateway through the host service from the images you built, joins the Gateway to
+the console, turns on the Gateway's identity home and apps host, and publishes the sample apps:
 
 ```
-sudo docker run -d --name apps-state -p 127.0.0.1:15435:5432 -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17
-sudo docker exec apps-state sh -c 'until pg_isready -U postgres; do sleep 1; done; psql -U postgres -c "CREATE DATABASE console" -c "CREATE DATABASE gateway"'
-address=$(hostname -I | awk '{ print $1 }')
-sudo install -d -m 0755 /tmp/apps-host
-sudo install -d -m 0700 -o 10101 -g 10101 /tmp/apps-host/console
-sudo install -d -m 0700 -o 10102 -g 10102 /tmp/apps-host/gateway /tmp/apps-host/gateway/config
-printf 'state:\n  engine: postgres\n  connection: "Host=%s;Port=15435;Database=console;Username=postgres"\n' "$address" | sudo tee /tmp/apps-host/console/settings.yaml
-printf 'state:\n  engine: postgres\n  connection: "Host=%s;Port=15435;Database=gateway;Username=postgres"\nmodules: [flightsql, identity, apps]\nidentity: { listen: https://0.0.0.0:7823 }\napps: { listen: https://0.0.0.0:7824 }\n' "$address" | sudo tee /tmp/apps-host/gateway/config/server.yaml
-sudo chown 10101:10101 /tmp/apps-host/console/settings.yaml && sudo chown 10102:10102 /tmp/apps-host/gateway/config/server.yaml
-cat > /tmp/apps-host/host.yaml <<YAML
-schema: host/1
-folders: /tmp/apps-host
-services:
-  console:
-    image: $(docker image inspect --format '{{.Id}}' dbdatakit-console:dev)
-  gateway:
-    image: $(docker image inspect --format '{{.Id}}' dbdatakit-gateway:dev)
-    publish: [7821, 7822, 7823, 7824]
-YAML
+sudo DbDataGateway/templates/apps/start-apps-host.sh
 ```
 
-The PostgreSQL container trusts every connection from the machine, so no password is written anywhere; it is for this test alone. Three
-shorthands: the Gateway's command line in its container, on its own data directory (`/data`), and a copy of a folder of this machine into the
+It reads the host service's program from `/tmp/host/dbdatakit` and keeps the host's settings, the services' host folders and the host's log
+(`host.log`) in `/tmp/apps-host`; `--host` and `--folders` name others, and `--console`, `--gateway` and `--state` name other images. What it does:
+
+1. It writes the host's settings, `/tmp/apps-host/host.yaml`: the console and the Gateway, each image by its id, the Gateway's ports 7821 to 7824
+   published on the machine, and the state database in a PostgreSQL container the host starts, which gives each service a login of its own.
+   7822 is the Gateway's administration API, so run it on a test machine only.
+2. It writes the Gateway's `server.yaml` with the modules `flightsql` and `identity` and the identity home on 7823, and starts the host service in
+   the background. The host starts the console, then the Gateway, and joins the Gateway to the console.
+3. Once both answer their health checks, it registers the apps host as a public client of the identity home (`identity client-add`), writes
+   `apps: { listen: https://0.0.0.0:7824, home: { clientId: <client_id> } }` into the Gateway's `server.yaml`, adds the module `apps` and restarts
+   the Gateway. The apps host does not start without that client id, so the module is added after the client is registered.
+4. It copies `DbDataGateway/templates/apps` into the Gateway's container and publishes the samples there with `publish-samples.sh`: the instances
+   `notes`, `front` and `views` and the navigation set `main`.
+
+It ends with the console on `https://localhost:7800`, the identity home on `https://localhost:7823` and the apps host on `https://localhost:7824`.
+Run it again to start the host service when it has stopped: it keeps the Gateway's `server.yaml` and its client id. `--stop` removes everything it
+made (step 16).
+
+Three shorthands: the Gateway's command line in its container, on its own data directory (`/data`), and a copy of a folder of this machine into the
 container's `/tmp`:
 
 ```
@@ -49,10 +47,10 @@ copy_in() { tar -C "$(dirname "$1")" -c "$(basename "$1")" | sudo docker exec -i
 
 | # | Step | Command or screen | Expected |
 | --- | --- | --- | --- |
-| 1 | Start the suite with the apps host | `sudo /tmp/host/dbdatakit serve --settings /tmp/apps-host/host.yaml` in a terminal of its own; then register the apps host as a client of the identity home once: `$DP identity client-add --name "Apps host" --public --redirect https://localhost:7824/apps/-/callback --format json` prints its `client_id`; add `home: { clientId: <client_id> }` to the `apps:` line of `/tmp/apps-host/gateway/config/server.yaml` (`apps: { listen: https://0.0.0.0:7824, home: { clientId: <client_id> } }`) and `sudo docker restart dbdatakit-gateway` | `sudo /tmp/host/dbdatakit status --settings /tmp/apps-host/host.yaml` shows both services `running, healthy`; the host wrote the Gateway's join request and the console lists the Gateway as ready; the Gateway also listens on 7823 (identity home) and 7824 (apps host). `curl -k https://localhost:7824/health/live` answers 200 |
-| 2 | Publish the sample apps | `copy_in DbDataGateway/templates/apps`, then `$DX env DBDATAGATEWAY=dbdatakit-gateway bash /tmp/apps/publish-samples.sh /tmp/apps` | the script prints `apps validate` and `apps publish` lines for the samples and `instance-list` showing `front` and `notes`. The sample model `territories` is published from a store project of the Workspace; until it is, the apps answer with no rows |
+| 1 | Start the suite with the apps host | `sudo DbDataGateway/templates/apps/start-apps-host.sh` (above) | it prints the console and the Gateway as `running, healthy`, the client id it registered and the instances it published. `sudo /tmp/host/dbdatakit status --settings /tmp/apps-host/host.yaml` shows the same; `sudo docker exec dbdatakit-console dbdatakit-console instance list` lists the Gateway as ready. `curl -k https://localhost:7824/health/live` answers 200 |
+| 2 | See the sample apps | `$DP apps instance-list`; `curl -k https://localhost:7824/apps/notes/_app/index.html` | the script published them in step 1: `front`, `notes` and `views`, each `current`; the code app's page answers with its policy (`Content-Security-Policy` ending in `sandbox allow-scripts allow-forms allow-popups`). The sample model `territories` is published from a store project of the Workspace; until it is, the apps answer with no rows. To publish them again after a change: `copy_in DbDataGateway/templates/apps`, then `$DX env DBDATAGATEWAY=dbdatakit-gateway bash /tmp/apps/publish-samples.sh /tmp/apps` |
 | 3 | Make yourself a person at the identity home | `$DX cat /data/identity/FIRST-RUN.txt`, open `https://localhost:7823/invite#<code>`, register a passkey | "Signed in as ..." (the home has its own first administrator, not the console's) |
-| 4 | Give yourself roles | `$DP identity user-list` (note your id), then `$DP identity assign --user <id> --app notes --roles author`, `... --app front --roles viewer`, and `... --server <server id> --roles approver` (the server id is the `instanceId:` line of `/data/config/server.yaml`, written when the server first pairs, so after step 2; `$DX cat /data/config/server.yaml`) | the assignments are listed. The app's roles are the home's role names (`viewer` reads, `author` writes); a person with no role on an instance gets 403 |
+| 4 | Give yourself roles | `$DP identity user-list` (note your id), then `$DP identity assign --user <id> --app notes --roles author`, `... --app front --roles viewer`, and `... --server <server id> --roles approver` (the server id is what `$DP server id` prints) | the assignments are listed. The app's roles are the home's role names (`viewer` reads, `author` writes); a person with no role on an instance gets 403 |
 | 5 | Validate an app folder | `$DP apps validate --dir /tmp/apps/territory-notes` | `territory-notes 1.0.0: the manifest is valid and the files reach no other host.` A folder with `fetch('https://example.com')` in its script lists file, line and origin |
 | 5a | Start an app of your own, and build it | on the machine with the checkout (neither command opens a Gateway or a data directory): `scripts/fetch-bun.sh` once (the pinned Bun, hash-checked; only a source tree that is bundled needs it), then `DPL="dotnet run --project DbDataGateway/src/DbDataGateway.Server --"`, `$DPL apps init --template territory-notes-src --dir /tmp/mynotes --name mynotes`, `$DPL apps build --src /tmp/mynotes --out /tmp/mynotes-built`, `$DPL apps validate --dir /tmp/mynotes-built`; copy the folder in as step 9 does and publish it | `Made /tmp/mynotes ... (4 files)`, then `Built mynotes 1.0.0 into /tmp/mynotes-built: 4 files (3 copied, 1 bundled).` (`app.css`, `app.yaml`, `index.html` and the bundle `main.js`; `src/` and tooling files are not in it). Without Bun the build says so and names `bun.pin` and `scripts/fetch-bun.sh`; `--bun <path>` or `DBDATAKIT_BUN` names another. A script error is Bun's own file and line; a manifest error is `app.yaml:<line>:<column>`; an outside address in the bundle is `main.js:<line>` with the origin. `init --template territory-notes` or `front-portal` makes the two samples that need no build. `--offline` installs nothing (a source with packages needs its `node_modules` already there) |
 | 6 | Run the code app | open `https://localhost:7824/apps/notes/` | sent to the home (already signed in, so straight back); the page has the host's header and a frame; add a territory (`NA`, `North America`, `10`): the table lists it; save a note. In DevTools the frame element has `sandbox="allow-scripts allow-forms allow-popups"` and the app's files (`/apps/notes/_app/app.js`) carry a `Content-Security-Policy` with `default-src 'self'` and `sandbox` |
@@ -68,7 +66,7 @@ copy_in() { tar -C "$(dirname "$1")" -c "$(basename "$1")" | sudo docker exec -i
 | 13 | Revoke | `$DP apps approval-revoke --id <apr_...> --by <your name or id>` | `Revoked`; the trusted version stops being served as trusted at once (the data gateway checks on every call; a token lives five minutes); `approval-list` shows it revoked. `rollback` to the sandboxed version |
 | 14 | Remove | `$DP apps instance-remove --name notes` is refused while the portal `front` mounts it; `$DP apps instance-remove --name front`, `... --name notes`, `$DP apps nav-remove --name main`, `$DP apps remove --app territory-notes`, `$DP apps remove --app front-portal` | each says `... is no longer served`; `/apps/notes/` answers 404; `apps list` says no app is published; versions and approvals stay on record (`approval-list`) |
 | 15 | See it in the console | `https://localhost:7800` (the host joined the Gateway in step 1): Servers lists `dbdatakit-gateway` ready; open it and choose **Apps** in its rail. The person needs the Admin role (to roll back, pin, remove) and the **Approver** role on the server id (to approve and revoke), and the console's pairing must allow them (`server pair --max-role admin,approver`); a viewer sees everything and no button works | **Instances** (the version each runs, followed or pinned, trust, an **Open** link to its address, a version chooser with Apply, Remove), **Apps** (the version served, publisher, instances; Versions and data access opens the versions table: Serve this version rolls back, Approve for a trusted version with no standing approval, Data access shows the models and operations, outside addresses, publisher and approval), **Navigation sets and portals**, **Approvals** (who approved which content hash, for what, when, standing or revoked; Revoke). A button that is off says why: the role it needs, a different person than the author, the portal that mounts the instance, the instances an app still has. A removal the store refuses shows its message. The approver is named in the field above the approvals (it starts as the signed-in person; it must be a user of the identity home who holds the Approver role) |
-| 16 | Stop | stop the host service (Ctrl+C), then `sudo docker rm -f dbdatakit-console dbdatakit-gateway apps-state`, `sudo docker volume rm dbdatakit-console dbdatakit-gateway`, `sudo docker network rm dbdatakit-console-gateway` and `sudo rm -rf /tmp/apps-host` | everything removed |
+| 16 | Stop | `sudo DbDataGateway/templates/apps/start-apps-host.sh --stop` | the host service stops, and its containers (the console, the Gateway and the state container), their volumes and networks, and `/tmp/apps-host` are removed |
 
 ## The audit
 
@@ -92,7 +90,7 @@ The question for each step: what does a tester use today, does it work, what is 
 | Revoke | `apps approval-revoke --id --by`, or the Apps screen's Revoke (AP24a: `POST /api/v1/app-approvals/<id>/revoke`, the approver role) | yes | the command line has no `--to` form of it yet; both need `--by` a home user with the Approver role |
 | Remove | AP20: `apps remove`, `instance-remove`, `nav-remove` (the record and the storage stay); the Apps screen removes an app or an instance (AP24a: `DELETE /api/v1/apps/<name>`, `/app-instances/<name>`) | yes | a retired instance's app storage is not deleted (no verb); that is deliberate here |
 | See it in the console | Servers (Gateway ready), the Gateway's Apps screen (AP24: apps, versions, instances with the version each runs and its address, navigation sets, approvals; serve an older version, pin, approve, revoke, remove) and its Identity home screens (people, roles, clients) | yes (Gateway tests `AppsScreenTests`, vitest, and the Playwright story `gateway-apps.spec.ts`, run once in the session that wrote it) | the screen does not edit a navigation set (command line, or `--to` from another machine); an approver must be a home user who holds the Approver role on the **server id** |
-| Start the apps host | the host service with the console's and the Gateway's images, the Gateway's `server.yaml` turning on `identity` and `apps` (step 1) | written from the host service's docs; not run end to end | the apps host's client registration and the samples' copy are typed by hand |
+| Start the apps host | `DbDataGateway/templates/apps/start-apps-host.sh`: the host service with the console's and the Gateway's images and its state container, the Gateway's `server.yaml` turning on `identity`, then `apps` with the client it registers, and the samples published (step 1) | yes: the `images` job of `dbdatakit-ci.yml` runs the script and checks that the apps host serves the code app's page under its policy and sends a person who is not signed in to the identity home with the registered client | none |
 | A sample app | AP21, AP23: `DbDataGateway/templates/apps` (`territory-notes`, `territory-notes-src` to build, `front-portal`, `territory-views`) | yes, validated and published by Gateway tests; the source tree is built by `AppsBuildTests` | none |
 
 ## Automating it
@@ -109,4 +107,4 @@ The question for each step: what does a tester use today, does it work, what is 
 
 Blocking a tester today: none that the script above does not get around. Remote (`--to`) covers `publish`, `instance-save`, `rollback`, `list` and `approve`; `nav-save`, the removals, `approval-list` and `approval-revoke` still run on the Gateway's own machine at the command line (the Apps screen does the removals, the revoke and the navigation sets through the management API). Not blocking: AP08 (subdomain and custom-domain bindings: built; what is left is plan 26's), AP17 (embedded report servers: the Windows run), Z13b (the migration contract step).
 
-What was not checked: the setup of step 1 through the host service was not run (the container image build is long and the disk of the session small); the same configuration (the modules, the listeners, the client registration) was run on a built Gateway directly and the home and the apps host answered, the samples were published and served under the sandbox policy. The ServerId lookup in step 4 and the exact text of some messages in steps 11 to 13 follow the code and the tests, not a run.
+What was not checked: the steps after step 2 in a browser through the host service; CI runs step 1 and checks the apps host from the command line. The exact text of some messages in steps 11 to 13 follows the code and the tests, not a run.

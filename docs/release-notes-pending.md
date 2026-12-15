@@ -1029,3 +1029,10 @@ every image from `ghcr.io`, so Docker Hub's limits on anonymous pulls never stop
 only `ghcr.io`. `dist/release_images.py` refuses an `images.json` whose images are not all under the console's registry and owner. A `host.yaml`
 written from an earlier release keeps its `docker.io` state image, which still works, since an upgrade leaves the state container's image as it is;
 a new install writes the copy (docs/releases.md, "The images of a release").
+
+## The apps test starts with one script
+
+`sudo DbDataGateway/templates/apps/start-apps-host.sh` starts the console and a Gateway with its identity home and apps host through the host
+service, on a state container the host starts, and publishes the sample apps; `--stop` removes everything it made. It replaces the setup typed by
+hand in docs/apps-testing.md, which turned on the apps host before its client at the identity home existed, so the Gateway did not start. The
+console's `images` job runs it and checks that the apps host serves the sample code app.
