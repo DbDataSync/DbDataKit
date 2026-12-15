@@ -117,7 +117,9 @@ Example: a query names the column `regoin` on a SQL Server source. The caller ge
 
 The proxy is one program built twice. `dbdatakit-proxy-x64` reads through the machine's 64-bit ODBC drivers and `dbdatakit-proxy-x32` through its
 32-bit drivers. A driver loads only into a process of its own bitness, so a machine with both kinds of driver runs both programs. Each program is a
-Windows service of its own, with its own folder, ports and join with the console:
+Windows service of its own, with its own folder, ports and join with the console. Both are built from the same code; a program takes its name,
+service and ports from the bitness of the process it runs in, so the 32-bit build is always `dbdatakit-proxy-x32`. Two services, not one service
+with a 32-bit child process, keep each install, update and join the same as for any other service of the suite:
 
 | Program | Service | Account | Data folder | Ports |
 | --- | --- | --- | --- | --- |
