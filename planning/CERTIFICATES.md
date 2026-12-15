@@ -21,6 +21,12 @@ never turns a server into plain HTTP.
 - The design here comes from a 2026-11-02 proposal on an old branch (in git under the old plans folder's `needs-review/`). The owner dropped its rename of
   the console to "DbDataKit Studio" (2026-11-17); its command line is the open design below, where its diagnostic command is named `check`.
 
+## Tasks
+
+| Task | What | Depends on | Size | Done when |
+| --- | --- | --- | --- | --- |
+| CERTIFICATES-1 | The self-signed certificate a server makes when it has no other (`Shared/src/DbDataKit.Hosting.Certificates/DirectoryCertificate.cs`) keeps its pfx password in the server's own secret store instead of the plain-text file `tls-pfx-password` beside it; a server that finds the old file moves the password into its store and deletes the file; the docs that list `tls-pfx-password` (`docs/install.md`, `DbDataRunner/README.md` and the others) say where the password is now | none | S | a test: a server with no certificate makes one and no password file exists in its directory; a server started on a directory with the old file moves the password into its store and deletes the file |
+
 ## Open designs
 
 Not scheduled. Each becomes tasks only when the owner schedules it. The subject's tasks became the first design below when the plan CONTAINERS moved
