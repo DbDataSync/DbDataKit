@@ -23,10 +23,10 @@ public sealed class ModuleReferenceRulesTests : IDisposable
     private static readonly string[] Core = ["Serving.Abstractions", "Serving.Semantic", "Serving.Conformance"];
 
     /// <summary>
-    /// The projects that serve no one and call a Gateway with its client: Build's commands ask the Gateway's lineage (<c>Serving.Notify</c>) before a deploy that would break what it serves. They open data sources of their own,
+    /// The projects that are not modules and serve no one through the serving core: Build's commands ask the Gateway's lineage (<c>Serving.Notify</c>) before a deploy that would break what it serves. The ODBC proxy takes only the Flight compression of <c>Serving.FlightSql</c> and reads the ODBC sources it is configured with for the callers the console grants. They open data sources of their own,
     /// so no module may reference them (a module that did would fail <see cref="A_module_project_reaches_data_only_through_the_serving_core"/>).
     /// </summary>
-    private static readonly string[] Clients = ["Build.Commands"];
+    private static readonly string[] Clients = ["Build.Commands", "OdbcProxy"];
 
     private readonly string _temp = Directory.CreateTempSubdirectory("module-rules-").FullName;
 
