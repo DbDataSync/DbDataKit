@@ -21,13 +21,13 @@ public sealed record ProxySettings(SuiteService Service, string Directory, IRead
 {
     public string ServerYaml => Path.Combine(Directory, "server.yaml");
 
-    /// <summary>The console's join request and the folder permissions check are skipped with <c>--skip-folder-permissions-check</c>.</summary>
+    /// <summary>The folder permissions check is off (<c>--skip-folder-permissions-check</c> or the setting in <c>server.yaml</c>).</summary>
     public bool SkipFolderPermissionsCheck { get; init; }
 
     public PairingFiles Pairing => new(ServerYaml);
 
     /// <summary>The instance id, made at the first start and kept in <c>server.yaml</c>; every console token and every read credential names it.</summary>
-    public string InstanceId() => Pairing.InstanceId("proxy", $"{Service.Program} server");
+    public string InstanceId() => Pairing.InstanceId(Service.DataFolder, $"{Service.Program} server");
 }
 
 /// <summary>
@@ -46,9 +46,12 @@ public static class ProxyServer
     /// <summary>The certificate both listeners present, made at the first start in the data folder; on Windows its password is kept encrypted with DPAPI.</summary>
     public static X509Certificate2 Certificate(SuiteService service, string directory)
     {
-        var identities = OperatingSystem.IsWindows() ? new[] { service.WindowsAccount } : [];
+        // whoever runs it now (the service, or an administrator starting it by hand), the service's own account, SYSTEM and Administrators
+        List<string> identities = ["CurrentUser", "SYSTEM", "Administrators"];
+        if (OperatingSystem.IsWindows()) identities.Add(DbDataKit.Hosting.WindowsService.ServiceSid.FromName(service.WindowsName));
         var provider = new DbDataKit.Hosting.Certificates.CertificateProvider(
-            new DbDataKit.Hosting.Certificates.ProtectedPasswordFile(Path.Combine(directory, DbDataKit.Hosting.Certificates.DirectoryCertificate.PasswordFileName), identities));
+            new DbDataKit.Hosting.Certificates.ProtectedPasswordFile(Path.Combine(directory, DbDataKit.Hosting.Certificates.DirectoryCertificate.PasswordFileName), identities),
+            restrictFileAccess: path => DbDataKit.Security.Acl.AclHelper.Restrict(path, identities));
         var options = new DbDataKit.Hosting.Certificates.CertificateOptions
         {
             Mode = DbDataKit.Hosting.Certificates.CertificateMode.SelfSigned,
@@ -98,7 +101,7 @@ public static class ProxyServer
         // what a console needs to hand the proxy to its callers: the Flight listener's address and the certificate they pin
         app.MapGet("/api/v1/status", (HttpContext context) =>
         {
-            if (!ManagementAuthorization.Authorize(context.ManagementToken(), ServerRole.Viewer).Allowed) return Results.StatusCode(StatusCodes.Status403Forbidden);
+            if (!(context.ManagementTokenOrNull() is { } token && ManagementAuthorization.Authorize(token, ServerRole.Viewer).Allowed)) return Results.StatusCode(StatusCodes.Status403Forbidden);
             return Results.Json(new Dictionary<string, object?>
             {
                 ["product"] = settings.Service.Program,

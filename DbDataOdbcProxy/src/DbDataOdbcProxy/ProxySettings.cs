@@ -72,7 +72,7 @@ public static partial class ProxyProgram
     {
         var existing = File.Exists(settingsFile) ? File.ReadAllText(settingsFile) : "";
         if (FlightLine().IsMatch(existing)) return;
-        var line = $"{FlightKey}: {address.GetLeftPart(UriPartial.Authority)}\n";
+        var line = $"# The address of the Flight listener the services read through, chosen at the first start. Change it to move the listener; --flight-listen overrides it.\n{FlightKey}: {address.GetLeftPart(UriPartial.Authority)}\n";
         File.WriteAllText(settingsFile, existing.Length == 0 || existing.EndsWith('\n') ? existing + line : existing + "\n" + line);
     }
 

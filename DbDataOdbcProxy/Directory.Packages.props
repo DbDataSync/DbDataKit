@@ -13,6 +13,7 @@
     <PackageVersion Include="DbDataKit.Hosting.Startup" Version="$(DbDataKitVersion)" />
     <PackageVersion Include="DbDataKit.Hosting.WindowsService" Version="$(DbDataKitVersion)" />
     <PackageVersion Include="DbDataKit.OdbcProxy" Version="$(DbDataKitVersion)" />
+    <PackageVersion Include="DbDataKit.State.Engines" Version="$(DbDataKitVersion)" />
     <PackageVersion Include="DbDataKit.Security.Acl" Version="$(DbDataKitVersion)" />
     <PackageVersion Include="DbDataKit.Web" Version="$(DbDataKitVersion)" />
   </ItemGroup>
