@@ -64,36 +64,36 @@ public class TypeTests
     }
 
     [Theory]
-    [InlineData("sqlserver", "nvarchar(50)", "string(unicode,50)", Fidelity.Exact)]
-    [InlineData("sqlserver", "NVARCHAR(MAX)", "string(unicode)", Fidelity.Exact)]
-    [InlineData("sqlserver", "varchar", "string(1)", Fidelity.Exact)]
-    [InlineData("sqlserver", "decimal(10, 2)", "decimal(10,2)", Fidelity.Exact)]
-    [InlineData("sqlserver", "int", "int32", Fidelity.Exact)]
-    [InlineData("sqlserver", "tinyint", "int8(unsigned)", Fidelity.Exact)]
-    [InlineData("sqlserver", "money", "decimal(19,4)", Fidelity.Lossy)]
-    [InlineData("sqlserver", "datetime2", "timestamp(7)", Fidelity.Exact)]
-    [InlineData("sqlserver", "datetimeoffset(3)", "timestamp(tz,3)", Fidelity.Exact)]
-    [InlineData("sqlserver", "uniqueidentifier", "guid", Fidelity.Exact)]
-    [InlineData("postgres", "character varying(20)", "string(unicode,20)", Fidelity.Exact)]
-    [InlineData("postgres", "timestamp with time zone", "timestamp(tz,6)", Fidelity.Exact)]
-    [InlineData("postgres", "timestamp(3) without time zone", "timestamp(3)", Fidelity.Exact)]
-    [InlineData("postgres", "numeric", "decimal", Fidelity.Widened)]
-    [InlineData("postgres", "numeric(12,4)", "decimal(12,4)", Fidelity.Exact)]
-    [InlineData("postgres", "int4", "int32", Fidelity.Exact)]
-    [InlineData("postgres", "jsonb", "json", Fidelity.Exact)]
-    [InlineData("mysql", "tinyint(1)", "boolean", Fidelity.Lossy)]
-    [InlineData("mysql", "int(11) unsigned", "int32(unsigned)", Fidelity.Exact)]
-    [InlineData("mysql", "bigint unsigned", "int64(unsigned)", Fidelity.Exact)]
-    [InlineData("mysql", "datetime(6)", "timestamp(6)", Fidelity.Exact)]
-    [InlineData("oracle", "NUMBER(10,2)", "decimal(10,2)", Fidelity.Exact)]
-    [InlineData("oracle", "NUMBER", "decimal(38,10)", Fidelity.Lossy)]
-    [InlineData("oracle", "NUMBER(9,0)", "int32", Fidelity.Exact)]
-    [InlineData("oracle", "NUMBER(19,0)", "decimal(19,0)", Fidelity.Exact)]
-    [InlineData("oracle", "VARCHAR2(30 CHAR)", "string(30)", Fidelity.Exact)]
-    [InlineData("oracle", "DATE", "timestamp(0)", Fidelity.Widened)]
-    [InlineData("duckdb", "HUGEINT", "decimal(38,0)", Fidelity.Lossy)]
-    [InlineData("duckdb", "TIMESTAMP_MS", "timestamp(3)", Fidelity.Exact)]
-    [InlineData("duckdb", "UBIGINT", "int64(unsigned)", Fidelity.Exact)]
+    [InlineData(EngineNames.SqlServer, "nvarchar(50)", "string(unicode,50)", Fidelity.Exact)]
+    [InlineData(EngineNames.SqlServer, "NVARCHAR(MAX)", "string(unicode)", Fidelity.Exact)]
+    [InlineData(EngineNames.SqlServer, "varchar", "string(1)", Fidelity.Exact)]
+    [InlineData(EngineNames.SqlServer, "decimal(10, 2)", "decimal(10,2)", Fidelity.Exact)]
+    [InlineData(EngineNames.SqlServer, "int", "int32", Fidelity.Exact)]
+    [InlineData(EngineNames.SqlServer, "tinyint", "int8(unsigned)", Fidelity.Exact)]
+    [InlineData(EngineNames.SqlServer, "money", "decimal(19,4)", Fidelity.Lossy)]
+    [InlineData(EngineNames.SqlServer, "datetime2", "timestamp(7)", Fidelity.Exact)]
+    [InlineData(EngineNames.SqlServer, "datetimeoffset(3)", "timestamp(tz,3)", Fidelity.Exact)]
+    [InlineData(EngineNames.SqlServer, "uniqueidentifier", "guid", Fidelity.Exact)]
+    [InlineData(EngineNames.Postgres, "character varying(20)", "string(unicode,20)", Fidelity.Exact)]
+    [InlineData(EngineNames.Postgres, "timestamp with time zone", "timestamp(tz,6)", Fidelity.Exact)]
+    [InlineData(EngineNames.Postgres, "timestamp(3) without time zone", "timestamp(3)", Fidelity.Exact)]
+    [InlineData(EngineNames.Postgres, "numeric", "decimal", Fidelity.Widened)]
+    [InlineData(EngineNames.Postgres, "numeric(12,4)", "decimal(12,4)", Fidelity.Exact)]
+    [InlineData(EngineNames.Postgres, "int4", "int32", Fidelity.Exact)]
+    [InlineData(EngineNames.Postgres, "jsonb", "json", Fidelity.Exact)]
+    [InlineData(EngineNames.MySql, "tinyint(1)", "boolean", Fidelity.Lossy)]
+    [InlineData(EngineNames.MySql, "int(11) unsigned", "int32(unsigned)", Fidelity.Exact)]
+    [InlineData(EngineNames.MySql, "bigint unsigned", "int64(unsigned)", Fidelity.Exact)]
+    [InlineData(EngineNames.MySql, "datetime(6)", "timestamp(6)", Fidelity.Exact)]
+    [InlineData(EngineNames.Oracle, "NUMBER(10,2)", "decimal(10,2)", Fidelity.Exact)]
+    [InlineData(EngineNames.Oracle, "NUMBER", "decimal(38,10)", Fidelity.Lossy)]
+    [InlineData(EngineNames.Oracle, "NUMBER(9,0)", "int32", Fidelity.Exact)]
+    [InlineData(EngineNames.Oracle, "NUMBER(19,0)", "decimal(19,0)", Fidelity.Exact)]
+    [InlineData(EngineNames.Oracle, "VARCHAR2(30 CHAR)", "string(30)", Fidelity.Exact)]
+    [InlineData(EngineNames.Oracle, "DATE", "timestamp(0)", Fidelity.Widened)]
+    [InlineData(EngineNames.DuckDb, "HUGEINT", "decimal(38,0)", Fidelity.Lossy)]
+    [InlineData(EngineNames.DuckDb, "TIMESTAMP_MS", "timestamp(3)", Fidelity.Exact)]
+    [InlineData(EngineNames.DuckDb, "UBIGINT", "int64(unsigned)", Fidelity.Exact)]
     public void Native_to_canonical(string engine, string native, string canonical, Fidelity fidelity)
     {
         var m = D(engine).ToCanonical(native);
@@ -102,11 +102,11 @@ public class TypeTests
     }
 
     [Theory]
-    [InlineData("sqlserver", "hierarchyid")]
-    [InlineData("sqlserver", "sql_variant")]
-    [InlineData("postgres", "int4range")]
-    [InlineData("postgres", "text[]")]
-    [InlineData("mysql", "geometry")]
+    [InlineData(EngineNames.SqlServer, "hierarchyid")]
+    [InlineData(EngineNames.SqlServer, "sql_variant")]
+    [InlineData(EngineNames.Postgres, "int4range")]
+    [InlineData(EngineNames.Postgres, "text[]")]
+    [InlineData(EngineNames.MySql, "geometry")]
     public void Unknown_native_types_are_unmappable_with_a_note(string engine, string native)
     {
         var m = D(engine).ToCanonical(native);
@@ -146,15 +146,15 @@ public class TypeTests
 
     // Unsigned integers keep their range on every engine: an engine with unsigned types writes them, the others widen to the next signed type.
     [Theory]
-    [InlineData("sqlserver", "sqlserver", "tinyint", "tinyint", Fidelity.Exact)]
-    [InlineData("sqlserver", "postgres", "tinyint", "smallint", Fidelity.Widened)]
-    [InlineData("sqlserver", "mysql", "tinyint", "tinyint unsigned", Fidelity.Exact)]
-    [InlineData("sqlserver", "duckdb", "tinyint", "utinyint", Fidelity.Exact)]
-    [InlineData("sqlserver", "oracle", "tinyint", "number(3)", Fidelity.Exact)]
-    [InlineData("mysql", "sqlserver", "int unsigned", "bigint", Fidelity.Widened)]
-    [InlineData("mysql", "postgres", "bigint unsigned", "numeric(20,0)", Fidelity.Widened)]
-    [InlineData("mysql", "mysql", "bigint unsigned", "bigint unsigned", Fidelity.Exact)]
-    [InlineData("duckdb", "duckdb", "ubigint", "ubigint", Fidelity.Exact)]
+    [InlineData(EngineNames.SqlServer, EngineNames.SqlServer, "tinyint", "tinyint", Fidelity.Exact)]
+    [InlineData(EngineNames.SqlServer, EngineNames.Postgres, "tinyint", "smallint", Fidelity.Widened)]
+    [InlineData(EngineNames.SqlServer, EngineNames.MySql, "tinyint", "tinyint unsigned", Fidelity.Exact)]
+    [InlineData(EngineNames.SqlServer, EngineNames.DuckDb, "tinyint", "utinyint", Fidelity.Exact)]
+    [InlineData(EngineNames.SqlServer, EngineNames.Oracle, "tinyint", "number(3)", Fidelity.Exact)]
+    [InlineData(EngineNames.MySql, EngineNames.SqlServer, "int unsigned", "bigint", Fidelity.Widened)]
+    [InlineData(EngineNames.MySql, EngineNames.Postgres, "bigint unsigned", "numeric(20,0)", Fidelity.Widened)]
+    [InlineData(EngineNames.MySql, EngineNames.MySql, "bigint unsigned", "bigint unsigned", Fidelity.Exact)]
+    [InlineData(EngineNames.DuckDb, EngineNames.DuckDb, "ubigint", "ubigint", Fidelity.Exact)]
     public void An_unsigned_integer_keeps_its_range(string source, string engine, string sourceNative, string native, Fidelity fidelity)
     {
         var read = D(source).ToCanonical(sourceNative);
@@ -173,7 +173,7 @@ public class TypeTests
     [InlineData("timestamp(0)", "datetime(0)", Fidelity.Exact)]
     public void MySql_writes_a_time_with_no_precision_with_microseconds(string canonical, string native, Fidelity fidelity)
     {
-        var m = D("mysql").ColumnType(CanonicalType.Parse(canonical));
+        var m = D(EngineNames.MySql).ColumnType(CanonicalType.Parse(canonical));
         Assert.Equal(native, m.Result);
         Assert.Equal(fidelity, m.Fidelity);
     }
@@ -183,21 +183,21 @@ public class TypeTests
     [InlineData("time", "time(0)")]
     [InlineData("timestamp", "timestamp(tz,0)")]
     public void MySql_reads_a_time_with_no_precision_as_whole_seconds(string native, string canonical) =>
-        Assert.Equal(CanonicalType.Parse(canonical), D("mysql").ToCanonical(native).Result);
+        Assert.Equal(CanonicalType.Parse(canonical), D(EngineNames.MySql).ToCanonical(native).Result);
 
     // A decimal with no precision (PostgreSQL's unconstrained numeric) is written exactly where the engine has such a type, and with 38 digits, 9
     // after the point, elsewhere, with a note.
     [Theory]
-    [InlineData("postgres", "numeric", Fidelity.Exact)]
-    [InlineData("sqlserver", "decimal(38,9)", Fidelity.Lossy)]
-    [InlineData("fabric", "decimal(38,9)", Fidelity.Lossy)]
-    [InlineData("mysql", "decimal(38,9)", Fidelity.Lossy)]
-    [InlineData("oracle", "number(38,9)", Fidelity.Lossy)]
-    [InlineData("duckdb", "decimal(38,9)", Fidelity.Lossy)]
-    [InlineData("ansi", "numeric(38,9)", Fidelity.Lossy)]
+    [InlineData(EngineNames.Postgres, "numeric", Fidelity.Exact)]
+    [InlineData(EngineNames.SqlServer, "decimal(38,9)", Fidelity.Lossy)]
+    [InlineData(EngineNames.Fabric, "decimal(38,9)", Fidelity.Lossy)]
+    [InlineData(EngineNames.MySql, "decimal(38,9)", Fidelity.Lossy)]
+    [InlineData(EngineNames.Oracle, "number(38,9)", Fidelity.Lossy)]
+    [InlineData(EngineNames.DuckDb, "decimal(38,9)", Fidelity.Lossy)]
+    [InlineData(EngineNames.Ansi, "numeric(38,9)", Fidelity.Lossy)]
     public void A_decimal_with_no_precision_keeps_its_fractions(string engine, string native, Fidelity fidelity)
     {
-        var read = D("postgres").ToCanonical("numeric").Result!;
+        var read = D(EngineNames.Postgres).ToCanonical("numeric").Result!;
         Assert.Null(read.Precision);
         var m = D(engine).ColumnType(read);
         Assert.Equal(native, m.Result);
@@ -207,12 +207,12 @@ public class TypeTests
 
     // SQL Server's and MySQL's binary(n) keep their fixed length; an engine with one binary type writes a fixed binary as that type.
     [Theory]
-    [InlineData("sqlserver", "binary(16)", "binary(fixed,16)", Fidelity.Exact)]
-    [InlineData("sqlserver", "rowversion", "binary(fixed,8)", Fidelity.Lossy)]
-    [InlineData("sqlserver", "timestamp", "binary(fixed,8)", Fidelity.Lossy)]
-    [InlineData("sqlserver", "varbinary(16)", "binary(16)", Fidelity.Exact)]
-    [InlineData("mysql", "binary(16)", "binary(fixed,16)", Fidelity.Exact)]
-    [InlineData("mysql", "binary", "binary(fixed,1)", Fidelity.Exact)]
+    [InlineData(EngineNames.SqlServer, "binary(16)", "binary(fixed,16)", Fidelity.Exact)]
+    [InlineData(EngineNames.SqlServer, "rowversion", "binary(fixed,8)", Fidelity.Lossy)]
+    [InlineData(EngineNames.SqlServer, "timestamp", "binary(fixed,8)", Fidelity.Lossy)]
+    [InlineData(EngineNames.SqlServer, "varbinary(16)", "binary(16)", Fidelity.Exact)]
+    [InlineData(EngineNames.MySql, "binary(16)", "binary(fixed,16)", Fidelity.Exact)]
+    [InlineData(EngineNames.MySql, "binary", "binary(fixed,1)", Fidelity.Exact)]
     public void Fixed_binary_is_read_as_fixed(string engine, string native, string canonical, Fidelity fidelity)
     {
         var m = D(engine).ToCanonical(native);
@@ -221,12 +221,12 @@ public class TypeTests
     }
 
     [Theory]
-    [InlineData("sqlserver", "binary(16)", Fidelity.Exact)]
-    [InlineData("fabric", "binary(16)", Fidelity.Exact)]
-    [InlineData("mysql", "binary(16)", Fidelity.Exact)]
-    [InlineData("postgres", "bytea", Fidelity.Widened)]
-    [InlineData("oracle", "raw(16)", Fidelity.Exact)]
-    [InlineData("duckdb", "blob", Fidelity.Widened)]
+    [InlineData(EngineNames.SqlServer, "binary(16)", Fidelity.Exact)]
+    [InlineData(EngineNames.Fabric, "binary(16)", Fidelity.Exact)]
+    [InlineData(EngineNames.MySql, "binary(16)", Fidelity.Exact)]
+    [InlineData(EngineNames.Postgres, "bytea", Fidelity.Widened)]
+    [InlineData(EngineNames.Oracle, "raw(16)", Fidelity.Exact)]
+    [InlineData(EngineNames.DuckDb, "blob", Fidelity.Widened)]
     public void Fixed_binary_is_written_as_fixed_where_the_engine_has_it(string engine, string native, Fidelity fidelity)
     {
         var m = D(engine).ColumnType(CanonicalType.Parse("binary(fixed,16)"));
@@ -237,9 +237,9 @@ public class TypeTests
     [Fact]
     public void A_fixed_binary_too_long_for_the_fixed_type_is_written_as_variable_length()
     {
-        Assert.Equal("varbinary(max)", D("sqlserver").ColumnType(CanonicalType.Parse("binary(fixed,9000)")).Result);
-        Assert.Equal("varbinary(300)", D("mysql").ColumnType(CanonicalType.Parse("binary(fixed,300)")).Result);
-        Assert.Equal("varbinary(16)", D("sqlserver").ColumnType(CanonicalType.Parse("binary(16)")).Result);
+        Assert.Equal("varbinary(max)", D(EngineNames.SqlServer).ColumnType(CanonicalType.Parse("binary(fixed,9000)")).Result);
+        Assert.Equal("varbinary(300)", D(EngineNames.MySql).ColumnType(CanonicalType.Parse("binary(fixed,300)")).Result);
+        Assert.Equal("varbinary(16)", D(EngineNames.SqlServer).ColumnType(CanonicalType.Parse("binary(16)")).Result);
     }
 
     // Oracle has no time-of-day type: a time is written as a timestamp, whose date part means nothing, and reads back as a timestamp.
@@ -249,7 +249,7 @@ public class TypeTests
     [InlineData("time(9)", "timestamp(9)")]
     public void Oracle_writes_a_time_as_a_timestamp(string canonical, string native)
     {
-        var m = D("oracle").ColumnType(CanonicalType.Parse(canonical));
+        var m = D(EngineNames.Oracle).ColumnType(CanonicalType.Parse(canonical));
         Assert.Equal(native, m.Result);
         Assert.Equal(Fidelity.Lossy, m.Fidelity);
         Assert.Contains("TIME-only", m.Note);
@@ -267,7 +267,7 @@ public class TypeTests
     [InlineData("bool", "boolean")]
     [InlineData("text", "string(unicode)")]
     public void Flightsql_reads_the_names_of_Arrow_types(string native, string canonical) =>
-        Assert.Equal(CanonicalType.Parse(canonical), D("flightsql").ToCanonical(native).Result);
+        Assert.Equal(CanonicalType.Parse(canonical), D(EngineNames.FlightSql).ToCanonical(native).Result);
 
     [Theory]
     [InlineData("int8", "SMALLINT", Fidelity.Widened)]
@@ -284,7 +284,7 @@ public class TypeTests
     [InlineData("json", "VARCHAR(4000)", Fidelity.Lossy)]
     public void Flightsql_writes_the_types_of_a_target_whose_engine_is_not_named(string canonical, string native, Fidelity fidelity)
     {
-        var m = D("flightsql").ColumnType(CanonicalType.Parse(canonical));
+        var m = D(EngineNames.FlightSql).ColumnType(CanonicalType.Parse(canonical));
         Assert.Equal(native, m.Result);
         Assert.Equal(fidelity, m.Fidelity);
     }
@@ -292,15 +292,15 @@ public class TypeTests
     [Fact]
     public void The_ansi_dialect_is_unchanged_by_flightsql()
     {
-        Assert.False(D("ansi").ToCanonical("tinyint").IsMapped);
-        Assert.Equal("clob", D("ansi").ColumnType(CanonicalType.String()).Result);
+        Assert.False(D(EngineNames.Ansi).ToCanonical("tinyint").IsMapped);
+        Assert.Equal("clob", D(EngineNames.Ansi).ColumnType(CanonicalType.String()).Result);
     }
 
     [Fact]
     public void Ansi_and_unmappable_edge_cases()
     {
-        Assert.False(D("ansi").ColumnType(CanonicalType.Of(CanonicalKind.Json)).IsMapped);
-        Assert.False(D("sqlserver").ColumnType(CanonicalType.Unmappable).IsMapped);
-        Assert.Equal("int", D("sqlserver").ColumnType(CanonicalType.Of(CanonicalKind.Int32)).Result);
+        Assert.False(D(EngineNames.Ansi).ColumnType(CanonicalType.Of(CanonicalKind.Json)).IsMapped);
+        Assert.False(D(EngineNames.SqlServer).ColumnType(CanonicalType.Unmappable).IsMapped);
+        Assert.Equal("int", D(EngineNames.SqlServer).ColumnType(CanonicalType.Of(CanonicalKind.Int32)).Result);
     }
 }

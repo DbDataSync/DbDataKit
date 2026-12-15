@@ -1,5 +1,6 @@
 using DbDataKit.Secrets;
 using DbDataKit.State;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataKit.Testing.State.Tests;
 
@@ -87,10 +88,10 @@ public sealed class TestStateDatabaseTests
             folder = database.TemporaryFolder!;
             database.Open([AuditModule.Module]);
             Assert.True(File.Exists(database.File));
-            Assert.Equal("sqlite", database.Settings.Engine);
+            Assert.Equal(EngineNames.Sqlite, database.Settings.Engine);
             Assert.Null(database.Settings.ConnectionString);
             Assert.Null(database.Environment(SuiteEnvironment.StateConnectionVariable));
-            Assert.Equal("sqlite", database.Environment(SuiteEnvironment.StateEngineVariable));
+            Assert.Equal(EngineNames.Sqlite, database.Environment(SuiteEnvironment.StateEngineVariable));
         }
 
         Assert.False(Directory.Exists(folder));
@@ -179,15 +180,15 @@ public sealed class TestStateDatabaseTests
     [Fact]
     public void The_engines_are_named_the_way_settings_and_the_state_layer_name_them()
     {
-        Assert.Equal(StateEngineIds.Postgres, TestEngines.For("postgres").Id);
+        Assert.Equal(StateEngineIds.Postgres, TestEngines.For(EngineNames.Postgres).Id);
         Assert.Equal(StateEngineIds.Postgres, TestEngines.For("PostgreSQL").Id);
-        Assert.Equal(StateEngineIds.MsSql, TestEngines.For(StateEngineIds.MsSql).Id);
-        Assert.Equal("mssql", TestEngines.For("sqlserver").Name);
-        Assert.Equal("sqlite", TestEngines.For(StateEngineIds.Sqlite).Setting);
+        Assert.Equal(StateEngineIds.SqlServer, TestEngines.For(StateEngineIds.SqlServer).Id);
+        Assert.Equal(EngineNames.SqlServer, TestEngines.For("mssql").Name);
+        Assert.Equal(EngineNames.Sqlite, TestEngines.For(StateEngineIds.Sqlite).Setting);
         Assert.Equal(StateEngineIds.Postgres, TestEngines.For("postgres16").Id);
         Assert.True(TestEngines.For(TestEngines.AnyServer).IsServer);
-        var refused = Assert.Throws<ArgumentException>(() => TestEngines.For("oracle"));
-        Assert.Contains("postgres, mssql, sqlite", refused.Message, StringComparison.Ordinal);
+        var refused = Assert.Throws<ArgumentException>(() => TestEngines.For(EngineNames.Oracle));
+        Assert.Contains("postgres, sqlserver, sqlite", refused.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -240,7 +241,7 @@ public sealed class TestStateDatabaseTests
         }
 
         using var other = TestStateDatabase.Create(engine);
-        Assert.Equal(0L, Convert.ToInt64(other.Scalar(other.EngineId == StateEngineIds.MsSql
+        Assert.Equal(0L, Convert.ToInt64(other.Scalar(other.EngineId == StateEngineIds.SqlServer
             ? "SELECT COUNT(*) FROM sys.server_principals WHERE name = @login"
             : "SELECT COUNT(*) FROM pg_roles WHERE rolname = @login", new { login })));
     }
@@ -303,7 +304,7 @@ public sealed class TestStateDatabaseTests
     {
         if (!database.IsServer) return File.Exists(database.File) || Directory.Exists(database.TemporaryFolder);
         using var other = TestStateDatabase.Create(database.EngineId);
-        return Convert.ToInt64(other.Scalar(other.EngineId == StateEngineIds.MsSql
+        return Convert.ToInt64(other.Scalar(other.EngineId == StateEngineIds.SqlServer
             ? "SELECT COUNT(*) FROM sys.databases WHERE name = @name"
             : "SELECT COUNT(*) FROM pg_database WHERE datname = @name", new { name = database.Name })) == 1;
     }

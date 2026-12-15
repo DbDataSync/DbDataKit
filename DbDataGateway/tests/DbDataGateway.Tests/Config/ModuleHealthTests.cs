@@ -6,6 +6,7 @@ using DbDataGateway.Server.Hosting;
 using DbDataGateway.Tests.Support;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataGateway.Tests.Config;
 
@@ -55,7 +56,7 @@ public sealed class ModuleHealthTests : IAsyncLifetime
         return report.Components.ToDictionary(c => c.Name);
     }
 
-    private static readonly string[] Modules = ["flightsql", "identity", "apps", "store", "views"];
+    private static readonly string[] Modules = [EngineNames.FlightSql, "identity", "apps", "store", "views"];
 
     [Fact]
     public async Task The_five_modules_are_lines_of_the_report_and_stopping_or_draining_one_turns_only_its_line()
@@ -70,7 +71,7 @@ public sealed class ModuleHealthTests : IAsyncLifetime
         var after = await ReportAsync();
         Assert.Equal(HealthStatus.Unhealthy, after["store"].Status);
         Assert.Contains("not started", after["store"].Detail);
-        Assert.Equal(HealthStatus.Degraded, after["flightsql"].Status);
+        Assert.Equal(HealthStatus.Degraded, after[EngineNames.FlightSql].Status);
         foreach (var module in new[] { "identity", "apps", "views" }) Assert.Equal(HealthStatus.Healthy, after[module].Status);
     }
 
@@ -94,6 +95,6 @@ public sealed class ModuleHealthTests : IAsyncLifetime
             Assert.Equal(HealthStatus.Unhealthy, after[module].Status);
             Assert.Contains("state database", after[module].Detail);
         }
-        Assert.Equal(HealthStatus.Degraded, after["flightsql"].Status);
+        Assert.Equal(HealthStatus.Degraded, after[EngineNames.FlightSql].Status);
     }
 }

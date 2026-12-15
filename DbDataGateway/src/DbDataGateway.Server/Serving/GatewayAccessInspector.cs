@@ -9,6 +9,7 @@ using DbDataKit.Serving.Semantic;
 using DbDataKit.State;
 using DbDataKit.Store;
 using DbDataGateway.Server.Configuration;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataGateway.Server.Serving;
 
@@ -244,12 +245,12 @@ public sealed class GatewayAccessInspector(GatewayAccess semantic, Func<Semantic
     {
         var current = options();
         if (!current.DataSources.TryGetValue(served.DataSource, out var source)) throw new AccessInspectorException(502, $"The data source '{served.DataSource}' the model's tables are on is not served here.");
-        var engine = source.Provider.ToLowerInvariant() switch { "sqlserver" => "sqlserver", "postgres" => "postgres", _ => null };
+        var engine = source.Provider.ToLowerInvariant() switch { EngineNames.SqlServer => EngineNames.SqlServer, EngineNames.Postgres => EngineNames.Postgres, _ => null };
         if (engine is null) throw new AccessInspectorException(502, $"The data source '{served.DataSource}' is {source.Provider}; a model's tables are on SQL Server or PostgreSQL.");
         string text;
         try { text = secrets.ResolveConnectionString($"Gateway:DataSources:{served.DataSource}:ConnectionString", source.ConnectionString, source.Provider) ?? source.ConnectionString; }
         catch (Exception ex) when (ex is SecretNotFoundException or InvalidOperationException) { throw new AccessInspectorException(502, $"The login of the data source '{served.DataSource}' cannot be found here."); }
-        DbConnection connection = engine == "sqlserver" ? new Microsoft.Data.SqlClient.SqlConnection(text) : new Npgsql.NpgsqlConnection(text);
+        DbConnection connection = engine == EngineNames.SqlServer ? new Microsoft.Data.SqlClient.SqlConnection(text) : new Npgsql.NpgsqlConnection(text);
         try { await connection.OpenAsync().ConfigureAwait(false); }
         catch (DbException) { await connection.DisposeAsync().ConfigureAwait(false); throw new AccessInspectorException(502, $"The database of the data source '{served.DataSource}' could not be reached."); }
         return new OpenConnection(connection, engine);

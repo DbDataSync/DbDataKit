@@ -5,6 +5,7 @@ using DbDataGateway.Tests.Support;
 using Grpc.Core;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataGateway.Tests.Flight;
 
@@ -38,10 +39,10 @@ public sealed class WorkerTests : IAsyncLifetime
             ["Gateway:DataDirectory"] = _dir,
             ["Gateway:Compression:Mode"] = "None",
             ["Gateway:Worker:Path"] = WorkerBuild.EnsurePublished(),
-            ["Gateway:DataSources:text32:Provider"] = "odbc",
+            ["Gateway:DataSources:text32:Provider"] = EngineNames.Odbc,
             ["Gateway:DataSources:text32:Bitness"] = "x86",
             ["Gateway:DataSources:text32:ConnectionString"] = connection,
-            ["Gateway:DataSources:text64:Provider"] = "odbc",
+            ["Gateway:DataSources:text64:Provider"] = EngineNames.Odbc,
             ["Gateway:DataSources:text64:Bitness"] = "x64",
             ["Gateway:DataSources:text64:ConnectionString"] = connection,
         };

@@ -5,6 +5,7 @@ using DbDataKit.State.Api;
 using DbDataKit.Web.Trust;
 using Microsoft.Extensions.DependencyInjection;
 using DbDataKit.Serving.Semantic;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataGateway.Tests.Config;
 
@@ -77,12 +78,12 @@ public sealed partial class ManagementTests
 
         // reading it is refused (the way a client learns it is not its own), and a publish over it says how to take it
         Assert.Equal(HttpStatusCode.Forbidden, (await CallAsAsync(build1, first, HttpMethod.Get, "/api/v1/definitions/data-source/by-hand", ServerRole.Publisher)).StatusCode);
-        var refused = await DefineAsync(build1, first, "data-source", "by-hand", DefinitionBody(Conn.Yaml("by-hand", "duckdb", "Data Source=:memory:") + "managed_by: build-1\n"));
+        var refused = await DefineAsync(build1, first, "data-source", "by-hand", DefinitionBody(Conn.Yaml("by-hand", EngineNames.DuckDb, "Data Source=:memory:") + "managed_by: build-1\n"));
         Assert.Equal(HttpStatusCode.Conflict, refused.Status);
         Assert.Contains("\"adopt\": true", (string)refused.Body["error"]!);
         Assert.DoesNotContain("managed_by", File.ReadAllText(ConnectionFile("by-hand")));
 
-        var adopted = await DefineAsync(build1, first, "data-source", "by-hand", DefinitionBody(Conn.Yaml("by-hand", "duckdb", "Data Source=:memory:", gateway: ["batch_size: 5"]) + "managed_by: build-1\n", adopt: true));
+        var adopted = await DefineAsync(build1, first, "data-source", "by-hand", DefinitionBody(Conn.Yaml("by-hand", EngineNames.DuckDb, "Data Source=:memory:", gateway: ["batch_size: 5"]) + "managed_by: build-1\n", adopt: true));
         Assert.True(adopted.Status == HttpStatusCode.OK, adopted.Body.ToJsonString());
         Assert.True((bool)adopted.Body["adopted"]!);
         Assert.NotEmpty(adopted.Body["changes"]!.AsArray());
@@ -120,7 +121,7 @@ public sealed partial class ManagementTests
         Assert.Contains("which this client did not make", (string)theirs.Body["error"]!);
 
         // an unreadable table is named
-        var emptyData = Conn.Yaml("empty", "duckdb", "Data Source=:memory:") + "managed_by: build-1\n";
+        var emptyData = Conn.Yaml("empty", EngineNames.DuckDb, "Data Source=:memory:") + "managed_by: build-1\n";
         Assert.True((await DefineAsync(build1, first, "data-source", "empty", DefinitionBody(emptyData))).Status == HttpStatusCode.OK);
         var unreadable = await DefineAsync(build1, first, "semantic-model", "sales_catalog", DefinitionBody(ModelManifest(CatalogText, "build-1", "empty")));
         Assert.Equal(HttpStatusCode.BadRequest, unreadable.Status);

@@ -22,7 +22,7 @@ public class StrategySqlTests
     public static TheoryData<string, string> Combos()
     {
         var data = new TheoryData<string, string>();
-        foreach (var engine in new[] { "sqlserver", "postgres", "mysql", "oracle", "duckdb", "fabric" })
+        foreach (var engine in new[] { EngineNames.SqlServer, EngineNames.Postgres, EngineNames.MySql, EngineNames.Oracle, EngineNames.DuckDb, EngineNames.Fabric })
             foreach (var s in StrategyCatalog.Strategies)
                 data.Add(engine, s.Name);
         return data;
@@ -90,14 +90,14 @@ public class StrategySqlTests
     public void Merge_style_follows_capability_and_version()
     {
         string Text(string engine, EngineVersion? v) => StrategyCatalog.Get(StrategyNames.MergeByKey).Build(Request(v), DialectCatalog.For(engine)).Statements.Single().Text;
-        Assert.StartsWith("MERGE INTO", Text("sqlserver", null));
-        Assert.EndsWith(";", Text("sqlserver", null));
-        Assert.StartsWith("MERGE INTO", Text("oracle", null));
-        Assert.StartsWith("MERGE INTO", Text("postgres", new EngineVersion(15)));
-        Assert.Contains("ON CONFLICT", Text("postgres", new EngineVersion(14)));
-        Assert.Contains("ON CONFLICT", Text("postgres", null));
-        Assert.Contains("ON CONFLICT", Text("duckdb", null));
-        Assert.Contains("ON DUPLICATE KEY UPDATE", Text("mysql", null));
+        Assert.StartsWith("MERGE INTO", Text(EngineNames.SqlServer, null));
+        Assert.EndsWith(";", Text(EngineNames.SqlServer, null));
+        Assert.StartsWith("MERGE INTO", Text(EngineNames.Oracle, null));
+        Assert.StartsWith("MERGE INTO", Text(EngineNames.Postgres, new EngineVersion(15)));
+        Assert.Contains("ON CONFLICT", Text(EngineNames.Postgres, new EngineVersion(14)));
+        Assert.Contains("ON CONFLICT", Text(EngineNames.Postgres, null));
+        Assert.Contains("ON CONFLICT", Text(EngineNames.DuckDb, null));
+        Assert.Contains("ON DUPLICATE KEY UPDATE", Text(EngineNames.MySql, null));
     }
 
     [Fact]
@@ -230,10 +230,10 @@ public class StrategySqlTests
     // ---------------------------------------------------------------- batch insert
 
     [Theory]
-    [InlineData("sqlserver", 3, 700)]        // 2100 / 3
-    [InlineData("postgres", 3, 1000)]        // capped by the requested batch
-    [InlineData("oracle", 3, 1)]
-    [InlineData("duckdb", 10, 1000)]
+    [InlineData(EngineNames.SqlServer, 3, 700)]        // 2100 / 3
+    [InlineData(EngineNames.Postgres, 3, 1000)]        // capped by the requested batch
+    [InlineData(EngineNames.Oracle, 3, 1)]
+    [InlineData(EngineNames.DuckDb, 10, 1000)]
     public void Insert_limits_bound_rows_per_statement(string engine, int columns, int expected) =>
         Assert.Equal(expected, InsertLimits.For(new EngineId(engine)).RowsFor(columns, 1000));
 

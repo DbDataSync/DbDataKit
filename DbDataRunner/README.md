@@ -30,9 +30,9 @@ dbdatakit-runner gateway list [--repo <server directory>]   # the serving groups
 dbdatakit-runner gateway remove <name> [--repo <server directory>]
 dbdatakit-runner lineage runs <definition> <version> [--repo <server directory>] [--group <name>]   # the runs that named a version
 dbdatakit-runner runs list [--package <name>] [--channel <name>] [--task <name>] [--outcome <outcome>] [--limit <n>] [--repo <server directory>]
-dbdatakit-runner state show [--offline] [--engine mssql|postgres] [--repo <server directory>]    # the state database: engine, namespaces, module versions, pending migrations; creates nothing
-dbdatakit-runner state test [--engine mssql|postgres] [--repo <server directory>]                  # opens it read-only and checks rights, engine version and clashes; stops at the first failure with the fix
-dbdatakit-runner state grants [--login <database role or user>] [--migrate] [--engine mssql|postgres] [--repo <server directory>]
+dbdatakit-runner state show [--offline] [--engine sqlserver|postgres] [--repo <server directory>]    # the state database: engine, namespaces, module versions, pending migrations; creates nothing
+dbdatakit-runner state test [--engine sqlserver|postgres] [--repo <server directory>]                  # opens it read-only and checks rights, engine version and clashes; stops at the first failure with the fix
+dbdatakit-runner state grants [--login <database role or user>] [--migrate] [--engine sqlserver|postgres] [--repo <server directory>]
 dbdatakit-runner state init|export|import|verify|move ...   # the shared verbs over the `state:` section of `server.yaml` (plan 29b C07)
 dbdatakit-runner secret set|list|delete|...   # the runner's own secret store (the shared secret verbs): the password of its state login, `dbdatakit:server:state:<name>`
 dbdatakit-runner service install|uninstall|status|start|stop|restart|check|unit
@@ -57,7 +57,7 @@ The built-in package `dbdatakit-metadata` is published into `builtin/dbdatakit-m
 
 ## State
 
-The state is on SQL Server or PostgreSQL. The shared `state:` section of `server.yaml` in the server's directory names the database (read strictly, never created; `state init` and `state move` write it), or the environment does (the variables win over the file, `state show` says where each setting came from): `DBDATAKIT_STATE_RUNNER_ENGINE` (`mssql` or `postgres`) and `DBDATAKIT_STATE_RUNNER_CONNECTION` (the connection string; a `secret:` reference in it is looked up in `DBDATAKIT_SECRET_*` variables, then in the runner's own secret store, so the password need not be written down). A runner with no database named, or with SQLite named, does not start and names the setting to change:
+The state is on SQL Server or PostgreSQL. The shared `state:` section of `server.yaml` in the server's directory names the database (read strictly, never created; `state init` and `state move` write it), or the environment does (the variables win over the file, `state show` says where each setting came from): `DBDATAKIT_STATE_RUNNER_ENGINE` (`sqlserver` or `postgres`) and `DBDATAKIT_STATE_RUNNER_CONNECTION` (the connection string; a `secret:` reference in it is looked up in `DBDATAKIT_SECRET_*` variables, then in the runner's own secret store, so the password need not be written down). A runner with no database named, or with SQLite named, does not start and names the setting to change:
 
 ```
 dbdatakit-runner state init --topology service --engine postgres --connection "Host=db;Database=runner;Username=runner;Password=secret:state-db"

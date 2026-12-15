@@ -3,6 +3,7 @@ using DbDataBuild.Execution;
 using DbDataBuild.Models;
 using DbDataBuild.Planning;
 using DbDataBuild.State;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Cli;
 
@@ -82,7 +83,7 @@ internal static class CopyOriginCheck
         // what a copy reads: a column that is gone, a type that changed, a column that can now be NULL where the declaration says it cannot; an added column is not read, so it is no difference
         return MappedModelImport.Compare(declared, now)
             // a Flight SQL server's Arrow schemas may mark every column nullable (the one tried does), so a declared NOT NULL cannot be held against them
-            .Where(c => c.Kind is MappedModelChangeKind.ColumnRemoved or MappedModelChangeKind.TypeChanged || (origin.Engine != "flightsql" && c is { Kind: MappedModelChangeKind.NullabilityChanged, Detail: "now nullable" }))
+            .Where(c => c.Kind is MappedModelChangeKind.ColumnRemoved or MappedModelChangeKind.TypeChanged || (origin.Engine != EngineNames.FlightSql && c is { Kind: MappedModelChangeKind.NullabilityChanged, Detail: "now nullable" }))
             .Select(c => c.Kind switch
             {
                 MappedModelChangeKind.ColumnRemoved => $"column `{c.Column}` is gone",

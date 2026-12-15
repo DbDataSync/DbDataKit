@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using ServerFacts = DbDataKit.Metadata.ServerFacts;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Models;
 
@@ -36,11 +37,15 @@ public sealed record DiscoveredDialect(string Dialect, DialectProfile Profile, I
 /// </summary>
 public static class DialectDiscovery
 {
-    /// <summary>Product name fragments (lower case) to the built-in dialect they mean, first match wins: a table, not a switch.</summary>
+    /// <summary>
+    /// Product name fragments (lower case) to the built-in dialect they mean, first match wins: a table, not a switch. SQL Server's aliases
+    /// (<c>mssql</c>, <c>sql-server</c>) are fragments of its product names too.
+    /// </summary>
     private static readonly (string Fragment, string Dialect)[] Products =
     [
-        ("fabric", "fabric"), ("sql server", "sqlserver"), ("sqlserver", "sqlserver"), ("mssql", "sqlserver"), ("azure sql", "sqlserver"),
-        ("postgres", "postgres"), ("duckdb", "duckdb"),
+        (EngineNames.Fabric, EngineNames.Fabric), ("sql server", EngineNames.SqlServer), (EngineNames.SqlServer, EngineNames.SqlServer),
+        .. EngineNames.Aliases.Where(a => a.Value == EngineNames.SqlServer).Select(a => (a.Key, a.Value)), ("azure sql", EngineNames.SqlServer),
+        (EngineNames.Postgres, EngineNames.Postgres), (EngineNames.DuckDb, EngineNames.DuckDb),
     ];
 
     /// <summary>A product name as a dialect name: lower case, runs of other characters as `_` (`ClickHouse` is `clickhouse`).</summary>
@@ -54,13 +59,13 @@ public static class DialectDiscovery
         if (facts.ProductName is { Length: > 0 } product)
         {
             var slug = Slug(product);
-            if (userDialects.TryGetValue(slug, out var own)) { baseProfile = DialectProfiles.ForDriver("flightsql", own); reasons.Add($"the server is `{product}`, which is the project's dialect `{slug}`"); }
-            else if (DialectProfiles.BuiltIn.TryGetValue(slug, out var named) && slug != "ansi") { baseProfile = DialectProfiles.ForDriver("flightsql", named); reasons.Add($"the server is `{product}`, which is the built-in dialect `{slug}`"); }
+            if (userDialects.TryGetValue(slug, out var own)) { baseProfile = DialectProfiles.ForDriver(EngineNames.FlightSql, own); reasons.Add($"the server is `{product}`, which is the project's dialect `{slug}`"); }
+            else if (DialectProfiles.BuiltIn.TryGetValue(slug, out var named) && slug != EngineNames.Ansi) { baseProfile = DialectProfiles.ForDriver(EngineNames.FlightSql, named); reasons.Add($"the server is `{product}`, which is the built-in dialect `{slug}`"); }
             else
             {
                 var lower = product.ToLowerInvariant();
                 foreach (var (fragment, dialect) in Products)
-                    if (lower.Contains(fragment, StringComparison.Ordinal)) { baseProfile = DialectProfiles.ForDriver("flightsql", DialectProfiles.BuiltIn[dialect]); reasons.Add($"the server is `{product}`, which the tool knows as the dialect `{dialect}`"); break; }
+                    if (lower.Contains(fragment, StringComparison.Ordinal)) { baseProfile = DialectProfiles.ForDriver(EngineNames.FlightSql, DialectProfiles.BuiltIn[dialect]); reasons.Add($"the server is `{product}`, which the tool knows as the dialect `{dialect}`"); break; }
                 if (baseProfile == null) reasons.Add($"the server is `{product}`, which names no dialect the tool knows");
             }
         }

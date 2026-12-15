@@ -3,6 +3,7 @@ using DbDataBuild.Models;
 using DbDataBuild.State;
 using DbDataBuild.Targets;
 using DbDataBuild.Targets.Ddl;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;
 
@@ -14,8 +15,8 @@ public class DdlGeneratorTests
         {
             Collations = new Dictionary<string, IReadOnlyDictionary<string, string>>
             {
-                ["default"] = new Dictionary<string, string> { ["duckdb"] = "NOCASE", ["sqlserver"] = "Latin1_General_100_CI_AS", ["fabric"] = "Latin1_General_100_CI_AS_KS_WS_SC_UTF8", ["postgres"] = "en_US.utf8" },
-                ["exact"] = new Dictionary<string, string> { ["duckdb"] = "BINARY", ["sqlserver"] = "Latin1_General_100_BIN2", ["postgres"] = "C" },
+                ["default"] = new Dictionary<string, string> { [EngineNames.DuckDb] = "NOCASE", [EngineNames.SqlServer] = "Latin1_General_100_CI_AS", [EngineNames.Fabric] = "Latin1_General_100_CI_AS_KS_WS_SC_UTF8", [EngineNames.Postgres] = "en_US.utf8" },
+                ["exact"] = new Dictionary<string, string> { [EngineNames.DuckDb] = "BINARY", [EngineNames.SqlServer] = "Latin1_General_100_BIN2", [EngineNames.Postgres] = "C" },
             },
         },
     };
@@ -54,16 +55,16 @@ public class DdlGeneratorTests
     [Theory, MemberData(nameof(Mappings))]
     public void Types_map_to_the_documented_native_types(string logical, string sqlserver, string fabric, string postgres)
     {
-        Assert.Equal(sqlserver, Gen("sqlserver").Map("m.t", Col("c", logical)).Declaration);
-        Assert.Equal(fabric, Gen("fabric").Map("m.t", Col("c", logical)).Declaration);
-        Assert.Equal(postgres, Gen("postgres").Map("m.t", Col("c", logical)).Declaration);
+        Assert.Equal(sqlserver, Gen(EngineNames.SqlServer).Map("m.t", Col("c", logical)).Declaration);
+        Assert.Equal(fabric, Gen(EngineNames.Fabric).Map("m.t", Col("c", logical)).Declaration);
+        Assert.Equal(postgres, Gen(EngineNames.Postgres).Map("m.t", Col("c", logical)).Declaration);
     }
 
     [Theory]
     [InlineData("UBIGINT"), InlineData("HUGEINT"), InlineData("VARCHAR(0)"), InlineData("DECIMAL(40, 2)"), InlineData("DECIMAL(5, 6)"), InlineData("STRUCT(a INTEGER)"), InlineData("INTEGER[]"), InlineData("JSON")]
     public void Types_without_a_faithful_native_form_are_refused_not_guessed(string logical)
     {
-        foreach (var target in new[] { "sqlserver", "fabric", "postgres" })
+        foreach (var target in new[] { EngineNames.SqlServer, EngineNames.Fabric, EngineNames.Postgres })
         {
             var ex = Assert.Throws<DdlUnsupportedException>(() => Gen(target).Map("marts.fct", Col("c", logical)));
             Assert.Equal("DDB-321", ex.Diagnostic.Code);
@@ -74,10 +75,10 @@ public class DdlGeneratorTests
     [Fact]
     public void Text_columns_carry_the_profile_collation_and_only_text_columns_do()
     {
-        var sql = Gen("sqlserver");
+        var sql = Gen(EngineNames.SqlServer);
         Assert.Equal("Latin1_General_100_CI_AS", sql.Map("m.t", Col("s", "VARCHAR(10)")).Collation);
         Assert.Equal("Latin1_General_100_BIN2", sql.Map("m.t", Col("s", "VARCHAR(10)", collation: "exact")).Collation);
-        Assert.Equal("C", Gen("postgres").Map("m.t", Col("s", "VARCHAR(10)", collation: "exact")).Collation);
+        Assert.Equal("C", Gen(EngineNames.Postgres).Map("m.t", Col("s", "VARCHAR(10)", collation: "exact")).Collation);
         Assert.Null(sql.Map("m.t", Col("n", "BIGINT")).Collation);
         Assert.Equal("Latin1_General_100_CI_AS", sql.Map("m.t", Col("s", "VARCHAR(10)")).Expected.Collation);
     }
@@ -85,21 +86,21 @@ public class DdlGeneratorTests
     [Fact]
     public void A_missing_collation_for_a_target_is_refused_with_the_collation_code()
     {
-        var config = Config with { StringSemantics = Config.StringSemantics with { Collations = new Dictionary<string, IReadOnlyDictionary<string, string>> { ["default"] = new Dictionary<string, string> { ["duckdb"] = "NOCASE" } } } };
-        var ex = Assert.Throws<DdlUnsupportedException>(() => TargetRegistry.Get("postgres").CreateDdl(config).Map("m.t", Col("s", "VARCHAR(10)")));
+        var config = Config with { StringSemantics = Config.StringSemantics with { Collations = new Dictionary<string, IReadOnlyDictionary<string, string>> { ["default"] = new Dictionary<string, string> { [EngineNames.DuckDb] = "NOCASE" } } } };
+        var ex = Assert.Throws<DdlUnsupportedException>(() => TargetRegistry.Get(EngineNames.Postgres).CreateDdl(config).Map("m.t", Col("s", "VARCHAR(10)")));
         Assert.Equal("DDB-312", ex.Diagnostic.Code);
         // non-text columns need none
-        Assert.Equal("bigint", TargetRegistry.Get("postgres").CreateDdl(config).Map("m.t", Col("n", "BIGINT")).Declaration);
+        Assert.Equal("bigint", TargetRegistry.Get(EngineNames.Postgres).CreateDdl(config).Map("m.t", Col("n", "BIGINT")).Declaration);
     }
 
     [Fact]
     public void A_collation_name_cannot_carry_sql()
     {
-        var bad = Config with { StringSemantics = Config.StringSemantics with { Collations = new Dictionary<string, IReadOnlyDictionary<string, string>> { ["default"] = new Dictionary<string, string> { ["sqlserver"] = "x; DROP TABLE t" } } } };
-        Assert.Throws<DdlUnsupportedException>(() => TargetRegistry.Get("sqlserver").CreateDdl(bad).Map("m.t", Col("s", "VARCHAR(10)")));
+        var bad = Config with { StringSemantics = Config.StringSemantics with { Collations = new Dictionary<string, IReadOnlyDictionary<string, string>> { ["default"] = new Dictionary<string, string> { [EngineNames.SqlServer] = "x; DROP TABLE t" } } } };
+        Assert.Throws<DdlUnsupportedException>(() => TargetRegistry.Get(EngineNames.SqlServer).CreateDdl(bad).Map("m.t", Col("s", "VARCHAR(10)")));
     }
 
-    [Theory, InlineData("sqlserver"), InlineData("fabric"), InlineData("postgres")]
+    [Theory, InlineData(EngineNames.SqlServer), InlineData(EngineNames.Fabric), InlineData(EngineNames.Postgres)]
     public void Every_statement_shape_parses_with_the_offline_validator(string target)
     {
         var t = TargetRegistry.Get(target);
@@ -120,9 +121,9 @@ public class DdlGeneratorTests
     [Fact]
     public void Identifiers_are_quoted_and_quotes_in_them_are_escaped()
     {
-        Assert.Contains("[we]]ird]", Gen("sqlserver").CreateTable("s", "we]ird", [Gen("sqlserver").Map("s.t", Col("c", "BIGINT"))]));
-        Assert.Contains("\"we\"\"ird\"", Gen("postgres").CreateTable("s", "we\"ird", [Gen("postgres").Map("s.t", Col("c", "BIGINT"))]));
-        Assert.Contains("N'it''s'", Gen("sqlserver").RenameColumn("s", "t", "a", "it's"));
+        Assert.Contains("[we]]ird]", Gen(EngineNames.SqlServer).CreateTable("s", "we]ird", [Gen(EngineNames.SqlServer).Map("s.t", Col("c", "BIGINT"))]));
+        Assert.Contains("\"we\"\"ird\"", Gen(EngineNames.Postgres).CreateTable("s", "we\"ird", [Gen(EngineNames.Postgres).Map("s.t", Col("c", "BIGINT"))]));
+        Assert.Contains("N'it''s'", Gen(EngineNames.SqlServer).RenameColumn("s", "t", "a", "it's"));
     }
 
     [Fact]
@@ -130,21 +131,21 @@ public class DdlGeneratorTests
     {
         var cols = new[] { Col("id", "BIGINT", false), Col("label", "VARCHAR(20)") };
         Assert.Equal("CREATE TABLE [marts].[fct] (\n  [id] bigint NOT NULL,\n  [label] nvarchar(20) COLLATE Latin1_General_100_CI_AS NULL\n);",
-            Gen("sqlserver").CreateTable("marts", "fct", cols.Select(c => Gen("sqlserver").Map("marts.fct", c)).ToList()));
+            Gen(EngineNames.SqlServer).CreateTable("marts", "fct", cols.Select(c => Gen(EngineNames.SqlServer).Map("marts.fct", c)).ToList()));
         Assert.Equal("CREATE TABLE \"marts\".\"fct\" (\n  \"id\" bigint NOT NULL,\n  \"label\" varchar(20) COLLATE \"en_US.utf8\" NULL\n);",
-            Gen("postgres").CreateTable("marts", "fct", cols.Select(c => Gen("postgres").Map("marts.fct", c)).ToList()));
+            Gen(EngineNames.Postgres).CreateTable("marts", "fct", cols.Select(c => Gen(EngineNames.Postgres).Map("marts.fct", c)).ToList()));
     }
 
     [Fact]
     public void Index_statements_are_exact_and_quote_their_identifiers()
     {
         var unique = new IndexDefinition("uq", ["id", "at"], true, ["amount"], null);
-        Assert.Equal("CREATE UNIQUE INDEX [uq] ON [marts].[fct] ([id], [at]) INCLUDE ([amount]);", Gen("sqlserver").CreateIndex("marts", "fct", unique));
-        Assert.Equal("CREATE UNIQUE INDEX \"uq\" ON \"marts\".\"fct\" (\"id\", \"at\") INCLUDE (\"amount\");", Gen("postgres").CreateIndex("marts", "fct", unique));
-        Assert.Equal("CREATE INDEX [ix] ON [marts].[fct] ([id]);", Gen("sqlserver").CreateIndex("marts", "fct", new IndexDefinition("ix", ["id"], false, [], null)));
-        Assert.Equal("DROP INDEX [ix] ON [marts].[fct];", Gen("sqlserver").DropIndex("marts", "fct", "ix"));
-        Assert.Equal("DROP INDEX \"marts\".\"ix\";", Gen("postgres").DropIndex("marts", "fct", "ix"));      // PostgreSQL index names live in the schema
-        Assert.Contains("[we]]ird]", Gen("sqlserver").CreateIndex("s", "t", new IndexDefinition("we]ird", ["c"], false, [], null)));
+        Assert.Equal("CREATE UNIQUE INDEX [uq] ON [marts].[fct] ([id], [at]) INCLUDE ([amount]);", Gen(EngineNames.SqlServer).CreateIndex("marts", "fct", unique));
+        Assert.Equal("CREATE UNIQUE INDEX \"uq\" ON \"marts\".\"fct\" (\"id\", \"at\") INCLUDE (\"amount\");", Gen(EngineNames.Postgres).CreateIndex("marts", "fct", unique));
+        Assert.Equal("CREATE INDEX [ix] ON [marts].[fct] ([id]);", Gen(EngineNames.SqlServer).CreateIndex("marts", "fct", new IndexDefinition("ix", ["id"], false, [], null)));
+        Assert.Equal("DROP INDEX [ix] ON [marts].[fct];", Gen(EngineNames.SqlServer).DropIndex("marts", "fct", "ix"));
+        Assert.Equal("DROP INDEX \"marts\".\"ix\";", Gen(EngineNames.Postgres).DropIndex("marts", "fct", "ix"));      // PostgreSQL index names live in the schema
+        Assert.Contains("[we]]ird]", Gen(EngineNames.SqlServer).CreateIndex("s", "t", new IndexDefinition("we]ird", ["c"], false, [], null)));
     }
 
     private static ColumnShape S(string type, int? len = null, int? p = null, int? s = null) => new("c", type, len, p, s, true, null);

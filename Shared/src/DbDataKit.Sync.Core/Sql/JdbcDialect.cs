@@ -1,4 +1,5 @@
 using DbDataKit.Dialect;
+
 namespace DbDataKit.Sync.Core.Sql;
 
 /// <summary>
@@ -25,7 +26,7 @@ public sealed class JdbcDialect : SqlDialect
 
     private JdbcDialect() { }
 
-    private static readonly ISqlDialect Shared = DialectCatalog.Builtin.Get("ansi");
+    private static readonly ISqlDialect Shared = DialectCatalog.Builtin.Get(EngineNames.Ansi);
 
     public override string QuoteIdentifier(string identifier) => SharedQuoting.Quote(Shared, identifier);
 
@@ -46,7 +47,7 @@ public sealed class JdbcDialect : SqlDialect
     public override string ParameterName(string name) => name;
 
     /// <summary>pgJDBC reports PostgreSQL's own catalog names, so the types are the shared <c>postgres</c> table's.</summary>
-    private static readonly ISqlDialect Types = DialectCatalog.Builtin.Get("postgres");
+    private static readonly ISqlDialect Types = DialectCatalog.Builtin.Get(EngineNames.Postgres);
 
     public override TypeMapping<CanonicalType> ReadColumnType(string nativeType) => DialectTypes.Read(Types, nativeType);
 

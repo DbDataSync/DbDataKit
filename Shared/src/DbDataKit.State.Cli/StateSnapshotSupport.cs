@@ -4,6 +4,7 @@ using DbDataKit.Cli;
 using DbDataKit.Secrets;
 using DbDataKit.State.Engines.Snapshots;
 using DbDataKit.State.Snapshots;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataKit.State.Cli;
 
@@ -142,7 +143,7 @@ internal static class StateSnapshotSupport
         var connection = parsed.Get(prefix + "connection");
         if (string.IsNullOrWhiteSpace(engine))
         {
-            problem = $"--{prefix}engine is needed (sqlite, mssql or postgres).";
+            problem = $"--{prefix}engine is needed (sqlite, sqlserver or postgres).";
             return null;
         }
 
@@ -175,7 +176,7 @@ internal static class StateSnapshotSupport
             };
         }
 
-        var sqlite = parsed.Get(prefix + "sqlite") ?? defaultSqlite;
+        var sqlite = parsed.Get(prefix + EngineNames.Sqlite) ?? defaultSqlite;
         if (settings.IsSqlite && sqlite is not { Length: > 0 }) { problem = $"--{prefix}sqlite is needed for the engine sqlite: the path of the SQLite state file."; return null; }
         return new StateEndpoint(settings, settings.IsSqlite ? Path.GetFullPath(sqlite!) : null);
     }

@@ -2,6 +2,7 @@ using System.Data;
 using DbDataBuild.State;
 using DbDataKit.Metadata;
 using DbDataKit.Schema.Reading;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Execution;
 
@@ -29,17 +30,17 @@ internal static class SharedCatalog
     public static async Task<IReadOnlyList<string>> ReadSchemaNamesAsync(ReadSession read, string target, CancellationToken ct)
     {
         string? current = null;
-        if (target == "duckdb") current = (await read.QueryAsync("SELECT current_database()", null, ct)).Select(r => r[0] as string).FirstOrDefault();
+        if (target == EngineNames.DuckDb) current = (await read.QueryAsync("SELECT current_database()", null, ct)).Select(r => r[0] as string).FirstOrDefault();
         var names = new List<string>();
         await foreach (var s in ReaderFor(read, target).ListSchemasAsync(ct))
-            if (target != "duckdb" || string.Equals(s.Catalog, current, StringComparison.Ordinal)) names.Add(s.Name);
+            if (target != EngineNames.DuckDb || string.Equals(s.Catalog, current, StringComparison.Ordinal)) names.Add(s.Name);
         return names;
     }
 
     private static ICatalogReader ReaderFor(ReadSession read, string target)
     {
         var options = new CatalogReaderOptions();
-        return target == "duckdb" ? new GatedDuckDbReader(read, options) : target == "postgres" ? new GatedPostgresReader(read, options) : new GatedSqlServerReader(read, options);
+        return target == EngineNames.DuckDb ? new GatedDuckDbReader(read, options) : target == EngineNames.Postgres ? new GatedPostgresReader(read, options) : new GatedSqlServerReader(read, options);
     }
 
     /// <summary>

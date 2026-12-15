@@ -2,6 +2,7 @@ using System.Diagnostics;
 using DbDataKit.Monitoring;
 using DbDataKit.Runner;
 using Xunit;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Conformance;
 
@@ -130,7 +131,7 @@ public class BuildRuntimePackageTests
             Assert.All(together, r => Assert.True(r.Exit == 0, r.Out));
             Assert.Single(Directory.GetDirectories(Path.Combine(extract, "dbdatabuild")));   // <base>/<program>/<one directory per bundle>
             var first = BuildOnRunner.Snapshot(extract);
-            Assert.Contains("duckdb", first, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains(EngineNames.DuckDb, first, StringComparison.OrdinalIgnoreCase);
 
             var later = await Start();
             Assert.True(later.Exit == 0, later.Out);
@@ -150,7 +151,7 @@ public class BuildRuntimePackageTests
         try
         {
             File.WriteAllText(Path.Combine(project, "dbdatabuild.yml"), "defaults: {connections: [sqlserver]}\ntracking: { connection: sqlserver }\n");
-            await using var runner = await BuildOnRunner.StartAsync(project, "sqlserver", null);
+            await using var runner = await BuildOnRunner.StartAsync(project, EngineNames.SqlServer, null);
 
             var first = await runner.RunNowAsync("nope");
             runner.Expect(RunOutcome.Failed, first);
@@ -160,7 +161,7 @@ public class BuildRuntimePackageTests
 
             // the engine's natives are in the directory of this runtime version under the runner's cache, and nowhere in a view
             var unpacked = BuildOnRunner.Snapshot(runner.ExtractDirectory);
-            Assert.Contains("duckdb", unpacked, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains(EngineNames.DuckDb, unpacked, StringComparison.OrdinalIgnoreCase);
             var cache = Path.Combine(runner.DataDirectory, "cache");
             Assert.StartsWith(Path.Combine(cache, "runtimes") + Path.DirectorySeparatorChar, runner.ExtractDirectory);
             await runner.WaitForNoViewsAsync();

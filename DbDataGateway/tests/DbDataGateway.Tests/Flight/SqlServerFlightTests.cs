@@ -8,6 +8,7 @@ using Grpc.Core;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.Data.SqlClient;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataGateway.Tests.Flight;
 
@@ -45,27 +46,27 @@ public sealed class SqlServerFlightTests : IAsyncLifetime
             ["Gateway:DataDirectory"] = _dir,
             ["Gateway:Compression:Mode"] = "Arrow",
             ["Gateway:Compression:Codec"] = "zstd",
-            ["Gateway:DataSources:sql:Provider"] = "sqlserver",
+            ["Gateway:DataSources:sql:Provider"] = EngineNames.SqlServer,
             ["Gateway:DataSources:sql:ConnectionString"] = SqlServerEnv.SqlClient(30) + database,
             ["Gateway:DataSources:sql:AllowWrites"] = "true",
         };
         if (_odbcAvailable)
         {
-            settings["Gateway:DataSources:odbc:Provider"] = "odbc";   // Metadata "auto": ODBC catalog API
+            settings["Gateway:DataSources:odbc:Provider"] = EngineNames.Odbc;   // Metadata "auto": ODBC catalog API
             settings["Gateway:DataSources:odbc:ConnectionString"] = SqlServerEnv.Odbc(OdbcDriver) + ";Database=tempdb";
-            settings["Gateway:DataSources:sql_odbc_infoschema:Provider"] = "odbc";
+            settings["Gateway:DataSources:sql_odbc_infoschema:Provider"] = EngineNames.Odbc;
             settings["Gateway:DataSources:sql_odbc_infoschema:Metadata"] = "informationschema";
             settings["Gateway:DataSources:sql_odbc_infoschema:ConnectionString"] = SqlServerEnv.Odbc(OdbcDriver) + ";Database=tempdb";
         }
         if (SqlServerEnv.UsesSqlAuthentication)
         {
-            settings["Gateway:DataSources:sql_pass:Provider"] = "sqlserver";
+            settings["Gateway:DataSources:sql_pass:Provider"] = EngineNames.SqlServer;
             settings["Gateway:DataSources:sql_pass:PassThrough"] = "true";
             settings["Gateway:DataSources:sql_pass:ConnectionString"] = SqlServerEnv.SqlClientWithoutLogin() + database;
         }
 
         // sql_pass is decided by the database: its caller brings database credentials
-        HomeSeed.Open(settings, ["sql", "odbc", "sql_odbc_infoschema"]);
+        HomeSeed.Open(settings, ["sql", EngineNames.Odbc, "sql_odbc_infoschema"]);
         _app = TestGateway.Build([], b => b.Configuration.AddInMemoryCollection(settings));
         await _app.StartAsync();
         _aliceToken = HomeSeed.ServiceAccount(_app.Services.GetRequiredService<DbDataKit.State.StateDatabase>(), "alice");
@@ -232,7 +233,7 @@ public sealed class SqlServerFlightTests : IAsyncLifetime
         using var client = await LoginAsync();
 
         // "auto" uses SQLTables for ODBC; "informationschema" forces SQL; both must find the same table.
-        foreach (string source in new[] { "odbc", "sql_odbc_infoschema" })
+        foreach (string source in new[] { EngineNames.Odbc, "sql_odbc_infoschema" })
         {
             var tables = await RowsAsync(await client.Raw.GetTablesAsync(tablePattern: Table, options: On(source)));
             var table = Assert.Single(tables);
@@ -240,18 +241,18 @@ public sealed class SqlServerFlightTests : IAsyncLifetime
             Assert.Equal("dbo", table[1]);
         }
 
-        AssertDeclaredColumns(await TableSchemaAsync(client, "odbc"));   // SQLColumns through the ODBC catalog API
+        AssertDeclaredColumns(await TableSchemaAsync(client, EngineNames.Odbc));   // SQLColumns through the ODBC catalog API
 
         // SQLPrimaryKeys through the ODBC catalog API; the INFORMATION_SCHEMA route must agree.
-        foreach (string source in new[] { "odbc", "sql_odbc_infoschema" })
+        foreach (string source in new[] { EngineNames.Odbc, "sql_odbc_infoschema" })
         {
             var key = Assert.Single(await RowsAsync(await client.Raw.GetPrimaryKeysAsync(Table, options: On(source))));
             Assert.Equal(["tempdb", "dbo", Table, "id"], key.Take(4));
             Assert.Equal("1", key[5]);
         }
-        Assert.Empty(await RowsAsync(await client.Raw.GetPrimaryKeysAsync(Table + "_view", options: On("odbc"))));
+        Assert.Empty(await RowsAsync(await client.Raw.GetPrimaryKeysAsync(Table + "_view", options: On(EngineNames.Odbc))));
 
-        var rows = await RowsAsync(await client.Raw.QueryAsync($"SELECT name FROM dbo.{Table} WHERE id = ?", [2], On("odbc")));
+        var rows = await RowsAsync(await client.Raw.QueryAsync($"SELECT name FROM dbo.{Table} WHERE id = ?", [2], On(EngineNames.Odbc)));
         Assert.Equal("gadget", Assert.Single(rows)[0]);
     }
 
@@ -286,7 +287,7 @@ public sealed class SqlServerFlightTests : IAsyncLifetime
         Assert.Equal(false, sql[3]);                      // AllowWrites is on
 
         if (!_odbcAvailable) return;
-        var odbc = await SqlInfoReader.ReadAsync(await client.Raw.GetSqlInfoAsync(On("odbc")));
+        var odbc = await SqlInfoReader.ReadAsync(await client.Raw.GetSqlInfoAsync(On(EngineNames.Odbc)));
         Assert.Contains("SQL Server", (string)odbc[0]);   // reported by the ODBC driver itself
         Assert.Equal("\"", odbc[504]);
         Assert.Equal(true, odbc[3]);                      // no AllowWrites on this source

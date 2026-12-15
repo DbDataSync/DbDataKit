@@ -96,9 +96,9 @@ public class KeyUnknownMemberTests
         var exit = CliApp.Run(["project", "compile", "--project", dir], o, e, environment: _ => null);
 
         Assert.True(exit == 0, o.ToString() + e);
-        var fact = File.ReadAllText(Path.Combine(dir, "rendered", "sqlserver", "marts.fct_sales", "load.default.sql"));
+        var fact = File.ReadAllText(Path.Combine(dir, "rendered", EngineNames.SqlServer, "marts.fct_sales", "load.default.sql"));
         Assert.True(fact.Contains("COALESCE(") || fact.Contains("ISNULL("), fact);                  // the reserved key where a part is NULL
-        var dimension = File.ReadAllText(Path.Combine(dir, "rendered", "sqlserver", "marts.dim_customer", "load.default.sql"));
+        var dimension = File.ReadAllText(Path.Combine(dir, "rendered", EngineNames.SqlServer, "marts.dim_customer", "load.default.sql"));
         Assert.Contains("'Unknown'", dimension);                                           // the unknown row, in the load of the owner
         Assert.Contains("UNION ALL", dimension);
     }

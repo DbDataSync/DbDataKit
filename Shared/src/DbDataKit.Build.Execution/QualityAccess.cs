@@ -1,4 +1,5 @@
 using System.Data.Common;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Execution;
 
@@ -10,7 +11,7 @@ namespace DbDataBuild.Execution;
 public static class QualityAccess
 {
     /// <summary>The engines the evaluator has a dialect for. A model on any other engine (Fabric, ODBC, Flight SQL, DuckDB files) has its checks stored but not evaluated, and the run says so.</summary>
-    public static bool Supports(string engine) => engine is "sqlserver" or "postgres";
+    public static bool Supports(string engine) => engine is EngineNames.SqlServer or EngineNames.Postgres;
 
     /// <summary>Opens a read-only connection for the evaluator; a login that is not the read login is refused.</summary>
     public static Func<CancellationToken, Task<DbConnection>> ReadOnlyOpener(LoginSettings read)

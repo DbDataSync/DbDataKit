@@ -20,7 +20,7 @@ public sealed class DuckDbDialect : SqlDialect
 
     private DuckDbDialect() { }
 
-    private static readonly ISqlDialect Shared = DialectCatalog.Builtin.Get("duckdb");
+    private static readonly ISqlDialect Shared = DialectCatalog.Builtin.Get(EngineNames.DuckDb);
 
     public override string QuoteIdentifier(string identifier) => SharedQuoting.Quote(Shared, identifier);
 

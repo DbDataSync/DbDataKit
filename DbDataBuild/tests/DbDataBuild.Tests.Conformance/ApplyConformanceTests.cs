@@ -4,6 +4,7 @@ using DbDataBuild.Core;
 using DbDataBuild.Execution;
 using DbDataBuild.Planning;
 using Xunit;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Conformance;
 
@@ -15,7 +16,7 @@ namespace DbDataBuild.Tests.Conformance;
 [Trait("Group", "apply")]
 public partial class ApplyConformanceTests
 {
-    public static TheoryData<string> Engines => new() { "sqlserver", "postgres" };
+    public static TheoryData<string> Engines => new() { EngineNames.SqlServer, EngineNames.Postgres };
 
     private sealed class Run(Engine engine, string dir, string name)
     {
@@ -92,7 +93,7 @@ public partial class ApplyConformanceTests
         await engine.StartAsync();
         var dir = Path.Combine(Path.GetTempPath(), "ddb-e2e-" + Guid.NewGuid().ToString("N"));
         var run = new Run(engine, dir, name);
-        run.Write("dbdatabuild.yml", name == "postgres"
+        run.Write("dbdatabuild.yml", name == EngineNames.Postgres
             ? "defaults: {connections: [postgres]}\ntracking: { connection: postgres }\nstring_semantics:\n  case: sensitive\n  trailing_space: significant\n  collations:\n    default: { duckdb: NFC, postgres: C }\n"
             : "defaults: {connections: [sqlserver]}\ntracking: { connection: sqlserver }\n" + extraConfig);
         run.Write("models/staging/orders.yml", Staging);
@@ -100,7 +101,7 @@ public partial class ApplyConformanceTests
         run.Write("models/marts/fct_orders.sql", FctSql);
         run.Write("models/marts/v_orders.yml", ViewYaml);
         run.Write("models/marts/v_orders.sql", ViewSql);
-        await engine.ExecAsync(name == "postgres" ? "CREATE SCHEMA staging" : "EXEC('CREATE SCHEMA staging')");
+        await engine.ExecAsync(name == EngineNames.Postgres ? "CREATE SCHEMA staging" : "EXEC('CREATE SCHEMA staging')");
         await engine.ExecAsync($"CREATE TABLE staging.orders ({run.Q("order_id")} BIGINT NOT NULL, {run.Q("amount")} {engine.ColumnType("DECIMAL(14,2)")})");
         await engine.ExecAsync("INSERT INTO staging.orders VALUES (1, 10.00), (2, 20.50), (3, NULL)");
         return run;
@@ -112,7 +113,7 @@ public partial class ApplyConformanceTests
     /// engine's clock has moved on that far. A test that needs an apply to be "still running" relies on this.
     /// Design: docs/ci-lessons.md#timing-two-core-runners
     /// </summary>
-    private static string PauseSql(string name, double seconds) => name == "postgres"
+    private static string PauseSql(string name, double seconds) => name == EngineNames.Postgres
         ? $"SELECT pg_sleep({seconds.ToString(System.Globalization.CultureInfo.InvariantCulture)});\n"
         : $"DECLARE @pause_until DATETIME2 = DATEADD(MILLISECOND, {(int)(seconds * 1000)}, SYSUTCDATETIME());\nWHILE SYSUTCDATETIME() < @pause_until WAITFOR DELAY '00:00:00.050';\n";
 
@@ -123,7 +124,7 @@ public partial class ApplyConformanceTests
     /// </summary>
     private static async Task UntilPausedAsync(Engine engine, string name, Func<bool> ended, int pauses = 1)
     {
-        var sql = name == "postgres"
+        var sql = name == EngineNames.Postgres
             ? "SELECT COUNT(*) FROM pg_stat_activity WHERE state = 'active' AND datname = current_database() AND query LIKE '%pg_sleep(%' AND pid <> pg_backend_pid()"
             : "SELECT COUNT(*) FROM sys.dm_exec_requests r CROSS APPLY sys.dm_exec_sql_text(r.sql_handle) t WHERE r.database_id = DB_ID() AND t.text LIKE '%@pause[_]until%' AND r.session_id <> @@SPID";
         var deadline = DateTimeOffset.UtcNow.AddSeconds(60);
@@ -369,7 +370,7 @@ public partial class ApplyConformanceTests
         await using var engine = run.Engine;
         try
         {
-            var pg = name == "postgres";
+            var pg = name == EngineNames.Postgres;
             // the first plan builds a table and then waits two seconds in a hook, which keeps its application lock; the second is an unrelated view
             run.Write("hooks/pause.sql", PauseSql(name, 2.5));
             run.Write("models/marts/fct_orders.yml", FctYaml + "hooks:\n  - {name: pause, event: post_create, script: hooks/pause.sql}\n");
@@ -422,7 +423,7 @@ public partial class ApplyConformanceTests
         try
         {
             var q = run.Q;
-            var quoted = name == "postgres" ? "\"a\"\"b\"" : "[a\"b]";               // the helper does not double a quote inside a name
+            var quoted = name == EngineNames.Postgres ? "\"a\"\"b\"" : "[a\"b]";               // the helper does not double a quote inside a name
             foreach (var f in new[] { "v_orders", "fct_orders" }) foreach (var ext in new[] { "yml", "sql" }) File.Delete(Path.Combine(run.Dir, $"models/marts/{f}.{ext}"));
             // a table whose columns are named like the SQL around them: keywords, a space, an accent and a double quote
             await engine.ExecAsync($"CREATE TABLE staging.items ({q("id")} BIGINT NOT NULL, {q("order")} INT, {q("group")} {engine.ColumnType("VARCHAR(10)")}, {q("my col")} INT, {q("Café")} INT, {quoted} INT)");
@@ -435,7 +436,7 @@ public partial class ApplyConformanceTests
             Ok(run.Cli("project", "compile"), "render");
             var plan = run.Cli("connection", "deploy", "--write-plan"); Ok(plan, "plan");
             Ok(run.Cli("connection", "deploy", "--apply-plan", run.PlanFile(plan.Out)), "apply");
-            Assert.Equal(["1|10|x|100|1000|7", "2|20|y|200|2000|8"], await engine.RowsAsync($"SELECT CAST(id AS VARCHAR(5)) + '|' + CAST({q("select")} AS VARCHAR(5)) + '|' + {q("group")} + '|' + CAST({q("from")} AS VARCHAR(5)) + '|' + CAST({q("Café")} AS VARCHAR(5)) + '|' + CAST({quoted} AS VARCHAR(5)) FROM rpt.{q("order")} ORDER BY id".Replace(" + ", name == "postgres" ? " || " : " + ")));
+            Assert.Equal(["1|10|x|100|1000|7", "2|20|y|200|2000|8"], await engine.RowsAsync($"SELECT CAST(id AS VARCHAR(5)) + '|' + CAST({q("select")} AS VARCHAR(5)) + '|' + {q("group")} + '|' + CAST({q("from")} AS VARCHAR(5)) + '|' + CAST({q("Café")} AS VARCHAR(5)) + '|' + CAST({quoted} AS VARCHAR(5)) FROM rpt.{q("order")} ORDER BY id".Replace(" + ", name == EngineNames.Postgres ? " || " : " + ")));
             // the second load is an incremental one over the same names: nothing changes, and the plan finds nothing to alter
             await engine.ExecAsync($"INSERT INTO staging.items VALUES (3, 30, 'z', 300, 3000, 9)");
             var again = run.Cli("connection", "deploy", "--write-plan"); Ok(again, "second plan");
@@ -459,7 +460,7 @@ public partial class ApplyConformanceTests
             run.Write("models/marts/long.yml", $"name: marts.long\nkind: full\ncolumns:\n  - {{name: order_id, type: BIGINT, nullable: false}}\n  - {{name: {longName}, type: INTEGER}}\n");
             run.Write("models/marts/long.sql", $"SELECT order_id, 1 AS {longName} FROM staging.orders\n");
             Ok(run.Cli("connection", "init", "--apply"), "init");
-            if (name == "postgres")
+            if (name == EngineNames.Postgres)
             {
                 var refused = run.Cli("project", "compile");
                 Refused(refused, "DDB-241", "a 70-character column name on PostgreSQL");
@@ -483,7 +484,7 @@ public partial class ApplyConformanceTests
         await using var engine = run.Engine;
         try
         {
-            var pg = name == "postgres";
+            var pg = name == EngineNames.Postgres;
             const int Rows = 2_000_000;
             await engine.ExecAsync("DELETE FROM staging.orders");
             await engine.ExecAsync(pg
@@ -562,7 +563,7 @@ public partial class ApplyConformanceTests
         await using var engine = run.Engine;
         try
         {
-            var pg = name == "postgres";
+            var pg = name == EngineNames.Postgres;
             foreach (var f in new[] { "v_orders", "fct_orders" }) foreach (var ext in new[] { "yml", "sql" }) File.Delete(Path.Combine(run.Dir, $"models/marts/{f}.{ext}"));
             run.Write("models/marts/consts.yml", "name: marts.consts\nkind: full\ncolumns:\n  - {name: order_id, type: BIGINT, nullable: false}\n" +
                 "  - {name: ts, type: TIMESTAMP}\n  - {name: d1, type: DATE}\n  - {name: d2, type: DATE}\n  - {name: big, type: \"DECIMAL(36, 6)\"}\n  - {name: tiny, type: \"DECIMAL(10, 7)\"}\n" +
@@ -601,7 +602,7 @@ public partial class ApplyConformanceTests
         await using var engine = run.Engine;
         try
         {
-            var pg = name == "postgres";
+            var pg = name == EngineNames.Postgres;
             run.Write("hooks/pause.sql", PauseSql(name, 6));
             run.Write($"connections/{name}.yaml", $"schema: connection/1\nname: {name}\nengine: {name}\ntls:\n  encrypt: false\n  trust_server_certificate: true\n");      // this test runs the executable, which does not have the harness's TLS default: the test engines say so in the connection file, as a user of a development server does
             run.Write("models/marts/fct_orders.yml", FctYaml + "hooks:\n  - {name: pause, event: post_create, script: hooks/pause.sql}\n");
@@ -643,7 +644,7 @@ public partial class ApplyConformanceTests
         await using var engine = run.Engine;
         try
         {
-            var pg = name == "postgres";
+            var pg = name == EngineNames.Postgres;
             foreach (var f in new[] { "v_orders", "fct_orders" }) foreach (var ext in new[] { "yml", "sql" }) File.Delete(Path.Combine(run.Dir, $"models/marts/{f}.{ext}"));
             run.Write("models/marts/clock.yml", "name: marts.clock\nkind: full\ncolumns:\n  - {name: order_id, type: BIGINT, nullable: false}\n  - {name: t1, type: TIMESTAMP WITH TIME ZONE}\n  - {name: t2, type: TIMESTAMP WITH TIME ZONE}\n  - {name: d, type: DATE}\n");
             // current_timestamp is bound by DuckDB as get_current_timestamp(), which no engine has; now() was written as GETDATE(), the local clock without a zone
@@ -670,7 +671,7 @@ public partial class ApplyConformanceTests
         await using var engine = run.Engine;
         try
         {
-            var pg = name == "postgres";
+            var pg = name == EngineNames.Postgres;
             run.Write("hooks/pause.sql", PauseSql(name, 4));
             run.Write("models/marts/fct_orders.yml", FctYaml + "hooks:\n  - {name: pause, event: post_create, script: hooks/pause.sql}\n");
             Ok(run.Cli("connection", "init", "--apply"), "init");
@@ -902,7 +903,7 @@ public partial class ApplyConformanceTests
 
             // database: the plan is kept in the tracking tables only, applied by its id, and refused when the stored text was edited
             run.Write("dbdatabuild.yml", File.ReadAllText(Path.Combine(run.Dir, "dbdatabuild.yml")).Replace("keep: ephemeral", "keep: database"));
-            await engine.ExecAsync(name == "postgres" ? "CREATE TABLE staging.extra (id BIGINT)" : "CREATE TABLE staging.extra (id BIGINT)");
+            await engine.ExecAsync(name == EngineNames.Postgres ? "CREATE TABLE staging.extra (id BIGINT)" : "CREATE TABLE staging.extra (id BIGINT)");
             run.Write("models/staging/extra.yml", "name: staging.extra\nkind: mapped\ncolumns:\n  - {name: id, type: BIGINT}\n");
             run.Write("models/marts/ex.yml", "name: marts.ex\nkind: full\ngrain: [id]\ncolumns:\n  - {name: id, type: BIGINT, nullable: false}\n");
             run.Write("models/marts/ex.sql", "SELECT CAST(id AS BIGINT) AS id FROM staging.extra\n");
@@ -1082,7 +1083,7 @@ public partial class ApplyConformanceTests
         try
         {
             // a table the hooks write to (one extra column keeps their order), and the hook scripts: native SQL per engine, committed as written
-            await engine.ExecAsync(name == "postgres"
+            await engine.ExecAsync(name == EngineNames.Postgres
                 ? "CREATE TABLE staging.hook_log (seq serial PRIMARY KEY, event varchar(50) NOT NULL)"
                 : "CREATE TABLE staging.hook_log (seq int IDENTITY PRIMARY KEY, event nvarchar(50) NOT NULL)");
             void Hook(string path, string eventName) => run.Write(path, $"INSERT INTO staging.hook_log (event) VALUES ('{eventName}');\n");
@@ -1097,7 +1098,7 @@ public partial class ApplyConformanceTests
                         "  - {name: native, event: post_create, script: {sqlserver: hooks/sqlserver/native.sql, postgres: hooks/postgres/native.sql}}\n";
             run.Write("models/marts/fct_orders.yml", FctYaml + hooks);
             // read in insertion order (RowsAsync sorts, which would hide the order that matters here)
-            async Task<List<string>> Log() => ((string?)await engine.ScalarAsync(name == "postgres"
+            async Task<List<string>> Log() => ((string?)await engine.ScalarAsync(name == EngineNames.Postgres
                 ? "SELECT string_agg(event, ',' ORDER BY seq) FROM staging.hook_log"
                 : "SELECT STRING_AGG(event, ',') WITHIN GROUP (ORDER BY seq) FROM staging.hook_log"))?.Split(',').ToList() ?? [];
             Ok(run.Cli("connection", "init", "--apply"), "init");
@@ -1111,7 +1112,7 @@ public partial class ApplyConformanceTests
             var parsed = PlanDocument.Parse(File.ReadAllText(file), "p", new List<Diagnostic>())!;
             Assert.Equal(["create schema marts", "create table marts.fct_orders", "hook created (post_create)", $"hook native (post_create)", "create view marts.v_orders",
                 "hook audit.before (pre_load)", "load marts.fct_orders (default)", "hook audit.after (post_load)"], parsed.Steps.Select(s => s.Description));
-            Assert.Equal(name == "postgres" ? "native_postgres" : "native_sqlserver", System.Text.RegularExpressions.Regex.Match(parsed.Steps.Single(s => s.Hook == "native").Text, "'([a-z_]+)'").Groups[1].Value);
+            Assert.Equal(name == EngineNames.Postgres ? "native_postgres" : "native_sqlserver", System.Text.RegularExpressions.Regex.Match(parsed.Steps.Single(s => s.Hook == "native").Text, "'([a-z_]+)'").Groups[1].Value);
             Assert.Contains("hook audit.before (pre_load)", File.ReadAllText(file.Replace(".plan.yml", ".plan.md")));
 
             // dry run shows them and runs none
@@ -1121,7 +1122,7 @@ public partial class ApplyConformanceTests
             Assert.Empty(await Log());
 
             Ok(run.Cli("connection", "deploy", "--apply-plan", file), "apply");
-            Assert.Equal(["created", name == "postgres" ? "native_postgres" : "native_sqlserver", "group_pre_load", "group_post_load"], await Log());     // the order the plan gave
+            Assert.Equal(["created", name == EngineNames.Postgres ? "native_postgres" : "native_sqlserver", "group_pre_load", "group_post_load"], await Log());     // the order the plan gave
             Assert.Equal(4, await CountAsync(run, run.Q("dbdatabuild") + "." + run.Q("run_log"), "operation IN ('post_create', 'pre_load', 'post_load') AND status = 'ok'"));
 
             // a routine load with only data hooks is still routine; create hooks do not fire for an existing table
@@ -1327,12 +1328,12 @@ public partial class ApplyConformanceTests
 
             // introspection with SQL: the stored document is the one `metadata` prints, and the column view unpacks it
             var printed = Json(run.Cli("project", "show", "metadata", "--format", "json"))["data"]!["models"]!.AsArray().Single(m => (string?)m!["name"] == "marts.fct_orders")!;
-            var storedHash = (string?)await engine.ScalarAsync(name == "postgres"
+            var storedHash = (string?)await engine.ScalarAsync(name == EngineNames.Postgres
                 ? $"SELECT document ->> 'definition_hash' FROM {meta("metadata_current")} WHERE subject_kind = 'model' AND subject = 'marts.fct_orders'"
                 : $"SELECT JSON_VALUE(document, '$.definition_hash') FROM {meta("metadata_current")} WHERE subject_kind = 'model' AND subject = 'marts.fct_orders'");
             Assert.Equal((string?)printed["definition_hash"], storedHash);
-            var amount = await engine.RowsAsync($"SELECT {run.Q("logical_type")}, {run.Q(name == "postgres" ? "postgres_type" : "sqlserver_type")}, {run.Q("nullable")} FROM {meta("metadata_columns")} WHERE model = 'marts.fct_orders' AND column_name = 'amount'");
-            Assert.Equal(new List<string> { name == "postgres" ? "DECIMAL(14, 2)|numeric(14, 2)|True" : "DECIMAL(14, 2)|decimal(14, 2)|True" }, amount);
+            var amount = await engine.RowsAsync($"SELECT {run.Q("logical_type")}, {run.Q(name == EngineNames.Postgres ? "postgres_type" : "sqlserver_type")}, {run.Q("nullable")} FROM {meta("metadata_columns")} WHERE model = 'marts.fct_orders' AND column_name = 'amount'");
+            Assert.Equal(new List<string> { name == EngineNames.Postgres ? "DECIMAL(14, 2)|numeric(14, 2)|True" : "DECIMAL(14, 2)|decimal(14, 2)|True" }, amount);
             Assert.Equal(new[] { "order_id", "amount" }.Order(), (await engine.RowsAsync($"SELECT column_name FROM {meta("metadata_columns")} WHERE model = 'marts.fct_orders'")).Order());
 
             // a changed model changes its own document and the project document (which lists every model's hash), and nothing else
@@ -1412,7 +1413,7 @@ public partial class ApplyConformanceTests
             }
             var file = (string rel) => Path.Combine(run.Dir, rel);
             var codes = (System.Text.Json.Nodes.JsonNode d) => d["diagnostics"]!.AsArray().Select(x => (string)x!["code"]!).ToList();
-            var pg = name == "postgres";
+            var pg = name == EngineNames.Postgres;
 
             // a table with a primary key, a spread of types (unlimited text and json/xml among them), and one column no logical type can describe
             await engine.ExecAsync(pg
@@ -1519,7 +1520,7 @@ public partial class ApplyConformanceTests
         await using var engine = run.Engine;
         try
         {
-            var pg = name == "postgres";
+            var pg = name == EngineNames.Postgres;
             System.Text.Json.Nodes.JsonNode Json((int Exit, string Out, string Err) r, int expectedExit)
             {
                 Assert.True(r.Exit == expectedExit, $"exit {r.Exit}, expected {expectedExit}:\n{r.Out}\n{r.Err}");
@@ -1600,7 +1601,7 @@ public partial class ApplyConformanceTests
         await using var engine = run.Engine;
         try
         {
-            var pg = name == "postgres";
+            var pg = name == EngineNames.Postgres;
             await engine.ExecAsync(pg
                 ? "CREATE TABLE staging.docs (id bigint NOT NULL, body text, tag varchar(10))"
                 : "CREATE TABLE staging.docs (id bigint NOT NULL, body nvarchar(max), tag varchar(10))");
@@ -1935,7 +1936,7 @@ public partial class ApplyConformanceTests
             run.Write("models/staging/probe.yml", "name: staging.probe\nkind: mapped\ngrain: [id]\ncolumns:\n  - {name: id, type: BIGINT, nullable: false}\n  - {name: s, type: VARCHAR(40)}\n  - {name: t, type: VARCHAR(40)}\n  - {name: x, type: DOUBLE}\n");
             run.Write("models/marts/fct_probe.yml", "name: marts.fct_probe\nkind: full\ngrain: [id]\ncolumns:\n  - {name: id, type: BIGINT, nullable: false}\n  - {name: len, type: BIGINT}\n  - {name: i, type: INTEGER}\n  - {name: d, type: \"DECIMAL(10, 2)\"}\n  - {name: f, type: DOUBLE}\n  - {name: r2, type: DOUBLE}\n  - {name: r0, type: DOUBLE}\n  - {name: rm, type: DOUBLE}\n");
             run.Write("models/marts/fct_probe.sql", "SELECT id, length(s) AS len, TRY_CAST(t AS INTEGER) AS i, TRY_CAST(s AS DECIMAL(10, 2)) AS d, TRY_CAST(s AS DOUBLE) AS f, round(x, 2) AS r2, round(x) AS r0, round(x, -2) AS rm FROM staging.probe\n");
-            var dbl = name == "postgres" ? "DOUBLE PRECISION" : "FLOAT";
+            var dbl = name == EngineNames.Postgres ? "DOUBLE PRECISION" : "FLOAT";
             var vc = engine.ColumnType("VARCHAR(40)");
             await engine.ExecAsync($"CREATE TABLE staging.probe (id BIGINT NOT NULL, s {vc} NULL, t {vc} NULL, x {dbl} NULL)");
             await engine.ExecAsync("INSERT INTO staging.probe VALUES (1, '', '', 2.5), (2, ' 12 ', ' 12 ', 0.285), (3, 'abc', 'abc', 1.005), (4, '+5', '+5', -2.5), (5, '99999999999', '99999999999', 2.675), " +

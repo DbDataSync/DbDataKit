@@ -35,12 +35,12 @@ public static class DialectProfiles
     public static string? BuiltinFor(string? productName)
     {
         string p = (productName ?? "").ToLowerInvariant();
-        if (p.Contains("fabric", StringComparison.Ordinal)) return "fabric";
-        if (p.Contains("microsoft sql server", StringComparison.Ordinal) || p == "sqlserver") return "sqlserver";
-        if (p.Contains("postgres", StringComparison.Ordinal)) return "postgres";
-        if (p.Contains("mysql", StringComparison.Ordinal) || p.Contains("mariadb", StringComparison.Ordinal)) return "mysql";
-        if (p.Contains("oracle", StringComparison.Ordinal)) return "oracle";
-        if (p.Contains("duckdb", StringComparison.Ordinal)) return "duckdb";
+        if (p.Contains(EngineNames.Fabric, StringComparison.Ordinal)) return EngineNames.Fabric;
+        if (p.Contains("microsoft sql server", StringComparison.Ordinal) || p == EngineNames.SqlServer) return EngineNames.SqlServer;
+        if (p.Contains(EngineNames.Postgres, StringComparison.Ordinal)) return EngineNames.Postgres;
+        if (p.Contains(EngineNames.MySql, StringComparison.Ordinal) || p.Contains(EngineNames.MariaDb, StringComparison.Ordinal)) return EngineNames.MySql;
+        if (p.Contains(EngineNames.Oracle, StringComparison.Ordinal)) return EngineNames.Oracle;
+        if (p.Contains(EngineNames.DuckDb, StringComparison.Ordinal)) return EngineNames.DuckDb;
         return null;
     }
 
@@ -51,19 +51,19 @@ public static class DialectProfiles
     public static (bool? Top, bool? Limit, bool? OffsetFetch) RowLimitFor(string? productName, string? version)
     {
         string p = (productName ?? "").ToLowerInvariant();
-        if (p.Contains("microsoft sql server", StringComparison.Ordinal) || p.Contains("fabric", StringComparison.Ordinal))
+        if (p.Contains("microsoft sql server", StringComparison.Ordinal) || p.Contains(EngineNames.Fabric, StringComparison.Ordinal))
         {
             // OFFSET/FETCH arrived with SQL Server 2012 (11.0).
             bool modern = !EngineVersion.TryParse(version, out var v) || v!.Major >= 11;
             return (true, false, modern);
         }
         if (p.Contains("access", StringComparison.Ordinal)) return (true, false, false);
-        if (p.Contains("postgres", StringComparison.Ordinal) || p.Contains("duckdb", StringComparison.Ordinal))
+        if (p.Contains(EngineNames.Postgres, StringComparison.Ordinal) || p.Contains(EngineNames.DuckDb, StringComparison.Ordinal))
             return (false, true, true);
-        if (p.Contains("mysql", StringComparison.Ordinal) || p.Contains("mariadb", StringComparison.Ordinal) || p.Contains("sqlite", StringComparison.Ordinal)
+        if (p.Contains(EngineNames.MySql, StringComparison.Ordinal) || p.Contains(EngineNames.MariaDb, StringComparison.Ordinal) || p.Contains(EngineNames.Sqlite, StringComparison.Ordinal)
             || p.Contains("clickhouse", StringComparison.Ordinal) || p.Contains("vertica", StringComparison.Ordinal))
             return (false, true, false);
-        if (p.Contains("snowflake", StringComparison.Ordinal)) return (true, true, true);
+        if (p.Contains(EngineNames.Snowflake, StringComparison.Ordinal)) return (true, true, true);
         return (null, null, null);
     }
 

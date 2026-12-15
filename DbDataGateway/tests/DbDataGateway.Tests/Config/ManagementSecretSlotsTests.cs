@@ -5,6 +5,7 @@ using DbDataGateway.Data;
 using DbDataGateway.Server.Data;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.DependencyInjection;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataGateway.Tests.Config;
 
@@ -106,7 +107,7 @@ public sealed partial class ManagementTests
         // a new data source an administrator makes by hand that names a stored secret: refused, nothing written, the answer carries the slot and the call
         var reference = await StoreSecretAsync(console, admin, "ledger-login", "pw", ServerRole.Admin);
         var slot = Slot(reference);
-        var text = Conn.Yaml("ledger", "duckdb", "Data Source=:memory:", $"auth: {{ mode: sql, user: u, password_secret: '{reference}' }}");
+        var text = Conn.Yaml("ledger", EngineNames.DuckDb, "Data Source=:memory:", $"auth: {{ mode: sql, user: u, password_secret: '{reference}' }}");
         var refused = await CallAsync(admin, HttpMethod.Put, "/api/v1/data-sources/ledger", ServerRole.Admin, Put(text, null));
         var body = await BodyAsync(refused);
         Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);

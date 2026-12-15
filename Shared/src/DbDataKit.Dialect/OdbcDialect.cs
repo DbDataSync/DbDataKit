@@ -27,7 +27,7 @@ public static class OdbcDialect
         var def = new DialectDefinition
         {
             Id = "odbc:" + facts.Name.Trim().ToLowerInvariant().Replace(' ', '_'),
-            Extends = "ansi",
+            Extends = EngineNames.Ansi,
             Display = "ODBC " + facts.Name,
             ParameterStyle = ParameterStyle.Positional,
             DefaultRowLimit = styles[0],

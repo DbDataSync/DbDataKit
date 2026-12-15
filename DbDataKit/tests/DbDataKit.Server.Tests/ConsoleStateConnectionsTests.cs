@@ -8,6 +8,7 @@ using DbDataKit.Web.Trust;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataKit.Server.Tests;
 
@@ -104,8 +105,8 @@ public sealed class ConsoleStateConnectionsTests : IAsyncLifetime
     }
 
     [Theory]
-    [InlineData("postgres")]
-    [InlineData("mssql")]
+    [InlineData(EngineNames.Postgres)]
+    [InlineData(EngineNames.SqlServer)]
     public async Task A_state_connection_is_added_listed_tested_edited_and_removed_with_the_password_in_the_secret_store(string engine)
     {
         scratch = TestStateDatabase.Create(engine);
@@ -154,23 +155,23 @@ public sealed class ConsoleStateConnectionsTests : IAsyncLifetime
     {
         scratch = TestStateDatabase.Create(TestEngines.AnyServer);   // a state connection is a server's
         var (connection, _) = Parts(scratch);
-        var (_, _, _) = await Call(HttpMethod.Put, "/api/state-connections/wrong", new { engine = "postgres", connection, password = "not-the-password" });
+        var (_, _, _) = await Call(HttpMethod.Put, "/api/state-connections/wrong", new { engine = EngineNames.Postgres, connection, password = "not-the-password" });
         var (_, test, text) = await Call(HttpMethod.Post, "/api/state-connections/wrong/test");
         Assert.False((bool)test!["ok"]!);
         Assert.Contains("refused", (string?)test["sentence"]);
         Assert.Contains("password", (string?)test["sentence"]);
         Assert.DoesNotContain("not-the-password", text);
 
-        var (status, body, _) = await Call(HttpMethod.Put, "/api/state-connections/literal", new { engine = "postgres", connection = connection + ";Password=typed-here" });
+        var (status, body, _) = await Call(HttpMethod.Put, "/api/state-connections/literal", new { engine = EngineNames.Postgres, connection = connection + ";Password=typed-here" });
         Assert.Equal(HttpStatusCode.BadRequest, status);
         Assert.Contains("password field", (string?)body!["error"]);
-        Assert.Equal(HttpStatusCode.BadRequest, (await Call(HttpMethod.Put, "/api/state-connections/Bad_Name", new { engine = "postgres", connection })).Status);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Call(HttpMethod.Put, "/api/state-connections/Bad_Name", new { engine = EngineNames.Postgres, connection })).Status);
     }
 
     [Fact]
     public async Task A_sqlite_state_connection_is_refused_and_a_file_that_lists_one_names_it()
     {
-        var (status, body, _) = await Call(HttpMethod.Put, "/api/state-connections/lite", new { engine = "sqlite", path = Path.Combine(directory, "other-state.db") });
+        var (status, body, _) = await Call(HttpMethod.Put, "/api/state-connections/lite", new { engine = EngineNames.Sqlite, path = Path.Combine(directory, "other-state.db") });
         Assert.Equal(HttpStatusCode.BadRequest, status);
         Assert.Contains("never on SQLite", (string?)body!["error"]);
 
@@ -198,8 +199,8 @@ public sealed class ConsoleStateConnectionsTests : IAsyncLifetime
     }
 
     [Theory]
-    [InlineData("postgres")]
-    [InlineData("mssql")]
+    [InlineData(EngineNames.Postgres)]
+    [InlineData(EngineNames.SqlServer)]
     public async Task The_move_preflight_checks_the_server_the_target_and_the_servers_own_view(string engine)
     {
         scratch = TestStateDatabase.Create(engine);
@@ -258,7 +259,7 @@ public sealed class ConsoleStateConnectionsTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Accepted, status);
         Assert.Equal("running", (string?)body!["state"]);
         var sent = moveCalls.Last();
-        Assert.Equal("postgres", (string?)sent["engine"]);
+        Assert.Equal(EngineNames.Postgres, (string?)sent["engine"]);
         Assert.False(sent["dry_run"]!.GetValue<bool>());
         Assert.Contains("Password=secret:dbdatakit:server:state:target", (string?)sent["connection"]);
         Assert.DoesNotContain(scratch.Environment(scratch.PasswordVariable)!, sent.ToJsonString() + text);

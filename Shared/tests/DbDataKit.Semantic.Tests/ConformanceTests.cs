@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using DbDataKit.Semantic.Abstractions;
 using DbDataKit.Semantic;
 using Xunit;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataKit.Semantic.Tests;
 
@@ -186,7 +187,7 @@ public static class FixtureChecker
             {
                 var native = r["result_sets"]?.AsArray().FirstOrDefault(x => x!["id"]!.GetValue<string>() == id)?["native_query"];
                 var text = native?["text"]?.GetValue<string>() ?? "";
-                var postgres = native?["dialect"]?.GetValue<string>() == "postgres";
+                var postgres = native?["dialect"]?.GetValue<string>() == EngineNames.Postgres;
                 foreach (var n in needles!.AsArray())
                 {
                     // the needles are written as T-SQL; PostgreSQL's text differs in its markers and its row limit only

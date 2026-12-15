@@ -7,6 +7,7 @@ using DbDataKit.Store;
 using DbDataKit.Web.Trust;
 using DbDataGateway.Server.Configuration;
 using DbDataGateway.Server.Secrets;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataGateway.Server.Serving;
 
@@ -454,7 +455,7 @@ public sealed class GroupStoreApi(Func<GatewayOptions> options, SecretsRuntime s
         var current = options();
         if (!current.DataSources.TryGetValue(served.DataSource, out var source))
             return StoreAnswer.Error(502, $"The data source '{served.DataSource}' the model's tables are on is not served here.");
-        var engine = source.Provider.ToLowerInvariant() switch { "sqlserver" => "sqlserver", "postgres" => "postgres", _ => null };
+        var engine = source.Provider.ToLowerInvariant() switch { EngineNames.SqlServer => EngineNames.SqlServer, EngineNames.Postgres => EngineNames.Postgres, _ => null };
         if (engine is null) return StoreAnswer.Error(502, $"The data source '{served.DataSource}' is {source.Provider}; a model's tables are on SQL Server or PostgreSQL.");
         string text;
         try { text = secrets.ResolveConnectionString($"Gateway:DataSources:{served.DataSource}:ConnectionString", source.ConnectionString, source.Provider) ?? source.ConnectionString; }
@@ -462,7 +463,7 @@ public sealed class GroupStoreApi(Func<GatewayOptions> options, SecretsRuntime s
         { return StoreAnswer.Error(502, $"The login of the data source '{served.DataSource}' cannot be found here."); }
         try
         {
-            await using DbConnection connection = engine == "sqlserver" ? new Microsoft.Data.SqlClient.SqlConnection(text) : new Npgsql.NpgsqlConnection(text);
+            await using DbConnection connection = engine == EngineNames.SqlServer ? new Microsoft.Data.SqlClient.SqlConnection(text) : new Npgsql.NpgsqlConnection(text);
             await connection.OpenAsync(cancellationToken);
             var writer = new ModelWriter(served.Model, connection, engine, schema: served.Model.Name, draft: draft);
             // a read is made as the caller: their row rules are resolved now, before the writer opens a transaction of its own (a write is never filtered, QR6)

@@ -98,7 +98,7 @@ public sealed partial class AuditLog(StateDatabase database, string serviceId)
         var sql = "INSERT INTO {table:entry} (service_id, happened_at, actor_kind, actor_id, requested_by, via_kind, via_id, verb, target_kind, target_id, outcome, detail) " +
                   "VALUES ($service, $now, $actor_kind, $actor_id, $requested_by, $via_kind, $via_id, $verb, $target_kind, $target_id, $outcome, CAST($detail AS {{json}}))";
         // the new row's id comes back in one round trip, in each engine's own words
-        sql += database.Dialect.Engine == StateEngineIds.MsSql ? "; SELECT CAST(SCOPE_IDENTITY() AS BIGINT);" : " RETURNING id;";
+        sql += database.Dialect.Engine == StateEngineIds.SqlServer ? "; SELECT CAST(SCOPE_IDENTITY() AS BIGINT);" : " RETURNING id;";
 
         using var cmd = database.Command(Module, connection, transaction, sql);
         cmd.Bind(database, "service", serviceId)

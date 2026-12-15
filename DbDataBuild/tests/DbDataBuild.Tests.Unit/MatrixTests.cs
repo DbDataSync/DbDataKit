@@ -4,6 +4,7 @@ using DbDataBuild.Sql.Ast;
 using DbDataBuild.Sql.Matrix;
 using DbDataKit.Sql.Polyglot;
 using static DbDataBuild.Tests.Unit.PolyglotBindingTests;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;
 
@@ -135,7 +136,7 @@ public class MatrixTests
     [Fact]
     public void Missing_target_unknown_detector_bad_tag_and_duplicate_ids_are_diagnosed()
     {
-        Assert.Contains(LoadBad(GoodRow.Replace("postgres: { status: native }", "")), d => d.Code == "DDB-105" && d.Found.Contains("postgres"));
+        Assert.Contains(LoadBad(GoodRow.Replace("postgres: { status: native }", "")), d => d.Code == "DDB-105" && d.Found.Contains(EngineNames.Postgres));
         Assert.Contains(LoadBad(GoodRow.Replace("node:div", "detector:nope")), d => d.Code == "DDB-106");
         Assert.Contains(LoadBad(GoodRow.Replace("node:div", "node:not_a_tag")), d => d.Code == "DDB-106");
         Assert.Contains(LoadBad(GoodRow.Replace("node:div", "bogus")), d => d.Code == "DDB-106");
@@ -154,8 +155,8 @@ public class MatrixTests
         File.WriteAllText(Path.Combine(dir, "strategies.yml"), "[]\n");
         var m = MatrixLoader.LoadFromDirectory(dir, diags);
         Assert.Empty(diags);
-        Assert.Equal(SupportStatus.Native, m.Rows[0].Targets["sqlserver"].Status);
-        Assert.Equal(SupportStatus.Unverified, m.Rows[0].Targets["fabric"].Status);
+        Assert.Equal(SupportStatus.Native, m.Rows[0].Targets[EngineNames.SqlServer].Status);
+        Assert.Equal(SupportStatus.Unverified, m.Rows[0].Targets[EngineNames.Fabric].Status);
     }
 
     [Fact]
@@ -198,12 +199,12 @@ public class MatrixTests
     [Fact]
     public void Fabric_strategy_entries_are_unverified_until_a_fabric_engine_runs_them()
     {
-        Assert.All(Matrix.Strategies, r => Assert.Equal(SupportStatus.Unverified, r.Targets["fabric"].Status));
+        Assert.All(Matrix.Strategies, r => Assert.Equal(SupportStatus.Unverified, r.Targets[EngineNames.Fabric].Status));
     }
 
     [Fact]
     public void Postgres_merge_needs_version_15()
     {
-        Assert.Equal(15, Matrix.Strategies.Single(r => r.Id == "strategy.merge_by_key").Targets["postgres"].MinVersion);
+        Assert.Equal(15, Matrix.Strategies.Single(r => r.Id == "strategy.merge_by_key").Targets[EngineNames.Postgres].MinVersion);
     }
 }

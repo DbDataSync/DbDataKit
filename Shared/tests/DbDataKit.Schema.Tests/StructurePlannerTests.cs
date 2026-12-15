@@ -1,6 +1,7 @@
 using DbDataKit.Schema.Ddl;
 using DbDataKit.Schema.Planning;
 using DbDataKit.Schema.Questions;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataKit.Schema.Tests;
 
@@ -232,7 +233,7 @@ public class StructurePlannerTests
         Assert.Equal(StructureProblemKind.IndexNameIsConstraint, problems[0].Kind);
 
         var unsupported = new List<StructureProblem>();
-        Assert.False(StructurePlanner.Indexes(Want([Col("a")], indexes: [wanted]), Live(Shape("a")), new TSqlTableDdl("fabric"), false, new Host(), [], unsupported));
+        Assert.False(StructurePlanner.Indexes(Want([Col("a")], indexes: [wanted]), Live(Shape("a")), new TSqlTableDdl(EngineNames.Fabric), false, new Host(), [], unsupported));
         Assert.Contains("Fabric has no CREATE INDEX", unsupported[0].Message);
         Assert.True(StructurePlanner.Indexes(Want([Col("a")]), null, Ddl, true, new Host(), [], []));          // nothing declared and nothing there: nothing to do
     }

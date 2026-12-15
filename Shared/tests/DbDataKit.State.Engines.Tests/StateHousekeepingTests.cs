@@ -1,6 +1,7 @@
 using DbDataKit.Monitoring;
 using DbDataKit.State.Engines.Housekeeping;
 using DbDataKit.State.Engines.Snapshots;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataKit.State.Tests;
 
@@ -60,7 +61,7 @@ public sealed class StateHousekeepingTests : IDisposable
     [Fact]
     public async Task A_failed_snapshot_is_recorded_as_failed_and_retention_goes_on()
     {
-        var database = Open("sqlite");
+        var database = Open(EngineNames.Sqlite);
         var blocker = Path.Combine(_scratch.Directory, "not-a-folder");
         File.WriteAllText(blocker, "a file where the backup folder should be");
         var settings = new StateSettings { Housekeeping = new StateHousekeepingSettings { BackupDirectory = blocker } };
@@ -79,7 +80,7 @@ public sealed class StateHousekeepingTests : IDisposable
     [Fact]
     public void A_job_is_next_due_one_interval_after_its_last_run_so_a_restart_does_not_run_it_early()
     {
-        var database = Open("sqlite");
+        var database = Open(EngineNames.Sqlite);
         var housekeeping = new StateHousekeeping(database, Modules, Scope, "dbdatatest", new StateSettings(), _scratch.Directory);
         housekeeping.RunRetention();
         var last = new RunStore(database, "dbdatatest").LastRun(StateHousekeeping.RetentionJobId)!;
@@ -92,13 +93,13 @@ public sealed class StateHousekeepingTests : IDisposable
     [Fact]
     public void A_snapshot_without_a_folder_is_refused_naming_the_setting_and_a_state_without_runs_is_refused()
     {
-        var database = Open("sqlite");
+        var database = Open(EngineNames.Sqlite);
         var housekeeping = new StateHousekeeping(database, Modules, Scope, "dbdatatest", new StateSettings(), _scratch.Directory);
         Assert.Null(housekeeping.BackupDirectory);
         var refused = Assert.Throws<InvalidOperationException>(() => housekeeping.RunBackupAsync().GetAwaiter().GetResult());
         Assert.Contains("state.housekeeping.backup_directory", refused.Message, StringComparison.Ordinal);
 
-        var endpoint = _scratch.Provision("sqlite");
+        var endpoint = _scratch.Provision(EngineNames.Sqlite);
         var withoutRuns = StateOpener.Open(endpoint.Settings, endpoint.SqliteFile!, [IdentityModule.Module], Scope, _scratch.Resolver);
         var error = Assert.Throws<InvalidOperationException>(() => new StateHousekeeping(withoutRuns, [IdentityModule.Module], Scope, "dbdatatest", null, _scratch.Directory));
         Assert.Contains("'runs'", error.Message, StringComparison.Ordinal);

@@ -3,6 +3,7 @@ using System.Text;
 using DbDataBuild.Core;
 using DbDataBuild.Execution;
 using DbDataBuild.Models;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Cli;
 
@@ -71,7 +72,7 @@ internal sealed record KeyMapRepairScript(string Text, IReadOnlyList<GateParamet
         };
         if (value != null) parameters.Add(new("value", DbType.Int64, value.Value));
         if (text != null) parameters.Add(new("text", DbType.String, text));
-        var sql = engine switch { "sqlserver" => (Sql)new SqlServerSql(tables), "postgres" => new PostgresSql(tables), _ => throw new NotSupportedException($"A key map is kept on sqlserver and postgres, not on '{engine}'.") };
+        var sql = engine switch { EngineNames.SqlServer => (Sql)new SqlServerSql(tables), EngineNames.Postgres => new PostgresSql(tables), _ => throw new NotSupportedException($"A key map is kept on sqlserver and postgres, not on '{engine}'.") };
         return new KeyMapRepairScript(sql.Script(operation), parameters);
     }
 

@@ -1,4 +1,5 @@
 using Xunit;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Conformance;
 
@@ -31,8 +32,8 @@ public class AgeRuleConformance
     }
 
     [SkippableTheory]
-    [InlineData("sqlserver")]
-    [InlineData("postgres")]
+    [InlineData(EngineNames.SqlServer)]
+    [InlineData(EngineNames.Postgres)]
     public async Task Age_shapes_give_DuckDBs_value_on_every_pair(string name)
     {
         var engine = EngineEnv.RequireProbe(name);
@@ -63,7 +64,7 @@ public class AgeRuleConformance
     }
 
     [SkippableTheory]
-    [InlineData("sqlserver")]
+    [InlineData(EngineNames.SqlServer)]
     public async Task Age_as_a_value_and_the_other_parts_are_refused_before_the_engine_is_asked(string name)
     {
         var engine = EngineEnv.RequireProbe(name);

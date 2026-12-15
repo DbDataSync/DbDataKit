@@ -5,6 +5,7 @@ using DbDataKit.Secrets.Store;
 using DbDataKit.Secrets.Windows;
 using DbDataGateway.Server.Configuration;
 using Microsoft.Extensions.Options;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataGateway.Server.Secrets;
 
@@ -124,7 +125,7 @@ public sealed class SecretsRuntime
             }
         }
 
-        ConnectionStringReferences.QuoteValue quote = provider.Equals("odbc", StringComparison.OrdinalIgnoreCase) || provider.Equals("flightsql", StringComparison.OrdinalIgnoreCase)   // both are written in braces
+        ConnectionStringReferences.QuoteValue quote = provider.Equals(EngineNames.Odbc, StringComparison.OrdinalIgnoreCase) || provider.Equals(EngineNames.FlightSql, StringComparison.OrdinalIgnoreCase)   // both are written in braces
             ? ConnectionStringReferences.QuoteBraces
             : ConnectionStringReferences.QuoteDouble;
         try

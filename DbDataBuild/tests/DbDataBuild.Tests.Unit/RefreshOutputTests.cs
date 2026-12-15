@@ -1,4 +1,5 @@
 using DbDataBuild.Cli.Runner;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;
 
@@ -16,7 +17,7 @@ public sealed class RefreshOutputTests
     [Fact]
     public void Only_the_models_that_finished_are_read_from_the_document_and_nothing_else_is()
     {
-        Assert.Equal([("sqlserver", "marts.orders")], RefreshOutput.LoadedModels(Refreshed));
+        Assert.Equal([(EngineNames.SqlServer, "marts.orders")], RefreshOutput.LoadedModels(Refreshed));
         Assert.Empty(RefreshOutput.LoadedModels(null));
         Assert.Empty(RefreshOutput.LoadedModels("""{"data":{"connection":"x","results":"no"}}"""));
         Assert.Empty(RefreshOutput.LoadedModels("""{"data":{"results":[{"model":"a","state":"done"}]}}"""));

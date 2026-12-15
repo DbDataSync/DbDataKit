@@ -6,6 +6,8 @@ using DbDataKit.Sync.Drivers.Abstractions;
 using DbDataKit.Sync.Drivers.Generic;
 using Npgsql;
 using DbDataKit.Sync.Core.Sql;
+using EngineNames = DbDataKit.Dialect.EngineNames;
+using PostgresDefaults = DbDataKit.Dialect.PostgresDefaults;
 
 namespace DbDataSync.Drivers.Postgres;
 
@@ -99,7 +101,7 @@ public sealed class PostgresDriver : IDriver, IConnectionTester, IDialectProvide
     private static readonly SharedConnectionOptions Composition = new()
     {
         Composer = new PostgresComposer(),
-        DefaultDatabase = "postgres",
+        DefaultDatabase = PostgresDefaults.Database,
         // Npgsql spells the connect timeout `Timeout`, and means the same thing SqlClient's ConnectTimeout does.
         ConnectTimeoutKeys = ["Timeout"],
         TlsKeys = ["SSL Mode", "SslMode", "Root Certificate", "RootCertificate", "SSL Root Certificate"],

@@ -2,6 +2,7 @@ using System.Text.Json.Nodes;
 using DbDataKit.Connections;
 using DbDataKit.Semantic.Abstractions;
 using DbDataKit.Semantic.Connections;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataKit.Semantic.Tests;
 
@@ -45,7 +46,7 @@ public class EngineConformanceTests(EngineFixture engines) : IClassFixture<Engin
     internal static Catalog PostgresCatalog()
     {
         var cat = Catalog.Load(Path.Combine(ConformanceTests.Root, "catalog", "catalog.yaml"));   // a fresh load: Clone() shares the sources with the shared catalog
-        cat.Doc.Sources["sqlserver_sales"].Kind = "postgres";
+        cat.Doc.Sources["sqlserver_sales"].Kind = EngineNames.Postgres;
         return cat;
     }
 

@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json.Nodes;
 using DbDataKit.Sandbox;
 using DbDataKit.Secrets.Store;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataKit.Host.Tests;
 
@@ -131,12 +132,12 @@ public sealed class HostApiCallsTests : IDisposable
         var previous = new HostApi(_ => Enumerable.Repeat((byte)7, 32).ToArray())
         {
             Versions = [HostApiProtocol.PreviousVersion],
-            State = new HostStateDatabase("postgres", "Host=state;Database=dbdatakit"),
+            State = new HostStateDatabase(EngineNames.Postgres, "Host=state;Database=dbdatakit"),
         };
         var endpoint = Serve(previous, "runner", "previous.sock");
 
         Assert.Equal(Enumerable.Repeat((byte)7, 32), HostApiProtocol.GetKey(endpoint, null, TimeSpan.FromSeconds(10)));
-        Assert.Equal(new HostGivenState("postgres", "Host=state;Database=dbdatakit"), HostApiProtocol.GetState(endpoint, TimeSpan.FromSeconds(10)));
+        Assert.Equal(new HostGivenState(EngineNames.Postgres, "Host=state;Database=dbdatakit"), HostApiProtocol.GetState(endpoint, TimeSpan.FromSeconds(10)));
         Assert.Equal(HostApiProtocol.PreviousVersion, HostApiProtocol.VersionFor(Path.Combine(root, "previous.sock")));
         // the sandboxed runs' calls, on an endpoint of their own: the client asks again in the previous version on the same connection, and the host
         // answers in its version (it serves no runs here, and says so)

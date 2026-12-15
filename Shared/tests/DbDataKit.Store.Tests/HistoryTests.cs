@@ -1,6 +1,7 @@
 using DbDataKit.DataModel;
 using DbDataKit.DataModel.Storage;
 using DbDataKit.Schema.Tests;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataKit.Store.Tests;
 
@@ -165,7 +166,7 @@ public sealed class HistoryTests
     public async Task An_entity_without_history_has_no_past_to_read()
     {
         var loaded = DataModelLoader.Load("schemaVersion: 1\nname: m\nstorage: {connection: c}\nentities:\n  thing:\n    key: [id]\n    attributes:\n      id: {type: INTEGER, required: true}\n", "m.yaml");
-        var writer = new ModelWriter(loaded.Model!, null!, "postgres");
+        var writer = new ModelWriter(loaded.Model!, null!, EngineNames.Postgres);
 
         await Assert.ThrowsAsync<StoreNotSupportedException>(() => writer.HistoryAsync("thing", Row(("id", 1))));
     }

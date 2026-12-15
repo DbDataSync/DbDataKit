@@ -1,5 +1,6 @@
 using DbDataKit.Jobs.Api;
 using Microsoft.Extensions.Logging;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataKit.Jobs.Tests.Samples;
 
@@ -48,7 +49,7 @@ public sealed class Stubborn : RunnerJob<NoInput, NoProgress, NoSlots>
 
 public sealed class GrantSlots : Slots
 {
-    public Slot<ConnectionGrant> Source { get; } = new("source", "sqlserver", env: "build-login");
+    public Slot<ConnectionGrant> Source { get; } = new("source", EngineNames.SqlServer, env: "build-login");
 }
 
 /// <summary>Opens its slot through the runner (plan 28c E02) and keeps what it was given for the test to look at.</summary>

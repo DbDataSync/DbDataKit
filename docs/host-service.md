@@ -219,7 +219,7 @@ services:
   workspace:
     image: ghcr.io/example/dbdatakit-workspace@sha256:<digest>
 state:                                  # the state database of every service ("The state database" below)
-  engine: postgres                      # or mssql
+  engine: postgres                      # or sqlserver
   connection: "Host=db.example.com;Port=5432;Database=dbdatakit"   # or image: postgres@sha256:<digest>, a container the host starts
 ```
 
@@ -237,6 +237,8 @@ state:                                  # the state database of every service ("
 - `platform`, `folders` and `watch_seconds` are optional and have the defaults shown.
 - `state` is optional. It names the database every service keeps its state in ([The state database](#the-state-database)). Without it, each
   service's own settings file names its database.
+  - `engine` is `postgres` or `sqlserver`. An alias a connection takes, such as `mssql`, is refused with the name to write:
+    ``/etc/dbdatakit/host.yaml: `state.engine` (line 12) is 'mssql', which the host's settings do not take; write 'sqlserver'.``
   - `connection` names an external server and the database. The connection names no login and no password; the host refuses a connection that names
     either.
   - `image` in place of `connection` has the host start the database itself, in a PostgreSQL container from that image, pinned like the services'

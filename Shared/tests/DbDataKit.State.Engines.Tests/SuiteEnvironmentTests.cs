@@ -1,3 +1,5 @@
+using EngineNames = DbDataKit.Dialect.EngineNames;
+
 namespace DbDataKit.State.Tests;
 
 /// <summary>Plan 33 section 6c: the one reader of the data folder and state variables, its order, and the refusal of the names of earlier releases (D14).</summary>
@@ -73,44 +75,44 @@ public sealed class SuiteEnvironmentTests
     {
         Assert.Null(SuiteEnvironment.ResolveState(service, Env()));
 
-        var install = Env((SuiteEnvironment.StateEngineVariable, "postgres"), (SuiteEnvironment.StateConnectionVariable, "Host=install"));
+        var install = Env((SuiteEnvironment.StateEngineVariable, EngineNames.Postgres), (SuiteEnvironment.StateConnectionVariable, "Host=install"));
         var fromInstall = SuiteEnvironment.ResolveState(service, install)!;
-        Assert.Equal(("postgres", "Host=install"), (fromInstall.Engine, fromInstall.ConnectionString));
+        Assert.Equal((EngineNames.Postgres, "Host=install"), (fromInstall.Engine, fromInstall.ConnectionString));
 
         var both = Env(
-            (SuiteEnvironment.StateEngineVariable, "postgres"), (SuiteEnvironment.StateConnectionVariable, "Host=install"),
-            (SuiteEnvironment.StateEngineVariableOf(service), "mssql"), (SuiteEnvironment.StateConnectionVariableOf(service), "Server=own"));
+            (SuiteEnvironment.StateEngineVariable, EngineNames.Postgres), (SuiteEnvironment.StateConnectionVariable, "Host=install"),
+            (SuiteEnvironment.StateEngineVariableOf(service), EngineNames.SqlServer), (SuiteEnvironment.StateConnectionVariableOf(service), "Server=own"));
         var own = SuiteEnvironment.ResolveState(service, both)!;
-        Assert.Equal(("mssql", "Server=own"), (own.Engine, own.ConnectionString));
+        Assert.Equal((EngineNames.SqlServer, "Server=own"), (own.Engine, own.ConnectionString));
 
         // each setting on its own: the service names the engine, the install the connection
-        var mixed = SuiteEnvironment.ResolveState(service, Env((SuiteEnvironment.StateEngineVariableOf(service), "mssql"), (SuiteEnvironment.StateConnectionVariable, "Server=install")))!;
-        Assert.Equal(("mssql", "Server=install"), (mixed.Engine, mixed.ConnectionString));
+        var mixed = SuiteEnvironment.ResolveState(service, Env((SuiteEnvironment.StateEngineVariableOf(service), EngineNames.SqlServer), (SuiteEnvironment.StateConnectionVariable, "Server=install")))!;
+        Assert.Equal((EngineNames.SqlServer, "Server=install"), (mixed.Engine, mixed.ConnectionString));
 
-        var flagged = SuiteEnvironment.ResolveState(service, both, "sqlite", "Host=flag")!;
-        Assert.Equal(("sqlite", "Host=flag"), (flagged.Engine, flagged.ConnectionString));
+        var flagged = SuiteEnvironment.ResolveState(service, both, EngineNames.Sqlite, "Host=flag")!;
+        Assert.Equal((EngineNames.Sqlite, "Host=flag"), (flagged.Engine, flagged.ConnectionString));
 
         // another service's variables do not apply
         var other = SuiteEnvironment.Services.First(s => s != service);
-        Assert.Null(SuiteEnvironment.ResolveState(service, Env((SuiteEnvironment.StateEngineVariableOf(other), "postgres"))));
+        Assert.Null(SuiteEnvironment.ResolveState(service, Env((SuiteEnvironment.StateEngineVariableOf(other), EngineNames.Postgres))));
     }
 
     [Fact]
     public void The_resolver_inputs_name_the_variable_that_gave_each_setting()
     {
-        var environment = Env((SuiteEnvironment.StateEngineVariable, "postgres"), (SuiteEnvironment.StateConnectionVariableOf("store"), "Host=own"));
+        var environment = Env((SuiteEnvironment.StateEngineVariable, EngineNames.Postgres), (SuiteEnvironment.StateConnectionVariableOf("store"), "Host=own"));
         var resolved = StateSettingsResolver.Resolve(SuiteEnvironment.StateInputs("store", null, null, "--state-engine", null, "--state-connection", environment));
 
         Assert.Equal("environment variable DBDATAKIT_STATE_ENGINE", resolved.Sources.Engine.ToString());
         Assert.Equal("environment variable DBDATAKIT_STATE_STORE_CONNECTION", resolved.Sources.Connection.ToString());
-        Assert.Equal(("postgres", "Host=own"), (resolved.Settings.Engine, resolved.Settings.ConnectionString));
+        Assert.Equal((EngineNames.Postgres, "Host=own"), (resolved.Settings.Engine, resolved.Settings.ConnectionString));
     }
 
     [Fact]
     public void Nothing_is_refused_when_no_old_name_is_set()
     {
         Assert.Null(SuiteEnvironment.OldNameProblem(Env()));
-        SuiteEnvironment.RefuseOldNames(Env((SuiteEnvironment.DataRootVariable, "x"), (SuiteEnvironment.StateEngineVariable, "postgres")));
+        SuiteEnvironment.RefuseOldNames(Env((SuiteEnvironment.DataRootVariable, "x"), (SuiteEnvironment.StateEngineVariable, EngineNames.Postgres)));
     }
 
     public static TheoryData<string, string> EveryOldName => new(SuiteEnvironment.OldNames.Select(o => (o.Old, o.New)));

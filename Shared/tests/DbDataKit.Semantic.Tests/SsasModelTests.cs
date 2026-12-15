@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using DbDataKit.Semantic.Abstractions;
 using DbDataKit.Semantic;
 using Xunit;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataKit.Semantic.Tests;
 
@@ -28,7 +29,7 @@ public partial class SsasModelTests
     private static List<string[]> Seed(string sql)
     {
         using var executor = new DuckDbStandInExecutor(File.ReadAllText(Path.Combine(Root, "data", "seed.sql")));
-        var compiled = new CompiledQuery("seed", new DbDataKit.Semantic.Abstractions.NativeQuery("duckdb", sql), sql, []);
+        var compiled = new CompiledQuery("seed", new DbDataKit.Semantic.Abstractions.NativeQuery(EngineNames.DuckDb, sql), sql, []);
         return executor.Execute(compiled, 1000).Rows.Select(r => r.Values.Select(v => v is decimal d ? d.ToString("0.####") : v!.ToString()!).ToArray()).ToList();
     }
 

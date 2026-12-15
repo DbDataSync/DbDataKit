@@ -1,5 +1,6 @@
 using System.Globalization;
 using DbDataBuild.State;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Execution;
 
@@ -21,7 +22,7 @@ public static partial class AuditLog
         var cols = $"{c("model")}, {c("run_id")}, {c("status")}, {c("rows_affected")}, {c("started_utc")}, {c("ended_utc")}";
         var notHooks = hookEvents.Count == 0 ? "" : $" AND {c("operation")} NOT IN ({string.Join(", ", hookEvents.Select(e => "'" + e.Replace("'", "''") + "'"))})";
         var filter = $"{c("connection")} = @connection AND ({c("status")} = 'ok' OR {c("status")} LIKE 'failed%'){notHooks}";
-        var sql = scope.Engine == "postgres"
+        var sql = scope.Engine == EngineNames.Postgres
             ? $"SELECT {cols} FROM {T(scope, "run_log")} WHERE {filter} ORDER BY {c("started_utc")} DESC LIMIT {limit}"
             : $"SELECT TOP ({limit}) {cols} FROM {T(scope, "run_log")} WHERE {filter} ORDER BY {c("started_utc")} DESC";
         var rows = await read.QueryAsync(sql, [Connection(scope)], ct);

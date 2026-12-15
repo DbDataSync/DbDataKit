@@ -61,12 +61,12 @@ public class HistoryKeyTests
     }
 
     [Theory]
-    [InlineData("sqlserver", "CONVERT(NVARCHAR(19)")]
-    [InlineData("postgres", "to_char(")]
+    [InlineData(EngineNames.SqlServer, "CONVERT(NVARCHAR(19)")]
+    [InlineData(EngineNames.Postgres, "to_char(")]
     public void The_version_key_writes_the_moment_the_same_way_on_each_engine(string engine, string expected)
     {
         var dir = Project();
-        TestFiles.WriteAllText(Path.Combine(dir, "dbdatabuild.yml"), $"defaults: {{connections: [{engine}]}}\ntracking: none\nstring_semantics:\n  case: sensitive\n  trailing_space: {(engine == "postgres" ? "significant" : "ignored")}\n  collations:\n    default: {{ duckdb: NFC, {engine}: {(engine == "postgres" ? "en_US.utf8" : "Latin1_General_100_CS_AS_SC_UTF8")} }}\n");
+        TestFiles.WriteAllText(Path.Combine(dir, "dbdatabuild.yml"), $"defaults: {{connections: [{engine}]}}\ntracking: none\nstring_semantics:\n  case: sensitive\n  trailing_space: {(engine == EngineNames.Postgres ? "significant" : "ignored")}\n  collations:\n    default: {{ duckdb: NFC, {engine}: {(engine == EngineNames.Postgres ? "en_US.utf8" : "Latin1_General_100_CS_AS_SC_UTF8")} }}\n");
         File.WriteAllText(Path.Combine(dir, "models/marts/dim_product.yml"), File.ReadAllText(Path.Combine(dir, "models/marts/dim_product.yml")).Replace("kind: view", "kind: full"));
         var o = new StringWriter(); var e = new StringWriter();
 

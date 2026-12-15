@@ -61,7 +61,7 @@ public static class OdbcTypeMapper
     private static CanonicalType TinyInt(string name, ISqlDialect? dialect)
     {
         bool unsigned = name.Contains("unsigned", StringComparison.Ordinal) || name.StartsWith('u')
-            || (dialect?.Id.Value is "sqlserver" or "fabric");
+            || (dialect?.Id.Value is EngineNames.SqlServer or EngineNames.Fabric);
         return unsigned ? new CanonicalType(CanonicalKind.Int8, Unsigned: true) : CanonicalType.Of(CanonicalKind.Int8);
     }
 

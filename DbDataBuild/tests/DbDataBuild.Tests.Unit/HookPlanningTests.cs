@@ -4,6 +4,7 @@ using DbDataBuild.Planning;
 using DbDataBuild.State;
 using DbDataBuild.Targets;
 using DbDataBuild.Targets.Ddl;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;
 
@@ -11,7 +12,7 @@ namespace DbDataBuild.Tests.Unit;
 public class HookPlanningTests
 {
     private static readonly ProjectConfig Config = ProjectConfig.Default;
-    private static readonly DdlGenerator Ddl = TargetRegistry.Get("sqlserver").CreateDdl(Config);
+    private static readonly DdlGenerator Ddl = TargetRegistry.Get(EngineNames.SqlServer).CreateDdl(Config);
     private static readonly ColumnDefinition[] Basic = [new("id", "BIGINT", false), new("label", "VARCHAR(20)")];
 
     private static PlannedHook Hook(string name, string ev, string effect = "ddl", string risk = "safe", string? group = null) =>
@@ -23,7 +24,7 @@ public class HookPlanningTests
     private static PlannedModel Model(ModelDefinition def, params PlannedHook[] hooks) => new(def, "SELECT 1 AS id", "models/marts/fct.sql", "h1", [], hooks);
 
     private static PlanInput Empty(params PlannedModel[] models) => new(
-        "sqlserver", Config, models, new Dictionary<string, ObjectShape>(), new HashSet<string>(), new Dictionary<string, string>(), new Dictionary<string, string>(),
+        EngineNames.SqlServer, Config, models, new Dictionary<string, ObjectShape>(), new HashSet<string>(), new Dictionary<string, string>(), new Dictionary<string, string>(),
         new Dictionary<string, string>(), new HashSet<string>(), new Dictionary<string, IReadOnlyList<RenderedLoad>>(), new Dictionary<string, ResolverOutcome>());
 
     private static PlanInput Existing(PlannedModel m, ModelDefinition liveAs)

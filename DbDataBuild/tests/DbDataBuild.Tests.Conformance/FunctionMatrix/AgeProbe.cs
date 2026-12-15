@@ -1,5 +1,6 @@
 using System.Text;
 using Xunit;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Conformance.FunctionMatrix;
 
@@ -108,7 +109,7 @@ public class AgeProbe
             sb.Append($"## {s.Name}\n");
             if (st.Refused != null || st.DuckRejected != null || st.Crash != null) { sb.Append($"  tool: {st.Refused ?? st.DuckRejected ?? st.Crash}\n"); continue; }
             sb.Append($"  lowered: {st.Lowered}\n");
-            foreach (var target in new[] { "sqlserver", "postgres" })
+            foreach (var target in new[] { EngineNames.SqlServer, EngineNames.Postgres })
             {
                 var t = StaticPipeline.Classify(st.Targets[target], new FunctionOverload("main", "scalar", "age", null, [], [], "", null, "", "", false, null));
                 var a = t.Final == null ? new Answer(null, t.Detail) : await x.OnEngineAsync(target, t.Final);
@@ -135,8 +136,8 @@ public class AgeProbe
     private static async Task Compare(StringBuilder sb, Execution x, string name, string duckSql, string pgSql, string msSql, Dictionary<string, string> kind)
     {
         var d = x.OnDuck(duckSql);
-        var p = await x.OnEngineAsync("postgres", pgSql);
-        var m = await x.OnEngineAsync("sqlserver", msSql);
+        var p = await x.OnEngineAsync(EngineNames.Postgres, pgSql);
+        var m = await x.OnEngineAsync(EngineNames.SqlServer, msSql);
         sb.Append($"## {name}\n  duckdb:     {Describe(d)}\n  postgres:   {Describe(p)}\n  sql server: {Describe(m)}\n");
         if (!d.Ok) return;
         var reference = d.Rows!.Rows.ToDictionary(r => r[0], r => Bool(r[^1]));

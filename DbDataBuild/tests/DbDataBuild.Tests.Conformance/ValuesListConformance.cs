@@ -1,5 +1,6 @@
 using System.Text;
 using Xunit;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Conformance;
 
@@ -98,8 +99,8 @@ public class ValuesListConformance
     ];
 
     [SkippableTheory]
-    [InlineData("sqlserver")]
-    [InlineData("postgres")]
+    [InlineData(EngineNames.SqlServer)]
+    [InlineData(EngineNames.Postgres)]
     public async Task VALUES_lists_give_DuckDBs_rows_names_and_types(string name)
     {
         var engine = EngineEnv.RequireProbe(name);
@@ -123,8 +124,8 @@ public class ValuesListConformance
     }
 
     [SkippableTheory]
-    [InlineData("sqlserver")]
-    [InlineData("postgres")]
+    [InlineData(EngineNames.SqlServer)]
+    [InlineData(EngineNames.Postgres)]
     public async Task A_list_the_engines_cannot_hold_exactly_is_refused_before_the_engine_is_asked(string name)
     {
         var engine = EngineEnv.RequireProbe(name);
@@ -150,7 +151,7 @@ public class ValuesListConformance
     {
         var columns = probe.DuckColumns(source);
         var problems = new StringBuilder();
-        if (engine.Name == "sqlserver")
+        if (engine.Name == EngineNames.SqlServer)
         {
             var described = await engine.QueryAsync($"SELECT name, system_type_name FROM sys.dm_exec_describe_first_result_set(N'{rendered.Replace("'", "''")}', NULL, 0) ORDER BY column_ordinal");
             if (described.Rows.Count != columns.Count) return $"the engine has {described.Rows.Count} columns, DuckDB {columns.Count}";

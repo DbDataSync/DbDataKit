@@ -1,6 +1,7 @@
 using DbDataKit.DataModel;
 using DbDataKit.DataModel.Storage;
 using DbDataKit.Schema.Tests;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataKit.Store.Tests;
 
@@ -201,15 +202,15 @@ public sealed class DraftTests
     public void A_draft_id_that_is_not_one_is_refused()
     {
         var loaded = DataModelLoader.Load(Fixture, "model.yaml");
-        Assert.Throws<StoreNotSupportedException>(() => new ModelWriter(loaded.Model!, null!, "postgres", draft: "a b"));
-        Assert.Throws<StoreNotSupportedException>(() => new ModelWriter(loaded.Model!, null!, "postgres", draft: "x'; DROP"));
+        Assert.Throws<StoreNotSupportedException>(() => new ModelWriter(loaded.Model!, null!, EngineNames.Postgres, draft: "a b"));
+        Assert.Throws<StoreNotSupportedException>(() => new ModelWriter(loaded.Model!, null!, EngineNames.Postgres, draft: "x'; DROP"));
     }
 
     [Fact]
     public void A_draft_table_is_planned_for_both_engines_and_leaves_the_models_definition_alone()
     {
         var loaded = DataModelLoader.Load(Fixture, "model.yaml");
-        foreach (var engine in new[] { "sqlserver", "postgres" })
+        foreach (var engine in new[] { EngineNames.SqlServer, EngineNames.Postgres })
         {
             var statements = DraftStorage.Plan(engine, "price_book", shared: false);
             Assert.Equal(2, statements.Count);

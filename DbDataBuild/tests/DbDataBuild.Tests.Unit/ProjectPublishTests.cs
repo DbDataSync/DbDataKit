@@ -7,6 +7,7 @@ using DbDataBuild.Core;
 using DbDataBuild.Planning;
 using DbDataKit.Runner;
 using Json.Schema;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;
 
@@ -81,10 +82,10 @@ public class ProjectPublishTests
         Assert.Equal("15 * * * *", hourly.Schedule.Cron);
         Assert.Equal("Europe/Berlin", hourly.Schedule.TimeZoneId);
         Assert.False(built.Manifest.Tasks[1].Schedule.HasSchedule);       // a plan with no schedule is run by a person or a trigger
-        Assert.Equal([new ConnectionSlot("sqlserver", "sqlserver", SlotEnvironmentFormats.BuildLogin)], hourly.Connections);
+        Assert.Equal([new ConnectionSlot(EngineNames.SqlServer, EngineNames.SqlServer, SlotEnvironmentFormats.BuildLogin)], hourly.Connections);
         Assert.Equal(1, hourly.Limits.Concurrency);
         Assert.False(hourly.AllowOverlap);
-        Assert.Equal([("connection", "sqlserver"), ("plan", "hourly")], hourly.Inputs.Select(i => (i.Name, i.Default!)));
+        Assert.Equal([("connection", EngineNames.SqlServer), ("plan", "hourly")], hourly.Inputs.Select(i => (i.Name, i.Default!)));
         Assert.Equal(new RuntimeReference(RunnerProject.RuntimeName, "0.4.x"), built.Manifest.Launch.Runtime);
 
         // the limit is what the plan says: 30 minutes for each of its loads (the plan's max_runtime), added up, and the grace
@@ -136,7 +137,7 @@ public class ProjectPublishTests
         var graph = DbDataKit.Lineage.PackageLineage.Read(text, "lineage/design.json");
         var datasets = graph.Nodes.Where(n => n.Kind == DbDataKit.Lineage.NodeKind.Dataset).ToList();
         Assert.NotEmpty(datasets);
-        Assert.All(datasets, n => Assert.Equal("sqlserver", DbDataKit.Lineage.PackageLineage.SlotOf(n.Id)));
+        Assert.All(datasets, n => Assert.Equal(EngineNames.SqlServer, DbDataKit.Lineage.PackageLineage.SlotOf(n.Id)));
         Assert.Contains(graph.Edges, e => e.Granularity == DbDataKit.Lineage.Granularity.Column);
         Assert.DoesNotContain("\r", text);
     }
@@ -214,7 +215,7 @@ public class ProjectPublishTests
         Assert.Equal("0.4.x", RunnerProject.RuntimeRange("0.4.0"));
         Assert.Equal("1.12.x", RunnerProject.RuntimeRange("1.12.3-beta.4+abc"));
         Assert.Equal("*", RunnerProject.RuntimeRange("dev"));
-        Assert.Equal("sqlserver-hourly", RunnerProject.TaskName("sqlserver", "hourly"));
+        Assert.Equal("sqlserver-hourly", RunnerProject.TaskName(EngineNames.SqlServer, "hourly"));
         Assert.Equal("my-wh-nightly-1", RunnerProject.TaskName("My.Wh", "Nightly 1"));
     }
 
@@ -237,7 +238,7 @@ public class ProjectPublishTests
         var written = Cli("project", "publish", "--to", "runner", "--project", dir, "--package", "sales", "--out", target);
         Assert.Equal(0, written.Exit);
         Assert.True(File.Exists(Path.Combine(target, "package.yaml")));
-        Assert.True(File.Exists(Path.Combine(target, "files", "rendered", "sqlserver", "loads.yml")));
+        Assert.True(File.Exists(Path.Combine(target, "files", "rendered", EngineNames.SqlServer, "loads.yml")));
         Assert.Equal(["sqlserver-hourly", "sqlserver-quiet"], written.Doc["data"]!["tasks"]!.AsArray().Select(t => t!["name"]!.GetValue<string>()));
         Assert.Null(written.Doc["data"]!["version"]);                      // nothing was sent
 

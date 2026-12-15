@@ -2,6 +2,7 @@ using System.Reflection;
 using DbDataBuild.Core;
 using DbDataBuild.Models.Yaml;
 using DbDataBuild.Sql.Ast;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Sql.Matrix;
 
@@ -12,7 +13,7 @@ public static class MatrixLoader
     public const string CoveredFile = "covered.yml";
     public const string StrategiesFile = "strategies.yml";
 
-    private static readonly string[] RowKeys = ["id", "detect", "duckdb", "tsql", "sqlserver", "fabric", "postgres"];
+    private static readonly string[] RowKeys = ["id", "detect", EngineNames.DuckDb, "tsql", EngineNames.SqlServer, EngineNames.Fabric, EngineNames.Postgres];
     private static readonly string[] EntryKeys = ["status", "min_version", "note", "test"];
 
     public static SupportMatrix LoadEmbedded(List<Diagnostic> diags) =>
@@ -92,8 +93,8 @@ public static class MatrixLoader
             if (ParseDetect(d.Value, out var rule, out var problem)) detect.Add(rule!);
             else Err(DiagnosticCatalog.InvalidValue, d, $"Row `{id}`: {problem}");
 
-        if (m.Get("duckdb") is not YamlScalar { Value: "native" })
-            Err(DiagnosticCatalog.InvalidValue, (YamlNode?)m.Get("duckdb") ?? m, $"Row `{id}`: `duckdb:` must be `native` (DuckDB is the canonical dialect).");
+        if (m.Get(EngineNames.DuckDb) is not YamlScalar { Value: "native" })
+            Err(DiagnosticCatalog.InvalidValue, (YamlNode?)m.Get(EngineNames.DuckDb) ?? m, $"Row `{id}`: `duckdb:` must be `native` (DuckDB is the canonical dialect).");
 
         var targets = new Dictionary<string, MatrixEntry>();
         if (m.Get("tsql") is { } tsql)
@@ -102,7 +103,7 @@ public static class MatrixLoader
             else
                 foreach (var e in tm.Entries)
                 {
-                    var keys = e.Key.Value switch { "any" => new[] { "sqlserver", "fabric" }, "sqlserver" or "fabric" => [e.Key.Value], _ => [] };
+                    var keys = e.Key.Value switch { "any" => new[] { EngineNames.SqlServer, EngineNames.Fabric }, EngineNames.SqlServer or EngineNames.Fabric => [e.Key.Value], _ => [] };
                     if (keys.Length == 0) { Err(DiagnosticCatalog.InvalidValue, e.Key, $"Row `{id}`: unknown tsql key `{e.Key.Value}`. Use any, sqlserver or fabric."); continue; }
                     if (ReadEntry(e.Value, id, e.Key.Value, file, diags) is { } entry) foreach (var k in keys) targets[k] = entry;
                 }

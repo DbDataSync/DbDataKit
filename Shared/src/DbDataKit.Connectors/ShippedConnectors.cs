@@ -9,6 +9,7 @@ using DbDataKit.Connections.MySql;
 using DbDataKit.Connections.Oracle;
 using DbDataKit.Connections.Postgres;
 using DbDataKit.Connections.SqlServer;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataKit.Connectors;
 
@@ -22,7 +23,7 @@ public static class ShippedConnectors
     public static ProviderRegistry Databases { get; } = new ProviderRegistry()
         .Register(new SqlServerProvider())
         .Register(new PostgresProvider())
-        .Register(new MySqlProvider(), "mariadb")
+        .Register(new MySqlProvider(), EngineNames.MariaDb)
         .Register(new OracleProvider())
         .Register(new DuckDbProvider())
         .Register(new FlightSqlProvider())
@@ -36,14 +37,14 @@ public static class ShippedConnectors
         new(ConnectionKinds.Smb, [FilesApi.Id]),
         new(ConnectionKinds.S3, [FilesApi.Id]),
         new(ConnectionKinds.AzureBlob, [FilesApi.Id]),
-        new("sqlserver", [DatabaseApi.Id]),
-        new("postgres", [DatabaseApi.Id]),
-        new("mysql", [DatabaseApi.Id]),
-        new("mariadb", [DatabaseApi.Id]),
-        new("oracle", [DatabaseApi.Id]),
-        new("duckdb", [DatabaseApi.Id]),
-        new("flightsql", [DatabaseApi.Id]),
-        new("odbc", [DatabaseApi.Id]),
+        new(EngineNames.SqlServer, [DatabaseApi.Id]),
+        new(EngineNames.Postgres, [DatabaseApi.Id]),
+        new(EngineNames.MySql, [DatabaseApi.Id]),
+        new(EngineNames.MariaDb, [DatabaseApi.Id]),
+        new(EngineNames.Oracle, [DatabaseApi.Id]),
+        new(EngineNames.DuckDb, [DatabaseApi.Id]),
+        new(EngineNames.FlightSql, [DatabaseApi.Id]),
+        new(EngineNames.Odbc, [DatabaseApi.Id]),
         new(ConnectionKinds.Http, [HttpApi.Id]),
     ];
 }

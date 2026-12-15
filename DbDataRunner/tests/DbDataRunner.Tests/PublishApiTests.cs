@@ -11,6 +11,7 @@ using DbDataKit.Runner;
 using DbDataKit.State;
 using DbDataKit.Web.Trust;
 using DbDataRunner.Server;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataRunner.Tests;
 
@@ -435,7 +436,7 @@ public sealed class PublishApiTests
         await using var h = new RunnerHarness();
         await h.StartAsync();
         using var publisher = await PublisherClient.PairAsync(h, "builder-a");
-        var task = SamplePackage.Task("load") with { Connections = [new ConnectionSlot("source", "sqlserver", Access: SlotAccess.Read), new ConnectionSlot("target", "postgres")] };
+        var task = SamplePackage.Task("load") with { Connections = [new ConnectionSlot("source", EngineNames.SqlServer, Access: SlotAccess.Read), new ConnectionSlot("target", EngineNames.Postgres)] };
         var package = FakePackage.Make("orders", "1", task);
         await package.UploadAllAsync(publisher);
         await publisher.JsonAsync(HttpMethod.Put, "/api/v1/bindings/prod/integration/orders", new { slots = new { source = "erp", target = "warehouse" } });

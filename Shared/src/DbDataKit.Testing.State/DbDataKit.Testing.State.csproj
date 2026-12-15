@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <PackageId>DbDataKit.Testing.State</PackageId>
-    <Description>The test state library for an xunit v3 suite: the theory data of the state engines over DbDataKit.Testing.State.Core, which makes each test a state database of its own on the run's engine (DBDATAKIT_TEST_STATE_ENGINE: postgres, mssql or sqlite).</Description>
+    <Description>The test state library for an xunit v3 suite: the theory data of the state engines over DbDataKit.Testing.State.Core, which makes each test a state database of its own on the run's engine (DBDATAKIT_TEST_STATE_ENGINE: postgres, sqlserver or sqlite).</Description>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="xunit.v3.extensibility.core" />

@@ -5,6 +5,7 @@ using DbDataGateway.Tests.Support;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.Extensions.Logging;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataGateway.Tests.Flight;
 
@@ -24,7 +25,7 @@ public class DriverTextLoggingTests
             ["Gateway:DataDirectory"] = dir,
             ["Gateway:Compression:Mode"] = "None",
             ["Gateway:LogDriverErrors"] = logDriverErrors ? "true" : "false",
-            ["Gateway:DataSources:duck:Provider"] = "duckdb",
+            ["Gateway:DataSources:duck:Provider"] = EngineNames.DuckDb,
             ["Gateway:DataSources:duck:ConnectionString"] = "Data Source=:memory:",
             ["Gateway:DataSources:duck:Classifier"] = "off",
         };

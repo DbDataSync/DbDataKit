@@ -2,6 +2,7 @@ using DbDataBuild.Cli;
 using DbDataBuild.Core;
 using DbDataBuild.Models;
 using static DbDataBuild.Tests.Unit.TestSupport;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;
 
@@ -38,17 +39,17 @@ public class ConnectionFilesTests
             var (config, diags) = Load(dir);
             Assert.DoesNotContain(diags, d => d.Severity == Severity.Error);
             var warehouse = config.Connections["warehouse"];
-            Assert.Equal("sqlserver", warehouse.Engine);
+            Assert.Equal(EngineNames.SqlServer, warehouse.Engine);
             Assert.Equal(17, warehouse.Version);
             Assert.Equal(4, warehouse.MaxParallel);
             Assert.Equal("Warehouse", warehouse.Info.Title);
             Assert.Equal("E01", warehouse.Parameters["store_id"].ToString() is { } s && s.Contains("E01") ? "E01" : "");
             Assert.False(warehouse.ReadOnly);
             var shop = config.Connections["shop"];
-            Assert.Equal("flightsql", shop.Engine);
+            Assert.Equal(EngineNames.FlightSql, shop.Engine);
             Assert.True(shop.ReadOnly);
             Assert.Equal("clickhouse", shop.Kind.Dialect);
-            Assert.Contains("sqlserver", config.Connections.Keys);      // a connection named after an engine still needs no file
+            Assert.Contains(EngineNames.SqlServer, config.Connections.Keys);      // a connection named after an engine still needs no file
         }
         finally { Directory.Delete(dir, true); }
     }

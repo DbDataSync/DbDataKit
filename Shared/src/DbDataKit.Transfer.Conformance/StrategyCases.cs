@@ -36,7 +36,7 @@ public static class StrategyCases
     /// <summary>A staged row: the written columns, the operation ('U' upsert, 'D' delete) and the ordinal.</summary>
     private static object?[] S(int id, string name, decimal amount, string op, long ordinal) => [id, name, amount, op, ordinal];
 
-    private static readonly string[] SqlServerOnly = ["sqlserver"];
+    private static readonly string[] SqlServerOnly = [EngineNames.SqlServer];
 
     private static readonly TransferSchema Pairs = new(
     [

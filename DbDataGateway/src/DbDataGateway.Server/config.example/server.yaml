@@ -77,7 +77,7 @@ compression: { mode: arrow, codec: zstd, level: 3, allowClientOverride: true }
 # The state database: the same section every DbData product reads (plan 29b). SQLite in the data directory (state.db) unless an engine is named.
 # 'dbdatakit-gateway state init --topology service|group|install' writes it; 'dbdatakit-gateway state show' says where each value came from.
 # state:
-#   engine: postgres                     # sqlite (the default), mssql or postgres
+#   engine: postgres                     # sqlite (the default), sqlserver or postgres
 #   connection: Host=db;Database=dbdatagateway_state;Username=gateway;Password=secret:state-db
 #   namespaces: { default: { schema: dbdatakit_gateway } }
 #   retention: { days: 30 }

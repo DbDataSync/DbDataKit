@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using DbDataKit.Config.Git;
 using DbDataKit.Web.Trust;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataGateway.Tests.Config;
 
@@ -46,7 +47,7 @@ public sealed partial class ManagementTests
         Assert.Equal(("Add data source scratch", "Ada"), (new GitCommitService(ConfigDirectory).GetHistory("connections", 1)[0].Message, new GitCommitService(ConfigDirectory).GetHistory("connections", 1)[0].AuthorName));
 
         var (_, list) = await OperationAsync(server, "data-source", "list", ServerRole.Admin, new { });
-        Assert.Contains(list!["data_sources"]!.AsArray(), d => (string)d!["name"]! == "scratch" && (string)d["engine"]! == "duckdb" && (bool)d["valid"]!);
+        Assert.Contains(list!["data_sources"]!.AsArray(), d => (string)d!["name"]! == "scratch" && (string)d["engine"]! == EngineNames.DuckDb && (bool)d["valid"]!);
         var (_, shown) = await OperationAsync(server, "data-source", "show", ServerRole.Admin, new { name = "scratch" });
         Assert.Equal(Scratch("scratch"), (string)shown!["text"]!);
         var version = (string)shown["version"]!;

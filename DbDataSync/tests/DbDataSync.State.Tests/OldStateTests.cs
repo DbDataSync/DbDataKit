@@ -96,7 +96,7 @@ public sealed class OldStateTests : IClassFixture<LibraryInstallFixture>, IDispo
     }
 
     [Theory]
-    [InlineData(StateEngineIds.MsSql)]
+    [InlineData(StateEngineIds.SqlServer)]
     [InlineData(StateEngineIds.Postgres)]
     public void AnOldDatabaseOnAServer_IsRefusedNamingTheDatabase(string engine)
     {

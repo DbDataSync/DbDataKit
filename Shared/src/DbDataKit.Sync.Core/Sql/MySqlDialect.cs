@@ -1,4 +1,5 @@
 using DbDataKit.Dialect;
+
 namespace DbDataKit.Sync.Core.Sql;
 
 /// <summary>
@@ -30,7 +31,7 @@ public sealed class MySqlDialect : SqlDialect
 
     private MySqlDialect() { }
 
-    private static readonly ISqlDialect Shared = DialectCatalog.Builtin.Get("mysql");
+    private static readonly ISqlDialect Shared = DialectCatalog.Builtin.Get(EngineNames.MySql);
 
     // Backticks, so SplitQualifiedName unwraps `a.b` the way QuoteIdentifier wraps it (the base class assumed double quotes here).
     protected override char IdentifierQuoteOpen => '`';

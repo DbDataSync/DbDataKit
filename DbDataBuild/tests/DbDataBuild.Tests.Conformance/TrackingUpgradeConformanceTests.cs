@@ -2,6 +2,7 @@ using DbDataBuild.Cli;
 using DbDataBuild.Execution;
 using DbDataBuild.State;
 using Xunit;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Conformance;
 
@@ -9,7 +10,7 @@ namespace DbDataBuild.Tests.Conformance;
 [Trait("Group", "apply")]
 public class TrackingUpgradeConformanceTests
 {
-    public static TheoryData<string> Engines => new() { "sqlserver", "postgres" };
+    public static TheoryData<string> Engines => new() { EngineNames.SqlServer, EngineNames.Postgres };
 
     [SkippableTheory, MemberData(nameof(Engines))]
     public async Task Tables_of_layout_three_get_the_connection_column_and_keep_their_rows(string name)
@@ -32,7 +33,7 @@ public class TrackingUpgradeConformanceTests
         try
         {
             Directory.CreateDirectory(Path.Combine(dir, "models"));
-            TestFiles.WriteAllText(Path.Combine(dir, "dbdatabuild.yml"), $"defaults: {{connections: [{name}]}}\ntracking: {{ connection: {name}, schema: {schema} }}\n" + (name == "postgres" ? "string_semantics:\n  case: sensitive\n  trailing_space: significant\n  collations:\n    default: { duckdb: NFC, postgres: C }\n" : ""));
+            TestFiles.WriteAllText(Path.Combine(dir, "dbdatabuild.yml"), $"defaults: {{connections: [{name}]}}\ntracking: {{ connection: {name}, schema: {schema} }}\n" + (name == EngineNames.Postgres ? "string_semantics:\n  case: sensitive\n  trailing_space: significant\n  collations:\n    default: { duckdb: NFC, postgres: C }\n" : ""));
 
             // the layout as it was: this layout, less the column, with the keys as they were, the version recorded as 3
             Ok(Cli("connection", "init", name, "--apply"), "init");
@@ -73,7 +74,7 @@ public class TrackingUpgradeConformanceTests
         finally
         {
             try { Directory.Delete(dir, true); } catch (IOException) { }
-            try { await engine.ExecAsync(name == "postgres" ? $"DROP SCHEMA IF EXISTS {Q(schema)} CASCADE" : $"DECLARE @s nvarchar(max) = N''; SELECT @s += N'DROP VIEW ' + QUOTENAME(SCHEMA_NAME(schema_id)) + N'.' + QUOTENAME(name) + N';' FROM sys.views WHERE schema_id = SCHEMA_ID('{schema}'); SELECT @s += N'DROP TABLE ' + QUOTENAME(SCHEMA_NAME(schema_id)) + N'.' + QUOTENAME(name) + N';' FROM sys.tables WHERE schema_id = SCHEMA_ID('{schema}'); EXEC(@s); DROP SCHEMA {Q(schema)}"); } catch (Exception) { }
+            try { await engine.ExecAsync(name == EngineNames.Postgres ? $"DROP SCHEMA IF EXISTS {Q(schema)} CASCADE" : $"DECLARE @s nvarchar(max) = N''; SELECT @s += N'DROP VIEW ' + QUOTENAME(SCHEMA_NAME(schema_id)) + N'.' + QUOTENAME(name) + N';' FROM sys.views WHERE schema_id = SCHEMA_ID('{schema}'); SELECT @s += N'DROP TABLE ' + QUOTENAME(SCHEMA_NAME(schema_id)) + N'.' + QUOTENAME(name) + N';' FROM sys.tables WHERE schema_id = SCHEMA_ID('{schema}'); EXEC(@s); DROP SCHEMA {Q(schema)}"); } catch (Exception) { }
         }
     }
 
@@ -97,13 +98,13 @@ public class TrackingUpgradeConformanceTests
         try
         {
             Directory.CreateDirectory(Path.Combine(dir, "models"));
-            TestFiles.WriteAllText(Path.Combine(dir, "dbdatabuild.yml"), $"defaults: {{connections: [{name}]}}\ntracking: {{ connection: {name}, schema: {schema} }}\n" + (name == "postgres" ? "string_semantics:\n  case: sensitive\n  trailing_space: significant\n  collations:\n    default: { duckdb: NFC, postgres: C }\n" : ""));
+            TestFiles.WriteAllText(Path.Combine(dir, "dbdatabuild.yml"), $"defaults: {{connections: [{name}]}}\ntracking: {{ connection: {name}, schema: {schema} }}\n" + (name == EngineNames.Postgres ? "string_semantics:\n  case: sensitive\n  trailing_space: significant\n  collations:\n    default: { duckdb: NFC, postgres: C }\n" : ""));
             Assert.Equal(0, Cli("connection", "init", name, "--apply").Exit);
 
             // the layout as it was: this layout without the two columns of layout five, recorded as four (the table of layout six is left: a store at four is not claimed whatever else it holds)
             foreach (var (table, column) in TrackingSchema.AddedInLayout5) await engine.ExecAsync($"ALTER TABLE {Q(schema)}.{Q(table)} DROP COLUMN {Q(column)}");
             await engine.ExecAsync($"DELETE FROM {Q(schema)}.{Q("tracking_version")} WHERE {Q("version")} IN (7, 8, 9, 10)");
-            await engine.ExecAsync($"INSERT INTO {Q(schema)}.{Q("tracking_version")} ({Q("version")}, {Q("tool_version")}, {Q("applied_utc")}) VALUES (4, 'old', {(name == "postgres" ? "now()" : "SYSUTCDATETIME()")})");
+            await engine.ExecAsync($"INSERT INTO {Q(schema)}.{Q("tracking_version")} ({Q("version")}, {Q("tool_version")}, {Q("applied_utc")}) VALUES (4, 'old', {(name == EngineNames.Postgres ? "now()" : "SYSUTCDATETIME()")})");
 
             // init never alters, so it does not claim the store: the version stays four and the tool says what to do
             Assert.Equal(0, Cli("connection", "init", name, "--apply").Exit);
@@ -120,7 +121,7 @@ public class TrackingUpgradeConformanceTests
         finally
         {
             try { Directory.Delete(dir, true); } catch (IOException) { }
-            try { await engine.ExecAsync(name == "postgres" ? $"DROP SCHEMA IF EXISTS {Q(schema)} CASCADE" : $"DECLARE @s nvarchar(max) = N''; SELECT @s += N'DROP VIEW ' + QUOTENAME(SCHEMA_NAME(schema_id)) + N'.' + QUOTENAME(name) + N';' FROM sys.views WHERE SCHEMA_NAME(schema_id) = N'{schema}'; EXEC(@s); SELECT @s = N''; SELECT @s += N'DROP TABLE ' + QUOTENAME(SCHEMA_NAME(schema_id)) + N'.' + QUOTENAME(name) + N';' FROM sys.tables WHERE SCHEMA_NAME(schema_id) = N'{schema}'; EXEC(@s); DROP SCHEMA [{schema}];"); } catch (Exception) { }
+            try { await engine.ExecAsync(name == EngineNames.Postgres ? $"DROP SCHEMA IF EXISTS {Q(schema)} CASCADE" : $"DECLARE @s nvarchar(max) = N''; SELECT @s += N'DROP VIEW ' + QUOTENAME(SCHEMA_NAME(schema_id)) + N'.' + QUOTENAME(name) + N';' FROM sys.views WHERE SCHEMA_NAME(schema_id) = N'{schema}'; EXEC(@s); SELECT @s = N''; SELECT @s += N'DROP TABLE ' + QUOTENAME(SCHEMA_NAME(schema_id)) + N'.' + QUOTENAME(name) + N';' FROM sys.tables WHERE SCHEMA_NAME(schema_id) = N'{schema}'; EXEC(@s); DROP SCHEMA [{schema}];"); } catch (Exception) { }
         }
     }
 
@@ -148,12 +149,12 @@ public class TrackingUpgradeConformanceTests
             await engine.ExecAsync($"DROP TABLE IF EXISTS {Q(schema)}.{Q(TrackingSchema.TableAddedInLayout7)}");
             foreach (var (table, column) in TrackingSchema.AddedInLayout7) await engine.ExecAsync($"ALTER TABLE {Q(schema)}.{Q(table)} DROP COLUMN {Q(column)}");
             await engine.ExecAsync($"DELETE FROM {Q(schema)}.{Q("tracking_version")} WHERE {Q("version")} IN (5, 6, 7, 8, 9, 10)");
-            await engine.ExecAsync($"INSERT INTO {Q(schema)}.{Q("tracking_version")} ({Q("version")}, {Q("tool_version")}, {Q("applied_utc")}) VALUES (5, 'old', {(name == "postgres" ? "now()" : "SYSUTCDATETIME()")})");
+            await engine.ExecAsync($"INSERT INTO {Q(schema)}.{Q("tracking_version")} ({Q("version")}, {Q("tool_version")}, {Q("applied_utc")}) VALUES (5, 'old', {(name == EngineNames.Postgres ? "now()" : "SYSUTCDATETIME()")})");
         }
         try
         {
             Directory.CreateDirectory(Path.Combine(dir, "models"));
-            TestFiles.WriteAllText(Path.Combine(dir, "dbdatabuild.yml"), $"defaults: {{connections: [{name}]}}\ntracking: {{ connection: {name}, schema: {schema} }}\n" + (name == "postgres" ? "string_semantics:\n  case: sensitive\n  trailing_space: significant\n  collations:\n    default: { duckdb: NFC, postgres: C }\n" : ""));
+            TestFiles.WriteAllText(Path.Combine(dir, "dbdatabuild.yml"), $"defaults: {{connections: [{name}]}}\ntracking: {{ connection: {name}, schema: {schema} }}\n" + (name == EngineNames.Postgres ? "string_semantics:\n  case: sensitive\n  trailing_space: significant\n  collations:\n    default: { duckdb: NFC, postgres: C }\n" : ""));
             Assert.Equal(0, Cli("connection", "init", name, "--apply").Exit);
             Assert.Equal(TrackingSchema.Version.ToString(), await Version());
 
@@ -179,7 +180,7 @@ public class TrackingUpgradeConformanceTests
         finally
         {
             try { Directory.Delete(dir, true); } catch (IOException) { }
-            try { await engine.ExecAsync(name == "postgres" ? $"DROP SCHEMA IF EXISTS {Q(schema)} CASCADE" : $"DECLARE @s nvarchar(max) = N''; SELECT @s += N'DROP VIEW ' + QUOTENAME(SCHEMA_NAME(schema_id)) + N'.' + QUOTENAME(name) + N';' FROM sys.views WHERE SCHEMA_NAME(schema_id) = N'{schema}'; EXEC(@s); SELECT @s = N''; SELECT @s += N'DROP TABLE ' + QUOTENAME(SCHEMA_NAME(schema_id)) + N'.' + QUOTENAME(name) + N';' FROM sys.tables WHERE SCHEMA_NAME(schema_id) = N'{schema}'; EXEC(@s); DROP SCHEMA [{schema}];"); } catch (Exception) { }
+            try { await engine.ExecAsync(name == EngineNames.Postgres ? $"DROP SCHEMA IF EXISTS {Q(schema)} CASCADE" : $"DECLARE @s nvarchar(max) = N''; SELECT @s += N'DROP VIEW ' + QUOTENAME(SCHEMA_NAME(schema_id)) + N'.' + QUOTENAME(name) + N';' FROM sys.views WHERE SCHEMA_NAME(schema_id) = N'{schema}'; EXEC(@s); SELECT @s = N''; SELECT @s += N'DROP TABLE ' + QUOTENAME(SCHEMA_NAME(schema_id)) + N'.' + QUOTENAME(name) + N';' FROM sys.tables WHERE SCHEMA_NAME(schema_id) = N'{schema}'; EXEC(@s); DROP SCHEMA [{schema}];"); } catch (Exception) { }
         }
     }
 
@@ -204,10 +205,10 @@ public class TrackingUpgradeConformanceTests
         try
         {
             Directory.CreateDirectory(Path.Combine(dir, "models"));
-            TestFiles.WriteAllText(Path.Combine(dir, "dbdatabuild.yml"), $"defaults: {{connections: [{name}]}}\ntracking: {{ connection: {name}, schema: {schema} }}\n" + (name == "postgres" ? "string_semantics:\n  case: sensitive\n  trailing_space: significant\n  collations:\n    default: { duckdb: NFC, postgres: C }\n" : ""));
+            TestFiles.WriteAllText(Path.Combine(dir, "dbdatabuild.yml"), $"defaults: {{connections: [{name}]}}\ntracking: {{ connection: {name}, schema: {schema} }}\n" + (name == EngineNames.Postgres ? "string_semantics:\n  case: sensitive\n  trailing_space: significant\n  collations:\n    default: { duckdb: NFC, postgres: C }\n" : ""));
             Assert.Equal(0, Cli("connection", "init", name, "--apply").Exit);
             Assert.Equal(TrackingSchema.Version.ToString(), await Version());
-            await engine.ExecAsync($"INSERT INTO {Q(schema)}.{Q("migration_log")} ({Q("connection")}, {Q("plan_id")}, {Q("plan_hash")}, {Q("plan_text")}, {Q("applied_by")}, {Q("applied_utc")}, {Q("status")}) VALUES ('{name}', 'ref-old', '{new string('a', 64)}', 'text', 'me', {(name == "postgres" ? "now()" : "SYSUTCDATETIME()")}, 'completed')");
+            await engine.ExecAsync($"INSERT INTO {Q(schema)}.{Q("migration_log")} ({Q("connection")}, {Q("plan_id")}, {Q("plan_hash")}, {Q("plan_text")}, {Q("applied_by")}, {Q("applied_utc")}, {Q("status")}) VALUES ('{name}', 'ref-old', '{new string('a', 64)}', 'text', 'me', {(name == EngineNames.Postgres ? "now()" : "SYSUTCDATETIME()")}, 'completed')");
 
             // the layout as it was
             await engine.ExecAsync($"DROP TABLE {Q(schema)}.{Q(TrackingSchema.TableAddedInLayout7)}");
@@ -233,7 +234,7 @@ public class TrackingUpgradeConformanceTests
         finally
         {
             try { Directory.Delete(dir, true); } catch (IOException) { }
-            try { await engine.ExecAsync(name == "postgres" ? $"DROP SCHEMA IF EXISTS {Q(schema)} CASCADE" : $"DECLARE @s nvarchar(max) = N''; SELECT @s += N'DROP VIEW ' + QUOTENAME(SCHEMA_NAME(schema_id)) + N'.' + QUOTENAME(name) + N';' FROM sys.views WHERE schema_id = SCHEMA_ID('{schema}'); EXEC(@s); SELECT @s = N''; SELECT @s += N'DROP TABLE ' + QUOTENAME(SCHEMA_NAME(schema_id)) + N'.' + QUOTENAME(name) + N';' FROM sys.tables WHERE schema_id = SCHEMA_ID('{schema}'); EXEC(@s); DROP SCHEMA [{schema}];"); } catch (Exception) { }
+            try { await engine.ExecAsync(name == EngineNames.Postgres ? $"DROP SCHEMA IF EXISTS {Q(schema)} CASCADE" : $"DECLARE @s nvarchar(max) = N''; SELECT @s += N'DROP VIEW ' + QUOTENAME(SCHEMA_NAME(schema_id)) + N'.' + QUOTENAME(name) + N';' FROM sys.views WHERE schema_id = SCHEMA_ID('{schema}'); EXEC(@s); SELECT @s = N''; SELECT @s += N'DROP TABLE ' + QUOTENAME(SCHEMA_NAME(schema_id)) + N'.' + QUOTENAME(name) + N';' FROM sys.tables WHERE schema_id = SCHEMA_ID('{schema}'); EXEC(@s); DROP SCHEMA [{schema}];"); } catch (Exception) { }
         }
     }
 
@@ -255,13 +256,13 @@ public class TrackingUpgradeConformanceTests
         var ddl = TrackingDdl.For(name);
         string Q(string id) => ddl.Quote(id);
         async Task<string> Version() => (await engine.RowsAsync($"SELECT CAST(MAX({Q("version")}) AS VARCHAR(10)) FROM {Q(schema)}.{Q("tracking_version")}")).Single();
-        var timestamp = name == "postgres" ? "now()" : "SYSUTCDATETIME()";
+        var timestamp = name == EngineNames.Postgres ? "now()" : "SYSUTCDATETIME()";
         try
         {
             Directory.CreateDirectory(Path.Combine(dir, "models/src"));
             Directory.CreateDirectory(Path.Combine(dir, "models/staging"));
             Directory.CreateDirectory(Path.Combine(dir, "models/marts"));
-            TestFiles.WriteAllText(Path.Combine(dir, "dbdatabuild.yml"), $"defaults: {{connections: [{name}]}}\ntracking: {{ connection: {name}, schema: {schema} }}\n" + (name == "postgres" ? "string_semantics:\n  case: sensitive\n  trailing_space: significant\n  collations:\n    default: { duckdb: NFC, postgres: C }\n" : ""));
+            TestFiles.WriteAllText(Path.Combine(dir, "dbdatabuild.yml"), $"defaults: {{connections: [{name}]}}\ntracking: {{ connection: {name}, schema: {schema} }}\n" + (name == EngineNames.Postgres ? "string_semantics:\n  case: sensitive\n  trailing_space: significant\n  collations:\n    default: { duckdb: NFC, postgres: C }\n" : ""));
             TestFiles.WriteAllText(Path.Combine(dir, "models/src/t.yml"), "name: src.t\nkind: mapped\ncolumns:\n  - {name: id, type: BIGINT, nullable: false}\n");
             TestFiles.WriteAllText(Path.Combine(dir, "models/staging/v1.yml"), "name: staging.v1\nkind: view\ncolumns:\n  - {name: id, type: BIGINT, nullable: false}\n");
             TestFiles.WriteAllText(Path.Combine(dir, "models/staging/v1.sql"), "SELECT id FROM src.t\n");
@@ -298,13 +299,13 @@ public class TrackingUpgradeConformanceTests
             Assert.Equal(0, Cli("connection", "init", name, "--upgrade", "--apply").Exit);
             Assert.Equal(TrackingSchema.Version.ToString(), await Version());
             Assert.Equal(0, Cli("connection", "init", name, "--upgrade", "--apply").Exit);
-            Assert.Equal(["marts.old|"], await engine.RowsAsync($"SELECT {Q("subject")} + '|' + COALESCE({Q("model_kind")}, '') FROM {Q(schema)}.{Q("metadata_current")}".Replace(" + ", name == "postgres" ? " || " : " + ")));
+            Assert.Equal(["marts.old|"], await engine.RowsAsync($"SELECT {Q("subject")} + '|' + COALESCE({Q("model_kind")}, '') FROM {Q(schema)}.{Q("metadata_current")}".Replace(" + ", name == EngineNames.Postgres ? " || " : " + ")));
 
             // a publish writes the kind beside each model document and the dependencies as rows, direct and through others
             var published = Cli("connection", "publish", name);
             Assert.True(published.Exit == 0, published.Out + published.Err);
-            Assert.Equal(["marts.v2|view", "src.t|mapped", "staging.v1|view"], (await engine.RowsAsync($"SELECT {Q("subject")} + '|' + {Q("model_kind")} FROM {Q(schema)}.{Q("metadata_current")} WHERE {Q("model_kind")} IS NOT NULL ORDER BY 1".Replace(" + ", name == "postgres" ? " || " : " + "))));
-            var rows = await engine.RowsAsync($"SELECT {Q("subject")} + '>' + {Q("depends_on")} + '|' + {Q("depends_on_category")} + '|' + {Q("depends_on_kind")} + '|' + CAST({Q("depth")} AS VARCHAR(5)) FROM {Q(schema)}.{Q("metadata_dependency")} ORDER BY 1".Replace(" + ", name == "postgres" ? " || " : " + "));
+            Assert.Equal(["marts.v2|view", "src.t|mapped", "staging.v1|view"], (await engine.RowsAsync($"SELECT {Q("subject")} + '|' + {Q("model_kind")} FROM {Q(schema)}.{Q("metadata_current")} WHERE {Q("model_kind")} IS NOT NULL ORDER BY 1".Replace(" + ", name == EngineNames.Postgres ? " || " : " + "))));
+            var rows = await engine.RowsAsync($"SELECT {Q("subject")} + '>' + {Q("depends_on")} + '|' + {Q("depends_on_category")} + '|' + {Q("depends_on_kind")} + '|' + CAST({Q("depth")} AS VARCHAR(5)) FROM {Q(schema)}.{Q("metadata_dependency")} ORDER BY 1".Replace(" + ", name == EngineNames.Postgres ? " || " : " + "));
             Assert.Equal(["marts.v2>src.t|model|mapped|2", "marts.v2>staging.v1|model|view|1", "staging.v1>src.t|model|mapped|1"], rows);
             var again = Cli("connection", "publish", name);
             Assert.Contains("dependencies of 0 model(s) written", again.Out);                                   // nothing changed, nothing is written
@@ -312,12 +313,12 @@ public class TrackingUpgradeConformanceTests
         finally
         {
             try { Directory.Delete(dir, true); } catch (IOException) { }
-            try { await engine.ExecAsync(name == "postgres" ? $"DROP SCHEMA IF EXISTS {Q(schema)} CASCADE" : $"DECLARE @s nvarchar(max) = N''; SELECT @s += N'DROP VIEW ' + QUOTENAME(SCHEMA_NAME(schema_id)) + N'.' + QUOTENAME(name) + N';' FROM sys.views WHERE schema_id = SCHEMA_ID('{schema}'); SELECT @s += N'DROP TABLE ' + QUOTENAME(SCHEMA_NAME(schema_id)) + N'.' + QUOTENAME(name) + N';' FROM sys.tables WHERE schema_id = SCHEMA_ID('{schema}'); EXEC(@s); DROP SCHEMA {Q(schema)}"); } catch (Exception) { }
+            try { await engine.ExecAsync(name == EngineNames.Postgres ? $"DROP SCHEMA IF EXISTS {Q(schema)} CASCADE" : $"DECLARE @s nvarchar(max) = N''; SELECT @s += N'DROP VIEW ' + QUOTENAME(SCHEMA_NAME(schema_id)) + N'.' + QUOTENAME(name) + N';' FROM sys.views WHERE schema_id = SCHEMA_ID('{schema}'); SELECT @s += N'DROP TABLE ' + QUOTENAME(SCHEMA_NAME(schema_id)) + N'.' + QUOTENAME(name) + N';' FROM sys.tables WHERE schema_id = SCHEMA_ID('{schema}'); EXEC(@s); DROP SCHEMA {Q(schema)}"); } catch (Exception) { }
         }
     }
 
     private static Task RenameColumn(Engine engine, string name, string schema, string table, string from, string to) =>
-        engine.ExecAsync(name == "postgres" ? $"ALTER TABLE \"{schema}\".\"{table}\" RENAME COLUMN \"{from}\" TO \"{to}\"" : $"EXEC sp_rename '[{schema}].[{table}].[{from}]', '{to}', 'COLUMN'");
+        engine.ExecAsync(name == EngineNames.Postgres ? $"ALTER TABLE \"{schema}\".\"{table}\" RENAME COLUMN \"{from}\" TO \"{to}\"" : $"EXEC sp_rename '[{schema}].[{table}].[{from}]', '{to}', 'COLUMN'");
 
     [SkippableTheory, MemberData(nameof(Engines))]
     public async Task A_store_of_layout_eight_gets_the_subject_kind_column_and_its_mapped_models_become_models_from_the_upgrade(string name)
@@ -336,14 +337,14 @@ public class TrackingUpgradeConformanceTests
         var schema = "dbdatabuild_up9_" + Guid.NewGuid().ToString("N")[..6];
         var ddl = TrackingDdl.For(name);
         string Q(string id) => ddl.Quote(id);
-        string Concat(string sql) => sql.Replace(" + ", name == "postgres" ? " || " : " + ");
+        string Concat(string sql) => sql.Replace(" + ", name == EngineNames.Postgres ? " || " : " + ");
         async Task<string> Version() => (await engine.RowsAsync($"SELECT CAST(MAX({Q("version")}) AS VARCHAR(10)) FROM {Q(schema)}.{Q("tracking_version")}")).Single();
-        var timestamp = name == "postgres" ? "now()" : "SYSUTCDATETIME()";
+        var timestamp = name == EngineNames.Postgres ? "now()" : "SYSUTCDATETIME()";
         try
         {
             Directory.CreateDirectory(Path.Combine(dir, "models/src"));
             Directory.CreateDirectory(Path.Combine(dir, "models/marts"));
-            TestFiles.WriteAllText(Path.Combine(dir, "dbdatabuild.yml"), $"defaults: {{connections: [{name}]}}\ntracking: {{ connection: {name}, schema: {schema} }}\n" + (name == "postgres" ? "string_semantics:\n  case: sensitive\n  trailing_space: significant\n  collations:\n    default: { duckdb: NFC, postgres: C }\n" : ""));
+            TestFiles.WriteAllText(Path.Combine(dir, "dbdatabuild.yml"), $"defaults: {{connections: [{name}]}}\ntracking: {{ connection: {name}, schema: {schema} }}\n" + (name == EngineNames.Postgres ? "string_semantics:\n  case: sensitive\n  trailing_space: significant\n  collations:\n    default: { duckdb: NFC, postgres: C }\n" : ""));
             TestFiles.WriteAllText(Path.Combine(dir, "models/src/t.yml"), "name: src.t\ntitle: A table\nkind: mapped\ncolumns:\n  - {name: id, type: BIGINT, nullable: false}\n");
             TestFiles.WriteAllText(Path.Combine(dir, "models/marts/v1.yml"), "name: marts.v1\nkind: view\ncolumns:\n  - {name: id, type: BIGINT, nullable: false}\n");
             TestFiles.WriteAllText(Path.Combine(dir, "models/marts/v1.sql"), "SELECT id FROM src.t\n");
@@ -360,7 +361,7 @@ public class TrackingUpgradeConformanceTests
             // the dependency table as it was: no category column, the kind (model, mapped, native, macro, unknown) never null
             Assert.Equal(["marts.v1>src.t|model|mapped|1"], await engine.RowsAsync(Concat($"SELECT {Q("subject")} + '>' + {Q("depends_on")} + '|' + {Q("depends_on_category")} + '|' + {Q("depends_on_kind")} + '|' + CAST({Q("depth")} AS VARCHAR(5)) FROM {Q(schema)}.{Q("metadata_dependency")}")));
             await engine.ExecAsync($"ALTER TABLE {Q(schema)}.{Q("metadata_dependency")} DROP COLUMN {Q(TrackingSchema.DependencyCategoryColumn)}");
-            await engine.ExecAsync(name == "postgres" ? $"ALTER TABLE {Q(schema)}.{Q("metadata_dependency")} ALTER COLUMN {Q("depends_on_kind")} SET NOT NULL" : $"ALTER TABLE {Q(schema)}.{Q("metadata_dependency")} ALTER COLUMN {Q("depends_on_kind")} varchar(128) NOT NULL");
+            await engine.ExecAsync(name == EngineNames.Postgres ? $"ALTER TABLE {Q(schema)}.{Q("metadata_dependency")} ALTER COLUMN {Q("depends_on_kind")} SET NOT NULL" : $"ALTER TABLE {Q(schema)}.{Q("metadata_dependency")} ALTER COLUMN {Q("depends_on_kind")} varchar(128) NOT NULL");
             await engine.ExecAsync($"DELETE FROM {Q(schema)}.{Q("tracking_version")} WHERE {Q("version")} IN (9, 10)");
             await engine.ExecAsync($"INSERT INTO {Q(schema)}.{Q("tracking_version")} ({Q("version")}, {Q("tool_version")}, {Q("applied_utc")}) VALUES (8, 'old', {timestamp})");
 
@@ -397,7 +398,7 @@ public class TrackingUpgradeConformanceTests
         finally
         {
             try { Directory.Delete(dir, true); } catch (IOException) { }
-            try { await engine.ExecAsync(name == "postgres" ? $"DROP SCHEMA IF EXISTS {Q(schema)} CASCADE" : $"DECLARE @s nvarchar(max) = N''; SELECT @s += N'DROP VIEW ' + QUOTENAME(SCHEMA_NAME(schema_id)) + N'.' + QUOTENAME(name) + N';' FROM sys.views WHERE schema_id = SCHEMA_ID('{schema}'); SELECT @s += N'DROP TABLE ' + QUOTENAME(SCHEMA_NAME(schema_id)) + N'.' + QUOTENAME(name) + N';' FROM sys.tables WHERE schema_id = SCHEMA_ID('{schema}'); EXEC(@s); DROP SCHEMA {Q(schema)}"); } catch (Exception) { }
+            try { await engine.ExecAsync(name == EngineNames.Postgres ? $"DROP SCHEMA IF EXISTS {Q(schema)} CASCADE" : $"DECLARE @s nvarchar(max) = N''; SELECT @s += N'DROP VIEW ' + QUOTENAME(SCHEMA_NAME(schema_id)) + N'.' + QUOTENAME(name) + N';' FROM sys.views WHERE schema_id = SCHEMA_ID('{schema}'); SELECT @s += N'DROP TABLE ' + QUOTENAME(SCHEMA_NAME(schema_id)) + N'.' + QUOTENAME(name) + N';' FROM sys.tables WHERE schema_id = SCHEMA_ID('{schema}'); EXEC(@s); DROP SCHEMA {Q(schema)}"); } catch (Exception) { }
         }
     }
 }

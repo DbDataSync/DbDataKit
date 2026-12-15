@@ -10,6 +10,7 @@ using DbDataGateway.Tests.Support;
 using DuckDB.NET.Data;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataGateway.Tests.Flight;
 
@@ -56,7 +57,7 @@ public sealed class MetadataGoldenTests : IAsyncLifetime
             ["Gateway:Management:Enabled"] = "false",   // the management API is https only and on by default (plan 33 D15); not the subject here
             ["Gateway:DataDirectory"] = _dir,
             ["Gateway:Compression:Mode"] = "None",
-            ["Gateway:DataSources:gduck:Provider"] = "duckdb",
+            ["Gateway:DataSources:gduck:Provider"] = EngineNames.DuckDb,
             ["Gateway:DataSources:gduck:ConnectionString"] = $"Data Source={db}",
             ["Gateway:DataSources:gduck:Classifier"] = "off",
         };
@@ -65,7 +66,7 @@ public sealed class MetadataGoldenTests : IAsyncLifetime
             File.WriteAllText(Path.Combine(_dir, "people.csv"), "name,age,joined\r\nAda,36,2020-01-02\r\nGrace,45,2019-05-06\r\n");
             File.WriteAllText(Path.Combine(_dir, "orders.csv"), "id,total\r\n1,10.5\r\n");
             settings["Gateway:Worker:Path"] = WorkerBuild.EnsurePublished();
-            settings["Gateway:DataSources:gtext:Provider"] = "odbc";
+            settings["Gateway:DataSources:gtext:Provider"] = EngineNames.Odbc;
             settings["Gateway:DataSources:gtext:Bitness"] = "x86";
             settings["Gateway:DataSources:gtext:ConnectionString"] = $"Driver={{Microsoft Text Driver (*.txt; *.csv)}};Dbq={_dir};Extensions=asc,csv,tab,txt;";
         }

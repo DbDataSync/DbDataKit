@@ -1,6 +1,7 @@
 using DbDataKit.Serving.Conformance;
 using DbDataGateway.Server.Serving;
 using DbDataGateway.Tests.Config;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataGateway.Tests.Serving;
 
@@ -12,7 +13,7 @@ namespace DbDataGateway.Tests.Serving;
 [Collection(ProcessStateCollection.Name)]
 public sealed class StoreAccessConformanceTests
 {
-    public static IEnumerable<object[]> Engines => [["mssql"], ["postgres"]];
+    public static IEnumerable<object[]> Engines => [[EngineNames.SqlServer], [EngineNames.Postgres]];
 
     private static readonly string[] People = ["ada", "bea", "cy", "dee"];
 

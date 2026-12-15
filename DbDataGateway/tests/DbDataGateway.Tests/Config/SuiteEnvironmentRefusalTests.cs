@@ -1,6 +1,7 @@
 using DbDataKit.Cli;
 using DbDataKit.State;
 using DbDataGateway.Server.Hosting;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataGateway.Tests.Config;
 
@@ -82,7 +83,7 @@ public sealed class GatewayPrefixRefusalTests
     [Fact]
     public async Task The_other_DBDATAKIT_variables_of_the_suite_are_not_refused()
     {
-        using var env = new EnvScope(("DBDATAKIT_Gateway__Management__Port", "9000"), ("DBDATAKIT_DATA", Path.GetTempPath()), ("DBDATAKIT_URL", "https://localhost:8480"), ("DBDATAKIT_STATE_ENGINE", "postgres"));
+        using var env = new EnvScope(("DBDATAKIT_Gateway__Management__Port", "9000"), ("DBDATAKIT_DATA", Path.GetTempPath()), ("DBDATAKIT_URL", "https://localhost:8480"), ("DBDATAKIT_STATE_ENGINE", EngineNames.Postgres));
 
         var (exit, _) = await RunWithProcessEnvironment("help");
 

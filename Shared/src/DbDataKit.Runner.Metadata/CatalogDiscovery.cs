@@ -1,5 +1,6 @@
 using DbDataKit.Catalog;
 using DbDataKit.Metadata;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataKit.Runner.Metadata;
 
@@ -24,7 +25,7 @@ public static class CatalogDiscovery
     /// <summary>Schemas an engine keeps for itself, never offered as a place for a project's tables.</summary>
     private static readonly HashSet<string> SystemSchemas = new(StringComparer.OrdinalIgnoreCase)
     {
-        "information_schema", "pg_catalog", "pg_toast", "sys", "guest", "mysql", "performance_schema",
+        "information_schema", "pg_catalog", "pg_toast", "sys", "guest", EngineNames.MySql, "performance_schema",
         "db_owner", "db_accessadmin", "db_securityadmin", "db_ddladmin", "db_backupoperator", "db_datareader", "db_datawriter", "db_denydatareader", "db_denydatawriter",
         "SYSTEM", "SYSAUX", "OUTLN", "XDB", "CTXSYS", "MDSYS", "ORDSYS", "ORDDATA", "OLAPSYS", "WMSYS", "DBSNMP", "APPQOSSYS", "AUDSYS", "GSMADMIN_INTERNAL", "LBACSYS", "DVSYS", "OJVMSYS", "DBSFWUSER", "REMOTE_SCHEDULER_AGENT", "ANONYMOUS",
         "XS$NULL", "GSMCATUSER", "GSMUSER", "SYSBACKUP", "SYSDG", "SYSKM", "SYSRAC", "DIP", "MDDATA", "ORACLE_OCM", "SI_INFORMTN_SCHEMA", "GGSYS", "PDBADMIN",

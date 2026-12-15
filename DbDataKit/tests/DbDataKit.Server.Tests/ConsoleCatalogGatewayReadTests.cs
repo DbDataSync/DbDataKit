@@ -10,6 +10,7 @@ using DbDataWorkspace.Server;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataKit.Server.Tests;
 
@@ -85,7 +86,7 @@ public sealed class ConsoleCatalogGatewayReadTests : IAsyncLifetime
             if (name is not ("warehouse" or "legacy")) return Results.Json(new { error = $"There is no data source '{name}'." }, statusCode: 404);
             return Results.Json(new JsonObject
             {
-                ["data_source"] = name, ["engine"] = "postgres", ["truncated"] = false,
+                ["data_source"] = name, ["engine"] = EngineNames.Postgres, ["truncated"] = false,
                 ["tables"] = new JsonArray(new JsonObject
                 {
                     ["schema"] = "public", ["name"] = table, ["kind"] = "table",

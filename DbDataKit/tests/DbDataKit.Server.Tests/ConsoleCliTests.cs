@@ -2,6 +2,7 @@ using System.Text.Json.Nodes;
 using DbDataKit.Server;
 using DbDataKit.Cli;
 using DbDataKit.State;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataKit.Server.Tests;
 
@@ -37,19 +38,19 @@ public sealed class ConsoleCliTests : IDisposable
     [Fact]
     public async Task State_grants_prints_the_statements_a_login_needs_for_the_consoles_modules_and_only_for_servers()
     {
-        var runtime = await Run("state", "grants", "--login", "console_svc", "--engine", "postgres");
+        var runtime = await Run("state", "grants", "--login", "console_svc", "--engine", EngineNames.Postgres);
         Assert.Equal(0, runtime.Exit);
         Assert.Contains("GRANT USAGE ON SCHEMA dbdatakit_identity TO console_svc;", runtime.Out);
         Assert.Contains("GRANT USAGE ON SCHEMA dbdatakit_notifications TO console_svc;", runtime.Out);
         Assert.DoesNotContain("CREATE", runtime.Out);
         Assert.DoesNotContain("dbdatakit_definitions", runtime.Out);   // a module the console does not use
 
-        var migrate = await Run("state", "grants", "--login", "console_admin", "--engine", "mssql", "--migrate");
+        var migrate = await Run("state", "grants", "--login", "console_admin", "--engine", EngineNames.SqlServer, "--migrate");
         Assert.Equal(0, migrate.Exit);
         Assert.Contains("GRANT CREATE TABLE, CREATE SCHEMA TO [console_admin];", migrate.Out);
 
-        Assert.Equal(2, (await Run("state", "grants", "--login", "x; DROP TABLE y", "--engine", "postgres")).Exit);
-        var own = await Run("state", "grants", "--engine", "postgres");   // no --login: the console's own login
+        Assert.Equal(2, (await Run("state", "grants", "--login", "x; DROP TABLE y", "--engine", EngineNames.Postgres)).Exit);
+        var own = await Run("state", "grants", "--engine", EngineNames.Postgres);   // no --login: the console's own login
         Assert.Equal(0, own.Exit);
         Assert.Contains("-- login dbdatakit_console", own.Out);
         Assert.Contains("TO dbdatakit_console;", own.Out);
@@ -84,9 +85,9 @@ public sealed class ConsoleCliTests : IDisposable
         Assert.Contains("nothing is pending", tested.Out);
 
         Assert.Equal(2, (await Run("state", "test", "--repo", directory, "--bogus")).Exit);
-        Assert.Equal(DbDataKit.State.Cli.StateExit.Settings, (await Run("state", "test", "--repo", directory, "--engine", "oracle")).Exit);
+        Assert.Equal(DbDataKit.State.Cli.StateExit.Settings, (await Run("state", "test", "--repo", directory, "--engine", EngineNames.Oracle)).Exit);
         // a server engine with no connection: no variable names one
-        Assert.Equal(DbDataKit.State.Cli.StateExit.Settings, await ConsoleCli.Router(_ => null).RunAsync(["state", "show", "--repo", directory, "--engine", "postgres"], new CliContext(TextWriter.Null, TextWriter.Null, TextReader.Null)));
+        Assert.Equal(DbDataKit.State.Cli.StateExit.Settings, await ConsoleCli.Router(_ => null).RunAsync(["state", "show", "--repo", directory, "--engine", EngineNames.Postgres], new CliContext(TextWriter.Null, TextWriter.Null, TextReader.Null)));
     }
 
     [Fact]

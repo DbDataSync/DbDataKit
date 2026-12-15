@@ -1,6 +1,7 @@
 using DbDataBuild.Core;
 using DbDataBuild.Sql.Matrix;
 using DbDataKit.Sql.Polyglot;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;
 
@@ -8,7 +9,7 @@ public class MatrixLinterTests
 {
     private static readonly SupportMatrix Matrix = MatrixLoader.LoadEmbedded([]);
     private static readonly MatrixLinter Linter = new(Matrix);
-    private static readonly string[] All = ["sqlserver", "fabric", "postgres"];
+    private static readonly string[] All = [EngineNames.SqlServer, EngineNames.Fabric, EngineNames.Postgres];
 
     private static IReadOnlyList<Diagnostic> Lint(string sql, params string[] targets) =>
         Linter.Lint(sql, "models/m.sql", targets.Length == 0 ? All : targets);
@@ -162,27 +163,27 @@ public class MatrixLinterTests
     public void Severity_follows_status_per_target()
     {
         const string qualify = "SELECT a FROM t QUALIFY ROW_NUMBER() OVER (ORDER BY a) = 1";
-        Assert.Contains(Lint(qualify, "fabric"), d => d.Code == "DDB-304" && d.Severity == Severity.Warning);
-        Assert.Contains(Lint(qualify, "sqlserver"), d => d.Code == "DDB-303" && d.Severity == Severity.Note);
-        Assert.DoesNotContain(Lint(qualify, "sqlserver"), d => d.Severity == Severity.Error);
-        Assert.Contains(Lint("SELECT a, COUNT(*) FROM t GROUP BY 1", "sqlserver"), d => d.Code == "DDB-301" && d.Severity == Severity.Error);
-        Assert.Contains(Lint("SELECT a / b FROM t", "sqlserver"), d => d.Code == "DDB-302" && d.Severity == Severity.Warning);
-        Assert.Contains(Lint("SELECT [1] AS l", "postgres"), d => d.Code == "DDB-304");
+        Assert.Contains(Lint(qualify, EngineNames.Fabric), d => d.Code == "DDB-304" && d.Severity == Severity.Warning);
+        Assert.Contains(Lint(qualify, EngineNames.SqlServer), d => d.Code == "DDB-303" && d.Severity == Severity.Note);
+        Assert.DoesNotContain(Lint(qualify, EngineNames.SqlServer), d => d.Severity == Severity.Error);
+        Assert.Contains(Lint("SELECT a, COUNT(*) FROM t GROUP BY 1", EngineNames.SqlServer), d => d.Code == "DDB-301" && d.Severity == Severity.Error);
+        Assert.Contains(Lint("SELECT a / b FROM t", EngineNames.SqlServer), d => d.Code == "DDB-302" && d.Severity == Severity.Warning);
+        Assert.Contains(Lint("SELECT [1] AS l", EngineNames.Postgres), d => d.Code == "DDB-304");
     }
 
     [Fact]
     public void Only_declared_targets_are_evaluated()
     {
         const string ordinal = "SELECT a, COUNT(*) FROM t GROUP BY 1";
-        Assert.Empty(Lint(ordinal, "postgres"));
-        Assert.Contains(Lint(ordinal, "sqlserver"), d => d.Code == "DDB-301" && d.Found.Contains("on sqlserver"));
-        Assert.DoesNotContain(Lint(ordinal, "sqlserver"), d => d.Found.Contains("on postgres"));
+        Assert.Empty(Lint(ordinal, EngineNames.Postgres));
+        Assert.Contains(Lint(ordinal, EngineNames.SqlServer), d => d.Code == "DDB-301" && d.Found.Contains("on sqlserver"));
+        Assert.DoesNotContain(Lint(ordinal, EngineNames.SqlServer), d => d.Found.Contains("on postgres"));
     }
 
     [Fact]
     public void Min_version_is_reported_as_a_warning_with_the_version()
     {
-        var d = Assert.Single(Lint("SELECT * FROM t WHERE REGEXP_MATCHES(s, 'a')", "sqlserver"), x => x.Code == "DDB-308");
+        var d = Assert.Single(Lint("SELECT * FROM t WHERE REGEXP_MATCHES(s, 'a')", EngineNames.SqlServer), x => x.Code == "DDB-308");
         Assert.Contains("17", d.Found);
         Assert.Equal(Severity.Warning, d.Severity);
     }
@@ -213,7 +214,7 @@ public class MatrixLinterTests
     [Fact]
     public void Findings_carry_the_line_of_the_construct()
     {
-        var d = Assert.Single(Lint("SELECT 1 AS one,\n  a / b AS x\nFROM t", "sqlserver"), x => x.Code == "DDB-302");
+        var d = Assert.Single(Lint("SELECT 1 AS one,\n  a / b AS x\nFROM t", EngineNames.SqlServer), x => x.Code == "DDB-302");
         Assert.Equal("models/m.sql", d.Location.File);
         Assert.Equal(2, d.Location.Line);
     }
@@ -222,7 +223,7 @@ public class MatrixLinterTests
     public void Clause_level_findings_point_at_their_clause()
     {
         const string sql = "SELECT a, b\nFROM t\nGROUP BY 1\nQUALIFY ROW_NUMBER() OVER (PARTITION BY a ORDER BY b) = 1\nORDER BY a";
-        var diags = Lint(sql, "sqlserver");
+        var diags = Lint(sql, EngineNames.SqlServer);
         Assert.Equal(4, Assert.Single(diags, d => d.Found.Contains("`syntax.qualify`")).Location.Line);
         // polyglot attaches no span to literals, so a clause made only of literals (GROUP BY 1) falls back to the select's first span.
         Assert.True(Assert.Single(diags, d => d.Found.Contains("`syntax.group_by_ordinal`")).Location.Line >= 1);

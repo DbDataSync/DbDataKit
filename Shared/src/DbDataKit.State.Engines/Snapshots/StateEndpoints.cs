@@ -21,7 +21,7 @@ public sealed record StateEndpoint(StateSettings Settings, string? SqliteFile = 
 
     internal static string EngineName(string engine) => engine switch
     {
-        StateEngineIds.MsSql => "SQL Server",
+        StateEngineIds.SqlServer => "SQL Server",
         StateEngineIds.Postgres => "PostgreSQL",
         _ => "SQLite",
     };

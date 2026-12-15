@@ -5,22 +5,22 @@ gives the test a way to look inside it, and drops it when the test ends. A test 
 
 ## The run's engine
 
-`DBDATAKIT_TEST_STATE_ENGINE` chooses the engine of the whole run: `postgres` (when it is not set), `mssql` or `sqlite`. The same suite runs on
+`DBDATAKIT_TEST_STATE_ENGINE` chooses the engine of the whole run: `postgres` (when it is not set), `sqlserver` or `sqlite`. The same suite runs on
 another engine with nothing in the tests changed:
 
 ```bash
 eval "$(testenv/testenv.sh env dbdatakit)"
 dotnet test --project tests/DbDataRunner.Tests                                    # PostgreSQL
-DBDATAKIT_TEST_STATE_ENGINE=mssql dotnet test --project tests/DbDataRunner.Tests   # SQL Server
+DBDATAKIT_TEST_STATE_ENGINE=sqlserver dotnet test --project tests/DbDataRunner.Tests   # SQL Server
 ```
 
 `sqlite` runs only the suites of local state, such as the state library's own: the console, the Gateway, the Runner and the Workspace server
-refuse a SQLite state, so their suites run on `postgres` or `mssql`.
+refuse a SQLite state, so their suites run on `postgres` or `sqlserver`.
 
 Where each engine comes from:
 
 - `postgres`: the server `DBDATAKIT_TEST_POSTGRES` names (`testenv/testenv.sh up postgres`).
-- `mssql`: the server `DBDATAKIT_TEST_SQLSERVER` names (`testenv/testenv.sh up mssql`).
+- `sqlserver`: the server `DBDATAKIT_TEST_SQLSERVER` names (`testenv/testenv.sh up mssql`).
 - `sqlite`: a file, which needs nothing on the machine.
 - `postgres16` and `mssql2022`, the previous releases the state layer supports: `DBDATAKIT_TEST_POSTGRES16` and `DBDATAKIT_TEST_SQLSERVER2022`.
 
@@ -37,7 +37,7 @@ required: `DBDATAKIT_TEST_REQUIRE_POSTGRES=true` (or `..._SQLSERVER`, `..._POSTG
 - Behaviour a file cannot have (two instances of a group, a second login): `TestStateDatabase.Create(TestEngines.AnyServer)`, the run's engine when
   it is a server and otherwise PostgreSQL (or SQL Server when only it is up).
 - A theory whose test writes the engine into a product's settings or passes it to a command (`state move --to-engine`):
-  `TestEngines.ServerNames`, the server engines as a settings file names them (`postgres`, `mssql`).
+  `TestEngines.ServerNames`, the server engines as a settings file names them (`postgres`, `sqlserver`).
 - A test that covers every engine that is up, and skips the others itself: `TestEngines.Available(engine)`.
 - A test that makes more than one database, or one per theory row: a `TestStateDatabases` field. `Create(engine)` makes a new one, and the
   class's `Dispose` drops them all.

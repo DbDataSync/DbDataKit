@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text.RegularExpressions;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataKit.Runner.Limits;
 
@@ -20,7 +21,7 @@ public static class OdbcCapabilities
     {
         if (string.IsNullOrWhiteSpace(driver)) return null;
         var trimmed = driver.Trim();
-        if (SqlServerDriver.Match(trimmed) is { Success: true } sql) return Prefix + "sqlserver" + sql.Groups[1].Value;
+        if (SqlServerDriver.Match(trimmed) is { Success: true } sql) return Prefix + EngineNames.SqlServer + sql.Groups[1].Value;
         var id = Regex.Replace(trimmed.ToLowerInvariant(), "[^a-z0-9]+", "_").Trim('_');
         return id.Length == 0 ? null : Prefix + id;
     }

@@ -1,4 +1,5 @@
 using DbDataKit.Secrets;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataKit.Connections.FlightSql.Tests;
 
@@ -64,7 +65,7 @@ public class FlightSqlLoginValueTests
 
     private static ConnectionContext Context(string connectionString) => new()
     {
-        Definition = new ConnectionDefinition { Name = "x", Engine = "flightsql" },
+        Definition = new ConnectionDefinition { Name = "x", Engine = EngineNames.FlightSql },
         Login = new ResolvedLogin(LoginRole.Default, AuthMode.Sql, "test") { ConnectionString = SecretValue.From(connectionString) },
     };
 }

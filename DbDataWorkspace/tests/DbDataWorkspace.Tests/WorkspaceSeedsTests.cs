@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json.Nodes;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataWorkspace.Tests;
 
@@ -110,7 +111,7 @@ public sealed class WorkspaceSeedsTests
         Assert.Equal("build", (string)answer.Body["kind"]!);
         var customers = Named(answer.Body, "seeds", "raw.customers");
         Assert.Equal(2, (long)customers["count"]!);
-        Assert.Equal(["sqlserver"], customers["connections"]!.AsArray().Select(c => (string)c!));
+        Assert.Equal([EngineNames.SqlServer], customers["connections"]!.AsArray().Select(c => (string)c!));
         Assert.Equal((false, "ratio", 0.5), ((bool)customers["guard"]!["set"]!, (string)customers["guard"]!["mode"]!, (double)customers["guard"]!["max_ratio"]!));
         Assert.Equal("[[\"1\",\"Ann\",\"Lee\",null],[\"2\",\"Bo\",\"Ng\",\"bo@example.com\"]]", customers["rows"]!.ToJsonString());
         Assert.Equal("seeds/raw/customers.yaml", (string)Named(answer.Body, "tables", "raw.customers")["seed"]!);

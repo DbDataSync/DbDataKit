@@ -133,7 +133,7 @@ public sealed partial class StateLayout
         scope ??= StateScope.Install;
         settings ??= StateNamespaceSettings.Defaults;
         var sqlite = engine == StateEngineIds.Sqlite;
-        var limit = engine switch { StateEngineIds.Postgres => PostgresNameLimit, StateEngineIds.MsSql => MsSqlNameLimit, _ => int.MaxValue };
+        var limit = engine switch { StateEngineIds.Postgres => PostgresNameLimit, StateEngineIds.SqlServer => MsSqlNameLimit, _ => int.MaxValue };
 
         var ordered = Order(modules);
         foreach (var name in settings.Modules.Keys)

@@ -2,6 +2,7 @@ using System.Text.RegularExpressions;
 using DbDataBuild.Cli;
 using DbDataBuild.Execution;
 using Xunit;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Conformance;
 
@@ -33,7 +34,7 @@ internal sealed class FlightRun(Engine destination, string name, string dir, str
 
     public void Dispose() { try { Directory.Delete(dir, true); } catch (IOException) { } }
 
-    public static string Sensitive(string name) => name == "postgres" ? "string_semantics:\n  case: sensitive\n  trailing_space: significant\n  collations:\n    default: { duckdb: NFC, postgres: C }\n" : "";
+    public static string Sensitive(string name) => name == EngineNames.Postgres ? "string_semantics:\n  case: sensitive\n  trailing_space: significant\n  collations:\n    default: { duckdb: NFC, postgres: C }\n" : "";
 
     /// <summary>
     /// A DuckDB-backed server reports DuckDB's names for types in `information_schema`; the dialect says which are which (`double` is not one of the standard names). A real proxy's dialect is whatever the owner needs.
@@ -102,19 +103,19 @@ internal sealed class FlightRun(Engine destination, string name, string dir, str
         var q = e.QuoteIdent;
         string Text(string col, string type) => (e.Name, type) switch
         {
-            ("postgres", "BOOLEAN") => $"CASE WHEN {q(col)} IS NULL THEN NULL WHEN {q(col)} THEN '1' ELSE '0' END",
-            ("postgres", "TIMESTAMP") => $"to_char({q(col)}, 'YYYY-MM-DD HH24:MI:SS.US')",
-            ("postgres", "DATE") => $"to_char({q(col)}, 'YYYY-MM-DD')",
-            ("sqlserver", "BOOLEAN") => $"CAST({q(col)} AS VARCHAR(1))",
-            ("sqlserver", "TIMESTAMP") => $"CONVERT(VARCHAR(30), {q(col)}, 121)",
-            ("sqlserver", "DATE") => $"CONVERT(VARCHAR(10), {q(col)}, 23)",
-            ("sqlserver", _) => $"CAST({q(col)} AS NVARCHAR(100))",
+            (EngineNames.Postgres, "BOOLEAN") => $"CASE WHEN {q(col)} IS NULL THEN NULL WHEN {q(col)} THEN '1' ELSE '0' END",
+            (EngineNames.Postgres, "TIMESTAMP") => $"to_char({q(col)}, 'YYYY-MM-DD HH24:MI:SS.US')",
+            (EngineNames.Postgres, "DATE") => $"to_char({q(col)}, 'YYYY-MM-DD')",
+            (EngineNames.SqlServer, "BOOLEAN") => $"CAST({q(col)} AS VARCHAR(1))",
+            (EngineNames.SqlServer, "TIMESTAMP") => $"CONVERT(VARCHAR(30), {q(col)}, 121)",
+            (EngineNames.SqlServer, "DATE") => $"CONVERT(VARCHAR(10), {q(col)}, 23)",
+            (EngineNames.SqlServer, _) => $"CAST({q(col)} AS NVARCHAR(100))",
             _ => $"CAST({q(col)} AS VARCHAR(100))",
         };
         string[] cols = ["id", "small", "n", "ratio", "flag", "born", "seen", "price", "big", "code", "notes"];
         string[] types = ["BIGINT", "SMALLINT", "INTEGER", "DOUBLE", "BOOLEAN", "DATE", "TIMESTAMP", "DECIMAL", "DECIMAL", "VARCHAR", "VARCHAR"];
         var parts = cols.Select((c, i) => $"COALESCE({Text(c, types[i])}, '<null>')");
-        var concat = e.Name == "postgres" ? string.Join(" || '|' || ", parts) : string.Join(" + '|' + ", parts);
+        var concat = e.Name == EngineNames.Postgres ? string.Join(" || '|' || ", parts) : string.Join(" + '|' + ", parts);
         return await e.RowsAsync($"SELECT {concat} FROM {table} ORDER BY id");
     }
 }
@@ -128,7 +129,7 @@ internal sealed class FlightRun(Engine destination, string name, string dir, str
 [Trait("Group", "apply")]
 public class FlightSqlOriginConformanceTests
 {
-    public static TheoryData<string> Destinations => new() { "sqlserver", "postgres" };
+    public static TheoryData<string> Destinations => new() { EngineNames.SqlServer, EngineNames.Postgres };
 
     private static void Ok((int Exit, string Out, string Err) r, string what) => FlightRun.Ok(r, what);
 
@@ -187,7 +188,7 @@ public class FlightSqlOriginConformanceTests
         run.Write("models/dst/summary.sql", "SELECT day, COUNT(*) AS n FROM dst.events GROUP BY day\n");
         server.Exec("CREATE SCHEMA src", "CREATE TABLE src.events (id BIGINT NOT NULL, day DATE NOT NULL, v VARCHAR)", "INSERT INTO src.events VALUES (1, '2026-03-01', 'a'), (2, '2026-03-02', 'b'), (3, '2026-03-03', 'c')");
         run.Deploy();
-        async Task<List<string>> Rows() => await to.RowsAsync(destination == "postgres" ? "SELECT CAST(id AS VARCHAR(10)) || ':' || v FROM dst.events ORDER BY id" : "SELECT CAST(id AS VARCHAR(10)) + ':' + v FROM dst.events ORDER BY id");
+        async Task<List<string>> Rows() => await to.RowsAsync(destination == EngineNames.Postgres ? "SELECT CAST(id AS VARCHAR(10)) || ':' || v FROM dst.events ORDER BY id" : "SELECT CAST(id AS VARCHAR(10)) + ':' + v FROM dst.events ORDER BY id");
         Assert.Equal(["1:a", "2:b", "3:c"], await Rows());
 
         var loads = File.ReadAllText(Path.Combine(run.Dir, "rendered", destination, "loads.yml"));
@@ -295,7 +296,7 @@ public class FlightSqlOriginConformanceTests
         Assert.Matches(@"parameter_order:", text);
         server.ClearLog();
         Ok(run.Cli("connection", "deploy", "--apply-plan", planFile), "apply");
-        Assert.Equal(["3:C", "4:D"], await to.RowsAsync(destination == "postgres" ? "SELECT CAST(id AS VARCHAR(10)) || ':' || code FROM dst.picked ORDER BY id" : "SELECT CAST(id AS VARCHAR(10)) + ':' + code FROM dst.picked ORDER BY id"));
+        Assert.Equal(["3:C", "4:D"], await to.RowsAsync(destination == EngineNames.Postgres ? "SELECT CAST(id AS VARCHAR(10)) || ':' || code FROM dst.picked ORDER BY id" : "SELECT CAST(id AS VARCHAR(10)) + ':' + code FROM dst.picked ORDER BY id"));
         var read = server.Bound.Single(b => b.Sql.Contains("upper(code)", StringComparison.Ordinal) && !b.Sql.Contains("LIMIT 0", StringComparison.Ordinal));
         Assert.Equal(["int64", "int64", "int64"], read.Types);                                          // a value used three times is three parameters, in the order the text has them
         Assert.Equal([3L, 3L, 3L], read.Values);
@@ -348,7 +349,7 @@ public class FlightSqlOriginConformanceTests
     public async Task Max_parallel_on_a_flight_sql_origin_keeps_the_copies_that_run_together_to_that_many_sessions_there_and_a_deadline_stops_a_statement()
     {
         await using var server = await InProcessFlightSqlServer.StartAsync();
-        using var run = await FlightRun.SetUpAsync("sqlserver", server.Login("token"), "refresh:\n  plans:\n    fan: {}\n");
+        using var run = await FlightRun.SetUpAsync(EngineNames.SqlServer, server.Login("token"), "refresh:\n  plans:\n    fan: {}\n");
         await using var to = run.Destination;
         server.Exec("CREATE SCHEMA src");
         foreach (var n in new[] { "1", "2", "3" })
@@ -363,14 +364,14 @@ public class FlightSqlOriginConformanceTests
         try
         {
             server.ClearLog();
-            Ok(run.Cli("connection", "refresh", "sqlserver", "fan", "--parallel", "3"), "uncapped");
+            Ok(run.Cli("connection", "refresh", EngineNames.SqlServer, "fan", "--parallel", "3"), "uncapped");
             Assert.Equal(3, seen!.MostInUse("proxy"));
             Assert.True(server.MostConcurrent >= 2, $"the server saw {server.MostConcurrent} statements at once");
             var proxyFile = Path.Combine(run.Dir, "connections", "proxy.yaml");
             Assert.DoesNotContain("extensions:", File.ReadAllText(proxyFile));       // the connection has no settings of its own yet: the cap is the first
             File.AppendAllText(proxyFile, "extensions:\n  build:\n    max_parallel: 1\n");
             var clock = System.Diagnostics.Stopwatch.StartNew();
-            Ok(run.Cli("connection", "refresh", "sqlserver", "fan", "--parallel", "3"), "capped");
+            Ok(run.Cli("connection", "refresh", EngineNames.SqlServer, "fan", "--parallel", "3"), "capped");
             Assert.Equal(1, seen!.MostInUse("proxy"));
             Assert.True(clock.Elapsed >= TimeSpan.FromSeconds(4.5), $"three reads of 1.5 s, one at a time, took {clock.Elapsed}");
             Assert.Equal(["1", "2", "3"], await to.RowsAsync("SELECT CAST(id AS VARCHAR(10)) FROM (SELECT id FROM dst.copy1 UNION ALL SELECT id FROM dst.copy2 UNION ALL SELECT id FROM dst.copy3) x ORDER BY id"));
@@ -378,7 +379,7 @@ public class FlightSqlOriginConformanceTests
         finally { RefreshCommand.LimitsObserver = null; }
 
         // the call's deadline is the command timeout: a statement the server holds for twenty seconds is stopped after one
-        var login = LoginSettings.FromEnvironment("proxy", "flightsql", Login.Read, _ => server.Login("token")).Settings!;
+        var login = LoginSettings.FromEnvironment("proxy", EngineNames.FlightSql, Login.Read, _ => server.Login("token")).Settings!;
         await using var session = await ReadSession.OpenAsync(login);
         var timer = System.Diagnostics.Stopwatch.StartNew();
         var ex = await Assert.ThrowsAnyAsync<Exception>(() => session.QueryFirstRowsAsync("SELECT 1 /*slow*/", 1, 1));
@@ -392,18 +393,18 @@ public class FlightSqlOriginConformanceTests
     {
         await using var server = await InProcessFlightSqlServer.StartAsync();
         server.Exec("CREATE TABLE t AS SELECT * FROM (VALUES (1, 'a'), (2, 'b')) v(id, s)");
-        var login = LoginSettings.FromEnvironment("proxy", "flightsql", Login.Read, _ => server.Login("token")).Settings!;
+        var login = LoginSettings.FromEnvironment("proxy", EngineNames.FlightSql, Login.Read, _ => server.Login("token")).Settings!;
         await using var session = await ReadSession.OpenAsync(login);
         var rows = await session.QueryAsync("SELECT id, s FROM t WHERE id >= ? /*noschema*/", [new("w", System.Data.DbType.Int64, 2L)]);
         Assert.Equal([[2, "b"]], rows.Select(r => r.Select(v => v is long l ? (object)(int)l : v).ToArray()).ToArray());
         Assert.True(server.OpenPrepared == 0, string.Join(",", server.Actions));
         // the server will not say the schema of the statement as it is, so the tool asks for no rows of it in the dialect's limit style (ansi: FETCH FIRST 0 ROWS ONLY) and takes the schema of the answer
         server.ClearLog();
-        var viaZeroRows = await session.DescribeAsync("SELECT id, s FROM t WHERE id >= ? /*noschema*/", "flightsql", [new("w", System.Data.DbType.Int64, 2L)]);
+        var viaZeroRows = await session.DescribeAsync("SELECT id, s FROM t WHERE id >= ? /*noschema*/", EngineNames.FlightSql, [new("w", System.Data.DbType.Int64, 2L)]);
         Assert.Equal(["id", "s"], viaZeroRows!.Select(c => c.Name).ToArray());
         Assert.Contains(server.Texts, t => t.Contains("AS ddb_described FETCH FIRST 0 ROWS ONLY"));
         Assert.True(server.OpenPrepared == 0, string.Join(",", server.Actions));
-        var described = await session.DescribeAsync("SELECT id, s FROM t WHERE id >= ?", "flightsql", [new("w", System.Data.DbType.Int64, 2L)]);
+        var described = await session.DescribeAsync("SELECT id, s FROM t WHERE id >= ?", EngineNames.FlightSql, [new("w", System.Data.DbType.Int64, 2L)]);
         Assert.Equal(["integer", "character varying"], described!.Select(c => c.Type).ToArray());
         Assert.True(server.OpenPrepared == 0, string.Join(",", server.Actions));
     }

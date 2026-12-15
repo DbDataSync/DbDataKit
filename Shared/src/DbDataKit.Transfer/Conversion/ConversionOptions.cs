@@ -26,13 +26,13 @@ public sealed record ConversionOptions
 
     public static ConversionOptions ForDialect(ISqlDialect? dialect, ErrorPolicy policy = ErrorPolicy.Fail)
     {
-        var id = dialect?.Id.Value ?? "ansi";
+        var id = dialect?.Id.Value ?? EngineNames.Ansi;
         return new ConversionOptions
         {
             Policy = policy,
-            AllowNonFinite = id is "postgres" or "duckdb",
-            RejectNul = id is "postgres",
-            RejectUnpairedSurrogates = id is not "sqlserver" and not "fabric",
+            AllowNonFinite = id is EngineNames.Postgres or EngineNames.DuckDb,
+            RejectNul = id is EngineNames.Postgres,
+            RejectUnpairedSurrogates = id is not EngineNames.SqlServer and not EngineNames.Fabric,
         };
     }
 }

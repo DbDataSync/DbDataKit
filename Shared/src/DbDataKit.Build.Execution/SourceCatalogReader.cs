@@ -1,5 +1,6 @@
 using System.Data;
 using System.Globalization;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Execution;
 
@@ -28,12 +29,12 @@ JOIN information_schema.key_column_usage rkcu ON rkcu.constraint_schema = rc.uni
 WHERE kcu.table_schema = ?
 ORDER BY kcu.table_name, kcu.constraint_name, kcu.ordinal_position";
 
-    private static bool IsAnsiSource(string target) => target is "odbc" or "flightsql";
+    private static bool IsAnsiSource(string target) => target is EngineNames.Odbc or EngineNames.FlightSql;
 
     // For a Flight SQL server the metadata calls come first and `information_schema` is the fallback; for an ODBC source whose dialect says `catalog: odbc` the driver's catalog functions are the only way.
-    private static IMetadataCatalog? FlightSqlMetadata(ReadSession read, string target) => target == "flightsql" || OdbcFunctions(read, target) ? read.Metadata : null;
+    private static IMetadataCatalog? FlightSqlMetadata(ReadSession read, string target) => target == EngineNames.FlightSql || OdbcFunctions(read, target) ? read.Metadata : null;
 
-    private static bool OdbcFunctions(ReadSession read, string target) => target == "odbc" && read.Dialect.Catalog == Models.CatalogStyle.Odbc;
+    private static bool OdbcFunctions(ReadSession read, string target) => target == EngineNames.Odbc && read.Dialect.Catalog == Models.CatalogStyle.Odbc;
 
     private static async Task<T> FlightSqlFallbackAsync<T>(ReadSession read, Func<Task<T>> informationSchema)
     {
@@ -55,14 +56,14 @@ ORDER BY kcu.table_name, kcu.constraint_name, kcu.ordinal_position";
             if (FlightSqlMetadata(read, target) is { } metadata && await metadata.SchemasAsync(ct) is { } named) return named.Where(n => n is not ("information_schema" or "pg_catalog" or "sys")).ToList();
             if (OdbcFunctions(read, target)) throw CatalogUnavailableException.OdbcWithoutFunction(read.Dialect.Name, "SQLTables");
             Task<IReadOnlyList<string>> ask() => ReadSchemaNamesAsync(read, ct);
-            return target == "flightsql" ? await FlightSqlFallbackAsync(read, ask) : await ask();
+            return target == EngineNames.FlightSql ? await FlightSqlFallbackAsync(read, ask) : await ask();
         }
         // sys and INFORMATION_SCHEMA are the engine's; db_* are the schema names of fixed database roles; guest is empty. pg_* are PostgreSQL's catalogs and temp schema names. DuckDB has information_schema and pg_catalog.
         var names = await SharedCatalog.ReadSchemaNamesAsync(read, target, ct);
         return target switch
         {
-            "duckdb" => names.Where(n => n is not ("information_schema" or "pg_catalog")).ToList(),
-            "postgres" => names.Where(n => n != "information_schema" && !n.StartsWith("pg_", StringComparison.Ordinal)).ToList(),
+            EngineNames.DuckDb => names.Where(n => n is not ("information_schema" or "pg_catalog")).ToList(),
+            EngineNames.Postgres => names.Where(n => n != "information_schema" && !n.StartsWith("pg_", StringComparison.Ordinal)).ToList(),
             _ => names.Where(n => !(n.Equals("sys", StringComparison.OrdinalIgnoreCase) || n.Equals("INFORMATION_SCHEMA", StringComparison.OrdinalIgnoreCase) || n.Equals("guest", StringComparison.OrdinalIgnoreCase) || n.StartsWith("db_", StringComparison.OrdinalIgnoreCase))).ToList(),
         };
     }
@@ -78,7 +79,7 @@ ORDER BY kcu.table_name, kcu.constraint_name, kcu.ordinal_position";
             RequireCatalog(read);
             if (FlightSqlMetadata(read, target) is { } metadata && await metadata.PrimaryKeysAsync(schema, ct) is { } offered) return offered;
             if (OdbcFunctions(read, target)) { read.Note("primary keys were not read: the ODBC driver does not offer SQLPrimaryKeys, so a descriptor's grain is declared by hand"); return new Dictionary<string, IReadOnlyList<string>>(); }
-            var ansi = target == "flightsql" ? await FlightSqlFallbackAsync(read, () => read.QueryAsync(AnsiPrimaryKeys, [new GateParameter("schema", DbType.String, schema)], ct))
+            var ansi = target == EngineNames.FlightSql ? await FlightSqlFallbackAsync(read, () => read.QueryAsync(AnsiPrimaryKeys, [new GateParameter("schema", DbType.String, schema)], ct))
                 : await read.QueryAsync(AnsiPrimaryKeys, [new GateParameter("schema", DbType.String, schema)], ct);
             return ansi.GroupBy(r => r[0]!.ToString()!, StringComparer.Ordinal)
                 .ToDictionary(g => g.Key, g => (IReadOnlyList<string>)g.OrderBy(r => Convert.ToInt32(r[2], CultureInfo.InvariantCulture)).Select(r => r[1]!.ToString()!).ToList(), StringComparer.Ordinal);
@@ -107,7 +108,7 @@ ORDER BY kcu.table_name, kcu.constraint_name, kcu.ordinal_position";
             if (FlightSqlMetadata(read, target) is { } metadata && await metadata.ForeignKeysAsync(schema, ct) is { } offered)
                 return offered.ToDictionary(kv => kv.Key, kv => (IReadOnlyList<State.ForeignKeyShape>)kv.Value.Select(k => new State.ForeignKeyShape(k.Name, k.Columns, k.ReferencedSchema, k.ReferencedTable, k.ReferencedColumns)).ToList(), StringComparer.Ordinal);
             if (OdbcFunctions(read, target)) { read.Note("foreign keys were not read: the ODBC driver does not offer SQLForeignKeys"); return new Dictionary<string, IReadOnlyList<State.ForeignKeyShape>>(); }
-            var ansi = target == "flightsql" ? await FlightSqlFallbackAsync(read, () => read.QueryAsync(AnsiForeignKeys, [new GateParameter("schema", DbType.String, schema)], ct))
+            var ansi = target == EngineNames.FlightSql ? await FlightSqlFallbackAsync(read, () => read.QueryAsync(AnsiForeignKeys, [new GateParameter("schema", DbType.String, schema)], ct))
                 : await read.QueryAsync(AnsiForeignKeys, [new GateParameter("schema", DbType.String, schema)], ct);
             return ansi.GroupBy(r => r[0]!.ToString()!, StringComparer.Ordinal).ToDictionary(
                 table => table.Key,
@@ -174,19 +175,19 @@ ORDER BY kcu.table_name, kcu.constraint_name, kcu.ordinal_position";
             indexes.GroupBy(i => i.Table, StringComparer.Ordinal).ToDictionary(g => g.Key,
                 g => (IReadOnlyList<DbDataKit.Schema.PhysicalItem>)g.Select(i => new DbDataKit.Schema.PhysicalItem("index", i.Name, DbDataKit.Schema.IndexText.Canonical(i.Unique, i.Columns, i.Include))).ToList(), StringComparer.Ordinal);
 
-        if (target == "duckdb")
+        if (target == EngineNames.DuckDb)
         {
             var rows = await read.QueryAsync(DuckDbIndexes, [new GateParameter("schema", DbType.String, schema)], ct);
             var parsed = rows.Select(r => (Table: (string)r[0]!, Name: (string)r[1]!, Unique: Convert.ToBoolean(r[2], CultureInfo.InvariantCulture), Columns: DuckDbIndexColumns(r[3] as string))).ToList();
             foreach (var bad in parsed.Where(p => p.Columns == null)) read.Note($"index {bad.Name} of {schema}.{bad.Table} was not understood and was not exported");
             return Items(parsed.Where(p => p.Columns != null).Select(p => (p.Table, p.Name, p.Unique, p.Columns!, (IReadOnlyList<string>)[])));
         }
-        if (target == "flightsql")
+        if (target == EngineNames.FlightSql)
         {
             read.Note("indexes were not read: Flight SQL has no metadata call for indexes, so declare them by hand");
             return null;
         }
-        if (target != "odbc" || read.Dialect.Catalog == Models.CatalogStyle.None) return null;
+        if (target != EngineNames.Odbc || read.Dialect.Catalog == Models.CatalogStyle.None) return null;
         try
         {
             if (read.Metadata is { } metadata && await metadata.IndexesAsync(schema, ct) is { } offered)

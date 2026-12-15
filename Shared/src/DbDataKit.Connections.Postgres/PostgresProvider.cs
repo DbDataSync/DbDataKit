@@ -80,7 +80,7 @@ public sealed class PostgresProvider : DbProviderBase
     /// statement: pair it with a read-only role and the Plan 05 statement classifier.
     /// </summary>
     public static ReadOnlySession ReadOnlyRecipe { get; } = new(
-        "postgres", ReadOnlyEnforcement.SessionDefault, ["SET default_transaction_read_only = on"],
+        EngineNames.Postgres, ReadOnlyEnforcement.SessionDefault, ["SET default_transaction_read_only = on"],
         new Dictionary<string, string> { ["Options"] = "-c default_transaction_read_only=on" },
         "A session can undo it. Use a read-only role for enforcement.");
 

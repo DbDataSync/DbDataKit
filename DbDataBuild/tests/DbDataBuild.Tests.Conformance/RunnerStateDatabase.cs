@@ -40,7 +40,7 @@ internal sealed class RunnerStateDatabase : IDisposable
 
         // the runner resolves the reference from the process's environment
         Environment.SetEnvironmentVariable(_passwordVariable, password);
-        Settings = new StateSettings(sqlServer ? StateEngineIds.MsSql : StateEngineIds.Postgres, connection);
+        Settings = new StateSettings(sqlServer ? StateEngineIds.SqlServer : StateEngineIds.Postgres, connection);
     }
 
     /// <summary>The runner's <c>state:</c> settings.</summary>

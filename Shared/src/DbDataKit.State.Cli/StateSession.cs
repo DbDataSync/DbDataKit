@@ -56,7 +56,7 @@ internal sealed class StateSession
         if (engine == StateEngineIds.Sqlite && context.ServerEnginesOnly)
             throw new StateSettingsProblem(
                 $"The state of {context.Product} is on SQL Server or PostgreSQL, and its settings name {(string.IsNullOrWhiteSpace(target.Settings.Engine) ? "no engine" : $"'{target.Settings.Engine}'")}{(target.Sources?.Engine is { Kind: not StateSourceKind.Default } source ? $" ({source})" : "")}: " +
-                $"name the database with '{context.StateCommand("init")} --topology service --engine postgres --connection <connection>' (or mssql).");
+                $"name the database with '{context.StateCommand("init")} --topology service --engine postgres --connection <connection>' (or sqlserver).");
 
         if (engine != StateEngineIds.Sqlite && string.IsNullOrWhiteSpace(target.Settings.ConnectionString))
             throw new StateSettingsProblem($"The state engine is {target.Settings.Engine}, which needs a connection string: set state.connection (a password can be a reference such as Password=secret:state-db).");

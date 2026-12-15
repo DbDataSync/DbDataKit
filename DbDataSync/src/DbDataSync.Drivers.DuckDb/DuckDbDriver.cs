@@ -5,6 +5,7 @@ using DbDataKit.Sync.Core.Sql;
 using DbDataKit.Sync.Drivers.Abstractions;
 using DbDataKit.Sync.Drivers.Generic;
 using DuckDB.NET.Data;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataSync.Drivers.DuckDb;
 
@@ -31,7 +32,7 @@ public sealed class DuckDbDriver : IDriver, IConnectionTester, IDialectProvider
     /// usage depends on. Unlike <c>MsSqlDriver</c>/<c>PostgresDriver</c>, this driver has no staging
     /// provider or writer registered (see below) — the deep, connection-scoped validation half of phase
     /// 109j has nothing to drive for this engine, but the static IL-surface check still applies.</summary>
-    public string? RequiredLibraryId => "duckdb";
+    public string? RequiredLibraryId => EngineNames.DuckDb;
 
     /// <summary>
     /// The generic reload reader (phase 193S), not a DuckDB-specific one — <c>DuckDbQueryReader</c> is

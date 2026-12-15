@@ -1,3 +1,5 @@
+using EngineNames = DbDataKit.Dialect.EngineNames;
+
 namespace DbDataBuild.Models;
 
 /// <summary>Whether the tool may write on a connection. `readonly` is a keyword of `engine`; the default is both.</summary>
@@ -11,7 +13,7 @@ public enum ConnectionAccess { ReadWrite, ReadOnly }
 public sealed record ConnectionKind(ConnectionAccess Access, string Driver, string Dialect, bool DialectDeclared = true)
 {
     /// <summary>A Flight SQL connection whose dialect is left to the server: no dialect keyword. `project update` asks it and commits the answer (`dialects.lock.yml`).</summary>
-    public bool DialectIsDiscoverable => Driver == "flightsql" && !DialectDeclared;
+    public bool DialectIsDiscoverable => Driver == EngineNames.FlightSql && !DialectDeclared;
 
     public bool ReadOnly => Access == ConnectionAccess.ReadOnly;
 
@@ -29,23 +31,23 @@ public sealed record ConnectionKind(ConnectionAccess Access, string Driver, stri
 public static class ConnectionKeywords
 {
     public const string ReadOnlyKeyword = "readonly";
-    public static readonly IReadOnlyList<string> Drivers = ["sqlserver", "postgres", "fabric", "duckdb", "odbc", "flightsql"];
-    public static readonly IReadOnlyList<string> BuiltInDialects = ["ansi", "duckdb", "sqlserver", "postgres", "fabric"];
+    public static readonly IReadOnlyList<string> Drivers = [EngineNames.SqlServer, EngineNames.Postgres, EngineNames.Fabric, EngineNames.DuckDb, EngineNames.Odbc, EngineNames.FlightSql];
+    public static readonly IReadOnlyList<string> BuiltInDialects = [EngineNames.Ansi, EngineNames.DuckDb, EngineNames.SqlServer, EngineNames.Postgres, EngineNames.Fabric];
 
     /// <summary>Drivers that are only a driver: a keyword for one of these is never a dialect.</summary>
-    private static readonly string[] DriverOnly = ["odbc", "flightsql"];
+    private static readonly string[] DriverOnly = [EngineNames.Odbc, EngineNames.FlightSql];
 
     /// <summary>The words a project's own dialect may not be called: every keyword of every class.</summary>
     public static IReadOnlyList<string> Reserved { get; } = [ReadOnlyKeyword, .. Drivers, .. BuiltInDialects.Except(Drivers)];
 
     /// <summary>The drivers that bring their own dialect: a dialect keyword with one of them is refused.</summary>
-    public static bool BringsOwnDialect(string driver) => driver is "sqlserver" or "postgres" or "fabric" or "duckdb";
+    public static bool BringsOwnDialect(string driver) => driver is EngineNames.SqlServer or EngineNames.Postgres or EngineNames.Fabric or EngineNames.DuckDb;
 
     /// <summary>The drivers that can only be read from, so `engine` must say `readonly` (a later release can lift the rule here, and nowhere else).</summary>
-    public static bool NeedsReadOnly(string driver) => driver is "odbc" or "flightsql" or "duckdb";
+    public static bool NeedsReadOnly(string driver) => driver is EngineNames.Odbc or EngineNames.FlightSql or EngineNames.DuckDb;
 
     /// <summary>Drivers the tool lists but does not have yet; a connection of one is refused with a message that says so.</summary>
-    public static bool IsBuilt(string driver) => driver is "sqlserver" or "postgres" or "fabric" or "duckdb" or "odbc" or "flightsql";
+    public static bool IsBuilt(string driver) => driver is EngineNames.SqlServer or EngineNames.Postgres or EngineNames.Fabric or EngineNames.DuckDb or EngineNames.Odbc or EngineNames.FlightSql;
 
     /// <summary>
     /// The engines the suite's registry says Build builds on or reads (`build_target` or `build_origin`, built at least as far as unverified): the claim the lists above are held to by a test (plan 14a SL03,
@@ -101,6 +103,6 @@ public static class ConnectionKeywords
         if (dialects.Count > 1) return (null, $"`engine` names two dialects: {string.Join(" and ", dialects.Select(w => $"`{w}`"))}.", $"A connection has one dialect. {choices}");
         if (dialects.Count == 1 && BringsOwnDialect(driver)) return (null, $"`{driver}` already has a dialect, so `{dialects[0]}` is not allowed with it.", $"Take `{dialects[0]}` out of `engine`: `{(readOnly ? "readonly " : "")}{driver}`. A dialect is for `odbc` and `flightsql`.");
         if (NeedsReadOnly(driver) && !readOnly) return (null, $"`{driver}` can only be read from, so `engine` needs `readonly`.", $"Write `engine: readonly {driver}`.");
-        return (new ConnectionKind(readOnly ? ConnectionAccess.ReadOnly : ConnectionAccess.ReadWrite, driver, BringsOwnDialect(driver) ? driver : dialects.FirstOrDefault() ?? "ansi", BringsOwnDialect(driver) || dialects.Count > 0), null, null);
+        return (new ConnectionKind(readOnly ? ConnectionAccess.ReadOnly : ConnectionAccess.ReadWrite, driver, BringsOwnDialect(driver) ? driver : dialects.FirstOrDefault() ?? EngineNames.Ansi, BringsOwnDialect(driver) || dialects.Count > 0), null, null);
     }
 }

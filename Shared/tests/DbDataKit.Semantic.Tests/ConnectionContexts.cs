@@ -5,6 +5,7 @@ using DbDataKit.Connections.SqlServer;
 using DbDataKit.Secrets;
 using DbDataKit.Semantic.Connections;
 using Npgsql;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataKit.Semantic.Tests;
 
@@ -17,7 +18,7 @@ public static class ConnectionContexts
         var server = Environment.GetEnvironmentVariable("DBDATAKIT_TEST_MSSQL_SERVER")!.Split(',');
         var definition = new ConnectionDefinition
         {
-            Name = "semantic_test_mssql", Engine = "sqlserver", Access = AccessMode.Readonly,
+            Name = "semantic_test_mssql", Engine = EngineNames.SqlServer, Access = AccessMode.Readonly,
             Address = new AddressSpec { Host = server[0], Port = server.Length > 1 ? int.Parse(server[1]) : null, Database = database },
             ReadLogin = new LoginSpec { Mode = AuthMode.Sql, User = Environment.GetEnvironmentVariable("DBDATAKIT_TEST_MSSQL_USER") },
             // the shared test engine has a self-signed certificate and the suite's other tests connect without encryption
@@ -37,7 +38,7 @@ public static class ConnectionContexts
     {
         var definition = new ConnectionDefinition
         {
-            Name = "semantic_test_duckdb", Engine = "duckdb", Access = AccessMode.Readonly, Address = new AddressSpec { Database = file },
+            Name = "semantic_test_duckdb", Engine = EngineNames.DuckDb, Access = AccessMode.Readonly, Address = new AddressSpec { Database = file },
         };
         return new SemanticSource(new DuckDbProvider(), new ConnectionContext { Definition = definition, Role = LoginRole.Read });
     }
@@ -48,7 +49,7 @@ public static class ConnectionContexts
         var b = new NpgsqlConnectionStringBuilder(connectionString);
         var definition = new ConnectionDefinition
         {
-            Name = "semantic_test_postgres", Engine = "postgres", Access = AccessMode.Readonly,
+            Name = "semantic_test_postgres", Engine = EngineNames.Postgres, Access = AccessMode.Readonly,
             Address = new AddressSpec { Host = b.Host, Port = b.Port, Database = b.Database },
             ReadLogin = new LoginSpec { Mode = AuthMode.Sql, User = b.Username },
             // the shared test engine has no certificate

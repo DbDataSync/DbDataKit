@@ -6,6 +6,7 @@ using DbDataBuild.Cli.Web;
 using DbDataBuild.Planning;
 using DbDataBuild.State;
 using DbDataBuild.Tui.Model;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;
 
@@ -37,7 +38,7 @@ public sealed class WebActionsTests : IDisposable
     private readonly List<WebServer> servers = [];
     private readonly RecordingHost host = new();
 
-    public WebActionsTests() { Directory.CreateDirectory(Path.Combine(dir, "plans", "postgres")); }
+    public WebActionsTests() { Directory.CreateDirectory(Path.Combine(dir, "plans", EngineNames.Postgres)); }
 
     public void Dispose() { foreach (var s in servers) s.Dispose(); http.Dispose(); try { Directory.Delete(dir, true); } catch (IOException) { } }
 
@@ -49,7 +50,7 @@ public sealed class WebActionsTests : IDisposable
         return s;
     }
 
-    private static Plan Make(string id) => new(id, "postgres", "4af31c2", false, "0.1.0", [new ObjectBase("marts.fct", ObjectState.InSync, new string('a', 64), new string('a', 64))], [],
+    private static Plan Make(string id) => new(id, EngineNames.Postgres, "4af31c2", false, "0.1.0", [new ObjectBase("marts.fct", ObjectState.InSync, new string('a', 64), new string('a', 64))], [],
     [
         new PlanStep("1", StepType.Ddl, "marts.fct", "drop column x", "ALTER TABLE marts.fct DROP COLUMN x;", RiskClass.Destructive, ["col.dropped"], new string('b', 64), []),
         new PlanStep("2", StepType.Load, "marts.fct", "backfill", "INSERT INTO t SELECT 1;", RiskClass.Risky, ["backfill"], null, []),
@@ -57,7 +58,7 @@ public sealed class WebActionsTests : IDisposable
 
     private string WritePlan(string id = "2026-10-05-eeee0005")
     {
-        File.WriteAllText(Path.Combine(dir, "plans", "postgres", id + ".plan.yml"), PlanDocument.Serialize(Make(id)));
+        File.WriteAllText(Path.Combine(dir, "plans", EngineNames.Postgres, id + ".plan.yml"), PlanDocument.Serialize(Make(id)));
         return $"plans/postgres/{id}.plan.yml";
     }
 
@@ -82,7 +83,7 @@ public sealed class WebActionsTests : IDisposable
         throw new TimeoutException("The job did not finish.");
     }
 
-    private object Request(string plan, string? target = "postgres", string? planId = "2026-10-05-eeee0005", bool risky = true, string[]? destructive = null, bool dryRun = false) =>
+    private object Request(string plan, string? target = EngineNames.Postgres, string? planId = "2026-10-05-eeee0005", bool risky = true, string[]? destructive = null, bool dryRun = false) =>
         new { plan, dry_run = dryRun, allow_risky = risky, allow_destructive = destructive ?? ["marts.fct"], confirm = new { connection = target, plan_id = planId } };
 
     [Fact]
@@ -102,7 +103,7 @@ public sealed class WebActionsTests : IDisposable
         var plan = WritePlan();
         var s = Start(allowApply: true);
         Assert.Equal(HttpStatusCode.BadRequest, (await Post(s, "/api/apply", Request(plan, target: null))).Status);                      // nothing typed
-        Assert.Equal(HttpStatusCode.BadRequest, (await Post(s, "/api/apply", Request(plan, target: "sqlserver"))).Status);               // the wrong target
+        Assert.Equal(HttpStatusCode.BadRequest, (await Post(s, "/api/apply", Request(plan, target: EngineNames.SqlServer))).Status);               // the wrong target
         Assert.Equal(HttpStatusCode.BadRequest, (await Post(s, "/api/apply", Request(plan, planId: "other"))).Status);                   // the wrong plan id
         Assert.Equal(HttpStatusCode.BadRequest, (await Post(s, "/api/apply", Request(plan, destructive: ["marts.other"]))).Status);      // an allowance the plan does not need
         Assert.Equal(HttpStatusCode.BadRequest, (await Post(s, "/api/apply", Request("../x.plan.yml"))).Status);

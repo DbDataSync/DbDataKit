@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using DbDataKit.Config.Git;
 using DbDataKit.Web.Trust;
 using DbDataGateway.Server.Management;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataGateway.Tests.Config;
 
@@ -131,7 +132,7 @@ public sealed partial class ManagementTests
         var good = await SettingsAsync(admin, HttpMethod.Post, "/check", new { text = text + "\nviews: { cacheSeconds: 60 }\nmodules: [flightsql, views]\n" });
         Assert.True((bool)good.Body["valid"]!, good.Body.ToJsonString());
         Assert.Equal(60, (int)good.Body["fields"]!["views.cacheSeconds"]!);
-        Assert.Equal(["flightsql", "views"], good.Body["fields"]!["modules"]!.AsArray().Select(m => (string)m!).ToArray());
+        Assert.Equal([EngineNames.FlightSql, "views"], good.Body["fields"]!["modules"]!.AsArray().Select(m => (string)m!).ToArray());
         Assert.Equal(["views", "modules"], good.Body["changed"]!.AsArray().Select(m => (string)m!).ToArray());
         Assert.Equal(["views", "modules"], good.Body["restart_keys"]!.AsArray().Select(m => (string)m!).ToArray());
         Assert.Empty(good.Body["problems"]!.AsArray());
@@ -208,7 +209,7 @@ public sealed partial class ManagementTests
         await StartAsync();
         var admin = await PairAsync();
         var text = (string)(await SettingsAsync(admin, HttpMethod.Get, "")).Body["text"]! + "\n# keep this comment\nviews:\n  cacheSeconds: 30\n";
-        var edited = await SettingsAsync(admin, HttpMethod.Post, "/edit", new { text, set = new Dictionary<string, object> { ["views.cacheSeconds"] = 90, ["views.export.mode"] = "system", ["logSql"] = false }, list = new Dictionary<string, string[]> { ["modules"] = ["flightsql", "views"] } });
+        var edited = await SettingsAsync(admin, HttpMethod.Post, "/edit", new { text, set = new Dictionary<string, object> { ["views.cacheSeconds"] = 90, ["views.export.mode"] = "system", ["logSql"] = false }, list = new Dictionary<string, string[]> { ["modules"] = [EngineNames.FlightSql, "views"] } });
         Assert.True(edited.Status == HttpStatusCode.OK, edited.Body.ToJsonString());
         var result = (string)edited.Body["text"]!;
         Assert.Contains("# keep this comment", result);

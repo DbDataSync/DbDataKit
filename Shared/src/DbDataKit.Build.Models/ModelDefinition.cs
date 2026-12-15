@@ -1,3 +1,5 @@
+using EngineNames = DbDataKit.Dialect.EngineNames;
+
 namespace DbDataBuild.Models;
 
 public static class ModelKinds
@@ -29,9 +31,9 @@ public static class ModelKinds
 
 public static class TargetNames
 {
-    public const string SqlServer = "sqlserver";
-    public const string Fabric = "fabric";
-    public const string Postgres = "postgres";
+    public const string SqlServer = EngineNames.SqlServer;
+    public const string Fabric = EngineNames.Fabric;
+    public const string Postgres = EngineNames.Postgres;
     public static readonly IReadOnlyList<string> All = [SqlServer, Fabric, Postgres];
 }
 

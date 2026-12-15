@@ -7,10 +7,10 @@ public class ValueConverterTests
 {
     private static TransferColumn Col(CanonicalType t, bool nullable = true) => new("c", t, nullable);
 
-    private static ConversionPlan Plan(CanonicalType source, CanonicalType target, ErrorPolicy policy = ErrorPolicy.Fail, string engine = "ansi", bool nullable = true) =>
+    private static ConversionPlan Plan(CanonicalType source, CanonicalType target, ErrorPolicy policy = ErrorPolicy.Fail, string engine = EngineNames.Ansi, bool nullable = true) =>
         ValueConverter.Plan(Col(source), Col(target, nullable), null, ConversionOptions.ForDialect(DialectCatalog.For(engine), policy));
 
-    private static object? Conv(CanonicalType source, CanonicalType target, object? value, ErrorPolicy policy = ErrorPolicy.Fail, string engine = "ansi") =>
+    private static object? Conv(CanonicalType source, CanonicalType target, object? value, ErrorPolicy policy = ErrorPolicy.Fail, string engine = EngineNames.Ansi) =>
         Plan(source, target, policy, engine).Convert(value);
 
     private static readonly CanonicalType Str = CanonicalType.String();
@@ -186,17 +186,17 @@ public class ValueConverterTests
     public void Postgres_and_duckdb_keep_non_finite_doubles_other_engines_refuse_them()
     {
         var d = K(CanonicalKind.Double);
-        Assert.Equal(double.NaN, Conv(d, d, double.NaN, engine: "postgres"));
-        Assert.Equal(double.PositiveInfinity, Conv(d, d, double.PositiveInfinity, engine: "duckdb"));
-        Assert.Equal(ConversionFailure.NotFinite, Assert.Throws<ValueConversionException>(() => Conv(d, d, double.NaN, engine: "sqlserver")).Failure);
-        Assert.Equal(double.MaxValue, Conv(d, d, double.PositiveInfinity, ErrorPolicy.Clamp, "sqlserver"));
-        Assert.Equal(-double.MaxValue, Conv(d, d, double.NegativeInfinity, ErrorPolicy.Clamp, "sqlserver"));
+        Assert.Equal(double.NaN, Conv(d, d, double.NaN, engine: EngineNames.Postgres));
+        Assert.Equal(double.PositiveInfinity, Conv(d, d, double.PositiveInfinity, engine: EngineNames.DuckDb));
+        Assert.Equal(ConversionFailure.NotFinite, Assert.Throws<ValueConversionException>(() => Conv(d, d, double.NaN, engine: EngineNames.SqlServer)).Failure);
+        Assert.Equal(double.MaxValue, Conv(d, d, double.PositiveInfinity, ErrorPolicy.Clamp, EngineNames.SqlServer));
+        Assert.Equal(-double.MaxValue, Conv(d, d, double.NegativeInfinity, ErrorPolicy.Clamp, EngineNames.SqlServer));
     }
 
     [Fact]
     public void Text_NaN_parses_for_float_targets()
     {
-        Assert.Equal(double.NaN, Conv(Str, K(CanonicalKind.Double), "NaN", engine: "postgres"));
+        Assert.Equal(double.NaN, Conv(Str, K(CanonicalKind.Double), "NaN", engine: EngineNames.Postgres));
     }
 
     [Fact]
@@ -212,28 +212,28 @@ public class ValueConverterTests
     public void Nul_bytes_are_rejected_where_the_engine_cannot_store_them()
     {
         var t = CanonicalType.String();
-        var ex = Assert.Throws<ValueConversionException>(() => Conv(Str, t, "a\0b", engine: "postgres"));
+        var ex = Assert.Throws<ValueConversionException>(() => Conv(Str, t, "a\0b", engine: EngineNames.Postgres));
         Assert.Equal(ConversionFailure.InvalidText, ex.Failure);
-        Assert.Equal("ab", Conv(Str, t, "a\0b", ErrorPolicy.Truncate, "postgres"));
-        Assert.Null(Conv(Str, t, "a\0b", ErrorPolicy.Null, "postgres"));
-        Assert.Equal("a\0b", Conv(Str, t, "a\0b", engine: "sqlserver"));
+        Assert.Equal("ab", Conv(Str, t, "a\0b", ErrorPolicy.Truncate, EngineNames.Postgres));
+        Assert.Null(Conv(Str, t, "a\0b", ErrorPolicy.Null, EngineNames.Postgres));
+        Assert.Equal("a\0b", Conv(Str, t, "a\0b", engine: EngineNames.SqlServer));
     }
 
     [Fact]
     public void Unpaired_surrogates_fail_or_are_replaced()
     {
         var bad = "x\uD800y";
-        var ex = Assert.Throws<ValueConversionException>(() => Conv(Str, Str, bad, engine: "postgres"));
+        var ex = Assert.Throws<ValueConversionException>(() => Conv(Str, Str, bad, engine: EngineNames.Postgres));
         Assert.Equal(ConversionFailure.InvalidText, ex.Failure);
-        Assert.Equal("x�y", Conv(Str, Str, bad, ErrorPolicy.Truncate, "postgres"));
-        Assert.Equal("�", Conv(Str, Str, "\uDC00", ErrorPolicy.Clamp, "duckdb"));
-        Assert.Equal(bad, Conv(Str, Str, bad, engine: "sqlserver"));      // UTF-16 engine stores it as is
+        Assert.Equal("x�y", Conv(Str, Str, bad, ErrorPolicy.Truncate, EngineNames.Postgres));
+        Assert.Equal("�", Conv(Str, Str, "\uDC00", ErrorPolicy.Clamp, EngineNames.DuckDb));
+        Assert.Equal(bad, Conv(Str, Str, bad, engine: EngineNames.SqlServer));      // UTF-16 engine stores it as is
     }
 
     [Fact]
     public void Valid_surrogate_pairs_survive()
     {
-        Assert.Equal("a\U0001F600b", Conv(Str, Str, "a\U0001F600b", engine: "postgres"));
+        Assert.Equal("a\U0001F600b", Conv(Str, Str, "a\U0001F600b", engine: EngineNames.Postgres));
     }
 
     [Fact]

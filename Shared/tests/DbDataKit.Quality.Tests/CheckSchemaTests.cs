@@ -5,6 +5,7 @@ using DbDataKit.Config.Yaml;
 using DbDataKit.Connections;
 using DbDataKit.Lineage;
 using Json.Schema;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataKit.Quality.Tests;
 
@@ -154,10 +155,10 @@ public sealed class CheckSchemaTests
     [Fact]
     public void The_identities_of_the_lineage_graph_are_accepted_as_the_dataset()
     {
-        var connection = new ConnectionDefinition { Name = "sales", Engine = "sqlserver", Address = new AddressSpec { Host = "SQL1", Database = "Sales" } };
+        var connection = new ConnectionDefinition { Name = "sales", Engine = EngineNames.SqlServer, Address = new AddressSpec { Host = "SQL1", Database = "Sales" } };
         var dataset = LineageIdentity.Dataset(connection, "dbo", "Orders").ToString();
         var entity = LineageIdentity.SuiteObject("store-1", "entity", "customer");
-        var postgres = LineageIdentity.Dataset(new ConnectionDefinition { Name = "p", Engine = "postgres", Address = new AddressSpec { Host = "pg", Database = "db" } }, "public", "t").ToString();
+        var postgres = LineageIdentity.Dataset(new ConnectionDefinition { Name = "p", Engine = EngineNames.Postgres, Address = new AddressSpec { Host = "pg", Database = "db" } }, "public", "t").ToString();
         var file = $"schema: check/1\nchecks:\n  - {{ id: a, kind: not_null, dataset: '{dataset}', column: x }}\n  - {{ id: b, kind: unique, dataset: '{entity}', column: code }}\n  - {{ id: c, kind: referential, dataset: '{dataset}', column: x, references: {{ dataset: '{postgres}', column: y }} }}\n";
         var result = CheckLoader.Load(file, "x.yaml");
         Assert.True(result.Ok, string.Join("\n", result.Diagnostics));

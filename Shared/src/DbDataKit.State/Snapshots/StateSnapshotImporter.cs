@@ -306,7 +306,7 @@ public static class StateSnapshotImporter
         public long PayloadBytes { get; set; }
         public bool Sqlite => Target.Dialect.Engine == StateEngineIds.Sqlite;
         public bool Postgres => Target.Dialect.Engine == StateEngineIds.Postgres;
-        public bool MsSql => Target.Dialect.Engine == StateEngineIds.MsSql;
+        public bool MsSql => Target.Dialect.Engine == StateEngineIds.SqlServer;
     }
 
     private static async Task ImportModuleAsync(ImportContext context, DbConnection connection, PlannedModule planned, string appliedBy, CancellationToken ct)

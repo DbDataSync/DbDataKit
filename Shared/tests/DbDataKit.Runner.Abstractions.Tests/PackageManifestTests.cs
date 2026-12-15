@@ -4,6 +4,7 @@ using DbDataKit.Monitoring;
 using DbDataKit.Runner;
 using DbDataKit.Scheduling;
 using DbDataKit.State;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataKit.Runner.Abstractions.Tests;
 
@@ -344,7 +345,7 @@ public sealed class PackageManifestTests
         var m = Valid(Edited("      - { name: inbox, kind: folder }\n", "      - { name: inbox, kind: folder }\n      - { name: warehouse, kind: sqlserver, env: build-login }\n      - { name: target, kind: postgres, env: sync-secret }\n"));
 
         var slots = m.Tasks[0].Connections;
-        Assert.Equal([new ConnectionSlot("source", "sqlserver"), new ConnectionSlot("inbox", "folder"), new ConnectionSlot("warehouse", "sqlserver", "build-login"), new ConnectionSlot("target", "postgres", "sync-secret")], slots);
+        Assert.Equal([new ConnectionSlot("source", EngineNames.SqlServer), new ConnectionSlot("inbox", "folder"), new ConnectionSlot("warehouse", EngineNames.SqlServer, "build-login"), new ConnectionSlot("target", EngineNames.Postgres, "sync-secret")], slots);
         var text = PackageManifestWriter.Write(m);
         Assert.Contains("env: build-login", text, StringComparison.Ordinal);
         Assert.Equal(slots, Valid(text).Tasks[0].Connections);
@@ -373,7 +374,7 @@ public sealed class PackageManifestTests
     {
         AssertRefused(Edited("      - { name: inbox, kind: folder }\n", "      - { name: inbox, kind: folder, env: DBDATAKIT_ANYTHING }\n"), "tasks[0].connections[1].env", "sync-secret, build-login");
 
-        var task = new PackageTask("pull", new TaskEntry()) { Connections = [new ConnectionSlot("db", "postgres", "free-text")] };
+        var task = new PackageTask("pull", new TaskEntry()) { Connections = [new ConnectionSlot("db", EngineNames.Postgres, "free-text")] };
         var manifest = new PackageManifest("p", null, new PackageLaunch(LaunchKind.Executable, Command: "x"), new BuiltAgainst(null, null, "dbdatakit.runner.v1"), [task]);
         Assert.Contains(PackageManifestValidator.Problems(manifest), p => p.KeyPath == "tasks[0].connections[0].env" && p.Message.Contains("'db'", StringComparison.Ordinal) && p.Message.Contains("free-text", StringComparison.Ordinal));
     }

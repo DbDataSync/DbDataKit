@@ -3,6 +3,7 @@ using System.Text;
 using DbDataKit.Config;
 using DbDataKit.Config.Yaml;
 using DbDataKit.Connections;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataGateway.Server.Configuration;
 
@@ -23,7 +24,7 @@ namespace DbDataGateway.Server.Configuration;
 /// </summary>
 internal static class GatewayConnectionFile
 {
-    private static readonly string[] Engines = ["sqlserver", "odbc", "duckdb", "postgres", "flightsql"];
+    private static readonly string[] Engines = [EngineNames.SqlServer, EngineNames.Odbc, EngineNames.DuckDb, EngineNames.Postgres, EngineNames.FlightSql];
 
     /// <summary>Reads one file. Adds its diagnostics (errors and warnings) to <paramref name="diags"/>; on success calls <paramref name="add"/> for every flattened setting with the node it came from.</summary>
     public static void Read(string path, string name, string text, List<ConfigDiagnostic> diags, Action<string, string?, YamlNode?> add)
@@ -116,7 +117,7 @@ internal static class GatewayConnectionFile
         if (d.ConnectionString is not null) parts.Add(d.ConnectionString.Trim().TrimEnd(';'));
         else if (d.Address is { } address)
         {
-            if (engine != "sqlserver")
+            if (engine != EngineNames.SqlServer)
             {
                 error($"`address` makes a SQL Server connection string; a `{engine}` data source needs `connection_string`.", null, at(["address"]));
                 return null;
@@ -125,7 +126,7 @@ internal static class GatewayConnectionFile
             if (address.Database is not null) parts.Add($"Database={address.Database}");
         }
 
-        if (engine == "sqlserver")
+        if (engine == EngineNames.SqlServer)
         {
             // encrypt and verify are the defaults; only an opt-out is written
             if (!d.Tls.Encrypt) parts.Add("Encrypt=False");
@@ -135,14 +136,14 @@ internal static class GatewayConnectionFile
         switch (login?.Mode)
         {
             case AuthMode.Sql:
-                parts.Add(engine switch { "odbc" => $"UID={login.User}", "flightsql" => $"user={login.User}", _ => $"User Id={login.User}" });
-                parts.Add(engine switch { "odbc" => $"PWD={login.PasswordSecret}", "flightsql" => $"password={login.PasswordSecret}", _ => $"Password={login.PasswordSecret}" });
+                parts.Add(engine switch { EngineNames.Odbc => $"UID={login.User}", EngineNames.FlightSql => $"user={login.User}", _ => $"User Id={login.User}" });
+                parts.Add(engine switch { EngineNames.Odbc => $"PWD={login.PasswordSecret}", EngineNames.FlightSql => $"password={login.PasswordSecret}", _ => $"Password={login.PasswordSecret}" });
                 break;
-            case AuthMode.Integrated when engine == "flightsql":
+            case AuthMode.Integrated when engine == EngineNames.FlightSql:
                 error("A Flight SQL data source has no `integrated` login.", "Use a `sql` login (user and password), or put `token=` in the connection string as a secret reference.", at(["auth"]));
                 return null;
             case AuthMode.Integrated:
-                parts.Add(engine == "odbc" ? "Trusted_Connection=Yes" : "Integrated Security=True");
+                parts.Add(engine == EngineNames.Odbc ? "Trusted_Connection=Yes" : "Integrated Security=True");
                 break;
             case AuthMode.Token:
                 error("A `token` login is not one the gateway connects with.", "Use a `sql` or `integrated` login.", at(["auth"]));

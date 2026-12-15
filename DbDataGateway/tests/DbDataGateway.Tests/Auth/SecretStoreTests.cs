@@ -10,6 +10,7 @@ using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataGateway.Tests.Auth;
 
@@ -71,7 +72,7 @@ public sealed class SecretStoreTests : IDisposable
         Assert.True(exit == 0, console.All);
         Assert.DoesNotContain("s3cret-from-the-store", console.All);
 
-        var resolved = Runtime(options).ResolveConnectionString("k", $"Server=db;User Id=u;Password=secret:{Reference}", "sqlserver");
+        var resolved = Runtime(options).ResolveConnectionString("k", $"Server=db;User Id=u;Password=secret:{Reference}", EngineNames.SqlServer);
         Assert.Equal("Server=db;User Id=u;Password=s3cret-from-the-store", resolved);
         Assert.DoesNotContain("s3cret-from-the-store", File.ReadAllText(Path.Combine(_dir, "secrets", "secrets.yaml")));
     }
@@ -135,7 +136,7 @@ public sealed class SecretStoreTests : IDisposable
     public async Task Check_resolves_every_reference_the_settings_hold_and_names_the_missing_one()
     {
         var options = Options();
-        options.DataSources["erp"] = new DataSourceOptions { Provider = "sqlserver", ConnectionString = $"Server=db;User Id=u;Password=secret:{Reference}" };
+        options.DataSources["erp"] = new DataSourceOptions { Provider = EngineNames.SqlServer, ConnectionString = $"Server=db;User Id=u;Password=secret:{Reference}" };
         options.Tls.CertificatePassword = "secret:dbdatakit:gateway:tls:pfx";
 
         var (missing, console) = await Secret(options, "", "check");
@@ -170,7 +171,7 @@ public sealed class SecretStoreTests : IDisposable
         await Secret(options, SqlServerEnv.Password + "\n", "set", Reference);
 
         var template = $"Server={SqlServerEnv.Server};User Id={SqlServerEnv.User};Password=secret:{Reference};TrustServerCertificate=True;Encrypt=False;Connect Timeout=5";
-        var resolved = Runtime(options).ResolveConnectionString("k", template, "sqlserver");
+        var resolved = Runtime(options).ResolveConnectionString("k", template, EngineNames.SqlServer);
         await using var connection = new SqlConnection(resolved);
         await connection.OpenAsync();
         await using var command = connection.CreateCommand();
