@@ -53,8 +53,8 @@ jobs:
         with:
           name: odbcproxy-test
 
-  # What the Windows install needs, built on Linux so the Windows job stays short: both programs published as they ship (self-contained, win-x64
-  # and win-x86) and zipped as a release packs them with SHA256SUMS, and the console for win-x64 (framework-dependent, without its web app: the
+  # What the Windows install needs, built on Linux so the Windows job stays short: both programs packed as a release packs them (scripts/package.sh)
+  # with SHA256SUMS, and the console for win-x64 (framework-dependent, without its web app: the
   # install test uses its command line and its API only).
   scoop-packages:
     needs: changes
@@ -75,17 +75,10 @@ jobs:
       - name: Fetch the pinned DuckDB engine for win-x64
         working-directory: .
         run: scripts/fetch-duckdb.sh win-x64
-      - name: Publish both programs and pack them as a release does
+      - name: Pack both programs as a release does
         run: |
           packages="$RUNNER_TEMP/scoop-packages/proxy"
-          mkdir -p "$packages"
-          for pair in dbdatakit-proxy-x64:win-x64 dbdatakit-proxy-x32:win-x86; do
-            program="${pair%%:*}" rid="${pair##*:}"
-            out="$RUNNER_TEMP/publish-$rid"
-            dotnet publish src/DbDataOdbcProxy -c Release -r "$rid" --self-contained true -o "$out"
-            test -f "$out/$program.exe" || { echo "the $rid publish has no $program.exe" >&2; exit 1; }
-            (cd "$out" && zip -qr "$packages/$program-v1.0.0-$rid.zip" .)
-          done
+          for rid in win-x64 win-x86; do scripts/package.sh "$rid" 1.0.0 "$packages"; done
           (cd "$packages" && sha256sum *.zip > SHA256SUMS && cat SHA256SUMS)
       - name: Publish the console for win-x64
         working-directory: DbDataKit

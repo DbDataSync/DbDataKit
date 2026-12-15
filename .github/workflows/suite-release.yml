@@ -2,7 +2,8 @@ name: Suite release
 
 # One release of the whole suite from one commit (plan 13a, L06): the console's zips and MSI, the host service's zip (dbdatakit, DbDataHost/), the
 # images, and each product's own release (its zips, MSI and install files), which this workflow calls: dbdatabuild-release.yml,
-# dbdatagateway-release.yml, dbdatarunner-release.yml, dbdatastore-release.yml, dbdataworkspace-release.yml and dbdatasync-release.yml. The images are
+# dbdatagateway-release.yml, dbdatarunner-release.yml, dbdatastore-release.yml, dbdataworkspace-release.yml, dbdatasync-release.yml and
+# dbdataodbcproxy-release.yml (the ODBC proxy's two programs, dbdatakit-proxy-x64 and dbdatakit-proxy-x32). The images are
 # those of dist/images: the four services' (ghcr.io/<owner>/dbdatakit-console, -gateway, -runner, -workspace), the runtime image of sandboxed runs
 # (dbdatakit-runtime) and the Gateway's export variant (the tag <version>-export of dbdatakit-gateway); the host service's release lists each by its
 # digest in images.json.
@@ -276,6 +277,18 @@ jobs:
     permissions:
       contents: write
       actions: read
+  odbcproxy:
+    needs: guard
+    uses: ./.github/workflows/dbdataodbcproxy-release.yml
+    with:
+      sha: ${{ needs.guard.outputs.sha }}
+      beta: ${{ inputs.beta }}
+      snapshot: ${{ inputs.snapshot }}
+      version: ${{ needs.guard.outputs.version }}
+      dry_run: ${{ inputs.dry_run }}
+    permissions:
+      contents: write
+      actions: read
 
   # The images of the suite (dist/images), built from the released commit: the base image with the four services' programs, an image per service
   # on it, the runtime image of sandboxed runs, and the Gateway's export variant (the export layer, dist/export/Dockerfile, on the Gateway's image).
@@ -534,7 +547,7 @@ jobs:
   verify:
     # Not the default condition (every need succeeded): a job a need skips is not a failure here.
     if: ${{ inputs.dry_run && !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
-    needs: [console, build, gateway, runner, store, workspace, sync, images, host]
+    needs: [console, build, gateway, runner, store, workspace, sync, odbcproxy, images, host]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -547,7 +560,7 @@ jobs:
       - name: Every artifact has its checksum
         run: |
           set -euo pipefail
-          for product in dbdatakit-console dbdatabuild dbdatakit-gateway dbdatakit-runner dbdatastore dbdatakit-workspace dbdatasync dbdatakit; do
+          for product in dbdatakit-console dbdatabuild dbdatakit-gateway dbdatakit-runner dbdatastore dbdatakit-workspace dbdatasync dbdatakit-proxy-x64 dbdatakit-proxy-x32 dbdatakit; do
             dir="release/release-$product"
             sums="$dir/SHA256SUMS"
             [ -f "$sums" ] || { echo "::error::$product has no SHA256SUMS"; exit 1; }
@@ -557,6 +570,8 @@ jobs:
             case "$product" in dbdatastore|dbdatabuild|dbdatasync) wants=('-win-x64.zip' '-linux-x64.zip') ;; esac
             # the host service: a Linux zip, and the digest of every image this release built (a dry run always builds them)
             case "$product" in dbdatakit) wants=('-linux-x64.zip' 'images.json') ;; esac
+            # the ODBC proxy: one Windows zip per program, of its own bitness, and no installer (Scoop registers the service)
+            case "$product" in dbdatakit-proxy-x64) wants=('-win-x64.zip') ;; dbdatakit-proxy-x32) wants=('-win-x86.zip') ;; esac
             for want in "${wants[@]}"; do
               ls "$dir"/*"$want" > /dev/null || { echo "::error::$product has no *$want"; exit 1; }
               grep -q -- "$want" "$sums" || { echo "::error::$product's SHA256SUMS does not list *$want"; exit 1; }

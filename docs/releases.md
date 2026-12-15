@@ -20,7 +20,8 @@ truth; their header comments say how to dispatch them. What a release contains a
 - **One version scheme: CalVer `YYYY.M.D.HHmm`** from the UTC clock, for every product. A `-beta` suffix is a beta and `-snapshot.g<sha>` a
   snapshot; both are prereleases.
 - **Names are per product.** Tags are `<product>/v<version>`. A service of the suite is released under its program's name (`dbdatakit-console/`,
-  `dbdatakit-gateway/`, `dbdatakit-runner/`, `dbdatakit-workspace/`), and so is the host service (`dbdatakit/`); the other products under their own
+  `dbdatakit-gateway/`, `dbdatakit-runner/`, `dbdatakit-workspace/`), and so is the host service (`dbdatakit/`) and each of the ODBC proxy's two programs
+  (`dbdatakit-proxy-x64/`, `dbdatakit-proxy-x32/`); the other products under their own
   (`dbdatabuild/`, `dbdatasync/`, `dbdatastore/`). Container images are `ghcr.io/<owner>/dbdatakit-<image>` (`ghcr.io/<owner>/dbdatakit-gateway`),
   tagged with the version (a stable release also moves `latest`).
   Releases are created with `--latest=false`: GitHub's "latest" is one marker per repository, not per product.
@@ -56,6 +57,8 @@ and computes the version, which it hands to the console job and to each product'
 - the console (`dbdatakit-console`): zips for win-x64 and linux-x64, the MSI, `SHA256SUMS`, the tag `dbdatakit-console/v<version>` and its GitHub Release;
 - the Gateway, the Runner, the Workspace, Build, the Store and Sync, each by calling its own release workflow (zips, MSI, install files, tag, GitHub
   Release);
+- the ODBC proxy, by calling `dbdataodbcproxy-release.yml`: a win-x64 zip of `dbdatakit-proxy-x64` and a win-x86 zip of `dbdatakit-proxy-x32`, each
+  with its own tag, GitHub Release, `install.ps1` and Scoop manifest, and no MSI;
 - the images of `dist/images`, pushed to GHCR ([The images of a release](#the-images-of-a-release));
 - the host service (`dbdatakit`, `DbDataHost/`): its linux-x64 zip, `images.json`, `SHA256SUMS`, the tag `dbdatakit/v<version>` and its GitHub
   Release.
@@ -69,16 +72,17 @@ gh workflow run suite-release.yml --ref <branch> -f snapshot=true  # a snapshot 
 gh workflow run suite-release.yml --ref <branch> -f snapshot=true -f dry_run=true   # a dry run of any branch, images included
 ```
 
-**Each product release is still dispatchable alone** (`dbdatabuild-release.yml`, `dbdatagateway-release.yml`, `dbdatarunner-release.yml`, `dbdatasync-release.yml`, same
-inputs; an empty `version` means the clock now).
+**Each product release is still dispatchable alone** (`dbdatabuild-release.yml`, `dbdatagateway-release.yml`, `dbdatarunner-release.yml`, `dbdatasync-release.yml`,
+`dbdataodbcproxy-release.yml`, same inputs; an empty `version` means the clock now).
 
 **The guard.** Unless it is a snapshot, a release refuses to run when dispatched against anything but `main`, and when the commit (the tip, or
 `sha`) is not on `main`. A stable release (not a beta, a snapshot or a dry run) also needs a green tier 3 run: a successful Promotion run on the
 commit, or on the nearest commit before it when only planning, documentation or Markdown changed since. Without one it stops before building,
 naming the missing run; `gh workflow run promotion.yml --ref main` starts one on the newest commit of `main` (`scripts/promotion.py
-require-green`, docs/ci-lessons.md, "The promotion run"). Every release that is not a snapshot also needs a gate on that exact commit:
+require-green`, docs/ci-lessons.md, "The promotion run"). The action `.github/actions/release-guard` is this guard with the version step: it
+picks the commit, checks both green runs and computes the version, and the ODBC proxy's release uses it. Every release that is not a snapshot also needs a gate on that exact commit:
 
-- the console, Gateway, Runner, Store, Workspace and Sync look up a successful run of the product's CI workflow for the commit (a lookup, not a re-run;
+- the console, Gateway, Runner, Store, Workspace, Sync and the ODBC proxy look up a successful run of the product's CI workflow for the commit (a lookup, not a re-run;
   any successful run counts, so a flake that was re-run to green is accepted). A commit that changes only planning, documentation or Markdown starts no
   product CI, so it has no run of its own: the nearest commit before it that has one covers it when nothing but those paths changed since, and the
   commit's own Repository checks run (which checks what the builds read from those files) is green. For example, a release of `main` right after a

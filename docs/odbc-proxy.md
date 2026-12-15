@@ -130,13 +130,11 @@ Both builds carry their own .NET runtime, so the machine needs no .NET installed
 
 ### Installing it
 
-Scoop installs each program from its manifest, from an elevated prompt. No release publishes the proxy yet: `dist/dist.py bind` makes the two
-manifests for zips you built with `dotnet publish -r win-x64` and `-r win-x86 --self-contained`, with `--base-url` naming where the zips are
-served (`dist/tests/odbc-proxy-scoop-e2e.ps1` does exactly this):
+Scoop installs each program from the manifest its release publishes, from an elevated prompt:
 
 ```
-python dist\dist.py bind --meta DbDataOdbcProxy\dist-x64.json --version 1.0.0 --sums SHA256SUMS --base-url https://files.example.com/proxy --out manifests
-scoop install -g manifests\dbdatakit-proxy-x64.json
+scoop install -g https://github.com/DbDataSync/DbDataKit/releases/download/dbdatakit-proxy-x64/dist/dbdatakit-proxy-x64.json
+scoop install -g https://github.com/DbDataSync/DbDataKit/releases/download/dbdatakit-proxy-x32/dist/dbdatakit-proxy-x32.json
 ```
 
 The install does the following for each program:
@@ -155,6 +153,17 @@ The install does the following for each program:
 `scoop update -g dbdatakit-proxy-x64` stops the service, registers it from the new version's copy and starts it again. The data folder and the
 join with the console stay. `scoop uninstall -g dbdatakit-proxy-x64` removes the service, its firewall rule and the copies of the program. The data
 folder stays, with the settings, the certificate and the paired consoles.
+
+Without Scoop, each release's `install.ps1` installs the program's zip, from an elevated prompt. It puts `dbdatakit-proxy-x64` in
+`%ProgramFiles%\dbdatakit-proxy-x64` and `dbdatakit-proxy-x32` in `%ProgramFiles(x86)%\dbdatakit-proxy-x32`, and `-InstallService` registers the
+service from there with the program's own `service install`. It adds no firewall rule; add one for the program, or install with Scoop:
+
+```
+irm https://github.com/DbDataSync/DbDataKit/releases/download/dbdatakit-proxy-x32/dist/install.ps1 -OutFile install.ps1
+.\install.ps1 -InstallService
+```
+
+Running it again installs the newest release over the program and restarts a running service.
 
 The service runs `dbdatakit-proxy-x64 server run --repo %ProgramData%\DbDataKit\proxy-x64`. Run by hand, the same command serves from a folder
 of your choice, which is how the tests run it.

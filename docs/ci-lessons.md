@@ -664,6 +664,7 @@ run", below). `scripts/check_workflow_list.py` fails when a workflow file is mis
 | **Installer (MSI) CI** (`dist-msi-ci.yml`) | by hand only | each product's MSI installed, upgraded, refused as a downgrade and removed on a Windows runner |
 | **DbDataSync benchmarks** (`dbdatasync-benchmarks.yml`) | by hand only | the staging benchmark of Sync's staging providers; a measurement, not a gate |
 | **DbDataBuild release**, **DbDataGateway release**, **DbDataRunner release**, **DbDataStore release**, **DbDataSync release**, **DbDataWorkspace release** (`dbdatabuild-release.yml`, `dbdatagateway-release.yml`, `dbdatarunner-release.yml`, `dbdatastore-release.yml`, `dbdatasync-release.yml`, `dbdataworkspace-release.yml`) and **Suite release** (`suite-release.yml`) | by hand on `main` (`docs/releases.md`) | a product's or the suite's release; a stable one needs a green tier 3 run of its commit |
+| **DbDataOdbcProxy release** (`dbdataodbcproxy-release.yml`) | by hand on `main`; called by `suite-release.yml` (`docs/releases.md`) | the ODBC proxy's two programs, each released under its own tag with its zip, `install.ps1` and Scoop manifest |
 | **Republish install files** (`dist-republish.yml`) | by hand | rebuilds a product's fixed `<product>/dist` release from its newest stable release |
 | **Delete merged branch** (`delete-merged-branch.yml`) | a pull request that merges | deletes its branch |
 | **Delete listed branches** (`delete-listed-branches.yml`) | by hand | deletes the branches in `scripts/branches-to-delete.txt` (`docs/branch-cleanup.md`) |
