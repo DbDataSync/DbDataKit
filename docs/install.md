@@ -93,8 +93,9 @@ The PFX is encrypted with a random password. The service keeps that password in 
 written to a file of its own or to an environment variable, so a copy of the PFX is useless without the secret store and its key. The service
 reads the password at each start and when it renews the certificate.
 
-The password belongs to the service, so the Secrets screens and the secrets API leave it out. The secrets overview of a Runner or a Gateway does
-not list it, and the Runner's `PUT` and `DELETE /api/v1/secrets/<name>` refuse a name under `dbdatakit:server:tls:` with 409, naming
+The password belongs to the service, so the secrets screens and the secrets API leave it out, as they leave out the password of the service's state
+login ([host-service.md](host-service.md#the-state-database)). The secrets overview of a Runner or a Gateway does not list it, and the Runner's
+`PUT` and `DELETE /api/v1/secrets/<name>` refuse a name under `dbdatakit:server:tls:` with 409, record the refusal in the audit and name
 `cert renew`. The service's own `secret` command on its machine lists it:
 
 ```

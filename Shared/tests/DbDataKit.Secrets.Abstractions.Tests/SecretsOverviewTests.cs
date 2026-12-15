@@ -35,14 +35,32 @@ public class SecretsOverviewTests
     }
 
     [Fact]
-    public void The_passwords_of_the_servers_own_certificates_are_left_out()
+    public void The_secrets_a_server_keeps_for_itself_are_left_out()
     {
         var overview = SecretsOverview.Build("dbdatakit-gateway", "store",
-            [new SecretHeld(CertificateSecrets.Server, null), new SecretHeld(CertificateSecrets.GatewayPublic, null), Held("dbdatakit:gateway:ds:old")], []);
+            [new SecretHeld(CertificateSecrets.Server, null), new SecretHeld(CertificateSecrets.GatewayPublic, null), new SecretHeld(ServerOwnedSecrets.StatePassword, null),
+             Held("dbdatakit:server:state:other"), Held("dbdatakit:gateway:ds:old"), Held("dbdatakit:server:connection:crm:refresh_token")], []);
 
-        Assert.Equal(["dbdatakit:gateway:ds:old"], Strings(overview["unused"]));
-        Assert.Single(overview["secrets"]!.AsArray());
-        Assert.True(CertificateSecrets.Holds(SecretName.Parse("dbdatakit:server:tls:pfx-password")));
-        Assert.False(CertificateSecrets.Holds(SecretName.Parse("dbdatakit:server:state:host")));
+        Assert.Equal(["dbdatakit:gateway:ds:old", "dbdatakit:server:connection:crm:refresh_token"], Strings(overview["unused"]));
+        Assert.Equal(2, overview["secrets"]!.AsArray().Count);
+    }
+
+    [Theory]
+    [InlineData("dbdatakit:server:tls:pfx-password", true)]
+    [InlineData("dbdatakit:server:tls:public-pfx-password", true)]
+    [InlineData("dbdatakit:server:state:host", true)]
+    [InlineData("dbdatakit:server:state:warehouse", true)]
+    [InlineData("dbdatakit:server:identity:signing-key", false)]
+    [InlineData("dbdatakit:server:connection:crm:refresh_token", false)]
+    [InlineData("dbdatakit:runner:state:host", false)]
+    public void A_server_owned_secret_is_a_state_login_or_certificate_password_of_the_server(string name, bool owned) =>
+        Assert.Equal(owned, ServerOwnedSecrets.Holds(SecretName.Parse(name)));
+
+    [Fact]
+    public void The_refusal_names_the_command_that_changes_the_secret()
+    {
+        Assert.Contains("dbdatakit state reset <service>", ServerOwnedSecrets.HowToChange(ServerOwnedSecrets.StatePassword, "dbdatakit-runner"));
+        Assert.Contains("dbdatakit-runner secret set dbdatakit:server:state:host --stdin", ServerOwnedSecrets.HowToChange(ServerOwnedSecrets.StatePassword, "dbdatakit-runner"));
+        Assert.Contains("dbdatakit-runner cert renew", ServerOwnedSecrets.HowToChange(CertificateSecrets.Server, "dbdatakit-runner"));
     }
 }

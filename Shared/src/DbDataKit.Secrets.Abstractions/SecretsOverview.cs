@@ -11,8 +11,8 @@ public sealed record ReferenceUse(string UsedBy, SecretRef Reference);
 /// <summary>
 /// The overview of the secrets of one server (UI06): the secrets its store holds against the references its definitions name, in one JSON form every server answers with (<c>GET /api/v1/secrets/overview</c>), so the console joins the
 /// answers of a Gateway and a runner without knowing which is which. A reference of the store (<c>secret:</c>) is <b>present</b> when the store holds a secret of that name and <b>missing</b> when it does not; a reference to the environment, a
-/// file or a DPAPI blob is <b>outside</b>: this server cannot say whether it answers, so it is neither missing nor present. A secret that no reference names is <b>unused</b>. The passwords of the server's own certificates
-/// (<see cref="CertificateSecrets"/>) are the server's and are left out. Names, references and dates only: no value is read here.
+/// file or a DPAPI blob is <b>outside</b>: this server cannot say whether it answers, so it is neither missing nor present. A secret that no reference names is <b>unused</b>. The secrets the server keeps for itself
+/// (<see cref="ServerOwnedSecrets"/>: its state login's password, its certificates' passwords) are left out. Names, references and dates only: no value is read here.
 /// </summary>
 public static class SecretsOverview
 {
@@ -23,7 +23,7 @@ public static class SecretsOverview
     /// <summary><c>{product, provider, secrets: [{name, reference, updated, used_by}], references: [{reference, kind, status, used_by}], missing: [reference], unused: [name]}</c>, each list in name order.</summary>
     public static JsonObject Build(string product, string provider, IEnumerable<SecretHeld> held, IEnumerable<ReferenceUse> uses)
     {
-        var names = held.Where(h => !CertificateSecrets.Holds(h.Name)).GroupBy(h => h.Name.ToString(), StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
+        var names = held.Where(h => !ServerOwnedSecrets.Holds(h.Name)).GroupBy(h => h.Name.ToString(), StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
         var byTarget = uses.GroupBy(u => u.Reference.ToString(), StringComparer.Ordinal).OrderBy(g => g.Key, StringComparer.Ordinal).ToList();
         static JsonArray Names(IEnumerable<string> users) => new([.. users.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).Select(u => (JsonNode)JsonValue.Create(u)!)]);
 

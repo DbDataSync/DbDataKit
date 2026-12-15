@@ -71,12 +71,14 @@ public sealed class RunnerSecretsOverviewTests
     }
 
     [Fact]
-    public async Task The_password_of_the_runners_own_certificate_is_not_listed_written_or_deleted_through_the_api()
+    public async Task The_secrets_the_runner_keeps_for_itself_are_not_listed_written_or_deleted_through_the_api_and_each_refusal_is_audited()
     {
         await using var h = new RunnerHarness();
         await h.StartAsync();
-        var certificate = Uri.EscapeDataString(DbDataKit.Secrets.CertificateSecrets.Server.ToString());
         Assert.True(new DbDataRunner.Server.RunnerSecretStore(h.Directory).Exists, "the runner keeps its certificate's password in its store");
+        // what the host stores through the runner's own command (`secret set --stdin`), never through the API
+        using (var state = DbDataKit.Secrets.SecretValue.From(Value))
+            await new DbDataRunner.Server.RunnerSecretStore(h.Directory).Open().SetAsync(DbDataKit.Secrets.ServerOwnedSecrets.StatePassword, state, TestContext.Current.CancellationToken);
 
         var (_, list) = await h.GetAsync("/api/v1/secrets", ServerRole.Admin);
         Assert.Empty(list!["names"]!.AsArray());
@@ -84,10 +86,19 @@ public sealed class RunnerSecretsOverviewTests
         Assert.Empty(overview!["secrets"]!.AsArray());
         Assert.Empty(overview["unused"]!.AsArray());
 
-        var (written, refusal) = await h.CallAsync(HttpMethod.Put, $"/api/v1/secrets/{certificate}", ServerRole.Admin, new { value = Value });
-        Assert.Equal(HttpStatusCode.Conflict, written);
-        Assert.Contains("cert renew", (string)refusal!["error"]!);
-        var (deleted, _) = await h.CallAsync(HttpMethod.Delete, $"/api/v1/secrets/{certificate}", ServerRole.Admin);
-        Assert.Equal(HttpStatusCode.Conflict, deleted);
+        foreach (var (owned, command) in new[] { (DbDataKit.Secrets.CertificateSecrets.Server, "dbdatakit-runner cert renew"), (DbDataKit.Secrets.ServerOwnedSecrets.StatePassword, "dbdatakit state reset <service>") })
+        {
+            var path = $"/api/v1/secrets/{Uri.EscapeDataString(owned.ToString())}";
+            var (written, refusal) = await h.CallAsync(HttpMethod.Put, path, ServerRole.Admin, new { value = "replaced-" + Value });
+            Assert.Equal(HttpStatusCode.Conflict, written);
+            Assert.Contains(command, (string)refusal!["error"]!);
+            var (deleted, _) = await h.CallAsync(HttpMethod.Delete, path, ServerRole.Admin);
+            Assert.Equal(HttpStatusCode.Conflict, deleted);
+            Assert.Contains(h.Audit.Read(new AuditQuery(VerbPrefix: RunnerSecretsApi.SetVerb)), e => e.Entry.TargetId == owned.ToString() && e.Entry.Outcome == AuditEvent.Refused);
+            Assert.Contains(h.Audit.Read(new AuditQuery(VerbPrefix: RunnerSecretsApi.DeleteVerb)), e => e.Entry.TargetId == owned.ToString() && e.Entry.Outcome == AuditEvent.Refused);
+        }
+
+        using var kept = await new DbDataRunner.Server.RunnerSecretStore(h.Directory).Provider.TryResolveAsync(DbDataKit.Secrets.ServerOwnedSecrets.StatePassword.ToRef(), TestContext.Current.CancellationToken);
+        Assert.Equal(Value, kept!.RevealString());
     }
 }

@@ -1052,9 +1052,11 @@ into the files under it and it could crash. The new files take effect at the pro
   it; the certificate stays the same. A Gateway's PFX written with an empty password by an early version is no longer re-encrypted: the Gateway
   makes a new certificate. What to do: nothing, unless a Gateway still had an empty-password PFX; then pair its consoles again. A backup of a
   service's volume needs its `secrets/` folder and the store's key to open the certificate.
-- **The secrets API of a Runner and the secrets overview of a Runner and a Gateway leave the certificate's password out.** A `PUT` or `DELETE` of a
-  name under `dbdatakit:server:tls:` on a Runner answers 409 and names `cert renew`. What to do: nothing; renew a certificate with the service's
-  `cert renew`.
+- **The secrets API of a Runner and the secrets overview of a Runner and a Gateway leave out the secrets a service keeps for itself: its state
+  login's password (`dbdatakit:server:state:...`) and its certificate's password (`dbdatakit:server:tls:...`).** A `PUT` or `DELETE` of such a name
+  on a Runner answers 409, is recorded as refused in the audit, and names the command that changes it: `dbdatakit state reset <service>` on the host
+  or `<program> secret set <name> --stdin` for the state password, `<program> cert renew` for the certificate. What to do: nothing; a script that set
+  a Runner's state password through its API uses one of those commands.
 
 ## The host makes the logins on an external state server
 
