@@ -42,9 +42,9 @@ permissions:
   contents: read
 
 concurrency:
-  # Pushes to a branch take turns; a run called by another workflow (Pull request, Promotion) is grouped by that run, so a push to `dev`
-  # cannot leave the promotion run's call waiting or cancelled.
-  group: repo-checks-${{ github.event_name == 'push' && github.ref || github.run_id }}
+  # Each push and each call has a group of its own: the promotion run moves `test` only to a commit of `dev` whose own push runs are green,
+  # and a shared group per branch would cancel the waiting run of every push but the newest, so a busy `dev` would leave no commit green.
+  group: repo-checks-${{ github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
