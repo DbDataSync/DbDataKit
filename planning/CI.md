@@ -137,7 +137,7 @@ the launcher check and the spike) matter more, since wslc becomes the production
 
 ## Proposed decisions
 
-### CI-P1: A cancelled Gateway query stops reading its results
+### CI-P58: A cancelled Gateway query stops reading its results
 
 **Default, awaiting the owner.** The analysis rule CA2016 found that `GatewayFlightClient.QueryAsync` (and the prepared-statement query beside it)
 took a cancellation token but used it only to fetch the query's plan, not to read its rows. The default passes the token on, so it now stops the
@@ -152,7 +152,7 @@ Options:
 
 Recommendation: keep it; a caller that cancels expects the query to stop.
 
-### CI-P2: Two errors move to where their cause is
+### CI-P59: Two errors move to where their cause is
 
 **Default, awaiting the owner.** Fixing the five analysis rules moved two errors, with the same text:
 
