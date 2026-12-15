@@ -15,6 +15,7 @@ using DuckDB.NET.Data;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataGateway.Tests.Config;
 
@@ -65,8 +66,8 @@ public sealed class McpModuleTests : IAsyncLifetime
         {
             ["Gateway:DataDirectory"] = dataDirectory, ["Gateway:Management:Enabled"] = "false", ["Gateway:Modules:0"] = "mcp", ["Gateway:FlightSql:Listen"] = "https://127.0.0.1:0",
             ["Gateway:Mcp:ApprovalMinutes"] = minutes,
-            ["Gateway:DataSources:warehouse:Provider"] = "duckdb", ["Gateway:DataSources:warehouse:ConnectionString"] = $"Data Source={warehouse}",
-            ["Gateway:DataSources:other:Provider"] = "duckdb", ["Gateway:DataSources:other:ConnectionString"] = "Data Source=:memory:",
+            ["Gateway:DataSources:warehouse:Provider"] = EngineNames.DuckDb, ["Gateway:DataSources:warehouse:ConnectionString"] = $"Data Source={warehouse}",
+            ["Gateway:DataSources:other:Provider"] = EngineNames.DuckDb, ["Gateway:DataSources:other:ConnectionString"] = "Data Source=:memory:",
             ["Gateway:Semantic:Models:0:Catalog"] = Path.Combine(AppContext.BaseDirectory, "semantic", "catalog.yaml"),
             ["Gateway:Semantic:Models:0:Sources:sqlserver_sales"] = "warehouse",
         };

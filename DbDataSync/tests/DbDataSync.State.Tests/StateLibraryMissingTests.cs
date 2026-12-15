@@ -19,7 +19,7 @@ public sealed class StateLibraryMissingTests : IDisposable
     public void Dispose() => Directory.Delete(_repoRoot, recursive: true);
 
     [Theory]
-    [InlineData(StateEngineIds.MsSql, "microsoft-data-sqlclient")]
+    [InlineData(StateEngineIds.SqlServer, "microsoft-data-sqlclient")]
     [InlineData(StateEngineIds.Postgres, "npgsql")]
     public void MissingLibrary_FailsAtStartup_NamingTheInstallCommand(string engine, string libraryId)
     {
@@ -47,7 +47,7 @@ public sealed class StateLibraryMissingTests : IDisposable
         // A connection string with no possible listener and a long timeout — if this took anywhere
         // near that timeout to fail, GetFactory's check would not have run first.
         var ex = Record.Exception(() => StateDatabase.FromOptions(
-            StateEngineIds.MsSql, Path.Combine(_repoRoot, "state.db"),
+            StateEngineIds.SqlServer, Path.Combine(_repoRoot, "state.db"),
             "Server=127.0.0.1,1;Database=x;Connect Timeout=30;", SecretStore.ForProviders([]), libraryRegistry));
 
         Assert.IsType<InvalidOperationException>(ex);

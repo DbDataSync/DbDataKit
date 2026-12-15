@@ -14,6 +14,7 @@ using DbDataGateway.Server.Hosting;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.Extensions.Options;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataGateway.Tests.Config;
 
@@ -35,7 +36,7 @@ public sealed partial class ManagementTests
         return await http.SendAsync(request);
     }
 
-    private static string Plain(string name) => Conn.Yaml(name, "duckdb", "Data Source=:memory:");
+    private static string Plain(string name) => Conn.Yaml(name, EngineNames.DuckDb, "Data Source=:memory:");
 
     [Fact]
     public async Task An_administrator_has_the_gateway_make_a_publisher_code_that_pairs_a_server_once_and_a_publisher_cannot_make_one()
@@ -110,7 +111,7 @@ public sealed partial class ManagementTests
         Assert.Equal(theirs, File.ReadAllText(PublishedFile("theirs")));
 
         // allow_writes is not part of a definition, even in a source the client makes; and a file cannot claim another owner
-        var policy = await CallAsAsync(build1, first, HttpMethod.Put, "/api/v1/data-sources/mine", ServerRole.Publisher, Put(Conn.Yaml("mine", "duckdb", "Data Source=:memory:", gateway: ["allow_writes: true"]), null));
+        var policy = await CallAsAsync(build1, first, HttpMethod.Put, "/api/v1/data-sources/mine", ServerRole.Publisher, Put(Conn.Yaml("mine", EngineNames.DuckDb, "Data Source=:memory:", gateway: ["allow_writes: true"]), null));
         Assert.Equal(HttpStatusCode.Forbidden, policy.StatusCode);
         Assert.Contains("extensions.gateway", await policy.Content.ReadAsStringAsync());
         var claim = await CallAsAsync(build1, first, HttpMethod.Put, "/api/v1/data-sources/mine", ServerRole.Publisher, Put(Plain("mine") + "managed_by: build-2\n", null));
@@ -239,7 +240,7 @@ public sealed partial class ManagementTests
         await StartAsync();
         var admin = await PairAsync();
         await PairPublisherAsync(build1);
-        File.WriteAllText(ConnectionFile("limited"), Conn.Yaml("limited", "duckdb", "Data Source=:memory:", gateway: ["allow_writes: true"]));   // set in the file, as an administrator does
+        File.WriteAllText(ConnectionFile("limited"), Conn.Yaml("limited", EngineNames.DuckDb, "Data Source=:memory:", gateway: ["allow_writes: true"]));   // set in the file, as an administrator does
         var before = File.ReadAllText(ConnectionFile("limited"));
 
         var refused = await CallAsync(admin, HttpMethod.Post, "/api/v1/data-sources/limited/adopt", ServerRole.Admin, AdoptBody("build-1"));
@@ -298,9 +299,9 @@ public sealed partial class ManagementTests
         var ghost = "secret:dbdatakit:gateway:managed-nobody:ghost";
         var slot = reference["secret:".Length..];
         Assert.Equal(HttpStatusCode.OK, (await CallAsync(admin, HttpMethod.Put, "/api/v1/bindings/prod/data-source/ledger", ServerRole.Admin, SlotBody(slot, slot))).StatusCode);   // plan 30 PB02
-        Assert.Equal(HttpStatusCode.OK, (await CallAsync(admin, HttpMethod.Put, "/api/v1/data-sources/ledger", ServerRole.Admin, Put(Conn.Yaml("ledger", "duckdb", "Data Source=:memory:", $"auth: {{ mode: sql, user: u, password_secret: '{reference}' }}"), null))).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await CallAsync(admin, HttpMethod.Put, "/api/v1/data-sources/ledger", ServerRole.Admin, Put(Conn.Yaml("ledger", EngineNames.DuckDb, "Data Source=:memory:", $"auth: {{ mode: sql, user: u, password_secret: '{reference}' }}"), null))).StatusCode);
         // a reference no secret answers can only be in a file made by hand on disk: the Gateway binds no secret it does not hold, so no write through it names one
-        File.WriteAllText(ConnectionFile("crm"), Conn.Yaml("crm", "duckdb", "Data Source=:memory:", $"auth: {{ mode: sql, user: u, password_secret: '{ghost}' }}"));
+        File.WriteAllText(ConnectionFile("crm"), Conn.Yaml("crm", EngineNames.DuckDb, "Data Source=:memory:", $"auth: {{ mode: sql, user: u, password_secret: '{ghost}' }}"));
 
         var response = await CallAsync(admin, HttpMethod.Get, "/api/v1/secrets/overview", ServerRole.Admin);
         var text = await response.Content.ReadAsStringAsync();

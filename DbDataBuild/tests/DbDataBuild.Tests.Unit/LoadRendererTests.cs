@@ -5,12 +5,13 @@ using DbDataBuild.Sql.Analysis;
 using DbDataBuild.Sql.Matrix;
 using DbDataBuild.Targets;
 using DbDataBuild.Targets.Rendering;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;
 
 public class LoadRendererTests
 {
-    internal static readonly string[] AllTargets = ["sqlserver", "fabric", "postgres"];
+    internal static readonly string[] AllTargets = [EngineNames.SqlServer, EngineNames.Fabric, EngineNames.Postgres];
 
     private static LoadRenderer Renderer(ProjectConfig? config = null)
     {
@@ -78,10 +79,10 @@ public class LoadRendererTests
 
     public static TheoryData<string, string, string, string> Cases => new()
     {
-        { "full", FullYaml, FullSql, "sqlserver" }, { "full", FullYaml, FullSql, "fabric" }, { "full", FullYaml, FullSql, "postgres" },
-        { "unique_key", UniqueYaml, UniqueSql, "sqlserver" }, { "unique_key", UniqueYaml, UniqueSql, "fabric" }, { "unique_key", UniqueYaml, UniqueSql, "postgres" },
-        { "time_range", TimeYaml, TimeSql, "sqlserver" }, { "time_range", TimeYaml, TimeSql, "fabric" }, { "time_range", TimeYaml, TimeSql, "postgres" },
-        { "all_operations", AllOpsYaml, AllOpsSql, "sqlserver" }, { "all_operations", AllOpsYaml, AllOpsSql, "fabric" }, { "all_operations", AllOpsYaml, AllOpsSql, "postgres" },
+        { "full", FullYaml, FullSql, EngineNames.SqlServer }, { "full", FullYaml, FullSql, EngineNames.Fabric }, { "full", FullYaml, FullSql, EngineNames.Postgres },
+        { "unique_key", UniqueYaml, UniqueSql, EngineNames.SqlServer }, { "unique_key", UniqueYaml, UniqueSql, EngineNames.Fabric }, { "unique_key", UniqueYaml, UniqueSql, EngineNames.Postgres },
+        { "time_range", TimeYaml, TimeSql, EngineNames.SqlServer }, { "time_range", TimeYaml, TimeSql, EngineNames.Fabric }, { "time_range", TimeYaml, TimeSql, EngineNames.Postgres },
+        { "all_operations", AllOpsYaml, AllOpsSql, EngineNames.SqlServer }, { "all_operations", AllOpsYaml, AllOpsSql, EngineNames.Fabric }, { "all_operations", AllOpsYaml, AllOpsSql, EngineNames.Postgres },
     };
 
     [Theory, MemberData(nameof(Cases))]
@@ -172,7 +173,7 @@ public class LoadRendererTests
     [Fact]
     public void The_manifest_lists_operations_hashes_sources_and_matrix_status()
     {
-        var r = Render(Def(AllOpsYaml), AllOpsSql, ["sqlserver"]);
+        var r = Render(Def(AllOpsYaml), AllOpsSql, [EngineNames.SqlServer]);
         var manifest = r.Files.Single(f => f.Path.EndsWith("manifest.yml", StringComparison.Ordinal)).Content;
         Assert.Contains("model: marts.fct_events\nconnection: sqlserver\n", manifest);
         Assert.Contains("sources: [staging.events]", manifest);
@@ -196,16 +197,16 @@ public class LoadRendererTests
         Assert.Contains(r.Files, f => f.Path == "postgres/marts.fct_events/load.replace_keys.sql");
         Assert.DoesNotContain(r.Files, f => f.Path == "sqlserver/marts.fct_events/load.replace_keys.sql");
         Assert.DoesNotContain(r.Files, f => f.Path == "fabric/marts.fct_events/load.replace_keys.sql");
-        Assert.Equal(6, r.Operations.Count(o => o.Target == "postgres"));
-        Assert.Equal(5, r.Operations.Count(o => o.Target == "sqlserver"));
+        Assert.Equal(6, r.Operations.Count(o => o.Target == EngineNames.Postgres));
+        Assert.Equal(5, r.Operations.Count(o => o.Target == EngineNames.SqlServer));
     }
 
     [Fact]
     public void A_kind_supplies_its_single_default_operation_and_a_view_has_none()
     {
-        Assert.Equal(["default:full_replace"], Render(Def(FullYaml), FullSql, ["sqlserver"]).Operations.Select(o => $"{o.Operation}:{o.Strategy}"));
-        Assert.Equal(["default:delete_insert_by_key"], Render(Def(UniqueYaml), UniqueSql, ["postgres"]).Operations.Select(o => $"{o.Operation}:{o.Strategy}"));
-        Assert.Equal(["default:watermark_append"], Render(Def(TimeYaml), TimeSql, ["sqlserver"]).Operations.Select(o => $"{o.Operation}:{o.Strategy}"));
+        Assert.Equal(["default:full_replace"], Render(Def(FullYaml), FullSql, [EngineNames.SqlServer]).Operations.Select(o => $"{o.Operation}:{o.Strategy}"));
+        Assert.Equal(["default:delete_insert_by_key"], Render(Def(UniqueYaml), UniqueSql, [EngineNames.Postgres]).Operations.Select(o => $"{o.Operation}:{o.Strategy}"));
+        Assert.Equal(["default:watermark_append"], Render(Def(TimeYaml), TimeSql, [EngineNames.SqlServer]).Operations.Select(o => $"{o.Operation}:{o.Strategy}"));
         var view = Render(Def("name: marts.v\nkind: view\ncolumns:\n  - {name: a, type: INTEGER}\n"), "SELECT 1 AS a");
         Assert.Empty(view.Files);
         Assert.Empty(view.Operations);
@@ -215,7 +216,7 @@ public class LoadRendererTests
     [Fact]
     public void Declared_loads_replace_the_implicit_default()
     {
-        var r = Render(Def(AllOpsYaml), AllOpsSql, ["sqlserver"]);
+        var r = Render(Def(AllOpsYaml), AllOpsSql, [EngineNames.SqlServer]);
         Assert.DoesNotContain(r.Operations, o => o.Operation == "default");
         Assert.Equal(["by_key", "daily", "everything", "reload_period", "tail"], r.Operations.Select(o => o.Operation).Order(StringComparer.Ordinal));
         Assert.Equal(["daily"], r.Operations.Where(o => o.IsDefault).Select(o => o.Operation));
@@ -226,20 +227,20 @@ public class LoadRendererTests
     [Fact]
     public void A_pair_whose_query_uses_an_unsupported_construct_is_reported_by_name_and_renders_nothing()
     {
-        var r = Render(Def(FullYaml), "SELECT COUNT(*) AS customer_id, c.name FROM staging.customers c GROUP BY 2", ["sqlserver", "postgres"]);
+        var r = Render(Def(FullYaml), "SELECT COUNT(*) AS customer_id, c.name FROM staging.customers c GROUP BY 2", [EngineNames.SqlServer, EngineNames.Postgres]);
         var d = Assert.Single(r.Diagnostics, x => x.Code == "DDB-317");
         Assert.Contains("marts.dim_customer x sqlserver x default", d.Found);
         Assert.DoesNotContain(r.Files, f => f.Path.StartsWith("sqlserver/", StringComparison.Ordinal));
         Assert.Contains(r.Files, f => f.Path.StartsWith("postgres/", StringComparison.Ordinal));
-        Assert.Equal("unsupported", r.Operations.Single(o => o.Target == "sqlserver").Status);
+        Assert.Equal("unsupported", r.Operations.Single(o => o.Target == EngineNames.SqlServer).Status);
     }
 
     [Fact]
     public void A_construct_the_transpiler_rejects_is_a_named_pair_error_too()
     {
-        var r = Render(Def(FullYaml), "SELECT c.customer_id, c.name FROM staging.customers c UNION ALL SELECT customer_id, name FROM staging.customers", ["sqlserver"]);
+        var r = Render(Def(FullYaml), "SELECT c.customer_id, c.name FROM staging.customers c UNION ALL SELECT customer_id, name FROM staging.customers", [EngineNames.SqlServer]);
         Assert.DoesNotContain(r.Diagnostics, d => d.Severity == Severity.Error);         // a plain UNION ALL is fine: no false positive
-        var bad = Render(Def(FullYaml), "SELECT c.customer_id, c.name FROM staging.customers c LEFT JOIN staging.customers d USING (customer_id)", ["sqlserver"]);
+        var bad = Render(Def(FullYaml), "SELECT c.customer_id, c.name FROM staging.customers c LEFT JOIN staging.customers d USING (customer_id)", [EngineNames.SqlServer]);
         Assert.Contains(bad.Diagnostics, d => d.Code == "DDB-317");
     }
 
@@ -247,7 +248,7 @@ public class LoadRendererTests
     public void A_nullable_key_column_is_warned_about()
     {
         var yaml = UniqueYaml.Replace("{name: order_id, type: BIGINT, nullable: false}", "{name: order_id, type: BIGINT}");
-        var r = Render(Def(yaml), UniqueSql, ["sqlserver"]);
+        var r = Render(Def(yaml), UniqueSql, [EngineNames.SqlServer]);
         var d = Assert.Single(r.Diagnostics, x => x.Code == "DDB-320");
         Assert.Equal(Severity.Warning, d.Severity);
         Assert.Contains("`order_id`", d.Found);
@@ -259,7 +260,7 @@ public class LoadRendererTests
     {
         var def = Def(AllOpsYaml);
         var cfg = ProjectConfigLoader.Load("connections:\n  postgres: { version: 14 }\n", "dbdatabuild.yml", [])!;
-        var r = Render(def, AllOpsSql, ["postgres"], cfg);
+        var r = Render(def, AllOpsSql, [EngineNames.Postgres], cfg);
         var d = Assert.Single(r.Diagnostics, x => x.Code == "DDB-317");
         Assert.Contains("marts.fct_events x postgres x by_key", d.Found);
         Assert.Contains("needs postgres version 15", d.Found);
@@ -267,16 +268,16 @@ public class LoadRendererTests
         Assert.Contains(r.Files, f => f.Path.EndsWith("load.everything.sql", StringComparison.Ordinal));   // the other operations still render
 
         var ok = ProjectConfigLoader.Load("connections:\n  postgres: { version: 15 }\n", "dbdatabuild.yml", [])!;
-        Assert.DoesNotContain(Render(def, AllOpsSql, ["postgres"], ok).Diagnostics, x => x.Severity == Severity.Error);
+        Assert.DoesNotContain(Render(def, AllOpsSql, [EngineNames.Postgres], ok).Diagnostics, x => x.Severity == Severity.Error);
     }
 
     [Fact]
     public void Status_is_the_worst_of_the_strategy_and_the_constructs()
     {
         var r = Render(Def(FullYaml), "SELECT c.customer_id, c.name FROM staging.customers c ORDER BY c.name", AllTargets);
-        Assert.Equal("emulated", r.Operations.Single(o => o.Target == "sqlserver").Status);     // ORDER BY NULLS emulation; strategy is translated
-        Assert.Equal("unverified", r.Operations.Single(o => o.Target == "fabric").Status);       // Fabric strategies are untested
-        Assert.Equal("supported", r.Operations.Single(o => o.Target == "postgres").Status);
+        Assert.Equal("emulated", r.Operations.Single(o => o.Target == EngineNames.SqlServer).Status);     // ORDER BY NULLS emulation; strategy is translated
+        Assert.Equal("unverified", r.Operations.Single(o => o.Target == EngineNames.Fabric).Status);       // Fabric strategies are untested
+        Assert.Equal("supported", r.Operations.Single(o => o.Target == EngineNames.Postgres).Status);
     }
 
     [Fact]
@@ -290,7 +291,7 @@ public class LoadRendererTests
     [Fact]
     public void An_unknown_target_name_is_a_bug_in_the_caller()
     {
-        Assert.Throws<ArgumentException>(() => Render(Def(FullYaml), FullSql, ["oracle"]));
+        Assert.Throws<ArgumentException>(() => Render(Def(FullYaml), FullSql, [EngineNames.Oracle]));
     }
 }
 

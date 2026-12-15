@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataGateway.Tests.Flight;
 
@@ -40,9 +41,9 @@ public sealed class JwtTests : IAsyncLifetime
             ["Gateway:Management:Enabled"] = "false",   // the management API is https only and on by default (plan 33 D15); not the subject here
             ["Gateway:DataDirectory"] = _dir,
             ["Gateway:Compression:Mode"] = "None",
-            ["Gateway:DataSources:analytics:Provider"] = "duckdb",
+            ["Gateway:DataSources:analytics:Provider"] = EngineNames.DuckDb,
             ["Gateway:DataSources:analytics:ConnectionString"] = $"Data Source={db}",
-            ["Gateway:DataSources:secret:Provider"] = "duckdb",
+            ["Gateway:DataSources:secret:Provider"] = EngineNames.DuckDb,
             ["Gateway:DataSources:secret:ConnectionString"] = $"Data Source={db}",
             ["Gateway:Auth:Jwt:SigningKey"] = Convert.ToBase64String(Key),
             ["Gateway:Auth:Jwt:Issuer"] = Issuer,

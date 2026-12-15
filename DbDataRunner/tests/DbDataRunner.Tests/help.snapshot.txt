@@ -12,6 +12,7 @@ Commands:
   gateway   The serving groups this server tells when it finishes writing a dataset
   package   Packages in a runner: install into this runner's own state (the development path), build and test an integration, and the publishing settings
   state     The state database: where it is, whether it works, and the rights it needs
+  secret    The runner's own secrets: the password of its state login (dbdatakit:server:state:<name>) and what its connections refer to
   service   Registration of 'server run' with Windows or systemd
   cert      The server's TLS certificate
   health    Is a running server answering
@@ -31,6 +32,8 @@ Verbs:
       The paired clients: kind, name, id, key fingerprint, ceiling, when paired [Offline only]
   server unpair <client> [--repo <path>]
       Remove a pairing, effective on the client's next call [Repo files only (no target connection)]
+  server id [--repo <path>]
+      The instance id this server is paired and joined by, which a console lists it under [Offline only]
 
 $ dbdatakit-runner runs help
 dbdatakit-runner runs: The run history of the tasks
@@ -94,6 +97,8 @@ Verbs:
       Choose, as an explicit and recorded act, that a channel other than prod uses the connection prod uses for a slot of the package (plan 27a IX17): what the task sends or writes there reaches production's far side. Without --confirm nothing changes; --revoke takes the choice back [Target writes (data only)]
   package install <manifest.yaml> <directory> [--channel <name>] [--repo <server directory>]
       Put a package into this runner's own state, served at once: reads a package/1 manifest and a directory of files, stores them, makes them the channel's active version and replaces the channel's task schedule [Target writes (data only)]
+  package bind <package> <slot>=<connection>... [--channel <name>] [--repo <server directory>]
+      Bind connection slots of a package in a channel, in this runner's own state (the development path, beside install): each word is <slot>=<connection>, a connection of this runner's catalog; a production connection shared with another channel is refused, as on the Packages screen [Target writes (data only)]
   package build <project directory> --out <directory> [--source <folder or v3 index address>]... [--cache <directory>] [--offline] [--locked] [--no-lock-write]
       Build an integration project into a package (package.yaml and files/) without the .NET SDK: the C# files of src/ are compiled with Roslyn, the packages of their #r "nuget:" lines are restored and pinned in package.lock; a compiled .NET project needs the SDK [Repo files only (no target connection)]
   package test <project directory> [--source <folder or v3 index address>]... [--cache <directory>] [--offline] [--locked] [--no-lock-write]
@@ -103,25 +108,25 @@ $ dbdatakit-runner state help
 dbdatakit-runner state: The state database: where it is, whether it works, and the rights it needs
 
 Verbs:
-  state export --to <directory> [--include-secrets-check] [--engine mssql|postgres] [--repo <server directory>]
+  state export --to <directory> [--include-secrets-check] [--engine sqlserver|postgres] [--repo <server directory>]
       Write the state to a snapshot directory (a manifest and one file per table), one progress line per table; offline: the service must be stopped, and a live instance refuses it by name [Repo files only (no target connection)]
-  state import --from <directory> [--migrate-after true|false] [--engine mssql|postgres] [--repo <server directory>]
+  state import --from <directory> [--migrate-after true|false] [--engine sqlserver|postgres] [--repo <server directory>]
       Load a snapshot into the empty state database the settings name, then migrate it to this version; offline, and it prints how to start the service afterwards [Target writes (DDL and/or data, as the plan states)]
-  state backup --to <folder> [--engine mssql|postgres] [--repo <server directory>]
+  state backup --to <folder> [--engine sqlserver|postgres] [--repo <server directory>]
       Write a verified backup of the state to <folder>/state-<time> while the service runs (a snapshot of the same format as export, consistent as of its start on SQLite and PostgreSQL); it counts only after it was re-hashed against its manifest [Target writes (DDL and/or data, as the plan states)]
-  state restore --from <backup folder> [--migrate-after true|false] [--engine mssql|postgres] [--repo <server directory>]
+  state restore --from <backup folder> [--migrate-after true|false] [--engine sqlserver|postgres] [--repo <server directory>]
       Restore a backup (or the newest of a folder of backups) into the empty state database the settings name: the backup is verified first, a database that holds a module and a backup of a newer program are refused; offline [Target writes (DDL and/or data, as the plan states)]
-  state verify --snapshot <directory> [--db] | --against <snapshot directory or settings file> | --other-engine sqlite|mssql|postgres [--other-connection <string>] [--other-sqlite <file>] [--other-schema <s>] [--other-prefix <p>] [--rehash-payloads] [--engine mssql|postgres] [--repo <server directory>]
+  state verify --snapshot <directory> [--db] | --against <snapshot directory or settings file> | --other-engine sqlite|sqlserver|postgres [--other-connection <string>] [--other-sqlite <file>] [--other-schema <s>] [--other-prefix <p>] [--rehash-payloads] [--engine sqlserver|postgres] [--repo <server directory>]
       Compare a snapshot with its manifest (--snapshot), the state with a snapshot (--snapshot --db or --against) or with another database (--other-engine, --other-connection with secret references, or --against a settings file); names the table and rows that differ [Target read-only]
-  state move --to-engine mssql|postgres --to-connection <string with secret references> [--to-schema <s>] [--to-prefix <p>] [--keep-snapshot] [--yes] [--engine mssql|postgres] [--repo <server directory>]
+  state move --to-engine sqlserver|postgres --to-connection <string with secret references> [--to-schema <s>] [--to-prefix <p>] [--keep-snapshot] [--yes] [--engine sqlserver|postgres] [--repo <server directory>]
       Move the state to another engine or database offline: export, import into the empty target, verify, and only then write the new settings; the old database is untouched; needs --yes or an answer of yes, and the service stopped [Target writes (DDL and/or data, as the plan states)]
-  state show [--offline] [--engine mssql|postgres] [--repo <server directory>]
+  state show [--offline] [--engine sqlserver|postgres] [--repo <server directory>]
       Show the effective engine, the connection (secrets masked), where each module's tables are, each module's version in the registry and what is pending; read-only, creates and migrates nothing [Target read-only]
-  state test [--engine mssql|postgres] [--repo <server directory>]
+  state test [--engine sqlserver|postgres] [--repo <server directory>]
       Connect, read the registry, check the rights and the engine version, and look for a schema clash and for migrations this login may not apply; stops at the first failure with the fix [Target read-only]
-  state grants [--login <database role or user>] [--group <name>] [--migrate] [--engine mssql|postgres] [--repo <server directory>]
+  state grants [--login <database role or user>] [--group <name>] [--migrate] [--engine sqlserver|postgres] [--repo <server directory>]
       Print the GRANT statements a login needs for the runner's modules (the login it runs as, or with --migrate the one that upgrades the database); run them as a database administrator [Offline only]
-  state init --topology service|group|install --engine mssql|postgres --connection <connection with Password=secret:NAME or env:NAME> [--login <role or user> [--migrate]] [--admin-connection <reference> --apply] [--group <name>] [--settings <file>] [--repo <server directory>]
+  state init --topology service|group|install --engine sqlserver|postgres --connection <connection with Password=secret:NAME or env:NAME> [--login <role or user> [--migrate]] [--admin-connection <reference> --apply] [--group <name>] [--settings <file>] [--repo <server directory>]
       Put the state in one of the three places: one database per service, one per group, or one for the whole install; writes the settings, and for a database prints (or with --apply creates) the schemas and the service's rights, then runs 'state test' [Target writes (DDL and/or data, as the plan states)]
 
 $ dbdatakit-runner service help

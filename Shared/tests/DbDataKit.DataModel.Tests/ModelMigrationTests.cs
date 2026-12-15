@@ -1,5 +1,6 @@
 using DbDataKit.DataModel.Storage;
 using DbDataKit.Schema.Tests;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataKit.DataModel.Tests;
 
@@ -46,15 +47,15 @@ public sealed class ModelMigrationTests
     }
 
     [Theory]
-    [InlineData("sqlserver")]
-    [InlineData("postgres")]
+    [InlineData(EngineNames.SqlServer)]
+    [InlineData(EngineNames.Postgres)]
     public void The_definition_hash_changes_with_the_structure_and_not_with_the_instance(string engine)
     {
         var v1 = Model(V1);
 
         Assert.Equal(ModelStorage.DefinitionHash(v1, engine), ModelStorage.DefinitionHash(v1, engine));
         Assert.NotEqual(ModelStorage.DefinitionHash(v1, engine), ModelStorage.DefinitionHash(Model(V2), engine));
-        Assert.NotEqual(ModelStorage.DefinitionHash(v1, "sqlserver"), ModelStorage.DefinitionHash(v1, "postgres"));
+        Assert.NotEqual(ModelStorage.DefinitionHash(v1, EngineNames.SqlServer), ModelStorage.DefinitionHash(v1, EngineNames.Postgres));
         Assert.Equal(64, ModelStorage.DefinitionHash(v1, engine).Length);
     }
 
@@ -65,7 +66,7 @@ public sealed class ModelMigrationTests
         var v1 = Model(V1);
         var v2 = Model(V2);
         await ModelStorage.CreateAsync(engines.Connection, ModelStorage.Plan(v1, engine, "sales__acme"));
-        await Run(engines, engine == "sqlserver" ? "INSERT INTO [sales__acme].[territory] (code, name, note, _version) VALUES ('NA', 'North', 'keep me', 1)" : "INSERT INTO sales__acme.territory (code, name, note, _version) VALUES ('NA', 'North', 'keep me', 1)");
+        await Run(engines, engine == EngineNames.SqlServer ? "INSERT INTO [sales__acme].[territory] (code, name, note, _version) VALUES ('NA', 'North', 'keep me', 1)" : "INSERT INTO sales__acme.territory (code, name, note, _version) VALUES ('NA', 'North', 'keep me', 1)");
 
         var plan = ModelStorage.PlanExpand(v2, engine, "sales__acme", await ModelStorage.ReadLiveAsync(engines.Connection, "sales__acme"));
 
@@ -84,7 +85,7 @@ public sealed class ModelMigrationTests
         Assert.Contains(live, c => c.Table == "office");
         Assert.True(ModelStorage.PlanExpand(v2, engine, "sales__acme", live).UpToDate);
         await using var count = engines.Connection.CreateCommand();
-        count.CommandText = engine == "sqlserver" ? "SELECT COUNT(*) FROM [sales__acme].[territory] WHERE note = 'keep me'" : "SELECT COUNT(*) FROM sales__acme.territory WHERE note = 'keep me'";
+        count.CommandText = engine == EngineNames.SqlServer ? "SELECT COUNT(*) FROM [sales__acme].[territory] WHERE note = 'keep me'" : "SELECT COUNT(*) FROM sales__acme.territory WHERE note = 'keep me'";
         Assert.Equal(1L, Convert.ToInt64(await count.ExecuteScalarAsync()));
     }
 
@@ -108,8 +109,8 @@ public sealed class ModelMigrationTests
     }
 
     [Theory]
-    [InlineData("sqlserver")]
-    [InlineData("postgres")]
+    [InlineData(EngineNames.SqlServer)]
+    [InlineData(EngineNames.Postgres)]
     public void A_schema_with_no_tables_is_blocked_and_a_change_of_how_rows_are_kept_is_left_to_a_planned_change(string engine)
     {
         Assert.Contains("create its storage first", Assert.Single(ModelStorage.PlanExpand(Model(V1), engine, "sales__none", []).Blocked));
@@ -122,8 +123,8 @@ public sealed class ModelMigrationTests
     }
 
     [Theory]
-    [InlineData("sqlserver")]
-    [InlineData("postgres")]
+    [InlineData(EngineNames.SqlServer)]
+    [InlineData(EngineNames.Postgres)]
     public void The_contract_plan_drops_what_the_model_no_longer_has_and_requires_what_it_requires_and_names_its_hash(string engine)
     {
         var live = new[]
@@ -156,7 +157,7 @@ public sealed class ModelMigrationTests
     {
         await using var engines = await Engines.OpenAsync(engine);
         var (v1, v2) = (Model(V1), Model(V2));
-        string Table(string schema) => engine == "sqlserver" ? $"[{schema}].[territory]" : $"{schema}.territory";
+        string Table(string schema) => engine == EngineNames.SqlServer ? $"[{schema}].[territory]" : $"{schema}.territory";
         foreach (var schema in new[] { "sales__acme", "sales__globex" })
         {
             await ModelStorage.CreateAsync(engines.Connection, ModelStorage.Plan(v1, engine, schema));

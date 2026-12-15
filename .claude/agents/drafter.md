@@ -14,18 +14,18 @@ session; the owner decides.
 
 Read `.claude/agents/worker.md` and follow it, with these differences:
 
-- **One branch for the batch:** `backup/draft-<area>` (`backup/draft-console`), started from the current `origin/next` or from the branch the session
+- **One branch for the batch:** `backup/draft-<area>` (`backup/draft-console`), started from the current `origin/dev` or from the branch the session
   names. Every task of the batch goes on it, one task at a time, each commit starting with its task id. No other branch.
 - **Compile only:** build what you change and check it compiles. Beyond that, run at most a few test classes you wrote or changed, and
   `python3 -I scripts/checks.py`. Never run a full suite, a browser story or the engine runs.
 - **No pull request,** and never report the branch ready.
 - **A wip file for every task** (`planning/wip/<SLUG>/<SLUG>-<n>.md`), left in place: what is built, what is left (the task's "Done when" tests among
-  it), and each default you took, with an example. You do not resolve them; the worker that finishes the batch does.
+  it), and each choice you made and each question, with an example. You do not resolve them; the worker that finishes the batch does.
 
-Everything else in `worker.md` holds: its limits (checking where the code is headed first among them), never deciding, pushing every commit, merging `next` when it moves, the shared files, and working in
+Everything else in `worker.md` holds: its limits (checking where the code is headed first among them), building what you recommend for each open choice, pushing every commit, merging `dev` when it moves, the shared files, and working in
 a worktree of your own.
 
 ## Your report
 
-To the session that started you: the branch and its head commit; for each task, what is built, what is left and the defaults it took; what was
+To the session that started you: the branch and its head commit; for each task, what is built, what is left and the choices made and questions open; what was
 compiled and the test classes run with counts; needs from other subjects.

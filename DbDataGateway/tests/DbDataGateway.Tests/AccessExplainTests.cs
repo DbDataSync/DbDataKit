@@ -14,6 +14,7 @@ using DbDataGateway.Server.State;
 using DbDataGateway.Tests.Config;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataGateway.Tests;
 
@@ -33,7 +34,7 @@ public sealed class AccessExplainTests : IDisposable
         Directory.Delete(_dir, recursive: true);
     }
 
-    public static IEnumerable<object[]> Engines => [["mssql"], ["postgres"]];
+    public static IEnumerable<object[]> Engines => [[EngineNames.SqlServer], [EngineNames.Postgres]];
 
     private sealed class Monitor(GatewayOptions value) : IOptionsMonitor<GatewayOptions>
     {
@@ -202,7 +203,7 @@ public sealed class AccessExplainTests : IDisposable
         _scratch = TestStateDatabase.Create(engine);
         var connection = _scratch.RealConnection;
         var options = new GatewayOptions();
-        options.DataSources["warehouse"] = new DataSourceOptions { Provider = engine == "mssql" ? "sqlserver" : "postgres", ConnectionString = engine == "mssql" ? connection : connection + ";SSL Mode=Disable", Everyone = true };
+        options.DataSources["warehouse"] = new DataSourceOptions { Provider = engine == EngineNames.SqlServer ? EngineNames.SqlServer : EngineNames.Postgres, ConnectionString = engine == EngineNames.SqlServer ? connection : connection + ";SSL Mode=Disable", Everyone = true };
         var clock = new Clock(DateTimeOffset.Parse("2026-11-12T10:00:00Z"));
         var monitor = new Monitor(options);
         var sources = new DataSourceCatalog(monitor, GatewaySources.Providers());
@@ -384,7 +385,7 @@ public sealed class AccessExplainTests : IDisposable
     public async Task The_explain_and_coverage_verbs_ask_the_running_gateway_and_their_json_satisfies_the_schema()
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "The Unix socket's folder is chosen here; the Windows pipe has one name per machine");
-        var f = Make("postgres");
+        var f = Make(EngineNames.Postgres);
         var socket = Path.Combine(_dir, "run");
         Directory.CreateDirectory(DbDataGateway.Server.Configuration.GatewayConfigFile.DirectoryIn(_dir));
         File.WriteAllText(Path.Combine(DbDataGateway.Server.Configuration.GatewayConfigFile.DirectoryIn(_dir), "server.yaml"), $"management: {{ localChannel: true, localChannelDirectory: '{socket}' }}\n");

@@ -5,6 +5,7 @@ using DbDataBuild.Execution;
 using DbDataBuild.Models;
 using DbDataBuild.State;
 using static DbDataBuild.Tests.Unit.TestSupport;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;
 
@@ -217,7 +218,7 @@ public class ObjectInfoTests
         Assert.Equal("Sales", (string?)project["title"]);
         Assert.Equal(["sales", "team:data"], project["tags"]!.AsArray().Select(t => (string)t!));
         Assert.Equal(1, (int?)project["properties"]!["tier"]);
-        var warehouse = project["config"]!["connections"]!["sqlserver"]!;
+        var warehouse = project["config"]!["connections"]![EngineNames.SqlServer]!;
         Assert.Equal("Warehouse", (string?)warehouse["title"]);
         Assert.Equal(16, (int?)warehouse["version"]);
         Assert.Equal("eu", (string?)warehouse["properties"]!["region"]);
@@ -378,11 +379,11 @@ public class ObjectInfoTests
         Assert.Equal(10, TrackingSchema.Version);
         var info = TrackingSchema.Table("object_info");
         Assert.Equal(["connection", "subject_kind", "subject", "element", "item", "item_key"], info.PrimaryKey);
-        foreach (var target in new[] { "sqlserver", "postgres" })
+        foreach (var target in new[] { EngineNames.SqlServer, EngineNames.Postgres })
         {
             var script = TrackingDdl.Render(TrackingDdl.For(target).InitScript("dbdatabuild", "x"));
             Assert.Contains("object_info", script);
-            Assert.Contains(target == "sqlserver" ? "OBJECT_ID('dbdatabuild.object_info', N'U') IS NOT NULL" : "to_regclass('dbdatabuild.object_info') IS NOT NULL", script);
+            Assert.Contains(target == EngineNames.SqlServer ? "OBJECT_ID('dbdatabuild.object_info', N'U') IS NOT NULL" : "to_regclass('dbdatabuild.object_info') IS NOT NULL", script);
         }
     }
 

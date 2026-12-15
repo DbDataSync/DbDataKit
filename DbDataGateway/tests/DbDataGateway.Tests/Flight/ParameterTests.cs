@@ -3,6 +3,7 @@ using Apache.Arrow.Types;
 using DbDataGateway.Data;
 using DbDataGateway.Tests.Support;
 using Grpc.Core;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataGateway.Tests.Flight;
 
@@ -150,7 +151,7 @@ public class ParameterUnitTests
         // '#' starts a comment only in MySQL-style dialects; for SQL Server it starts a temp-table name, so the marker after it counts.
         Assert.Equal(1, ParameterMarkers.Count("SELECT * FROM #t WHERE a = ?", ProviderDialects.SqlServer));
         Assert.Equal(2, ParameterMarkers.Count("SELECT 1 # c ?\n, ?", ProviderDialects.Odbc));
-        Assert.Equal(1, ParameterMarkers.Count("SELECT 1 # c ?\n, ?", DbDataKit.Dialect.DialectCatalog.Builtin.Get("mysql")));
+        Assert.Equal(1, ParameterMarkers.Count("SELECT 1 # c ?\n, ?", DbDataKit.Dialect.DialectCatalog.Builtin.Get(EngineNames.MySql)));
     }
 
     [Fact]

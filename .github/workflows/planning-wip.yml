@@ -1,14 +1,14 @@
 name: Planning work in progress
 
-# Nothing under planning/wip/ reaches main or next (planning/ROLES.md): a worker keeps its work-in-progress notes there on its task's branch and
-# resolves and deletes them before it reports the branch ready. This runs on every pull request into next (the workflow Pull request calls it,
+# Nothing under planning/wip/ reaches dev, test or main (planning/ROLES.md): a worker keeps its work-in-progress notes there on its task's branch
+# and resolves and deletes them before it reports the branch ready. This runs on every pull request into dev (the workflow Pull request calls it,
 # whatever the change, so a pull request that only adds a wip file is still checked), in every promotion run (promotion.yml calls it, so `main`
-# never moves to a commit that holds a wip file) and on every push to main or next; it does not run on pushes to other branches, so a branch that
+# never moves to a commit that holds a wip file) and on every push to dev; it does not run on pushes to other branches, so a branch that
 # carries wip files stays green. On a pull request its check is "Pull request / wip / No work in progress".
 
 on:
-  push:
-    branches: [main, next]
+  # A pull request into `dev` and a push to it do not start this workflow: the workflow Pull request (pull-request.yml) calls it with
+  # the legs scripts/affected.py chose for the change. The promotion run calls it with every leg (tier 3).
   workflow_dispatch:
   workflow_call:
 
@@ -16,9 +16,9 @@ permissions:
   contents: read
 
 concurrency:
-  # Pushes to a branch take turns; a run called by another workflow (Pull request, Promotion) is grouped by that run, so a push to `next`
-  # cannot leave the promotion run's call waiting or cancelled.
-  group: planning-wip-${{ github.event_name == 'push' && github.ref || github.run_id }}
+  # Each push and each call has a group of its own: the promotion run moves `test` only to a commit of `dev` whose own push runs are green,
+  # and a shared group per branch would cancel the waiting run of every push but the newest (docs/ci-lessons.md).
+  group: planning-wip-${{ github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:

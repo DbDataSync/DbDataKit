@@ -179,7 +179,7 @@ public static class StateSnapshotWriter
         var digest = new RowsDigest();
         var rows = 0L;
         string fileHash;
-        var payloadSink = isChunks ? new PayloadSink(root, payloads, options.ProgressBytes, (bytes) => progress?.Report(new SnapshotProgress("payload", module, table.Name, rowsBefore + rows, bytes))) : null;
+        using var payloadSink = isChunks ? new PayloadSink(root, payloads, options.ProgressBytes, (bytes) => progress?.Report(new SnapshotProgress("payload", module, table.Name, rowsBefore + rows, bytes))) : null;
         await using (var file = new FileStream(Path.Combine(root, relative.Replace('/', Path.DirectorySeparatorChar)), FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, useAsync: true))
         {
             var hashing = new HashingStream(file, sha);
@@ -329,7 +329,7 @@ public static class StateSnapshotWriter
     }
 
     /// <summary>Writes the chunks of one payload after another to its file, one file open at a time (the chunk table is read in payload order).</summary>
-    private sealed class PayloadSink(string root, List<SnapshotPayloadFile> files, long progressBytes, Action<long> report)
+    private sealed class PayloadSink(string root, List<SnapshotPayloadFile> files, long progressBytes, Action<long> report) : IDisposable
     {
         private Guid _id;
         private FileStream? _file;
@@ -340,6 +340,17 @@ public static class StateSnapshotWriter
 
         /// <summary>Payload bytes written so far, over every payload.</summary>
         public long Bytes { get; private set; }
+
+        /// <summary>
+        /// Closes a file left open when the export stopped before <see cref="FinishAsync"/>. The export has failed by then: a write error while closing the partial
+        /// file is dropped, so the error that stopped the export is the one that is reported.
+        /// </summary>
+        public void Dispose()
+        {
+            _hash?.Dispose();
+            try { _file?.Dispose(); }
+            catch (IOException) { /* the partial file of a failed export */ }
+        }
 
         /// <summary>Appends a chunk to its payload's file; returns where in the file it starts.</summary>
         public async ValueTask<long> AppendAsync(Guid id, byte[] data, CancellationToken ct)

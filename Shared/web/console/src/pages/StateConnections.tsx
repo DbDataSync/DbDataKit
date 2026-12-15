@@ -99,7 +99,7 @@ function StateConnectionForm({ existing, onDone, onCancel }: { existing: StateCo
         <Field label="Engine">
           <select className="input" value={engine} onChange={(e) => setEngine(e.target.value)} data-testid="state-connection-engine">
             <option value="postgres">PostgreSQL</option>
-            <option value="mssql">SQL Server</option>
+            <option value="sqlserver">SQL Server</option>
           </select>
         </Field>
         <Field label="Connection string (without the password)">

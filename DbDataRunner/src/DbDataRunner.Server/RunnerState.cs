@@ -44,7 +44,7 @@ public static class RunnerState
 
     /// <summary>
     /// Opens the state (and makes or migrates it) on SQL Server or PostgreSQL; settings that name SQLite, or none, are refused naming the setting (<see cref="ServiceStateEngine"/>). The connection string may
-    /// name secrets, looked up in the environment (<c>DBDATAKIT_SECRET_*</c>).
+    /// name secrets, looked up in the environment (<c>DBDATAKIT_SECRET_*</c>), then in the runner's own store (<see cref="StateSecrets"/>).
     /// </summary>
     /// <param name="settings">Where the state is; null: <see cref="Resolve"/> without flags.</param>
     public static StateDatabase Open(string directory, StateSettings? settings = null, Func<string, string?>? environment = null, string? group = null, TimeProvider? time = null)
@@ -57,11 +57,18 @@ public static class RunnerState
             (settings, source) = (resolved.Settings, resolved.Sources.Engine);
         }
         ServiceStateEngine.Require(settings, RunnerSettings.ServiceName, "Runner", SettingsFile(directory), source);
-        var secrets = Secrets(environment);
+        var secrets = StateSecrets(directory, environment);
         return StateOpener.Open(settings, PathIn(directory), Modules, ScopeOf(group), secrets, $"{ServiceId} {typeof(RunnerState).Assembly.GetName().Version}", time, new StandardGroupInstanceSource());
     }
 
     public static ISecretResolver Secrets(Func<string, string?>? environment) => new SecretResolverChain([new EnvSecretProvider(environment)]);
+
+    /// <summary>
+    /// The resolver for the references in the state's connection string: the environment, then the runner's own store, where a runner in a host's
+    /// container keeps its login's password (<c>dbdatakit-runner secret set dbdatakit:server:state:host --stdin</c>).
+    /// </summary>
+    public static ISecretResolver StateSecrets(string directory, Func<string, string?>? environment) =>
+        new SecretResolverChain([new EnvSecretProvider(environment), new RunnerSecretStore(directory, environment).Provider]);
 
     /// <summary>Where the pairing verbs keep what pairing needs: the state, with the instance id in it.</summary>
     public static PairingFiles Pairing(string directory, StateSettings? settings = null, Func<string, string?>? environment = null) =>

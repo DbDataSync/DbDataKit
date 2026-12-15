@@ -1,3 +1,5 @@
+using EngineNames = DbDataKit.Dialect.EngineNames;
+
 namespace DbDataKit.State.Tests;
 
 /// <summary>Plan 29b slice C02: the writer of the <c>state:</c> section, which keeps the rest of the file and never leaves a half-written or invalid one.</summary>
@@ -14,7 +16,7 @@ public sealed class StateSettingsWriterTests : IDisposable
         return path;
     }
 
-    private static StateSettings Everything() => new("postgres", "Host=db;Database=dbdatakit;Username=svc;Password=secret:state-db;Application Name=\"a: b\"")
+    private static StateSettings Everything() => new(EngineNames.Postgres, "Host=db;Database=dbdatakit;Username=svc;Password=secret:state-db;Application Name=\"a: b\"")
     {
         Namespaces = new StateNamespaceSettings
         {
@@ -71,8 +73,8 @@ public sealed class StateSettingsWriterTests : IDisposable
 
         Assert.Equal("state: {}\n", System.IO.File.ReadAllText(path));
         Assert.True(StateSettingsWriter.Load(path).IsSqlite);
-        new StateSettingsWriter().Write(path, new StateSettings("sqlite"));
-        Assert.Equal("sqlite", StateSettingsWriter.Load(path).Engine);
+        new StateSettingsWriter().Write(path, new StateSettings(EngineNames.Sqlite));
+        Assert.Equal(EngineNames.Sqlite, StateSettingsWriter.Load(path).Engine);
     }
 
     [Fact]
@@ -80,7 +82,7 @@ public sealed class StateSettingsWriterTests : IDisposable
     {
         var path = Path.Combine(_directory, "fresh.yaml");
 
-        new StateSettingsWriter().Write(path, new StateSettings("postgres", "Host=db"));
+        new StateSettingsWriter().Write(path, new StateSettings(EngineNames.Postgres, "Host=db"));
 
         Assert.Equal("state:\n  engine: postgres\n  connection: \"Host=db\"\n", System.IO.File.ReadAllText(path));
     }
@@ -90,7 +92,7 @@ public sealed class StateSettingsWriterTests : IDisposable
     {
         var path = File(Existing);
 
-        new StateSettingsWriter().Write(path, new StateSettings("mssql", "Server=s;Database=d;Password=env:DB_PASSWORD"));
+        new StateSettingsWriter().Write(path, new StateSettings(EngineNames.SqlServer, "Server=s;Database=d;Password=env:DB_PASSWORD"));
 
         var text = System.IO.File.ReadAllText(path);
         Assert.Equal("""
@@ -98,7 +100,7 @@ public sealed class StateSettingsWriterTests : IDisposable
             listen: 127.0.0.1:5000   # where it listens
 
             state:
-              engine: mssql
+              engine: sqlserver
               connection: "Server=s;Database=d;Password=env:DB_PASSWORD"
             # about the logging
             logging:
@@ -111,7 +113,7 @@ public sealed class StateSettingsWriterTests : IDisposable
     {
         var path = File("a: 1  # one\nb: 2");
 
-        new StateSettingsWriter().Write(path, new StateSettings("postgres", "Host=db"));
+        new StateSettingsWriter().Write(path, new StateSettings(EngineNames.Postgres, "Host=db"));
 
         Assert.Equal("a: 1  # one\nb: 2\nstate:\n  engine: postgres\n  connection: \"Host=db\"\n", System.IO.File.ReadAllText(path));
     }
@@ -121,7 +123,7 @@ public sealed class StateSettingsWriterTests : IDisposable
     {
         var path = File("a: 1\r\nstate:\r\n  engine: sqlite\r\nz: 2\r\n");
 
-        new StateSettingsWriter().Write(path, new StateSettings("postgres", "Host=db"));
+        new StateSettingsWriter().Write(path, new StateSettings(EngineNames.Postgres, "Host=db"));
 
         Assert.Equal("a: 1\r\nstate:\r\n  engine: postgres\r\n  connection: \"Host=db\"\r\nz: 2\r\n", System.IO.File.ReadAllText(path));
     }
@@ -139,9 +141,9 @@ public sealed class StateSettingsWriterTests : IDisposable
     }
 
     [Theory]
-    [InlineData("postgres", null, "state.connection")]
-    [InlineData("oracle", null, "state.engine")]
-    [InlineData("sqlite", null, "state.retention.days")]
+    [InlineData(EngineNames.Postgres, null, "state.connection")]
+    [InlineData(EngineNames.Oracle, null, "state.engine")]
+    [InlineData(EngineNames.Sqlite, null, "state.retention.days")]
     public void An_invalid_setting_is_refused_naming_the_file_and_the_key_and_the_file_is_untouched(string engine, string? connection, string key)
     {
         var path = File(Existing);
@@ -195,7 +197,7 @@ public sealed class StateSettingsWriterTests : IDisposable
             throw new IOException("the disk went away");
         });
 
-        Assert.Throws<IOException>(() => writer.Write(path, new StateSettings("postgres", "Host=db")));
+        Assert.Throws<IOException>(() => writer.Write(path, new StateSettings(EngineNames.Postgres, "Host=db")));
 
         Assert.Equal(before, System.IO.File.ReadAllBytes(path));
         Assert.NotNull(temp);
@@ -209,11 +211,11 @@ public sealed class StateSettingsWriterTests : IDisposable
         var path = File(Existing);
         const string connection = "Host=db;Username=svc;Password=secret:state-db;Pwd2=env:STATE_PASSWORD";
 
-        new StateSettingsWriter().Write(path, new StateSettings("postgres", connection));
+        new StateSettingsWriter().Write(path, new StateSettings(EngineNames.Postgres, connection));
 
         Assert.Contains($"connection: \"{connection}\"", System.IO.File.ReadAllText(path));
         Assert.Equal(connection, StateSettingsWriter.Load(path).ConnectionString);
-        var ex = Assert.Throws<InvalidOperationException>(() => new StateSettingsWriter().Write(path, new StateSettings("oracle", connection)));
+        var ex = Assert.Throws<InvalidOperationException>(() => new StateSettingsWriter().Write(path, new StateSettings(EngineNames.Oracle, connection)));
         Assert.DoesNotContain("state-db", ex.Message);
     }
 
@@ -223,7 +225,7 @@ public sealed class StateSettingsWriterTests : IDisposable
         var path = File(Existing);
         const string connection = "Server=s;Password=\"p\\w\";Note=it's";
 
-        new StateSettingsWriter().Write(path, new StateSettings("mssql", connection));
+        new StateSettingsWriter().Write(path, new StateSettings(EngineNames.SqlServer, connection));
 
         Assert.Equal(connection, StateSettingsWriter.Load(path).ConnectionString);
     }

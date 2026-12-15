@@ -81,7 +81,7 @@ internal static class KeyMapCommand
         if (!exists) return new KeyMapState(false, 0, null, null);
         var summary = (await read.QueryAsync($"SELECT COUNT(*), MAX({tables.Col("key_value")}) FROM {tables.Map}", null, ct, 0))[0];
         var quoted = tables.Map;
-        var identity = tables.Engine == "sqlserver"
+        var identity = tables.Engine == EngineNames.SqlServer
             ? await read.QueryAsync("SELECT CAST(IDENT_CURRENT(@name) AS BIGINT)", [new("name", DbType.String, quoted)], ct)
             : await read.QueryAsync("SELECT pg_sequence_last_value(pg_get_serial_sequence(@name, 'key_value')::regclass)", [new("name", DbType.String, quoted)], ct);
         return new KeyMapState(true, Convert.ToInt64(summary[0], CultureInfo.InvariantCulture), summary[1] is null or DBNull ? null : Convert.ToInt64(summary[1], CultureInfo.InvariantCulture), identity[0][0] is null or DBNull ? null : Convert.ToInt64(identity[0][0], CultureInfo.InvariantCulture));
@@ -147,7 +147,7 @@ internal static class KeyMapCommand
         var ctx = ProjectContext.Load(root);
         var connection = CommandTargets.Resolve(ctx.Config, targetArg, error, readOnlyOk: !writes);
         if (connection == null) return null;
-        if (!connection.Kind.IsBuildTarget || connection.Engine is not ("sqlserver" or "postgres"))
+        if (!connection.Kind.IsBuildTarget || connection.Engine is not (EngineNames.SqlServer or EngineNames.Postgres))
         {
             error.WriteLine($"A key map is kept on SQL Server and PostgreSQL; `{connection.Name}` is {connection.Kind.Describe()} ({connection.Engine}), where the key map is not built (a DuckDB or Fabric target has none).");
             return null;
@@ -176,7 +176,7 @@ internal static class KeyMapCommand
         if (filterText != null) { where.Add($"{t.Col("key_text")} = @text"); parameters.Add(new("text", DbType.String, filterText)); }
         if (!string.IsNullOrEmpty(contains))
         {
-            where.Add(t.Engine == "sqlserver" ? $"CHARINDEX(@contains, {t.Col("key_text")}) > 0" : $"strpos({t.Col("key_text")}, @contains) > 0");
+            where.Add(t.Engine == EngineNames.SqlServer ? $"CHARINDEX(@contains, {t.Col("key_text")}) > 0" : $"strpos({t.Col("key_text")}, @contains) > 0");
             parameters.Add(new("contains", DbType.String, contains));
         }
         var clause = where.Count == 0 ? "" : " WHERE " + string.Join(" AND ", where);
@@ -215,8 +215,8 @@ internal static class KeyMapCommand
                     return CommandExit.Ok;
                 }
                 // the limit is a number of ours, so it is written into the text; the values of the filter are bound
-                var top = t.Engine == "sqlserver" ? $"TOP ({limit.ToString(CultureInfo.InvariantCulture)}) " : "";
-                var tail = t.Engine == "sqlserver" ? "" : $" LIMIT {limit.ToString(CultureInfo.InvariantCulture)}";
+                var top = t.Engine == EngineNames.SqlServer ? $"TOP ({limit.ToString(CultureInfo.InvariantCulture)}) " : "";
+                var tail = t.Engine == EngineNames.SqlServer ? "" : $" LIMIT {limit.ToString(CultureInfo.InvariantCulture)}";
                 var rows = await session.QueryAsync($"SELECT {top}{t.Col("key_value")}, {t.Col("key_text")} FROM {t.Map}{clause} ORDER BY {t.Col("key_value")}{tail}", parameters, default, 0);
                 var entries = rows.Select(r => (Value: Convert.ToInt64(r[0], CultureInfo.InvariantCulture), Text: Convert.ToString(r[1], CultureInfo.InvariantCulture) ?? "")).ToList();
                 output.Payload("entries", entries.Select(e => new { value = e.Value, text = e.Text, parts = Split(e.Text) }).ToList());
@@ -242,7 +242,7 @@ internal static class KeyMapCommand
 
         if (value is null or < 1) return ("--value is required and is 1 or more: 0 is the reserved unknown member, which is not in a map.", null);
         if (operation is KeyMapOperation.Add or KeyMapOperation.SetText && string.IsNullOrEmpty(text)) return ("The business key is required: --text (the stored text exactly) or --part (once per part).", null);
-        if (text is { Length: > KeyMapRepairScript.MaxTextSqlServer } && engine == "sqlserver") return ($"The business key is {text.Length} characters; SQL Server's map holds {KeyMapRepairScript.MaxTextSqlServer}.", null);
+        if (text is { Length: > KeyMapRepairScript.MaxTextSqlServer } && engine == EngineNames.SqlServer) return ($"The business key is {text.Length} characters; SQL Server's map holds {KeyMapRepairScript.MaxTextSqlServer}.", null);
 
         switch (operation)
         {

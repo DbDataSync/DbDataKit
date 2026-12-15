@@ -29,7 +29,9 @@ internal sealed class GatewaySemanticSession(GatewayFlightClient client) : ISema
         var user = arguments.Get("user")!;
         var password = arguments.Get("password") ?? Environment.GetEnvironmentVariable("DBDATAKIT_GATEWAY_PASSWORD") ?? throw new InvalidOperationException("The password is the DBDATAKIT_GATEWAY_PASSWORD environment variable.");
         var handler = new SocketsHttpHandler();
+        #pragma warning disable CA5359 // --insecure is the person's own choice, for a Gateway on a self-signed certificate
         if (arguments.Has("insecure")) handler.SslOptions.RemoteCertificateValidationCallback = (_, _, _, _) => true;
+        #pragma warning restore CA5359
         var client = new GatewayFlightClient(arguments.Get("address") ?? "https://localhost:7821", new GrpcChannelOptions { HttpHandler = handler });
         try { await client.AuthenticateAsync(user, password, context.Cancellation); }
         catch { client.Dispose(); throw; }
@@ -40,7 +42,9 @@ internal sealed class GatewaySemanticSession(GatewayFlightClient client) : ISema
     internal static ISemanticSession ForToken(string address, string token, bool insecure)
     {
         var handler = new SocketsHttpHandler();
+        #pragma warning disable CA5359 // insecure is the person's own choice (--insecure), for a Gateway on a self-signed certificate
         if (insecure) handler.SslOptions.RemoteCertificateValidationCallback = (_, _, _, _) => true;
+        #pragma warning restore CA5359
         return new GatewaySemanticSession(new GatewayFlightClient(address, new GrpcChannelOptions { HttpHandler = handler }) { Authorization = "Bearer " + token });
     }
 

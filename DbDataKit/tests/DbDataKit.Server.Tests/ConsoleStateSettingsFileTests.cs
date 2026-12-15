@@ -1,6 +1,7 @@
 using DbDataKit.Server;
 using DbDataKit.Cli;
 using DbDataKit.State;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataKit.Server.Tests;
 
@@ -55,7 +56,7 @@ public sealed class ConsoleStateSettingsFileTests : IDisposable
     [Fact]
     public async Task A_settings_file_that_names_sqlite_stops_the_start_naming_the_file()
     {
-        new StateSettingsWriter().Write(SettingsFile, new StateSettings("sqlite"));
+        new StateSettingsWriter().Write(SettingsFile, new StateSettings(EngineNames.Sqlite));
 
         var run = await Run(_ => null, "server", "run", "--listen", "https://localhost:0");
 
@@ -65,8 +66,8 @@ public sealed class ConsoleStateSettingsFileTests : IDisposable
     }
 
     [Theory]
-    [InlineData("postgres")]
-    [InlineData("mssql")]
+    [InlineData(EngineNames.Postgres)]
+    [InlineData(EngineNames.SqlServer)]
     public void A_state_section_with_a_secret_reference_starts_the_console_on_that_engine(string engine)
     {
         using var db = TestStateDatabase.Create(engine);
@@ -78,7 +79,7 @@ public sealed class ConsoleStateSettingsFileTests : IDisposable
         Assert.Equal(SettingsFile, resolved.Sources.Engine.Name);
         var database = ConsoleState.Open(directory, resolved.Settings, db.PasswordOnly);
         {
-            Assert.Equal(engine == "mssql" ? StateEngineIds.MsSql : StateEngineIds.Postgres, database.Dialect.Engine);
+            Assert.Equal(engine == EngineNames.SqlServer ? StateEngineIds.SqlServer : StateEngineIds.Postgres, database.Dialect.Engine);
             WriteAndRead(database);
         }
 
@@ -87,8 +88,8 @@ public sealed class ConsoleStateSettingsFileTests : IDisposable
     }
 
     [Theory]
-    [InlineData("postgres")]
-    [InlineData("mssql")]
+    [InlineData(EngineNames.Postgres)]
+    [InlineData(EngineNames.SqlServer)]
     public async Task The_environment_beats_the_file_and_the_flag_beats_the_environment_and_state_show_names_each(string engine)
     {
         using var databases = new TestStateDatabases();
@@ -99,7 +100,7 @@ public sealed class ConsoleStateSettingsFileTests : IDisposable
         // the file alone
         var fromFile = await Run(Passwords, "state", "show", "--offline");
         Assert.Equal(0, fromFile.Exit);
-        Assert.Contains($"engine       {(engine == "mssql" ? StateEngineIds.MsSql : StateEngineIds.Postgres)}", fromFile.Out);
+        Assert.Contains($"engine       {(engine == EngineNames.SqlServer ? StateEngineIds.SqlServer : StateEngineIds.Postgres)}", fromFile.Out);
         Assert.Contains($"file {SettingsFile}", fromFile.Out);
 
         // the environment beats the file: another database, from the variable
@@ -142,8 +143,8 @@ public sealed class ConsoleStateSettingsFileTests : IDisposable
     }
 
     [Theory]
-    [InlineData("postgres")]
-    [InlineData("mssql")]
+    [InlineData(EngineNames.Postgres)]
+    [InlineData(EngineNames.SqlServer)]
     public async Task State_init_for_a_group_writes_the_consoles_own_file_and_the_console_then_uses_it(string engine)
     {
         using var db = TestStateDatabase.Create(engine);
@@ -166,7 +167,7 @@ public sealed class ConsoleStateSettingsFileTests : IDisposable
         var init = await Run(_ => null, "state", "init", "--topology", "service");
 
         Assert.Equal(CliExit.Usage, init.Exit);
-        Assert.Contains("--topology service needs --engine mssql or --engine postgres", init.Out + init.Err);
+        Assert.Contains("--topology service needs --engine sqlserver or --engine postgres", init.Out + init.Err);
         Assert.False(File.Exists(SettingsFile));
     }
 }

@@ -1,6 +1,7 @@
 using DbDataKit.DataModel;
 using DbDataKit.DataModel.Storage;
 using DbDataKit.Schema.Tests;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataKit.Store.Tests;
 
@@ -248,7 +249,7 @@ public sealed class ModelWriterTests
               - {kind: no_overlap, group_by: [territory_code]}
         """.Replace("\n", "\n"));
 
-        var stopped = Assert.Throws<StoreNotSupportedException>(() => new ModelWriter(model, null!, "postgres"));
+        var stopped = Assert.Throws<StoreNotSupportedException>(() => new ModelWriter(model, null!, EngineNames.Postgres));
         Assert.Contains("no_overlap", stopped.Message);
     }
 }

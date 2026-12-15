@@ -62,12 +62,12 @@ public sealed class RunnerClientStore(string directory)
         File.WriteAllText(ServersFile, JsonSerializer.Serialize(All().Where(r => r.Name != runner.Name).Append(runner).OrderBy(r => r.Name, StringComparer.Ordinal), Json), new UTF8Encoding(false));
     }
 
-    public Task<ConsoleIdentity> IdentityAsync(Func<string, string?>? environment = null, CancellationToken ct = default)
+    public async Task<ConsoleIdentity> IdentityAsync(Func<string, string?>? environment = null, CancellationToken ct = default)
     {
         System.IO.Directory.CreateDirectory(Directory);
         IKeyProtector? protector = DbDataKit.Secrets.Windows.KeyProtectors.ForService(Encoding.UTF8.GetBytes("DbDataRunnerClient"));
-        var store = new EncryptedFileSecretStore(SecretKeys.StoreDirectory(Directory), SecretKeys.Open(Directory, new SecretKeyOptions(), protector, environment));
-        return new ConsoleKeyStore(store, store).GetOrCreateAsync(ct);
+        using var store = new EncryptedFileSecretStore(SecretKeys.StoreDirectory(Directory), SecretKeys.Open(Directory, new SecretKeyOptions(), protector, environment));
+        return await new ConsoleKeyStore(store, store).GetOrCreateAsync(ct).ConfigureAwait(false);
     }
 }
 

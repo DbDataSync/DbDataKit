@@ -89,7 +89,8 @@ class FakeGitHub:
         self.server.shutdown()
         self.server.server_close()
 
-    def add_release(self, product, version, *, prerelease=False, draft=False, exe_payload=b"v", corrupt=False, crlf=False, rids=("win-x64", "linux-x64"), platforms=None):
+    def add_release(self, product, version, *, prerelease=False, draft=False, exe_payload=b"v", corrupt=False, crlf=False, rids=("win-x64", "linux-x64"), platforms=None,
+                    extra=None, corrupt_extra=False):
         tag = f"{product}/v{version}"
         assets, sums = [], []
         for rid in rids:
@@ -99,6 +100,9 @@ class FakeGitHub:
             sums.append(f"{hashlib.sha256(data).hexdigest()}  {name}")
             if corrupt:
                 sums[-1] = f"{'0' * 64}  {name}"
+            self._asset(assets, tag, name, data)
+        for name, data in (extra or {}).items():   # further assets the release lists in SHA256SUMS (the host service's images.json)
+            sums.append(f"{'0' * 64 if corrupt_extra else hashlib.sha256(data).hexdigest()}  {name}")
             self._asset(assets, tag, name, data)
         self._asset(assets, tag, "SHA256SUMS", (("\r\n" if crlf else "\n").join(sums) + ("\r\n" if crlf else "\n")).encode())
         self._asset(assets, tag, "install.sh", b"#!/bin/sh\n")   # unrelated asset
@@ -425,6 +429,80 @@ class ExportComponentOptionTests(unittest.TestCase):
 
 
 @unittest.skipIf(os.name == "nt", "install.sh is for Linux and macOS")
+class HostServiceInstallTests(DistTestCase):
+    """install.sh for the host service (dbdatakit, DbDataHost/dist.json): the release's images.json is downloaded and checked against SHA256SUMS with
+    the zip; a system install on Linux then writes host.yaml and the unit (dist/tests/host-install-e2e.sh runs that part on a machine with systemd)."""
+
+    HOST = dict(META, product="hoster", displayName="Hoster", platforms={"linux-x64": {"exe": "hoster"}}, hostService=True)
+    IMAGES = json.dumps({"schema": "release-images/2", "images": {}}).encode()
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        platforms = cls.HOST["platforms"]
+        cls.gh.add_release("hoster", "2026.6.6.0600", rids=("linux-x64",), platforms=platforms, extra={"images.json": cls.IMAGES})
+        cls.gh.add_release("hoster", "2026.7.7.0700", rids=("linux-x64",), platforms=platforms)
+        cls.gh.add_release("hoster", "2026.8.8.0800", rids=("linux-x64",), platforms=platforms, extra={"images.json": cls.IMAGES}, corrupt_extra=True)
+        cls.out = cls.tmp / "hoster-bound"
+        cls.out.mkdir()
+        bind(cls.out, meta={k: v for k, v in cls.HOST.items() if k != "service"})
+
+    def run_host(self, *args):
+        home = self.fresh()
+        env = {**os.environ, "HOME": str(home), "XDG_DATA_HOME": str(home / "data")}
+        r = subprocess.run(["bash", str(self.out / "install.sh"), "--api-base", self.gh.base, *args], capture_output=True, text=True, env=env)
+        return home, r
+
+    def test_the_host_service_s_dist_json_binds_the_host_install(self):
+        out = self.fresh()
+        subprocess.run([sys.executable, "-I", str(DIST / "dist.py"), "bind", "--meta", str(REPO_ROOT / "DbDataHost/dist.json"), "--out", str(out), "--repo", REPO],
+                       check=True, capture_output=True)
+        sh = (out / "install.sh").read_text()
+        self.assertIn("PRODUCT='dbdatakit'", sh)   # retired-name-ok: the host service's product
+        self.assertIn("HOST_SERVICE=1", sh)
+        self.assertIn("SERVICE=0", sh)
+        self.assertIn("HOST_SERVICE=0", (self.tmp / "install.sh").read_text())
+
+    def test_the_dry_run_names_the_release_s_images(self):
+        home, r = self.run_host("--dry-run", "--version", "2026.6.6.0600")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("images    " + self.gh.base + "/dl/hoster/v2026.6.6.0600/images.json", r.stdout)
+        self.assertIn("state     postgres, a container the host starts from the image images.json names", r.stdout)
+        home, r = self.run_host("--dry-run", "--version", "2026.6.6.0600", "--state-database", "none")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("state     none: name your database server in host.yaml before the first start", r.stdout)
+
+    def test_a_state_database_the_host_cannot_start_is_refused_before_anything_is_fetched(self):
+        home, r = self.run_host("--version", "2026.6.6.0600", "--state-database", "sqlserver")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("--state-database sqlserver is not one the host starts yet", r.stderr)
+        self.assertFalse((home / "data" / "hoster").exists())
+        home, r = self.run_host("--version", "2026.6.6.0600", "--state-database", "postgresql")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("--state-database is postgres or none, not 'postgresql'.", r.stderr)
+
+    def test_a_release_without_images_json_or_with_another_hash_installs_nothing(self):
+        home, r = self.run_host("--version", "2026.7.7.0700")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("has no images.json", r.stderr)
+        self.assertFalse((home / "data" / "hoster").exists())
+        home, r = self.run_host("--version", "2026.8.8.0800")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("Checksum mismatch for images.json", r.stderr)
+        self.assertFalse((home / "data" / "hoster").exists())
+
+    def test_without_a_system_install_only_the_program_is_put_in_place(self):
+        home, r = self.run_host("--version", "2026.6.6.0600")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertTrue((home / "data" / "hoster" / "hoster").exists())
+        self.assertIn("only a system install on Linux (--system, as root) sets up the host service", r.stderr)
+        template = (DIST / "install.sh").read_text()
+        for word in ('settings init --images "$INSTALL_DIR/release/images.json" --state-database "$STATE_DATABASE" --settings "$HOST_SETTINGS"',
+                     'service unit --settings "$HOST_SETTINGS"', 'systemctl start "$EXE"', "systemctl enable --now --no-block $EXE"):
+            self.assertIn(word, template)
+
+
+@unittest.skipIf(os.name == "nt", "install.sh is for Linux and macOS")
 class BashInstallerTests(DistTestCase):
     def run_sh(self, home, *args):
         env = {**os.environ, "HOME": str(home), "XDG_DATA_HOME": str(home / "data")}
@@ -557,45 +635,23 @@ class BashInstallerTests(DistTestCase):
 
 
 class GatewayContainerManagementTests(unittest.TestCase):
-    """The Gateway's management API is the administration API: its container image binds it to loopback, and no compose file publishes it beyond the host's loopback (plan 33 D15)."""
+    """The Gateway's management API is the administration API: its container image listens on it on the container's addresses, where the console
+    reaches it over the network the host gives the two, and exposes only Flight SQL, so the machine's addresses publish 7822 only when the host's
+    settings name it (docs/host-service.md, "The settings file")."""
 
-    def test_the_image_binds_management_to_loopback_and_exposes_only_flight(self):
-        # the Gateway's image on the base image, and the one the release still builds from the Gateway's folder
-        for dockerfile in ("dist/images/Dockerfile.gateway", "DbDataGateway/Dockerfile"):
-            with self.subTest(dockerfile=dockerfile):
-                text = (REPO_ROOT / dockerfile).read_text(encoding="utf-8")
-                lines = [line for line in text.splitlines() if not line.lstrip().startswith("#")]
-                code = "\n".join(lines)
-                self.assertIn("DBDATAKIT_Gateway__Management__Listen=https://127.0.0.1:7822", code)
-                self.assertIn("DBDATAKIT_Gateway__FlightSql__Listen=https://0.0.0.0:7821", code)
-                self.assertNotIn("Management__Enabled=false", code)         # on by default is the owner's decision (D15)
-                self.assertEqual([line for line in lines if line.startswith("EXPOSE")], ["EXPOSE 7821"])
+    def test_the_image_listens_on_management_on_the_container_s_addresses_and_exposes_only_flight(self):
+        text = (REPO_ROOT / "dist/images/Dockerfile.gateway").read_text(encoding="utf-8")
+        lines = [line for line in text.splitlines() if not line.lstrip().startswith("#")]
+        code = "\n".join(lines)
+        self.assertIn("DBDATAKIT_Gateway__Management__Listen=https://0.0.0.0:7822", code)
+        self.assertIn("DBDATAKIT_Gateway__FlightSql__Listen=https://0.0.0.0:7821", code)
+        self.assertNotIn("Management__Enabled=false", code)         # on by default is the owner's decision (D15)
+        self.assertEqual([line for line in lines if line.startswith("EXPOSE")], ["EXPOSE 7821"])
 
-    def test_no_compose_file_publishes_the_management_port_beyond_loopback(self):
-        import re
-        files = sorted((REPO_ROOT / "dist/compose").glob("*.yml"))
-        self.assertTrue(files)
-        for path in files:
-            for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
-                entry = re.match(r'\s*-\s*"?([^"#\s]+)"?', line)
-                if line.lstrip().startswith("-") and entry and re.search(r"(^|:)7822(:|$)", entry.group(1)):
-                    self.assertTrue(entry.group(1).startswith("127.0.0.1:"), f"{path.name}:{number} publishes 7822 on every address: {line.strip()}")
-
-    def test_the_apps_quickstart_gives_identity_and_apps_a_listen_each_and_no_port_or_address(self):
-        import re
-        text = (REPO_ROOT / "dist/compose/quickstart-apps.yml").read_text(encoding="utf-8")
-        code = "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("#"))
-        self.assertIn("DBDATAKIT_Gateway__Identity__Listen: https://0.0.0.0:7823", code)
-        self.assertIn("DBDATAKIT_Gateway__Apps__Listen: https://0.0.0.0:7824", code)
-        self.assertIsNone(re.search(r"__(Port|Address)\b", code), "a listener is set by `listen` alone")
-        published = sorted(m.group(1) for m in re.finditer(r'^\s*-\s*"(?:127\.0\.0\.1:)?(\d+):\d+"', code, re.MULTILINE))
-        self.assertEqual(published, ["7822", "7823", "7824"])   # the management API on the host's loopback, and the two modules
-
-    def test_a_compose_file_that_widens_management_does_not_publish_it(self):
-        for path in sorted((REPO_ROOT / "dist/compose").glob("*.yml")):
-            text = path.read_text(encoding="utf-8")
-            if "Management__Listen: https://0.0.0.0:7822" in text:
-                self.assertNotIn('- "7822:7822"', text, path.name)
+    def test_the_host_gives_no_container_a_variable_that_moves_a_listener(self):
+        # the image opens the port itself; the host passes no variable of its own but the endpoint's (DockerServiceContainers.Body)
+        for path in sorted((REPO_ROOT / "Shared/src/DbDataKit.Host").glob("*.cs")):
+            self.assertNotIn("__Listen=", path.read_text(encoding="utf-8"), path.name)
 
 
 class ServiceImageTests(unittest.TestCase):
@@ -617,6 +673,14 @@ class ServiceImageTests(unittest.TestCase):
             users[path.name] = user
         self.assertEqual({"Dockerfile.console": "10101:10101", "Dockerfile.gateway": "10102:10102", "Dockerfile.runner": "10103:10103",
                           "Dockerfile.workspace": "10104:10104", "Dockerfile.runtime": "65534:65534"}, users)
+
+    def test_the_export_layer_runs_as_the_gateways_user(self):
+        import re
+        code = [line.strip() for line in (REPO_ROOT / "dist/export/Dockerfile").read_text(encoding="utf-8").splitlines() if not line.lstrip().startswith("#")]
+        users = [line for line in code if re.match(r"USER\s", line)]
+        # it installs its packages as root and runs as the Gateway's own user, as the Gateway's image does
+        self.assertEqual("USER 10102:10102", users[-1])
+        self.assertEqual("USER 10102:10102", [line for line in code if line][-1])
 
     def test_the_licence_texts_are_the_recorded_ones(self):
         import hashlib

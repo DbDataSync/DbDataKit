@@ -2,6 +2,7 @@ using System.Text.Json.Nodes;
 using DbDataBuild.Cli;
 using DbDataBuild.Execution;
 using Xunit;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Conformance;
 
@@ -12,15 +13,15 @@ namespace DbDataBuild.Tests.Conformance;
 [Trait("Group", "apply")]
 public class CrossDiffConformanceTests
 {
-    public static TheoryData<string, string> Directions => new() { { "sqlserver", "postgres" }, { "postgres", "sqlserver" } };
+    public static TheoryData<string, string> Directions => new() { { EngineNames.SqlServer, EngineNames.Postgres }, { EngineNames.Postgres, EngineNames.SqlServer } };
 
-    private static string Create(string engine) => engine == "postgres"
+    private static string Create(string engine) => engine == EngineNames.Postgres
         ? "CREATE TABLE xd.items (id BIGINT NOT NULL, n INTEGER, price NUMERIC(12,2), code VARCHAR(40), flag BOOLEAN, born DATE, seen TIMESTAMP(6), at TIMESTAMPTZ, guid UUID, payload BYTEA, tm TIME(6), fixed CHAR(5))"
         : "CREATE TABLE xd.items (id BIGINT NOT NULL, n INT, price DECIMAL(18,3), code NVARCHAR(40), flag BIT, born DATE, seen DATETIME2(6), at DATETIMEOFFSET(3), guid UNIQUEIDENTIFIER, payload VARBINARY(20), tm TIME(6), fixed CHAR(8))";
 
     private static string Rows(string engine, bool left)
     {
-        var pg = engine == "postgres";
+        var pg = engine == EngineNames.Postgres;
         // row 1: everything set; 2: price differs on the right; 3: NULL on the left and '' on the right (code); 4: NULL everywhere; 5 left only; 6 right only
         var price2 = left ? "20.500" : "21.50";
         var code3 = left ? "NULL" : "N''";
@@ -59,7 +60,7 @@ public class CrossDiffConformanceTests
             TestFiles.WriteAllText(Path.Combine(dir, "models/xd/items.yml"), $"name: xd.items\nkind: mapped\nconnections=: [{leftName}, {rightName}]\ngrain: [id]\ncolumns:\n  - {{name: id, type: BIGINT, nullable: false}}\n");
             foreach (var (engine, isLeft) in new[] { (left, true), (right, false) })
             {
-                await engine.ExecAsync(engine.Name == "postgres" ? "CREATE SCHEMA xd" : "EXEC('CREATE SCHEMA xd')");
+                await engine.ExecAsync(engine.Name == EngineNames.Postgres ? "CREATE SCHEMA xd" : "EXEC('CREATE SCHEMA xd')");
                 await engine.ExecAsync(Create(engine.Name));
                 await engine.ExecAsync(Rows(engine.Name, isLeft));
             }
@@ -114,8 +115,8 @@ public class CrossDiffConformanceTests
     [SkippableFact]
     public async Task When_too_many_rows_differ_to_list_the_result_stops_at_the_buckets_and_names_the_columns()
     {
-        var left = EngineEnv.Require("sqlserver");
-        var right = EngineEnv.Require("postgres");
+        var left = EngineEnv.Require(EngineNames.SqlServer);
+        var right = EngineEnv.Require(EngineNames.Postgres);
         await left.StartAsync();
         await right.StartAsync();
         await using var _l = left; await using var _r = right;
@@ -132,11 +133,11 @@ public class CrossDiffConformanceTests
             await right.ExecAsync("CREATE SCHEMA xd");
             await right.ExecAsync("CREATE TABLE xd.t (id BIGINT NOT NULL, a INT, code VARCHAR(20))");
             await right.ExecAsync("INSERT INTO xd.t SELECT g, 2, 'same' FROM generate_series(1, 5000) g");         // every row differs in `a`
-            Func<string, string?> env = v => v == LoginSettings.VariableName("sqlserver", Login.Read) ? left.ConnectionString : v == LoginSettings.VariableName("postgres", Login.Read) ? right.ConnectionString : null;
+            Func<string, string?> env = v => v == LoginSettings.VariableName(EngineNames.SqlServer, Login.Read) ? left.ConnectionString : v == LoginSettings.VariableName(EngineNames.Postgres, Login.Read) ? right.ConnectionString : null;
             (int Exit, string Out) Run(params string[] extra)
             {
                 var o = new StringWriter(); var e = new StringWriter();
-                var exit = CliApp.Run(["connection", "compare", "sqlserver", "xd.t", "--project", dir, "--against-connection", "postgres", "--format", "json", .. extra], o, e, environment: env);
+                var exit = CliApp.Run(["connection", "compare", EngineNames.SqlServer, "xd.t", "--project", dir, "--against-connection", EngineNames.Postgres, "--format", "json", .. extra], o, e, environment: env);
                 return (exit, o.ToString());
             }
             CrossDiffer.MaxDrillRows = 1000;

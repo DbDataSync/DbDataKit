@@ -185,7 +185,8 @@ public sealed class SandboxServiceSettingsTests
         var settings = Read("sandbox:\n  missing: allow\n  socket: /sandbox/sandbox.sock\n  root: /sandbox\n");
 
         Assert.Equal(new SandboxServiceSettings(SandboxMissing.Allow, "/sandbox/sandbox.sock", "/sandbox"), settings);
-        Assert.Equal(("/sandbox/sandbox.sock", "/sandbox"), (settings.Client().SocketPath, settings.Client().Root));
+        var client = Assert.IsType<SandboxClient>(settings.Client());
+        Assert.Equal(("/sandbox/sandbox.sock", "/sandbox"), (client.SocketPath, client.Root));
     }
 
     [Theory]

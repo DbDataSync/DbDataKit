@@ -1,14 +1,14 @@
 name: DbDataBuild CI
 
-# DbDataBuild is the first product on the trunk model (docs/releases.md): short feature
-# branches, a pull request into `main` that runs this, and a rebase merge. There is no dev/test lane and nothing here moves a branch.
-# Code reaches `main` through `next`, so pull requests into `next` and pushes to it run this too (docs/ci-lessons.md, "The next branch").
+# DbDataBuild on the trunk model (docs/releases.md): short feature branches whose pull requests go into `dev` and run this, merged with a
+# merge commit; a push to `dev` runs it again on the commit as it landed, and that run is what the release workflow looks for. Nothing here
+# moves a branch: `test` and `main` take commits of `dev` by the promotion run (docs/ci-lessons.md, "The branches dev, test and main").
 #
 #   pull request  called by the workflow Pull request with the legs scripts/affected.py chose: the unit suite on Linux (on Windows when a
 #                 Windows-specific project changed) when Build is affected; the core conformance groups (SQL Server 2025 and PostgreSQL) and
 #                 the browser stories when Build's own files changed. The slow engines (SQL Server 2025, Oracle, Spark SQL, the BigQuery
 #                 emulator) run too when the PR has the `ci:full` label.
-#   push to main  everything, on the commit as it actually landed (a rebase merge makes new commits, so the PR's own run is not theirs).
+#   push to dev   everything, on the commit as it actually landed (the merge commit, which the PR's own run did not test).
 #   promotion     the promotion run (promotion.yml) calls this with no selection, and dbdatabuild-conformance-full.yml, every engine in one job.
 #
 # Each run starts with `changes`: a push or PR that touches nothing of DbDataBuild's skips the suites and still reports success.
@@ -18,33 +18,18 @@ name: DbDataBuild CI
 # Ported from the product's own ci.yml (kept in this repo's history under DbDataBuild/).
 
 on:
-  # A pull request does not start this workflow: the workflow Pull request (pull-request.yml) calls it with the legs scripts/affected.py chose.
-  # Planning, documentation and Markdown alone start nothing on a push (scripts/ci_paths.py, PRODUCT_IGNORE): scripts/check_doc_inputs.py in
-  # Repository checks reads what the build takes from them. Nor does the data of the repository checks (their baselines, the list of branches to
-  # delete; CHECK_DATA there), which no build or test reads.
-  push:
-    branches: [main, next]
-    paths-ignore:
-      - 'planning/**'
-      - '.claude/**'
-      - 'docs/**'
-      - '**.md'
-      - 'DbDataKit/docs/**'
-      - 'DbDataSync/docs/**'
-      - 'DbDataBuild/docs/**'
-      - 'DbDataGateway/docs/**'
-      - 'scripts/*_baseline.txt'
-      - 'scripts/branches-to-delete.txt'
-  # Everything, slow engines included.
+  # A pull request into `dev` and a push to it do not start this workflow: the workflow Pull request (pull-request.yml) calls it with
+  # the legs scripts/affected.py chose for the change. The promotion run calls it with every leg (tier 3).
+  # By hand: every leg, slow engines included.
   workflow_dispatch:
   workflow_call:
     inputs:
       selection:
-        description: "This suite's answer from scripts/affected.py (JSON), given by the workflow Pull request; empty runs everything a push runs."
+        description: "This suite's answer from scripts/affected.py (JSON), given by the workflow Pull request; empty runs every leg (tier 3, by hand)."
         type: string
         default: ''
 
-# A newer push to a PR supersedes the older run; runs on main and next always complete.
+# A newer push to a PR supersedes the older run; runs on dev always complete.
 concurrency:
   group: dbdatabuild-ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}

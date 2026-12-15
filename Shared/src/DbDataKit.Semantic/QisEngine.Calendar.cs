@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json.Nodes;
 using DbDataKit.Semantic.Abstractions;
 using DbDataKit.Semantic.Emit;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataKit.Semantic;
 
@@ -154,7 +155,7 @@ public sealed partial class QisEngine
         var source = cat.Doc.Sources[sourceId];
         // a dimension table the access rules filter is never read whole (plan 22a GP11): its members are read through the fact rows, which the rules filter
         if (cat.RowAccess is { } access && bindings.Any(b => b.Join is not null && source.Joins.TryGetValue(b.Join, out var join) && access.For(sourceId, join.Table) is not null)) return false;
-        return source.Kind is "sqlserver" or "postgres" || (source.Kind == "ssas" && bindings.All(b => b.Dax is not null));
+        return source.Kind is EngineNames.SqlServer or EngineNames.Postgres || (source.Kind == "ssas" && bindings.All(b => b.Dax is not null));
     }
 
     /// <summary>
@@ -164,7 +165,7 @@ public sealed partial class QisEngine
     private List<Dictionary<string, object?>> ReadDimension(string source, string sql, Func<string> dax)
     {
         var kind = cat.Doc.Sources[source].Kind;
-        var native = kind switch { "ssas" => new NativeQuery("dax", dax()), "postgres" => new NativeQuery("postgres", sql), _ => new NativeQuery("tsql", sql) };
+        var native = kind switch { "ssas" => new NativeQuery("dax", dax()), EngineNames.Postgres => new NativeQuery(EngineNames.Postgres, sql), _ => new NativeQuery("tsql", sql) };
         return executor.Execute(new CompiledQuery(source, native, sql, [], null, kind == "ssas" ? null : new ParameterizedSql(sql, [])), rowCap + 1).Rows;
     }
 
@@ -263,7 +264,7 @@ public sealed partial class QisEngine
         var native = kind switch
         {
             "ssas" => new NativeQuery("dax", DaxEmitter.BuildDax(cat, source, attrs, [], filters, [], null)),
-            "postgres" => new NativeQuery("postgres", SqlEmitter.BuildSelect(cat, source, attrs, [], filters, [], null, EmitDialects.Postgres).Text),
+            EngineNames.Postgres => new NativeQuery(EngineNames.Postgres, SqlEmitter.BuildSelect(cat, source, attrs, [], filters, [], null, EmitDialects.Postgres).Text),
             _ => new NativeQuery("tsql", SqlEmitter.BuildSelect(cat, source, attrs, [], filters, [], null, EmitDialects.TSql).Text),
         };
         var (duckSql, duckParams) = SqlEmitter.BuildSelect(cat, source, attrs, [], filters, [], null, EmitDialects.DuckDb);
@@ -273,7 +274,7 @@ public sealed partial class QisEngine
         {
             var (pgText, pgParams) = SqlEmitter.BuildSelect(cat, source, attrs, [], filters, [], null, EmitDialects.Postgres);
             postgres = new ParameterizedSql(pgText, pgParams);
-            if (kind == "postgres") execText = pgText;
+            if (kind == EngineNames.Postgres) execText = pgText;
         }
         return executor.Execute(new CompiledQuery(source, native, duckSql, duckParams, execText, postgres), rowCap + 1).Rows;
     }

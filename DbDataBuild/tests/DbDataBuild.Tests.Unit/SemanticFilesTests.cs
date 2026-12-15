@@ -2,6 +2,7 @@ using DbDataBuild.Cli;
 using DbDataBuild.Core;
 using DbDataBuild.Semantic;
 using DbDataKit.Semantic.Authoring;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;
 
@@ -57,7 +58,7 @@ public class SemanticFilesTests : IDisposable
         Assert.NotNull(model.Compilation);
         Assert.Contains("customers.region", model.Compilation.Catalog.Doc.Attributes.Keys);
         Assert.Contains("sales.net_amount", model.Compilation.Catalog.Doc.Measures.Keys);
-        Assert.Equal("sqlserver", model.Connections["default"]);
+        Assert.Equal(EngineNames.SqlServer, model.Connections["default"]);
         Assert.Contains(model.Compilation.Tables, t => t.Model == "marts.fct_sales_lines" && t.Physical.PrimaryKey.SequenceEqual(["order_id", "line_no"]));
     }
 
@@ -73,7 +74,7 @@ public class SemanticFilesTests : IDisposable
         Assert.Equal("gateway-publish/1", (string?)manifest["schema"]);
         var model = Assert.Single(manifest["models"]!.AsArray())!;
         Assert.Equal("retail_sales", (string?)model["name"]);
-        Assert.Equal("sqlserver", (string?)model["sources"]!["default"]);
+        Assert.Equal(EngineNames.SqlServer, (string?)model["sources"]!["default"]);
         var catalog = File.ReadAllText(Path.Combine(target, (string)model["file"]!));
         Assert.Equal(ProjectContext.Load(dir).Semantic.Models[0].Compilation!.Json.ToJsonString(), catalog);
         var source = File.ReadAllText(Path.Combine(target, "data-sources", "sqlserver.yaml"));
@@ -107,8 +108,8 @@ public class SemanticFilesTests : IDisposable
         var model = Assert.Single(ProjectContext.Load(dir).Semantic.Models);
 
         Assert.NotNull(model.Compilation);
-        Assert.Equal("postgres", model.Connections["default"]);
-        Assert.All(model.Compilation.Catalog.Doc.Sources.Values, source => Assert.Equal("postgres", source.Kind));
+        Assert.Equal(EngineNames.Postgres, model.Connections["default"]);
+        Assert.All(model.Compilation.Catalog.Doc.Sources.Values, source => Assert.Equal(EngineNames.Postgres, source.Kind));
     }
 
     [Fact]
@@ -248,7 +249,7 @@ public class SemanticFilesTests : IDisposable
         var model = doc.RootElement.GetProperty("data").GetProperty("models")[0];
         Assert.Equal("retail_sales", model.GetProperty("name").GetString());
         var bindings = model.GetProperty("bindings").EnumerateArray().ToList();
-        Assert.Contains(bindings, b => b.GetProperty("member").GetString() == "sales.net_amount" && b.GetProperty("connection").GetString() == "sqlserver"
+        Assert.Contains(bindings, b => b.GetProperty("member").GetString() == "sales.net_amount" && b.GetProperty("connection").GetString() == EngineNames.SqlServer
             && b.GetProperty("model").GetString() == "marts.fct_sales_lines" && b.GetProperty("column").GetString() == "net_amount" && b.GetProperty("aggregate").GetString() == "sum");
         var fact = model.GetProperty("tables").EnumerateArray().Single(t => t.GetProperty("model").GetString() == "marts.fct_sales_lines");
         Assert.Equal(["order_id", "line_no"], fact.GetProperty("primary_key").EnumerateArray().Select(k => k.GetString()!).ToArray());

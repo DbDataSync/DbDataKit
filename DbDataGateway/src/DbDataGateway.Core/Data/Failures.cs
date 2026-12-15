@@ -58,24 +58,6 @@ public sealed class FailureTranslator(
         return new ConnectionFailureException(failure);
     }
 
-    /// <summary>The failure carried by a worker's status trailers, or null when the call failed some other way.</summary>
-    public static ConnectionFailure? FromTrailers(Grpc.Core.Metadata trailers, EngineId engine)
-    {
-        var kind = trailers.GetValue(KindHeader);
-        if (kind is null || !Enum.TryParse<ConnectionFailureKind>(kind, out var parsed)) return null;
-        return new ConnectionFailure(parsed, trailers.GetValue(CodeHeader), engine);
-    }
-
-    public static Grpc.Core.Metadata ToTrailers(ConnectionFailure failure)
-    {
-        var trailers = new Grpc.Core.Metadata { { KindHeader, failure.Kind.ToString() } };
-        if (failure.Code is not null) trailers.Add(CodeHeader, failure.Code);
-        return trailers;
-    }
-
-    public const string KindHeader = "x-failure-kind";
-    public const string CodeHeader = "x-failure-code";
-
     /// <summary>Text for a log line: kind and code, no driver text.</summary>
     public static string Describe(ConnectionFailure failure) =>
         string.Create(CultureInfo.InvariantCulture, $"{failure.Kind}{(failure.Code is null ? "" : " " + failure.Code)}");

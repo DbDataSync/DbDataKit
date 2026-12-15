@@ -1,4 +1,5 @@
 using Xunit;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Conformance;
 
@@ -20,9 +21,9 @@ public static class EngineEnv
     /// <summary>Creates the engine for a test, or skips the test (visibly) when it is not configured.</summary>
     public static Engine Require(string engine)
     {
-        var variable = engine == "sqlserver" ? SqlServer : Postgres;
+        var variable = engine == EngineNames.SqlServer ? SqlServer : Postgres;
         Skip.If(Get(variable) == null, $"Set {variable} to a connection string for a local throwaway {engine} (run testenv/testenv.sh up mssql postgres).");
-        return engine == "sqlserver" ? new SqlServerEngine() : new PostgresEngine();
+        return engine == EngineNames.SqlServer ? new SqlServerEngine() : new PostgresEngine();
     }
 
     /// <summary>
@@ -30,15 +31,15 @@ public static class EngineEnv
     /// </summary>
     public static IProbeEngine RequireProbe(string engine)
     {
-        var variable = engine switch { "sqlserver" => SqlServer, "sqlserver2025" or "sqlserver2025-160" => SqlServer2025, "postgres" => Postgres, "oracle" => Oracle, "spark" => Spark, "bigquery" => BigQuery, _ => throw new ArgumentException($"Unknown engine `{engine}`.") };
+        var variable = engine switch { EngineNames.SqlServer => SqlServer, "sqlserver2025" or "sqlserver2025-160" => SqlServer2025, EngineNames.Postgres => Postgres, EngineNames.Oracle => Oracle, "spark" => Spark, "bigquery" => BigQuery, _ => throw new ArgumentException($"Unknown engine `{engine}`.") };
         Skip.If(Get(variable) == null, $"Set {variable} to a connection for a local throwaway {engine} (run testenv/testenv.sh up {engine}).");
         return engine switch
         {
-            "sqlserver" => new SqlServerEngine(version: 16),
+            EngineNames.SqlServer => new SqlServerEngine(version: 16),
             "sqlserver2025" => new SqlServerEngine(SqlServer2025, 170, "sqlserver2025", 17),                    // a 2025 server at its own level: the T-SQL of version 17
             "sqlserver2025-160" => new SqlServerEngine(SqlServer2025, 160, "sqlserver2025-160", 16),           // the same server with the database at the level of 2022: what version 16 means
-            "postgres" => new PostgresEngine(),
-            "oracle" => new OracleProbeEngine(Get(variable)!),
+            EngineNames.Postgres => new PostgresEngine(),
+            EngineNames.Oracle => new OracleProbeEngine(Get(variable)!),
             "spark" => new SparkProbeEngine(Get(variable)!),
             _ => new BigQueryProbeEngine(Get(variable)!),
         };

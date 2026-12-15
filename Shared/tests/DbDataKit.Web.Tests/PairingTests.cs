@@ -24,6 +24,23 @@ public sealed class PairingTests : IDisposable
     private static string? Proof(string? code, string id, byte[] publicKey, ClientKind kind) =>
         PairingCodes.KeyFor(code) is { } k ? PairingProof.ForRequest(k, id, publicKey, kind, Fingerprint) : "not a proof";
 
+    [Fact]
+    public async Task Server_id_prints_the_instance_id_without_making_one()
+    {
+        var verb = PairingVerbs.Create(_ => new PairingFiles(ServerYaml)).Single(v => v.Name == "id");
+        var (error, output) = (new StringWriter(), new StringWriter());
+        Assert.Equal(CliExit.Failure, await verb.Run([], new CliContext(output, error, TextReader.Null)));
+        Assert.Contains("no instance id yet", error.ToString());
+        Assert.False(File.Exists(ServerYaml));
+
+        var id = ServerIdentity.InstanceId(ServerYaml, "runner", "dbdatakit-runner server");
+        var context = new CliContext(output, error, TextReader.Null);
+        Assert.Equal(CliExit.Ok, await verb.Run([], context));
+        Assert.Equal(id, output.ToString().Trim());
+        Assert.Equal(id, context.Data["id"]);
+        Assert.Equal(id, ServerIdentity.Read(ServerYaml));
+    }
+
     // ---- the code ----
 
     [Fact]

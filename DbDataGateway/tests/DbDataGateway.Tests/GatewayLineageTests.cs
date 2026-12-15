@@ -10,6 +10,7 @@ using DbDataGateway.Server.Management;
 using DbDataGateway.Server.Serving;
 using DbDataGateway.Server.State;
 using DbDataGateway.Tests.Config;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataGateway.Tests;
 
@@ -28,7 +29,7 @@ public sealed class GatewayLineageTests : IDisposable
         Directory.Delete(_dir, recursive: true);
     }
 
-    public static IEnumerable<object[]> Engines => [["mssql"], ["postgres"]];
+    public static IEnumerable<object[]> Engines => [[EngineNames.SqlServer], [EngineNames.Postgres]];
 
     private StateDatabase Open(string engine)
     {
@@ -92,8 +93,8 @@ public sealed class GatewayLineageTests : IDisposable
 
     private static Dictionary<string, DataSourceOptions> Sources() => new(StringComparer.OrdinalIgnoreCase)
     {
-        ["sqlserver_sales"] = new() { Provider = "sqlserver", ConnectionString = "Server=Warehouse01,1433;Database=Sales;Integrated Security=true" },
-        ["lake"] = new() { Provider = "postgres", ConnectionString = "env:DBDATAKIT_TEST_NOT_SET" },
+        ["sqlserver_sales"] = new() { Provider = EngineNames.SqlServer, ConnectionString = "Server=Warehouse01,1433;Database=Sales;Integrated Security=true" },
+        ["lake"] = new() { Provider = EngineNames.Postgres, ConnectionString = "env:DBDATAKIT_TEST_NOT_SET" },
     };
 
     private static string Resolve(string name, string text) => text.StartsWith("env:", StringComparison.Ordinal) ? throw new InvalidOperationException("no such secret") : text;
@@ -114,7 +115,7 @@ public sealed class GatewayLineageTests : IDisposable
         var graph = GatewayLineageGraph.Design("gw1", Sources(), [], Resolve, [Read("fact_sales")], readers: true, notes);
 
         // the same table as another product names it: a Sync target on the same server and database
-        var sync = LineageIdentity.Dataset(new ConnectionDefinition { Name = "w", Engine = "sqlserver", Address = new AddressSpec { Host = "WAREHOUSE01", Port = 1433, Database = "Sales" } }, "dbo", "fact_sales").ToString();
+        var sync = LineageIdentity.Dataset(new ConnectionDefinition { Name = "w", Engine = EngineNames.SqlServer, Address = new AddressSpec { Host = "WAREHOUSE01", Port = 1433, Database = "Sales" } }, "dbo", "fact_sales").ToString();
         var table = Assert.IsType<LineageNode>(graph.Node(sync));
         Assert.Equal(("7", "2026-11-12T09:30:00Z", "2", "ada, cy"), (table.PropertyMap["reads"], table.PropertyMap["last_read"], table.PropertyMap["reader_count"], table.PropertyMap["readers"]));
         var serving = graph.Node("suite://gw1/data-source/sqlserver_sales")!;

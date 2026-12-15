@@ -14,6 +14,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataRunner.Tests;
 
@@ -270,8 +271,8 @@ public sealed class RunnerOutboundTests : IAsyncDisposable
     {
         var audit = new List<OutboundRefusal>();
         var gate = new OutboundGate(OutboundList.Parse(["tcp://sql01.internal:5432", "tcp://sql09.internal:5432"], "test"), "runner", new Recorder(audit));
-        ConnectionGrant Grant(string secret) => new() { Slot = "source", Connection = "erp", Engine = "postgres", ConnectionStringSecret = secret };
-        var stored = new DbDataKit.Connections.ConnectionDefinition { Name = "erp", Engine = "postgres", Address = new DbDataKit.Connections.AddressSpec { Host = "sql01.internal", Port = 5432 } };
+        ConnectionGrant Grant(string secret) => new() { Slot = "source", Connection = "erp", Engine = EngineNames.Postgres, ConnectionStringSecret = secret };
+        var stored = new DbDataKit.Connections.ConnectionDefinition { Name = "erp", Engine = EngineNames.Postgres, Address = new DbDataKit.Connections.AddressSpec { Host = "sql01.internal", Port = 5432 } };
 
         Assert.Null(RunnerConnectTest.Refusal(gate, Grant("Host=sql01.internal;Port=5432;Database=d"), stored));
         var mismatch = RunnerConnectTest.Refusal(gate, Grant("Host=sql09.internal;Port=5432;Database=d"), stored);
@@ -279,7 +280,7 @@ public sealed class RunnerOutboundTests : IAsyncDisposable
         Assert.Contains("sql09.internal:5432", mismatch);
         Assert.Equal("sql01.internal:5432", Assert.Single(audit).Stored);
 
-        var bare = new DbDataKit.Connections.ConnectionDefinition { Name = "erp", Engine = "postgres" };
+        var bare = new DbDataKit.Connections.ConnectionDefinition { Name = "erp", Engine = EngineNames.Postgres };
         Assert.Contains("not on the service's outbound list", RunnerConnectTest.Refusal(gate, Grant("Host=pg.other;Database=d"), bare));
         Assert.Contains("no host and port", RunnerConnectTest.Refusal(gate, Grant("Host=/var/run/postgresql;Database=d"), bare));
     }
@@ -290,27 +291,27 @@ public sealed class RunnerOutboundTests : IAsyncDisposable
     }
 
     [Theory]
-    [InlineData("sqlserver", "sql01.internal", null, "sql01.internal", 1433)]
-    [InlineData("sqlserver", @"SQL01\Night", null, "sql01", 1433)]
-    [InlineData("postgres", "pg01", 5433, "pg01", 5433)]
-    [InlineData("mariadb", "db", null, "db", 3306)]
-    [InlineData("oracle", "ora", null, "ora", 1521)]
+    [InlineData(EngineNames.SqlServer, "sql01.internal", null, "sql01.internal", 1433)]
+    [InlineData(EngineNames.SqlServer, @"SQL01\Night", null, "sql01", 1433)]
+    [InlineData(EngineNames.Postgres, "pg01", 5433, "pg01", 5433)]
+    [InlineData(EngineNames.MariaDb, "db", null, "db", 3306)]
+    [InlineData(EngineNames.Oracle, "ora", null, "ora", 1521)]
     public void A_connection_names_its_destination(string engine, string host, int? port, string expectedHost, int expectedPort) =>
         Assert.Equal(new OutboundDestination(expectedHost, expectedPort),
             RunnerOutbound.DestinationOf(new DbDataKit.Connections.ConnectionDefinition { Engine = engine, Address = new DbDataKit.Connections.AddressSpec { Host = host, Port = port } }));
 
     [Theory]
-    [InlineData("sqlserver", "Data Source=tcp:SQL01.internal,14330;Initial Catalog=x", "sql01.internal", 14330)]
-    [InlineData("sqlserver", @"Server=sql01\Night;Database=x", "sql01", 1433)]
-    [InlineData("postgres", "Host=pg01,pg02;Port=5433", "pg01", 5433)]
-    [InlineData("mysql", "Server=db.internal;Port=3307", "db.internal", 3307)]
-    [InlineData("oracle", "Data Source=tcps://ora.internal:2484/orcl", "ora.internal", 2484)]
-    [InlineData("oracle", "Data Source=(DESCRIPTION=(ADDRESS=(PROTOCOL=TCP)(HOST=ora2)(PORT=1522))(CONNECT_DATA=(SERVICE_NAME=x)))", "ora2", 1522)]
+    [InlineData(EngineNames.SqlServer, "Data Source=tcp:SQL01.internal,14330;Initial Catalog=x", "sql01.internal", 14330)]
+    [InlineData(EngineNames.SqlServer, @"Server=sql01\Night;Database=x", "sql01", 1433)]
+    [InlineData(EngineNames.Postgres, "Host=pg01,pg02;Port=5433", "pg01", 5433)]
+    [InlineData(EngineNames.MySql, "Server=db.internal;Port=3307", "db.internal", 3307)]
+    [InlineData(EngineNames.Oracle, "Data Source=tcps://ora.internal:2484/orcl", "ora.internal", 2484)]
+    [InlineData(EngineNames.Oracle, "Data Source=(DESCRIPTION=(ADDRESS=(PROTOCOL=TCP)(HOST=ora2)(PORT=1522))(CONNECT_DATA=(SERVICE_NAME=x)))", "ora2", 1522)]
     public void A_connection_string_names_its_destination_through_the_engines_provider(string engine, string text, string host, int port) =>
         Assert.Equal(new OutboundDestination(host, port), RunnerOutbound.DestinationOf(engine, text));
 
     [Theory]
-    [InlineData("oracle", "Data Source=ORCL_ALIAS")]
-    [InlineData("sqlserver", "Data Source=np:\\\\.\\pipe\\sql\\query")]
+    [InlineData(EngineNames.Oracle, "Data Source=ORCL_ALIAS")]
+    [InlineData(EngineNames.SqlServer, "Data Source=np:\\\\.\\pipe\\sql\\query")]
     public void A_connection_string_that_names_no_address_gives_none(string engine, string text) => Assert.Null(RunnerOutbound.DestinationOf(engine, text));
 }

@@ -7,6 +7,7 @@ using DbDataBuild.Execution;
 using DbDataBuild.Models;
 using DbDataBuild.State;
 using static DbDataBuild.Tests.Unit.TestSupport;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;
 
@@ -48,7 +49,7 @@ public class OdbcOriginTests
     {
         var cfg = ProjectConfigLoader.Load("connections:\n  legacy: { engine: readonly odbc }\n", "dbdatabuild.yml", [])!;
         var (login, _) = LoginSettings.FromEnvironment(cfg.Connections["legacy"], Login.Read, v => v == "DBDATAKIT_BUILD_LEGACY_READ" ? "Driver={PostgreSQL Unicode};Server=db.internal;UID=reader;PWD=hunter2" : null);
-        Assert.Equal("odbc", login!.Engine);
+        Assert.Equal(EngineNames.Odbc, login!.Engine);
         Assert.Equal("reader", login.User);
         Assert.Equal("ODBC, reader (DBDATAKIT_BUILD_LEGACY_READ)", login.Describe());
         Assert.DoesNotContain("hunter2", login.Describe());
@@ -69,7 +70,7 @@ public class OdbcOriginTests
         Assert.Equal("SELECT 42", LoginSettings.FromEnvironment(cfg.Connections["legacy"], Login.Read, Env).Settings!.Dialect.Ping);
         Assert.Equal("SELECT 42", LoginSettings.FromEnvironment(cfg, "legacy", Login.Read, Env).Settings!.Dialect.Ping);
         Assert.Equal("SELECT 1", LoginSettings.FromEnvironment(cfg, "plain", Login.Read, Env).Settings!.Dialect.Ping);
-        Assert.Equal("postgres", LoginSettings.FromEnvironment(cfg, "postgres", Login.Read, _ => "Host=x").Settings!.Engine);          // a connection named after an engine needs no declaration
+        Assert.Equal(EngineNames.Postgres, LoginSettings.FromEnvironment(cfg, EngineNames.Postgres, Login.Read, _ => "Host=x").Settings!.Engine);          // a connection named after an engine needs no declaration
     }
 
     // ---- binding ----
@@ -98,12 +99,12 @@ public class OdbcOriginTests
     public void A_positional_session_hands_the_values_to_the_source_untouched_and_in_order()
     {
         var source = new RecordingSource();
-        var session = ReadSession.ForTesting(source, "odbc");
+        var session = ReadSession.ForTesting(source, EngineNames.Odbc);
         #pragma warning disable xUnit1031 // the test blocks on purpose
         session.QueryAsync("SELECT id FROM t WHERE a = ? AND (b = ? OR c = ?)", [new("a", DbType.String, "x"), new("b", DbType.String, "y"), new("a", DbType.String, "x")]).GetAwaiter().GetResult();
         #pragma warning restore xUnit1031
         Assert.Equal(["x", "y", "x"], source.Last!.Select(p => p.Value).ToArray());
-        Assert.Equal("ansi", session.Dialect.Name);
+        Assert.Equal(EngineNames.Ansi, session.Dialect.Name);
         Assert.Equal(DialectProfiles.Ansi.Catalog, session.Dialect.Catalog);
     }
 
@@ -149,8 +150,8 @@ public class OdbcOriginTests
                 new object?[] { "items_v", "VIEW", 1, "id", "bigint", null, 64, 0, "NO" },
             } : [],
         };
-        await using var session = ReadSession.ForTesting(source, "odbc");
-        var shapes = await CatalogReader.ReadObjectsAsync(session, "odbc", "src");
+        await using var session = ReadSession.ForTesting(source, EngineNames.Odbc);
+        var shapes = await CatalogReader.ReadObjectsAsync(session, EngineNames.Odbc, "src");
         Assert.Equal(["src.items", "src.items_v"], shapes.Keys.Order().ToArray());
         Assert.Equal(ObjectKind.View, shapes["src.items_v"].Kind);
         Assert.Equal(["src"], source.Last!.Select(p => p.Value).ToArray());                   // one parameter: the schema
@@ -159,17 +160,17 @@ public class OdbcOriginTests
         var price = shapes["src.items"].Columns[1];
         Assert.Equal(("numeric", 18, 3, true), (price.Type, price.Precision, price.Scale, price.Nullable));
 
-        await CatalogReader.ReadObjectsAsync(session, "odbc", "src", objectName: "items");
+        await CatalogReader.ReadObjectsAsync(session, EngineNames.Odbc, "src", objectName: "items");
         Assert.Equal(["src", "items"], source.Last!.Select(p => p.Value).ToArray());          // schema, then the object, in the order the ?s appear
         Assert.EndsWith("AND t.table_name = ? ORDER BY t.table_name, c.ordinal_position", source.Texts[^1].Replace("\n", " ").Replace("  ", " "));
 
         // the keys and the schema names ask the standard views, one value by position
-        await SourceCatalogReader.PrimaryKeysAsync(session, "odbc", "src");
+        await SourceCatalogReader.PrimaryKeysAsync(session, EngineNames.Odbc, "src");
         Assert.Contains("information_schema.table_constraints", source.Texts[^1]);
         Assert.Equal(["src"], source.Last!.Select(p => p.Value).ToArray());
-        await SourceCatalogReader.ForeignKeysAsync(session, "odbc", "src");
+        await SourceCatalogReader.ForeignKeysAsync(session, EngineNames.Odbc, "src");
         Assert.Contains("information_schema.referential_constraints", source.Texts[^1]);
-        await SourceCatalogReader.SchemasAsync(session, "odbc");
+        await SourceCatalogReader.SchemasAsync(session, EngineNames.Odbc);
         Assert.Contains("information_schema.schemata", source.Texts[^1]);
     }
 
@@ -177,13 +178,13 @@ public class OdbcOriginTests
     public async Task A_dialect_that_says_catalog_none_is_never_asked_for_its_tables()
     {
         var source = new RecordingSource();
-        var none = DialectProfiles.Build("blind", DialectProfiles.Ansi, "ansi", null, null, null, "none", null, null, null).Profile!;
-        await using var session = ReadSession.ForTesting(source, "odbc");
+        var none = DialectProfiles.Build("blind", DialectProfiles.Ansi, EngineNames.Ansi, null, null, null, "none", null, null, null).Profile!;
+        await using var session = ReadSession.ForTesting(source, EngineNames.Odbc);
         Assert.Equal(CatalogStyle.InformationSchema, session.Dialect.Catalog);
-        await using var blind = ReadSession.ForTesting(source, "odbc", none);
-        await Assert.ThrowsAsync<CatalogUnavailableException>(() => CatalogReader.ReadObjectsAsync(blind, "odbc", "src"));
-        await Assert.ThrowsAsync<CatalogUnavailableException>(() => SourceCatalogReader.SchemasAsync(blind, "odbc"));
-        await Assert.ThrowsAsync<CatalogUnavailableException>(() => SourceCatalogReader.PrimaryKeysAsync(blind, "odbc", "src"));
+        await using var blind = ReadSession.ForTesting(source, EngineNames.Odbc, none);
+        await Assert.ThrowsAsync<CatalogUnavailableException>(() => CatalogReader.ReadObjectsAsync(blind, EngineNames.Odbc, "src"));
+        await Assert.ThrowsAsync<CatalogUnavailableException>(() => SourceCatalogReader.SchemasAsync(blind, EngineNames.Odbc));
+        await Assert.ThrowsAsync<CatalogUnavailableException>(() => SourceCatalogReader.PrimaryKeysAsync(blind, EngineNames.Odbc, "src"));
         Assert.Empty(source.Texts);                                                           // nothing was sent: the tool does not guess
     }
 
@@ -207,7 +208,7 @@ public class OdbcOriginTests
     public void The_standard_names_of_information_schema_map_to_logical_types_and_a_profile_adds_its_own()
     {
         ImportedType Of(string type, int? length = null, int? precision = null, int? scale = null, DialectProfile? profile = null) =>
-            ImportedTypes.From("odbc", new ColumnShape("c", type, length, precision, scale, true, null, null), profile);
+            ImportedTypes.From(EngineNames.Odbc, new ColumnShape("c", type, length, precision, scale, true, null, null), profile);
         Assert.Equal("BIGINT", Of("bigint").LogicalType);
         Assert.Equal("DOUBLE", Of("double precision").LogicalType);
         Assert.Equal("DECIMAL(18, 3)", Of("numeric", precision: 18, scale: 3).LogicalType);
@@ -221,7 +222,7 @@ public class OdbcOriginTests
         Assert.Null(bytea.LogicalType);                                                                  // said, not guessed
         Assert.Contains("types:", bytea.Reason);
 
-        var mine = DialectProfiles.Build("mine", DialectProfiles.Ansi, "ansi", null, null, null, null, null, null, new Dictionary<string, string> { ["bytea"] = "BLOB", ["int8"] = "BIGINT" }).Profile!;
+        var mine = DialectProfiles.Build("mine", DialectProfiles.Ansi, EngineNames.Ansi, null, null, null, null, null, null, new Dictionary<string, string> { ["bytea"] = "BLOB", ["int8"] = "BIGINT" }).Profile!;
         Assert.Equal("BLOB", Of("bytea", profile: mine).LogicalType);
         Assert.Equal("BIGINT", Of("int8", profile: mine).LogicalType);
         Assert.Equal("BIGINT", Of("bigint", profile: mine).LogicalType);                                 // what ansi had stays

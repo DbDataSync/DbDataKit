@@ -30,3 +30,5 @@ Each kind is proven against a real system before it is called supported.
 ## Shared areas touched
 
 - `DbDataKit.Connections.*`, the console's connection screens (`Shared/web/console`), `DbDataKit.Delivery`, `docs/integrations.md`.
+
+## Proposed decisions

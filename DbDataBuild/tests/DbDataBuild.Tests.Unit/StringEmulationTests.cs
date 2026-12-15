@@ -1,5 +1,6 @@
 using DbDataBuild.Cli;
 using static DbDataBuild.Tests.Unit.TestSupport;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;
 
@@ -19,7 +20,7 @@ public class StringEmulationTests
         var sqlserver = trailing == "ignored";
         var collation = sqlserver ? (@case == "insensitive" ? "Latin1_General_100_CI_AS" : "Latin1_General_100_BIN2") : (@case == "insensitive" ? "und-u-ks-level2" : "C");
         var duck = @case == "insensitive" ? "NOCASE" : "NFC";
-        return $"defaults: {{connections: [{(sqlserver ? "sqlserver" : "postgres")}]}}\ntracking: none\nstring_semantics:\n  case: {@case}\n  accent: sensitive\n  trailing_space: {trailing}\n  collations:\n    default: {{ duckdb: {duck}, {(sqlserver ? "sqlserver" : "postgres")}: \"{collation}\" }}\n";
+        return $"defaults: {{connections: [{(sqlserver ? EngineNames.SqlServer : EngineNames.Postgres)}]}}\ntracking: none\nstring_semantics:\n  case: {@case}\n  accent: sensitive\n  trailing_space: {trailing}\n  collations:\n    default: {{ duckdb: {duck}, {(sqlserver ? EngineNames.SqlServer : EngineNames.Postgres)}: \"{collation}\" }}\n";
     }
 
     private static string Project(string @case, string trailing, int groups, long joined)

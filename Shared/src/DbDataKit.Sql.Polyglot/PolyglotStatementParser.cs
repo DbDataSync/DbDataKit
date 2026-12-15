@@ -65,12 +65,12 @@ public sealed class PolyglotStatementParser : ISqlParser
     /// <summary>polyglot's dialect for a suite engine; null for an engine polyglot does not parse.</summary>
     public static string? DialectOf(EngineId engine) => engine.Value switch
     {
-        "sqlserver" => "tsql",
-        "fabric" => "fabric",
-        "postgres" => "postgresql",
-        "mysql" or "mariadb" => "mysql",
-        "oracle" => "oracle",
-        "duckdb" => "duckdb",
+        EngineNames.SqlServer => "tsql",
+        EngineNames.Fabric => EngineNames.Fabric,
+        EngineNames.Postgres => PolyglotDialectNames.PostgreSql,
+        EngineNames.MySql or EngineNames.MariaDb => EngineNames.MySql,
+        EngineNames.Oracle => EngineNames.Oracle,
+        EngineNames.DuckDb => EngineNames.DuckDb,
         _ => null,
     };
 

@@ -36,6 +36,10 @@ on:
         description: The release version, exactly as it would be tagged (2026.10.30.1415 or 2026.10.30.1415-beta). Empty means the UTC clock now. suite-release.yml passes one so every product of a suite release has the same.
         type: string
         default: ''
+      runtime_image:
+        description: The runtime image of sandboxed runs this release names, by its digest (ghcr.io/<owner>/dbdatakit-runtime@sha256:<digest>). suite-release.yml passes the one it pushed; empty keeps the sandbox launcher's runtimes file of the repository.
+        type: string
+        default: ''
       dry_run:
         description: Build everything and attach the files to the run (artifact "release-<product>"), but tag nothing and publish nothing.
         type: boolean
@@ -59,6 +63,10 @@ on:
         default: ''
       version:
         description: The release version, exactly as it would be tagged (2026.10.30.1415 or 2026.10.30.1415-beta). Empty means the UTC clock now. suite-release.yml passes one so every product of a suite release has the same.
+        type: string
+        default: ''
+      runtime_image:
+        description: The runtime image of sandboxed runs this release names, by its digest (ghcr.io/<owner>/dbdatakit-runtime@sha256:<digest>). suite-release.yml passes the one it pushed; empty keeps the sandbox launcher's runtimes file of the repository.
         type: string
         default: ''
       dry_run:
@@ -194,15 +202,22 @@ jobs:
       - name: Package win-x64 and linux-x64
         env:
           VERSION: ${{ steps.version.outputs.version }}
+          RUNTIME_IMAGE: ${{ inputs.runtime_image }}
         run: |
           for rid in win-x64 linux-x64; do
-            scripts/package.sh "$rid" "$VERSION" "$PWD/artifacts/release"
+            scripts/package.sh "$rid" "$VERSION" "$PWD/artifacts/release" "$RUNTIME_IMAGE"
           done
 
       - name: Smoke test the linux-x64 zip
         env:
           VERSION: ${{ steps.version.outputs.version }}
+          RUNTIME_IMAGE: ${{ inputs.runtime_image }}
         run: |
+          # the sandbox launcher of each zip names the runtime image the suite release pushed, when it was given one
+          if [ -n "$RUNTIME_IMAGE" ]; then
+            unzip -p "artifacts/release/dbdatakit-workspace-v$VERSION-linux-x64.zip" sandbox/runtimes.yaml | grep -qxF "dotnet: $RUNTIME_IMAGE"
+            unzip -p "artifacts/release/dbdatakit-workspace-v$VERSION-win-x64.zip" sandbox/runtimes.wslc.yaml | grep -qxF "dotnet: $RUNTIME_IMAGE"
+          fi
           mkdir "$RUNNER_TEMP/zip-smoke"
           unzip -q "artifacts/release/dbdatakit-workspace-v$VERSION-linux-x64.zip" -d "$RUNNER_TEMP/zip-smoke"
           "$RUNNER_TEMP/zip-smoke/dbdatakit-workspace" help | grep -q 'dbdatakit-workspace'

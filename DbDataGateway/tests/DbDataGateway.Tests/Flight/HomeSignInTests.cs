@@ -8,6 +8,7 @@ using Grpc.Core;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.Extensions.Logging;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataGateway.Tests.Flight;
 
@@ -33,15 +34,15 @@ public sealed class HomeSignInTests : IAsyncLifetime
             ["Gateway:Management:Enabled"] = "false",   // the management API is https only and on by default (plan 33 D15); not the subject here
             ["Gateway:DataDirectory"] = _dir,
             ["Gateway:Compression:Mode"] = "None",
-            ["Gateway:DataSources:erp:Provider"] = "duckdb",
+            ["Gateway:DataSources:erp:Provider"] = EngineNames.DuckDb,
             ["Gateway:DataSources:erp:ConnectionString"] = "Data Source=:memory:",
             ["Gateway:DataSources:erp:Classifier"] = "off",
             ["Gateway:DataSources:erp:Groups:0"] = "finance",
-            ["Gateway:DataSources:lake:Provider"] = "duckdb",
+            ["Gateway:DataSources:lake:Provider"] = EngineNames.DuckDb,
             ["Gateway:DataSources:lake:ConnectionString"] = "Data Source=:memory:",
             ["Gateway:DataSources:lake:Classifier"] = "off",
             ["Gateway:DataSources:lake:Groups:0"] = "analysts",
-            ["Gateway:DataSources:closed:Provider"] = "duckdb",
+            ["Gateway:DataSources:closed:Provider"] = EngineNames.DuckDb,
             ["Gateway:DataSources:closed:ConnectionString"] = "Data Source=:memory:",
         };
         _app = TestGateway.Build([], b =>

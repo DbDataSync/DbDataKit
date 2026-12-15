@@ -1,37 +1,22 @@
 name: DbDataWorkspace CI
 
-# DbDataWorkspace on the trunk model (docs/releases.md): a pull request into `main` or `next` runs this, and so does a push to either.
+# DbDataWorkspace on the trunk model (docs/releases.md): a pull request into `dev` runs this, and so does a push to it.
 # A `changes` job skips the suite when nothing of the workspace server's, of the Shared/ code it builds against, or of the build
 # settings changed; the run then still reports success. The shared libraries' own suite is shared-ci.yml, run once, not per product.
 
 on:
-  # A pull request does not start this workflow: the workflow Pull request (pull-request.yml) calls it with the legs scripts/affected.py chose.
-  # Planning, documentation and Markdown alone start nothing on a push (scripts/ci_paths.py, PRODUCT_IGNORE): scripts/check_doc_inputs.py in
-  # Repository checks reads what the build takes from them. Nor does the data of the repository checks (their baselines, the list of branches to
-  # delete; CHECK_DATA there), which no build or test reads.
-  push:
-    branches: [main, next]
-    paths-ignore:
-      - 'planning/**'
-      - '.claude/**'
-      - 'docs/**'
-      - '**.md'
-      - 'DbDataKit/docs/**'
-      - 'DbDataSync/docs/**'
-      - 'DbDataBuild/docs/**'
-      - 'DbDataGateway/docs/**'
-      - 'scripts/*_baseline.txt'
-      - 'scripts/branches-to-delete.txt'
-  # Everything, whatever changed.
+  # A pull request into `dev` and a push to it do not start this workflow: the workflow Pull request (pull-request.yml) calls it with
+  # the legs scripts/affected.py chose for the change. The promotion run calls it with every leg (tier 3).
+  # By hand: every leg.
   workflow_dispatch:
   workflow_call:
     inputs:
       selection:
-        description: "This suite's answer from scripts/affected.py (JSON), given by the workflow Pull request; empty runs everything a push runs."
+        description: "This suite's answer from scripts/affected.py (JSON), given by the workflow Pull request; empty runs every leg (tier 3, by hand)."
         type: string
         default: ''
 
-# A newer push to a PR supersedes the older run; runs on main and next always complete.
+# A newer push to a PR supersedes the older run; runs on dev always complete.
 concurrency:
   group: dbdataworkspace-ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}

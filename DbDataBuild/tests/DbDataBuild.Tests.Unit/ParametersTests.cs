@@ -1,6 +1,7 @@
 using DbDataBuild.Core;
 using DbDataBuild.Models;
 using static DbDataBuild.Tests.Unit.TestSupport;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;
 
@@ -143,7 +144,7 @@ public class ParametersTests
         var dir = QueryProject();
         var (exit, _, err) = RenderFiles("--write", "--project", dir);
         Assert.True(exit == 0, err);
-        foreach (var connection in new[] { "sqlserver", "postgres" })
+        foreach (var connection in new[] { EngineNames.SqlServer, EngineNames.Postgres })
         {
             var script = File.ReadAllText(Path.Combine(dir, "rendered", connection, "marts.m", "load.default.sql"));
             foreach (var p in new[] { "region", "cutoff", "since", "small", "limit", "tiny" }) Assert.Contains($"@p_project_{p}", script);

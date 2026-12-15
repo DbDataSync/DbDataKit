@@ -16,7 +16,7 @@ namespace DbDataKit.Apps.Bundling;
 /// </para>
 /// Design: docs/apps.md#offline-builds-the-package-store-and-the-allow-list
 /// </summary>
-/// <param name="Launcher">The client of the sandbox launcher, from the service's <c>sandbox:</c> section.</param>
+/// <param name="Launcher">What runs the build: the sandbox launcher, or the host service when it started this service's container (the service's <c>sandbox:</c> section).</param>
 /// <param name="Missing">What the build does when the sandbox is unavailable.</param>
 /// <param name="MemoryMb">The build's memory limit, swap included.</param>
 /// <param name="Cpus">The build's CPU limit.</param>
@@ -24,7 +24,7 @@ namespace DbDataKit.Apps.Bundling;
 /// <param name="Service">The service's name in a refusal ("This Workspace has no container platform for its sandbox ...").</param>
 /// <param name="Runtime">The launcher's runtime the build runs in: an image with the C library Bun's Linux build needs (glibc).</param>
 /// <remarks>The time limit is the request's; one over the launcher's ceiling is lowered to the ceiling, and the build's notes say so.</remarks>
-public sealed record AppBuildSandbox(SandboxClient Launcher, SandboxMissing Missing, int MemoryMb, double Cpus, int Processes, string Service = "Workspace",
+public sealed record AppBuildSandbox(ISandboxClient Launcher, SandboxMissing Missing, int MemoryMb, double Cpus, int Processes, string Service = "Workspace",
     string Runtime = "dotnet")
 {
     /// <summary>The folder under the launcher's <c>shared</c> folder that holds the shared copies of Bun, one folder per program hash.</summary>
@@ -47,6 +47,6 @@ public sealed record AppBuildSandbox(SandboxClient Launcher, SandboxMissing Miss
         });
     }
 
-    /// <summary>Shares <paramref name="fill"/>'s files under <paramref name="path"/> once (<see cref="SandboxClient.ShareOnceAsync"/>).</summary>
-    internal Task<string> ShareOnceAsync(string path, Action<string> fill, CancellationToken cancel) => Launcher.ShareOnceAsync(path, fill, cancel);
+    /// <summary>Shares <paramref name="fill"/>'s files under <paramref name="path"/> once (<see cref="ISandboxClient.ShareOnceAsync"/>); null when this service cannot see the shared copy.</summary>
+    internal Task<string?> ShareOnceAsync(string path, Action<string> fill, CancellationToken cancel) => Launcher.ShareOnceAsync(path, fill, cancel);
 }

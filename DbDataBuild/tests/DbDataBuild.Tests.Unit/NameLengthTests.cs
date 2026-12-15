@@ -1,5 +1,6 @@
 using DbDataBuild.Cli;
 using static DbDataBuild.Tests.Unit.TestSupport;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;
 
@@ -29,19 +30,19 @@ public class NameLengthTests
     public void Sixty_four_bytes_are_too_long_for_PostgreSQL_and_fine_for_SQL_Server()
     {
         var name = new string('c', 64);
-        Assert.Contains("error DDB-241", Validate(Project("postgres", name)));
-        Assert.DoesNotContain("DDB-241", Validate(Project("sqlserver", name)));
-        Assert.DoesNotContain("DDB-241", Validate(Project("postgres", new string('c', 63))));
+        Assert.Contains("error DDB-241", Validate(Project(EngineNames.Postgres, name)));
+        Assert.DoesNotContain("DDB-241", Validate(Project(EngineNames.SqlServer, name)));
+        Assert.DoesNotContain("DDB-241", Validate(Project(EngineNames.Postgres, new string('c', 63))));
     }
 
     [Fact]
     public void The_length_is_counted_in_bytes_on_PostgreSQL_and_in_characters_on_SQL_Server()
     {
         var accented = new string('é', 40);                      // 40 characters, 80 bytes
-        Assert.Contains("80 bytes, and PostgreSQL keeps 63", Validate(Project("postgres", accented)));
-        Assert.DoesNotContain("DDB-241", Validate(Project("sqlserver", accented)));
-        Assert.Contains("129 characters, and SQL Server accepts 128", Validate(Project("sqlserver", new string('c', 129))));
-        Assert.DoesNotContain("DDB-241", Validate(Project("sqlserver", new string('c', 128))));
+        Assert.Contains("80 bytes, and PostgreSQL keeps 63", Validate(Project(EngineNames.Postgres, accented)));
+        Assert.DoesNotContain("DDB-241", Validate(Project(EngineNames.SqlServer, accented)));
+        Assert.Contains("129 characters, and SQL Server accepts 128", Validate(Project(EngineNames.SqlServer, new string('c', 129))));
+        Assert.DoesNotContain("DDB-241", Validate(Project(EngineNames.SqlServer, new string('c', 128))));
     }
 
     [Fact]

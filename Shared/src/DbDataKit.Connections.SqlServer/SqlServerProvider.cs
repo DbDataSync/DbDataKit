@@ -98,7 +98,7 @@ public sealed class SqlServerProvider : DbProviderBase
     /// (and is ignored on a plain instance), so the real control is a dedicated read login with no write permission.
     /// </summary>
     public static ReadOnlySession ReadOnlyRecipe { get; } = new(
-        "sqlserver", ReadOnlyEnforcement.Routing, [],
+        EngineNames.SqlServer, ReadOnlyEnforcement.Routing, [],
         new Dictionary<string, string> { ["Application Intent"] = "ReadOnly" },
         "Routing hint only. Enforce with a read login that has db_datareader and nothing else; ApplicationIntent does not stop writes on a primary.");
 

@@ -6,13 +6,14 @@ using DbDataBuild.Core;
 using DbDataBuild.Planning;
 using DbDataBuild.State;
 using static DbDataBuild.Tests.Unit.TestSupport;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;
 
 /// <summary>The refusals of `apply`, `plan`, `check` and `ack` that need no database: they must all happen before anything is connected to or executed.</summary>
 public class ApplyCommandTests
 {
-    private static Plan PlanWith(params PlanStep[] steps) => new("2026-10-12-abcd1234", "sqlserver", null, false, "0.1.0", [], [], steps, []);
+    private static Plan PlanWith(params PlanStep[] steps) => new("2026-10-12-abcd1234", EngineNames.SqlServer, null, false, "0.1.0", [], [], steps, []);
 
     private static PlanStep Step(string id, RiskClass risk, string obj = "marts.fct") =>
         new(id, StepType.Ddl, obj, $"step {id}", $"ALTER TABLE x{id}", risk, ["col.removed"], null, []);

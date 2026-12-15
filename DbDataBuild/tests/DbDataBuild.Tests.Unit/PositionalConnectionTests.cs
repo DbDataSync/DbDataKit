@@ -3,6 +3,7 @@ using DbDataBuild.Cli;
 using DbDataBuild.Cli.Mcp;
 using DbDataBuild.Tui.Model;
 using static DbDataBuild.Tests.Unit.TestSupport;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;
 
@@ -47,7 +48,7 @@ public class PositionalConnectionTests
     {
         var dir = Project(One);
         var before = Snapshot(dir);
-        var r = Run([.. command, "--connection", "sqlserver", "--project", dir]);
+        var r = Run([.. command, "--connection", EngineNames.SqlServer, "--project", dir]);
         Assert.NotEqual(0, r.Exit);
         Assert.Contains("--connection", r.Err + r.Out);                                    // the parser names what it does not know
         Assert.DoesNotContain("effect:", r.Out);                                            // the command did not start
@@ -77,12 +78,12 @@ public class PositionalConnectionTests
         var left = Run("connection", "init", "--project", one);
         Assert.Equal(0, left.Exit);
         Assert.Contains("connection: sqlserver", left.Out);
-        var named = Run("connection", "init", "sqlserver", "--project", one);
+        var named = Run("connection", "init", EngineNames.SqlServer, "--project", one);
         Assert.Equal(0, named.Exit);
         Assert.Contains("connection: sqlserver", named.Out);
 
         var two = Project(Two);
-        var pg = Run("connection", "init", "postgres", "--project", two);
+        var pg = Run("connection", "init", EngineNames.Postgres, "--project", two);
         Assert.Equal(0, pg.Exit);
         Assert.Contains("connection: postgres", pg.Out);
         Assert.Contains("\"run_log\"", pg.Out);
@@ -90,9 +91,9 @@ public class PositionalConnectionTests
         Assert.Equal(CliApp.ExitUsage, neither.Exit);
         Assert.Contains("A connection is required", neither.Err);
         Assert.Contains("connection status sqlserver", neither.Err);                       // the message shows the new way
-        var elsewhere = Run("connection", "init", "sqlserver", "--project", two);
+        var elsewhere = Run("connection", "init", EngineNames.SqlServer, "--project", two);
         Assert.Contains("keeps no records of its own: they go to `postgres`. Initialize that one: `dbdatabuild connection init postgres`", elsewhere.Err);
-        var unknown = Run("connection", "init", "oracle", "--project", two);
+        var unknown = Run("connection", "init", EngineNames.Oracle, "--project", two);
         Assert.Equal(CliApp.ExitUsage, unknown.Exit);
         Assert.Contains("Unknown connection `oracle`", unknown.Err);
     }
@@ -107,11 +108,11 @@ public class PositionalConnectionTests
             Assert.Equal(connection, c);
             Assert.Equal(models, r);
         }
-        Is("postgres", ["marts.a"], "postgres", "marts.a");
+        Is(EngineNames.Postgres, ["marts.a"], EngineNames.Postgres, "marts.a");
         Is(null, ["marts.a", "marts.b"], "marts.a", "marts.b");      // a model, so the default connection
         Is(null, ["marts"], "marts");                                 // a directory of models
         Is(null, [], null);
-        Is("sqlserver", [], "sqlserver");
+        Is(EngineNames.SqlServer, [], EngineNames.SqlServer);
         Is(null, ["postgres_copy"], "postgres_copy");                 // a name is a connection only when it is exactly one
         Is(null, ["Postgres"], "Postgres");                           // and the case counts
     }
@@ -124,14 +125,14 @@ public class PositionalConnectionTests
         Assert.Equal(CliApp.ExitUsage, r.Exit);
         Assert.Contains("does not name a valid model", r.Err);
         Assert.Contains("If it was meant to be a connection", r.Err);
-        Assert.Contains("sqlserver", r.Err);
+        Assert.Contains(EngineNames.SqlServer, r.Err);
     }
 
     [Fact]
     public void Compare_takes_the_connection_first_and_the_table_after_it_and_the_table_alone_uses_the_default()
     {
         var dir = Project(Two);
-        var withConnection = Run("connection", "compare", "postgres", "staging.orders", "--against-schema", "dev", "--key", "order_id", "--project", dir);
+        var withConnection = Run("connection", "compare", EngineNames.Postgres, "staging.orders", "--against-schema", "dev", "--key", "order_id", "--project", dir);
         Assert.Contains("DBDATAKIT_BUILD_POSTGRES_READ", withConnection.Err + withConnection.Out);          // no login in this environment: it says whose
         var tableOnly = Run("connection", "compare", "staging.orders", "--against-schema", "dev", "--key", "order_id", "--project", dir);
         Assert.Equal(CliApp.ExitUsage, tableOnly.Exit);                                                    // two default connections: it must be named
@@ -149,7 +150,7 @@ public class PositionalConnectionTests
     public void Import_takes_the_connection_then_the_patterns_and_the_patterns_alone_use_the_default()
     {
         var dir = Project(Two);
-        var named = Run("project", "import", "postgres", "staging.*", "--project", dir);
+        var named = Run("project", "import", EngineNames.Postgres, "staging.*", "--project", dir);
         Assert.Contains("DBDATAKIT_BUILD_POSTGRES_READ", named.Err + named.Out);
         var patternOnly = Run("project", "import", "staging.*", "--project", dir);
         Assert.Equal(CliApp.ExitUsage, patternOnly.Exit);
@@ -177,7 +178,7 @@ public class PositionalConnectionTests
         Assert.Equal(["connection", "models"], deploy.Fields.Where(f => f.IsArgument).Select(f => f.Label));
         Assert.False(deploy.Fields.Single(f => f.Label == "connection").Required);
         Assert.DoesNotContain(deploy.Fields, f => f.Label == "--connection");
-        deploy.Field("connection").Value = "postgres";
+        deploy.Field("connection").Value = EngineNames.Postgres;
         deploy.Field("models").Value = "marts.a";
         Assert.Equal("dbdatabuild connection deploy postgres marts.a --project .", deploy.CommandLine().Replace("--project '.'", "--project ."));
 
@@ -186,7 +187,7 @@ public class PositionalConnectionTests
         var inputs = (JsonObject)tool["inputSchema"]!["properties"]!;
         Assert.True(inputs.ContainsKey("connection"));
         Assert.DoesNotContain("connection", tool["inputSchema"]!["required"]!.AsArray().Select(n => (string)n!));
-        Assert.True(surface.TryBuildArguments(catalog.Single(c => c.Name == "connection deploy"), new JsonObject { ["connection"] = "postgres", ["models"] = new JsonArray("marts.a"), ["write_plan"] = true }, out var argv, out var problem), problem);
-        Assert.Equal(["connection", "deploy", "postgres", "marts.a", "--write-plan", "--project", Path.GetFullPath(".")], argv.Select(a => a == "." ? Path.GetFullPath(".") : a));
+        Assert.True(surface.TryBuildArguments(catalog.Single(c => c.Name == "connection deploy"), new JsonObject { ["connection"] = EngineNames.Postgres, ["models"] = new JsonArray("marts.a"), ["write_plan"] = true }, out var argv, out var problem), problem);
+        Assert.Equal(["connection", "deploy", EngineNames.Postgres, "marts.a", "--write-plan", "--project", Path.GetFullPath(".")], argv.Select(a => a == "." ? Path.GetFullPath(".") : a));
     }
 }

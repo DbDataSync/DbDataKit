@@ -1,6 +1,7 @@
 using System.Data.Common;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using DbDataKit.Dialect;
 using DbDataKit.Secrets;
 using DbDataKit.Secrets.Store;
 using DbDataKit.State;
@@ -13,7 +14,7 @@ namespace DbDataKit.Server;
 /// password itself is in the console's secret store like the key it signs with.
 /// </summary>
 /// <param name="Name">Lower-case letters, digits and dashes.</param>
-/// <param name="Engine"><c>postgres</c> or <c>mssql</c>.</param>
+/// <param name="Engine"><c>postgres</c> or <c>sqlserver</c>.</param>
 /// <param name="Connection">The connection string, with the password as a secret reference.</param>
 /// <param name="Note">What it is for, for the list.</param>
 public sealed record StateConnection(string Name, string Engine, string? Connection, string? Note);
@@ -47,6 +48,12 @@ public sealed partial class ConsoleStateConnections(string directory, EncryptedF
             // a connection to a SQLite file, which an earlier release kept: no service's state is on SQLite now
             if (list.FirstOrDefault(c => ServiceStateEngine.IsSqlite(c.Engine)) is { } sqlite)
                 throw new InvalidOperationException($"{File} names '{sqlite.Name}', a SQLite state: a service's state is on SQL Server or PostgreSQL, so remove that entry from the file.");
+            // an engine written by an earlier release (mssql) or by hand is refused naming the file and the name to write
+            foreach (var connection in list)
+            {
+                try { _ = StateSettings.Id(connection.Engine); }
+                catch (InvalidOperationException ex) { throw new InvalidOperationException($"{File}: the connection '{connection.Name}': {ex.Message}", ex); }
+            }
             return list;
         }
     }
@@ -69,7 +76,7 @@ public sealed partial class ConsoleStateConnections(string directory, EncryptedF
         var hadPassword = existing?.Connection is { } old && old.Contains(ReferenceOf(name), StringComparison.Ordinal);
         if (!password.IsNullOrEmpty() || hadPassword) builder["Password"] = ReferenceOf(name);
 
-        var entry = new StateConnection(name, id == StateEngineIds.MsSql ? "mssql" : "postgres", builder.ConnectionString, Clean(note));
+        var entry = new StateConnection(name, id == StateEngineIds.SqlServer ? EngineNames.SqlServer : EngineNames.Postgres, builder.ConnectionString, Clean(note));
         if (!password.IsNullOrEmpty()) await secrets.SetAsync(SecretNameOf(name), SecretValue.From(password!), ct);
 
         lock (_lock)
@@ -104,8 +111,8 @@ public sealed partial class ConsoleStateConnections(string directory, EncryptedF
     {
         string id;
         try { id = new StateSettings(engine, null).EngineId; }
-        catch (InvalidOperationException) { throw new ArgumentException("The engine is postgres or mssql."); }
-        if (id == StateEngineIds.Sqlite) throw new ArgumentException("The engine is postgres or mssql: a service's state is on SQL Server or PostgreSQL, never on SQLite.");
+        catch (InvalidOperationException ex) { throw new ArgumentException(ex.Message, ex); }
+        if (id == StateEngineIds.Sqlite) throw new ArgumentException("The engine is postgres or sqlserver: a service's state is on SQL Server or PostgreSQL, never on SQLite.");
         return id;
     }
 
@@ -122,7 +129,7 @@ public sealed partial class ConsoleStateConnections(string directory, EncryptedF
     /// <summary>A short, comparable identity of a database as a connection string names it: engine, server, port and database. Passwords and references never take part.</summary>
     public static string IdentityOf(string? engine, string? connection)
     {
-        var id = (engine ?? "").ToLowerInvariant() switch { "postgresql" => "postgres", "sqlserver" or "sql server" => "mssql", var e => e };
+        var id = EngineNames.Canonical(engine ?? "");
         string? server = null, database = null, port = null;
         try
         {
@@ -138,7 +145,7 @@ public sealed partial class ConsoleStateConnections(string directory, EncryptedF
         if (port is null && server is not null && server.Contains(',')) { var parts = server.Split(',', 2); server = parts[0]; port = parts[1].Trim(); }
         server = (server ?? "").Trim().ToLowerInvariant();
         if (server is "localhost" or "::1" or "(local)" or ".") server = "127.0.0.1";
-        port ??= id == "mssql" ? "1433" : "5432";
+        port ??= id == EngineNames.SqlServer ? "1433" : "5432";
         return $"{id}|{server}:{port}|{(database ?? "").ToLowerInvariant()}";
     }
 }

@@ -2,6 +2,7 @@ using DbDataBuild.Cli;
 using DbDataBuild.Core;
 using DbDataBuild.Models;
 using static DbDataBuild.Tests.Unit.TestSupport;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;
 
@@ -43,14 +44,14 @@ public class StringSemanticsPerConnectionTests
     {
         var dir = Project(Both.Replace("defaults:", "connections:\n  postgres:\n    string_semantics:\n      trailing_space: significant\n      collations:\n        default: { postgres: \"und-u-ks-level1\" }\ndefaults:"));
         var config = ProjectConfigLoader.LoadFromProject(dir, new List<Diagnostic>());
-        var postgres = config.SemanticsOf("postgres");
+        var postgres = config.SemanticsOf(EngineNames.Postgres);
         Assert.Equal((CaseSensitivity.Insensitive, AccentSensitivity.Sensitive, TrailingSpace.Significant), (postgres.Case, postgres.Accent, postgres.TrailingSpace));
-        Assert.Equal("und-u-ks-level1", postgres.Collations["default"]["postgres"]);
-        Assert.Equal("Latin1_General_100_CI_AS", postgres.Collations["default"]["sqlserver"]);                             // what the connection did not say is the project's
-        Assert.Equal(TrailingSpace.Ignored, config.SemanticsOf("sqlserver").TrailingSpace);
-        Assert.Equal("und-u-ks-level2", config.StringSemantics.Collations["default"]["postgres"]);                         // the project's own is not touched
-        Assert.Same(config, config.ForConnection("sqlserver"));
-        Assert.Equal(TrailingSpace.Significant, config.ForConnection("postgres").StringSemantics.TrailingSpace);
+        Assert.Equal("und-u-ks-level1", postgres.Collations["default"][EngineNames.Postgres]);
+        Assert.Equal("Latin1_General_100_CI_AS", postgres.Collations["default"][EngineNames.SqlServer]);                             // what the connection did not say is the project's
+        Assert.Equal(TrailingSpace.Ignored, config.SemanticsOf(EngineNames.SqlServer).TrailingSpace);
+        Assert.Equal("und-u-ks-level2", config.StringSemantics.Collations["default"][EngineNames.Postgres]);                         // the project's own is not touched
+        Assert.Same(config, config.ForConnection(EngineNames.SqlServer));
+        Assert.Equal(TrailingSpace.Significant, config.ForConnection(EngineNames.Postgres).StringSemantics.TrailingSpace);
         Assert.Contains("DDB-310", Validate(dir));                                                                          // level1 ignores accents; the profile keeps them
     }
 

@@ -4,6 +4,7 @@ using DbDataBuild.Core;
 using DbDataBuild.Models;
 using DbDataBuild.Targets;
 using DbDataBuild.Targets.Ddl;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;
 
@@ -69,8 +70,8 @@ public class LoadSampleDataTests
     }
 
     [Theory]
-    [InlineData("sqlserver", "[raw].[customers]", "[id], [name]")]
-    [InlineData("postgres", "\"raw\".\"customers\"", "\"id\", \"name\"")]
+    [InlineData(EngineNames.SqlServer, "[raw].[customers]", "[id], [name]")]
+    [InlineData(EngineNames.Postgres, "\"raw\".\"customers\"", "\"id\", \"name\"")]
     public void An_insert_binds_every_value_and_puts_none_in_the_text(string target, string table, string columns)
     {
         var config = ProjectConfigLoader.Load("defaults: {connections: [sqlserver]}\nstring_semantics:\n  case: sensitive\n  trailing_space: ignored\n  collations:\n    default: { duckdb: NFC, sqlserver: Latin1_General_100_CS_AS, postgres: C }\n", "dbdatabuild.yml", []);

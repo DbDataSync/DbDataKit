@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using DbDataBuild.Cli;
 using DbDataBuild.Execution;
 using Xunit;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Conformance;
 
@@ -17,8 +18,8 @@ public class CrossDiffScaleTests
     {
         Skip.IfNot(Environment.GetEnvironmentVariable("DDB_SCALE") == "1", "set DDB_SCALE=1 to run");
         var rows = int.TryParse(Environment.GetEnvironmentVariable("DDB_SCALE_ROWS"), out var n) ? n : 1_000_000;
-        var left = EngineEnv.Require("sqlserver");
-        var right = EngineEnv.Require("postgres");
+        var left = EngineEnv.Require(EngineNames.SqlServer);
+        var right = EngineEnv.Require(EngineNames.Postgres);
         await left.StartAsync(); await right.StartAsync();
         await using var _l = left; await using var _r = right;
         var dir = Path.Combine(Path.GetTempPath(), "ddb-xdiff-scale-" + Guid.NewGuid().ToString("N"));
@@ -39,11 +40,11 @@ public class CrossDiffScaleTests
             await right.ExecAsync($"INSERT INTO big.t VALUES ({rows + 1}, 1, 1, 'extra', TIMESTAMP '2030-01-01')");
 
             Func<string, string?> env = v =>
-                v == LoginSettings.VariableName("sqlserver", Login.Read) ? left.ConnectionString
-                : v == LoginSettings.VariableName("postgres", Login.Read) ? right.ConnectionString : null;
+                v == LoginSettings.VariableName(EngineNames.SqlServer, Login.Read) ? left.ConnectionString
+                : v == LoginSettings.VariableName(EngineNames.Postgres, Login.Read) ? right.ConnectionString : null;
             var o = new StringWriter(); var e = new StringWriter();
             var clock = Stopwatch.StartNew();
-            var exit = CliApp.Run(["connection", "compare", "sqlserver", "big.t", "--project", dir, "--against-connection", "postgres", "--format", "json"], o, e, environment: env);
+            var exit = CliApp.Run(["connection", "compare", EngineNames.SqlServer, "big.t", "--project", dir, "--against-connection", EngineNames.Postgres, "--format", "json"], o, e, environment: env);
             clock.Stop();
             Assert.True(o.ToString().Length > 0, "no output: " + e);
             var data = JsonNode.Parse(o.ToString())!["data"]!;

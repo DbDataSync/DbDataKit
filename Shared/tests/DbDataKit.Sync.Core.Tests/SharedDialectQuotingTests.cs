@@ -1,4 +1,5 @@
 using DbDataKit.Sync.Core.Sql;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataKit.Sync.Core.Tests;
 
@@ -12,12 +13,12 @@ public sealed class SharedDialectQuotingTests
         "--", "/*", "*/", "'; DROP TABLE t; --", "\\", "tail\\", "é.ü", "😀", "select", "Mixed Case", "-- x", "#tmp", "@v", ":p", "$1", "?",
     ];
 
-    public static TheoryData<string> Dialects => new() { "ansi", "jdbc", "duckdb", "mssql", "mysql", "oracle", "postgres" };
+    public static TheoryData<string> Dialects => new() { EngineNames.Ansi, "jdbc", EngineNames.DuckDb, "mssql", EngineNames.MySql, EngineNames.Oracle, EngineNames.Postgres };
 
     private static SqlDialect Get(string id) => id switch
     {
-        "ansi" => AnsiDialect.Instance, "jdbc" => JdbcDialect.Instance, "duckdb" => DuckDbDialect.Instance, "mssql" => MsSqlDialect.Instance,
-        "mysql" => MySqlDialect.Instance, "oracle" => OracleDialect.Instance, _ => PostgresDialect.Instance,
+        EngineNames.Ansi => AnsiDialect.Instance, "jdbc" => JdbcDialect.Instance, EngineNames.DuckDb => DuckDbDialect.Instance, "mssql" => MsSqlDialect.Instance,
+        EngineNames.MySql => MySqlDialect.Instance, EngineNames.Oracle => OracleDialect.Instance, _ => PostgresDialect.Instance,
     };
 
     [Theory]

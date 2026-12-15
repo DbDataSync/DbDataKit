@@ -52,7 +52,7 @@ public sealed class StateLayoutTests
 
         var postgres = StateLayout.Create(StateEngineIds.Postgres, modules);
         var sqlite = StateLayout.Create(StateEngineIds.Sqlite, modules);
-        var mssql = StateLayout.Create(StateEngineIds.MsSql, modules);
+        var mssql = StateLayout.Create(StateEngineIds.SqlServer, modules);
 
         Assert.Equal("dbdatakit_identity.identity_item", postgres.Table("identity", "identity_item"));
         Assert.Equal("dbdatakit_identity.identity_item", mssql.Table("identity", "identity_item"));
@@ -90,7 +90,7 @@ public sealed class StateLayoutTests
     {
         var settings = new StateNamespaceSettings { Default = new NamespaceSetting(Schema: "dbdatakit", Prefix: "{module}_") };
 
-        var layout = StateLayout.Create(StateEngineIds.MsSql, [Module("identity"), Module("runs")], settings: settings);
+        var layout = StateLayout.Create(StateEngineIds.SqlServer, [Module("identity"), Module("runs")], settings: settings);
 
         Assert.Equal("dbdatakit.identity_identity_item", layout.Table("identity", "identity_item"));
         Assert.Equal("dbdatakit.runs_runs_item", layout.Table("runs", "runs_item"));
@@ -173,7 +173,7 @@ public sealed class StateLayoutTests
         Assert.Contains("63", postgres.Message);
 
         // SQL Server allows 128, so the same prefix is fine there
-        StateLayout.Create(StateEngineIds.MsSql, [Module("identity")], settings: settings);
+        StateLayout.Create(StateEngineIds.SqlServer, [Module("identity")], settings: settings);
     }
 
     [Fact]

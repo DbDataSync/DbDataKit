@@ -1,6 +1,7 @@
 using System.Data;
 using System.Globalization;
 using DbDataBuild.State;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Execution;
 
@@ -45,11 +46,11 @@ WHERE t.table_schema = ? AND t.table_type IN ('BASE TABLE', 'VIEW')";
     /// <param name="objectName">Only this object of the schema name (a step that checks what it just did reads one object, not the hundreds a schema name may hold); null reads them all.</param>
     public static async Task<IReadOnlyDictionary<string, ObjectShape>> ReadObjectsAsync(ReadSession read, string target, string schema, CancellationToken ct = default, string? objectName = null)
     {
-        if (target == "duckdb") return await ReadDuckDbObjectsAsync(read, schema, objectName, ct);
-        if (target == "flightsql") return await ReadFlightSqlObjectsAsync(read, schema, objectName, ct);
-        if (target == "odbc") return read.Dialect.Catalog == Models.CatalogStyle.Odbc ? await ReadOdbcObjectsAsync(read, schema, objectName, ct) : await ReadInformationSchemaObjectsAsync(read, schema, objectName, ct);
+        if (target == EngineNames.DuckDb) return await ReadDuckDbObjectsAsync(read, schema, objectName, ct);
+        if (target == EngineNames.FlightSql) return await ReadFlightSqlObjectsAsync(read, schema, objectName, ct);
+        if (target == EngineNames.Odbc) return read.Dialect.Catalog == Models.CatalogStyle.Odbc ? await ReadOdbcObjectsAsync(read, schema, objectName, ct) : await ReadInformationSchemaObjectsAsync(read, schema, objectName, ct);
         // SQL Server and PostgreSQL: the shared catalog readers, run through the read session (plan 13, B04)
-        return await SharedCatalog.ReadObjectsAsync(read, target == "postgres", schema, objectName, ct);
+        return await SharedCatalog.ReadObjectsAsync(read, target == EngineNames.Postgres, schema, objectName, ct);
     }
 
     private static async Task<IReadOnlyDictionary<string, ObjectShape>> ReadDuckDbObjectsAsync(ReadSession read, string schema, string? objectName, CancellationToken ct)
@@ -89,7 +90,7 @@ WHERE t.table_schema = ? AND t.table_type IN ('BASE TABLE', 'VIEW')";
     {
         var exact = await ReadObjectsAsync(read, target, schema, ct);
         if (exact.TryGetValue($"{schema}.{name}", out var found)) return (found, null);
-        if (target is not ("odbc" or "flightsql")) return (null, null);
+        if (target is not (EngineNames.Odbc or EngineNames.FlightSql)) return (null, null);
         var (foldedSchema, foldedName) = (read.Dialect.Fold(schema), read.Dialect.Fold(name));
         if (foldedSchema == schema && foldedName == name) return (null, null);
         var folded = await ReadObjectsAsync(read, target, foldedSchema, ct);

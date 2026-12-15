@@ -8,6 +8,7 @@ using DbDataKit.Runner.Protocol;
 using DbDataStore.Server;
 using Microsoft.Data.SqlClient;
 using Npgsql;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataStore.Tests;
 
@@ -22,7 +23,7 @@ public sealed class StoreSeedsDeployTests : IDisposable
 
     public void Dispose() => Directory.Delete(_root, recursive: true);
 
-    public static TheoryData<string> Engines => ["sqlserver", "postgres"];
+    public static TheoryData<string> Engines => [EngineNames.SqlServer, EngineNames.Postgres];
 
     private const string ModelText = """
         schemaVersion: 2
@@ -40,11 +41,11 @@ public sealed class StoreSeedsDeployTests : IDisposable
         """;
 
     private static string ConnectionString(string engine) =>
-        Environment.GetEnvironmentVariable(engine == "sqlserver" ? "DBDATAKIT_TEST_SQLSERVER" : "DBDATAKIT_TEST_POSTGRES") is { Length: > 0 } text
+        Environment.GetEnvironmentVariable(engine == EngineNames.SqlServer ? "DBDATAKIT_TEST_SQLSERVER" : "DBDATAKIT_TEST_POSTGRES") is { Length: > 0 } text
             ? text
             : throw new InvalidOperationException("unreachable");
 
-    private static DbConnection Connection(string engine, string text) => engine == "sqlserver" ? new SqlConnection(text) : new NpgsqlConnection(text);
+    private static DbConnection Connection(string engine, string text) => engine == EngineNames.SqlServer ? new SqlConnection(text) : new NpgsqlConnection(text);
 
     /// <summary>The model's package as the store kind's build writes it, with the project's seeds as they are now; returns its <c>files/</c>, the package's files as a runner lays them out for a task.</summary>
     private string Publish(string version)
@@ -90,7 +91,7 @@ public sealed class StoreSeedsDeployTests : IDisposable
         await using var c = Connection(engine, connectionString);
         await c.OpenAsync();
         await using var cmd = c.CreateCommand();
-        var q = engine == "sqlserver" ? (Func<string, string>)(n => $"[{n}]") : n => $"\"{n}\"";
+        var q = engine == EngineNames.SqlServer ? (Func<string, string>)(n => $"[{n}]") : n => $"\"{n}\"";
         cmd.CommandText = $"SELECT {q("code")}, {q("label")}, {q(ModelStorage.VersionColumn)} FROM {q(schema)}.{q("status")} ORDER BY {q("code")}";
         await using var r = await cmd.ExecuteReaderAsync();
         var rows = new List<string>();
@@ -103,7 +104,7 @@ public sealed class StoreSeedsDeployTests : IDisposable
         await using var c = Connection(engine, connectionString);
         await c.OpenAsync();
         await using var cmd = c.CreateCommand();
-        cmd.CommandText = engine == "sqlserver"
+        cmd.CommandText = engine == EngineNames.SqlServer
             ? $"DECLARE @sql nvarchar(max) = N''; SELECT @sql = @sql + N'DROP TABLE [{schema}].' + QUOTENAME(name) + N';' FROM sys.tables WHERE schema_id = SCHEMA_ID(N'{schema}'); EXEC sp_executesql @sql; IF SCHEMA_ID(N'{schema}') IS NOT NULL EXEC(N'DROP SCHEMA [{schema}]');"
             : $"DROP SCHEMA IF EXISTS \"{schema}\" CASCADE";
         await cmd.ExecuteNonQueryAsync();
@@ -112,8 +113,8 @@ public sealed class StoreSeedsDeployTests : IDisposable
     [Theory, MemberData(nameof(Engines))]
     public async Task Each_version_s_seeds_are_loaded_by_the_deploy_task_and_the_table_matches_that_version(string engine)
     {
-        if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable(engine == "sqlserver" ? "DBDATAKIT_TEST_SQLSERVER" : "DBDATAKIT_TEST_POSTGRES")))
-            Assert.Skip($"set DBDATAKIT_TEST_{(engine == "sqlserver" ? "SQLSERVER" : "POSTGRES")} to run on {engine}");
+        if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable(engine == EngineNames.SqlServer ? "DBDATAKIT_TEST_SQLSERVER" : "DBDATAKIT_TEST_POSTGRES")))
+            Assert.Skip($"set DBDATAKIT_TEST_{(engine == EngineNames.SqlServer ? "SQLSERVER" : "POSTGRES")} to run on {engine}");
         var connection = ConnectionString(engine);
         // a schema of this run's own (the deploy's input `schema`), so runs in parallel do not meet
         var schema = "ref_" + Guid.NewGuid().ToString("N")[..8];

@@ -10,6 +10,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataKit.Server.Tests;
 
@@ -150,14 +151,14 @@ public sealed class ConsoleCatalogReadTests : IAsyncLifetime
                 ["key"] = key, ["completed"] = "2026-11-22T10:00:04Z",
                 ["result"] = new JsonObject
                 {
-                    ["engine"] = "sqlserver", ["strategy"] = "SqlServerDescribeFirstResultSet",
+                    ["engine"] = EngineNames.SqlServer, ["strategy"] = "SqlServerDescribeFirstResultSet",
                     ["columns"] = new JsonArray(new JsonObject { ["name"] = "id", ["type"] = "int", ["nullable"] = false, ["sample"] = "42" }, new JsonObject { ["name"] = "segment", ["type"] = "nvarchar(20)", ["nullable"] = true }),
                 },
             }),
         }));
         server.MapGet("/api/v1/tasks/{package}/{channel}/discover/steps/discover/payloads/{id}", (string package) => Results.Json(new JsonObject
         {
-            ["engine"] = "sqlserver",
+            ["engine"] = EngineNames.SqlServer,
             ["databases"] = new JsonArray(new JsonObject { ["name"] = "crm", ["schemas"] = new JsonArray("dbo", "staging") }),
             ["tables"] = new JsonArray(new JsonObject
             {

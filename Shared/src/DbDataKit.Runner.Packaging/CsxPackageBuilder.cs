@@ -112,7 +112,7 @@ public static class CsxPackageBuilder
             catch (InvalidDataException ex) { return PackageBuildResult.Failed(ex.Message, [.. diagnostics, BuildDiagnostic.Error("DBD-INT-LOCK", ex.Message, IntegrationProject.LockFile)]); }
             try
             {
-                closure = await new PackageResolver(new PackageResolverOptions
+                using var resolver = new PackageResolver(new PackageResolverOptions
                 {
                     Store = new PackageStore(Path.Combine(options.CacheDirectory, "packages")),
                     Sources = options.Sources,
@@ -120,7 +120,8 @@ public static class CsxPackageBuilder
                     Lock = pins,
                     RequirePinned = options.RequirePinned,
                     Offline = options.Offline,
-                }).ResolveAsync(requests.Values, cancellationToken).ConfigureAwait(false);
+                });
+                closure = await resolver.ResolveAsync(requests.Values, cancellationToken).ConfigureAwait(false);
             }
             catch (Exception ex) when (ex is PackageResolutionException or PackageIntegrityException or IOException or UnauthorizedAccessException or HttpRequestException)
             {
@@ -135,8 +136,8 @@ public static class CsxPackageBuilder
 
         // 2. compile
         var parse = new CSharpParseOptions(LanguageVersion.Latest, DocumentationMode.None, SourceCodeKind.Regular);
-        var trees = sources.Select(s => CSharpSyntaxTree.ParseText(SourceText.From(s.Text, Encoding.UTF8), parse, path: s.Relative)).ToList();
-        trees.Add(CSharpSyntaxTree.ParseText(SourceText.From(string.Join("\n", GlobalUsings.Select(u => $"global using {u};")) + "\n", Encoding.UTF8), parse, path: "<global-usings>.cs"));
+        var trees = sources.Select(s => CSharpSyntaxTree.ParseText(SourceText.From(s.Text, Encoding.UTF8), parse, path: s.Relative, cancellationToken: cancellationToken)).ToList();
+        trees.Add(CSharpSyntaxTree.ParseText(SourceText.From(string.Join("\n", GlobalUsings.Select(u => $"global using {u};")) + "\n", Encoding.UTF8), parse, path: "<global-usings>.cs", cancellationToken: cancellationToken));
         var framework = FrameworkAssemblies();
         var reference = ReferencePack();
         if (framework.Count == 0)

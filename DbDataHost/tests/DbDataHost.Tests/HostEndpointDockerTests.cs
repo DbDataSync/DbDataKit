@@ -36,8 +36,12 @@ public sealed class HostEndpointDockerTests : IClassFixture<HostEndpointDockerTe
         if (engine.Docker is { } docker)
         {
             using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(1));
-            foreach (var id in await docker.ListAsync($"{ServiceContainerSpec.HostLabel}={prefix}", timeout.Token)) await docker.RemoveAsync(id, timeout.Token);
+            // a run's container the host is still removing answers 409; the volumes below wait for it
+            foreach (var id in await docker.ListAsync($"{ServiceContainerSpec.HostLabel}={prefix}", timeout.Token))
+                try { await docker.RemoveAsync(id, timeout.Token); } catch (InvalidOperationException e) when (e.Message.Contains("(409)", StringComparison.Ordinal)) { }
+            await Until(async () => (await docker.ListAsync($"{ServiceContainerSpec.HostLabel}={prefix}", timeout.Token)).Count == 0, "the test's containers to go");
             await docker.RemoveNetworkAsync($"{prefix}-gateway-runner", timeout.Token);
+            foreach (var volume in await docker.ListVolumesAsync($"{ServiceContainerSpec.HostLabel}={prefix}", timeout.Token)) await docker.RemoveVolumeAsync(volume, timeout.Token);
             foreach (var service in new[] { "gateway", "runner" }) await docker.RemoveVolumeAsync($"{prefix}-{service}", timeout.Token);
         }
         // the services wrote into their host folders as their own account; the test's account may not delete what root's stand-in account made
@@ -113,6 +117,189 @@ public sealed class HostEndpointDockerTests : IClassFixture<HostEndpointDockerTe
         Assert.Equal(2, log.Count("The host serves the runner's endpoint in its container."));
     }
 
+    [Fact]
+    public async Task The_runner_s_container_asks_the_host_for_a_run_that_sees_only_its_own_files_no_network_and_no_kerberos_and_reaches_the_runner_through_the_relay()
+    {
+        engine.Need();
+        var docker = engine.Docker!;
+        var image = await engine.ImageAsync(root, Cancel);
+        var runtime = await engine.RuntimeImageAsync(Cancel);
+        var settings = new HostSettings(DockerApi.DockerSocket, root,
+            [new HostedService(SuiteServices.Gateway, image, []), new HostedService(SuiteServices.Runner, image, [])]) { Prefix = prefix, WatchSeconds = 1, Runtime = runtime };
+        var master = new HostMasterKey(settings.KeyFolder);
+        master.Ensure();
+        var api = new HostApi(master.ServiceKey, log);
+        var processes = new DockerContainerProcesses(DockerApi.DockerSocket);
+        var relayFolder = Path.Combine(AppContext.BaseDirectory, "relay");
+        await using var endpoints = new HostEndpoints(relayFolder, api, processes, log);
+        api.Runs = new HostRuns(prefix, runtime, relayFolder, docker, processes, endpoints.OpenAsync, log);
+        var host = new ServiceHost(settings, new DockerServiceContainers(docker), log) { Endpoints = endpoints };
+        var started = await host.StartAsync(Cancel);
+        Assert.All(started, s => Assert.Null(s.Problem));
+        var runner = host.ContainerName(settings.Services[1]);
+        var gateway = host.ContainerName(settings.Services[0]);
+        await ResultAsync(docker, runner);
+
+        // the Runner has a ticket cache and a keytab of its own, and the variable that names the cache; none of it reaches the run
+        var (made, _, madeErrors) = await docker.ExecAsync(runner, ["sh", "-c", "echo cache > /volume/krb5cc_10103 && echo key > /volume/runner.keytab"], Cancel);
+        Assert.True(made == 0, madeErrors);
+        var (code, text, errors) = await docker.ExecAsync(runner, ["sh", "-c", $"KRB5CCNAME=FILE:/volume/krb5cc_10103 KRB5_KTNAME=/volume/runner.keytab {Stand} run"], Cancel);
+
+        Assert.True(code == 0, $"{text}\n{errors}\n{log}");
+        Assert.Contains("limits: ", text);
+        Assert.Contains("uid: 65534", text);
+        var variables = text.Split('\n').Single(l => l.StartsWith("variables: ", StringComparison.Ordinal));
+        Assert.Contains("PROBE", variables);
+        Assert.DoesNotContain("KRB5", variables);
+        Assert.DoesNotContain("DBDATAKIT_HOST_ENDPOINT", variables);
+        Assert.Contains("kerberos files: none", text);
+        // its own volume and the share, and neither the Runner's host folder nor its volume
+        Assert.Contains("mounts: /input/test/host-test-service,/work", text);
+        Assert.Contains("input: hello from the caller", text);
+        Assert.Contains("network: failed", text);
+        Assert.Contains("caller: pong ping", text);
+        Assert.Contains("out: made in the run", text);
+
+        // the host removes the run's container and volume once the run closed; the share stays for the Runner's next run
+        IReadOnlyList<string> volumes = [];
+        await Until(async () =>
+        {
+            volumes = await docker.ListVolumesAsync($"{ServiceContainerSpec.HostLabel}={prefix}", Cancel);
+            return (await docker.ListAsync($"{ServiceContainerSpec.HostLabel}={prefix}", Cancel)).Count == 2
+                && !volumes.Any(v => v.StartsWith(prefix + "-run-", StringComparison.Ordinal));
+        }, $"the host removed the run's container and volume. {log}");
+        Assert.Empty(await docker.ListAsync(HostRuns.RunLabel, Cancel));
+        Assert.Single(volumes, v => v.StartsWith(prefix + "-share-runner-", StringComparison.Ordinal));
+
+        // the Gateway may not ask for runs
+        var refused = await docker.ExecAsync(gateway, ["sh", "-c", $"{Stand} run"], Cancel);
+        Assert.Equal(1, refused.ExitCode);
+        Assert.Contains("the gateway's container may not ask for sandboxed runs", refused.Stdout);
+    }
+
+    [Fact]
+    public async Task An_image_of_this_release_runs_against_a_host_of_the_previous_version_of_the_host_api()
+    {
+        engine.Need();
+        var docker = engine.Docker!;
+        var image = await engine.ImageAsync(root, Cancel);
+        var settings = new HostSettings(DockerApi.DockerSocket, root, [new HostedService(SuiteServices.Runner, image, [])]) { Prefix = prefix, WatchSeconds = 1 };
+        var master = new HostMasterKey(settings.KeyFolder);
+        master.Ensure();
+        // the host of the release before: it answers version 1 only, as that host did
+        var previous = new HostApi(master.ServiceKey, log) { Versions = [DbDataKit.Secrets.Store.HostApiProtocol.PreviousVersion] };
+        await using var endpoints = new HostEndpoints(Path.Combine(AppContext.BaseDirectory, "relay"), previous, new DockerContainerProcesses(DockerApi.DockerSocket), log);
+        var host = new ServiceHost(settings, new DockerServiceContainers(docker), log) { Endpoints = endpoints };
+
+        var started = await host.StartAsync(Cancel);
+
+        Assert.All(started, s => Assert.Null(s.Problem));
+        var runner = host.ContainerName(settings.Services[0]);
+        // the image asks in version 2, is refused, and asks again in version 1: its store opens with the key the host gives it
+        Assert.StartsWith("ok stored-", await ResultAsync(docker, runner));
+        var key = await docker.ExecAsync(runner, ["sh", "-c", $"{Stand} key"], Cancel);
+        Assert.Equal((0, "key 32"), (key.ExitCode, key.Stdout.Trim()));
+        // a call of version 2 is one that host does not have
+        var health = await docker.ExecAsync(runner, ["sh", "-c", $"{Stand} health"], Cancel);
+        Assert.Equal((1, "The host service refused this container the health of its services: the host API has no call 'health'"), (health.ExitCode, health.Stdout.Trim()));
+    }
+
+    [Fact]
+    public async Task A_container_reads_its_own_health_and_output_and_the_gateway_s_is_refused_the_runner_s_output()
+    {
+        engine.Need();
+        var docker = engine.Docker!;
+        var image = await engine.ImageAsync(root, Cancel);
+        var settings = new HostSettings(DockerApi.DockerSocket, root,
+            [new HostedService(SuiteServices.Gateway, image, []), new HostedService(SuiteServices.Runner, image, [])]) { Prefix = prefix, WatchSeconds = 1 };
+        var master = new HostMasterKey(settings.KeyFolder);
+        master.Ensure();
+        var api = new HostApi(master.ServiceKey, log);
+        await using var endpoints = new HostEndpoints(Path.Combine(AppContext.BaseDirectory, "relay"), api, new DockerContainerProcesses(DockerApi.DockerSocket), log);
+        var host = new ServiceHost(settings, new DockerServiceContainers(docker), log) { Endpoints = endpoints };
+        api.Statuses = host.StatusAsync;
+        api.Logs = host.LogsAsync;
+        var started = await host.StartAsync(Cancel);
+        Assert.All(started, s => Assert.Null(s.Problem));
+        var gateway = host.ContainerName(settings.Services[0]);
+        await ResultAsync(docker, gateway);
+
+        var health = await docker.ExecAsync(gateway, ["sh", "-c", $"{Stand} health"], Cancel);
+        Assert.Equal((0, $"gateway running {image}"), (health.ExitCode, health.Stdout.Trim()));
+        var own = await docker.ExecAsync(gateway, ["sh", "-c", $"{Stand} logs"], Cancel);
+        Assert.Equal((0, "host-test-service serves"), (own.ExitCode, own.Stdout.Trim()));
+        var other = await docker.ExecAsync(gateway, ["sh", "-c", $"{Stand} logs runner"], Cancel);
+        Assert.Equal((1, "The host service refused this container its output: the endpoint of the gateway's container gives the gateway's own output only, never the runner's"),
+            (other.ExitCode, other.Stdout.Trim()));
+    }
+
+    [Fact]
+    public async Task Two_runs_at_once_are_kept_apart_and_a_run_sees_no_service_s_socket_and_a_share_holds_only_files_of_its_own_service()
+    {
+        engine.Need();
+        var docker = engine.Docker!;
+        var image = await engine.ImageAsync(root, Cancel);
+        var runtime = await engine.RuntimeImageAsync(Cancel);
+        var settings = new HostSettings(DockerApi.DockerSocket, root,
+            [new HostedService(SuiteServices.Runner, image, []), new HostedService(SuiteServices.Workspace, image, [])]) { Prefix = prefix, WatchSeconds = 1, Runtime = runtime };
+        var master = new HostMasterKey(settings.KeyFolder);
+        master.Ensure();
+        var api = new HostApi(master.ServiceKey, log);
+        var processes = new DockerContainerProcesses(DockerApi.DockerSocket);
+        var relayFolder = Path.Combine(AppContext.BaseDirectory, "relay");
+        await using var endpoints = new HostEndpoints(relayFolder, api, processes, log);
+        api.Runs = new HostRuns(prefix, runtime, relayFolder, docker, processes, endpoints.OpenAsync, log);
+        var host = new ServiceHost(settings, new DockerServiceContainers(docker), log) { Endpoints = endpoints };
+        var started = await host.StartAsync(Cancel);
+        Assert.All(started, s => Assert.Null(s.Problem));
+        var runner = host.ContainerName(settings.Services[0]);
+        var workspace = host.ContainerName(settings.Services[1]);
+        await ResultAsync(docker, runner);
+        await ResultAsync(docker, workspace);
+
+        // run B leaves a file, a socket and a process named after a mark and holds on; run A, at the same time, looks for them
+        var (code, text, errors) = await docker.ExecAsync(runner, ["sh", "-c", $"{Stand} pair"], Cancel);
+
+        Assert.True(code == 0, $"{text}\n{errors}\n{log}");
+        TestContext.Current.TestOutputHelper?.WriteLine(text);
+        Assert.Matches("(?m)^b: held [0-9a-f]{32}$", text);
+        Assert.Contains("named after b's mark: none", text);
+        Assert.Contains("processes naming b's mark: 0 of ", text);
+        Assert.Contains("755 /input/test/host-test-service,", text);
+        // the only socket run A finds is its own relay's: neither run B's nor the services' host.sock and runs.sock
+        Assert.Contains("\nsockets: /tmp/dbdatakit-relay/probe.sock\n", text);
+        Assert.Contains("\nunix sockets bound: /tmp/dbdatakit-relay/probe.sock\n", text);
+        // its own volume, its share and the relay's folder, read only; no volume, folder or socket of a service or of run B
+        Assert.Contains("\nmounts: /host/relay,/input/test/host-test-service,/work\n", text);
+        Assert.Contains("\nwork: \n", text);
+        Assert.Contains("644 /input/test/host-test-service/host-test-service.dll", text);
+        Assert.Contains("share writable: no", text);
+        // run A's relay reaches run A's caller, though run B's caller listens on a socket of the same name
+        Assert.Contains("relay: run a's caller got ping from a", text);
+        Assert.Contains("a exit: 0", text);
+        Assert.Contains("b exit: 0", text);
+        Assert.Contains("a's folder: a.txt,probe.sock", text);
+        Assert.Matches("(?m)^b's folder: b-[0-9a-f]{32}\\.txt,probe.sock$", text);
+
+        // a share that holds a link is refused, as the launcher refuses one, and leaves no volume
+        var linked = await docker.ExecAsync(runner, ["sh", "-c", $"{Stand} share-link"], Cancel);
+        Assert.Equal("refused: The folder to share holds passwd, which is a link or not a file or a folder; a shared folder holds only files and folders.", linked.Stdout.Trim());
+
+        // the Workspace's runs never read the Runner's shares
+        var unshared = await docker.ExecAsync(workspace, ["sh", "-c", $"{Stand} unshared"], Cancel);
+        Assert.Equal("refused: The folder 'test/host-test-service' is not shared for the workspace's runs; share it first.", unshared.Stdout.Trim());
+
+        IReadOnlyList<string> volumes = [];
+        await Until(async () =>
+        {
+            volumes = await docker.ListVolumesAsync($"{ServiceContainerSpec.HostLabel}={prefix}", Cancel);
+            return !volumes.Any(v => v.StartsWith(prefix + "-run-", StringComparison.Ordinal));
+        }, $"the host removed both runs' volumes. {log}");
+        // the Runner's one share; neither the refused share nor any share of the Workspace's has a volume
+        Assert.Single(volumes, v => v.StartsWith(prefix + "-share-", StringComparison.Ordinal));
+        Assert.Single(volumes, v => v.StartsWith(prefix + "-share-runner-", StringComparison.Ordinal));
+    }
+
     // what the stand-in wrote at its start, once it is there
     private async Task<string> ResultAsync(DockerApi docker, string container)
     {
@@ -184,6 +371,9 @@ public sealed class HostEndpointDockerTests : IClassFixture<HostEndpointDockerTe
         /// <summary>The stand-in image's base: the .NET runtime, which runs the stand-in and the relay.</summary>
         public const string BaseImage = "mcr.microsoft.com/dotnet/runtime:10.0-alpine";
 
+        /// <summary>The base of the runtime image of the runs, as <c>dist/images/Dockerfile.runtime</c> has it: the .NET runtime with GNU tar.</summary>
+        public const string RuntimeBase = "mcr.microsoft.com/dotnet/runtime:10.0";
+
         private string? missing;
         private readonly List<string> images = [];
 
@@ -206,6 +396,7 @@ public sealed class HostEndpointDockerTests : IClassFixture<HostEndpointDockerTe
             {
                 using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(5));
                 if (!await Docker.ImageExistsAsync(BaseImage, timeout.Token)) await Docker.PullAsync(BaseImage, timeout.Token);
+                if (!await Docker.ImageExistsAsync(RuntimeBase, timeout.Token)) await Docker.PullAsync(RuntimeBase, timeout.Token);
             }
             catch (Exception e) when (e is HttpRequestException or SocketException or InvalidOperationException or OperationCanceledException or ContainerPlatformUnavailableException)
             {
@@ -252,6 +443,37 @@ public sealed class HostEndpointDockerTests : IClassFixture<HostEndpointDockerTe
                     ["Cmd"] = new JsonArray("dotnet", "/opt/service/host-test-service.dll", "serve"),
                     ["Labels"] = new JsonObject { ["dbdatakit.test.mark"] = Guid.NewGuid().ToString("N") },
                 };
+                using var committed = await Http().PostAsJsonAsync($"commit?container={maker}", config, cancel);
+                var body = await committed.Content.ReadAsStringAsync(cancel);
+                Assert.True(committed.IsSuccessStatusCode, $"commit failed: {body}");
+                var id = JsonNode.Parse(body)!["Id"]!.GetValue<string>();
+                images.Add(id);
+                return id;
+            }
+            finally
+            {
+                await Docker.RemoveAsync(maker, CancellationToken.None);
+            }
+        }
+
+        /// <summary>
+        /// The runtime image of the runs, by its id, made as <c>dist/images/Dockerfile.runtime</c> makes it: the .NET runtime with <c>/work</c> owned by
+        /// 65534, which is its <c>USER</c>.
+        /// </summary>
+        public async Task<string> RuntimeImageAsync(CancellationToken cancel)
+        {
+            var maker = await Docker!.CreateAsync(new JsonObject
+            {
+                ["Image"] = RuntimeBase,
+                ["User"] = "0",
+                ["Cmd"] = new JsonArray("sh", "-c", "install -d -o 65534 -g 65534 -m 0700 /work"),
+                ["Labels"] = new JsonObject { [ServiceContainerSpec.HostLabel] = "test-image" },
+            }, cancel);
+            try
+            {
+                await Docker.StartAsync(maker, cancel);
+                Assert.Equal(0, await Docker.WaitAsync(maker, cancel));
+                var config = new JsonObject { ["User"] = "65534:65534", ["Labels"] = new JsonObject { ["dbdatakit.test.mark"] = Guid.NewGuid().ToString("N") } };
                 using var committed = await Http().PostAsJsonAsync($"commit?container={maker}", config, cancel);
                 var body = await committed.Content.ReadAsStringAsync(cancel);
                 Assert.True(committed.IsSuccessStatusCode, $"commit failed: {body}");

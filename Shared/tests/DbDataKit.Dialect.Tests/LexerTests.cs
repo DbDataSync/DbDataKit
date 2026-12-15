@@ -15,14 +15,14 @@ public class LexerTests
     [Fact]
     public void Postgres_E_string_backslash_quote_stays_inside_string()
     {
-        var t = Sig("postgres", @"SELECT E'it\'s; DROP TABLE x' , 1");
+        var t = Sig(EngineNames.Postgres, @"SELECT E'it\'s; DROP TABLE x' , 1");
         Assert.Equal([ "Word:SELECT", @"String:E'it\'s; DROP TABLE x'", "Punctuation:,", "Number:1" ], t);
     }
 
     [Fact]
     public void Postgres_plain_string_backslash_is_literal()
     {
-        var t = Sig("postgres", @"SELECT 'a\' ; DROP TABLE x");
+        var t = Sig(EngineNames.Postgres, @"SELECT 'a\' ; DROP TABLE x");
         Assert.Contains("Separator:;", t);
         Assert.Contains("Word:DROP", t);
     }
@@ -30,36 +30,36 @@ public class LexerTests
     [Fact]
     public void MySql_backslash_escape_and_hash_comment_and_backtick()
     {
-        var t = Sig("mysql", "SELECT 'a\\'b' , `we``ird` # trailing ' comment\n, 2");
+        var t = Sig(EngineNames.MySql, "SELECT 'a\\'b' , `we``ird` # trailing ' comment\n, 2");
         Assert.Equal(["Word:SELECT", "String:'a\\'b'", "Punctuation:,", "QuotedIdentifier:`we``ird`", "Punctuation:,", "Number:2"], t);
     }
 
     [Fact]
     public void MySql_dashdash_needs_space_and_executable_comment_is_flagged()
     {
-        Assert.Contains("Operator:-", Sig("mysql", "SELECT 1--1"));
-        var toks = Lex("mysql", "SELECT 1 /*!50000 DROP TABLE x */");
+        Assert.Contains("Operator:-", Sig(EngineNames.MySql, "SELECT 1--1"));
+        var toks = Lex(EngineNames.MySql, "SELECT 1 /*!50000 DROP TABLE x */");
         Assert.Contains(toks, x => x.Executable);
     }
 
     [Fact]
     public void Dollar_quoting_and_tags()
     {
-        var t = Sig("postgres", "SELECT $$a'b$$, $tag$ $$ ' $tag$, $1");
+        var t = Sig(EngineNames.Postgres, "SELECT $$a'b$$, $tag$ $$ ' $tag$, $1");
         Assert.Equal(["Word:SELECT", "String:$$a'b$$", "Punctuation:,", "String:$tag$ $$ ' $tag$", "Punctuation:,", "Parameter:$1"], t);
     }
 
     [Fact]
     public void TSql_brackets_nested_comments_and_params()
     {
-        var t = Sig("sqlserver", "SELECT [a]]b] /* x /* y */ z */ , @p1, N'é', @@rowcount");
+        var t = Sig(EngineNames.SqlServer, "SELECT [a]]b] /* x /* y */ z */ , @p1, N'é', @@rowcount");
         Assert.Equal(["Word:SELECT", "QuotedIdentifier:[a]]b]", "Punctuation:,", "Parameter:@p1", "Punctuation:,", "String:N'é'", "Punctuation:,", "Word:@@rowcount"], t);
     }
 
     [Fact]
     public void Oracle_q_quote_and_colon_params()
     {
-        var t = Sig("oracle", "SELECT q'[it's]', :name, :1 FROM dual");
+        var t = Sig(EngineNames.Oracle, "SELECT q'[it's]', :name, :1 FROM dual");
         Assert.Equal("String:q'[it's]'", t[1]);
         Assert.Equal("Parameter::name", t[3]);
     }
@@ -67,15 +67,15 @@ public class LexerTests
     [Fact]
     public void Question_markers_only_where_enabled()
     {
-        Assert.Contains("Parameter:?", Sig("mysql", "SELECT ?"));
-        Assert.DoesNotContain("Parameter:?", Sig("postgres", "SELECT a ? b"));
+        Assert.Contains("Parameter:?", Sig(EngineNames.MySql, "SELECT ?"));
+        Assert.DoesNotContain("Parameter:?", Sig(EngineNames.Postgres, "SELECT a ? b"));
     }
 
     [Fact]
     public void Unterminated_constructs_are_flagged_not_thrown()
     {
         foreach (var sql in new[] { "SELECT 'abc", "SELECT /* x", "SELECT \"x", "SELECT $a$ x" })
-            Assert.Contains(Lex("postgres", sql), t => !t.Terminated);
+            Assert.Contains(Lex(EngineNames.Postgres, sql), t => !t.Terminated);
     }
 
     [Theory, MemberData(nameof(Engines))]
@@ -115,12 +115,12 @@ public class LexerTests
     [Fact]
     public void Parameter_rewriter_skips_strings_and_comments()
     {
-        var pg = DialectCatalog.Builtin.Get("postgres");
+        var pg = DialectCatalog.Builtin.Get(EngineNames.Postgres);
         var r = SqlParameterRewriter.Rewrite("SELECT '?', ? /* ? */ , \"?\", ?", SqlSyntax.QuestionParameter | SqlSyntax.DoubleQuoteIdentifier, pg);
         Assert.Equal("SELECT '?', $1 /* ? */ , \"?\", $2", r.Sql);
-        var ms = SqlParameterRewriter.Rewrite("select :a, :b, :a", SqlSyntax.ColonParameter, DialectCatalog.Builtin.Get("sqlserver"));
+        var ms = SqlParameterRewriter.Rewrite("select :a, :b, :a", SqlSyntax.ColonParameter, DialectCatalog.Builtin.Get(EngineNames.SqlServer));
         Assert.Equal("select @a, @b, @a", ms.Sql);
-        var pos = SqlParameterRewriter.Rewrite("select @a, @b, @a", SqlSyntax.AtParameter, DialectCatalog.Builtin.Get("mysql"));
+        var pos = SqlParameterRewriter.Rewrite("select @a, @b, @a", SqlSyntax.AtParameter, DialectCatalog.Builtin.Get(EngineNames.MySql));
         Assert.Equal("select ?, ?, ?", pos.Sql);
         Assert.Equal(["a", "b", "a"], pos.BindingOrder);
         Assert.Equal(["a", "b"], pos.DistinctNames);

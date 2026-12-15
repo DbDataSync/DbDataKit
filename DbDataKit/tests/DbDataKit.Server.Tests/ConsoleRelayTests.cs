@@ -126,7 +126,9 @@ public sealed class ConsoleRelayTests : IAsyncLifetime
     {
         using var socket = new System.Net.WebSockets.ClientWebSocket();
         socket.Options.SetRequestHeader("Cookie", $"{ConsoleHost.Auth.SessionCookie}={admin}");
+        #pragma warning disable CA5359 // a test server with a certificate made for the test; the test checks what it serves, not who it is
         socket.Options.RemoteCertificateValidationCallback = (_, _, _, _) => true;
+        #pragma warning restore CA5359
         var address = new UriBuilder(new Uri(app.Urls.First())) { Scheme = "wss", Path = $"/relay/{Id}/hubs/echo" }.Uri;
         await socket.ConnectAsync(address, CancellationToken.None);
 
@@ -144,7 +146,9 @@ public sealed class ConsoleRelayTests : IAsyncLifetime
     public async Task A_websocket_needs_a_signed_in_person_like_every_other_call()
     {
         using var socket = new System.Net.WebSockets.ClientWebSocket();
+        #pragma warning disable CA5359 // a test server with a certificate made for the test; the test checks what it serves, not who it is
         socket.Options.RemoteCertificateValidationCallback = (_, _, _, _) => true;
+        #pragma warning restore CA5359
         var address = new UriBuilder(new Uri(app.Urls.First())) { Scheme = "wss", Path = $"/relay/{Id}/hubs/echo" }.Uri;
         await Assert.ThrowsAsync<System.Net.WebSockets.WebSocketException>(() => socket.ConnectAsync(address, CancellationToken.None));
     }

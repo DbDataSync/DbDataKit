@@ -3,6 +3,7 @@ using DbDataBuild.Core;
 using DbDataBuild.Models;
 using DbDataBuild.Planning;
 using static DbDataBuild.Tests.Unit.TestSupport;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;
 
@@ -60,8 +61,8 @@ public class NativeCommandTests
         Command(dir, "EXEC dbo.usp_nums @list = 'a'");
         Assert.Contains("the connection must allow it: `connections.sqlserver.allow_native_commands: true`", Diags(dir));
         var cfg = ProjectConfigLoader.Load(Allowed, "dbdatabuild.yml", [])!;
-        Assert.True(cfg.Connections["sqlserver"].AllowNativeCommands);
-        Assert.False(cfg.Connections["postgres"].AllowNativeCommands);
+        Assert.True(cfg.Connections[EngineNames.SqlServer].AllowNativeCommands);
+        Assert.False(cfg.Connections[EngineNames.Postgres].AllowNativeCommands);
         var diags = new List<Diagnostic>();
         Assert.Null(ProjectConfigLoader.Load("connections:\n  sqlserver: { allow_native_commands: maybe }\n", "dbdatabuild.yml", diags));
         Assert.Contains(diags, d => d.Found.Contains("`true` or `false`"));
@@ -106,7 +107,7 @@ public class NativeCommandTests
     private static readonly ProjectConfig Config = ProjectConfig.Default;
 
     private static PlanInput Input(PlannedModel model) => new(
-        "sqlserver", Config, [model], new Dictionary<string, DbDataKit.Schema.ObjectShape>(), new HashSet<string>(), new Dictionary<string, string>(), new Dictionary<string, string>(),
+        EngineNames.SqlServer, Config, [model], new Dictionary<string, DbDataKit.Schema.ObjectShape>(), new HashSet<string>(), new Dictionary<string, string>(), new Dictionary<string, string>(),
         new Dictionary<string, string>(), new HashSet<string>(),
         new Dictionary<string, IReadOnlyList<RenderedLoad>> { [model.Definition.Name] = [new RenderedLoad("default", true, "-- load script", new string('a', 64), null, [], null)] },
         new Dictionary<string, ResolverOutcome>());
@@ -117,7 +118,7 @@ public class NativeCommandTests
         var def = new ModelDefinition("dst.nums", ModelKinds.Copy, [], null, null, ["n"], null, [new ColumnDefinition("n", "INTEGER", false)], [], From: "erp.nums");
         var use = new NativeUse("erp.nums", "EXEC dbo.usp_nums @list = @p_native_erp_nums__project_list", [new QueryParameter("native", "erp_nums__project_list", "VARCHAR", "")], NativeQuery.Command);
         var values = new Dictionary<string, ParameterValue> { ["native.erp_nums__project_list"] = new("1,2") };
-        var model = new PlannedModel(def, "SELECT 1", "models/dst/nums.yml", "h", [], Origins: [new CopyOrigin("sqlserver", "sqlserver", "erp.nums", Native: use, NativeValues: values)]);
+        var model = new PlannedModel(def, "SELECT 1", "models/dst/nums.yml", "h", [], Origins: [new CopyOrigin(EngineNames.SqlServer, EngineNames.SqlServer, "erp.nums", Native: use, NativeValues: values)]);
         var transfer = Planner.Plan(Input(model), []).Steps.Single(s => s.Type == StepType.Transfer);
         Assert.Equal(RiskClass.Risky, transfer.Risk);
         Assert.Contains("native command", transfer.Reasons[1]);
@@ -125,7 +126,7 @@ public class NativeCommandTests
         Assert.Equal("EXEC dbo.usp_nums @list = @p_native_erp_nums__project_list", transfer.Transfer.ReadText);   // not wrapped in a SELECT
         Assert.Equal(new PlanParameter("p_native_erp_nums__project_list", "VARCHAR", "parameter", "1,2"), Assert.Single(transfer.Transfer.Parameters!));
 
-        var text = PlanDocument.Serialize(new Plan("2026-10-12-00000000", "sqlserver", null, false, "0.1.0", [], [], [transfer], []));
+        var text = PlanDocument.Serialize(new Plan("2026-10-12-00000000", EngineNames.SqlServer, null, false, "0.1.0", [], [], [transfer], []));
         Assert.True(PlanDocument.Parse(text, "p.yml", [])!.Steps.Single().Transfer!.Command);
     }
 }

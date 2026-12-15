@@ -63,7 +63,7 @@ if (Arg("--variant") is { } variantName)
         Representation.Dictionary => (RepresentationReader)new DictionaryReader(rows, columns),
         Representation.RowArray => new RowArrayReader(rows, columns),
         Representation.Columnar => new ColumnarReader(rows, columns, batch),
-        _ => throw new ArgumentOutOfRangeException(nameof(representation)),
+        _ => throw new InvalidOperationException($"Unknown representation '{representation}'."),
     };
 
     var label = $"{representation.ToString().ToLowerInvariant()} / {(typedSink ? "typed" : "bulk-copy")}";

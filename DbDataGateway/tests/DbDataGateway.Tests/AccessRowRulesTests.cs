@@ -14,6 +14,7 @@ using DbDataGateway.Server.State;
 using DbDataGateway.Tests.Config;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataGateway.Tests;
 
@@ -34,7 +35,7 @@ public sealed class AccessRowRulesTests : IDisposable
         Directory.Delete(_dir, recursive: true);
     }
 
-    public static IEnumerable<object[]> Engines => [["mssql"], ["postgres"]];
+    public static IEnumerable<object[]> Engines => [[EngineNames.SqlServer], [EngineNames.Postgres]];
 
     private sealed class Monitor(GatewayOptions value) : IOptionsMonitor<GatewayOptions>
     {
@@ -187,7 +188,7 @@ public sealed class AccessRowRulesTests : IDisposable
         _scratch = TestStateDatabase.Create(engine);
         var connection = _scratch.RealConnection;
         var options = new GatewayOptions();
-        options.DataSources["warehouse"] = new DataSourceOptions { Provider = engine == "mssql" ? "sqlserver" : "postgres", ConnectionString = engine == "mssql" ? connection : connection + ";SSL Mode=Disable", Everyone = true };
+        options.DataSources["warehouse"] = new DataSourceOptions { Provider = engine == EngineNames.SqlServer ? EngineNames.SqlServer : EngineNames.Postgres, ConnectionString = engine == EngineNames.SqlServer ? connection : connection + ";SSL Mode=Disable", Everyone = true };
         var clock = new Clock(DateTimeOffset.Parse("2026-11-12T10:00:00Z"));
         var monitor = new Monitor(options);
         var sources = new DataSourceCatalog(monitor, GatewaySources.Providers());
@@ -321,8 +322,8 @@ public sealed class AccessRowRulesTests : IDisposable
     {
         var f = Make(engine);
         var east = Person("u1", "east");
-        var quoted = engine == "mssql" ? "SELECT * FROM [dbo].[DIM_CUSTOMER]" : "SELECT * FROM \"public\".\"dim_customer\"";
-        foreach (var text in new[] { "SELECT * FROM dim_customer", "select * from DIM_Customer c", quoted, "SELECT f.order_id FROM fact_sales f", "SELECT 1 FROM (SELECT * FROM fact_sales /* c */) x", "SELECT * FROM dbo/**/./**/fact_sales".Replace("dbo", engine == "mssql" ? "dbo" : "public") })
+        var quoted = engine == EngineNames.SqlServer ? "SELECT * FROM [dbo].[DIM_CUSTOMER]" : "SELECT * FROM \"public\".\"dim_customer\"";
+        foreach (var text in new[] { "SELECT * FROM dim_customer", "select * from DIM_Customer c", quoted, "SELECT f.order_id FROM fact_sales f", "SELECT 1 FROM (SELECT * FROM fact_sales /* c */) x", "SELECT * FROM dbo/**/./**/fact_sales".Replace("dbo", engine == EngineNames.SqlServer ? "dbo" : "public") })
         {
             var refused = await Assert.ThrowsAsync<ServingDeniedException>(() => Rows(f.Services, east, new ServingRequest.Sql("warehouse", text)));
             Assert.Contains("access rules", refused.Message);

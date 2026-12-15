@@ -67,11 +67,11 @@ public interface IOdbcCatalogFunctions : IAsyncDisposable
 
     /// <summary>SQLTables as a stream, rows in driver order, not capped by <see cref="OdbcCatalogOptions.MaxRows"/>. Disposing the enumerator early frees the statement.</summary>
     IAsyncEnumerable<string?[]> StreamTablesAsync(string? catalog, string? schema, string? table, string? types, CancellationToken cancellationToken) =>
-        OdbcStreams.From(TablesAsync(catalog, schema, table, types, cancellationToken));
+        OdbcStreams.From(TablesAsync(catalog, schema, table, types, cancellationToken), cancellationToken);
 
     /// <summary>SQLColumns as a stream, rows in driver order, not capped by <see cref="OdbcCatalogOptions.MaxRows"/>.</summary>
     IAsyncEnumerable<string?[]> StreamColumnsAsync(string? catalog, string? schema, string? table, string? column, CancellationToken cancellationToken) =>
-        OdbcStreams.From(ColumnsAsync(catalog, schema, table, column, cancellationToken));
+        OdbcStreams.From(ColumnsAsync(catalog, schema, table, column, cancellationToken), cancellationToken);
 }
 
 internal static class OdbcStreams

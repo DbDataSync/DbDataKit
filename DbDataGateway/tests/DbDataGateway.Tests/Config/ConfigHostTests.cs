@@ -6,6 +6,7 @@ using DbDataGateway.Server.Hosting;
 using DbDataGateway.Tests.Support;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataGateway.Tests.Config;
 
@@ -158,7 +159,7 @@ public sealed class ConfigStartupTests
         Assert.False(erp.Value.Everyone);
         Assert.Equal("erp", erp.Key);
         Assert.Equal(ClassifierMode.Off, erp.Value.Classifier);
-        Assert.Equal("sqlserver", erp.Value.Provider);
+        Assert.Equal(EngineNames.SqlServer, erp.Value.Provider);
         Assert.Equal("Server=x;User Id=u;Password=env:ERP_PW", erp.Value.ConnectionString);
     }
 
@@ -521,7 +522,7 @@ public sealed class ConfigCommandTests
     [Fact]
     public void Check_prints_warnings_but_still_succeeds()
     {
-        using var c = TempConfig.Create(("connections/ro.yaml", Conn.Yaml("ro", "duckdb", "Data Source=x.duckdb")));
+        using var c = TempConfig.Create(("connections/ro.yaml", Conn.Yaml("ro", EngineNames.DuckDb, "Data Source=x.duckdb")));
         var r = Run("check", "--file", c.Directory);
         Assert.Equal(0, r.Code);
         Assert.Contains("warning", r.Err);
@@ -688,13 +689,13 @@ public sealed class ConfigReloadTests
         using var _l = loggers;
         using var _m = monitor;
 
-        config.Write("connections/closed.yaml", Conn.Yaml("closed", "duckdb", "Data Source=y.duckdb"));   // warning: no group names it, so no home user may use it
+        config.Write("connections/closed.yaml", Conn.Yaml("closed", EngineNames.DuckDb, "Data Source=y.duckdb"));   // warning: no group names it, so no home user may use it
         provider.ReloadNow();
         Assert.True(monitor.CurrentValue.DataSources.ContainsKey("closed"));
         File.Delete(config.Path("connections/closed.yaml"));
         provider.ReloadNow();
 
-        config.Write("connections/new.yaml", Conn.Yaml("new", "duckdb", "Data Source=x.duckdb", gateway: ["allow_writes: true"]));
+        config.Write("connections/new.yaml", Conn.Yaml("new", EngineNames.DuckDb, "Data Source=x.duckdb", gateway: ["allow_writes: true"]));
         provider.ReloadNow();
         Assert.True(monitor.CurrentValue.DataSources.ContainsKey("NEW"));   // lookups stay case-insensitive
 

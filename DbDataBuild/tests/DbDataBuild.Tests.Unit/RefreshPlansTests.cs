@@ -5,6 +5,7 @@ using DbDataBuild.Models;
 using DbDataBuild.Models.Yaml;
 using DbDataBuild.Planning;
 using static DbDataBuild.Tests.Unit.TestSupport;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;
 
@@ -256,27 +257,27 @@ public class RefreshPlansTests
         var result = new Dictionary<RefreshCommand.RunItem, List<RefreshCommand.EffectiveInput>>();
         var error = new StringWriter();
 
-        Assert.True(RefreshCommand.ResolveInputs([incremental, back], [], "sqlserver", result, error), error.ToString());
+        Assert.True(RefreshCommand.ResolveInputs([incremental, back], [], EngineNames.SqlServer, result, error), error.ToString());
         Assert.Equal([("watermark", "resolver", (string?)null)], result[incremental].Select(i => (i.Name, i.Source, i.Value)));
         Assert.Equal([("start", "membership", "2024-01-01 00:00:00"), ("end", "membership", "2024-01-02 00:00:00")], result[back].Select(i => (i.Name, i.Source, (string?)i.Value)));
 
         result.Clear();
         var twice = new List<RefreshCommand.InputFlag> { new(null, "start", "2025-05-05 00:00:00", "start=2025-05-05 00:00:00") };
-        Assert.False(RefreshCommand.ResolveInputs([back, back with { Position = 2 }], twice, "sqlserver", result, error));
+        Assert.False(RefreshCommand.ResolveInputs([back, back with { Position = 2 }], twice, EngineNames.SqlServer, result, error));
         Assert.Contains("fits more than one load", error.ToString());                                                  // two memberships of one load: name which
         result.Clear();
         var flags = new List<RefreshCommand.InputFlag> { new(null, "start", "2025-05-05 00:00:00", "start=2025-05-05 00:00:00"), new("marts.fct_events.incremental", "watermark", "2025-01-01 00:00:00", "y") };
         _ = flags;
         flags = [new(null, "start", "2025-05-05 00:00:00", "start=2025-05-05 00:00:00"), new("marts.fct_events.incremental", "watermark", "2025-01-01 00:00:00", "y")];
-        Assert.True(RefreshCommand.ResolveInputs([incremental, back], flags, "sqlserver", result, new StringWriter()));
+        Assert.True(RefreshCommand.ResolveInputs([incremental, back], flags, EngineNames.SqlServer, result, new StringWriter()));
         Assert.Equal(("flag", "2025-01-01 00:00:00"), (result[incremental][0].Source, result[incremental][0].Value));       // a flag replaces the resolver, which is then not run
         Assert.Equal([("start", "flag", "2025-05-05 00:00:00"), ("end", "membership", "2024-01-02 00:00:00")], result[back].Select(i => (i.Name, i.Source, (string?)i.Value)));
 
         var bad = new List<RefreshCommand.InputFlag> { new(null, "nope", "1", "nope=1") };
-        Assert.False(RefreshCommand.ResolveInputs([back], bad, "sqlserver", new Dictionary<RefreshCommand.RunItem, List<RefreshCommand.EffectiveInput>>(), error));
+        Assert.False(RefreshCommand.ResolveInputs([back], bad, EngineNames.SqlServer, new Dictionary<RefreshCommand.RunItem, List<RefreshCommand.EffectiveInput>>(), error));
         Assert.Contains("none of the loads to run has an input called `nope`", error.ToString());
         var wrongType = new List<RefreshCommand.InputFlag> { new(null, "start", "tomorrow", "start=tomorrow") };
-        Assert.False(RefreshCommand.ResolveInputs([back], wrongType, "sqlserver", new Dictionary<RefreshCommand.RunItem, List<RefreshCommand.EffectiveInput>>(), error));
+        Assert.False(RefreshCommand.ResolveInputs([back], wrongType, EngineNames.SqlServer, new Dictionary<RefreshCommand.RunItem, List<RefreshCommand.EffectiveInput>>(), error));
     }
 
     // ---------------- the command, up to the connection ----------------

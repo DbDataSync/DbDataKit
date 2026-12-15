@@ -7,6 +7,7 @@ namespace DbDataSync.Libraries.Tests;
 /// <see cref="LibraryCommand.RunAsync"/> rather than the lower-level <see cref="LibraryInstaller"/>
 /// this exercises indirectly.</summary>
 [Trait("Category", "Integration")]
+[System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1001", Justification = "xUnit calls DisposeAsync (IAsyncLifetime), which disposes these fields in the order the teardown needs.")]
 public sealed class LibraryCommandTests : IAsyncLifetime
 {
     private readonly string _repoRoot = Path.Combine(Path.GetTempPath(), $"dbdatasync-library-cmd-test-{Guid.NewGuid():N}");
@@ -25,6 +26,8 @@ public sealed class LibraryCommandTests : IAsyncLifetime
     {
         Console.SetOut(new StreamWriter(Console.OpenStandardOutput()) { AutoFlush = true });
         Console.SetError(new StreamWriter(Console.OpenStandardError()) { AutoFlush = true });
+        _output.Dispose();
+        _error.Dispose();
         try { Directory.Delete(_repoRoot, recursive: true); } catch (IOException) { /* best effort */ }
         return Task.CompletedTask;
     }

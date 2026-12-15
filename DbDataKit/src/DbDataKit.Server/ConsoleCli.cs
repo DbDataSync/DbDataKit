@@ -34,6 +34,7 @@ public static class ConsoleCli
         BundleNoun(environment),
         ReleaseNoun(environment),
         StateNoun(environment, configureMove),
+        SecretNoun(environment),
         IdentityCli.Noun(environment),
         KnowledgeCli(environment),
         ConsoleService.Noun(ConsoleServiceEnvironment.Real()),
@@ -55,7 +56,7 @@ public static class ConsoleCli
         var parsed = CliArgs.Parse(args, new HashSet<string> { FolderPermissions.FlagName, DevelopmentFlag.FlagName }, new HashSet<string> { "repo", "listen", "public-url", "web-root", "announce-listen", "state-engine", "state-connection", "identity-home", "identity-client", "identity-secret-env", "identity-app", "identity-home-cert" });
         if (parsed.Unknown.Count > 0 || parsed.Words.Count > 0)
         {
-            await context.Error.WriteLineAsync($"Unexpected: {string.Join(' ', parsed.Unknown.Concat(parsed.Words))}. Usage: server run [--repo <console directory>] [--listen https://<name>:<port>] [--public-url https://<name>:<port>] [--announce-listen http://<address>:<port>] [--state-engine mssql|postgres --state-connection <connection string>] [--identity-home <https address> --identity-client <id> [--identity-secret-env <variable>] [--identity-app <id>] [--identity-home-cert <file>]] [--skip-folder-permissions-check] [--development]");
+            await context.Error.WriteLineAsync($"Unexpected: {string.Join(' ', parsed.Unknown.Concat(parsed.Words))}. Usage: server run [--repo <console directory>] [--listen https://<name>:<port>] [--public-url https://<name>:<port>] [--announce-listen http://<address>:<port>] [--state-engine sqlserver|postgres --state-connection <connection string>] [--identity-home <https address> --identity-client <id> [--identity-secret-env <variable>] [--identity-app <id>] [--identity-home-cert <file>]] [--skip-folder-permissions-check] [--development]");
             return CliExit.Usage;
         }
         IReadOnlyList<Uri>? listenFlag = null;
@@ -141,6 +142,10 @@ public static class ConsoleCli
                 {
                     skip = SkipFolderPermissions.Read(parsed.Has(FolderPermissions.FlagName), settingsFile);
                     state = ConsoleState.Resolve(directory, environment, parsed.Get("state-engine"), parsed.Get("state-connection"));
+                    // in a host's container with no state named: the host's state database, written into settings.yaml with the console's own login
+                    // Design: docs/host-service.md#the-state-database
+                    if (DbDataKit.State.Cli.HostStateSettings.WriteIfMissing(state.Settings, settingsFile, ConsoleState.Scope, service.Program, environment, line => context.Error.WriteLine(line)))
+                        state = ConsoleState.Resolve(directory, environment, parsed.Get("state-engine"), parsed.Get("state-connection"));
                     ServiceStateEngine.Require(state.Settings, ConsoleSettings.ServiceName, "console", settingsFile, state.Sources.Engine);
                     // --listen, else the port pinned in settings.yaml, else a free port of the console's sub-block (pinned once the console listens on it)
                     listen = ListenPorts.ResolveAll(service, listenFlag, ConsoleState.SettingsFileIn(directory), new Uri(ConsoleSettings.DefaultListen), step.Options.ExcludedPorts());
@@ -165,6 +170,8 @@ public static class ConsoleCli
             .Step(StartupStep.Certificate, _ => certificate = DbDataKit.Hosting.Certificates.DirectoryCertificate.Load(settings!.Volume))
             .Step(StartupStep.State, _ =>
             {
+                DbDataKit.State.Cli.HostStateSettings.WaitForPassword(settings!.State ?? new(), () => new DbDataKit.Secrets.SecretResolverChain([ConsoleSecrets.Open(settings.Directory, environment), new DbDataKit.Secrets.EnvSecretProvider(environment)]),
+                    service.Program, environment, line => context.Error.WriteLine(line), cancellation: context.Cancellation);
                 app = ConsoleHost.Build(settings!, certificate!, line => context.Error.WriteLine(line), parsed.Get("web-root"));
                 // the state is opened when it is first asked for: ask here, so a state that cannot be opened is this step's failure
                 app.Services.GetRequiredService<StateDatabase>();
@@ -424,7 +431,24 @@ public static class ConsoleCli
                 () => new DbDataKit.Secrets.SecretResolverChain([ConsoleSecrets.Open(directory, environment), new DbDataKit.Secrets.EnvSecretProvider(environment)]),
                 ConsoleState.SettingsFileIn(directory));
         },
-        ConsoleState.Modules, ConsoleState.Scope, ["engine", "repo"], "[--engine mssql|postgres] [--repo <console directory>]") { ConfigureMove = configureMove, ServerEnginesOnly = true });
+        ConsoleState.Modules, ConsoleState.Scope, ["engine", "repo"], "[--engine sqlserver|postgres] [--repo <console directory>]") { ConfigureMove = configureMove, ServerEnginesOnly = true });
+
+    // ---- secret ----
+
+    /// <summary>
+    /// The shared <c>secret</c> verbs over the console's own store (<see cref="ConsoleSecrets"/>): in a host's container,
+    /// <c>dbdatakit-console secret set dbdatakit:server:state:host --stdin</c> stores the password of the console's state login. The store is opened,
+    /// and its key made, only when a verb runs; a value comes from a hidden prompt or standard input, never an argument.
+    /// </summary>
+    private static Noun SecretNoun(Func<string, string?>? environment)
+    {
+        var shared = DbDataKit.Secrets.Cli.SecretNoun.Create(() =>
+        {
+            var store = ConsoleSecrets.Open(ConsoleSettings.DefaultDirectory(environment), environment);
+            return new DbDataKit.Secrets.Cli.SecretCli(new DbDataKit.Secrets.SecretResolverChain([store]), store, store, () => []);
+        }, context => DbDataKit.Secrets.Cli.SecretNoun.Captured(context, new DbDataKit.Secrets.Cli.SystemConsole()));
+        return new Noun("secret", "The console's own secrets: the password of its state login (dbdatakit:server:state:<name>)", shared.Verbs);
+    }
 
     // ---- user ----
 

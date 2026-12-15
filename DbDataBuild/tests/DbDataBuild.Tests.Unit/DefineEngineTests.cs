@@ -4,6 +4,7 @@ using DbDataBuild.Define;
 using DbDataBuild.Models;
 using DbDataBuild.Sql.Matrix;
 using static DbDataBuild.Tests.Unit.SchemaConformanceTests;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;
 
@@ -70,7 +71,7 @@ public class DefineEngineTests
         var diags = new List<Diagnostic>();
         var reloaded = ModelDefinitionLoader.Load(accepted.NewText!, "models/marts/fct_orders.yml", m, diags);
         Assert.Empty(diags.Select(DiagnosticFormatter.Format));
-        Assert.Empty(IndexAdvisor.For(reloaded!, ["sqlserver", "fabric"]));         // the generated definition satisfies the advice that produced it
+        Assert.Empty(IndexAdvisor.For(reloaded!, [EngineNames.SqlServer, EngineNames.Fabric]));         // the generated definition satisfies the advice that produced it
     }
 
     [Fact]
@@ -233,8 +234,8 @@ public class DefineEngineTests
         Assert.Equal(DefineStatus.Failed, badName.Status);
         Assert.Contains(badName.Diagnostics, d => d.Code == "DDB-107");
 
-        var badTarget = One(Run(Engine(), [Target(m, Orders)], With(Choice(Id(m, "connections"), "choose_targets", "oracle"))));
-        Assert.Contains(badTarget.Diagnostics, d => d.Code == "DDB-106" && d.Found.Contains("oracle"));
+        var badTarget = One(Run(Engine(), [Target(m, Orders)], With(Choice(Id(m, "connections"), "choose_targets", EngineNames.Oracle))));
+        Assert.Contains(badTarget.Diagnostics, d => d.Code == "DDB-106" && d.Found.Contains(EngineNames.Oracle));
 
         var badType = One(Run(Engine(), [Target(m, Orders)], With(Choice(Id(m, "columns.amount.type"), "use_type", "INT); DROP TABLE x; --"))));
         Assert.Contains(badType.Diagnostics, d => d.Code == "DDB-106" && d.Found.Contains("plain SQL type"));

@@ -86,7 +86,7 @@ public sealed class WorkspaceBuildTimeLimitTests : IDisposable
 
         private BuildAnswer Steps(CancellationToken cancellationToken)
         {
-            if (!checksToken) { Release.Wait(TimeSpan.FromSeconds(30)); return new(0, "{}"); }
+            if (!checksToken) { Release.Wait(TimeSpan.FromSeconds(30), CancellationToken.None); return new(0, "{}"); }   // this engine never looks at the token
             try
             {
                 for (var i = 0; i < steps; i++)

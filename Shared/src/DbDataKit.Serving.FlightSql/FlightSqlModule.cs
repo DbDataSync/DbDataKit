@@ -1,4 +1,5 @@
 using Grpc.Core;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataKit.Serving.FlightSql;
 
@@ -11,7 +12,7 @@ public sealed class FlightSqlModule(FlightSqlOptions options, TimeProvider? time
     private IServingServices? _services;
     private volatile bool _draining;
 
-    public const string ModuleName = "flightsql";
+    public const string ModuleName = EngineNames.FlightSql;
 
     public string Name => ModuleName;
 

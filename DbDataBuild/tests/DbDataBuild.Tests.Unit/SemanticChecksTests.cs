@@ -1,6 +1,7 @@
 using DbDataBuild.Cli;
 using DbDataBuild.Semantic;
 using DuckDB.NET.Data;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;
 
@@ -68,7 +69,7 @@ public class SemanticChecksTests : IDisposable
         var dir = Project("calendar");
         File.WriteAllText(Path.Combine(dir, "dbdatabuild.yml"), "defaults: {connections: [postgres]}\ntracking: { connection: postgres }\nparameters:\n  fiscal_start_month: 7\n");
         var checks = ChecksOf(dir).Checks;
-        Assert.All(checks, c => Assert.Equal("postgres", c.Connection));
+        Assert.All(checks, c => Assert.Equal(EngineNames.Postgres, c.Connection));
         Assert.All(checks, c => Assert.EndsWith("@postgres", c.Name));
         Assert.Contains("FROM \"marts\".\"dim_date\"", checks[0].Sql);
         Assert.DoesNotContain("[", string.Concat(checks.Select(c => c.Sql)));
@@ -134,7 +135,7 @@ public class SemanticChecksTests : IDisposable
     [Fact]
     public void The_hierarchy_sql_finds_a_child_with_two_parents_and_counts_a_missing_parent_as_one()
     {
-        var dialect = DbDataBuild.Models.SharedQuoting.For("duckdb")!;
+        var dialect = DbDataBuild.Models.SharedQuoting.For(EngineNames.DuckDb)!;
         using var c = new DuckDBConnection("DataSource=:memory:");
         c.Open();
         using (var cmd = c.CreateCommand())
@@ -150,7 +151,7 @@ public class SemanticChecksTests : IDisposable
     [Fact]
     public void The_relationship_sql_finds_orphan_keys_and_repeated_keys_and_ignores_a_missing_key()
     {
-        var dialect = DbDataBuild.Models.SharedQuoting.For("duckdb")!;
+        var dialect = DbDataBuild.Models.SharedQuoting.For(EngineNames.DuckDb)!;
         using var c = new DuckDBConnection("DataSource=:memory:");
         c.Open();
         using (var cmd = c.CreateCommand())

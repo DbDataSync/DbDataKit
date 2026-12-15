@@ -1,0 +1,14 @@
+{
+  "product": "dbdatakit",
+  "displayName": "DbDataKit",
+  "description": "The host service: runs the suite's services (the console, the Gateway, the Runner and the Workspace) in containers on one Linux machine, from their images pinned by digest, on Docker or rootful Podman. It carries its own .NET runtime.",
+  "homepage": "https://github.com/DbDataSync/DbDataKit/blob/main/docs/host-service.md",
+  "license": "MIT",
+  "platforms": {
+    "linux-x64": {
+      "exe": "dbdatakit"
+    }
+  },
+  "hostService": true,
+  "notes": "The host service runs as root. A system install (--system) writes /etc/dbdatakit/host.yaml from the release's images.json, each image by its digest, and the systemd unit dbdatakit, and starts the unit with the state database in a PostgreSQL container the host runs. With --state-database none it names no state database and leaves the unit stopped. Check the settings with: dbdatakit check."
+}

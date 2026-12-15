@@ -37,7 +37,7 @@ public sealed record AgentSlotView(string Slot, IReadOnlyList<string> Agents, bo
 /// <b>binding</b> (<c>bindings.yml</c>, section <c>models:</c>, kept by <see cref="ConsoleBindings"/>, plan 27a IX23: one reader, one rule for every slot of the suite); this builds the <see cref="IAgentModels"/> the agents use from them. A provider's key is a secret reference; the key itself is kept in the console's secret store (<see cref="ConsoleConnections.SecretNameFor"/>) when a person types it, and is never in a file, a view, an audit row or a message. <b>Fallback:</b> a slot bound to several
 /// models is tried in order with back-off (<see cref="FallbackChatClient"/>); the install policy's <c>fallback: { cloud: refuse }</c> (a tenant-only install) keeps a cloud provider out of every position after the first; the file is part of the cache stamp, so a change is seen by the next call.
 /// </summary>
-public sealed class ConsoleModels : IAgentModels
+public sealed class ConsoleModels : IAgentModels, IDisposable
 {
     private readonly string _directory;
     private readonly ConsoleConnections _connections;
@@ -47,6 +47,8 @@ public sealed class ConsoleModels : IAgentModels
     private Dictionary<(string Slot, string? Channel), BoundModel?> _cache = [];
     private string _stamp = "";
 
+    public void Dispose() => _http.Dispose();
+
     public ConsoleModels(ConsoleSettings settings, ConsoleConnections connections, ConsoleBindings bindings, ModelHttp? http = null)
     {
         _directory = settings.Volume;
@@ -55,7 +57,8 @@ public sealed class ConsoleModels : IAgentModels
         // a change to a connection, or a secret typed for one, or to the bindings is seen by the next call
         connections.Changed += () => { lock (_lock) { _cache = []; } };
         bindings.Changed += () => { lock (_lock) { _cache = []; } };
-        _http = new HttpClient(http?.Handler ?? new HttpClientHandler()) { Timeout = TimeSpan.FromSeconds(120) };
+        // a handler given from outside stays its owner's: only the one made here goes with this client
+        _http = new HttpClient(http?.Handler ?? new HttpClientHandler(), disposeHandler: http?.Handler is null) { Timeout = TimeSpan.FromSeconds(120) };
     }
 
     private string PolicyFile => Path.Combine(_directory, "agent-policy.yml");

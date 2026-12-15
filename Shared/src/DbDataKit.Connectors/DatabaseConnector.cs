@@ -60,7 +60,16 @@ public static class DatabaseConnector
         return new DatabaseConnection(connection, provider, context, options ?? new DatabaseConnectorOptions(), catalogLogin);
     }
 
-    internal const string OdbcEngine = "odbc";
+    internal const string OdbcEngine = EngineNames.Odbc;
+
+    /// <summary>
+    /// What the database of a connection this connector opened says about itself (<see cref="ServerFacts"/>): product, version and, for an ODBC data source, how the driver quotes identifiers and cases names.
+    /// It is read with the engine's catalog reader, as the catalog is. A connection of another kind is refused with <see cref="ArgumentException"/>.
+    /// </summary>
+    public static Task<ServerFacts> ReadServerFactsAsync(IDatabaseConnection connection, CancellationToken cancellationToken = default) =>
+        connection is DatabaseConnection opened
+            ? opened.ReadServerFactsAsync(cancellationToken)
+            : throw new ArgumentException("Only a connection DatabaseConnector opened can be asked for its server's facts.", nameof(connection));
 
     /// <summary>
     /// The catalog reader of an engine over an open connection; an engine with no reader of its own is read through <c>INFORMATION_SCHEMA</c>. An ODBC data source is read with the driver's catalog functions (<see cref="OdbcCatalogReader"/>)
@@ -76,11 +85,11 @@ public static class DatabaseConnector
     /// <summary>The catalog reader of an engine read over the connection itself; an engine with no reader of its own is read through <c>INFORMATION_SCHEMA</c>.</summary>
     internal static ICatalogReader CatalogReaderOf(string engine, DbConnection connection, ISqlDialect dialect) => engine switch
     {
-        "sqlserver" => new SqlServerCatalogReader(connection, dialect),
-        "postgres" => new PostgresCatalogReader(connection, dialect),
-        "mysql" or "mariadb" => new MySqlCatalogReader(connection, dialect),
-        "oracle" => new OracleCatalogReader(connection, dialect),
-        "duckdb" => new DuckDbCatalogReader(connection, dialect),
+        EngineNames.SqlServer => new SqlServerCatalogReader(connection, dialect),
+        EngineNames.Postgres => new PostgresCatalogReader(connection, dialect),
+        EngineNames.MySql or EngineNames.MariaDb => new MySqlCatalogReader(connection, dialect),
+        EngineNames.Oracle => new OracleCatalogReader(connection, dialect),
+        EngineNames.DuckDb => new DuckDbCatalogReader(connection, dialect),
         _ => new InformationSchemaCatalogReader(connection, dialect),
     };
 }
@@ -151,7 +160,7 @@ internal sealed class DatabaseConnection : IDatabaseConnection
             var reader = await cmd.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
             _open = reader is FlightSqlDataReader flight
                 // a Flight SQL server sends Arrow already: its batches are handed over as they came, cut to the size asked for
-                ? new QueryResult(cmd, reader, flight.ArrowSchema, token => QueryResult.Cut(flight.ReadBatchesAsync(token), batchRows), this)
+                ? new QueryResult(cmd, reader, flight.ArrowSchema, token => QueryResult.Cut(flight.ReadBatchesAsync(token), batchRows, token), this)
                 : Rows(cmd, reader, ArrowRowReader.Plan(reader), batchRows);
             return _open;
         }
@@ -269,6 +278,25 @@ internal sealed class DatabaseConnection : IDatabaseConnection
             await _gate.DisposeAsync().ConfigureAwait(false);
         }
         finally { _catalogLogin?.Dispose(); }
+    }
+
+    internal async Task<ServerFacts> ReadServerFactsAsync(CancellationToken cancellationToken)
+    {
+        if (_connection is FlightSqlConnection)
+            throw ApiFailures.Refused(ConnectionApiFailureKind.Unsupported, "engine-facts", "A Flight SQL connection reports its server's facts through the protocol's own metadata calls.");
+        try
+        {
+            var reader = await DatabaseConnector.CatalogReaderOfAsync(Engine, _connection, _dialect, _catalogLogin, TimeSpan.FromSeconds(_commandSeconds), cancellationToken).ConfigureAwait(false);
+            try
+            {
+                return await reader.GetServerFactsAsync(cancellationToken).ConfigureAwait(false);
+            }
+            finally
+            {
+                if (reader is IAsyncDisposable owned) await owned.DisposeAsync().ConfigureAwait(false);
+            }
+        }
+        catch (Exception e) when (e is not OperationCanceledException || !cancellationToken.IsCancellationRequested) { throw Classified(e); }
     }
 
     internal ConnectionApiException Classified(Exception e) => e switch

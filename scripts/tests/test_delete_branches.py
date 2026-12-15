@@ -18,9 +18,10 @@ class Decide(unittest.TestCase):
         self.assertEqual("skip", got["suite/gone"][0])
         self.assertEqual("delete", got["suite/old"][0])
 
-    def test_next_and_status_are_never_deleted(self):
-        got = dict((n, (a, r)) for n, a, r in tool.decide(["next", "status"], "main", set(), set(), {"main", "next", "status"}))
-        self.assertEqual(("skip", "a long-lived branch"), got["next"])
+    def test_dev_test_and_status_are_never_deleted(self):
+        got = dict((n, (a, r)) for n, a, r in tool.decide(["dev", "test", "status"], "main", set(), set(), {"main", "dev", "test", "status"}))
+        self.assertEqual(("skip", "a long-lived branch"), got["dev"])
+        self.assertEqual(("skip", "a long-lived branch"), got["test"])
         self.assertEqual(("skip", "a long-lived branch"), got["status"])
 
     def test_the_list_file_ignores_comments_blanks_and_repeats(self):

@@ -25,7 +25,7 @@ public static class SnapshotBulkLoaders
     public static ISnapshotBulkLoader? For(string engine) => engine switch
     {
         StateEngineIds.Postgres => new PostgresCopyBulkLoader(),
-        StateEngineIds.MsSql => new SqlServerBulkCopyLoader(),
+        StateEngineIds.SqlServer => new SqlServerBulkCopyLoader(),
         _ => null,
     };
 
@@ -100,7 +100,7 @@ public sealed class SqlServerBulkCopyLoader : ISnapshotBulkLoader, IBulkLoadStat
 
     public long Rows => Interlocked.Read(ref _rows);
 
-    public bool CanLoad(StateDatabase target, SnapshotTable table) => target.Dialect.Engine == StateEngineIds.MsSql;
+    public bool CanLoad(StateDatabase target, SnapshotTable table) => target.Dialect.Engine == StateEngineIds.SqlServer;
 
     public async Task LoadAsync(DbConnection connection, DbTransaction transaction, StateDatabase target, string qualifiedTable, IReadOnlyList<SnapshotColumn> columns, bool hasIdentity, IReadOnlyList<object?[]> rows, CancellationToken ct)
     {

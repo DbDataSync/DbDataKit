@@ -20,7 +20,7 @@
 .github/workflows/dist-msi-ci.yml: 2
 .github/workflows/repo-checks.yml: 4
 .github/workflows/shared-ci.yml: 3
-.github/workflows/suite-release.yml: 9
+.github/workflows/suite-release.yml: 7
 CLAUDE.md: 10
 DbDataBuild/DESIGN.md: 37
 DbDataBuild/README.md: 2
@@ -183,7 +183,6 @@ DbDataBuild/tests/DbDataBuild.Tests.Unit/SemanticFilesTests.cs: 2
 DbDataBuild/tests/DbDataBuild.Tests.Unit/StructureDecisionGoldenTests.cs: 1
 DbDataBuild/tests/DbDataBuild.Tests.Unit/TestFiles.cs: 1
 DbDataBuild/tests/DbDataBuild.Web.Tests/playwright.config.ts: 1
-DbDataGateway/Dockerfile: 2
 DbDataGateway/README.md: 67
 DbDataGateway/scripts/package.sh: 1
 DbDataGateway/src/DbDataGateway.Server/Auth/CredentialValidators.cs: 2
@@ -2410,7 +2409,7 @@ Shared/web/shell/src/components/TrustStore.tsx: 2
 Shared/web/shell/src/docs/DocsSource.ts: 1
 Shared/web/shell/src/docs/DocsViewer.tsx: 1
 Shared/web/shell/src/forms/SchemaForm.tsx: 1
-Shared/web/shell/src/module.tsx: 2
+Shared/web/shell/src/module.tsx: 1
 Shared/web/store-ui/README.md: 3
 Shared/web/store-ui/src/client.test.ts: 1
 Shared/web/store-ui/src/client.ts: 1
@@ -2599,7 +2598,6 @@ Shared/web/workspace/src/useLiveCheck.ts: 2
 bun.pin: 1
 chromium.pin: 1
 dist/README.md: 12
-dist/compose/quickstart/apps-bootstrap.sh: 1
 dist/dist.py: 7
 dist/export/Dockerfile: 1
 dist/export_component.py: 1
@@ -2608,7 +2606,7 @@ dist/suite-scripts.ps1: 4
 dist/tests/msi-announce-e2e.ps1: 1
 dist/tests/msi-pairing-e2e.ps1: 1
 dist/tests/suite-scoop-e2e.ps1: 1
-dist/tests/test_dist.py: 9
+dist/tests/test_dist.py: 8
 dist/tests/test_export_component.py: 1
 dist/tests/test_msi.py: 1
 dist/tests/test_suite.py: 5
@@ -2616,7 +2614,7 @@ docs/agent-tools.md: 29
 docs/agents/context-window.md: 1
 docs/agents/context.md: 2
 docs/agents/order.txt: 1
-docs/apps-testing.md: 42
+docs/apps-testing.md: 39
 docs/apps.md: 43
 docs/authoring-parity.md: 111
 docs/backup-and-recovery.md: 5

@@ -2,6 +2,7 @@ using DbDataBuild.Cli;
 using DbDataBuild.Models;
 using DbDataBuild.Sample;
 using DbDataKit.SampleData;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;
 
@@ -45,9 +46,9 @@ public class SeedLoadTests
             var (all, mapped, config) = Prepare(root);
             using var _ = all;
             Assert.NotNull(all);
-            using (var here = SeedLoad.On(all!, mapped, config.DefaultConnections, "sqlserver"))
+            using (var here = SeedLoad.On(all!, mapped, config.DefaultConnections, EngineNames.SqlServer))
                 Assert.Equal(["raw.customers: 2"], here.Tables.Select(t => $"{t.Name}: {t.Rows}"));
-            using (var elsewhere = SeedLoad.On(all!, mapped, config.DefaultConnections, "postgres"))
+            using (var elsewhere = SeedLoad.On(all!, mapped, config.DefaultConnections, EngineNames.Postgres))
                 Assert.Empty(elsewhere.Tables);
         }
         finally { Directory.Delete(root, true); }

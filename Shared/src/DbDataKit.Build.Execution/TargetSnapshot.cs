@@ -1,6 +1,7 @@
 using System.Data;
 using System.Globalization;
 using DbDataBuild.State;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Execution;
 
@@ -27,7 +28,7 @@ public static class TargetSnapshotReader
     /// </summary>
     public static async Task<TargetSnapshot> ReadAsync(ReadSession read, ReadSession? trackingRead, TrackingScope? scope, string target, IEnumerable<string> managedSchemas, CancellationToken ct = default)
     {
-        var schemaRows = await read.QueryAsync(target == "postgres" ? "SELECT schema_name FROM information_schema.schemata" : "SELECT name FROM sys.schemas", null, ct);
+        var schemaRows = await read.QueryAsync(target == EngineNames.Postgres ? "SELECT schema_name FROM information_schema.schemata" : "SELECT name FROM sys.schemas", null, ct);
         var schemas = schemaRows.Select(r => (string)r[0]!).ToHashSet(StringComparer.Ordinal);
 
         var live = new Dictionary<string, ObjectShape>(StringComparer.Ordinal);

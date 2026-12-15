@@ -1,3 +1,4 @@
+using EngineNames = DbDataKit.Dialect.EngineNames;
 namespace DbDataHost.Tests;
 
 /// <summary>
@@ -29,19 +30,81 @@ public sealed class HostProgramTests : IDisposable
     }
 
     [Fact]
-    public async Task A_command_or_option_the_program_does_not_take_is_refused_with_its_usage()
+    public async Task An_option_the_program_does_not_take_is_refused_with_its_usage()
     {
-        var (code, _, error) = await Run("install");
-        Assert.Equal(2, code);
-        Assert.StartsWith("dbdatakit: 'install' is not a command. Usage: dbdatakit serve|check|status", error);
-
-        (code, _, error) = await Run("serve", "--platform", "/x");
+        var (code, _, error) = await Run("serve", "--platform", "/x");
         Assert.Equal(2, code);
         Assert.Contains("'--platform' is not an option of serve", error);
 
         (code, var output, _) = await Run("--help");
         Assert.Equal(0, code);
         Assert.Contains("(default /etc/dbdatakit/host.yaml)", output);
+    }
+
+    [Fact]
+    public async Task A_command_that_is_not_the_host_s_own_is_asked_of_the_console_of_the_machine_the_settings_describe()
+    {
+        if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
+        var missing = Path.Combine(root, "none.yaml");
+        var (code, _, error) = await Run("user", "list", "--settings", missing);
+        Assert.Equal(1, code);
+        Assert.StartsWith($"dbdatakit: 'user' is not a command of the host service, and the host asks the console for it with the settings in {missing}: ", error);
+
+        // a machine whose settings name no console has none to ask; the platform is asked nothing before that
+        var path = Settings($"schema: host/1\nplatform: {Path.Combine(root, "docker.sock")}\nservices:\n  runner:\n    image: {Digest}\n");
+        (code, _, error) = await Run("user", "list", "--settings", path);
+        Assert.Equal(1, code);
+        Assert.StartsWith("No container platform answers on", error);
+
+        (code, _, error) = await Run("--settings", path);
+        Assert.Equal(2, code);
+        Assert.StartsWith("dbdatakit: name a command.", error);
+    }
+
+    [Fact]
+    public async Task State_grants_prints_each_service_s_login_on_an_external_server_and_state_password_reads_standard_input_only()
+    {
+        if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
+        var path = Settings($"schema: host/1\nservices:\n  console:\n    image: {Digest}\n  runner:\n    image: {Digest}\nstate:\n  engine: postgres\n  connection: \"Host=db.example.com;Database=suite\"\n");
+
+        var (code, output, _) = await Run("state", "grants", "--settings", path);
+        Assert.Equal(0, code);
+        Assert.Contains("CREATE ROLE dbdatakit_console LOGIN;", output);
+        Assert.Contains("GRANT CREATE ON DATABASE suite TO dbdatakit_runner_main;", output);
+
+        (code, output, _) = await Run("state", "grants", "runner", "--settings", path);
+        Assert.DoesNotContain("dbdatakit_console", output);
+        (code, _, var error) = await Run("state", "grants", "gateway", "--settings", path);
+        Assert.Equal(1, code);
+        Assert.Contains("does not run a service named 'gateway'; it runs console, runner", error);
+
+        // the password is never an argument: a second word is refused, and with no line on standard input nothing is stored
+        (code, _, error) = await Run("state", "password", "runner", "hunter2", "--settings", path);
+        Assert.Equal(2, code);
+        Assert.Contains("'hunter2' is not an option of state password", error);
+        var none = new StringWriter();
+        code = await HostProgram.RunAsync(["state", "password", "runner", "--settings", path], new StringWriter(), none, Cancel, input: new StringReader(""));
+        Assert.Equal(2, code);
+        Assert.Contains("the password is the first line of standard input, and none came", none.ToString());
+
+        // a state container the host starts needs neither command
+        var container = Settings($"schema: host/1\nservices:\n  runner:\n    image: {Digest}\nstate:\n  engine: postgres\n  image: postgres@{Digest}\n");
+        (code, _, error) = await Run("state", "grants", "--settings", container);
+        Assert.Equal(1, code);
+        Assert.Contains("the host makes each service's login and stores its password itself", error);
+
+        // a reset is for the state container the host starts, and names its service
+        (code, _, error) = await Run("state", "reset", "--settings", container);
+        Assert.Equal(2, code);
+        Assert.Contains("state reset names the service", error);
+        (code, _, error) = await Run("state", "reset", "gateway", "--settings", container);
+        Assert.Equal(1, code);
+        Assert.Contains("does not run a service named 'gateway'", error);
+        // the settings file is written again with the external server
+        Settings($"schema: host/1\nservices:\n  runner:\n    image: {Digest}\nstate:\n  engine: postgres\n  connection: \"Host=db.example.com;Database=suite\"\n");
+        (code, _, error) = await Run("state", "reset", "runner", "--settings", path);
+        Assert.Equal(1, code);
+        Assert.Contains("then give it to the runner's store with `dbdatakit state password runner`", error);
     }
 
     [Fact]
@@ -94,6 +157,62 @@ public sealed class HostProgramTests : IDisposable
     }
 
     [Fact]
+    public async Task An_upgrade_to_a_release_whose_image_list_does_not_match_its_SHA256SUMS_is_refused_and_changes_nothing()
+    {
+        if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
+        var path = Settings($"schema: host/1\nfolders: {root}\nservices:\n  runner:\n    image: {Digest}\n");
+        var before = File.ReadAllText(path);
+        var images = Images(runner: "ghcr.io/example/dbdatakit-runner@sha256:" + new string('b', 64));
+
+        // no SHA256SUMS beside the release's image list
+        var (code, _, error) = await Run("upgrade", "--images", images, "--settings", path);
+        Assert.Equal(1, code);
+        Assert.Contains("the release's SHA256SUMS is not beside it, so the host cannot check the file", error);
+
+        // a SHA256SUMS that lists another hash: images.json is not the release's
+        File.WriteAllText(Path.Combine(root, "SHA256SUMS"), $"{new string('c', 64)}  images.json\n");
+        (code, _, error) = await Run("upgrade", "--images", images, "--settings", path);
+        Assert.Equal(1, code);
+        Assert.Contains($"and the release's SHA256SUMS lists {new string('c', 64)}: the file is not the release's. The host upgrades nothing.", error);
+        Assert.Equal(before, File.ReadAllText(path));
+
+        // upgrade is the host's own command, never asked of the console
+        Assert.Contains("upgrade", DbDataKit.Host.ConsoleCommands.HostCommands);
+        (code, _, error) = await Run("upgrade", "--settings", path);
+        Assert.Equal(2, code);
+        Assert.StartsWith("dbdatakit: upgrade needs --images", error);
+        (code, _, error) = await Run("upgrade", "--images", images, "--settings", Path.Combine(root, "missing.yaml"));
+        Assert.Equal(1, code);
+        Assert.DoesNotContain("asks the console", error);
+        (code, _, error) = await RunWith("", "upgrade", "rollback", "--admin", "sa", "--settings", path);
+        Assert.Equal(2, code);
+        Assert.Equal("dbdatakit: the password of sa is the first line of standard input, and none came.", error.Trim());
+    }
+
+    [Fact]
+    public async Task A_rollback_with_no_upgrade_to_roll_back_and_one_while_the_host_service_runs_are_refused()
+    {
+        if (!OperatingSystem.IsLinux() || !File.Exists("/var/run/docker.sock"))
+        {
+            Assert.False(string.Equals(Environment.GetEnvironmentVariable("DBDATAKIT_TEST_REQUIRE_DOCKER"), "true", StringComparison.OrdinalIgnoreCase),
+                "Docker is required but no engine socket is at /var/run/docker.sock");
+            Assert.Skip("no Docker engine socket at /var/run/docker.sock");
+        }
+        var path = Settings($"schema: host/1\nfolders: {root}\nservices:\n  workspace:\n    image: {Digest}\n");
+
+        var (code, _, error) = await Run("upgrade", "rollback", "--settings", path);
+        Assert.Equal(1, code);
+        Assert.Equal($"dbdatakit: There is no upgrade to roll back: {Path.Combine(root, "rollback", "rollback.json")} is not there.", error.Trim());
+
+        using (DbDataKit.Host.HostLock.Acquire(root))
+        {
+            (code, _, error) = await Run("upgrade", "finish", "--settings", path);
+            Assert.Equal(1, code);
+            Assert.Contains("The host service runs (it holds", error);
+        }
+    }
+
+    [Fact]
     public async Task The_master_key_exported_with_a_passphrase_is_imported_by_another_host_and_a_missing_passphrase_is_refused()
     {
         if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
@@ -123,11 +242,214 @@ public sealed class HostProgramTests : IDisposable
         Assert.StartsWith("dbdatakit: key takes export or import and a file.", error);
     }
 
+    [Fact]
+    public async Task At_a_terminal_the_master_key_s_passphrase_is_asked_without_echo_and_an_export_asks_it_twice()
+    {
+        if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
+        var first = Directory.CreateDirectory(Path.Combine(root, "first")).FullName;
+        var second = Directory.CreateDirectory(Path.Combine(root, "second")).FullName;
+        var one = Settings($"schema: host/1\nfolders: {first}\nservices:\n  runner:\n    image: {Digest}\n");
+        var two = Path.Combine(second, "host.yaml");
+        File.WriteAllText(two, $"schema: host/1\nfolders: {second}\nservices:\n  runner:\n    image: {Digest}\n");
+        var file = Path.Combine(root, "master.yaml");
+
+        var (code, text) = await OnTerminal(["key", "export", file, "--settings", one], "correct horse battery staple", "correct horse battery staple");
+        Assert.True(code == 0, text);
+        Assert.Contains("Passphrase: ", text);
+        Assert.Contains("Confirm passphrase: ", text);
+        Assert.Contains("sealed under the passphrase", text);
+        Assert.DoesNotContain("correct horse", text);
+
+        (code, text) = await OnTerminal(["key", "export", Path.Combine(root, "other.yaml"), "--settings", one], "correct horse battery staple", "another one");
+        Assert.Equal(2, code);
+        Assert.Contains("the passphrases do not match; nothing done.", text);
+        Assert.False(File.Exists(Path.Combine(root, "other.yaml")));
+
+        // an import asks once; the passphrase piped in instead is read as before
+        (code, text) = await OnTerminal(["key", "import", file, "--settings", two], "correct horse battery staple");
+        Assert.True(code == 0, text);
+        Assert.DoesNotContain("Confirm", text);
+        Assert.Equal(new DbDataKit.Host.HostMasterKey(Path.Combine(first, "host-keys")).ServiceKey("runner"),
+            new DbDataKit.Host.HostMasterKey(Path.Combine(second, "host-keys")).ServiceKey("runner"));
+        var (piped, _, error) = await RunWith("correct horse battery staple\n", "key", "import", file, "--settings", two);
+        Assert.True(piped == 0, error);
+    }
+
+    // runs the host's program on a pseudo-terminal, typing each answer once its prompt is there; returns its exit code and all it wrote there
+    private static async Task<(int Code, string Text)> OnTerminal(string[] args, params string[] answers)
+    {
+        const string Driver = """
+            import json, os, pty, select, sys, time
+            command, answers = json.loads(sys.argv[1]), json.loads(sys.argv[2])
+            pid, fd = pty.fork()
+            if pid == 0:
+                os.execvp(command[0], command)
+            out, typed, deadline = b"", 0, time.time() + 120
+            while time.time() < deadline:
+                if typed < len(answers) and out.count(b"assphrase: ") > typed:
+                    time.sleep(1)  # the program turns echo off as it waits for the first key
+                    os.write(fd, answers[typed].encode() + b"\r")
+                    typed += 1
+                    continue
+                ready, _, _ = select.select([fd], [], [], 1)
+                if not ready:
+                    continue
+                try:
+                    chunk = os.read(fd, 4096)
+                except OSError:
+                    break
+                if not chunk:
+                    break
+                out += chunk
+            else:
+                os.kill(pid, 9)
+            _, status = os.waitpid(pid, 0)
+            sys.stdout.write(out.decode(errors="replace"))
+            sys.exit(os.waitstatus_to_exitcode(status))
+            """;
+        var program = Path.Combine(AppContext.BaseDirectory, "dbdatakit.dll");
+        var start = new System.Diagnostics.ProcessStartInfo("python3") { RedirectStandardOutput = true, RedirectStandardError = true };
+        foreach (var word in (string[])["-I", "-c", Driver, System.Text.Json.JsonSerializer.Serialize((string[])["dotnet", program, .. args]), System.Text.Json.JsonSerializer.Serialize(answers)])
+            start.ArgumentList.Add(word);
+        using var process = System.Diagnostics.Process.Start(start)!;
+        var text = await process.StandardOutput.ReadToEndAsync(Cancel);
+        var problems = await process.StandardError.ReadToEndAsync(Cancel);
+        await process.WaitForExitAsync(Cancel);
+        return (process.ExitCode, text + problems);
+    }
+
     private async Task<(int Code, string Output, string Error)> RunWith(string input, params string[] args)
     {
         var output = new StringWriter();
         var error = new StringWriter();
         var code = await HostProgram.RunAsync(args, output, error, Cancel, input: new StringReader(input));
         return (code, output.ToString(), error.ToString());
+    }
+
+    private string Images(string? runner = null, string schema = "release-images/2")
+    {
+        var path = Path.Combine(root, "images.json");
+        File.WriteAllText(path, $$"""
+            {
+              "schema": "{{schema}}",
+              "version": "2026.12.14.1200",
+              "commit": "0123456789abcdef0123456789abcdef01234567",
+              "images": {
+                "console": "ghcr.io/example/dbdatakit-console@{{Digest}}",
+                "gateway": "ghcr.io/example/dbdatakit-gateway@{{Digest}}",
+                "runner": "{{runner ?? "ghcr.io/example/dbdatakit-runner@" + Digest}}",
+                "workspace": "ghcr.io/example/dbdatakit-workspace@{{Digest}}",
+                "runtime": "ghcr.io/example/dbdatakit-runtime@{{Digest}}",
+                "state": "docker.io/library/postgres@{{Digest}}"
+              }
+            }
+            """);
+        return path;
+    }
+
+    [Fact]
+    public async Task Settings_init_writes_the_release_s_images_once_and_then_keeps_the_administrator_s_file()
+    {
+        if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
+        var path = Path.Combine(root, "etc", "host.yaml");
+
+        var (code, output, error) = await Run("settings", "init", "--images", Images(), "--settings", path);
+
+        Assert.True(code == 0, error);
+        Assert.Equal($"Wrote {path}: the console, the Gateway, the Runner and the Workspace, each from its image of release 2026.12.14.1200, " +
+            $"and their state database in a PostgreSQL container the host starts (docker.io/library/postgres@{Digest}).", output.Trim());
+        var settings = DbDataKit.Host.HostSettingsFile.Load(path);
+        // by default the host starts the state database from the release's PostgreSQL image and makes every service's login itself
+        Assert.Equal(EngineNames.Postgres, settings.State!.Engine);
+        Assert.Equal($"docker.io/library/postgres@{Digest}", settings.State.Image);
+        Assert.Equal(["console", "gateway", "runner", "workspace"], settings.Services.Select(s => s.Name));
+        Assert.Equal($"ghcr.io/example/dbdatakit-runner@{Digest}", settings.Services.Single(s => s.Name == "runner").Image);
+        Assert.Equal([7800], settings.Services.Single(s => s.Name == "console").Publish);
+        // the runtime image sandboxed runs start from, from the release too
+        Assert.Contains($"runtime: ghcr.io/example/dbdatakit-runtime@{Digest}\n", File.ReadAllText(path));
+        // the folder that holds the services' host folders is root's and closed to writes by others, as the host requires
+        Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute | UnixFileMode.GroupRead | UnixFileMode.GroupExecute
+            | UnixFileMode.OtherRead | UnixFileMode.OtherExecute, File.GetUnixFileMode(Path.GetDirectoryName(path)!));
+
+        var before = File.ReadAllText(path);
+        (code, output, _) = await Run("settings", "init", "--images", Images(), "--settings", path);
+        Assert.Equal(0, code);
+        Assert.StartsWith($"Kept {path}: it is the administrator's, and its services run the images of release 2026.12.14.1200.", output);
+
+        var newer = "ghcr.io/example/dbdatakit-runner@sha256:" + new string('b', 64);
+        (code, output, _) = await Run("settings", "init", "--images", Images(runner: newer), "--settings", path);
+        Assert.Equal(0, code);
+        Assert.Contains("It names other images than release 2026.12.14.1200 for runner; to run this release's, stop the host service and run `dbdatakit upgrade --images", output);
+        Assert.Equal(before, File.ReadAllText(path));
+    }
+
+    [Fact]
+    public async Task Settings_init_refuses_an_image_list_it_cannot_use_naming_the_file_and_writes_nothing()
+    {
+        if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
+        var path = Path.Combine(root, "host.yaml");
+
+        var (code, _, error) = await Run("settings", "init", "--images", Images(runner: "ghcr.io/example/dbdatakit-runner:latest"), "--settings", path);
+        Assert.Equal(1, code);
+        Assert.Contains("`images.runner` is 'ghcr.io/example/dbdatakit-runner:latest', which is not an image named by its digest", error);
+        Assert.False(File.Exists(path));
+
+        (code, _, error) = await Run("settings", "init", "--images", Images(schema: "release-images/1"), "--settings", path);
+        Assert.Equal(1, code);
+        Assert.Contains("images.json: `schema` is 'release-images/1', and this host reads release-images/2.", error);
+
+        // a release that names no state image
+        var images = Images();
+        File.WriteAllText(images, File.ReadAllText(images).Replace($",\n    \"state\": \"docker.io/library/postgres@{Digest}\"", ""));
+        (code, _, error) = await Run("settings", "init", "--images", images, "--settings", path);
+        Assert.Equal(1, code);
+        Assert.Contains("`images.state` is missing", error);
+
+        // a state database the host cannot start
+        (code, _, error) = await Run("settings", "init", "--images", Images(), "--state-database", EngineNames.SqlServer, "--settings", path);
+        Assert.Equal(1, code);
+        Assert.Contains("The state database 'sqlserver' is not one the host starts yet", error);
+        (code, _, error) = await Run("settings", "init", "--images", Images(), "--state-database", "postgresql", "--settings", path);
+        Assert.Equal(1, code);
+        Assert.Contains("The state database is one of postgres or none, not 'postgresql'.", error);
+
+        (code, _, error) = await Run("settings", "init", "--settings", path);
+        Assert.Equal(2, code);
+        Assert.Contains("settings init needs --images", error);
+        Assert.False(File.Exists(path));
+    }
+
+    [Fact]
+    public async Task Settings_init_with_no_state_database_writes_no_state_section()
+    {
+        if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
+        var path = Path.Combine(root, "etc", "host.yaml");
+
+        var (code, output, error) = await Run("settings", "init", "--images", Images(), "--state-database", "none", "--settings", path);
+
+        Assert.True(code == 0, error);
+        Assert.EndsWith("and no state database: name yours in its state: section before the first start.", output.Trim());
+        Assert.Null(DbDataKit.Host.HostSettingsFile.Load(path).State);
+        Assert.DoesNotContain("state:", File.ReadAllText(path));
+    }
+
+    [Fact]
+    public async Task Service_unit_runs_the_host_as_root_writing_only_its_folders_and_waits_for_its_first_start()
+    {
+        if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
+        var path = Settings($"schema: host/1\nfolders: {root}/services\nservices:\n  runner:\n    image: {Digest}\n");
+
+        var (code, unit, error) = await Run("service", "unit", "--settings", path);
+
+        Assert.True(code == 0, error);
+        Assert.Contains($"ExecStart={Path.Combine(AppContext.BaseDirectory, "dbdatakit")} serve --settings {path}\n", unit);
+        foreach (var line in new[] { "Type=notify", "User=root", $"ReadWritePaths={root}/services", "TimeoutStartSec=900", "ProtectSystem=strict",
+                     "CapabilityBoundingSet=CAP_CHOWN CAP_FOWNER CAP_DAC_OVERRIDE", "After=network-online.target docker.service podman.socket" })
+            Assert.Contains(line + "\n", unit);
+
+        // before the install wrote the settings, the unit names the default folder
+        (code, unit, _) = await Run("service", "unit", "--settings", Path.Combine(root, "none.yaml"));
+        Assert.Equal(0, code);
+        Assert.Contains("ReadWritePaths=/etc/dbdatakit\n", unit);
     }
 }

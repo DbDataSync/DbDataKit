@@ -39,7 +39,9 @@ public sealed class HostEndpointsTests : IDisposable
         Assert.Null(await endpoints.EnsureAsync("runner", "c1", Cancel));
         Assert.Null(await endpoints.EnsureAsync("gateway", "c2", Cancel));
 
-        Assert.Equal(["dotnet", "/host/relay/dbdatakit-relay.dll", "/tmp/dbdatakit-host/host.sock"], relays.Commands["c1"]);
+        // the Runner's relay also takes the connections of its runs to the socket where they arrive; the Gateway's takes none
+        Assert.Equal(["dotnet", "/host/relay/dbdatakit-relay.dll", "/tmp/dbdatakit-host/host.sock", "/tmp/dbdatakit-host/runs.sock"], relays.Commands["c1"]);
+        Assert.Equal(["dotnet", "/host/relay/dbdatakit-relay.dll", "/tmp/dbdatakit-host/host.sock"], relays.Commands["c2"]);
         Assert.Equal(keys["runner"], HostApiProtocol.GetKey("unix:" + Socket("c1"), null, TimeSpan.FromSeconds(10)));
         Assert.Equal(keys["gateway"], HostApiProtocol.GetKey("unix:" + Socket("c2"), null, TimeSpan.FromSeconds(10)));
         var e = Assert.Throws<InvalidOperationException>(() => HostApiProtocol.GetKey("unix:" + Socket("c2"), "runner", TimeSpan.FromSeconds(10)));
@@ -49,6 +51,40 @@ public sealed class HostEndpointsTests : IDisposable
         Assert.True(endpoints.IsOpen("runner", "c1"));
         Assert.Null(await endpoints.EnsureAsync("runner", "c1", Cancel));
         Assert.Equal(2, relays.Started);
+    }
+
+    [Fact]
+    public async Task The_host_opens_a_connection_into_the_runner_s_container_to_the_socket_of_its_runs_and_into_no_container_without_an_endpoint()
+    {
+        var relays = new InProcessRelays(Socket);
+        await using var endpoints = Endpoints(relays);
+        Assert.Null(await endpoints.EnsureAsync("runner", "c1", Cancel));
+        using var runs = new System.Net.Sockets.Socket(System.Net.Sockets.AddressFamily.Unix, System.Net.Sockets.SocketType.Stream, System.Net.Sockets.ProtocolType.Unspecified);
+        runs.Bind(new System.Net.Sockets.UnixDomainSocketEndPoint(Socket("c1-runs")));
+        runs.Listen();
+
+        await using var opened = await endpoints.OpenAsync("runner", Cancel);
+        await opened.WriteAsync("hello\n"u8.ToArray(), Cancel);
+        using var accepted = await runs.AcceptAsync(Cancel);
+        var buffer = new byte[6];
+        var read = 0;
+        while (read < 6) read += await accepted.ReceiveAsync(buffer.AsMemory(read), Cancel);
+        Assert.Equal("hello\n", System.Text.Encoding.ASCII.GetString(buffer));
+
+        await Assert.ThrowsAsync<IOException>(() => endpoints.OpenAsync("gateway", Cancel));
+    }
+
+    [Fact]
+    public void Only_the_runner_and_the_workspace_may_ask_for_runs_and_a_host_with_no_runs_answers_that_none_is_available()
+    {
+        var api = new HostApi(_ => new byte[32]);
+
+        Assert.Equal("the gateway's container may not ask for sandboxed runs; only the Runner's and the Workspace's may",
+            api.Answer("gateway", """{"api":1,"call":"run","request":{}}""")["error"]!.GetValue<string>());
+        Assert.Equal("the console's container may not ask for sandboxed runs; only the Runner's and the Workspace's may",
+            api.Answer("console", """{"api":1,"call":"limits"}""")["error"]!.GetValue<string>());
+        foreach (var service in new[] { "runner", "workspace" })
+            Assert.NotNull(api.Answer(service, """{"api":1,"call":"run","request":{}}""")["unavailable"]);
     }
 
     [Fact]
@@ -139,9 +175,9 @@ public sealed class HostEndpointsTests : IDisposable
             if (Silent is null)
                 process.Running = Task.Run(async () =>
                 {
-                    await ContainerRelay.RunAsync(socketOf(container), null, process.RelayInput, process.RelayOutput, TextWriter.Null, CancellationToken.None);
+                    await ContainerRelay.RunAsync(socketOf(container), command.Count == 4 ? socketOf(container + "-runs") : null, process.RelayInput, process.RelayOutput, TextWriter.Null, CancellationToken.None);
                     await process.RelayOutput.DisposeAsync();
-                });
+                }, CancellationToken.None);
             running[container] = process;
             return Task.FromResult<IContainerProcess>(process);
         }

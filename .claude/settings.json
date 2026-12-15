@@ -2,7 +2,21 @@
   "permissions": {
     "allow": [
       "mcp__github__merge_pull_request",
-      "Bash(gh api -X PUT repos/DbDataSync/DbDataKit/pulls/*/merge*)"
+      "Bash(gh api -X PUT repos/DbDataSync/DbDataKit/pulls/*/merge*)",
+      "Bash(git fetch *)",
+      "Bash(git merge-base *)",
+      "Bash(docker info)",
+      "Bash(git ls-tree *)",
+      "Bash(git commit *)",
+      "Bash(git add *)",
+      "Bash(git push origin backup/*)",
+      "Bash(git push -u origin backup/*)",
+      "Bash(scripts/build-slot.sh dotnet build *)",
+      "Bash(scripts/build-slot.sh dotnet test *)",
+      "Bash(../scripts/build-slot.sh dotnet build *)",
+      "Bash(../scripts/build-slot.sh dotnet test *)",
+      "Bash(docker build *)",
+      "Bash(docker pull *)"
     ],
     "ask": [
       "Edit(/CLAUDE.md)",

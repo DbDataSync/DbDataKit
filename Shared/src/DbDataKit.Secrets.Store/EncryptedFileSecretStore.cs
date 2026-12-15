@@ -33,7 +33,7 @@ public sealed record SecretInfo(SecretName Name, DateTimeOffset Updated, string 
 /// another name does not decrypt. The data key comes from an <see cref="IKeySource"/> (a key ring, or a key the platform provides); the key id is kept beside each value so keys can be rotated.
 /// Writes go to a restricted temporary file that replaces the store atomically, under a lock that holds across processes. It answers <c>secret:</c> references in the resolver chain.
 /// </summary>
-public sealed partial class EncryptedFileSecretStore : ISecretStore, ISecretProvider, ISecretAdmin
+public sealed partial class EncryptedFileSecretStore : ISecretStore, ISecretProvider, ISecretAdmin, IDisposable
 {
     public const string FileName = "secrets.yaml";
     private const int NonceLength = 12, TagLength = 16;
@@ -46,6 +46,8 @@ public sealed partial class EncryptedFileSecretStore : ISecretStore, ISecretProv
     private readonly string[] _identities;
     private readonly TimeProvider _clock;
     private readonly SemaphoreSlim _gate = new(1, 1);
+
+    public void Dispose() => _gate.Dispose();
 
     /// <param name="directory">The store directory (<c>&lt;data&gt;/secrets</c>), created restricted if it is not there.</param>
     /// <param name="keys">Where the data keys come from.</param>

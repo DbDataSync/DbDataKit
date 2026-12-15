@@ -13,14 +13,26 @@ namespace DbDataKit.Secrets.Store;
 /// <list type="bullet">
 /// <item><c>{"api":1,"call":"key"}</c> answers <c>{"key":"&lt;base64 of 32 bytes&gt;"}</c>, the key the host derives for this container's service;
 /// a request that adds <c>"service":"runner"</c> is answered only when it names the caller's own service.</item>
+/// <item><c>{"api":1,"call":"state"}</c> answers <c>{"state":{"engine":"postgres","connection":"Host=db;Database=dbdatakit"}}</c>, the state database
+/// the host's settings name, with no login and no password, or <c>{"state":null}</c> when they name none.</item>
 /// <item>Any refusal is <c>{"error":"&lt;why&gt;"}</c>, and the connection stays open for the next request.</item>
 /// </list>
+/// A request names the version of the API it is written for. The host answers its own version and the one before it, so an image works with the host
+/// of its release and with the host of the release before. A client asks in <see cref="Version"/>; a host that speaks only
+/// <see cref="PreviousVersion"/> refuses that, and the client asks again in the previous version (<see cref="OlderVersion"/>) and keeps to it for
+/// that endpoint.
 /// Design: docs/host-service.md#the-host-api
 /// </summary>
 public static class HostApiProtocol
 {
     /// <summary>The version of the host API this build speaks; a request names it as <c>api</c> (docs/formats.json: <c>host-api</c>).</summary>
-    public const int Version = 1;
+    public const int Version = 2;
+
+    /// <summary>The version before <see cref="Version"/>, which the host still answers and a client falls back to with a host of the release before.</summary>
+    public const int PreviousVersion = 1;
+
+    // the version each endpoint's host answered, once a client had to fall back to the previous one
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, int> Agreed = new(StringComparer.Ordinal);
 
     /// <summary>The variable the host sets in each service container to the endpoint, such as <c>unix:/tmp/dbdatakit-host/host.sock</c>. It names where the key is asked for and holds no key.</summary>
     public const string VariableName = "DBDATAKIT_HOST_ENDPOINT";
@@ -51,9 +63,82 @@ public static class HostApiProtocol
     /// <param name="wait">How long to wait for the endpoint.</param>
     public static byte[] GetKey(string endpoint, string? service, TimeSpan wait)
     {
-        var path = SocketPath(endpoint);
         var request = new JsonObject { ["api"] = Version, ["call"] = "key" };
         if (service is not null) request["service"] = service;
+        var answer = Ask(endpoint, request, wait, "its key");
+        var text = answer["key"] is JsonValue k && k.TryGetValue<string>(out var s) ? s : null;
+        byte[] key;
+        try
+        {
+            key = Convert.FromBase64String(text ?? "");
+        }
+        catch (FormatException e)
+        {
+            throw new InvalidDataException($"The host service's answer on {endpoint} holds no key in base64.", e);
+        }
+        if (key.Length != KeyRing.KeyLength)
+        {
+            CryptographicOperations.ZeroMemory(key);
+            throw new InvalidDataException($"The host service's answer on {endpoint} holds a key of {key.Length} bytes, not {KeyRing.KeyLength}.");
+        }
+        return key;
+    }
+
+    /// <summary>
+    /// Asks the host for the state database its settings name for this container's service (the call <c>state</c>): the engine and a connection that
+    /// names the server and the database, with no login and no password. Null when the host's settings name no state database. Waits for the
+    /// endpoint as <see cref="GetKey"/> does.
+    /// Design: docs/host-service.md#the-state-database
+    /// </summary>
+    public static HostGivenState? GetState(string endpoint, TimeSpan wait)
+    {
+        var answer = Ask(endpoint, new JsonObject { ["api"] = Version, ["call"] = "state" }, wait, "its state database");
+        if (answer["state"] is not JsonObject state) return null;
+        var engine = state["engine"] is JsonValue e && e.TryGetValue<string>(out var engineText) ? engineText : null;
+        var connection = state["connection"] is JsonValue c && c.TryGetValue<string>(out var connectionText) ? connectionText : null;
+        if (string.IsNullOrWhiteSpace(engine) || string.IsNullOrWhiteSpace(connection))
+            throw new InvalidDataException($"The host service's answer on {endpoint} names a state database without its engine or its connection.");
+        return new HostGivenState(engine, connection);
+    }
+
+    /// <summary>
+    /// Asks the host how the services it runs are (the call <c>health</c>, version 2): this container's own service, or every service the host runs
+    /// when the caller is the console's container. Waits for the endpoint as <see cref="GetKey"/> does.
+    /// Design: docs/host-service.md#the-host-api
+    /// </summary>
+    public static IReadOnlyList<HostServiceHealth> GetHealth(string endpoint, TimeSpan wait)
+    {
+        var answer = Ask(endpoint, new JsonObject { ["api"] = Version, ["call"] = "health" }, wait, "the health of its services");
+        if (answer["services"] is not JsonArray services)
+            throw new InvalidDataException($"The host service's answer on {endpoint} lists no services: {answer.ToJsonString()}");
+        return [.. services.OfType<JsonObject>().Select(s => new HostServiceHealth(Text(s, "service") ?? "", Text(s, "image"), Text(s, "state"), Text(s, "health"), Text(s, "problem")))];
+    }
+
+    /// <summary>
+    /// Asks the host for the last <paramref name="lines"/> lines of this container's own output (the call <c>logs</c>, version 2), as the container
+    /// platform keeps it. Waits for the endpoint as <see cref="GetKey"/> does.
+    /// </summary>
+    /// <param name="endpoint">The endpoint, <c>unix:&lt;path&gt;</c>.</param>
+    /// <param name="lines">How many of the last lines, from 1 to 1000.</param>
+    /// <param name="service">The service whose output is asked for, or null for the caller's own; the host refuses any other.</param>
+    /// <param name="wait">How long to wait for the endpoint.</param>
+    public static string GetLogs(string endpoint, int lines, string? service, TimeSpan wait)
+    {
+        var request = new JsonObject { ["api"] = Version, ["call"] = "logs", ["lines"] = lines };
+        if (service is not null) request["service"] = service;
+        var answer = Ask(endpoint, request, wait, "its output");
+        return Text(answer, "logs") ?? throw new InvalidDataException($"The host service's answer on {endpoint} holds no output: {answer.ToJsonString()}");
+    }
+
+    private static string? Text(JsonObject node, string name) => node[name] is JsonValue v && v.TryGetValue<string>(out var text) ? text : null;
+
+    /// <summary>
+    /// One request to the host, and its answer. While the endpoint is not there yet, or closes before it answers, it tries again until
+    /// <paramref name="wait"/> has passed; a refusal from the host throws at once, naming <paramref name="what"/> the container asked for.
+    /// </summary>
+    public static JsonObject Ask(string endpoint, JsonObject request, TimeSpan wait, string what)
+    {
+        var path = SocketPath(endpoint);
         var until = DateTime.UtcNow + wait;
         Exception? last = null;
         while (true)
@@ -61,7 +146,15 @@ public static class HostApiProtocol
             JsonObject? answer = null;
             try
             {
+                var version = VersionFor(path);
+                request["api"] = version;
                 answer = Call(path, request);
+                if (answer is not null && OlderVersion(answer, version) is { } older)
+                {
+                    Remember(path, older);
+                    request["api"] = older;
+                    answer = Call(path, request);
+                }
             }
             catch (Exception e) when (e is SocketException or IOException)
             {
@@ -70,23 +163,8 @@ public static class HostApiProtocol
             if (answer is not null)
             {
                 if (answer["error"] is JsonValue error)
-                    throw new InvalidOperationException($"The host service refused this container its key: {error.GetValue<string>()}");
-                var text = answer["key"] is JsonValue k && k.TryGetValue<string>(out var s) ? s : null;
-                byte[] key;
-                try
-                {
-                    key = Convert.FromBase64String(text ?? "");
-                }
-                catch (FormatException e)
-                {
-                    throw new InvalidDataException($"The host service's answer on {endpoint} holds no key in base64.", e);
-                }
-                if (key.Length != KeyRing.KeyLength)
-                {
-                    CryptographicOperations.ZeroMemory(key);
-                    throw new InvalidDataException($"The host service's answer on {endpoint} holds a key of {key.Length} bytes, not {KeyRing.KeyLength}.");
-                }
-                return key;
+                    throw new InvalidOperationException($"The host service refused this container {what}: {error.GetValue<string>()}");
+                return answer;
             }
             if (DateTime.UtcNow >= until)
                 throw new IOException($"The host service's endpoint {endpoint} did not answer within {wait.TotalSeconds:0} seconds ({last?.Message ?? "it closed the connection"}); the host starts it in the container just after the container starts.", last);
@@ -113,6 +191,28 @@ public static class HostApiProtocol
         }
     }
 
+    /// <summary>The version to ask the host at <paramref name="path"/> in: <see cref="Version"/>, or the previous one once that host refused it.</summary>
+    public static int VersionFor(string path) => Agreed.GetValueOrDefault(path, Version);
+
+    /// <summary>Keeps <paramref name="version"/> as the one the host at <paramref name="path"/> answers, for the rest of this process.</summary>
+    public static void Remember(string path, int version) => Agreed[path] = version;
+
+    /// <summary>
+    /// The version to ask again in when <paramref name="answer"/> refused a request of version <paramref name="asked"/> because the host speaks only
+    /// the version before it; null for any other answer. A host of version 2 or later names the versions it speaks in <c>versions</c>; a host of
+    /// version 1 names its one version in its words only (<c>this host speaks version 1 of the host API, and the request names 2</c>).
+    /// </summary>
+    public static int? OlderVersion(JsonObject answer, int asked)
+    {
+        if (asked != Version || answer["error"] is not JsonValue error || !error.TryGetValue<string>(out var why)) return null;
+        if (answer["versions"] is JsonArray versions)
+        {
+            var spoken = versions.Select(v => v is JsonValue n && n.TryGetValue<int>(out var number) ? number : 0).ToList();
+            return !spoken.Contains(Version) && spoken.Contains(PreviousVersion) ? PreviousVersion : null;
+        }
+        return why.StartsWith($"this host speaks version {PreviousVersion} of the host API,", StringComparison.Ordinal) ? PreviousVersion : null;
+    }
+
     /// <summary>Reads one line of at most <see cref="MaxLine"/> bytes, without its newline; null when the stream ends first.</summary>
     public static string? ReadLine(Stream stream)
     {
@@ -127,6 +227,19 @@ public static class HostApiProtocol
         }
     }
 }
+
+/// <summary>One service as the host API's call <c>health</c> reports it.</summary>
+/// <param name="Service">The service's short name (<c>runner</c>), or <c>state</c> for the state database the host starts.</param>
+/// <param name="Image">The image the host's settings name for it, pinned by digest.</param>
+/// <param name="State">Its container's state: <c>running</c>, <c>exited</c>, <c>created</c> or <c>other</c>; null when it has no container.</param>
+/// <param name="Health">The last result of its image's health check (<c>healthy</c>, <c>unhealthy</c>, <c>starting</c>), or null.</param>
+/// <param name="Problem">Why the host did not start it, such as a host folder its check refused, or null.</param>
+public sealed record HostServiceHealth(string Service, string? Image, string? State, string? Health, string? Problem);
+
+/// <summary>The state database the host's settings name, as the host API gives it to a service container.</summary>
+/// <param name="Engine">The engine as the host's settings write it: <c>postgres</c> or <c>sqlserver</c>.</param>
+/// <param name="Connection">The connection string of the server and the database, with no login and no password: the service adds its own login and the reference to its password.</param>
+public sealed record HostGivenState(string Engine, string Connection);
 
 /// <summary>
 /// Key protection kind 4: a data key of the key ring wrapped with AES-256-GCM under a key the host service gives this container through its endpoint

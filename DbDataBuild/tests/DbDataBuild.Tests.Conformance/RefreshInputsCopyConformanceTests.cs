@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using Xunit;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Conformance;
 
@@ -25,7 +26,7 @@ public partial class CopyConformanceTests
                 "loads:\n  window:\n    strategy: delete_insert_by_range\n    column: day\n    params: {start: DATE, end: DATE}\n    inputs:\n" +
                 "      start: {resolver: {source: \"SELECT min(day) FROM src.events WHERE day >= DATE '2026-03-01'\"}}\n" +
                 "      end: {resolver: {expression: \"DATE '2026-03-04'\"}}\n");
-            await from.ExecAsync(origin == "postgres" ? "CREATE SCHEMA src" : "EXEC('CREATE SCHEMA src')");
+            await from.ExecAsync(origin == EngineNames.Postgres ? "CREATE SCHEMA src" : "EXEC('CREATE SCHEMA src')");
             await from.ExecAsync($"CREATE TABLE src.events ({from.QuoteIdent("id")} BIGINT NOT NULL, {from.QuoteIdent("day")} DATE NOT NULL)");
             await from.ExecAsync("INSERT INTO src.events VALUES " + string.Join(", ", Enumerable.Range(0, 8).Select(i => $"({i + 1}, '{new DateTime(2026, 2, 27).AddDays(i):yyyy-MM-dd}')")));      // 02-27 .. 03-06
 
@@ -44,7 +45,7 @@ public partial class CopyConformanceTests
             Assert.Contains("start", File.ReadAllText(planFile.Replace(".plan.yml", ".plan.md")));
 
             Ok(pair.Cli("connection", "deploy", "--apply-plan", planFile), "apply");
-            Assert.Equal(["2026-03-01", "2026-03-02", "2026-03-03"], await toEngine.RowsAsync(origin == "postgres" ? "SELECT CAST(day AS VARCHAR(10)) FROM dst.events ORDER BY day" : "SELECT CAST(day AS VARCHAR(10)) FROM dst.events ORDER BY day"));
+            Assert.Equal(["2026-03-01", "2026-03-02", "2026-03-03"], await toEngine.RowsAsync(origin == EngineNames.Postgres ? "SELECT CAST(day AS VARCHAR(10)) FROM dst.events ORDER BY day" : "SELECT CAST(day AS VARCHAR(10)) FROM dst.events ORDER BY day"));
             Assert.Empty(await toEngine.RowsAsync("SELECT 1 FROM information_schema.tables WHERE table_name LIKE 'stg_dst%'"));
         }
         finally { try { Directory.Delete(dir, true); } catch (IOException) { } }

@@ -7,6 +7,7 @@ using DbDataGateway.Tests.Support;
 using Grpc.Core;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataGateway.Tests.Flight;
 
@@ -54,21 +55,21 @@ public sealed class PostgresFlightTests : IAsyncLifetime
             ["Gateway:Compression:Codec"] = "zstd",
         };
 
-        settings["Gateway:DataSources:pg_rw:Provider"] = "postgres";
+        settings["Gateway:DataSources:pg_rw:Provider"] = EngineNames.Postgres;
         settings["Gateway:DataSources:pg_rw:ConnectionString"] = PostgresEnv.ConnectionString();
         settings["Gateway:DataSources:pg_rw:AllowWrites"] = "true";
 
         // read-only, strict classifier: the statement text is checked, and the session is read-only too
-        settings["Gateway:DataSources:pg_ro:Provider"] = "postgres";
+        settings["Gateway:DataSources:pg_ro:Provider"] = EngineNames.Postgres;
         settings["Gateway:DataSources:pg_ro:ConnectionString"] = PostgresEnv.ConnectionString();
         settings["Gateway:DataSources:pg_ro:Classifier"] = "strict";
 
         // read-only with the classifier off: only the session stands between a write and the table
-        settings["Gateway:DataSources:pg_off:Provider"] = "postgres";
+        settings["Gateway:DataSources:pg_off:Provider"] = EngineNames.Postgres;
         settings["Gateway:DataSources:pg_off:ConnectionString"] = PostgresEnv.ConnectionString();
         settings["Gateway:DataSources:pg_off:Classifier"] = "off";
 
-        settings["Gateway:DataSources:pg_pass:Provider"] = "postgres";
+        settings["Gateway:DataSources:pg_pass:Provider"] = EngineNames.Postgres;
         settings["Gateway:DataSources:pg_pass:PassThrough"] = "true";
         settings["Gateway:DataSources:pg_pass:ConnectionString"] = PostgresEnv.WithoutLogin();
         settings["Gateway:DataSources:pg_pass:Classifier"] = "strict";

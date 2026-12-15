@@ -7,6 +7,7 @@ using DuckDB.NET.Data;
 using Microsoft.Data.SqlClient;
 using Npgsql;
 using DbDataKit.Secrets;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Execution;
 
@@ -104,14 +105,14 @@ public sealed class LoginSettings
         FromEnvironment(connection, connection, login, env);
 
     /// <summary>For the command header (DESIGN.md 9.1): which variable and which user, never the password or the rest of the string.</summary>
-    public string Describe() => $"{(Engine == "duckdb" ? "DuckDB file, read-only" : Engine == "odbc" ? $"ODBC, {User ?? "the driver's own credentials"}" : Engine == "flightsql" ? FlightSqlDescription() : User ?? "integrated/default")} ({Variable})";
+    public string Describe() => $"{(Engine == EngineNames.DuckDb ? "DuckDB file, read-only" : Engine == EngineNames.Odbc ? $"ODBC, {User ?? "the driver's own credentials"}" : Engine == EngineNames.FlightSql ? FlightSqlDescription() : User ?? "integrated/default")} ({Variable})";
 
     /// <summary>Where the login goes, when it is a network address that is safe to show (`host:port` of a Flight SQL login); null otherwise, and when the value cannot be read.</summary>
     public string? Target
     {
         get
         {
-            if (Engine != "flightsql") return null;
+            if (Engine != EngineNames.FlightSql) return null;
             try { return FlightSqlLogin.Parse(ConnectionString).HostAndPort; }
             catch (FlightSqlLoginException) { return null; }
         }
@@ -130,10 +131,10 @@ public sealed class LoginSettings
         {
             try
             {
-                if (Engine == "duckdb") return null;                              // a file has no user
-                if (Engine == "odbc") return OdbcLogin.UserOf(ConnectionString);
-                if (Engine == "flightsql") return FlightSqlLogin.UserOf(ConnectionString);
-                if (Engine == "postgres") return new NpgsqlConnectionStringBuilder(ConnectionString).Username;
+                if (Engine == EngineNames.DuckDb) return null;                              // a file has no user
+                if (Engine == EngineNames.Odbc) return OdbcLogin.UserOf(ConnectionString);
+                if (Engine == EngineNames.FlightSql) return FlightSqlLogin.UserOf(ConnectionString);
+                if (Engine == EngineNames.Postgres) return new NpgsqlConnectionStringBuilder(ConnectionString).Username;
                 var b = new SqlConnectionStringBuilder(ConnectionString);
                 return string.IsNullOrEmpty(b.UserID) ? null : b.UserID;
             }
@@ -144,7 +145,7 @@ public sealed class LoginSettings
     /// <summary>Opens the read side of this login as a row source. Internal on purpose: the way to it is <see cref="ReadSession"/>.</summary>
     internal async Task<IRowSource> OpenRowSourceAsync(CancellationToken ct)
     {
-        if (Engine == "flightsql")
+        if (Engine == EngineNames.FlightSql)
         {
             if (Login == Login.Write) throw new InvalidOperationException("A Flight SQL connection is only read.");
             var flight = await FlightSqlRowSource.ConnectAsync(ConnectionString, ct);
@@ -154,8 +155,8 @@ public sealed class LoginSettings
         var connection = await OpenAsync(ct);
         return Engine switch
         {
-            "duckdb" => new DuckDbRowSource(connection, Dialect.Parameters),
-            "odbc" => new OdbcRowSource((System.Data.Odbc.OdbcConnection)connection, Dialect.Parameters, ConnectionString, Dialect),
+            EngineNames.DuckDb => new DuckDbRowSource(connection, Dialect.Parameters),
+            EngineNames.Odbc => new OdbcRowSource((System.Data.Odbc.OdbcConnection)connection, Dialect.Parameters, ConnectionString, Dialect),
             _ => new AdoRowSource(connection, Dialect.Parameters),
         };
     }
@@ -163,8 +164,8 @@ public sealed class LoginSettings
     /// <summary>Opens a connection of the right provider. Internal on purpose: the write side is reached only through <see cref="MutationGate"/>, the read side through <see cref="ReadSession"/>.</summary>
     internal async Task<DbConnection> OpenAsync(CancellationToken ct)
     {
-        if (Engine == "duckdb") return await OpenDuckDbAsync(ct);
-        if (Engine == "odbc") return await OpenOdbcAsync(ct);
+        if (Engine == EngineNames.DuckDb) return await OpenDuckDbAsync(ct);
+        if (Engine == EngineNames.Odbc) return await OpenOdbcAsync(ct);
         // The connection string is composed by the engine's shared provider: the login's string with the connection file's TLS settings over it, and for a read login the session-level read-only recipe (a second layer; the login's
         // permissions are the real one). The provider makes the connection; it is opened here so a failure reaches the tool's own failure sentences as the driver raised it.
         var (provider, role, context, login) = Prepare();
@@ -181,13 +182,13 @@ public sealed class LoginSettings
 
     private (IDbProvider Provider, LoginRole Role, ConnectionContext Context, ResolvedLogin Login) Prepare()
     {
-        IDbProvider provider = Engine == "postgres" ? Postgres : SqlServer;
+        IDbProvider provider = Engine == EngineNames.Postgres ? Postgres : SqlServer;
         var role = Login == Login.Read ? LoginRole.Read : LoginRole.Write;
         var definition = new ConnectionDefinition
         {
-            Name = Connection, Engine = Engine == "postgres" ? "postgres" : "sqlserver", Access = ReadOnly ? AccessMode.Readonly : AccessMode.Readwrite,
+            Name = Connection, Engine = Engine == EngineNames.Postgres ? EngineNames.Postgres : EngineNames.SqlServer, Access = ReadOnly ? AccessMode.Readonly : AccessMode.Readwrite,
             Tls = Tls ?? DefaultTls ?? new TlsSpec(),
-            Properties = Engine == "postgres" ? [] : new() { ["Application Name"] = Login == Login.Read ? $"{ProductInfo.Cli}-read" : $"{ProductInfo.Cli}-write" },
+            Properties = Engine == EngineNames.Postgres ? [] : new() { ["Application Name"] = Login == Login.Read ? $"{ProductInfo.Cli}-read" : $"{ProductInfo.Cli}-write" },
         };
         var login = new ResolvedLogin(role, AuthMode.Sql, "env:" + Variable) { ConnectionString = SecretValue.From(ConnectionString) };
         return (provider, role, new ConnectionContext { Definition = definition, Login = login, Role = role }, login);

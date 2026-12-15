@@ -1,5 +1,6 @@
 using System.Text;
 using DbDataKit.Semantic.Abstractions;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataKit.Semantic.Tests;
 
@@ -69,7 +70,7 @@ public class EmitterGoldenTests
         using var standIn = new DuckDbStandInExecutor(ConformanceTests.Seed);
         var recorder = new Recorder(standIn);
         ConformanceTests.RunFixture("level1/62_quarter_buckets.json", "native", recorder, catalog: EngineConformanceTests.PostgresCatalog);
-        var queries = recorder.Queries.Where(q => q.Native.Dialect == "postgres").ToList();
+        var queries = recorder.Queries.Where(q => q.Native.Dialect == EngineNames.Postgres).ToList();
         Assert.NotEmpty(queries);
         Assert.All(queries, query =>
         {

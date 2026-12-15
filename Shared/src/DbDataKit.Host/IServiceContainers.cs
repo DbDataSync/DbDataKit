@@ -48,12 +48,43 @@ public interface IServiceContainers
     /// exit code and output. The host runs only the service's own program this way, such as the console's <c>setup invite</c>.
     /// </summary>
     Task<(int ExitCode, string Stdout, string Stderr)> ExecAsync(string id, IReadOnlyList<string> command, CancellationToken cancel);
+
+    /// <summary>
+    /// Runs <paramref name="command"/> in the running container as the container's own account, with <paramref name="input"/> on its standard input,
+    /// and returns its exit code and output. The host gives a secret to a command only this way, never in its arguments, a variable or a file: a
+    /// service's <c>secret set --stdin</c>, or the SQL that sets a login's password in the state container.
+    /// </summary>
+    Task<(int ExitCode, string Stdout, string Stderr)> ExecAsync(string id, IReadOnlyList<string> command, ReadOnlyMemory<byte> input, CancellationToken cancel);
+
+    /// <summary>
+    /// Creates the state database's container, not started yet, with the host's fixed options for it and the networks and volume the spec names (made
+    /// when missing), and returns its id.
+    /// </summary>
+    Task<string> CreateAsync(StateContainerSpec spec, CancellationToken cancel);
+}
+
+/// <summary>
+/// The output a container platform keeps of each container, which the host gives a service of its own container only (the host API's call
+/// <c>logs</c>). A platform that keeps none does not implement it.
+/// Design: docs/host-service.md#what-each-container-may-ask
+/// </summary>
+public interface IContainerLogs
+{
+    /// <summary>The last <paramref name="lines"/> lines of the container's output, both streams in the order it wrote them.</summary>
+    Task<string> TailAsync(string id, int lines, CancellationToken cancel);
 }
 
 /// <summary>An image on the machine.</summary>
 /// <param name="Id">The platform's id of the image.</param>
 /// <param name="User">The image's <c>USER</c>, as it wrote it (<c>10103:10103</c>), or empty.</param>
-public sealed record ServiceImage(string Id, string User);
+public sealed record ServiceImage(string Id, string User)
+{
+    /// <summary>The folders the image declares as volumes (<c>VOLUME</c>), such as a database image's data folder.</summary>
+    public IReadOnlyList<string> Volumes { get; init; } = [];
+
+    /// <summary>The names by digest the platform knows the image by (<c>ghcr.io/example/dbdatakit-runner@sha256:...</c>); empty for an image built here.</summary>
+    public IReadOnlyList<string> RepoDigests { get; init; } = [];
+}
 
 /// <summary>What the platform says of one container.</summary>
 /// <param name="Id">The platform's id.</param>
@@ -102,12 +133,6 @@ public enum ServiceContainerState
 public sealed record ServiceContainerSpec(
     string Service, string Name, string Image, string User, string HostFolder, string Volume, IReadOnlyList<string> Networks, IReadOnlyList<int> Publish, string Host)
 {
-    /// <summary>
-    /// The variables the container gets beside its image's own, as <c>NAME=value</c>: the host's fixed ones for the service
-    /// (<see cref="HostedService.FixedVariables"/>), never one from the settings file.
-    /// </summary>
-    public IReadOnlyList<string> Variables { get; init; } = [];
-
     /// <summary>The label that marks a container, volume or network the host made; its value is the host's prefix.</summary>
     public const string HostLabel = "dbdatakit.host";
 
@@ -130,6 +155,12 @@ public sealed record ServiceContainerSpec(
     public string? RelayFolder { get; init; }
 
     /// <summary>
+    /// The program the container runs in place of its image's own, or null for the image's. The host gives one only to a short-lived container that
+    /// runs nothing of the service and in which the host runs one of the service's commands.
+    /// </summary>
+    public IReadOnlyList<string>? Entrypoint { get; init; }
+
+    /// <summary>
     /// A hash of everything the spec asks for. A running container whose label holds the same fingerprint is what the settings ask for, and the host
     /// adopts it; another fingerprint (a new image digest, another port) makes the host replace the container.
     /// </summary>
@@ -138,8 +169,9 @@ public sealed record ServiceContainerSpec(
         get
         {
             object[] parts = RelayFolder is null
-                ? [Service, Name, Image, User, HostFolder, Volume, Networks, Publish, Host, Variables]
-                : [Service, Name, Image, User, HostFolder, Volume, Networks, Publish, Host, Variables, RelayFolder];
+                ? [Service, Name, Image, User, HostFolder, Volume, Networks, Publish, Host]
+                : [Service, Name, Image, User, HostFolder, Volume, Networks, Publish, Host, RelayFolder];
+            if (Entrypoint is not null) parts = [.. parts, Entrypoint];
             var text = JsonSerializer.Serialize(parts);
             return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)))[..32];
         }

@@ -25,7 +25,7 @@ DbDataGateway/src/DbDataGateway.Server/Serving/GatewayAccessInspector.cs: 2
 DbDataGateway/src/DbDataGateway.Server/State/GroupMaskKey.cs: 1
 DbDataGateway/src/DbDataGateway.Server/State/GroupSessionKey.cs: 1
 DbDataKit/src/DbDataKit.Server/ConsoleDeploys.cs: 1
-DbDataKit/src/DbDataKit.Server/ConsoleStateConnections.cs: 2
+DbDataKit/src/DbDataKit.Server/ConsoleStateConnections.cs: 1
 DbDataRunner/tests/DbDataRunner.Tests/GroupTests.cs: 1
 DbDataRunner/tests/DbDataRunner.Tests/StagingServerTests.cs: 1
 DbDataStore/src/DbDataStore.Server/StoreConnections.cs: 5

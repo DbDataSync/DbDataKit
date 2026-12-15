@@ -2,6 +2,7 @@ using System.Runtime.CompilerServices;
 using DbDataSync.TestSupport;
 using MySqlConnector;
 using Xunit;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataSync.Drivers.MySql.Tests;
 
@@ -63,7 +64,7 @@ public abstract class MySqlFamilyReaderTypesTestsBase<TDatabase>(TDatabase db, s
 }
 
 [Trait("Category", "Integration")]
-public sealed class MySqlReaderTypesTests(MySqlTestDatabase db) : MySqlFamilyReaderTypesTestsBase<MySqlTestDatabase>(db, "mysql");
+public sealed class MySqlReaderTypesTests(MySqlTestDatabase db) : MySqlFamilyReaderTypesTestsBase<MySqlTestDatabase>(db, EngineNames.MySql);
 
 [Trait("Category", "Integration")]
-public sealed class MariaDbReaderTypesTests(MariaDbTestDatabase db) : MySqlFamilyReaderTypesTestsBase<MariaDbTestDatabase>(db, "mariadb");
+public sealed class MariaDbReaderTypesTests(MariaDbTestDatabase db) : MySqlFamilyReaderTypesTestsBase<MariaDbTestDatabase>(db, EngineNames.MariaDb);

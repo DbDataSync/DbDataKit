@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using DbDataKit.Jobs;
 using DbDataKit.Jobs.Api;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataKit.Runner.TestPackage;
 
@@ -336,7 +337,7 @@ public sealed class HostedSlots : Slots
 {
     public Slot<DbDataKit.Connections.Api.Files.IFilesConnection> Inbox { get; } = new("inbox", "sftp");
 
-    public Slot<DbDataKit.Connections.Api.Database.IDatabaseConnection> Warehouse { get; } = new("warehouse", "duckdb");
+    public Slot<DbDataKit.Connections.Api.Database.IDatabaseConnection> Warehouse { get; } = new("warehouse", EngineNames.DuckDb);
 
     public Slot<DbDataKit.Connections.Api.Http.IHttpConnection> Supplier { get; } = new("supplier", "http");
 
@@ -344,7 +345,7 @@ public sealed class HostedSlots : Slots
     public Slot<DbDataKit.Connections.Api.Http.IHttpConnection> Elsewhere { get; } = new("elsewhere", "http");
 
     /// <summary>Bound to a database whose secret connection string names another host than the one stored with it.</summary>
-    public Slot<DbDataKit.Connections.Api.Database.IDatabaseConnection> Moved { get; } = new("moved", "postgres");
+    public Slot<DbDataKit.Connections.Api.Database.IDatabaseConnection> Moved { get; } = new("moved", EngineNames.Postgres);
 }
 
 public sealed record HostedInput(string? ReleaseFile = null);
@@ -430,7 +431,7 @@ public sealed class SandboxProbeSlots : Slots
 {
     public Slot<DbDataKit.Connections.Api.Files.IFilesConnection> Inbox { get; } = new("inbox", "sftp");
 
-    public Slot<object> Direct { get; } = new("direct", "postgres");
+    public Slot<object> Direct { get; } = new("direct", EngineNames.Postgres);
 }
 
 public sealed record SandboxProbeInput(string? HostFile = null, string? Address = null);
@@ -448,6 +449,11 @@ public sealed class SandboxProbe : RunnerJob<SandboxProbeInput, NoProgress, Sand
         Console.WriteLine($"uid: {uid}");
         Console.WriteLine("variables: " + string.Join(",", Environment.GetEnvironmentVariables().Keys.Cast<string>().Order(StringComparer.Ordinal)));
         Console.WriteLine($"cwd: {Directory.GetCurrentDirectory()}");
+        var kerberos = new List<string>();
+        foreach (var folder in new[] { "/tmp", "/work", "/input", "/etc", "/var", "/root", "/home" }.Where(Directory.Exists))
+            kerberos.AddRange(Directory.EnumerateFiles(folder, "*", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true })
+                .Where(f => Path.GetFileName(f) is var name && (name.EndsWith(".keytab", StringComparison.Ordinal) || name.StartsWith("krb5cc", StringComparison.Ordinal))));
+        Console.WriteLine("kerberos files: " + (kerberos.Count == 0 ? "none" : string.Join(",", kerberos)));
         if (Input.HostFile is { Length: > 0 } hostFile)
         {
             try

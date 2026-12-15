@@ -6,6 +6,7 @@ using DbDataGateway.Tests.Support;
 using DbDataKit.Telemetry;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataGateway.Tests.Flight;
 
@@ -33,7 +34,7 @@ public sealed class GatewayTelemetryTests : IAsyncLifetime
             ["Gateway:Compression:Mode"] = "None",
             ["Gateway:Telemetry:Enabled"] = "true",
             ["Gateway:Telemetry:Endpoint"] = "http://127.0.0.1:1",
-            ["Gateway:DataSources:erp:Provider"] = "duckdb",
+            ["Gateway:DataSources:erp:Provider"] = EngineNames.DuckDb,
             ["Gateway:DataSources:erp:ConnectionString"] = "Data Source=:memory:",
             ["Gateway:DataSources:erp:Classifier"] = "off",
             ["Gateway:DataSources:erp:Groups:0"] = "finance",

@@ -1,6 +1,7 @@
 using System.Data;
 using DbDataBuild.Core;
 using DbDataBuild.State;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Execution;
 
@@ -164,7 +165,7 @@ public static partial class AuditLog
         var cols = $"{c("plan_id")}, {c("lane")}, {c("status")}, {c("applied_by")}, {c("git_commit")}, {c("applied_utc")}, {c("project_hash")}";
         // a plan that stopped and continued has several rows; take enough rows to hold `count` events
         var limit = Math.Max(count * 6, 30);
-        var sql = scope.Engine == "postgres"
+        var sql = scope.Engine == EngineNames.Postgres
             ? $"SELECT {cols} FROM {T(scope, "migration_log")} WHERE {c("connection")} = @connection ORDER BY {c("applied_utc")} DESC LIMIT {limit}"
             : $"SELECT TOP ({limit}) {cols} FROM {T(scope, "migration_log")} WHERE {c("connection")} = @connection ORDER BY {c("applied_utc")} DESC";
         var rows = await read.QueryAsync(sql, [Connection(scope)], ct);

@@ -17,6 +17,7 @@ using DbDataSync.TestSupport;
 using LibGit2Sharp;
 using Microsoft.Data.SqlClient;
 using Xunit;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataSync.TaskRunner.Tests;
 
@@ -28,10 +29,11 @@ namespace DbDataSync.TaskRunner.Tests;
 /// (<c>DBDATAKIT_TEST_POSTGRES_LOGICAL</c>, or the <c>DBDATAKIT_TEST_POSTGRES</c> of <c>env dbdatakit</c>).
 /// </summary>
 [Trait("Category", "Integration")]
+[System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1001", Justification = "xUnit calls DisposeAsync (IAsyncLifetime), which disposes these fields in the order the teardown needs.")]
 public sealed class ChangeApplyReplicationTests : IAsyncLifetime
 {
     private static readonly GitAuthor Author = new("Test", "test@example.com");
-    private static readonly string[] Engines = ["postgres", "mysql", "mariadb", "oracle", "sqlserver"];
+    private static readonly string[] Engines = [EngineNames.Postgres, EngineNames.MySql, EngineNames.MariaDb, EngineNames.Oracle, EngineNames.SqlServer];
 
     public static TheoryData<string> TargetEngines => [.. Engines];
 
@@ -73,6 +75,7 @@ public sealed class ChangeApplyReplicationTests : IAsyncLifetime
 
     public async Task DisposeAsync()
     {
+        _logs?.Dispose();
         if (_target is not null) await _target.DisposeAsync(_targetTable);
         _source.Dispose();
         await using var bootstrap = new SqlConnection(SqlServer);
@@ -375,7 +378,7 @@ public sealed class ChangeApplyReplicationTests : IAsyncLifetime
     [Fact]
     public async Task AnExistingMsSqlMergeConfiguration_KeepsRunningUnchanged_AndEndsWithTheSameRows()
     {
-        await SetUpReplicationAsync(ChangeApplyTargets.Make("sqlserver"), writer: MsSqlDriverKinds.Merge);
+        await SetUpReplicationAsync(ChangeApplyTargets.Make(EngineNames.SqlServer), writer: MsSqlDriverKinds.Merge);
         Assert.Equal(MsSqlDriverKinds.Merge, _config.LoadReplicationTask("ca-sync").ChangeProcessing.Writer.Kind);
         await SeedBothAsync();
         var start = await VersionAsync();

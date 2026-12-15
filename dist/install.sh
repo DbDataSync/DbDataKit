@@ -31,6 +31,8 @@ WITH_PDF_EXPORT=0
 EXPORT_SOURCE=''
 SYSTEMD_DIR=''
 INSTALL_DIR=''
+STATE_DATABASE=postgres
+STATE_DATABASE_GIVEN=0
 REPO="$DEFAULT_REPO"
 API_BASE='https://api.github.com'
 
@@ -44,7 +46,12 @@ Usage: install.sh [options]
   --dry-run           show what would be installed, change nothing
   --system            install for all users (/opt, /usr/local/bin); needs root. For a service on Linux it also makes the system user the service runs as
                       (named as the program, in the group dbdatakit) and writes its systemd unit (/etc/systemd/system/<program>.service), which runs as that
-                      user; start it with 'systemctl enable --now <program>'. Running it again changes nothing that is already in place
+                      user; start it with 'systemctl enable --now <program>'. Running it again changes nothing that is already in place.
+                      For the host service (dbdatakit) it writes /etc/dbdatakit/host.yaml from the release's images.json when there is none, and the unit
+                      /etc/systemd/system/dbdatakit.service, which runs as root; with the state database postgres it then starts the unit
+  --state-database <d>  for the host service, with --system: where the services keep their state. postgres (the default): a PostgreSQL container the
+                      host starts from the release's image, making each service's login itself, so the install starts the suite with nothing more to do.
+                      none: host.yaml names no state database and the unit is not started; name your own database server in host.yaml first
   --install-dir <d>   install into <d>
   --no-link           do not put the program on the PATH
   --announce-url <u>  the console's announce address (http://console:7801). With --system (root) it writes the systemd drop-in that sets DBDATAKIT_ANNOUNCE_URL for the
@@ -74,6 +81,7 @@ while [ $# -gt 0 ]; do
     --with-pdf-export) WITH_PDF_EXPORT=1; shift ;;
     --export-source) [ $# -ge 2 ] || die "--export-source needs a value"; EXPORT_SOURCE="$2"; shift 2 ;;
     --systemd-dir) [ $# -ge 2 ] || die "--systemd-dir needs a value"; SYSTEMD_DIR="$2"; shift 2 ;;
+    --state-database) [ $# -ge 2 ] || die "--state-database needs a value"; STATE_DATABASE="$2"; STATE_DATABASE_GIVEN=1; shift 2 ;;
     --sandbox-gvisor) SANDBOX_GVISOR=1; shift ;;
     --repo) [ $# -ge 2 ] || die "--repo needs a value"; REPO="$2"; shift 2 ;;
     --api-base) [ $# -ge 2 ] || die "--api-base needs a value"; API_BASE="$2"; shift 2 ;;
@@ -83,6 +91,16 @@ while [ $# -gt 0 ]; do
 done
 
 [ -z "$EXPORT_SOURCE" ] || [ "$WITH_PDF_EXPORT" = 1 ] || die "--export-source goes with --with-pdf-export."
+
+# the state database is named by the engine names connections use; the host starts a PostgreSQL container, and SQL Server only on a server of your own
+case "$STATE_DATABASE" in
+  postgres|none) ;;
+  sqlserver) die "--state-database sqlserver is not one the host starts yet: choose postgres, or none and name your SQL Server in /etc/dbdatakit/host.yaml's state: section." ;;
+  *) die "--state-database is postgres or none, not '$STATE_DATABASE'." ;;
+esac
+if [ "$STATE_DATABASE_GIVEN" = 1 ] && [ "${HOST_SERVICE:-0}" != 1 ]; then
+  echo "Note: $DISPLAY_NAME keeps its state where its own settings say; --state-database is for the host service (dbdatakit) and is ignored." >&2
+fi
 
 if [ -n "$ANNOUNCE_URL" ]; then
   # the address goes into a unit file: an http(s) address with nothing that systemd would read as syntax (white space, quotes, backslash, % and $)
@@ -171,12 +189,21 @@ ZIP_NAME="$PRODUCT-v$RELEASE_VERSION-$RID.zip"
 ZIP_URL="$(printf '%s' "$ASSETS" | awk -v n="/$ZIP_NAME" 'index($0, n) && substr($0, length($0) - length(n) + 1) == n { print; exit }')"
 SUMS_URL="$(printf '%s' "$ASSETS" | awk '/\/SHA256SUMS$/ { print; exit }')"
 [ -n "$ZIP_URL" ] && [ -n "$SUMS_URL" ] || die "Release $RELEASE_TAG has no $RID package ($ZIP_NAME)."
+# the host service's release lists the images of the same release, each by its digest
+IMAGES_URL=''
+if [ "${HOST_SERVICE:-0}" = 1 ]; then
+  IMAGES_URL="$(printf '%s' "$ASSETS" | awk '/\/images\.json$/ { print; exit }')"
+  [ -n "$IMAGES_URL" ] || die "Release $RELEASE_TAG has no images.json, the list of the images released with it."
+fi
 
 if [ "$DRY_RUN" = 1 ]; then
   suffix=''; [ "$RELEASE_PRE" = true ] && suffix=' [prerelease]'
   echo "$DISPLAY_NAME $RELEASE_VERSION ($RELEASE_TAG)$suffix"
   echo "  package   $ZIP_URL"
   echo "  checksums $SUMS_URL"
+  [ -z "$IMAGES_URL" ] || echo "  images    $IMAGES_URL"
+  if [ -n "$IMAGES_URL" ] && [ "$STATE_DATABASE" = postgres ]; then echo "  state     postgres, a container the host starts from the image images.json names"
+  elif [ -n "$IMAGES_URL" ]; then echo "  state     none: name your database server in host.yaml before the first start"; fi
   [ "$WITH_PDF_EXPORT" = 1 ] && [ "$EXPORT_COMPONENT" = 1 ] && echo "  then      $EXE export install --version $RELEASE_VERSION${EXPORT_SOURCE:+ --source $EXPORT_SOURCE}"
   exit 0
 fi
@@ -197,12 +224,20 @@ WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 fetch "$ZIP_URL" "$WORK/$ZIP_NAME"
 fetch "$SUMS_URL" "$WORK/SHA256SUMS"
-EXPECTED="$(awk -v n="$ZIP_NAME" '{ f=$2; sub(/\r$/, "", f); sub(/^\*/, "", f); if (f == n) { print tolower($1); exit } }' "$WORK/SHA256SUMS")"
-[ -n "$EXPECTED" ] || die "SHA256SUMS does not list the package."
-if command -v sha256sum >/dev/null 2>&1; then ACTUAL="$(sha256sum "$WORK/$ZIP_NAME" | awk '{ print $1 }')"
-elif command -v shasum >/dev/null 2>&1; then ACTUAL="$(shasum -a 256 "$WORK/$ZIP_NAME" | awk '{ print $1 }')"
-else die "sha256sum or shasum is required"; fi
-[ "$ACTUAL" = "$EXPECTED" ] || die "Checksum mismatch for $ZIP_NAME: expected $EXPECTED, got $ACTUAL."
+verify() { # verify <file name in $WORK>: its hash must be the one SHA256SUMS lists
+  local expected actual
+  expected="$(awk -v n="$1" '{ f=$2; sub(/\r$/, "", f); sub(/^\*/, "", f); if (f == n) { print tolower($1); exit } }' "$WORK/SHA256SUMS")"
+  [ -n "$expected" ] || die "SHA256SUMS does not list $1."
+  if command -v sha256sum >/dev/null 2>&1; then actual="$(sha256sum "$WORK/$1" | awk '{ print $1 }')"
+  elif command -v shasum >/dev/null 2>&1; then actual="$(shasum -a 256 "$WORK/$1" | awk '{ print $1 }')"
+  else die "sha256sum or shasum is required"; fi
+  [ "$actual" = "$expected" ] || die "Checksum mismatch for $1: expected $expected, got $actual."
+}
+verify "$ZIP_NAME"
+if [ -n "$IMAGES_URL" ]; then
+  fetch "$IMAGES_URL" "$WORK/images.json"
+  verify images.json
+fi
 
 mkdir "$WORK/files"
 if command -v unzip >/dev/null 2>&1; then unzip -q "$WORK/$ZIP_NAME" -d "$WORK/files"
@@ -222,7 +257,10 @@ mkdir -p "$INSTALL_DIR"
   for k in $PRESERVE; do [ "$k" = "$rel" ] && [ -e "$INSTALL_DIR/$rel" ] && keep=1; done
   if [ "$keep" = 1 ]; then echo "Kept your existing $rel."; continue; fi
   mkdir -p "$INSTALL_DIR/$(dirname "$rel")"
-  cp -f "$WORK/files/$rel" "$INSTALL_DIR/$rel"
+  # a new file beside the old one, renamed over it: a program that runs from the old file keeps it until it ends, where writing into the old
+  # file would change the code under it
+  cp -f "$WORK/files/$rel" "$INSTALL_DIR/$rel.installing"
+  mv -f "$INSTALL_DIR/$rel.installing" "$INSTALL_DIR/$rel"
 done
 chmod +x "$INSTALL_DIR/$EXE"
 
@@ -252,6 +290,60 @@ if [ "$WITH_PDF_EXPORT" = 1 ]; then
     [ -z "$EXPORT_SOURCE" ] || export_args+=(--source "$EXPORT_SOURCE")
     "$INSTALL_DIR/$EXE" "${export_args[@]}" || die "$DISPLAY_NAME is installed, but its PDF export was not (see the message above). Run '$EXE ${export_args[*]}' again when it can be reached, or use the console's Server settings."
   fi
+fi
+# --- The host service's settings and unit (Linux, --system) ---
+# The host service runs as root and starts the suite's services from the images its settings name. The first install writes those settings from the
+# release's images.json, with the state database chosen: the state container the host starts (postgres), or none. A settings file that is there is
+# the administrator's and is kept. With the state container the install starts the unit, since the host makes every service's login itself; with no
+# state database the unit is written but not started, as the administrator names the database and makes the logins first.
+# Design: docs/host-service.md#install-it-on-linux
+if [ "${HOST_SERVICE:-0}" = 1 ] && [ "$SYSTEM" = 1 ] && [ "$(uname -s)" = Linux ]; then
+  HOST_SETTINGS=/etc/dbdatakit/host.yaml
+  SETTINGS_KEPT=0
+  [ ! -e "$HOST_SETTINGS" ] || SETTINGS_KEPT=1
+  # the release's image list and its hashes stay beside the program, where `dbdatakit upgrade --images` reads and checks them
+  mkdir -p "$INSTALL_DIR/release"
+  cp -f "$WORK/images.json" "$WORK/SHA256SUMS" "$INSTALL_DIR/release/"
+  "$INSTALL_DIR/$EXE" settings init --images "$INSTALL_DIR/release/images.json" --state-database "$STATE_DATABASE" --settings "$HOST_SETTINGS" ||
+    die "the host service's settings could not be written (see the message above)."
+  UNIT_DIR="${SYSTEMD_DIR:-/etc/systemd/system}"
+  UNIT="$UNIT_DIR/$EXE.service"
+  unit_text="$("$INSTALL_DIR/$EXE" service unit --settings "$HOST_SETTINGS")" || die "the host service's unit could not be made (see the message above)."
+  if [ -f "$UNIT" ] && [ "$(cat "$UNIT")" = "$unit_text" ]; then
+    echo "The unit $UNIT is up to date."
+  else
+    mkdir -p "$UNIT_DIR"
+    printf '%s\n' "$unit_text" > "$UNIT"
+    chmod 644 "$UNIT"
+    echo "Wrote the unit $UNIT: the host service runs as root."
+    if [ -z "$SYSTEMD_DIR" ] && [ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1; then
+      systemctl daemon-reload || echo "Note: systemctl daemon-reload failed; run it before starting the host service." >&2
+    fi
+  fi
+  PLATFORM_ANSWERS=1
+  if ! { command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; } && [ ! -S /run/podman/podman.sock ]; then
+    PLATFORM_ANSWERS=0
+    echo "Note: neither Docker nor rootful Podman answers on this machine; the host service starts the services on one of them. Install one before you start it." >&2
+  fi
+  if [ "$SETTINGS_KEPT" = 1 ]; then
+    # the administrator's file: what it names and whether the host service runs are left as they are
+    [ "$STATE_DATABASE_GIVEN" = 0 ] || echo "Note: --state-database is for a new host.yaml; the one that is there was kept as it is." >&2
+    echo "The install started nothing. If the host service is not running, start it: systemctl enable --now --no-block $EXE"
+  elif [ "$STATE_DATABASE" = none ]; then
+    echo "Before the first start, name the state database in host.yaml and make each service's login (docs/host-service.md, \"Install it on Linux\")."
+    echo "Then start the host service, which starts the services and joins them to the console: systemctl enable --now --no-block $EXE"
+  elif [ -n "$SYSTEMD_DIR" ] || [ ! -d /run/systemd/system ] || ! command -v systemctl >/dev/null 2>&1 || [ "$PLATFORM_ANSWERS" = 0 ]; then
+    echo "Start the host service, which starts the state database and the services and joins them to the console: systemctl enable --now --no-block $EXE"
+  else
+    # the start returns once the host has started the state database and the services and the console answers its health check
+    echo "Starting the host service: its first start pulls the images, starts the state database and the services, and waits for the console; this takes some minutes."
+    systemctl enable "$EXE" >/dev/null 2>&1 || die "the unit $EXE could not be enabled (systemctl enable $EXE)."
+    systemctl start "$EXE" || die "the host service did not start; 'journalctl -u $EXE' says why. Run 'systemctl start $EXE' once it is fixed."
+    "$INSTALL_DIR/$EXE" status --settings "$HOST_SETTINGS" || true
+    echo "The host service runs and joins the Gateway, the Runner and the Workspace to the console; 'dbdatakit status' shows each service's health."
+  fi
+elif [ "${HOST_SERVICE:-0}" = 1 ]; then
+  echo "Note: only a system install on Linux (--system, as root) sets up the host service; this one put the program in place only." >&2
 fi
 # --- The service's user and unit (Linux, --system) ---
 # Each service runs as a system user of its own, named as the program, in the group dbdatakit; the unit names that user, and systemd makes the service's

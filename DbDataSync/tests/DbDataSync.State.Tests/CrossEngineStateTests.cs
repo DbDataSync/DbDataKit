@@ -1,4 +1,5 @@
 using DbDataKit.Sync.Core.Config;
+
 namespace DbDataSync.State.Tests;
 
 /// <summary>
@@ -40,7 +41,7 @@ public sealed class CrossEngineStateTests : IClassFixture<LibraryInstallFixture>
         return fixture.Database;
     }
 
-    public static TheoryData<string> Engines => [StateEngineIds.Sqlite, StateEngineIds.MsSql, StateEngineIds.Postgres];
+    public static TheoryData<string> Engines => [StateEngineIds.Sqlite, StateEngineIds.SqlServer, StateEngineIds.Postgres];
 
     /// <summary>
     /// The DDL renders and applies. Nothing else in this file can pass if this does not, but it fails

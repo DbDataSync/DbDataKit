@@ -92,7 +92,7 @@ public static class WorkspaceCli
             var directory = Path.GetFullPath(args.Get("repo") ?? WorkspaceSettings.DefaultDirectory(environment));
             return DbDataKit.State.Cli.StateTarget.From(WorkspaceState.Resolve(directory, environment, args.Get("engine"), engineFlagName: "--engine"), Path.Combine(WorkspaceSettings.VolumeOf(directory, environment), WorkspaceState.FileName), () => WorkspaceState.Secrets(directory, environment), WorkspaceState.SettingsFile(directory));
         },
-        WorkspaceState.Modules, WorkspaceState.Scope, ["engine", "repo"], "[--engine mssql|postgres] [--repo <server directory>]") { ServerEnginesOnly = true });
+        WorkspaceState.Modules, WorkspaceState.Scope, ["engine", "repo"], "[--engine sqlserver|postgres] [--repo <server directory>]") { ServerEnginesOnly = true });
 
     /// <summary>The server's certificate is self-signed, so a probe of its own address cannot validate it; it is accepted for a loopback address only, where the answer is this machine and the probe reads a status code and no body.</summary>
     private static HttpClient LoopbackTolerantClient() => new(new HttpClientHandler
@@ -122,7 +122,7 @@ public static class WorkspaceCli
         var parsed = CliArgs.Parse(args, new HashSet<string> { FolderPermissions.FlagName, DevelopmentFlag.FlagName }, new HashSet<string> { "repo", "listen", "state-engine", "state-connection" });
         if (parsed.Unknown.Count > 0 || parsed.Words.Count > 0)
         {
-            await context.Error.WriteLineAsync($"Unexpected: {string.Join(' ', parsed.Unknown.Concat(parsed.Words))}. Usage: server run [--repo <server directory>] [--listen https://<address>:<port>] [--state-engine mssql|postgres --state-connection <connection string>] [--skip-folder-permissions-check] [--development].");
+            await context.Error.WriteLineAsync($"Unexpected: {string.Join(' ', parsed.Unknown.Concat(parsed.Words))}. Usage: server run [--repo <server directory>] [--listen https://<address>:<port>] [--state-engine sqlserver|postgres --state-connection <connection string>] [--skip-folder-permissions-check] [--development].");
             return CliExit.Usage;
         }
         IReadOnlyList<Uri>? listenFlag = null;
@@ -163,6 +163,10 @@ public static class WorkspaceCli
                     skip = SkipFolderPermissions.Read(parsed.Has(FolderPermissions.FlagName), settingsFile);
                     _ = DbDataKit.Sandbox.SandboxServiceSettings.Load(settingsFile);   // the sandbox: section, read strictly before anything starts
                     (state, sources) = WorkspaceState.Resolve(directory, environment, parsed.Get("state-engine"), parsed.Get("state-connection"));
+                    // in a host's container with no state named: the host's state database, written into server.yaml with this server's own login
+                    // Design: docs/host-service.md#the-state-database
+                    if (DbDataKit.State.Cli.HostStateSettings.WriteIfMissing(state, settingsFile, WorkspaceState.Scope, service.Program, environment, line => context.Error.WriteLine(line)))
+                        (state, sources) = WorkspaceState.Resolve(directory, environment, parsed.Get("state-engine"), parsed.Get("state-connection"));
                     DbDataKit.State.ServiceStateEngine.Require(state, WorkspaceSettings.ServiceName, "Workspace", settingsFile, sources.Engine);
                     // --listen, else the port pinned in server.yaml, else a free port of the Workspace's sub-block (pinned once the server listens on it)
                     listen = ListenPorts.ResolveAll(service, listenFlag, Path.Combine(directory, "server.yaml"), new Uri(WorkspaceSettings.DefaultListen), step.Options.ExcludedPorts());
@@ -199,7 +203,11 @@ public static class WorkspaceCli
             })
             .Step(StartupStep.Certificate, _ => certificate = DbDataKit.Hosting.Certificates.DirectoryCertificate.Load(settings!.Volume))
             // building the server opens its state and runs the state's migrations
-            .Step(StartupStep.State, _ => app = WorkspaceServer.Build(settings!, certificate!, line => context.Error.WriteLine(line)))
+            .Step(StartupStep.State, _ =>
+            {
+                DbDataKit.State.Cli.HostStateSettings.WaitForPassword(settings!.State ?? new(), () => WorkspaceState.Secrets(settings.Directory, environment), service.Program, environment, line => context.Error.WriteLine(line), cancellation: context.Cancellation);
+                app = WorkspaceServer.Build(settings, certificate!, line => context.Error.WriteLine(line));
+            })
             .Step(StartupStep.Ports, (step, ct) => step.BindAsync(listen!, app!.StartAsync, cancellationToken: ct))
             .Step(StartupStep.Join, (_, ct) => WorkspaceServer.JoinAsync(app!, settings!, ct))
             .RunAsync(context.Cancellation);

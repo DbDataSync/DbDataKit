@@ -1,4 +1,5 @@
 using System.Globalization;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.State;
 
@@ -31,8 +32,8 @@ public static class ImportedTypes
 {
     /// <param name="profile">The dialect of a source that is known only by its driver (`odbc`, `flightsql`): its `types:` say what the catalog's type names are. Ignored for the engines the tool builds on and DuckDB.</param>
     public static ImportedType From(string target, ColumnShape c, DbDataBuild.Models.DialectProfile? profile = null) =>
-        target is "odbc" or "flightsql" ? FromProfile(profile ?? DbDataBuild.Models.DialectProfiles.Ansi, c)
-        : target == "duckdb" ? DuckDb(c) : target == "postgres" ? Postgres(c) : TSql(c);
+        target is EngineNames.Odbc or EngineNames.FlightSql ? FromProfile(profile ?? DbDataBuild.Models.DialectProfiles.Ansi, c)
+        : target == EngineNames.DuckDb ? DuckDb(c) : target == EngineNames.Postgres ? Postgres(c) : TSql(c);
 
     // The standard names of information_schema, or the ones a project's dialect maps (`types:`). A type the profile does not name has no logical type, and is said so rather than guessed.
     private static ImportedType FromProfile(DbDataBuild.Models.DialectProfile profile, ColumnShape c)

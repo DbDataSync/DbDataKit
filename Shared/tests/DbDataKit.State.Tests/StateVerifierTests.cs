@@ -39,7 +39,7 @@ public sealed class StateVerifierTests : IDisposable
         get
         {
             var data = new TheoryData<string, string>();
-            string[] engines = [StateEngineIds.Sqlite, StateEngineIds.Postgres, StateEngineIds.MsSql];
+            string[] engines = [StateEngineIds.Sqlite, StateEngineIds.Postgres, StateEngineIds.SqlServer];
             foreach (var left in engines)
             {
                 foreach (var right in engines) data.Add(left, right);

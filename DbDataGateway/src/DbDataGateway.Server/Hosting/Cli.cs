@@ -85,6 +85,7 @@ public static class Cli
                     var at = Array.LastIndexOf(args, "--repo");
                     var dataDirectory = at >= 0 && at + 1 < args.Length ? Path.GetFullPath(args[at + 1]) : GatewayConfigFile.ResolveDataDirectory();
                     var options = GatewayConfiguration.LoadOptions(dataDirectory);
+                    options.DataDirectory = dataDirectory;
                     if (!options.Management.Enabled)
                         context.Error.WriteLine("Warning: the management API is off here (`management.enabled: false`), so no console can reach this gateway: a pairing made now cannot be used. "
                             + "Remove that setting or set `management.enabled: true` (https on the management port, 7822 by default) and restart the gateway, then pair.");
@@ -186,6 +187,19 @@ public static class Cli
                 {
                     try { GatewayConfigFile.EnsureStarter(dataDirectory); }
                     catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+                }
+                // in a host's container with no state named: the host's state database, written into config/server.yaml with the Gateway's own login,
+                // and the start waits until the login's password is in the Gateway's store
+                // Design: docs/host-service.md#the-state-database
+                if (DbDataKit.State.Cli.HostStateSettings.Endpoint(null) is not null)
+                {
+                    var named = GatewayConfiguration.LoadState(dataDirectory).Settings;
+                    if (DbDataKit.State.Cli.HostStateSettings.WriteIfMissing(named, GatewayConfigFile.PathIn(dataDirectory), State.GatewayState.ScopeOf(), service.Program, null, line => context.Error.WriteLine(line)))
+                        named = GatewayConfiguration.LoadState(dataDirectory).Settings;
+                    var options = GatewayConfiguration.LoadOptions(dataDirectory);
+                    options.DataDirectory = dataDirectory;
+                    DbDataKit.State.Cli.HostStateSettings.WaitForPassword(named, () => new DbDataKit.Secrets.SecretResolverChain(Secrets.SecretsRuntime.CreateProviders(options, Secrets.SecretsRuntime.OpenStore(options))),
+                        service.Program, null, line => context.Error.WriteLine(line), cancellation: context.Cancellation);
                 }
                 // reads the settings of the data folder (config/server.yaml), validates them and builds the server
                 app = GatewayHost.Build(hostArgs, chooseListeners: o => choice = GatewayListeners.Choose(o, step.Options.ExcludedPorts()));

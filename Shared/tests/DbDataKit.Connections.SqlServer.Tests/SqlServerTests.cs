@@ -1,5 +1,6 @@
 using DbDataKit.Secrets;
 using Microsoft.Data.SqlClient;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataKit.Connections.SqlServer.Tests;
 
@@ -9,7 +10,7 @@ public class SqlServerTests
 
     private static ConnectionContext Ctx(Action<ConnectionDefinition>? edit = null, ResolvedLogin? login = null, LoginRole role = LoginRole.Default)
     {
-        var d = new ConnectionDefinition { Name = "wh", Engine = "sqlserver", Address = new AddressSpec { Host = "db1", Port = 1433, Database = "dw" } };
+        var d = new ConnectionDefinition { Name = "wh", Engine = EngineNames.SqlServer, Address = new AddressSpec { Host = "db1", Port = 1433, Database = "dw" } };
         edit?.Invoke(d);
         return new ConnectionContext { Definition = d, Login = login, Role = role };
     }

@@ -1,11 +1,12 @@
 using System.Text;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Conformance.FunctionMatrix;
 
 /// <summary>Writes the results as CSV (RFC 4180 quoting, LF line ends, UTF-8 without a BOM, rows in a fixed order, no timestamps) so the files diff cleanly between runs.</summary>
 public static class FunctionMatrixCsv
 {
-    private static readonly string[] Engines = ["sqlserver", "postgres"];
+    private static readonly string[] Engines = [EngineNames.SqlServer, EngineNames.Postgres];
     private static readonly string[] Severity = ["lowerer error", "differs", "engine error", "refused", "works", "arg type unsupported", "not probed"];
 
     public static string Quote(string? s)
@@ -45,18 +46,18 @@ public static class FunctionMatrixCsv
 
         // ---- one row per overload ----
         var sb = new StringBuilder();
-        Row(sb, "function", "canonical", "kind", "schema", "signature", "variants", "duckdb",
+        Row(sb, "function", "canonical", "kind", "schema", "signature", "variants", EngineNames.DuckDb,
             "sqlserver_outcome", "sqlserver_static", "sqlserver_static_detail", "sqlserver_lint", "sqlserver_validate", "sqlserver_dynamic", "sqlserver_dynamic_detail",
             "postgres_outcome", "postgres_static", "postgres_static_detail", "postgres_lint", "postgres_validate", "postgres_dynamic", "postgres_dynamic_detail",
-            "values_compared", "fabric", "probe_sql", "lowered_sql", "type_rules", "sqlserver_sql", "postgres_sql");
+            "values_compared", EngineNames.Fabric, "probe_sql", "lowered_sql", "type_rules", "sqlserver_sql", "postgres_sql");
         foreach (var r in results.OrderBy(r => r.Function.Name, StringComparer.Ordinal).ThenBy(r => r.Function.Signature, StringComparer.Ordinal))
         {
             var f = r.Function;
             string T(string e, Func<TargetOutcome, string> pick) => r.Targets.TryGetValue(e, out var o) ? pick(o) : "";
             Row(sb, f.Name, f.Canonical, f.Kind, f.Schema, f.Signature, r.Variants.ToString(), r.NotProbed != null && r.Targets.Count == 0 ? "not probed: " + r.NotProbed : r.DuckStatus,
-                Outcome(r, "sqlserver"), T("sqlserver", o => o.Static), T("sqlserver", o => o.StaticDetail), T("sqlserver", o => o.Lint), T("sqlserver", o => o.Validate), T("sqlserver", o => o.Dynamic), T("sqlserver", o => o.DynamicDetail),
-                Outcome(r, "postgres"), T("postgres", o => o.Static), T("postgres", o => o.StaticDetail), T("postgres", o => o.Lint), T("postgres", o => o.Validate), T("postgres", o => o.Dynamic), T("postgres", o => o.DynamicDetail),
-                r.RunOnly ? "run only" : "values", FabricText(r), r.ProbeSql, r.Lowered, r.TypeRules, T("sqlserver", o => o.Sql ?? ""), T("postgres", o => o.Sql ?? ""));
+                Outcome(r, EngineNames.SqlServer), T(EngineNames.SqlServer, o => o.Static), T(EngineNames.SqlServer, o => o.StaticDetail), T(EngineNames.SqlServer, o => o.Lint), T(EngineNames.SqlServer, o => o.Validate), T(EngineNames.SqlServer, o => o.Dynamic), T(EngineNames.SqlServer, o => o.DynamicDetail),
+                Outcome(r, EngineNames.Postgres), T(EngineNames.Postgres, o => o.Static), T(EngineNames.Postgres, o => o.StaticDetail), T(EngineNames.Postgres, o => o.Lint), T(EngineNames.Postgres, o => o.Validate), T(EngineNames.Postgres, o => o.Dynamic), T(EngineNames.Postgres, o => o.DynamicDetail),
+                r.RunOnly ? "run only" : "values", FabricText(r), r.ProbeSql, r.Lowered, r.TypeRules, T(EngineNames.SqlServer, o => o.Sql ?? ""), T(EngineNames.Postgres, o => o.Sql ?? ""));
         }
         File.WriteAllText(Path.Combine(dir, "function-matrix-overloads.csv"), sb.ToString(), enc);
 
@@ -64,7 +65,7 @@ public static class FunctionMatrixCsv
         sb.Clear();
         Row(sb, "function", "kind", "aliases", "overloads", "signatures", "values_compared",
             "sqlserver_outcome", "sqlserver_counts", "sqlserver_static", "sqlserver_detail", "sqlserver_lint",
-            "postgres_outcome", "postgres_counts", "postgres_static", "postgres_detail", "postgres_lint", "fabric", "probe_notes");
+            "postgres_outcome", "postgres_counts", "postgres_static", "postgres_detail", "postgres_lint", EngineNames.Fabric, "probe_notes");
         foreach (var g in results.GroupBy(r => r.Function.Canonical).OrderBy(g => g.Key, StringComparer.Ordinal))
         {
             var list = g.ToList();

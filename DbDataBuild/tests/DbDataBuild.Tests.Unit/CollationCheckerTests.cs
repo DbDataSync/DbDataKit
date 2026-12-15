@@ -1,5 +1,6 @@
 using DbDataBuild.Core;
 using DbDataBuild.Models;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;
 
@@ -14,34 +15,34 @@ public class CollationCheckerTests
 
     public static readonly ParseCase[] ParseCases =
     [
-        new("sqlserver", "Latin1_General_100_CI_AS", CaseSensitivity.Insensitive, AccentSensitivity.Sensitive, TrailingSpace.Ignored),
-        new("sqlserver", "SQL_Latin1_General_CP1_CI_AS", CaseSensitivity.Insensitive, AccentSensitivity.Sensitive, TrailingSpace.Ignored),
-        new("sqlserver", "Latin1_General_100_CS_AS", CaseSensitivity.Sensitive, AccentSensitivity.Sensitive, TrailingSpace.Ignored),
-        new("sqlserver", "Latin1_General_CI_AI", CaseSensitivity.Insensitive, AccentSensitivity.Insensitive, TrailingSpace.Ignored),
-        new("sqlserver", "Latin1_General_CS_AI", CaseSensitivity.Sensitive, AccentSensitivity.Insensitive, TrailingSpace.Ignored),
-        new("sqlserver", "Latin1_General_100_CI_AS_KS_WS_SC_UTF8", CaseSensitivity.Insensitive, AccentSensitivity.Sensitive, TrailingSpace.Ignored),
-        new("sqlserver", "Latin1_General_BIN2", CaseSensitivity.Sensitive, AccentSensitivity.Sensitive, TrailingSpace.Ignored),
-        new("sqlserver", "Latin1_General_100_BIN2_UTF8", CaseSensitivity.Sensitive, AccentSensitivity.Sensitive, TrailingSpace.Ignored),
-        new("sqlserver", "latin1_general_100_ci_as", CaseSensitivity.Insensitive, AccentSensitivity.Sensitive, TrailingSpace.Ignored),   // names are case-insensitive
-        new("sqlserver", "SomethingElse", null, null, TrailingSpace.Ignored),
-        new("fabric", "Latin1_General_100_CI_AS_KS_WS_SC_UTF8", CaseSensitivity.Insensitive, AccentSensitivity.Sensitive, null),   // trailing: [VERIFY]
-        new("fabric", "Latin1_General_100_BIN2_UTF8", CaseSensitivity.Sensitive, AccentSensitivity.Sensitive, null),
-        new("duckdb", "NOCASE", CaseSensitivity.Insensitive, AccentSensitivity.Sensitive, TrailingSpace.Significant),
-        new("duckdb", "NOACCENT", CaseSensitivity.Sensitive, AccentSensitivity.Insensitive, TrailingSpace.Significant),
-        new("duckdb", "NOCASE.NOACCENT", CaseSensitivity.Insensitive, AccentSensitivity.Insensitive, TrailingSpace.Significant),
-        new("duckdb", "noaccent.nocase", CaseSensitivity.Insensitive, AccentSensitivity.Insensitive, TrailingSpace.Significant),
-        new("duckdb", "NFC", CaseSensitivity.Sensitive, AccentSensitivity.Sensitive, TrailingSpace.Significant),
-        new("duckdb", "de", CaseSensitivity.Sensitive, AccentSensitivity.Sensitive, TrailingSpace.Significant),
-        new("duckdb", "en_US", CaseSensitivity.Sensitive, AccentSensitivity.Sensitive, TrailingSpace.Significant),
-        new("duckdb", "", CaseSensitivity.Sensitive, AccentSensitivity.Sensitive, TrailingSpace.Significant),
-        new("duckdb", "NOCASE.WHATEVER", null, null, TrailingSpace.Significant),
-        new("postgres", "en_US.utf8", CaseSensitivity.Sensitive, AccentSensitivity.Sensitive, TrailingSpace.Significant),
-        new("postgres", "C", CaseSensitivity.Sensitive, AccentSensitivity.Sensitive, TrailingSpace.Significant),
-        new("postgres", "en-x-icu", CaseSensitivity.Sensitive, AccentSensitivity.Sensitive, TrailingSpace.Significant),
-        new("postgres", "und-u-ks-level2", CaseSensitivity.Insensitive, AccentSensitivity.Sensitive, TrailingSpace.Significant),
-        new("postgres", "und-u-ks-level1", CaseSensitivity.Insensitive, AccentSensitivity.Insensitive, TrailingSpace.Significant),
-        new("postgres", "my_custom_collation", null, null, TrailingSpace.Significant),
-        new("oracle", "BINARY_CI", null, null, null),
+        new(EngineNames.SqlServer, "Latin1_General_100_CI_AS", CaseSensitivity.Insensitive, AccentSensitivity.Sensitive, TrailingSpace.Ignored),
+        new(EngineNames.SqlServer, "SQL_Latin1_General_CP1_CI_AS", CaseSensitivity.Insensitive, AccentSensitivity.Sensitive, TrailingSpace.Ignored),
+        new(EngineNames.SqlServer, "Latin1_General_100_CS_AS", CaseSensitivity.Sensitive, AccentSensitivity.Sensitive, TrailingSpace.Ignored),
+        new(EngineNames.SqlServer, "Latin1_General_CI_AI", CaseSensitivity.Insensitive, AccentSensitivity.Insensitive, TrailingSpace.Ignored),
+        new(EngineNames.SqlServer, "Latin1_General_CS_AI", CaseSensitivity.Sensitive, AccentSensitivity.Insensitive, TrailingSpace.Ignored),
+        new(EngineNames.SqlServer, "Latin1_General_100_CI_AS_KS_WS_SC_UTF8", CaseSensitivity.Insensitive, AccentSensitivity.Sensitive, TrailingSpace.Ignored),
+        new(EngineNames.SqlServer, "Latin1_General_BIN2", CaseSensitivity.Sensitive, AccentSensitivity.Sensitive, TrailingSpace.Ignored),
+        new(EngineNames.SqlServer, "Latin1_General_100_BIN2_UTF8", CaseSensitivity.Sensitive, AccentSensitivity.Sensitive, TrailingSpace.Ignored),
+        new(EngineNames.SqlServer, "latin1_general_100_ci_as", CaseSensitivity.Insensitive, AccentSensitivity.Sensitive, TrailingSpace.Ignored),   // names are case-insensitive
+        new(EngineNames.SqlServer, "SomethingElse", null, null, TrailingSpace.Ignored),
+        new(EngineNames.Fabric, "Latin1_General_100_CI_AS_KS_WS_SC_UTF8", CaseSensitivity.Insensitive, AccentSensitivity.Sensitive, null),   // trailing: [VERIFY]
+        new(EngineNames.Fabric, "Latin1_General_100_BIN2_UTF8", CaseSensitivity.Sensitive, AccentSensitivity.Sensitive, null),
+        new(EngineNames.DuckDb, "NOCASE", CaseSensitivity.Insensitive, AccentSensitivity.Sensitive, TrailingSpace.Significant),
+        new(EngineNames.DuckDb, "NOACCENT", CaseSensitivity.Sensitive, AccentSensitivity.Insensitive, TrailingSpace.Significant),
+        new(EngineNames.DuckDb, "NOCASE.NOACCENT", CaseSensitivity.Insensitive, AccentSensitivity.Insensitive, TrailingSpace.Significant),
+        new(EngineNames.DuckDb, "noaccent.nocase", CaseSensitivity.Insensitive, AccentSensitivity.Insensitive, TrailingSpace.Significant),
+        new(EngineNames.DuckDb, "NFC", CaseSensitivity.Sensitive, AccentSensitivity.Sensitive, TrailingSpace.Significant),
+        new(EngineNames.DuckDb, "de", CaseSensitivity.Sensitive, AccentSensitivity.Sensitive, TrailingSpace.Significant),
+        new(EngineNames.DuckDb, "en_US", CaseSensitivity.Sensitive, AccentSensitivity.Sensitive, TrailingSpace.Significant),
+        new(EngineNames.DuckDb, "", CaseSensitivity.Sensitive, AccentSensitivity.Sensitive, TrailingSpace.Significant),
+        new(EngineNames.DuckDb, "NOCASE.WHATEVER", null, null, TrailingSpace.Significant),
+        new(EngineNames.Postgres, "en_US.utf8", CaseSensitivity.Sensitive, AccentSensitivity.Sensitive, TrailingSpace.Significant),
+        new(EngineNames.Postgres, "C", CaseSensitivity.Sensitive, AccentSensitivity.Sensitive, TrailingSpace.Significant),
+        new(EngineNames.Postgres, "en-x-icu", CaseSensitivity.Sensitive, AccentSensitivity.Sensitive, TrailingSpace.Significant),
+        new(EngineNames.Postgres, "und-u-ks-level2", CaseSensitivity.Insensitive, AccentSensitivity.Sensitive, TrailingSpace.Significant),
+        new(EngineNames.Postgres, "und-u-ks-level1", CaseSensitivity.Insensitive, AccentSensitivity.Insensitive, TrailingSpace.Significant),
+        new(EngineNames.Postgres, "my_custom_collation", null, null, TrailingSpace.Significant),
+        new(EngineNames.Oracle, "BINARY_CI", null, null, null),
     ];
 
     public static TheoryData<ParseCase> ParseData
@@ -125,7 +126,7 @@ public class CollationCheckerTests
         var cfg = Config("string_semantics:\n  collations:\n    default: { duckdb: NFC, sqlserver: Latin1_General_100_CI_AS }\n");
         var d = Assert.Single(Check(cfg, Model("[sqlserver]")));
         Assert.Equal("DDB-310", d.Code);
-        Assert.Contains("duckdb", d.Found);
+        Assert.Contains(EngineNames.DuckDb, d.Found);
     }
 
     [Fact]

@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using DbDataBuild.Core;
 using DbDataBuild.Semantic;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Cli.Runner;
 
@@ -92,7 +93,7 @@ internal static class ProjectPublishGateway
     /// <summary>
     /// The engines a Gateway serves (its providers: SQL Server, ODBC, DuckDB and PostgreSQL, and Flight SQL) and what a Build connection's driver is called there: the same word. A driver the Gateway has no provider for (fabric) is not published.
     /// </summary>
-    private static readonly string[] ProxyEngines = ["sqlserver", "odbc", "duckdb", "postgres", "flightsql"];
+    private static readonly string[] ProxyEngines = [EngineNames.SqlServer, EngineNames.Odbc, EngineNames.DuckDb, EngineNames.Postgres, EngineNames.FlightSql];
 
     internal static string ProxyEngineList => string.Join(", ", ProxyEngines[..^1]) + " and " + ProxyEngines[^1];
 

@@ -1,4 +1,5 @@
 using DbDataKit.Secrets;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataKit.Connections.Tests;
 
@@ -6,7 +7,7 @@ public class LoginTests
 {
     private static ConnectionDefinition Def(Action<ConnectionDefinition>? edit = null)
     {
-        var d = new ConnectionDefinition { Name = "warehouse", Engine = "sqlserver", Address = new AddressSpec { Host = "h" } };
+        var d = new ConnectionDefinition { Name = "warehouse", Engine = EngineNames.SqlServer, Address = new AddressSpec { Host = "h" } };
         edit?.Invoke(d);
         return d;
     }

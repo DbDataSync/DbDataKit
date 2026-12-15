@@ -1,5 +1,6 @@
 using DbDataBuild.Sql;
 using DbDataKit.Sql.Polyglot;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;
 
@@ -23,31 +24,31 @@ public class PolyglotKnownGapsTests
     [Fact]
     public void Division_is_cast_to_float_for_sqlserver_and_postgres_but_not_fabric()
     {
-        Assert.Equal("SELECT CAST(a AS FLOAT) / NULLIF(b, 0) AS x FROM t", To("sqlserver", "SELECT a / b AS x FROM t"));
-        Assert.Equal("SELECT CAST(a AS DOUBLE PRECISION) / NULLIF(b, 0) AS x FROM t", To("postgres", "SELECT a / b AS x FROM t"));
-        Assert.Equal("SELECT a / b AS x FROM t", To("fabric", "SELECT a / b AS x FROM t")); // differs from tsql; integer division if Fabric follows T-SQL (not tested on Fabric)
+        Assert.Equal("SELECT CAST(a AS FLOAT) / NULLIF(b, 0) AS x FROM t", To(EngineNames.SqlServer, "SELECT a / b AS x FROM t"));
+        Assert.Equal("SELECT CAST(a AS DOUBLE PRECISION) / NULLIF(b, 0) AS x FROM t", To(EngineNames.Postgres, "SELECT a / b AS x FROM t"));
+        Assert.Equal("SELECT a / b AS x FROM t", To(EngineNames.Fabric, "SELECT a / b AS x FROM t")); // differs from tsql; integer division if Fabric follows T-SQL (not tested on Fabric)
     }
 
     [Fact]
     public void Qualify_is_rewritten_for_sqlserver_but_left_in_place_for_fabric()
     {
         const string sql = "SELECT a FROM t QUALIFY ROW_NUMBER() OVER (PARTITION BY a ORDER BY b) = 1";
-        Assert.DoesNotContain("QUALIFY", To("sqlserver", sql));
-        Assert.Contains("QUALIFY", To("fabric", sql)); // left in place; Fabric documents QUALIFY as supported
+        Assert.DoesNotContain("QUALIFY", To(EngineNames.SqlServer, sql));
+        Assert.Contains("QUALIFY", To(EngineNames.Fabric, sql)); // left in place; Fabric documents QUALIFY as supported
     }
 
     [Fact]
     public void Varchar_length_is_lost_and_unicode_literals_get_no_n_prefix()
     {
-        Assert.Equal("SELECT CAST(s AS VARCHAR(MAX)) AS x FROM t", To("sqlserver", "SELECT CAST(s AS VARCHAR(20)) AS x FROM t"));
-        Assert.Equal("SELECT 'héllo ☃' AS x", To("sqlserver", "SELECT 'héllo ☃' AS x"));
+        Assert.Equal("SELECT CAST(s AS VARCHAR(MAX)) AS x FROM t", To(EngineNames.SqlServer, "SELECT CAST(s AS VARCHAR(20)) AS x FROM t"));
+        Assert.Equal("SELECT 'héllo ☃' AS x", To(EngineNames.SqlServer, "SELECT 'héllo ☃' AS x"));
     }
 
     [Fact]
     public void Try_cast_loses_its_semantics_on_postgres()
     {
-        Assert.StartsWith("SELECT TRY_CAST(", To("sqlserver", "SELECT TRY_CAST(s AS INTEGER) AS x FROM t"));
-        Assert.Equal("SELECT CAST(s AS INT) AS x FROM t", To("postgres", "SELECT TRY_CAST(s AS INTEGER) AS x FROM t"));
+        Assert.StartsWith("SELECT TRY_CAST(", To(EngineNames.SqlServer, "SELECT TRY_CAST(s AS INTEGER) AS x FROM t"));
+        Assert.Equal("SELECT CAST(s AS INT) AS x FROM t", To(EngineNames.Postgres, "SELECT TRY_CAST(s AS INTEGER) AS x FROM t"));
     }
 
     [Theory]
@@ -59,7 +60,7 @@ public class PolyglotKnownGapsTests
     {
         const string raise = """{"unsupportedLevel":"raise"}""";
         Assert.True(PolyglotSql.Transpile(sql, Dialects.Canonical, "tsql", raise).Ok);
-        Assert.True(PolyglotSql.Transpile(sql, Dialects.Canonical, "fabric", raise).Ok);
+        Assert.True(PolyglotSql.Transpile(sql, Dialects.Canonical, EngineNames.Fabric, raise).Ok);
     }
 
     [Theory]

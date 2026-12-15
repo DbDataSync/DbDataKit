@@ -7,11 +7,11 @@ public sealed record InsertLimits(int MaxParameters, int MaxRowsPerStatement)
 {
     public static InsertLimits For(EngineId engine) => engine.Value switch
     {
-        "sqlserver" or "fabric" => new(2100, 1000),     // 2100 parameters; 1000 row constructors per VALUES
-        "postgres" => new(65535, int.MaxValue),
-        "mysql" => new(65535, int.MaxValue),
-        "oracle" => new(32767, 1),                      // no multi-row VALUES: one row per statement (INSERT ALL is a later optimisation)
-        "duckdb" => new(32767, int.MaxValue),
+        EngineNames.SqlServer or EngineNames.Fabric => new(2100, 1000),     // 2100 parameters; 1000 row constructors per VALUES
+        EngineNames.Postgres => new(65535, int.MaxValue),
+        EngineNames.MySql => new(65535, int.MaxValue),
+        EngineNames.Oracle => new(32767, 1),                      // no multi-row VALUES: one row per statement (INSERT ALL is a later optimisation)
+        EngineNames.DuckDb => new(32767, int.MaxValue),
         _ => new(999, int.MaxValue),
     };
 

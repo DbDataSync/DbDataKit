@@ -42,7 +42,7 @@ public sealed class WatermarkCheckpointTests : IClassFixture<LibraryInstallFixtu
         return new StateDatabase(engine, fixture.ConnectionString, _clock);
     }
 
-    public static TheoryData<string> Engines => [StateEngineIds.Sqlite, StateEngineIds.MsSql, StateEngineIds.Postgres];
+    public static TheoryData<string> Engines => [StateEngineIds.Sqlite, StateEngineIds.SqlServer, StateEngineIds.Postgres];
 
     private static ProgressStore StoreOf(StateDatabase database, string task = Task) => new(database, WatermarkCheckpoint.KeyFor(task));
 
@@ -92,7 +92,7 @@ public sealed class WatermarkCheckpointTests : IClassFixture<LibraryInstallFixtu
 
         var checkpoint = StoreOf(database).GetCheckpoint(WatermarkCheckpoint.Name, WatermarkCheckpoint.ItemKey("orders", "dbo.Orders"))!;
         Assert.Equal(["hold", "intent", "position", "position_time"], checkpoint.Parts.Keys.Order(StringComparer.Ordinal));   // the pending parts are gone once promoted
-        Assert.NotEmpty(store.History(Task, "orders", "dbo.Orders").Where(c => c.Part == "pending_batch"));
+        Assert.Contains(store.History(Task, "orders", "dbo.Orders"), c => c.Part == "pending_batch");
         Assert.Equal(3L, checkpoint.Version);   // intent and hold, the pending load, the promotion
     }
 

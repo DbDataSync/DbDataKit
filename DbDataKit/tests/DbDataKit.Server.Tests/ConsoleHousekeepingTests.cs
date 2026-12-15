@@ -5,6 +5,7 @@ using DbDataKit.State.Engines.Housekeeping;
 using DbDataKit.State.Engines.Snapshots;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataKit.Server.Tests;
 
@@ -17,7 +18,7 @@ public sealed class ConsoleHousekeepingTests : IDisposable
     private readonly List<string> _directories = [];
     private readonly List<IDisposable> _databases = [];
 
-    public static TheoryData<string> Engines => ["postgres", "mssql"];
+    public static TheoryData<string> Engines => [EngineNames.Postgres, EngineNames.SqlServer];
 
     public void Dispose()
     {

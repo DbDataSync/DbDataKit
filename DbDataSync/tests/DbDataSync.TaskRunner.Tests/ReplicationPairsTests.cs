@@ -19,6 +19,7 @@ using DbDataSync.Verification;
 using LibGit2Sharp;
 using Xunit;
 using RunMode = DbDataSync.TaskRunner.Tests.RunExecutorIntegrationTests.RunMode;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataSync.TaskRunner.Tests;
 
@@ -31,6 +32,7 @@ namespace DbDataSync.TaskRunner.Tests;
 /// Needs the engines of <c>testenv.sh env dbdatasync</c> and PostgreSQL.
 /// </summary>
 [Trait("Category", "Integration")]
+[System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1001", Justification = "xUnit calls DisposeAsync (IAsyncLifetime), which disposes these fields in the order the teardown needs.")]
 public sealed class ReplicationPairsTests : IAsyncLifetime
 {
     private static readonly GitAuthor Author = new("Test", "test@example.com");
@@ -39,13 +41,13 @@ public sealed class ReplicationPairsTests : IAsyncLifetime
     /// <summary>Source then target: a ring through the five engines.</summary>
     private static readonly (string Source, string Target)[] Ring =
     [
-        ("postgres", "mysql"), ("mysql", "mariadb"), ("mariadb", "oracle"), ("oracle", "sqlserver"), ("sqlserver", "postgres"),
+        (EngineNames.Postgres, EngineNames.MySql), (EngineNames.MySql, EngineNames.MariaDb), (EngineNames.MariaDb, EngineNames.Oracle), (EngineNames.Oracle, EngineNames.SqlServer), (EngineNames.SqlServer, EngineNames.Postgres),
     ];
 
     /// <summary>The ring the other way: each engine again as a source and a target, with a different partner. Only on the runner, which is the path this suite is here to cover; the supervisor's own suites have their pairs.</summary>
     private static readonly (string Source, string Target)[] ReverseRing =
     [
-        ("postgres", "sqlserver"), ("sqlserver", "oracle"), ("oracle", "mariadb"), ("mariadb", "mysql"), ("mysql", "postgres"),
+        (EngineNames.Postgres, EngineNames.SqlServer), (EngineNames.SqlServer, EngineNames.Oracle), (EngineNames.Oracle, EngineNames.MariaDb), (EngineNames.MariaDb, EngineNames.MySql), (EngineNames.MySql, EngineNames.Postgres),
     ];
 
     public static TheoryData<string, string, RunMode> Pairs
@@ -91,6 +93,7 @@ public sealed class ReplicationPairsTests : IAsyncLifetime
 
     public async Task DisposeAsync()
     {
+        _logs?.Dispose();
         _rig?.Dispose();
         if (_source is not null) await _source.DisposeAsync(_sourceTable);
         if (_target is not null) await _target.DisposeAsync(_targetTable);
@@ -354,7 +357,7 @@ public sealed class ReplicationPairsTests : IAsyncLifetime
     [InlineData(RunMode.Runner)]
     public async Task TwoMappingsOfOneSourceTable_KeepTheirOwnPositions_AndEachTargetEndsWithTheSourceRows(RunMode mode)
     {
-        await SetUpAsync("postgres", "mysql");
+        await SetUpAsync(EngineNames.Postgres, EngineNames.MySql);
         await AddSecondMappingAsync();
         await InsertAsync(1, "one", 1m);
         await InsertAsync(2, "two", 2m);
@@ -383,7 +386,7 @@ public sealed class ReplicationPairsTests : IAsyncLifetime
     [InlineData(RunMode.Runner)]
     public async Task AVerification_WritesItsResultFile_OnTheRunnerAsAPayloadOfTheRun_AndTheScratchIsDeleted(RunMode mode)
     {
-        await SetUpAsync("mysql", "postgres", verify: true);
+        await SetUpAsync(EngineNames.MySql, EngineNames.Postgres, verify: true);
         await InsertAsync(1, "one", 1m);
         await InsertAsync(2, "two", 2m);
         await InsertAsync(3, "three", 3m);
@@ -472,11 +475,11 @@ public sealed class ReplicationPairsTests : IAsyncLifetime
     /// and the runner's resolve (the shared one the runner's API calls) archives the copy's later rows so the next drain copies the target's entries again.
     /// </summary>
     [Theory]
-    [InlineData("sqlserver", "postgres")]
-    [InlineData("postgres", "sqlserver")]
-    [InlineData("sqlserver", "mysql")]
-    [InlineData("postgres", "mariadb")]
-    [InlineData("sqlserver", "oracle")]
+    [InlineData(EngineNames.SqlServer, EngineNames.Postgres)]
+    [InlineData(EngineNames.Postgres, EngineNames.SqlServer)]
+    [InlineData(EngineNames.SqlServer, EngineNames.MySql)]
+    [InlineData(EngineNames.Postgres, EngineNames.MariaDb)]
+    [InlineData(EngineNames.SqlServer, EngineNames.Oracle)]
     public async Task A_runner_owned_replication_keeping_its_state_on_the_target_is_followed_into_the_runners_state_and_a_restored_target_is_a_divergence_there(string source, string target)
     {
         await SetUpAsync(source, target);
@@ -534,7 +537,7 @@ public sealed class ReplicationPairsTests : IAsyncLifetime
         Assert.Equal(SyncPositionLogResolveOutcome.Resolved, resolved.Outcome);
         await InsertAsync(5, "five", 5m);
         await DrainAsync(RunMode.Runner);
-        Assert.Empty(new StateTrackingDivergences(_rig.Database).List(identity).Where(d => d.IsOpen));
+        Assert.DoesNotContain(new StateTrackingDivergences(_rig.Database).List(identity), d => d.IsOpen);
         Assert.Equal((int)await TargetEntryCountAsync(), store.Count(identity, SyncPositionLogCopy.Name));
         Assert.Equal(await SourceRowsAsync(), await TargetRowsAsync());
     }

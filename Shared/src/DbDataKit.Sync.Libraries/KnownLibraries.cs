@@ -1,3 +1,5 @@
+using EngineNames = DbDataKit.Dialect.EngineNames;
+
 namespace DbDataSync.Libraries;
 
 /// <param name="Id">A short, stable catalog id an operator can type instead of spelling out the
@@ -73,7 +75,7 @@ public static class KnownLibraries
         // The package with managed bindings only, not `.Full`; the engine itself (DuckDB 2.0.0)
         // is added next to it from the repository's duckdb.pin by DuckDbEngine, hash-checked.
         new(
-            "duckdb", "DuckDB.NET.Data", "DuckDB.NET.Data.DuckDBClientFactory, DuckDB.NET.Data",
+            EngineNames.DuckDb, "DuckDB.NET.Data", "DuckDB.NET.Data.DuckDBClientFactory, DuckDB.NET.Data",
             "DuckDB (embedded)", "The embedded analytical engine DbDataSync's own verification and custom " +
                 "segmenting strategies run on.",
             PinnedVersion: "1.5.6"),

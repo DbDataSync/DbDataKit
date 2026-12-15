@@ -11,6 +11,7 @@ dbdatakit-runner package require-signatures [on|off] [--repo <server directory>]
 dbdatakit-runner package require-trial-run [on|off] [--repo <server directory>]   # require-sandbox-run, the former name, still works and warns
 dbdatakit-runner package allow-production-binding <package> <slot> <channel> [--confirm] [--revoke] [--note <text>] [--repo <server directory>]
 dbdatakit-runner package install <manifest.yaml> <directory> [--channel dev] [--repo <server directory>]   # the development path, see below
+dbdatakit-runner package bind <package> <slot>=<connection>... [--channel dev] [--repo <server directory>]   # the development path, see below
 dbdatakit-runner package build <project directory> --out <directory> [--source <feed>]... [--cache <directory>] [--offline] [--locked] [--no-lock-write]   # an integration project into package.yaml and files/, csx without the SDK
 dbdatakit-runner package test <project directory> [--source <feed>]... [--cache <directory>] [--offline] [--locked] [--no-lock-write]   # build, then run tests/*.csx against the package with RunSimulator
 dbdatakit-runner tasks list [--repo <server directory>]
@@ -30,10 +31,11 @@ dbdatakit-runner gateway list [--repo <server directory>]   # the serving groups
 dbdatakit-runner gateway remove <name> [--repo <server directory>]
 dbdatakit-runner lineage runs <definition> <version> [--repo <server directory>] [--group <name>]   # the runs that named a version
 dbdatakit-runner runs list [--package <name>] [--channel <name>] [--task <name>] [--outcome <outcome>] [--limit <n>] [--repo <server directory>]
-dbdatakit-runner state show [--offline] [--engine mssql|postgres] [--repo <server directory>]    # the state database: engine, namespaces, module versions, pending migrations; creates nothing
-dbdatakit-runner state test [--engine mssql|postgres] [--repo <server directory>]                  # opens it read-only and checks rights, engine version and clashes; stops at the first failure with the fix
-dbdatakit-runner state grants [--login <database role or user>] [--migrate] [--engine mssql|postgres] [--repo <server directory>]
+dbdatakit-runner state show [--offline] [--engine sqlserver|postgres] [--repo <server directory>]    # the state database: engine, namespaces, module versions, pending migrations; creates nothing
+dbdatakit-runner state test [--engine sqlserver|postgres] [--repo <server directory>]                  # opens it read-only and checks rights, engine version and clashes; stops at the first failure with the fix
+dbdatakit-runner state grants [--login <database role or user>] [--migrate] [--engine sqlserver|postgres] [--repo <server directory>]
 dbdatakit-runner state init|export|import|verify|move ...   # the shared verbs over the `state:` section of `server.yaml` (plan 29b C07)
+dbdatakit-runner secret set|list|delete|...   # the runner's own secret store (the shared secret verbs): the password of its state login, `dbdatakit:server:state:<name>`
 dbdatakit-runner service install|uninstall|status|start|stop|restart|check|unit
 dbdatakit-runner cert show|ensure|check|renew [--repo <server directory>]
 dbdatakit-runner health check [--url <url>] [--repo <server directory>]
@@ -56,7 +58,7 @@ The built-in package `dbdatakit-metadata` is published into `builtin/dbdatakit-m
 
 ## State
 
-The state is on SQL Server or PostgreSQL. The shared `state:` section of `server.yaml` in the server's directory names the database (read strictly, never created; `state init` and `state move` write it), or the environment does (the variables win over the file, `state show` says where each setting came from): `DBDATAKIT_STATE_RUNNER_ENGINE` (`mssql` or `postgres`) and `DBDATAKIT_STATE_RUNNER_CONNECTION` (the connection string; a `secret:` reference in it is looked up in `DBDATAKIT_SECRET_*` variables, so the password need not be written down). A runner with no database named, or with SQLite named, does not start and names the setting to change:
+The state is on SQL Server or PostgreSQL. The shared `state:` section of `server.yaml` in the server's directory names the database (read strictly, never created; `state init` and `state move` write it), or the environment does (the variables win over the file, `state show` says where each setting came from): `DBDATAKIT_STATE_RUNNER_ENGINE` (`sqlserver` or `postgres`) and `DBDATAKIT_STATE_RUNNER_CONNECTION` (the connection string; a `secret:` reference in it is looked up in `DBDATAKIT_SECRET_*` variables, then in the runner's own secret store, so the password need not be written down). A runner with no database named, or with SQLite named, does not start and names the setting to change:
 
 ```
 dbdatakit-runner state init --topology service --engine postgres --connection "Host=db;Database=runner;Username=runner;Password=secret:state-db"
@@ -84,6 +86,19 @@ After a publish with `serve` (the default of a published version is `stage`; `pa
 ## Packages: `package install` is the development path
 
 `dbdatakit-runner package install <manifest.yaml> <directory> --channel dev` is the same code in process, without HTTP or pairing: it reads a `package/1` manifest and a directory of files (the published output of a .NET project, for instance), checks the manifest with the manifest's own validator, stores the files and makes the version active on the channel in the runner's own state, and replaces that channel's task schedule with the manifest's tasks. Installing the same content again changes nothing; changed content is the next version, which the scheduler switches to between runs. It needs the server's directory, not the server: it can run before the first start. The launch assembly must be among the files.
+
+A version whose tasks declare connection slots is refused in a channel where a slot is not bound, so bind the slots first. `dbdatakit-runner
+package bind <package> <slot>=<connection>... --channel dev` binds them in the runner's own state through the same code as the Packages screen: the
+names are checked, a channel other than `prod` that would use the connection `prod` uses for the slot is refused, and the bind is audited as
+`runner.package.bind`. Each connection is a name of the runner's catalog: a `connection/1` file in `connections/` of its volume, whose logins
+are secret references the runner's store resolves. For example, a Build package with the slots `source` and `target`:
+
+```
+$ dbdatakit-runner secret set dbdatakit:runner:connection:cafe_target:write --stdin < target-login.txt
+$ dbdatakit-runner package bind cafe source=cafe_source target=cafe_target --channel dev
+cafe in dev: source -> cafe_source, target -> cafe_target.
+$ dbdatakit-runner package install package/package.yaml package/files --channel dev
+```
 
 The runner serves the channels `prod` and `dev` by default (`--channels`, or `DBDATAKIT_RUNNER_CHANNELS`, to change that); a task on another channel is stored but not scheduled.
 

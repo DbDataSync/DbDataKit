@@ -128,6 +128,26 @@ release moves the entries into its notes and empties this file.
   `dbdatasync provisioning plan --from-cache` and `dbdatabuild project import --from-cache`, naming the file: delete it and refresh the catalog of each
   connection (the Catalog tab), then commit the new file.
 
+## The host service installs with install.sh on Linux
+
+- **New: `install.sh --system` installs the host service, `dbdatakit`, from its release.** It checks the release's zip and `images.json` against
+  `SHA256SUMS`, puts the program in `/opt/dbdatakit`, writes `/etc/dbdatakit/host.yaml` with each service's image and the runtime image of the release by its digest
+  (`dbdatakit settings init --images`) when the file is not there, and writes the systemd unit `dbdatakit` (`dbdatakit service unit`). The host's
+  zip carries its own .NET runtime, so the machine needs Docker or rootful Podman and nothing else. What to do: name the state database in `host.yaml`
+  and make each service's login, run `systemctl enable --now --no-block dbdatakit`, then store each login's password with the service's
+  `secret set` (docs/host-service.md, "Install it on Linux").
+- **Changed: the Gateway's container image listens on its management port, 7822, on the container's addresses.** Before, it listened on the
+  container's loopback address, and the host service gave the Gateway's container a variable that widened it. The image still does not expose the
+  port. What to do: a `docker run` of the Gateway's image that publishes 7822 with `-p 7822:7822` now reaches the management API on every address of
+  the machine; publish it on the loopback address (`-p 127.0.0.1:7822:7822`) or not at all.
+- **Removed: the compose files of `dist/compose`.** CI's test of the images now installs the host service with `install.sh` and starts the services
+  through it. The apps test (docs/apps-testing.md) starts the console and the Gateway through the host service. What to do: a script that ran a
+  compose file of `dist/compose` starts the images with the host service instead (docs/host-service.md).
+- **New: the console's Bindings page lists what the host service runs, read only.** Its section "What the host runs" shows each service the host
+  runs with its image's digest, its state (`running`, `starting`, `unhealthy`, `stopped`, `refused` or `not started`) and the result of the checks
+  the host makes before it starts a service, its host folder's among them, with the reason the host gave when it did not start one. The console asks the host through its endpoint (`GET /api/host/services`, for a
+  viewer or an administrator). A console that runs outside the host service says so in that section. What to do: nothing.
+
 ## Removed commands, servers and options are answered as unknown
 
 - **A command, option or server that was removed is answered as any unknown one, without a sentence about where its feature went.** `dbdatabuild server`, `service`, `health`, `state`, `secret`, `lineage`, `semantic publish` and `semantic rollback`, `dbdatasync server`, `dbdatastore server`, `service`, `health`, `state` and `secret`, `dbdatakit runner`, `dbdataworkspace publisher`, and `dbdatarunner package pair`, `package publish` and `package promote` say they are not a command or not a verb, with exit code 2. `dbdatasync package publish` refuses `--server` and `--code` as unknown options, `dbdatabuild project publish` refuses its former sending options the same way, and `dbdatagateway apps publish --to` prints its usage. The console refuses an announcement from a Build, Sync or Store server as a product it does not manage, and its Servers page no longer shows a note beside one still listed. What to do: remove such a server from the Servers page, and take the removed commands out of scripts; packages and apps reach a Runner or a Gateway through the console's deploy.
@@ -139,6 +159,23 @@ release moves the entries into its notes and empties this file.
 ## Tasks that change table structure start only from the console
 
 - **A task with `capabilities: [ddl]` runs only on the console's signed approval.** A package task that creates, alters or drops tables can declare the capability `ddl`; it must then have no schedule and no trigger but `manual`. The Runner refuses a run of it from its own screens, `tasks run` and any paired client that does not carry the console's approval (403, audited as `runner.task.run`), and its task page shows no Run now button. The console starts it with `POST api/runner-runs/<server>/<package>/<channel>/<task>` after a person approves the exact statements. A dry run needs no approval. Packages that do not declare `ddl` are unchanged. A Runner older than this release ignores the capability, so upgrade the Runner before relying on it.
+
+## The master key's passphrase asked without echo
+
+- **Changed: `dbdatakit key export` and `dbdatakit key import` ask for the passphrase at a terminal without showing it**, as `secret key-backup` does; an export asks twice and stops when the two differ. A passphrase piped on standard input is still read from its first line. What to do: nothing; scripts that pipe the passphrase work as before.
+
+## The host service knows each service it joins by its instance id
+
+- **Changed: the host service asks the console whether it lists a service by the service's instance id, not by an address that names the service.** A console that lists another machine's Runner at `https://runner:7840` no longer counts as listing this machine's Runner, so this Runner gets its join request; a Runner the console lists under its id is joined wherever its address is now. After the host service itself starts again, a stopped service is started first and joined, with one more start, only if the console does not list its id; a container made again at an upgrade joins again under the id it has. What to do: nothing.
+- **New: `server id` on the Gateway, the Runner and the Workspace prints the instance id a console lists the server under** (`dbdatakit-runner server id`), without making one; before the server's first start it exits 1.
+
+## A service's state password made again in one step
+
+- **New: `dbdatakit state reset <service>` gives a service's login in the state container the host starts a new password and stores it in the service's own store.** When the login and the store no longer hold the same password, the service stops at its state step with "password authentication failed" and the host restarts it again and again. The command stops the service, stores the new password from a short-lived container of the service's image that runs nothing of the service (`dbdatakit-<service>-state-reset`, no network), then starts the service again. What to do: nothing; run it when a service keeps failing its state login. On an external server, set the password there and use `dbdatakit state password <service>`, which now also works while the service keeps stopping at its state step: it stores the password through the same short-lived container.
+
+## A Runner's slots bound from its command line
+
+- **New: `dbdatakit-runner package bind <package> <slot>=<connection>... [--channel <name>]` binds a package's connection slots in the Runner's own state.** It is the development path beside `package install`, as the Packages screen binds them: a version that declares a slot installs only once the slot is bound in the channel, a channel other than `prod` that would use the connection `prod` uses is refused, and each bind is audited as `runner.package.bind`. What to do: nothing; to install a package with slots from a terminal, bind its slots first.
 
 ## A Runner dry run only for a task that declares one
 
@@ -900,3 +937,108 @@ example the variable names of plan 33 SC31a).
   passphrase read from standard input. What to do: a container the host started before keeps its key ring in a file of kind 1, which the service now
   refuses ("written by key protection kind 1, but this host uses the host service's key"): remove `/volume/secrets` in that service's volume and set
   its secrets again. Before you retire the machine, export the master key; the services' volumes do not open on another machine without it.
+- **Changed: the suite release publishes the images of `dist/images` and releases the host service.** The release pushes
+  `ghcr.io/<owner>/dbdatakit-console`, `-gateway`, `-runner` and `-workspace`, the runtime image of sandboxed runs `ghcr.io/<owner>/dbdatakit-runtime`,
+  and the Gateway's export variant `dbdatakit-gateway:<version>-export`, now built on the Gateway's image of `dist/images` and run as its user, 10102
+  (it ran as root). `DbDataKit/Dockerfile` and `DbDataGateway/Dockerfile` are deleted. The host service is released as `dbdatakit/v<version>`: its
+  zip `dbdatakit-v<version>-linux-x64.zip` and `images.json`, which names every image of the release by its digest (format `release-images/1`). The
+  Runner's and the Workspace's packages from a suite release name the released runtime image under `dotnet` in the sandbox launcher's runtimes file,
+  on Linux in place of Microsoft's .NET runtime image and on Windows where no runtime was named. What to do: copy the images of `images.json` into
+  `/etc/dbdatakit/host.yaml`; a volume the export image wrote as root needs `chown -R 10102:10102` before the new image can open it. On Windows the
+  sandbox launcher's install writes the runtime `dotnet` from the release in place of one listed by hand under that name.
+- **New: the host service gives the services their state database.** The `state:` section of `/etc/dbdatakit/host.yaml` names the engine
+  (`postgres` or `mssql`) and a connection to the server and the database, with no login and no password; the host refuses a connection that names
+  either. A service the host starts with no state named asks the host for it at its first start and writes its own `state:` section, with its login
+  `dbdatakit_<service>[_<group>]`, its own schemas and registry, and `Password=secret:dbdatakit:server:state:host`. It waits up to 3 minutes for that
+  secret in its own store. The console and the Runner have the `secret` verbs for it (`dbdatakit-console secret set`, `dbdatakit-runner secret set`),
+  and the Runner now also reads a `secret:` reference in its state connection from its own store. What to do: to use it, make each service's login
+  and let it create its schemas (`state grants` prints the statements), add `state:` to `host.yaml`, and store each login's password with
+  `docker exec -i dbdatakit-<service> dbdatakit-<service> secret set dbdatakit:server:state:host --stdin` (`docs/host-service.md`, "The state
+  database"). A service whose settings file already names its state keeps it.
+- **New: the host service runs the sandboxed runs of the Runner and the Workspace it starts.** A Runner or a Workspace in a host container asks the
+  host through its endpoint for each run of author code (a task written for hosted connections, an app build), in place of the sandbox launcher. The
+  host starts the run from the image that the new line `runtime:` of `/etc/dbdatakit/host.yaml` names, with no network, the account 65534 and a fresh
+  volume of its own; it copies the run's files in and out with `tar` in the run's container and carries the run's connections to the service. Shared
+  files are volumes the host fills once. The runtime image now has `/work` owned by 65534, which each run needs. What to do: add `runtime:` with the
+  image `runtime` of the release's `images.json` to `host.yaml` and restart the host service; without it, the Runner and the Workspace in host
+  containers do what `sandbox.missing` says (`docs/host-service.md`, "Sandboxed runs").
+- **New: the host service starts the state database itself, or gives each login's password to its service.** With `state: { engine: postgres,
+  image: postgres@sha256:<digest> }` in `/etc/dbdatakit/host.yaml`, the host starts the PostgreSQL container `dbdatakit-state` with the volume
+  `dbdatakit-state`, makes the database `dbdatakit`, and makes each service's login with a password of its own. It stores each password in the
+  service's own store through the service's `secret set --stdin` in its container; nobody types a password and the host keeps no copy. For an
+  external server, `dbdatakit state grants` prints the statements that make each login, and `dbdatakit state password <service>` stores a login's
+  password, read from standard input, in its service's store. What to do: nothing for an existing `state.connection`; use `dbdatakit state password`
+  in place of `docker exec ... secret set`. To let the host start the database, name its image as `state.image` in place of `state.connection`.
+
+- **Changed: the host API is at version 2, and the host answers versions 1 and 2.** Version 2 adds the calls `health` (a container's own service's
+  image, state and health check; every service's for the console's container) and `logs` (the last lines of a container's own output). An image asks
+  in version 2 and, against a host that speaks version 1 only, asks again in version 1. A container is refused another's output, and no call starts,
+  stops or upgrades a container. What to do: nothing; images and the host of this release and of the one before work together
+  (`docs/host-service.md`, "Versions of the host API").
+- **Changed: `dbdatakit` asks the console for every command that is not its own.** `sudo dbdatakit instance list` runs `dbdatakit-console instance
+  list` in the console's container and prints its answer, without control characters; what is piped in reaches the console's standard input. A word
+  that was refused with "is not a command" before now reaches the console, which answers it. What to do: run the console's commands as
+  `sudo dbdatakit <command>` in place of `docker exec dbdatakit-console dbdatakit-console <command>` (`docs/host-service.md`, "Other commands through
+  the console").
+
+## The state names SQL Server `sqlserver`, the name a connection uses
+
+- **Changed: a state database on SQL Server is `engine: sqlserver`, in place of `mssql`.** The engine names are the same everywhere: a connection's
+  `engine`, a SQL dialect, a Build target, a Gateway data source's provider and a state database all say `sqlserver`, `postgres`, `duckdb`,
+  `odbc` or `flightsql`. A connection still takes the aliases (`mssql` and `sql-server` for `sqlserver`; `postgresql`, `pgsql` and `pg` for
+  `postgres`). The state settings take only the names: the `state:` section of a service's settings file, `DBDATAKIT_STATE_<SERVICE>_ENGINE`
+  and `DBDATAKIT_STATE_ENGINE`, `--engine`, `--to-engine` and `--other-engine` of the `state` commands, `state.engine` of the host's
+  `host.yaml` and the console's state connections (`state-connections.json`). An alias there stops the service, the host or the command with a
+  message that names the file and the name to write, such as
+  `/srv/runner/server.yaml: state.engine: The state engine 'mssql' is not a name the state takes: write 'sqlserver'.` The state API and
+  `state show` say `sqlserver` where they said `MsSql`, `postgres` for `Postgres` and `sqlite` for `Sqlite`, and so does the `engine` of a new
+  state snapshot's manifest. What to do: in each settings file, `host.yaml` and environment variable that says `mssql` (or `postgresql`,
+  `sql-server`), write `sqlserver` (or `postgres`), and replace `"engine": "mssql"` with `"engine": "sqlserver"` in the console's
+  `state-connections.json`. `DBDATAKIT_TEST_STATE_ENGINE`
+  of a test run takes `sqlserver` (it still takes `mssql`).
+
+## The host service upgrades the services to a release, with a way back
+
+- **New: `dbdatakit upgrade --images <images.json>` moves the services of a machine to the images of a release; `dbdatakit upgrade rollback` goes
+  back, and `dbdatakit upgrade finish` keeps the upgrade.** The upgrade checks the release's `images.json` against its `SHA256SUMS`, pulls each
+  image and checks its digest, stops every service, keeps a way back (a copy of the state database on PostgreSQL, a database snapshot on SQL Server,
+  a copy of each host folder and the images the services ran, in `/etc/dbdatakit/rollback`), then writes the release's images into `host.yaml`. It
+  runs with the host service stopped: `serve` now holds `/etc/dbdatakit/host.lock`, and a second `serve` on the same folder stops at its start. On an
+  external state server, `--admin <login>` names an administrator's login, whose password is the first line of standard input. `install.sh --system`
+  now keeps the release's `images.json` and `SHA256SUMS` in `/opt/dbdatakit/release`, and a second install that finds other images in `host.yaml`
+  names the upgrade command. What to do: after installing a new release's program, stop the host service, run `sudo dbdatakit upgrade --images
+  /opt/dbdatakit/release/images.json` and start the host service; once the services work on their new images, run `sudo dbdatakit upgrade finish`
+  (docs/host-service.md, "Upgrade to a release").
+
+## The host service's install starts the suite on its own state database
+
+- **Changed: `install.sh --system` for the host service starts the suite on a PostgreSQL container the host runs, unless it is given
+  `--state-database none`.** The release's `images.json` (now `release-images/2`) names `state`, PostgreSQL's image pinned by its digest. A first
+  install writes `host.yaml` with `state: { engine: postgres, image: ... }` (`dbdatakit settings init --state-database postgres`, the default), then
+  enables and starts the unit `dbdatakit`; the host makes each service's login and its password, so nobody types one. `--state-database none` writes
+  `host.yaml` without a `state:` section and leaves the unit stopped, as the install did before. `--state-database sqlserver` is refused: the host
+  does not start a SQL Server container. An `images.json` of `release-images/1` is refused naming the file. What to do: to keep the state on your
+  own database server, install with `--state-database none` and follow docs/host-service.md, "Your own database server". A machine installed
+  before keeps its `host.yaml` at the next install.
+
+## Every image of a release comes from one registry
+
+A release now copies the PostgreSQL image of the state container to `ghcr.io/<owner>/dbdatakit-state`, with the same tags as the suite's images,
+and its `images.json` names that copy by its digest instead of `docker.io/library/postgres`. A machine that installs or upgrades the suite pulls
+every image from `ghcr.io`, so Docker Hub's limits on anonymous pulls never stop an install, and a registry mirror or a list of allowed hosts needs
+only `ghcr.io`. `dist/release_images.py` refuses an `images.json` whose images are not all under the console's registry and owner. A `host.yaml`
+written from an earlier release keeps its `docker.io` state image, which still works, since an upgrade leaves the state container's image as it is;
+a new install writes the copy (docs/releases.md, "The images of a release").
+
+## The apps test starts with one script
+
+`sudo DbDataGateway/templates/apps/start-apps-host.sh` starts the console and a Gateway with its identity home and apps host through the host
+service, on a state container the host starts, and publishes the sample apps; `--stop` removes everything it made. It replaces the setup typed by
+hand in docs/apps-testing.md, which turned on the apps host before its client at the identity home existed, so the Gateway did not start. The
+console's `images` job runs it and checks that the apps host serves the sample code app.
+
+## A second install leaves the running program alone
+
+`install.sh` now puts each file of a package beside the installed one and renames it into place, instead of writing into the installed file. A
+program that runs from the old files, such as the host service under its unit, keeps running through a second install; before, the install wrote
+into the files under it and it could crash. The new files take effect at the program's next start.

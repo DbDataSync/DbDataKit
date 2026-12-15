@@ -306,7 +306,7 @@ public static class StateSnapshotImporter
         public long PayloadBytes { get; set; }
         public bool Sqlite => Target.Dialect.Engine == StateEngineIds.Sqlite;
         public bool Postgres => Target.Dialect.Engine == StateEngineIds.Postgres;
-        public bool MsSql => Target.Dialect.Engine == StateEngineIds.MsSql;
+        public bool MsSql => Target.Dialect.Engine == StateEngineIds.SqlServer;
     }
 
     private static async Task ImportModuleAsync(ImportContext context, DbConnection connection, PlannedModule planned, string appliedBy, CancellationToken ct)
@@ -365,7 +365,7 @@ public static class StateSnapshotImporter
         var fileDigest = new RowsDigest();
         var expectedDigest = new RowsDigest();
         var lineHash = new byte[32];
-        var payloads = isChunks ? new PayloadRestorer(context.Root, context.Manifest.Payloads, context.Options.ProgressBytes, bytes => context.Progress?.Report(new SnapshotProgress("payload", module.Name, table.Name, context.Rows + rows, context.PayloadBytes + bytes))) : null;
+        using var payloads = isChunks ? new PayloadRestorer(context.Root, context.Manifest.Payloads, context.Options.ProgressBytes, bytes => context.Progress?.Report(new SnapshotProgress("payload", module.Name, table.Name, context.Rows + rows, context.PayloadBytes + bytes))) : null;
         var payloadIdColumn = isChunks ? columns.ToList().FindIndex(c => c.Name == "payload_id") : -1;
         var identityOn = false;
 
@@ -706,7 +706,7 @@ public static class StateSnapshotImporter
     /// Gives the chunk rows their bytes from the payload files: one file open at a time (the chunk table is in payload order), each chunk read from where the previous one ended and hashed as it goes. A
     /// payload's size and SHA-256 are compared with the manifest when the next payload starts (or the table ends); a payload no chunk row refers to is hashed at the end.
     /// </summary>
-    private sealed class PayloadRestorer(string root, IReadOnlyList<SnapshotPayloadFile> files, long progressBytes, Action<long> report)
+    private sealed class PayloadRestorer(string root, IReadOnlyList<SnapshotPayloadFile> files, long progressBytes, Action<long> report) : IDisposable
     {
         private readonly Dictionary<Guid, SnapshotPayloadFile> _byId = files.ToDictionary(f => f.Id);
         private readonly HashSet<Guid> _verified = [];
@@ -718,6 +718,13 @@ public static class StateSnapshotImporter
 
         /// <summary>Payload bytes read so far.</summary>
         public long Bytes { get; private set; }
+
+        /// <summary>Closes the payload file in progress, if an import stopped before it was finished.</summary>
+        public void Dispose()
+        {
+            _hash?.Dispose();
+            _stream?.Dispose();
+        }
 
         public async ValueTask<byte[]> ReadAsync(Guid id, long offset, int length, CancellationToken ct)
         {

@@ -59,7 +59,7 @@ public sealed class StateMoveTests : IDisposable
 
     [Theory]
     [InlineData(StateEngineIds.Postgres)]
-    [InlineData(StateEngineIds.MsSql)]
+    [InlineData(StateEngineIds.SqlServer)]
     public async Task A_frozen_server_moves_its_state_and_the_settings_are_written(string engine)
     {
         var s = Create(engine);

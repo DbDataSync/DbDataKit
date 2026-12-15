@@ -1,4 +1,5 @@
 using DbDataKit.Connections.Api;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataKit.Connectors.Tests;
 
@@ -22,8 +23,8 @@ public sealed class ShippedConnectorsTests
     {
         Assert.Equal(["files/1"], ShippedConnectors.All.Single(c => c.Name == "sftp").Apis.Select(a => a.ToString()));
         Assert.Equal(["http/1"], ShippedConnectors.All.Single(c => c.Name == "http").Apis.Select(a => a.ToString()));
-        Assert.Equal(["database/1"], ShippedConnectors.All.Single(c => c.Name == "flightsql").Apis.Select(a => a.ToString()));
-        Assert.Equal(["database/1"], ShippedConnectors.All.Single(c => c.Name == "odbc").Apis.Select(a => a.ToString()));
+        Assert.Equal(["database/1"], ShippedConnectors.All.Single(c => c.Name == EngineNames.FlightSql).Apis.Select(a => a.ToString()));
+        Assert.Equal(["database/1"], ShippedConnectors.All.Single(c => c.Name == EngineNames.Odbc).Apis.Select(a => a.ToString()));
         foreach (var database in ShippedConnectors.All.Where(c => c.Apis.Any(a => a.Name == "database")))
             Assert.True(ShippedConnectors.Databases.TryGet(database.Name, out _), database.Name);
     }

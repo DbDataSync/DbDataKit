@@ -6,6 +6,7 @@ using DbDataBuild.State;
 using DbDataKit.State;
 using DbDataKit.State.Tracking;
 using Xunit;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;
 
@@ -205,8 +206,8 @@ public sealed class BuildTrackingTests : IDisposable
     // ---------- layout 10 ----------
 
     [Theory]
-    [InlineData("sqlserver")]
-    [InlineData("postgres")]
+    [InlineData(EngineNames.SqlServer)]
+    [InlineData(EngineNames.Postgres)]
     public void Layout_ten_gives_operation_interval_its_time_and_the_upgrade_fills_it(string target)
     {
         Assert.Contains(TrackingSchema.Table("operation_interval").Columns, c => c.Name == "recorded_utc" && c.Nullable && c.Type == TrackingType.TimestampUtc);
@@ -248,7 +249,7 @@ public sealed class BuildTrackingTests : IDisposable
         Assert.Contains(diagnostics, d => d.Found.Contains(names, StringComparison.Ordinal));
     }
 
-    private static LoginSettings TrackingLogin() => LoginSettings.FromEnvironment("sqlserver", DbDataBuild.Execution.Login.Read, _ => "Server=sql01;Database=wh;User Id=a;Password=b;TrustServerCertificate=true").Settings!;
+    private static LoginSettings TrackingLogin() => LoginSettings.FromEnvironment(EngineNames.SqlServer, DbDataBuild.Execution.Login.Read, _ => "Server=sql01;Database=wh;User Id=a;Password=b;TrustServerCertificate=true").Settings!;
 
     private DbDataBuild.Models.ProjectConfig ConfigOf(string tracking)
     {
@@ -259,7 +260,7 @@ public sealed class BuildTrackingTests : IDisposable
     [Fact]
     public void A_state_first_project_with_no_state_to_write_to_is_refused_saying_what_to_set_and_a_target_first_one_is_not_touched()
     {
-        var scope = new TrackingScope("sqlserver", "dbdatabuild", "sales");
+        var scope = new TrackingScope(EngineNames.SqlServer, "dbdatabuild", "sales");
         var targetFirst = ConfigOf("tracking: {connection: sqlserver}\n");
         Assert.Same(scope, TrackingJournals.For(targetFirst, scope, TrackingLogin(), _ => null));
 
@@ -300,8 +301,8 @@ public sealed class BuildTrackingTests : IDisposable
         var root = Project("defaults: {connections: [sqlserver]}\ntracking: {connection: sqlserver, mode: state}\n");
         string? Env(string v) => v == "DBDATAKIT_BUILD_SQLSERVER_READ" ? "Server=sql01;Database=wh;User Id=a;Password=b" : null;
         Assert.True(BuildTrackedConnections.StateFirst(root, Env));
-        Assert.Empty(BuildTrackedConnections.Of(root, "sqlserver", Env));
-        Assert.Single(BuildTrackedConnections.Of(root, "sqlserver", Env, includeStateFirst: true));
+        Assert.Empty(BuildTrackedConnections.Of(root, EngineNames.SqlServer, Env));
+        Assert.Single(BuildTrackedConnections.Of(root, EngineNames.SqlServer, Env, includeStateFirst: true));
 
         // the runner's step says why it copies nothing
         var lines = await DbDataBuild.Cli.Runner.RunnerTrackingCopy.CopyAsync(null!, root, null, Env, TimeSpan.FromSeconds(5), default);

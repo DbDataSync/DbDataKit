@@ -85,7 +85,7 @@ public static class BuildTrackingDocument
         if (BuildStreams.All.All(s => s.Name != divergence.Stream)) return new(TrackingResolveOutcome.NotBuildStream, divergence, $"The divergence {id} is of '{divergence.Stream}', which is not a stream of Build's tracking tables, so this server does not resolve it.");
 
         var store = new BuildTrackingStore(database);
-        var follower = new TrackingFollower(divergence.Identity, BuildStreams.Get(divergence.Stream).Stream, store, store, new ProgressStore(database, BuildTrackingState.ProgressKey), divergences);
+        using var follower = new TrackingFollower(divergence.Identity, BuildStreams.Get(divergence.Stream).Stream, store, store, new ProgressStore(database, BuildTrackingState.ProgressKey), divergences);
         var resolved = await follower.ResolveAsync(resolution, actor, ct).ConfigureAwait(false);
         return resolved
             ? new(TrackingResolveOutcome.Resolved, divergences.List().First(d => d.Id == id), null)

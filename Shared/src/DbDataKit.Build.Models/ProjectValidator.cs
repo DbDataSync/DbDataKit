@@ -1,5 +1,6 @@
 using DbDataBuild.Core;
 using DbDataBuild.Models.Yaml;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Models;
 
@@ -405,7 +406,7 @@ public static class ProjectValidator
         if (connections.Count != 1) Problem($"a native model is written in one engine's dialect, so it is on exactly one connection, not {connections.Count} ({string.Join(", ", connections)}).");
         else if (native.Access == NativeQuery.Command && !(config.Connections.TryGetValue(connections[0], out var host) && host.AllowNativeCommands))
             Problem($"a native command runs a procedure, which can write, so the connection must allow it: `connections.{connections[0]}.allow_native_commands: true` (the read login's permissions are what keeps it read-only).");
-        else if (native.Access == NativeQuery.Select && config.EngineOf(connections[0]) is "sqlserver" or "fabric" && native.Text.TrimStart().StartsWith("WITH", StringComparison.OrdinalIgnoreCase))
+        else if (native.Access == NativeQuery.Select && config.EngineOf(connections[0]) is EngineNames.SqlServer or EngineNames.Fabric && native.Text.TrimStart().StartsWith("WITH", StringComparison.OrdinalIgnoreCase))
             Problem("a T-SQL native select starts with SELECT: a WITH cannot sit inside the derived table it is inlined as. Wrap the common table expression in a table-valued function.");
         var withParameters = new NativeQuery(native.Access, native.Text, native.Reads, native.Parameters, native.Line, file)
         {

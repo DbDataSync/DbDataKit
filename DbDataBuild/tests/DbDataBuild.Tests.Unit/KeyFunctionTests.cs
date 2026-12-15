@@ -58,12 +58,12 @@ public class KeyFunctionTests
     }
 
     [Theory]
-    [InlineData("sqlserver", "HASHBYTES('SHA2_256'")]
-    [InlineData("postgres", "sha256(convert_to(")]
+    [InlineData(EngineNames.SqlServer, "HASHBYTES('SHA2_256'")]
+    [InlineData(EngineNames.Postgres, "sha256(convert_to(")]
     public void A_key_call_is_written_as_the_engines_hash_over_its_arguments(string engine, string hash)
     {
         var dir = Project(CustomerKey);
-        TestFiles.WriteAllText(Path.Combine(dir, "dbdatabuild.yml"), $"defaults: {{connections: [{engine}]}}\ntracking: none\nstring_semantics:\n  case: sensitive\n  trailing_space: {(engine == "postgres" ? "significant" : "ignored")}\n  collations:\n    default: {{ duckdb: NFC, {engine}: {(engine == "postgres" ? "en_US.utf8" : "Latin1_General_100_CS_AS_SC_UTF8")} }}\n");
+        TestFiles.WriteAllText(Path.Combine(dir, "dbdatabuild.yml"), $"defaults: {{connections: [{engine}]}}\ntracking: none\nstring_semantics:\n  case: sensitive\n  trailing_space: {(engine == EngineNames.Postgres ? "significant" : "ignored")}\n  collations:\n    default: {{ duckdb: NFC, {engine}: {(engine == EngineNames.Postgres ? "en_US.utf8" : "Latin1_General_100_CS_AS_SC_UTF8")} }}\n");
         File.WriteAllText(Path.Combine(dir, "models/marts/fct_sales.yml"), File.ReadAllText(Path.Combine(dir, "models/marts/fct_sales.yml")).Replace("kind: view", "kind: full"));
         var (exit, err) = Compile(dir);
         Assert.True(exit == 0, err);
@@ -80,14 +80,14 @@ public class KeyFunctionTests
     {
         // a comma and a parenthesis inside a string, a call inside an argument, and a second marker in the same text
         var text = "SELECT ddb_key_tid(f(a, ')'), 'x,y(', CAST(d AS DATE)) AS k, ddb_key_t(b) AS j FROM t";
-        foreach (var target in new[] { "sqlserver", "fabric", "postgres" })
+        foreach (var target in new[] { EngineNames.SqlServer, EngineNames.Fabric, EngineNames.Postgres })
         {
             var finished = DbDataBuild.Targets.Rules.TargetRules.Finish(text, target);
             Assert.DoesNotContain("ddb_key_", finished);
             Assert.Contains("f(a, ')') IS NULL", finished);
             Assert.Contains("'x,y(' IS NULL", finished);
         }
-        Assert.Equal(text, DbDataBuild.Targets.Rules.TargetRules.Finish(text, "oracle"));          // a target with no definition is left alone, and says so on the engine
+        Assert.Equal(text, DbDataBuild.Targets.Rules.TargetRules.Finish(text, EngineNames.Oracle));          // a target with no definition is left alone, and says so on the engine
     }
 
     [Fact]
@@ -97,7 +97,7 @@ public class KeyFunctionTests
         Assert.Equal([KeyPartType.Text, KeyPartType.Date], SurrogateKey.TypesOfMarker("DDB_KEY_TD"));
         Assert.Null(SurrogateKey.TypesOfMarker("ddb_key_tx"));
         Assert.Null(SurrogateKey.TypesOfMarker("ddb_key_"));
-        Assert.Null(SurrogateKey.FromMarker("postgres", "ddb_key_ti", ["a"]));
+        Assert.Null(SurrogateKey.FromMarker(EngineNames.Postgres, "ddb_key_ti", ["a"]));
     }
 
     [Fact]

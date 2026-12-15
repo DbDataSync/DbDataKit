@@ -36,7 +36,7 @@ How the four services fit together, what runs where, and the changes planned. De
 - **Management and data use separate listeners.** The control service calls a service's management listener; end users and external tools call the
   Gateway's data listeners.
 - **Installing**: all four services can be installed together on a single server, or on separate servers for greater control of security and
-  load. `dbdatakit-full` installs all four on one server. To join a service on another server, you run a command that the control service generates
+  load. On Linux, `install.sh` installs the host service, which starts all four as containers. To join a service on another server, you run a command that the control service generates
   for it, and the command works only once (`docs/install.md`).
 
 ## Who calls whom
@@ -87,10 +87,10 @@ secret store as that person. The Workspace service never sees the login.
 
 ## State, backups and shared formats
 
-- **Each service keeps its own state database**: SQLite by default, SQL Server or PostgreSQL for a group of services or a whole install. One database
+- **Each service keeps its own state database**, on SQL Server or PostgreSQL. One database
   server can hold a database or schema, and a login, for each service and group.
 - **One backup set holds every service's snapshot**, and the control service backs up the keys once.
-- **Every service reads the same formats** for connections (`connection/1`), secret references, identity and its git-tracked configuration, with the
+- **Every service reads the same formats** for connections (`connection/2`), secret references, identity and its git-tracked configuration, with the
   same code, so the console shows and edits them the same way everywhere. Each service owns its own definitions and runs without the control service and
   without the other services.
 
@@ -135,24 +135,28 @@ Each service's program only runs and configures its service. Everything else is 
 
 ## How our code calls our code
 
-- **One part of the suite calls another in the same process, as a library.** Our code never starts one of our own programs and parses what it prints.
-- **A separate process is used only for** the cases below; any other is a change to this architecture:
-  - an external program: git, a database's own tool, a browser;
-  - isolation, so a crash or a hang does not take the service down (each Runner task runs in its own process for this);
-  - a security sandbox, so code cannot reach the service's memory, files or network;
-  - a 32-bit ODBC driver on the Gateway.
-  - the host service working inside a service's container through the container platform: it runs the console's own command there to invite a server
-    that joins, and it runs the relay that serves the container's endpoint to the host.
-- **Code that more than one part of the suite can use is a library under `Shared/src`.** A service's own project wires settings, routes and services
-  together.
+- **Parts of the suite call each other in the same process, as libraries.** A service's own project wires settings, routes and services together;
+  code that more than one part of the suite uses is a library under `Shared/src`.
+- **A separate process exists only where the work needs a boundary a library can't give:**
+  - **a program we don't own:** git, a database's own tool, a browser;
+  - **a failure kept apart:** each Runner task runs in its own process, so a crash or a hang doesn't take the Runner down;
+  - **a security boundary:** author code runs in a sandbox, where it can't reach the service's memory, files, secrets or network;
+  - **a place our process can't load or reach:** a 32-bit ODBC driver beside the Gateway, or a service's container. The host service runs a
+    service's own command inside that service's container, or in a short-lived container of its image.
+- **When one of our programs runs another of ours,** it uses a command made for programs: arguments or stdin in, versioned JSON and documented exit
+  codes out. It never reads text written for people.
 
 ## Planned architecture changes
 
 - **In progress.** The suite runs as containers, one per service, started by a host service (`dbdatakit`) on each machine. On Linux it is built: it
   starts the services' images on Docker or Podman with fixed options (every capability dropped, a read-only root, only the service's own folder and
-  volume, a network for each pair of services that call each other), joins them to the console, and gives each container an endpoint to the host and
-  a key of its own, derived from the host's master key. The host on Windows with wslc, the services' state database, the install and upgrades by image
-  are planned; the per-service installers go away once the container install works.
+  volume, a network for each pair of services that call each other), joins them to the console, gives each container an endpoint to the host and a
+  key of its own, derived from the host's master key, and gives each service a login to its state database, in a PostgreSQL the host starts or on an
+  external server, with the password kept only in the service's own secret store. It also starts the sandboxed runs the Runner and the Workspace ask
+  for through their endpoints. `install.sh` installs it as one systemd unit, with the release's images pinned by digest, and starts the suite on a PostgreSQL
+  the host runs unless told to use another database. `dbdatakit upgrade` moves the services to a new release's images and keeps a way back to the old
+  images and state until the administrator drops it. The host on Windows with wslc, and upgrades the console asks for, are planned; the
+  per-service installers go away once the container install works on Windows too.
 - **Planned.** The Workspace service runs with an outbound allow-list of package sources and git remotes only.
 - **Planned.** DDL (creating, altering or dropping tables) runs as a Runner task that a person starts from the console. The control service starts it
   on the Runner after the person approves the exact statements. Today the Runner accepts these tasks only when the Workspace service starts them; that
@@ -173,7 +177,7 @@ Each service's program only runs and configures its service. Everything else is 
   and records in the audit. An administrator with the right to do so can allow a specific version of a package to run unsandboxed, in its own
   process with direct connections. The console and the audit label each such run Unsandboxed (allowed). Work that has to sit next to the data can
   run as a runtime function in the connector runtime. An upgrade never allows a task to run unsandboxed on its own. On a Runner, on Linux and
-  on Windows, a task written for hosted connections runs in the sandbox, and any other version of author code runs only when an administrator allowed it; the
+  on Windows, a task written for hosted connections runs in the sandbox, and any other version of author code runs only when an administrator allowed it; where the services run as containers, the host service starts these runs in place of the launcher; the
   Workspace's tests and Sync's scripts still run in the services' own processes.
 - **Planned.** Administrators can turn on settings that block chosen risky actions, such as reading production while authoring. Today every
   risky action a person has access to is allowed with a warning.

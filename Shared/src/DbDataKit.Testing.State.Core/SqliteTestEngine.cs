@@ -1,5 +1,6 @@
 using System.Data.Common;
 using DbDataKit.State;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataKit.Testing.State;
 
@@ -12,11 +13,11 @@ public sealed class SqliteTestEngine : ITestStateEngine
     /// <summary>The file a service keeps its SQLite state in, in its folder.</summary>
     public const string FileName = "state.db";
 
-    public string Name => "sqlite";
+    public string Name => EngineNames.Sqlite;
 
     public string Id => StateEngineIds.Sqlite;
 
-    public string Setting => "sqlite";
+    public string Setting => EngineNames.Sqlite;
 
     public bool IsServer => false;
 

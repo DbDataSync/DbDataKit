@@ -134,7 +134,7 @@ public static class SyncPositionLogCopy
             return new(SyncPositionLogResolveOutcome.NotSyncStream, divergence, $"The divergence {id} is of '{divergence.Stream}' for '{divergence.Identity}', which is not a copy of Sync's entries, so this server does not resolve it.");
 
         var store = new StateTrackingStore(database);
-        var follower = new TrackingFollower(divergence.Identity, Stream, store, store, new ProgressStore(database, progressKey), divergences, audit: audit);
+        using var follower = new TrackingFollower(divergence.Identity, Stream, store, store, new ProgressStore(database, progressKey), divergences, audit: audit);
         var resolved = await follower.ResolveAsync(resolution, actor, cancellationToken).ConfigureAwait(false);
         return resolved
             ? new(SyncPositionLogResolveOutcome.Resolved, divergences.List().First(d => d.Id == id), null)

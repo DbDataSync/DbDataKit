@@ -2,6 +2,7 @@ using DbDataKit.Serving.FlightSql;
 using DbDataKit.Config;
 using DbDataKit.Config.Yaml;
 using DbDataGateway.Server.Configuration;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataGateway.Tests.Config;
 
@@ -37,7 +38,7 @@ public sealed class ConnectionFormatTests
             auth: "auth: { mode: sql, user: reader, password_secret: 'env:ERP_PW' }"));
         Assert.True(load.Ok, Errors(load));
         var source = Assert.Single(load.Value!.DataSources).Value;
-        Assert.Equal("sqlserver", source.Provider);
+        Assert.Equal(EngineNames.SqlServer, source.Provider);
         Assert.Equal("Server=SQL01,1444;Database=Erp;User Id=reader;Password=env:ERP_PW", source.ConnectionString);
     }
 
@@ -45,11 +46,11 @@ public sealed class ConnectionFormatTests
     public void An_odbc_login_uses_the_odbc_keys_and_an_integrated_one_the_integrated_keys_and_a_whole_string_secret_is_the_connection_string()
     {
         Assert.Equal("Driver={X};Server=s;UID=u;PWD=env:P",
-            Assert.Single(LoadOne("o", Conn.Yaml("o", "odbc", "Driver={X};Server=s", "auth: { mode: sql, user: u, password_secret: 'env:P' }")).Value!.DataSources).Value.ConnectionString);
+            Assert.Single(LoadOne("o", Conn.Yaml("o", EngineNames.Odbc, "Driver={X};Server=s", "auth: { mode: sql, user: u, password_secret: 'env:P' }")).Value!.DataSources).Value.ConnectionString);
         Assert.Equal("Driver={X};Trusted_Connection=Yes",
-            Assert.Single(LoadOne("o", Conn.Yaml("o", "odbc", "Driver={X}", "auth: { mode: integrated }")).Value!.DataSources).Value.ConnectionString);
+            Assert.Single(LoadOne("o", Conn.Yaml("o", EngineNames.Odbc, "Driver={X}", "auth: { mode: integrated }")).Value!.DataSources).Value.ConnectionString);
         Assert.Equal("Server=s;Integrated Security=True",
-            Assert.Single(LoadOne("s", Conn.Yaml("s", "sqlserver", "Server=s", "auth: { mode: integrated }")).Value!.DataSources).Value.ConnectionString);
+            Assert.Single(LoadOne("s", Conn.Yaml("s", EngineNames.SqlServer, "Server=s", "auth: { mode: integrated }")).Value!.DataSources).Value.ConnectionString);
         Assert.Equal("secret:dbdatakit:gateway:erp",
             Assert.Single(LoadOne("e", Conn.Yaml("e", connectionString: null, extra: "connection_string_secret: 'secret:dbdatakit:gateway:erp'")).Value!.DataSources).Value.ConnectionString);
     }
@@ -57,31 +58,31 @@ public sealed class ConnectionFormatTests
     [Fact]
     public void A_postgres_login_uses_the_npgsql_keys_and_the_engine_is_the_postgres_provider()
     {
-        var load = LoadOne("pg", Conn.Yaml("pg", "postgres", "Host=db;Database=d", "auth: { mode: sql, user: reader, password_secret: 'env:PG_PW' }"));
+        var load = LoadOne("pg", Conn.Yaml("pg", EngineNames.Postgres, "Host=db;Database=d", "auth: { mode: sql, user: reader, password_secret: 'env:PG_PW' }"));
         Assert.True(load.Ok, Errors(load));
         var source = Assert.Single(load.Value!.DataSources).Value;
-        Assert.Equal("postgres", source.Provider);
+        Assert.Equal(EngineNames.Postgres, source.Provider);
         Assert.Equal("Host=db;Database=d;User Id=reader;Password=env:PG_PW", source.ConnectionString);
 
         // the address form makes a SQL Server string; a PostgreSQL source says its connection string
-        using var config = TempConfig.Create(("connections/pg.yaml", Conn.Yaml("pg", "postgres", connectionString: null, extra: "address: { host: h }")));
+        using var config = TempConfig.Create(("connections/pg.yaml", Conn.Yaml("pg", EngineNames.Postgres, connectionString: null, extra: "address: { host: h }")));
         Assert.Contains("needs `connection_string`", Assert.Throws<InvalidDataException>(() => new ConfigurationBuilder().Add(new GatewayConfigDirectorySource(config.Directory)).Build()).Message);
     }
 
     [Fact]
     public void A_flight_sql_source_is_the_flightsql_provider_with_its_login_options_and_it_cannot_write()
     {
-        var load = LoadOne("up", Conn.Yaml("up", "flightsql", "grpc+tls://upstream:31337;header.x-datasource=duck", "auth: { mode: sql, user: reader, password_secret: 'env:UP_PW' }"));
+        var load = LoadOne("up", Conn.Yaml("up", EngineNames.FlightSql, "grpc+tls://upstream:31337;header.x-datasource=duck", "auth: { mode: sql, user: reader, password_secret: 'env:UP_PW' }"));
         Assert.True(load.Ok, Errors(load));
         var source = Assert.Single(load.Value!.DataSources).Value;
-        Assert.Equal("flightsql", source.Provider);
+        Assert.Equal(EngineNames.FlightSql, source.Provider);
         Assert.Equal("grpc+tls://upstream:31337;header.x-datasource=duck;user=reader;password=env:UP_PW", source.ConnectionString);
 
-        var writes = LoadOne("up", Conn.Yaml("up", "flightsql", "grpc://upstream:31337", gateway: ["allow_writes: true"]));
+        var writes = LoadOne("up", Conn.Yaml("up", EngineNames.FlightSql, "grpc://upstream:31337", gateway: ["allow_writes: true"]));
         Assert.False(writes.Ok);
         Assert.Contains("read only", Errors(writes));
 
-        using var config = TempConfig.Create(("connections/up.yaml", Conn.Yaml("up", "flightsql", "grpc://upstream:31337", "auth: { mode: integrated }")));
+        using var config = TempConfig.Create(("connections/up.yaml", Conn.Yaml("up", EngineNames.FlightSql, "grpc://upstream:31337", "auth: { mode: integrated }")));
         Assert.Contains("no `integrated` login", Assert.Throws<InvalidDataException>(() => new ConfigurationBuilder().Add(new GatewayConfigDirectorySource(config.Directory)).Build()).Message);
     }
 
@@ -138,7 +139,7 @@ public sealed class ConnectionFormatTests
         Assert.Contains("plaintext credential", Failure(Conn.Yaml("erp", connectionString: "Server=s;Password=hunter2")));
         Assert.DoesNotContain("hunter2", Failure(Conn.Yaml("erp", connectionString: "Server=s;Password=hunter2")));
         Assert.Contains("token", Failure(Conn.Yaml("erp", extra: "auth: { mode: token, token_secret: 'env:T' }")));
-        Assert.Contains("needs `connection_string`", Failure(Conn.Yaml("erp", "duckdb", connectionString: null, extra: "address: { host: h }")));
+        Assert.Contains("needs `connection_string`", Failure(Conn.Yaml("erp", EngineNames.DuckDb, connectionString: null, extra: "address: { host: h }")));
     }
 
     [Fact]
@@ -160,7 +161,7 @@ public sealed class ConnectionFormatTests
     {
         // absolute on this machine, whichever system it is (a Unix path is not absolute on Windows, a drive path is not on Unix)
         var parquet = Path.GetFullPath(Path.Combine(Path.GetTempPath(), "parquet")).Replace('\\', '/');
-        var load = LoadOne("lake", Conn.Yaml("lake", "duckdb", "Data Source=C:/data/lake.duckdb", gateway:
+        var load = LoadOne("lake", Conn.Yaml("lake", EngineNames.DuckDb, "Data Source=C:/data/lake.duckdb", gateway:
         [
             "pass_through: false", "metadata: informationschema", "batch_size: 1000", "acquire_timeout_seconds: 5", "max_concurrent_queries: 3", "max_concurrent_queries_per_user: 2",
             $"allowed_directories: ['{parquet}']", "compression: { mode: arrow, codec: lz4, level: 3, allow_client_override: false }",

@@ -4,6 +4,7 @@ using DbDataBuild.Execution;
 using DuckDB.NET.Data;
 using Npgsql;
 using Xunit;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Conformance;
 
@@ -69,7 +70,7 @@ public class ProjectUpdateConformanceTests
         await using var _ = from;
         var b = new NpgsqlConnectionStringBuilder(from.ConnectionString);
         var login = $"Driver={{{driver}}};Server={b.Host};Port={b.Port};Database={b.Database};Uid={b.Username};Pwd={b.Password};";
-        try { await using var probe = await ReadSession.OpenAsync(LoginSettings.FromEnvironment("legacy", "odbc", Login.Read, v => v == "DBDATAKIT_BUILD_LEGACY_READ" ? login : null).Settings!); }
+        try { await using var probe = await ReadSession.OpenAsync(LoginSettings.FromEnvironment("legacy", EngineNames.Odbc, Login.Read, v => v == "DBDATAKIT_BUILD_LEGACY_READ" ? login : null).Settings!); }
         catch (Exception ex) when (DbDataKit.Connections.Odbc.OdbcPrerequisite.Describe(ex) is { } why) { Skip.If(true, $"The ODBC driver manager or psqlodbc cannot be used on this machine: {why}"); }
         var dir = Path.Combine(Path.GetTempPath(), "ddb-update-odbc-" + Guid.NewGuid().ToString("N")[..10]);
         Directory.CreateDirectory(Path.Combine(dir, "models", "upd"));
@@ -105,7 +106,7 @@ public class ProjectUpdateConformanceTests
     {
         await using var server = await InProcessFlightSqlServer.StartAsync();
         server.SayAboutItself(Says("DuckDB"));
-        using var run = await FlightRun.SetUpAsync("postgres", server.Login("token"), dialect: "");
+        using var run = await FlightRun.SetUpAsync(EngineNames.Postgres, server.Login("token"), dialect: "");
         await using var to = run.Destination;
         run.Write("models/src/items.yml", $"name: src.items\nkind: mapped\nconnections=: [proxy]\ngrain: [id]\n{FlightRun.Columns}");
         run.Write("models/dst/items.yml", "name: dst.items\nkind: {copy: {from: src.items}}\n");
@@ -120,17 +121,17 @@ public class ProjectUpdateConformanceTests
         Ok(update, "update");
         var row = Json(update)["data"]!["dialects"]!.AsArray().Single()!;
         Assert.True((string)row["status"]! == "new", row.ToJsonString());
-        Assert.Equal(("new", "duckdb", "DuckDB"), ((string)row["status"]!, (string)row["dialect"]!, (string)row["server"]!));
+        Assert.Equal(("new", EngineNames.DuckDb, "DuckDB"), ((string)row["status"]!, (string)row["dialect"]!, (string)row["server"]!));
         var lockText = File.ReadAllText(Path.Combine(run.Dir, "dialects.lock.yml"));
         Assert.Contains("dialect: duckdb", lockText);
         Ok(run.Cli("project", "update", "--check"), "check right after update");
 
-        Ok(run.Cli("connection", "init", "postgres", "--apply"), "init");
+        Ok(run.Cli("connection", "init", EngineNames.Postgres, "--apply"), "init");
         var after = run.Cli("project", "compile");
         Ok(after, "compile");
         Assert.DoesNotContain("DDB-458", after.Out + after.Err);
-        Assert.Contains("dialect: \"duckdb\"", File.ReadAllText(Path.Combine(run.Dir, "rendered", "postgres", "loads.yml")));
-        var plan = run.Cli("connection", "deploy", "postgres", "--write-plan");
+        Assert.Contains("dialect: \"duckdb\"", File.ReadAllText(Path.Combine(run.Dir, "rendered", EngineNames.Postgres, "loads.yml")));
+        var plan = run.Cli("connection", "deploy", EngineNames.Postgres, "--write-plan");
         Ok(plan, "plan");
         var planFile = FlightRun.PlanOf(run, plan.Out);
         Assert.Contains("dialect: \"duckdb\"", File.ReadAllText(planFile));
@@ -161,12 +162,12 @@ public class ProjectUpdateConformanceTests
     public async Task A_server_that_does_not_implement_getsqlinfo_is_ansi_and_says_so()
     {
         await using var server = await InProcessFlightSqlServer.StartAsync();
-        using var run = await FlightRun.SetUpAsync("postgres", server.Login("token"), dialect: "");
+        using var run = await FlightRun.SetUpAsync(EngineNames.Postgres, server.Login("token"), dialect: "");
         await using var to = run.Destination;
         var update = run.Cli("project", "update", "--format", "json");
         Ok(update, "update");
         var row = Json(update)["data"]!["dialects"]!.AsArray().Single()!;
-        Assert.Equal("ansi", (string)row["dialect"]!);
+        Assert.Equal(EngineNames.Ansi, (string)row["dialect"]!);
         Assert.Contains("does not implement GetSqlInfo", (string)row["note"]!);
     }
 }

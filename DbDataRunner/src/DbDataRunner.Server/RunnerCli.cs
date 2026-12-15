@@ -60,11 +60,27 @@ public static class RunnerCli
             args => RunnerDataChanges.Identity(new RunnerSecretStore(DirectoryOf(args, environment), environment)), "DbDataRunner server", "[--repo <server directory>]", "repo"),
         PackageNoun(environment),
         StateNoun(environment),
+        SecretNoun(environment),
         RunnerService.Noun(RunnerServiceEnvironment.Real()),
         RunnerService.CertNoun(environment),
         HealthNoun.Create(new HttpHealthProbe(LoopbackTolerantClient()), HealthUrl,
             repo => ListenPorts.ReadPinned(Path.Combine(Path.GetFullPath(repo ?? RunnerSettings.DefaultDirectory(environment)), "server.yaml"))),
     ], RunnerServer.Version, () => SuiteEnvironment.OldNameProblem(environment));
+
+    /// <summary>
+    /// The shared <c>secret</c> verbs over the runner's own store (<see cref="RunnerSecretStore"/>), in the folders the server itself uses: in a host's
+    /// container, <c>dbdatakit-runner secret set dbdatakit:server:state:host --stdin</c> stores the password of the runner's state login. The store
+    /// is opened, and its key made, only when a verb runs; a value comes from a hidden prompt or standard input, never an argument.
+    /// </summary>
+    private static Noun SecretNoun(Func<string, string?>? environment)
+    {
+        var shared = DbDataKit.Secrets.Cli.SecretNoun.Create(() =>
+        {
+            var store = new RunnerSecretStore(RunnerSettings.DefaultDirectory(environment), environment).Open();
+            return new DbDataKit.Secrets.Cli.SecretCli(new DbDataKit.Secrets.SecretResolverChain([store]), store, store, () => []);
+        }, context => DbDataKit.Secrets.Cli.SecretNoun.Captured(context, new DbDataKit.Secrets.Cli.SystemConsole()));
+        return new Noun("secret", "The runner's own secrets: the password of its state login (dbdatakit:server:state:<name>) and what its connections refer to", shared.Verbs);
+    }
 
     /// <summary>
     /// <c>outbound show|set|clear</c> over the group's outbound list in the runner's state (the list the Packages page edits). A <c>set</c> that would cut off a connection of the runner names it and needs
@@ -99,9 +115,9 @@ public static class RunnerCli
         args =>
         {
             var directory = DirectoryOf(args, environment);
-            return DbDataKit.State.Cli.StateTarget.From(RunnerState.Resolve(directory, environment, args.Get("engine"), "--engine"), RunnerState.PathIn(directory), () => RunnerState.Secrets(environment), RunnerState.SettingsFile(directory));
+            return DbDataKit.State.Cli.StateTarget.From(RunnerState.Resolve(directory, environment, args.Get("engine"), "--engine"), RunnerState.PathIn(directory), () => RunnerState.StateSecrets(directory, environment), RunnerState.SettingsFile(directory));
         },
-        RunnerState.Modules, RunnerState.ScopeOf(), ["engine", "repo"], "[--engine mssql|postgres] [--repo <server directory>]") { ServerEnginesOnly = true });
+        RunnerState.Modules, RunnerState.ScopeOf(), ["engine", "repo"], "[--engine sqlserver|postgres] [--repo <server directory>]") { ServerEnginesOnly = true });
 
     /// <summary>The server's certificate is self-signed, so a probe of its own address cannot validate it; it is accepted for a loopback address only, where the answer is this machine and the probe reads a status code and no body.</summary>
     private static HttpClient LoopbackTolerantClient() => new(new HttpClientHandler
@@ -168,6 +184,10 @@ public static class RunnerCli
                     DbDataKit.Outbound.OutboundSettings.RefuseInFile(settingsFile, RunnerOutbound.WhereEdited);   // the outbound list is the group's, in its state: a line left in the file stops the start
                     _ = DbDataKit.Outbound.OutboundSettings.ReadRefresh(settingsFile);   // how often the list is read again, read strictly before anything starts
                     var resolvedState = RunnerState.Resolve(directory, environment);
+                    // in a host's container with no state named: the host's state database, written into server.yaml with this runner's own login
+                    // Design: docs/host-service.md#the-state-database
+                    if (DbDataKit.State.Cli.HostStateSettings.WriteIfMissing(resolvedState.Settings, RunnerState.SettingsFile(directory), RunnerState.ScopeOf(RunnerSettings.GroupFrom(environment, parsed.Get("group"))), service.Program, environment, line => context.Error.WriteLine(line)))
+                        resolvedState = RunnerState.Resolve(directory, environment);
                     ServiceStateEngine.Require(resolvedState.Settings, RunnerSettings.ServiceName, "Runner", RunnerState.SettingsFile(directory), resolvedState.Sources.Engine);
                     // --listen, else the port pinned in server.yaml, else a free port of the Runner's sub-block (pinned once the server listens on it)
                     listen = ListenPorts.ResolveAll(service, listenFlag, Path.Combine(directory, "server.yaml"), new Uri(RunnerSettings.DefaultListen), step.Options.ExcludedPorts());
@@ -191,6 +211,7 @@ public static class RunnerCli
             .Step(StartupStep.Certificate, _ => certificate = DbDataKit.Hosting.Certificates.DirectoryCertificate.Load(settings!.Volume))
             .Step(StartupStep.State, _ =>
             {
+                DbDataKit.State.Cli.HostStateSettings.WaitForPassword(settings!.State, () => RunnerState.StateSecrets(settings.Directory, environment), service.Program, environment, line => context.Error.WriteLine(line), cancellation: context.Cancellation);
                 state = RunnerState.Open(settings!.Directory, settings.State, environment, settings.Group);
                 app = RunnerServer.Build(settings, certificate!, line => context.Error.WriteLine(line), state);
             })
@@ -444,6 +465,9 @@ public static class RunnerCli
         new Verb("install", "Put a package into this runner's own state, served at once: reads a package/1 manifest and a directory of files, stores them, makes them the channel's active version and replaces the channel's task schedule", EffectClass.TargetDataWrites,
             $"<manifest.yaml> <directory> [--channel <name>] {Where}", (args, context) => PackageInstallAsync(args, context, environment),
             DataSchemas.Object([("package", DataSchemas.String), ("channel", DataSchemas.String), ("version", DataSchemas.Integer), ("changed", DataSchemas.Boolean), ("files", DataSchemas.Integer), ("tasks", DataSchemas.StringList)], "package", "channel", "version", "changed")),
+        new Verb("bind", "Bind connection slots of a package in a channel, in this runner's own state (the development path, beside install): each word is <slot>=<connection>, a connection of this runner's catalog; a production connection shared with another channel is refused, as on the Packages screen", EffectClass.TargetDataWrites,
+            $"<package> <slot>=<connection>... [--channel <name>] {Where}", (args, context) => PackageBindAsync(args, context, environment),
+            DataSchemas.Object([("package", DataSchemas.String), ("channel", DataSchemas.String), ("slots", DataSchemas.StringList)], "package", "channel", "slots")),
         new Verb("build", IntegrationVerbs.BuildSummary, EffectClass.RepoFilesOnly,
             $"<project directory> --out <directory> {IntegrationVerbs.Options}", (args, context) => IntegrationVerbs.BuildAsync(args, context, environment), IntegrationVerbs.BuildSchema),
         new Verb("test", IntegrationVerbs.TestSummary, EffectClass.RepoFilesOnly,
@@ -476,6 +500,42 @@ public static class RunnerCli
             return CliExit.Ok;
         }
         catch (PackageInstallException ex)
+        {
+            await context.Error.WriteLineAsync(ex.Message);
+            return CliExit.Failure;
+        }
+    }
+
+    // Binds through the same service layer as the publishing API's bind, so the names, the production check and the audit are the API's; a package
+    // whose version declares a slot can then be installed in the channel.
+    private static async Task<int> PackageBindAsync(string[] args, CliContext context, Func<string, string?>? environment)
+    {
+        var parsed = CliArgs.Parse(args, new HashSet<string>(), new HashSet<string> { "channel", "repo" });
+        var slots = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var word in parsed.Words.Skip(1))
+        {
+            var equals = word.IndexOf('=', StringComparison.Ordinal);
+            if (equals <= 0 || equals == word.Length - 1 || !slots.TryAdd(word[..equals], word[(equals + 1)..])) { slots.Clear(); break; }
+        }
+
+        if (parsed.Unknown.Count > 0 || parsed.Words.Count < 2 || slots.Count != parsed.Words.Count - 1)
+        {
+            await context.Error.WriteLineAsync($"Usage: package bind <package> <slot>=<connection>... [--channel <name>] {Where}");
+            return CliExit.Usage;
+        }
+
+        var (package, channel) = (parsed.Words[0], parsed.Get("channel") ?? RunnerPackages.DevChannel);
+        var state = OpenState(parsed, environment);
+        try
+        {
+            var bound = new RunnerPublishing(state).Bind(package, channel, slots, null, new RunnerActor("local:" + Environment.UserName, "local:" + Environment.UserName, "command"));
+            await context.Out.WriteLineAsync($"{package} in {channel}: {string.Join(", ", bound.Select(b => $"{b.Slot} -> {b.BoundTo}"))}.");
+            context.Data["package"] = package;
+            context.Data["channel"] = channel;
+            context.Data["slots"] = slots.Keys.Order(StringComparer.Ordinal).ToList();
+            return CliExit.Ok;
+        }
+        catch (RunnerPublishException ex)
         {
             await context.Error.WriteLineAsync(ex.Message);
             return CliExit.Failure;

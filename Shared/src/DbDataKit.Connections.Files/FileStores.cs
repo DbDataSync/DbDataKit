@@ -11,20 +11,20 @@ public static class FileStores
         ArgumentNullException.ThrowIfNull(definition);
         return definition.KindName switch
         {
-            ConnectionKinds.Sftp => Open(SftpFileStore.OpenAsync(definition, secrets, ct)),
-            ConnectionKinds.Scp => Open(ScpFileStore.OpenAsync(definition, secrets, ct)),
-            ConnectionKinds.Ftps => Open(FtpsFileStore.OpenAsync(definition, secrets, ct)),
+            ConnectionKinds.Sftp => Open(SftpFileStore.OpenAsync(definition, secrets, ct), ct),
+            ConnectionKinds.Scp => Open(ScpFileStore.OpenAsync(definition, secrets, ct), ct),
+            ConnectionKinds.Ftps => Open(FtpsFileStore.OpenAsync(definition, secrets, ct), ct),
             ConnectionKinds.Smb => SmbFileStore.OpenAsync(definition, secrets, ct),
-            ConnectionKinds.S3 => Open(S3FileStore.OpenAsync(definition, secrets, ct)),
-            ConnectionKinds.AzureBlob => Open(AzureBlobFileStore.OpenAsync(definition, secrets, ct)),
+            ConnectionKinds.S3 => Open(S3FileStore.OpenAsync(definition, secrets, ct), ct),
+            ConnectionKinds.AzureBlob => Open(AzureBlobFileStore.OpenAsync(definition, secrets, ct), ct),
             _ => throw new ArgumentException($"A connection of kind `{definition.KindName}` is not a file store this library opens.", nameof(definition)),
         };
 
         // what the library throws while connecting and signing in is told by its kind (a rejected login, no answer, a timeout), never by its own message; a refused pin and an unset secret say what they are
-        static async Task<IFileStore> Open<T>(Task<T> opening) where T : IFileStore
+        static async Task<IFileStore> Open<T>(Task<T> opening, CancellationToken ct) where T : IFileStore
         {
             try { return await opening.ConfigureAwait(false); }
-            catch (Exception e) when (e is not (OperationCanceledException or ConnectionFailureException or PinMismatchException or FileSecretNotSetException)) { throw new ConnectionFailureException(FileFailures.Classify(e), e); }
+            catch (Exception e) when (e is not (OperationCanceledException or ConnectionFailureException or PinMismatchException or FileSecretNotSetException)) { throw new ConnectionFailureException(FileFailures.Classify(e, ct), e); }
         }
     }
 

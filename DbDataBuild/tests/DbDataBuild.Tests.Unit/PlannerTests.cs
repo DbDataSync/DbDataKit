@@ -5,13 +5,14 @@ using DbDataBuild.Planning;
 using DbDataBuild.State;
 using DbDataBuild.Targets;
 using DbDataBuild.Targets.Ddl;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;
 
 public class PlannerTests
 {
     private static readonly ProjectConfig Config = ProjectConfig.Default;
-    private static readonly DdlGenerator Ddl = TargetRegistry.Get("sqlserver").CreateDdl(Config);
+    private static readonly DdlGenerator Ddl = TargetRegistry.Get(EngineNames.SqlServer).CreateDdl(Config);
 
     private static ColumnDefinition Col(string name, string type = "BIGINT", bool nullable = true, string? collation = null) => new(name, type, nullable, collation);
 
@@ -30,7 +31,7 @@ public class PlannerTests
     }
 
     private static PlanInput Empty(params PlannedModel[] models) => new(
-        "sqlserver", Config, models, new Dictionary<string, ObjectShape>(), new HashSet<string>(), new Dictionary<string, string>(), new Dictionary<string, string>(),
+        EngineNames.SqlServer, Config, models, new Dictionary<string, ObjectShape>(), new HashSet<string>(), new Dictionary<string, string>(), new Dictionary<string, string>(),
         new Dictionary<string, string>(), new HashSet<string>(), new Dictionary<string, IReadOnlyList<RenderedLoad>>(), new Dictionary<string, ResolverOutcome>());
 
     /// <summary>The model exists live, as declared, and the tool recorded exactly that shape.</summary>
@@ -291,8 +292,8 @@ public class PlannerTests
 
         var config = Config with { StringSemantics = Config.StringSemantics with { Collations = new Dictionary<string, IReadOnlyDictionary<string, string>>
         {
-            ["default"] = new Dictionary<string, string> { ["duckdb"] = "NOCASE", ["sqlserver"] = "Latin1_General_100_CI_AS" },
-            ["exact"] = new Dictionary<string, string> { ["duckdb"] = "BINARY", ["sqlserver"] = "Latin1_General_100_BIN2" },
+            ["default"] = new Dictionary<string, string> { [EngineNames.DuckDb] = "NOCASE", [EngineNames.SqlServer] = "Latin1_General_100_CI_AS" },
+            ["exact"] = new Dictionary<string, string> { [EngineNames.DuckDb] = "BINARY", [EngineNames.SqlServer] = "Latin1_General_100_BIN2" },
         } } };
         var after = Model(Table("marts.fct", ModelKinds.Full, [Col("id", "BIGINT", false), Col("s", "VARCHAR(10)", collation: "exact")]));
         var beforeShape = LiveOf(Table("marts.fct", ModelKinds.Full, [Col("id", "BIGINT", false), Col("s", "VARCHAR(10)")]));
@@ -381,7 +382,7 @@ public class PlannerTests
     [Fact]
     public void Indexes_for_another_target_are_ignored()
     {
-        var def = Table("marts.fct", ModelKinds.Full, Basic) with { DeclaredIndexes = [Ix("ix_label", ["label"], targets: ["postgres"])] };
+        var def = Table("marts.fct", ModelKinds.Full, Basic) with { DeclaredIndexes = [Ix("ix_label", ["label"], targets: [EngineNames.Postgres])] };
         Assert.DoesNotContain(Planner.Plan(Empty(Model(def)), []).Steps, s => s.Description.StartsWith("create index"));
     }
 
@@ -389,7 +390,7 @@ public class PlannerTests
     public void An_index_on_fabric_is_refused()
     {
         var def = Table("marts.fct", ModelKinds.Full, Basic) with { DeclaredIndexes = [Ix("ix_label", ["label"])] };
-        var r = Planner.Plan(Empty(Model(def)) with { Target = "fabric" }, []);
+        var r = Planner.Plan(Empty(Model(def)) with { Target = EngineNames.Fabric }, []);
         var block = Assert.Single(r.Blocks);
         Assert.Equal("DDB-322", block.Code);
         Assert.Contains("index.unsupported", block.Found);

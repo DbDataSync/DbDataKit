@@ -3,6 +3,8 @@ using System.Data.Common;
 using System.Globalization;
 using Microsoft.Data.SqlClient;
 using Npgsql;
+using EngineNames = DbDataKit.Dialect.EngineNames;
+using PostgresDefaults = DbDataKit.Dialect.PostgresDefaults;
 
 namespace DbDataBuild.Tests.Conformance;
 
@@ -72,7 +74,7 @@ public abstract class Engine : IProbeEngine
 
     public async Task CreateProbeTableAsync(IReadOnlyList<ProbeRow> rows)
     {
-        var sqlServer = Name == "sqlserver";
+        var sqlServer = Name == EngineNames.SqlServer;
         await ExecAsync($"CREATE TABLE probe (id INT NOT NULL, i INT, j INT, d {(sqlServer ? "FLOAT" : "DOUBLE PRECISION")}, n DECIMAL(10, 2), s {(sqlServer ? "NVARCHAR(50) COLLATE Latin1_General_100_BIN2" : "VARCHAR(50) COLLATE \"C\"")}, dt DATE, ts {(sqlServer ? "DATETIME2(6)" : "TIMESTAMP(6)")})");
         string Str(string? v) => v == null ? "NULL" : (sqlServer ? "N'" : "'") + v.Replace("'", "''") + "'";
         string Dt(string? v) => v == null ? "NULL" : $"CAST('{v}' AS DATE)";
@@ -154,14 +156,14 @@ public sealed record Typed(DbType Type, object? Value);
 /// <param name="compatibilityLevel">The database compatibility level to set (160 is SQL Server 2022, 170 is 2025); null leaves the server's default.</param>
 /// <param name="label">What the run is called when it is not the plain `sqlserver`.</param>
 /// <param name="version">What `targets.sqlserver.version` would say for this run: 16 for T-SQL of SQL Server 2022 (or 2025 at level 160), 17 for 2025 at level 170.</param>
-public sealed class SqlServerEngine(string variable = EngineEnv.SqlServer, int? compatibilityLevel = null, string label = "sqlserver", int? version = null) : Engine
+public sealed class SqlServerEngine(string variable = EngineEnv.SqlServer, int? compatibilityLevel = null, string label = EngineNames.SqlServer, int? version = null) : Engine
 {
     private readonly SqlConnectionStringBuilder csb = new(EngineEnv.Get(variable) ?? "");
     private readonly bool checkedLoopback = Check(EngineEnv.Get(variable) ?? "");
 
     private static bool Check(string connection) { RequireLoopback(new SqlConnectionStringBuilder(connection).DataSource.Split(',')[0].Replace("tcp:", "")); return true; }
 
-    public override string Name => "sqlserver";
+    public override string Name => EngineNames.SqlServer;
     public override string Label => label;
     public override int? Version => version;
     protected override string? AfterCreateDatabaseSql(string name) => compatibilityLevel is { } level ? $"ALTER DATABASE [{name}] SET COMPATIBILITY_LEVEL = {level}" : null;
@@ -191,13 +193,13 @@ public sealed class PostgresEngine : Engine
 
     public PostgresEngine() => RequireLoopback(csb.Host ?? "");
 
-    public override string Name => "postgres";
+    public override string Name => EngineNames.Postgres;
     public override string QuoteIdent(string name) => "\"" + name + "\"";
     public override string ColumnType(string logical) => logical switch { "TIMESTAMP" => "TIMESTAMP(6)", var t when t.StartsWith("DECIMAL") => t.Replace("DECIMAL", "NUMERIC"), _ => logical };
 
     protected override DbConnection Connect(string? database)
     {
-        var b = new NpgsqlConnectionStringBuilder(csb.ConnectionString) { Database = database ?? "postgres", Pooling = false };
+        var b = new NpgsqlConnectionStringBuilder(csb.ConnectionString) { Database = database ?? PostgresDefaults.Database, Pooling = false };
         return new NpgsqlConnection(b.ConnectionString);
     }
 

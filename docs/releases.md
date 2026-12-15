@@ -1,27 +1,28 @@
 # Branches, CI and releases
 
-How code reaches `main`, how CI decides what to run, and how a release is cut. The workflows under `.github/workflows/` are the source of
+How code reaches `dev`, `test` and `main`, how CI decides what to run, and how a release is cut. The workflows under `.github/workflows/` are the source of
 truth; their header comments say how to dispatch them. What a release contains and how people install it is in [`dist/README.md`](../dist/README.md).
 
 ## Decisions
 
-- **Code reaches `main` through `next`.** The branches and who writes each are in CLAUDE.md, "Branches". A subject's ready tasks are combined on
-  `work/<slug>`, and its pull request goes into `next`, merged with a merge commit. Planning and docs are pushed to `main` straight away, and the
-  workflow **Merge main into next** merges each push to `main` into `next`. The workflow **Promotion** (`promotion.yml`) runs every suite
-  with every leg on `next` twice a day, and when they all pass it fast-forwards `main` to the tested commit (docs/ci-lessons.md, "The promotion
-  run").
+- **Code lands on `dev`, is tested on `test` and released from `main`.** The branches and who writes each are in CLAUDE.md, "Branches". The
+  ready tasks are combined on `work/batch-<n>`, and its pull request goes into `dev`, merged with a merge commit. Sessions commit planning and
+  docs to `dev` directly. Twice a day the workflow **Promotion** (`promotion.yml`) moves `test` to the newest commit of `dev` whose CI is green,
+  runs every suite with every leg on it, and when they all pass fast-forwards `main` to the tested commit. Nobody commits to `test` or `main`
+  (docs/ci-lessons.md, "The branches dev, test and main" and "The promotion run").
 - **No branch protection and no ruleset.** The committers follow the batch model by convention. Revisit if more people commit.
-- **CI is change-based.** Each product has one CI workflow that runs on pull requests into `main` or `next` and on pushes to either. A first `changes`
+- **CI is change-based.** Each product has one CI workflow that runs on pull requests into `dev` and on pushes to it. A first `changes`
   job diffs the pull request (or the push) and the suites run only when the product's folder, `Shared/`, `testenv/` or the product's
   workflow files changed. A skipped suite still lets the run report success. A newer push to a pull request cancels the older run; runs on
-  `main` and `next` always complete.
+  `dev` always complete.
 - **A release is a tag, not a branch move.** A release workflow pushes no branch and merges nothing; it tags a commit that is already on `main`
   and publishes a GitHub Release in this repository.
 - **One version scheme: CalVer `YYYY.M.D.HHmm`** from the UTC clock, for every product. A `-beta` suffix is a beta and `-snapshot.g<sha>` a
   snapshot; both are prereleases.
 - **Names are per product.** Tags are `<product>/v<version>`. A service of the suite is released under its program's name (`dbdatakit-console/`,
-  `dbdatakit-gateway/`, `dbdatakit-runner/`, `dbdatakit-workspace/`); the other products under their own (`dbdatabuild/`, `dbdatasync/`, `dbdatastore/`).
-  Container images are `ghcr.io/<owner>/<product>` (`ghcr.io/<owner>/dbdatakit-gateway`), tagged with the version (a stable release also moves `latest`).
+  `dbdatakit-gateway/`, `dbdatakit-runner/`, `dbdatakit-workspace/`), and so is the host service (`dbdatakit/`); the other products under their own
+  (`dbdatabuild/`, `dbdatasync/`, `dbdatastore/`). Container images are `ghcr.io/<owner>/dbdatakit-<image>` (`ghcr.io/<owner>/dbdatakit-gateway`),
+  tagged with the version (a stable release also moves `latest`).
   Releases are created with `--latest=false`: GitHub's "latest" is one marker per repository, not per product.
 - **NuGet publishing is paused.** No release workflow has a nuget.org push step today. Bringing it back needs a new step and a new Trusted
   Publishing policy, because that policy is bound to the repository and the workflow file name.
@@ -53,9 +54,11 @@ release under a new name is checked against the last one under the old name: the
 and computes the version, which it hands to the console job and to each product's release workflow (their `version` input). It produces:
 
 - the console (`dbdatakit-console`): zips for win-x64 and linux-x64, the MSI, `SHA256SUMS`, the tag `dbdatakit-console/v<version>` and its GitHub Release;
-- DbDataBuild, DbDataGateway and DbDataSync, each by calling its own release workflow (zips, MSI, install files, tag, GitHub Release);
-- container images for the console, Build and Gateway, pushed to GHCR after a container health check. DbDataSync's image is built to prove the
-  commit makes one, and pushed by `dbdatasync-publish-image.yml` (dispatch-only, against an existing `dbdatasync/v<version>` tag).
+- the Gateway, the Runner, the Workspace, Build, the Store and Sync, each by calling its own release workflow (zips, MSI, install files, tag, GitHub
+  Release);
+- the images of `dist/images`, pushed to GHCR ([The images of a release](#the-images-of-a-release));
+- the host service (`dbdatakit`, `DbDataHost/`): its linux-x64 zip, `images.json`, `SHA256SUMS`, the tag `dbdatakit/v<version>` and its GitHub
+  Release.
 
 ```
 gh workflow run suite-release.yml --ref main                       # a release of everything
@@ -63,6 +66,7 @@ gh workflow run suite-release.yml --ref main -f beta=true          # a beta of e
 gh workflow run suite-release.yml --ref main -f dry_run=true       # build everything, tag and publish nothing
 gh workflow run suite-release.yml --ref main -f sha=<older commit on main>
 gh workflow run suite-release.yml --ref <branch> -f snapshot=true  # a snapshot of any branch
+gh workflow run suite-release.yml --ref <branch> -f snapshot=true -f dry_run=true   # a dry run of any branch, images included
 ```
 
 **Each product release is still dispatchable alone** (`dbdatabuild-release.yml`, `dbdatagateway-release.yml`, `dbdatarunner-release.yml`, `dbdatasync-release.yml`, same
@@ -84,14 +88,70 @@ require-green`, docs/ci-lessons.md, "The promotion run"). Every release that is 
 
 **Inputs.** `beta` adds `-beta` and marks the release a prerelease. `snapshot` cuts a prerelease from any branch or commit with none of the
 guards (not on `main`, no green CI, no conformance gate) and builds no images; it never touches a stable `<product>/dist` release. `dry_run`
-builds everything, keeps each product's files as the run's `release-<product>` artifacts, checks that each holds its zips, its MSI and a
-`SHA256SUMS` that lists them, and tags and pushes nothing.
+builds everything, images included, keeps each product's files as the run's `release-<product>` artifacts, checks that each holds its zips, its MSI and a
+`SHA256SUMS` that lists them and that the host service's `images.json` names every image by its digest, and tags and publishes nothing. A dry run
+pushes the images to a registry it starts on the runner, so the push gives their digests as a release's push does; nothing reaches GHCR.
+`snapshot` with `dry_run` is a dry run of any branch.
 
 **Order of steps.** Build, check and package; then tag; then publish. The tag is made after the package is confirmed, so a failed run leaves
 nothing to clean up and a retry just computes a new version. A stable release also replaces the assets of the fixed `<product>/dist` release
 (stable install URLs); see `dist/README.md`.
 
 **The single-server package** (`dbdatakit-full`): one Scoop manifest, generated by `dist/dist.py bind --suite` from `dist/suite.json` and each member's `dist.json` for one suite release, published into the fixed `dbdatakit-full/dist`, `dist-beta` and `dist-snapshot` releases by `.github/actions/publish-suite-dist` and rebuilt by `dist-republish.yml -f product=dbdatakit-full`. A global install registers, starts and pairs every member; see `dist/README.md`. Adding or removing a member is a line of `dist/suite.json`; the install script (`dist/suite-scripts.ps1`) reads the list, so it changes with it. A member joins the package when its `dist.json` has a `service` block and a default address in `dist/dist.py` (`_MANAGEMENT_ADDRESS`), else it is installed and left unpaired. Release notes for a suite release say so in one line: "`scoop install -g <manifest>` installs and pairs everything on one server".
+
+## The images of a release
+
+The job `images` of `suite-release.yml` builds the images of `dist/images` from the released commit, checks them and pushes them:
+
+| Image | What it is |
+| --- | --- |
+| `ghcr.io/<owner>/dbdatakit-console` | the console |
+| `ghcr.io/<owner>/dbdatakit-gateway` | the Gateway |
+| `ghcr.io/<owner>/dbdatakit-gateway:<version>-export` | the Gateway with PDF export: the export layer (`dist/export/Dockerfile`) on the Gateway's image |
+| `ghcr.io/<owner>/dbdatakit-runner` | the Runner |
+| `ghcr.io/<owner>/dbdatakit-workspace` | the Workspace |
+| `ghcr.io/<owner>/dbdatakit-runtime` | the runtime image of sandboxed runs (`dist/images/Dockerfile.runtime`) |
+| `ghcr.io/<owner>/dbdatakit-state` | PostgreSQL's own image `postgres:17` as its tag is at the release, the state database the host service starts |
+
+Before it pushes, the job runs `dist/images/check-images.sh` (no setuid or setgid file, every licence, each service as its own user, the runtime
+image without the services), starts the console's image on a PostgreSQL state database until its health check passes, and starts the export
+image's browser. Each image gets the release's version as its tag; a stable release also moves `latest` (`latest-export` for the export variant).
+
+GHCR makes the package of an image private when the first release pushes it, and a machine that installs the suite pulls without signing in. After
+the first release that pushes an image, make its package public once: on GitHub, the owner's **Packages**, the package (for example
+`dbdatakit-state`), **Package settings**, **Change visibility**, **Public**. Every image in the table above needs it; `dbdatakit-state` is the
+newest. An install that cannot pull a private image stops at the pull with `denied` or `unauthorized` from `ghcr.io`.
+
+The host service's release carries `images.json`, which names each image by its digest. It also names `state`, the PostgreSQL image the host service
+starts as the services' state database: the job pulls PostgreSQL's own image `postgres:17` from Docker Hub as its tag is at the release and
+pushes it to `ghcr.io/<owner>/dbdatakit-state`, with the same tags as the suite's images. A machine that installs the release then pulls every
+image from one registry, and a registry mirror or an allow-list of hosts needs only `ghcr.io`. `dist/release_images.py` writes and checks the file,
+and refuses an image that is not under the same registry and owner as the console's:
+
+```json
+{
+  "schema": "release-images/2",
+  "version": "2026.12.13.1415",
+  "commit": "<the released commit>",
+  "images": {
+    "console": "ghcr.io/<owner>/dbdatakit-console@sha256:<digest>",
+    "gateway": "ghcr.io/<owner>/dbdatakit-gateway@sha256:<digest>",
+    "runner": "ghcr.io/<owner>/dbdatakit-runner@sha256:<digest>",
+    "workspace": "ghcr.io/<owner>/dbdatakit-workspace@sha256:<digest>",
+    "runtime": "ghcr.io/<owner>/dbdatakit-runtime@sha256:<digest>",
+    "state": "ghcr.io/<owner>/dbdatakit-state@sha256:<digest>",
+    "gateway-export": "ghcr.io/<owner>/dbdatakit-gateway@sha256:<digest>"
+  }
+}
+```
+
+The service names are the ones the host service's settings use (`/etc/dbdatakit/host.yaml`, [host-service.md](host-service.md#the-settings-file)),
+so an administrator copies each image from `images.json` into the settings file as it is.
+
+The Runner's and the Workspace's packages carry the sandbox launcher, whose runtimes file names the image each runtime runs. The release writes the
+runtime image it pushed under `dotnet` in that file: `sandbox/runtimes.yaml` in the linux-x64 zip and `sandbox/runtimes.wslc.yaml` in the win-x64
+zip (`dist/release_images.py pin-runtime`, called by each product's `scripts/package.sh`). A product released on its own, without the suite release,
+keeps the file of the repository.
 
 ## Registry notes
 

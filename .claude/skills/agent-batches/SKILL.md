@@ -3,7 +3,7 @@ name: agent-batches
 description: >-
   Run several subagents on the DbDataKit monorepo without git, CI or machine-resource trouble, under planning/ROLES.md: the owner decides, a session
   plans and starts workers (one subject each, on backup/<slug>-<n>, with a wip file in planning/wip/) and the reviewer (combines ready task branches
-  into work/<slug> and merges one pull request at a time), builds serialised with build slots, backups of unpushed work. Use this whenever the user
+  into work/batch-<n> and merges its pull request into dev; several may be open at once), builds serialised with build slots, backups of unpushed work. Use this whenever the user
   asks to run agents in parallel, "keep agents busy", work overnight, start more subagents, merge subject work, or explains the work pattern ("it works
   well, document it").
 ---
@@ -15,7 +15,7 @@ subagents: `.claude/agents/worker.md` and `.claude/agents/reviewer.md`. This is 
 
 **Roles.** The owner answers proposed decisions, sets the order, status and assignment of subjects, and decides concurrency (no two sessions running
 workers on one subject, no two reviewers at once). A session talks with the owner, plans, starts workers and reviewers and brings back their results;
-it does no product code work (no code, no fixing tests, no merge conflicts). A worker builds one subject's tasks and never decides. The reviewer
+it does no product code work (no code, no fixing tests, no merge conflicts). A worker builds one subject's tasks, builds what it recommends for each choice its task leaves open, and reports the significant choices and questions. The reviewer
 combines and merges and builds no features.
 
 **Starting a worker.** Use the `worker` subagent. Name the subject, the task ids in order and what the owner said about them. One task per branch
@@ -31,9 +31,9 @@ works in the session's checkout.
 - Sync only with `DBDATAKIT_TEST_SKIP_JDBC=true`; never restore IKVM; delete `~/.nuget/packages/ikvm*` whenever it is there, without asking.
 - Prune unused docker images when disk is low; pull again through the mirror when engines are needed.
 
-**Merging.** Only when the owner says so (until branch protection and the merge queue are on), start the `reviewer` subagent with the subject and its
-ready branches (a branch is ready when its head has no wip file). It merges them into `work/<slug>` one at a time, building and testing after each, then
-merges the pull request into `next`, one pull request at a time, after its checklist: no wip, CI green on the combined result, consistency across
+**Merging.** When a branch is ready (its head has no wip file), hand it to the `reviewer` subagent, which opens its pull request at once. It merges the
+ready branches into `work/batch-<n>` one at a time, building and testing after each (a single ready branch goes in by its own pull request), then
+merges the pull request into `dev` after its checklist; several pull requests may be open at once. The checklist: no wip, CI green on the combined result, consistency across
 subjects and docs, every removed proposal backed by a recorded owner answer, every removed design text saying where it went, shared files only
 appended, the index changed only on the owner's word. Mechanical conflicts it resolves; a design conflict comes back to you for the owner.
 
@@ -41,8 +41,9 @@ appended, the index changed only on the owner's word. Mechanical conflicts it re
 (`Answer from the owner, <date>: ...`) on a `planning/<topic>` branch, or ask the reviewer to; the next worker for that subject acts on it.
 
 **Backups.** Workers push their `backup/<slug>-<n>` at every stopping point; `python3 scripts/backup_branches.py push` pushes other unpushed local work.
-The cleanup deletes a backup once `main` contains it, and a task's branch when the `work/<slug>` pull request naming the task merges. Nobody rewrites a
+The cleanup deletes a backup once `dev` contains it, and a task's branch when the `work/batch-<n>` pull request naming the task merges. Nobody rewrites a
 pushed branch.
 
-**Reporting to the owner.** Per merged pull request: what was built, tests with counts, what was not run, and the new proposed decisions and defaults
-(never decide a design question silently; a default is a proposal until the owner answers).
+**Reporting to the owner.** Per merged pull request: what was built, tests with counts, what was not run, and the new proposed decisions. A worker
+builds what it recommends for each open choice and writes it into the product doc; only a significant choice or a question only the owner can answer
+becomes a proposed decision, shown to the owner before the batch merges.

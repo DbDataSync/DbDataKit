@@ -1,5 +1,6 @@
 using DbDataKit.Connections;
 using DbDataKit.Outbound;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataKit.Runner.Connectors;
 
@@ -18,10 +19,10 @@ public static class HostedDestinations
         if (slash > 0) host = host[..slash];
         int? port = definition.Address.Port ?? definition.Engine?.ToLowerInvariant() switch
         {
-            "sqlserver" => 1433,
-            "postgres" => 5432,
-            "mysql" or "mariadb" => 3306,
-            "oracle" => 1521,
+            EngineNames.SqlServer => 1433,
+            EngineNames.Postgres => 5432,
+            EngineNames.MySql or EngineNames.MariaDb => 3306,
+            EngineNames.Oracle => 1521,
             _ => null,
         };
         return port is { } p ? new OutboundDestination(host.Trim().ToLowerInvariant(), p) : null;

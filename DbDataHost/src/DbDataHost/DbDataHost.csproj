@@ -10,6 +10,7 @@
   </PropertyGroup>
   <ItemGroup>
     <DbDataKitReference Include="Host" />
+    <DbDataKitReference Include="Secrets.Cli" />
     <PackageReference Include="Microsoft.Extensions.Hosting" />
     <PackageReference Include="Microsoft.Extensions.Hosting.Systemd" />
     <InternalsVisibleTo Include="DbDataHost.Tests" />

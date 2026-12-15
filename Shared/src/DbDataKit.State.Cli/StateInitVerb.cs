@@ -27,7 +27,7 @@ internal static partial class StateInitVerb
     public const string Summary = "Put the state in one of the three places: one database per service, one per group, or one for the whole install; writes the settings, and for a database prints (or with --apply creates) the schemas and the service's rights, then runs 'state test'";
 
     public static string Usage(StateVerbContext context) =>
-        $"--topology service|group|install --engine mssql|postgres --connection <connection with Password=secret:NAME or env:NAME> [--login <role or user> [--migrate]] [--admin-connection <reference> --apply] [--group <name>] [--settings <file>] {context.OptionsUsage.Replace("[--engine mssql|postgres] ", "")}".TrimEnd();
+        $"--topology service|group|install --engine sqlserver|postgres --connection <connection with Password=secret:NAME or env:NAME> [--login <role or user> [--migrate]] [--admin-connection <reference> --apply] [--group <name>] [--settings <file>] {context.OptionsUsage.Replace("[--engine sqlserver|postgres] ", "")}".TrimEnd();
 
     public static readonly string Schema = DataSchemas.Object(
     [
@@ -51,7 +51,7 @@ internal static partial class StateInitVerb
     {
         var valued = new HashSet<string>(context.Options.Concat(OwnOptions));
         var parsed = CliArgs.Parse(args, new HashSet<string> { "apply", "migrate" }, valued);
-        string usage = $"Usage: state init --topology service|group|install --engine mssql|postgres --connection <connection> [--login <role or user> [--migrate]] [--admin-connection <reference> --apply] [--group <name>] [--settings <file>] {context.OptionsUsage}".TrimEnd();
+        string usage = $"Usage: state init --topology service|group|install --engine sqlserver|postgres --connection <connection> [--login <role or user> [--migrate]] [--admin-connection <reference> --apply] [--group <name>] [--settings <file>] {context.OptionsUsage}".TrimEnd();
         if (parsed.Unknown.Count > 0 || parsed.Words.Count > 0 || !StateTopology.TryParse(parsed.Get("topology"), out var kind))
         {
             await output.Error.WriteLineAsync(usage);

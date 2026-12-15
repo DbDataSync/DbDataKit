@@ -10,10 +10,10 @@ public sealed class DialectCatalog
 {
     private static readonly Dictionary<string, Func<ResolvedDialect, DataDrivenDialect>> Factories = new()
     {
-        ["sqlserver"] = s => new SqlServerDialect(s),
-        ["fabric"] = s => new FabricDialect(s),
-        ["mysql"] = s => new MySqlDialect(s),
-        ["oracle"] = s => new OracleDialect(s),
+        [EngineNames.SqlServer] = s => new SqlServerDialect(s),
+        [EngineNames.Fabric] = s => new FabricDialect(s),
+        [EngineNames.MySql] = s => new MySqlDialect(s),
+        [EngineNames.Oracle] = s => new OracleDialect(s),
     };
 
     private static readonly Lazy<DialectCatalog> BuiltinLazy = new(LoadBuiltin);

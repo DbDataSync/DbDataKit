@@ -9,17 +9,17 @@ namespace DbDataKit.Dialect.Conformance.Tests;
 public sealed class BuildQuotingFixtures
 {
     [Theory]
-    [InlineData("sqlserver", "orders", "[orders]")]
-    [InlineData("sqlserver", "we]ird", "[we]]ird]")]
-    [InlineData("sqlserver", "with space", "[with space]")]
-    [InlineData("sqlserver", "select", "[select]")]
-    [InlineData("sqlserver", "é.ü", "[é.ü]")]
-    [InlineData("fabric", "orders", "[orders]")]
-    [InlineData("fabric", "we]ird", "[we]]ird]")]
-    [InlineData("postgres", "orders", "\"orders\"")]
-    [InlineData("postgres", "we\"ird", "\"we\"\"ird\"")]
-    [InlineData("postgres", "Mixed Case", "\"Mixed Case\"")]
-    [InlineData("postgres", "select", "\"select\"")]
+    [InlineData(EngineNames.SqlServer, "orders", "[orders]")]
+    [InlineData(EngineNames.SqlServer, "we]ird", "[we]]ird]")]
+    [InlineData(EngineNames.SqlServer, "with space", "[with space]")]
+    [InlineData(EngineNames.SqlServer, "select", "[select]")]
+    [InlineData(EngineNames.SqlServer, "é.ü", "[é.ü]")]
+    [InlineData(EngineNames.Fabric, "orders", "[orders]")]
+    [InlineData(EngineNames.Fabric, "we]ird", "[we]]ird]")]
+    [InlineData(EngineNames.Postgres, "orders", "\"orders\"")]
+    [InlineData(EngineNames.Postgres, "we\"ird", "\"we\"\"ird\"")]
+    [InlineData(EngineNames.Postgres, "Mixed Case", "\"Mixed Case\"")]
+    [InlineData(EngineNames.Postgres, "select", "\"select\"")]
     public void Identifiers_are_quoted_as_Build_writes_them(string dialect, string name, string expected)
     {
         var d = DialectCatalog.Builtin.Get(dialect);
@@ -28,13 +28,13 @@ public sealed class BuildQuotingFixtures
     }
 
     [Theory]
-    [InlineData("sqlserver", "[marts].[fct]")]
-    [InlineData("fabric", "[marts].[fct]")]
-    [InlineData("postgres", "\"marts\".\"fct\"")]
+    [InlineData(EngineNames.SqlServer, "[marts].[fct]")]
+    [InlineData(EngineNames.Fabric, "[marts].[fct]")]
+    [InlineData(EngineNames.Postgres, "\"marts\".\"fct\"")]
     public void A_schema_and_table_are_quoted_part_by_part(string dialect, string expected) =>
         Assert.Equal(expected, DialectCatalog.Builtin.Get(dialect).QuoteQualified(["marts", "fct"]));
 
-    [Theory, InlineData("sqlserver"), InlineData("fabric"), InlineData("postgres")]
+    [Theory, InlineData(EngineNames.SqlServer), InlineData(EngineNames.Fabric), InlineData(EngineNames.Postgres)]
     public void An_empty_name_and_a_name_with_a_control_character_are_refused(string dialect)
     {
         var d = DialectCatalog.Builtin.Get(dialect);

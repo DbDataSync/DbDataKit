@@ -3,6 +3,7 @@ using DbDataKit.Web.Trust;
 using DbDataGateway.Server.Auth;
 using DbDataGateway.Server.Configuration;
 using DbDataGateway.Server.Data;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataGateway.Server.Management;
 
@@ -73,7 +74,7 @@ public sealed class GatewayActivity(SessionStore sessions, ActiveQueries queries
             ["started"] = _started, ["uptime_seconds"] = (long)(now - _started).TotalSeconds,
             ["public"] = new JsonObject { ["listen"] = Addresses(o.Public.Listen), ["hostNames"] = (hostNames?.Invoke() ?? DbDataGateway.Server.Tls.HostNameList.Empty).ToJson() },
             ["management"] = new JsonObject { ["listen"] = Addresses(o.Management.Enabled ? o.Management.Listen : []) },
-            ["flightsql"] = new JsonObject { ["listen"] = Addresses(GatewayModules.Has(o, GatewayModules.FlightSql) ? o.FlightSql.Listen : []) },
+            [GatewayModules.FlightSql] = new JsonObject { ["listen"] = Addresses(GatewayModules.Has(o, GatewayModules.FlightSql) ? o.FlightSql.Listen : []) },
             ["data_sources"] = o.DataSources.Count, ["users"] = 0, ["windows_accounts"] = 0,
             ["pass_through"] = o.Auth.AllowPassThrough, ["jwt"] = o.Auth.Jwt.Enabled,
             ["sessions"] = sessions.List().Count, ["running_queries"] = queries.List().Count,

@@ -1,19 +1,19 @@
 #!/usr/bin/env python3
 """Which changes start a product's CI, and the release guard that follows from it.
 
-A product's CI workflow (`.github/workflows/<product>-ci.yml`) does not start for a push that changes only planning, documentation, Markdown or the
-data of the repository checks (CHECK_DATA): its `push` trigger carries the `paths-ignore` list PRODUCT_IGNORE below (a test in scripts/tests keeps
-the workflows and this list equal). A pull request
-does not start it at all: the workflow Pull request calls it, and scripts/affected.py, which chooses what that runs, reads PRODUCT_IGNORE too. What a
-build reads from those files is checked without a build by scripts/check_doc_inputs.py, in Repository checks.
+A product's CI workflow (`.github/workflows/<product>-ci.yml`) starts on no pull request and no push: the workflow Pull request runs for both and
+calls it with what scripts/affected.py chose, and affected.py runs no product suite for a change of planning, documentation, Markdown or the data of
+the repository checks alone (PRODUCT_IGNORE below). What a build reads from those files is checked without a build by scripts/check_doc_inputs.py,
+in Repository checks.
 
-Such a commit on main then has no run of the product's CI, so a release of it cannot ask for "a green run of this exact commit". The guard asks instead:
+A release asks that its commit was tested:
 
   python3 -I scripts/ci_paths.py require-green --workflow .github/workflows/dbdatagateway-ci.yml --sha <commit> [--repo owner/name]
 
-It passes when the commit has a successful run of that workflow, or when the nearest commit before it (first parents) that has one is followed only by
-changes the workflow ignores, and the commit itself has a successful "Repository checks" run (the standalone checks of what the build reads). It needs
-`git` (the history, fetch-depth 0) and `gh` (GH_TOKEN). Design: docs/ci-lessons.md#which-changes-start-which-workflow
+It passes when the commit has a successful run of that workflow (by hand) or a successful tier 3 run (every commit of main has one), or when the
+nearest commit before it (first parents) that has one is followed only by changes in PRODUCT_IGNORE and the commit itself has green repository
+checks (a successful "Repository checks" run, or a passed Pull request run of its push to dev). It needs `git` (the history, fetch-depth 0) and
+`gh` (GH_TOKEN). Design: docs/ci-lessons.md#which-changes-start-which-workflow
 """
 import argparse
 import json
@@ -21,6 +21,8 @@ import os
 import re
 import subprocess
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 # The data of the repository checks: files that only scripts read (the checks' baselines, the list of branches to delete), never a build or a
 # product's test. A change to one alone starts Repository checks and no product suite (scripts/tests/test_ci_paths.py checks who reads each).
@@ -42,7 +44,7 @@ PRODUCT_IGNORE = [
     *CHECK_DATA,
 ]
 
-# The product CI workflows that carry PRODUCT_IGNORE on their push trigger.
+# The product CI workflows a release names in its guard (require-green).
 PRODUCT_WORKFLOWS = [
     "dbdatabuild-ci.yml",
     "dbdatagateway-ci.yml",
@@ -161,6 +163,12 @@ def _green(repo, sha, name):
     return int(out.strip() or "0") > 0
 
 
+def checks_green(repo, sha):
+    """True when the commit's repository checks passed: a run of Repository checks of its own, or the Pull request run of its push to dev."""
+    import promotion   # imports this module
+    return _green(repo, sha, CHECKS_WORKFLOW) or promotion.push_runs_green(repo, sha)[0]
+
+
 def find_green(sha, ignore, is_green, changed_between, parent, limit=WALK_LIMIT):
     """(commit, None) for the commit whose green run covers `sha`, or (None, reason). Walks first parents back from `sha` to the nearest commit with a green
     run; every file changed since it must be one the workflow ignores, or the run proves nothing about `sha`."""
@@ -187,7 +195,11 @@ def require_green(workflow_path, sha, repo):
     with open(workflow_path, encoding="utf-8") as f:
         text = f.read()
     name = workflow_name(text)
-    ignore = trigger_filter(text, "push", "paths-ignore") or []
+    ignore = PRODUCT_IGNORE
+    import promotion   # imports this module; imported here so either can be loaded first
+
+    def green(c):
+        return _green(repo, c, name) or promotion.promotion_green(repo, c)
 
     def parent(c):
         try:
@@ -198,14 +210,15 @@ def require_green(workflow_path, sha, repo):
     def changed_between(a, b):
         return [line for line in _git("diff", "--name-only", a, b).splitlines() if line]
 
-    found, reason = find_green(sha, ignore, lambda c: _green(repo, c, name), changed_between, parent)
+    found, reason = find_green(sha, ignore, green, changed_between, parent)
     if found is None:
-        print(f"::error::No successful {name} run covers {sha}: {reason}. Dispatch '{name}' on main, or pick a commit that has a run.")
+        print(f"::error::No successful {name} run or tier 3 run covers {sha}: {reason}. Dispatch '{name}' on the commit, or pick a commit "
+              "that has a run (every commit of main has a green tier 3 run).")
         return 1
     if found == sha:
         print(f"{sha} has a successful {name} run.")
         return 0
-    if not _green(repo, sha, CHECKS_WORKFLOW):
+    if not checks_green(repo, sha):
         print(f"::error::{sha} changes only what {name} ignores since {found} (green), but has no successful '{CHECKS_WORKFLOW}' run, which checks those files without a build. Wait for it or dispatch it.")
         return 1
     print(f"{sha} changes only what {name} ignores since {found}, which has a successful run; its '{CHECKS_WORKFLOW}' run is green.")

@@ -4,6 +4,7 @@ using DbDataKit.State;
 using DbDataKit.Testing.State;
 using DbDataGateway.Server.State;
 using DbDataGateway.Tests.Config;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataGateway.Tests;
 
@@ -28,7 +29,7 @@ public sealed class SemanticRunStoreTests : IDisposable
         return _scratch.Open(GatewayState.Modules, GatewayState.ScopeOf());
     }
 
-    public static IEnumerable<object[]> Engines => [["mssql"], ["postgres"]];
+    public static IEnumerable<object[]> Engines => [[EngineNames.SqlServer], [EngineNames.Postgres]];
 
     private static readonly DateTimeOffset Now = DateTimeOffset.UtcNow;
 

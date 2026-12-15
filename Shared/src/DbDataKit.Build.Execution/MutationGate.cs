@@ -192,7 +192,7 @@ public sealed class MutationGate : IAsyncDisposable
         if (DryRun) throw new InvalidOperationException("A dry-run gate has no session to open a sibling of.");
         if (write.Login != Login.Write) throw new ArgumentException("The mutation gate needs the write login.", nameof(write));
         var kinds = permittedKinds ?? permitted;
-        return new MutationGate(gate.Sibling(new SharedExecutor(new AdoWriteExecutor(await write.OpenAsync(ct), write.Engine == "postgres")), KindsOf(kinds)), command, kinds);
+        return new MutationGate(gate.Sibling(new SharedExecutor(new AdoWriteExecutor(await write.OpenAsync(ct), write.Engine == EngineNames.Postgres)), KindsOf(kinds)), command, kinds);
     }
 
     /// <summary>For tests: a gate of the same run on another executor, sharing the log and the ordinal.</summary>
@@ -202,7 +202,7 @@ public sealed class MutationGate : IAsyncDisposable
     public static async Task<MutationGate> OpenAsync(LoginSettings write, string command, StatementKind permitted, IStatementLog log, Guid runId, CancellationToken ct = default)
     {
         if (write.Login != Login.Write) throw new ArgumentException("The mutation gate needs the write login.", nameof(write));
-        return new MutationGate(new WriteGate(new SharedExecutor(new AdoWriteExecutor(await write.OpenAsync(ct), write.Engine == "postgres")), Options(command, permitted, log, runId, dryRun: false)), command, permitted);
+        return new MutationGate(new WriteGate(new SharedExecutor(new AdoWriteExecutor(await write.OpenAsync(ct), write.Engine == EngineNames.Postgres)), Options(command, permitted, log, runId, dryRun: false)), command, permitted);
     }
 
     /// <summary>

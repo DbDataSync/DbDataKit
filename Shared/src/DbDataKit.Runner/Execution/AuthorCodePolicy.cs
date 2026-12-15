@@ -10,8 +10,8 @@ namespace DbDataKit.Runner.Execution;
 /// </summary>
 public sealed class AuthorCodePolicy
 {
-    /// <summary>The client of the sandbox launcher, from the service's <c>sandbox:</c> section.</summary>
-    public required SandboxClient Launcher { get; init; }
+    /// <summary>What runs the sandboxed tasks: the sandbox launcher, or the host service when it started this Runner's container (the service's <c>sandbox:</c> section).</summary>
+    public required ISandboxClient Launcher { get; init; }
 
     /// <summary>What a run of a task written for hosted connections does when no sandbox answers (<c>sandbox.missing</c>).</summary>
     public SandboxMissing Missing { get; init; } = SandboxMissing.Refuse;

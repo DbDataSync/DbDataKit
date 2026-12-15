@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
 using DbDataBuild.State;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Execution;
 
@@ -46,7 +47,7 @@ public static class CrossDiffer
         if (Fixed.TryGetValue(type, out var f)) return new(f.Kind, f.Scale, f.Digits - f.Scale, false, null);
         if (string.Equals(type, "decimal", StringComparison.OrdinalIgnoreCase) || string.Equals(type, "numeric", StringComparison.OrdinalIgnoreCase))
             return c.Precision is { } p && c.Scale is { } s ? new("number", s, p - s, false, null) : new("", 0, 0, false, "a number without a declared precision and scale has no fixed text form");
-        if (string.Equals(type, "text", StringComparison.OrdinalIgnoreCase) && engine != "postgres") return new("", 0, 0, false, "text has no equality");
+        if (string.Equals(type, "text", StringComparison.OrdinalIgnoreCase) && engine != EngineNames.Postgres) return new("", 0, 0, false, "text has no equality");
         if (Kinds.TryGetValue(type, out var kind)) return new(kind, 0, 0, Padded.Contains(type), null);
         return new("", 0, 0, false, $"{type} has no canonical text form");
     }
@@ -115,7 +116,7 @@ public static class CrossDiffer
     /// </summary>
     internal static string Canonical(string engine, string column, Kinded k, int scale)
     {
-        var pg = engine == "postgres";
+        var pg = engine == EngineNames.Postgres;
         return k.Kind switch
         {
             "number" => pg ? $"CAST(CAST({column} AS NUMERIC(38,{scale})) AS TEXT)" : $"CAST(CAST({column} AS DECIMAL(38,{scale})) AS VARCHAR(60))",
@@ -136,14 +137,14 @@ public static class CrossDiffer
 
     /// <summary>The value as it is hashed: a marker for NULL (so NULL differs from the empty string) and the canonical text otherwise.</summary>
     private static string Hashed(string engine, string column, Kinded k, int scale) =>
-        engine == "postgres" ? $"CASE WHEN {column} IS NULL THEN 'N' ELSE 'V' || {Canonical(engine, column, k, scale)} END" : $"CASE WHEN {column} IS NULL THEN 'N' ELSE 'V' + {Canonical(engine, column, k, scale)} END";
+        engine == EngineNames.Postgres ? $"CASE WHEN {column} IS NULL THEN 'N' ELSE 'V' || {Canonical(engine, column, k, scale)} END" : $"CASE WHEN {column} IS NULL THEN 'N' ELSE 'V' + {Canonical(engine, column, k, scale)} END";
 
     private static string Digest(string engine, string text) =>
-        engine == "postgres" ? $"left(encode(sha256(convert_to({text}, 'UTF8')), 'hex'), 16)" : $"LOWER(CONVERT(VARCHAR(16), SUBSTRING(HASHBYTES('SHA2_256', {text}), 1, 8), 2))";
+        engine == EngineNames.Postgres ? $"left(encode(sha256(convert_to({text}, 'UTF8')), 'hex'), 16)" : $"LOWER(CONVERT(VARCHAR(16), SUBSTRING(HASHBYTES('SHA2_256', {text}), 1, 8), 2))";
 
     /// <summary>The low 32 bits of a digest as a number, to be summed per bucket.</summary>
     private static string Low32(string engine, string digest) =>
-        engine == "postgres" ? $"CAST(CAST('x' || substr({digest}, 1, 8) AS BIT(32)) AS BIGINT)" : $"CONVERT(BIGINT, CONVERT(VARBINARY(4), '0x' + SUBSTRING({digest}, 1, 8), 1))";
+        engine == EngineNames.Postgres ? $"CAST(CAST('x' || substr({digest}, 1, 8) AS BIT(32)) AS BIGINT)" : $"CONVERT(BIGINT, CONVERT(VARBINARY(4), '0x' + SUBSTRING({digest}, 1, 8), 1))";
 
     private sealed record Side(string Engine, DiffTable Table, IReadOnlyList<string> Columns, IReadOnlyList<Kinded> Kinds, IReadOnlyList<int> Scales, IReadOnlyList<int> KeyIndexes);
 
@@ -159,7 +160,7 @@ public static class CrossDiffer
 
     private static string KeyDigest(Side s)
     {
-        var sep = s.Engine == "postgres" ? " || chr(31) || " : " + CHAR(31) + ";
+        var sep = s.Engine == EngineNames.Postgres ? " || chr(31) || " : " + CHAR(31) + ";
         var parts = s.KeyIndexes.Select(i => $"({Hashed(s.Engine, Q(s.Engine, s.Columns[i]), s.Kinds[i], s.Scales[i])})");
         return Digest(s.Engine, string.Join(sep, parts));
     }

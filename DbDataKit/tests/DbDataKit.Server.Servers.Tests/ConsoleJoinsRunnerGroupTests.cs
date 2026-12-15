@@ -6,6 +6,7 @@ using DbDataKit.Secrets.Store;
 using DbDataKit.State;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataKit.Server.Servers.Tests;
 
@@ -18,9 +19,9 @@ public sealed class ConsoleJoinsRunnerGroupTests
 {
     private const string KeySecret = "dbdatakit:runner:state:group-key";
 
-    public static TheoryData<string> Engines => ["mssql", "postgres"];
+    public static TheoryData<string> Engines => [EngineNames.SqlServer, EngineNames.Postgres];
 
-    /// <summary>A new, empty database on the engine (<c>mssql</c> or <c>postgres</c>, from <c>DBDATAKIT_TEST_SQLSERVER</c> / <c>DBDATAKIT_TEST_POSTGRES</c>), its connection string and how to drop it; skipped when the engine is not set.</summary>
+    /// <summary>A new, empty database on the engine (<c>sqlserver</c> or <c>postgres</c>, from <c>DBDATAKIT_TEST_SQLSERVER</c> / <c>DBDATAKIT_TEST_POSTGRES</c>), its connection string and how to drop it; skipped when the engine is not set.</summary>
     internal static Task<(string Connection, Func<Task> Drop)> ProvisionAsync(string engine)
     {
         var database = TestStateDatabase.Create(engine);

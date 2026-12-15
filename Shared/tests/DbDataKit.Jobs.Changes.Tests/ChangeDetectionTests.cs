@@ -36,7 +36,7 @@ public sealed class ExportChanges : RunnerJob<ExportInput, ExportProgress, NoSlo
         feed.Found.Clear();
         var detector = new ChangeDetector(Progress.Seen, new ChangeOptions { KeyColumns = ["id"], IgnoreColumns = ["exported_at"], AllowEmptySource = Input.AllowEmpty });
         await using var stream = new MemoryStream(Encoding.UTF8.GetBytes(feed.Csv));
-        await foreach (var change in detector.ChangesAsync(DelimitedReader.ReadAsync(stream), ct))
+        await foreach (var change in detector.ChangesAsync(DelimitedReader.ReadAsync(stream, ct: ct), ct))
         {
             feed.Found.Add($"{change.Kind}:{change.Key}");
             if (feed.FailAfterFirstRow) throw new IOException("the source went away");

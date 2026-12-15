@@ -105,8 +105,16 @@ drwx------ 2 10101 10101 4096 Dec 12 10:00 console
 drwx------ 2 10103 10103 4096 Dec 12 10:00 runner
 ```
 
-Each service needs its state database before its first start: a service refuses to start without one. Name it in the `state:` section of the
-service's settings file in its host folder. Write the file as the service's account, readable by it alone:
+Each service needs its state database before its first start: a service refuses to start without one. There are two ways to name it:
+
+- The host's settings name one database for every service, in their `state:` section. Each service writes its own `state:` section from it at its
+  first start, with a login of its own, and reads the login's password from its own secret store
+  ([host-service.md](host-service.md#the-state-database)). Pick this to keep every service on one database server with no password in a file.
+  With `state.image` the host starts that database itself, a PostgreSQL container, and makes each login and its password: nothing is typed. With
+  `state.connection` on an external server, `dbdatakit state grants` prints the statements that make the logins, and `dbdatakit state password`
+  gives each login's password to its service.
+- The `state:` section of the service's settings file in its host folder names the database. Pick this for a service whose database differs from
+  the others'. Write the file as the service's account, readable by it alone:
 
 | Service | Settings file in its host folder |
 | --- | --- |
@@ -129,7 +137,7 @@ The host joins the Gateway, the Runner and the Workspace to the console that run
 ([host-service.md](host-service.md#joining-the-services)). A service whose console runs on another machine joins it with the `pair` command that
 console prints ([Pairing](#pairing)).
 
-The host does not yet give the services their state database or install itself as a systemd unit ([host-service.md](host-service.md#planned-changes)).
+The host does not yet make the services' logins or store their passwords, and does not yet install itself as a systemd unit ([host-service.md](host-service.md#planned-changes)).
 
 ## The Gateway's configuration repository
 
@@ -211,7 +219,8 @@ same name: the release tag, the zips and MSIs, the image and the install folder.
 | Workspace | `dbdatakit-workspace` |
 
 The program `dbdatakit` is the host service, which runs the four services in containers on Linux ([host-service.md](host-service.md)). It is not a
-service of its own and does not join the console.
+service of its own and does not join the console. Its release is tagged `dbdatakit/v<version>`, with the zip `dbdatakit-v<version>-linux-x64.zip` and
+`images.json`, which names each image of the release by its digest ([releases.md](releases.md#the-images-of-a-release)).
 
 The Gateway's names, as an example:
 
@@ -624,13 +633,7 @@ A `setup` section that cannot be used fails the console's start at the join step
 the console (`'store' is not a server that joins the console`), a folder that is not a full path, or a folder two members name.
 
 The host service joins the services it starts in another way: it has the console make each request and writes it into the service's host folder
-itself ([host-service.md](host-service.md#joining-the-services)), so its console needs no `setup` section. CI's test of the service images with
-Docker Compose uses the `setup` section: `dist/compose/services.yml` starts the images of the console, the Gateway, the Runner and the
-Workspace, each as its own user. The console writes each member's request into its folder of the shared volume `join`. For each member, a one-off
-container of the member's image, run as root, moves the request into the member's data volume (`dist/compose/take-join-request.sh`), and the member
-then starts as its own user and joins. `dist/compose/check.sh` checks that the console lists each member as ready with no command typed, that each
-service runs as its own user, that the requests are gone from the volume, and that a restart of the console writes no new one. It then runs a Build
-refresh as a task of the Runner's container (`dist/compose/build-refresh.sh`). The compose files are a test, not a way to install the suite.
+itself ([host-service.md](host-service.md#joining-the-services)), so its console needs no `setup` section.
 
 ## Scoop
 

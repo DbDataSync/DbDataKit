@@ -15,8 +15,21 @@ namespace DbDataKit.Sandbox;
 /// <param name="Missing">What the service does with author code when no sandbox answers.</param>
 /// <param name="Socket">The launcher's socket as the service sees it.</param>
 /// <param name="Root">The launcher's folder as the service sees it.</param>
+/// <remarks>
+/// A service in a container the host service started asks the host for its runs, through the endpoint the host names in
+/// <c>DBDATAKIT_HOST_ENDPOINT</c> (<see cref="HostEndpoint"/>); <see cref="Socket"/> and <see cref="Root"/> are then not used.
+/// </remarks>
 public sealed record SandboxServiceSettings(SandboxMissing Missing, string Socket, string Root)
 {
+    /// <summary>
+    /// The host service's endpoint in this service's container (<c>unix:/tmp/dbdatakit-host/host.sock</c>), from <c>DBDATAKIT_HOST_ENDPOINT</c>; null
+    /// for a service the host did not start, which asks the sandbox launcher.
+    /// </summary>
+    public string? HostEndpoint { get; init; }
+
+    /// <summary>Where the service asks for its runs: the host's endpoint socket, or the launcher's socket or pipe.</summary>
+    public string Address => HostEndpoint is { } endpoint ? DbDataKit.Secrets.Store.HostApiProtocol.SocketPath(endpoint) : Socket;
+
     /// <summary>The section's name in <c>server.yaml</c>.</summary>
     public const string Section = "sandbox";
 
@@ -28,8 +41,17 @@ public sealed record SandboxServiceSettings(SandboxMissing Missing, string Socke
         ? new(SandboxMissing.Refuse, SandboxClient.PipePrefix + SandboxSessionSettings.DefaultPipe, SandboxSettingsFile.DefaultWindowsRoot)
         : new(SandboxMissing.Refuse, SandboxSettingsFile.DefaultSocket, SandboxSettingsFile.DefaultRoot);
 
-    /// <summary>The section of <paramref name="serverYaml"/>; <see cref="Default"/> when the file or the section is absent. A value it does not take fails naming the file.</summary>
-    public static SandboxServiceSettings Load(string serverYaml)
+    /// <summary>
+    /// The section of <paramref name="serverYaml"/>; <see cref="Default"/> when the file or the section is absent. A value it does not take fails naming
+    /// the file. <paramref name="environment"/> reads <c>DBDATAKIT_HOST_ENDPOINT</c> (the process's variables by default) for <see cref="HostEndpoint"/>.
+    /// </summary>
+    public static SandboxServiceSettings Load(string serverYaml, Func<string, string?>? environment = null)
+    {
+        var endpoint = (environment ?? Environment.GetEnvironmentVariable)(DbDataKit.Secrets.Store.HostApiProtocol.VariableName) is { Length: > 0 } e ? e : null;
+        return LoadFile(serverYaml) with { HostEndpoint = endpoint };
+    }
+
+    private static SandboxServiceSettings LoadFile(string serverYaml)
     {
         if (!File.Exists(serverYaml)) return Default;
         var diagnostics = new List<ConfigDiagnostic>();
@@ -63,6 +85,11 @@ public sealed record SandboxServiceSettings(SandboxMissing Missing, string Socke
         return new SandboxServiceSettings(missing, socket, folder);
     }
 
-    /// <summary>The client of the launcher these settings name.</summary>
-    public SandboxClient Client() => new(Socket, Root);
+    /// <summary>
+    /// The client these settings name: the host's (<see cref="HostSandboxClient"/>) when the host service started this service's container, whose
+    /// runs' folders on this side are under the service's temporary folder; otherwise the launcher's.
+    /// </summary>
+    public ISandboxClient Client() => HostEndpoint is { } endpoint
+        ? new HostSandboxClient(endpoint, Path.Combine(Path.GetTempPath(), "dbdatakit-runs"))
+        : new SandboxClient(Socket, Root);
 }

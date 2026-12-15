@@ -71,8 +71,10 @@ limits:                                      # the ceilings of a request, and th
   tmp_mb: 64                                 # the in-memory /tmp of each run
 ```
 
-The values above are the defaults. The release's own runtimes are written in by the install. An administrator can add a runtime of their own: a
-request can then name it, and the install keeps it.
+The values above are the defaults. The release's own runtimes are written in by the install. A release of the suite names its own runtime image
+under `dotnet`: `ghcr.io/<owner>/dbdatakit-runtime@sha256:<digest>`, built from `dist/images/Dockerfile.runtime` and pushed by the same release
+([releases.md](releases.md#the-images-of-a-release)). A launcher built from the repository names the .NET runtime image shown above. An
+administrator can add a runtime of their own: a request can then name it, and the install keeps it.
 
 ## Who may call it
 
@@ -212,6 +214,10 @@ stops the start, naming the file:
 /var/lib/dbdatakit/runner/server.yaml: 'sandbox.missing: yes' is not a value of the setting; it takes 'refuse' or 'allow'.
 ```
 
+A service in a container that the host service started has `DBDATAKIT_HOST_ENDPOINT` set. It asks the host for its runs
+([host-service.md](host-service.md#sandboxed-runs)) and does not read `socket` and `root`. `missing` decides what it does when the host has no image
+for runs.
+
 ## When no sandbox answers
 
 `sandbox.missing` says what a service does with author code when the launcher, or its container platform, does not answer:
@@ -258,7 +264,7 @@ The settings file takes the keys of the Linux file, with these differences:
 ```yaml
 root: C:\ProgramData\DbDataKit\sandbox            # runs\, shared\, session\ and images\ live under it
 runtimes:
-  dotnet: ghcr.io/<owner>/dbdatakit-sandbox-dotnet@sha256:<digest>
+  dotnet: ghcr.io/<owner>/dbdatakit-runtime@sha256:<digest>
 serve: ['NT SERVICE\DbDataRunner', 'NT SERVICE\DbDataWorkspace']   # Windows account names, or SIDs
 pipe: dbdatakit-sandbox
 session:                  # the one wslc session every run's container starts in
@@ -431,6 +437,3 @@ reg add HKLM\Software\Policies\WSL\WSLContainerRegistryAllowlist /v AllowedRegis
   script's Test on the Workspace still run as before, in the service's own process.
 - **Planned:** a request that removes a shared folder by its path, allowed only to the account that shared it. The Runner will send it when it
   prunes a package version that no run uses any more, so old versions no longer need removing by hand.
-- **Planned:** each release publishes our runtime image for wslc (`dist/images/Dockerfile.runtime`) to ghcr.io, and the Windows install writes it,
-  pinned by digest, under `runtimes`. Until then the Windows install writes no runtime, and the service does not start until an administrator
-  lists one, or gives the image as a file in `images\<runtime>.tar`.

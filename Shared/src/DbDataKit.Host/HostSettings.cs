@@ -16,6 +16,12 @@ public sealed record HostSettings(string Platform, string Folders, IReadOnlyList
     public int WatchSeconds { get; init; } = 5;
 
     /// <summary>
+    /// The runtime image of sandboxed runs, pinned like the services' images; null when the file names none, and the host then answers a request
+    /// for a run that it has no sandbox (<see cref="HostRuns"/>).
+    /// </summary>
+    public string? Runtime { get; init; }
+
+    /// <summary>
     /// The prefix of every name the host gives the platform: its containers (<c>dbdatakit-runner</c>), volumes and networks, and the value of its
     /// label <see cref="ServiceContainerSpec.HostLabel"/>. Not a key of the file: a test gives each host a prefix of its own, so two hosts on one
     /// platform do not take each other's containers.
@@ -36,6 +42,39 @@ public sealed record HostSettings(string Platform, string Folders, IReadOnlyList
     /// mounts it (<see cref="HostMasterKey"/>).
     /// </summary>
     public string KeyFolder => Path.Combine(Folders, "host-keys");
+
+    /// <summary>
+    /// The state database every service of this machine keeps its state in, each with its own login and schemas; null when the file names none, and
+    /// each service's own settings file then names its database.
+    /// </summary>
+    public HostStateDatabase? State { get; init; }
+}
+
+/// <summary>
+/// The state database the host's settings name: the engine and the connection to the server and the database, with no login and no password. Each
+/// service asks the host for it through its endpoint at its first start, adds its own login (<c>dbdatakit_&lt;service&gt;[_&lt;group&gt;]</c>) and the
+/// reference to its password in its own secret store, and writes its <c>state:</c> section.
+/// Design: docs/host-service.md#the-state-database
+/// </summary>
+/// <param name="Engine"><c>postgres</c> or <c>sqlserver</c>.</param>
+/// <param name="Connection">The server and the database, such as <c>Host=db.example.com;Port=5432;Database=dbdatakit</c>.</param>
+public sealed record HostStateDatabase(string Engine, string Connection)
+{
+    /// <summary>
+    /// The image of the state database's container when the host starts it itself (<see cref="HostStateServer"/>), pinned like the services'
+    /// images; null for an external server, whose logins the administrator makes. With an image the connection is the container's,
+    /// <see cref="ContainerConnection"/>.
+    /// </summary>
+    public string? Image { get; init; }
+
+    /// <summary>The name the services reach the state container at, on the network each of them shares with it.</summary>
+    public const string ContainerHost = "state";
+
+    /// <summary>The database the host makes in its state container, where every service keeps its schemas.</summary>
+    public const string ContainerDatabase = "dbdatakit";
+
+    /// <summary>The connection to the state container the services are given: its host name on their networks, and the host's database.</summary>
+    public const string ContainerConnection = $"Host={ContainerHost};Port=5432;Database={ContainerDatabase}";
 }
 
 /// <summary>One service this machine runs, as the settings file names it.</summary>
@@ -50,17 +89,6 @@ public sealed record HostedService(SuiteService Service, string Image, IReadOnly
     /// <summary>The short name of a service of the suite: its program without <c>dbdatakit-</c>.</summary>
     public static string NameOf(SuiteService service) =>
         service.Program.StartsWith("dbdatakit-", StringComparison.Ordinal) ? service.Program["dbdatakit-".Length..] : service.Program;
-
-    /// <summary>
-    /// The variables the host gives the service's container, the same on every machine and never from the settings file. The Gateway's image keeps its
-    /// management API on the container's loopback address, where the console in its own container cannot call it; the host opens it on the
-    /// container's addresses, which only the containers of the Gateway's networks reach, since the host publishes only the ports the settings name.
-    /// </summary>
-    public IReadOnlyList<string> FixedVariables => Name switch
-    {
-        "gateway" => ["DBDATAKIT_Gateway__Management__Listen=https://0.0.0.0:7822"],
-        _ => [],
-    };
 
     /// <summary>The service whose short name is <paramref name="name"/>, or null.</summary>
     public static SuiteService? Find(string name) => SuiteServices.All.FirstOrDefault(s => NameOf(s) == name);

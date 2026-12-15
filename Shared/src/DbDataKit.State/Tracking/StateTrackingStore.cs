@@ -191,7 +191,7 @@ public sealed class StateTrackingDivergences(StateDatabase database) : ITracking
             var now = database.Time.GetUtcNow();
             var sql = "INSERT INTO {table:tracking_divergence} (connection_identity, stream, status, reason, common_order_pos, common_row_key, primary_order_pos, primary_row_key, copy_order_pos, copy_row_key, diverged_at) " +
                       "VALUES ($identity, $stream, $status, $reason, $c_order, $c_key, $p_order, $p_key, $s_order, $s_key, $now)";
-            sql += database.Dialect.Engine == StateEngineIds.MsSql ? "; SELECT CAST(SCOPE_IDENTITY() AS BIGINT);" : " RETURNING id;";
+            sql += database.Dialect.Engine == StateEngineIds.SqlServer ? "; SELECT CAST(SCOPE_IDENTITY() AS BIGINT);" : " RETURNING id;";
             using var cmd = database.Command(Module, connection, transaction, sql);
             cmd.Bind(database, "identity", identity).Bind(database, "stream", stream).Bind(database, "status", TrackingDivergence.Diverged).Bind(database, "reason", reason).Bind(database, "now", now);
             BindPosition(cmd, "c", common);

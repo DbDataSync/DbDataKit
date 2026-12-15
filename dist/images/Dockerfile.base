@@ -19,17 +19,20 @@
 ARG RUNTIME_BASE=mcr.microsoft.com/dotnet/aspnet:10.0
 ARG APT_PACKAGES="unixodbc odbc-postgresql odbc-mariadb krb5-user libsasl2-modules-gssapi-mit ldap-utils"
 
+# The programs and what lies beside them are built by dist/images/build-programs.sh, a part in each of the stages web, bun and build, into /out
+# and /licenses; a machine whose image builds cannot download runs it whole and gives its folder as the stage build (docs/cloud-dev.md).
+
 # The web apps: the console's, and the runtime the Gateway draws an app of views with.
 FROM node:24 AS web
-WORKDIR /src/Shared/web
-COPY Shared/web .
-RUN npm ci
+WORKDIR /src
+COPY Shared/web Shared/web
 # The docs of every module the console serves (a module registers its folder in its package.json); the console's build fails without them.
-COPY DbDataKit/docs /src/DbDataKit/docs
-COPY DbDataSync/docs /src/DbDataSync/docs
-COPY DbDataSync/screenshots /src/DbDataSync/screenshots
-COPY DbDataBuild/docs /src/DbDataBuild/docs
-RUN npm run build -w @dbdatakit/console && npm run build -w @dbdatakit/view-app
+COPY DbDataKit/docs DbDataKit/docs
+COPY DbDataSync/docs DbDataSync/docs
+COPY DbDataSync/screenshots DbDataSync/screenshots
+COPY DbDataBuild/docs DbDataBuild/docs
+COPY dist/images/build-programs.sh dist/images/build-programs.sh
+RUN dist/images/build-programs.sh --part web /
 
 # The pinned Bun, checked against bun.pin (the SDK image has no unzip, the node image has).
 FROM node:24 AS bun
@@ -37,7 +40,8 @@ WORKDIR /src
 COPY bun.pin ./
 COPY scripts/fetch-bun.sh scripts/fetch-bun.sh
 COPY bun.pin .bun-archive[s] /bun-archives/
-RUN BUN_RELEASE_BASE=file:///bun-archives BUN_DEST=/bun scripts/fetch-bun.sh linux-x64
+COPY dist/images/build-programs.sh dist/images/build-programs.sh
+RUN BUN_RELEASE_BASE=file:///bun-archives dist/images/build-programs.sh --part bun /
 
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
@@ -50,8 +54,6 @@ COPY DbDataBuild/scripts/fetch-native.sh DbDataBuild/scripts/polyglot.pin DbData
 # nothing and the pin alone is copied). An archive missing there is downloaded.
 COPY duckdb.pin .duckdb-archive[s] /duckdb-archives/
 COPY DbDataBuild/scripts/polyglot.pin .native-archive[s] /native-archives/
-RUN DUCKDB_RELEASE_BASE=file:///duckdb-archives scripts/fetch-duckdb.sh linux-x64 \
- && POLYGLOT_RELEASE_BASE=file:///native-archives DbDataBuild/scripts/fetch-native.sh linux-x64
 COPY Shared Shared
 COPY DbDataKit DbDataKit
 COPY DbDataGateway DbDataGateway
@@ -61,26 +63,13 @@ COPY DbDataWorkspace DbDataWorkspace
 COPY DbDataSandbox DbDataSandbox
 COPY DbDataBuild/matrix DbDataBuild/matrix
 COPY DbDataBuild/templates DbDataBuild/templates
-# Each program in a folder of its own, framework-dependent for linux-x64; the web apps are built in the stage above.
-RUN set -e; \
-    publish() { dotnet publish "$1" -c Release -r linux-x64 --self-contained false -p:SkipWebBuild=true -p:DebugType=none -p:DebugSymbols=false -o "$2"; }; \
-    publish DbDataKit/src/DbDataKit.Server /out/console; \
-    publish DbDataGateway/src/DbDataGateway.Server /out/gateway; \
-    publish DbDataRunner/src/DbDataRunner.Server /out/runner; \
-    publish DbDataWorkspace/src/DbDataWorkspace.Server /out/workspace; \
-    rm -f /out/*/web.config /out/*/runtimes/*/native/.polyglot-commit
-COPY --from=web /src/Shared/web/console/dist /out/console/wwwroot
-COPY --from=web /src/Shared/web/view-app/dist /out/gateway/apps-views
-# the Workspace's app builds run the pinned Bun from bun/ beside the program, checked against the copy of bun.pin there (as its release package has it)
-COPY --from=bun /bun/linux-x64/bun /out/workspace/bun/bun
-COPY bun.pin /out/workspace/bun/bun.pin
-# The licences of the parts that no package of the distribution installs (dist/images/native-parts.txt), and the suite's own
-COPY licenses/native /licenses
-COPY LICENSE /licenses/DbDataKit/LICENSE
-RUN set -e; for program in console/dbdatakit-console gateway/dbdatakit-gateway runner/dbdatakit-runner workspace/dbdatakit-workspace; do \
-      [ -x "/out/$program" ] || { echo "the base image has no /opt/dbdatakit/$program" >&2; exit 1; }; done; \
-    [ -f /out/gateway/libduckdb.so ] && [ -f /out/workspace/libduckdb.so ] || { echo "the DuckDB engine is missing beside the Gateway or the Workspace" >&2; exit 1; }; \
-    [ -f /out/runner/runtimes/linux-x64/native/libpolyglot_sql_ffi.so ] || { echo "the polyglot-sql library is missing beside the Runner" >&2; exit 1; }
+COPY licenses licenses
+COPY LICENSE LICENSE
+COPY dist/images/build-programs.sh dist/images/build-programs.sh
+# Each program in a folder of its own, framework-dependent for linux-x64, and the licences; the web apps and Bun come from the stages above.
+RUN DUCKDB_RELEASE_BASE=file:///duckdb-archives POLYGLOT_RELEASE_BASE=file:///native-archives dist/images/build-programs.sh --part programs /
+COPY --from=web /out/ /out/
+COPY --from=bun /out/ /out/
 
 # The saved packages, as files: `docker build -f dist/images/Dockerfile.base --target apt-archives --output type=local,dest=.apt-archives/images-base .`
 FROM ${RUNTIME_BASE} AS apt-fill

@@ -1,0 +1,14 @@
+root = true
+
+# Five analysis rules are errors in every product: each one finds a bug, not a matter of style. No other analysis or formatting rule is set here.
+[*.cs]
+# a cancellation token the method was given is not passed on to a call that takes one
+dotnet_diagnostic.CA2016.severity = error
+# a type creates a disposable field but is not disposable itself
+dotnet_diagnostic.CA1001.severity = error
+# a certificate callback that accepts any certificate (where that is meant, the line says why)
+dotnet_diagnostic.CA5359.severity = error
+# the result of a TryParse is ignored
+dotnet_diagnostic.CA1806.severity = error
+# an argument exception names a parameter the method does not have
+dotnet_diagnostic.CA2208.severity = error

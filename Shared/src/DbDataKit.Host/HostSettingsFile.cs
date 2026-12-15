@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
 using DbDataKit.Config.Yaml;
+using DbDataKit.Dialect;
 using DbDataKit.Hosting.Startup;
 using DbDataKit.Sandbox;
 
@@ -20,6 +21,12 @@ namespace DbDataKit.Host;
 ///     publish: [7800]                     # ports of the container published on the machine's addresses
 ///   runner:
 ///     image: ghcr.io/&lt;owner&gt;/dbdatakit-runner@sha256:&lt;digest&gt;
+/// state:                                  # the state database of every service: no login and no password in it
+///   engine: postgres                      # or sqlserver
+///   connection: "Host=db.example.com;Port=5432;Database=dbdatakit"
+///   # or, in place of connection, a PostgreSQL container the host starts and makes each service's login in:
+///   # image: postgres@sha256:&lt;digest&gt;
+/// runtime: ghcr.io/&lt;owner&gt;/dbdatakit-runtime@sha256:&lt;digest&gt;   # the image of sandboxed runs
 /// </code>
 /// Design: docs/host-service.md#the-settings-file
 /// </summary>
@@ -34,8 +41,13 @@ public static partial class HostSettingsFile
     /// <summary>The folder of the services' host folders unless the file names another.</summary>
     public const string DefaultFolders = "/etc/dbdatakit";
 
-    private static readonly string[] Keys = ["schema", "platform", "folders", "watch_seconds", "services"];
+    private static readonly string[] Keys = ["schema", "platform", "folders", "watch_seconds", "runtime", "services", "state"];
     private static readonly string[] ServiceKeys = ["image", "publish"];
+    private static readonly string[] StateKeys = ["engine", "connection", "image"];
+
+    // the keys of a connection string that name a login or its password, in the spellings SqlClient and Npgsql take
+    private static readonly string[] LoginKeys = ["user id", "userid", "uid", "user", "username", "user name"];
+    private static readonly string[] PasswordKeys = ["password", "pwd"];
 
     /// <summary>The ports each service publishes when its entry names none: the console's web address and the Gateway's Flight SQL port.</summary>
     public static IReadOnlyList<int> DefaultPublish(SuiteService service) => HostedService.NameOf(service) switch
@@ -92,7 +104,67 @@ public static partial class HostSettingsFile
             services.Add(new HostedService(service, image, Publish(settings, service, source, name)));
         }
         var watch = root.Get("watch_seconds") is { } watchNode ? Whole(watchNode, source, "watch_seconds", 1, 3600) : 5;
-        return new HostSettings(platform, folders, [.. services.OrderBy(s => s.Service.StartOrder)]) { WatchSeconds = watch };
+        string? runtime = null;
+        if (root.Get("runtime") is { } runtimeNode)
+        {
+            runtime = Text(runtimeNode, source, "runtime");
+            if (!PinnedImage().IsMatch(runtime))
+                throw new HostSettingsException($"{source}: `runtime` (line {runtimeNode.Line}) is '{runtime}', which is not pinned; name the runtime image of sandboxed runs by its digest, " +
+                    "like `<image>@sha256:<digest>`, or an image built on this machine by its id (`docker image inspect --format '{{.Id}}' <image>`).");
+        }
+        return new HostSettings(platform, folders, [.. services.OrderBy(s => s.Service.StartOrder)]) { WatchSeconds = watch, Runtime = runtime, State = State(root, source) };
+    }
+
+    // the state: section: the engine and a connection to the server and the database. A password is never written in this file, and each service
+    // connects with its own login, so a connection that names either is refused
+    private static HostStateDatabase? State(YamlMapping root, string source)
+    {
+        if (root.Get("state") is not { } node) return null;
+        if (node is not YamlMapping state)
+            throw new HostSettingsException($"{source}: `state` (line {node.Line}) must be a mapping, like `state: {{ engine: postgres, connection: \"Host=db;Database=dbdatakit\" }}`.");
+        Known(state, StateKeys, source, "state.");
+        var engineNode = state.Get("engine") ?? throw new HostSettingsException($"{source}: `state.engine` is missing; it is postgres or sqlserver.");
+        var engine = Text(engineNode, source, "state.engine");
+        if (EngineNames.TryAlias(engine, out var name) && name is EngineNames.Postgres or EngineNames.SqlServer)
+            throw new HostSettingsException($"{source}: `state.engine` (line {engineNode.Line}) is '{engine}', which the host's settings do not take; write '{name}'.");
+        if (engine is not (EngineNames.Postgres or EngineNames.SqlServer))
+            throw new HostSettingsException($"{source}: `state.engine` (line {engineNode.Line}) is '{engine}'; the services' state is on {EngineNames.Postgres} or {EngineNames.SqlServer}.");
+        if (state.Get("image") is { } imageNode)
+        {
+            // the host starts the state database itself: the services reach it at its container's name, so the file names no connection
+            if (state.Get("connection") is { } both)
+                throw new HostSettingsException($"{source}: `state.connection` (line {both.Line}) and `state.image` (line {imageNode.Line}) are both given; name an external server " +
+                    "with `connection`, or the image of a state container the host starts with `image`, not both.");
+            if (engine != EngineNames.Postgres)
+                throw new HostSettingsException($"{source}: `state.image` (line {imageNode.Line}) starts a state container, which the host runs for postgres only; name an external " +
+                    "SQL Server with `state.connection` instead.");
+            var image = Text(imageNode, source, "state.image");
+            if (!PinnedImage().IsMatch(image))
+                throw new HostSettingsException($"{source}: `state.image` (line {imageNode.Line}) is '{image}', which is not pinned; name it by its digest, " +
+                    "like `postgres@sha256:<digest>`, or an image on this machine by its id (`docker image inspect --format '{{.Id}}' <image>`).");
+            return new HostStateDatabase(engine, HostStateDatabase.ContainerConnection) { Image = image };
+        }
+        var connectionNode = state.Get("connection")
+            ?? throw new HostSettingsException($"{source}: `state.connection` is missing; it names the server and the database, like \"Host=db.example.com;Port=5432;Database=dbdatakit\", " +
+                "or `state.image` names the image of a PostgreSQL container the host starts.");
+        var connection = Text(connectionNode, source, "state.connection");
+        var builder = new System.Data.Common.DbConnectionStringBuilder();
+        try
+        {
+            builder.ConnectionString = connection;
+        }
+        catch (ArgumentException e)
+        {
+            throw new HostSettingsException($"{source}: `state.connection` (line {connectionNode.Line}) is not a connection string ({e.Message}).", e);
+        }
+        var keys = builder.Keys.Cast<string>().Select(k => k.Trim().ToLowerInvariant()).ToList();
+        if (keys.FirstOrDefault(k => PasswordKeys.Contains(k)) is { } password)
+            throw new HostSettingsException($"{source}: `state.connection` (line {connectionNode.Line}) has a password in it ({password}=...), and a password is never written " +
+                "in the host's settings. Remove it: each service reads its login's password from its own secret store, as the secret dbdatakit:server:state:host.");
+        if (keys.FirstOrDefault(k => LoginKeys.Contains(k)) is { } login)
+            throw new HostSettingsException($"{source}: `state.connection` (line {connectionNode.Line}) names a login ({login}=...). Remove it: each service connects " +
+                "with a login of its own, dbdatakit_<service> or dbdatakit_<service>_<group>, which it adds itself.");
+        return new HostStateDatabase(engine, connection);
     }
 
     private static List<int> Publish(YamlMapping settings, SuiteService service, string source, string name)
@@ -144,4 +216,4 @@ public static partial class HostSettingsFile
 }
 
 /// <summary>The host's settings file is missing or holds a value the host does not take; the message names the file and the key.</summary>
-public sealed class HostSettingsException(string message) : InvalidOperationException(message);
+public sealed class HostSettingsException(string message, Exception? inner = null) : InvalidOperationException(message, inner);

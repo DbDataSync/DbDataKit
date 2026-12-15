@@ -7,6 +7,7 @@ using DbDataGateway.Server.Auth;
 using DbDataGateway.Server.Data;
 using Grpc.Core;
 using Microsoft.Extensions.DependencyInjection;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataGateway.Tests.Config;
 
@@ -135,8 +136,8 @@ public sealed partial class ManagementTests
     {
         await StartAsync();
         var server = await PairAsync();
-        Write("connections/capped.yaml", Conn.Yaml("capped", "duckdb", "Data Source=:memory:", gateway: ["max_concurrent_queries: 2", "max_concurrent_queries_per_user: 1", "acquire_timeout_seconds: 5"]));
-        Write("connections/open.yaml", Conn.Yaml("open", "duckdb", "Data Source=:memory:"));
+        Write("connections/capped.yaml", Conn.Yaml("capped", EngineNames.DuckDb, "Data Source=:memory:", gateway: ["max_concurrent_queries: 2", "max_concurrent_queries_per_user: 1", "acquire_timeout_seconds: 5"]));
+        Write("connections/open.yaml", Conn.Yaml("open", EngineNames.DuckDb, "Data Source=:memory:"));
         ((Microsoft.Extensions.Configuration.IConfigurationRoot)app.Configuration).Providers.OfType<DbDataGateway.Server.Configuration.GatewayConfigDirectoryProvider>().Single().ReloadNow();   // read now: the files were written by the test, not by an API call
 
         var gate = app.Services.GetRequiredService<QueryLimits>().For("capped", Options.CurrentValue.DataSources["capped"])!;
@@ -191,8 +192,8 @@ public sealed partial class ManagementTests
         Assert.DoesNotContain("PRIVATE", certificate.ToJsonString());
 
         var sink = app.Services.GetRequiredService<RecentFailures>();
-        sink.Failed("erp", new DbDataKit.Connections.ConnectionFailure(DbDataKit.Connections.ConnectionFailureKind.Login, "18456", new DbDataKit.Dialect.EngineId("sqlserver"), raw: $"Login failed for user 'sa'. {Sentinel}"));
-        sink.Failed("lake", new DbDataKit.Connections.ConnectionFailure(DbDataKit.Connections.ConnectionFailureKind.Network, null, new DbDataKit.Dialect.EngineId("duckdb")));
+        sink.Failed("erp", new DbDataKit.Connections.ConnectionFailure(DbDataKit.Connections.ConnectionFailureKind.Login, "18456", new DbDataKit.Dialect.EngineId(EngineNames.SqlServer), raw: $"Login failed for user 'sa'. {Sentinel}"));
+        sink.Failed("lake", new DbDataKit.Connections.ConnectionFailure(DbDataKit.Connections.ConnectionFailureKind.Network, null, new DbDataKit.Dialect.EngineId(EngineNames.DuckDb)));
         var failures = (await GetJson(server, "/api/v1/failures"))["failures"]!.AsArray();
         Assert.Equal(["lake", "erp"], failures.Select(f => (string)f!["data_source"]!).ToList());     // newest first
         Assert.Equal("The login was rejected. [sqlserver 18456]", (string)failures[1]!["message"]!);
@@ -286,7 +287,7 @@ public sealed partial class ManagementTests
         await Assert.ThrowsAsync<RpcException>(() => executor.ExecuteQueryAsync(new QueryRequest("SELECT 1"), CancellationToken.None));   // and again: one notification
 
         // a strict read-only source refuses a write
-        Write("connections/ro.yaml", Conn.Yaml("ro", "duckdb", "Data Source=:memory:", gateway: ["classifier: strict"]));
+        Write("connections/ro.yaml", Conn.Yaml("ro", EngineNames.DuckDb, "Data Source=:memory:", gateway: ["classifier: strict"]));
         ((Microsoft.Extensions.Configuration.IConfigurationRoot)app.Configuration).Providers.OfType<DbDataGateway.Server.Configuration.GatewayConfigDirectoryProvider>().Single().ReloadNow();
         var principal = new GatewayPrincipal("carol", "password", ["*"]);
         var serving = app.Services.GetRequiredService<DbDataGateway.Server.Serving.GatewayServing>();
@@ -322,7 +323,7 @@ public sealed partial class ManagementTests
         Assert.Equal(0, (int)overview["running_queries"]!);
         Assert.True((long)overview["uptime_seconds"]! >= 0);
         Assert.NotEmpty(Options.CurrentValue.FlightSql.Listen);
-        Assert.Equal(Options.CurrentValue.FlightSql.Listen, overview["flightsql"]!["listen"]!.AsArray().Select(a => (string)a!));   // Flight SQL's addresses, nested under its listener's name
+        Assert.Equal(Options.CurrentValue.FlightSql.Listen, overview[EngineNames.FlightSql]!["listen"]!.AsArray().Select(a => (string)a!));   // Flight SQL's addresses, nested under its listener's name
         Assert.Null(overview["listen"]);
         Assert.DoesNotContain(Sentinel, overview.ToJsonString());
 

@@ -3,6 +3,7 @@ using DbDataKit.Metadata;
 using DbDataKit.Schema.Reading;
 using Microsoft.Data.SqlClient;
 using Npgsql;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataKit.Schema.Tests;
 
@@ -12,8 +13,8 @@ namespace DbDataKit.Schema.Tests;
 /// </summary>
 public sealed class Engines : IAsyncDisposable
 {
-    public const string SqlServer = "sqlserver";
-    public const string Postgres = "postgres";
+    public const string SqlServer = EngineNames.SqlServer;
+    public const string Postgres = EngineNames.Postgres;
 
     public static TheoryData<string> Both => [SqlServer, Postgres];
 

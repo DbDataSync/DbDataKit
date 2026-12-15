@@ -1,7 +1,8 @@
 import { isValidElement, type ReactElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
-import { OutboundListView, outboundEntries, outboundEntryProblem, type OutboundListViewProps, type OutboundState } from './OutboundList'
+import { OutboundListView, type OutboundListViewProps, type OutboundState } from './OutboundList'
+import { outboundEntries, outboundEntryProblem } from './outboundEntries'
 
 const state: OutboundState = {
   restricted: true,

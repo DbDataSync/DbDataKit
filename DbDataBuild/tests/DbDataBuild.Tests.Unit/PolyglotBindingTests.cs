@@ -1,6 +1,7 @@
 using System.Text.Json;
 using DbDataBuild.Sql;
 using DbDataKit.Sql.Polyglot;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;
 
@@ -21,7 +22,7 @@ public class PolyglotBindingTests
     {
         Assert.False(string.IsNullOrWhiteSpace(PolyglotSql.Version()));
         var names = PolyglotSql.DialectNames();
-        foreach (var target in new[] { "sqlserver", "fabric", "postgres" })
+        foreach (var target in new[] { EngineNames.SqlServer, EngineNames.Fabric, EngineNames.Postgres })
             Assert.Contains(Dialects.ForTarget(target), names);
         Assert.Contains(Dialects.Canonical, names);
     }
@@ -29,7 +30,7 @@ public class PolyglotBindingTests
     [Fact]
     public void Transpiles_duckdb_to_each_target()
     {
-        foreach (var target in new[] { "sqlserver", "fabric", "postgres" })
+        foreach (var target in new[] { EngineNames.SqlServer, EngineNames.Fabric, EngineNames.Postgres })
         {
             var (o, sql) = PolyglotSql.TranspileOne("SELECT a FROM t ORDER BY a LIMIT 10", Dialects.Canonical, Dialects.ForTarget(target));
             Assert.True(o.Ok, o.Error);
@@ -44,7 +45,7 @@ public class PolyglotBindingTests
         Assert.False(bad.Ok);
         Assert.False(string.IsNullOrEmpty(bad.Error));
 
-        var (o, sql) = PolyglotSql.TranspileOne("SELECT 'héllo ☃' AS x", Dialects.Canonical, "postgres");
+        var (o, sql) = PolyglotSql.TranspileOne("SELECT 'héllo ☃' AS x", Dialects.Canonical, EngineNames.Postgres);
         Assert.True(o.Ok, o.Error);
         Assert.Contains("héllo ☃", sql);
     }

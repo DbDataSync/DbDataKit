@@ -1,5 +1,6 @@
 using System.Data.Common;
 using DbDataKit.Secrets;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataKit.State.Cli;
 
@@ -42,8 +43,8 @@ public static class StateTopology
         }
     }
 
-    /// <summary>The canonical engine name settings are written with: <c>sqlite</c>, <c>mssql</c> or <c>postgres</c>.</summary>
-    public static string EngineName(string engineId) => engineId == StateEngineIds.MsSql ? "mssql" : engineId == StateEngineIds.Postgres ? "postgres" : "sqlite";
+    /// <summary>The canonical engine name settings are written with: <c>sqlite</c>, <c>sqlserver</c> or <c>postgres</c>.</summary>
+    public static string EngineName(string engineId) => engineId == StateEngineIds.SqlServer ? EngineNames.SqlServer : engineId == StateEngineIds.Postgres ? EngineNames.Postgres : EngineNames.Sqlite;
 
     /// <summary>
     /// The settings a service in <paramref name="kind"/> should have, keeping the retention (and, for the same server engine, the namespaces) of <paramref name="current"/>.
@@ -51,7 +52,7 @@ public static class StateTopology
     /// <param name="kind">The topology.</param>
     /// <param name="current">What the service has now.</param>
     /// <param name="program">The command's name, for the sentence that says how to store a secret.</param>
-    /// <param name="engine">For <c>group</c> and <c>install</c>: <c>mssql</c> or <c>postgres</c> (<c>sqlserver</c> and <c>postgresql</c> too). Ignored for <c>service</c>.</param>
+    /// <param name="engine">For <c>group</c> and <c>install</c>: <c>sqlserver</c> or <c>postgres</c>. Ignored for <c>service</c>.</param>
     /// <param name="connection">For <c>group</c> and <c>install</c>: a connection string whose password is a secret reference (or the whole string a reference). A literal password is refused.</param>
     /// <exception cref="StateTopologyException">The arguments cannot make working settings.</exception>
     /// <param name="ownNamespaces">For <c>install</c>: the namespaces of the service's own login (<see cref="StateLogins.Namespaces"/>), used when the current settings name none of their own. Null: the built-in names.</param>
@@ -59,12 +60,12 @@ public static class StateTopology
     {
         var which = kind.ToString().ToLowerInvariant();
         if (string.IsNullOrWhiteSpace(engine))
-            throw new StateTopologyException($"--topology {which} needs --engine mssql or --engine postgres.");
+            throw new StateTopologyException($"--topology {which} needs --engine sqlserver or --engine postgres.");
         string id;
         try { id = new StateSettings(engine).EngineId; }
-        catch (InvalidOperationException ex) { throw new StateTopologyException($"--engine '{engine}' is not one of mssql or postgres.", ex); }
+        catch (InvalidOperationException ex) { throw new StateTopologyException($"--engine: {ex.Message}", ex); }
         if (id == StateEngineIds.Sqlite)
-            throw new StateTopologyException($"--topology {which} is a SQL Server or PostgreSQL database: use --engine mssql or --engine postgres. A service's state is never on SQLite.");
+            throw new StateTopologyException($"--topology {which} is a SQL Server or PostgreSQL database: use --engine sqlserver or --engine postgres. A service's state is never on SQLite.");
         if (string.IsNullOrWhiteSpace(connection))
             throw new StateTopologyException($"--topology {which} needs --connection: the connection string of the database, with its password as a secret reference, for example --connection \"Host=db;Database=dbdatakit;Username=svc;Password=secret:state-db\" or --connection env:DBDATAKIT_STATE_CONNECTION.");
         RequireReferencedPassword(connection, "--connection", program);
@@ -118,7 +119,7 @@ public static class StateTopology
     public static string CreateSchema(string engine, string schema) => engine switch
     {
         StateEngineIds.Postgres => $"CREATE SCHEMA IF NOT EXISTS {schema};",
-        StateEngineIds.MsSql => $"IF SCHEMA_ID(N'{schema}') IS NULL EXEC(N'CREATE SCHEMA [{schema}]');",
+        StateEngineIds.SqlServer => $"IF SCHEMA_ID(N'{schema}') IS NULL EXEC(N'CREATE SCHEMA [{schema}]');",
         _ => "",
     };
 

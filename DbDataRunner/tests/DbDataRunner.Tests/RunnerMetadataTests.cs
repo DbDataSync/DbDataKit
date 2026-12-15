@@ -6,6 +6,7 @@ using DbDataKit.State;
 using DbDataKit.Web.Trust;
 using Microsoft.Data.SqlClient;
 using Npgsql;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataRunner.Tests;
 
@@ -147,7 +148,7 @@ public sealed class RunnerMetadataTests
         Assert.Equal(HttpStatusCode.Accepted, (await h.PostAsync("/api/v1/metadata/prod/discover", ServerRole.Operator, Read())).Status);
     }
 
-    public static TheoryData<string> Engines => ["sqlserver", "postgres"];
+    public static TheoryData<string> Engines => [EngineNames.SqlServer, EngineNames.Postgres];
 
     /// <summary>
     /// On a real database: <c>discover</c> in <c>dev</c> answers a table's columns, its primary key and its foreign key and the empty schema, and no value of a row; <c>describe</c> of a <c>SELECT</c> answers its columns and refuses an
@@ -294,26 +295,26 @@ public sealed class RunnerMetadataTests
             _name = name;
         }
 
-        public string Password => _engine == "sqlserver" ? new SqlConnectionStringBuilder(_server).Password : new NpgsqlConnectionStringBuilder(_server).Password!;
+        public string Password => _engine == EngineNames.SqlServer ? new SqlConnectionStringBuilder(_server).Password : new NpgsqlConnectionStringBuilder(_server).Password!;
 
         public static TestDatabase? Create(string engine)
         {
-            var server = Environment.GetEnvironmentVariable(engine == "sqlserver" ? "DBDATAKIT_TEST_SQLSERVER" : "DBDATAKIT_TEST_POSTGRES");
+            var server = Environment.GetEnvironmentVariable(engine == EngineNames.SqlServer ? "DBDATAKIT_TEST_SQLSERVER" : "DBDATAKIT_TEST_POSTGRES");
             if (string.IsNullOrWhiteSpace(server))
             {
-                Assert.False(string.Equals(Environment.GetEnvironmentVariable(engine == "sqlserver" ? "DBDATAKIT_TEST_REQUIRE_SQLSERVER" : "DBDATAKIT_TEST_REQUIRE_POSTGRES"), "true", StringComparison.OrdinalIgnoreCase), $"{engine} is required");
-                Assert.Skip($"set DBDATAKIT_TEST_{(engine == "sqlserver" ? "SQLSERVER" : "POSTGRES")} to run on {engine}");
+                Assert.False(string.Equals(Environment.GetEnvironmentVariable(engine == EngineNames.SqlServer ? "DBDATAKIT_TEST_REQUIRE_SQLSERVER" : "DBDATAKIT_TEST_REQUIRE_POSTGRES"), "true", StringComparison.OrdinalIgnoreCase), $"{engine} is required");
+                Assert.Skip($"set DBDATAKIT_TEST_{(engine == EngineNames.SqlServer ? "SQLSERVER" : "POSTGRES")} to run on {engine}");
                 return null;
             }
 
             var database = new TestDatabase(engine, server, $"metadata_{Guid.NewGuid():N}");
-            database.Execute(null, engine == "sqlserver" ? $"CREATE DATABASE [{database._name}];" : $"CREATE DATABASE {database._name};");
+            database.Execute(null, engine == EngineNames.SqlServer ? $"CREATE DATABASE [{database._name}];" : $"CREATE DATABASE {database._name};");
             const string notes = "note {0} NULL UNIQUE";
             database.Execute(database._name,
                 "CREATE SCHEMA crm;",
                 "CREATE SCHEMA staging;",
-                $"CREATE TABLE crm.customers (id int NOT NULL PRIMARY KEY, name {(engine == "sqlserver" ? "nvarchar(50)" : "varchar(50)")} NOT NULL);",
-                $"CREATE TABLE crm.orders (id int NOT NULL PRIMARY KEY, customer_id int NOT NULL REFERENCES crm.customers (id), {string.Format(System.Globalization.CultureInfo.InvariantCulture, notes, engine == "sqlserver" ? "nvarchar(100)" : "varchar(100)")});",
+                $"CREATE TABLE crm.customers (id int NOT NULL PRIMARY KEY, name {(engine == EngineNames.SqlServer ? "nvarchar(50)" : "varchar(50)")} NOT NULL);",
+                $"CREATE TABLE crm.orders (id int NOT NULL PRIMARY KEY, customer_id int NOT NULL REFERENCES crm.customers (id), {string.Format(System.Globalization.CultureInfo.InvariantCulture, notes, engine == EngineNames.SqlServer ? "nvarchar(100)" : "varchar(100)")});",
                 $"INSERT INTO crm.customers (id, name) VALUES (1, 'Contoso');",
                 $"INSERT INTO crm.orders (id, customer_id, note) VALUES (1, 1, '{RowValue}');");
             return database;
@@ -322,7 +323,7 @@ public sealed class RunnerMetadataTests
         /// <summary>The runner's <c>connection/1</c> file for the database, its password a secret reference to <paramref name="variable"/>.</summary>
         public string ConnectionFile(string name, string variable)
         {
-            if (_engine == "sqlserver")
+            if (_engine == EngineNames.SqlServer)
             {
                 var b = new SqlConnectionStringBuilder(_server);
                 return $"schema: connection/1\nname: {name}\nengine: sqlserver\nconnection_string: 'Server={b.DataSource};Database={_name}'\ntls: {{ encrypt: false, trust_server_certificate: true }}\nauth: {{ mode: sql, user: {b.UserID}, password_secret: 'env:{variable}' }}\n";
@@ -342,9 +343,9 @@ public sealed class RunnerMetadataTests
 
         private System.Data.Common.DbConnection Open(string? database)
         {
-            System.Data.Common.DbConnection connection = _engine == "sqlserver"
+            System.Data.Common.DbConnection connection = _engine == EngineNames.SqlServer
                 ? new SqlConnection(new SqlConnectionStringBuilder(_server) { InitialCatalog = database ?? "master" }.ConnectionString)
-                : new NpgsqlConnection(new NpgsqlConnectionStringBuilder(_server) { Database = database ?? "postgres" }.ConnectionString);
+                : new NpgsqlConnection(new NpgsqlConnectionStringBuilder(_server) { Database = database ?? EngineNames.Postgres }.ConnectionString);
             connection.Open();
             return connection;
         }
@@ -364,7 +365,7 @@ public sealed class RunnerMetadataTests
         {
             try
             {
-                if (_engine == "sqlserver")
+                if (_engine == EngineNames.SqlServer)
                 {
                     SqlConnection.ClearAllPools();
                     Execute(null, $"ALTER DATABASE [{_name}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{_name}];");

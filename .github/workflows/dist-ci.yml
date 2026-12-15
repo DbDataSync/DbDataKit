@@ -5,20 +5,12 @@ name: Distribution files CI
 
 # A pull request does not start this workflow: the workflow Pull request (pull-request.yml) calls it when a file of dist/ changed.
 on:
-  push:
-    branches: [main, next]
-    paths:
-      - 'dist/**'
-      - '**/dist.json'
-      - '.github/actions/publish-dist/**'
-      - '.github/workflows/dist-ci.yml'
-      - 'scripts/apt-install.sh'
-      - '.github/actions/apt-cache/**'
-      - '!**.md'    # Markdown alone starts nothing (scripts/ci_paths.py); last, since the last match wins
+  # A pull request into `dev` and a push to it do not start this workflow: the workflow Pull request (pull-request.yml) calls it with
+  # the legs scripts/affected.py chose for the change. The promotion run calls it with every leg (tier 3).
   workflow_call:
     inputs:
       selection:
-        description: "This suite's answer from scripts/affected.py (JSON), given by the workflow Pull request; empty runs everything a push runs."
+        description: "This suite's answer from scripts/affected.py (JSON), given by the workflow Pull request; empty runs every leg (tier 3, by hand)."
         type: string
         default: ''
   workflow_dispatch:
@@ -27,9 +19,9 @@ permissions:
   contents: read
 
 concurrency:
-  # Pushes to a branch take turns; a run called by another workflow (Pull request, Promotion) is grouped by that run, so a push to `next`
-  # cannot leave the promotion run's call waiting or cancelled.
-  group: dist-ci-${{ github.event_name == 'push' && github.ref || github.run_id }}
+  # Each push and each call has a group of its own: the promotion run moves `test` only to a commit of `dev` whose own push runs are green,
+  # and a shared group per branch would cancel the waiting run of every push but the newest (docs/ci-lessons.md).
+  group: dist-ci-${{ github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -47,7 +39,7 @@ jobs:
           PWSH: pwsh
       - name: Every product's dist.json binds
         run: |
-          for meta in DbDataBuild DbDataSync DbDataGateway DbDataRunner DbDataStore DbDataWorkspace; do
+          for meta in DbDataBuild DbDataSync DbDataGateway DbDataRunner DbDataStore DbDataWorkspace DbDataHost; do
             python3 -I dist/dist.py bind --meta "$meta/dist.json" --out "$RUNNER_TEMP/$meta"
           done
 

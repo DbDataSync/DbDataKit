@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using System.Text.Json.Nodes;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataKit.Semantic;
 
@@ -43,7 +44,7 @@ public static partial class CatalogImport
     ///   recomputed at the source (none). It is marked inferred, not governed.
     /// - Metrics that are anything else (CASE, ratios, joins across datasets) and model-level metrics are not imported.
     /// </summary>
-    public static PlainImport FromPlainOssie(JsonObject ossie, string source, string kind = "sqlserver")
+    public static PlainImport FromPlainOssie(JsonObject ossie, string source, string kind = EngineNames.SqlServer)
     {
         var notes = new List<string>();
         var datasetNodes = ossie["datasets"]?.AsArray().Select(d => d!.AsObject()).ToList() ?? [];
