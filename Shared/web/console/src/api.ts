@@ -140,7 +140,6 @@ export interface JoinTokenMade {
   loopback: boolean
 }
 
-/** A join token still waiting to be used: never its value. */
 /** A server that joins the console by a token: its id (`runner`, `proxy-x64`), the name the screen shows, the name a sentence uses, its program. */
 export interface JoinProduct {
   id: string
@@ -159,6 +158,7 @@ export interface JoinChoices {
   maxMinutes: number
 }
 
+/** A join token still waiting to be used: never its value. */
 export interface WaitingJoinToken {
   id: string
   product: string
