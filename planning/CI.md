@@ -133,37 +133,6 @@ the launcher check and the spike) matter more, since wslc becomes the production
 | CI-45 | **The flakes found in the month's reruns, fixed by cause.** The entries of `docs/ci-flakes.md` that name CI-45, grouped by what looks like one cause each: (1) done (Delivery `EmailChannelTests`: the fake SMTP server records under a lock and the test waits for the session to end); (2) telemetry on Windows: Hosting `OutboundHostTests.The_telemetry_endpoint_is_added...` finds no export; (3) the Runner scheduler on SQLite on Windows: `SchedulerTests` "Gave up waiting for N runs" (first seen with the rollback journal; state files now use the write-ahead log, `Shared/src/DbDataKit.State/README.md`, so a new failure is checked against that); (4) the Gateway on Windows: `AppsModuleTests` (500), `ViewsModuleTests` (a widget stopped at 30 s; a statement's record), `HostingEndpointTests` (access denied to a path), `EndToEndTests.Many_handshakes...` (socket buffer space); (5) one cause each: Build `ApplyConformanceTests` and `PlanLowererTests`, the Build templates conformance's testenv start, Apps.Bundling `SandboxedBuildTests`, Config.Git `GitRemotePusherTests`, Runner.Execution `TaskExecutorTests` (exit 137), Secrets.Windows `DpapiKeyProtectorTests`, the console's `ConsoleFederationTests`, Views `WidgetSchemaTests`, Runner `RunnerMetadataTests`, Sync `FlightSqlIntegrationTests`; (6) two jobs near their limits, not flaky tests: Build's runtime package on Windows (20 minutes, the conformance build) and the console's browser stories (30 minutes): a pull-request job never gets a raised limit, so what they build or run is pruned or split. Each cause is found and fixed, never skipped or given a longer wait without a reason; a worker with high reasoning effort does it, one group per branch | none | L | each entry that names CI-45 says "fix merged" with its cause, and each Windows one passes 20 runs in `test-loop.yml` |
 | CI-53 | Fix the flake `docs/ci-flakes.md` lists with "fix task: CI-53" (first seen 2026-12-10; three of ten dispatches of `backup/ci-49` on 2026-12-11, runs 48717166828, 48717169179 and 48717185818): a step of the job `sandbox-wslc / wslc on Windows Server 2025` runs past its own `timeout-minutes`, the steps after it stay pending, the job is cancelled at its 40-minute limit with no failed step, and its log returns 404. It happened in the probe step, the launcher check and the step that tries `wslc`, and once in the spike's checks step. Every command those steps run has a limit of its own, so it is the runner that stops ending the step. Guesses to check first: a process of the step that cannot exit while a wslc virtual machine does not stop (the runner waits for the step's processes to exit), or a process that inherited the step's output and outlives it. The job's own log is lost each time, so the fix first finds a way to see what the step was doing, then names the cause and fixes it, or reports it to WSL (microsoft/wsl) with the evidence; until then the job is reported, not required (`REPORTED_ONLY` in `scripts/ci_required.py`), and the fix removes its entry there so the job blocks again | none | M | the cause is named in the fix's commit, and `sandbox-wslc.yml` passes ten dispatches in a row with no cancelled job |
 
-## Proposed decisions
-
-### CI-P58: A cancelled Gateway query stops reading its results
-
-**Default, awaiting the owner.** The analysis rule CA2016 found that `GatewayFlightClient.QueryAsync` (and the prepared-statement query beside it)
-took a cancellation token but used it only to fetch the query's plan, not to read its rows. The default passes the token on, so it now stops the
-rows too. Example: the Gateway's `query` command or a Sync task reads a large result through the Gateway and the person presses Ctrl+C, or the
-Runner cancels the run; before, the cancel ended only the first call and the rows kept streaming until the reader stopped asking; now the stream ends
-at the next batch with a cancellation.
-
-Options:
-
-- Keep it (built): a cancel stops the whole query.
-- Pass `CancellationToken.None` to the stream with a comment, keeping the old behaviour.
-
-Recommendation: keep it; a caller that cancels expects the query to stop.
-
-### CI-P59: Two errors move to where their cause is
-
-**Default, awaiting the owner.** Fixing the five analysis rules moved two errors, with the same text:
-
-- `OutboundPush` refuses a batch size below one when it is built, not when it first pushes (CA2208: the error named a constructor argument in a
-  method that does not have it). Example: a delivery configured with `batch_size: 0` fails as the push is set up, before the ledger is read, with
-  "A batch holds at least one record."
-- Opening an SFTP, SCP, FTPS, S3 or Azure Blob store hands the caller's token to the failure classifier (CA2016), so a connection the caller
-  cancelled is reported as cancelled, not as a timeout.
-
-Options: keep both (built), or restore the old place of each with the rule suppressed at the line.
-
-Recommendation: keep both; neither changes when a correct setup fails.
-
 ## Open designs
 
 ### Replacing the Microsoft retry package
