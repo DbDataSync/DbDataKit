@@ -62,8 +62,9 @@ batch. Never revert a merged pull request unless the session says the owner deci
 - Consistency across subjects and product docs: shared files, cross references between subjects, nothing that contradicts another subject's design or
   what a product doc says the product does.
 - Every proposed decision removed from a subject file is backed by a recorded owner answer (`Answer from the owner, <date>: ...` in the subject file, or
-  the owner's words the session gave you; cite where) and by a commit `answered by the owner: ...`. No worker default reached a product doc or the
-  subject's tasks as settled. Name every new proposal and default to the session.
+  the owner's words the session gave you; cite where) and by a commit `answered by the owner: ...`. Every significant choice (`worker.md`) is a proposal, not
+  settled in a doc; a smaller choice is in the product doc. A new task row has the owner's request or a "Why not now:" reason. Name every new
+  proposal to the session.
 - Every piece of design text removed from planning or a doc says in its commit message where it went (a product doc, another subject, or dropped on the
   owner's word); check it like a removed proposal.
 - A subject that changes the architecture has its entry in "Planned architecture changes" of `docs/architecture.md`, marked Planned or In progress
