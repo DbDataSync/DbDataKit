@@ -333,7 +333,7 @@ class CheckPlanFiles(PlanRepo, unittest.TestCase):
 
     def test_a_plan_of_subject_tasks_needs_no_git_history(self):
         self.add_plan("READY", "ALPHABETA-2")
-        git(self.work, "push", "origin", "main")
+        git(self.work, "push", "origin", "dev")
         files = {}
         for rel in ("planning/README.md", "planning/ROLES.md", "planning/ALPHABETA.md", "planning/plans/READY.md"):
             with open(os.path.join(self.work, rel), encoding="utf-8") as f:
@@ -382,7 +382,7 @@ class CheckPlanFiles(PlanRepo, unittest.TestCase):
         with open(path, "w", encoding="utf-8") as f:
             f.write(text.replace("| ALPHABETA-2 | what |", "| ALPHABETA-2 | The adapter of ALPHABETA-1 is deleted. |"))
         self.commit("Planning: ALPHABETA-2 removes the adapter of ALPHABETA-1")
-        git(self.work, "push", "origin", "main")
+        git(self.work, "push", "origin", "dev")
         shallow = os.path.join(self.tmp.name, "shallow")
         run_git(self.tmp.name, "clone", "-q", "--depth", "1", "file://" + self.remote, shallow)
         found, _ = self.found(shallow)

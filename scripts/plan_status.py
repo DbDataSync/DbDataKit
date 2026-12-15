@@ -6,8 +6,9 @@ Usage, from anywhere:
   python3 -I scripts/plan_status.py <NAME>            the plan planning/plans/<NAME>.md, from the local refs (offline)
   python3 -I scripts/plan_status.py <NAME> --remote   the same, but the in-progress branches are read from the remote (git ls-remote origin)
   python3 -I scripts/plan_status.py <NAME> --root <folder>   a checkout other than the one this script is in
-  python3 -I scripts/plan_status.py <NAME> --base dev    merged means named by a commit on origin/dev rather than origin/main (the status page
-                                                          counts on `dev`, where every task lands before the promotion run takes it to main)
+  python3 -I scripts/plan_status.py <NAME> --base <branch>   merged means named by a commit on origin/<branch>; the default is origin/dev, where
+                                                              every task lands by its pull request (planning/ROLES.md), before the promotion run
+                                                              takes it to test and main
 
 The shape of a plan file, the only one read:
 
@@ -26,15 +27,15 @@ decisions: the tasks stay in their subjects.
 
 The status of each task, the first that applies:
 
-  merged       the id is in no subject's task row, and a commit on origin/main (or the --base branch) has a subject that starts with `<ID>:`
+  merged       the id is in no subject's task row, and a commit on origin/dev (or the --base branch) has a subject that starts with `<ID>:`
                (a task commit) or `<ID> ` (a merge or pull-request title that names it)
   in progress  a branch backup/<slug in lower case>-<n> exists on origin (`git branch -r`, or `git ls-remote` with --remote)
   blocked      a task in its "Depends on" cell is not merged
   not started  none of the above
-  unknown      the id is in no subject and no commit on origin/main names it (moved, renamed, or origin/main is missing or not fetched)
+  unknown      the id is in no subject and no commit on origin/dev names it (moved, renamed, or origin/dev is missing or not fetched)
 
 Then a count per status. Run `git fetch origin` first for a current answer; without it the script answers from the refs it has and says when
-origin/main is missing. Exit code: 0 when the plan was printed, 2 when it does not exist or does not have the shape above.
+origin/dev is missing. Exit code: 0 when the plan was printed, 2 when it does not exist or does not have the shape above.
 """
 import os
 import re
@@ -135,7 +136,7 @@ def subject_tasks(root):
     return check_plans.task_dependencies(planning, check_plans.subject_files(planning))
 
 
-def statuses(root, tasks, remote="origin", use_ls_remote=False, base="main"):
+def statuses(root, tasks, remote="origin", use_ls_remote=False, base="dev"):
     """([(id, note, status, detail)], base_found) for the plan's tasks; merged means named by a commit on the remote's branch `base`."""
     rows = subject_tasks(root)
     main = commit_subjects(root, f"refs/remotes/{remote}/{base}")
@@ -170,7 +171,7 @@ def main(argv):
     args = argv[1:]
     use_ls_remote = "--remote" in args
     args = [a for a in args if a != "--remote"]
-    base = "main"
+    base = "dev"
     if "--base" in args:
         i = args.index("--base")
         if i + 1 >= len(args):
