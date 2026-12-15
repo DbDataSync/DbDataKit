@@ -89,9 +89,14 @@ function AssertInstalled($p, [string]$why, [string]$forVersion) {
   $copy = Join-Path $data "programs\$($p.Program)\$forVersion"
   Assert ($binary.StartsWith($copy + '\', [StringComparison]::OrdinalIgnoreCase)) "$why : $($p.Name) runs from the copy in $copy (it runs $binary)"
   Assert ((MachineOf $binary) -eq $p.Machine) "$why : $($p.Program).exe is built for $($p.Rid)"
-  $acl = Native "icacls-$($p.X)" { & icacls $p.Folder }
-  Assert ($acl.Text -match [regex]::Escape($p.Account) + ':\(OI\)\(CI\)\(M\)|' + [regex]::Escape($p.Account) + ':.*\(M\)') "$why : $($p.Account) may change its data folder $($p.Folder)"
-  Assert ($acl.Text -notmatch 'BUILTIN\\Users:') "$why : Users have no access to $($p.Folder)"
+  # the access list as Windows keeps it (icacls in the log for a reader: it writes modify as (M) or (M,DC), so its text is not compared)
+  Native "icacls-$($p.X)" { & icacls $p.Folder } | Out-Null
+  $rules = @((Get-Acl -LiteralPath $p.Folder).Access | Where-Object { $_.AccessControlType -eq 'Allow' })
+  $modify = [Security.AccessControl.FileSystemRights]::Modify
+  $inherits = [Security.AccessControl.InheritanceFlags]'ContainerInherit, ObjectInherit'
+  $mine = @($rules | Where-Object { $_.IdentityReference.Value -eq $p.Account -and ($_.FileSystemRights -band $modify) -eq $modify -and ($_.InheritanceFlags -band $inherits) -eq $inherits })
+  Assert ($mine.Count -gt 0) "$why : $($p.Account) may change its data folder $($p.Folder) and everything in it"
+  Assert (@($rules | Where-Object { $_.IdentityReference.Value -eq 'BUILTIN\Users' }).Count -eq 0) "$why : Users have no access to $($p.Folder)"
   $rule = Get-NetFirewallRule -Name $p.Name -ErrorAction SilentlyContinue
   Assert ($null -ne $rule -and $rule.Direction -eq 'Inbound' -and $rule.Action -eq 'Allow') "$why : the firewall rule $($p.Name) lets the program be reached"
   Assert ([string]$rule.Profile -match 'Domain' -and [string]$rule.Profile -match 'Private' -and [string]$rule.Profile -notmatch 'Public') "$why : the firewall rule is for the domain and private networks only (it is '$($rule.Profile)')"
