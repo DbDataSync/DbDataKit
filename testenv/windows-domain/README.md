@@ -13,14 +13,17 @@ with the steps below.
 | VM | Windows | Processors, memory | Address | What it does |
 | --- | --- | --- | --- | --- |
 | `dc1` | Server Core | 2, 4 GB | 192.168.150.10 | The domain controller and DNS server of `lab.test`. It is also the spike's second machine, where an ordinary domain user signs in. |
-| `srv1` | Desktop Experience | 6, 16 GB | 192.168.150.20 | A domain member with WSL and wslc, SQL Server Developer and IIS with Windows authentication. `spike.ps1` runs here. |
+| `srv1` | Desktop Experience | 6, 16 GB | 192.168.150.20 | A domain member with WSL and wslc, SQL Server Express and IIS with Windows authentication. `spike.ps1` runs here. |
 
 - The network `dbdatakit-lab` is 192.168.150.0/24 with NAT, so the VMs reach the internet through this machine. This machine is 192.168.150.1
   on it.
 - The domain is `lab.test` (NetBIOS name `LAB`). `dc1` takes its time from this machine, and every other VM takes it from `dc1`.
 - The VMs boot with BIOS and have no TPM, so virtualization-based security and Credential Guard are off on them. A difference that only shows
   with Credential Guard on needs a server that has it.
-- The image build installs every Windows update, and SQL Server is the 2022 Developer edition unless `lab.conf` names another installer.
+- `WINDOWS_UPDATES` in `lab.conf` chooses whether the image build installs every Windows update. With `true`, which is the default, an image
+  build takes up to an hour longer. With `false` the images have the patches of the ISO and nothing newer.
+- SQL Server is the 2022 Express edition, from Microsoft's full package `SQLEXPR_x64_ENU.exe` (280 MB), which `srv1` downloads itself. Name
+  another copy in `lab.conf` (`SQL_SERVER_PACKAGE` for a file on this machine, `SQL_SERVER_PACKAGE_URL` for another address).
 - The spike's names in the domain:
   - `svc-dbdatakit` is the spike's service account. It has AES keys only (`msDS-SupportedEncryptionTypes` = 24) and the SPN
     `HTTP/spike-app.lab.test`. A container on `srv1` signs people in for that name with a keytab made from the account's password (check S21).
@@ -40,8 +43,11 @@ with the steps below.
 
 - Ubuntu 26.04 on a machine whose processor has virtualization (Intel VT-x or AMD-V), turned on in the firmware.
 - 32 GB of memory (see "Memory").
-- 200 GB free on the disk that holds `/var/lib/libvirt/images`, and 60 GB free in your home folder.
-- Internet access. The VMs download Windows updates, WSL and SQL Server.
+- 200 GB free on the disk that holds `/var/lib/libvirt/images`, and 60 GB free in your home folder. The two images and two VMs use about
+  120 GB of the first, and an image build writes up to 40 GB of the second. "A machine with less disk or memory" below moves both and
+  makes the VMs smaller.
+- Internet access. The VMs download WSL (an MSI of about 370 MB from github.com/microsoft/WSL) and SQL Server Express, and Windows updates when
+  `WINDOWS_UPDATES` is `true`.
 
 ## Memory
 
@@ -60,6 +66,26 @@ On a machine with 32 GB of memory:
 
 To add `cli1`, remove the `# ` before its line in `lab.conf`, then run `lab.sh create`, `lab.sh provision`, `lab.sh spike <zip>` and
 `lab.sh snapshot`. It is a small member server that becomes the spike's second machine, where `LAB\spike-user` signs in as on any member.
+
+## A machine with less disk or memory
+
+The disk sizes in `lab.conf` are the largest a disk can grow to. The files take the space Windows writes. With these values `lab.sh preflight`
+passes on a machine with 31 GB of memory and 200 GB of free disk:
+
+| Setting in `lab.conf` | Default | Smaller |
+| --- | --- | --- |
+| `IMAGE_DISK_GB` | 80 | 60 |
+| `dc1`, the `disk_gb` column | 80 | 60 |
+| `srv1`, the `disk_gb` column | 120 | 100 |
+| `srv1`, the `memory_mb` column | 16384 | 14336 |
+| `POOL_PATH` | `/var/lib/libvirt/images/dbdatakit-lab` | a folder on the disk that has room |
+
+- A `dc1` disk is never smaller than `IMAGE_DISK_GB`, and `lab.sh` stops with a message when it is.
+- With these values the VMs take 18 GB of memory, and `lab.sh preflight` needs 2 GB more. Another virtual machine or a container of your own
+  that takes 4 GB leaves little room: stop it while the lab runs.
+- Give `lab.sh` a folder for the settings, passwords, ISOs and logs on the same disk with `--dir`, such as
+  `lab.sh --dir /mnt/data/dbdatakit-lab/lab init`, and use that `--dir` for every command.
+- A pool folder under a folder only you can enter gives `Permission denied` when a VM starts; see "When something fails".
 
 ## Build the lab
 
@@ -142,7 +168,8 @@ Run every command from the repository's folder, as your own user. `lab.sh` asks 
    ```
 
    `up` builds the Server Core image and the Desktop Experience image, makes the network and the VMs, runs the playbook and takes the snapshot
-   `clean`. It takes three to four hours, most of it in Windows updates during the image builds. While Packer builds an image it prints a
+   `clean`. With `WINDOWS_UPDATES=false` each image build took about 25 minutes on a 24-thread machine. The Windows updates of
+   `WINDOWS_UPDATES=true` add to that; how long they take is not measured. While Packer builds an image it prints a
    `vnc://127.0.0.1:59xx` address where you can watch the VM's screen. You can also run the steps one by one: `image`, `create`, `provision`,
    `snapshot`. Each one can be run again after a failure.
 
@@ -302,7 +329,7 @@ srv2    desktop  domain_member      4     8192       100      21       host-pass
 | --- | --- |
 | `lab.sh` | Checks the machine, builds the images, makes the network and the VMs from `lab.conf`, writes the Ansible inventory, runs the playbooks, takes and reverts snapshots |
 | `packer/windows-server.pkr.hcl` | Builds one generalized image of one edition (`edition`: `core` or `desktop`) from the ISO: Windows Setup with `autounattend.xml.pkrtpl`, the virtio drivers, the QEMU guest agent, Windows updates, then sysprep with `clone-unattend.xml.pkrtpl` |
-| `packer/guest/` | The scripts the image build runs inside Windows: the first sign-in, Windows Update, sysprep |
+| `packer/guest/` | The scripts the image build runs inside Windows: the first sign-in, the virtio and QEMU guest tools, Windows Update, sysprep |
 | `ansible/site.yml` | Runs each role on the VMs whose role or feature names it |
 | `ansible/spike.yml` | Copies the spike package to the VMs with the features `spike` and `spike_remote` |
 
@@ -314,8 +341,8 @@ Each role of the playbook works on its own, so another playbook can use it on VM
 | `domain_controller` | Makes the forest on the first domain controller, or joins another one to the domain; sets DNS forwarding to the lab's network and the time source |
 | `domain_member` | Points DNS at the domain controllers and joins the domain |
 | `spike_identity` | Makes the spike's service account with AES keys and its SPN, the test user and group, the DNS name `spike-app` (the settings' `SpnHost`), and lets the test group sign in at the domain controllers. Each name in `spike_identity_front_names` gets a DNS name for the spike's machine and an `HTTP/` SPN on that machine's computer account, for a front reached by a name of its own |
-| `wsl` | Installs WSL with `wsl --install --no-distribution` (or an MSI named in `wsl_msi`), restarts, and checks for WSL 3.0.5 or later and wslc |
-| `sql_server` | Installs SQL Server Developer, opens port 1433, makes the Windows logins, and registers SQL Server's SPNs when the service did not |
+| `wsl` | Turns on the Windows features `Microsoft-Windows-Subsystem-Linux` and `VirtualMachinePlatform` and restarts when Windows asks, installs WSL from the MSI named in `wsl_msi` (the 3.0.5 x64 release of github.com/microsoft/WSL by default), restarts, and checks for WSL 3.0.5 or later and wslc |
+| `sql_server` | Installs SQL Server Express as the default instance, opens port 1433, makes the Windows logins, and registers SQL Server's SPNs when the service did not |
 | `iis_windows_auth` | Installs IIS and makes the default site sign people in with Windows authentication only |
 | `spike_package` | Unpacks the spike package and fills in its settings |
 
@@ -347,9 +374,28 @@ Failures and their fixes:
 - **The playbook stops.** Fix the cause and run `lab.sh provision` again; each role checks what is already done.
 - **The `wsl` role says WSL is older than 3.0.5 or wslc is missing.** Download a newer WSL MSI from github.com/microsoft/WSL/releases and run
   `lab.sh provision -e wsl_msi=https://github.com/microsoft/WSL/releases/download/<version>/<file>.msi`.
+- **`wsl.exe` on `srv1` answers "The Windows Subsystem for Linux is not installed" to every command, `--install` included.** On Windows Server
+  2025 `wsl.exe` is a stub until WSL is installed from its MSI, which the role does. The Windows features it needs must be on first; a
+  `provision` that stopped before the `wsl` role's first task leaves them off, so run `lab.sh provision` again.
 - **WSL says virtualization is not available.** Nested virtualization is off on this machine (step 3 of "Build the lab"), or `srv1`'s CPU mode
   is not `host-passthrough`.
 - **Kerberos fails with a clock skew error.** `dc1` cannot reach this machine's chrony: run `lab.sh host-time`, then on `dc1`
   `w32tm /query /status` shows where it takes its time from.
-- **SQL Server's installer cannot download the media.** Download the SQL Server Developer installer on this machine, set its path in
-  `SQL_SERVER_INSTALLER` in `lab.conf`, and run `lab.sh provision` again.
+- **SQL Server's download is slow or blocked.** Download `SQLEXPR_x64_ENU.exe` on this machine, set its path in `SQL_SERVER_PACKAGE` in
+  `lab.conf`, and run `lab.sh provision` again. The small SQL Server installers (`SSEI`) are not used: when Microsoft stops supporting a
+  version, it shows a message in a window that no one sees, and the playbook waits for it without end. `winget` cannot be used either: on
+  Windows Server 2025 it fails opening its package index with `0x8a15000f`.
+- **`lab.sh create` or `start` says `Cannot access storage file '.../dc1.qcow2' (as uid:64055 ...): Permission denied`.** QEMU runs as the user
+  `libvirt-qemu`, and it has to pass through every folder on the way to `POOL_PATH`. A folder that only you can enter, such as a mounted disk's
+  top folder that is `drwx------`, stops it, whatever the pool folder allows. Give `libvirt-qemu` the right to pass through that one folder:
+
+  ```
+  setfacl -m u:libvirt-qemu:x /mnt/data
+  ```
+
+  The entry lets `libvirt-qemu` enter `/mnt/data` and read nothing in it, and `setfacl -x u:libvirt-qemu /mnt/data` removes it. Then run
+  `lab.sh create` again; the images and the VMs it already made are kept.
+- **An image build stays on its provisioning step for hours and prints nothing.** The virtio guest tools reset the VM's network card, which cuts
+  the connection of any command that is running. The build starts them as a scheduled task and restarts the VM; the task's log is
+  `C:\lab\guest-tools.log` in the VM, and a build that gets past the restart prints it. When it does not get past, open the `vnc://` address
+  and read that file.
