@@ -81,103 +81,26 @@ jobs:
           # The commit to release is picked below and must be shown to be an ancestor of main, which the default shallow clone cannot do.
           fetch-depth: 0
 
-      - name: Pick the commit, which must be on main
-        id: pick
-        working-directory: .
-        env:
-          WANTED: ${{ inputs.sha }}
-          SNAPSHOT: ${{ inputs.snapshot }}
-        run: |
-          if [ "$SNAPSHOT" = "true" ]; then
-            # A snapshot is cut from any branch or commit, with none of the release guards: the commit this run was dispatched against, or `sha`.
-            sha=$(git rev-parse "${WANTED:-HEAD}^{commit}")
-            echo "snapshot of $sha, dispatched against $GITHUB_REF_NAME"
-          else
-            if [ "$GITHUB_REF_NAME" != "main" ]; then
-              echo "::error::dbdatasync-release.yml must be dispatched against 'main' (got '$GITHUB_REF_NAME'); pass -f sha=<commit> to release an older commit, or -f snapshot=true to cut a snapshot from this branch."
-              exit 1
-            fi
-            git fetch origin main
-            sha=$(git rev-parse "${WANTED:-origin/main}^{commit}")
-            if ! git merge-base --is-ancestor "$sha" origin/main; then
-              echo "::error::$sha is not on main. Only commits on main are released (a snapshot can be cut from anywhere: -f snapshot=true)."
-              exit 1
-            fi
-          fi
-          echo "releasing $sha"
-          echo "SHA=$sha" >> "$GITHUB_ENV"
-          git checkout -q --detach "$sha"
-
-      # A lookup, not a re-run: the run on main is the validation (a rebase merge makes new commits, so a pull request's own run is not
-      # theirs), and re-running ~15 minutes of suite would only re-derive the answer and give a known-flaky job a veto over releasing.
-      # What a re-run would not establish better is what is worth asserting: that a green run for this exact commit exists. That is false
-      # for a commit that reached main some other way (a bot push, a skipped run), which is the case this gate is for. Any successful run
-      # counts, not merely the newest: a flake that was re-run to green is what a human would have accepted by hand.
-      # A commit that changes only what the CI ignores (planning, documentation, Markdown) has no run of its own: the nearest commit before it that has
-      # a green run covers it, with its own green Repository checks run (scripts/ci_paths.py).
-      - name: Require a green CI run that covers this commit
-        if: ${{ !inputs.dry_run && !inputs.snapshot }}
-        shell: bash
-        working-directory: .
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: python3 -I scripts/ci_paths.py require-green --workflow .github/workflows/dbdatasync-ci.yml --sha "$SHA"
-
-      # A stable release ships only a commit that tier 3 passed: a successful Promotion run on it, or on the nearest commit before it when only
-      # planning, documentation or Markdown changed since (scripts/promotion.py). A beta, a snapshot and a dry run do not need one.
-      - name: Require a green tier 3 run (a stable release)
-        if: ${{ !inputs.dry_run && !inputs.snapshot && !inputs.beta }}
-        shell: bash
-        working-directory: .
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: python3 -I scripts/promotion.py require-green --sha "$SHA"
+      # the commit, the green runs it needs and the version (docs/releases.md, "Cutting a release")
+      - id: guard
+        uses: ./.github/actions/release-guard
+        with:
+          workflow-file: dbdatasync-release.yml
+          ci: .github/workflows/dbdatasync-ci.yml
+          sha: ${{ inputs.sha }}
+          beta: ${{ inputs.beta }}
+          snapshot: ${{ inputs.snapshot }}
+          dry-run: ${{ inputs.dry_run }}
+          version: ${{ inputs.version }}
+          token: ${{ secrets.GITHUB_TOKEN }}
 
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: "10.0.x"
+
       - uses: actions/setup-node@v7
         with:
           node-version: "24"
-      # The shipped version is computed here, from the clock — not typed by a human anywhere.
-      # YYYY.M.D.HHmm in UTC, which is a valid four-part assembly version (every part is well under
-      # the 65534 ceiling). Every part is normalized with `$((10#$part))` (no leading zero; 10# forces base 10 rather than
-      # bash's octal reading of "09"), so the string is the same everywhere it is used: the tag, the file names and what
-      # `dbdatasync version` reports.
-      #
-      # Whether this is a prerelease is the one thing the operator *does* still choose, via the `beta` checkbox on the manual run
-      # (or `-f beta=true`): it appends a `-beta` SemVer 2 prerelease label and sets the prerelease flag on the GitHub Release.
-      - name: Compute the version
-        id: version
-        env:
-          BETA: ${{ inputs.beta }}
-          SNAPSHOT: ${{ inputs.snapshot }}
-          PICKED_SHA: ${{ env.SHA }}
-          WANTED_VERSION: ${{ inputs.version }}
-        run: |
-          IFS=. read -r y m d hm <<< "$(date -u +%Y.%m.%d.%H%M)"
-          version="$((10#$y)).$((10#$m)).$((10#$d)).$((10#$hm))"
-          prerelease=false
-          if [ "$BETA" = "true" ]; then
-            version="${version}-beta"
-            prerelease=true
-          fi
-          if [ "$SNAPSHOT" = "true" ]; then
-            if [ "$BETA" = "true" ]; then echo "::error::choose beta or snapshot, not both"; exit 1; fi
-            version="${version}-snapshot.g${PICKED_SHA:0:7}"
-            prerelease=true
-          fi
-          # A version handed in (by suite-release.yml) wins over the clock; it must be CalVer, and -beta decides the prerelease flag.
-          if [ -n "$WANTED_VERSION" ]; then
-            case "$WANTED_VERSION" in
-              [0-9][0-9][0-9][0-9].*.*.*) ;;
-              *) echo "::error::'$WANTED_VERSION' is not a CalVer version (YYYY.M.D.HHmm[-beta|-snapshot])"; exit 1 ;;
-            esac
-            version="$WANTED_VERSION"
-            case "$version" in *-beta|*-snapshot|*-snapshot.*) prerelease=true ;; *) prerelease=false ;; esac
-          fi
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "prerelease=$prerelease" >> "$GITHUB_OUTPUT"
 
       # The standard zip packages (dist/README.md): framework-dependent publishes (they need the .NET 10 runtime;
       # self-contained is ruled out, see DbDataSync.Cli.csproj) with the apphost renamed to what dist.json promises. Built before
@@ -185,7 +108,7 @@ jobs:
       # overrides the csproj's development default.
       - name: Build the zip packages
         env:
-          SHIPPED: ${{ steps.version.outputs.version }}
+          SHIPPED: ${{ steps.guard.outputs.version }}
         run: |
           mkdir -p artifacts/dist
           for rid in win-x64 linux-x64; do
@@ -205,7 +128,7 @@ jobs:
 
       - name: Smoke test the linux-x64 zip
         env:
-          SHIPPED: ${{ steps.version.outputs.version }}
+          SHIPPED: ${{ steps.guard.outputs.version }}
         run: |
           mkdir /tmp/zip-smoke
           unzip -q "artifacts/dist/dbdatasync-v$SHIPPED-linux-x64.zip" -d /tmp/zip-smoke
@@ -235,7 +158,7 @@ jobs:
       - name: Tag this commit with the released version
         if: ${{ !inputs.dry_run }}
         env:
-          VERSION: ${{ steps.version.outputs.version }}
+          VERSION: ${{ steps.guard.outputs.version }}
         run: |
           git tag "dbdatasync/v$VERSION"
           git push origin "refs/tags/dbdatasync/v$VERSION"
@@ -247,8 +170,8 @@ jobs:
         if: ${{ !inputs.dry_run }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          VERSION: ${{ steps.version.outputs.version }}
-          PRERELEASE: ${{ steps.version.outputs.prerelease }}
+          VERSION: ${{ steps.guard.outputs.version }}
+          PRERELEASE: ${{ steps.guard.outputs.prerelease }}
         run: |
           {
             echo "\`dbdatasync\`, built from $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/commit/$SHA."
@@ -275,7 +198,7 @@ jobs:
         with:
           product: dbdatasync
           meta: DbDataSync/dist.json
-          version: ${{ steps.version.outputs.version }}
-          prerelease: ${{ steps.version.outputs.prerelease }}
+          version: ${{ steps.guard.outputs.version }}
+          prerelease: ${{ steps.guard.outputs.prerelease }}
           sums: DbDataSync/artifacts/dist/SHA256SUMS
           sha: ${{ env.SHA }}

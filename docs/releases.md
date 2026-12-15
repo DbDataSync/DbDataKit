@@ -80,7 +80,7 @@ gh workflow run suite-release.yml --ref <branch> -f snapshot=true -f dry_run=tru
 commit, or on the nearest commit before it when only planning, documentation or Markdown changed since. Without one it stops before building,
 naming the missing run; `gh workflow run promotion.yml --ref main` starts one on the newest commit of `main` (`scripts/promotion.py
 require-green`, docs/ci-lessons.md, "The promotion run"). The action `.github/actions/release-guard` is this guard with the version step: it
-picks the commit, checks both green runs and computes the version, and the ODBC proxy's release uses it. Every release that is not a snapshot also needs a gate on that exact commit:
+picks the commit, checks both green runs and computes the version, and the suite release and every product's release use it. Every release that is not a snapshot also needs a gate on that exact commit:
 
 - the console, Gateway, Runner, Store, Workspace, Sync and the ODBC proxy look up a successful run of the product's CI workflow for the commit (a lookup, not a re-run;
   any successful run counts, so a flake that was re-run to green is accepted). A commit that changes only planning, documentation or Markdown starts no

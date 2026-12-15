@@ -49,6 +49,7 @@ PRODUCT_WORKFLOWS = [
     "dbdatabuild-ci.yml",
     "dbdatagateway-ci.yml",
     "dbdatakit-ci.yml",
+    "dbdataodbcproxy-ci.yml",
     "dbdatarunner-ci.yml",
     "dbdatastore-ci.yml",
     "dbdatasync-ci.yml",

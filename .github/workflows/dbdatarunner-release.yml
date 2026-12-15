@@ -88,100 +88,30 @@ jobs:
     # The ceiling fails a hung build fast instead of after GitHub's six-hour default.
     timeout-minutes: 20
     outputs:
-      sha: ${{ steps.pick.outputs.sha }}
-      version: ${{ steps.version.outputs.version }}
-      prerelease: ${{ steps.version.outputs.prerelease }}
+      sha: ${{ steps.guard.outputs.sha }}
+      version: ${{ steps.guard.outputs.version }}
+      prerelease: ${{ steps.guard.outputs.prerelease }}
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
-      - name: Pick the commit, which must be on main
-        id: pick
-        shell: bash
-        working-directory: .
-        env:
-          WANTED: ${{ inputs.sha }}
-          SNAPSHOT: ${{ inputs.snapshot }}
-        run: |
-          if [ "$SNAPSHOT" = "true" ]; then
-            # A snapshot is cut from any branch or commit, with none of the release guards: the commit this run was dispatched against, or `sha`.
-            sha=$(git rev-parse "${WANTED:-HEAD}^{commit}")
-            echo "snapshot of $sha, dispatched against $GITHUB_REF_NAME"
-          else
-            if [ "$GITHUB_REF_NAME" != "main" ]; then
-              echo "::error::dbdatarunner-release.yml must be dispatched against 'main' (got '$GITHUB_REF_NAME'); pass -f sha=<commit> to release an older commit, or -f snapshot=true to cut a snapshot from this branch."
-              exit 1
-            fi
-            git fetch origin main
-            sha=$(git rev-parse "${WANTED:-origin/main}^{commit}")
-            if ! git merge-base --is-ancestor "$sha" origin/main; then
-              echo "::error::$sha is not on main. Only commits on main are released (a snapshot can be cut from anywhere: -f snapshot=true)."
-              exit 1
-            fi
-          fi
-          echo "releasing $sha"
-          echo "sha=$sha" >> "$GITHUB_OUTPUT"
-          echo "SHA=$sha" >> "$GITHUB_ENV"
-          git checkout -q --detach "$sha"
-
-      # A lookup, not a re-run: the run on main is the validation (a rebase merge makes new commits, so a pull request's own run is not theirs).
-      # A commit that changes only what the CI ignores (planning, documentation, Markdown) has no run of its own: the nearest commit before it that has
-      # a green run covers it, with its own green Repository checks run (scripts/ci_paths.py).
-      - name: Require a green CI run that covers this commit
-        if: ${{ !inputs.dry_run && !inputs.snapshot }}
-        shell: bash
-        working-directory: .
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: python3 -I scripts/ci_paths.py require-green --workflow .github/workflows/dbdatarunner-ci.yml --sha "$SHA"
-
-      # A stable release ships only a commit that tier 3 passed: a successful Promotion run on it, or on the nearest commit before it when only
-      # planning, documentation or Markdown changed since (scripts/promotion.py). A beta, a snapshot and a dry run do not need one.
-      - name: Require a green tier 3 run (a stable release)
-        if: ${{ !inputs.dry_run && !inputs.snapshot && !inputs.beta }}
-        shell: bash
-        working-directory: .
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: python3 -I scripts/promotion.py require-green --sha "$SHA"
+      # the commit, the green runs it needs and the version (docs/releases.md, "Cutting a release")
+      - id: guard
+        uses: ./.github/actions/release-guard
+        with:
+          workflow-file: dbdatarunner-release.yml
+          ci: .github/workflows/dbdatarunner-ci.yml
+          sha: ${{ inputs.sha }}
+          beta: ${{ inputs.beta }}
+          snapshot: ${{ inputs.snapshot }}
+          dry-run: ${{ inputs.dry_run }}
+          version: ${{ inputs.version }}
+          token: ${{ secrets.GITHUB_TOKEN }}
 
       - uses: actions/setup-dotnet@v6
         with:
           global-json-file: DbDataRunner/global.json
-
-      - name: Compute the version
-        id: version
-        shell: bash
-        env:
-          BETA: ${{ inputs.beta }}
-          SNAPSHOT: ${{ inputs.snapshot }}
-          PICKED_SHA: ${{ steps.pick.outputs.sha }}
-          WANTED_VERSION: ${{ inputs.version }}
-        run: |
-          IFS=. read -r y m d hm <<< "$(date -u +%Y.%m.%d.%H%M)"
-          version="$((10#$y)).$((10#$m)).$((10#$d)).$((10#$hm))"
-          prerelease=false
-          if [ "$BETA" = "true" ]; then
-            version="${version}-beta"
-            prerelease=true
-          fi
-          if [ "$SNAPSHOT" = "true" ]; then
-            if [ "$BETA" = "true" ]; then echo "::error::choose beta or snapshot, not both"; exit 1; fi
-            version="${version}-snapshot.g${PICKED_SHA:0:7}"
-            prerelease=true
-          fi
-          # A version handed in (by suite-release.yml) wins over the clock; it must be CalVer, and -beta decides the prerelease flag.
-          if [ -n "$WANTED_VERSION" ]; then
-            case "$WANTED_VERSION" in
-              [0-9][0-9][0-9][0-9].*.*.*) ;;
-              *) echo "::error::'$WANTED_VERSION' is not a CalVer version (YYYY.M.D.HHmm[-beta|-snapshot])"; exit 1 ;;
-            esac
-            version="$WANTED_VERSION"
-            case "$version" in *-beta|*-snapshot|*-snapshot.*) prerelease=true ;; *) prerelease=false ;; esac
-          fi
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "prerelease=$prerelease" >> "$GITHUB_OUTPUT"
 
       # the polyglot-sql library of both platforms, which each package carries beside the program (the read-only check of a hosted database connection parses with it)
       - uses: ./.github/actions/native-cache
@@ -193,7 +123,7 @@ jobs:
 
       - name: Package win-x64 and linux-x64
         env:
-          VERSION: ${{ steps.version.outputs.version }}
+          VERSION: ${{ steps.guard.outputs.version }}
           RUNTIME_IMAGE: ${{ inputs.runtime_image }}
         run: |
           for rid in win-x64 linux-x64; do
@@ -202,7 +132,7 @@ jobs:
 
       - name: Smoke test the linux-x64 zip
         env:
-          VERSION: ${{ steps.version.outputs.version }}
+          VERSION: ${{ steps.guard.outputs.version }}
           RUNTIME_IMAGE: ${{ inputs.runtime_image }}
         run: |
           # the sandbox launcher of each zip names the runtime image the suite release pushed, when it was given one
