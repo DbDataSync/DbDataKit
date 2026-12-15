@@ -184,7 +184,7 @@ public sealed class WorkerFlightServer(WorkerSecret secret, ILogger<WorkerFlight
         log.LogWarning("Worker {What} failed: {Type}", what, ex.GetType().Name);
         return ex switch
         {
-            ConnectionFailureException f => new RpcException(new Status(StatusCode.Unknown, f.Message), FailureTranslator.ToTrailers(f.Failure)),
+            ConnectionFailureException f => new RpcException(new Status(StatusCode.Unknown, f.Message), DbDataKit.Connections.FlightSql.FailureTrailers.ToTrailers(f.Failure)),
             IClientVisible or OdbcPolicyViolationException or OdbcResultTruncatedException => new RpcException(new Status(StatusCode.InvalidArgument, ex.Message)),
             _ => new RpcException(new Status(StatusCode.Internal, "The 32-bit worker failed.")),
         };

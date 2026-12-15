@@ -102,6 +102,7 @@
     <Project Path="src/DbDataKit.Quality.Cli/DbDataKit.Quality.Cli.csproj" />
     <Project Path="src/DbDataKit.Monitoring/DbDataKit.Monitoring.csproj" />
     <Project Path="src/DbDataKit.Odbc.Metadata/DbDataKit.Odbc.Metadata.csproj" />
+    <Project Path="src/DbDataKit.OdbcProxy/DbDataKit.OdbcProxy.csproj" />
     <Project Path="src/DbDataKit.Outbound/DbDataKit.Outbound.csproj" />
     <Project Path="src/DbDataKit.SampleData/DbDataKit.SampleData.csproj" />
     <Project Path="src/DbDataKit.SampleData.Format/DbDataKit.SampleData.Format.csproj" />
@@ -254,6 +255,7 @@
     <Project Path="tests/DbDataKit.Quality.Runner.Tests/DbDataKit.Quality.Runner.Tests.csproj" />
     <Project Path="tests/DbDataKit.Monitoring.Tests/DbDataKit.Monitoring.Tests.csproj" />
     <Project Path="tests/DbDataKit.Odbc.Metadata.Tests/DbDataKit.Odbc.Metadata.Tests.csproj" />
+    <Project Path="tests/DbDataKit.OdbcProxy.Tests/DbDataKit.OdbcProxy.Tests.csproj" />
     <Project Path="tests/DbDataKit.Outbound.Tests/DbDataKit.Outbound.Tests.csproj" />
     <Project Path="tests/DbDataKit.State.Tests/DbDataKit.State.Tests.csproj" />
     <Project Path="tests/DbDataKit.State.Engines.Tests/DbDataKit.State.Engines.Tests.csproj" />
