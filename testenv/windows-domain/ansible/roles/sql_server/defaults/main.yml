@@ -2,8 +2,8 @@
 # SQL Server Express's full package (a self-extracting file, about 280 MB): a path on the Ansible machine, or empty to download
 # sql_server_package_url on the VM. The small installers (SSEI) are not used: a version of one that Microsoft stops supporting shows a window that
 # no one sees and waits for ever, and `winget` does not open its package index on Server 2025.
-sql_server_package: "{{ lab_sql_server_package | default('') }}"
-sql_server_package_url: "{{ lab_sql_server_package_url | default('https://download.microsoft.com/download/3/8/d/38de7036-2433-4207-8eae-06e247e17b25/SQLEXPR_x64_ENU.exe') }}"
+sql_server_package: "{{ lab_sql_server_package | default('', true) }}"
+sql_server_package_url: "{{ lab_sql_server_package_url | default('https://download.microsoft.com/download/3/8/d/38de7036-2433-4207-8eae-06e247e17b25/SQLEXPR_x64_ENU.exe', true) }}"
 sql_server_work_dir: C:\lab\sql
 # The default instance, so a client names the machine alone (srv1.lab.test).
 sql_server_instance: MSSQLSERVER

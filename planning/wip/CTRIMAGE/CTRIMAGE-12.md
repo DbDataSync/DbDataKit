@@ -42,3 +42,12 @@ KVM, nested virtualization on). The fixes below are the ones the run needed so f
   manifest requires 16.2607.0.1 or newer, and the installer shows that as a window that `/Quiet` never closes. The SQL Server 2022 Developer link is dead.
   A first try added `/IAcceptSqlServerLicenseTerms` to the download command (the owner agreed to the licence); it was not the cause and is reverted.
   Open: which edition and which installer the lab uses now (see the owner's answer).
+
+## The run's result so far (2026-12-14)
+
+- The lab built on the owner's machine: both images (Server Core 25 minutes, Desktop Experience about the same, `WINDOWS_UPDATES=false`), `lab.sh create`,
+  `provision` (dc1 and srv1, `failed=0`) and the snapshot `clean`. `spike.ps1` has not been run in it yet.
+- The SQL Server 2022 Developer installer link is expired (see above), and `winget` on Server 2025 fails to open its package index (`0x8a15000f`, the log
+  names `PreIndexedPackageSourceFactory`); the `sql_server` role now installs SQL Server Express from its full package `SQLEXPR_x64_ENU.exe` (settings
+  `SQL_SERVER_PACKAGE` and `SQL_SERVER_PACKAGE_URL` in `lab.conf`). The owner asked for `winget`; this is a default taken because it does not work here.
+- Updates (`WINDOWS_UPDATES=true`) are still untested.
