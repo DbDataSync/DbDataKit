@@ -67,8 +67,10 @@ connect. Start it yourself, as root: `(nohup dockerd > /tmp/dockerd.log 2>&1 &);
 Do not conclude Docker is unavailable, and do not skip the SQL Server and PostgreSQL runs of a state or engine test for that reason: start the
 daemon, then `testenv/testenv.sh up mssql postgres`. Two limits of that environment, found by running `testenv` there: Docker Hub answers anonymous pulls with `429 Too Many Requests` (pull through the
 mirror and tag the result: `docker pull mirror.gcr.io/library/postgres:17 && docker tag mirror.gcr.io/library/postgres:17 postgres:17`, the same for
-`mirror.gcr.io/pgvector/pgvector:pg17` (and `:pg16` for `postgres16`; SQL Server 2022 pulls from `mcr.microsoft.com` directly), then `DBDATAKIT_TEST_PULL=false testenv/testenv.sh up ...`), and the proxy lets containers reach registries but not
-package repositories (`apt-get` inside a build fails with 403), so a testenv image must be pulled whole, never built with a package install.
+`mirror.gcr.io/pgvector/pgvector:pg17` (and `:pg16` for `postgres16`; SQL Server 2022 pulls from `mcr.microsoft.com` directly), then `DBDATAKIT_TEST_PULL=false testenv/testenv.sh up ...`), and downloads over https inside a `docker build` fail,
+because the build's containers do not trust the session proxy's certificate (`apt-get` over http may work or be refused, depending on the
+environment's network), so a testenv image must be pulled whole, never built with a package install, and the suite's images are built as
+`docs/cloud-dev.md`, "The images under the host service", says.
 Then `eval "$(testenv/testenv.sh env dbdatakit)"` sets `DBDATAKIT_TEST_SQLSERVER` and `DBDATAKIT_TEST_POSTGRES` for the state suites.
 
 In a cloud session the session-start hook (`scripts/session-start.sh`) starts the machine's PostgreSQL 16 on localhost:5432, with pgvector from the
