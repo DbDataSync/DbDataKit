@@ -5,20 +5,12 @@ name: Distribution files CI
 
 # A pull request does not start this workflow: the workflow Pull request (pull-request.yml) calls it when a file of dist/ changed.
 on:
-  push:
-    branches: [dev]
-    paths:
-      - 'dist/**'
-      - '**/dist.json'
-      - '.github/actions/publish-dist/**'
-      - '.github/workflows/dist-ci.yml'
-      - 'scripts/apt-install.sh'
-      - '.github/actions/apt-cache/**'
-      - '!**.md'    # Markdown alone starts nothing (scripts/ci_paths.py); last, since the last match wins
+  # A pull request into `dev` and a push to it do not start this workflow: the workflow Pull request (pull-request.yml) calls it with
+  # the legs scripts/affected.py chose for the change. The promotion run calls it with every leg (tier 3).
   workflow_call:
     inputs:
       selection:
-        description: "This suite's answer from scripts/affected.py (JSON), given by the workflow Pull request; empty runs everything a push runs."
+        description: "This suite's answer from scripts/affected.py (JSON), given by the workflow Pull request; empty runs every leg (tier 3, by hand)."
         type: string
         default: ''
   workflow_dispatch:

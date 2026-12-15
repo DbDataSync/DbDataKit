@@ -5,6 +5,7 @@ import sys
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+import affected  # noqa: E402
 import ci_paths  # noqa: E402
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
@@ -54,51 +55,40 @@ class GlobTests(unittest.TestCase):
 
 
 class WorkflowFilterTests(unittest.TestCase):
-    def test_every_product_ci_ignores_the_same_paths_on_a_push_and_has_no_pull_request_trigger(self):
-        # a pull request runs the workflow Pull request, which calls the product CIs (scripts/affected.py; test_affected.py)
-        for name in ci_paths.PRODUCT_WORKFLOWS:
+    def test_no_suite_starts_on_a_push_or_a_pull_request_of_its_own(self):
+        # the workflow Pull request runs for both and calls the suites scripts/affected.py chose (test_affected.py, test_promotion.py)
+        for name in ci_paths.PRODUCT_WORKFLOWS + ["shared-ci.yml", "dist-ci.yml", "sandbox-wslc.yml", "repo-checks.yml", "planning-wip.yml"]:
             text = workflow(name)
-            self.assertEqual(ci_paths.PRODUCT_IGNORE, ci_paths.trigger_filter(text, "push", "paths-ignore"), f"{name} push")
-            self.assertNotRegex(text, r"(?m)^  pull_request:", name)
+            self.assertNotRegex(text, r"(?m)^  (push|pull_request):", name)
 
     def test_no_other_workflow_runs_on_every_push_and_pull_request_unfiltered_except_the_fast_ones(self):
-        # A new CI workflow that triggers on dev without a path filter would run its suite for a planning merge: add it to PRODUCT_WORKFLOWS (or here, if it is fast).
-        fast = {"planning-wip.yml", "repo-checks.yml", "backup-branch-cleanup.yml", "delete-merged-branch.yml",
-                "pull-request.yml",   # starts on every pull request and chooses what to run with scripts/affected.py
+        # A new CI workflow that triggers on dev without a path filter would run its suite for a planning commit: let the workflow Pull request
+        # call it instead (or add it here, if it is fast).
+        fast = {"backup-branch-cleanup.yml", "delete-merged-branch.yml",
+                "pull-request.yml",   # starts on every pull request and push and chooses what to run with scripts/affected.py
                 "status.yml"}         # the status page: Python with the standard library, under a minute, on every push to dev
         for name in sorted(os.listdir(WORKFLOWS)):
-            if not name.endswith(".yml") or name in fast or name in ci_paths.PRODUCT_WORKFLOWS:
+            if not name.endswith(".yml") or name in fast:
                 continue
             text = workflow(name)
             for event in ("push", "pull_request"):
                 if not re.search(rf"^  {event}:", text, re.M):
                     continue
                 filtered = ci_paths.trigger_filter(text, event, "paths") or ci_paths.trigger_filter(text, event, "paths-ignore")
-                self.assertTrue(filtered, f"{name} runs on every {event}: give it the product filter (scripts/ci_paths.py)")
+                self.assertTrue(filtered, f"{name} runs on every {event}: let the workflow Pull request call it (scripts/affected.py)")
 
-    def test_docs_only_changes_start_no_product_suite(self):
-        for name in ci_paths.PRODUCT_WORKFLOWS + ["shared-ci.yml", "dist-ci.yml", "dist-msi-ci.yml"]:
-            text = workflow(name)
-            for event in ("push", "pull_request"):
-                paths = ci_paths.trigger_filter(text, event, "paths")
-                ignore = ci_paths.trigger_filter(text, event, "paths-ignore")
-                if paths is None and ignore is None:
-                    continue                     # dist-msi-ci has no push trigger
-                for f in DOCS_ONLY:
-                    self.assertFalse(ci_paths.would_run(paths, ignore, [f]), f"{name} {event} starts for {f}")
+    def test_docs_only_changes_select_no_product_suite(self):
+        for f in DOCS_ONLY + ["scripts/kit_name_baseline.txt"]:
+            suites = affected.affected(REPO, [f])["suites"]
+            self.assertEqual({"repo"}, {name for name, s in suites.items() if s["run"]}, f)
 
-    def test_a_change_to_the_data_of_the_checks_alone_starts_repository_checks_and_no_product_suite(self):
-        changed = ["scripts/kit_name_baseline.txt"]
-        for name in ci_paths.PRODUCT_WORKFLOWS + ["shared-ci.yml", "dist-ci.yml", "sandbox-wslc.yml"]:
-            text = workflow(name)
-            ignore = ci_paths.trigger_filter(text, "push", "paths-ignore")
-            if name in ci_paths.PRODUCT_WORKFLOWS:
-                for pattern in ci_paths.CHECK_DATA:
-                    self.assertIn(pattern, ignore, f"{name} push")
-            self.assertFalse(ci_paths.would_run(ci_paths.trigger_filter(text, "push", "paths"), ignore, changed), f"{name} starts for {changed}")
-        checks = workflow("repo-checks.yml")
-        self.assertTrue(ci_paths.would_run(ci_paths.trigger_filter(checks, "push", "paths"), ci_paths.trigger_filter(checks, "push", "paths-ignore"),
-                                           changed))
+    def test_code_changes_select_their_suites(self):
+        for f in CODE:
+            suites = affected.affected(REPO, [f, "planning/ROLES.md"])["suites"]
+            self.assertTrue(any(s["run"] for name, s in suites.items() if name != "repo"), f)
+        for scanned in ["Shared/src/DbDataKit.Store/Store.cs", "DbDataSync/src/DbDataSync.TaskRunner/Runner/SetPreflight.cs",
+                        "DbDataBuild/src/DbDataBuild.Execution/MutationGate.cs", "DbDataGateway/src/DbDataGateway.Server/Data/GatewaySources.cs"]:
+            self.assertTrue(affected.affected(REPO, [scanned])["suites"]["shared"]["run"], scanned)
 
     def test_every_file_of_the_checks_data_is_read_by_scripts_only(self):
         # A file in CHECK_DATA starts no product suite, so no build, product test or product workflow may read it. Its name may appear in scripts,
@@ -123,33 +113,6 @@ class WorkflowFilterTests(unittest.TestCase):
                 text = text[text.find("\njobs:"):]     # the trigger names the files in its paths-ignore; a job must not
             for stem, data in stems.items():
                 self.assertFalse(stem in text, f"{path} names {data}: a product reads it, so it cannot be in CHECK_DATA (scripts/ci_paths.py)")
-
-    def test_code_changes_still_start_the_product_suites(self):
-        for name in ci_paths.PRODUCT_WORKFLOWS:
-            text = workflow(name)
-            for event in ("push",):
-                ignore = ci_paths.trigger_filter(text, event, "paths-ignore")
-                for f in CODE:
-                    self.assertTrue(ci_paths.would_run(None, ignore, [f]), f"{name} {event} skips {f}")
-                self.assertTrue(ci_paths.would_run(None, ignore, ["planning/ROLES.md", CODE[0]]))
-        shared = workflow("shared-ci.yml")
-        for event in ("push",):
-            self.assertTrue(ci_paths.would_run(ci_paths.trigger_filter(shared, event, "paths"), None, ["Shared/src/DbDataKit.Store/Store.cs"]))
-            # a shared test that reads another product's source runs when that source changes
-            for scanned in ["DbDataSync/src/DbDataSync.TaskRunner/Runner/SetPreflight.cs", "DbDataBuild/src/DbDataBuild.Execution/MutationGate.cs",
-                            "DbDataGateway/src/DbDataGateway.Server/Data/GatewaySources.cs"]:
-                self.assertTrue(ci_paths.would_run(ci_paths.trigger_filter(shared, event, "paths"), None, [scanned]), f"Shared CI {event} skips {scanned}")
-
-    def test_repository_checks_and_planning_wip_start_for_docs_only_changes(self):
-        checks = workflow("repo-checks.yml")
-        for event in ("push",):
-            paths = ci_paths.trigger_filter(checks, event, "paths")
-            for f in DOCS_ONLY:
-                self.assertTrue(ci_paths.would_run(paths, None, [f]), f"Repository checks {event} skips {f}")
-        wip = workflow("planning-wip.yml")
-        for event in ("push", "pull_request"):
-            self.assertIsNone(ci_paths.trigger_filter(wip, event, "paths"))
-            self.assertIsNone(ci_paths.trigger_filter(wip, event, "paths-ignore"))
 
     def test_repository_checks_skips_its_builds_for_exactly_what_the_products_ignore(self):
         m = re.search(r"^      ignore: '(.*)'$", workflow("repo-checks.yml"), re.M)

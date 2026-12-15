@@ -7,8 +7,8 @@ name: Planning work in progress
 # carries wip files stays green. On a pull request its check is "Pull request / wip / No work in progress".
 
 on:
-  push:
-    branches: [dev]
+  # A pull request into `dev` and a push to it do not start this workflow: the workflow Pull request (pull-request.yml) calls it with
+  # the legs scripts/affected.py chose for the change. The promotion run calls it with every leg (tier 3).
   workflow_dispatch:
   workflow_call:
 

@@ -5,35 +5,12 @@ name: Repository checks
 
 # A pull request does not start this workflow: the workflow Pull request (pull-request.yml) calls it as its first tier.
 on:
-  push:
-    branches: [dev]
-    paths:
-      - '**/*.csproj'
-      - '**/*.slnx'
-      - '**/*.slnf'
-      - 'duckdb.pin'
-      - 'DbDataBuild/scripts/polyglot.pin'
-      - 'DbDataBuild/scripts/fetch-native.sh'
-      - 'chromium.pin'
-      - 'fonts.pin'
-      - 'licenses/fonts/**'
-      - '**/*.props'
-      - '**/*.targets'
-      - 'scripts/**'
-      - '**.md'
-      - 'planning/**'
-      - 'docs/**'
-      - '**/docs/**'
-      - '.claude/**'
-      - '.github/workflows/**'
-      - '.github/actions/**'
-      - '**/Dockerfile'
-      - '**/golden/mcp-tools.txt'
-      - '**/Golden/mcp-tools.txt'
+  # A pull request into `dev` and a push to it do not start this workflow: the workflow Pull request (pull-request.yml) calls it with
+  # the legs scripts/affected.py chose for the change. The promotion run calls it with every leg (tier 3).
   workflow_call:
     inputs:
       selection:
-        description: "This suite's answer from scripts/affected.py (JSON), given by the workflow Pull request; empty runs everything a push runs."
+        description: "This suite's answer from scripts/affected.py (JSON), given by the workflow Pull request; empty runs every leg (tier 3, by hand)."
         type: string
         default: ''
   workflow_dispatch:
