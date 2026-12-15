@@ -222,6 +222,53 @@ held in every run, and what it measured:
 Not run in CI: S03 (a restart of the machine), S16, S18 (a second machine), S19 to S21 inside wslc and against Active Directory itself, S24 (the
 soak).
 
+## What the lab found (domain)
+
+The spike ran in the test-domain lab (`testenv/windows-domain/`) on 2026-12-15: `srv1` (Windows Server 2025 Standard Evaluation 24H2, build 26100.32230,
+6 processors, 14 GB, joined to `lab.test`, WSL 3.0.5 and wslc 3.0.5.0, SQL Server Express, IIS, Defender on with no exclusions, no Windows updates
+installed) and `dc1` as the second machine, with the package of the run [49463112736](https://github.com/DbDataSync/DbDataKit/actions/runs/49463112736)
+on `dev`. `results.zip` and the second machine's `remote-results.zip` are kept outside the repository. Not run: S23 (no Linux machine with Docker in the
+domain), and the soak beyond five samples (0.1 hours; it needs days). The collect step left the second machine's records out of `results.zip` (the zip
+was gone from `srv1` when it ran; the records are in `remote-results.zip`).
+
+What held:
+
+- **S01 to S03, S06 to S09, S13, S15, S17, S19, S25 passed.** The service starts at boot six seconds after Windows with nobody signed in and has its
+  session and containers ready in 12 seconds (S03); the first start after the install took 29 seconds (S02). The ticket from the service account's
+  keytab is AES-256 (S19). The second session with host loopback off keeps two container networks apart: a container on one network reaches none on the
+  other, by name or by address (S25).
+- **The front signs a person in through Windows (S16, from `dc1` as `LAB\spike-user`).** The front saw `LAB\spike-user` (`spike-user@lab.test`) with 9
+  group SIDs and the client address `192.168.150.10`, and passed the same to the container. The check failed because the scheme read as Negotiate; the
+  records do not say whether Kerberos or NTLM was used, so the Kerberos part of S16 is not answered.
+
+What did not, or needs a decision:
+
+- **A killed service process can leave the session stuck until Windows restarts (S04).** The first S04 after the install killed the process; the new one
+  was refused the session name for 35 minutes (0x800700B7, attempt 409 and still going), WSLService stayed in `StopPending`, and the session's `vmwp`
+  worker from before the kill was still alive. Restarting Windows freed it. The same check run again after the restart finished in a minute: the
+  containers do not survive a restart or a kill (the new process finds them `Exited` and makes them again), the volume keeps its data, and the new
+  session starts in 13 to 14 seconds. This agrees with CI's three of four runs; in the lab the stuck state needed a Windows restart.
+- **`wsl --shutdown` does not end the session; restarting WSLService does (S05).** The service saw the end as the session's Terminated event, reason
+  Unknown, and the session came back.
+- **A container hogging memory (S12).** A container held 5120 MiB in a session limited to 4096 MB; the VM's memory rose from 727 MB to 4050 MB, the hog
+  was still running two minutes later and was stopped, the session survived and both services answered afterwards. Windows saw the VM's process grow
+  from 728 MB to 3435 MB and fall back to 790 MB a minute after.
+- **Published ports listen on `127.0.0.1` only (S17, S18, S21 from `dc1`).** The ports wslc publishes (18490 to 18493) listen on the host's loopback;
+  the firewall rules the spike makes allow them, yet `dc1` cannot connect (the front's ports 18480 and 18443 answer). S17, S18 and S21 from the second
+  machine timed out for this reason. A service reached from other machines goes through the front.
+- **A container reaches the host through the `spike-host` name, not through the host's own name (S13, S14, S20).** `spike-host` (169.254.73.254) reaches
+  the host's loopback listeners and every address's listeners, SQL Server on 1433 and IIS on 80 among them (S13). From a container, `srv1.lab.test:1433`
+  and `srv1.lab.test:80` fail with `Invalid argument` (S14), so S20's SQL Server and HTTP sign-ins failed for the same reason. S20's LDAP sign-in
+  failed with `A local error occurred`; the records do not say why.
+- **A run's socket (S10).** The Runner's container listens on a socket in a host folder, and a run's container through its own mount of the folder gets
+  `Permission denied` on it. Volume work: a 256 MiB volume takes 228 ms to make (mean of 20) and 109 ms to remove; a run with a volume of its own took
+  780 ms (mean of 3).
+- **A container's rights (S11).** A service container runs as 10101:10100 with no capabilities, a seccomp filter and `no_new_privs` off; it cannot
+  write the image's root, create a user namespace or mount, and AppArmor is not readable.
+
+Tasks these touch: CTRHOST-2 (the stuck session after a kill, WSLService, the memory of a container), CTRHOST-8 (published ports on loopback only, so
+the front is the way in), CTRSANDBOX-2 (the socket of a run), KERBEROS-3 and KERBEROS-5 (S16 and S20 left open).
+
 ## What the results decide
 
 - The choice between a volume and a host folder per run (CTRSANDBOX-2).
