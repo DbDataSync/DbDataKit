@@ -98,7 +98,8 @@ $ sudo systemctl daemon-reload
 `systemctl show` lists a unit's `Environment=` lines to every user, so the password stays in the file that `EnvironmentFile=` names. The password
 is in that file, and not in the Runner's secret store, because root cannot open a key ring that another user owns: the store refuses the key file
 with `KeyPermissionException: ... is owned by another user`. `setup single-server` runs as root and reads the console's state, so run it with the
-console's file read first:
+console's file read first. The console opens its secret store only when the state's password is a `secret:` reference, so the command reads the
+password from the file and never touches the console's key ring:
 
 ```
 $ sudo sh -c 'set -a; . /etc/dbdatakit-console/state.env; set +a; exec /opt/dbdatakit-console/dbdatakit-console setup single-server'

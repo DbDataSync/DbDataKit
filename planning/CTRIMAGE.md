@@ -61,7 +61,8 @@ a service installed on its own", says it.
 
 Why not `state init`: on Windows it writes the Gateway's `config\server.yaml` as the administrator, and the Gateway then cannot make its configuration
 repository in a folder another account owns. Why the Linux password is in a file and not in the service's store: `setup single-server` runs as root
-and reads the console's state, and the key ring refuses a key file another user owns (`KeyPermissionException ... is owned by another user`).
+and reads the console's state, and the key ring refuses a key file another user owns (`KeyPermissionException ... is owned by another user`). The console now opens its store only for a `secret:`
+reference, so root's `setup single-server` reads a state whose password is an `env:` reference without the key ring.
 
 **Options.**
 
