@@ -166,10 +166,10 @@ public sealed class ServerAreaOperations(ConsoleInstances instances, ConsoleRela
     private JoinTokenMade MakeToken(OperationCaller caller, JoinTokenCreateInput input)
     {
         var product = (input.Product ?? "").Trim().ToLowerInvariant();
-        if (!ConsoleJoins.Products.ContainsKey(product)) throw new OperationFailedException("Choose the server that joins: a Gateway, a Runner, a Workspace or an ODBC proxy (proxy-x64, proxy-x32).");
+        if (!ConsoleJoins.Products.ContainsKey(product)) throw new OperationFailedException($"Choose the server that joins: {ConsoleJoins.ProductList}.");
         var ceiling = JoinTokens.DefaultCeiling;
         if (input.Roles is { Count: > 0 } roles && (!ServerRoles.TryParse(roles, out ceiling) || ceiling == ServerRole.None))
-            throw new OperationFailedException($"'{string.Join(',', roles)}' is not a role ceiling: choose from {string.Join(", ", ServerRoles.Names(ServerRoles.All))}.");
+            throw new OperationFailedException($"'{string.Join(',', roles)}' is not a role ceiling: choose from {string.Join(", ", JoinChoices.Current.Roles)}.");
         if (input.Minutes is { } minutes && (minutes < 1 || minutes > JoinTokens.MaxLifetime.TotalMinutes))
             throw new OperationFailedException($"A token works from 1 to {JoinTokens.MaxLifetime.TotalMinutes:0} minutes.");
         var scope = new JoinScope(product, ceiling, string.IsNullOrWhiteSpace(input.Group) ? null : input.Group.Trim());
