@@ -60,7 +60,12 @@ $proxies = @(
   }
 )
 function ScoopExe($p) { Join-Path $env:ProgramData "scoop\apps\$($p.Program)\current\$($p.Program).exe" }
-function ServiceBinary($p) { ([string](Get-CimInstance Win32_Service -Filter "Name='$($p.Name)'").PathName).Trim().Trim('"') }
+# the program of the service's command line ("C:\...\x.exe" server run --repo ...), without its arguments
+function ServiceBinary($p) {
+  $line = ([string](Get-CimInstance Win32_Service -Filter "Name='$($p.Name)'").PathName).Trim()
+  if ($line.StartsWith('"')) { return $line.Substring(1, $line.IndexOf('"', 1) - 1) }
+  return ($line -split ' ')[0]
+}
 # the machine type in the executable's PE header: 0x8664 for x64, 0x14c for x86
 function MachineOf([string]$exe) {
   $bytes = [IO.File]::ReadAllBytes($exe)
