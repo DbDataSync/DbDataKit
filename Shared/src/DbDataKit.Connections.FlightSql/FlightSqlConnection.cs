@@ -214,7 +214,8 @@ public sealed class FlightSqlConnection : DbConnection
         {
             try
             {
-                await call.RequestStream.WriteAsync(new FlightHandshakeRequest(Google.Protobuf.ByteString.Empty, 0), cancellationToken);
+                // the call was started with the caller's token; a request writer need not take one of its own
+                await call.RequestStream.WriteAsync(new FlightHandshakeRequest(Google.Protobuf.ByteString.Empty, 0), CancellationToken.None);
                 await call.RequestStream.CompleteAsync();
             }
             catch (Exception) when (!cancellationToken.IsCancellationRequested)

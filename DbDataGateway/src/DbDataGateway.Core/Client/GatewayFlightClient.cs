@@ -62,7 +62,8 @@ public sealed class GatewayFlightClient : IDisposable
         using var call = _flight.Handshake(new Metadata { { "authorization", "Basic " + basic } }, null, cancellationToken);
         try
         {
-            await call.RequestStream.WriteAsync(new FlightHandshakeRequest(ByteString.Empty, 0), cancellationToken).ConfigureAwait(false);
+            // the call was started with the caller's token; a request writer need not take one of its own
+            await call.RequestStream.WriteAsync(new FlightHandshakeRequest(ByteString.Empty, 0), CancellationToken.None).ConfigureAwait(false);
             await call.RequestStream.CompleteAsync().ConfigureAwait(false);
         }
         catch (RpcException ex) when (ex.StatusCode == StatusCode.Cancelled)
