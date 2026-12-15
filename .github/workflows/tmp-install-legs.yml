@@ -1,0 +1,106 @@
+name: tmp install legs
+# temporary: the four install legs of suite-release.yml on the packages of the dry run 49500976207, to iterate on their state database (removed again)
+on:
+  push:
+    branches: [backup/ctrimage-8-fix]
+    paths: [.github/workflows/tmp-install-legs.yml, dist/tests/**, .github/actions/windows-postgres/**]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  suite-install-windows:
+    # The whole single-server install on a real Windows machine (plan 33 SC14), from this dry run's packages: Scoop installs the dbdatakit-full manifest, every member's service starts and answers
+    # its health check, the console lists each as ready, an update and an uninstall keep their promises (dist/tests/suite-scoop-e2e.ps1). Written without a Windows machine: its first run is its proof.
+    # Two legs: `server`, the hosted runner as it is (Windows Server: an elevated administrator's new objects are owned by the Administrators group), and
+    # `workstation`, with the owner a Windows client gives them (the user who ran the install; the script's -WorkstationOwner).
+    runs-on: windows-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        owner: [server, workstation]
+    name: suite-install-windows (${{ matrix.owner }})
+    steps:
+      - uses: actions/checkout@v7
+      - name: The .NET 10 runtime for every account (the services do not read the runner's per-user install)
+        shell: pwsh
+        run: |
+          Invoke-WebRequest https://dot.net/v1/dotnet-install.ps1 -OutFile "$env:RUNNER_TEMP\dotnet-install.ps1"
+          & "$env:RUNNER_TEMP\dotnet-install.ps1" -Runtime aspnetcore -Channel 10.0 -InstallDir "$env:ProgramFiles\dotnet"
+          # dotnet-install.ps1 is a script, not a program: it throws on failure and leaves $LASTEXITCODE unset, so the check is for the result
+          if (-not (Test-Path "$env:ProgramFiles\dotnet\shared\Microsoft.AspNetCore.App")) { throw "the ASP.NET Core runtime was not installed" }
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: release-*
+          path: release
+          run-id: 49500976207
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      # the services' state: a database per service on the runner's PostgreSQL, which the script names before their first start (dist/tests/suite-state.ps1)
+      - uses: ./.github/actions/windows-postgres
+      - name: Install, repeat, update and uninstall the suite with Scoop
+        shell: pwsh
+        run: ./dist/tests/suite-scoop-e2e.ps1 -Packages "$PWD\release" -Version "2026.12.15.848-snapshot.g66a33e2" -WorkstationOwner:${{ matrix.owner == 'workstation' && '$true' || '$false' }}
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: suite-install-logs-${{ matrix.owner }}
+          path: ${{ runner.temp }}/suite-scoop/logs/*.txt
+
+  suite-single-server-windows:
+    # `dbdatakit-console setup single-server` on a real Windows machine from this dry run's zips, extracted with no Scoop and no MSI: every service registered as
+    # NT SERVICE\<name>, started and joined, the program folders closed to writes by Users, a second run with nothing to do, a failed start (a held port)
+    # printed and named and finished by the next run, the switch on each registered command line, and --stop (dist/tests/suite-single-server-e2e.ps1).
+    # Written without a Windows machine: its first run is its proof.
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - name: The .NET 10 runtime for every account (the services do not read the runner's per-user install)
+        shell: pwsh
+        run: |
+          Invoke-WebRequest https://dot.net/v1/dotnet-install.ps1 -OutFile "$env:RUNNER_TEMP\dotnet-install.ps1"
+          & "$env:RUNNER_TEMP\dotnet-install.ps1" -Runtime aspnetcore -Channel 10.0 -InstallDir "$env:ProgramFiles\dotnet"
+          # dotnet-install.ps1 is a script, not a program: it throws on failure and leaves $LASTEXITCODE unset, so the check is for the result
+          if (-not (Test-Path "$env:ProgramFiles\dotnet\shared\Microsoft.AspNetCore.App")) { throw "the ASP.NET Core runtime was not installed" }
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: release-*
+          path: release
+          run-id: 49500976207
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      # the services' state: a database per service on the runner's PostgreSQL, which the script names before the setup starts them (dist/tests/suite-state.ps1)
+      - uses: ./.github/actions/windows-postgres
+      - name: Set up the machine with dbdatakit-console setup single-server
+        shell: pwsh
+        run: ./dist/tests/suite-single-server-e2e.ps1 -Packages "$PWD\release" -Version "2026.12.15.848-snapshot.g66a33e2"
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: suite-single-server-logs
+          path: ${{ runner.temp }}/suite-single-server/logs/*.txt
+
+  suite-install-linux:
+    # The four services on a real Linux machine with systemd, from this dry run's packages: each product's install.sh --system makes the service's system
+    # user in the group dbdatakit and its unit, a second run changes nothing, each service starts as its own user and owns everything in its folders, and a
+    # failed start leaves its reason in /var/log/dbdatakit/<program>/ (dist/tests/suite-systemd-e2e.sh). Each service's state is a database of its own on a
+    # PostgreSQL container the script starts, named before the first start in /etc/<program>/state.env.
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: The .NET 10 runtime where the services find it (the units hide /home, so the runner's own install is not enough)
+        run: |
+          curl -fsSL https://dot.net/v1/dotnet-install.sh -o "$RUNNER_TEMP/dotnet-install.sh"
+          sudo bash "$RUNNER_TEMP/dotnet-install.sh" --runtime aspnetcore --channel 10.0 --install-dir /usr/share/dotnet
+          sudo mkdir -p /etc/dotnet && echo /usr/share/dotnet | sudo tee /etc/dotnet/install_location > /dev/null
+          ls /usr/share/dotnet/shared/Microsoft.AspNetCore.App | grep -q '^10\.' || { echo "::error::the ASP.NET Core 10 runtime was not installed"; exit 1; }
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: release-*
+          path: release
+          run-id: 49500976207
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Install, start and check the four services with install.sh --system
+        run: dist/tests/suite-systemd-e2e.sh "$PWD/release" "2026.12.15.848-snapshot.g66a33e2"
+      - name: Set up the machine with dbdatakit-console setup single-server (registered, joined, a failed start named, --stop)
+        run: dist/tests/suite-single-server-e2e.sh

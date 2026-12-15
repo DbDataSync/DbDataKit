@@ -3,10 +3,13 @@
 # service owns its data (docs/install.md, "A service owns its data"):
 #   - install.sh makes one system user per service, named as the program, in the group dbdatakit, and a unit that runs as it; a second run changes nothing;
 #   - the install makes nothing under /var/lib/dbdatakit or /var/log/dbdatakit: systemd makes each service's folders at its start;
+#   - each service's state database is named before its first start, as docs/install.md ("The state database of a service installed on its own") says: a
+#     PostgreSQL on this machine (a container on 127.0.0.1:15432), a database per service, and /etc/<program>/state.env, readable by root alone and read by
+#     the unit through a drop-in, with the engine, the connection and the login's password, which the connection names as env:DBDATAKIT_STATE_LOGIN_PASSWORD;
 #   - after the first start every file under each service's data and logs folders is owned by its user, and /var/log/dbdatakit/<program> is mode 0700;
 #   - a failed start (the Runner's port held) leaves /var/log/dbdatakit/dbdatakit-runner/startup-failure-dbdatakit-runner.txt, and a start after the fix removes it.
 # Run by the job suite-install-linux of .github/workflows/suite-release.yml (a dry run), as a user with passwordless sudo, on a machine with the .NET 10
-# runtime (ASP.NET Core) in /usr/share/dotnet.
+# runtime (ASP.NET Core) in /usr/share/dotnet and Docker. It leaves the state container running for dist/tests/suite-single-server-e2e.sh.
 #   dist/tests/suite-systemd-e2e.sh <packages folder> <version>
 set -euo pipefail
 
@@ -17,6 +20,8 @@ WORK="${RUNNER_TEMP:-/tmp}/suite-systemd"
 PORT=8098
 REPO=dbdatakit-test/suite
 GROUP=dbdatakit
+STATE_PORT=15432
+STATE_CONTAINER=dbdatakit-suite-state
 # program (the service's user, its unit and its logs folder), product folder, data folder under /var/lib/dbdatakit; in start order (SuiteServices)
 SERVICES=("dbdatakit-console DbDataKit server" "dbdatakit-gateway DbDataGateway gateway" "dbdatakit-runner DbDataRunner runner" "dbdatakit-workspace DbDataWorkspace workspace")
 
@@ -75,6 +80,33 @@ after="$(getent passwd dbdatakit-console dbdatakit-gateway dbdatakit-runner dbda
 [ "$before" = "$after" ] || fail "a second install.sh --system changes no user, group or unit"
 for s in "${SERVICES[@]}"; do set -- $s; grep -q "is up to date" "$WORK/install-$1-second.txt" || fail "the second run of $1's install.sh says its unit is up to date"; done
 ok 'a second run changes no user, group or unit'
+
+echo '=== the state database of each service, named before its first start'
+docker rm -f "$STATE_CONTAINER" > /dev/null 2>&1 || true
+STATE_PASSWORD="$(python3 -I -c 'import secrets; print(secrets.token_hex(16))')"
+docker run -d --name "$STATE_CONTAINER" -p "127.0.0.1:$STATE_PORT:5432" -e POSTGRES_PASSWORD="$STATE_PASSWORD" postgres:17 > /dev/null
+for i in $(seq 1 60); do docker exec "$STATE_CONTAINER" pg_isready -h 127.0.0.1 -U postgres > /dev/null 2>&1 && break; sleep 1; done
+docker exec "$STATE_CONTAINER" pg_isready -h 127.0.0.1 -U postgres > /dev/null || fail 'the state container answers'
+for s in "${SERVICES[@]}"; do
+  set -- $s
+  service="${1#dbdatakit-}"; upper="$(printf '%s' "$3" | tr '[:lower:]' '[:upper:]')"
+  docker exec "$STATE_CONTAINER" psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 -qc "CREATE DATABASE dbdatakit_$service" > /dev/null || fail "the database dbdatakit_$service was made"
+  # the password is in a file only root reads; the connection names it, so the unit's own settings (systemctl show) never hold it
+  sudo install -d -m 0755 "/etc/$1"
+  # quoted, so systemd and a shell (an administrator's command, `set -a; . state.env`) read the same values
+  printf '%s="%s"\n' "DBDATAKIT_STATE_${upper}_ENGINE" postgres \
+    "DBDATAKIT_STATE_${upper}_CONNECTION" "Host=127.0.0.1;Port=$STATE_PORT;Database=dbdatakit_$service;Username=postgres;Password=env:DBDATAKIT_STATE_LOGIN_PASSWORD" \
+    DBDATAKIT_STATE_LOGIN_PASSWORD "$STATE_PASSWORD" | sudo sh -c 'umask 077; cat > "$1"' sh "/etc/$1/state.env"
+  sudo install -d -m 0755 "/etc/systemd/system/$1.service.d"
+  printf '[Service]\nEnvironmentFile=/etc/%s/state.env\n' "$1" | sudo sh -c 'umask 022; cat > "$1"' sh "/etc/systemd/system/$1.service.d/state.conf"
+done
+sudo systemctl daemon-reload
+for s in "${SERVICES[@]}"; do
+  set -- $s
+  [ "$(sudo stat -c '%U %a' "/etc/$1/state.env")" = 'root 600' ] || fail "/etc/$1/state.env is root's with mode 0600"
+  ! systemctl show -p Environment "$1" | grep -q "$STATE_PASSWORD" || fail "the unit of $1 does not show the state password"
+done
+ok 'each service has its own state database, named in a file only root reads'
 
 echo '=== each service starts as its own user'
 for s in "${SERVICES[@]}"; do

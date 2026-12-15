@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # `dbdatakit-console setup single-server` on a real Linux machine with systemd (docs/install.md, "Setting up one machine, or inviting another"), after
-# suite-systemd-e2e.sh installed the four programs with install.sh --system (/opt/<program>/<program>) and left their services stopped:
+# suite-systemd-e2e.sh installed the four programs with install.sh --system (/opt/<program>/<program>), named each one's state database in
+# /etc/<program>/state.env and left their services stopped. The setup reads the console's state (it writes each member's join token there), so it runs
+# with the console's state variables, read from that file as an administrator does (docs/install.md, "The state database of a service installed on its own"):
 #   - one run registers (each unit enabled), starts and joins every service: four progress lines reach their last stage, the console lists the three
 #     servers in its instances.yaml, and the summary prints the console's address and the first administrator's setup link;
 #   - each program folder is root's and nobody else can write to it or to anything in it;
@@ -37,7 +39,7 @@ rm -rf "$WORK"; mkdir -p "$WORK"
 setup() { # setup <run name> [arguments]: the output in $WORK/<run name>.txt; the exit code in $CODE
   local run="$1"; shift
   set +e
-  sudo "$DBDATAKIT" setup single-server "$@" > "$WORK/$run.txt" 2>&1
+  sudo sh -c 'set -a; . /etc/dbdatakit-console/state.env; set +a; exec "$@"' sh "$DBDATAKIT" setup single-server "$@" > "$WORK/$run.txt" 2>&1
   CODE=$?
   set -e
   cat "$WORK/$run.txt"
@@ -128,4 +130,5 @@ setup stop --stop
 [ "$CODE" = 0 ] || fail "setup single-server --stop exits 0 (it exited $CODE)"
 for s in "${SERVICES[@]}"; do set -- $s; [ "$(systemctl is-active "$1" || true)" = inactive ] || fail "$1 is stopped"; done
 ok 'every service is stopped'
+docker rm -f dbdatakit-suite-state > /dev/null 2>&1 || true
 echo 'setup single-server on systemd: OK'

@@ -1,7 +1,8 @@
 <#
 .SYNOPSIS
   Installs the dbdatakit-full Scoop manifest on a real Windows machine from the dry run's packages and checks what each step leaves (plan 33 SC14): a per-user install and an
-  install over a service of another folder are refused, a global install registers, starts and pairs every member (and answers each member's health check; each service has the exact name, account, display
+  install over a service of another folder are refused, a global install registers, starts and pairs every member on the state database the administrator named
+  before it (a PostgreSQL the job started, dist/tests/suite-state.ps1) (and answers each member's health check; each service has the exact name, account, display
   name and description of the suite's table, read back with `sc qc` and `sc qdescription`), a second run changes
   nothing, an update runs the services from the new files and still paired, and an uninstall removes the services and the pairings but not the data.
   Run by the job `suite-install-windows` of .github/workflows/suite-release.yml (a dry run), as an elevated user. Written without a Windows machine: its first run is its proof.
@@ -23,6 +24,7 @@ $suite = Get-Content (Join-Path $repoRoot 'dist\suite.json') -Raw | ConvertFrom-
 $members = @($suite.members)
 $data = Join-Path $env:ProgramData 'DbDataKit'
 $env:DBDATAKIT_DATA = $data       # what the machine variable gives a new terminal: the commands run here read the folder the services use
+. (Join-Path $PSScriptRoot 'suite-state.ps1')
 $scoopApp = Join-Path $env:ProgramData 'scoop\apps\dbdatakit-full'
 $step = 0
 $log = Join-Path $Work 'logs'
@@ -312,6 +314,13 @@ try {
     Assert ($owner -eq 'BUILTIN\Administrators') "the install gives $($top.Name) the Administrators group as owner (found $owner)"
   }
   Assert (-not (Test-Path (Join-Path $data 'logs'))) 'the install makes no logs folder'
+  # the administrator names each service's state database before its first start; the files that writes (the password in the service's own store) are the administrator's
+  Heading 'The administrator names each service''s state database before its first start'
+  ResetStateDatabases
+  SetStateVariables
+  foreach ($s in Services) { SetStatePassword (Join-Path (Join-Path $own $s.Product) "$($s.Program).exe") $s.DataFolder }
+  $named = @{}
+  foreach ($i in @(Get-ChildItem -LiteralPath $data -Recurse -Force)) { $named[$i.FullName] = $true }
   foreach ($s in Services) {
     Start-Service -Name $s.Name
     (Get-Service -Name $s.Name).WaitForStatus('Running', '00:01:00')
@@ -325,7 +334,7 @@ try {
   ReportOwners 'after each service''s first start'
   foreach ($s in Services) {
     $folder = Join-Path $data $s.DataFolder
-    $made = @(Get-ChildItem -LiteralPath $folder -Recurse -Force) + @(Get-ChildItem -LiteralPath (Join-Path $logs $s.Program) -Recurse -Force -ErrorAction SilentlyContinue) + @(Get-Item -LiteralPath (Join-Path $logs $s.Program) -Force -ErrorAction SilentlyContinue)
+    $made = @(@(Get-ChildItem -LiteralPath $folder -Recurse -Force) + @(Get-ChildItem -LiteralPath (Join-Path $logs $s.Program) -Recurse -Force -ErrorAction SilentlyContinue) + @(Get-Item -LiteralPath (Join-Path $logs $s.Program) -Force -ErrorAction SilentlyContinue) | Where-Object { -not $named.ContainsKey($_.FullName) })
     Assert ($made.Count -gt 0) "$($s.Product) made its data in $folder"
     $others = @($made | Where-Object { (Get-Acl -LiteralPath $_.FullName).Owner -ne $s.Account } | ForEach-Object { "$($_.FullName) ($((Get-Acl -LiteralPath $_.FullName).Owner))" })
     Assert ($others.Count -eq 0) "every file $($s.Product) made is owned by $($s.Account) ($($made.Count) entries); not: $($others -join ', ')"
@@ -337,6 +346,9 @@ try {
   Remove-Item -LiteralPath $data -Recurse -Force
 
   Heading 'The global install registers, starts and pairs every member'
+  # a machine that never ran the suite: empty databases, and each password in the store of the service that will run on it
+  ResetStateDatabases
+  foreach ($s in Services) { SetStatePassword (Join-Path (Join-Path $own $s.Product) "$($s.Program).exe") $s.DataFolder }
   $install = Native 'install' { scoop install -g $manifest }
   Assert ($install.Code -eq 0) 'scoop install -g succeeded'
   ReportOwners 'after install'
@@ -400,6 +412,8 @@ try {
   Assert (-not (Test-Path $data)) 'the data folder is removed'
   [Environment]::SetEnvironmentVariable('DBDATAKIT_DATA', $data, 'Machine')
   AddUnreadableServiceKey
+  ResetStateDatabases
+  foreach ($s in Services) { SetStatePassword (Join-Path (Join-Path $own $s.Product) "$($s.Program).exe") $s.DataFolder }
   $again = Native 'install-again' { scoop install -g $manifest }
   Assert ($again.Code -eq 0) 'scoop install -g succeeded on the machine that had the suite'
   AssertEveryMemberRunsPairedAndHealthy 'after the second install'
@@ -421,6 +435,7 @@ finally {
   if ($server -and -not $server.HasExited) { Stop-Process -Id $server.Id -Force }
   # leave nothing behind on a failure
   RemoveUnreadableServiceKey
+  RemoveStateVariables
   if ($WorkstationOwner) { Remove-ItemProperty -Path $lsa -Name nodefaultadminowner -ErrorAction SilentlyContinue }
   & scoop uninstall -g dbdatakit-full 2>&1 | Out-Null
   foreach ($s in Services) { if (ServiceExists $s.Name) { & sc.exe stop $s.Name | Out-Null; Start-Sleep -Seconds 2; & sc.exe delete $s.Name | Out-Null } }
