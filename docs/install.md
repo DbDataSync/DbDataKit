@@ -697,11 +697,12 @@ before the console's first start.
 
 The console's **Add a server** screen (in the Servers group of the navigation, for administrators) makes the same token:
 
-- **Make the command.** The administrator chooses the server (Gateway, Runner or Workspace), ticks the roles of the ceiling (admin is ticked to
-  start with), names a group if the server joins one, sets how many minutes the command works (15 to start with) and checks the console's address.
+- **Make the command.** The administrator chooses the server (a Gateway, a Runner, a Workspace, or the 64-bit or 32-bit ODBC proxy), ticks the
+  roles of the ceiling (admin is ticked to start with), names a group if the server joins one, sets how many minutes the command works (15 to start with) and checks the console's address.
   The address starts as the one the browser opened the console at; a server on another machine needs an address that machine reaches. The screen
   shows the command once, with a Copy button: the console keeps no copy of the token, and a command that names a loopback address carries a note
-  that only a server on the console's machine reaches it.
+  that only a server on the console's machine reaches it. The servers, the roles and the limits on the form come from the console
+  (`GET /api/join-tokens/choices`), so the screen offers exactly what `setup invite` accepts.
 - **Waiting to be used.** Every token made on the screen or with `setup invite` is listed until a server spends it or it ends: the server, the
   ceiling, the group, who made it and when it ends. Cancel ends a token, so its command joins nothing. The console's audit records who made a token
   on the screen (`join_token.create`) and who cancelled one (`join_token.cancel`); a token made with `setup invite` is recorded as `server.invite`.

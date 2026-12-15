@@ -3,12 +3,25 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
 import { ApiError } from '@dbdatakit/shell'
-import type { JoinTokenMade, WaitingJoinToken } from '../api'
-import { emptyInviteForm, endsIn, inviteProblems, inviteRequest, isConsoleAddress, toggleRole, type InviteForm } from '../joinTokens'
+import type { JoinChoices, JoinTokenMade, WaitingJoinToken } from '../api'
+import { emptyInviteForm, endsIn, inviteProblems, inviteRequest, isConsoleAddress, productLabel, productNoun, toggleRole, type InviteForm } from '../joinTokens'
 import { InviteFormView, MadeCommandView, tokenFailure, WaitingTokensView, type InviteFormViewProps, type WaitingTokensViewProps } from './AddServerPage'
 
 const NOW = Date.parse('2026-11-21T09:00:00Z')
-const filled: InviteForm = { ...emptyInviteForm('https://console.example.com:7800'), product: 'runner' }
+
+/** What the console answers on GET /api/join-tokens/choices (its own definitions; JoinTokensApiTests checks the answer). */
+const choices: JoinChoices = {
+  products: [
+    { id: 'gateway', label: 'Gateway', noun: 'gateway', program: 'dbdatakit-gateway' },
+    { id: 'runner', label: 'Runner', noun: 'runner', program: 'dbdatakit-runner' },
+    { id: 'proxy-x32', label: 'ODBC proxy (32-bit)', noun: '32-bit ODBC proxy', program: 'dbdatakit-proxy-x32' },
+  ],
+  roles: ['viewer', 'operator', 'author', 'approver', 'admin', 'publisher'],
+  defaultRoles: ['admin'],
+  defaultMinutes: 15,
+  maxMinutes: 1440,
+}
+const filled: InviteForm = { ...emptyInviteForm('https://console.example.com:7800', choices), product: 'runner' }
 
 /** The element with this test id, found by expanding the view's own (hook-free) components, so a test can press a button without a browser. */
 function find(node: ReactNode, testId: string): ReactElement<Record<string, unknown>> | undefined {
@@ -21,20 +34,40 @@ function find(node: ReactNode, testId: string): ReactElement<Record<string, unkn
 }
 
 function formProps(over: Partial<InviteFormViewProps> = {}): InviteFormViewProps {
-  return { form: filled, tried: false, making: false, failure: null, onChange: () => {}, onMake: () => {}, ...over }
+  return { choices, form: filled, tried: false, making: false, failure: null, onChange: () => {}, onMake: () => {}, ...over }
 }
 const formHtml = (over?: Partial<InviteFormViewProps>) => renderToStaticMarkup(InviteFormView(formProps(over)))
 
 describe('the Add a server form', () => {
   it('opens with no server chosen, the admin ceiling, 15 minutes and the address this browser reached the console at', () => {
-    const form = emptyInviteForm('https://console.example.com:7800')
+    const form = emptyInviteForm('https://console.example.com:7800', choices)
     expect(form).toEqual({ product: '', roles: ['admin'], group: '', minutes: '15', url: 'https://console.example.com:7800' })
-    expect(Object.keys(inviteProblems(form))).toEqual(['product'])
+    expect(Object.keys(inviteProblems(form, choices))).toEqual(['product'])
+  })
+
+  it('offers the servers, roles and limits the console answered, and no other', () => {
+    const html = formHtml()
+    for (const p of choices.products) expect(html).toContain(`data-testid="add-server-product-${p.id}"`)
+    expect(html).toContain('ODBC proxy (32-bit)')
+    expect(html).not.toContain('add-server-product-workspace')
+    for (const role of choices.roles) expect(html).toContain(`data-testid="add-server-role-${role}"`)
+    expect(html).toContain('From 1 to 1440.')
+    const shorter = { ...choices, maxMinutes: 60, defaultMinutes: 5, defaultRoles: ['viewer'] }
+    expect(emptyInviteForm('https://c:7800', shorter)).toMatchObject({ roles: ['viewer'], minutes: '5' })
+    expect(inviteProblems({ ...filled, minutes: '61' }, shorter).minutes).toBe('A whole number of minutes from 1 to 60.')
+    expect(inviteProblems({ ...filled, product: 'workspace' }, choices).product).toBe('Choose the server that joins.')
+  })
+
+  it('names a server by the console\'s label and noun, and by its id when the console does not list it', () => {
+    expect(productLabel(choices.products, 'proxy-x32')).toBe('ODBC proxy (32-bit)')
+    expect(productNoun(choices.products, 'proxy-x32')).toBe('32-bit ODBC proxy')
+    expect(productLabel(choices.products, 'store')).toBe('store')
+    expect(productNoun(choices.products, 'store')).toBe('store')
   })
 
   it('names each problem beside its field once Make was pressed, and not before', () => {
     const bad: InviteForm = { product: 'store', roles: [], group: 'no spaces', minutes: '2000', url: 'http://console:7800' }
-    expect(inviteProblems(bad)).toEqual({
+    expect(inviteProblems(bad, choices)).toEqual({
       product: 'Choose the server that joins.',
       roles: 'Choose at least one role.',
       group: 'A group is letters, digits and . _ -, up to 64.',
@@ -59,9 +92,9 @@ describe('the Add a server form', () => {
   })
 
   it('sends the roles in the form\'s order, an empty group as none, the minutes as a number and the address without a trailing slash', () => {
-    expect(inviteRequest({ product: 'workspace', roles: ['admin', 'viewer', 'author'], group: '  ', minutes: ' 30 ', url: 'https://console.example.com:7800/' }))
+    expect(inviteRequest({ product: 'workspace', roles: ['admin', 'viewer', 'author'], group: '  ', minutes: ' 30 ', url: 'https://console.example.com:7800/' }, choices))
       .toEqual({ product: 'workspace', roles: ['viewer', 'author', 'admin'], group: null, minutes: 30, url: 'https://console.example.com:7800' })
-    expect(inviteRequest({ ...filled, group: ' night ' }).group).toBe('night')
+    expect(inviteRequest({ ...filled, group: ' night ' }, choices).group).toBe('night')
   })
 
   it('turns a role on and off without doubling it', () => {
@@ -73,7 +106,7 @@ describe('the Add a server form', () => {
   it('changes the form through its controls and makes the token with Make', () => {
     const onChange = vi.fn()
     const onMake = vi.fn()
-    const view = InviteFormView(formProps({ form: emptyInviteForm('https://c:7800'), onChange, onMake }))
+    const view = InviteFormView(formProps({ form: emptyInviteForm('https://c:7800', choices), onChange, onMake }))
     ;(find(view, 'add-server-product-gateway')!.props.onChange as () => void)()
     expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ product: 'gateway' }))
     ;(find(view, 'add-server-role-operator')!.props.onChange as (e: unknown) => void)({ target: { checked: true } })
@@ -100,22 +133,22 @@ describe('the command just made', () => {
   }
 
   it('shows the command to copy once, when it ends, and a note when it names a loopback address', () => {
-    const html = renderToStaticMarkup(<MemoryRouter><MadeCommandView made={made} now={NOW} onCopy={() => {}} /></MemoryRouter>)
+    const html = renderToStaticMarkup(<MemoryRouter><MadeCommandView products={choices.products} made={made} now={NOW} onCopy={() => {}} /></MemoryRouter>)
     expect(html).toContain("Run this on the runner&#x27;s machine")
     expect(html).toContain(made.command)
     expect(html).toContain('in 15 min')
     expect(html).toContain('data-testid="add-server-loopback"')
-    expect(renderToStaticMarkup(<MemoryRouter><MadeCommandView made={{ ...made, loopback: false }} now={NOW} onCopy={() => {}} /></MemoryRouter>)).not.toContain('add-server-loopback')
+    expect(renderToStaticMarkup(<MemoryRouter><MadeCommandView products={choices.products} made={{ ...made, loopback: false }} now={NOW} onCopy={() => {}} /></MemoryRouter>)).not.toContain('add-server-loopback')
   })
 
   it('names the ODBC proxy by its bits, as a sentence reads it', () => {
     const proxy = { ...made, product: 'proxy-x32', command: made.command.replace('dbdatakit-runner', 'dbdatakit-proxy-x32') }
-    expect(renderToStaticMarkup(<MemoryRouter><MadeCommandView made={proxy} now={NOW} onCopy={() => {}} /></MemoryRouter>)).toContain('Run this on the 32-bit ODBC proxy&#x27;s machine')
+    expect(renderToStaticMarkup(<MemoryRouter><MadeCommandView products={choices.products} made={proxy} now={NOW} onCopy={() => {}} /></MemoryRouter>)).toContain('Run this on the 32-bit ODBC proxy&#x27;s machine')
   })
 
   it('copies the whole command', () => {
     const onCopy = vi.fn()
-    ;(find(MadeCommandView({ made, now: NOW, onCopy }), 'add-server-copy-button')!.props.onClick as () => void)()
+    ;(find(MadeCommandView({ made, products: choices.products, now: NOW, onCopy }), 'add-server-copy-button')!.props.onClick as () => void)()
     expect(onCopy).toHaveBeenCalledWith(made.command)
   })
 })
@@ -125,7 +158,7 @@ describe('the tokens waiting to be used', () => {
     { id: 'jt-a', product: 'runner', roles: ['viewer', 'operator'], group: 'night', madeBy: 'Ada', madeAt: '2026-11-21T08:58:00Z', expires: '2026-11-21T09:13:00Z', tries: 0 },
     { id: 'jt-b', product: 'gateway', roles: ['admin'], group: null, madeBy: 'ops (command line)', madeAt: '2026-11-21T08:00:00Z', expires: '2026-11-21T12:00:00Z', tries: 2 },
   ]
-  const props = (over: Partial<WaitingTokensViewProps> = {}): WaitingTokensViewProps => ({ tokens, loading: false, listError: null, busy: null, failure: null, now: NOW, onCancel: () => {}, ...over })
+  const props = (over: Partial<WaitingTokensViewProps> = {}): WaitingTokensViewProps => ({ tokens, products: choices.products, loading: false, listError: null, busy: null, failure: null, now: NOW, onCancel: () => {}, ...over })
 
   it('lists each with its server, ceiling, group, who made it and when it ends, and never a token', () => {
     const html = renderToStaticMarkup(WaitingTokensView(props()))
