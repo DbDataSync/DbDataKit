@@ -83,9 +83,8 @@ public sealed class FileSecretProvider(FileSecretOptions? options = null) : ISec
 }
 
 /// <summary>
-/// A provider made on first use: <paramref name="open"/> runs the first time a <c>secret:</c> reference is asked about, never for an <c>env:</c> one. A
-/// command that reads a service's state with a password in the environment then never opens the service's store, which another account may own (root
-/// reading a service's files on Linux, where the key ring refuses a key file another user owns).
+/// A provider made on first use: <paramref name="open"/> runs the first time a <c>secret:</c> reference is asked about, never for an <c>env:</c> one, so
+/// a service's store, and its key ring, is opened only by a command that needs a secret from it.
 /// </summary>
 public sealed class LazySecretProvider(string name, Func<ISecretProvider> open) : ISecretProvider
 {

@@ -49,14 +49,31 @@ public sealed record JoinRequestFile(Uri Console, string ConsoleThumbprint, stri
     }
 
     /// <summary>Writes the request to <paramref name="path"/>, replacing one that is there.</summary>
-    public void Write(string path)
+    public void Write(string path) => WriteText(path, Text());
+
+    /// <summary>
+    /// Writes a request's text, as <see cref="Text()"/> gives it, to <paramref name="path"/> the way <see cref="Write"/> does, then reads it back:
+    /// throws <see cref="JoinRequestFileException"/> naming the file, and leaves no file, when the text is not a request this program reads.
+    /// </summary>
+    public static void WriteText(string path, string text)
+    {
+        WriteRestricted(path, text);
+        try { _ = Read(path); }
+        catch (JoinRequestFileException)
+        {
+            Delete(path);
+            throw;
+        }
+    }
+
+    private static void WriteRestricted(string path, string text)
     {
         var full = Path.GetFullPath(path);
         Directory.CreateDirectory(Path.GetDirectoryName(full)!);
         var temp = full + "." + Guid.NewGuid().ToString("N")[..8] + ".tmp";
         var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write };
         if (!OperatingSystem.IsWindows()) options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
-        using (var stream = new FileStream(temp, options)) stream.Write(new UTF8Encoding(false).GetBytes(Text()));
+        using (var stream = new FileStream(temp, options)) stream.Write(new UTF8Encoding(false).GetBytes(text));
         File.Move(temp, full, overwrite: true);
     }
 
