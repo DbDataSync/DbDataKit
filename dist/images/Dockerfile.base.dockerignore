@@ -4,6 +4,8 @@
 **/obj/
 **/node_modules/
 **/dist/
+# the script that builds the programs, which the stages web, bun and build run
+!dist/images/build-programs.sh
 .git/
 .vs/
 .duckdb/
