@@ -214,6 +214,29 @@ public class KeyRingTests
         Assert.SkipWhen(Environment.UserName == "root", "running as root");
         Assert.False(UnixOwnership.IsOwnedByCurrentUser("/"));
     }
+
+    [Fact]
+    public void On_Unix_the_owner_and_the_account_are_named_by_their_user_names()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix ownership");
+        using var t = new TempDir();
+        var me = UnixOwnership.CurrentUserName();
+        Assert.SkipWhen(me is null, "id is not available");
+        Assert.Equal(me, UnixOwnership.OwnerName(t.Path));
+        Assert.Equal("root", UnixOwnership.OwnerName("/"));
+        Assert.Equal(me == "root", UnixOwnership.IsRoot());
+    }
+
+    [Fact]
+    public void A_key_another_account_owns_is_refused_naming_the_folder_its_owner_and_who_to_run_the_command_as()
+    {
+        // what root sees when it runs a service's command against that service's folder (sudo dbdatakit-console setup link)
+        var ex = KeyPermissionException.OwnedByAnother("/var/lib/dbdatakit/server/secrets/keys/active", "/var/lib/dbdatakit/server/secrets/keys", "dbdatakit-console", "root");
+        Assert.Equal("/var/lib/dbdatakit/server/secrets/keys/active", ex.Path);
+        Assert.Contains("is owned by dbdatakit-console, and this command runs as root", ex.Message);
+        Assert.Contains("The key folder '/var/lib/dbdatakit/server/secrets/keys' is dbdatakit-console's", ex.Message);
+        Assert.Contains("Run the command as dbdatakit-console, for example with: sudo -u dbdatakit-console <the command>", ex.Message);
+    }
 }
 
 public class ExternalKeyFileTests

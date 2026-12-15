@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 # `dbdatakit-console setup single-server` on a real Linux machine with systemd (docs/install.md, "Setting up one machine, or inviting another"), after
-# suite-systemd-e2e.sh installed the four programs with install.sh --system (/opt/<program>/<program>) and left their services stopped:
+# suite-systemd-e2e.sh installed the four programs with install.sh --system (/opt/<program>/<program>), named each one's state database in
+# /etc/<program>/state.env, stored each login's password in the service's own secret store, and left their services stopped. The setup makes each
+# member's join token in the console's state, which only the console's account reaches (its key ring holds the password), so it runs that step as
+# dbdatakit-console; it runs with the console's state variables, read from that file as an administrator does (docs/install.md, "The state database of
+# a service installed on its own"):
 #   - one run registers (each unit enabled), starts and joins every service: four progress lines reach their last stage, the console lists the three
 #     servers in its instances.yaml, and the summary prints the console's address and the first administrator's setup link;
 #   - each program folder is root's and nobody else can write to it or to anything in it;
@@ -37,7 +41,7 @@ rm -rf "$WORK"; mkdir -p "$WORK"
 setup() { # setup <run name> [arguments]: the output in $WORK/<run name>.txt; the exit code in $CODE
   local run="$1"; shift
   set +e
-  sudo "$DBDATAKIT" setup single-server "$@" > "$WORK/$run.txt" 2>&1
+  sudo sh -c 'set -a; . /etc/dbdatakit-console/state.env; set +a; exec "$@"' sh "$DBDATAKIT" setup single-server "$@" > "$WORK/$run.txt" 2>&1
   CODE=$?
   set -e
   cat "$WORK/$run.txt"
@@ -95,9 +99,12 @@ sudo systemctl stop dbdatakit-runner
 python3 -I -c 'import socket, sys, time
 s = socket.socket(socket.AF_INET6, socket.SOCK_STREAM)
 s.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 0)
+# Connections the service closed leave the port in TIME_WAIT, which refuses a bind without SO_REUSEADDR; a listening socket still refuses it.
+s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
 s.bind(("::", int(sys.argv[1]))); s.listen(); time.sleep(900)' "$port" &
 HOLDER_PID=$!
 sleep 1
+kill -0 "$HOLDER_PID" 2>/dev/null || fail "another program holds the port $port"
 setup held
 [ "$CODE" = 1 ] || fail "the run with the Runner's port held exits 1 (it exited $CODE)"
 grep -qE '^dbdatakit-runner +registered · started$' "$WORK/held.txt" || fail "the Runner's line stops at started"
@@ -128,4 +135,5 @@ setup stop --stop
 [ "$CODE" = 0 ] || fail "setup single-server --stop exits 0 (it exited $CODE)"
 for s in "${SERVICES[@]}"; do set -- $s; [ "$(systemctl is-active "$1" || true)" = inactive ] || fail "$1 is stopped"; done
 ok 'every service is stopped'
+docker rm -f dbdatakit-suite-state > /dev/null 2>&1 || true
 echo 'setup single-server on systemd: OK'

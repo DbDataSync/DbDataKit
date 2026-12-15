@@ -144,8 +144,12 @@ public static class ConsoleState
         ServiceStateEngine.Require(settings, ConsoleSettings.ServiceName, "console", SettingsFileIn(directory), source);
         var modules = Modules;
         var scope = Scope;
-        // the password of a server engine is a secret reference: the console's store, then the environment
-        var secrets = new DbDataKit.Secrets.SecretResolverChain([ConsoleSecrets.Open(directory, environment), new DbDataKit.Secrets.EnvSecretProvider(environment)]);
+        // the password of a server engine is a secret reference: the console's store, then the environment. The store is opened only when a secret:
+        // reference is resolved, so its key ring is read only by a command that connects with a password from it.
+        // Design: docs/install.md#the-state-database-of-a-service-installed-on-its-own
+        var secrets = new DbDataKit.Secrets.SecretResolverChain([
+            new DbDataKit.Secrets.LazySecretProvider("console store", () => ConsoleSecrets.Open(directory, environment)),
+            new DbDataKit.Secrets.EnvSecretProvider(environment)]);
         return StateOpener.Open(settings, System.IO.Path.Combine(ConsoleSettings.VolumeOf(directory, environment), "state.db"), modules, scope, secrets, AppliedBy);
     }
 }

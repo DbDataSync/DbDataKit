@@ -395,6 +395,31 @@ jobs:
           fi
           mkdir -p "$RUNNER_TEMP/images"
           python3 -I dist/release_images.py write --version "$VERSION" --commit "$SHA" --out "$RUNNER_TEMP/images/images.json" "${entries[@]}"
+      # A dry run's runtime image is in the registry on this runner only, so the sandbox launcher of the job suite-install-linux could not pull the image
+      # its packages pin. The image is copied out as the registry holds it (skopeo's dir: layout keeps the manifest, so its digest stays the pinned one).
+      - name: skopeo
+        if: ${{ inputs.dry_run }}
+        uses: ./.github/actions/apt-cache
+        with:
+          name: release-skopeo
+          packages: skopeo
+      - name: The runtime image as the registry holds it, for the install leg (a dry run)
+        if: ${{ inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          image="${{ steps.push.outputs.runtime }}"
+          # --all: the pinned digest may be an index of several manifests (platforms, attestations), copied whole so it keeps its digest
+          skopeo copy --all --preserve-digests --src-tls-verify=false "docker://localhost:5000/${image#ghcr.io/}" "dir:$RUNNER_TEMP/runtime-image"
+          # the ref the packages pin, which the install leg checks the copy against
+          echo "$image" > "$RUNNER_TEMP/runtime-image/pinned"
+          tar -C "$RUNNER_TEMP" -cf "$RUNNER_TEMP/runtime-image.tar" runtime-image
+      - uses: actions/upload-artifact@v7
+        if: ${{ inputs.dry_run }}
+        with:
+          name: runtime-image
+          path: ${{ runner.temp }}/runtime-image.tar
+          retention-days: 1
+          if-no-files-found: error
       # the host service's release carries images.json (the job `host`)
       - uses: actions/upload-artifact@v7
         with:
@@ -574,6 +599,8 @@ jobs:
         with:
           pattern: release-*
           path: release
+      # the services' state: a database per service on the runner's PostgreSQL, which the script names before their first start (dist/tests/suite-state.ps1)
+      - uses: ./.github/actions/windows-postgres
       - name: Install, repeat, update and uninstall the suite with Scoop
         shell: pwsh
         run: ./dist/tests/suite-scoop-e2e.ps1 -Packages "$PWD\release" -Version "${{ needs.guard.outputs.version }}" -WorkstationOwner:${{ matrix.owner == 'workstation' && '$true' || '$false' }}
@@ -605,6 +632,8 @@ jobs:
         with:
           pattern: release-*
           path: release
+      # the services' state: a database per service on the runner's PostgreSQL, which the script names before the setup starts them (dist/tests/suite-state.ps1)
+      - uses: ./.github/actions/windows-postgres
       - name: Set up the machine with dbdatakit-console setup single-server
         shell: pwsh
         run: ./dist/tests/suite-single-server-e2e.ps1 -Packages "$PWD\release" -Version "${{ needs.guard.outputs.version }}"
@@ -617,7 +646,9 @@ jobs:
   suite-install-linux:
     # The four services on a real Linux machine with systemd, from this dry run's packages: each product's install.sh --system makes the service's system
     # user in the group dbdatakit and its unit, a second run changes nothing, each service starts as its own user and owns everything in its folders, and a
-    # failed start leaves its reason in /var/log/dbdatakit/<program>/ (dist/tests/suite-systemd-e2e.sh).
+    # failed start leaves its reason in /var/log/dbdatakit/<program>/ (dist/tests/suite-systemd-e2e.sh). Each service's state is a database of its own on a
+    # PostgreSQL container the script starts, named before the first start in /etc/<program>/state.env, with the login's password in the service's own
+    # secret store. The sandbox launcher must be running, on the runtime image the images job built.
     if: ${{ inputs.dry_run && !cancelled() && needs.verify.result == 'success' }}
     needs: [guard, verify]
     runs-on: ubuntu-latest
@@ -634,6 +665,32 @@ jobs:
         with:
           pattern: release-*
           path: release
+      - uses: actions/download-artifact@v8
+        with:
+          name: runtime-image
+          path: ${{ runner.temp }}
+      # the sandbox launcher pulls the runtime image its packages pin, ghcr.io/<owner>/dbdatakit-runtime@<digest>, which a dry run did not publish: the
+      # same image, with the same digest, is served by a registry on this runner, and the script points the launcher's settings at it
+      - name: skopeo
+        uses: ./.github/actions/apt-cache
+        with:
+          name: release-skopeo
+          packages: skopeo
+      - name: The dry run's runtime image in a registry on this runner
+        run: |
+          set -euo pipefail
+          docker run -d --name registry -p 127.0.0.1:5000:5000 registry:2
+          for i in $(seq 1 20); do curl -sf http://127.0.0.1:5000/v2/ > /dev/null && break; sleep 1; done
+          tar -C "$RUNNER_TEMP" -xf "$RUNNER_TEMP/runtime-image.tar"
+          pinned="$(cat "$RUNNER_TEMP/runtime-image/pinned")"; rm "$RUNNER_TEMP/runtime-image/pinned"
+          served="127.0.0.1:5000/${pinned#ghcr.io/}"; served="${served%@*}"
+          skopeo copy --all --preserve-digests --dest-tls-verify=false "dir:$RUNNER_TEMP/runtime-image" "docker://$served:dry-run"
+          # the launcher pulls the pinned digest from this registry: it must resolve here, or the probe fails with "not found"
+          if ! skopeo inspect --raw --tls-verify=false "docker://$served@${pinned##*@}" > /dev/null; then
+            echo "::error::the registry on this runner does not serve the pinned digest ${pinned##*@}; the copy's manifest is $(skopeo inspect --raw --tls-verify=false "docker://$served:dry-run" | sha256sum | cut -d' ' -f1 | sed 's/^/sha256:/')"
+            exit 1
+          fi
+          echo "DBDATAKIT_TEST_RUNTIME_REGISTRY=127.0.0.1:5000" >> "$GITHUB_ENV"
       - name: Install, start and check the four services with install.sh --system
         run: dist/tests/suite-systemd-e2e.sh "$PWD/release" "${{ needs.guard.outputs.version }}"
       - name: Set up the machine with dbdatakit-console setup single-server (registered, joined, a failed start named, --stop)

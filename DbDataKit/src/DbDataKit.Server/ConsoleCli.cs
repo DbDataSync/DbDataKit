@@ -23,7 +23,11 @@ public static class ConsoleCli
 
     public static Task<int> RunAsync(string[] args) => RunAsync(args, CliContext.Console());
 
-    public static Task<int> RunAsync(string[] args, CliContext context) => DbDataKit.State.ServiceStateEngine.RunRefusingCleanlyAsync(() => Router().RunAsync(args, context), context.Error);
+    public static Task<int> RunAsync(string[] args, CliContext context) => RunAsync(args, context, environment: null);
+
+    /// <summary>The command line as a person runs it, reading <paramref name="environment"/> (the process's when null): a refusal of the state engine or of a secret key ends with its words and exit code 1.</summary>
+    public static Task<int> RunAsync(string[] args, CliContext context, Func<string, string?>? environment) => DbDataKit.State.ServiceStateEngine.RunRefusingCleanlyAsync(
+        () => DbDataKit.Secrets.Store.KeyPermissionException.RunRefusingCleanlyAsync(() => Router(environment).RunAsync(args, context), context.Error), context.Error);
 
     public static NounRouter Router(Func<string, string?>? environment = null, Func<DbDataKit.State.Engines.Snapshots.MoveOptions, DbDataKit.State.Engines.Snapshots.MoveOptions>? configureMove = null) => new(Program,
     [
@@ -593,7 +597,7 @@ public static class ConsoleCli
             ? new WindowsSuiteServiceHost(new DbDataKit.Hosting.WindowsService.WindowsServiceControlManager(), new DbDataKit.Security.Acl.FileSystemAclService(), new ElevationDetector())
             : new SystemdSuiteServiceHost();
         var consoleFolder = SuiteEnvironment.ResolveServiceFolder(ConsoleSettings.ServiceName, environment);
-        var setup = new SingleServerSetup(host, new ConsoleSingleServer(consoleFolder, environment));
+        var setup = new SingleServerSetup(host, new ConsoleSingleServer(consoleFolder, environment, ConsoleCommandAccount.For(consoleFolder, Environment.ProcessPath ?? "dbdatakit-console")));
         var options = new SingleServerSetupOptions { SkipFolderPermissionsCheck = parsed.Has(FolderPermissions.FlagName) };
         if (parsed.Has("stop")) return await setup.StopAllAsync(options, context.Out, context.Cancellation);
 

@@ -243,6 +243,6 @@ public sealed class KeyRing : IKeySource
         if ((mode & GroupAndOther) != 0)
             throw new KeyPermissionException(path, $"is readable or writable by others (mode {Convert.ToString((int)mode, 8)})", fix);
         if (UnixOwnership.IsOwnedByCurrentUser(path) == false)
-            throw new KeyPermissionException(path, "is owned by another user", fix);
+            throw KeyPermissionException.OwnedByAnother(path, _directory, UnixOwnership.OwnerName(path), UnixOwnership.CurrentUserName());
     }
 }
