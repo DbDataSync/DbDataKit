@@ -31,3 +31,8 @@ KVM, nested virtualization on). The fixes below are the ones the run needed so f
   keep the lab inside the owner's disk and memory. Example: preflight on a 31 GB machine with the VMs at 18.4 GB passes.
 - The pool is outside the default path, so the owner gave `libvirt-qemu` execute permission on the folder above it (`setfacl -m u:libvirt-qemu:x
   /mnt/data`); without it the VM's disks cannot be opened. Example: `lab.sh create` failed with "Permission denied" for `dc1.qcow2` until then.
+
+## Answered by the owner (2026-12-14)
+
+- The owner agreed to the WSL download: `roles/wsl/defaults/main.yml` sets `wsl_msi` to the WSL 3.0.5 x64 MSI of the `microsoft/WSL` release, which
+  srv1 downloads itself (368 MB).
