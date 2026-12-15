@@ -36,3 +36,6 @@ KVM, nested virtualization on). The fixes below are the ones the run needed so f
 
 - The owner agreed to the WSL download: `roles/wsl/defaults/main.yml` sets `wsl_msi` to the WSL 3.0.5 x64 MSI of the `microsoft/WSL` release, which
   srv1 downloads itself (368 MB).
+- The SQL Server installer's download step (`roles/sql_server`) ran `installer.exe /Action=Download ... /Quiet` for 50 minutes with no connection and no media
+  (srv1 reached `go.microsoft.com` and `download.microsoft.com`). The owner agreed to accept the SQL Server Developer licence for the lab: the download
+  command now passes `/IAcceptSqlServerLicenseTerms`, as the install command already did. Whether that was the cause is not yet shown.

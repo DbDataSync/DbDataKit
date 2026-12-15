@@ -27,7 +27,7 @@
 
     - name: Download the media
       ansible.windows.win_command: >-
-        "{{ sql_server_work_dir }}\installer.exe" /Action=Download /MediaPath="{{ sql_server_work_dir }}\media" /MediaType=CAB /Quiet
+        "{{ sql_server_work_dir }}\installer.exe" /Action=Download /MediaPath="{{ sql_server_work_dir }}\media" /MediaType=CAB /Quiet /IAcceptSqlServerLicenseTerms
       args:
         creates: "{{ sql_server_work_dir }}\\media"
       become: true
