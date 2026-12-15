@@ -32,7 +32,7 @@ public sealed record TrackingFollowerOptions
 /// never reads, copies or marks another connection's rows.
 /// </para>
 /// </summary>
-public sealed class TrackingFollower
+public sealed class TrackingFollower : IDisposable
 {
     private readonly ITrackingSource _primary;
     private readonly ITrackingSink? _copy;
@@ -42,6 +42,8 @@ public sealed class TrackingFollower
     private readonly TrackingFollowerOptions _options;
     private readonly AuditLog? _audit;
     private readonly SemaphoreSlim _gate = new(1, 1);
+
+    public void Dispose() => _gate.Dispose();
 
     public TrackingFollower(string identity, TrackingStream stream, ITrackingSource primary, ITrackingSink copy, ProgressStore progress, ITrackingDivergenceStore divergences,
         TrackingFollowerOptions? options = null, AuditLog? audit = null)
@@ -148,7 +150,7 @@ public sealed class TrackingFollower
 
     private async Task<TrackingRunResult> RunBoundedAsync(TimeSpan limit, CancellationToken cancellationToken)
     {
-        if (!_gate.Wait(0))
+        if (!_gate.Wait(0, CancellationToken.None))   // only a look: a run that is going is reported, never waited for
             return new TrackingRunResult(0, false, "An earlier run of this stream is still going (a side did not answer in time); it will finish or be cancelled before another starts.");
 
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);

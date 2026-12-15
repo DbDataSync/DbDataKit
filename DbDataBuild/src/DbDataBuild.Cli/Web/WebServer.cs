@@ -127,7 +127,7 @@ internal sealed class WebServer : IDisposable
                 catch (Exception ex) when (ex is HttpListenerException or ObjectDisposedException or InvalidOperationException) { break; }
                 _ = Task.Run(() => Answer(context));
             }
-        });
+        }, CancellationToken.None);   // the loop ends on its own when stopped: the task it returns completes rather than reading as cancelled
     }
 
     public void Dispose() { stop?.Cancel(); try { listener.Close(); } catch (Exception ex) when (ex is ObjectDisposedException or HttpListenerException) { } }

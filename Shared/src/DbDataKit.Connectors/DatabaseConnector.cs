@@ -160,7 +160,7 @@ internal sealed class DatabaseConnection : IDatabaseConnection
             var reader = await cmd.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
             _open = reader is FlightSqlDataReader flight
                 // a Flight SQL server sends Arrow already: its batches are handed over as they came, cut to the size asked for
-                ? new QueryResult(cmd, reader, flight.ArrowSchema, token => QueryResult.Cut(flight.ReadBatchesAsync(token), batchRows), this)
+                ? new QueryResult(cmd, reader, flight.ArrowSchema, token => QueryResult.Cut(flight.ReadBatchesAsync(token), batchRows, token), this)
                 : Rows(cmd, reader, ArrowRowReader.Plan(reader), batchRows);
             return _open;
         }

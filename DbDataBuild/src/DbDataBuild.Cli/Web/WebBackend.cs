@@ -23,7 +23,7 @@ internal sealed class WebBackend
     private readonly string projectRoot;
     private readonly ICommandHost host;
     private readonly ToolSurface surface;
-    private readonly SemaphoreSlim oneCommandAtATime = new(1, 1);
+    private readonly Lock oneCommandAtATime = new();
     private readonly WebActions actions;
 
     public WebBackend(string projectRoot, ICommandHost host, bool allowApply)
@@ -52,9 +52,7 @@ internal sealed class WebBackend
         if (!surface.TryBuildArguments(command, body!["arguments"] as JsonObject ?? new JsonObject(), out var argv, out var problem)) return Refuse(400, problem!);
 
         CommandResult result;
-        oneCommandAtATime.Wait();       // commands share process state (the DuckDB connections, the console encoding): one at a time
-        try { result = host.Run(argv); }
-        finally { oneCommandAtATime.Release(); }
+        lock (oneCommandAtATime) result = host.Run(argv);       // commands share process state (the DuckDB connections, the console encoding): one at a time
         JsonNode? document = null;
         try { document = JsonNode.Parse(result.Out); } catch (JsonException) { }
         var reply = new JsonObject { ["exit"] = result.Exit, ["document"] = document, ["text"] = document == null ? (result.Out.Length > 0 ? result.Out : result.Err) : null };

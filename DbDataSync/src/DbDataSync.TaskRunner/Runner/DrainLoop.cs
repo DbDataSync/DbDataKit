@@ -31,7 +31,7 @@ internal sealed class DrainLoop(
     TimeSpan? cycleInterval = null,
     TimeSpan? sweepInterval = null,
     IDrainOutputs? outputs = null,
-    Func<DbDataKit.Jobs.Api.RunnerWorkItem, Task>? requestItem = null)
+    Func<DbDataKit.Jobs.Api.RunnerWorkItem, Task>? requestItem = null) : IDisposable
 {
     /// <summary>Sweeps that find nothing to claim, with nothing of ours in flight, before a periodic drain ends (the worker's <c>EmptyPollsBeforeExit</c>).</summary>
     public const int EmptySweepsBeforeExit = 5;
@@ -43,6 +43,8 @@ internal sealed class DrainLoop(
     private readonly SemaphoreSlim _slots = new(Math.Max(1, parallelism), Math.Max(1, parallelism));
     private long _lastProductiveTicks = DateTimeOffset.UtcNow.UtcTicks;
     private long _claimedInSweep;
+
+    public void Dispose() => _slots.Dispose();
 
     /// <summary>The cycles this drain made, for the run's status line and for a test.</summary>
     public int Cycles { get; private set; }

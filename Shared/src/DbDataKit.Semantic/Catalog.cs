@@ -317,9 +317,9 @@ public sealed class Catalog
     private static DbDataKit.Config.Yaml.CacheSection CacheOf(JsonObject cache)
     {
         var ttl = DbDataKit.Config.Yaml.CacheSection.DefaultTtl;
-        if (cache["ttl"]?.GetValue<string>() is { } text) DbDataKit.Config.Yaml.CacheSection.TryParseTtl(text, out ttl, out _);
+        if (cache["ttl"]?.GetValue<string>() is { } text && DbDataKit.Config.Yaml.CacheSection.TryParseTtl(text, out var parsed, out _)) ttl = parsed;
         var scope = DbDataKit.Config.Yaml.CacheScope.Caller;
-        if (cache["scope"]?.GetValue<string>() is { } named) DbDataKit.Config.Yaml.CacheSection.TryParseScope(named, out scope);
+        if (cache["scope"]?.GetValue<string>() is { } named && DbDataKit.Config.Yaml.CacheSection.TryParseScope(named, out var parsedScope)) scope = parsedScope;
         return new DbDataKit.Config.Yaml.CacheSection(cache["enabled"]?.GetValue<bool>() ?? false, ttl, scope, cache["dataset"]?.GetValue<string>());
     }
 

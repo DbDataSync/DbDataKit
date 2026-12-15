@@ -177,7 +177,7 @@ public sealed class HostEndpointsTests : IDisposable
                 {
                     await ContainerRelay.RunAsync(socketOf(container), command.Count == 4 ? socketOf(container + "-runs") : null, process.RelayInput, process.RelayOutput, TextWriter.Null, CancellationToken.None);
                     await process.RelayOutput.DisposeAsync();
-                });
+                }, CancellationToken.None);
             running[container] = process;
             return Task.FromResult<IContainerProcess>(process);
         }

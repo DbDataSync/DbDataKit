@@ -185,7 +185,7 @@ public static class DrainUnits
 [RunnerDeclarations(typeof(DrainUnits), typeof(DrainCounters), typeof(DrainSteps))]
 public sealed class DrainJob : RunnerJob<DrainInput, DrainProgress, NoSlots>
 {
-    private readonly SemaphoreSlim _save = new(1, 1);
+    private readonly Lock _save = new();
     private readonly HashSet<string> _reported = new(StringComparer.Ordinal);
     private ConfigRepository? _config;
 
@@ -221,11 +221,11 @@ public sealed class DrainJob : RunnerJob<DrainInput, DrainProgress, NoSlots>
         var planner = new ReplicationPlanner(config, plannerState, gate, engine.Drivers, new EngineReconcileEnqueuer(config, plannerState, segments), Run.Log);
 
         // a replication that asks for its state on the target (tracking: target|both) has its units copied into the runner's state after its passes (plan 28c E17)
-        var tracking = new DrainTracking(Input.Replication, config, (name, token) => executor.OpenPlanningConnectionAsync(name, token), Tracking, (mapping, key) => state.GetWatermark(Input.Replication, mapping, key), Run.Log);
+        using var tracking = new DrainTracking(Input.Replication, config, (name, token) => executor.OpenPlanningConnectionAsync(name, token), Tracking, (mapping, key) => state.GetWatermark(Input.Replication, mapping, key), Run.Log);
 
         await DrainRequests.ApplyAsync(Input.Requests, Input.Replication, queue, checkpoints, checkpoints, Run.Log, ct, bulkLoads).ConfigureAwait(false);
 
-        var drain = new DrainLoop(Input.Replication, config, planner, plannerState, state, queue, Input.RunAll, Math.Max(1, Input.DegreeOfParallelism), Run.Log, Status, outputs: outputs,
+        using var drain = new DrainLoop(Input.Replication, config, planner, plannerState, state, queue, Input.RunAll, Math.Max(1, Input.DegreeOfParallelism), Run.Log, Status, outputs: outputs,
             requestItem: item => DrainRequests.ApplyItemAsync(item, Input.Replication, queue, checkpoints, checkpoints, Run.Log, ct, bulkLoads));
         try
         {
@@ -381,15 +381,10 @@ public sealed class DrainJob : RunnerJob<DrainInput, DrainProgress, NoSlots>
 
         private void Locked(Action change)
         {
-            job._save.Wait();
-            try
+            lock (job._save)
             {
                 change();
                 job.SaveProgressAsync(CancellationToken.None).GetAwaiter().GetResult();
-            }
-            finally
-            {
-                job._save.Release();
             }
         }
 

@@ -55,7 +55,10 @@ export function MyViewsPanel({ kind, source, keep, picker }: { kind: ViewKind; s
       const opened = await client.open(kind, sharedName(item.name, item.owner))
       let name = item.name, n = 1
       const taken = new Set((mine.data ?? []).filter((i) => i.own && i.kind === kind).map((i) => i.name))
-      while (taken.has(name)) name = `${item.name}-copy${n > 1 ? n : ''}`, n++
+      while (taken.has(name)) {
+        name = `${item.name}-copy${n > 1 ? n : ''}`
+        n++
+      }
       await client.save(kind, name, opened.text)
       await refresh()
       setNotice(`Copied to your own ${area.singular} \`${name}\`.`)

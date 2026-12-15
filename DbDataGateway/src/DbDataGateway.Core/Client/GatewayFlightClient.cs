@@ -62,7 +62,8 @@ public sealed class GatewayFlightClient : IDisposable
         using var call = _flight.Handshake(new Metadata { { "authorization", "Basic " + basic } }, null, cancellationToken);
         try
         {
-            await call.RequestStream.WriteAsync(new FlightHandshakeRequest(ByteString.Empty, 0)).ConfigureAwait(false);
+            // the call was started with the caller's token; a request writer need not take one of its own
+            await call.RequestStream.WriteAsync(new FlightHandshakeRequest(ByteString.Empty, 0), CancellationToken.None).ConfigureAwait(false);
             await call.RequestStream.CompleteAsync().ConfigureAwait(false);
         }
         catch (RpcException ex) when (ex.StatusCode == StatusCode.Cancelled)
@@ -131,7 +132,7 @@ public sealed class GatewayFlightClient : IDisposable
         using (var infoCall = _flight.GetInfo(descriptor, headers, null, cancellationToken))
             info = await infoCall.ResponseAsync.ConfigureAwait(false);
 
-        return new QueryResultStream(info.Schema, ReadEndpointsAsync(info, headers));
+        return new QueryResultStream(info.Schema, ReadEndpointsAsync(info, headers, cancellationToken));
     }
 
     /// <summary>
@@ -161,7 +162,7 @@ public sealed class GatewayFlightClient : IDisposable
             FlightInfo info;
             using (var infoCall = _flight.GetInfo(descriptor, headers, null, cancellationToken))
                 info = await infoCall.ResponseAsync.ConfigureAwait(false);
-            return new QueryResultStream(info.Schema, ReadThenCloseAsync(info, headers, handle));
+            return new QueryResultStream(info.Schema, ReadThenCloseAsync(info, headers, handle, cancellationToken));
         }
         catch
         {

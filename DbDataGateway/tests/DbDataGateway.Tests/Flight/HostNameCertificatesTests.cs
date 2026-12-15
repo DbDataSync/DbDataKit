@@ -146,7 +146,9 @@ public sealed class HostNameCertificatesTests : IAsyncDisposable
         X509Certificate2? served = null;
         using var tcp = new TcpClient();
         await tcp.ConnectAsync("127.0.0.1", port, TestContext.Current.CancellationToken);
+        #pragma warning disable CA5359 // a test server with a certificate made for the test; the test checks what it serves, not who it is
         await using var tls = new SslStream(tcp.GetStream(), false, (_, certificate, _, _) =>
+        #pragma warning restore CA5359
         {
             served = certificate is null ? null : X509CertificateLoader.LoadCertificate(certificate.GetRawCertData());
             return true;
