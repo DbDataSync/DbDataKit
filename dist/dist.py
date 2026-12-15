@@ -433,12 +433,14 @@ def _ps(value):
 
 def bind_ps1(template, meta, repo):
     service = meta.get("service") or {}
+    rid = _windows_platform(meta)
     body = "\n".join([
         "$Bound = @{",
         f"  Product = {_ps(meta['product'])}",
         f"  DisplayName = {_ps(meta['displayName'])}",
         f"  Repo = {_ps(repo)}",
-        f"  Exe = {_ps(meta['platforms']['win-x64']['exe'])}",
+        f"  Rid = {_ps(rid)}",
+        f"  Exe = {_ps(meta['platforms'][rid]['exe'])}",
         f"  WindowsScope = {_ps(meta.get('windowsScope', 'user'))}",
         f"  Preserve = @({', '.join(_ps(p) for p in meta.get('preserve', []))})",
         f"  ServiceName = {_ps(service.get('name', ''))}",
@@ -495,7 +497,7 @@ def bind(args):
             target.write_text(json.dumps(manifest, indent=4) + "\n", encoding="utf-8", newline="\n")
             written.append(target.name)
 
-    if "win-x64" in meta["platforms"]:
+    if _windows_platform(meta):
         text = bind_ps1((HERE / "install.ps1").read_text(encoding="utf-8"), meta, args.repo)
         (out / "install.ps1").write_text(text, encoding="utf-8", newline="\n")
         written.append("install.ps1")

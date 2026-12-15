@@ -802,6 +802,65 @@ class PowerShellInstallerTests(DistTestCase):
         self.assertFalse(target.exists())
 
 
+META_X86 = dict(META, product="widget32", displayName="Widget (32-bit)", platforms={"win-x86": {"exe": "widget32.exe"}})
+
+
+class Win32BindTests(unittest.TestCase):
+    """A product whose only Windows platform is win-x86 gets an install.ps1 bound to its 32-bit zip and program, and no install.sh."""
+
+    def test_install_ps1_is_bound_to_the_platform_the_product_has(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = pathlib.Path(tmp)
+            bind(out, meta=META_X86)
+            ps1 = (out / "install.ps1").read_text()
+            self.assertIn("Rid = 'win-x86'", ps1)
+            self.assertIn("Exe = 'widget32.exe'", ps1)
+            self.assertFalse((out / "install.sh").exists())
+        with tempfile.TemporaryDirectory() as tmp:
+            out = pathlib.Path(tmp)
+            bind(out)
+            self.assertIn("Rid = 'win-x64'", (out / "install.ps1").read_text())
+
+    def test_the_template_takes_the_platform_from_the_bound_block(self):
+        text = (DIST / "install.ps1").read_text()
+        self.assertIn("$rid = $Bound.Rid", text)
+        self.assertNotIn("$rid = 'win-x64'", text)
+        # only a 64-bit program needs 64-bit Windows; a 32-bit one goes to Program Files (x86) where there is one
+        self.assertIn("if ($rid -eq 'win-x64' -and -not [Environment]::Is64BitOperatingSystem)", text)
+        self.assertIn("${env:ProgramFiles(x86)}", text)
+
+
+@unittest.skipUnless(PWSH, "pwsh not available")
+class Win32InstallerTests(unittest.TestCase):
+    """install.ps1 of a 32-bit program finds and installs the release's win-x86 zip."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = pathlib.Path(tempfile.mkdtemp(prefix="dist-x86-"))
+        bind(cls.tmp, meta=META_X86)
+        cls.gh = FakeGitHub()
+        cls.gh.add_release("widget32", "2026.2.2.0200", exe_payload=b"x86", rids=("win-x86",), platforms=META_X86["platforms"])
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.gh.close()
+        shutil.rmtree(cls.tmp, ignore_errors=True)
+
+    def run_ps(self, *args):
+        env = {k: v for k, v in os.environ.items() if k.upper() != "PSMODULEPATH"}
+        return subprocess.run([PWSH, "-NoProfile", "-File", str(self.tmp / "install.ps1"), "-ApiBase", self.gh.base, *args],
+                              capture_output=True, text=True, env=env)
+
+    def test_the_32_bit_zip_is_found_and_installed(self):
+        r = self.run_ps("-DryRun")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("widget32-v2026.2.2.0200-win-x86.zip", r.stdout)
+        target = self.tmp / "inst"
+        r = self.run_ps("-InstallDir", str(target), "-NoPath")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual((target / "widget32.exe").read_bytes(), b"x86")
+
+
 @unittest.skipUnless(PWSH, "pwsh not available")
 class ServiceTests(DistTestCase):
     """install.ps1's Windows service handling, with Get/Stop/Start-Service replaced by functions that write a log, and IsWindows forced on."""
