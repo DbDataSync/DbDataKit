@@ -134,7 +134,9 @@ public sealed class FlightSqlConnection : DbConnection
             // for a gateway with a self-signed or private-CA certificate. Not a global switch.
             handler.SslOptions = new SslClientAuthenticationOptions
             {
+                #pragma warning disable CA5359 // the operator's per-connection opt-out described above
                 RemoteCertificateValidationCallback = static (_, _, _, _) => true,
+                #pragma warning restore CA5359
             };
         }
         else if (_settings.CaFile is { } caFile)
@@ -212,7 +214,7 @@ public sealed class FlightSqlConnection : DbConnection
         {
             try
             {
-                await call.RequestStream.WriteAsync(new FlightHandshakeRequest(Google.Protobuf.ByteString.Empty, 0));
+                await call.RequestStream.WriteAsync(new FlightHandshakeRequest(Google.Protobuf.ByteString.Empty, 0), cancellationToken);
                 await call.RequestStream.CompleteAsync();
             }
             catch (Exception) when (!cancellationToken.IsCancellationRequested)

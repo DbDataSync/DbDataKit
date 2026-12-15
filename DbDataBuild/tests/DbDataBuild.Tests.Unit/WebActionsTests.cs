@@ -16,7 +16,7 @@ public sealed class WebActionsTests : IDisposable
     {
         public readonly List<List<string>> Calls = [];
         public bool WaitForStop;
-        public readonly ManualResetEventSlim Started = new();
+        public readonly TaskCompletionSource Started = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public bool SawStop;
         public IReadOnlyList<CommandInfo> Commands => new TuiCommand.CliHost(_ => null).Commands;
 
@@ -25,7 +25,7 @@ public sealed class WebActionsTests : IDisposable
             lock (Calls) Calls.Add([.. args]);
             if (!args.Contains("--apply-plan")) return new(0, "{\"command\":\"" + string.Join(' ', args.TakeWhile(a => !a.StartsWith('-'))) + "\"}", "");
             hooks?.Progress?.Invoke("step 1 of 2");
-            Started.Set();
+            Started.TrySetResult();
             if (WaitForStop) { var until = DateTime.UtcNow.AddSeconds(20); while (DateTime.UtcNow < until && hooks?.StopRequested?.Invoke() != true) Thread.Sleep(10); SawStop = hooks?.StopRequested?.Invoke() == true; }
             hooks?.Progress?.Invoke("step 2 of 2");
             return new(0, "{\"command\":\"connection deploy\",\"ok\":true,\"exit_code\":0}", "");
@@ -157,7 +157,7 @@ public sealed class WebActionsTests : IDisposable
         var s = Start(allowApply: true);
         var (_, body) = await Post(s, "/api/apply", Request(plan));
         var id = (string)JsonNode.Parse(body)!["job"]!;
-        Assert.True(host.Started.Wait(TimeSpan.FromSeconds(10)));
+        await host.Started.Task.WaitAsync(TimeSpan.FromSeconds(10));
         Assert.Equal(HttpStatusCode.Conflict, (await Post(s, "/api/apply", Request(plan))).Status);
         Assert.Equal(HttpStatusCode.OK, (await Post(s, "/api/job/stop?id=" + id, new { })).Status);
         var done = await Finished(s, id);

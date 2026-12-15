@@ -197,6 +197,7 @@ public static class GatewayManagementHost
                     var text = File.Exists(file) ? File.ReadAllText(file) : app.Services.GetRequiredService<Serving.PublishedDataSources>().Text(dataSource);
                     return text is null ? null : ownerNow(DbDataKit.Connections.ConnectionDefinitionLoader.LoadDatabaseConnection(text, dataSource + ".yaml").Definition?.ManagedBy);
                 }, audit, adoptions: adoptions, ruled: () => app.Services.GetRequiredService<Serving.RuledTables>(), ownerNow: ownerNow);
+        app.Lifetime.ApplicationStopped.Register(() => { semanticModels.Dispose(); entityModels.Dispose(); });
         var identities = new GatewayIdentities(configDirectory, management, provider.ReloadNow, () => app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<GatewayOptions>>().CurrentValue, audit, git);
         var activity = new GatewayActivity(app.Services.GetRequiredService<SessionStore>(), app.Services.GetRequiredService<ActiveQueries>(), app.Services.GetRequiredService<QueryLimits>(),
             app.Services.GetRequiredService<LoginThrottle>(), () => app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<GatewayOptions>>().CurrentValue, audit,
@@ -204,7 +205,7 @@ public static class GatewayManagementHost
             hostNames: () => app.Services.GetRequiredService<GatewayHostNames>().Current());
         var certificate = new GatewayCertificate(holder, () => app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<GatewayOptions>>().CurrentValue, dataDirectory, app.Services.GetRequiredService<RecentFailures>(), audit, group: app.Services.GetRequiredService<GroupCertificate>());
         // the state endpoints and the maintenance mode (plan 29b, C05). The Gateway has no loop that claims work (its serving is requests), so the gate has no hook: refusing requests is all it stops.
-        var stateApi = new StateManagement(new StateManagementOptions(
+        var stateApi = DisposedWhenStopped(app, new StateManagement(new StateManagementOptions(
             "dbdatakit-gateway", DbDataGateway.Server.Hosting.Cli.Program, "the gateway",
             () =>
             {
@@ -219,7 +220,7 @@ public static class GatewayManagementHost
             DbDataGateway.Server.State.GatewayState.Modules, DbDataGateway.Server.State.GatewayState.ScopeOf(), maintenance,
             new StateAuditSink(app.Services.GetRequiredService<DbDataKit.State.StateDatabase>(), DbDataGateway.Server.State.GatewayState.ServiceId),
             instanceId, GatewayHost.Version, app.Services.GetRequiredService<DbDataGateway.Server.State.ServingInstanceLease>(), Move: true,
-            SecretSamples: DbDataGateway.Server.State.GatewayStateSecrets.For(() => options)));
+            SecretSamples: DbDataGateway.Server.State.GatewayStateSecrets.For(() => options))));
         // the result cache's calls (plan 24a UC13, UC16); a change a producer reports is mapped to what this Gateway serves by its lineage graph
         var servingCache = app.Services.GetRequiredService<DbDataGateway.Server.Serving.GatewayCache>();
         var cacheApi = new GatewayCacheManagement(servingCache, () => management.BuildLineage(), instanceId, audit, app.Services.GetService<DbDataGateway.Server.State.ServingCacheEpochStore>(), access: app.Services.GetRequiredService<Serving.GatewayAccess>());
@@ -265,11 +266,11 @@ public static class GatewayManagementHost
             export: new GatewayExportManagement(new Export.ExportInstaller(Export.ExportInstaller.DefaultFetcher(), dataDirectory, GatewayHost.Version),
                 () => app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<GatewayOptions>>().CurrentValue, dataDirectory, serverSettings, audit),
             entityModels: entityModels,
-            apps: new GatewayApps(DbDataGateway.Server.Serving.ServingKinds.StoreOf(state), () => HomeApprovers.Open(state, app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<GatewayOptions>>().CurrentValue), audit,
+            apps: DisposedWhenStopped(app, new GatewayApps(DbDataGateway.Server.Serving.ServingKinds.StoreOf(state), () => HomeApprovers.Open(state, app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<GatewayOptions>>().CurrentValue), audit,
                 appsAddress: () => { var current = app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<GatewayOptions>>().CurrentValue; return GatewayModules.Has(current, GatewayModules.Apps) ? GatewayAppsModule.PublicUrlOf(current, app.Services.GetRequiredService<GatewayHostNames>()) : null; },
                 instanceSaved: name => AppClient(app, state, name, remove: false), instanceRemoved: name => AppClient(app, state, name, remove: true),
                 addressVerifier: new Serving.AppAddressVerifier(() => app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<GatewayOptions>>().CurrentValue, () => app.Services.GetRequiredService<GatewayHostNames>().Current(),
-                    reference => app.Services.GetRequiredService<Secrets.SecretsRuntime>().ResolveSecret("Gateway:Apps:Addresses", reference))),
+                    reference => app.Services.GetRequiredService<Secrets.SecretsRuntime>().ResolveSecret("Gateway:Apps:Addresses", reference)))),
             hostNames: new GatewayHostNamesManagement(app.Services.GetRequiredService<PublicCertificates>(), holder,
                 () => app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<GatewayOptions>>().CurrentValue, audit));
         if (audit.ImportFile(dataDirectory) is > 0 and var imported)
@@ -355,6 +356,13 @@ public static class GatewayManagementHost
 
     /// <summary>A local-channel message is <c>{"method":"GET","path":"/api/v1/config","body":"..."}</c>; the answer is <c>{"status":200,"body":{...}}</c>. The operating system decided who could connect, so the caller holds every role.</summary>
     // the identity home's client of an app instance follows the instance (plan 26 AP19); a failure here never fails the save: the apps module makes the missing ones when it starts
+    /// <summary><paramref name="value"/>, disposed once the application has stopped (its requests are over by then).</summary>
+    private static T DisposedWhenStopped<T>(WebApplication app, T value) where T : IDisposable
+    {
+        app.Lifetime.ApplicationStopped.Register(value.Dispose);
+        return value;
+    }
+
     private static void AppClient(WebApplication app, DbDataKit.State.StateDatabase state, string instance, bool remove)
     {
         try

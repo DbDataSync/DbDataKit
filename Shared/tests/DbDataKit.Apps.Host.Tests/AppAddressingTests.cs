@@ -105,7 +105,9 @@ public sealed class AppAddressingTests : IAsyncLifetime
                 await socket.ConnectAsync(new IPEndPoint(IPAddress.Loopback, connectTo ?? app.Urls.Select(u => new Uri(u).Port).First()), token);
                 return new NetworkStream(socket, ownsSocket: true);
             },
+            #pragma warning disable CA5359 // a test server with a certificate made for the test; the test checks what it serves, not who it is
             SslOptions = new SslClientAuthenticationOptions { RemoteCertificateValidationCallback = (_, certificate, _, _) => { seen?.Add(new X509Certificate2(certificate!).GetNameInfo(X509NameType.DnsName, false)); return true; } },
+            #pragma warning restore CA5359
         };
         return new HttpClient(handler);
     }

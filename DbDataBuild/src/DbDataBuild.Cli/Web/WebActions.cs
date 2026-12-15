@@ -13,7 +13,7 @@ namespace DbDataBuild.Cli.Web;
 /// id and target typed back, and each allowance (risky steps, each object with a destructive step) named. The server checks them against the plan file it reads itself, and refuses an allowance the plan
 /// does not need. An apply is a background job the page follows and can ask to stop between steps (the same hook the terminal interface uses).
 /// </summary>
-internal sealed class WebActions(string projectRoot, ICommandHost host, SemaphoreSlim oneCommandAtATime, bool allowApply)
+internal sealed class WebActions(string projectRoot, ICommandHost host, Lock oneCommandAtATime, bool allowApply)
 {
     public const string AnswersFile = ".dbdatabuild/web-answers.yml";
 
@@ -97,14 +97,14 @@ internal sealed class WebActions(string projectRoot, ICommandHost host, Semaphor
 
         _ = Task.Run(() =>
         {
-            oneCommandAtATime.Wait();
+            using var oneAtATime = oneCommandAtATime.EnterScope();
             try
             {
                 var result = host.Run(argv, new RunHooks(Progress: line => { lock (job.Lines) job.Lines.Add(line); }, StopRequested: () => job.StopAsked));
                 job.Exit = result.Exit; job.Output = result.Out; job.Errors = result.Err;
             }
             catch (Exception ex) { job.Exit = CliApp.ExitInternal; job.Errors = $"The apply failed with {ex.GetType().Name}. Statements already sent to the target are in the statement log."; }
-            finally { job.Done = true; oneCommandAtATime.Release(); }
+            finally { job.Done = true; }
         });
         return (202, "application/json; charset=utf-8", new JsonObject { ["job"] = job.Id }.ToJsonString());
     }

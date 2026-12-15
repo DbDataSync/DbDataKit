@@ -31,7 +31,7 @@ public static class LibraryResolution
     public static async Task<Closure> RestoreAsync(string libraryDir, IReadOnlyList<PackageRef> packages, string? source, CancellationToken cancellationToken = default, string lockFileName = LockFileName, IReadOnlyList<string>? rids = null)
     {
         var pins = LockFile.Read(LockPath(libraryDir, lockFileName), DisplayName(libraryDir, lockFileName));
-        var resolver = new PackageResolver(Options(libraryDir, [new PackageSource(source ?? DefaultSource)], offline: false, pins, rids));
+        using var resolver = new PackageResolver(Options(libraryDir, [new PackageSource(source ?? DefaultSource)], offline: false, pins, rids));
         var closure = await resolver.ResolveAsync(packages.Select(p => PackageRequest.Exact(p.Id, p.Version)), cancellationToken).ConfigureAwait(false);
         pins.Replace(closure.Packages);
         pins.Write(LockPath(libraryDir, lockFileName));
@@ -39,10 +39,10 @@ public static class LibraryResolution
     }
 
     /// <summary>Resolves from what is already in the library's store (and checks it against <c>library.lock</c>); throws <see cref="PackageResolutionException"/> when something is missing.</summary>
-    public static Task<Closure> LoadAsync(string libraryDir, IReadOnlyList<PackageRef> packages, CancellationToken cancellationToken = default, string lockFileName = LockFileName, IReadOnlyList<string>? rids = null)
+    public static async Task<Closure> LoadAsync(string libraryDir, IReadOnlyList<PackageRef> packages, CancellationToken cancellationToken = default, string lockFileName = LockFileName, IReadOnlyList<string>? rids = null)
     {
         var pins = LockFile.Read(LockPath(libraryDir, lockFileName), DisplayName(libraryDir, lockFileName));
-        var resolver = new PackageResolver(Options(libraryDir, [], offline: true, pins, rids));
-        return resolver.ResolveAsync(packages.Select(p => PackageRequest.Exact(p.Id, p.Version)), cancellationToken);
+        using var resolver = new PackageResolver(Options(libraryDir, [], offline: true, pins, rids));
+        return await resolver.ResolveAsync(packages.Select(p => PackageRequest.Exact(p.Id, p.Version)), cancellationToken).ConfigureAwait(false);
     }
 }

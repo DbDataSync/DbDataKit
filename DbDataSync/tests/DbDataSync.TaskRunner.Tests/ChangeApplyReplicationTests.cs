@@ -28,6 +28,7 @@ namespace DbDataSync.TaskRunner.Tests;
 /// (<c>DBDATAKIT_TEST_POSTGRES_LOGICAL</c>, or the <c>DBDATAKIT_TEST_POSTGRES</c> of <c>env dbdatakit</c>).
 /// </summary>
 [Trait("Category", "Integration")]
+[System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1001", Justification = "xUnit calls DisposeAsync (IAsyncLifetime), which disposes these fields in the order the teardown needs.")]
 public sealed class ChangeApplyReplicationTests : IAsyncLifetime
 {
     private static readonly GitAuthor Author = new("Test", "test@example.com");
@@ -73,6 +74,7 @@ public sealed class ChangeApplyReplicationTests : IAsyncLifetime
 
     public async Task DisposeAsync()
     {
+        _logs?.Dispose();
         if (_target is not null) await _target.DisposeAsync(_targetTable);
         _source.Dispose();
         await using var bootstrap = new SqlConnection(SqlServer);

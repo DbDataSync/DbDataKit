@@ -119,7 +119,7 @@ public sealed class DescriptorDialect : SqlDialect
         (RowLimitStyle.TopN, false) => ($"TOP ({ParameterReference(parameterName)}) ", ""),
         (RowLimitStyle.OffsetFetch, true) => base.RenderTieSafeRowLimit(parameterName),
         (RowLimitStyle.OffsetFetch, false) => ("", $"\nFETCH FIRST {ParameterReference(parameterName)} ROWS ONLY"),
-        _ => throw new ArgumentOutOfRangeException(nameof(_rowLimitStyle), _rowLimitStyle, "Unknown row-limit style."),
+        _ => throw new InvalidOperationException($"Unknown row-limit style {_rowLimitStyle}."),
     };
 
     /// <summary>The non-tie-safe sibling of <see cref="RenderTieSafeRowLimit"/> above — see the base
@@ -132,7 +132,7 @@ public sealed class DescriptorDialect : SqlDialect
         RowLimitStyle.LimitOffset => ("", $"\nLIMIT {n}"),
         RowLimitStyle.TopN => ($"TOP ({n}) ", ""),
         RowLimitStyle.OffsetFetch => base.RenderRowLimit(n),
-        _ => throw new ArgumentOutOfRangeException(nameof(_rowLimitStyle), _rowLimitStyle, "Unknown row-limit style."),
+        _ => throw new InvalidOperationException($"Unknown row-limit style {_rowLimitStyle}."),
     };
 
     /// <summary>

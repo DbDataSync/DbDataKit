@@ -36,7 +36,7 @@ public sealed class SecretNotSetException(string reference, Exception? inner = n
 /// Gets and keeps the access token of OAuth 2 client credentials (plan 27a IX02). The token is cached until shortly before it expires (<see cref="Skew"/>); a caller that was refused with it asks for a new one with <c>stale</c> naming the one it used, and
 /// when another caller already replaced it that one is used: <b>an expired token is refreshed once</b>, however many callers meet the expiry together. A refusal of the client (a wrong id or secret) is a permanent login failure and nothing is cached.
 /// </summary>
-internal sealed class OAuthTokenSource(SignInSpec spec, ISecretResolver secrets, HttpMessageInvoker invoker, TimeProvider time) : ITokenSource
+internal sealed class OAuthTokenSource(SignInSpec spec, ISecretResolver secrets, HttpMessageInvoker invoker, TimeProvider time) : ITokenSource, IDisposable
 {
     public static readonly TimeSpan Skew = TimeSpan.FromSeconds(30);
 
@@ -46,6 +46,8 @@ internal sealed class OAuthTokenSource(SignInSpec spec, ISecretResolver secrets,
 
     /// <summary>How many times the token address was called: what a test counts.</summary>
     public int Fetches { get; private set; }
+
+    public void Dispose() => _gate.Dispose();
 
     public async Task<(string Token, bool Fresh)> GetAsync(string? stale, CancellationToken ct)
     {

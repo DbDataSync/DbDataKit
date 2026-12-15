@@ -26,7 +26,7 @@ namespace DbDataKit.Runner.Triggers;
 /// </list>
 /// A paused task is not started by a trigger: its after-run events are dropped (as a schedule's times are), its webhooks and files wait for it.
 /// </summary>
-public sealed class TriggerEngine
+public sealed class TriggerEngine : IDisposable
 {
     public const string AfterRunTrigger = "after_run";
     public const string WebhookTrigger = "webhook";
@@ -47,6 +47,8 @@ public sealed class TriggerEngine
     private readonly ConcurrentDictionary<string, byte> _seenFiles = new(StringComparer.Ordinal);
     private IReadOnlyList<SchedulerProblem> _problems = [];
     private IReadOnlyList<TriggerStatus> _statuses = [];
+
+    public void Dispose() => _gate.Dispose();
 
     public TriggerEngine(StateDatabase database, string service, ITriggerHost host, TriggerOptions? options = null, ILogger? log = null)
     {
