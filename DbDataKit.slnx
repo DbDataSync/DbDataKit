@@ -348,6 +348,12 @@
     <Project Path="DbDataHost/tests/DbDataHost.Tests/DbDataHost.Tests.csproj" />
     <Project Path="DbDataHost/tests/DbDataHost.Tests.Service/DbDataHost.Tests.Service.csproj" />
   </Folder>
+  <Folder Name="/DbDataOdbcProxy/src/">
+    <Project Path="DbDataOdbcProxy/src/DbDataOdbcProxy/DbDataOdbcProxy.csproj" />
+  </Folder>
+  <Folder Name="/DbDataOdbcProxy/tests/">
+    <Project Path="DbDataOdbcProxy/tests/DbDataOdbcProxy.Tests/DbDataOdbcProxy.Tests.csproj" />
+  </Folder>
   <Folder Name="/DbDataSandbox/src/">
     <Project Path="DbDataSandbox/src/DbDataSandbox/DbDataSandbox.csproj" />
     <Project Path="DbDataSandbox/src/DbDataSandbox.Relay/DbDataSandbox.Relay.csproj" />

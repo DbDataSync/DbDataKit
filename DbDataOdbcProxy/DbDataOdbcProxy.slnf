@@ -1,0 +1,9 @@
+{
+  "solution": {
+    "path": "../DbDataKit.slnx",
+    "projects": [
+      "DbDataOdbcProxy/src/DbDataOdbcProxy/DbDataOdbcProxy.csproj",
+      "DbDataOdbcProxy/tests/DbDataOdbcProxy.Tests/DbDataOdbcProxy.Tests.csproj"
+    ]
+  }
+}

@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <!-- The ODBC proxy as a Windows service. One program, built twice: for win-x64 as dbdatakit-proxy-x64 and for win-x86 as dbdatakit-proxy-x32, each
+       self-contained, so a machine needs no .NET runtime of either bitness. A build with no runtime identifier (development, the tests) is the 64-bit
+       program. The program knows which of the two it is from the bitness of its own process.
+       Design: docs/odbc-proxy.md#the-proxy-as-a-windows-service -->
+  <PropertyGroup>
+    <AssemblyName>dbdatakit-proxy-x64</AssemblyName>
+    <AssemblyName Condition="'$(RuntimeIdentifier)' == 'win-x86'">dbdatakit-proxy-x32</AssemblyName>
+    <RootNamespace>DbDataOdbcProxy</RootNamespace>
+    <Description>The ODBC proxy: a Windows service that reads data sources through the machine's ODBC drivers, read-only, for the services of a paired console.</Description>
+    <IsPackable>false</IsPackable>
+    <InvariantGlobalization>false</InvariantGlobalization>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" />
+    <PackageReference Include="Microsoft.Extensions.Hosting.Systemd" />
+    <DbDataKitReference Include="Cli" />   <!-- the shared noun-verb grammar -->
+    <DbDataKitReference Include="Hosting" />   <!-- the shared host: service mode, drain, /health and /version -->
+    <DbDataKitReference Include="Hosting.Abstractions" />
+    <DbDataKitReference Include="Hosting.Certificates" />   <!-- the self-signed certificate, its password protected with DPAPI -->
+    <DbDataKitReference Include="Hosting.Cli" />   <!-- service install and the rest, as the suite's services register -->
+    <DbDataKitReference Include="Hosting.Startup" />   <!-- the startup sequence of server run and its startup-failure file -->
+    <DbDataKitReference Include="Hosting.WindowsService" />
+    <DbDataKitReference Include="Security.Acl" />
+    <DbDataKitReference Include="OdbcProxy" />   <!-- the proxy's protocol: its Flight server and the credential check -->
+    <DbDataKitReference Include="Web" />   <!-- pairing, the join, key rotation, the version header and the token check -->
+    <InternalsVisibleTo Include="DbDataOdbcProxy.Tests" />
+  </ItemGroup>
+</Project>
