@@ -29,20 +29,20 @@ public sealed partial class ConsoleSingleServer(string directory, Func<string, s
         if (!CanMakeTokens) throw new InvalidOperationException($"The console in {Directory} has no certificate yet: it makes one at its first start.");
         var listen = ListenPorts.ReadPinned(ConsoleState.SettingsFileIn(Directory))
                      ?? throw new InvalidOperationException($"The console in {Directory} has not written its address to {ConsoleState.SettingsFileIn(Directory)} yet.");
+        // the server is on this machine: it reaches the console at the address the console listens on
+        var address = ServerJoin.AddressFor(listen);
+        var path = ServerJoin.RequestPath(member.DataFolder);
+        // the console's own command reads its certificate, whose password is in the console's store: this process never loads it
+        if (account is not null)
+        {
+            JoinRequestFile.WriteText(path, InviteAs(account, product, address));
+            return path;
+        }
         string fingerprint;
         try { fingerprint = PairingProof.CertificateFingerprint(ConsoleHost.Certificate(Directory)); }
         catch (Exception ex) when (ex is System.Security.Cryptography.CryptographicException)
         {
             throw new InvalidOperationException($"The console's certificate in {Directory} cannot be read: {ex.Message}", ex);
-        }
-
-        // the server is on this machine: it reaches the console at the address the console listens on
-        var address = ServerJoin.AddressFor(listen);
-        var path = ServerJoin.RequestPath(member.DataFolder);
-        if (account is not null)
-        {
-            JoinRequestFile.WriteText(path, InviteAs(account, product, address));
-            return path;
         }
         var state = ConsoleState.Open(Directory, ConsoleState.Resolve(Directory, environment).Settings, environment);
         var user = Environment.UserName;
