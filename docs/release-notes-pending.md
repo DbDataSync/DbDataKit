@@ -1042,3 +1042,13 @@ console's `images` job runs it and checks that the apps host serves the sample c
 `install.sh` now puts each file of a package beside the installed one and renames it into place, instead of writing into the installed file. A
 program that runs from the old files, such as the host service under its unit, keeps running through a second install; before, the install wrote
 into the files under it and it could crash. The new files take effect at the program's next start.
+
+## The password of a server's own certificate is in its secret store
+
+- **Changed: the console, the Workspace, the Runner and the Gateway keep the password of their self-signed certificate in their own secret store
+  (`dbdatakit:server:tls:pfx-password`; the Gateway's public certificate under `dbdatakit:server:tls:public-pfx-password`), never in a file.** At
+  its first start after the upgrade, a service that finds the old file (`tls-pfx-password` beside `tls.pfx`, or the Gateway's
+  `dbdatagateway-selfsigned.pfx.pwd` and `dbdatagateway-public-selfsigned.pfx.pwd`) moves the password into the store, deletes the file and logs
+  it; the certificate stays the same. A Gateway's PFX written with an empty password by an early version is no longer re-encrypted: the Gateway
+  makes a new certificate. What to do: nothing, unless a Gateway still had an empty-password PFX; then pair its consoles again. A backup of a
+  service's volume needs its `secrets/` folder and the store's key to open the certificate.
