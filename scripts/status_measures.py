@@ -1,12 +1,11 @@
-"""How the work goes: five weekly measures for the status page, and the 14 days before and after each change of the working instructions.
+"""How the work goes: six weekly measures for the status page, and the 14 days before and after each change of the working instructions.
 
 scripts/status_page.py calls `section(...)`; nothing here is a command of its own. Every number comes from the git history of the checkout and
 from the GitHub REST API (`gh api`), never from anything a person fills in:
 
-  origin     each new task row, by the commit that added it to a subject file: an owner's answer ("answered by the owner" in the message), CI
-             (a row of the subject CI added by a commit that names a flake or a fix, or a row naming docs/ci-flakes.md), a follow-up of a
-             task (the message starts with another task's id), new work (the message starts with "Planning:", a subject's slug and a colon,
-             or the row's own id), unknown
+  origin     each new task row, by the commit that added it to a subject file: the owner (the message holds one of the owner's markers that
+             scripts/check_plans.py reads, "(approved by the owner)" or "answered by the owner"), a follow-up of a task (the message starts with
+             another task's id), new work (the message starts with "Planning:", a subject's slug and a colon, or the row's own id), unknown
   rework     each answered proposal (a commit "<ids>: answered by the owner: <answer>"): confirmed when the answer says confirmed, as built,
              agreed or as it is, or names the option the proposal said was built; changed when it names another option or says something else;
              unknown when it gives no answer, or names an option and the proposal's built option cannot be read
@@ -17,6 +16,11 @@ from the GitHub REST API (`gh api`), never from anything a person fills in:
              PROMOTED_FROM below)
   lead time  each task (the commits whose message starts with its id): days from its first commit to the moment main held it (the merge of a
              pull request into main, or the promotion run that brought a merge into dev; API)
+  flakes     the flaky tests: each entry added to docs/ci-flakes.md (found), each entry whose Fix cell first says "fix merged" (fixed, with
+             the days to the fix from its First seen date, or from the commit that added it when that is earlier), the entries open at the
+             end of each week; the commits whose message holds "Flaky test:" and the lines they changed; the CI jobs that retried a test (the
+             retry-report-* artifacts the API still holds; a job that retried nothing uploads none) and the reruns of the review pull requests'
+             runs (the reviewer reruns a job only when its failure matches an entry of docs/ci-flakes.md)
 
 Design: docs/ci-lessons.md#how-the-work-goes
 """
@@ -36,16 +40,20 @@ import promotion
 UTC = datetime.timezone.utc
 WINDOW = datetime.timedelta(days=14)
 INSTRUCTION_PATHS = ("CLAUDE.md", "planning/ROLES.md", ".claude/agents/")
-ORIGINS = ("answer", "CI", "follow-up", "new work", "unknown")
+ORIGINS = ("owner", "follow-up", "new work", "unknown")
 VERDICTS = ("confirmed", "changed", "unknown")
 API_ERRORS = (subprocess.CalledProcessError, OSError, ValueError, KeyError, TypeError, zipfile.BadZipFile)
 
 ANSWERED = re.compile(r"(?<!not )answered by the owner", re.I)
+# A commit that adds a task row the owner asked for carries one of these (check_plans.OWNER_MARKERS); "not answered by the owner" is not one.
+OWNER = re.compile("|".join(r"(?<!not )" + re.escape(m) for m in check_plans.OWNER_MARKERS), re.I)
+FLAKES_FILE = "docs/ci-flakes.md"
+FLAKY_COMMIT = "Flaky test:"
+FIX_MERGED = re.compile(r"^\s*fix merged\b", re.I)
 TASK_ID = re.compile(r"\b([A-Z][A-Z0-9]*)-(\d+)\b")
 LEADING_TASK = re.compile(r"^([A-Z][A-Z0-9]*-\d+)\b")
 SLUG_PREFIX = re.compile(r"^([A-Z][A-Z0-9]*):")
 PROPOSAL_REF = re.compile(r"\b(?:([A-Z][A-Z0-9]*)-)?P(\d+)\b")
-CI_COMMIT = re.compile(r"\bflak|\bfix", re.I)
 CONFIRMED = re.compile(r"\bconfirm|\bfine\b|\bas built\b|\bagreed?\b|\bas (?:it )?is\b|\bkeep (?:it |them )?as\b", re.I)
 AS_RECOMMENDED = re.compile(r"\brecommend|\bas (?:you )?proposed\b", re.I)
 NAMED_OPTION = re.compile(r"\boption\s+\(?([0-9]+|[A-Za-z])\b", re.I)
@@ -142,10 +150,8 @@ def proposal_sections(text):
 def classify(message, slug, ident, row):
     """The origin of a task row added by a commit with this message."""
     subject = message.splitlines()[0] if message else ""
-    if ANSWERED.search(message):
-        return "answer"
-    if "docs/ci-flakes.md" in row or (slug == "CI" and CI_COMMIT.search(subject)):
-        return "CI"
+    if OWNER.search(message):
+        return "owner"
     lead = LEADING_TASK.match(subject)
     if lead and lead.group(1) != ident:
         return "follow-up"
@@ -412,14 +418,92 @@ def promotion_runs(api, since):
 
 
 def ci_rounds(api, branch, start, end):
-    """The CI rounds of a pull request's branch between start and end: each head commit CI ran on for the pull request, plus each rerun."""
+    """(rounds, reruns) of a pull request's branch between start and end: the rounds are each head commit CI ran on for the pull request,
+    plus each rerun."""
     runs = api.pages(f"actions/runs?branch={urllib.parse.quote(branch, safe='')}&event=pull_request", "workflow_runs")
     attempts = {}
     for r in runs:
         when = parse_time(r["created_at"])
         if start - datetime.timedelta(hours=1) <= when <= end + datetime.timedelta(minutes=10):
             attempts[r["head_sha"]] = max(attempts.get(r["head_sha"], 1), int(r.get("run_attempt") or 1))
-    return len(attempts) + sum(a - 1 for a in attempts.values())
+    reruns = sum(a - 1 for a in attempts.values())
+    return len(attempts) + reruns, reruns
+
+
+# ---- (6) flaky tests ----
+
+def flake_rows(text):
+    """{test cell: (first seen date or None, fix cell)} of the table of docs/ci-flakes.md."""
+    out = {}
+    for line in text.splitlines():
+        if not line.startswith("| ") or line.startswith("| ---") or line.startswith("| Test |"):
+            continue
+        cells = [c.strip() for c in re.split(r"(?<!\\)\|", line.strip().strip("|"))]
+        if len(cells) < 4:
+            continue
+        seen = None
+        if re.fullmatch(r"\d{4}-\d{2}-\d{2}", cells[-2]):
+            seen = datetime.datetime.strptime(cells[-2], "%Y-%m-%d").replace(tzinfo=UTC)
+        out[cells[0]] = (seen, cells[-1])
+    return out
+
+
+def flake_events(root, ref, read):
+    """[(time, kind, value)]: flake found (1), flake fixed (days open), flake span ((found, closed or None)) for each entry of
+    docs/ci-flakes.md, from the commits of ref that changed it, oldest first. An entry closes when its fix merged or it left the file."""
+    events, found, fixed, closed = [], {}, set(), {}
+    text = git(root, "log", "--no-merges", "--topo-order", "--reverse", "--raw", "--no-renames", "--no-abbrev",
+               "--format=%x1e%H%x1f%ct%x1f", ref, "--", FLAKES_FILE)
+    before = {}
+    for record in text.split("\x1e")[1:]:
+        _, ct, raw = record.split("\x1f", 2)
+        when = stamp(ct)
+        blob = None
+        for line in raw.splitlines():
+            if line.startswith(":") and line.split("\t", 1)[1] == FLAKES_FILE:
+                new = line.split("\t", 1)[0].split()[3]
+                blob = None if set(new) == {"0"} else new
+        rows = flake_rows(read(blob)) if blob else {}
+        for test, (seen, fix) in rows.items():
+            if test not in found:
+                found[test] = (when, seen)
+                events.append((when, "flake found", 1))
+            if test not in fixed and FIX_MERGED.match(fix):
+                fixed.add(test)
+                start = min(t for t in found[test] if t is not None)
+                events.append((when, "flake fixed", max(0.0, (when - start).total_seconds() / 86400)))
+                closed.setdefault(test, when)
+        for test in set(before) - set(rows):
+            closed.setdefault(test, when)
+        before = rows
+    events += [(start, "flake span", (start, closed.get(test))) for test, (start, _) in found.items()]
+    return events
+
+
+def flaky_commits(root, ref):
+    """[(time, "flaky commit", lines changed)] of the commits of ref, merges left out, whose message holds "Flaky test:"."""
+    out = []
+    text = git(root, "log", "--no-merges", "--numstat", "--format=%x1e%H%x1f%ct%x1f%B%x1f", ref)
+    for record in text.split("\x1e")[1:]:
+        _, ct, message, stat = record.split("\x1f", 3)
+        if FLAKY_COMMIT not in message:
+            continue
+        lines = 0
+        for line in stat.splitlines():
+            parts = line.split("\t")
+            if len(parts) == 3:
+                lines += sum(int(n) for n in parts[:2] if n.isdigit())
+        out.append((stamp(ct), "flaky commit", lines))
+    return out
+
+
+def retried_jobs(api, since):
+    """[(time, "retry", 1)] of the retry reports (artifacts retry-report-*) the API still holds since `since`, and the time of the oldest
+    artifact it holds (None when it holds none): weeks before that cannot be counted."""
+    items = api.pages("actions/artifacts?", "artifacts", stop=lambda a: parse_time(a["created_at"]) < since)
+    times = [parse_time(a["created_at"]) for a in items]
+    events = [(parse_time(a["created_at"]), "retry", 1) for a in items if a["name"].startswith(promotion.REPORT_PREFIX)]
+    return events, (min(times) if times else None)
 
 
 # ---- the events and their sums ----
@@ -430,7 +514,8 @@ def hours(delta):
 
 def collect(root, ref="HEAD", main_ref="refs/remotes/origin/main", api=None, since=None, read=None, fetch=None):
     """(events, notes): every event the measures count, as (time, kind, value) with kind row (origin), proposal (verdict), review
-    ({hours, rounds, tasks}), promotion (wait hours), failed promotion, task (lead days); notes say what could not be read."""
+    ({hours, rounds, reruns, tasks}), promotion (wait hours), failed promotion, task (lead days), and the flaky tests' (flake_events,
+    flaky_commits, retried_jobs); notes say what could not be read."""
     graph_refs = {}
     for name in (ref, main_ref):
         code, out = plan_status.git(root, "rev-parse", "--verify", "--quiet", name + "^{commit}")
@@ -445,6 +530,7 @@ def collect(root, ref="HEAD", main_ref="refs/remotes/origin/main", api=None, sin
     rows, backlog = new_rows(changes, read)
     events += [(when, "row", origin) for when, origin, _, _ in rows]
     events += [(when, "proposal", v) for when, v, _, _ in answered(graph, changes, read, root)]
+    events += flake_events(root, ref, read) + flaky_commits(root, ref)
     since = since or (changes[0][1] if changes else datetime.datetime.now(UTC))
 
     pulls = pull_merges(root, graph, since - WINDOW)
@@ -453,7 +539,7 @@ def collect(root, ref="HEAD", main_ref="refs/remotes/origin/main", api=None, sin
     task_of = {c.sha: ident for ident, cs in tasks.items() for c in cs}
     for r in reviews:
         r["tasks"] = len({task_of[s] for s in r["commits"] if s in task_of})
-        r["rounds"] = None
+        r["rounds"] = r["reruns"] = None
 
     into_next, promotions, failed = None, [], []
     if api is None:
@@ -465,15 +551,21 @@ def collect(root, ref="HEAD", main_ref="refs/remotes/origin/main", api=None, sin
             failed = [created for run, created, _ in runs if run.get("conclusion") == "failure"]
             promotions = sorted((ended, run["head_sha"]) for run, _, ended in runs if run.get("conclusion") == "success" and run["head_sha"] in graph)
             with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
-                for r, rounds in zip(reviews, pool.map(lambda r: ci_rounds(api, r["branch"], r["first"], r["merged"]), reviews)):
-                    r["rounds"] = rounds
+                for r, (rounds, reruns) in zip(reviews, pool.map(lambda r: ci_rounds(api, r["branch"], r["first"], r["merged"]), reviews)):
+                    r["rounds"], r["reruns"] = rounds, reruns
+            retries, oldest = retried_jobs(api, since - WINDOW)
+            events += retries
+            if oldest is not None:
+                events.append((oldest, "retry start", 1))
         except API_ERRORS as error:
             notes.append(f"the GitHub API could not be read: {promotion._cell(error, 300)}")
             into_next, promotions, failed = None, [], []
+            events = [e for e in events if e[1] not in ("retry", "retry start")]
             for r in reviews:
-                r["rounds"] = None
+                r["rounds"] = r["reruns"] = None
     for r in reviews:
-        events.append((r["merged"], "review", {"hours": hours(r["merged"] - r["first"]), "rounds": r["rounds"], "tasks": r["tasks"]}))
+        events.append((r["merged"], "review", {"hours": hours(r["merged"] - r["first"]), "rounds": r["rounds"], "reruns": r["reruns"],
+                                               "tasks": r["tasks"]}))
     events += [(when, "failed promotion", 1) for when in failed]
 
     if into_next is not None:
@@ -526,12 +618,16 @@ def summary(events, start, end):
 
     rows, props, reviews = of("row"), of("proposal"), of("review")
     rounds = [r["rounds"] for r in reviews if r["rounds"] is not None]
+    reruns = [r["reruns"] for r in reviews if r["reruns"] is not None]
+    retry_start = [t for t, k, _ in events if k == "retry start"]
+    spans = [v for _, k, v in events if k == "flake span"]
+    fixed = of("flake fixed")
     origin = {o: sum(1 for r in rows if r == o) for o in ORIGINS}
     verdicts = {v: sum(1 for p in props if p == v) for v in VERDICTS}
     decided = verdicts["confirmed"] + verdicts["changed"]
     return {
         "rows": len(rows), **{f"origin {o}": n for o, n in origin.items()},
-        "follow-up share": (origin["answer"] + origin["CI"] + origin["follow-up"]) / len(rows) if rows else None,
+        "follow-up share": (origin["owner"] + origin["follow-up"]) / len(rows) if rows else None,
         "proposals": len(props), **verdicts, "rework": verdicts["changed"] / decided if decided else None,
         "reviews": len(reviews), "review hours": statistics.median(r["hours"] for r in reviews) if reviews else None,
         "rounds": float(statistics.mean(rounds)) if rounds else None,
@@ -539,6 +635,11 @@ def summary(events, start, end):
         "promotions": len(of("promotion")), "wait hours": statistics.median(of("promotion")) if of("promotion") else None,
         "failed promotions": len(of("failed promotion")),
         "tasks": len(of("task")), "lead days": statistics.median(of("task")) if of("task") else None,
+        "flakes found": len(of("flake found")), "flakes fixed": len(fixed), "days open": statistics.median(fixed) if fixed else None,
+        "flakes open": sum(1 for s, e in spans if s < end and (e is None or e >= end)),
+        "flaky commits": len(of("flaky commit")), "flaky lines": sum(of("flaky commit")),
+        "retried jobs": len(of("retry")) if retry_start and end > retry_start[0] else None,
+        "reruns": sum(reruns) if reruns or not reviews else None,
     }
 
 
@@ -579,7 +680,7 @@ def chart(mermaid_xy, title, labels, series, y_title):
 
 COMPARED = (
     ("New task rows", "rows", {}),
-    ("Of them follow-ups (answer, CI, task)", "follow-up share", {"percent": True}),
+    ("Of them follow-ups (owner, task)", "follow-up share", {"percent": True}),
     ("Proposals answered", "proposals", {}),
     ("Answered otherwise than built", "rework", {"percent": True}),
     ("Review pull requests", "reviews", {}),
@@ -590,7 +691,21 @@ COMPARED = (
     ("Promotion runs that failed", "failed promotions", {}),
     ("Tasks on main", "tasks", {}),
     ("Lead time in days (median)", "lead days", {}),
+    ("Flaky tests found", "flakes found", {}),
+    ("Flaky tests fixed", "flakes fixed", {}),
+    ("Lines changed by Flaky test: commits", "flaky lines", {}),
+    ("CI jobs that retried a test", "retried jobs", {}),
 )
+
+
+def headline(events, now):
+    """One line for the top of the status page: the new task rows of this week and of the week before, by origin."""
+    this = datetime.datetime.combine(monday(now), datetime.time(), UTC)
+    out = []
+    for name, start in (("this week", this), ("last week", this - datetime.timedelta(days=7))):
+        s = summary(events, start, start + datetime.timedelta(days=7))
+        out.append(f"{name} {s['rows']} (" + ", ".join(f"{o} {s[f'origin {o}']}" for o in ORIGINS) + ")")
+    return f"New task rows, by where they come from: {'; '.join(out)}. Weeks start on Monday, UTC; \"How the work goes\" has every week."
 
 
 def markdown(events, notes, backlog, marked, first, now, mermaid_xy, repo=""):
@@ -607,13 +722,13 @@ def markdown(events, notes, backlog, marked, first, now, mermaid_xy, repo=""):
 
     # (1)
     lines += ["### Where new task rows come from", "",
-              "Each task row the first time it appears in a subject, by the commit that added it: **answer**, an owner's answer (\"answered by the "
-              "owner\"); **CI**, a row of CI added by a commit about a flake or CI, or naming `docs/ci-flakes.md`; **follow-up**, the commit's message "
-              "starts with a task id; **new work**, a `Planning:` commit or one that starts with a subject's slug; **unknown**, anything else. "
+              "Each task row the first time it appears in a subject, by the commit that added it: **owner**, the message holds the owner's marker "
+              "(\"(approved by the owner)\" or \"answered by the owner\"); **follow-up**, the message starts with another task's id; **new work**, a "
+              "`Planning:` commit, one that starts with a subject's slug, or one that starts with the row's own id; **unknown**, anything else. "
               f"The {backlog} rows of the first commit of `planning/` are the backlog it started with.", ""]
     lines += chart(mermaid_xy, "New task rows (bars) and follow-ups among them (line)", labels,
-                   [("bar", col("rows")), ("line", [s["origin answer"] + s["origin CI"] + s["origin follow-up"] for _, s in table])], "Rows")
-    lines += ["", "| Week | New rows | Answer | CI | Follow-up | New work | Unknown |", "| --- | --- | --- | --- | --- | --- | --- |"]
+                   [("bar", col("rows")), ("line", [s["origin owner"] + s["origin follow-up"] for _, s in table])], "Rows")
+    lines += ["", "| Week | New rows | Owner | Follow-up | New work | Unknown |", "| --- | --- | --- | --- | --- | --- |"]
     lines += [f"| {d.isoformat()} | {s['rows']} | " + " | ".join(str(s[f'origin {o}']) for o in ORIGINS) + " |" for d, s in reversed(table)]
     # (2)
     lines += ["", "### Answers that changed what was built", "",
@@ -650,6 +765,19 @@ def markdown(events, notes, backlog, marked, first, now, mermaid_xy, repo=""):
     lines += chart(mermaid_xy, "Days from a task's first commit to main (median)", labels, [("bar", col("lead days"))], "Days")
     lines += ["", "| Week | Tasks on main | Lead time in days (median) |", "| --- | --- | --- |"]
     lines += [f"| {d.isoformat()} | {s['tasks']} | {fmt(s['lead days'])} |" for d, s in reversed(table)]
+    # (6)
+    lines += ["", "### Flaky tests", "",
+              f"From `{FLAKES_FILE}`: **found**, the entries added; **fixed**, the entries whose Fix cell first says \"fix merged\", with the days "
+              "from the entry's First seen date to that commit (median); **open**, the entries listed and not fixed at the end of the week. "
+              f"**Commits** and **lines**: the commits whose message holds `{FLAKY_COMMIT}` and the lines they changed. **Retried jobs**: the CI "
+              "jobs that retried a test (their retry reports; the API keeps them for a limited time, so older weeks show –). **Reruns**: the "
+              "reruns of the review pull requests' runs, which the reviewer starts only for a failure that matches a known flake (API).", ""]
+    lines += chart(mermaid_xy, "Flaky tests found (bars) and fixed (line)", labels, [("bar", col("flakes found")), ("line", col("flakes fixed"))],
+                   "Tests")
+    lines += ["", "| Week | Found | Fixed | Days open (median) | Open at the end | Commits | Lines | Retried jobs | Reruns |",
+              "| --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
+    lines += [f"| {d.isoformat()} | {s['flakes found']} | {s['flakes fixed']} | {fmt(s['days open'])} | {s['flakes open']} | {s['flaky commits']} | "
+              f"{s['flaky lines']} | {fmt(s['retried jobs'])} | {fmt(s['reruns'])} |" for d, s in reversed(table)]
     # Before and after
     lines += ["", "### Changes of the working instructions", "",
               "Each commit since the first week that changed `CLAUDE.md`, `planning/ROLES.md` or `.claude/agents/*.md`, with each measure for the 14 "
@@ -680,10 +808,12 @@ def markdown(events, notes, backlog, marked, first, now, mermaid_xy, repo=""):
     return lines + ["", "</details>"]
 
 
-def section(root, now, mermaid_xy, read, fetch=None, repo="", get=None, ref="HEAD", main_ref="refs/remotes/origin/main"):
-    """The lines of the section "How the work goes"."""
+def section(root, now, mermaid_xy, read, fetch=None, repo="", get=None, ref="HEAD", main_ref="refs/remotes/origin/main", top=None):
+    """The lines of the section "How the work goes". With a list `top`, the headline line for the top of the page is appended to it."""
     api = GitHub(repo, get) if repo else None
     events, notes, backlog = collect(root, ref, main_ref, api, read=read, fetch=fetch)
+    if top is not None:
+        top.append(headline(events, now))
     changes_first = git(root, "log", "--reverse", "--format=%ct", ref, "--", "planning/").split()
     if not changes_first:
         return ["No commit changed planning/, so there is nothing to measure."]

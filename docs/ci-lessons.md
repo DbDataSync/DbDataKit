@@ -1253,8 +1253,9 @@ The page counts on `dev`. `dev` holds all planning: sessions commit planning to 
 - **Subjects:** each subject in the order of `planning/README.md`, with its index status, its open tasks by status and its open proposed decisions.
 - **Trend:** two Mermaid charts with one point per day, from the first commit of `planning/` to today. The first shows the tasks opened and closed
   each day. The second shows the open tasks at the end of each day. A table under them holds the same numbers.
-- **How the work goes:** five measures, one number per week with a chart each, and the 14 days before and after each change of the working
-  instructions ("How the work goes", below).
+- **How the work goes:** six measures, one number per week with a chart each, and the 14 days before and after each change of the working
+  instructions ("How the work goes", below). The totals end with one line of it: the new task rows of this week and of the week before, by
+  where they come from.
 - **Tests retried in the last 7 days:** the table the Tier 3 report shows ("The promotion run"), read from the retry reports.
 
 A task's status is the one `scripts/plan_status.py` prints, with two differences:
@@ -1276,8 +1277,8 @@ commit, not at the time it reached `dev`: a row counts at the commit that added 
 
 - **Where new task rows come from.** Each task row counts once, in the week of the commit that first added it to a subject file. The commit
   decides its origin:
-  - The message says "answered by the owner": an owner's answer.
-  - The row is in `planning/CI.md` and the message names a flake or a fix, or the row names `docs/ci-flakes.md`: CI.
+  - The message holds the owner's marker, "(approved by the owner)" or "answered by the owner": the owner. These are the markers
+    `scripts/check_plans.py` accepts for a new row without `Why not now:`.
   - The message starts with another task's id (`AGENTTOOLS-12: ...`): a follow-up of that task.
   - The message starts with `Planning:`, with a subject's slug and a colon (`SANDBOX: ...`), or with the row's own id: new work.
   - Anything else: unknown. The table shows how many, so a new kind of commit message shows up there.
@@ -1312,6 +1313,21 @@ commit, not at the time it reached `dev`: a row counts at the commit that added 
 
   Example: a task's first commit is authored at 01:39 UTC, a batch pull request merges it into `dev` at 03:06, and the tier 3 run on that
   merge ends at 03:55. Its lead time is 2.3 hours.
+- **Flaky tests.** Read from the history of `docs/ci-flakes.md`, the commit messages and the API:
+  - Found: each entry added to the list, in the week of the commit that added it.
+  - Fixed: each entry whose Fix cell first says "fix merged", in the week of that commit, with the days it was open: from its First seen date
+    (or the commit that added it, when that is earlier) to that commit. The table shows the median.
+  - Open at the end: the entries listed and not fixed at the end of the week. An entry that leaves the list without "fix merged" closes then.
+  - Commits and lines: the commits whose message holds `Flaky test:` and the lines they added and removed. A commit that fixes a flaky test
+    says so in its message (`Flaky test: <the test>`), so the work a flake costs shows here.
+  - Retried jobs: the CI jobs that retried a test, one per retry report artifact (a job that retried nothing uploads none). The API keeps
+    artifacts for a limited time, so the weeks before the oldest one it holds show –.
+  - Reruns: the reruns of the review pull requests' runs, in the week each merged. The reviewer reruns a job only when its failure matches an
+    entry of the list, so these are reruns a flake caused.
+
+  Example: `ConsoleDeployTests...` is listed on 2026-11-28 with First seen 2026-11-28, and the commit `Flaky test: ConsoleDeployTests ...` that
+  changes its Fix cell to "fix merged" lands on 2026-12-02 and changes 40 lines. The week of 2026-11-30 counts one fix, open 4 days, one commit
+  and 40 lines.
 
 Under the weekly tables, each commit that changed the working instructions has a row with each measure for the 14 days before it and the 14
 days after it. A recent change has fewer days after it, and the row says how many. Changes that are close together share their days, so their

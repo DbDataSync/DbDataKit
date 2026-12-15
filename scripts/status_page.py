@@ -10,7 +10,7 @@ It reads the checkout at `--root` (its HEAD and its `planning/`) and writes Mark
   plans      for each plan of planning/plans/, its tasks counted by status
   subjects   for each subject, in the order of planning/README.md, its open tasks by status and its open proposed decisions
   trend      tasks opened and closed per day and the open tasks at the end of each day, from the first commit of planning/ to today
-  measures   how the work goes: five weekly measures and the 14 days before and after each change of the working instructions
+  measures   how the work goes: six weekly measures and the 14 days before and after each change of the working instructions
              (scripts/status_measures.py; the git history, and the GitHub API with `gh` and `--repo`; `--no-measures` leaves it out)
   retried    the tests retried in the last `--days` days, from the jobs' retry reports (scripts/promotion.py; needs `gh` and `--repo`)
 
@@ -266,7 +266,7 @@ def retried_section(repo, days, now, fetch=None):
     return promotion.retried_markdown(rows, count, days)[2:]
 
 
-def measures_section(root, now, repo, get=None, remote="origin"):
+def measures_section(root, now, repo, get=None, remote="origin", top=None):
     blobs, cache = Blobs(root), {}
 
     def read(sha):
@@ -276,7 +276,7 @@ def measures_section(root, now, repo, get=None, remote="origin"):
 
     try:
         return status_measures.section(root, now, mermaid_xy, read, fetch=lambda commits, wanted: fetch_missing(root, commits, wanted, remote),
-                                       repo=repo, get=get, main_ref=f"refs/remotes/{remote}/main")
+                                       repo=repo, get=get, main_ref=f"refs/remotes/{remote}/main", top=top)
     finally:
         blobs.close()
 
@@ -295,6 +295,8 @@ def page(root, base="dev", remote="origin", repo="", days=7, now=None, retried=T
         plan_status_of.update(task_statuses(root, ids, base, remote))
     proposals = sum(len(p) for *_, p in subjects)
     totals = _counts(status.values())
+    top = []
+    measured = measures_section(root, now, repo, get_api, remote, top) if measures else ["Not read in this run."]
 
     stamp = "%Y-%m-%d %H:%M UTC"
     lines = ["# Status", "",
@@ -309,6 +311,7 @@ def page(root, base="dev", remote="origin", repo="", days=7, now=None, retried=T
              "## Totals", "",
              f"{len(all_ids)} open tasks in {len(subjects)} subjects: {totals['ready']} ready, {totals['in progress']} in progress, "
              f"{totals['blocked']} blocked, {totals['not started']} not started. {proposals} open proposed decisions.",
+             *(["", *top] if top else []),
              "", "## Plans", ""]
     if plans:
         lines += ["| Plan | Tasks | " + " | ".join(c.capitalize() for c in COLUMNS) + " |", "| --- | --- |" + " --- |" * len(COLUMNS)]
@@ -332,11 +335,7 @@ def page(root, base="dev", remote="origin", repo="", days=7, now=None, retried=T
               "under a new id, or dropped). The rows of the first commit of `planning/` are the backlog it started with. Read from the first-parent "
               f"history of `{base}`, by the day each commit landed.", ""]
     lines += trend_markdown(daily(tasks_at(root, planning_commits(root)), now.date()))
-    lines += ["", "## How the work goes", ""]
-    if measures:
-        lines += measures_section(root, now, repo, get_api, remote)
-    else:
-        lines.append("Not read in this run.")
+    lines += ["", "## How the work goes", ""] + measured
     lines += ["", f"## Tests retried in the last {days} days", ""]
     if retried:
         lines += retried_section(repo, days, now, fetch_retried)
