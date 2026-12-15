@@ -206,8 +206,13 @@ The proxy keeps no database. Its data folder holds:
 
 - `server.yaml`: the instance id, the two addresses and the paired consoles.
 - `server-settings.json`: the consoles it joined, with their addresses and certificates.
-- `tls.pfx` and `tls.cer`: the certificate both listeners present. Its password is in `tls-pfx-password`, encrypted with Windows DPAPI for the
-  machine, so a copy of the folder on another machine cannot open the certificate.
+- `tls.pfx` and `tls.cer`: the certificate both listeners present. Only the service's account, SYSTEM and Administrators can read the PFX.
+- `secrets\`: the proxy's own encrypted secret store. It holds the certificate's password as `dbdatakit:server:tls:pfx-password`, and its key is
+  protected with Windows DPAPI for the machine, so a copy of the folder on another machine cannot open the certificate. The password belongs to the
+  proxy: nothing lists or changes it ([install.md](install.md#the-servers-own-certificate)).
+
+A build of the proxy before this store kept the password in `tls-pfx-password`, encrypted with DPAPI. The first start that finds that file moves
+the password into the store, deletes the file and writes the move to its log; the certificate stays the same, so the console does not join again.
 
 A start that fails writes `startup-failure-dbdatakit-proxy-x64.txt` to `%ProgramData%\DbDataKit\logs`, the folder every service of the suite
 writes its logs to. The file names the step that failed and why.

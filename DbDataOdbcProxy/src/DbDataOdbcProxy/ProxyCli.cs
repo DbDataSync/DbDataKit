@@ -118,7 +118,7 @@ public static class ProxyCli
             })
             .Step(StartupStep.Certificate, _ =>
             {
-                certificate = ProxyServer.Certificate(service, directory);
+                certificate = ProxyServer.Certificate(service, directory, line => context.Error.WriteLine(line));
                 app = ProxyServer.Build(settings!, certificate, line => context.Error.WriteLine(line));
             })
             .Step(StartupStep.Ports, async (step, ct) =>

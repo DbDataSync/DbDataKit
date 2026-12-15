@@ -43,21 +43,36 @@ public sealed record ProxySettings(SuiteService Service, string Directory, IRead
 /// </summary>
 public static class ProxyServer
 {
-    /// <summary>The certificate both listeners present, made at the first start in the data folder; on Windows its password is kept encrypted with DPAPI.</summary>
-    public static X509Certificate2 Certificate(SuiteService service, string directory)
+    /// <summary>
+    /// The certificate both listeners present, made at the first start in the data folder (<c>tls.pfx</c>, which only the identities below may read).
+    /// Its password is in the proxy's own encrypted secret store (<see cref="ProxySecretStore"/>) under <see cref="DbDataKit.Secrets.CertificateSecrets.Server"/>.
+    /// A password file of an earlier build (<c>tls-pfx-password</c>, encrypted with DPAPI) is moved into the store and deleted at the first start that finds it.
+    /// </summary>
+    public static X509Certificate2 Certificate(SuiteService service, string directory, Action<string>? log = null)
     {
-        // whoever runs it now (the service, or an administrator starting it by hand), the service's own account, SYSTEM and Administrators
-        List<string> identities = ["CurrentUser", "SYSTEM", "Administrators"];
-        if (OperatingSystem.IsWindows()) identities.Add(DbDataKit.Hosting.WindowsService.ServiceSid.FromName(service.WindowsName));
+        var identities = Identities(service);
+        var legacy = Path.Combine(directory, DbDataKit.Hosting.Certificates.DirectoryCertificate.PasswordFileName);
+        var store = new ProxySecretStore(service, directory);
+        var secrets = new DbDataKit.Hosting.Certificates.StoredPfxPassword(store.Open, legacy,
+            file => new DbDataKit.Hosting.Certificates.ProtectedPasswordFile(file, identities).TryRead(out var held) ? held : null, log);
         var provider = new DbDataKit.Hosting.Certificates.CertificateProvider(
-            new DbDataKit.Hosting.Certificates.ProtectedPasswordFile(Path.Combine(directory, DbDataKit.Hosting.Certificates.DirectoryCertificate.PasswordFileName), identities),
-            restrictFileAccess: path => DbDataKit.Security.Acl.AclHelper.Restrict(path, identities));
+            secrets, restrictFileAccess: path => DbDataKit.Security.Acl.AclHelper.Restrict(path, identities));
         var options = new DbDataKit.Hosting.Certificates.CertificateOptions
         {
             Mode = DbDataKit.Hosting.Certificates.CertificateMode.SelfSigned,
             Path = Path.Combine(directory, DbDataKit.Hosting.Certificates.DirectoryCertificate.PfxFileName),
+            PasswordSecretName = DbDataKit.Secrets.CertificateSecrets.Server.ToString(),
         };
         return provider.LoadAsync(options).GetAwaiter().GetResult();
+    }
+
+    /// <summary>Who may read the certificate's files: whoever runs the proxy now (the service, or an administrator starting it by hand), SYSTEM,
+    /// Administrators and, on Windows, the service's own account.</summary>
+    internal static List<string> Identities(SuiteService service)
+    {
+        List<string> identities = ["CurrentUser", "SYSTEM", "Administrators"];
+        if (OperatingSystem.IsWindows()) identities.Add(DbDataKit.Hosting.WindowsService.ServiceSid.FromName(service.WindowsName));
+        return identities;
     }
 
     public static WebApplication Build(ProxySettings settings, X509Certificate2 certificate, Action<string> log)

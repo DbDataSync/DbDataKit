@@ -17,7 +17,10 @@
     <DbDataKitReference Include="Cli" />   <!-- the shared noun-verb grammar -->
     <DbDataKitReference Include="Hosting" />   <!-- the shared host: service mode, drain, /health and /version -->
     <DbDataKitReference Include="Hosting.Abstractions" />
-    <DbDataKitReference Include="Hosting.Certificates" />   <!-- the self-signed certificate, its password protected with DPAPI -->
+    <DbDataKitReference Include="Hosting.Certificates" />   <!-- the self-signed certificate, its password in the proxy's own secret store -->
+    <DbDataKitReference Include="Secrets.Abstractions" />
+    <DbDataKitReference Include="Secrets.Store" />   <!-- the proxy's own encrypted secret store -->
+    <DbDataKitReference Include="Secrets.Windows" />   <!-- its key, protected with DPAPI for the machine -->
     <DbDataKitReference Include="Hosting.Cli" />   <!-- service install and the rest, as the suite's services register -->
     <DbDataKitReference Include="Hosting.Startup" />   <!-- the startup sequence of server run and its startup-failure file -->
     <DbDataKitReference Include="Hosting.WindowsService" />

@@ -99,6 +99,10 @@ function AssertInstalled($p, [string]$why, [string]$forVersion) {
   $mine = @($rules | Where-Object { $_.IdentityReference.Value -eq $p.Account -and ($_.FileSystemRights -band $modify) -eq $modify -and ($_.InheritanceFlags -band $inherits) -eq $inherits })
   Assert ($mine.Count -gt 0) "$why : $($p.Account) may change its data folder $($p.Folder) and everything in it"
   Assert (@($rules | Where-Object { $_.IdentityReference.Value -eq 'BUILTIN\Users' }).Count -eq 0) "$why : Users have no access to $($p.Folder)"
+  # the certificate's password is in the proxy's own secret store, never in a file of its own
+  Assert (Test-Path -LiteralPath (Join-Path $p.Folder 'tls.pfx')) "$why : $($p.Program) made its certificate in $($p.Folder)"
+  Assert (Test-Path -LiteralPath (Join-Path $p.Folder 'secrets\secrets.yaml')) "$why : $($p.Program) keeps the certificate's password in its secret store"
+  Assert (-not (Test-Path -LiteralPath (Join-Path $p.Folder 'tls-pfx-password'))) "$why : no file holds the certificate's password"
   $rule = Get-NetFirewallRule -Name $p.Name -ErrorAction SilentlyContinue
   Assert ($null -ne $rule -and $rule.Direction -eq 'Inbound' -and $rule.Action -eq 'Allow') "$why : the firewall rule $($p.Name) lets the program be reached"
   Assert ([string]$rule.Profile -match 'Domain' -and [string]$rule.Profile -match 'Private' -and [string]$rule.Profile -notmatch 'Public') "$why : the firewall rule is for the domain and private networks only (it is '$($rule.Profile)')"

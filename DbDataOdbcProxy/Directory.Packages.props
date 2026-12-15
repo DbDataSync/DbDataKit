@@ -15,6 +15,9 @@
     <PackageVersion Include="DbDataKit.OdbcProxy" Version="$(DbDataKitVersion)" />
     <PackageVersion Include="DbDataKit.State.Engines" Version="$(DbDataKitVersion)" />
     <PackageVersion Include="DbDataKit.Security.Acl" Version="$(DbDataKitVersion)" />
+    <PackageVersion Include="DbDataKit.Secrets.Abstractions" Version="$(DbDataKitVersion)" />
+    <PackageVersion Include="DbDataKit.Secrets.Store" Version="$(DbDataKitVersion)" />
+    <PackageVersion Include="DbDataKit.Secrets.Windows" Version="$(DbDataKitVersion)" />
     <PackageVersion Include="DbDataKit.Web" Version="$(DbDataKitVersion)" />
   </ItemGroup>
 </Project>
