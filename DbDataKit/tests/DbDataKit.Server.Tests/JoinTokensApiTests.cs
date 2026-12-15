@@ -111,7 +111,7 @@ public sealed class JoinTokensApiTests : IAsyncLifetime
     }
 
     [Theory]
-    [InlineData("""{"product":"store"}""", "a Gateway, a Runner or a Workspace")]
+    [InlineData("""{"product":"store"}""", "a Gateway, a Runner, a Workspace or an ODBC proxy")]
     [InlineData("""{"product":"runner","roles":["chief"]}""", "is not a role ceiling")]
     [InlineData("""{"product":"runner","minutes":2000}""", "from 1 to 1440 minutes")]
     [InlineData("""{"product":"runner","group":"no spaces"}""", "the group is letters")]

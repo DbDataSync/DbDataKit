@@ -108,6 +108,11 @@ describe('the command just made', () => {
     expect(renderToStaticMarkup(<MemoryRouter><MadeCommandView made={{ ...made, loopback: false }} now={NOW} onCopy={() => {}} /></MemoryRouter>)).not.toContain('add-server-loopback')
   })
 
+  it('names the ODBC proxy by its bits, as a sentence reads it', () => {
+    const proxy = { ...made, product: 'proxy-x32', command: made.command.replace('dbdatakit-runner', 'dbdatakit-proxy-x32') }
+    expect(renderToStaticMarkup(<MemoryRouter><MadeCommandView made={proxy} now={NOW} onCopy={() => {}} /></MemoryRouter>)).toContain('Run this on the 32-bit ODBC proxy&#x27;s machine')
+  })
+
   it('copies the whole command', () => {
     const onCopy = vi.fn()
     ;(find(MadeCommandView({ made, now: NOW, onCopy }), 'add-server-copy-button')!.props.onClick as () => void)()

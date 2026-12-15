@@ -132,8 +132,8 @@ public static class ProxyServer
         catch (ServerJoinException ex) { throw StartupStepException.JoinFailed(ex.Console, ex.Answer, ex.Message, ex); }
     }
 
-    /// <summary>The product a join token names for this program: <c>proxy-x64</c> or <c>proxy-x32</c>, the console's word for it.</summary>
-    public static string JoinProduct(SuiteService service) => service.Program["dbdatakit-".Length..];
+    /// <summary>The product a join token names for this program, the console's word for it: its folder name, <c>proxy-x64</c> or <c>proxy-x32</c>.</summary>
+    public static string JoinProduct(SuiteService service) => service.DataFolder;
 
     /// <summary>The Flight listener, started and stopped with the management API's host so the service manager sees one service.</summary>
     private sealed class FlightListener(Uri listen, X509Certificate2 certificate, OdbcProxyGrantValidator grants, Action<string> log) : IHostedService, IAsyncDisposable

@@ -1,10 +1,15 @@
 import type { JoinTokenRequest } from './api'
 
-/** The servers that join the console with a token, as the console names them, and the program each runs `pair` with. */
+/**
+ * The servers that join the console with a token, as the console names them (`setup invite <id>`), the name a sentence uses for one, and the
+ * program each runs `pair` with. The two ODBC proxies are the 64-bit and the 32-bit program on a Windows machine, each a service of its own.
+ */
 export const joinProducts = [
-  { id: 'runner', label: 'Runner', program: 'dbdatakit-runner' },
-  { id: 'gateway', label: 'Gateway', program: 'dbdatakit-gateway' },
-  { id: 'workspace', label: 'Workspace', program: 'dbdatakit-workspace' },
+  { id: 'runner', label: 'Runner', noun: 'runner', program: 'dbdatakit-runner' },
+  { id: 'gateway', label: 'Gateway', noun: 'gateway', program: 'dbdatakit-gateway' },
+  { id: 'workspace', label: 'Workspace', noun: 'workspace', program: 'dbdatakit-workspace' },
+  { id: 'proxy-x64', label: 'ODBC proxy (64-bit)', noun: '64-bit ODBC proxy', program: 'dbdatakit-proxy-x64' },
+  { id: 'proxy-x32', label: 'ODBC proxy (32-bit)', noun: '32-bit ODBC proxy', program: 'dbdatakit-proxy-x32' },
 ] as const
 
 /** The roles a token's ceiling can hold: the most the console may grant itself on the server that joins. */
