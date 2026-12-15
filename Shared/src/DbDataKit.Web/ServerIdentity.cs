@@ -13,13 +13,17 @@ public static partial class ServerIdentity
     public static string InstanceId(string serverYaml, string prefix, string pairingCommand)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(serverYaml))!);
-        if (File.Exists(serverYaml) && InstanceLine().Match(File.ReadAllText(serverYaml)) is { Success: true } found) return found.Groups["id"].Value;
+        if (Read(serverYaml) is { } found) return found;
 
         var id = $"{prefix}-{Guid.NewGuid():N}";
         var existing = File.Exists(serverYaml) ? File.ReadAllText(serverYaml) : "";
         File.WriteAllText(serverYaml, $"# This server's identity and the clients paired with it. '{pairingCommand} clients' lists them; '{pairingCommand} unpair' removes one.\ninstanceId: {id}\n" + existing);
         return id;
     }
+
+    /// <summary>The instance id in <paramref name="serverYaml"/>, or null when there is no file or it names none.</summary>
+    public static string? Read(string serverYaml) =>
+        File.Exists(serverYaml) && InstanceLine().Match(File.ReadAllText(serverYaml)) is { Success: true } found ? found.Groups["id"].Value : null;
 
     [GeneratedRegex(@"^instanceId:\s*(?<id>\S+)\s*$", RegexOptions.Multiline)]
     private static partial Regex InstanceLine();

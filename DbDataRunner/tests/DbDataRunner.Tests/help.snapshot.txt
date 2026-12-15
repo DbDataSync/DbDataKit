@@ -32,6 +32,8 @@ Verbs:
       The paired clients: kind, name, id, key fingerprint, ceiling, when paired [Offline only]
   server unpair <client> [--repo <path>]
       Remove a pairing, effective on the client's next call [Repo files only (no target connection)]
+  server id [--repo <path>]
+      The instance id this server is paired and joined by, which a console lists it under [Offline only]
 
 $ dbdatakit-runner runs help
 dbdatakit-runner runs: The run history of the tasks

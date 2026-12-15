@@ -139,11 +139,17 @@ public sealed class ServiceHostTests : IDisposable
 
     private const string Request = "# a join request\nschema: join-request/1\nconsole: https://console:7800\n";
 
-    // a console that lists the servers in `listed` and makes a request for each invite, counting the invites
-    private static Func<string, IReadOnlyList<string>, (int, string, string)> Console(List<string> listed, List<string> invites) => (_, command) =>
+    // a console that lists the servers whose ids are in `listed`, each at an address that names it, and makes a request for each invite, counting
+    // the invites; each service tells its instance id with `server id`, its name unless `ids` gives another
+    private static Func<string, IReadOnlyList<string>, (int, string, string)> Console(List<string> listed, List<string> invites, Dictionary<string, string>? ids = null, Dictionary<string, string>? addresses = null) => (_, command) =>
     {
+        if (command[1] == "server" && command[2] == "id")
+        {
+            var service = command[0]["dbdatakit-".Length..];
+            return ConsoleAnswer(new { id = ids?.GetValueOrDefault(service) ?? service });
+        }
         if (command[1] == "instance")
-            return ConsoleAnswer(new { instances = listed.Select(l => new { id = l, name = l, url = $"https://{l}:7840/", fingerprint = "x" }) });
+            return ConsoleAnswer(new { instances = listed.Select(l => new { id = l, name = l, url = addresses?.GetValueOrDefault(l) ?? $"https://{l}:7840/", fingerprint = "x" }) });
         if (command[1] != "setup") return (2, "", "unknown");
         var answer = ConsoleAnswer(new { request = Request + $"# {invites.Count}\n", command = "...", product = command[3] });
         invites.Add(command[3]);
@@ -184,6 +190,46 @@ public sealed class ServiceHostTests : IDisposable
     }
 
     [Fact]
+    public async Task The_host_knows_a_joined_service_by_its_instance_id_and_not_by_an_address_that_names_it()
+    {
+        if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
+        var platform = Platform();
+        List<string> listed = [], invites = [];
+        var ids = new Dictionary<string, string> { ["runner"] = "runner-here" };
+        // the console lists another machine's Runner, which also answers at https://runner:7840 since its container is named the same
+        var addresses = new Dictionary<string, string> { ["runner-elsewhere"] = "https://runner:7840/" };
+        listed.Add("runner-elsewhere");
+        platform.Exec = Console(listed, invites, ids, addresses);
+        var host = new ServiceHost(Settings(SuiteServices.Console, SuiteServices.Runner), platform);
+
+        var runner = (await host.StartAsync(Cancel))[1].Container!;
+
+        // this machine's Runner is not the one the console lists: it gets a join request before its first start
+        Assert.Equal(["runner"], invites);
+        var request = Path.Combine(root, "runner", "join-request.yaml");
+        Assert.True(File.Exists(request));
+
+        // it joined; the console lists it under its id at another address. The watch learns its id, and a host that starts it again finds it
+        File.Delete(request);
+        listed.Add("runner-here");
+        addresses["runner-here"] = "https://10.1.2.3:7840/";
+        await host.CheckAsync(Cancel);
+        platform.Stop(runner);
+        await host.CheckAsync(Cancel);
+        Assert.Equal(["runner"], invites);
+        Assert.False(File.Exists(request));
+
+        // a running Runner that the console does not list under its id gets a request and is started again to join, although the console lists a
+        // server at an address that names it
+        listed.Remove("runner-here");
+        var starts = platform.Starts[runner];
+        await new ServiceHost(Settings(SuiteServices.Console, SuiteServices.Runner), platform).StartAsync(Cancel);
+        Assert.Equal(["runner", "runner"], invites);
+        Assert.Equal(starts + 1, platform.Starts[runner]);
+        Assert.Contains(platform.Commands, c => c.Id == runner && c.Command.SequenceEqual(["dbdatakit-runner", "server", "id", "--format", "json"]));
+    }
+
+    [Fact]
     public async Task A_request_still_waiting_is_left_for_the_service_and_one_whose_token_has_ended_is_replaced()
     {
         if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
@@ -200,12 +246,18 @@ public sealed class ServiceHostTests : IDisposable
         await host.CheckAsync(Cancel);
         Assert.Equal(["workspace"], invites);
 
-        // a request older than the token's 15 minutes is replaced by a new one
+        // a request older than the token's 15 minutes is replaced by a new one: a host that starts again learns the workspace's id once it runs,
+        // finds the console does not list it, and starts it again with the new request
         File.SetLastWriteTimeUtc(request, DateTime.UtcNow.AddMinutes(-16));
         platform.Stop(workspace);
-        await new ServiceHost(Settings(SuiteServices.Console, SuiteServices.Workspace), platform).StartAsync(Cancel);
+        var again = new ServiceHost(Settings(SuiteServices.Console, SuiteServices.Workspace), platform);
+        await again.StartAsync(Cancel);
+        Assert.Equal(["workspace"], invites);
+        var starts = platform.Starts[workspace];
+        await again.CheckAsync(Cancel);
         Assert.Equal(["workspace", "workspace"], invites);
         Assert.EndsWith("# 1\n", File.ReadAllText(request));
+        Assert.Equal(starts + 1, platform.Starts[workspace]);
     }
 
     [Fact]

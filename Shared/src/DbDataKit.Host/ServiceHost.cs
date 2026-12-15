@@ -19,6 +19,10 @@ public sealed class ServiceHost(HostSettings settings, IServiceContainers platfo
     private readonly ServiceJoins joins = new(platform, clock);
     // the services started while the console could not make their join request; the watch joins them once it can
     private readonly HashSet<string> unjoined = new(StringComparer.Ordinal);
+    // each service's instance id, as the service told it, which the console lists it under once it joined
+    private readonly Dictionary<string, string> ids = new(StringComparer.Ordinal);
+    // the services started again with an id the host did not know yet: whether the console lists them is asked once they run and tell it
+    private readonly HashSet<string> unverified = new(StringComparer.Ordinal);
     // the state database the host starts itself, when the settings name its image; and its container's id once it answers
     private readonly HostStateServer? stateServer = settings.State?.Image is null ? null : new HostStateServer(settings, platform, log, clock);
     private string? stateContainer;
@@ -136,7 +140,8 @@ public sealed class ServiceHost(HostSettings settings, IServiceContainers platfo
             {
                 if (restarts.TryGetValue(service.Name, out var r) && now - r.At > TimeSpan.FromSeconds(settings.MaxRestartDelaySeconds))
                     restarts.Remove(service.Name);
-                if (unjoined.Contains(service.Name) && found.Host == settings.Prefix) await JoinRunningAsync(service, found, cancel);
+                if ((unjoined.Contains(service.Name) || unverified.Contains(service.Name)) && found.Host == settings.Prefix) await JoinRunningAsync(service, found, cancel);
+                else if (found.Host == settings.Prefix && !ids.ContainsKey(service.Name) && JoinsConsole(service)) await IdAsync(service, found.Id, cancel);
                 if (Endpoints is { } endpoints && found.Host == settings.Prefix && !endpoints.IsOpen(service.Name, found.Id))
                     await endpoints.EnsureAsync(service.Name, found.Id, cancel);
                 if (withoutLogin.Contains(service.Name) && found.Host == settings.Prefix) await LoginAsync(service, found.Id, cancel);
@@ -221,14 +226,19 @@ public sealed class ServiceHost(HostSettings settings, IServiceContainers platfo
         {
             log.LogInformation("The host adopts the {Service}'s running container {Container}.", service.Name, found.Name);
             // a service the host started before the console could join it, under an earlier run of the host, is joined now
-            if (await JoinAsync(service, account, folder, waitForConsole: false, cancel) is JoinStep.Written) await RestartToJoinAsync(service, found.Id, cancel);
+            var instance = JoinsConsole(service) ? await IdAsync(service, found.Id, cancel) : null;
+            if (await JoinAsync(service, account, folder, instance, waitForConsole: false, cancel) is JoinStep.Written) await RestartToJoinAsync(service, found.Id, cancel);
             if (Endpoints is { } adopted) await adopted.EnsureAsync(service.Name, found.Id, cancel);
             await LoginAsync(service, found.Id, cancel);
             refused.TryRemove(service.Name, out _);
             return new ServiceStatus(service.Name, found.Id, found.State, found.Health, null);
         }
+        var created = found is null;
         var id = found?.Id ?? await platform.CreateAsync(spec, cancel);
-        await JoinAsync(service, account, folder, waitForConsole, cancel);
+        // a new container's service has no instance id yet, so it joins at its first start; a stopped one is joined before its start when the host
+        // knows its id, and otherwise once it runs and tells it
+        if (created || ids.ContainsKey(service.Name)) await JoinAsync(service, account, folder, ids.GetValueOrDefault(service.Name), waitForConsole, cancel);
+        else if (JoinsConsole(service)) unverified.Add(service.Name);
         await platform.StartAsync(id, cancel);
         log.LogInformation("The host started the {Service} ({Image}) in the container {Container}.", service.Name, service.Image, spec.Name);
         if (Endpoints is { } endpoints) await endpoints.EnsureAsync(service.Name, id, cancel);
@@ -244,9 +254,9 @@ public sealed class ServiceHost(HostSettings settings, IServiceContainers platfo
     /// <paramref name="waitForConsole"/>, waits up to <see cref="HostSettings.JoinWaitSeconds"/> for the console's health check to pass first. When the
     /// console does not run here, nothing is done; when it is not ready or its command fails, the service is remembered and joined by the watch.
     /// </summary>
-    private async Task<JoinStep?> JoinAsync(HostedService service, (long Uid, long Gid) account, string folder, bool waitForConsole, CancellationToken cancel)
+    private async Task<JoinStep?> JoinAsync(HostedService service, (long Uid, long Gid) account, string folder, string? id, bool waitForConsole, CancellationToken cancel)
     {
-        if (service.Service == SuiteServices.Console || settings.Services.FirstOrDefault(s => s.Service == SuiteServices.Console) is not { } console) return null;
+        if (!JoinsConsole(service) || settings.Services.FirstOrDefault(s => s.Service == SuiteServices.Console) is not { } console) return null;
         var ready = await ConsoleReadyAsync(console, waitForConsole, cancel);
         if (ready is null)
         {
@@ -257,8 +267,9 @@ public sealed class ServiceHost(HostSettings settings, IServiceContainers platfo
         }
         try
         {
-            var step = await joins.PrepareAsync(ready.Id, service, folder, account.Uid, account.Gid, cancel);
+            var step = await joins.PrepareAsync(ready.Id, service, id, folder, account.Uid, account.Gid, cancel);
             unjoined.Remove(service.Name);
+            unverified.Remove(service.Name);
             if (step == JoinStep.Written)
                 log.LogInformation("The host wrote the {Service}'s join request into {Folder}; the {Service} joins the console at {Console} at its start.",
                     service.Name, folder, service.Name, ServiceJoins.ConsoleAddress);
@@ -348,14 +359,40 @@ public sealed class ServiceHost(HostSettings settings, IServiceContainers platfo
         return null;
     }
 
-    // a running service that has no join yet: once the console makes its request, the service is started again and joins at that start
+    // a running service that has no join yet, or whose id the host did not know when it started it: once the console makes its request, the
+    // service is started again and joins at that start
     private async Task JoinRunningAsync(HostedService service, ServiceContainer found, CancellationToken cancel)
     {
         if (OperatingSystem.IsWindows()) return;
+        var id = await IdAsync(service, found.Id, cancel);
+        // a service started again tells its id once its start has read its state; until then the watch asks again
+        if (id is null && !unjoined.Contains(service.Name)) return;
         var image = await platform.ImageAsync(service.Image, cancel);
         if (image is null || HostFolders.ImageAccount(image.User) is not { } account) return;
-        if (await JoinAsync(service, account, HostFolder(service), waitForConsole: false, cancel) is JoinStep.Written or JoinStep.Waiting)
+        if (await JoinAsync(service, account, HostFolder(service), id, waitForConsole: false, cancel) is JoinStep.Written or JoinStep.Waiting)
             await RestartToJoinAsync(service, found.Id, cancel);
+    }
+
+    // whether the service joins the console of this machine: every service but the console, when the console runs here
+    private bool JoinsConsole(HostedService service) =>
+        service.Service != SuiteServices.Console && settings.Services.Any(s => s.Service == SuiteServices.Console);
+
+    // the service's instance id, asked of the service in its running container the first time and kept; null while it has none or cannot say
+    private async Task<string?> IdAsync(HostedService service, string container, CancellationToken cancel)
+    {
+        if (ids.TryGetValue(service.Name, out var known)) return known;
+        try
+        {
+            if (await joins.IdAsync(container, service, cancel) is not { } id) return null;
+            ids[service.Name] = id;
+            log.LogInformation("The {Service} is the instance {Id}; the host asks the console for that id.", service.Name, id);
+            return id;
+        }
+        catch (ServiceJoinException e)
+        {
+            log.LogWarning(e, "The host could not ask the {Service} for its instance id; it asks again in {Seconds} seconds.", service.Name, settings.WatchSeconds);
+            return null;
+        }
     }
 
     private async Task RestartToJoinAsync(HostedService service, string id, CancellationToken cancel)

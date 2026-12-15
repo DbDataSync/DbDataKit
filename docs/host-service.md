@@ -343,7 +343,9 @@ The host joins every service it starts to the console that runs on the same mach
 1. The host starts the console first. Before it starts the Gateway, the Runner or the Workspace, it waits until the console's health check passes,
    for up to 3 minutes.
 2. The host asks the console whether it lists the service, by running `dbdatakit-console instance list` in the console's container as the console's
-   account. The console lists a service at the address it calls it at, such as `https://runner:7840`.
+   account. The host looks for the service's instance id, which the service makes at its first start and tells with `dbdatakit-runner server id`
+   in its container. A server listed at an address that names the service, such as `https://runner:7840`, under another id is another machine's
+   Runner and does not count. A service that has not started yet has no id, so the console does not list it.
 3. When the console does not list the service, the host runs `dbdatakit-console setup invite runner --url https://console:7800 --minutes 15` in the
    console's container. The console makes a single-use join token and answers with the join request that spends it.
 4. The host writes the request as `join-request.yaml` into the service's host folder (`/etc/dbdatakit/runner/join-request.yaml`), owned by the
@@ -357,14 +359,17 @@ info: DbDataKit.Host.ServiceHost[0] The host wrote the runner's join request int
 info: DbDataKit.Host.ServiceHost[0] The host started the runner (sha256:9c1e…) in the container dbdatakit-runner.
 
 $ docker exec dbdatakit-console dbdatakit-console instance list
-runner  https://runner:7840  dbdatakit-runner 0.9.0  ready
+runner  https://runner:7840  dbdatakit-runner 0.9.0  ready  id runner-0f3c9a…
 ```
 
 The console's audit records each token the host has the console make as `server.invite`, made by `dbdatakit-console (command line)`.
 
 What the host does before each start of a service, including a start after a crash:
 
-- The console lists the service: nothing. A service that has joined keeps its join through restarts and upgrades.
+- The console lists the service's id: nothing, wherever the console lists it now. A service that has joined keeps its join through restarts.
+- The host does not know the service's id yet, because the host service itself started again since it last asked: the host starts the service,
+  asks its id once it runs, and when the console does not list it, writes a request and starts the service again so it joins. A container made
+  again, at an upgrade or after a change of its settings, gets a request before its start, and the service joins again under the id it has.
 - A join request the host wrote less than 15 minutes ago is still in the service's host folder: the host leaves it for the service to take.
 - A join request is older than 15 minutes: its token has ended, so the host has the console make a new one and replaces the request.
 - The console does not run on this machine: the host does not join the service. Join it with the `pair` command the console prints

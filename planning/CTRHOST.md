@@ -53,7 +53,6 @@ is its event-log source. In the docs and planning it is "the host service". The 
 | CTRHOST-4 | The console asks for an upgrade: a host API call that only the console's container may make (a row of `HostApiCalls`) names a release by its version (or asks for a rollback or a finish); the host fetches that release's `images.json` and `SHA256SUMS` itself and runs the upgrade that `dbdatakit upgrade` runs today, stopping and starting the services within `serve`; the console's view of the host (the section "What the host runs" of the Bindings page) shows the way back and offers its rollback | none | M | a test: the console's container asks the fake host for a release, the host fetches and checks it and upgrades; the Gateway's container is refused the call; a release whose `SHA256SUMS` does not match is refused |
 | CTRHOST-6 | The event log and the host's commands: the host writes each container's start, stop, crash and image change to its event-log source (the journal on Linux); `config show`, `config backup` and `logs` read a service's host folder and output | CTRHOST-2 | S | tests of each command, and a test that a crashed container's entry is written |
 | CTRHOST-7 | The plan's waiting text copied into the protected files (`docs/architecture.md`, `CLAUDE.md`, `planning/ROLES.md`) in one change for the owner's approval, and the plan's direction file reduced to what is still open; the command examples in those files and in the product docs are revisited for the new architecture, since on an install the services' own programs are inside their containers and a person reaches their commands through the host service and the console, not by typing `dbdatakit-<service>` (owner, 2026-12-07) | every other task of the plan CONTAINERS | S | the owner approves the pull request, and `scripts/checks.py` passes |
-| CTRHOST-15 | The host knows each service it joined by its instance id: it keeps the id the console gave each service it joined, and asks the console for that id rather than for a server whose address names the service, so a server of another machine with the same host name never counts as this machine's service | none | S | a test: a console that lists another machine's `runner` and not this one's still gets a join request for this machine's Runner, and a joined Runner is found by its id after its address changes |
 | CTRHOST-16 | The host's master key sealed to the machine's TPM on Linux: with a setting in `host.yaml` the host keeps the key with `systemd-creds` sealed to the TPM, so a copy of the disk alone does not open it; the host checks for a TPM at start and refuses the setting without one, naming it; `dbdatakit key export` unseals the key before sealing it under the passphrase | none | S | a test with a fake `systemd-creds`: the key is sealed and unsealed through it, the setting is refused with no TPM, and an export of a sealed key imports on another machine |
 | CTRHOST-17 | A hidden prompt for the master key's passphrase: `dbdatakit key export` and `key import` ask for it without echo when standard input is a terminal (export asks twice), as `secret key-backup` does, and still read the first line of standard input otherwise | none | S | a test runs both commands on a pseudo-terminal and with the passphrase piped in |
 | CTRHOST-20 | The release copies the PostgreSQL image it pins for the state container to `ghcr.io/<owner>/dbdatakit-state` and writes that name and digest into `images.json`, so an install pulls every image of the release from one registry and Docker Hub's limits for anonymous pulls never stop it; before the first stable release | none | S | a release dry run pushes the copy to its throwaway registry and `images.json` names it by digest; the install test pulls the state image from there |
@@ -165,6 +164,25 @@ CTRHOST-P47.
   reading that login from standard input; part of CTRHOST-10.
 
 Recommendation: A now, B as a small task, C inside CTRHOST-10.
+
+### CTRHOST-P49: the host learns each service's instance id from the service and keeps it in memory (default, awaiting the owner)
+
+A machine runs the console and a Runner; another machine's Runner joined the same console and is listed at `https://runner:7840` too. The host
+now asks the console for this Runner's instance id. A Runner keeps its id in its state, not in a file the host can read, and the console's list
+does not say which join token an instance spent, so the host asks the Runner itself: `dbdatakit-runner server id` in its running container, a
+new verb of every server's `server` noun (the pairing verbs every server shares). The host keeps the answer in memory. When the host service
+starts again (a reboot), it does not know the ids yet: it starts each stopped service, asks its id once it runs, and only when the console does not
+list it writes a join request and starts the service once more. A container made again (an upgrade) gets a request before its start, and the
+service joins again under the id it has.
+
+- A (built): ask the service, keep the ids in memory. No new file; a join again at each upgrade, which the console records as one more
+  `server.join` under the same id.
+- B: also keep the ids in a file of the host's own (`/etc/dbdatakit/joined.yaml`), so a host that starts again, or a container made again, knows
+  the id before the start and never joins a service twice. A new stored format with its entry in `docs/formats.json`; a task of its own.
+- C: the console's `instance list` names the join token each instance spent, and the host keeps the token's id from `setup invite`. No new verb on
+  the servers; it changes the console's stored join tokens; a task of its own.
+
+Recommendation: A; B if a join again at each upgrade turns out to be noise in the console's audit.
 
 ## Needs from other subjects
 

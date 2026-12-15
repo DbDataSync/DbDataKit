@@ -13,13 +13,20 @@ public sealed record PairingFiles(string ServerYaml, string? CodesFile = null, D
 
     public IPairingCodeStore Codes() => Group is { } state ? new StatePairingCodes(state) : new PairingCodes(CodesFile ?? Path.Combine(Path.GetDirectoryName(Path.GetFullPath(ServerYaml))!, "pairing-codes.json"));
 
+    /// <summary>
+    /// The instance id the server has made, without making one: the group's when it keeps one, else its <c>server.yaml</c>'s; null before the
+    /// server's first start.
+    /// </summary>
+    public string? KnownInstanceId() =>
+        (Group is { } state ? new GroupSettings(state).Get(GroupIdentity.InstanceIdSetting) : null) ?? ServerIdentity.Read(ServerYaml);
+
     /// <summary>The server's instance id: its <c>server.yaml</c>'s, or the group's (<see cref="GroupIdentity.InstanceId(DbDataKit.State.StateDatabase, string, string, string)"/>).</summary>
     public string InstanceId(string prefix, string pairingCommand) =>
         Group is { } state ? GroupIdentity.InstanceId(state, ServerYaml, prefix, pairingCommand) : ServerIdentity.InstanceId(ServerYaml, prefix, pairingCommand);
 }
 
 /// <summary>
-/// The <c>server pair</c>, <c>server clients</c> and <c>server unpair</c> verbs (plan 13, W12), the same in every product: a product adds them to its <c>server</c> noun with
+/// The <c>server pair</c>, <c>server clients</c>, <c>server unpair</c> and <c>server id</c> verbs (plan 13, W12), the same in every product: a product adds them to its <c>server</c> noun with
 /// <see cref="Noun.With"/> and says where its <c>server.yaml</c> is. Running them needs the rights to write that file, which is the proof that the person owns the server.
 /// </summary>
 public static class PairingVerbs
@@ -38,6 +45,9 @@ public static class PairingVerbs
         new Verb("unpair", "Remove a pairing, effective on the client's next call", EffectClass.RepoFilesOnly, "<client> [--repo <path>]",
             (args, context) => Task.FromResult(Unpair(args, context, files)),
             DataSchemas.Object([("unpaired", DataSchemas.String)], "unpaired")),
+        new Verb("id", "The instance id this server is paired and joined by, which a console lists it under", EffectClass.OfflineOnly, "[--repo <path>]",
+            (args, context) => Task.FromResult(Id(args, context, files)),
+            DataSchemas.Object([("id", DataSchemas.String)], "id")),
     ];
 
     private static readonly IReadOnlySet<string> NoFlags = new HashSet<string>();
@@ -100,6 +110,21 @@ public static class PairingVerbs
         file.Remove(matches[0].Id);
         context.Out.WriteLine($"Unpaired {matches[0].Name} ({matches[0].Id}). Its next call is refused.");
         context.Data["unpaired"] = matches[0].Id;
+        return CliExit.Ok;
+    }
+
+    private static int Id(string[] args, CliContext context, Func<string[], PairingFiles> files)
+    {
+        var parsed = CliArgs.Parse(args, NoFlags, new HashSet<string> { "repo" });
+        if (Bad(parsed, context) is { } bad) return bad;
+        if (parsed.Words.Count != 0) { context.Error.WriteLine("Usage: id [--repo <path>]"); return CliExit.Usage; }
+        if (files(args).KnownInstanceId() is not { } id)
+        {
+            context.Error.WriteLine("This server has no instance id yet; it makes one at its first start.");
+            return CliExit.Failure;
+        }
+        context.Out.WriteLine(id);
+        context.Data["id"] = id;
         return CliExit.Ok;
     }
 
