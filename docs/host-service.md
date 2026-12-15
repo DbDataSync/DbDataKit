@@ -212,6 +212,7 @@ platform: /var/run/docker.sock          # rootful Podman: /run/podman/podman.soc
 folders: /etc/dbdatakit                 # each service's host folder is folders/<service>
 watch_seconds: 5                        # how often the host looks at its containers
 runtime: ghcr.io/example/dbdatakit-runtime@sha256:<digest>   # the image of the sandboxed runs
+releases: https://github.com/DbDataSync/DbDataKit/releases/download   # where the host fetches a release the console asks for
 services:
   console:
     image: ghcr.io/example/dbdatakit-console@sha256:<digest>
@@ -238,7 +239,11 @@ state:                                  # the state database of every service ("
 - `runtime` names the image the host starts sandboxed runs from ("Sandboxed runs"), pinned like the services' images. It is the image `runtime` of
   the release. Without it, the host answers every request for a run as unavailable, and the Runner and the Workspace do what their setting
   `sandbox.missing` says ([sandbox.md](sandbox.md#when-no-sandbox-answers)). The host writes a warning at its start when the line is missing.
-- `platform`, `folders` and `watch_seconds` are optional and have the defaults shown.
+- `releases` is where the host fetches a release when the console asks for an upgrade to it ([Upgrade from the
+  console](#upgrade-from-the-console)): an https address, or a `file://` folder on the machine, holding each release's files at
+  `dbdatakit/v<version>/images.json` and `dbdatakit/v<version>/SHA256SUMS`. A mirror of the suite's GitHub releases, or a folder an offline
+  machine is given, has that layout. Any other address stops the host, naming the line.
+- `platform`, `folders`, `watch_seconds` and `releases` are optional and have the defaults shown.
 - `state` is optional. It names the database every service keeps its state in ([The state database](#the-state-database)). Without it, each
   service's own settings file names its database.
   - `engine` is `postgres` or `sqlserver`. An alias a connection takes, such as `mssql`, is refused with the name to write:
@@ -581,7 +586,14 @@ password.
 
 ## Upgrade to a release
 
-`dbdatakit upgrade` moves the services of the machine to the images of a release and keeps a way back. First install the release's program, which
+An upgrade moves the services of the machine to the images of a release and keeps a way back. An administrator runs it in one of two ways:
+
+- On the machine, with `dbdatakit upgrade` and the host service stopped. This works with every state database, and is the way when the state
+  database is on an external server.
+- From the console, which asks the host service for a release by its version ([Upgrade from the console](#upgrade-from-the-console)). The host
+  fetches and checks the release itself, and runs the same steps while it serves. This works when the host starts the state database.
+
+`dbdatakit upgrade` needs the release's files on the machine. First install the release's program, which
 puts its `images.json` and `SHA256SUMS` in `/opt/dbdatakit/release` and keeps `host.yaml`. The services keep running while the program is replaced.
 Then stop the host service, upgrade, and start it again:
 
@@ -611,8 +623,8 @@ The upgrade goes in this order, and stops at the first step that fails:
 
 When the host service starts, it makes each service's container from its new image, and each service migrates its state at its first start.
 
-The host service holds the file `/etc/dbdatakit/host.lock` while it runs, so an upgrade and a host service never run at the same time. Run while the
-host service runs, the upgrade stops before it changes anything:
+The host service holds the file `/etc/dbdatakit/host.lock` while it runs, so `dbdatakit upgrade` and a host service never run at the same time. Run while the
+host service runs, the command stops before it changes anything:
 
 ```
 dbdatakit: The host service runs (it holds /etc/dbdatakit/host.lock); stop it first (`systemctl stop dbdatakit`), then run the command again. The
@@ -675,6 +687,50 @@ The rollback stops every service and puts the state database back:
 
 Then it puts each host folder back as it was, writes the old images into `host.yaml` and removes `/etc/dbdatakit/rollback`. When the host service
 starts, each service runs its old image on its old state. What the services wrote after the upgrade is lost.
+
+### Upgrade from the console
+
+An administrator upgrades the machine from the console's Bindings page, in the section "What the host runs". The section shows the way back the
+host keeps, with each image the upgrade changed, and offers three actions:
+
+- **Upgrade**, with the release's version, such as `2026.12.20.0900`.
+- **Roll back**, while the host keeps a way back.
+- **Keep the upgrade**, which drops the way back, as `dbdatakit upgrade finish` does.
+
+The console sends the host only the version. The host does the rest:
+
+1. It fetches the release's `images.json` and `SHA256SUMS` from the address `releases` in `host.yaml` names, by default the suite's GitHub
+   releases: `https://github.com/DbDataSync/DbDataKit/releases/download/dbdatakit/v2026.12.20.0900/images.json`. It keeps them in
+   `/etc/dbdatakit/releases/2026.12.20.0900/`, which only root can read.
+2. It checks `images.json` against `SHA256SUMS`, as `dbdatakit upgrade` does. A file whose hash the list does not hold, a file that names another
+   version, or a release the services run already is refused at once, and the console shows the host's reason:
+
+   ```
+   The host service refused this container the upgrade to release 2026.12.20.0900: /etc/dbdatakit/releases/2026.12.20.0900.new/images.json has the
+   SHA-256 4f1c..., and the release's SHA256SUMS lists 9a0b...: the file is not the release's. The host upgrades nothing.
+   ```
+
+3. It answers that it accepted the upgrade, with each service whose image changes, and goes on in the background. It pulls each new image and
+   checks its digest while the services still run.
+4. It pauses its watch of the containers, then stops every service, keeps the way back and writes the new images into `host.yaml`, as
+   [`dbdatakit upgrade`](#upgrade-to-a-release) does.
+5. It reads `host.yaml` again and starts each service from its new image. The console is stopped for this too, so the page stops answering for a
+   moment and then shows the outcome.
+
+A rollback goes the same way: the host stops every service, puts the state database and the host folders back, writes the old images into
+`host.yaml`, and starts the services again. Keeping the upgrade drops the way back while the services run.
+
+The host runs one of these at a time. While one runs, the section says which and since when, and the host refuses another. The section shows how
+the last one ended until the host service restarts; the host's output has each step, as for `dbdatakit upgrade`.
+
+Only the console's container may ask the host for an upgrade (the call `upgrade`, [The host API](#the-host-api)), and only an administrator of the
+console may ask the console for one. The console's audit records each request as `host.upgrade`, `host.rollback` or `host.finish`.
+
+The host refuses the console's request in these cases, and the section says why:
+
+- The state database is on an external server. Its way back is made through an administrator's login, which the host keeps nowhere, so run
+  `dbdatakit upgrade --admin <login>` on the machine.
+- `host.yaml` has no `state` section. The host cannot keep the services' state, so change the images in `host.yaml` by hand.
 
 ## Watching the containers
 
@@ -743,7 +799,8 @@ not start it, if it did not. The console's container is told of every service th
 ```
 
 The console shows the answer on its Bindings page, in the section "What the host runs": each service with its image's digest, its state and the result of
-the checks the host makes before it starts the service: its image, its image's user and its host folder. The section is read only; the settings file is changed on the host's machine. A service the host refused shows the host's reason:
+the checks the host makes before it starts the service: its image, its image's user and its host folder. The settings file is changed on the host's
+machine, or by an upgrade the console asks for ([Upgrade from the console](#upgrade-from-the-console)). A service the host refused shows the host's reason:
 
 ```
 Service    Image digest    State      Checks before its start
@@ -765,6 +822,21 @@ to 1000. An answer that would be longer than a line takes keeps the end of the o
 
 The Runner's and the Workspace's containers also ask for sandboxed runs with the calls `limits`, `share` and `run` ("Sandboxed runs").
 
+The console's container asks for an upgrade, a rollback or a finish with the call `upgrade` ([Upgrade from the console](#upgrade-from-the-console)).
+Without `action`, it asks where the upgrades stand:
+
+```
+{"api":2,"call":"upgrade","action":"release","version":"2026.12.20.0900"}
+    -> {"accepted":{"action":"release","version":"2026.12.20.0900","changes":[{"service":"runner","from":"...@sha256:9c1e...","to":"...@sha256:e4d2..."}]}}
+{"api":2,"call":"upgrade","action":"rollback"}   -> {"accepted":{"action":"rollback","version":"2026.12.20.0900"}}
+{"api":2,"call":"upgrade"}
+    -> {"upgrade":{"allowed":true,"why":null,"wayBack":{"release":"2026.12.20.0900","taken":"2026-12-20T09:14:00Z","before":{...},"after":{...},
+       "state":"dbdatakit_before_upgrade"},"wayBackProblem":null,"running":null,"last":{"action":"release","version":"2026.12.20.0900",
+       "finished":"2026-12-20T09:15:10Z","problem":null}}}
+{"api":2,"call":"upgrade"}   -> from the Gateway's container: {"error":"the gateway's container may not ask the host for an upgrade; only the
+                                console's may"}
+```
+
 ### What each container may ask
 
 The calls are the whole of what a container can ask the host. Each container may ask:
@@ -776,9 +848,11 @@ The calls are the whole of what a container can ask the host. Each container may
 | `limits`, `share`, `run` | 1 | the Runner and the Workspace | sandboxed runs, and folders kept for their own runs |
 | `health` | 2 | every service | its own container's state; the console is told of every service |
 | `logs` | 2 | every service | its own container's output |
+| `upgrade` | 2 | the console | an upgrade to a release, its rollback or its finish, which the host fetches, checks and runs |
 
-No call starts, stops, restarts or upgrades a container, and no container is given another's key or output. A container that asks for what it may not
-have is refused, and the host writes a warning to its output:
+Only `upgrade` changes the containers the host runs, and it names a release's version only: the host fetches and checks the release itself. No
+call starts, stops or restarts one container, and no container is given another's key or output. A container that asks for what it may not have is
+refused, and the host writes a warning to its output:
 
 ```
 {"api":2,"call":"run","request":{...}}   -> from the Gateway's container: {"error":"the gateway's container may not ask for sandboxed runs;
@@ -790,13 +864,13 @@ have is refused, and the host writes a warning to its output:
 
 The host service is released apart from the images, so a machine can run images of one release with the host of the release before. The host
 answers two versions of the API: its own and the one before it. The host speaks version 2; version 1 has the calls `key`, `state`, `limits`,
-`share` and `run`, and version 2 adds `health` and `logs`.
+`share` and `run`, and version 2 adds `health`, `logs` and `upgrade`.
 
 - An image of the same release as the host asks in version 2, and the host answers.
 - An image of the release before asks in version 1, and the host answers it as version 1 did. A call of version 2 asked in version 1 is refused,
   naming its version.
 - An image asks a host of the release before, which speaks version 1 only. The host refuses version 2, and the image asks again in version 1 on the
-  same connection and keeps to it. Every call of version 1 works; `health` and `logs` are refused, since that host does not have them.
+  same connection and keeps to it. Every call of version 1 works; `health`, `logs` and `upgrade` are refused, since that host does not have them.
 
 A host refuses a version it does not speak, and names the versions it does:
 
@@ -951,6 +1025,5 @@ undoes the import.
 - **Planned:** the host service runs on Windows, on wslc. There the containers end when the host's session ends, so the host starts them again at
   its start instead of adopting them. The host keeps its master key under DPAPI for the machine, and starts each container's relay with wslc's process
   calls.
-- **Planned:** the console asks the host for an upgrade to a release by its version, and the host fetches the release and checks it itself.
 - **Planned:** the host's event-log entries, and its configuration, backup and log commands.
 - **Planned:** sandboxed runs on Windows, on wslc, through the host as on Linux; runs on gVisor where Docker has `runsc`.
