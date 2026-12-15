@@ -386,29 +386,21 @@ The host runs as root. In a cloud session the session's commands already run as 
    $ docker pull mirror.gcr.io/library/postgres:17 && docker tag mirror.gcr.io/library/postgres:17 postgres:17
    ```
 
-2. Build the programs on the machine. These are the steps of the stage `build` of `dist/images/Dockerfile.base`; when that stage changes, compare
-   them with it. The folder is outside the checkout, because the base image's build reads the whole checkout and would copy the folder each time:
+2. Build the programs on the machine with `dist/images/build-programs.sh`. The stages of `dist/images/Dockerfile.base` that build the programs run the
+   same script, so the folder holds what those stages would put in the image. Keep the folder outside the checkout: the base image's build reads the
+   whole checkout and would copy the folder each time.
 
    ```
-   $ out=/tmp/dbdatakit-images
-   $ mkdir -p "$out/out" "$out/licenses/DbDataKit"
-   $ scripts/web-install.sh
-   $ (cd Shared/web && npm run build -w @dbdatakit/console && npm run build -w @dbdatakit/view-app)
-   $ scripts/fetch-duckdb.sh linux-x64 && DbDataBuild/scripts/fetch-native.sh linux-x64 && scripts/fetch-bun.sh linux-x64
-   $ for service in console:DbDataKit/src/DbDataKit.Server gateway:DbDataGateway/src/DbDataGateway.Server \
-         runner:DbDataRunner/src/DbDataRunner.Server workspace:DbDataWorkspace/src/DbDataWorkspace.Server; do
-       dotnet publish "${service#*:}" -c Release -r linux-x64 --self-contained false -p:SkipWebBuild=true \
-         -p:DebugType=none -p:DebugSymbols=false -o "$out/out/${service%%:*}"
-     done
-   $ rm -f "$out"/out/*/web.config "$out"/out/*/runtimes/*/native/.polyglot-commit
-   $ cp -r Shared/web/console/dist "$out/out/console/wwwroot"
-   $ cp -r Shared/web/view-app/dist "$out/out/gateway/apps-views"
-   $ mkdir -p "$out/out/workspace/bun" && cp .bun/linux-x64/bun bun.pin "$out/out/workspace/bun/"
-   $ cp -r licenses/native/. "$out/licenses/" && cp LICENSE "$out/licenses/DbDataKit/LICENSE"
+   $ dist/images/build-programs.sh /tmp/dbdatakit-images
+   build-programs: the DuckDB engine and the polyglot-sql library
+   ...
+   build-programs: done: /tmp/dbdatakit-images
    ```
 
-   When other builds run on the machine, run the `dotnet` and `npm` commands through `scripts/build-slot.sh`
-   ([agent-workflow.md](agent-workflow.md)). In a cloud session the step took about 3 minutes.
+   The script publishes the four programs into `out/<service>`, builds the console's web app and the Gateway's app of views beside them, adds the
+   pinned Bun beside the Workspace and puts the licences in `licenses`. It runs `npm ci` in `Shared/web`, which replaces the folder's `node_modules`.
+   When other builds run on the machine, run it through `scripts/build-slot.sh` ([agent-workflow.md](agent-workflow.md)). In a cloud session it takes
+   about 3 minutes.
 
 3. Build the base image from that folder, then the four services' images and the runtime image of sandboxed runs, and check them:
 
