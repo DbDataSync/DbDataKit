@@ -113,10 +113,109 @@ values from the data. The proxy writes the whole exception to its log, where an 
 
 Example: a query names the column `regoin` on a SQL Server source. The caller gets `The request or statement was not accepted. [42S22/207]` (the SQLSTATE and SQL Server's error number), and the proxy's log holds the driver's message, `Invalid column name 'regoin'`.
 
+## The proxy as a Windows service
+
+The proxy is one program built twice. `dbdatakit-proxy-x64` reads through the machine's 64-bit ODBC drivers and `dbdatakit-proxy-x32` through its
+32-bit drivers. A driver loads only into a process of its own bitness, so a machine with both kinds of driver runs both programs. Each program is a
+Windows service of its own, with its own folder, ports and join with the console. Both are built from the same code; a program takes its name,
+service and ports from the bitness of the process it runs in, so the 32-bit build is always `dbdatakit-proxy-x32`. Two services, not one service
+with a 32-bit child process, keep each install, update and join the same as for any other service of the suite:
+
+| Program | Service | Account | Data folder | Ports |
+| --- | --- | --- | --- | --- |
+| `dbdatakit-proxy-x64` | `DbDataOdbcProxy64` | `NT SERVICE\DbDataOdbcProxy64` | `%ProgramData%\DbDataKit\proxy-x64` | 7880 to 7884 |
+| `dbdatakit-proxy-x32` | `DbDataOdbcProxy32` | `NT SERVICE\DbDataOdbcProxy32` | `%ProgramData%\DbDataKit\proxy-x32` | 7885 to 7889 |
+
+Both builds carry their own .NET runtime, so the machine needs no .NET installed, 64-bit or 32-bit.
+
+### Installing it
+
+Scoop installs each program from the manifest its release publishes, from an elevated prompt:
+
+```
+scoop install -g https://github.com/DbDataSync/DbDataKit/releases/download/dbdatakit-proxy-x64/dist/dbdatakit-proxy-x64.json
+scoop install -g https://github.com/DbDataSync/DbDataKit/releases/download/dbdatakit-proxy-x32/dist/dbdatakit-proxy-x32.json
+```
+
+The 32-bit program's manifest installs its 32-bit zip on 64-bit and on 32-bit Windows alike.
+
+The install does the following for each program:
+
+- It refuses a per-user install (`scoop install` without `-g`) and an install from a prompt that is not elevated, because a service belongs to the
+  machine.
+- It copies the program to `%ProgramData%\DbDataKit\programs\<program>\<version>` and registers the service from that copy with the program's
+  own `service install`, so Scoop can replace its own folder on an update while the service runs.
+- `service install` gives the install folder to Administrators and SYSTEM, with read and run for the service's account. It gives the data folder
+  to Administrators, with change rights for the service's account; Users have no access to it. It registers the program's name as a source of the
+  Application event log, where the service writes its warnings and errors.
+- It adds an inbound Windows Firewall rule named after the service (`DbDataOdbcProxy64`) for the program, on the domain and private networks.
+  The console and the services that read through the proxy are on other machines; a public network, such as a café's Wi-Fi, stays closed.
+- It starts the service and waits for its health check: `dbdatakit-proxy-x64 health check`.
+
+`scoop update -g dbdatakit-proxy-x64` stops the service, registers it from the new version's copy and starts it again. The data folder and the
+join with the console stay. `scoop uninstall -g dbdatakit-proxy-x64` removes the service, its firewall rule and the copies of the program. The data
+folder stays, with the settings, the certificate and the paired consoles.
+
+Without Scoop, each release's `install.ps1` installs the program's zip, from an elevated prompt. It puts `dbdatakit-proxy-x64` in
+`%ProgramFiles%\dbdatakit-proxy-x64` and `dbdatakit-proxy-x32` in `%ProgramFiles(x86)%\dbdatakit-proxy-x32`, and `-InstallService` registers the
+service from there with the program's own `service install`. It adds no firewall rule; add one for the program, or install with Scoop:
+
+```
+irm https://github.com/DbDataSync/DbDataKit/releases/download/dbdatakit-proxy-x32/dist/install.ps1 -OutFile install.ps1
+.\install.ps1 -InstallService
+```
+
+Running it again installs the newest release over the program and restarts a running service.
+
+The service runs `dbdatakit-proxy-x64 server run --repo %ProgramData%\DbDataKit\proxy-x64`. Run by hand, the same command serves from a folder
+of your choice, which is how the tests run it.
+
+### Joining it to a console
+
+The proxy is managed by a console on another machine. A person who administers the console joins the proxy to it:
+
+1. In the console, open the Add server page and choose **ODBC proxy (64-bit)**, or run `dbdatakit-console setup invite proxy-x64` on the console's
+   machine. The console prints a command that works once.
+2. Run that command on the proxy's machine, in an elevated prompt:
+
+   ```
+   dbdatakit-proxy-x64 pair --host https://console.example.com:7800 --token k7d2mq4x5vbn6r3ta2wq4zj7pa --console-thumbprint sha256:3f0c...
+   ```
+
+   It writes the join request into the proxy's data folder and restarts the service. At its start the service calls the console, the console calls
+   it back at its address, and each keeps the other's certificate.
+3. The console lists the proxy with `dbdatakit-console instance list`, as `dbdatakit-proxy-x64 ... ready`.
+
+The console that joined the proxy is its paired client. Its key signs the credentials the proxy accepts on its Flight listener: a credential signed
+by any other console is refused.
+
+### Its two listeners
+
+The proxy listens on two ports of its program's block, on every address of the machine, with one self-signed certificate:
+
+- The management API, which only the console calls: the health check, the join's callback, key rotation and the proxy's status. At the first start it
+  takes the block's first free port and writes it to `server.yaml` as `listen: https://0.0.0.0:7880`.
+- The Flight listener, which the services read through. It requires the caller's own certificate and a credential the console signed. At the first
+  start it takes the next free port and writes it as `flight_listen: https://0.0.0.0:7881`.
+
+To move a listener, change its line in `server.yaml` and restart the service; `--listen` and `--flight-listen` on `server run` override the lines.
+
+### Its folder
+
+The proxy keeps no database. Its data folder holds:
+
+- `server.yaml`: the instance id, the two addresses and the paired consoles.
+- `server-settings.json`: the consoles it joined, with their addresses and certificates.
+- `tls.pfx` and `tls.cer`: the certificate both listeners present. Only the service's account, SYSTEM and Administrators can read the PFX.
+- `secrets\`: the proxy's own encrypted secret store. It holds the certificate's password as `dbdatakit:server:tls:pfx-password`, and its key is
+  protected with Windows DPAPI for the machine, so a copy of the folder on another machine cannot open the certificate. The password belongs to the
+  proxy: nothing lists or changes it ([install.md](install.md#the-servers-own-certificate)).
+
+A start that fails writes `startup-failure-dbdatakit-proxy-x64.txt` to `%ProgramData%\DbDataKit\logs`, the folder every service of the suite
+writes its logs to. The file names the step that failed and why.
+
 ## Planned
 
-- **Planned.** The proxy as a Windows service, `dbdatakit-proxy-x64` and `dbdatakit-proxy-x32`, installed with Scoop and paired with a console on
-  another machine.
 - **Planned.** The proxy's sources published by the console from a screen, with their logins kept in the proxy's own secret store, and each read
   recorded in the proxy's audit with the calling service and the run or person.
 - **Planned.** The Runner and the Gateway reading through the proxy with a connection kind that names the proxy and its source.

@@ -28,6 +28,22 @@ public sealed class ConsoleJoinsTests : IDisposable
     }
 
     [Fact]
+    public async Task Setup_invite_makes_a_command_for_each_of_the_ODBC_proxy_s_two_programs()
+    {
+        _ = ConsoleHost.Certificate(directory);
+        foreach (var (product, program) in new[] { ("proxy-x64", "dbdatakit-proxy-x64"), ("proxy-x32", "dbdatakit-proxy-x32") })
+        {
+            var made = await Run("setup", "invite", product, "--url", "https://console.example.com:7800");
+            Assert.True(made.Exit == 0, made.Err);
+            Assert.StartsWith($"{program} pair --host https://console.example.com:7800 --token ", (string)made.Data["command"]!);
+        }
+        Assert.Equal(["proxy-x32", "proxy-x64"], new StateJoinTokenStore(TestConsole.StateOf(directory)).All().Select(r => r.Product).Order());
+        var refused = await Run("setup", "invite", "proxy");
+        Assert.Equal(CliExit.Usage, refused.Exit);
+        Assert.Contains("gateway, runner, workspace, proxy-x64 or proxy-x32", refused.Err);
+    }
+
+    [Fact]
     public async Task Setup_invite_prints_the_pair_command_once_and_keeps_only_the_token_s_verifier()
     {
         Assert.Contains("has no certificate yet", (await Run("setup", "invite", "runner")).Err);   // before the console's first start

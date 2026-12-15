@@ -70,6 +70,7 @@ SUITES = {
     "store": "DbDataStore CI",
     "sync": "DbDataSync CI",
     "workspace": "DbDataWorkspace CI",
+    "odbcproxy": "DbDataOdbcProxy CI",
     "dist": "Distribution files",
     "sandbox-wslc": "Sandbox wslc check",
 }

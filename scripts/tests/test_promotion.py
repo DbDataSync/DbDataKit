@@ -2,6 +2,7 @@ import datetime
 import io
 import json
 import os
+import pathlib
 import re
 import shutil
 import subprocess
@@ -20,6 +21,7 @@ from gitenv import clean_env  # noqa: E402
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 WORKFLOWS = os.path.join(REPO, ".github", "workflows")
+RELEASE_GUARD = pathlib.Path(REPO, ".github", "actions", "release-guard", "action.yml")
 NOW = datetime.datetime(2026, 12, 2, 12, 0, tzinfo=datetime.timezone.utc)
 
 
@@ -323,6 +325,14 @@ class WorkflowTests(unittest.TestCase):
                 continue
             with self.subTest(workflow=name):
                 text = workflow(name)
+                if "uses: ./.github/actions/release-guard\n" in text:
+                    # the shared guard gates it, given the release's beta, snapshot and dry_run
+                    for given in ("beta: ${{ inputs.beta }}", "snapshot: ${{ inputs.snapshot }}", "dry-run: ${{ inputs.dry_run }}"):
+                        self.assertIn(given, text)
+                    text = RELEASE_GUARD.read_text(encoding="utf-8")
+                    self.assertIn("scripts/promotion.py require-green", text)
+                    self.assertIn("if: ${{ inputs.dry-run != 'true' && inputs.snapshot != 'true' && inputs.beta != 'true' }}\n", text)
+                    continue
                 self.assertIn("scripts/promotion.py require-green", text)
                 self.assertIn("if: ${{ !inputs.dry_run && !inputs.snapshot && !inputs.beta }}\n", text)
 

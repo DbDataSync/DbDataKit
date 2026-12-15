@@ -1,0 +1,139 @@
+name: Pick a release's commit and version
+description: >
+  The guard of a product's release (docs/releases.md, "Cutting a release"): picks the commit (the newest on main, or `sha`, which must be on main;
+  a snapshot takes any commit), checks it out detached, requires a green run of the product's CI that covers it and, for a stable release, a green
+  tier 3 run, and computes the CalVer version (YYYY.M.D.HHmm from the UTC clock, -beta or -snapshot.g<sha>, or the version handed in). A dry run and
+  a snapshot skip the green-run checks. The commit is also SHA in the job's environment. Runs on Linux and Windows runners. Needs a checkout with the
+  full history (fetch-depth 0).
+
+inputs:
+  workflow-file:
+    description: This release workflow's file name, for the error messages (dbdataodbcproxy-release.yml).
+    required: true
+  ci:
+    description: >-
+      The product's CI workflow whose green run must cover the commit (.github/workflows/dbdataodbcproxy-ci.yml). Empty for a product whose gate
+      is another check of the same commit (Build runs its full conformance suite).
+    default: ''
+  sha:
+    description: The commit to release; empty means the newest commit on main (a snapshot - the commit the run was dispatched against).
+    default: ''
+  beta:
+    description: "'true' for a beta."
+    default: 'false'
+  snapshot:
+    description: "'true' for a snapshot."
+    default: 'false'
+  dry-run:
+    description: "'true' for a dry run."
+    default: 'false'
+  version:
+    description: The version handed in (by suite-release.yml); empty means the clock now.
+    default: ''
+  token:
+    description: The token the green-run lookups use (the job's GITHUB_TOKEN).
+    required: true
+
+outputs:
+  sha:
+    description: The released commit.
+    value: ${{ steps.pick.outputs.sha }}
+  version:
+    description: The release version, as tagged.
+    value: ${{ steps.version.outputs.version }}
+  prerelease:
+    description: "'true' for a beta or a snapshot."
+    value: ${{ steps.version.outputs.prerelease }}
+
+runs:
+  using: composite
+  steps:
+    - name: Pick the commit, which must be on main
+      id: pick
+      shell: bash
+      working-directory: ${{ github.workspace }}
+      env:
+        WANTED: ${{ inputs.sha }}
+        SNAPSHOT: ${{ inputs.snapshot }}
+        WORKFLOW_FILE: ${{ inputs.workflow-file }}
+      run: |
+        if [ "$SNAPSHOT" = "true" ]; then
+          # A snapshot is cut from any branch or commit, with none of the release guards: the commit this run was dispatched against, or `sha`.
+          sha=$(git rev-parse "${WANTED:-HEAD}^{commit}")
+          echo "snapshot of $sha, dispatched against $GITHUB_REF_NAME"
+        else
+          if [ "$GITHUB_REF_NAME" != "main" ]; then
+            echo "::error::$WORKFLOW_FILE must be dispatched against 'main' (got '$GITHUB_REF_NAME'); pass -f sha=<commit> to release an older commit, or -f snapshot=true to cut a snapshot from this branch."
+            exit 1
+          fi
+          git fetch origin main
+          sha=$(git rev-parse "${WANTED:-origin/main}^{commit}")
+          if ! git merge-base --is-ancestor "$sha" origin/main; then
+            echo "::error::$sha is not on main. Only commits on main are released (a snapshot can be cut from anywhere: -f snapshot=true)."
+            exit 1
+          fi
+        fi
+        echo "releasing $sha"
+        echo "sha=$sha" >> "$GITHUB_OUTPUT"
+        echo "SHA=$sha" >> "$GITHUB_ENV"
+        git checkout -q --detach "$sha"
+
+    # A lookup, not a re-run: the run on main is the validation. A commit that changes only what the CI ignores (planning, documentation, Markdown)
+    # has no run of its own: the nearest commit before it that has a green run covers it (scripts/ci_paths.py).
+    - name: Require a green CI run that covers this commit
+      if: ${{ inputs.ci != '' && inputs.dry-run != 'true' && inputs.snapshot != 'true' }}
+      shell: bash
+      working-directory: ${{ github.workspace }}
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        SHA: ${{ steps.pick.outputs.sha }}
+        CI: ${{ inputs.ci }}
+      # a Windows runner's Python is python; python3 there may be the store's stub
+      run: |
+        py=python3; [ "$RUNNER_OS" = Windows ] && py=python
+        "$py" -I scripts/ci_paths.py require-green --workflow "$CI" --sha "$SHA"
+
+    # A stable release ships only a commit that tier 3 passed (scripts/promotion.py).
+    - name: Require a green tier 3 run (a stable release)
+      if: ${{ inputs.dry-run != 'true' && inputs.snapshot != 'true' && inputs.beta != 'true' }}
+      shell: bash
+      working-directory: ${{ github.workspace }}
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        SHA: ${{ steps.pick.outputs.sha }}
+      run: |
+        py=python3; [ "$RUNNER_OS" = Windows ] && py=python
+        "$py" -I scripts/promotion.py require-green --sha "$SHA"
+
+    - name: Compute the version
+      id: version
+      shell: bash
+      env:
+        BETA: ${{ inputs.beta }}
+        SNAPSHOT: ${{ inputs.snapshot }}
+        PICKED_SHA: ${{ steps.pick.outputs.sha }}
+        WANTED_VERSION: ${{ inputs.version }}
+      run: |
+        IFS=. read -r y m d hm <<< "$(date -u +%Y.%m.%d.%H%M)"
+        version="$((10#$y)).$((10#$m)).$((10#$d)).$((10#$hm))"
+        prerelease=false
+        if [ "$BETA" = "true" ]; then
+          version="${version}-beta"
+          prerelease=true
+        fi
+        if [ "$SNAPSHOT" = "true" ]; then
+          if [ "$BETA" = "true" ]; then echo "::error::choose beta or snapshot, not both"; exit 1; fi
+          version="${version}-snapshot.g${PICKED_SHA:0:7}"
+          prerelease=true
+        fi
+        # A version handed in (by suite-release.yml) wins over the clock; it must be CalVer, and its suffix decides the prerelease flag.
+        if [ -n "$WANTED_VERSION" ]; then
+          case "$WANTED_VERSION" in
+            [0-9][0-9][0-9][0-9].*.*.*) ;;
+            *) echo "::error::'$WANTED_VERSION' is not a CalVer version (YYYY.M.D.HHmm[-beta|-snapshot])"; exit 1 ;;
+          esac
+          version="$WANTED_VERSION"
+          case "$version" in *-beta|*-snapshot|*-snapshot.*) prerelease=true ;; *) prerelease=false ;; esac
+        fi
+        echo "version=$version" >> "$GITHUB_OUTPUT"
+        echo "prerelease=$prerelease" >> "$GITHUB_OUTPUT"

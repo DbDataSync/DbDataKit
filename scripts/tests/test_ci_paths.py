@@ -1,4 +1,5 @@
 import os
+import pathlib
 import re
 import subprocess
 import sys
@@ -124,12 +125,16 @@ class WorkflowFilterTests(unittest.TestCase):
             self.assertFalse(expression.search(f), f)
 
     def test_the_release_guards_use_the_script(self):
-        for name in ["dbdatagateway-release.yml", "dbdatarunner-release.yml", "dbdatastore-release.yml", "dbdatasync-release.yml", "dbdataworkspace-release.yml", "suite-release.yml"]:
+        for name in ["dbdatagateway-release.yml", "dbdatarunner-release.yml", "dbdatastore-release.yml", "dbdatasync-release.yml", "dbdataworkspace-release.yml", "dbdataodbcproxy-release.yml", "suite-release.yml"]:
             text = workflow(name)
-            self.assertIn("scripts/ci_paths.py require-green --workflow .github/workflows/", text, name)
             self.assertNotIn("head_sha=$SHA&status=success", text, name)
-            for target in re.findall(r"require-green --workflow \.github/workflows/([\w.-]+)", text):
+            # a product's release names its CI to the shared guard, which runs the script
+            targets = re.findall(r"require-green --workflow \.github/workflows/([\w.-]+)", text) + re.findall(r"^ +ci: \.github/workflows/([\w.-]+)$", text, re.M)
+            self.assertTrue(targets, name)
+            for target in targets:
                 self.assertIn(target, ci_paths.PRODUCT_WORKFLOWS, name)
+        guard = (pathlib.Path(REPO) / ".github" / "actions" / "release-guard" / "action.yml").read_text(encoding="utf-8")
+        self.assertIn('scripts/ci_paths.py require-green --workflow "$CI"', guard)
 
 
 class TriggerFilterTests(unittest.TestCase):

@@ -1,0 +1,118 @@
+name: DbDataOdbcProxy CI
+
+# The ODBC proxy's two programs (dbdatakit-proxy-x64, dbdatakit-proxy-x32) on the trunk model (docs/releases.md): the workflow Pull request calls this
+# with the legs scripts/affected.py chose; the promotion run calls it with every leg. The protocol library's own tests are in shared-ci.yml.
+
+on:
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      selection:
+        description: "This suite's answer from scripts/affected.py (JSON), given by the workflow Pull request; empty runs every leg (tier 3, by hand)."
+        type: string
+        default: ''
+
+concurrency:
+  group: dbdataodbcproxy-ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: DbDataOdbcProxy
+
+jobs:
+  changes:
+    uses: ./.github/workflows/_changes.yml
+    with:
+      selection: ${{ inputs.selection }}
+      suite: odbcproxy
+      paths: '^(DbDataOdbcProxy/|Shared/|DbDataKit/src/|dist/(dist\.py|suite-scripts\.ps1|service-scripts\.ps1|tests/odbc-proxy-scoop-e2e\.ps1)$|Directory\.(Build|Packages)\.props|global\.json|\.github/(workflows/(dbdataodbcproxy-|_)|actions/(setup-product|windows-postgres)))'
+
+  # The proxy's host, its join with a console, its Flight listener and its registration (DbDataOdbcProxy.Tests).
+  test:
+    needs: changes
+    if: ${{ needs.changes.outputs.build == 'true' && needs.changes.outputs.dotnet == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-product
+        with:
+          product: DbDataOdbcProxy
+          global-json: DbDataOdbcProxy/global.json
+          duckdb: 'false'
+      - run: dotnet build tests/DbDataOdbcProxy.Tests -c Release
+      - run: dotnet test --project tests/DbDataOdbcProxy.Tests -c Release --no-build --minimum-expected-tests 5 --retry-failed-tests 1 --retry-failed-tests-max-tests 20 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
+      # the tests this job ran twice, in the artifact retry-report-...: docs/ci-lessons.md, "Retries and the retry report"
+      - name: Report the retried tests
+        if: ${{ always() }}
+        uses: ./.github/actions/retry-report
+        with:
+          name: odbcproxy-test
+
+  # What the Windows install needs, built on Linux so the Windows job stays short: both programs packed as a release packs them (scripts/package.sh)
+  # with SHA256SUMS, and the console for win-x64 (framework-dependent, without its web app: the
+  # install test uses its command line and its API only).
+  scoop-packages:
+    needs: changes
+    if: ${{ needs.changes.outputs.build == 'true' && needs.changes.outputs.windows == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-product
+        with:
+          product: DbDataOdbcProxy
+          global-json: DbDataOdbcProxy/global.json
+          duckdb: 'false'
+      # the console carries DuckDB.NET, whose engine the build takes from .duckdb/win-x64 (docs/ci-lessons.md, "GitHub release downloads fail")
+      - uses: ./.github/actions/duckdb-cache
+        with:
+          rids: win-x64
+      - name: Fetch the pinned DuckDB engine for win-x64
+        working-directory: .
+        run: scripts/fetch-duckdb.sh win-x64
+      - name: Pack both programs as a release does
+        run: |
+          packages="$RUNNER_TEMP/scoop-packages/proxy"
+          for rid in win-x64 win-x86; do scripts/package.sh "$rid" 1.0.0 "$packages"; done
+          (cd "$packages" && sha256sum *.zip > SHA256SUMS && cat SHA256SUMS)
+      - name: Publish the console for win-x64
+        working-directory: DbDataKit
+        run: dotnet publish src/DbDataKit.Server -c Release -r win-x64 --self-contained false -p:SkipWebBuild=true -o "$RUNNER_TEMP/scoop-packages/console"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: odbc-proxy-scoop-packages
+          path: ${{ runner.temp }}/scoop-packages
+          if-no-files-found: error
+          retention-days: 1
+
+  # The install on a real Windows machine (dist/tests/odbc-proxy-scoop-e2e.ps1): both programs installed with Scoop as services, joined to the console
+  # by the command the console prints, updated and uninstalled.
+  scoop-windows:
+    needs: scoop-packages
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      # the .NET runtime the framework-dependent console runs on
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: DbDataOdbcProxy/global.json
+      - uses: actions/download-artifact@v8
+        with:
+          name: odbc-proxy-scoop-packages
+          path: ${{ runner.temp }}/scoop-packages
+      - uses: ./.github/actions/windows-postgres
+      - name: Install with Scoop, join a console, update and uninstall
+        working-directory: .
+        shell: pwsh
+        run: ./dist/tests/odbc-proxy-scoop-e2e.ps1 -Packages "$env:RUNNER_TEMP\scoop-packages\proxy" -Version 1.0.0 -ConsoleExe "$env:RUNNER_TEMP\scoop-packages\console\dbdatakit-console.exe"
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: odbc-proxy-install-logs
+          path: ${{ runner.temp }}/odbc-proxy-scoop/logs/*

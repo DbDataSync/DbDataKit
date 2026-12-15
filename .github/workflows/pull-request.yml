@@ -132,6 +132,13 @@ jobs:
     with:
       selection: ${{ toJSON(fromJSON(needs.affected.outputs.suites).workspace) }}
 
+  odbcproxy:
+    needs: affected
+    if: ${{ fromJSON(needs.affected.outputs.suites).odbcproxy.run }}
+    uses: ./.github/workflows/dbdataodbcproxy-ci.yml
+    with:
+      selection: ${{ toJSON(fromJSON(needs.affected.outputs.suites).odbcproxy) }}
+
   dist:
     needs: affected
     if: ${{ fromJSON(needs.affected.outputs.suites).dist.run }}
@@ -151,7 +158,7 @@ jobs:
   # run's summary when it does not pass, and does not make this check red.
   done:
     name: Pull request passed
-    needs: [affected, checks, wip, shared, build, gateway, console, runner, store, sync, workspace, dist, sandbox-wslc]
+    needs: [affected, checks, wip, shared, build, gateway, console, runner, store, sync, workspace, odbcproxy, dist, sandbox-wslc]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5

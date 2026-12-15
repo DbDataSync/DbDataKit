@@ -88,10 +88,10 @@ export function InviteFormView({ form, tried, making, failure, onChange, onMake 
 
 /** The command just made, shown this once: the console keeps no copy of the token in it. */
 export function MadeCommandView({ made, now, onCopy }: { made: JoinTokenMade; now: number; onCopy: (command: string) => void }) {
-  const program = joinProducts.find((p) => p.id === made.product)?.label.toLowerCase() ?? made.product
+  const noun = joinProducts.find((p) => p.id === made.product)?.noun ?? made.product
   return (
     <div className="card" style={{ marginTop: 20 }} data-testid="add-server-made">
-      <div className="card-head"><span className="card-title">Run this on the {program}&apos;s machine</span></div>
+      <div className="card-head"><span className="card-title">Run this on the {noun}&apos;s machine</span></div>
       <div className="card-body">
         <span className="hint" data-testid="add-server-made-note">
           As an administrator, before {new Date(made.expires).toLocaleString()} ({endsIn(made.expires, now)}). It works once. This page shows the command only now: copy it before you leave.
@@ -153,7 +153,7 @@ export function WaitingTokensView({ tokens, loading, listError, busy, failure, n
 }
 
 /**
- * Add a server: an administrator makes the command a Gateway, a Runner or a Workspace joins the console with, copies it to that server's machine, and
+ * Add a server: an administrator makes the command a Gateway, a Runner, a Workspace or an ODBC proxy joins the console with, copies it to that server's machine, and
  * sees the tokens still waiting, each of which they can cancel. The same token as `dbdatakit-console setup invite` makes.
  *
  * Design: docs/install.md#pairing
@@ -197,7 +197,7 @@ export function AddServerPage() {
       <div className="pane" data-testid="add-server-page">
         <div className="page-head">
           <h1 className="page-title">Add a server</h1>
-          <span className="page-note">A Gateway, a Runner or a Workspace joins this console by a command made here. Nothing is typed into the console afterwards.</span>
+          <span className="page-note">A Gateway, a Runner, a Workspace or an ODBC proxy joins this console by a command made here. Nothing is typed into the console afterwards.</span>
         </div>
         <InviteFormView form={form} tried={tried} making={make.isPending} failure={tokenFailure(make.error)} onChange={setForm} onMake={onMake} />
         {make.data && <MadeCommandView made={make.data} now={Date.now()} onCopy={(command) => void navigator.clipboard?.writeText(command)} />}

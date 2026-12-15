@@ -39,9 +39,10 @@ The steps a server runs before it serves, and the file that says why a start fai
 - `StartupFailureFile.DescribeLastStart` is what `service check` prints: the file's lines under a heading, or that there is none.
 - `SharedLogsFolder` gives the shared logs folder its protection: on Windows each service account may create files and folders in it and owns what
   it creates; on Linux the folder is mode `1770`.
-- `SuiteServices` is the table of the four services: program, Windows service name and account, description, data folder and start order. It also
-  holds the suite's ports, 7800 to 7899 (`SuitePorts`), and each service's sub-block (`ConsolePorts` 7800 to 7819, `GatewayPorts` 7820 to 7839,
-  `RunnerPorts` 7840 to 7859, `WorkspacePorts` 7860 to 7879, `SparePorts` 7880 to 7899); `scripts/check_default_ports.py` reads them.
+- `SuiteServices` is the table of the four services and of the ODBC proxy's two programs (`OdbcProxies`, which are not in `All`): program, Windows
+  service name and account, description, data folder and start order. It also holds the suite's ports, 7800 to 7899 (`SuitePorts`), and each
+  service's sub-block (`ConsolePorts` 7800 to 7819, `GatewayPorts` 7820 to 7839, `RunnerPorts` 7840 to 7859, `WorkspacePorts` 7860 to 7879,
+  `OdbcProxy64Ports` 7880 to 7884, `OdbcProxy32Ports` 7885 to 7889, `SparePorts` 7890 to 7899); `scripts/check_default_ports.py` reads them.
 
 Example, in a server's `server run`:
 
