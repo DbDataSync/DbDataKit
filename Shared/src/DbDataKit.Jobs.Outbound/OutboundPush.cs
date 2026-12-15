@@ -78,14 +78,16 @@ public static class IdempotencyKeys
 /// </summary>
 public sealed class OutboundPush(ISentLedger ledger, PushOptions? options = null)
 {
-    private readonly PushOptions _o = options ?? new PushOptions();
+    private readonly PushOptions _o = Checked(options ?? new PushOptions());
+
+    private static PushOptions Checked(PushOptions options) =>
+        options.BatchSize < 1 ? throw new ArgumentOutOfRangeException(nameof(options), "A batch holds at least one record.") : options;
 
     public async Task<PushReport> PushAsync(
         IAsyncEnumerable<OutboundRecord> records, Func<PushBatch, CancellationToken, Task> send, Func<PushDeletion, CancellationToken, Task>? delete = null, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(records);
         ArgumentNullException.ThrowIfNull(send);
-        if (_o.BatchSize < 1) throw new ArgumentOutOfRangeException(nameof(options), "A batch holds at least one record.");
         if (delete is not null && !ledger.CanListKeys) throw new PushException("This ledger cannot list the keys it holds, so it cannot find what disappeared; deletions need a SnapshotLedger.");
         long sent = 0, skipped = 0, deleted = 0, batches = 0, seen = 0;
         var keys = delete is null ? null : new HashSet<string>(StringComparer.Ordinal);

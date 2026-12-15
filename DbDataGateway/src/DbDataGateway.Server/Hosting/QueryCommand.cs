@@ -29,7 +29,9 @@ public static class QueryCommand
         int maxRows = int.TryParse(Option(args, "--max-rows"), out int m) ? m : 20;
         var handler = new SocketsHttpHandler();
         if (args.Contains("--insecure"))
+            #pragma warning disable CA5359 // --insecure is the person's own choice, for a Gateway on a self-signed certificate
             handler.SslOptions.RemoteCertificateValidationCallback = (_, _, _, _) => true;
+            #pragma warning restore CA5359
 
         using var client = new GatewayFlightClient(address, new GrpcChannelOptions { HttpHandler = handler });
         try

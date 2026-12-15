@@ -36,7 +36,9 @@ public static class HealthProbeClient
     public static async Task<int> RunAsync(Uri url, TimeSpan timeout, HttpMessageHandler? handler = null, HealthProbeOptions? options = null)
     {
         using var own = handler is null && options?.TrustLoopbackCertificate == true && url.IsLoopback
+            #pragma warning disable CA5359 // the probe opted in to trust the certificate of its own server, on a loopback address only
             ? new SocketsHttpHandler { SslOptions = { RemoteCertificateValidationCallback = (_, _, _, _) => true } }
+            #pragma warning restore CA5359
             : null;
         using var http = handler is not null ? new HttpClient(handler, disposeHandler: false)
             : own is not null ? new HttpClient(own, disposeHandler: false)

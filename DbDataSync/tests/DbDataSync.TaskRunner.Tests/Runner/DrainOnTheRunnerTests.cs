@@ -26,6 +26,7 @@ namespace DbDataSync.TaskRunner.Tests.Runner;
 /// <c>testenv.sh env dbdatakit</c>.
 /// </summary>
 [Trait("Category", "Integration")]
+[System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1001", Justification = "xUnit calls DisposeAsync (IAsyncLifetime), which disposes these fields in the order the teardown needs.")]
 public sealed class DrainOnTheRunnerTests(Xunit.Abstractions.ITestOutputHelper output) : IAsyncLifetime
 {
     private static readonly GitAuthor Author = new("Test", "test@example.com");

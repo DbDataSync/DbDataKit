@@ -50,6 +50,7 @@ public sealed class HttpConnectionClient : IDisposable
     public void Dispose()
     {
         Client.Dispose();
+        (_tokens as IDisposable)?.Dispose();
         Certificate?.Dispose();
     }
 }
@@ -157,7 +158,9 @@ public static class HttpConnections
             handler.SslOptions.LocalCertificateSelectionCallback = (_, targetHost, _, _, _) => hosts.SignsIn(new UriBuilder(Uri.UriSchemeHttps, targetHost).Uri) ? certificate : null!;
         else if (certificate is not null) handler.SslOptions.ClientCertificates = [certificate];
         if (credentials is not null) handler.Credentials = credentials;
+        #pragma warning disable CA5359 // verify: false or trust_server_certificate is the connection author's own choice, for a host whose certificate is not trusted here
         if (!d.Tls.EffectiveVerify) handler.SslOptions.RemoteCertificateValidationCallback = (_, _, _, _) => true;
+        #pragma warning restore CA5359
         else if (d.Tls.CaFile is { Length: > 0 } caFile)
         {
             var roots = new X509Certificate2Collection();

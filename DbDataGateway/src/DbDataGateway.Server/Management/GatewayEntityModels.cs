@@ -17,11 +17,13 @@ namespace DbDataGateway.Server.Management;
 /// (<see cref="PublishedEntityModels"/>). The structure stays the store's server's to change: it publishes the model its tables have.
 /// </summary>
 public sealed partial class GatewayEntityModels(PublishedEntityModels models, Func<GatewayOptions> options, Func<string, string?> ownerOfDataSource, IAuditLog audit, TimeProvider? clock = null, DataSourceAdoptions? adoptions = null, Func<RuledTables>? ruled = null,
-    Func<string?, string?>? ownerNow = null)
+    Func<string?, string?>? ownerNow = null) : IDisposable
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
     private readonly SemaphoreSlim _publishing = new(1, 1);
+
+    public void Dispose() => _publishing.Dispose();
 
     private sealed record PublishRequest(string? Model, [property: JsonPropertyName("data_source")] string? DataSource, [property: JsonPropertyName("expected_version")] int? ExpectedVersion, string? Adopt = null);
 

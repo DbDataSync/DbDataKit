@@ -2,7 +2,8 @@ import { isValidElement, type ReactElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../api/http'
-import { policyText, TrustStoreView, validPublicKey, type TrustState, type TrustStoreViewProps } from './TrustStore'
+import { TrustStoreView, type TrustState, type TrustStoreViewProps } from './TrustStore'
+import { policyText, validPublicKey } from './trustPolicy'
 
 const KEY = 'A'.repeat(43)
 const state: TrustState = {

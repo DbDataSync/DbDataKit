@@ -6,17 +6,18 @@ namespace DbDataSync.Cli.Tests;
 public sealed class UnknownCommandTests
 {
     [Fact]
-    public void Server_run_is_an_unknown_command()
+    public async Task Server_run_is_an_unknown_command()
     {
         var program = Path.Combine(AppContext.BaseDirectory, "DbDataSync.Cli.dll");
         using var process = Process.Start(new ProcessStartInfo("dotnet", [program, "server", "run"]) { RedirectStandardError = true, RedirectStandardOutput = true })!;
         var output = process.StandardOutput.ReadToEndAsync();
-        var error = process.StandardError.ReadToEnd();
-        process.WaitForExit();
+        var error = await process.StandardError.ReadToEndAsync();
+        await process.WaitForExitAsync();
+        var said = error + await output;
 
         Assert.NotEqual(0, process.ExitCode);
-        Assert.Contains("server", error + output.Result);
-        Assert.DoesNotContain("deleted", error + output.Result);
+        Assert.Contains("server", said);
+        Assert.DoesNotContain("deleted", said);
     }
 
     [Fact]

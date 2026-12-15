@@ -14,13 +14,15 @@ namespace DbDataKit.State.Api;
 /// empty, and <see cref="StateMoveService"/> does the rest (export, import, both verifications, then the settings with the previous file kept as <c>&lt;settings&gt;.before-state-move</c>). It runs in a task of the server; <c>GET</c> reads its progress. It never restarts
 /// anything: the answer says how. A failure leaves the settings unchanged, and the old database is never touched. Nothing here puts a secret in an answer.
 /// </summary>
-internal sealed class StateMoveRunner(StateManagementOptions options, Action<StateCaller, string, string, string, DateTimeOffset> record, TimeProvider clock)
+internal sealed class StateMoveRunner(StateManagementOptions options, Action<StateCaller, string, string, string, DateTimeOffset> record, TimeProvider clock) : IDisposable
 {
     public const string AuditCommand = "state.move";
 
     private readonly object _lock = new();
     private readonly CancellationTokenSource _stop = new();
     private Run? _run;
+
+    public void Dispose() => _stop.Dispose();
 
     /// <summary>What is known of the move of this process (one at a time; after a success the server needs its restart).</summary>
     private sealed class Run

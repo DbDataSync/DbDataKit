@@ -154,6 +154,28 @@ jobs:
         with:
           name: console-servers
 
+  # The `lint` script (oxlint) of every web package under Shared/web that has one. `--deny-warnings` makes a warning fail the job as an error does,
+  # so a pull request that adds one does not merge.
+  web-lint:
+    needs: changes
+    if: ${{ needs.changes.outputs.build == 'true' && needs.changes.outputs.web == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: Shared/web
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: "npm"
+          cache-dependency-path: Shared/web/package-lock.json
+      - name: Install
+        run: npm ci --ignore-scripts
+      - name: Lint every web package
+        run: npm run lint --workspaces --if-present -- --deny-warnings
+
   # The web app in a real browser against a real console: the first-run invitation, a passkey made in a virtual authenticator, signing out and back in with it, the users list,
   # pairing a real runner, and (M12) the Monitoring page with a Gateway that locked a user out.
   playwright:

@@ -200,6 +200,7 @@ public sealed class HostSandboxClient(string endpoint, string folder, string cal
     /// The listener on <see cref="HostRunProtocol.CallerSocket"/>: each connection the host carries from a run starts with a line naming the run,
     /// and is then joined to the socket the caller listens on in that run's folder. A connection for a run that is not open here is closed.
     /// </summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1001", Justification = "One listener per socket path for the life of the process, kept in Listeners; the process's end closes it.")]
     private sealed class RunConnections
     {
         private readonly ConcurrentDictionary<string, string> runs = new(StringComparer.Ordinal);

@@ -58,7 +58,7 @@ public sealed record StateManagementOptions(
 /// </list>
 /// A secret is never part of an answer: the connection is shown as <see cref="StateStatusReader"/> shows it and the answer is scrubbed of the literal credentials of the connection string as a last step.
 /// </summary>
-public sealed class StateManagement(StateManagementOptions options)
+public sealed class StateManagement(StateManagementOptions options) : IDisposable
 {
     /// <summary>Where the state endpoints live; <see cref="MaintenanceMiddleware"/> lets everything under it through.</summary>
     public const string Prefix = "/api/v1/state";
@@ -74,6 +74,8 @@ public sealed class StateManagement(StateManagementOptions options)
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private readonly TimeProvider _clock = options.Clock ?? TimeProvider.System;
     private readonly StateMoveRunner _move = new(options, (caller, command, outcome, target, at) => Record(options, caller, command, outcome, target, at), options.Clock ?? TimeProvider.System);
+
+    public void Dispose() => _move.Dispose();
 
     public IMaintenanceGate Gate => options.Gate;
 

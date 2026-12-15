@@ -111,7 +111,8 @@ public sealed class ScriptCompiler(ScriptCacheDirectory cache, string? scriptsDi
             HostProvides = n => Platform.FrameworkAssemblies().ContainsKey(n),
             Lock = pins,
         };
-        var closure = new PackageResolver(options).ResolveAsync(requests).GetAwaiter().GetResult();
+        using var resolver = new PackageResolver(options);
+        var closure = resolver.ResolveAsync(requests).GetAwaiter().GetResult();
         pins.Replace(closure.Packages);
         return (closure, pins.ToJson());
     }

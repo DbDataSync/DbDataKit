@@ -108,7 +108,7 @@ public sealed class HomeDirectory(StateDatabase database)
         var list = new List<RoleAssignment>();
         while (reader.Read())
         {
-            ServerRoles.TryParse(reader.GetString(6).Split(',', StringSplitOptions.RemoveEmptyEntries), out var roles);
+            _ = ServerRoles.TryParse(reader.GetString(6).Split(',', StringSplitOptions.RemoveEmptyEntries), out var roles);   // a row with a role name this version does not know grants no role
             list.Add(new RoleAssignment(reader.GetString(0), new AssignmentSubject(reader.GetString(1), reader.GetString(2)), reader.GetString(3), reader.GetString(4), reader.GetString(5) is { Length: > 0 } p ? p : null, roles));
         }
         return (IReadOnlyList<RoleAssignment>)list;
@@ -191,7 +191,7 @@ public sealed class HomeDirectory(StateDatabase database)
         var list = new List<ExternalGroupMapping>();
         while (reader.Read())
         {
-            ServerRoles.TryParse(reader.GetString(6).Split(',', StringSplitOptions.RemoveEmptyEntries), out var roles);
+            _ = ServerRoles.TryParse(reader.GetString(6).Split(',', StringSplitOptions.RemoveEmptyEntries), out var roles);   // a row with a role name this version does not know grants no role
             list.Add(new ExternalGroupMapping(reader.GetString(0), reader.GetString(1), reader.GetString(2), reader.GetString(3), reader.GetString(4), reader.GetString(5) is { Length: > 0 } p ? p : null, roles));
         }
         return (IReadOnlyList<ExternalGroupMapping>)list;
@@ -385,7 +385,7 @@ public sealed class HomeDirectory(StateDatabase database)
         while (reader.Read())
         {
             var key = reader.GetString(0) switch { "app" => "app:" + reader.GetString(1), "project" => $"server:{reader.GetString(1)}/{reader.GetString(2)}", _ => "server:" + reader.GetString(1) };
-            ServerRoles.TryParse(reader.GetString(3).Split(',', StringSplitOptions.RemoveEmptyEntries), out var roles);
+            _ = ServerRoles.TryParse(reader.GetString(3).Split(',', StringSplitOptions.RemoveEmptyEntries), out var roles);   // a row with a role name this version does not know grants no role
             held[key] = held.GetValueOrDefault(key) | roles;
         }
         return (IReadOnlyDictionary<string, IReadOnlyList<string>>)held.ToDictionary(p => p.Key, p => ServerRoles.Names(ServerRoles.Close(p.Value)));
@@ -412,7 +412,7 @@ public sealed class HomeDirectory(StateDatabase database)
         var projects = new Dictionary<string, ServerRole>();
         while (reader.Read())
         {
-            ServerRoles.TryParse(reader.GetString(2).Split(',', StringSplitOptions.RemoveEmptyEntries), out var these);
+            _ = ServerRoles.TryParse(reader.GetString(2).Split(',', StringSplitOptions.RemoveEmptyEntries), out var these);   // a row with a role name this version does not know grants no role
             if (reader.GetString(0) == "project") projects[reader.GetString(1)] = projects.GetValueOrDefault(reader.GetString(1)) | these;
             else roles |= these;
         }
