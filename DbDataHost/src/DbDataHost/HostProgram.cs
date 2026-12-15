@@ -9,7 +9,8 @@ namespace DbDataHost;
 /// The commands of <c>dbdatakit</c>, the host service:
 /// <list type="bullet">
 /// <item><c>serve [--settings &lt;file&gt;]</c>: starts the services the settings name (adopting the containers already running as they ask), then
-/// watches them and starts again one that stops, until it is stopped. Stopping it leaves the containers running.</item>
+/// watches them and starts again one that stops, until it is stopped. Stopping it leaves the containers running. It also runs the upgrades, rollbacks
+/// and finishes the console asks for through its endpoint (<see cref="HostUpgrades"/>).</item>
 /// <item><c>check [--settings &lt;file&gt;]</c>: reads the settings and asks the container platform whether it answers, then exits: 0 when both are right.</item>
 /// <item><c>status [--settings &lt;file&gt;]</c>: prints each service's container, whether it runs and its health.</item>
 /// <item><c>key export &lt;file&gt; [--settings &lt;file&gt;]</c> and <c>key import &lt;file&gt; [--settings &lt;file&gt;]</c>: write the host's master key,
@@ -161,36 +162,64 @@ public static class HostProgram
             await error.WriteLineAsync(noRelay);
             return 1;
         }
-        // the Runner's and the Workspace's sandboxed runs, from the runtime image the settings name; the runs an earlier host left are removed first
-        var runs = new HostRuns(settings.Prefix, settings.Runtime, RelayFolder, docker, processes, endpoints.OpenAsync, loggers.CreateLogger<HostRuns>());
-        if (settings.Runtime is null)
-            loggers.CreateLogger<HostRuns>().LogWarning("The settings in {Path} name no runtime image (`runtime`), so the host runs no sandboxed runs; the Runner and the Workspace then do what their sandbox.missing says.", path);
+        // the upgrades the console asks for: the host runs each with its watch stopped, then reads its settings again and starts the services from them
+        var containers = new DockerServiceContainers(docker);
+        var upgrades = new HostUpgrades(settings, path, containers, loggers.CreateLogger<HostUpgrades>()) { Stopping = stop };
+        api.Upgrades = upgrades;
+        HostRuns? runs = null;
         try
         {
-            await runs.CleanAsync(stop);
-        }
-        catch (Exception e) when (e is InvalidOperationException or ContainerPlatformUnavailableException)
-        {
-            await error.WriteLineAsync($"The host could not remove the sandboxed runs an earlier host left on {settings.Platform}: {e.Message}");
-            return 1;
-        }
-        api.Runs = runs;
-        var host = new ServiceHost(settings, new DockerServiceContainers(docker), loggers.CreateLogger<ServiceHost>()) { Endpoints = endpoints };
-        api.Statuses = host.StatusAsync;
-        api.Logs = host.LogsAsync;
+            for (var firstStart = true; ; firstStart = false)
+            {
+                // the Runner's and the Workspace's sandboxed runs, from the runtime image the settings name; the runs an earlier host left are removed first
+                runs?.Dispose();
+                runs = new HostRuns(settings.Prefix, settings.Runtime, RelayFolder, docker, processes, endpoints.OpenAsync, loggers.CreateLogger<HostRuns>());
+                if (settings.Runtime is null)
+                    loggers.CreateLogger<HostRuns>().LogWarning("The settings in {Path} name no runtime image (`runtime`), so the host runs no sandboxed runs; the Runner and the Workspace then do what their sandbox.missing says.", path);
+                try
+                {
+                    await runs.CleanAsync(stop);
+                }
+                catch (Exception e) when (e is InvalidOperationException or ContainerPlatformUnavailableException)
+                {
+                    await error.WriteLineAsync($"The host could not remove the sandboxed runs an earlier host left on {settings.Platform}: {e.Message}");
+                    return 1;
+                }
+                api.Runs = runs;
+                var host = new ServiceHost(settings, containers, loggers.CreateLogger<ServiceHost>()) { Endpoints = endpoints };
+                api.Statuses = host.StatusAsync;
+                api.Logs = host.LogsAsync;
 
-        IReadOnlyList<ServiceStatus> started;
-        try
-        {
-            started = await host.StartAsync(stop);
+                IReadOnlyList<ServiceStatus> started;
+                try
+                {
+                    started = await host.StartAsync(stop);
+                }
+                catch (OperationCanceledException) when (stop.IsCancellationRequested)
+                {
+                    return 0;
+                }
+                await WriteAsync(output, started);
+                if (firstStart && SystemdHelpers.IsSystemdService()) new SystemdNotifier().Notify(ServiceState.Ready);
+                await host.WatchAsync(upgrades.WatchToken(stop));
+                if (stop.IsCancellationRequested) break;
+                if (!await upgrades.RunWaitingAsync(stop)) continue;
+                try
+                {
+                    settings = HostSettingsFile.Load(path);
+                }
+                catch (HostSettingsException e)
+                {
+                    await error.WriteLineAsync($"After the upgrade the host cannot read its settings again, so it stops: {e.Message}");
+                    return 1;
+                }
+                upgrades.Settings = settings;
+            }
         }
-        catch (OperationCanceledException) when (stop.IsCancellationRequested)
+        finally
         {
-            return 0;
+            runs?.Dispose();
         }
-        await WriteAsync(output, started);
-        if (SystemdHelpers.IsSystemdService()) new SystemdNotifier().Notify(ServiceState.Ready);
-        await host.WatchAsync(stop);
         await output.WriteLineAsync("The host service stopped; the service containers keep running.");
         return 0;
     }

@@ -52,11 +52,15 @@ public sealed class HostApiCallsTests : IDisposable
                 if (service is "runner" or "workspace") Assert.NotNull(answer["unavailable"]);
                 else Assert.Equal($"the {service}'s container may not ask for sandboxed runs; only the Runner's and the Workspace's may", Error(answer));
             }
-            // no call starts, stops or upgrades a container, its own or another's
-            foreach (var call in new[] { "start", "stop", "restart", "upgrade", "exec", "remove" })
+            // only the console's container asks for an upgrade; this host runs none
+            var upgrade = api.Answer(service, """{"api":2,"call":"upgrade"}""");
+            if (service == "console") Assert.NotNull(upgrade["unavailable"]);
+            else Assert.Equal($"the {service}'s container may not ask the host for an upgrade; only the console's may", Error(upgrade));
+            // no call starts, stops or removes a container, its own or another's
+            foreach (var call in new[] { "start", "stop", "restart", "exec", "remove" })
                 Assert.Equal($"the host API has no call '{call}'", Error(api.Answer(service, $$"""{"api":2,"call":"{{call}}","service":"{{service}}"}""")));
         }
-        Assert.Equal(["key", "state", "limits", "share", "run", "health", "logs"], HostApiCalls.All.Select(c => c.Name));
+        Assert.Equal(["key", "state", "limits", "share", "run", "health", "logs", "upgrade"], HostApiCalls.All.Select(c => c.Name));
     }
 
     [Fact]
@@ -174,43 +178,5 @@ public sealed class HostApiCallsTests : IDisposable
         Assert.EndsWith("line 19999 é\n", answer["logs"]!.GetValue<string>());
     }
 
-    // serves the host API on a socket of the test's own as the relay of the container of service does, and returns its endpoint
-    private string Serve(HostApi api, string service, string name)
-    {
-        var path = Path.Combine(root, name);
-        var listener = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
-        listener.Bind(new UnixDomainSocketEndPoint(path));
-        listener.Listen();
-        _ = Task.Run(async () =>
-        {
-            using (listener)
-                while (true)
-                {
-                    Socket accepted;
-                    try
-                    {
-                        accepted = await listener.AcceptAsync(Cancel);
-                    }
-                    catch (Exception e) when (e is OperationCanceledException or SocketException or ObjectDisposedException)
-                    {
-                        return;
-                    }
-                    _ = Task.Run(async () =>
-                    {
-                        using var _ = accepted;
-                        await using var socket = new NetworkStream(accepted, ownsSocket: false);
-                        await using var host = api.Accept(service);
-                        try
-                        {
-                            await Task.WhenAny(socket.CopyToAsync(host, Cancel), host.CopyToAsync(socket, Cancel));
-                        }
-                        catch (Exception e) when (e is IOException or OperationCanceledException)
-                        {
-                            // the client closed its end
-                        }
-                    });
-                }
-        });
-        return "unix:" + path;
-    }
+    private string Serve(HostApi api, string service, string name) => HostApiSocket.Serve(api, service, Path.Combine(root, name), Cancel);
 }

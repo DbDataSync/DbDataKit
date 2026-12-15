@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { checkWords, HostServicesView, type HostServiceRow, type HostServicesData } from './HostServices'
+import { checkWords, HostServicesView, HostUpgradeView, workWords, type HostServiceRow, type HostServicesData, type HostUpgradeActions, type HostUpgradeData } from './HostServices'
 
 const row = (over: Partial<HostServiceRow>): HostServiceRow => ({ service: 'runner', image: null, digest: null, status: 'running', containerState: 'running', health: 'healthy', problem: null, ...over })
 
@@ -51,5 +51,68 @@ describe('what the host runs', () => {
     expect(checkWords(row({}))).toBe('passed')
     expect(checkWords(row({ containerState: null }))).toBe('not checked yet')
     expect(checkWords(row({ problem: refused }))).toBe(refused)
+  })
+})
+
+const upgrade = (over: Partial<HostUpgradeData>): HostUpgradeData => ({ allowed: true, why: null, wayBack: null, wayBackProblem: null, running: null, last: null, ...over })
+const actions: HostUpgradeActions = { upgrade: () => {}, rollback: () => {}, finish: () => {}, busy: false }
+const upgradeHtml = (u: HostUpgradeData | null, a?: HostUpgradeActions, over: Partial<HostServicesData> = {}) =>
+  renderToStaticMarkup(<HostUpgradeView data={{ ...data, upgrade: u, ...over }} actions={a} />)
+const wayBack = {
+  release: '2026.12.20.900',
+  taken: '2026-12-20T09:12:00.0000000+00:00',
+  state: 'dbdatakit_before_upgrade',
+  images: [{ service: 'console', before: 'ghcr.io/example/dbdatakit-console@sha256:11aa', after: 'ghcr.io/example/dbdatakit-console@sha256:44dd' }],
+}
+
+describe('the host\'s upgrades', () => {
+  it('shows the way back with each image it changed, and offers an administrator its rollback', () => {
+    const text = upgradeHtml(upgrade({ wayBack }), actions)
+
+    expect(text).toContain('the upgrade to release 2026.12.20.900, taken at 2026-12-20 09:12 UTC')
+    expect(text).toContain('dbdatakit_before_upgrade')
+    expect(text).toContain('sha256:11aa')
+    expect(text).toContain('sha256:44dd')
+    expect(text).toContain('data-testid="host-upgrade-rollback"')
+    expect(text).toContain('data-testid="host-upgrade-finish"')
+    expect(text).toContain('data-testid="host-upgrade-form"')
+  })
+
+  it('only shows to a person who is not an administrator', () => {
+    const text = upgradeHtml(upgrade({ wayBack }))
+
+    expect(text).toContain('data-testid="host-upgrade-wayback"')
+    expect(text).not.toContain('<button')
+    expect(text).not.toContain('<form')
+  })
+
+  it('names why the host refuses upgrades from the console, and offers none', () => {
+    const why = 'the state database is on an external server, whose way back the host keeps through an administrator\'s login given on the machine'
+    const text = upgradeHtml(upgrade({ allowed: false, why }), actions)
+
+    expect(text).toContain('data-testid="host-upgrade-why"')
+    expect(text).toContain('external server')
+    expect(text).not.toContain('<form')
+  })
+
+  it('offers nothing while the host runs work, and says how the last one ended', () => {
+    const running = upgradeHtml(upgrade({ wayBack, running: { action: 'release', version: '2026.12.20.900', since: '2026-12-20T09:10:00Z' } }), actions)
+    expect(running).toContain('The host runs the upgrade to release 2026.12.20.900')
+    expect(running).toMatch(/<button[^>]*disabled=""[^>]*data-testid="host-upgrade-rollback"/)
+
+    const failed = upgradeHtml(upgrade({ last: { action: 'rollback', version: '2026.12.20.900', finished: '2026-12-20T09:20:00Z', problem: 'the snapshot is gone' } }), actions)
+    expect(failed).toContain('data-outcome="failed"')
+    expect(failed).toContain('The host could not run the rollback of the upgrade to release 2026.12.20.900: the snapshot is gone')
+  })
+
+  it('names why the host could not be asked, and shows nothing outside a host', () => {
+    expect(upgradeHtml(null, actions, { upgradeProblem: "the host API has no call 'upgrade'" })).toContain('data-testid="host-upgrade-problem"')
+    expect(upgradeHtml(upgrade({}), actions, { underHost: false })).toBe('')
+  })
+
+  it('words each piece of work', () => {
+    expect(workWords('release', '1.2')).toBe('the upgrade to release 1.2')
+    expect(workWords('rollback', '1.2')).toBe('the rollback of the upgrade to release 1.2')
+    expect(workWords('finish', '1.2')).toBe('the finish of the upgrade to release 1.2')
   })
 })

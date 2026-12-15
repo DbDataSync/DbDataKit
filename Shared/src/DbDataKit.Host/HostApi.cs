@@ -14,8 +14,10 @@ namespace DbDataKit.Host;
 /// <see cref="HostApiCalls"/>: <c>key</c> gives a service its own key and refuses it another service's, <c>state</c> gives the state database the
 /// host's settings name, with no login and no password, <c>health</c> reports the caller's own container (every service's to the console), and
 /// <c>logs</c> gives the caller's own container's output and never another's. The Runner's and the Workspace's containers also ask for sandboxed runs
-/// (<c>limits</c>, <c>share</c>, <c>run</c>), which <see cref="Runs"/> serves; a <c>share</c> or a <c>run</c> takes the rest of its connection. No call
-/// starts, stops or upgrades a container. The host answers the requests of its own version of the API and of the one before it.
+/// (<c>limits</c>, <c>share</c>, <c>run</c>), which <see cref="Runs"/> serves; a <c>share</c> or a <c>run</c> takes the rest of its connection. Only
+/// the console's container asks for an upgrade, a rollback or its finish (<c>upgrade</c>), which <see cref="Upgrades"/> serves: the host fetches and
+/// checks the release itself, and a request names a release's version only. No other call starts, stops or upgrades a container. The host answers
+/// the requests of its own version of the API and of the one before it.
 /// Design: docs/host-service.md#the-host-api
 /// </summary>
 public sealed class HostApi(Func<string, byte[]> serviceKey, ILogger? log = null)
@@ -46,6 +48,9 @@ public sealed class HostApi(Func<string, byte[]> serviceKey, ILogger? log = null
 
     /// <summary>The sandboxed runs the host serves, or null for a host that serves none: a call for a run is then answered as unavailable.</summary>
     public HostRuns? Runs { get; set; }
+
+    /// <summary>The upgrades the console asks for, or null for a host that runs none: the call <c>upgrade</c> is then answered as unavailable.</summary>
+    public HostUpgrades? Upgrades { get; set; }
 
     /// <summary>Ends the calls that run when the host stops.</summary>
     public CancellationToken Stopping { get; init; }
@@ -164,6 +169,9 @@ public sealed class HostApi(Func<string, byte[]> serviceKey, ILogger? log = null
                 return await HealthAsync(service, cancel);
             case "logs":
                 return await LogsAsync(service, request, cancel);
+            case "upgrade":
+                if (Upgrades is null || OperatingSystem.IsWindows()) return new JsonObject { ["unavailable"] = "The host service runs no upgrades here." };
+                return await Upgrades.AnswerAsync(request, cancel);
             default:
                 // limits, share and run: a share or a run that is well formed never comes here, it takes its connection in ServeAsync
                 if (Runs is null)
@@ -247,7 +255,8 @@ public sealed class HostApi(Func<string, byte[]> serviceKey, ILogger? log = null
 
 /// <summary>
 /// The calls of the host API and which containers may make each. The table is the whole of what a container may ask the host: a call that is not here
-/// is refused, and none of them starts, stops or upgrades a container or gives one container another's key or output.
+/// is refused. Only <c>upgrade</c>, which the console's container alone may make, changes the containers the host runs, and no call gives one
+/// container another's key or output.
 /// Design: docs/host-service.md#what-each-container-may-ask
 /// </summary>
 public static class HostApiCalls
@@ -262,7 +271,11 @@ public static class HostApiCalls
         new("run", 1, HostRuns.Callers, "a sandboxed run"),
         new("health", 2, null, "its own container's state; the console's container, every service's"),
         new("logs", 2, null, "its own container's output"),
+        new("upgrade", 2, Console, "an upgrade to a release, its rollback or its finish, which the host fetches, checks and runs"),
     ];
+
+    // the one caller of the call upgrade
+    private static IReadOnlySet<string> Console => new HashSet<string>([HostedService.NameOf(DbDataKit.Hosting.Startup.SuiteServices.Console)]);
 
     /// <summary>The call named <paramref name="name"/>, or null.</summary>
     public static HostApiCall? Find(string? name) => All.FirstOrDefault(c => c.Name == name);
@@ -279,7 +292,10 @@ public sealed record HostApiCall(string Name, int Since, IReadOnlySet<string>? C
     public bool MayAsk(string service) => Callers is null || Callers.Contains(service);
 
     /// <summary>Why the container of <paramref name="service"/> is refused this call.</summary>
-    public string Refusal(string service) => Name is "limits" or "share" or "run"
-        ? $"the {service}'s container may not ask for sandboxed runs; only the Runner's and the Workspace's may"
-        : $"the {service}'s container may not make the call '{Name}'";
+    public string Refusal(string service) => Name switch
+    {
+        "limits" or "share" or "run" => $"the {service}'s container may not ask for sandboxed runs; only the Runner's and the Workspace's may",
+        "upgrade" => $"the {service}'s container may not ask the host for an upgrade; only the console's may",
+        _ => $"the {service}'s container may not make the call '{Name}'",
+    };
 }

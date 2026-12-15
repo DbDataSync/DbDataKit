@@ -41,7 +41,7 @@ public static partial class HostSettingsFile
     /// <summary>The folder of the services' host folders unless the file names another.</summary>
     public const string DefaultFolders = "/etc/dbdatakit";
 
-    private static readonly string[] Keys = ["schema", "platform", "folders", "watch_seconds", "runtime", "services", "state"];
+    private static readonly string[] Keys = ["schema", "platform", "folders", "watch_seconds", "runtime", "releases", "services", "state"];
     private static readonly string[] ServiceKeys = ["image", "publish"];
     private static readonly string[] StateKeys = ["engine", "connection", "image"];
 
@@ -112,7 +112,14 @@ public static partial class HostSettingsFile
                 throw new HostSettingsException($"{source}: `runtime` (line {runtimeNode.Line}) is '{runtime}', which is not pinned; name the runtime image of sandboxed runs by its digest, " +
                     "like `<image>@sha256:<digest>`, or an image built on this machine by its id (`docker image inspect --format '{{.Id}}' <image>`).");
         }
-        return new HostSettings(platform, folders, [.. services.OrderBy(s => s.Service.StartOrder)]) { WatchSeconds = watch, Runtime = runtime, State = State(root, source) };
+        var releases = HostReleaseSource.DefaultBase;
+        if (root.Get("releases") is { } releasesNode)
+        {
+            releases = Text(releasesNode, source, "releases");
+            if (HostReleaseSource.Problem(releases) is { } wrong)
+                throw new HostSettingsException($"{source}: `releases` (line {releasesNode.Line}) is '{releases}', which {wrong}.");
+        }
+        return new HostSettings(platform, folders, [.. services.OrderBy(s => s.Service.StartOrder)]) { WatchSeconds = watch, Runtime = runtime, Releases = releases, State = State(root, source) };
     }
 
     // the state: section: the engine and a connection to the server and the database. A password is never written in this file, and each service

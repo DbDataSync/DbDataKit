@@ -176,6 +176,9 @@ public static partial class HostInstall
     }
 
     // the suite's CalVer, with -beta or -snapshot.g<sha> (docs/releases.md)
+    /// <summary>Whether <paramref name="version"/> is written as a release's version: YYYY.M.D.HHmm, with -beta or -snapshot.g&lt;sha&gt;.</summary>
+    public static bool IsReleaseVersion(string? version) => version is { Length: > 0 and <= 64 } && ReleaseVersion().IsMatch(version);
+
     [GeneratedRegex(@"^\d{4}\.\d+\.\d+\.\d+(-beta|-snapshot\.g[0-9a-f]+)?$")]
     private static partial Regex ReleaseVersion();
 

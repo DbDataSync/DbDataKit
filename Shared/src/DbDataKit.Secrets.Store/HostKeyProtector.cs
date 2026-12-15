@@ -130,6 +130,33 @@ public static class HostApiProtocol
         return Text(answer, "logs") ?? throw new InvalidDataException($"The host service's answer on {endpoint} holds no output: {answer.ToJsonString()}");
     }
 
+    /// <summary>
+    /// Asks the host where its upgrades stand (the call <c>upgrade</c> with no action, version 2; only the console's container may make it): the way
+    /// back it keeps, the work that runs, the outcome of the last one, and whether the console may ask for one. Null when the host runs no upgrades.
+    /// Waits for the endpoint as <see cref="GetKey"/> does.
+    /// Design: docs/host-service.md#upgrade-from-the-console
+    /// </summary>
+    public static JsonObject? GetUpgrade(string endpoint, TimeSpan wait)
+    {
+        var answer = Ask(endpoint, new JsonObject { ["api"] = Version, ["call"] = "upgrade" }, wait, "where its upgrades stand");
+        if (answer["unavailable"] is not null) return null;
+        return answer["upgrade"] as JsonObject ?? throw new InvalidDataException($"The host service's answer on {endpoint} says nothing of its upgrades: {answer.ToJsonString()}");
+    }
+
+    /// <summary>
+    /// Asks the host for an upgrade (the call <c>upgrade</c>, version 2): <c>release</c> with the release's <paramref name="version"/>, which the
+    /// host fetches and checks itself; <c>rollback</c>, which uses the way back; or <c>finish</c>, which drops it. Returns what the host accepted
+    /// (for a release, the services whose image changes); a refusal throws, naming the host's reason.
+    /// </summary>
+    public static JsonObject AskUpgrade(string endpoint, string action, string? version, TimeSpan wait)
+    {
+        var request = new JsonObject { ["api"] = Version, ["call"] = "upgrade", ["action"] = action };
+        if (version is not null) request["version"] = version;
+        var answer = Ask(endpoint, request, wait, action == "release" ? $"the upgrade to release {version}" : $"the {action} of its upgrade");
+        if (answer["unavailable"] is JsonValue unavailable) throw new InvalidOperationException(unavailable.GetValue<string>());
+        return answer["accepted"] as JsonObject ?? throw new InvalidDataException($"The host service's answer on {endpoint} accepts nothing: {answer.ToJsonString()}");
+    }
+
     private static string? Text(JsonObject node, string name) => node[name] is JsonValue v && v.TryGetValue<string>(out var text) ? text : null;
 
     /// <summary>
