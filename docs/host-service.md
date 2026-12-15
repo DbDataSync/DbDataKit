@@ -483,8 +483,9 @@ The runner's login dbdatakit_runner_main has a new password, stored in the runne
 ```
 
 Run it while the host service runs: the service reaches its store's key through the host service once it starts again. A short-lived container that
-an interrupted reset left behind is removed the next time the host service starts. On an external server the administrator sets the new password on
-the server, then gives it to the service with `dbdatakit state password <service>`.
+an interrupted reset left behind is removed the next time the host service starts. On an external server the host has no login that may change
+another login's password, so `state reset` refuses and names the other way: the administrator sets the new password on the server, then gives it to
+the service with `dbdatakit state password <service>`.
 `dbdatakit status` lists the state container on a line of its own:
 
 ```
@@ -520,9 +521,11 @@ $ sudo dbdatakit state password runner < runner-password.txt
 Stored the password of the runner's login dbdatakit_runner_main in the runner's own store, as dbdatakit:server:state:host.
 ```
 
-The host stores it by running the Runner's `secret set dbdatakit:server:state:host --stdin` in the Runner's container. The service's container must be
-running: the command refuses a container that has stopped. With `state.image`, both commands refuse to run, since the host makes the logins and their
-passwords itself.
+The host stores it by running the Runner's `secret set dbdatakit:server:state:host --stdin` in the Runner's container, where the waiting Runner takes
+it at once. A Runner that keeps stopping at its state step, for example after its password was changed on the server, is not running when the
+command comes: the host then stops it, stores the password from `dbdatakit-runner-state-reset`, a short-lived container of the Runner's image with
+its host folder, volume and endpoint and no network, removes that container and starts the Runner. With `state.image`, both commands refuse to run,
+since the host makes the logins and their passwords itself; `dbdatakit state reset` gives such a login a new password.
 
 ## Upgrade to a release
 

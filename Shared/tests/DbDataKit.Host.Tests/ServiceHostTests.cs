@@ -472,6 +472,37 @@ public sealed class ServiceHostTests : IDisposable
     }
 
     [Fact]
+    public async Task A_password_for_an_external_server_goes_through_the_running_service_or_else_a_container_of_its_image()
+    {
+        if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
+        var platform = Platform();
+        var stored = new Dictionary<string, string>();
+        platform.ExecInput = (id, command, input) =>
+        {
+            if (command is not [_, "secret", "set", HostStateServer.PasswordSecret, "--stdin"]) return (127, "", "no such command");
+            stored[id] = input.TrimEnd('\n');
+            return (0, "", "");
+        };
+        var settings = Settings(SuiteServices.Runner) with { State = new HostStateDatabase(EngineNames.Postgres, "Host=db.example.com;Database=suite") };
+        var host = new ServiceHost(settings, platform);
+        var runner = (await host.StartAsync(Cancel))[0].Container!;
+
+        // the Runner runs (it waits at its state step): the password goes into its own container
+        Assert.Null(await host.StoreStatePasswordAsync(settings.Services[0], "first", Cancel));
+        Assert.Equal("first", stored[runner]);
+        Assert.DoesNotContain(platform.Created, s => s.Name == "test-runner-state-reset");
+
+        // the Runner keeps stopping at its state step: the password goes through a container of its image, and the Runner starts again
+        platform.Stop(runner);
+        Assert.Null(await host.StoreStatePasswordAsync(settings.Services[0], "second", Cancel));
+        var helper = platform.Created.Single(s => s.Name == "test-runner-state-reset");
+        Assert.Equal(["sleep", "infinity"], helper.Entrypoint);
+        Assert.Contains(stored, p => p.Key != runner && p.Value == "second");
+        Assert.Null(await platform.FindAsync("test-runner-state-reset", Cancel));
+        Assert.Equal(ServiceContainerState.Running, (await platform.FindAsync(runner, Cancel))!.State);
+    }
+
+    [Fact]
     public async Task A_reset_without_a_running_state_container_changes_nothing()
     {
         if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
