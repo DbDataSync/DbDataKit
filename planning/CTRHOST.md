@@ -57,6 +57,7 @@ is its event-log source. In the docs and planning it is "the host service". The 
 | CTRHOST-17 | A hidden prompt for the master key's passphrase: `dbdatakit key export` and `key import` ask for it without echo when standard input is a terminal (export asks twice), as `secret key-backup` does, and still read the first line of standard input otherwise | none | S | a test runs both commands on a pseudo-terminal and with the passphrase piped in |
 | CTRHOST-19 | `dbdatakit state reset <service>`: the host makes a new password for the service's state login and stores it in the service's secret store in one step, for when the two no longer match (a password changed by hand on one side leaves the service restarting with "password authentication failed") | none | S | a test changes the Runner's stored password by hand, sees it fail at its state step, runs `state reset runner`, and sees it start with its login |
 | CTRHOST-20 | The release copies the PostgreSQL image it pins for the state container to `ghcr.io/<owner>/dbdatakit-state` and writes that name and digest into `images.json`, so an install pulls every image of the release from one registry and Docker Hub's limits for anonymous pulls never stop it; before the first stable release | none | S | a release dry run pushes the copy to its throwaway registry and `images.json` names it by digest; the install test pulls the state image from there |
+| CTRHOST-21 | The host's install test runs a package: it publishes a small Build package to the Runner the host started and runs its task in the Runner's container, with the source and target connections in the Runner's catalog and their passwords in the Runner's secret store, never in environment variables. It replaces the Build refresh the deleted compose test ran | none | S | `DbDataHost/tests/check-install.sh` (or the images job) runs the package's task on the installed suite and finds its rows in the target database |
 
 ## Open designs
 
@@ -86,19 +87,6 @@ outbound allow-list would use that setting. To discuss with the owner before it 
 The host could start SQL Server as its state database, as it starts PostgreSQL (`state: { engine: sqlserver, image: ... }`, chosen at install with `--state-database sqlserver`). SQL Server has no administrator sign-in over a local socket without a password, and its image takes the `sa` password from a variable at its first start, which the host never uses; the host would set `sa`'s password another way (on standard input through `mssql-conf` before the first start, or derived from the master key), keep it or derive it again, and run `sqlcmd` with it. The image is about 1.5 GB. Not needed for the first release; until then SQL Server is an external server whose logins the administrator makes with `dbdatakit state grants`.
 
 ## Proposed decisions
-
-### CTRHOST-P16: what the compose test checked that no test checks now (default, awaiting the owner)
-
-`dist/compose/check.sh` also ran a Build refresh as a task of the Runner's container (`dist/compose/build-refresh.sh`): it gave the Runner the
-logins in environment variables, which the host service never sets. That check is gone with `dist/compose`. The checks of where each service keeps
-its files and of the Gateway's local admin channel moved into `DbDataHost/tests/check-install.sh`.
-
-- A (built): no Build refresh in the images job; Build's own suites and the Runner's tests cover the refresh outside a container.
-- B: a task that runs a Build refresh as a task of the Runner's container started by the host, with its connection in the Runner's catalog and its
-  password in the Runner's secret store (after CTRHOST-10), not in a variable. It changes no code of this subject, so it would be a task of its own
-  (here or in TESTING).
-
-Recommendation: B, as a task of its own after CTRHOST-10.
 
 ### CTRHOST-P17: the apps test's setup through the host service, by hand (default, awaiting the owner)
 
