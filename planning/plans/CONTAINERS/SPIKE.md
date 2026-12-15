@@ -228,7 +228,7 @@ The spike ran in the test-domain lab (`testenv/windows-domain/`) on 2026-12-15: 
 6 processors, 14 GB, joined to `lab.test`, WSL 3.0.5 and wslc 3.0.5.0, SQL Server Express, IIS, Defender on with no exclusions, no Windows updates
 installed) and `dc1` as the second machine, with the package of the run [49463112736](https://github.com/DbDataSync/DbDataKit/actions/runs/49463112736)
 on `dev`. `results.zip` and the second machine's `remote-results.zip` are kept outside the repository. Not run: S23 (no Linux machine with Docker in the
-domain), and the soak beyond five samples (0.1 hours; it needs days). The collect step left the second machine's records out of `results.zip` (the zip
+domain), S18 (the published ports are not reachable), and the soak beyond five samples (0.1 hours; it needs days). The collect step left the second machine's records out of `results.zip` (the zip
 was gone from `srv1` when it ran; the records are in `remote-results.zip`).
 
 What held:
@@ -238,8 +238,10 @@ What held:
   keytab is AES-256 (S19). The second session with host loopback off keeps two container networks apart: a container on one network reaches none on the
   other, by name or by address (S25).
 - **The front signs a person in through Windows (S16, from `dc1` as `LAB\spike-user`).** The front saw `LAB\spike-user` (`spike-user@lab.test`) with 9
-  group SIDs and the client address `192.168.150.10`, and passed the same to the container. The check failed because the scheme read as Negotiate; the
-  records do not say whether Kerberos or NTLM was used, so the Kerberos part of S16 is not answered.
+  group SIDs and the client address `192.168.150.10`, and passed the same to the container. The check failed because it compares the scheme's label, which
+  reads Negotiate for Kerberos and NTLM alike. A run with `klist` in the same logon session shows the service ticket `HTTP/srv1.lab.test @ LAB.TEST`
+  (AES-256) next to the person's ticket-granting ticket: the person signed in with Kerberos, through the `HOST` SPN of `srv1`'s computer account. Through
+  the front, a 1 GiB download ran at 126 MiB/s over HTTP/1.1 and 118 MiB/s over HTTPS with HTTP/2 (S17, from `dc1`).
 
 What did not, or needs a decision:
 
@@ -258,8 +260,16 @@ What did not, or needs a decision:
   machine timed out for this reason. A service reached from other machines goes through the front.
 - **A container reaches the host through the `spike-host` name, not through the host's own name (S13, S14, S20).** `spike-host` (169.254.73.254) reaches
   the host's loopback listeners and every address's listeners, SQL Server on 1433 and IIS on 80 among them (S13). From a container, `srv1.lab.test:1433`
-  and `srv1.lab.test:80` fail with `Invalid argument` (S14), so S20's SQL Server and HTTP sign-ins failed for the same reason. S20's LDAP sign-in
-  failed with `A local error occurred`; the records do not say why.
+  and `srv1.lab.test:80` fail with `Invalid argument` (S14), so S20's SQL Server and HTTP sign-ins failed for the same reason.
+- **With SQL Server and IIS on another machine (`cli1`), S14 passes and S20 passes but for LDAP.** A container connects to `cli1.lab.test:1433` in 40 ms
+  (S14). With the keytab's ticket, SQL Server accepts `LAB\svc-dbdatakit` and IIS answers 200 to a Negotiate sign-in (S20). The LDAP sign-in still fails
+  with `A local error occurred`, and the records do not say why.
+- **The container's Negotiate endpoint answers 500 to a person's ticket (S21).** The KDC issued `HTTP/spike-app.lab.test @ LAB.TEST` to
+  `LAB\spike-user` on `dc1`, so the SPN on the service account works. The request reached the endpoint through a temporary port proxy on `srv1`
+  (the published port is loopback only) and got an empty 500; the spike has no way to read the container's log, so the cause is not known. The
+  proxy listened on `0.0.0.0:18492`, and while it was there the service could not start its session: every attempt failed with `0x8007271D` (a socket
+  permission error) and left a `wslcsession` process behind (24 after 15 minutes). Removing the proxy let the next attempt succeed. A forward from another
+  port would not collide.
 - **A run's socket (S10).** The Runner's container listens on a socket in a host folder, and a run's container through its own mount of the folder gets
   `Permission denied` on it. Volume work: a 256 MiB volume takes 228 ms to make (mean of 20) and 109 ms to remove; a run with a volume of its own took
   780 ms (mean of 3).

@@ -51,3 +51,11 @@ KVM, nested virtualization on). The fixes below are the ones the run needed so f
   names `PreIndexedPackageSourceFactory`); the `sql_server` role now installs SQL Server Express from its full package `SQLEXPR_x64_ENU.exe` (settings
   `SQL_SERVER_PACKAGE` and `SQL_SERVER_PACKAGE_URL` in `lab.conf`). The owner asked for `winget`; this is a default taken because it does not work here.
 - Updates (`WINDOWS_UPDATES=true`) are still untested.
+
+## The spike's results (2026-12-15)
+
+Recorded in `planning/plans/CONTAINERS/SPIKE.md`, "What the lab found (domain)". The results files are in the owner's lab folder (`results-2026-12-15/`).
+- `lab.sh create` now reserves the address of a VM added to a lab whose network exists (`cli1` started on a DHCP address and was unreachable); the
+  `cli1` of the owner's `lab.conf` has the features `sql_server,iis_windows_auth` and 4096 MB, so the spike's SQL Server and IIS checks run against another machine.
+- Open: the soak (days), S23 (needs a Linux machine with Docker in the domain), the container's 500 in S21 and the LDAP failure in S20 (the container's log is
+  not readable from the spike).

@@ -67,6 +67,13 @@ On a machine with 32 GB of memory:
 To add `cli1`, remove the `# ` before its line in `lab.conf`, then run `lab.sh create`, `lab.sh provision`, `lab.sh spike <zip>` and
 `lab.sh snapshot`. It is a small member server that becomes the spike's second machine, where `LAB\spike-user` signs in as on any member.
 
+A container cannot reach the machine it runs on by that machine's name (`Invalid argument` to `srv1.lab.test:1433`), so the spike's SQL Server and
+IIS checks (S14 and S20) need those servers on another machine. To run them against `cli1`, give its line the features
+`sql_server,iis_windows_auth` and 4096 MB, and run `lab.sh create` and `lab.sh provision --limit cli1`. `create` reserves `cli1`'s address on the
+lab's network. Then name `cli1.lab.test` and `http://cli1.lab.test/` in `SqlServer` and `IisUrl` of `C:\spike\spike.settings.psd1` on `srv1`, and run
+`.\spike.ps1 install` again: the service keeps the settings it was installed with. `lab.sh snapshot` replaces every VM's `clean` snapshot, so take
+`cli1`'s alone with `virsh -c qemu:///system snapshot-create-as cli1 clean`.
+
 ## A machine with less disk or memory
 
 The disk sizes in `lab.conf` are the largest a disk can grow to. The files take the space Windows writes. With these values `lab.sh preflight`
@@ -395,6 +402,10 @@ Failures and their fixes:
 
   The entry lets `libvirt-qemu` enter `/mnt/data` and read nothing in it, and `setfacl -x u:libvirt-qemu /mnt/data` removes it. Then run
   `lab.sh create` again; the images and the VMs it already made are kept.
+- **The spike service cannot start its session and logs `0x8007271D` over and over.** Something listens on one of the ports wslc publishes on
+  the host's loopback (18490 to 18493), such as a `netsh interface portproxy` rule on `0.0.0.0:18492`. Every failed attempt leaves a `wslcsession`
+  process. Remove the rule (`netsh interface portproxy delete v4tov4 listenport=18492 listenaddress=0.0.0.0`) and the next attempt starts the
+  session; forward from a different port when you need to reach a published port from another machine.
 - **An image build stays on its provisioning step for hours and prints nothing.** The virtio guest tools reset the VM's network card, which cuts
   the connection of any command that is running. The build starts them as a scheduled task and restarts the VM; the task's log is
   `C:\lab\guest-tools.log` in the VM, and a build that gets past the restart prints it. When it does not get past, open the `vnc://` address

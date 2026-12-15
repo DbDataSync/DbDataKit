@@ -505,6 +505,11 @@ create() {
             say "Defining $name (${VM_CPUS[$name]} processors, ${VM_MEMORY[$name]} MB, $(vm_ip "$name"))"
             virsh_ define "$file" > /dev/null
         fi
+        # A VM added to a lab whose network exists has no address reservation yet, and would start on a DHCP address.
+        if ! virsh_ net-dumpxml "$NETWORK_NAME" | grep -q "name='$name'"; then
+            say "Reserving $(vm_ip "$name") for $name on the network $NETWORK_NAME"
+            virsh_ net-update "$NETWORK_NAME" add ip-dhcp-host "<host mac='$(vm_mac "$name")' name='$name' ip='$(vm_ip "$name")'/>" --live --config > /dev/null
+        fi
     done
     write_inventory
     start
