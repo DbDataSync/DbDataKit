@@ -86,25 +86,6 @@ The host could start SQL Server as its state database, as it starts PostgreSQL (
 
 ## Proposed decisions
 
-### CTRHOST-P49: the host learns each service's instance id from the service and keeps it in memory (awaiting the owner)
-
-A machine runs the console and a Runner; another machine's Runner joined the same console and is listed at `https://runner:7840` too. The host
-now asks the console for this Runner's instance id. A Runner keeps its id in its state, not in a file the host can read, and the console's list
-does not say which join token an instance spent, so the host asks the Runner itself: `dbdatakit-runner server id` in its running container, a
-new verb of every server's `server` noun (the pairing verbs every server shares). The host keeps the answer in memory. When the host service
-starts again (a reboot), it does not know the ids yet: it starts each stopped service, asks its id once it runs, and only when the console does not
-list it writes a join request and starts the service once more. A container made again (an upgrade) gets a request before its start, and the
-service joins again under the id it has.
-
-- A (built): ask the service, keep the ids in memory. No new file; a join again at each upgrade, which the console records as one more
-  `server.join` under the same id.
-- B: also keep the ids in a file of the host's own (`/etc/dbdatakit/joined.yaml`), so a host that starts again, or a container made again, knows
-  the id before the start and never joins a service twice. A new stored format with its entry in `docs/formats.json`.
-- C: the console's `instance list` names the join token each instance spent, and the host keeps the token's id from `setup invite`. No new verb on
-  the servers; it changes the console's stored join tokens.
-
-Recommendation: A; B if a join again at each upgrade turns out to be noise in the console's audit.
-
 ## Needs from other subjects
 
 - The Gateway believes `X-Forwarded-For`, `-Proto` and `-Host` only from the addresses in `public.trustedProxies` (`docs/serving-layer.md`, "Behind a
