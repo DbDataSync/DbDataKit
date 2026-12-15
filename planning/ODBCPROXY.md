@@ -38,7 +38,7 @@ plan [CONTAINERS](plans/CONTAINERS.md) and its [direction](plans/CONTAINERS/DIRE
 
 ## Proposed decisions
 
-### ODBCPROXY-P1: the Scoop install opens the Windows Firewall for the proxy on domain and private networks
+### ODBCPROXY-P3: the Scoop install opens the Windows Firewall for the proxy on domain and private networks
 
 Awaiting the owner. The console and the services that read through the proxy are on other machines, so the proxy's two ports must be reachable
 from the network. Example: an administrator runs `scoop install -g dbdatakit-proxy-x64` on `winsrv01`; a Runner on a Linux host then reads `sales`
@@ -55,7 +55,7 @@ Recommendation: (a). The proxy refuses every read without a console-signed crede
 answers only a paired console's token, so opening it on trusted networks adds no access a caller could use without the console; (b) makes every
 install fail its first read for a reason the administrator cannot see from the suite.
 
-### ODBCPROXY-P2: the proxy listens on every address of the machine by default
+### ODBCPROXY-P4: the proxy listens on every address of the machine by default
 
 Awaiting the owner. The other services of the suite default to `localhost` for their management API on Windows installs (the Gateway's is on this
 machine only). The proxy is managed and read from another machine, so a loopback default would make every install edit `server.yaml` before the
@@ -66,9 +66,9 @@ console can join it. Example: `dbdatakit-proxy-x64 server run` with no `listen:`
   This is built (`ProxyProgram.DefaultListen`).
 - (b) `localhost` by default, and the join command takes the address to listen on.
 
-Recommendation: (a), for the reasons in ODBCPROXY-P1: both listeners refuse every caller the console has not vouched for.
+Recommendation: (a), for the reasons in ODBCPROXY-P3: both listeners refuse every caller the console has not vouched for.
 
-### ODBCPROXY-P3: both programs ship self-contained
+### ODBCPROXY-P5: both programs ship self-contained
 
 Awaiting the owner. A machine with only 32-bit drivers needs the 32-bit .NET runtime for `dbdatakit-proxy-x32`, which Windows does not have by default
 and the other products never ask for. Example: `scoop install -g dbdatakit-proxy-x32` on a machine with no .NET works at once. Options:
