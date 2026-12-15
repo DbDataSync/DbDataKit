@@ -264,12 +264,19 @@ What did not, or needs a decision:
 - **With SQL Server and IIS on another machine (`cli1`), S14 passes and S20 passes but for LDAP.** A container connects to `cli1.lab.test:1433` in 40 ms
   (S14). With the keytab's ticket, SQL Server accepts `LAB\svc-dbdatakit` and IIS answers 200 to a Negotiate sign-in (S20). The LDAP sign-in still fails
   with `A local error occurred`, and the records do not say why.
-- **The container's Negotiate endpoint answers 500 to a person's ticket (S21).** The KDC issued `HTTP/spike-app.lab.test @ LAB.TEST` to
-  `LAB\spike-user` on `dc1`, so the SPN on the service account works. The request reached the endpoint through a temporary port proxy on `srv1`
-  (the published port is loopback only) and got an empty 500; the spike has no way to read the container's log, so the cause is not known. The
-  proxy listened on `0.0.0.0:18492`, and while it was there the service could not start its session: every attempt failed with `0x8007271D` (a socket
-  permission error) and left a `wslcsession` process behind (24 after 15 minutes). Removing the proxy let the next attempt succeed. A forward from another
-  port would not collide.
+- **The container's Negotiate endpoint answers 500 to a person's ticket under wslc, and the cause is the LDAP group lookup (S21, S20).** The KDC issued
+  `HTTP/spike-app.lab.test @ LAB.TEST` to `LAB\\spike-user` on `dc1`, so the SPN on the service account works. The request reached the endpoint through a
+  temporary port proxy on `srv1` (the published port is loopback only) and got an empty 500. The same package under Docker on this machine, against
+  the lab's own domain controller, passes S19 and S21: the person's ticket is accepted (200, `authenticationType: Kerberos`, `spike-user@LAB.TEST`),
+  and the endpoint's log shows what fails in the 500 case: a `NullReferenceException` in ASP.NET's `LdapAdapter.RetrieveClaimsAsync`, the step
+  that reads the person's groups from LDAP. That run names the domain controller as the LDAP server (`--ldap-server dc1.lab.test`); naming the domain
+  (`--ldap-server lab.test`) makes the LDAP sign-in fail and the endpoint not start. The spike's settings have no LDAP server, so the wslc run most
+  likely reads LDAP from the domain's name, which would explain both S20's `A local error occurred` and this 500. That is inferred: the settings and
+  the package's code were not changed to test it. A reverse DNS zone for the lab's network did not change the result. The next step is a spike
+  setting for the LDAP server, then S20 and S21 again in wslc.
+- **A port proxy on a published port stops the session from starting.** The temporary proxy listened on `0.0.0.0:18492`, and while it was there the
+  service could not start its session: every attempt failed with `0x8007271D` (a socket permission error) and left a `wslcsession` process behind (24
+  after 15 minutes). Removing the proxy let the next attempt succeed. A forward from another port would not collide.
 - **A run's socket (S10).** The Runner's container listens on a socket in a host folder, and a run's container through its own mount of the folder gets
   `Permission denied` on it. Volume work: a 256 MiB volume takes 228 ms to make (mean of 20) and 109 ms to remove; a run with a volume of its own took
   780 ms (mean of 3).

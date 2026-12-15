@@ -57,5 +57,5 @@ KVM, nested virtualization on). The fixes below are the ones the run needed so f
 Recorded in `planning/plans/CONTAINERS/SPIKE.md`, "What the lab found (domain)". The results files are in the owner's lab folder (`results-2026-12-15/`).
 - `lab.sh create` now reserves the address of a VM added to a lab whose network exists (`cli1` started on a DHCP address and was unreachable); the
   `cli1` of the owner's `lab.conf` has the features `sql_server,iis_windows_auth` and 4096 MB, so the spike's SQL Server and IIS checks run against another machine.
-- Open: the soak (days), S23 (needs a Linux machine with Docker in the domain), the container's 500 in S21 and the LDAP failure in S20 (the container's log is
-  not readable from the spike).
+- Open: the soak (days), S23 (needs a Linux machine with Docker in the domain), the spike has no setting for the LDAP server (the 500 in S21 and the LDAP failure in S20 most likely follow from reading LDAP by the domain's name; the
+  same package under Docker passes with the domain controller named): a package change, then S20 and S21 again in wslc.
