@@ -12,6 +12,8 @@ export const UNSAFE_EMBED_CODE = 'DBD-VIEW-038'
 
 /** Whether an address may be framed or linked: an absolute https address with no credentials and no whitespace. */
 export function isSafeEmbedUrl(url: string): boolean {
+  // Control characters are refused on purpose: the URL parser drops some of them, so the address checked would not be the text that is kept.
+  // oxlint-disable-next-line no-control-regex
   if (url.length === 0 || url.length > 2000 || /[\s\u0000-\u001f]/.test(url)) return false
   try {
     const parsed = new URL(url)
