@@ -22,8 +22,8 @@ Example: Ana changes a method in `DbDataKit.Connections.Http`.
 ## What exists today
 
 - **The workflows.** One CI workflow per product (Build, Gateway, the console, Runner, Store, Sync, Workspace), plus Shared, `dist` (installers),
-  the repository checks and the planning checks, each running on pushes to `main` or `next`. A pull request into either starts only the
-  workflow **Pull request** (tiers 1 and 2), which calls them. The MSI install tests (`dist-msi-ci.yml`) run only when started by hand. There are also release workflows, branch cleanup and **Merge main into next**.
+  the repository checks and the planning checks, all called by the workflow **Pull request**, which runs on every pull request into `dev` and every push to `dev` and starts only the suites the change
+  affects (tiers 1 and 2); tier 3 on `test` runs them all. The MSI install tests (`dist-msi-ci.yml`) run only when started by hand. There are also release workflows and branch cleanup.
 - **Tiers 1 and 2 on a pull request** (`docs/ci-lessons.md`, "Which changes start which workflow"): `scripts/affected.py` chooses the suites and their
   legs from the projects' references.
 - **Change detection by hand-kept path lists on a push.** `_changes.yml` skips a product's jobs when no path in its list changed. The lists are wide:
@@ -206,25 +206,6 @@ Open questions:
   `docs/ci-lessons.md` get a rule and a check for new uses?
 - Which dependency scan runs, and where: `NuGetAudit` settings in `Directory.Build.props` (all packages, failing at which severity), a
   `--vulnerable` step in the weekly run, Dependabot alerts, or several?
-
-### A branch for planning and docs
-
-**Later** (the owner, 2026-12-04: "Do the smaller fix now, and add the open design"). What: planning and docs commits go to a long-lived branch of
-their own, which merges into `next` with only the repository checks. `main` then moves only through promotion, so promotion's fast-forward of `main`
-always succeeds, and `main` is exactly what passed the full run.
-
-Why here: promotion failed twice on 2026-12-03 because `main` moved while it ran. One move was a session's own docs push (run 47195153939); the
-other was planning pushes from another session. The smaller fix, built since, merges planning-only moves of `main` at promotion instead (`docs/ci-lessons.md`, "The promotion run").
-
-Open questions:
-
-- What is the branch called, and which checks does a push to it need?
-- The wording of `CLAUDE.md` and `planning/ROLES.md` (the branch table, and "planning goes to `main` straight away") changes, and only the owner
-  changes those files.
-- What replaces the workflow "Merge main into next"?
-- A check that the branch holds only planning and docs.
-- Where does the status page read planning from?
-- Planning on `main` would lag the branch by up to one promotion: is that acceptable?
 
 ### The test domain's files and the engine jobs
 
