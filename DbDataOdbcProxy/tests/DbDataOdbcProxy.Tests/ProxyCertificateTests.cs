@@ -5,7 +5,7 @@ using DbDataKit.Secrets.Store;
 
 namespace DbDataOdbcProxy.Tests;
 
-/// <summary>The proxy's certificate: its password is in the proxy's own secret store, and a password file of an earlier build moves there once.</summary>
+/// <summary>The proxy's certificate: its password is in the proxy's own secret store, never in a file.</summary>
 public sealed class ProxyCertificateTests : IDisposable
 {
     private readonly DirectoryInfo _folder = Directory.CreateTempSubdirectory("proxy-cert-");
@@ -32,28 +32,5 @@ public sealed class ProxyCertificateTests : IDisposable
         Assert.True(File.Exists(Path.Combine(SecretKeys.StoreDirectory(_folder.FullName), EncryptedFileSecretStore.FileName)));
         Assert.False(string.IsNullOrEmpty(Stored()));
         Assert.True(ServerOwnedSecrets.Holds(CertificateSecrets.Server));   // kept out of any secrets listing
-    }
-
-    [Fact]
-    public async Task A_password_file_of_an_earlier_build_moves_into_the_store_and_the_certificate_stays()
-    {
-        // what an earlier build left: the PFX and its password in a protected file beside it
-        var identities = ProxyServer.Identities(SuiteServices.OdbcProxy64);
-        var earlier = new CertificateProvider(new ProtectedPasswordFile(PasswordFile, identities));
-        string thumbprint;
-        using (var made = await earlier.LoadAsync(new CertificateOptions { Mode = CertificateMode.SelfSigned, Path = Path.Combine(_folder.FullName, DirectoryCertificate.PfxFileName) }, TestContext.Current.CancellationToken))
-        {
-            thumbprint = made.Thumbprint;
-        }
-        Assert.True(File.Exists(PasswordFile));
-        Assert.True(new ProtectedPasswordFile(PasswordFile, identities).TryRead(out var password));
-
-        var said = new List<string>();
-        using var loaded = ProxyServer.Certificate(SuiteServices.OdbcProxy64, _folder.FullName, said.Add);
-
-        Assert.Equal(thumbprint, loaded.Thumbprint);
-        Assert.False(File.Exists(PasswordFile));
-        Assert.Equal(password, Stored());
-        Assert.Contains(said, line => line.Contains("into the secret store", StringComparison.Ordinal));
     }
 }

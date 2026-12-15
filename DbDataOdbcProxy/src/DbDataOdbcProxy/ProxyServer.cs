@@ -46,15 +46,11 @@ public static class ProxyServer
     /// <summary>
     /// The certificate both listeners present, made at the first start in the data folder (<c>tls.pfx</c>, which only the identities below may read).
     /// Its password is in the proxy's own encrypted secret store (<see cref="ProxySecretStore"/>) under <see cref="DbDataKit.Secrets.CertificateSecrets.Server"/>.
-    /// A password file of an earlier build (<c>tls-pfx-password</c>, encrypted with DPAPI) is moved into the store and deleted at the first start that finds it.
     /// </summary>
-    public static X509Certificate2 Certificate(SuiteService service, string directory, Action<string>? log = null)
+    public static X509Certificate2 Certificate(SuiteService service, string directory)
     {
         var identities = Identities(service);
-        var legacy = Path.Combine(directory, DbDataKit.Hosting.Certificates.DirectoryCertificate.PasswordFileName);
-        var store = new ProxySecretStore(service, directory);
-        var secrets = new DbDataKit.Hosting.Certificates.StoredPfxPassword(store.Open, legacy,
-            file => new DbDataKit.Hosting.Certificates.ProtectedPasswordFile(file, identities).TryRead(out var held) ? held : null, log);
+        var secrets = new DbDataKit.Hosting.Certificates.StoredPfxPassword(new ProxySecretStore(service, directory).Open);
         var provider = new DbDataKit.Hosting.Certificates.CertificateProvider(
             secrets, restrictFileAccess: path => DbDataKit.Security.Acl.AclHelper.Restrict(path, identities));
         var options = new DbDataKit.Hosting.Certificates.CertificateOptions

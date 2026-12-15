@@ -211,9 +211,6 @@ The proxy keeps no database. Its data folder holds:
   protected with Windows DPAPI for the machine, so a copy of the folder on another machine cannot open the certificate. The password belongs to the
   proxy: nothing lists or changes it ([install.md](install.md#the-servers-own-certificate)).
 
-A build of the proxy before this store kept the password in `tls-pfx-password`, encrypted with DPAPI. The first start that finds that file moves
-the password into the store, deletes the file and writes the move to its log; the certificate stays the same, so the console does not join again.
-
 A start that fails writes `startup-failure-dbdatakit-proxy-x64.txt` to `%ProgramData%\DbDataKit\logs`, the folder every service of the suite
 writes its logs to. The file names the step that failed and why.
 
