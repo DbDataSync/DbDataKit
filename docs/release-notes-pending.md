@@ -160,6 +160,10 @@ release moves the entries into its notes and empties this file.
 
 - **A task with `capabilities: [ddl]` runs only on the console's signed approval.** A package task that creates, alters or drops tables can declare the capability `ddl`; it must then have no schedule and no trigger but `manual`. The Runner refuses a run of it from its own screens, `tasks run` and any paired client that does not carry the console's approval (403, audited as `runner.task.run`), and its task page shows no Run now button. The console starts it with `POST api/runner-runs/<server>/<package>/<channel>/<task>` after a person approves the exact statements. A dry run needs no approval. Packages that do not declare `ddl` are unchanged. A Runner older than this release ignores the capability, so upgrade the Runner before relying on it.
 
+## The master key's passphrase asked without echo
+
+- **Changed: `dbdatakit key export` and `dbdatakit key import` ask for the passphrase at a terminal without showing it**, as `secret key-backup` does; an export asks twice and stops when the two differ. A passphrase piped on standard input is still read from its first line. What to do: nothing; scripts that pipe the passphrase work as before.
+
 ## The host service knows each service it joins by its instance id
 
 - **Changed: the host service asks the console whether it lists a service by the service's instance id, not by an address that names the service.** A console that lists another machine's Runner at `https://runner:7840` no longer counts as listing this machine's Runner, so this Runner gets its join request; a Runner the console lists under its id is joined wherever its address is now. After the host service itself starts again, a stopped service is started first and joined, with one more start, only if the console does not list its id; a container made again at an upgrade joins again under the id it has. What to do: nothing.

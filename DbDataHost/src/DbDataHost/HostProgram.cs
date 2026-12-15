@@ -13,7 +13,8 @@ namespace DbDataHost;
 /// <item><c>check [--settings &lt;file&gt;]</c>: reads the settings and asks the container platform whether it answers, then exits: 0 when both are right.</item>
 /// <item><c>status [--settings &lt;file&gt;]</c>: prints each service's container, whether it runs and its health.</item>
 /// <item><c>key export &lt;file&gt; [--settings &lt;file&gt;]</c> and <c>key import &lt;file&gt; [--settings &lt;file&gt;]</c>: write the host's master key,
-/// sealed under a passphrase read from the first line of standard input, or read one another host wrote and derive the services' keys from it.</item>
+/// sealed under a passphrase, or read one another host wrote and derive the services' keys from it. At a terminal the passphrase is asked without
+/// echo (twice for an export); otherwise it is the first line of standard input.</item>
 /// <item><c>service unit [--settings &lt;file&gt;]</c>: prints the host service's systemd unit, which the install writes.</item>
 /// <item><c>settings init --images &lt;images.json&gt; [--state-database postgres|none] [--settings &lt;file&gt;]</c>: writes a settings file that names the
 /// images of a release, each by its digest, when there is none, with the state container the host starts from the release's PostgreSQL image
@@ -38,7 +39,7 @@ public static class HostProgram
 {
     private static readonly string Usage =
         $"Usage: dbdatakit serve|check|status [--settings <file>]   (default {HostSettingsFile.DefaultPath})\n" +
-        "       dbdatakit key export|import <file> [--settings <file>]   (the passphrase is the first line of standard input)\n" +
+        "       dbdatakit key export|import <file> [--settings <file>]   (the passphrase is asked without echo, or the first line of piped standard input)\n" +
         "       dbdatakit service unit [--settings <file>]\n" +
         "       dbdatakit settings init --images <images.json> [--state-database postgres|none] [--settings <file>]\n" +
         "       dbdatakit state grants [<service>] [--settings <file>]\n" +
@@ -99,7 +100,7 @@ public static class HostProgram
             await error.WriteLineAsync(e.Message);
             return 1;
         }
-        if (keyFile is not null) return await KeyAsync(command, keyFile, settings, input ?? Console.In, output, error, stop);
+        if (keyFile is not null) return await KeyAsync(command, keyFile, settings, input, output, error, stop);
         using var docker = new DockerApi(settings.Platform);
         if (!await docker.PingAsync(stop))
         {
@@ -594,13 +595,33 @@ public static class HostProgram
     /// <summary>The host's relay folder: <c>relay</c> beside the program, where its release puts the relay of each container's endpoint.</summary>
     public static string RelayFolder { get; set; } = Path.Combine(AppContext.BaseDirectory, "relay");
 
-    private static async Task<int> KeyAsync(string command, string file, HostSettings settings, TextReader input, TextWriter output, TextWriter error, CancellationToken stop)
+    private static async Task<int> KeyAsync(string command, string file, HostSettings settings, TextReader? input, TextWriter output, TextWriter error, CancellationToken stop)
     {
-        var line = await input.ReadLineAsync(stop);
-        if (string.IsNullOrEmpty(line))
+        string? line;
+        if (input is null && !Console.IsInputRedirected)
         {
-            await error.WriteLineAsync("dbdatakit: the passphrase is the first line of standard input, and none came.");
-            return 2;
+            // a person at a terminal types the passphrase without echo, as `secret key-backup` asks it; a passphrase being chosen is asked twice
+            var terminal = new DbDataKit.Secrets.Cli.SystemConsole();
+            line = terminal.ReadSecret("Passphrase: ");
+            if (string.IsNullOrEmpty(line))
+            {
+                await error.WriteLineAsync("dbdatakit: no passphrase was typed; nothing done.");
+                return 2;
+            }
+            if (command == "key export" && terminal.ReadSecret("Confirm passphrase: ") != line)
+            {
+                await error.WriteLineAsync("dbdatakit: the passphrases do not match; nothing done.");
+                return 2;
+            }
+        }
+        else
+        {
+            line = await (input ?? Console.In).ReadLineAsync(stop);
+            if (string.IsNullOrEmpty(line))
+            {
+                await error.WriteLineAsync("dbdatakit: the passphrase is the first line of standard input, and none came.");
+                return 2;
+            }
         }
         using var passphrase = DbDataKit.Secrets.SecretValue.From(line);
         var master = new HostMasterKey(settings.KeyFolder);

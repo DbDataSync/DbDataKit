@@ -873,7 +873,9 @@ The services' volumes are of no use on a new machine without the master key they
 and import it on the machine that takes this host's place before its services start:
 
 ```
-$ sudo dbdatakit key export /root/dbdatakit-master.yaml < passphrase.txt
+$ sudo dbdatakit key export /root/dbdatakit-master.yaml
+Passphrase:
+Confirm passphrase:
 The host's master key is in /root/dbdatakit-master.yaml, sealed under the passphrase. ...
 
 # on the new machine
@@ -881,7 +883,9 @@ $ sudo dbdatakit key import /root/dbdatakit-master.yaml < passphrase.txt
 The host derives the services' keys from the master key 3f9c0a12be47 of /root/dbdatakit-master.yaml from its next start. Restart the host service.
 ```
 
-The passphrase is the first line of standard input, and is at least 12 characters. The file is the secret store's key backup
+At a terminal the command asks for the passphrase without showing what is typed; an export asks twice and does nothing when the two differ. With
+standard input piped from a file or another program, as in the import above, the passphrase is its first line. Either way it is at least 12
+characters. The file is the secret store's key backup
 (`secret-key` in [formats.json](formats.json)): the key sealed with AES-256-GCM under a key derived from the passphrase, and nothing about the machine. An
 import makes the imported key the one the services' keys come from; the master key the host had stays in its folder, so importing its own export
 undoes the import.
