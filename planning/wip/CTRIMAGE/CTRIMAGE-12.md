@@ -19,7 +19,8 @@ KVM, nested virtualization on). The fixes below are the ones the run needed so f
 
 ## Open questions
 
-- Does `wsl.exe --install --no-distribution` work once the features are on? If not, the role needs `wsl_msi` (WSL 3.0.5 is the latest release:
+- Answered by the run (2026-12-14): with both features enabled and the VM restarted, `wsl.exe --install --no-distribution` and `wsl.exe --status` on srv1
+  still answer "The Windows Subsystem for Linux is not installed" (the inbox `wsl.exe` is a stub). The role needs `wsl_msi` (WSL 3.0.5 is the latest release:
   `https://github.com/microsoft/WSL/releases/download/3.0.5/wsl.3.0.5.0.x64.msi`, 368 MB), which downloads inside the VM.
 - A hang of the Windows Update script on the first image (the first stuck build) was first blamed on the updates, but the log shows it was the guest
   tools step. Windows updates are untested: the images in the owner's pool were built with `WINDOWS_UPDATES=false`.
