@@ -2,7 +2,8 @@
 .SYNOPSIS
   `dbdatakit-console setup single-server` on a real Windows machine (docs/install.md, "Setting up one machine, or inviting another"), from the dry run's zips,
   extracted as a person would, with no Scoop and no MSI: each member's win-x64 zip in a folder of its own under one program folder
-  (%ProgramFiles%\DbDataKit\console, gateway, runner, workspace). It checks that:
+  (%ProgramFiles%\DbDataKit\console, gateway, runner, workspace), and each service's state database named by the administrator before the setup
+  (a PostgreSQL the job started, dist/tests/suite-state.ps1). It checks that:
   - one run registers, starts and joins every service: four progress lines reach their last stage, each service runs as NT SERVICE\<name> from its
     extracted program, the console lists the three servers in its instances.yaml, and the summary prints the console's address and the setup link;
   - each program folder's access list cuts the parent's grants and gives Users no write;
@@ -28,6 +29,8 @@ $programs = Join-Path $env:ProgramFiles 'DbDataKit'
 $data = Join-Path $env:ProgramData 'DbDataKit'
 $log = Join-Path $Work 'logs'
 New-Item -ItemType Directory -Force $Work, $log | Out-Null
+$env:DBDATAKIT_DATA = $data       # what the machine variable gives a new terminal: the administrator's commands read the folders the services use
+. (Join-Path $PSScriptRoot 'suite-state.ps1')
 # the services in start order: program (also the member's name in dist/suite.json), Windows service, data folder (SuiteServices)
 $services = @(
   @{ Program = 'dbdatakit-console'; Service = 'DbDataKit'; Data = 'server' },
@@ -65,6 +68,11 @@ try {
     Assert (Test-Path $zip) "$($m.product) has its win-x64 zip in the dry run"
     Expand-Archive $zip (Join-Path $programs $m.folder) -Force
   }
+
+  Heading 'The administrator names each service''s state database before the setup starts it'
+  ResetStateDatabases
+  SetStateVariables
+  foreach ($s in $services) { SetStatePassword (Join-Path $programs ("{0}\{1}.exe" -f ($members | Where-Object { $_.product -eq $s.Program }).folder, $s.Program)) $s.Data }
 
   Heading 'One run registers, starts and joins every service'
   $first = Setup 'first' @()
@@ -137,4 +145,5 @@ try {
 catch { Diagnose; throw }
 finally {
   foreach ($s in $services) { & sc.exe stop $s.Service 2>&1 | Out-Null; & sc.exe delete $s.Service 2>&1 | Out-Null }
+  RemoveStateVariables
 }
