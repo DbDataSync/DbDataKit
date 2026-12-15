@@ -129,8 +129,10 @@ SANDBOX_SETTINGS=/etc/dbdatakit-sandbox/sandbox.yaml
 sudo test -f "$SANDBOX_SETTINGS" || fail "install.sh wrote $SANDBOX_SETTINGS (Docker answers on this machine)"
 if [ -n "${DBDATAKIT_TEST_RUNTIME_REGISTRY:-}" ]; then
   # a dry run published no image: the same image, with the digest the packages pin, is in a registry on this machine
-  sudo sed -i -E "s#^(  dotnet: )ghcr\.io/#\1$DBDATAKIT_TEST_RUNTIME_REGISTRY/#" "$SANDBOX_SETTINGS"
-  sudo grep -q "^  dotnet: $DBDATAKIT_TEST_RUNTIME_REGISTRY/" "$SANDBOX_SETTINGS" || fail "the launcher's runtime image points at $DBDATAKIT_TEST_RUNTIME_REGISTRY"
+  # the install writes the image quoted (dotnet: "ghcr.io/...") or bare; the registry's host replaces ghcr.io either way
+  sudo sed -i -E "s#^(  dotnet: \"?)ghcr\.io/#\1$DBDATAKIT_TEST_RUNTIME_REGISTRY/#" "$SANDBOX_SETTINGS"
+  sudo grep -qE "^  dotnet: \"?$DBDATAKIT_TEST_RUNTIME_REGISTRY/" "$SANDBOX_SETTINGS" \
+    || fail "the launcher's runtime image points at $DBDATAKIT_TEST_RUNTIME_REGISTRY ($(sudo grep -E '^  dotnet:' "$SANDBOX_SETTINGS"))"
 fi
 sudo systemctl reset-failed dbdatakit-sandbox || true
 sudo systemctl restart dbdatakit-sandbox || fail 'the sandbox launcher starts (its probe ran on the runtime image)'
