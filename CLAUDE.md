@@ -121,17 +121,19 @@ How the work is run is [planning/ROLES.md](planning/ROLES.md): the owner, the se
 - **Sandboxing principles for new code** (`planning/SANDBOX.md`): new code that runs author code gives it no secrets, no network and no files beyond what the feature needs, and names what it needs. Until the sandbox library exists, such code runs the way similar code runs today, with no isolation built for that one feature, and the subject names the SANDBOX step that will contain it. New code that reaches an outside system for author code opens the connection in our own code, never handing the author's code an address and a login. A new connection kind comes with a fake or a recording, so its tests run with no live system. Existing code is not changed for this; it moves at its SANDBOX step.
 - Open work is a **subject** in `planning/` (`planning/README.md` is the only index; the owner sets its order, status and assignment). A worker builds one
   subject's tasks on `backup/<slug>-<n>` (`backup/installer-3`), edits only its subject file and the code and docs its tasks need, starts each commit
-  message with the task id (`INSTALLER-3: ...`), merges `main` into its branch when `main` moves, and reports defaults and questions without deciding them.
-  The reviewer combines every ready task branch, across subjects, into one batch branch `work/batch-<n>` and merges its pull request (title listing the slugs) into `next`, one batch at a time. A drafting worker (`.claude/agents/drafter.md`) is started only when the owner asks for one.
+  message with the task id (`INSTALLER-3: ...`), merges `main` into its branch when `main` moves, builds what it recommends for choices its task leaves open, and reports significant choices and questions (`.claude/agents/worker.md`).
+  The reviewer combines every ready task branch, across subjects, into one batch branch `work/batch-<n>` and merges its pull request (title listing the slugs) into `next`; a single ready branch goes in by its own pull request, and several pull requests may be open at once. A drafting worker (`.claude/agents/drafter.md`) is started only when the owner asks for one.
   Planning changes outside a subject's tasks go on `planning/<topic>`.
 - **Nothing stays only on one machine:** every commit is pushed to its branch as soon as it is made; a commit for `main` that must wait is first pushed to a
   `backup/<topic>` branch; a report names the branch and commit where the work is pushed. A harness that starts on another branch name switches to the standard one before
   its first push.
 - **Work in progress lives in `planning/wip/<SLUG>/<SLUG>-<n>.md`** on the task's branch, never in the subject file or a product doc: what is built so far,
-  open questions, defaults taken (each with an example). A task branch is ready when it has none: finished work leaves the subject file, an answered
-  question becomes design in the product doc, an unanswered question or a default becomes a proposed decision `<SLUG>-P<n>` (a concrete scenario with
-  options and a recommendation), a need goes under "Needs from other subjects". A pull request into `next` or `main` cannot merge while any file exists under
+  open questions, choices made (each with an example). A task branch is ready when it has none: finished work leaves the subject file, an answered
+  question becomes design in the product doc, an unanswered question or a significant choice becomes a proposed decision `<SLUG>-P<n>` (a concrete scenario with
+  options and a recommendation), every other choice is written into the product doc, a need goes under "Needs from other subjects". A pull request into `next` or `main` cannot merge while any file exists under
   `planning/wip/` (`scripts/premerge_no_wip.py`, run by CI on pull requests into `next` or `main` and on pushes to either).
+- **Follow-up work is done, not queued** (`planning/ROLES.md`, "Follow-up work"): what is found while working is fixed in that task; a new task row
+  needs the owner's request or a "Why not now:" reason, and `scripts/check_plans.py` refuses one without either.
 - **Product docs describe how the product is**: what it does, why and an example, never as a list of decisions. Write and check them with the skill
   `product-docs` (`.claude/skills/product-docs/SKILL.md`): plain sentences a reader can act on, no slogans, no decisions, owners or dates in the text. A doc's one date is its review date
   (`<!-- reviewed: YYYY-MM-DD -->` under the title, set when the owner approves a full review of the file; the skill and [planning/ROLES.md](planning/ROLES.md), "Review dates"). When the owner answers a proposed
