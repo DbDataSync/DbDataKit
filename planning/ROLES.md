@@ -24,7 +24,9 @@ Any conversation the owner chats with. Several may run at once, on any machine. 
   before anything changes;
 - talks with the owner, designs, and writes and changes planning: subject files, proposed decisions, open designs (on a `planning/<topic>` branch when
   the change is not part of a subject's task);
-- starts workers and reviewers, and brings their results, defaults and questions to the owner;
+- starts workers and reviewers, and brings their results, significant choices and questions to the owner before the batch merges;
+- sends a problem it sees in a report back to that worker, or to a worker on the same branch, to be fixed now, and does not write it up as a task or
+  ask the owner whether to;
 - starts every worker and reviewer with `isolation: "worktree"`, so none works in the session's checkout, and names in the brief a branch that no
   other checkout has open;
 - **does no product code work**: it writes no product code, fixes no tests and resolves no merge conflicts. A failing test or a conflict goes to a worker
@@ -90,7 +92,8 @@ A subagent (`.claude/agents/worker.md`) limited to one subject, often one task. 
 - before it builds, checks its task against the code: work the task plans that is already built is reported to the session (a task that re-plans
   built work goes to the owner as a proposed decision, never silently dropped or rebuilt);
 - builds its tasks on its branch `backup/<slug>-<n>` and keeps the task's wip file (below);
-- reports its defaults and questions back to the session that started it, and **never decides**: a default it takes is a proposal until the owner answers;
+- decides what its task's design leaves open and builds what it recommends, in full; brings to the session only significant choices (`worker.md`
+  says which) and questions only the owner can answer, as proposals; fixes what it finds in its area on the same branch;
 - edits only its subject file and the code and docs its tasks need; it edits another subject's file only to clear references to a task it finished (Task rows), and never edits `planning/README.md`;
 - starts each commit message with the task id (`<SLUG>-<n>: ...`), reads `docs/ci-lessons.md` before it pushes and runs the repository checks;
 - merges `next` into its branch whenever `next` moves (`next` always contains `main`); it never rewrites a pushed branch (no amend, squash, rebase or reset of pushed commits).
@@ -215,7 +218,7 @@ owner as a proposed decision in the subject that came second.
 
 ## Proposed decisions and answers
 
-1. An open question or a default a worker took goes into its wip file, and back to the session that started it.
+1. A significant choice or an open question goes into the worker's wip file, and back to the session that started it.
 2. If the owner has not answered when the task is ready, it becomes a proposed decision `<SLUG>-P<n>` in the subject file. A proposal that keeps or extends code a plan removes or replaces says which plan it conflicts with.
 3. The owner may answer anywhere: in the subject's session or in another one. Whoever hears the answer outside the subject's session (the reviewer, or
    the session) writes the owner's exact words under the proposal: `Answer from the owner, <date>: ...`. The next session or worker for that subject acts
@@ -229,6 +232,13 @@ owner as a proposed decision in the subject that came second.
 
 A subject file never holds decided content beyond its goal, its tasks, its open designs and recorded answers waiting to be acted on; a product doc never
 holds a worker's default.
+
+## Follow-up work
+
+Work found while doing a task is done in that task. A task row is added only by the owner's request, or when the work cannot be done now, and then
+its row says why under "Why not now:": it needs something not at hand (the owner's lab, a release, hardware), it is in another area that is being
+changed, or it is a new feature the owner should weigh. "The better option is larger" is never a reason. The status page counts where new task rows
+come from; the session shows the owner that count once a week.
 
 ## Open designs
 
