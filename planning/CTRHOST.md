@@ -60,6 +60,7 @@ is its event-log source. In the docs and planning it is "the host service". The 
 | CTRHOST-21 | The host's install test runs a package: it publishes a small Build package to the Runner the host started and runs its task in the Runner's container, with the source and target connections in the Runner's catalog and their passwords in the Runner's secret store, never in environment variables. It replaces the Build refresh the deleted compose test ran | none | S | `DbDataHost/tests/check-install.sh` (or the images job) runs the package's task on the installed suite and finds its rows in the target database |
 | CTRHOST-22 | The apps test's setup as a script: a script beside the apps samples (`DbDataGateway/templates/apps/`) starts the console and the Gateway through the host service as `docs/apps-testing.md` describes (the images by id, the Gateway's ports 7821 to 7824, the state sections, the Gateway's modules and listeners, the apps host's client registered with the identity home and its id in the Gateway's `server.yaml`), and the page tells the tester to run it instead of typing the steps | none | S | the console's `images` job runs the script and the Gateway serves a sample app at its apps host |
 | CTRHOST-23 | Releases are signed and checked before anything runs: the release job creates GitHub artifact attestations for the host program, `images.json`, `SHA256SUMS` and each image; `install.sh` checks the host program's attestation before installing it, and `dbdatakit upgrade` (and the host's first pull of a release's images) checks the attestations of `images.json` and of each image against this repository's release workflow, refusing a release that has none or names another repository or workflow. No signing key of the suite's own; before the first stable release | none | M | a test changes a byte of `images.json` after signing and the upgrade refuses it naming the file; an image pushed without an attestation is refused; the install test installs a signed host and refuses an unsigned one |
+| CTRHOST-24 | An upgrade moves the state container to the release's PostgreSQL image when it is the same major version: after the way back is kept, `dbdatakit upgrade` writes the release's state image into `host.yaml` and restarts the state container on it, and a rollback puts the old image back with the state; a release with a new major version leaves the state container as it is and says that moving it needs a dump and a restore, a step of its own. Before the first stable release | none | S | a test upgrades from one PostgreSQL 17 image to another, sees the state container run the new digest with the services' data intact, rolls back to the old digest, and sees a release on another major version leave the container alone with that message |
 
 ## Open designs
 
@@ -89,18 +90,6 @@ outbound allow-list would use that setting. To discuss with the owner before it 
 The host could start SQL Server as its state database, as it starts PostgreSQL (`state: { engine: sqlserver, image: ... }`, chosen at install with `--state-database sqlserver`). SQL Server has no administrator sign-in over a local socket without a password, and its image takes the `sa` password from a variable at its first start, which the host never uses; the host would set `sa`'s password another way (on standard input through `mssql-conf` before the first start, or derived from the master key), keep it or derive it again, and run `sqlcmd` with it. The image is about 1.5 GB. Not needed for the first release; until then SQL Server is an external server whose logins the administrator makes with `dbdatakit state grants`.
 
 ## Proposed decisions
-
-### CTRHOST-P41: an upgrade keeps the state container's image (default, awaiting the owner)
-
-Ben installed release 2026.12.14.1200 with the state container `postgres@sha256:2a3f...`. Release 2026.12.20.0900 pins a newer PostgreSQL 17
-patch, `postgres@sha256:77b0...`. `dbdatakit upgrade --images /opt/dbdatakit/release/images.json` writes the services' and the runtime's images
-into `host.yaml` and leaves `state.image` as it was, so the state container keeps running the patch of the first install.
-
-- A (built): the upgrade changes only the services' images and the runtime image.
-- B: the upgrade also writes the release's state image when it is the same PostgreSQL major version, after it has kept the way back; a new major
-  version needs a dump and a restore, which stays a step of its own. It changes `HostUpgrade` and its way back, so a task of its own.
-
-Recommendation: B, as a task of its own before the first stable release.
 
 ## Needs from other subjects
 
