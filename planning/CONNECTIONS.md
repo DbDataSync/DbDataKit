@@ -40,10 +40,10 @@ A developer adds a new place that switches on the engine of a connection. They w
 limits now reference it too.
 
 - A (built): `EngineNames` in `DbDataKit.Dialect.Abstractions`. Every library can take it without new dependencies.
-- B: `EngineNames` in `DbDataKit.Connections.Abstractions`. It is where a connection's engine is read, but it brings `DbDataKit.Config`,
+- B: `EngineNames` in `DbDataKit.Connections.Abstractions`, as the example in `docs/code-standards.md` ("the connections library") says today. It is where a connection's engine is read, but it brings `DbDataKit.Config`,
   `DbDataKit.Secrets.Abstractions` and the quality library into the state library and the host, which do not need them today.
 
-Recommendation: A.
+Recommendation: A, and the example in `docs/code-standards.md` then names `DbDataKit.Dialect.Abstractions`.
 
 ### CONNECTIONS-P2: the state refuses every alias, not only `mssql` (default, awaiting the owner)
 
