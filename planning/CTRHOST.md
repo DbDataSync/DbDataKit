@@ -89,17 +89,6 @@ The host could start SQL Server as its state database, as it starts PostgreSQL (
 
 ## Proposed decisions
 
-### CTRHOST-P34: the services' volumes are not part of the way back (default, awaiting the owner)
-
-The new Workspace image rewrites a file in its volume at its first start (`/volume/...`). After a rollback the old image starts on its restored
-state and its restored host folder, and finds the file the new image wrote.
-
-- A (built): the volumes stay as they are; the state database and the host folders are put back.
-- B: the upgrade copies each service's volume too (a container the host starts with the volume and a copy of it), and the rollback puts it back. It
-  is the volume part of BACKUPRESTORE-1's backup set; it would make this task larger than it is, so it is a task of its own, with BACKUPRESTORE-1.
-
-Recommendation: B, as a task of its own with BACKUPRESTORE-1.
-
 ### CTRHOST-P38: a release is checked by its hashes, not by a signature (default, awaiting the owner)
 
 The upgrade checks `images.json` against the `SHA256SUMS` beside it and each image against its digest. Both files come from the same release, so
