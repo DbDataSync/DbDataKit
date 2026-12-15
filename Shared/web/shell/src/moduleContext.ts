@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext } from 'react'
 import { useNavigate as useRouterNavigate, type NavigateOptions, type To } from 'react-router-dom'
 import type { NavGroup } from './components/nav'
 
-/** Where a product's app is mounted and which server it talks to (plan 13, U08). Standalone it is mounted at the root and talks to its own server. */
+/** Where a product's app is mounted and which server it talks to. Standalone it is mounted at the root and talks to its own server. */
 export interface ModuleInfo {
   /** The path the app's routes begin at, `''` at the root. Absolute links inside the app are written without it and given it here. */
   basePath: string
