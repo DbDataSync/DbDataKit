@@ -58,6 +58,7 @@ is its event-log source. In the docs and planning it is "the host service". The 
 | CTRHOST-19 | `dbdatakit state reset <service>`: the host makes a new password for the service's state login and stores it in the service's secret store in one step, for when the two no longer match (a password changed by hand on one side leaves the service restarting with "password authentication failed") | none | S | a test changes the Runner's stored password by hand, sees it fail at its state step, runs `state reset runner`, and sees it start with its login |
 | CTRHOST-20 | The release copies the PostgreSQL image it pins for the state container to `ghcr.io/<owner>/dbdatakit-state` and writes that name and digest into `images.json`, so an install pulls every image of the release from one registry and Docker Hub's limits for anonymous pulls never stop it; before the first stable release | none | S | a release dry run pushes the copy to its throwaway registry and `images.json` names it by digest; the install test pulls the state image from there |
 | CTRHOST-21 | The host's install test runs a package: it publishes a small Build package to the Runner the host started and runs its task in the Runner's container, with the source and target connections in the Runner's catalog and their passwords in the Runner's secret store, never in environment variables. It replaces the Build refresh the deleted compose test ran | none | S | `DbDataHost/tests/check-install.sh` (or the images job) runs the package's task on the installed suite and finds its rows in the target database |
+| CTRHOST-22 | The apps test's setup as a script: a script beside the apps samples (`DbDataGateway/templates/apps/`) starts the console and the Gateway through the host service as `docs/apps-testing.md` describes (the images by id, the Gateway's ports 7821 to 7824, the state sections, the Gateway's modules and listeners, the apps host's client registered with the identity home and its id in the Gateway's `server.yaml`), and the page tells the tester to run it instead of typing the steps | none | S | the console's `images` job runs the script and the Gateway serves a sample app at its apps host |
 
 ## Open designs
 
@@ -87,19 +88,6 @@ outbound allow-list would use that setting. To discuss with the owner before it 
 The host could start SQL Server as its state database, as it starts PostgreSQL (`state: { engine: sqlserver, image: ... }`, chosen at install with `--state-database sqlserver`). SQL Server has no administrator sign-in over a local socket without a password, and its image takes the `sa` password from a variable at its first start, which the host never uses; the host would set `sa`'s password another way (on standard input through `mssql-conf` before the first start, or derived from the master key), keep it or derive it again, and run `sqlcmd` with it. The image is about 1.5 GB. Not needed for the first release; until then SQL Server is an external server whose logins the administrator makes with `dbdatakit state grants`.
 
 ## Proposed decisions
-
-### CTRHOST-P17: the apps test's setup through the host service, by hand (default, awaiting the owner)
-
-`docs/apps-testing.md` started its console and Gateway with `dist/compose/quickstart.yml` and `quickstart-apps.yml`. It now starts them with the
-host service: the tester writes `host.yaml` with the images' ids and the Gateway's ports 7821 to 7824, the two state sections, the Gateway's modules
-and listeners, registers the apps host's client with the identity home, writes its id into the Gateway's `server.yaml` and restarts the container.
-These steps were written from the host service's docs and not run.
-
-- A (built): the steps in the page, typed by hand.
-- B: a script beside the samples (`DbDataGateway/templates/apps/`) that does the setup through the host service, run once by a CI job. It needs the
-  images, so it belongs in the console's `images` job, and adds time there.
-
-Recommendation: B, as a task of its own, run once by hand first; it would also be where INSTALLER's clean break for old ports changes the setup.
 
 ### CTRHOST-P34: the services' volumes are not part of the way back (default, awaiting the owner)
 
