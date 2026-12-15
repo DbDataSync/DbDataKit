@@ -1,0 +1,28 @@
+name: tmp service environment probe
+on:
+  push:
+    branches: [backup/ctrimage-8-fix]
+    paths: [.github/workflows/tmp-service-env.yml]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - shell: pwsh
+        run: |
+          [Environment]::SetEnvironmentVariable('DBDATAKIT_PROBE_MACHINE', 'machine-value', 'Machine')
+          New-Item -ItemType Directory -Force C:\ProgramData\envtest | Out-Null
+          icacls C:\ProgramData\envtest /grant 'Everyone:(OI)(CI)F' | Out-Null
+          foreach ($acct in 'LocalSystem', 'NT SERVICE\envtestv') {
+            $name = if ($acct -eq 'LocalSystem') { 'envtests' } else { 'envtestv' }
+            & sc.exe create $name binPath= "C:\Windows\System32\cmd.exe /c set > C:\ProgramData\envtest\$name.txt" obj= $acct
+            Set-ItemProperty "HKLM:\SYSTEM\CurrentControlSet\Services\$name" -Name Environment -Type MultiString -Value @('DBDATAKIT_PROBE_SERVICE=service-value')
+            & sc.exe start $name
+            Start-Sleep -Seconds 5
+            Write-Host "=== $name ($acct)"
+            Get-Content "C:\ProgramData\envtest\$name.txt" | Select-String 'DBDATAKIT|USERNAME|PGBIN' | Out-Host
+          }
+          Write-Host "PGBIN=$env:PGBIN PGUSER=$env:PGUSER PGPASSWORD=$env:PGPASSWORD"
+          Get-Service postgresql* | Format-List Name, Status, StartType | Out-Host
