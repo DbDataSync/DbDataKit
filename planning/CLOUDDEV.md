@@ -136,7 +136,6 @@ offers the running instance's MCP endpoints to the session through a development
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
-| CLOUDDEV-14 | One copy of the steps that build the services' programs for the images: `dist/images/build-programs.sh <folder>` holds them, the `build` stage of `dist/images/Dockerfile.base` runs it, and `docs/cloud-dev.md`, "The images under the host service", step 2 is that one command | none | S | the images job builds through the script, and the doc's step 2 names it |
 
 ## Needs from other subjects
 
