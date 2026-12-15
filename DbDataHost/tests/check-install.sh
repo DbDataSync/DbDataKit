@@ -8,7 +8,9 @@
 # install starts the unit itself. With nothing typed between, the four services answer their health checks on the state container, each with the
 # login the host made, and the console lists the Gateway, the Runner and the Workspace as ready. Then a Build package runs as a task of the Runner:
 # it copies a table of a source database into a target database, both on the state container, with the two connections in the Runner's catalog
-# and their logins in the Runner's secret store, never in a variable (DbDataHost/tests/check-build-package.sh). A second install changes nothing.
+# and their logins in the Runner's secret store, never in a variable (DbDataHost/tests/check-build-package.sh). The Runner's store is then given
+# a password its login does not take, and `dbdatakit state reset runner` puts the two back in step (DbDataHost/tests/check-state-reset.sh). A
+# second install changes nothing.
 # Run as root, as the install and the host service are, from the root of the repository, with the images built, the host's zip packaged
 # (DbDataHost/scripts/package.sh <version> <release folder>, self-contained, so the machine needs no .NET runtime) and the Build runtime package
 # written (DbDataBuild/scripts/publish-runtime.sh linux-x64 <folder>):
@@ -187,6 +189,9 @@ echo "the Gateway's local admin channel answers in its container"
 
 echo "=== a Build package runs as a task of the Runner, its connections in the Runner's catalog and their logins in its secret store"
 DbDataHost/tests/check-build-package.sh "$build_runtime" "$work/build"
+
+echo "=== dbdatakit state reset puts the Runner's login and its store back in step"
+DbDataHost/tests/check-state-reset.sh
 
 echo "=== a second install.sh --system changes nothing"
 before=$(sha256sum "$unit" /etc/dbdatakit/host.yaml)

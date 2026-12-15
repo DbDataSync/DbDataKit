@@ -92,6 +92,19 @@ public sealed class HostProgramTests : IDisposable
         (code, _, error) = await Run("state", "grants", "--settings", container);
         Assert.Equal(1, code);
         Assert.Contains("the host makes each service's login and stores its password itself", error);
+
+        // a reset is for the state container the host starts, and names its service
+        (code, _, error) = await Run("state", "reset", "--settings", container);
+        Assert.Equal(2, code);
+        Assert.Contains("state reset names the service", error);
+        (code, _, error) = await Run("state", "reset", "gateway", "--settings", container);
+        Assert.Equal(1, code);
+        Assert.Contains("does not run a service named 'gateway'", error);
+        // the settings file is written again with the external server
+        Settings($"schema: host/1\nservices:\n  runner:\n    image: {Digest}\nstate:\n  engine: postgres\n  connection: \"Host=db.example.com;Database=suite\"\n");
+        (code, _, error) = await Run("state", "reset", "runner", "--settings", path);
+        Assert.Equal(1, code);
+        Assert.Contains("then give it to the runner's store with `dbdatakit state password runner`", error);
     }
 
     [Fact]

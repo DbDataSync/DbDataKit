@@ -381,6 +381,58 @@ public sealed class ServiceHostTests : IDisposable
         Assert.Equal("running", (await host.StatusAsync(Cancel)).Single(s => s.Service == "state").State!.Value.ToString().ToLowerInvariant());
     }
 
+    [Fact]
+    public async Task A_reset_gives_the_login_a_new_password_stored_from_a_container_that_runs_nothing_of_the_service_then_starts_the_service_again()
+    {
+        if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
+        var platform = Platform();
+        var state = new FakeState();
+        state.Serve(platform);
+        var settings = Settings(SuiteServices.Runner) with { State = new HostStateDatabase(EngineNames.Postgres, HostStateDatabase.ContainerConnection) { Image = StateImage } };
+        var host = new ServiceHost(settings, platform);
+        var runner = (await host.StartAsync(Cancel))[0].Container!;
+        var verifier = state.Logins["dbdatakit_runner_main"];
+        // a password changed by hand in the store: the login no longer takes it, and the service keeps stopping at its state step
+        state.Stored[runner] = "changed-by-hand";
+        platform.Stop(runner);
+
+        Assert.Null(await host.ResetStateLoginAsync(settings.Services[0], Cancel));
+
+        var helper = platform.Created.Single(s => s.Name == "test-runner-state-reset");
+        Assert.Equal(["sleep", "infinity"], helper.Entrypoint);
+        Assert.Empty(helper.Networks);
+        Assert.Empty(helper.Publish);
+        Assert.Equal((platform.Created[0].HostFolder, platform.Created[0].Volume, platform.Created[0].Image), (helper.HostFolder, helper.Volume, helper.Image));
+        Assert.Equal("none", DockerServiceContainers.Body(helper)["HostConfig"]!["NetworkMode"]!.GetValue<string>());
+        Assert.Equal("sleep", DockerServiceContainers.Body(helper)["Entrypoint"]![0]!.GetValue<string>());
+        // the password went to the store from the helper, its verifier to the login, and the helper is gone
+        var stored = Assert.Single(state.Stored, p => p.Key != runner).Value;
+        Assert.NotEqual(verifier, state.Logins["dbdatakit_runner_main"]);
+        Assert.Equal(HostStateServer.ScramVerifier(stored, Convert.FromBase64String(state.Logins["dbdatakit_runner_main"].Split('$')[1].Split(':')[1])), state.Logins["dbdatakit_runner_main"]);
+        Assert.Contains(platform.Removed, id => state.Stored.ContainsKey(id) && id != runner);
+        Assert.Null(await platform.FindAsync("test-runner-state-reset", Cancel));
+        Assert.Equal(ServiceContainerState.Running, (await platform.FindAsync(runner, Cancel))!.State);
+
+        // a host that starts removes a helper an interrupted reset left behind, as a container of no service it runs
+        var left = await platform.CreateAsync(helper, Cancel);
+        await new ServiceHost(settings, platform).StartAsync(Cancel);
+        Assert.Contains(left, platform.Removed);
+    }
+
+    [Fact]
+    public async Task A_reset_without_a_running_state_container_changes_nothing()
+    {
+        if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
+        var platform = Platform();
+        var settings = Settings(SuiteServices.Runner) with { State = new HostStateDatabase(EngineNames.Postgres, HostStateDatabase.ContainerConnection) { Image = StateImage } };
+
+        var problem = await new ServiceHost(settings, platform).ResetStateLoginAsync(settings.Services[0], Cancel);
+
+        Assert.Contains("the state container test-state is not running", problem);
+        Assert.Empty(platform.Created);
+        Assert.Contains("state.image", await new ServiceHost(Settings(SuiteServices.Runner), platform).ResetStateLoginAsync(settings.Services[0], Cancel));
+    }
+
     /// <summary>A logger that keeps what it is given.</summary>
     private sealed class ListLogger : Microsoft.Extensions.Logging.ILogger
     {

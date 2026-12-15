@@ -23,8 +23,8 @@ is its event-log source. In the docs and planning it is "the host service". The 
   own runs as `dbdatakit-console` with the same words in the console's container, and the host prints the answer cleaned of control characters
   (`docs/host-service.md`, "What each container may ask", "Versions of the host API", "Other commands through the console"). It
   gives the services their state database: an external server whose logins the administrator makes (`dbdatakit state grants`, `dbdatakit state
-  password`), or a PostgreSQL container it starts itself, where it makes each service's login and stores its password in the service's own store
-  (`docs/host-service.md`, "The state database"). `install.sh --system` installs it from its release as the systemd unit
+  password`), or a PostgreSQL container it starts itself, where it makes each service's login and stores its password in the service's own store,
+  and `dbdatakit state reset <service>` makes that password again when the two no longer match (`docs/host-service.md`, "The state database"). `install.sh --system` installs it from its release as the systemd unit
   `dbdatakit`, with `/etc/dbdatakit/host.yaml` written from the release's `images.json`; by default the file names the state container from the
   release's pinned PostgreSQL image and the install starts the unit, and `--state-database none` leaves the state to the administrator's own server
   and the unit stopped. The zip is self-contained, so the machine needs Docker or Podman only (`docs/host-service.md`, "Install it on Linux"; CI's
@@ -56,7 +56,6 @@ is its event-log source. In the docs and planning it is "the host service". The 
 | CTRHOST-15 | The host knows each service it joined by its instance id: it keeps the id the console gave each service it joined, and asks the console for that id rather than for a server whose address names the service, so a server of another machine with the same host name never counts as this machine's service | none | S | a test: a console that lists another machine's `runner` and not this one's still gets a join request for this machine's Runner, and a joined Runner is found by its id after its address changes |
 | CTRHOST-16 | The host's master key sealed to the machine's TPM on Linux: with a setting in `host.yaml` the host keeps the key with `systemd-creds` sealed to the TPM, so a copy of the disk alone does not open it; the host checks for a TPM at start and refuses the setting without one, naming it; `dbdatakit key export` unseals the key before sealing it under the passphrase | none | S | a test with a fake `systemd-creds`: the key is sealed and unsealed through it, the setting is refused with no TPM, and an export of a sealed key imports on another machine |
 | CTRHOST-17 | A hidden prompt for the master key's passphrase: `dbdatakit key export` and `key import` ask for it without echo when standard input is a terminal (export asks twice), as `secret key-backup` does, and still read the first line of standard input otherwise | none | S | a test runs both commands on a pseudo-terminal and with the passphrase piped in |
-| CTRHOST-19 | `dbdatakit state reset <service>`: the host makes a new password for the service's state login and stores it in the service's secret store in one step, for when the two no longer match (a password changed by hand on one side leaves the service restarting with "password authentication failed") | none | S | a test changes the Runner's stored password by hand, sees it fail at its state step, runs `state reset runner`, and sees it start with its login |
 | CTRHOST-20 | The release copies the PostgreSQL image it pins for the state container to `ghcr.io/<owner>/dbdatakit-state` and writes that name and digest into `images.json`, so an install pulls every image of the release from one registry and Docker Hub's limits for anonymous pulls never stop it; before the first stable release | none | S | a release dry run pushes the copy to its throwaway registry and `images.json` names it by digest; the install test pulls the state image from there |
 | CTRHOST-22 | The apps test's setup as a script: a script beside the apps samples (`DbDataGateway/templates/apps/`) starts the console and the Gateway through the host service as `docs/apps-testing.md` describes (the images by id, the Gateway's ports 7821 to 7824, the state sections, the Gateway's modules and listeners, the apps host's client registered with the identity home and its id in the Gateway's `server.yaml`), and the page tells the tester to run it instead of typing the steps | none | S | the console's `images` job runs the script and the Gateway serves a sample app at its apps host |
 
@@ -137,6 +136,35 @@ each slot's connection on the Bindings page. `package bind` is a new verb of the
   signed-in session in a shell script (an invitation, a password and the sign-in), which no test of the host does yet; a task of its own.
 
 Recommendation: A for this test; B when a test of the console's deploy through the host is wanted.
+
+### CTRHOST-P47: `state reset` stores the password from a short-lived container of the service's image (default, awaiting the owner)
+
+An administrator changed the Runner's state password by hand, and the Runner now stops at its state step every few seconds with "password
+authentication failed". `sudo dbdatakit state reset runner` stops the Runner, starts `dbdatakit-runner-state-reset` from the Runner's image
+(`sleep infinity`, the Runner's host folder, volume and endpoint, no network), gives the login a new password, runs the Runner's own `secret set
+--stdin` there, removes that container and starts the Runner. `docs/architecture.md`, "How our code calls our code", names the host running the
+service's own command to store its state password "inside a service's container"; this container is a second one of the same image.
+
+- A (built): the short-lived container. The step never depends on when the Runner happens to be up.
+- B: run `secret set` in the Runner's own container while it is up between two failed starts. No new container, and the architecture's sentence
+  stays as it is; the step fails whenever the Runner stops first, and the administrator runs the command again.
+
+Recommendation: A, with the architecture's sentence widened to "inside a service's container, or a short-lived one of its image".
+
+### CTRHOST-P48: `state reset` on an external server (default, awaiting the owner)
+
+`dbdatakit state reset runner` on a host whose settings name an external state server is refused: the host has no login there that may change
+another login's password. The message tells the administrator to set the password on the server and give it with `dbdatakit state password runner`.
+That command runs `secret set` in the Runner's running container, so while the Runner keeps stopping at its state step it fails as often as B of
+CTRHOST-P47.
+
+- A (built): refused, naming `state password`.
+- B: `state password` also stores from the short-lived container of CTRHOST-P47 when the service's container does not run. Small, and it uses
+  the same code; a task of its own, since it changes another command's behaviour.
+- C: with CTRHOST-10 (the host makes the logins on an external server through an administrator's login given once), `state reset` works there too,
+  reading that login from standard input; part of CTRHOST-10.
+
+Recommendation: A now, B as a small task, C inside CTRHOST-10.
 
 ## Needs from other subjects
 

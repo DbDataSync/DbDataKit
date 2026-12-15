@@ -175,6 +175,7 @@ dbdatakit service unit [--settings <file>]        # prints the host service's sy
 dbdatakit settings init --images <images.json> [--state-database postgres|none] [--settings <file>]   # writes the settings file for a release's images, when there is none
 dbdatakit state grants [<service>] [--settings <file>]     # prints the statements that make each service's login on an external server
 dbdatakit state password <service> [--settings <file>]     # stores a login's password, read from standard input, in its service's store
+dbdatakit state reset <service> [--settings <file>]        # gives a login in the state container a new password, stored in its service's store
 dbdatakit upgrade --images <images.json> [--admin <login>] [--settings <file>]   # upgrades the services to a release's images, with a way back
 dbdatakit upgrade rollback [--admin <login>] [--settings <file>]   # goes back to the images, the state and the host folders of before the upgrade
 dbdatakit upgrade finish [--admin <login>] [--settings <file>]     # keeps the upgrade and drops its way back
@@ -460,6 +461,25 @@ info: DbDataKit.Host.ServiceHost[0] The host made the runner's login dbdatakit_r
 ```
 
 When a step fails, for example because the service's store cannot open its key yet, the host writes why and tries again every `watch_seconds`.
+
+The login and the store can stop holding the same password, for example when someone changes one of them by hand. The service then stops at its
+state step with "password authentication failed", and the host starts it again and again. `dbdatakit state reset <service>` puts them back in one
+step:
+
+1. It stops the service's container.
+2. It starts a short-lived container, `dbdatakit-<service>-state-reset`, from the service's image, with the service's host folder, volume and
+   endpoint and no network. That container runs nothing of the service, so the service's restarts cannot cut the next step short.
+3. It makes a new password, sets it on the login, and stores it in the service's store through the short-lived container, as at the first start.
+4. It removes the short-lived container and starts the service, which reads the new password from its store.
+
+```
+$ sudo dbdatakit state reset runner
+The runner's login dbdatakit_runner_main has a new password, stored in the runner's own store as dbdatakit:server:state:host, and the runner starts again with it.
+```
+
+Run it while the host service runs: the service reaches its store's key through the host service once it starts again. A short-lived container that
+an interrupted reset left behind is removed the next time the host service starts. On an external server the administrator sets the new password on
+the server, then gives it to the service with `dbdatakit state password <service>`.
 `dbdatakit status` lists the state container on a line of its own:
 
 ```

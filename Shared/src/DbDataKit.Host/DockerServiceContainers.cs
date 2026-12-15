@@ -145,7 +145,7 @@ public sealed class DockerServiceContainers(DockerApi api) : IServiceContainers,
         var endpoints = new JsonObject();
         foreach (var network in spec.Networks)
             endpoints[network] = new JsonObject { ["Aliases"] = new JsonArray(spec.Service) };
-        return new JsonObject
+        var body = new JsonObject
         {
             ["Image"] = spec.Image,
             ["User"] = spec.User,
@@ -164,12 +164,19 @@ public sealed class DockerServiceContainers(DockerApi api) : IServiceContainers,
                 ["SecurityOpt"] = new JsonArray("no-new-privileges"),
                 ["IpcMode"] = "private",
                 ["PortBindings"] = bindings,
-                ["NetworkMode"] = spec.Networks[0],
+                // a container that joins no network has none at all, not the platform's default one
+                ["NetworkMode"] = spec.Networks.Count == 0 ? "none" : spec.Networks[0],
                 // the host itself starts a container that stops, so the platform's restart policy stays off
                 ["RestartPolicy"] = new JsonObject { ["Name"] = "no" },
             },
             ["NetworkingConfig"] = new JsonObject { ["EndpointsConfig"] = endpoints },
         };
+        if (spec.Entrypoint is { } entrypoint)
+        {
+            body["Entrypoint"] = new JsonArray([.. entrypoint.Select(word => (JsonNode?)word)]);
+            body["Cmd"] = new JsonArray();
+        }
+        return body;
     }
 
     private static ServiceContainer Read(JsonObject inspected)
