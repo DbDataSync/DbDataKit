@@ -19,12 +19,16 @@ namespace DbDataHost;
 /// <item><c>settings init --images &lt;images.json&gt; [--state-database postgres|none] [--settings &lt;file&gt;]</c>: writes a settings file that names the
 /// images of a release, each by its digest, when there is none, with the state container the host starts from the release's PostgreSQL image
 /// (<c>postgres</c>, the default) or with no state database (<c>none</c>); a file that is there is kept.</item>
+/// <item><c>state logins [&lt;service&gt;] --admin &lt;login&gt; [--settings &lt;file&gt;]</c>: on the external state server the settings name, makes each
+/// service's login (or the one named) through an administrator's login, whose password is read from standard input and kept nowhere, and stores
+/// each login's new password in its service's own store; a login whose password the running service holds already is kept.</item>
 /// <item><c>state grants [&lt;service&gt;] [--settings &lt;file&gt;]</c>: prints the statements that make each service's login on the external state server the
-/// settings name.</item>
+/// settings name, for an administrator who makes them without the host.</item>
 /// <item><c>state password &lt;service&gt; [--settings &lt;file&gt;]</c>: stores the password of the service's login, the first line of standard input, in the
 /// service's own store, through its <c>secret set</c> in its running container, or in a short-lived container of its image when it does not run.</item>
-/// <item><c>state reset &lt;service&gt; [--settings &lt;file&gt;]</c>: with the state container the host starts, gives the service's login a new password and
-/// stores it in the service's own store in one step, then starts the service again; for when the two no longer match.</item>
+/// <item><c>state reset &lt;service&gt; [--admin &lt;login&gt;] [--settings &lt;file&gt;]</c>: gives the service's login a new password and stores it in the
+/// service's own store in one step, then starts the service again; for when the two no longer match. On an external server it needs an
+/// administrator's login, as <c>state logins</c> does.</item>
 /// <item><c>upgrade --images &lt;images.json&gt; [--admin &lt;login&gt;] [--settings &lt;file&gt;]</c>: with the host service stopped, checks the release, pulls its
 /// images, keeps a way back of the state and the host folders, and writes the release's images into the settings; <c>upgrade rollback</c> puts the
 /// state, the host folders and the old images back, and <c>upgrade finish</c> drops the way back. An external state server's administrator login is
@@ -42,11 +46,12 @@ public static class HostProgram
         "       dbdatakit key export|import <file> [--settings <file>]   (the passphrase is asked without echo, or the first line of piped standard input)\n" +
         "       dbdatakit service unit [--settings <file>]\n" +
         "       dbdatakit settings init --images <images.json> [--state-database postgres|none] [--settings <file>]\n" +
+        "       dbdatakit state logins [<service>] --admin <login> [--settings <file>]   (the --admin login's password is asked without echo, or the first line of piped standard input)\n" +
         "       dbdatakit state grants [<service>] [--settings <file>]\n" +
         "       dbdatakit state password <service> [--settings <file>]   (the password is the first line of standard input)\n" +
-        "       dbdatakit state reset <service> [--settings <file>]\n" +
+        "       dbdatakit state reset <service> [--admin <login>] [--settings <file>]\n" +
         "       dbdatakit upgrade --images <images.json> [--admin <login>] [--settings <file>]\n" +
-        "       dbdatakit upgrade rollback|finish [--admin <login>] [--settings <file>]   (the --admin login's password is the first line of standard input)\n" +
+        "       dbdatakit upgrade rollback|finish [--admin <login>] [--settings <file>]   (the --admin login's password is asked without echo, or the first line of piped standard input)\n" +
         "       dbdatakit <any other command> [--settings <file>]   (asked of the console: runs as `dbdatakit-console <command>` in its container)";
 
     public static async Task<int> RunAsync(string[] args, TextWriter output, TextWriter error, CancellationToken stop, ILoggerFactory? logging = null, TextReader? input = null)
@@ -58,8 +63,8 @@ public static class HostProgram
         }
         var command = args[0];
         if (command is "service" or "settings") return await InstallAsync(args, output, error);
-        if (command == "state") return await StateAsync(args, output, error, input ?? Console.In, stop, logging);
-        if (command == "upgrade") return await UpgradeAsync(args, output, error, input ?? Console.In, stop, logging);
+        if (command == "state") return await StateAsync(args, output, error, input, stop, logging);
+        if (command == "upgrade") return await UpgradeAsync(args, output, error, input, stop, logging);
         if (!ConsoleCommands.HostCommands.Contains(command)) return await ConsoleAsync(args, output, error, input ?? (Console.IsInputRedirected ? Console.In : null), stop);
         var first = 1;
         string? keyFile = null;
@@ -260,23 +265,26 @@ public static class HostProgram
     }
 
     /// <summary>
-    /// The commands for an external state server: <c>state grants</c> prints the statements an administrator runs to make each service's login, and
-    /// <c>state password</c> gives one login's password to its service's store. A state container the host starts needs neither: the host makes the
-    /// logins and their passwords itself, and <c>state reset</c> makes a service's password again when its login and its store no longer agree.
+    /// The commands of the state database. For an external server, <c>state logins</c> makes each service's login through an administrator's login
+    /// and stores its password in the service's store; <c>state grants</c> prints the statements for an administrator who makes them without the
+    /// host, and <c>state password</c> gives one login's password to its service's store. A state container the host starts needs none of them: the
+    /// host makes the logins and their passwords itself. <c>state reset</c> makes a service's password again when its login and its store no longer
+    /// agree, on either kind.
     /// </summary>
-    private static async Task<int> StateAsync(string[] args, TextWriter output, TextWriter error, TextReader input, CancellationToken stop, ILoggerFactory? logging)
+    private static async Task<int> StateAsync(string[] args, TextWriter output, TextWriter error, TextReader? input, CancellationToken stop, ILoggerFactory? logging)
     {
         var verb = args.Length > 1 ? args[1] : "";
-        if (verb is not ("grants" or "password" or "reset"))
+        if (verb is not ("logins" or "grants" or "password" or "reset"))
         {
-            await error.WriteLineAsync($"dbdatakit: state takes grants, password or reset. {Usage}");
+            await error.WriteLineAsync($"dbdatakit: state takes logins, grants, password or reset. {Usage}");
             return 2;
         }
         var path = HostSettingsFile.DefaultPath;
-        string? named = null;
+        string? named = null, admin = null;
         for (var i = 2; i < args.Length; i++)
         {
             if (args[i] == "--settings" && i + 1 < args.Length) path = args[++i];
+            else if (args[i] == "--admin" && i + 1 < args.Length && verb is "logins" or "reset") admin = args[++i];
             else if (!args[i].StartsWith('-') && named is null) named = args[i];
             else
             {
@@ -309,29 +317,18 @@ public static class HostProgram
             await error.WriteLineAsync($"dbdatakit: {path} names no state database (`state`), so each service's own settings file names its database and login.");
             return 1;
         }
-        if (verb == "reset")
-        {
-            if (state.Image is null)
-            {
-                await error.WriteLineAsync($"dbdatakit: {path} names an external state server, whose administrator sets the {named}'s password there; then give it to the {named}'s store with `dbdatakit state password {named}`.");
-                return 1;
-            }
-            if (settings.Services.FirstOrDefault(s => s.Name == named) is not { } reset)
-            {
-                await error.WriteLineAsync($"dbdatakit: {path} does not run a service named '{named}'; it runs {string.Join(", ", settings.Services.Select(s => s.Name))}.");
-                return 1;
-            }
-            return await ResetAsync(settings, path, reset, output, error, stop, logging);
-        }
-        if (state.Image is not null)
-        {
-            await error.WriteLineAsync($"dbdatakit: {path} has the host start the state database (`state.image`), and the host makes each service's login and stores its password itself.");
-            return 1;
-        }
         var services = settings.Services.Where(s => named is null || s.Name == named).ToList();
         if (services.Count == 0)
         {
             await error.WriteLineAsync($"dbdatakit: {path} does not run a service named '{named}'; it runs {string.Join(", ", settings.Services.Select(s => s.Name))}.");
+            return 1;
+        }
+        if (state.Image is not null)
+        {
+            if (verb == "reset" && admin is null) return await ResetAsync(settings, path, services[0], null, output, error, stop, logging);
+            await error.WriteLineAsync(verb == "reset"
+                ? $"dbdatakit: {path} has the host start the state database (`state.image`), whose logins the host changes itself; state reset takes no --admin there."
+                : $"dbdatakit: {path} has the host start the state database (`state.image`), and the host makes each service's login and stores its password itself.");
             return 1;
         }
 
@@ -343,8 +340,22 @@ public static class HostProgram
                     await output.WriteLineAsync(line);
             return 0;
         }
+        if (verb is "logins" or "reset")
+        {
+            if (admin is null)
+            {
+                await error.WriteLineAsync(verb == "reset"
+                    ? $"dbdatakit: {path} names an external state server: name an administrator's login there with --admin <login>, its password on standard input, and the host sets the {named}'s new password itself. Or set it on the server yourself and give it to the {named}'s store with `dbdatakit state password {named}`."
+                    : $"dbdatakit: state logins makes the logins through an administrator's login of the state server: name it with --admin <login>, its password on standard input. {Usage}");
+                return 2;
+            }
+            if (await ReadAdminAsync(admin, input, error, stop) is not { } login) return 2;
+            var server = StateLogins.OnServer(state, login);
+            if (verb == "reset") return await ResetAsync(settings, path, services[0], server, output, error, stop, logging);
+            return await LoginsAsync(settings, path, services, server, output, error, stop, logging);
+        }
 
-        var password = await input.ReadLineAsync(stop);
+        var password = await (input ?? Console.In).ReadLineAsync(stop);
         if (string.IsNullOrEmpty(password))
         {
             await error.WriteLineAsync("dbdatakit: the password is the first line of standard input, and none came.");
@@ -361,10 +372,56 @@ public static class HostProgram
         return 0;
     }
 
-    /// <summary><c>state reset &lt;service&gt;</c>.</summary>
-    private static async Task<int> ResetAsync(HostSettings settings, string path, HostedService service, TextWriter output, TextWriter error, CancellationToken stop, ILoggerFactory? logging)
+    /// <summary><c>state logins</c>: each service's login on the external server, one line each; the exit code is 1 when one of them failed.</summary>
+    private static async Task<int> LoginsAsync(HostSettings settings, string path, IReadOnlyList<HostedService> services, IStateLogins server, TextWriter output, TextWriter error, CancellationToken stop, ILoggerFactory? logging)
     {
-        var problem = await WithOwnEndpointsAsync(settings, path, stop, logging, host => host.ResetStateLoginAsync(service, stop));
+        var failed = 0;
+        var problem = await WithOwnEndpointsAsync(settings, path, stop, logging, async host =>
+        {
+            foreach (var service in services)
+            {
+                var login = HostStateServer.LoginOf(service.Name);
+                var (step, why) = await host.MakeStateLoginAsync(service, server, stop);
+                if (step == StateLoginStep.Failed)
+                {
+                    failed++;
+                    await error.WriteLineAsync($"dbdatakit: the {service.Name}'s login {login} was not made: {why}");
+                }
+                else
+                {
+                    await output.WriteLineAsync(step == StateLoginStep.Kept
+                        ? $"{service.Name,-10} {login}: kept; the {service.Name}'s store holds its password."
+                        : $"{service.Name,-10} {login}: made on the server, with a new password stored in the {service.Name}'s own store as {HostStateServer.PasswordSecret}.");
+                }
+            }
+            return null;
+        });
+        if (problem is not null)
+        {
+            await error.WriteLineAsync($"dbdatakit: the logins were not made: {problem}");
+            return 1;
+        }
+        return failed == 0 ? 0 : 1;
+    }
+
+    /// <summary>
+    /// The password of the administrator's login <paramref name="admin"/>: typed without echo at a terminal, or the first line of piped standard
+    /// input. It is kept only in memory, for this command. Null, with the reason written, when none came.
+    /// </summary>
+    private static async Task<HostAdminLogin?> ReadAdminAsync(string admin, TextReader? input, TextWriter error, CancellationToken stop)
+    {
+        var password = input is null && !Console.IsInputRedirected
+            ? new DbDataKit.Secrets.Cli.SystemConsole().ReadSecret($"Password of {admin}: ")
+            : await (input ?? Console.In).ReadLineAsync(stop);
+        if (!string.IsNullOrEmpty(password)) return new HostAdminLogin(admin, password);
+        await error.WriteLineAsync($"dbdatakit: the password of {admin} is typed at the terminal or is the first line of standard input, and none came.");
+        return null;
+    }
+
+    /// <summary><c>state reset &lt;service&gt;</c>, in the state container the host starts or, with <paramref name="server"/>, on an external server.</summary>
+    private static async Task<int> ResetAsync(HostSettings settings, string path, HostedService service, IStateLogins? server, TextWriter output, TextWriter error, CancellationToken stop, ILoggerFactory? logging)
+    {
+        var problem = await WithOwnEndpointsAsync(settings, path, stop, logging, host => host.ResetStateLoginAsync(service, stop, server));
         if (problem is not null)
         {
             await error.WriteLineAsync($"dbdatakit: the {service.Name}'s state login was not reset: {problem}");
@@ -473,7 +530,7 @@ public static class HostProgram
     /// The upgrade commands: <c>upgrade --images</c> upgrades the services to a release's images with a way back, <c>upgrade rollback</c> goes back,
     /// <c>upgrade finish</c> drops the way back. Each runs with the host service stopped and leaves the services stopped for its next start.
     /// </summary>
-    private static async Task<int> UpgradeAsync(string[] args, TextWriter output, TextWriter error, TextReader input, CancellationToken stop, ILoggerFactory? logging)
+    private static async Task<int> UpgradeAsync(string[] args, TextWriter output, TextWriter error, TextReader? input, CancellationToken stop, ILoggerFactory? logging)
     {
         var verb = args.Length > 1 && args[1] is "rollback" or "finish" ? args[1] : "";
         var path = HostSettingsFile.DefaultPath;
@@ -513,16 +570,7 @@ public static class HostProgram
             return 1;
         }
         HostAdminLogin? login = null;
-        if (admin is not null)
-        {
-            var password = await input.ReadLineAsync(stop);
-            if (string.IsNullOrEmpty(password))
-            {
-                await error.WriteLineAsync($"dbdatakit: the password of {admin} is the first line of standard input, and none came.");
-                return 2;
-            }
-            login = new HostAdminLogin(admin, password);
-        }
+        if (admin is not null && (login = await ReadAdminAsync(admin, input, error, stop)) is null) return 2;
         using var docker = new DockerApi(settings.Platform);
         if (!await docker.PingAsync(stop))
         {

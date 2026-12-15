@@ -111,8 +111,9 @@ Each service needs its state database before its first start: a service refuses 
   first start, with a login of its own, and reads the login's password from its own secret store
   ([host-service.md](host-service.md#the-state-database)). Pick this to keep every service on one database server with no password in a file.
   With `state.image` the host starts that database itself, a PostgreSQL container, and makes each login and its password: nothing is typed. With
-  `state.connection` on an external server, `dbdatakit state grants` prints the statements that make the logins, and `dbdatakit state password`
-  gives each login's password to its service.
+  `state.connection` on an external server, `dbdatakit state logins --admin <login>` makes the logins through an administrator's login of the
+  server and gives each password to its service; or `dbdatakit state grants` prints the statements for an administrator to make them, and
+  `dbdatakit state password` gives each login's password to its service.
 - The `state:` section of the service's settings file in its host folder names the database. Pick this for a service whose database differs from
   the others'. Write the file as the service's account, readable by it alone:
 

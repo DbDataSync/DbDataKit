@@ -296,22 +296,66 @@ public sealed class ServiceHost(HostSettings settings, IServiceContainers platfo
     public const string StateResetSuffix = "state-reset";
 
     /// <summary>
-    /// Gives the login of <paramref name="service"/> in the state container the host starts a new password and stores it in the service's own store,
-    /// for when the two no longer match and the service stops at its state step. The service is stopped, and the password is stored from a container
-    /// of its own image that runs nothing of the service (<see cref="ThroughOwnContainerAsync"/>), so a service that keeps stopping cannot cut the
-    /// step short; then the service is started. Returns null when the login and the store hold the new password, or why they do not.
+    /// Gives the login of <paramref name="service"/> a new password and stores it in the service's own store, for when the two no longer match and the
+    /// service stops at its state step. The login is in the state container the host starts, or, with <paramref name="server"/>, on an external
+    /// server through an administrator's login. The service is stopped, and the password is stored from a container of its own image that runs
+    /// nothing of the service (<see cref="ThroughOwnContainerAsync"/>), so a service that keeps stopping cannot cut the step short; then the service
+    /// is started. Returns null when the login and the store hold the new password, or why they do not.
     /// Design: docs/host-service.md#a-state-container-the-host-starts
     /// </summary>
-    public async Task<string?> ResetStateLoginAsync(HostedService service, CancellationToken cancel)
+    public async Task<string?> ResetStateLoginAsync(HostedService service, CancellationToken cancel, IStateLogins? server = null)
     {
-        if (stateServer is null) return "the settings name no state container the host starts (`state.image`).";
-        var state = await platform.FindAsync(stateServer.ContainerName, cancel);
-        if (state is not { State: ServiceContainerState.Running } || state.Host != settings.Prefix)
-            return $"the state container {stateServer.ContainerName} is not running; start the host service first.";
-        var problem = await ThroughOwnContainerAsync(service, async helper => (await stateServer.SetPasswordAsync(state.Id, service, helper, cancel)).Problem, cancel);
+        IStateLogins logins;
+        if (server is not null) logins = server;
+        else
+        {
+            if (stateServer is null) return "the settings name no state container the host starts (`state.image`).";
+            var state = await platform.FindAsync(stateServer.ContainerName, cancel);
+            if (state is not { State: ServiceContainerState.Running } || state.Host != settings.Prefix)
+                return $"the state container {stateServer.ContainerName} is not running; start the host service first.";
+            logins = stateServer.ContainerLogins(state.Id);
+        }
+        var problem = await ThroughOwnContainerAsync(service, async helper => (await HostStateServer.SetPasswordAsync(platform, logins, service, helper, cancel)).Problem, cancel);
         if (problem is null)
             log.LogInformation("The host gave the {Service}'s login {Login} a new password and stored it in the {Service}'s own store.", service.Name, HostStateServer.LoginOf(service.Name), service.Name);
         return problem;
+    }
+
+    /// <summary>
+    /// Makes sure the login of <paramref name="service"/> is on the external state server and its password is in the service's own store, through
+    /// an administrator's login (<paramref name="server"/>). A login that is there, with its password in the store of the running service, is kept
+    /// (<see cref="StateLoginStep.Kept"/>). Otherwise the host makes a new password, sets it on the login (making the login when it is missing), and
+    /// stores it as <see cref="StoreStatePasswordAsync"/> does: in the running service, which waits for it at its state step, or through a container
+    /// of its image. Nothing changes on the server while the service has no container yet, since its store would have nowhere to take the password.
+    /// Design: docs/host-service.md#an-external-server
+    /// </summary>
+    public async Task<(StateLoginStep Step, string? Problem)> MakeStateLoginAsync(HostedService service, IStateLogins server, CancellationToken cancel)
+    {
+        var found = await platform.FindAsync(ContainerName(service), cancel);
+        if (found is null || found.Host != settings.Prefix)
+            return (StateLoginStep.Failed, $"the {service.Name} has no container of this host yet; start the host service first, then make the logins.");
+        try
+        {
+            if (found.State == ServiceContainerState.Running && await HostStateServer.HasLoginAsync(platform, server, service, found.Id, cancel)) return (StateLoginStep.Kept, null);
+        }
+        catch (InvalidOperationException e)
+        {
+            return (StateLoginStep.Failed, e.Message);
+        }
+        var login = HostStateServer.LoginOf(service.Name);
+        var password = HostStateServer.NewPassword();
+        try
+        {
+            await server.SetPasswordAsync(login, password, cancel);
+        }
+        catch (InvalidOperationException e)
+        {
+            return (StateLoginStep.Failed, $"the login {login} could not be given its password: {e.Message}");
+        }
+        if (await StoreStatePasswordAsync(service, password, cancel) is { } problem)
+            return (StateLoginStep.Failed, $"the login {login} has its new password, and the host could not store it in the {service.Name}'s store: {problem} Make the login again.");
+        log.LogInformation("The host made the {Service}'s login {Login} on the state server and stored its password in the {Service}'s own store.", service.Name, login, service.Name);
+        return (StateLoginStep.Made, null);
     }
 
     /// <summary>
@@ -445,6 +489,19 @@ public sealed class ServiceHost(HostSettings settings, IServiceContainers platfo
     }
 
     private sealed record Restart(DateTimeOffset At, TimeSpan Delay);
+}
+
+/// <summary>What <see cref="ServiceHost.MakeStateLoginAsync"/> did with a service's login.</summary>
+public enum StateLoginStep
+{
+    /// <summary>The login and the service's store held the same password already; nothing changed.</summary>
+    Kept,
+
+    /// <summary>The login was made or given a new password, and the password stored in the service's store.</summary>
+    Made,
+
+    /// <summary>A step failed; the problem says which.</summary>
+    Failed,
 }
 
 /// <summary>One service's state as the host sees it.</summary>

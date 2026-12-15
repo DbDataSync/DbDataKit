@@ -43,7 +43,7 @@ Choose where with `--state-database`:
 - `postgres`, the default: the host starts a PostgreSQL container from the image the release names, and makes each service's login and its password
   itself. Choose it to have the suite running on this machine with nothing more to do.
 - `none`: the install names no state database. Choose it to keep the state on a database server of your own, with its own backups and monitoring;
-  you name the server in `host.yaml` and make the logins before the first start.
+  you name the server in `host.yaml`, and the host makes the logins through an administrator's login once the services' containers are there.
 
 A SQL Server database is always a server of your own: choose `none` and name it in `host.yaml`. `--state-database sqlserver` stops the install
 before it downloads anything, since the host does not start a SQL Server container.
@@ -106,8 +106,9 @@ With `--state-database none` the install writes `host.yaml` without a `state:` s
 ```
 $ curl -fsSL https://github.com/DbDataSync/DbDataKit/releases/download/dbdatakit/dist/install.sh | sudo bash -s -- --system --state-database none
 ...
-Before the first start, name the state database in host.yaml and make each service's login (docs/host-service.md, "Install it on Linux").
+Before the first start, name the state database in host.yaml (docs/host-service.md, "Install it on Linux").
 Then start the host service, which starts the services and joins them to the console: systemctl enable --now --no-block dbdatakit
+Then make each service's login through an administrator's login of that server, its password on standard input: dbdatakit state logins --admin <login>
 ```
 
 Before the first start:
@@ -120,9 +121,7 @@ Before the first start:
      connection: "Host=db.example.com;Port=5432;Database=dbdatakit"
    ```
 
-2. On the database server, make the login of each service with a password of its own: `dbdatakit_console`, `dbdatakit_gateway_main`,
-   `dbdatakit_runner_main` and `dbdatakit_workspace_main`. Let each login create its schemas in the database. `dbdatakit state grants` prints the
-   statements ([An external server](#an-external-server)).
+2. Make the database on the server, if it is not there yet.
 
 Then start the host service without waiting for it. At its first start each service writes its own `state:` section and waits up to 3 minutes for
 its login's password:
@@ -131,16 +130,19 @@ its login's password:
 $ sudo systemctl enable --now --no-block dbdatakit
 ```
 
-Give each login's password to the host once `dbdatakit status` lists the service's container. The host starts the console first and the other
-services once the console is healthy:
+Once `dbdatakit status` lists the services' containers, have the host make each service's login through an administrator's login of the server.
+Its password is the first line of standard input, or is typed without echo at a terminal, and the host keeps it nowhere:
 
 ```
-$ sudo dbdatakit state password console < console-password.txt
-Stored the password of the console's login dbdatakit_console in the console's own store, as dbdatakit:server:state:host.
+$ sudo dbdatakit state logins --admin dbadmin < dbadmin-password.txt
+console    dbdatakit_console: made on the server, with a new password stored in the console's own store as dbdatakit:server:state:host.
+gateway    dbdatakit_gateway_main: made on the server, with a new password stored in the gateway's own store as dbdatakit:server:state:host.
+runner     dbdatakit_runner_main: made on the server, with a new password stored in the runner's own store as dbdatakit:server:state:host.
+workspace  dbdatakit_workspace_main: made on the server, with a new password stored in the workspace's own store as dbdatakit:server:state:host.
 ```
 
-Do the same for `gateway`, `runner` and `workspace`. A service whose password is not stored within the 3 minutes stops, and the host starts it
-again. When every service runs, each answers its health check:
+To keep the administrator's login away from the host, make the logins yourself instead ([An external server](#an-external-server)). A service whose
+password is not stored within the 3 minutes stops, and the host starts it again. When every service runs, each answers its health check:
 
 ```
 $ sudo dbdatakit status
@@ -173,9 +175,10 @@ dbdatakit key export <file> [--settings <file>]   # writes the host's master key
 dbdatakit key import <file> [--settings <file>]   # reads a master key another host exported
 dbdatakit service unit [--settings <file>]        # prints the host service's systemd unit
 dbdatakit settings init --images <images.json> [--state-database postgres|none] [--settings <file>]   # writes the settings file for a release's images, when there is none
+dbdatakit state logins [<service>] --admin <login> [--settings <file>]   # makes each service's login on an external server through an administrator's login
 dbdatakit state grants [<service>] [--settings <file>]     # prints the statements that make each service's login on an external server
 dbdatakit state password <service> [--settings <file>]     # stores a login's password, read from standard input, in its service's store
-dbdatakit state reset <service> [--settings <file>]        # gives a login in the state container a new password, stored in its service's store
+dbdatakit state reset <service> [--admin <login>] [--settings <file>]   # gives a service's login a new password, stored in its service's store
 dbdatakit upgrade --images <images.json> [--admin <login>] [--settings <file>]   # upgrades the services to a release's images, with a way back
 dbdatakit upgrade rollback [--admin <login>] [--settings <file>]   # goes back to the images, the state and the host folders of before the upgrade
 dbdatakit upgrade finish [--admin <login>] [--settings <file>]     # keeps the upgrade and drops its way back
@@ -387,8 +390,9 @@ to it with a login of its own and keeps its tables in schemas of its own ([state
 
 - A PostgreSQL container the host starts (`state.image`). The host makes each service's login and its password. Nobody types a password. Choose it
   for a machine that keeps the suite's state on the machine itself.
-- An external SQL Server or PostgreSQL server (`state.connection`). The administrator makes each service's login and gives its password once to the
-  host. Choose it to keep the state on a server that has its own backups and monitoring.
+- An external SQL Server or PostgreSQL server (`state.connection`). The host makes each service's login through an administrator's login it is
+  given for one command, or the administrator makes the logins and gives each password once to the host. Choose it to keep the state on a server
+  that has its own backups and monitoring.
 
 Each login is named after its service: `dbdatakit_console`, `dbdatakit_gateway_main`, `dbdatakit_runner_main` and `dbdatakit_workspace_main`.
 
@@ -483,9 +487,8 @@ The runner's login dbdatakit_runner_main has a new password, stored in the runne
 ```
 
 Run it while the host service runs: the service reaches its store's key through the host service once it starts again. A short-lived container that
-an interrupted reset left behind is removed the next time the host service starts. On an external server the host has no login that may change
-another login's password, so `state reset` refuses and names the other way: the administrator sets the new password on the server, then gives it to
-the service with `dbdatakit state password <service>`.
+an interrupted reset left behind is removed the next time the host service starts. On an external server the reset needs an administrator's login
+([An external server](#an-external-server)).
 `dbdatakit status` lists the state container on a line of its own:
 
 ```
@@ -497,8 +500,56 @@ state      running
 
 ### An external server
 
-Before the services start, the administrator makes the database on the server. `dbdatakit state grants` prints, for each service the host runs, the
-statements that make its login and let it create its schemas in that database:
+The database must be on the server before the services start. The administrator gives each service its login in one of two ways:
+
+- The host makes the logins through an administrator's login of the server. Choose it when you can give the host such a login for one command.
+- The administrator makes the logins with the statements the host prints, and gives each password once to the host. Choose it when the server's
+  administrators make every login themselves.
+
+#### The host makes the logins
+
+Start the host service. Each service writes its `state:` section and waits for its password. Then run `dbdatakit state logins` with an
+administrator's login. Its password is the first line of standard input, or is typed without echo at a terminal. The host keeps it only in memory
+while the command runs:
+
+```
+$ sudo dbdatakit state logins --admin dbadmin < dbadmin-password.txt
+runner     dbdatakit_runner_main: made on the server, with a new password stored in the runner's own store as dbdatakit:server:state:host.
+```
+
+For each service the host runs, or only the one named (`dbdatakit state logins runner --admin dbadmin`), the host:
+
+1. Makes a new password of 32 random bytes.
+2. Makes the service's login on the server when it is missing, sets the password on it, and lets it create its schemas in the database: on
+   PostgreSQL `CREATE ROLE`, `ALTER ROLE ... PASSWORD` with the password's SCRAM verifier, so the password itself never reaches the server, and
+   `GRANT CREATE ON DATABASE`; on SQL Server `CREATE LOGIN` or `ALTER LOGIN`, then `CREATE USER` (or `ALTER USER ... WITH LOGIN` for a user that is
+   there) and `GRANT CREATE SCHEMA, CREATE TABLE` in the database.
+3. Stores the password in the service's own store, as `state password` does below.
+
+A service whose login is on the server and whose running container's store holds its password keeps both, so the command can be run again after
+adding a service:
+
+```
+runner     dbdatakit_runner_main: kept; the runner's store holds its password.
+```
+
+The administrator's login needs these rights:
+
+- PostgreSQL: `CREATEROLE` and the right to grant on the state database (its owner), or a superuser.
+- SQL Server: `securityadmin` on the server, and `db_owner` in the state database (or `db_securityadmin` and `db_accessadmin`).
+
+The command changes nothing on the server while the service has no container yet, since its store would have nowhere to take the password: start
+the host service first. A database that is not on the server, or an administrator's login the server refuses, stops that service's login with the
+server's answer. The exit code is 1 when one service's login was not made.
+
+`dbdatakit state reset <service> --admin dbadmin` gives a login a new password the same way when the login and the store no longer agree: it stops
+the service, stores the new password from the short-lived container `dbdatakit-<service>-state-reset` ([A state container the host
+starts](#a-state-container-the-host-starts)), and starts the service again.
+
+#### The administrator makes the logins
+
+`dbdatakit state grants` prints, for each service the host runs, the statements that make its login and let it create its schemas in that
+database:
 
 ```
 $ sudo dbdatakit state grants runner
@@ -524,8 +575,9 @@ Stored the password of the runner's login dbdatakit_runner_main in the runner's 
 The host stores it by running the Runner's `secret set dbdatakit:server:state:host --stdin` in the Runner's container, where the waiting Runner takes
 it at once. A Runner that keeps stopping at its state step, for example after its password was changed on the server, is not running when the
 command comes: the host then stops it, stores the password from `dbdatakit-runner-state-reset`, a short-lived container of the Runner's image with
-its host folder, volume and endpoint and no network, removes that container and starts the Runner. With `state.image`, both commands refuse to run,
-since the host makes the logins and their passwords itself; `dbdatakit state reset` gives such a login a new password.
+its host folder, volume and endpoint and no network, removes that container and starts the Runner. With `state.image`, `state logins`, `state grants`
+and `state password` refuse to run, since the host makes the logins and their passwords itself; `dbdatakit state reset` gives such a login a new
+password.
 
 ## Upgrade to a release
 
@@ -584,8 +636,8 @@ Before the new images first start, the upgrade keeps three things:
 
 The services' volumes are not copied. A rollback leaves in each volume what the new image wrote there.
 
-On an external server, name an administrator's login with `--admin`. Its password is the first line of standard input, and the host keeps it
-nowhere. On SQL Server the login needs to create a database and restore the state database, for example as a member of `dbcreator` that owns the
+On an external server, name an administrator's login with `--admin`. Its password is the first line of standard input, or is typed without echo at
+a terminal, and the host keeps it nowhere. On SQL Server the login needs to create a database and restore the state database, for example as a member of `dbcreator` that owns the
 state database. On PostgreSQL it needs to create a database and own the state database, or be a superuser:
 
 ```
@@ -895,7 +947,6 @@ undoes the import.
 
 ## Planned changes
 
-- **Planned:** the host makes each service's login on an external server through an administrator's login it is given once.
 - **Planned:** a SQL Server container the host starts as the state database.
 - **Planned:** the host service runs on Windows, on wslc. There the containers end when the host's session ends, so the host starts them again at
   its start instead of adopting them. The host keeps its master key under DPAPI for the machine, and starts each container's relay with wslc's process
