@@ -50,9 +50,9 @@ python3 -I scripts/checks.py --tests                         # every repository 
 
 `scripts/checks.py` runs every `scripts/check_*.py`; a new check is a new file with that prefix. `--tests` adds the script tests, `--only <name>` runs one check.
 
-Before a pull request into `next` or `main` merges: `python3 -I scripts/checks.py --premerge` (it adds the `scripts/premerge_*.py` checks, such as
-`premerge_no_wip.py`, which fails while any file exists under `planning/wip/`; CI runs them on pull requests into `next` or `main` and on pushes to
-either, not on other branches).
+Before a pull request into `dev` merges: `python3 -I scripts/checks.py --premerge` (it adds the `scripts/premerge_*.py` checks, such as
+`premerge_no_wip.py`, which fails while any file exists under `planning/wip/`; CI runs them on pull requests into `dev`, on pushes to `dev`, and in
+the full run on `test`).
 
 Per product, from its folder: `dotnet build`, then the suites below. Run the suites a change can affect; CI runs the rest on the pull request.
 
@@ -121,17 +121,16 @@ How the work is run is [planning/ROLES.md](planning/ROLES.md): the owner, the se
 - **Sandboxing principles for new code** (`planning/SANDBOX.md`): new code that runs author code gives it no secrets, no network and no files beyond what the feature needs, and names what it needs. Until the sandbox library exists, such code runs the way similar code runs today, with no isolation built for that one feature, and the subject names the SANDBOX step that will contain it. New code that reaches an outside system for author code opens the connection in our own code, never handing the author's code an address and a login. A new connection kind comes with a fake or a recording, so its tests run with no live system. Existing code is not changed for this; it moves at its SANDBOX step.
 - Open work is a **subject** in `planning/` (`planning/README.md` is the only index; the owner sets its order, status and assignment). A worker builds one
   subject's tasks on `backup/<slug>-<n>` (`backup/installer-3`), edits only its subject file and the code and docs its tasks need, starts each commit
-  message with the task id (`INSTALLER-3: ...`), merges `main` into its branch when `main` moves, builds what it recommends for choices its task leaves open, and reports significant choices and questions (`.claude/agents/worker.md`).
-  The reviewer combines every ready task branch, across subjects, into one batch branch `work/batch-<n>` and merges its pull request (title listing the slugs) into `next`; a single ready branch goes in by its own pull request, and several pull requests may be open at once. A drafting worker (`.claude/agents/drafter.md`) is started only when the owner asks for one.
-  Planning changes outside a subject's tasks go on `planning/<topic>`.
-- **Nothing stays only on one machine:** every commit is pushed to its branch as soon as it is made; a commit for `main` that must wait is first pushed to a
-  `backup/<topic>` branch; a report names the branch and commit where the work is pushed. A harness that starts on another branch name switches to the standard one before
+  message with the task id (`INSTALLER-3: ...`), merges `dev` into its branch when `dev` moves, builds what it recommends for choices its task leaves open, and reports significant choices and questions (`.claude/agents/worker.md`).
+  The reviewer combines every ready task branch, across subjects, into one batch branch `work/batch-<n>` and merges its pull request (title listing the slugs) into `dev`; a single ready branch goes in by its own pull request, and several pull requests may be open at once. A drafting worker (`.claude/agents/drafter.md`) is started only when the owner asks for one.
+  A session commits planning and docs straight to `dev`; a change to a file only the owner changes is shown to the owner first and then committed to `dev`.
+- **Nothing stays only on one machine:** every commit is pushed to its branch as soon as it is made; a report names the branch and commit where the work is pushed. A harness that starts on another branch name switches to the standard one before
   its first push.
 - **Work in progress lives in `planning/wip/<SLUG>/<SLUG>-<n>.md`** on the task's branch, never in the subject file or a product doc: what is built so far,
   open questions, choices made (each with an example). A task branch is ready when it has none: finished work leaves the subject file, an answered
   question becomes design in the product doc, an unanswered question or a significant choice becomes a proposed decision `<SLUG>-P<n>` (a concrete scenario with
-  options and a recommendation), every other choice is written into the product doc, a need goes under "Needs from other subjects". A pull request into `next` or `main` cannot merge while any file exists under
-  `planning/wip/` (`scripts/premerge_no_wip.py`, run by CI on pull requests into `next` or `main` and on pushes to either).
+  options and a recommendation), every other choice is written into the product doc, a need goes under "Needs from other subjects". A pull request into `dev` cannot merge while any file exists under
+  `planning/wip/` (`scripts/premerge_no_wip.py`, run by CI on pull requests into `dev`, on pushes to `dev`, and in the full run on `test`).
 - **Follow-up work is done, not queued** (`planning/ROLES.md`, "Follow-up work"): what is found while working is fixed in that task; a new task row
   needs the owner's request or a "Why not now:" reason, and `scripts/check_plans.py` refuses one without either.
 - **Product docs describe how the product is**: what it does, why and an example, never as a list of decisions. Write and check them with the skill
@@ -158,28 +157,27 @@ How the work is run is [planning/ROLES.md](planning/ROLES.md): the owner, the se
 - A task that deletes code lists the tasks and documents it voids and updates them in the same pull request.
 - Machine resources, build slots and backups for a session with several workers: `docs/agent-workflow.md` (and the skill `agent-batches`).
 - **Done means its test passes:** a task's "Done when" is a test run in CI, or it says what is checked by hand and why.
-- **Adapter first, delete second:** a task that replaces code keeps the old tests passing unchanged; deleting the old code is its own task, or the last step when the tests already pass. A task that adds an adapter names, in its row, the task that removes it; that removal task is written into the same subject at the same time, and `scripts/check_plans.py` fails when an adapter task names no removal task that exists or is merged.
+- **Adapter first, delete second:** a task that replaces code keeps the old tests passing unchanged, then deletes the old code as its last step once the new code passes them. Only when the old code cannot go in the same task does a removal task exist: it is written into the same subject at the same time with its `Why not now:`, the adding task names it, and `scripts/check_plans.py` fails when an adapter task names no removal task that exists or is merged.
 - A clean break is allowed, but never a silent one: a changed file format fails with a message naming the file, and a test says so.
 - **The suite is in heavy development, before its first stable release.** Breaking changes are expected across the repository. While building, a task does not keep old file formats, command names, APIs or stored data working: it changes them and says so in the release notes, and a format marked open in `docs/formats.json` may change in place. Compatibility is still part of every design: a subject that introduces a format, API or command says how it will be versioned and what stays stable, and when the owner decides one is stable, it is marked frozen and every rule about versions and compatibility applies to it from then on.
 - **Formats are listed and frozen** (plan 24a UC02): `docs/formats.json` has each definition and file format with its current and previous version and whether it is open or frozen.
   `scripts/check_formats.py` fails when the code declares another version than the file says (a bump needs its entry) and when a file of a frozen format changed (its sha256 is recorded).
   A frozen format is never edited: the change is the next number, with a new entry and new hashes (`python3 -I scripts/check_formats.py --hash <file>`).
-- **Everything built and published has an editor screen** (owner, 2026-11-08): a stored format, or a thing a person authors or publishes by file or command, is not finished until a screen in the console, the Workspace (its build, sync and store projects), the Runner or the Gateway edits it, or `docs/ui-editors.md` says `none (reason)` or names the task (of the subject that owns the screen) that will; adding a row is described in that page, and `scripts/check_ui_editors.py` keeps it complete.
+- **Everything built and published has an editor screen** (owner, 2026-11-08): a stored format, or a thing a person authors or publishes by file or command, is not finished until a screen in the console, the Workspace (its build, sync and store projects), the Runner or the Gateway edits it, or `docs/ui-editors.md` says `none (reason)`; a screen that cannot be built in the same task is a task of the subject that owns the screen, with its `Why not now:`, and the row names it; adding a row is described in that page, and `scripts/check_ui_editors.py` keeps it complete.
   `scripts/check_ui_editors.py` fails, naming the format, when one registered in `docs/formats.json` has no row there; a task that adds or widens an editor changes its row in the same commit.
 - Branches: pushing a work-in-progress branch is fine; leaving it behind is not. The workflow `delete-merged-branch.yml` deletes a pull request's branch
   when it merges; a branch that was pushed and then abandoned, or whose work moved into another branch, is deleted by whoever abandoned it, in the same
   session. Sessions cannot delete remote branches themselves: the list `scripts/branches-to-delete.txt` and the workflow `delete-listed-branches.yml`
-  (see `docs/branch-cleanup.md`) do it. Bring a branch up to date by merging `main` into it rather than copying it to a new name. `backup/*` branches (`scripts/backup_branches.py`, `docs/agent-workflow.md`) are the exception: pending work is pushed there as a backup and they are deleted automatically as soon as `main` contains them, or when the batch pull request that names their task merges.
+  (see `docs/branch-cleanup.md`) do it. Bring a branch up to date by merging `dev` into it rather than copying it to a new name. `backup/*` branches (`scripts/backup_branches.py`, `docs/agent-workflow.md`) are the exception: pending work is pushed there as a backup and they are deleted automatically as soon as `main` contains them, or when the batch pull request that names their task merges.
 
 **Branches.** Every agent and session uses these names and nothing else:
 
 | Branch | Purpose | Who writes it |
 | --- | --- | --- |
-| `main` | What has passed the full run, and all planning and docs | planning and docs: sessions, straight away; code: only the promotion run |
-| `next` | Code that passed its pull request's tests, waiting for the daily full run; a task's own planning edits travel with it | the reviewer, by merging batch pull requests |
-| `work/batch-<n>` | The ready task branches of one or more subjects, combined for one pull request into `next` | the reviewer |
+| `dev` | The one working branch and the default: every task's code (by its pull request), and all planning, docs and owner answers. A task is done when its pull request into `dev` is green and merged | sessions, straight away for planning and docs; code only by a merged pull request |
+| `test` | The commit of `dev` under the full run: promotion moves it to `dev`'s newest commit whose CI is green | CI only (the promotion run) |
+| `main` | The stable branch: the last commit of `test` that passed the full run. A failure in the full run is fixed by a pull request into `dev`, and `main` waits for the next green run | CI only (the promotion run) |
+| `work/batch-<n>` | Two or more ready task branches combined for one pull request into `dev` (a single ready branch goes in by its own pull request) | the reviewer |
 | `backup/<slug>-<n>` | One task's work in progress, including its `planning/wip/` file, which never leaves this branch | its worker |
 | `backup/draft-<area>` | A drafting worker's batch of tasks, finished on the same branch | its drafting worker, then the worker that finishes it |
-| `planning/<topic>` | A planning change waiting for the owner's word | a session |
-| `backup/<topic>` | A planning or docs commit for `main` waiting for CI to go idle or for a review | a session or the reviewer |
 | `status` | The status page | CI only |

@@ -369,7 +369,7 @@ class WorkflowTests(unittest.TestCase):
         for name in sorted(os.listdir(WORKFLOWS)):
             if name.endswith(".yml") and name not in allowed:
                 self.assertNotRegex(self.read(name), r"(?m)^  pull_request(_target)?:", name)
-        self.assertRegex(self.read("pull-request.yml"), r"(?m)^  pull_request:\n    branches: \[main, next\]\n")
+        self.assertRegex(self.read("pull-request.yml"), r"(?m)^  pull_request:\n    branches: \[dev\]\n")
 
     def test_the_pull_request_workflow_calls_every_suite_with_its_selection(self):
         text = self.read("pull-request.yml")

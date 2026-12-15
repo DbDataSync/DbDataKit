@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The status page: where every plan and subject stands, and how the backlog moves.
 
-  python3 -I scripts/status_page.py [--root <checkout>] [--base next] [--repo owner/name] [--days 7] [--no-retried] [--no-measures]
+  python3 -I scripts/status_page.py [--root <checkout>] [--base dev] [--repo owner/name] [--days 7] [--no-retried] [--no-measures]
                                     [--out STATUS.md]
 
 It reads the checkout at `--root` (its HEAD and its `planning/`) and writes Markdown that GitHub draws, with Mermaid charts:
@@ -20,7 +20,7 @@ A task's status is the one scripts/plan_status.py gives, with merged meaning nam
 planning/: a task is opened on the day its row first appears in a subject and closed on the day the row leaves it. The rows of the first commit of
 planning/ are the backlog it started with, not tasks opened that day.
 
-CI runs it on `next` (.github/workflows/status.yml), with `main` fetched, and commits the page to the branch `status`. Standard library only.
+CI runs it on `dev` (.github/workflows/status.yml), with `main` fetched, and commits the page to the branch `status`. Standard library only.
 Design: docs/ci-lessons.md#the-status-page
 """
 import argparse
@@ -281,7 +281,7 @@ def measures_section(root, now, repo, get=None, remote="origin"):
         blobs.close()
 
 
-def page(root, base="next", remote="origin", repo="", days=7, now=None, retried=True, fetch_retried=None, measures=True, get_api=None):
+def page(root, base="dev", remote="origin", repo="", days=7, now=None, retried=True, fetch_retried=None, measures=True, get_api=None):
     """The Markdown of the status page of the checkout at root."""
     now = now or datetime.datetime.now(UTC)
     sha = git(root, "rev-parse", "HEAD").strip()
@@ -299,8 +299,8 @@ def page(root, base="next", remote="origin", repo="", days=7, now=None, retried=
     stamp = "%Y-%m-%d %H:%M UTC"
     lines = ["# Status", "",
              f"Written {now.strftime(stamp)} from `{base}` at {f'[{sha[:10]}](https://github.com/{repo}/commit/{sha})' if repo else sha[:10]} "
-             f"(committed {committed.strftime(stamp)}). It counts on `{base}`, which holds all planning: planning pushed to `main` reaches it by "
-             "the workflow \"Merge main into next\", and the task branches merge into it. A task is merged when its row has left its subject and a "
+             f"(committed {committed.strftime(stamp)}). It counts on `{base}`, which holds all planning: sessions commit planning to it, and the task "
+             "branches merge into it. A task is merged when its row has left its subject and a "
              f"commit on `{base}` names it.",
              "",
              "Statuses: **merged**; **ready**, its branch `backup/<slug>-<n>` has no wip file left (waiting for the reviewer); **in progress**, its "
@@ -348,7 +348,7 @@ def page(root, base="next", remote="origin", repo="", days=7, now=None, retried=
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--root", default=os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")))
-    parser.add_argument("--base", default="next", help="the branch a task's commit must be on to count as merged (origin/<base>)")
+    parser.add_argument("--base", default="dev", help="the branch a task's commit must be on to count as merged (origin/<base>)")
     parser.add_argument("--repo", default=os.environ.get("GITHUB_REPOSITORY", ""), help="owner/name: links, and the retry reports")
     parser.add_argument("--days", type=int, default=7)
     parser.add_argument("--no-retried", action="store_true", help="do not read the retry reports")

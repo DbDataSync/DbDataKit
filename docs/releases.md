@@ -1,20 +1,20 @@
 # Branches, CI and releases
 
-How code reaches `main`, how CI decides what to run, and how a release is cut. The workflows under `.github/workflows/` are the source of
+How code reaches `dev`, `test` and `main`, how CI decides what to run, and how a release is cut. The workflows under `.github/workflows/` are the source of
 truth; their header comments say how to dispatch them. What a release contains and how people install it is in [`dist/README.md`](../dist/README.md).
 
 ## Decisions
 
-- **Code reaches `main` through `next`.** The branches and who writes each are in CLAUDE.md, "Branches". A subject's ready tasks are combined on
-  `work/<slug>`, and its pull request goes into `next`, merged with a merge commit. Planning and docs are pushed to `main` straight away, and the
-  workflow **Merge main into next** merges each push to `main` into `next`. The workflow **Promotion** (`promotion.yml`) runs every suite
-  with every leg on `next` twice a day, and when they all pass it fast-forwards `main` to the tested commit (docs/ci-lessons.md, "The promotion
-  run").
+- **Code lands on `dev`, is tested on `test` and released from `main`.** The branches and who writes each are in CLAUDE.md, "Branches". The
+  ready tasks are combined on `work/batch-<n>`, and its pull request goes into `dev`, merged with a merge commit. Sessions commit planning and
+  docs to `dev` directly. Twice a day the workflow **Promotion** (`promotion.yml`) moves `test` to the newest commit of `dev` whose CI is green,
+  runs every suite with every leg on it, and when they all pass fast-forwards `main` to the tested commit. Nobody commits to `test` or `main`
+  (docs/ci-lessons.md, "The branches dev, test and main" and "The promotion run").
 - **No branch protection and no ruleset.** The committers follow the batch model by convention. Revisit if more people commit.
-- **CI is change-based.** Each product has one CI workflow that runs on pull requests into `main` or `next` and on pushes to either. A first `changes`
+- **CI is change-based.** Each product has one CI workflow that runs on pull requests into `dev` and on pushes to it. A first `changes`
   job diffs the pull request (or the push) and the suites run only when the product's folder, `Shared/`, `testenv/` or the product's
   workflow files changed. A skipped suite still lets the run report success. A newer push to a pull request cancels the older run; runs on
-  `main` and `next` always complete.
+  `dev` always complete.
 - **A release is a tag, not a branch move.** A release workflow pushes no branch and merges nothing; it tags a commit that is already on `main`
   and publishes a GitHub Release in this repository.
 - **One version scheme: CalVer `YYYY.M.D.HHmm`** from the UTC clock, for every product. A `-beta` suffix is a beta and `-snapshot.g<sha>` a

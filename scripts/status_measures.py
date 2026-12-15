@@ -12,10 +12,11 @@ from the GitHub REST API (`gh api`), never from anything a person fills in:
              unknown when it gives no answer, or names an option and the proposal's built option cannot be read
   reviews    each pull request of a branch work/* (the reviewer's batches): hours from the first commit of its branch to the merge, the CI rounds
              it took (the head commits CI ran on for the pull request, plus the reruns; API), the tasks it brought
-  promotion  each promotion run that moved main (API): hours from the oldest pull request merge into next it brought to the run's end; the
-             promotion runs on next that failed
+  promotion  each promotion run that moved main (API): hours from the oldest pull request merge into dev it brought to the run's end; the
+             promotion runs that failed. `dev` was named `next` before, and tier 3 ran on `next` then; both names count (INTEGRATION and
+             PROMOTED_FROM below)
   lead time  each task (the commits whose message starts with its id): days from its first commit to the moment main held it (the merge of a
-             pull request into main, or the promotion run that brought a merge into next; API)
+             pull request into main, or the promotion run that brought a merge into dev; API)
 
 Design: docs/ci-lessons.md#how-the-work-goes
 """
@@ -386,6 +387,12 @@ def parse_time(text):
     return promotion.parse_time(text) if text else None
 
 
+# The branch pull requests merge into, under its old name and its current one.
+INTEGRATION = ("next", "dev")
+# The branches tier 3 ran on and moved main from: `next` before the branch `test` existed, `test` since.
+PROMOTED_FROM = ("next", "test")
+
+
 def pulls_into(api, base, since):
     """{number} of the pull requests into `base` closed since `since`."""
     items = api.pages(f"pulls?state=closed&base={base}&sort=created&direction=desc", None,
@@ -394,10 +401,13 @@ def pulls_into(api, base, since):
 
 
 def promotion_runs(api, since):
-    """[(run, created, ended)] of the Promotion runs on next started by hand or by the schedule's dispatch, since `since`, oldest first."""
-    runs = api.pages("actions/workflows/promotion.yml/runs?branch=next", "workflow_runs", stop=lambda r: parse_time(r["created_at"]) < since)
-    out = [(r, parse_time(r["created_at"]), parse_time(r["updated_at"])) for r in runs
-           if r.get("head_branch") == "next" and r.get("event") == "workflow_dispatch" and r.get("status") == "completed"]
+    """[(run, created, ended)] of the Promotion runs on the branches of PROMOTED_FROM started by hand or by the schedule's dispatch, since
+    `since`, oldest first."""
+    out = []
+    for branch in PROMOTED_FROM:
+        runs = api.pages(f"actions/workflows/promotion.yml/runs?branch={branch}", "workflow_runs", stop=lambda r: parse_time(r["created_at"]) < since)
+        out += [(r, parse_time(r["created_at"]), parse_time(r["updated_at"])) for r in runs
+                if r.get("head_branch") == branch and r.get("event") == "workflow_dispatch" and r.get("status") == "completed"]
     return sorted(out, key=lambda x: x[1])
 
 
@@ -450,7 +460,7 @@ def collect(root, ref="HEAD", main_ref="refs/remotes/origin/main", api=None, sin
         notes.append("no repository was given (`--repo`)")
     else:
         try:
-            into_next = pulls_into(api, "next", since - WINDOW)
+            into_next = set().union(*(pulls_into(api, base, since - WINDOW) for base in INTEGRATION))
             runs = promotion_runs(api, since - WINDOW)
             failed = [created for run, created, _ in runs if run.get("conclusion") == "failure"]
             promotions = sorted((ended, run["head_sha"]) for run, _, ended in runs if run.get("conclusion") == "success" and run["head_sha"] in graph)
@@ -503,7 +513,7 @@ def collect(root, ref="HEAD", main_ref="refs/remotes/origin/main", api=None, sin
             start = min(c.authored for c in cs if c.authored <= first_landing)
             events.append((first_landing, "task", max(0.0, hours(first_landing - start) / 24)))
     if not promotions and into_next is not None:
-        notes.append("no Promotion run on next moved main in this period")
+        notes.append("no Promotion run moved main in this period")
     return events, notes, backlog
 
 
@@ -576,7 +586,7 @@ COMPARED = (
     ("Hours from first push to merge (median)", "review hours", {}),
     ("CI rounds per review (mean)", "rounds", {}),
     ("Tasks per review (mean)", "tasks per review", {}),
-    ("Hours a merge into next waits for main (median)", "wait hours", {}),
+    ("Hours a merge into dev waits for main (median)", "wait hours", {}),
     ("Promotion runs that failed", "failed promotions", {}),
     ("Tasks on main", "tasks", {}),
     ("Lead time in days (median)", "lead days", {}),
@@ -587,7 +597,7 @@ def markdown(events, notes, backlog, marked, first, now, mermaid_xy, repo=""):
     table = weeks(events, first, now)
     labels = [d.strftime("%m-%d") for d, _ in table]
     api_note = ("; ".join(notes) + ".") if notes else ""
-    lines = [f"Weekly, from the week of {monday(first).isoformat()} (weeks start on Monday, UTC), from the git history of `next` and the GitHub API. "
+    lines = [f"Weekly, from the week of {monday(first).isoformat()} (weeks start on Monday, UTC), from the git history of `dev` and the GitHub API. "
              "Nothing here is filled in by hand. How each number is read: `scripts/status_measures.py`.", ""]
     if api_note:
         lines += [f"Not read in this run: {api_note} The numbers that need the API show –.", ""]
@@ -618,7 +628,7 @@ def markdown(events, notes, backlog, marked, first, now, mermaid_xy, repo=""):
               for d, s in reversed(table)]
     # (3)
     lines += ["", "### Review pull requests", "",
-              "Each merged pull request from a branch `work/*` (the reviewer's batches, into `next`, and into `main` before `next` existed), in "
+              "Each merged pull request from a branch `work/*` (the reviewer's batches, into `dev` (named `next` before), and into `main` before it existed), in "
               "the week it merged: the hours from the first commit of its branch to the merge, the CI rounds it took (each head commit CI ran on "
               "for the pull request, plus each rerun; API) and the tasks it brought (the task ids that start its commits' messages).", ""]
     lines += chart(mermaid_xy, "Hours from a review branch's first commit to its merge (median)", labels, [("bar", col("review hours"))], "Hours")
@@ -626,17 +636,17 @@ def markdown(events, notes, backlog, marked, first, now, mermaid_xy, repo=""):
     lines += [f"| {d.isoformat()} | {s['reviews']} | {fmt(s['review hours'])} | {fmt(s['rounds'])} | {fmt(s['tasks per review'])} |"
               for d, s in reversed(table)]
     # (4)
-    lines += ["", "### From next to main", "",
-              "Each Promotion run on `next` that moved `main` (API), in the week it ended: the hours from the oldest merge of a pull request into "
-              "`next` it brought to the run's end. The first run of the period is left out, since what it brought is not known. Failed: the "
-              "Promotion runs on `next` that ended in failure, in the week they started.", ""]
-    lines += chart(mermaid_xy, "Hours a merge into next waits for main (median)", labels, [("bar", col("wait hours"))], "Hours")
+    lines += ["", "### From dev to main", "",
+              "Each Promotion run on `test` (on `next` before `test` existed) that moved `main` (API), in the week it ended: the hours from the "
+              "oldest merge of a pull request into `dev` (named `next` before) it brought to the run's end. The first run of the period is left "
+              "out, since what it brought is not known. Failed: the Promotion runs that ended in failure, in the week they started.", ""]
+    lines += chart(mermaid_xy, "Hours a merge into dev waits for main (median)", labels, [("bar", col("wait hours"))], "Hours")
     lines += ["", "| Week | Promotions | Wait in hours (median) | Failed runs |", "| --- | --- | --- | --- |"]
     lines += [f"| {d.isoformat()} | {s['promotions']} | {fmt(s['wait hours'])} | {s['failed promotions']} |" for d, s in reversed(table)]
     # (5)
     lines += ["", "### Lead time of a task", "",
               "Each task, in the week `main` first held it: the days from the first commit whose message starts with its id to that moment (the "
-              "merge of a pull request into `main`, or the Promotion run that brought a merge into `next`; API).", ""]
+              "merge of a pull request into `main`, or the Promotion run that brought a merge into `dev`; API).", ""]
     lines += chart(mermaid_xy, "Days from a task's first commit to main (median)", labels, [("bar", col("lead days"))], "Days")
     lines += ["", "| Week | Tasks on main | Lead time in days (median) |", "| --- | --- | --- |"]
     lines += [f"| {d.isoformat()} | {s['tasks']} | {fmt(s['lead days'])} |" for d, s in reversed(table)]

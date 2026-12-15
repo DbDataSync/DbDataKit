@@ -6,8 +6,8 @@ Usage, from anywhere:
   python3 -I scripts/plan_status.py <NAME>            the plan planning/plans/<NAME>.md, from the local refs (offline)
   python3 -I scripts/plan_status.py <NAME> --remote   the same, but the in-progress branches are read from the remote (git ls-remote origin)
   python3 -I scripts/plan_status.py <NAME> --root <folder>   a checkout other than the one this script is in
-  python3 -I scripts/plan_status.py <NAME> --base next   merged means named by a commit on origin/next rather than origin/main (the status page
-                                                          counts on `next`, which holds main and the task commits not yet promoted)
+  python3 -I scripts/plan_status.py <NAME> --base dev    merged means named by a commit on origin/dev rather than origin/main (the status page
+                                                          counts on `dev`, where every task lands before the promotion run takes it to main)
 
 The shape of a plan file, the only one read:
 

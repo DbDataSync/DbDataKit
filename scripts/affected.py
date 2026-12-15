@@ -28,9 +28,9 @@ changed line with a platform mark (PLATFORM_LINE), in a project the suite builds
 workflow, or in a file every job reads. A change that selects everything for another reason (a root build file, this script) runs no Windows leg
 unless it is Windows-sensitive too. The label `ci:full` selects everything, Windows legs included.
 
-  python3 -I scripts/affected.py --base origin/next [--head HEAD] [--labels ci:full] [--github-output]
+  python3 -I scripts/affected.py --base origin/dev [--head HEAD] [--labels ci:full] [--github-output]
   python3 -I scripts/affected.py --files Shared/src/DbDataKit.Connections.Http/HttpConnection.cs
-  python3 -I scripts/affected.py --base origin/next --write-slnf Shared/DbDataKit.Shared.slnx Shared/affected.slnf
+  python3 -I scripts/affected.py --base origin/dev --write-slnf Shared/DbDataKit.Shared.slnx Shared/affected.slnf
 
 It prints the answer as JSON; with --github-output it also writes `suites` (JSON) and `tier2` to $GITHUB_OUTPUT and a table to $GITHUB_STEP_SUMMARY.
 Standard library only. Design: docs/ci-lessons.md#which-changes-start-which-workflow
@@ -97,7 +97,6 @@ TIER1_ONLY = [
     ".github/workflows/dist-republish.yml",
     ".github/workflows/delete-*.yml",
     ".github/workflows/backup-branch-cleanup.yml",
-    ".github/workflows/merge-main-into-next.yml",
     ".github/workflows/planning-wip.yml",
     ".github/workflows/dbdatasync-benchmarks.yml",
     ".github/workflows/dbdatabuild-conformance-full.yml",

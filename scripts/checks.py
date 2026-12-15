@@ -3,7 +3,7 @@
 
   python3 -I scripts/checks.py                    every check_*.py
   python3 -I scripts/checks.py --tests            and the checks' own tests (python3 -I -m unittest discover -s scripts/tests)
-  python3 -I scripts/checks.py --premerge         and every premerge_*.py: the checks that hold only for what merges into next or main
+  python3 -I scripts/checks.py --premerge         and every premerge_*.py: the checks that hold only for what merges into dev
                                                   (premerge_no_wip.py fails while a file exists under planning/wip/, which a task branch has)
   python3 -I scripts/checks.py --only <name>      one check, by its file name with or without `check_`, `premerge_` or `.py`
                                                   (a premerge check needs --premerge too)

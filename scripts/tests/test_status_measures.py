@@ -127,8 +127,11 @@ class FixtureHistory(unittest.TestCase):
              "created_at": iso(at(9, 0)), "updated_at": iso(at(9, 1))},
             {"head_branch": "next", "event": "workflow_dispatch", "status": "completed", "conclusion": "failure", "head_sha": self.batch1,
              "created_at": iso(at(14, 12)), "updated_at": iso(at(14, 13))},
-            {"head_branch": "next", "event": "workflow_dispatch", "status": "completed", "conclusion": "success", "head_sha": self.batch2,
+            # tier 3 runs on test since dev and test replaced next; a run on dev only moves test and starts it, and does not count
+            {"head_branch": "test", "event": "workflow_dispatch", "status": "completed", "conclusion": "success", "head_sha": self.batch2,
              "created_at": iso(at(15, 0)), "updated_at": iso(at(15, 2))},
+            {"head_branch": "dev", "event": "workflow_dispatch", "status": "completed", "conclusion": "failure", "head_sha": self.batch2,
+             "created_at": iso(at(14, 23)), "updated_at": iso(at(14, 23))},
             {"head_branch": "backup/x", "event": "push", "status": "completed", "conclusion": "failure", "head_sha": self.batch2,
              "created_at": iso(at(15, 3)), "updated_at": iso(at(15, 4))},
         ]
@@ -143,7 +146,8 @@ class FixtureHistory(unittest.TestCase):
                         {"number": 12, "merged_at": iso(at(14, 10)), "created_at": iso(at(13, 10))},
                         {"number": 13, "merged_at": None, "created_at": iso(at(13, 11))}]
             if "/workflows/promotion.yml/runs" in path:
-                return {"workflow_runs": promotions}
+                branch = re.search(r"branch=([^&]+)", path).group(1)
+                return {"workflow_runs": [r for r in promotions if r["head_branch"] == branch]}
             branch = re.search(r"branch=([^&]+)", path).group(1)
             return {"workflow_runs": runs.get(branch, [])}
         return get
@@ -173,7 +177,7 @@ class FixtureHistory(unittest.TestCase):
         self.assertEqual({"2026-01-05": ["2", "4.5", "2.0", "1.5"], "2026-01-12": ["1", "24.0", "1.0", "1.0"],
                           "2026-01-19": ["0", "–", "–", "–"]}, self.weekly(text, "### Review pull requests"))
         self.assertEqual({"2026-01-05": ["0", "–", "0"], "2026-01-12": ["1", "16.0", "1"], "2026-01-19": ["0", "–", "0"]},
-                         self.weekly(text, "### From next to main"))
+                         self.weekly(text, "### From dev to main"))
         self.assertEqual({"2026-01-05": ["4", "0.4"], "2026-01-12": ["1", "1.7"], "2026-01-19": ["0", "–"]},
                          self.weekly(text, "### Lead time of a task"))
         charts = re.findall(r"```mermaid\n(.*?)```", text, re.S)
@@ -181,7 +185,7 @@ class FixtureHistory(unittest.TestCase):
         self.assertIn('x-axis ["01-05", "01-12", "01-19"]', charts[0])
         self.assertIn("bar [3, 3, 0]", charts[0])
         self.assertIn("line [2, 2, 0]", charts[0])
-        self.assertIn("GitHub API calls in this run: 5.", text)
+        self.assertIn("GitHub API calls in this run: 7.", text)  # pulls and Promotion runs, each under both branch names
 
     def test_the_change_of_the_instructions_has_the_14_days_before_and_after_it(self):
         self.build()
@@ -196,7 +200,7 @@ class FixtureHistory(unittest.TestCase):
             "New task rows": ["3", "3"], "Of them follow-ups (answer, CI, task)": ["67%", "67%"], "Proposals answered": ["2", "2"],
             "Answered otherwise than built": ["50%", "0%"], "Review pull requests": ["2", "1"], "Hours from first push to merge (median)": ["4.5", "24.0"],
             "CI rounds per review (mean)": ["2.0", "1.0"], "Tasks per review (mean)": ["1.5", "1.0"],
-            "Hours a merge into next waits for main (median)": ["–", "16.0"], "Promotion runs that failed": ["0", "1"], "Tasks on main": ["4", "1"],
+            "Hours a merge into dev waits for main (median)": ["–", "16.0"], "Promotion runs that failed": ["0", "1"], "Tasks on main": ["4", "1"],
             "Lead time in days (median)": ["0.4", "1.7"]}, {k: v for k, v in rows.items() if k != "Measure"})
         self.assertIn("All 2 changes, newest first", part)
         self.assertIn("| Planning: start | 14 | 0 → 6 |", part)

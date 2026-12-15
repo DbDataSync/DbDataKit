@@ -6,12 +6,12 @@ name: Changed paths
 # their legs, and passes the suite's answer as `selection`. This job hands it on: `build` is the suite's `run`, and `dotnet`, `own`, `engines`,
 # `windows`, `web` and `pins` are its legs (docs/ci-lessons.md, "Which changes start which workflow").
 #
-# On a push to `main` or `next`, and by hand, there is no selection: `build` is false when the push touched none of `paths` (the product's jobs are
+# On a push to `dev`, and by hand, there is no selection: `build` is false when the push touched none of `paths` (the product's jobs are
 # then skipped and the run still reports success), and every leg is on. A run with no base to compare with (workflow_dispatch, a first push) treats
 # everything as changed. The promotion run (promotion.yml) calls each suite this way, so tier 3 runs every leg.
 # `slow` is for Build's slower engines: after a merge and on request, and on a pull request only with the `ci:full` label.
 #
-# Pushes that run only what their pull request ran: when the repository variable DBDATAKIT_CI_PUSH_AFFECTED is `true`, a push to `main` or `next`
+# Pushes that run only what their pull request ran: when the repository variable DBDATAKIT_CI_PUSH_AFFECTED is `true`, a push to `dev`
 # asks scripts/affected.py what the pushed commits affect (the range `before..after` of the push, as a pull request's files) and runs this suite's
 # legs from its answer, `slow` off, as if the push were the pull request. Every leg then runs only in the promotion run. The variable is unset, so
 # pushes run every leg; set it with `gh variable set DBDATAKIT_CI_PUSH_AFFECTED --body true` (or Settings, Secrets and variables, Actions,

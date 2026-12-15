@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Deletes the remote branches named in scripts/branches-to-delete.txt (intent and history: docs/branch-cleanup.md).
 
-A dry run is the default; `--apply` deletes. It never deletes the default branch, `next` or `status`, a branch that is the head of an open pull request or the base of one,
+A dry run is the default; `--apply` deletes. It never deletes the default branch, `main`, `dev`, `test` or `status`, a branch that is the head of an open pull request or the base of one,
 or a branch that is not there any more. It needs the GitHub CLI (`gh`) with the right to delete branches; the workflow
 .github/workflows/delete-listed-branches.yml runs it with the repository's own token, for sessions that have no such right.
 Standard library only.
@@ -11,8 +11,9 @@ import os
 import subprocess
 import sys
 
-# Long-lived branches besides the default one (CLAUDE.md, "Branches"): code waiting for the full run, and the status page.
-LONG_LIVED = ("next", "status")
+# Long-lived branches besides the default one (CLAUDE.md, "Branches"): the stable branch, the branch everything lands on, the branch the full run
+# tests, and the status page.
+LONG_LIVED = ("main", "dev", "test", "status")
 
 LIST = os.path.join(os.path.dirname(os.path.abspath(__file__)), "branches-to-delete.txt")
 
