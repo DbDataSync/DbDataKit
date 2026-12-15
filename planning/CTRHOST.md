@@ -88,24 +88,6 @@ The host could start SQL Server as its state database, as it starts PostgreSQL (
 
 ## Proposed decisions
 
-### CTRHOST-P50: the console's upgrade is refused on an external state server (default, awaiting the owner)
-
-A machine keeps the services' state on the company's own PostgreSQL server (`state.connection` in `host.yaml`). An administrator opens the
-console's Bindings page and asks for release 2026.12.20.0900. The host keeps the way back of an external server through an administrator's login of
-that server (`docs/host-service.md`, "The way back"), which it keeps nowhere, so it has no login to make the copy with. It refuses at once, and the section says: "the state
-database is on an external server, whose way back the host keeps through an administrator's login given on the machine; run `dbdatakit upgrade`
-there with --admin". On a machine whose state container the host starts, the same request is accepted.
-
-- A (built): refuse, and name the command to run on the machine. The console's request works only where the host needs no login of an outside
-  server; nothing new is stored.
-- B: the console asks the administrator for that server's login and password in the dialog and passes them to the host in the request, kept in the
-  host's memory for the one upgrade. The console would see the server administrator's password, and the host API would carry a password.
-- C: the administrator stores the server's administrator login once in the host's own store on the machine (`dbdatakit state admin --stdin`), and
-  the host uses it for every upgrade. A password kept on the machine, readable by root, for a login that can drop the state database.
-
-Recommendation: A. The upgrade from the console is a convenience for the machines the install sets up by default; a machine on the company's own
-server already has an administrator who runs `dbdatakit upgrade --admin` there.
-
 ## Needs from other subjects
 
 - The Gateway believes `X-Forwarded-For`, `-Proto` and `-Host` only from the addresses in `public.trustedProxies` (`docs/serving-layer.md`, "Behind a
