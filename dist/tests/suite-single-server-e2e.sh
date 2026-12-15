@@ -97,9 +97,12 @@ sudo systemctl stop dbdatakit-runner
 python3 -I -c 'import socket, sys, time
 s = socket.socket(socket.AF_INET6, socket.SOCK_STREAM)
 s.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 0)
+# Connections the service closed leave the port in TIME_WAIT, which refuses a bind without SO_REUSEADDR; a listening socket still refuses it.
+s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
 s.bind(("::", int(sys.argv[1]))); s.listen(); time.sleep(900)' "$port" &
 HOLDER_PID=$!
 sleep 1
+kill -0 "$HOLDER_PID" 2>/dev/null || fail "another program holds the port $port"
 setup held
 [ "$CODE" = 1 ] || fail "the run with the Runner's port held exits 1 (it exited $CODE)"
 grep -qE '^dbdatakit-runner +registered · started$' "$WORK/held.txt" || fail "the Runner's line stops at started"
