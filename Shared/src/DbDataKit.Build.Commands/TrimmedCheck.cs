@@ -3,6 +3,7 @@ using DbDataBuild.Core;
 using DbDataBuild.Execution;
 using DbDataBuild.Models;
 using DbDataBuild.State;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Cli;
 
@@ -30,7 +31,7 @@ internal static class TrimmedCheck
             {
                 var (schema, name) = DbDataBuild.Targets.Ddl.DdlGenerator.Split(table);
                 var c = quote.Quote(column.Name);
-                var text = engine == "postgres"
+                var text = engine == EngineNames.Postgres
                     ? $"SELECT COUNT(*) FROM {quote.Quote(schema)}.{quote.Quote(name)} WHERE length({c}) <> length(rtrim({c}))"
                     : $"SELECT COUNT(*) FROM {quote.Quote(schema)}.{quote.Quote(name)} WHERE DATALENGTH({c}) <> DATALENGTH(RTRIM({c}))";
                 long count;

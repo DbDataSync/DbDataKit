@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using DbDataBuild.Targets.Rules;
 using Xunit;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Conformance;
 
@@ -20,14 +21,14 @@ public class FunctionRuleProbes
     private static Case V(string id, string expr, string? from = null, string[]? engines = null) => new(id, $"SELECT id, {expr} AS v FROM {from ?? "probe"}", engines);
     private static Case S(string id, string expr, string[]? engines = null) => new(id, $"SELECT {expr} AS v", engines);
 
-    private static readonly string[] SqlServerOnly = ["sqlserver"];
-    private static readonly string[] PostgresOnly = ["postgres"];
+    private static readonly string[] SqlServerOnly = [EngineNames.SqlServer];
+    private static readonly string[] PostgresOnly = [EngineNames.Postgres];
 
     private static Case[] Cases => [.. Explicit, .. FromTable];
 
     /// <summary>One case per probe of every function written out from others (FunctionTemplates), on the engines that get the template.</summary>
     private static Case[] FromTable => FunctionTemplates.All
-        .SelectMany(t => t.Probes.Select(p => V($"{t.Rule}:{p}", p, engines: t.Targets.Where(x => x != "fabric").ToArray())))
+        .SelectMany(t => t.Probes.Select(p => V($"{t.Rule}:{p}", p, engines: t.Targets.Where(x => x != EngineNames.Fabric).ToArray())))
         .ToArray();
 
     private static readonly Case[] Explicit =
@@ -108,8 +109,8 @@ public class FunctionRuleProbes
         && Math.Abs(a - b) <= 1e-12 * 1e20;
 
     [SkippableTheory]
-    [InlineData("sqlserver")]
-    [InlineData("postgres")]
+    [InlineData(EngineNames.SqlServer)]
+    [InlineData(EngineNames.Postgres)]
     public async Task The_engine_gives_DuckDBs_rows_for_every_case(string name)
     {
         var engine = EngineEnv.RequireProbe(name);
@@ -153,8 +154,8 @@ public class FunctionRuleProbes
     ];
 
     [SkippableTheory]
-    [InlineData("sqlserver")]
-    [InlineData("postgres")]
+    [InlineData(EngineNames.SqlServer)]
+    [InlineData(EngineNames.Postgres)]
     public async Task What_cannot_be_exact_is_refused_with_a_reason(string name)
     {
         var engine = EngineEnv.RequireProbe(name);

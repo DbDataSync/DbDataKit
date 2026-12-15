@@ -6,6 +6,7 @@ using DbDataBuild.Targets.DuckDb;
 using DbDataBuild.Targets.Rules;
 using DbDataKit.Sql.Polyglot;
 using DuckDB.NET.Data;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;
 
@@ -173,8 +174,8 @@ public class ClockOverridesTests
     {
         var text = LoweredByTheTool(sql);                                                    // the automatic choice: whatever this DuckDB needs
         Assert.Equal(lowered, text.Replace("\n", " "));
-        Assert.Equal(sqlServer, For("sqlserver", text).Replace("\n", " "));
-        Assert.Equal(postgres, For("postgres", text).Replace("\n", " "));
+        Assert.Equal(sqlServer, For(EngineNames.SqlServer, text).Replace("\n", " "));
+        Assert.Equal(postgres, For(EngineNames.Postgres, text).Replace("\n", " "));
         Assert.Equal(text, LoweredByTheTool(sql, ClockOverrideMode.Always));                  // and with the replacements forced on, on any DuckDB
     }
 

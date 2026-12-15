@@ -1,4 +1,5 @@
 using DbDataBuild.Cli;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;
 
@@ -87,7 +88,7 @@ public class TemplateTests
             Assert.Equal(0, Run("project", "create", "fan_in_fan_out", dir).Exit);
             var (exit, output, err) = Run("project", "compile", "--project", dir);
             Assert.True(exit == 0, output + err);
-            foreach (var connection in new[] { "sqlserver", "postgres" })
+            foreach (var connection in new[] { EngineNames.SqlServer, EngineNames.Postgres })
             {
                 var loads = File.ReadAllText(Path.Combine(dir, "rendered", connection, "loads.yml"));
                 Assert.Contains("model: \"marts.daily_sales\"", loads);                                       // the fan-out model is a load on both engines
@@ -130,7 +131,7 @@ public class TemplateTests
             Assert.Equal(0, Run("project", "create", "macro_examples", dir).Exit);
             var (exit, output, err) = Run("project", "compile", "--project", dir);
             Assert.True(exit == 0, output + err);
-            string Script(string model) => File.ReadAllText(Path.Combine(dir, "rendered", "sqlserver", model, "load.default.sql"));
+            string Script(string model) => File.ReadAllText(Path.Combine(dir, "rendered", EngineNames.SqlServer, model, "load.default.sql"));
             var live = Script("marts.status_totals_live");
             var history = Script("marts.status_totals_history");
             // one macro, two tables of one shape: the live one has no day column, the history one groups by it, and neither carries the choice between them

@@ -298,7 +298,7 @@ public sealed partial class StateSnapshotWriterTests : IDisposable
     public async Task The_same_logical_rows_have_the_same_table_digests_on_every_engine_that_is_available()
     {
         var digests = new Dictionary<string, Dictionary<string, (string Digest, string Sha)>>();
-        foreach (var engine in new[] { StateEngineIds.Sqlite, StateEngineIds.MsSql, StateEngineIds.Postgres })
+        foreach (var engine in new[] { StateEngineIds.Sqlite, StateEngineIds.SqlServer, StateEngineIds.Postgres })
         {
             if (!TestEngines.Available(engine)) continue;
             var database = Open(engine, SnapshotTestModules.Types);
@@ -330,7 +330,7 @@ public sealed partial class StateSnapshotWriterTests : IDisposable
     [InlineData(1000)]
     public async Task Keyset_paging_reads_every_row_once_in_key_order_whatever_the_batch_size(int batch)
     {
-        foreach (var engine in new[] { StateEngineIds.Sqlite, StateEngineIds.MsSql, StateEngineIds.Postgres })
+        foreach (var engine in new[] { StateEngineIds.Sqlite, StateEngineIds.SqlServer, StateEngineIds.Postgres })
         {
             if (!TestEngines.Available(engine)) continue;
             var database = Open(engine, SnapshotTestModules.Types);

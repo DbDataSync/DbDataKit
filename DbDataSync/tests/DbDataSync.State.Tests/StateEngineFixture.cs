@@ -46,7 +46,7 @@ public sealed class StateEngineFixture : IDisposable
 
         switch (engine)
         {
-            case StateEngineIds.MsSql:
+            case StateEngineIds.SqlServer:
                 Execute(MsSqlServer, $"CREATE DATABASE [{_databaseName}];");
                 ConnectionString = MsSqlConnectionString(_databaseName);
                 Database = openState ? new StateDatabase(engine, ConnectionString) : null!;
@@ -68,7 +68,7 @@ public sealed class StateEngineFixture : IDisposable
     {
         try
         {
-            if (_engine == StateEngineIds.MsSql)
+            if (_engine == StateEngineIds.SqlServer)
             {
                 MsSqlScratch.DropDatabase(MsSqlServer, _databaseName);
             }

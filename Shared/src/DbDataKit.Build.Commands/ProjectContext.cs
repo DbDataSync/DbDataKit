@@ -4,6 +4,7 @@ using DbDataBuild.Sql.Analysis;
 using DbDataBuild.Targets.DuckDb;
 using DbDataBuild.Sql.Matrix;
 using DbDataBuild.Targets.Rendering;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Cli;
 
@@ -139,7 +140,7 @@ internal sealed class ProjectContext
         var semantics = Config.SemanticsOf(connection);
         var notes = new List<string>();
         string? collation = null;
-        if (semantics.Collations.TryGetValue("default", out var byEngine) && byEngine.TryGetValue("duckdb", out var name) && SafeCollation.IsMatch(name)) collation = name;
+        if (semantics.Collations.TryGetValue("default", out var byEngine) && byEngine.TryGetValue(EngineNames.DuckDb, out var name) && SafeCollation.IsMatch(name)) collation = name;
         var sql = valuesSql;
         var trailing = "";
         if (semantics.TrailingSpace == DbDataBuild.Models.TrailingSpace.Ignored)

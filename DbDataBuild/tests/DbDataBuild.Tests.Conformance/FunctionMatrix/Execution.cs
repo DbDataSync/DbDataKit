@@ -2,6 +2,7 @@ using System.Data.Common;
 using System.Globalization;
 using DbDataBuild.Targets.DuckDb;
 using DuckDB.NET.Data;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Conformance.FunctionMatrix;
 
@@ -36,7 +37,7 @@ public sealed class Execution : IAsyncDisposable
 
     private void Run(string sql) { using var cmd = Duck.CreateCommand(); cmd.CommandText = sql; cmd.ExecuteNonQuery(); }
 
-    public Engine EngineFor(string target) => target == "sqlserver" ? SqlServer : Postgres;
+    public Engine EngineFor(string target) => target == EngineNames.SqlServer ? SqlServer : Postgres;
 
     public Answer OnDuck(string sql)
     {

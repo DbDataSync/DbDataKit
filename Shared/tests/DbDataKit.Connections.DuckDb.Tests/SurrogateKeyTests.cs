@@ -10,7 +10,7 @@ public class SurrogateKeyTests
         using var c = new DuckDBConnection("Data Source=:memory:");
         c.Open();
         using var cmd = c.CreateCommand();
-        cmd.CommandText = "SELECT " + SurrogateKey.Sql("duckdb", parts.Select(p => new KeyPart(p.Sql, p.Type)).ToList());
+        cmd.CommandText = "SELECT " + SurrogateKey.Sql(EngineNames.DuckDb, parts.Select(p => new KeyPart(p.Sql, p.Type)).ToList());
         var v = cmd.ExecuteScalar();
         return v is null or DBNull ? null : Convert.ToInt64(v);
     }
@@ -71,17 +71,17 @@ public class SurrogateKeyTests
     }
 
     [Theory]
-    [InlineData("sqlserver")]
-    [InlineData("fabric")]
-    [InlineData("postgres")]
+    [InlineData(EngineNames.SqlServer)]
+    [InlineData(EngineNames.Fabric)]
+    [InlineData(EngineNames.Postgres)]
     public void Other_engines_get_their_own_text(string engine)
     {
         var sql = SurrogateKey.Sql(engine, [new KeyPart("c.source_system", KeyPartType.Text), new KeyPart("c.customer_id", KeyPartType.Integer)]);
         Assert.Contains("c.customer_id IS NULL", sql);
-        Assert.Contains(engine == "postgres" ? "sha256(convert_to(" : "HASHBYTES('SHA2_256'", sql);
+        Assert.Contains(engine == EngineNames.Postgres ? "sha256(convert_to(" : "HASHBYTES('SHA2_256'", sql);
     }
 
     [Fact]
     public void An_engine_with_no_definition_is_refused_by_name() =>
-        Assert.Contains("mysql", Assert.Throws<NotSupportedException>(() => SurrogateKey.Sql("mysql", [new KeyPart("x", KeyPartType.Text)])).Message);
+        Assert.Contains(EngineNames.MySql, Assert.Throws<NotSupportedException>(() => SurrogateKey.Sql(EngineNames.MySql, [new KeyPart("x", KeyPartType.Text)])).Message);
 }

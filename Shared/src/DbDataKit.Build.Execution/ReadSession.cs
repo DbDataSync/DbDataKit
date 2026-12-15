@@ -5,6 +5,7 @@ using System.Globalization;
 using DbDataBuild.Core;
 using DbDataBuild.Models;
 using DbDataBuild.State;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Execution;
 
@@ -49,7 +50,7 @@ public sealed class ReadSession : IAsyncDisposable
     /// <summary>For tests only: told the text of every query this process reads (a test proves that a command asked the connection nothing about its structure).</summary>
     internal static Action<string>? Observer { get; set; }
 
-    internal static ReadSession ForTesting(DbConnection connection, string engine = "sqlserver") => new(new AdoRowSource(connection, DbDataBuild.Models.ParameterStyle.NamedAt), engine);
+    internal static ReadSession ForTesting(DbConnection connection, string engine = EngineNames.SqlServer) => new(new AdoRowSource(connection, DbDataBuild.Models.ParameterStyle.NamedAt), engine);
 
     /// <summary>For tests only: a session over a source of the test's own.</summary>
     internal static ReadSession ForTesting(IRowSource source, string engine, DbDataBuild.Models.DialectProfile? dialect = null) => new(source, engine, dialect);
@@ -116,8 +117,8 @@ public sealed class ReadSession : IAsyncDisposable
     /// </summary>
     public async Task<string?> RoutineDefinitionAsync(string engine, string name, CancellationToken ct = default)
     {
-        if (engine is "duckdb" or "odbc" or "flightsql") return null;       // a DuckDB file or an ODBC source holds no routines to watch
-        var sql = engine == "postgres"
+        if (engine is EngineNames.DuckDb or EngineNames.Odbc or EngineNames.FlightSql) return null;       // a DuckDB file or an ODBC source holds no routines to watch
+        var sql = engine == EngineNames.Postgres
             ? $"SELECT pg_get_functiondef(CAST(@name AS {(name.Contains('(') ? "regprocedure" : "regproc")}))"
             : "SELECT OBJECT_DEFINITION(OBJECT_ID(@name))";
         try

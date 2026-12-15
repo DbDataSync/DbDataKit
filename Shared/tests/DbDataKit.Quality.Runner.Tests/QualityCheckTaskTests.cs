@@ -4,6 +4,7 @@ using DbDataKit.Runner;
 using DbDataKit.Jobs;
 using DbDataKit.Jobs.Testing;
 using DbDataKit.State;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataKit.Quality.Runner.Tests;
 
@@ -73,7 +74,7 @@ public sealed class QualityCheckTaskTests : IDisposable
     [Fact]
     public void The_declaration_is_by_hand_with_the_packages_slots_and_a_document_too_large_keeps_its_counts()
     {
-        var task = QualityCheckTask.Declare([new ConnectionSlot("warehouse", "postgres")]);
+        var task = QualityCheckTask.Declare([new ConnectionSlot("warehouse", EngineNames.Postgres)]);
         Assert.Equal(("check", false, TriggerKind.Manual), (task.Name, task.Schedule.HasSchedule, task.Triggers.Single().Kind));
         Assert.Equal(["check-result"], task.StepList.Select(s => s.Name));
 

@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Numerics;
 using System.Text;
 using System.Text.Json.Nodes;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Targets.Rules;
 
@@ -119,7 +120,7 @@ public static partial class TargetRules
     private static JsonNode RightShift(JsonNode value, (int Width, string Name) type, JsonNode count, string target)
     {
         var width = type.Width;
-        if (target == "postgres")
+        if (target == EngineNames.Postgres)
         {
             // PostgreSQL's >> keeps the sign; only the counts that DuckDB answers with 0 need a guard
             if (WholeLiteral(count) is { } literal) return literal >= 0 && literal < width ? Template($"CAST(__a AS {type.Name}) >> {literal}", ("__a", value)) : Template("__a * 0", ("__a", value));
@@ -210,7 +211,7 @@ public static partial class TargetRules
                 var quote = (string id) => DbDataBuild.Models.SharedQuoting.Quote(target, id);
                 var map = (schema.Length == 0 ? "" : quote(schema) + ".") + quote(table);
                 // SQL Server: the map's text is binary-collated, so the business text is put in that collation explicitly (a column's own collation would otherwise clash with it)
-                var text = target == "sqlserver" ? $"({business}) COLLATE Latin1_General_100_BIN2" : business;
+                var text = target == EngineNames.SqlServer ? $"({business}) COLLATE Latin1_General_100_BIN2" : business;
                 return $"(SELECT m.{quote("key_value")} FROM {map} AS m WHERE m.{quote("key_text")} = {text})";
             });
         }

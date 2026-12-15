@@ -1,4 +1,5 @@
 using DbDataBuild.Core;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Models;
 
@@ -253,9 +254,9 @@ public sealed record ProjectConfig(
             {
                 ["default"] = new Dictionary<string, string>
                 {
-                    ["duckdb"] = "NOCASE",
-                    ["sqlserver"] = "Latin1_General_100_CI_AS",
-                    ["fabric"] = "Latin1_General_100_CI_AS_KS_WS_SC_UTF8", // [VERIFY] DESIGN.md 7.4
+                    [EngineNames.DuckDb] = "NOCASE",
+                    [EngineNames.SqlServer] = "Latin1_General_100_CI_AS",
+                    [EngineNames.Fabric] = "Latin1_General_100_CI_AS_KS_WS_SC_UTF8", // [VERIFY] DESIGN.md 7.4
                 },
             }),
         new Dictionary<string, Severity>

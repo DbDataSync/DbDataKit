@@ -120,7 +120,7 @@ public class OdbcReaderTests
         Assert.Equal("Microsoft SQL Server", reader.Facts.ProductName);
         Assert.Equal(128, reader.Facts.MaxIdentifierLength);
         Assert.True(reader.Facts.SupportsMultipleStatements);
-        Assert.Equal("sqlserver", reader.Dialect.Id.Value);
+        Assert.Equal(EngineNames.SqlServer, reader.Dialect.Id.Value);
     }
 
     [Fact]

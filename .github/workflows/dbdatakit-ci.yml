@@ -397,7 +397,7 @@ jobs:
       - name: A service the host starts takes its state database from the host, with its own login, on PostgreSQL and SQL Server
         run: |
           sudo env "DOTNET_ROOT=$(dirname "$(readlink -f "$(command -v dotnet)")")" DbDataHost/tests/check-state.sh "$RUNNER_TEMP/host/dbdatakit" postgres runner=dbdatakit-runner:dev
-          sudo env "DOTNET_ROOT=$(dirname "$(readlink -f "$(command -v dotnet)")")" DbDataHost/tests/check-state.sh "$RUNNER_TEMP/host/dbdatakit" mssql workspace=dbdatakit-workspace:dev
+          sudo env "DOTNET_ROOT=$(dirname "$(readlink -f "$(command -v dotnet)")")" DbDataHost/tests/check-state.sh "$RUNNER_TEMP/host/dbdatakit" sqlserver workspace=dbdatakit-workspace:dev
       # The install on Linux from a release made here: the images pushed to a registry on the runner and named by their digests in images.json,
       # with PostgreSQL's as the state database's, and the host's self-contained zip. install.sh --system --state-database none starts nothing;
       # install.sh --system starts the unit itself, which starts the state container and the four services (DbDataHost/tests/check-install.sh)

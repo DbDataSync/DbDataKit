@@ -16,7 +16,7 @@ public sealed class PostgresSourceTests
         new(new StaticMonitor(new GatewayOptions { DataSources = { ["a"] = source } }), TestSources.Registry(), limits: limits);
 
     private static DataSourceOptions Postgres(int max = 0, int timeoutSeconds = 1) =>
-        new() { Provider = "postgres", ConnectionString = PostgresEnv.ConnectionString(), MaxConcurrentQueries = max, AcquireTimeoutSeconds = timeoutSeconds };
+        new() { Provider = EngineNames.Postgres, ConnectionString = PostgresEnv.ConnectionString(), MaxConcurrentQueries = max, AcquireTimeoutSeconds = timeoutSeconds };
 
     private static async Task<IQueryResult> RunAsync(DataSourceCatalog catalog, string user) =>
         await catalog.Resolve(new GatewayPrincipal(user, "password", ["a"], "a"), "a").Executor.ExecuteQueryAsync(new QueryRequest("SELECT 1 AS n"), default);
@@ -25,7 +25,7 @@ public sealed class PostgresSourceTests
     public void The_gateway_classifies_postgresql_statements_with_the_postgresql_dialect_and_binds_named_markers()
     {
         var source = TestSources.Postgres("Host=h;Database=d;Username=u;Password=p", readOnly: true);
-        Assert.Equal("postgres", source.Engine);
+        Assert.Equal(EngineNames.Postgres, source.Engine);
         Assert.Same(ProviderDialects.Postgres, source.Dialect);
         Assert.Equal(DbDataGateway.Data.ParameterStyle.NamedAtSign, source.ParameterStyle);
         Assert.Equal(EngineId.Postgres, source.Dialect.Id);
@@ -73,10 +73,10 @@ public sealed class PostgresSourceTests
         {
             DataSources =
             {
-                ["pg_require"] = new DataSourceOptions { Provider = "postgres", ConnectionString = "Host=h;Username=u;Password=SENTINEL-pw;SSL Mode=Require" },
-                ["pg_disable"] = new DataSourceOptions { Provider = "postgres", ConnectionString = "Host=h;Username=u;Password=SENTINEL-pw;SSL Mode=Disable" },
-                ["pg_default"] = new DataSourceOptions { Provider = "postgres", ConnectionString = "Host=h;Username=u;Password=SENTINEL-pw" },
-                ["pg_verify"] = new DataSourceOptions { Provider = "postgres", ConnectionString = "Host=h;Username=u;Password=SENTINEL-pw;SSL Mode=VerifyFull" },
+                ["pg_require"] = new DataSourceOptions { Provider = EngineNames.Postgres, ConnectionString = "Host=h;Username=u;Password=SENTINEL-pw;SSL Mode=Require" },
+                ["pg_disable"] = new DataSourceOptions { Provider = EngineNames.Postgres, ConnectionString = "Host=h;Username=u;Password=SENTINEL-pw;SSL Mode=Disable" },
+                ["pg_default"] = new DataSourceOptions { Provider = EngineNames.Postgres, ConnectionString = "Host=h;Username=u;Password=SENTINEL-pw" },
+                ["pg_verify"] = new DataSourceOptions { Provider = EngineNames.Postgres, ConnectionString = "Host=h;Username=u;Password=SENTINEL-pw;SSL Mode=VerifyFull" },
             },
         };
         var named = ConnectionStartupChecks.WarnAboutTlsOptOuts(options, null, logs.CreateLogger("t"));

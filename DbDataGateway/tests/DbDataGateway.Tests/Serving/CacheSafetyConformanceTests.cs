@@ -5,6 +5,7 @@ using DbDataKit.Serving.Conformance;
 using DbDataKit.Serving.Semantic;
 using DbDataGateway.Server.Serving;
 using DbDataGateway.Tests.Config;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataGateway.Tests.Serving;
 
@@ -17,9 +18,9 @@ namespace DbDataGateway.Tests.Serving;
 [Collection(ProcessStateCollection.Name)]
 public sealed class CacheSafetyConformanceTests
 {
-    public static IEnumerable<object[]> Setups => new[] { "mssql", "postgres" }.SelectMany(engine => new[] { "rules", "caller" }.Select(cache => new object[] { engine, cache }));
+    public static IEnumerable<object[]> Setups => new[] { EngineNames.SqlServer, EngineNames.Postgres }.SelectMany(engine => new[] { "rules", "caller" }.Select(cache => new object[] { engine, cache }));
 
-    public static IEnumerable<object[]> Engines => [["mssql"], ["postgres"]];
+    public static IEnumerable<object[]> Engines => [[EngineNames.SqlServer], [EngineNames.Postgres]];
 
     private static async Task<(string Cache, string Rows)> Ask(ModuleAccessRig rig, string person, ModuleAccessRig.Ask ask = null!)
     {
@@ -143,12 +144,12 @@ public sealed class CacheSafetyConformanceTests
     public async Task An_entry_made_while_the_rules_table_was_fresh_is_not_served_once_the_table_is_past_its_maximum_age_and_a_refresh_serves_again(string engine)
     {
         using var scratch = TestStateDatabase.Create(engine);
-        var connection = scratch.RealConnection + (engine == "postgres" ? ";SSL Mode=Disable" : "");
+        var connection = scratch.RealConnection + (engine == EngineNames.Postgres ? ";SSL Mode=Disable" : "");
         var dir = Directory.CreateTempSubdirectory("dbgateway-cache-age-").FullName;
         try
         {
             var options = new DbDataGateway.Server.Configuration.GatewayOptions();
-            options.DataSources["warehouse"] = new DbDataGateway.Server.Configuration.DataSourceOptions { Provider = engine == "mssql" ? "sqlserver" : "postgres", ConnectionString = connection, Everyone = true };
+            options.DataSources["warehouse"] = new DbDataGateway.Server.Configuration.DataSourceOptions { Provider = engine == EngineNames.SqlServer ? EngineNames.SqlServer : EngineNames.Postgres, ConnectionString = connection, Everyone = true };
             var clock = new Clock(DateTimeOffset.Parse("2026-11-12T10:00:00Z"));
             var monitor = new Monitor(options);
             var sources = new DbDataGateway.Server.Data.DataSourceCatalog(monitor, DbDataGateway.Server.Data.GatewaySources.Providers());

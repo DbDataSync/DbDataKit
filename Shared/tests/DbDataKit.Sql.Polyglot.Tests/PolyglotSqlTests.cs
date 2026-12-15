@@ -1,3 +1,5 @@
+using EngineNames = DbDataKit.Dialect.EngineNames;
+
 namespace DbDataKit.Sql.Polyglot.Tests;
 
 /// <summary>The facade over the native library: the pin it was built for, and outcomes in place of exceptions.</summary>
@@ -29,10 +31,10 @@ public sealed class PolyglotSqlTests
     public void TranspileOne_returns_the_one_statement_and_refuses_two()
     {
         Native.Need();
-        var (result, sql) = PolyglotSql.TranspileOne("SELECT a FROM t ORDER BY a LIMIT 10", "duckdb", "tsql");
+        var (result, sql) = PolyglotSql.TranspileOne("SELECT a FROM t ORDER BY a LIMIT 10", EngineNames.DuckDb, "tsql");
         Assert.True(result.Ok, result.Error);
         Assert.Contains("TOP 10", sql);
-        var (two, none) = PolyglotSql.TranspileOne("SELECT 1; SELECT 2", "duckdb", "tsql");
+        var (two, none) = PolyglotSql.TranspileOne("SELECT 1; SELECT 2", EngineNames.DuckDb, "tsql");
         Assert.Equal(5, two.Status);
         Assert.Equal("Expected one statement, got 2.", two.Error);
         Assert.Null(none);

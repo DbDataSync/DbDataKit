@@ -5,6 +5,7 @@ using DbDataKit.Runner;
 using DbDataKit.Runner.Api;
 using DbDataKit.State;
 using DbDataKit.Web.Trust;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataRunner.Tests;
 
@@ -25,13 +26,13 @@ public sealed class ScreenRoutesTests
 
         PackageTask Task(string name, params ConnectionSlot[] slots) => SamplePackage.Task(name) with { Connections = slots };
         await publisher.JsonAsync(HttpMethod.Put, "/api/v1/bindings/dev/integration/orders", new { slots = new { source = "erp" } });
-        var one = FakePackage.Make("orders", "1", Task("load", new ConnectionSlot("source", "sqlserver")));
+        var one = FakePackage.Make("orders", "1", Task("load", new ConnectionSlot("source", EngineNames.SqlServer)));
         await one.UploadAllAsync(publisher);
         Assert.Equal(HttpStatusCode.OK, (await publisher.JsonAsync(HttpMethod.Put, "/api/v1/definitions/integration/orders", one.Body("dev", "serve"))).Status);
 
         // version 2 is staged and wants one more slot and a second task that uses the first
         await publisher.JsonAsync(HttpMethod.Put, "/api/v1/bindings/dev/integration/orders", new { slots = new { target = "warehouse" } });
-        var two = FakePackage.Make("orders", "2", Task("load", new ConnectionSlot("source", "sqlserver"), new ConnectionSlot("target", "postgres")), Task("check", new ConnectionSlot("source", "sqlserver")));
+        var two = FakePackage.Make("orders", "2", Task("load", new ConnectionSlot("source", EngineNames.SqlServer), new ConnectionSlot("target", EngineNames.Postgres)), Task("check", new ConnectionSlot("source", EngineNames.SqlServer)));
         await two.UploadAllAsync(publisher);
         var (staged, body) = await publisher.JsonAsync(HttpMethod.Put, "/api/v1/definitions/integration/orders", two.Body("dev", "stage"));
         Assert.True(staged == HttpStatusCode.OK, body?.ToJsonString());
@@ -41,7 +42,7 @@ public sealed class ScreenRoutesTests
         Assert.Equal(["source", "target"], slots.Select(s => Text(s, "slot")));
         var source = slots.Single(s => Text(s, "slot") == "source");
         Assert.Equal("dev", Text(source, "channel"));
-        Assert.Equal("sqlserver", Text(source, "kind"));
+        Assert.Equal(EngineNames.SqlServer, Text(source, "kind"));
         Assert.Equal(["check", "load"], source["tasks"]!.AsArray().Select(t => (string)t!));
         Assert.Equal([1, 2], source["versions"]!.AsArray().Select(v => (int)v!));
         Assert.Equal([2], slots.Single(s => Text(s, "slot") == "target")["versions"]!.AsArray().Select(v => (int)v!));

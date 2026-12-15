@@ -4,6 +4,7 @@ using DbDataKit.Sync.Drivers.Abstractions;
 using Npgsql;
 using Xunit;
 using DbDataKit.Sync.Drivers.Generic;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataSync.Drivers.Generic.Tests;
 
@@ -23,7 +24,7 @@ public sealed class GenericDriverTests(GenericDriverTestDatabase db) : IClassFix
     // GenericConnectionStringKeys exists to carry: Npgsql spells connect timeout "Timeout", not
     // "Connect Timeout", and has no integrated-security flag (GSSAPI/peer auth needs only a username).
     private readonly GenericDriver _driver = new(GenericDriverSpec.InformationSchema(
-            "postgres.generic", PostgresDialect.Instance, NpgsqlFactory.Instance, "postgres", defaultPort: 5432)
+            "postgres.generic", PostgresDialect.Instance, NpgsqlFactory.Instance, EngineNames.Postgres, defaultPort: 5432)
         with
         {
             ConnectionStringKeys = new GenericConnectionStringKeys(Username: "Username", ConnectTimeout: "Timeout"),

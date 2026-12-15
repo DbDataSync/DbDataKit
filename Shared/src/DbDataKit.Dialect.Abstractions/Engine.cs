@@ -13,13 +13,13 @@ public readonly record struct EngineId
     public static implicit operator EngineId(string value) => new(value);
     public override string ToString() => Value ?? string.Empty;
 
-    public static readonly EngineId Ansi = new("ansi");
-    public static readonly EngineId SqlServer = new("sqlserver");
-    public static readonly EngineId Postgres = new("postgres");
-    public static readonly EngineId MySql = new("mysql");
-    public static readonly EngineId Oracle = new("oracle");
-    public static readonly EngineId DuckDb = new("duckdb");
-    public static readonly EngineId Fabric = new("fabric");
+    public static readonly EngineId Ansi = new(EngineNames.Ansi);
+    public static readonly EngineId SqlServer = new(EngineNames.SqlServer);
+    public static readonly EngineId Postgres = new(EngineNames.Postgres);
+    public static readonly EngineId MySql = new(EngineNames.MySql);
+    public static readonly EngineId Oracle = new(EngineNames.Oracle);
+    public static readonly EngineId DuckDb = new(EngineNames.DuckDb);
+    public static readonly EngineId Fabric = new(EngineNames.Fabric);
 }
 
 public sealed record EngineVersion(int Major, int Minor = 0, int Patch = 0) : IComparable<EngineVersion>

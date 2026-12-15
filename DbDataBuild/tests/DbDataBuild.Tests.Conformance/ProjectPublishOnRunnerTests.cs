@@ -9,6 +9,7 @@ using DbDataKit.Web.Trust;
 using DbDataRunner.Server;
 using Microsoft.AspNetCore.Builder;
 using Xunit;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Conformance;
 
@@ -211,7 +212,7 @@ public class ProjectPublishOnRunnerTests
 
         // staged, prepared by the runner, and activated: the project's files and its task are on the runner as the manifest says
         await runner.WaitActiveAsync("sales", "dev", version);
-        Assert.Equal(new[] { "sqlserver" }, runner.Bindings("sales", "dev").Select(b => b.Slot));
+        Assert.Equal(new[] { EngineNames.SqlServer }, runner.Bindings("sales", "dev").Select(b => b.Slot));
     }
 
     [Fact]

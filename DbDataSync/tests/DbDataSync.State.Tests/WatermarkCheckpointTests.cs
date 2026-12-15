@@ -42,7 +42,7 @@ public sealed class WatermarkCheckpointTests : IClassFixture<LibraryInstallFixtu
         return new StateDatabase(engine, fixture.ConnectionString, _clock);
     }
 
-    public static TheoryData<string> Engines => [StateEngineIds.Sqlite, StateEngineIds.MsSql, StateEngineIds.Postgres];
+    public static TheoryData<string> Engines => [StateEngineIds.Sqlite, StateEngineIds.SqlServer, StateEngineIds.Postgres];
 
     private static ProgressStore StoreOf(StateDatabase database, string task = Task) => new(database, WatermarkCheckpoint.KeyFor(task));
 

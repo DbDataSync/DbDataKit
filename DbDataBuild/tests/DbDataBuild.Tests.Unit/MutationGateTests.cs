@@ -1,6 +1,7 @@
 using System.Data;
 using DbDataBuild.Core;
 using DbDataBuild.Execution;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;
 
@@ -238,9 +239,9 @@ public class MutationGateTests
     public void Logins_are_read_from_the_named_variable_with_no_fallback_between_them()
     {
         var env = new Dictionary<string, string?> { ["DBDATAKIT_BUILD_SQLSERVER_WRITE"] = "Server=x;User Id=writer;Password=hunter2" };
-        var (write, _) = LoginSettings.FromEnvironment("sqlserver", Login.Write, env.GetValueOrDefault);
+        var (write, _) = LoginSettings.FromEnvironment(EngineNames.SqlServer, Login.Write, env.GetValueOrDefault);
         Assert.NotNull(write);
-        var (read, error) = LoginSettings.FromEnvironment("sqlserver", Login.Read, env.GetValueOrDefault);
+        var (read, error) = LoginSettings.FromEnvironment(EngineNames.SqlServer, Login.Read, env.GetValueOrDefault);
         Assert.Null(read);
         Assert.Equal("DDB-501", error!.Code);
         Assert.Contains("DBDATAKIT_BUILD_SQLSERVER_READ", error.Found);
@@ -262,9 +263,9 @@ public class MutationGateTests
     public void The_login_description_names_the_variable_and_user_and_never_the_password()
     {
         var env = new Dictionary<string, string?> { ["DBDATAKIT_BUILD_POSTGRES_READ"] = "Host=h;Username=reader;Password=hunter2" };
-        var (settings, _) = LoginSettings.FromEnvironment("postgres", Login.Read, env.GetValueOrDefault);
+        var (settings, _) = LoginSettings.FromEnvironment(EngineNames.Postgres, Login.Read, env.GetValueOrDefault);
         Assert.Equal("reader (DBDATAKIT_BUILD_POSTGRES_READ)", settings!.Describe());
-        var (integrated, _) = LoginSettings.FromEnvironment("sqlserver", Login.Read, new Dictionary<string, string?> { ["DBDATAKIT_BUILD_SQLSERVER_READ"] = "Server=x;Integrated Security=true" }.GetValueOrDefault);
+        var (integrated, _) = LoginSettings.FromEnvironment(EngineNames.SqlServer, Login.Read, new Dictionary<string, string?> { ["DBDATAKIT_BUILD_SQLSERVER_READ"] = "Server=x;Integrated Security=true" }.GetValueOrDefault);
         Assert.Equal("integrated/default (DBDATAKIT_BUILD_SQLSERVER_READ)", integrated!.Describe());
     }
 

@@ -4,6 +4,7 @@ using DbDataKit.State;
 using DbDataKit.State.Cli;
 using DbDataKit.State.Engines.Snapshots;
 using Microsoft.Data.Sqlite;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataKit.Server.Tests;
 
@@ -159,7 +160,7 @@ public sealed class ConsoleStateSnapshotVerbTests : IDisposable
         var source = databases["source"];
         var (_, _, settingsBefore) = SeedNamed(Dir("source"), source);
 
-        var refused = await Run(source.Environment, "state", "move", "--to-engine", "sqlite", "--yes", "--repo", Dir("source"));
+        var refused = await Run(source.Environment, "state", "move", "--to-engine", EngineNames.Sqlite, "--yes", "--repo", Dir("source"));
 
         Assert.Equal(CliExit.Usage, refused.Exit);
         Assert.Contains("never on SQLite", refused.Err);
@@ -189,7 +190,7 @@ public sealed class ConsoleStateSnapshotVerbTests : IDisposable
     [MemberData(nameof(TestEngines.ServerNames), MemberType = typeof(TestEngines))]
     public async Task Move_to_another_database_writes_the_settings_and_the_restarted_console_shows_the_same_data(string engine)
     {
-        var source = databases.Add("source", "postgres");
+        var source = databases.Add("source", EngineNames.Postgres);
         var target = databases.Add("target", engine);
         var (_, session, settingsBefore) = SeedNamed(Dir("console"), source);
         var expectedUsers = UsersOf(ConsoleState.Open(Dir("console"), source.ResolvedSettings));
@@ -223,7 +224,7 @@ public sealed class ConsoleStateSnapshotVerbTests : IDisposable
         Assert.Equal(3, new NotificationFeedStore(database, ConsoleState.ServiceId).List().Count);
         var shown = await Run(environment, "state", "show", "--repo", Dir("console"));
         Assert.Equal(0, shown.Exit);
-        Assert.Equal(engine == "mssql" ? StateEngineIds.MsSql : StateEngineIds.Postgres, shown.Data["engine"]);
+        Assert.Equal(engine == EngineNames.SqlServer ? StateEngineIds.SqlServer : StateEngineIds.Postgres, shown.Data["engine"]);
 
         Assert.False(Directory.EnumerateFiles(root, "state-move-*", SearchOption.AllDirectories).Any(), "the temporary snapshot is removed");
         Assert.DoesNotContain(Password(target), string.Join("\n", plan.Out, plan.Err, moved.Out, moved.Err, shown.Out));
@@ -272,13 +273,13 @@ public sealed class ConsoleStateSnapshotVerbTests : IDisposable
         var (_, _, settingsBefore) = SeedNamed(Dir("console"), source);
         var environment = Passwords(source);
 
-        var literal = await Run(environment, "state", "move", "--to-engine", "postgres", "--to-connection", "Host=h;Database=d;Username=u;Password=hunter2-plain", "--yes", "--repo", Dir("console"));
+        var literal = await Run(environment, "state", "move", "--to-engine", EngineNames.Postgres, "--to-connection", "Host=h;Database=d;Username=u;Password=hunter2-plain", "--yes", "--repo", Dir("console"));
         Assert.Equal(CliExit.Usage, literal.Exit);
         Assert.Contains("secret reference", literal.Err);
         Assert.DoesNotContain("hunter2-plain", literal.Out + literal.Err);
 
         Assert.Equal(CliExit.Usage, (await Run(environment, "state", "move", "--yes", "--repo", Dir("console"))).Exit);
-        Assert.Equal(CliExit.Usage, (await Run(environment, "state", "move", "--to-engine", "postgres", "--yes", "--repo", Dir("console"))).Exit);   // a server engine needs its connection
+        Assert.Equal(CliExit.Usage, (await Run(environment, "state", "move", "--to-engine", EngineNames.Postgres, "--yes", "--repo", Dir("console"))).Exit);   // a server engine needs its connection
         Assert.Equal(settingsBefore, File.ReadAllText(ConsoleState.SettingsFileIn(Dir("console"))));
     }
 }

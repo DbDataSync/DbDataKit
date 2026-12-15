@@ -9,6 +9,7 @@ using DbDataKit.State;
 using DbDataKit.State.Tracking;
 using Xunit;
 using AuditLog = DbDataBuild.Execution.AuditLog;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Conformance;
 
@@ -18,7 +19,7 @@ namespace DbDataBuild.Tests.Conformance;
 /// </summary>
 public class BuildTrackingCopyConformanceTests
 {
-    public static TheoryData<string> Engines => new() { "sqlserver", "postgres" };
+    public static TheoryData<string> Engines => new() { EngineNames.SqlServer, EngineNames.Postgres };
 
     private const string SchemaName = "dbdatabuild";
     private static readonly string Hash = new('a', 64);
@@ -29,7 +30,7 @@ public class BuildTrackingCopyConformanceTests
         await MutationGate.OpenAsync(Login(e, DbDataBuild.Execution.Login.Write), "test", StatementKind.Tracking, new MemoryStatementLog(), Guid.NewGuid());
 
     private static StateDatabase OpenState(Engine e) =>
-        StateOpener.Open(new StateSettings(e.Name == "sqlserver" ? StateEngineIds.MsSql : StateEngineIds.Postgres, e.ConnectionString), "unused.db", BuildTrackingState.Modules, BuildTrackingState.Scope);
+        StateOpener.Open(new StateSettings(e.Name == EngineNames.SqlServer ? StateEngineIds.SqlServer : StateEngineIds.Postgres, e.ConnectionString), "unused.db", BuildTrackingState.Modules, BuildTrackingState.Scope);
 
     private const string ModelDocument = "{\"kind\":\"view\",\"title\":\"V one\",\"description\":\"The view\",\"upstream\":[{\"name\":\"src.t\",\"category\":\"model\",\"kind\":\"mapped\"}],\"columns\":[{\"name\":\"id\",\"title\":\"Identifier\"}]}";
     private const string MappedDocument = "{\"kind\":\"mapped\",\"title\":\"A table\",\"columns\":[{\"name\":\"id\"}]}";
@@ -122,7 +123,7 @@ public class BuildTrackingCopyConformanceTests
         Assert.Equal(["p1|0000000001", "p1|0000000002", "p1|0000000010"], store.Rows(copier.Identity, "refresh_plan_member").Select(r => r.Key));
 
         // the snapshots hold what the target's rows say
-        Assert.Equal(await engine.RowsAsync($"SELECT {q("subject_kind")} + '|' + {q("subject")} + '|' + {q("element")} + '|' + {q("item")} + '|' + {q("item_key")} FROM {q(SchemaName)}.{q("object_info")} WHERE {q("connection")} = 'sales' ORDER BY 1".Replace(" + ", name == "postgres" ? " || " : " + ")),
+        Assert.Equal(await engine.RowsAsync($"SELECT {q("subject_kind")} + '|' + {q("subject")} + '|' + {q("element")} + '|' + {q("item")} + '|' + {q("item_key")} FROM {q(SchemaName)}.{q("object_info")} WHERE {q("connection")} = 'sales' ORDER BY 1".Replace(" + ", name == EngineNames.Postgres ? " || " : " + ")),
             store.Rows(copier.Identity, "object_info").Select(r => r.Key).Order(StringComparer.Ordinal).ToList(), StringComparer.Ordinal);
 
         // a second run copies nothing and changes nothing
@@ -183,7 +184,7 @@ public class BuildTrackingCopyConformanceTests
         Assert.True((await local.RunAsync(TimeSpan.FromSeconds(60))).Ok);
 
         // the same target copied the runner's way: into a state that is only reached through IRemoteTrackingCopy
-        var runnerState = StateOpener.Open(new StateSettings(name == "sqlserver" ? StateEngineIds.MsSql : StateEngineIds.Postgres, engine.ConnectionString), "unused.db", BuildTrackingState.Modules, new StateScope("runner-main", "dbdatakit-runner"));
+        var runnerState = StateOpener.Open(new StateSettings(name == EngineNames.SqlServer ? StateEngineIds.SqlServer : StateEngineIds.Postgres, engine.ConnectionString), "unused.db", BuildTrackingState.Modules, new StateScope("runner-main", "dbdatakit-runner"));
         var identity = local.Identity;
         var remote = new RemoteBuildTrackingCopier(identity, new BuildTrackingSource(read, scope, identity, TimeSpan.Zero), new InProcessRunnerCopy(runnerState), (kind, json) => MetadataInfoRows.HasRows(kind) ? MetadataInfoRows.From(kind, json) : null);
         var result = await remote.RunAsync(TimeSpan.FromSeconds(60));
@@ -319,7 +320,7 @@ public class BuildTrackingCopyConformanceTests
         var startedBefore = (await engine.RowsAsync($"SELECT CAST({q("started_utc")} AS VARCHAR(40)) FROM {q(SchemaName)}.{q("run_log")}")).Single();
         await engine.ExecAsync($"ALTER TABLE {q(SchemaName)}.{q("operation_interval")} DROP COLUMN {q("recorded_utc")}");
         await engine.ExecAsync($"DELETE FROM {q(SchemaName)}.{q("tracking_version")} WHERE {q("version")} = 10");
-        await engine.ExecAsync($"INSERT INTO {q(SchemaName)}.{q("tracking_version")} ({q("version")}, {q("tool_version")}, {q("applied_utc")}) VALUES (9, 'old', {(name == "postgres" ? "now()" : "SYSUTCDATETIME()")})");
+        await engine.ExecAsync($"INSERT INTO {q(SchemaName)}.{q("tracking_version")} ({q("version")}, {q("tool_version")}, {q("applied_utc")}) VALUES (9, 'old', {(name == EngineNames.Postgres ? "now()" : "SYSUTCDATETIME()")})");
         await using (var read = await ReadSession.OpenAsync(Login(engine, DbDataBuild.Execution.Login.Read)))
         {
             var status = await TrackingStore.StatusAsync(read, name, SchemaName);

@@ -5,6 +5,7 @@ using DbDataKit.Server;
 using DbDataKit.State;
 using DbDataKit.Web.Trust;
 using Microsoft.AspNetCore.Builder;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataKit.Server.Tests;
 
@@ -98,13 +99,13 @@ public sealed class IdentityStateApiTests : IAsyncLifetime
         File.AppendAllText(Path.Combine(directory, "server.yaml"), "\nstate:\n  engine: postgres\n  connection: Host=db;Database=identity;Username=id;Password=secret:state-db\n");
 
         var fromFile = IdentityHostSettings.ResolveState(directory, _ => null);
-        Assert.Equal("postgres", fromFile.Settings.Engine);
+        Assert.Equal(EngineNames.Postgres, fromFile.Settings.Engine);
         Assert.Equal(StateSourceKind.File, fromFile.Sources.Engine.Kind);
         Assert.Equal(StateSourceKind.File, fromFile.Sources.Connection.Kind);
         Assert.NotNull(IdentityHostSettings.StateFrom(_ => null, directory: directory));
 
-        var overridden = IdentityHostSettings.ResolveState(directory, name => name == IdentityHostSettings.EngineVariable ? "mssql" : null);
-        Assert.Equal("mssql", overridden.Settings.Engine);
+        var overridden = IdentityHostSettings.ResolveState(directory, name => name == IdentityHostSettings.EngineVariable ? EngineNames.SqlServer : null);
+        Assert.Equal(EngineNames.SqlServer, overridden.Settings.Engine);
         Assert.Equal(StateSourceKind.Environment, overridden.Sources.Engine.Kind);
         Assert.Equal(IdentityHostSettings.EngineVariable, overridden.Sources.Engine.Name);
     }

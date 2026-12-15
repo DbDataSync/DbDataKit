@@ -38,7 +38,7 @@ public class KeyChecksTests
         var checks = ChecksOf(Project("keys:\n  customer_key: {from: [source_system, customer_id]}\n"));
 
         Assert.Equal(["model.marts.dim_customer.key.customer_key.unique@postgres", "model.marts.dim_customer.key.customer_key.unique@sqlserver"], checks.Select(c => c.Name).Order());
-        var sqlServer = checks.Single(c => c.Connection == "sqlserver");
+        var sqlServer = checks.Single(c => c.Connection == EngineNames.SqlServer);
         Assert.Equal("SELECT [customer_key] AS [key], COUNT(*) AS [row_count] FROM [marts].[dim_customer] WHERE [customer_key] IS NOT NULL GROUP BY [customer_key] HAVING COUNT(*) > 1", sqlServer.Sql);
         Assert.Contains("two business keys whose hashes collided", sqlServer.Description);
         Assert.Equal("models/marts/dim_customer.yml", sqlServer.File);
@@ -81,7 +81,7 @@ public class KeyChecksTests
     [Fact]
     public void Two_rows_with_one_key_value_are_returned_and_a_missing_member_is_not_a_repeat()
     {
-        var sql = KeyChecks.UniquenessSql(DialectCatalog.For(new EngineId("duckdb")), "marts.dim_customer", "customer_key");
+        var sql = KeyChecks.UniquenessSql(DialectCatalog.For(new EngineId(EngineNames.DuckDb)), "marts.dim_customer", "customer_key");
         using var connection = new DuckDBConnection("DataSource=:memory:");
         connection.Open();
         Run(connection, "CREATE SCHEMA marts");

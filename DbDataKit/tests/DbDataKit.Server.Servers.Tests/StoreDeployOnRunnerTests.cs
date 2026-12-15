@@ -6,6 +6,7 @@ using DbDataKit.Runner.Api;
 using DbDataKit.Monitoring;
 using DbDataKit.Scheduling;
 using DbDataKit.State;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataKit.Server.Servers.Tests;
 
@@ -20,7 +21,7 @@ public sealed class StoreDeployOnRunnerTests
     private const string Channel = "dev";
     private const string PasswordVariable = "DBDATAKIT_TEST_SC24_PASSWORD";
 
-    public static TheoryData<string> Engines => ["mssql", "postgres"];
+    public static TheoryData<string> Engines => [EngineNames.SqlServer, EngineNames.Postgres];
 
     private static string Model(string extra = "") => $$"""
         schemaVersion: 2
@@ -38,7 +39,7 @@ public sealed class StoreDeployOnRunnerTests
               code: {type: VARCHAR(10)}
         """;
 
-    private static string ConnectionFile(string engine, TestStateLogin login) => engine == "mssql"
+    private static string ConnectionFile(string engine, TestStateLogin login) => engine == EngineNames.SqlServer
         ? $"schema: connection/1\nname: storedb\nengine: sqlserver\nconnection_string: 'Server={login.HostAndPort()};Database={login.Database}'\ntls: {{ encrypt: false, trust_server_certificate: true }}\nauth: {{ mode: sql, user: {login.User}, password_secret: 'env:{PasswordVariable}' }}\n"
         : $"schema: connection/1\nname: storedb\nengine: postgres\nconnection_string: 'Host={login.Host};Port={login.Port};Database={login.Database}'\ntls: {{ encrypt: false }}\nauth: {{ mode: sql, user: {login.User}, password_secret: 'env:{PasswordVariable}' }}\n";
 

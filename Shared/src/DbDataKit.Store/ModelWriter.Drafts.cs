@@ -2,6 +2,7 @@ using System.Data.Common;
 using System.Text.Json.Nodes;
 using DbDataKit.DataModel;
 using DbDataKit.DataModel.Storage;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataKit.Store;
 
@@ -138,16 +139,16 @@ public sealed partial class ModelWriter
         {
             var (changes, bad) = RowJson.Changes((JsonArray)JsonNode.Parse(json)!);
             if (changes is null) { entries.Add(new DraftEntry(seq, at, actor, [], false, bad)); continue; }
-            await ExecuteRawAsync(transaction, _engine == "sqlserver" ? "SAVE TRANSACTION draft_write" : "SAVEPOINT draft_write", cancellationToken).ConfigureAwait(false);
+            await ExecuteRawAsync(transaction, _engine == EngineNames.SqlServer ? "SAVE TRANSACTION draft_write" : "SAVEPOINT draft_write", cancellationToken).ConfigureAwait(false);
             try
             {
                 await ApplyInnerAsync(transaction, changes, actor, cancellationToken).ConfigureAwait(false);
-                if (_engine == "postgres") await ExecuteRawAsync(transaction, "RELEASE SAVEPOINT draft_write", cancellationToken).ConfigureAwait(false);
+                if (_engine == EngineNames.Postgres) await ExecuteRawAsync(transaction, "RELEASE SAVEPOINT draft_write", cancellationToken).ConfigureAwait(false);
                 entries.Add(new DraftEntry(seq, at, actor, changes, true, null));
             }
             catch (Exception ex) when (ex is WriteRefusedException or VersionConflictException or RowNotFoundException)
             {
-                await ExecuteRawAsync(transaction, _engine == "sqlserver" ? "ROLLBACK TRANSACTION draft_write" : "ROLLBACK TO SAVEPOINT draft_write", cancellationToken).ConfigureAwait(false);
+                await ExecuteRawAsync(transaction, _engine == EngineNames.SqlServer ? "ROLLBACK TRANSACTION draft_write" : "ROLLBACK TO SAVEPOINT draft_write", cancellationToken).ConfigureAwait(false);
                 entries.Add(new DraftEntry(seq, at, actor, changes, false, ex.Message));
             }
         }

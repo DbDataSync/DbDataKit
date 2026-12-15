@@ -17,7 +17,7 @@ namespace DbDataKit.Runner.Metadata;
 /// </summary>
 internal static class MetadataConnections
 {
-    private static readonly ProviderRegistry Providers = new ProviderRegistry().Register(new SqlServerProvider()).Register(new PostgresProvider()).Register(new MySqlProvider(), "mariadb").Register(new OracleProvider());
+    private static readonly ProviderRegistry Providers = new ProviderRegistry().Register(new SqlServerProvider()).Register(new PostgresProvider()).Register(new MySqlProvider(), EngineNames.MariaDb).Register(new OracleProvider());
 
     /// <summary>The provider of the grant's engine; an engine the package cannot open is refused naming it.</summary>
     public static IDbProvider ProviderOf(ConnectionGrant grant) =>
@@ -59,10 +59,10 @@ internal static class MetadataConnections
     /// <summary>The catalog reader of the grant's engine over an open connection.</summary>
     public static ICatalogReader ReaderOf(ConnectionGrant grant, DbConnection connection) => ProviderOf(grant).Engine.Value switch
     {
-        "sqlserver" => new SqlServerCatalogReader(connection),
-        "postgres" => new PostgresCatalogReader(connection),
-        "mysql" => new MySqlCatalogReader(connection),
-        "oracle" => new OracleCatalogReader(connection),
+        EngineNames.SqlServer => new SqlServerCatalogReader(connection),
+        EngineNames.Postgres => new PostgresCatalogReader(connection),
+        EngineNames.MySql => new MySqlCatalogReader(connection),
+        EngineNames.Oracle => new OracleCatalogReader(connection),
         var other => throw new NotSupportedException($"The connection '{grant.Connection}' is a {other} connection, which the built-in package has no catalog reader for."),
     };
 }

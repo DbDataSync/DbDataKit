@@ -9,7 +9,7 @@ public static class SharedQuoting
     /// <c>flightsql</c> dialect is how Sync's Flight SQL driver reads a column's type, not the dialect of a Flight SQL server, so a <c>flightsql</c>
     /// connection has none here either.</summary>
     public static ISqlDialect? For(string name) =>
-        !string.Equals(name, "flightsql", StringComparison.OrdinalIgnoreCase) && DialectCatalog.Builtin.TryGet(name, out var dialect) ? dialect : null;
+        !string.Equals(name, EngineNames.FlightSql, StringComparison.OrdinalIgnoreCase) && DialectCatalog.Builtin.TryGet(name, out var dialect) ? dialect : null;
 
     /// <summary>The identifier quoted for <paramref name="target"/> (<c>sqlserver</c>, <c>fabric</c> or <c>postgres</c>).</summary>
     public static string Quote(string target, string identifier) =>

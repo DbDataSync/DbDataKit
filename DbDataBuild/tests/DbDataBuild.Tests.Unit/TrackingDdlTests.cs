@@ -1,17 +1,18 @@
 using DbDataBuild.State;
 using DbDataBuild.Targets;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;
 
 public class TrackingDdlTests
 {
-    public static TheoryData<string> AllTargets => new() { "sqlserver", "fabric", "postgres" };
+    public static TheoryData<string> AllTargets => new() { EngineNames.SqlServer, EngineNames.Fabric, EngineNames.Postgres };
 
     [Theory, MemberData(nameof(AllTargets))]
     public void Script_creates_the_schema_every_table_and_the_version_row(string target)
     {
         var script = TrackingDdl.For(target).InitScript("dbdatabuild", "0.1.0");
-        var views = target == "fabric" ? 1 : 2;                                  // metadata_current, and metadata_columns where OPENJSON is verified
+        var views = target == EngineNames.Fabric ? 1 : 2;                                  // metadata_current, and metadata_columns where OPENJSON is verified
         Assert.Equal(1 + TrackingSchema.Tables.Count + views + 1, script.Count);   // schema, tables, views, the version row
         Assert.Equal(script.Count, script.Select(s => s.Id).Distinct().Count());
         var text = TrackingDdl.Render(script);
@@ -31,7 +32,7 @@ public class TrackingDdlTests
         }
     }
 
-    [Theory, InlineData("sqlserver"), InlineData("fabric")]
+    [Theory, InlineData(EngineNames.SqlServer), InlineData(EngineNames.Fabric)]
     public void T_sql_statements_parse_with_the_offline_validator(string target)
     {
         var t = TargetRegistry.Get(target);
@@ -42,8 +43,8 @@ public class TrackingDdlTests
     [Fact]
     public void Postgres_statements_parse_with_the_offline_validator()
     {
-        var t = TargetRegistry.Get("postgres");
-        foreach (var s in TrackingDdl.For("postgres").InitScript("dbdatabuild", "0.1.0"))
+        var t = TargetRegistry.Get(EngineNames.Postgres);
+        foreach (var s in TrackingDdl.For(EngineNames.Postgres).InitScript("dbdatabuild", "0.1.0"))
             if (!s.Text.StartsWith("DO $$", StringComparison.Ordinal))      // the one DO block (the view that has `model_kind` only when the table does) is run on PostgreSQL by the conformance tests, not parsed here
                 Assert.Empty(t.Validate(s.Text, s.Id));
     }
@@ -51,19 +52,19 @@ public class TrackingDdlTests
     [Fact]
     public void A_schema_name_with_quote_characters_is_quoted_not_interpolated()
     {
-        var tsql = TrackingDdl.Render(TrackingDdl.For("sqlserver").InitScript("a]b'c", "0.1.0"));
+        var tsql = TrackingDdl.Render(TrackingDdl.For(EngineNames.SqlServer).InitScript("a]b'c", "0.1.0"));
         Assert.Contains("[a]]b'c]", tsql);
         Assert.Contains("SCHEMA_ID('a]b''c')", tsql); // the literal doubles the quote
-        var pg = TrackingDdl.Render(TrackingDdl.For("postgres").InitScript("a\"b", "0.1.0"));
+        var pg = TrackingDdl.Render(TrackingDdl.For(EngineNames.Postgres).InitScript("a\"b", "0.1.0"));
         Assert.Contains("\"a\"\"b\"", pg);
     }
 
     [Fact]
     public void Only_fabric_is_marked_unverified()
     {
-        Assert.False(TrackingDdl.For("sqlserver").Unverified);
-        Assert.False(TrackingDdl.For("postgres").Unverified);
-        Assert.True(TrackingDdl.For("fabric").Unverified);
+        Assert.False(TrackingDdl.For(EngineNames.SqlServer).Unverified);
+        Assert.False(TrackingDdl.For(EngineNames.Postgres).Unverified);
+        Assert.True(TrackingDdl.For(EngineNames.Fabric).Unverified);
     }
 
     [Fact]
@@ -82,10 +83,10 @@ public class TrackingDdlTests
         var text = TrackingDdl.Render(TrackingDdl.For(target).InitScript("dbdatabuild", "0.1.0"));
         Assert.Contains("metadata_document", text);
         Assert.Contains("metadata_current", text);
-        Assert.Equal(target != "fabric", text.Contains("VIEW [dbdatabuild].[metadata_columns]") || text.Contains("VIEW \"dbdatabuild\".\"metadata_columns\""));
-        if (target == "postgres") Assert.Contains("\"document\" jsonb NOT NULL", text);
-        if (target == "sqlserver") Assert.Contains("CHECK (ISJSON([document]) = 1)", text);          // SQL Server holds JSON as text, so the engine checks it
+        Assert.Equal(target != EngineNames.Fabric, text.Contains("VIEW [dbdatabuild].[metadata_columns]") || text.Contains("VIEW \"dbdatabuild\".\"metadata_columns\""));
+        if (target == EngineNames.Postgres) Assert.Contains("\"document\" jsonb NOT NULL", text);
+        if (target == EngineNames.SqlServer) Assert.Contains("CHECK (ISJSON([document]) = 1)", text);          // SQL Server holds JSON as text, so the engine checks it
         Assert.Equal(10, TrackingSchema.Version);
-        Assert.Contains("[version], [tool_version]", TrackingDdl.Render(TrackingDdl.For("sqlserver").InitScript("d", "x")));
+        Assert.Contains("[version], [tool_version]", TrackingDdl.Render(TrackingDdl.For(EngineNames.SqlServer).InitScript("d", "x")));
     }
 }

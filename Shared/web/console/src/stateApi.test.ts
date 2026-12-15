@@ -16,7 +16,7 @@ describe('stateApi helpers', () => {
   })
   it('names engines and module versions', () => {
     expect(engineName('Postgres')).toBe('PostgreSQL')
-    expect(engineName('mssql')).toBe('SQL Server')
+    expect(engineName('sqlserver')).toBe('SQL Server')
     expect(versionsLine([])).toBe('none')
     expect(versionsLine([{ module: 'identity', scope: 'install', version: 3 }, { module: 'audit', scope: 'install', version: 1 }])).toBe('identity 3, audit 1')
   })

@@ -1,5 +1,6 @@
 using System.Text;
 using Xunit;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Conformance;
 
@@ -161,11 +162,11 @@ public class EngineDifferenceProbes
     private static string BaselineDirectory([System.Runtime.CompilerServices.CallerFilePath] string here = "") => Path.Combine(Path.GetDirectoryName(here)!, "Baselines");
 
     [SkippableTheory]
-    [InlineData("sqlserver")]
+    [InlineData(EngineNames.SqlServer)]
     [InlineData("sqlserver2025")]
     [InlineData("sqlserver2025-160")]
-    [InlineData("postgres")]
-    [InlineData("oracle")]
+    [InlineData(EngineNames.Postgres)]
+    [InlineData(EngineNames.Oracle)]
     [InlineData("spark")]
     [InlineData("bigquery")]
     public async Task Scalar_expressions_and_aggregates_give_DuckDBs_answer_or_a_documented_difference(string name)
@@ -179,7 +180,7 @@ public class EngineDifferenceProbes
         var report = new StringBuilder();
         var unexpected = new List<string>();
         var stale = new List<string>();
-        var preview = name is "oracle" or "spark" or "bigquery";      // dialects that are only probed so far: a baseline of the cases that agree, instead of a list of the differences
+        var preview = name is EngineNames.Oracle or "spark" or "bigquery";      // dialects that are only probed so far: a baseline of the cases that agree, instead of a list of the differences
         var statuses = new Dictionary<string, string>();
         foreach (var c in Cases)
         {

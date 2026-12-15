@@ -103,7 +103,7 @@ public static class LineageIdentity
         if (instance.Length > 0) port = null;
         // a file database (DuckDB) is its path
         var db = (database ?? "").Trim();
-        if (engine == "duckdb") db = db.Replace('\\', '/');
+        if (engine == EngineNames.DuckDb) db = db.Replace('\\', '/');
         return (text + instance, port, db);
     }
 }

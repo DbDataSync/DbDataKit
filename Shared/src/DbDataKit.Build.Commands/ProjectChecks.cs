@@ -2,6 +2,7 @@ using DbDataBuild.Core;
 using DbDataBuild.Models;
 using DbDataBuild.Sql.Matrix;
 using DbDataBuild.Targets.Rendering;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Cli;
 
@@ -70,7 +71,7 @@ internal static class ProjectChecks
     }
 
     /// <summary>The longest name an engine keeps: 63 bytes on PostgreSQL (it cuts a longer one without a word), 128 characters on SQL Server and Fabric.</summary>
-    internal static bool TooLong(string engine, string name) => engine == "postgres" ? System.Text.Encoding.UTF8.GetByteCount(name) > 63 : name.Length > 128;
+    internal static bool TooLong(string engine, string name) => engine == EngineNames.Postgres ? System.Text.Encoding.UTF8.GetByteCount(name) > 63 : name.Length > 128;
 
     /// <summary>The names a model gives (its schema name, object name, columns and indexes) that an engine it is built on would cut or refuse (DDB-241).</summary>
     internal static IEnumerable<Diagnostic> NameLengths(BuiltModel built, ProjectConfig config, IReadOnlyList<string> targets)
@@ -86,7 +87,7 @@ internal static class ProjectChecks
             var engine = config.EngineOf(target) ?? target;
             foreach (var (kind, name) in names.Where(n => TooLong(engine, n.Name)))
                 yield return new Diagnostic(DiagnosticCatalog.NameTooLongForEngine, new(built.DefinitionFile, 0, 0),
-                    $"{def.Name}: the {kind} `{(name.Length > 40 ? name[..40] + "..." : name)}` is {(engine == "postgres" ? $"{System.Text.Encoding.UTF8.GetByteCount(name)} bytes, and PostgreSQL keeps 63" : $"{name.Length} characters, and {(engine == "fabric" ? "Fabric" : "SQL Server")} accepts 128")} (connection `{target}`).");
+                    $"{def.Name}: the {kind} `{(name.Length > 40 ? name[..40] + "..." : name)}` is {(engine == EngineNames.Postgres ? $"{System.Text.Encoding.UTF8.GetByteCount(name)} bytes, and PostgreSQL keeps 63" : $"{name.Length} characters, and {(engine == EngineNames.Fabric ? "Fabric" : "SQL Server")} accepts 128")} (connection `{target}`).");
         }
     }
 

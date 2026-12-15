@@ -1,6 +1,7 @@
 using DbDataBuild.Cli;
 using DbDataBuild.Models;
 using static DbDataBuild.Tests.Unit.TestSupport;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;
 
@@ -106,7 +107,7 @@ public class ModelSelectionTests
         Assert.Equal(("native", false), (byName["src.ext"].Kind, byName["src.ext"].IsBuilt));
         Assert.Equal(("full", true, "models/marts/big.sql"), (byName["marts.big"].Kind, byName["marts.big"].IsBuilt, byName["marts.big"].Path));
         Assert.Equal(["big", "clean"], byName["marts.big"].Tags.Order(StringComparer.Ordinal));
-        Assert.Equal(["sqlserver"], byName["staging.orders"].Connections);               // a declared model that names none is on the project's default connections
+        Assert.Equal([EngineNames.SqlServer], byName["staging.orders"].Connections);               // a declared model that names none is on the project's default connections
         Assert.All(ModelKinds.Declared, k => Assert.False(ModelKinds.IsBuilt(k)));
         Assert.Equal(7, ModelKinds.Every.Count);
     }

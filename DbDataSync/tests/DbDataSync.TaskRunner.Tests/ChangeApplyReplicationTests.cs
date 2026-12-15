@@ -17,6 +17,7 @@ using DbDataSync.TestSupport;
 using LibGit2Sharp;
 using Microsoft.Data.SqlClient;
 using Xunit;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataSync.TaskRunner.Tests;
 
@@ -32,7 +33,7 @@ namespace DbDataSync.TaskRunner.Tests;
 public sealed class ChangeApplyReplicationTests : IAsyncLifetime
 {
     private static readonly GitAuthor Author = new("Test", "test@example.com");
-    private static readonly string[] Engines = ["postgres", "mysql", "mariadb", "oracle", "sqlserver"];
+    private static readonly string[] Engines = [EngineNames.Postgres, EngineNames.MySql, EngineNames.MariaDb, EngineNames.Oracle, EngineNames.SqlServer];
 
     public static TheoryData<string> TargetEngines => [.. Engines];
 
@@ -377,7 +378,7 @@ public sealed class ChangeApplyReplicationTests : IAsyncLifetime
     [Fact]
     public async Task AnExistingMsSqlMergeConfiguration_KeepsRunningUnchanged_AndEndsWithTheSameRows()
     {
-        await SetUpReplicationAsync(ChangeApplyTargets.Make("sqlserver"), writer: MsSqlDriverKinds.Merge);
+        await SetUpReplicationAsync(ChangeApplyTargets.Make(EngineNames.SqlServer), writer: MsSqlDriverKinds.Merge);
         Assert.Equal(MsSqlDriverKinds.Merge, _config.LoadReplicationTask("ca-sync").ChangeProcessing.Writer.Kind);
         await SeedBothAsync();
         var start = await VersionAsync();

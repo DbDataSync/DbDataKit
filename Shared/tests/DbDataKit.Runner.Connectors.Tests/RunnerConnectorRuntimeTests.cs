@@ -12,6 +12,7 @@ using DbDataKit.Jobs;
 using DbDataKit.Runner.Protocol.Server;
 using DbDataKit.Secrets;
 using DuckDB.NET.Data;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataKit.Runner.Connectors.Tests;
 
@@ -81,7 +82,7 @@ public sealed class RunnerConnectorRuntimeTests : IDisposable
     [Fact]
     public async Task A_query_on_a_read_only_binding_must_be_one_select_and_a_statement_or_a_write_is_refused_before_the_database_sees_it()
     {
-        var runtime = Runtime([new ConnectionDefinition { Name = "wh", Engine = "duckdb", Address = new AddressSpec { Database = Warehouse() } }]);
+        var runtime = Runtime([new ConnectionDefinition { Name = "wh", Engine = EngineNames.DuckDb, Address = new AddressSpec { Database = Warehouse() } }]);
         var hosted = await runtime.OpenAsync(Open("warehouse", "wh", DatabaseApi.Id, role: "read"), CancellationToken.None);
         Assert.True(hosted.ReadOnly);
         await using var db = (IDatabaseConnection)hosted.Connection;
@@ -115,7 +116,7 @@ public sealed class RunnerConnectorRuntimeTests : IDisposable
             Assert.Skip("The polyglot library is not here: run DbDataBuild/scripts/fetch-native.sh.");
         }
 
-        var definitions = new[] { new ConnectionDefinition { Name = "wh", Engine = "duckdb", Access = AccessMode.Readonly, Address = new AddressSpec { Database = Warehouse() } } };
+        var definitions = new[] { new ConnectionDefinition { Name = "wh", Engine = EngineNames.DuckDb, Access = AccessMode.Readonly, Address = new AddressSpec { Database = Warehouse() } } };
         const string advance = "select next value for order_ids";
 
         var lexical = Runtime(definitions);
@@ -158,7 +159,7 @@ public sealed class RunnerConnectorRuntimeTests : IDisposable
     public async Task A_slot_opens_only_as_the_api_its_connection_serves_and_a_write_login_is_refused_on_a_read_only_connection()
     {
         var runtime = Runtime([
-            new ConnectionDefinition { Name = "wh", Engine = "duckdb", Access = AccessMode.Readonly, Address = new AddressSpec { Database = Warehouse() } },
+            new ConnectionDefinition { Name = "wh", Engine = EngineNames.DuckDb, Access = AccessMode.Readonly, Address = new AddressSpec { Database = Warehouse() } },
             new ConnectionDefinition { Name = "drop", Kind = ConnectionKinds.Sftp, FileServer = new FileServerSpec { Host = "files.example" } },
         ]);
         Assert.Equal("api-mismatch", (await Refused(() => runtime.OpenAsync(Open("warehouse", "wh", HttpApi.Id), CancellationToken.None))).Failure.Code);
@@ -175,9 +176,9 @@ public sealed class RunnerConnectorRuntimeTests : IDisposable
         var gate = new OutboundGate(OutboundList.Parse(["tcp://db.example:5432"], "test"), "runner", _audit);
         var definitions = new[]
         {
-            new ConnectionDefinition { Name = "moved", Engine = "postgres", Address = new AddressSpec { Host = "db.example", Port = 5432, Database = "d" } },
-            new ConnectionDefinition { Name = "other", Engine = "postgres", Address = new AddressSpec { Host = "other.example", Database = "d" } },
-            new ConnectionDefinition { Name = "listed", Engine = "postgres", Address = new AddressSpec { Host = "db.example", Database = "d" } },
+            new ConnectionDefinition { Name = "moved", Engine = EngineNames.Postgres, Address = new AddressSpec { Host = "db.example", Port = 5432, Database = "d" } },
+            new ConnectionDefinition { Name = "other", Engine = EngineNames.Postgres, Address = new AddressSpec { Host = "other.example", Database = "d" } },
+            new ConnectionDefinition { Name = "listed", Engine = EngineNames.Postgres, Address = new AddressSpec { Host = "db.example", Database = "d" } },
         };
         var runtime = Runtime(definitions, gate, new Dictionary<string, string>
         {
@@ -206,11 +207,11 @@ public sealed class RunnerConnectorRuntimeTests : IDisposable
         var gate = new OutboundGate(OutboundList.Parse(["tcp://127.0.0.1:1", "tcp://db.example:1433"], "test"), "runner", _audit);
         var definitions = new[]
         {
-            new ConnectionDefinition { Name = "lake", Engine = "flightsql" },
-            new ConnectionDefinition { Name = "far-lake", Engine = "flightsql" },
-            new ConnectionDefinition { Name = "named", Engine = "odbc" },
-            new ConnectionDefinition { Name = "far-odbc", Engine = "odbc" },
-            new ConnectionDefinition { Name = "moved-odbc", Engine = "odbc", Address = new AddressSpec { Host = "db.example", Port = 1433 } },
+            new ConnectionDefinition { Name = "lake", Engine = EngineNames.FlightSql },
+            new ConnectionDefinition { Name = "far-lake", Engine = EngineNames.FlightSql },
+            new ConnectionDefinition { Name = "named", Engine = EngineNames.Odbc },
+            new ConnectionDefinition { Name = "far-odbc", Engine = EngineNames.Odbc },
+            new ConnectionDefinition { Name = "moved-odbc", Engine = EngineNames.Odbc, Address = new AddressSpec { Host = "db.example", Port = 1433 } },
         };
         var runtime = Runtime(definitions, gate, new Dictionary<string, string>
         {
@@ -253,7 +254,7 @@ public sealed class RunnerConnectorRuntimeTests : IDisposable
         {
             Name = "d", Kind = ConnectionKinds.S3, Endpoint = "http://minio.internal:9000", ObjectStore = new ObjectStoreSpec { Bucket = "drops", PathStyle = true },
         }));
-        Assert.Equal(new OutboundDestination("db.example", 1433), HostedDestinations.Database(new ConnectionDefinition { Name = "e", Engine = "sqlserver", Address = new AddressSpec { Host = @"DB.example\SQL2022" } }));
+        Assert.Equal(new OutboundDestination("db.example", 1433), HostedDestinations.Database(new ConnectionDefinition { Name = "e", Engine = EngineNames.SqlServer, Address = new AddressSpec { Host = @"DB.example\SQL2022" } }));
     }
 
     [Fact]

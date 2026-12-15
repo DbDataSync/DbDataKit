@@ -8,6 +8,7 @@ using DuckDB.NET.Data;
 using Grpc.Core;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataGateway.Tests.Flight;
 
@@ -46,9 +47,9 @@ public sealed class SemanticFlightTests : IAsyncLifetime
             ["Gateway:Management:Enabled"] = "false",   // the management API is https only and on by default (plan 33 D15); not the subject here
             ["Gateway:DataDirectory"] = _dir,
             ["Gateway:Compression:Mode"] = "None",
-            ["Gateway:DataSources:warehouse:Provider"] = "duckdb",
+            ["Gateway:DataSources:warehouse:Provider"] = EngineNames.DuckDb,
             ["Gateway:DataSources:warehouse:ConnectionString"] = $"Data Source={database}",
-            ["Gateway:DataSources:other:Provider"] = "duckdb",
+            ["Gateway:DataSources:other:Provider"] = EngineNames.DuckDb,
             ["Gateway:DataSources:other:ConnectionString"] = "Data Source=:memory:",
             ["Gateway:Semantic:Models:0:Catalog"] = Path.Combine(AppContext.BaseDirectory, "semantic", "catalog.yaml"),
             ["Gateway:Semantic:Models:0:Sources:sqlserver_sales"] = "warehouse",

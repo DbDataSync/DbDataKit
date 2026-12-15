@@ -60,7 +60,7 @@ public static class DatabaseConnector
         return new DatabaseConnection(connection, provider, context, options ?? new DatabaseConnectorOptions(), catalogLogin);
     }
 
-    internal const string OdbcEngine = "odbc";
+    internal const string OdbcEngine = EngineNames.Odbc;
 
     /// <summary>
     /// The catalog reader of an engine over an open connection; an engine with no reader of its own is read through <c>INFORMATION_SCHEMA</c>. An ODBC data source is read with the driver's catalog functions (<see cref="OdbcCatalogReader"/>)
@@ -76,11 +76,11 @@ public static class DatabaseConnector
     /// <summary>The catalog reader of an engine read over the connection itself; an engine with no reader of its own is read through <c>INFORMATION_SCHEMA</c>.</summary>
     internal static ICatalogReader CatalogReaderOf(string engine, DbConnection connection, ISqlDialect dialect) => engine switch
     {
-        "sqlserver" => new SqlServerCatalogReader(connection, dialect),
-        "postgres" => new PostgresCatalogReader(connection, dialect),
-        "mysql" or "mariadb" => new MySqlCatalogReader(connection, dialect),
-        "oracle" => new OracleCatalogReader(connection, dialect),
-        "duckdb" => new DuckDbCatalogReader(connection, dialect),
+        EngineNames.SqlServer => new SqlServerCatalogReader(connection, dialect),
+        EngineNames.Postgres => new PostgresCatalogReader(connection, dialect),
+        EngineNames.MySql or EngineNames.MariaDb => new MySqlCatalogReader(connection, dialect),
+        EngineNames.Oracle => new OracleCatalogReader(connection, dialect),
+        EngineNames.DuckDb => new DuckDbCatalogReader(connection, dialect),
         _ => new InformationSchemaCatalogReader(connection, dialect),
     };
 }

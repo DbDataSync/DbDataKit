@@ -2,6 +2,7 @@ using DbDataKit.Jobs.Tests.Samples;
 using DbDataKit.Runner.Protocol.Server;
 using DbDataKit.Runner.Protocol.V1;
 using Grpc.Core;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataKit.Jobs.Tests;
 
@@ -35,7 +36,7 @@ public sealed class ConnectionSlotProtocolTests
     {
         Slot = slot,
         Connection = connection,
-        Engine = "sqlserver",
+        Engine = EngineNames.SqlServer,
         Role = role,
         Host = "db.example",
         Port = 1433,
@@ -59,7 +60,7 @@ public sealed class ConnectionSlotProtocolTests
         Assert.Equal(TaskEndState.Succeeded, result.End.State);
         Assert.Equal([("source", "sales_db", "default")], resolver.Asked);
         var grant = GrantReader.Last!;
-        Assert.Equal(("sales_db", "sqlserver", "db.example", 1433, "sales", "svc_run", "pw-default"), (grant.Connection, grant.Engine, grant.Host, grant.Port, grant.Database, grant.User, grant.Password));
+        Assert.Equal(("sales_db", EngineNames.SqlServer, "db.example", 1433, "sales", "svc_run", "pw-default"), (grant.Connection, grant.Engine, grant.Host, grant.Port, grant.Database, grant.User, grant.Password));
         Assert.DoesNotContain("pw-default", grant.ToString(), StringComparison.Ordinal);
         h.Host.Unregister(token);
     }
@@ -93,7 +94,7 @@ public sealed class ConnectionSlotProtocolTests
         // plan 33 SC24: an additive field of ResolveConnectionReply; a task that opens the connection itself reads TLS and timeouts from it (secret references only)
         using var h = new Harness(engine, remote: true);
         const string definition = "schema: connection/1\nname: storedb\nengine: postgres\nconnection_string: 'Host=db;Database=d'\ntls: { encrypt: false }\nauth: { mode: sql, user: u, password_secret: 'env:PW' }\n";
-        var resolver = new FakeResolver { Answer = (slot, connection, role) => new ConnectionGrant { Slot = slot, Connection = connection, Engine = "postgres", Role = role, AuthMode = "sql", User = "u", Password = "pw-1", Definition = definition } };
+        var resolver = new FakeResolver { Answer = (slot, connection, role) => new ConnectionGrant { Slot = slot, Connection = connection, Engine = EngineNames.Postgres, Role = role, AuthMode = "sql", User = "u", Password = "pw-1", Definition = definition } };
         var token = Grant(h, resolver, new Dictionary<string, string> { ["source"] = "storedb" });
         GrantReader.Last = null;
 

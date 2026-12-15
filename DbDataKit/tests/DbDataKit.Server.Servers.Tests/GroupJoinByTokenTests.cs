@@ -9,6 +9,7 @@ using DbDataKit.Web.Trust;
 using Grpc.Net.Client;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataKit.Server.Servers.Tests;
 
@@ -21,7 +22,7 @@ namespace DbDataKit.Server.Servers.Tests;
 /// </summary>
 public sealed class GroupJoinByTokenTests
 {
-    public static TheoryData<string> Engines => ["mssql", "postgres"];
+    public static TheoryData<string> Engines => [EngineNames.SqlServer, EngineNames.Postgres];
 
     private const string GatewayKey = "dbdatakit:gateway:state:session-key";
     private const string RunnerKey = "dbdatakit:runner:state:group-key";
@@ -91,11 +92,11 @@ public sealed class GroupJoinByTokenTests
             $"schemaVersion: 2\ntls: {{ mode: selfSigned }}\npublic:\n  listen: https://{host}:{ports.Public}\nflightsql:\n  listen: https://{host}:{ports.Flight}\nmanagement:\n  listen: https://{host}:{ports.Management}\n");
         File.WriteAllText(Path.Combine(directory, "config", "gateway", "auth.yaml"), "jwt:\n  signingKey: servers-e2e-signing-key-0123456789abcdef\n  audience: api://servers-e2e\n");
         // the server's address only: a pass-through session connects with the caller's login
-        var source = engine == "mssql"
+        var source = engine == EngineNames.SqlServer
             ? $"Data Source={server.HostAndPort()};Initial Catalog=master;Trust Server Certificate=True"
             : $"Host={server.Host};Port={server.Port};Database=postgres;SSL Mode=Disable";
         File.WriteAllText(Path.Combine(directory, "config", "connections", "engine.yaml"),
-            $"schema: connection/1\nname: engine\nengine: {(engine == "mssql" ? "sqlserver" : "postgres")}\nconnection_string: '{source.Replace("'", "''")}'\nextensions:\n  gateway:\n    pass_through: true\n");
+            $"schema: connection/1\nname: engine\nengine: {(engine == EngineNames.SqlServer ? EngineNames.SqlServer : EngineNames.Postgres)}\nconnection_string: '{source.Replace("'", "''")}'\nextensions:\n  gateway:\n    pass_through: true\n");
         return directory;
     }
 

@@ -22,7 +22,7 @@ public class StagedChangesStatementTests
     [Fact]
     public void The_statements_run_in_one_transaction_in_the_order_collapse_delete_update_insert()
     {
-        var set = Build("sqlserver");
+        var set = Build(EngineNames.SqlServer);
         Assert.True(set.Transactional);
         Assert.Equal(["apply_staged_changes:collapse", "apply_staged_changes:delete", "apply_staged_changes:update", "apply_staged_changes:insert"], set.Statements.Select(s => s.Id));
         Assert.Equal([WriteKind.Delete, WriteKind.Delete, WriteKind.Update, WriteKind.Insert], set.Statements.Select(s => s.Intent.Kind));
@@ -34,7 +34,7 @@ public class StagedChangesStatementTests
     [Fact]
     public void Sql_server_takes_update_from_join()
     {
-        var s = Build("sqlserver").Statements;
+        var s = Build(EngineNames.SqlServer).Statements;
         Assert.Equal("DELETE FROM [sch].[stg]\nWHERE [__Ordinal] NOT IN (SELECT last_seq FROM (SELECT MAX([__Ordinal]) AS last_seq FROM [sch].[stg] GROUP BY [id]) latest);", s[0].Text);
         Assert.Equal("DELETE FROM [sch].[tgt]\nWHERE EXISTS (SELECT 1 FROM [sch].[stg] src\n  WHERE src.[__Operation] = 'D'\n  AND src.[id] = [sch].[tgt].[id]);", s[1].Text);
         Assert.Equal("UPDATE tgt SET tgt.[name] = src.[name], tgt.[qty] = src.[qty]\nFROM [sch].[tgt] tgt\nJOIN [sch].[stg] src ON tgt.[id] = src.[id]\nWHERE src.[__Operation] <> 'D';", s[2].Text);
@@ -42,19 +42,19 @@ public class StagedChangesStatementTests
     }
 
     [Theory]
-    [InlineData("postgres", "UPDATE \"sch\".\"tgt\" tgt SET \"name\" = src.\"name\", \"qty\" = src.\"qty\"\nFROM \"sch\".\"stg\" src\nWHERE tgt.\"id\" = src.\"id\"\n  AND src.\"__Operation\" <> 'D'")]
-    [InlineData("duckdb", "UPDATE \"sch\".\"tgt\" tgt SET \"name\" = src.\"name\", \"qty\" = src.\"qty\"\nFROM \"sch\".\"stg\" src\nWHERE tgt.\"id\" = src.\"id\"\n  AND src.\"__Operation\" <> 'D'")]
-    [InlineData("mysql", "UPDATE `sch`.`tgt` tgt\nJOIN `sch`.`stg` src ON tgt.`id` = src.`id`\nSET tgt.`name` = src.`name`, tgt.`qty` = src.`qty`\nWHERE src.`__Operation` <> 'D'")]
-    [InlineData("oracle", "UPDATE \"sch\".\"tgt\" tgt\nSET (\"name\", \"qty\") = (SELECT src.\"name\", src.\"qty\" FROM \"sch\".\"stg\" src\n    WHERE src.\"id\" = tgt.\"id\"\n  AND src.\"__Operation\" <> 'D')\nWHERE EXISTS (SELECT 1 FROM \"sch\".\"stg\" src\n  WHERE src.\"id\" = tgt.\"id\"\n  AND src.\"__Operation\" <> 'D')")]
+    [InlineData(EngineNames.Postgres, "UPDATE \"sch\".\"tgt\" tgt SET \"name\" = src.\"name\", \"qty\" = src.\"qty\"\nFROM \"sch\".\"stg\" src\nWHERE tgt.\"id\" = src.\"id\"\n  AND src.\"__Operation\" <> 'D'")]
+    [InlineData(EngineNames.DuckDb, "UPDATE \"sch\".\"tgt\" tgt SET \"name\" = src.\"name\", \"qty\" = src.\"qty\"\nFROM \"sch\".\"stg\" src\nWHERE tgt.\"id\" = src.\"id\"\n  AND src.\"__Operation\" <> 'D'")]
+    [InlineData(EngineNames.MySql, "UPDATE `sch`.`tgt` tgt\nJOIN `sch`.`stg` src ON tgt.`id` = src.`id`\nSET tgt.`name` = src.`name`, tgt.`qty` = src.`qty`\nWHERE src.`__Operation` <> 'D'")]
+    [InlineData(EngineNames.Oracle, "UPDATE \"sch\".\"tgt\" tgt\nSET (\"name\", \"qty\") = (SELECT src.\"name\", src.\"qty\" FROM \"sch\".\"stg\" src\n    WHERE src.\"id\" = tgt.\"id\"\n  AND src.\"__Operation\" <> 'D')\nWHERE EXISTS (SELECT 1 FROM \"sch\".\"stg\" src\n  WHERE src.\"id\" = tgt.\"id\"\n  AND src.\"__Operation\" <> 'D')")]
     public void The_update_is_spelled_in_the_engines_own_join_form(string engine, string expected) =>
         Assert.Equal(expected, Build(engine).Statements[2].Text);
 
     [Theory]
-    [InlineData("sqlserver")]
-    [InlineData("postgres")]
-    [InlineData("mysql")]
-    [InlineData("oracle")]
-    [InlineData("duckdb")]
+    [InlineData(EngineNames.SqlServer)]
+    [InlineData(EngineNames.Postgres)]
+    [InlineData(EngineNames.MySql)]
+    [InlineData(EngineNames.Oracle)]
+    [InlineData(EngineNames.DuckDb)]
     public void No_engine_gets_a_merge_or_an_upsert_clause_and_no_value_is_in_the_text(string engine)
     {
         foreach (var s in Build(engine).Statements)
@@ -69,7 +69,7 @@ public class StagedChangesStatementTests
     [Fact]
     public void An_ordinal_slice_limits_the_delete_update_and_insert_but_not_the_collapse()
     {
-        var set = Build("postgres", new ScopedOptions { Marker = new OperationMarker(), Ordinal = new OrdinalRange(0, 100) });
+        var set = Build(EngineNames.Postgres, new ScopedOptions { Marker = new OperationMarker(), Ordinal = new OrdinalRange(0, 100) });
         Assert.Empty(set.Statements[0].Parameters);
         foreach (var s in set.Statements.Skip(1))
         {
@@ -82,7 +82,7 @@ public class StagedChangesStatementTests
     [Fact]
     public void The_oracle_form_binds_the_slice_in_both_subqueries_when_a_style_numbers_its_parameters()
     {
-        var set = Build("oracle", new ScopedOptions { Marker = new OperationMarker(), Ordinal = new OrdinalRange(0, 100) });
+        var set = Build(EngineNames.Oracle, new ScopedOptions { Marker = new OperationMarker(), Ordinal = new OrdinalRange(0, 100) });
         Assert.Equal(2, set.Statements[2].Parameters.Count); // a named style binds a repeated name once
     }
 
@@ -90,7 +90,7 @@ public class StagedChangesStatementTests
     public void A_table_of_key_columns_only_has_no_update()
     {
         var keysOnly = new TransferSchema([new TransferColumn("id", CanonicalType.Of(CanonicalKind.Int32), Nullable: false, IsKey: true)]);
-        var set = Build("sqlserver", schema: keysOnly);
+        var set = Build(EngineNames.SqlServer, schema: keysOnly);
         Assert.Equal(["apply_staged_changes:collapse", "apply_staged_changes:delete", "apply_staged_changes:insert"], set.Statements.Select(s => s.Id));
     }
 
@@ -103,7 +103,7 @@ public class StagedChangesStatementTests
             new TransferColumn("b", CanonicalType.Of(CanonicalKind.Int32), Nullable: false, IsKey: true),
             new TransferColumn("v", CanonicalType.String(10)),
         ]);
-        var s = Build("postgres", schema: composite).Statements;
+        var s = Build(EngineNames.Postgres, schema: composite).Statements;
         Assert.Contains("GROUP BY \"a\", \"b\"", s[0].Text);
         Assert.Contains("src.\"a\" = \"sch\".\"tgt\".\"a\" AND src.\"b\" = \"sch\".\"tgt\".\"b\"", s[1].Text);
         Assert.Contains("tgt.\"a\" = src.\"a\" AND tgt.\"b\" = src.\"b\"", s[2].Text);
@@ -113,22 +113,22 @@ public class StagedChangesStatementTests
     [Fact]
     public void The_sequence_column_is_named_by_the_request_and_defaults_to_the_ordinal()
     {
-        Assert.Contains("MAX(\"seq\")", Build("postgres", new ScopedOptions { Marker = new OperationMarker(), SequenceColumn = "seq" }).Statements[0].Text);
-        Assert.Contains("MAX(\"__Ordinal\")", Build("postgres").Statements[0].Text);
+        Assert.Contains("MAX(\"seq\")", Build(EngineNames.Postgres, new ScopedOptions { Marker = new OperationMarker(), SequenceColumn = "seq" }).Statements[0].Text);
+        Assert.Contains("MAX(\"__Ordinal\")", Build(EngineNames.Postgres).Statements[0].Text);
     }
 
     [Fact]
     public void A_request_without_a_marker_means_the_stage_operation_column_and_one_without_a_key_is_refused()
     {
-        Assert.Contains("src.\"__Operation\" = 'D'", Build("postgres", new ScopedOptions()).Statements[1].Text);
+        Assert.Contains("src.\"__Operation\" = 'D'", Build(EngineNames.Postgres, new ScopedOptions()).Statements[1].Text);
         var keyless = new TransferSchema([new TransferColumn("id", CanonicalType.Of(CanonicalKind.Int32)), new TransferColumn("name", CanonicalType.String(10))]);
-        Assert.Throws<ArgumentException>(() => Build("postgres", schema: keyless));
+        Assert.Throws<ArgumentException>(() => Build(EngineNames.Postgres, schema: keyless));
     }
 
     [Fact]
     public void The_matrix_knows_the_strategy_on_every_engine_and_the_sync_kind_resolves_to_it()
     {
-        foreach (var e in new[] { "duckdb", "sqlserver", "postgres", "mysql", "oracle", "fabric" })
+        foreach (var e in new[] { EngineNames.DuckDb, EngineNames.SqlServer, EngineNames.Postgres, EngineNames.MySql, EngineNames.Oracle, EngineNames.Fabric })
             Assert.True(StrategyMatrix.Builtin.Check(StrategyNames.ApplyStagedChanges, new EngineId(e)).Allowed, e);
         Assert.Equal(MatrixStatus.Reference, StrategyMatrix.Builtin.Entry(StrategyNames.ApplyStagedChanges, EngineId.DuckDb)!.Status);
         Assert.Equal(StrategyNames.ApplyStagedChanges, StrategyMatrix.Builtin.Resolve("ChangeApply"));

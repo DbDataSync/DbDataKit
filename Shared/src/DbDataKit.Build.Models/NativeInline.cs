@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Models;
 
@@ -66,7 +67,7 @@ public static class NativeInline
             string Ident(string s) => $@"(?:\[{Regex.Escape(s)}\]|""{Regex.Escape(s)}""|{Regex.Escape(s)})";
             var name = schema == "" ? Ident(table) : $@"{Ident(schema)}\s*\.\s*{Ident(table)}";
             var pattern = new Regex($@"(?<![\w\]""\.]){name}(?![\w\]""])(?<tail>\s+(?:AS\s+)?(?<alias>[A-Za-z_]\w*|\[[^\]]+\]|""[^""]+""))?", RegexOptions.IgnoreCase);
-            var quoted = engine == "postgres" ? $"\"{table}\"" : $"[{table}]";
+            var quoted = engine == EngineNames.Postgres ? $"\"{table}\"" : $"[{table}]";
             var hit = false;
             sql = pattern.Replace(sql, m =>
             {

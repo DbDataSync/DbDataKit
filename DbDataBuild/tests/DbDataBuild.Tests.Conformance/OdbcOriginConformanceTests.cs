@@ -3,6 +3,7 @@ using DbDataBuild.Cli;
 using DbDataBuild.Execution;
 using Npgsql;
 using Xunit;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Conformance;
 
@@ -15,7 +16,7 @@ namespace DbDataBuild.Tests.Conformance;
 [Trait("Group", "apply")]
 public class OdbcOriginConformanceTests
 {
-    public static TheoryData<string> Destinations => new() { "sqlserver", "postgres" };
+    public static TheoryData<string> Destinations => new() { EngineNames.SqlServer, EngineNames.Postgres };
 
     private const string Columns =
         "columns:\n" +
@@ -75,7 +76,7 @@ public class OdbcOriginConformanceTests
         public void Dispose() { try { Directory.Delete(dir, true); } catch (IOException) { } }
     }
 
-    private static string Sensitive(string name) => name == "postgres" ? "string_semantics:\n  case: sensitive\n  trailing_space: significant\n  collations:\n    default: { duckdb: NFC, postgres: C }\n" : "";
+    private static string Sensitive(string name) => name == EngineNames.Postgres ? "string_semantics:\n  case: sensitive\n  trailing_space: significant\n  collations:\n    default: { duckdb: NFC, postgres: C }\n" : "";
 
     private static async Task<Run> SetUp(string destination, string extraConfig = "", string legacyEngine = "readonly odbc")
     {
@@ -88,7 +89,7 @@ public class OdbcOriginConformanceTests
         Directory.CreateDirectory(run.Dir);
         run.Write("dbdatabuild.yml", $"defaults: {{connections: [{destination}]}}\ntracking: {{ connection: {destination} }}\nconnections:\n  legacy: {{ engine: {legacyEngine} }}\n{extraConfig}" + Sensitive(destination));
         // the driver manager and the driver have to work before anything is asked of the tool
-        try { await from.RowsAsync("SELECT 1"); await using var probe = await ReadSession.OpenAsync(LoginSettings.FromEnvironment("legacy", "odbc", Login.Read, v => v == "DBDATAKIT_BUILD_LEGACY_READ" ? run.Legacy : null).Settings!); }
+        try { await from.RowsAsync("SELECT 1"); await using var probe = await ReadSession.OpenAsync(LoginSettings.FromEnvironment("legacy", EngineNames.Odbc, Login.Read, v => v == "DBDATAKIT_BUILD_LEGACY_READ" ? run.Legacy : null).Settings!); }
         catch (Exception ex) when (DbDataKit.Connections.Odbc.OdbcPrerequisite.Describe(ex) is { } why) { await from.DisposeAsync(); await to.DisposeAsync(); Skip.If(true, $"The ODBC driver manager or the psqlodbc driver cannot be used on this machine: {why}."); }
         return run;
     }
@@ -112,19 +113,19 @@ public class OdbcOriginConformanceTests
         var q = e.QuoteIdent;
         string Text(string col, string type) => (e.Name, type) switch
         {
-            ("postgres", "BOOLEAN") => $"CASE WHEN {q(col)} IS NULL THEN NULL WHEN {q(col)} THEN '1' ELSE '0' END",
-            ("postgres", "TIMESTAMP") => $"to_char({q(col)}, 'YYYY-MM-DD HH24:MI:SS.US')",
-            ("postgres", "DATE") => $"to_char({q(col)}, 'YYYY-MM-DD')",
-            ("sqlserver", "BOOLEAN") => $"CAST({q(col)} AS VARCHAR(1))",
-            ("sqlserver", "TIMESTAMP") => $"CONVERT(VARCHAR(30), {q(col)}, 121)",
-            ("sqlserver", "DATE") => $"CONVERT(VARCHAR(10), {q(col)}, 23)",
-            ("sqlserver", _) => $"CAST({q(col)} AS NVARCHAR(100))",
+            (EngineNames.Postgres, "BOOLEAN") => $"CASE WHEN {q(col)} IS NULL THEN NULL WHEN {q(col)} THEN '1' ELSE '0' END",
+            (EngineNames.Postgres, "TIMESTAMP") => $"to_char({q(col)}, 'YYYY-MM-DD HH24:MI:SS.US')",
+            (EngineNames.Postgres, "DATE") => $"to_char({q(col)}, 'YYYY-MM-DD')",
+            (EngineNames.SqlServer, "BOOLEAN") => $"CAST({q(col)} AS VARCHAR(1))",
+            (EngineNames.SqlServer, "TIMESTAMP") => $"CONVERT(VARCHAR(30), {q(col)}, 121)",
+            (EngineNames.SqlServer, "DATE") => $"CONVERT(VARCHAR(10), {q(col)}, 23)",
+            (EngineNames.SqlServer, _) => $"CAST({q(col)} AS NVARCHAR(100))",
             _ => $"CAST({q(col)} AS VARCHAR(100))",
         };
         string[] cols = ["id", "small", "n", "ratio", "flag", "born", "seen", "price", "big", "code", "notes"];
         string[] types = ["BIGINT", "SMALLINT", "INTEGER", "DOUBLE", "BOOLEAN", "DATE", "TIMESTAMP", "DECIMAL", "DECIMAL", "VARCHAR", "VARCHAR"];
         var parts = cols.Select((c, i) => $"COALESCE({Text(c, types[i])}, '<null>')");
-        var concat = e.Name == "postgres" ? string.Join(" || '|' || ", parts) : string.Join(" + '|' + ", parts);
+        var concat = e.Name == EngineNames.Postgres ? string.Join(" || '|' || ", parts) : string.Join(" + '|' + ", parts);
         return await e.RowsAsync($"SELECT {concat} FROM {table} ORDER BY id");
     }
 
@@ -190,7 +191,7 @@ public class OdbcOriginConformanceTests
         run.Write("models/dst/summary.sql", "SELECT day, COUNT(*) AS n FROM dst.events GROUP BY day\n");
         await from.ExecAsync("CREATE SCHEMA src; CREATE TABLE src.events (id BIGINT NOT NULL, day DATE NOT NULL, v VARCHAR(20)); INSERT INTO src.events VALUES (1, '2026-03-01', 'a'), (2, '2026-03-02', 'b'), (3, '2026-03-03', 'c')");
         Deploy(run);
-        async Task<List<string>> Rows() => await to.RowsAsync(destination == "postgres" ? "SELECT CAST(id AS VARCHAR(10)) || ':' || v FROM dst.events ORDER BY id" : "SELECT CAST(id AS VARCHAR(10)) + ':' + v FROM dst.events ORDER BY id");
+        async Task<List<string>> Rows() => await to.RowsAsync(destination == EngineNames.Postgres ? "SELECT CAST(id AS VARCHAR(10)) || ':' || v FROM dst.events ORDER BY id" : "SELECT CAST(id AS VARCHAR(10)) + ':' + v FROM dst.events ORDER BY id");
         Assert.Equal(["1:a", "2:b", "3:c"], await Rows());
 
         var loads = File.ReadAllText(Path.Combine(run.Dir, "rendered", destination, "loads.yml"));
@@ -272,7 +273,7 @@ public class OdbcOriginConformanceTests
         Assert.Contains("id >= ? AND (id = ? OR id > ?)", text);
         Assert.Matches(@"parameter_order:", text);
         Ok(run.Cli("connection", "deploy", "--apply-plan", planFile), "apply");
-        Assert.Equal(["3:C", "4:D"], await to.RowsAsync(destination == "postgres" ? "SELECT CAST(id AS VARCHAR(10)) || ':' || code FROM dst.picked ORDER BY id" : "SELECT CAST(id AS VARCHAR(10)) + ':' + code FROM dst.picked ORDER BY id"));
+        Assert.Equal(["3:C", "4:D"], await to.RowsAsync(destination == EngineNames.Postgres ? "SELECT CAST(id AS VARCHAR(10)) || ':' || code FROM dst.picked ORDER BY id" : "SELECT CAST(id AS VARCHAR(10)) + ':' + code FROM dst.picked ORDER BY id"));
 
         // the native text is described by the driver without running it, and a declaration that disagrees is named
         run.Write("models/src/bad.yml", "name: src.bad\nkind:\n  native:\n    query: SELECT id, upper(code) AS code FROM src.items WHERE id >= ${project.min_id}\nconnections=: [legacy]\ngrain: [id]\ncolumns:\n  - {name: id, type: BIGINT, nullable: false}\n  - {name: code, type: INTEGER}\n");
@@ -350,7 +351,7 @@ public class OdbcOriginConformanceTests
     [SkippableFact]
     public async Task Max_parallel_on_an_odbc_origin_keeps_the_copies_that_run_together_to_that_many_sessions_there()
     {
-        using var run = await SetUp("sqlserver", "refresh:\n  plans:\n    fan: {}\n");
+        using var run = await SetUp(EngineNames.SqlServer, "refresh:\n  plans:\n    fan: {}\n");
         await using var to = run.Destination;
         await using var from = run.Origin;
         await from.ExecAsync("CREATE SCHEMA src");
@@ -365,13 +366,13 @@ public class OdbcOriginConformanceTests
         RefreshCommand.LimitsObserver = l => seen = l;
         try
         {
-            Ok(run.Cli("connection", "refresh", "sqlserver", "fan", "--parallel", "3"), "uncapped");
+            Ok(run.Cli("connection", "refresh", EngineNames.SqlServer, "fan", "--parallel", "3"), "uncapped");
             Assert.Equal(3, seen!.MostInUse("legacy"));
             var legacyFile = Path.Combine(run.Dir, "connections", "legacy.yaml");
             Assert.DoesNotContain("extensions:", File.ReadAllText(legacyFile));       // the connection has no settings of its own yet: the cap is the first
             File.AppendAllText(legacyFile, "extensions:\n  build:\n    max_parallel: 1\n");
             var clock = System.Diagnostics.Stopwatch.StartNew();
-            var capped = run.Cli("connection", "refresh", "sqlserver", "fan", "--parallel", "3");
+            var capped = run.Cli("connection", "refresh", EngineNames.SqlServer, "fan", "--parallel", "3");
             Ok(capped, "capped");
             Assert.Equal(1, seen!.MostInUse("legacy"));
             Assert.True(clock.Elapsed >= TimeSpan.FromSeconds(4.5), $"three reads of 1.5 s, one at a time, took {clock.Elapsed}");
@@ -386,7 +387,7 @@ public class OdbcOriginConformanceTests
         var driver = RequireDriver();
         await using var from = new PostgresEngine();
         await from.StartAsync();
-        var login = LoginSettings.FromEnvironment("legacy", "odbc", Login.Read, _ => OdbcValue(driver, from)).Settings!;
+        var login = LoginSettings.FromEnvironment("legacy", EngineNames.Odbc, Login.Read, _ => OdbcValue(driver, from)).Settings!;
         await using var session = await ReadSession.OpenAsync(login);
         var clock = System.Diagnostics.Stopwatch.StartNew();
         var ex = await Assert.ThrowsAnyAsync<Exception>(() => session.QueryFirstRowsAsync("SELECT count(*) FROM pg_sleep(8)", 1, 1));

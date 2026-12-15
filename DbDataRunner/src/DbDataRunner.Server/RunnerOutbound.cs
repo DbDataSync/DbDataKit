@@ -4,6 +4,7 @@ using DbDataKit.Outbound;
 using DbDataKit.Runner.Connections;
 using DbDataKit.State;
 using DbDataKit.Web.Trust;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataRunner.Server;
 
@@ -31,7 +32,7 @@ public static class RunnerOutbound
     // every engine the binding test opens: the providers read the host and port of a whole connection string
     internal static readonly ProviderRegistry Providers = new ProviderRegistry()
         .Register(new DbDataKit.Connections.SqlServer.SqlServerProvider()).Register(new DbDataKit.Connections.Postgres.PostgresProvider())
-        .Register(new DbDataKit.Connections.MySql.MySqlProvider(), "mariadb").Register(new DbDataKit.Connections.Oracle.OracleProvider());
+        .Register(new DbDataKit.Connections.MySql.MySqlProvider(), EngineNames.MariaDb).Register(new DbDataKit.Connections.Oracle.OracleProvider());
 
     /// <summary>
     /// The destination stored with a connection: the host of its <c>address:</c> (a SQL Server instance name after <c>\</c> is left out) and its port, or the engine's usual port. Null when the connection
@@ -44,10 +45,10 @@ public static class RunnerOutbound
         if (slash > 0) host = host[..slash];
         int? port = definition.Address.Port ?? definition.Engine?.ToLowerInvariant() switch
         {
-            "sqlserver" => 1433,
-            "postgres" => 5432,
-            "mysql" or "mariadb" => 3306,
-            "oracle" => 1521,
+            EngineNames.SqlServer => 1433,
+            EngineNames.Postgres => 5432,
+            EngineNames.MySql or EngineNames.MariaDb => 3306,
+            EngineNames.Oracle => 1521,
             _ => null,
         };
         return port is { } p ? new OutboundDestination(host.Trim().ToLowerInvariant(), p) : null;

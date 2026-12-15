@@ -1,4 +1,5 @@
 using Apache.Arrow;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataKit.Serving.Tests;
 
@@ -47,7 +48,7 @@ public class ServingContractTests
     {
         var admin = (await As("admin")).Caller;
         var reader = (await As("reader")).Caller;
-        var session = await _services.Sessions.OpenAsync(admin, "flightsql", TimeSpan.FromMinutes(5));
+        var session = await _services.Sessions.OpenAsync(admin, EngineNames.FlightSql, TimeSpan.FromMinutes(5));
         await _services.Sessions.SaveStateAsync(admin, session.Id, [1, 2, 3], TimeSpan.FromMinutes(5));
 
         Assert.Equal([1, 2, 3], (await _services.Sessions.GetAsync(admin, session.Id))!.State);
@@ -123,7 +124,7 @@ public class ServingContractTests
     [Fact]
     public void A_classified_backend_failure_carries_its_kind_and_the_fixed_sentence_a_protocol_shows()
     {
-        var failure = new DbDataKit.Connections.ConnectionFailure(DbDataKit.Connections.ConnectionFailureKind.Login, "18456", "sqlserver");
+        var failure = new DbDataKit.Connections.ConnectionFailure(DbDataKit.Connections.ConnectionFailureKind.Login, "18456", EngineNames.SqlServer);
         var error = new ServingBackendException(failure);
 
         Assert.Same(failure, error.Failure);

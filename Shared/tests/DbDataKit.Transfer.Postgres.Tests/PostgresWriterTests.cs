@@ -86,7 +86,7 @@ public class PostgresLiveTests
         await using var cmd = c.CreateCommand();
         cmd.CommandText = "SHOW server_version_num";
         var num = int.Parse((string)(await cmd.ExecuteScalarAsync(ct))!);
-        return new ConformanceEngine("postgres", DialectCatalog.For(EngineId.Postgres), new EngineVersion(num / 10000, num % 10000 / 100), async token =>
+        return new ConformanceEngine(EngineNames.Postgres, DialectCatalog.For(EngineId.Postgres), new EngineVersion(num / 10000, num % 10000 / 100), async token =>
         {
             var conn = new NpgsqlConnection(ConnectionString);
             await conn.OpenAsync(token);

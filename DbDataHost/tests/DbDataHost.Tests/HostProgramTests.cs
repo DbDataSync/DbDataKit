@@ -1,3 +1,4 @@
+using EngineNames = DbDataKit.Dialect.EngineNames;
 namespace DbDataHost.Tests;
 
 /// <summary>
@@ -270,7 +271,7 @@ public sealed class HostProgramTests : IDisposable
             $"and their state database in a PostgreSQL container the host starts (docker.io/library/postgres@{Digest}).", output.Trim());
         var settings = DbDataKit.Host.HostSettingsFile.Load(path);
         // by default the host starts the state database from the release's PostgreSQL image and makes every service's login itself
-        Assert.Equal("postgres", settings.State!.Engine);
+        Assert.Equal(EngineNames.Postgres, settings.State!.Engine);
         Assert.Equal($"docker.io/library/postgres@{Digest}", settings.State.Image);
         Assert.Equal(["console", "gateway", "runner", "workspace"], settings.Services.Select(s => s.Name));
         Assert.Equal($"ghcr.io/example/dbdatakit-runner@{Digest}", settings.Services.Single(s => s.Name == "runner").Image);
@@ -316,7 +317,7 @@ public sealed class HostProgramTests : IDisposable
         Assert.Contains("`images.state` is missing", error);
 
         // a state database the host cannot start
-        (code, _, error) = await Run("settings", "init", "--images", Images(), "--state-database", "sqlserver", "--settings", path);
+        (code, _, error) = await Run("settings", "init", "--images", Images(), "--state-database", EngineNames.SqlServer, "--settings", path);
         Assert.Equal(1, code);
         Assert.Contains("The state database 'sqlserver' is not one the host starts yet", error);
         (code, _, error) = await Run("settings", "init", "--images", Images(), "--state-database", "postgresql", "--settings", path);

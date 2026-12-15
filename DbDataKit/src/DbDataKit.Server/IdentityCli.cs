@@ -16,7 +16,7 @@ public static class IdentityCli
     public static Noun Noun(Func<string, string?>? environment) => new("identity", "The identity home on its own: who people are and what they may do, for every console and app",
     [
         new Verb("run", "Run the identity home: the OpenID Connect provider and the sign-in, with its own state, behind the firewall if you like", EffectClass.RepoFilesOnly,
-            "[--repo <identity directory>] [--listen https://<name>:<port>] [--public-url https://<name>:<port>] [--state-engine mssql|postgres --state-connection <connection string>]",
+            "[--repo <identity directory>] [--listen https://<name>:<port>] [--public-url https://<name>:<port>] [--state-engine sqlserver|postgres --state-connection <connection string>]",
             (args, context) => RunAsync(args, context, environment), DataSchemas.None),
         // a console pairs with the home like any server and administers it through its screens (13a U21): pair, clients, unpair
         .. PairingVerbs.Create(args => new PairingFiles(Path.Combine(DirectoryOf(CliArgs.Parse(args, new HashSet<string>(), new HashSet<string> { "repo" }), environment), "server.yaml"))),
@@ -36,7 +36,7 @@ public static class IdentityCli
                 var directory = DirectoryOf(args, environment);
                 return DbDataKit.State.Cli.StateTarget.From(IdentityHostSettings.ResolveState(directory, environment, args.Get("engine")), Path.Combine(directory, "state.db"), () => IdentityHostState.Secrets(directory, environment), IdentityHostSettings.SettingsFileIn(directory));
             },
-            IdentityHomeState.Modules, StateScope.Install, ["engine", "repo"], "[--engine mssql|postgres] [--repo <identity directory>]")
+            IdentityHomeState.Modules, StateScope.Install, ["engine", "repo"], "[--engine sqlserver|postgres] [--repo <identity directory>]")
         {
             ServerEnginesOnly = true,
             CommandOf = verb => $"dbdatakit-console identity state-{verb}",
@@ -62,7 +62,7 @@ public static class IdentityCli
         }
         if (parsed.Unknown.Count > 0 || parsed.Words.Count > 0)
         {
-            await context.Error.WriteLineAsync($"Unexpected: {string.Join(' ', parsed.Unknown.Concat(parsed.Words))}. Usage: identity run [--repo <identity directory>] [--listen https://<name>:<port>] [--public-url https://<name>:<port>] [--state-engine mssql|postgres --state-connection <connection string>]");
+            await context.Error.WriteLineAsync($"Unexpected: {string.Join(' ', parsed.Unknown.Concat(parsed.Words))}. Usage: identity run [--repo <identity directory>] [--listen https://<name>:<port>] [--public-url https://<name>:<port>] [--state-engine sqlserver|postgres --state-connection <connection string>]");
             return CliExit.Usage;
         }
         if (!Uri.TryCreate(parsed.Get("listen") ?? IdentityHostSettings.DefaultListen, UriKind.Absolute, out var listen) || listen.Scheme != Uri.UriSchemeHttps)

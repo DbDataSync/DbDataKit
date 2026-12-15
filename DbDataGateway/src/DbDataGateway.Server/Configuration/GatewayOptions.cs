@@ -1,5 +1,6 @@
 using DbDataKit.Config;
 using DbDataKit.Serving.FlightSql;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataGateway.Server.Configuration;
 
@@ -134,10 +135,10 @@ public sealed class GatewayOptions
 /// </summary>
 public sealed class GatewayStateOptions
 {
-    /// <summary><c>mssql</c> or <c>postgres</c>: the database server you name in <see cref="Connection"/>. Nothing named is refused at start.</summary>
+    /// <summary><c>sqlserver</c> or <c>postgres</c>: the database server you name in <see cref="Connection"/>. Nothing named is refused at start.</summary>
     public string Engine { get; set; } = "";
 
-    /// <summary>For <c>mssql</c> and <c>postgres</c>: the connection string, with the password as a secret reference (<c>Password=secret:state-db</c>). The Gateway needs a database of its own; a console on the same server uses another.</summary>
+    /// <summary>For <c>sqlserver</c> and <c>postgres</c>: the connection string, with the password as a secret reference (<c>Password=secret:state-db</c>). The Gateway needs a database of its own; a console on the same server uses another.</summary>
     public string Connection { get; set; } = "";
 
     /// <summary>Where the registry table is (<c>schema</c>, <c>prefix</c>, <c>file</c>).</summary>
@@ -724,7 +725,7 @@ public sealed class WorkerOptions
 public sealed class DataSourceOptions
 {
     /// <summary>"odbc", "sqlserver", "duckdb", "postgres" or "flightsql".</summary>
-    public string Provider { get; set; } = "odbc";
+    public string Provider { get; set; } = EngineNames.Odbc;
     // Not [Secret]: `config show` masks only the credential parts of a connection string (references stay visible).
     public string ConnectionString { get; set; } = "";
 

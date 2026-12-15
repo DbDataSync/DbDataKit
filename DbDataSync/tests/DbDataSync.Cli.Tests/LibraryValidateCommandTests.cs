@@ -3,6 +3,7 @@ using DbDataKit.Sync.Core.Config;
 using DbDataKit.Config.Git;
 using DbDataSync.Libraries;
 using Microsoft.Data.SqlClient;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataSync.Cli.Tests;
 
@@ -93,7 +94,7 @@ public sealed class LibraryValidateCommandTests : IDisposable
         });
 
         var exitCode = await LibraryCommand.RunAsync(
-            ["validate", "duckdb", "--connection", "duckdb-conn", "--repo", _root]);
+            ["validate", EngineNames.DuckDb, "--connection", "duckdb-conn", "--repo", _root]);
 
         // DuckDbDriver.StagingProviders/.Writers are both empty — the phase's own explicit "not built"
         // boundary (only a static IL-surface check applies to DuckDb, not the deep, connection-scoped

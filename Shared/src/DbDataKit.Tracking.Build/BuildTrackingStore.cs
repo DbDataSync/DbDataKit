@@ -18,7 +18,7 @@ public sealed class BuildTrackingStore(StateDatabase database) : IStateTrackingS
 
     private string Bin(string column) => database.Dialect.Engine switch
     {
-        StateEngineIds.MsSql => $"{column} COLLATE Latin1_General_BIN2",
+        StateEngineIds.SqlServer => $"{column} COLLATE Latin1_General_BIN2",
         StateEngineIds.Postgres => $"{column} COLLATE \"C\"",
         _ => column,
     };

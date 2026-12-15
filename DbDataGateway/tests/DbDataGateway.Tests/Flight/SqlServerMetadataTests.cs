@@ -9,6 +9,7 @@ using DbDataGateway.Tests.Support;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.Data.SqlClient;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataGateway.Tests.Flight;
 
@@ -60,7 +61,7 @@ public sealed class SqlServerMetadataTests : IAsyncLifetime
             ["Gateway:Management:Enabled"] = "false",   // the management API is https only and on by default (plan 33 D15); not the subject here
             ["Gateway:DataDirectory"] = _dir,
             ["Gateway:Compression:Mode"] = "None",
-            ["Gateway:DataSources:sql:Provider"] = "sqlserver",
+            ["Gateway:DataSources:sql:Provider"] = EngineNames.SqlServer,
             ["Gateway:DataSources:sql:ConnectionString"] = Connection,
             ["Gateway:DataSources:sql:Classifier"] = "off",
         };

@@ -10,7 +10,7 @@ public class MySqlTests
 
     private static ConnectionContext Ctx(Action<ConnectionDefinition>? edit = null, ResolvedLogin? login = null)
     {
-        var d = new ConnectionDefinition { Name = "my", Engine = "mysql", Address = new AddressSpec { Host = "db1", Port = 3306, Database = "dw" } };
+        var d = new ConnectionDefinition { Name = "my", Engine = EngineNames.MySql, Address = new AddressSpec { Host = "db1", Port = 3306, Database = "dw" } };
         edit?.Invoke(d);
         return new ConnectionContext { Definition = d, Login = login };
     }

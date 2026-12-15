@@ -5,6 +5,7 @@ using DbDataBuild.Models;
 using DbDataBuild.Planning;
 using DbDataBuild.State;
 using DbDataBuild.Targets.Ddl;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Cli;
 
@@ -35,7 +36,7 @@ internal static class ReportCommand
         var ddl = TrackingDdl.For(scope.Engine);
         string C(string n) => ddl.Quote(n);
         string T(string t) => $"{C(schema)}.{C(t)}";
-        string Top(string cols, string from, string order) => scope.Engine == "postgres" ? $"SELECT {cols} FROM {from} WHERE {C("connection")} = @connection ORDER BY {order} LIMIT {last}" : $"SELECT TOP ({last}) {cols} FROM {from} WHERE {C("connection")} = @connection ORDER BY {order}";
+        string Top(string cols, string from, string order) => scope.Engine == EngineNames.Postgres ? $"SELECT {cols} FROM {from} WHERE {C("connection")} = @connection ORDER BY {order} LIMIT {last}" : $"SELECT TOP ({last}) {cols} FROM {from} WHERE {C("connection")} = @connection ORDER BY {order}";
         var byConnection = new[] { new GateParameter("connection", System.Data.DbType.String, scope.Connection) };
 
         return Task.Run(async () =>

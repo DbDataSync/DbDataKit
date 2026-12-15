@@ -1,3 +1,5 @@
+using EngineNames = DbDataKit.Dialect.EngineNames;
+
 namespace DbDataBuild.Targets.Rules;
 
 /// <summary>
@@ -35,9 +37,9 @@ public static class FunctionTemplates
     public const string DateTruncUnits = "date-trunc-units";
     public const string DateDiffUnits = "date-diff-units";
 
-    private static readonly string[] SqlServer = ["sqlserver", "fabric"];
-    private static readonly string[] Postgres = ["postgres"];
-    private static readonly string[] Both = ["sqlserver", "fabric", "postgres"];
+    private static readonly string[] SqlServer = [EngineNames.SqlServer, EngineNames.Fabric];
+    private static readonly string[] Postgres = [EngineNames.Postgres];
+    private static readonly string[] Both = [EngineNames.SqlServer, EngineNames.Fabric, EngineNames.Postgres];
 
     private const string SmallArgument = "abs(__0) < 0.001";
     private const string NearlyExact = "agrees to about 13 significant digits (an expression of EXP and LOG, where DuckDB calls the C library); outside the range of EXP (an argument beyond about 709) the engine raises an overflow where DuckDB gives Infinity";

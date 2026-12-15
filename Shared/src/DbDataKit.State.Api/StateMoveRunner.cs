@@ -128,7 +128,7 @@ internal sealed class StateMoveRunner(StateManagementOptions options, Action<Sta
         JsonNode? parsed;
         try { parsed = string.IsNullOrWhiteSpace(body) ? null : JsonNode.Parse(body); }
         catch (System.Text.Json.JsonException) { return Refuse(400, "The body is not JSON."); }
-        if (parsed is not JsonObject request) return Refuse(400, "The body is {\"engine\": \"postgres|mssql\", \"connection\": \"... Password=secret:name\", \"dry_run\": false}.");
+        if (parsed is not JsonObject request) return Refuse(400, "The body is {\"engine\": \"postgres|sqlserver\", \"connection\": \"... Password=secret:name\", \"dry_run\": false}.");
         foreach (var (key, value) in request)
             if (key is not ("engine" or "connection" or "schema" or "prefix" or "dry_run"))
                 return Refuse(400, $"'{key}' is not a setting of the call (engine, connection, schema, prefix, dry_run).");
@@ -297,11 +297,11 @@ internal sealed class StateMoveRunner(StateManagementOptions options, Action<Sta
     /// <summary>The target of the body as an endpoint: SQL Server or PostgreSQL, a connection string whose credentials are secret references (a password written out is refused, it would be in the audit and the log).</summary>
     private static StateEndpoint ParseTarget(string? engine, string? connection, string? schema, string? prefix, StateSettings basis)
     {
-        if (string.IsNullOrWhiteSpace(engine)) throw new ArgumentException("The engine is needed: mssql or postgres.");
+        if (string.IsNullOrWhiteSpace(engine)) throw new ArgumentException("The engine is needed: sqlserver or postgres.");
         var settings = new StateSettings(engine, connection) { Namespaces = basis.Namespaces, Retention = basis.Retention, Housekeeping = basis.Housekeeping };
         try { _ = settings.EngineId; }
         catch (InvalidOperationException ex) { throw new ArgumentException(ex.Message, ex); }
-        if (settings.IsSqlite) throw new ArgumentException($"The engine is {engine}: a service's state is on SQL Server or PostgreSQL, never on SQLite; send mssql or postgres.");
+        if (settings.IsSqlite) throw new ArgumentException($"The engine is {engine}: a service's state is on SQL Server or PostgreSQL, never on SQLite; send sqlserver or postgres.");
 
         if (string.IsNullOrWhiteSpace(connection)) throw new ArgumentException($"The connection is needed for {engine}: a connection string whose password is a secret reference (Password=secret:state-db).");
         if (ConnectionStringReferences.CredentialValues(connection).Count > 0)

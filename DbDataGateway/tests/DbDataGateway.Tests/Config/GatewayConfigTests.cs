@@ -4,6 +4,7 @@ using DbDataKit.Config.Yaml;
 using DbDataGateway.Data;
 using DbDataGateway.Server.Configuration;
 using DbDataGateway.Server.Data;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataGateway.Tests.Config;
 
@@ -236,7 +237,7 @@ public sealed class SchemaVersionTests
         var root = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["Gateway:schemaversion"] = "1",
-            ["Gateway:DataSources:ro:Provider"] = "duckdb",
+            ["Gateway:DataSources:ro:Provider"] = EngineNames.DuckDb,
             ["Gateway:DataSources:ro:ConnectionString"] = "x",
         }).Build();
         var load = GatewayConfig.Load(root);
@@ -245,7 +246,7 @@ public sealed class SchemaVersionTests
         root = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["Gateway:SCHEMAVERSION"] = "2",
-            ["Gateway:DataSources:ro:Provider"] = "duckdb",
+            ["Gateway:DataSources:ro:Provider"] = EngineNames.DuckDb,
             ["Gateway:DataSources:ro:ConnectionString"] = "x",
         }).Build();
         Assert.Equal(ClassifierMode.Strict, GatewayConfig.Load(root).Value!.DataSources["ro"].Classifier);
@@ -353,7 +354,7 @@ public sealed class ProviderTableTests
 
         var passThrough = GatewayConfigValidator.KnownProviders.Where(name =>
         {
-            try { registry.Get(name).Composer.ApplyPassThroughCredentials(name == "odbc" ? "Driver={X};Server=a" : "Server=a;Database=b", "u", DbDataKit.Secrets.SecretValue.From("p")); return true; }
+            try { registry.Get(name).Composer.ApplyPassThroughCredentials(name == EngineNames.Odbc ? "Driver={X};Server=a" : "Server=a;Database=b", "u", DbDataKit.Secrets.SecretValue.From("p")); return true; }
             catch (DbDataKit.Connections.ConnectionPolicyException) { return false; }
         });
         Assert.Equal(GatewayConfigValidator.PassThroughProviders.Order(), passThrough.Order());

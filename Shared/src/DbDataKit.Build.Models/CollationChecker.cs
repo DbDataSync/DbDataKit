@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using DbDataBuild.Core;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Models;
 
@@ -15,7 +16,7 @@ public sealed record CollationTraits(CaseSensitivity? Case, AccentSensitivity? A
 /// </summary>
 public static class CollationTraitsParser
 {
-    public const string DuckDb = "duckdb";
+    public const string DuckDb = EngineNames.DuckDb;
 
     public static CollationTraits Parse(string engine, string name) => engine switch
     {

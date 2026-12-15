@@ -11,7 +11,7 @@ public sealed class StateGrantsTests : IDisposable
 
     private static StateModule Module(string name, params string[] extra) => new(name, StateScopeKind.Install, [$"CREATE TABLE {{table:item}} (id {{{{key}}}} PRIMARY KEY, label {{{{text}}}} NULL);", .. extra]);
 
-    public static TheoryData<string> ServerEngines => [StateEngineIds.MsSql, StateEngineIds.Postgres];
+    public static TheoryData<string> ServerEngines => [StateEngineIds.SqlServer, StateEngineIds.Postgres];
 
     /// <summary>The database's connection string logging in as <paramref name="login"/>.</summary>
     private static string LimitedConnection(TestStateDatabase location, string login, string password) => location.ConnectionWith(user: login, password: password);

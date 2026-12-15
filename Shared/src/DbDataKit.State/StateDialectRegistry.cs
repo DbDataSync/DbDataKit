@@ -62,7 +62,7 @@ public sealed class StateDialectRegistry
             ? dialect
             : throw new InvalidOperationException(
                 $"Unknown state engine '{engine}'. Built-in engines are '{StateEngineIds.Sqlite}', " +
-                $"'{StateEngineIds.MsSql}' and '{StateEngineIds.Postgres}'; anything else must be " +
+                $"'{StateEngineIds.SqlServer}' and '{StateEngineIds.Postgres}'; anything else must be " +
                 "registered by a compiled StateDialect plugin before this is asked for.");
 
     public bool TryGet(string engine, [NotNullWhen(true)] out StateDialect? dialect) =>

@@ -54,7 +54,7 @@ public sealed class StateDialectRegistryTests
 
     [Theory]
     [InlineData(StateEngineIds.Sqlite, typeof(SqliteStateDialect))]
-    [InlineData(StateEngineIds.MsSql, typeof(MsSqlStateDialect))]
+    [InlineData(StateEngineIds.SqlServer, typeof(MsSqlStateDialect))]
     [InlineData(StateEngineIds.Postgres, typeof(PostgresStateDialect))]
     public void TheThreeBuiltIns_ResolveByTheirStringId(string engine, Type expectedType)
     {
@@ -71,7 +71,7 @@ public sealed class StateDialectRegistryTests
 
         Assert.Contains("not.a.real.engine", ex.Message);
         Assert.Contains(StateEngineIds.Sqlite, ex.Message);
-        Assert.Contains(StateEngineIds.MsSql, ex.Message);
+        Assert.Contains(StateEngineIds.SqlServer, ex.Message);
         Assert.Contains(StateEngineIds.Postgres, ex.Message);
     }
 

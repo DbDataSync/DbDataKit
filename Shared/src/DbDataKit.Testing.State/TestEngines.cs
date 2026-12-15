@@ -18,7 +18,7 @@ public static class TestEngines
 
     public const string Postgres = TestStateEngines.Postgres;
 
-    public const string MsSql = TestStateEngines.MsSql;
+    public const string SqlServer = TestStateEngines.SqlServer;
 
     public const string Sqlite = TestStateEngines.Sqlite;
 
@@ -48,7 +48,7 @@ public static class TestEngines
     public static TheoryData<string> OlderServers => [.. OlderServerNames];
 
     /// <summary>
-    /// The server engines as a settings file and a command line name them (<c>postgres</c>, <c>mssql</c>), for a theory whose test writes the
+    /// The server engines as a settings file and a command line name them (<c>postgres</c>, <c>sqlserver</c>), for a theory whose test writes the
     /// engine into a product's settings or passes it to a command (<c>state move --to-engine</c>).
     /// </summary>
     public static TheoryData<string> ServerNames => [.. TestStateEngines.ServerSettingNames];

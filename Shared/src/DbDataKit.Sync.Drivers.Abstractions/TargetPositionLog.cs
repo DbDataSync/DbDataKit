@@ -3,6 +3,7 @@ using System.Data.Common;
 using System.Globalization;
 using DbDataKit.Sync.Core.Config;
 using DbDataKit.Sync.Core.Sql;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataKit.Sync.Drivers.Abstractions;
 
@@ -61,10 +62,10 @@ public sealed class TargetPositionLog(PositionLogEngine engine)
     /// <summary>The words an identity of the copy names the engine by.</summary>
     public static string EngineWord(PositionLogEngine engine) => engine switch
     {
-        PositionLogEngine.SqlServer => "sqlserver",
-        PositionLogEngine.Postgres => "postgres",
-        PositionLogEngine.MySql => "mysql",
-        _ => "oracle",
+        PositionLogEngine.SqlServer => EngineNames.SqlServer,
+        PositionLogEngine.Postgres => EngineNames.Postgres,
+        PositionLogEngine.MySql => EngineNames.MySql,
+        _ => EngineNames.Oracle,
     };
 
     private bool Oracle => Engine == PositionLogEngine.Oracle;

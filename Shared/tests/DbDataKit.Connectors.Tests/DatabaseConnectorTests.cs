@@ -3,6 +3,7 @@ using Apache.Arrow.Types;
 using DbDataKit.Connections.Api;
 using DbDataKit.Connections.Api.Database;
 using DbDataKit.Secrets;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataKit.Connectors.Tests;
 
@@ -14,7 +15,7 @@ public sealed class DatabaseConnectorTests
 {
     private static ConnectionContext DuckDb(string file, AccessMode access = AccessMode.Readwrite) => new()
     {
-        Definition = new ConnectionDefinition { Name = "warehouse", Engine = "duckdb", Access = access, Address = new AddressSpec { Database = file } },
+        Definition = new ConnectionDefinition { Name = "warehouse", Engine = EngineNames.DuckDb, Access = access, Address = new AddressSpec { Database = file } },
     };
 
     private static async IAsyncEnumerable<RecordBatch> Batches(params RecordBatch[] batches)
@@ -53,7 +54,7 @@ public sealed class DatabaseConnectorTests
         {
             await using (var db = await DatabaseConnector.OpenAsync(DuckDb(file)))
             {
-                Assert.Equal("duckdb", db.Engine);
+                Assert.Equal(EngineNames.DuckDb, db.Engine);
                 await db.ExecuteAsync(new DatabaseCommand("create table orders (id integer primary key, name varchar, amount decimal(10,2), placed date, changed timestamp, paid boolean, note blob)"));
                 Assert.Equal(3, await db.WriteAsync(new DatabaseTable(null, "orders"), Batches(Orders([1, 2], ["Ada", null], [10.50m, 0m]), Orders([3], ["Ben"], [7.25m]))));
                 Assert.Equal(1, await db.ExecuteAsync(new DatabaseCommand("update orders set placed = $placed, paid = true, note = $note where id = $id",
@@ -132,29 +133,29 @@ public sealed class DatabaseConnectorTests
     [Fact]
     public async Task An_engine_no_shipped_connector_opens_is_refused_naming_the_ones_that_are()
     {
-        var context = new ConnectionContext { Definition = new ConnectionDefinition { Name = "lake", Engine = "snowflake" } };
+        var context = new ConnectionContext { Definition = new ConnectionDefinition { Name = "lake", Engine = EngineNames.Snowflake } };
         var refused = await Assert.ThrowsAsync<ConnectionApiException>(() => DatabaseConnector.OpenAsync(context));
         Assert.Equal(ConnectionApiFailureKind.Unsupported, refused.Failure.Kind);
-        Assert.Contains("sqlserver", refused.Message, StringComparison.Ordinal);
+        Assert.Contains(EngineNames.SqlServer, refused.Message, StringComparison.Ordinal);
     }
 
     // ---- against the test engines ----
 
-    public static TheoryData<string> Engines => new() { "sqlserver", "postgres", "mysql", "oracle" };
+    public static TheoryData<string> Engines => new() { EngineNames.SqlServer, EngineNames.Postgres, EngineNames.MySql, EngineNames.Oracle };
 
     private static (string Variable, string Profile) Server(string engine) => engine switch
     {
-        "sqlserver" => ("DBDATAKIT_TEST_SQLSERVER", "mssql"),
-        "postgres" => ("DBDATAKIT_TEST_POSTGRES", "postgres"),
-        "mysql" => ("DBDATAKIT_TEST_MYSQL", "mysql"),
-        _ => ("DBDATAKIT_TEST_ORACLE", "oracle"),
+        EngineNames.SqlServer => ("DBDATAKIT_TEST_SQLSERVER", "mssql"),
+        EngineNames.Postgres => ("DBDATAKIT_TEST_POSTGRES", EngineNames.Postgres),
+        EngineNames.MySql => ("DBDATAKIT_TEST_MYSQL", EngineNames.MySql),
+        _ => ("DBDATAKIT_TEST_ORACLE", EngineNames.Oracle),
     };
 
     private static (string Create, string Query, string Update, string Drop) Sql(string engine, string table) => engine switch
     {
-        "sqlserver" => ($"create table [{table}] (id int primary key, name nvarchar(40) null, amount decimal(10,2) null)", $"select id, name, amount from [{table}] where id >= @min order by id", $"update [{table}] set name = @name where id = @id", $"drop table [{table}]"),
-        "postgres" => ($"create table \"{table}\" (id int primary key, name varchar(40) null, amount numeric(10,2) null)", $"select id, name, amount from \"{table}\" where id >= @min order by id", $"update \"{table}\" set name = @name where id = @id", $"drop table \"{table}\""),
-        "mysql" => ($"create table `{table}` (id int primary key, name varchar(40) null, amount decimal(10,2) null)", $"select id, name, amount from `{table}` where id >= @min order by id", $"update `{table}` set name = @name where id = @id", $"drop table `{table}`"),
+        EngineNames.SqlServer => ($"create table [{table}] (id int primary key, name nvarchar(40) null, amount decimal(10,2) null)", $"select id, name, amount from [{table}] where id >= @min order by id", $"update [{table}] set name = @name where id = @id", $"drop table [{table}]"),
+        EngineNames.Postgres => ($"create table \"{table}\" (id int primary key, name varchar(40) null, amount numeric(10,2) null)", $"select id, name, amount from \"{table}\" where id >= @min order by id", $"update \"{table}\" set name = @name where id = @id", $"drop table \"{table}\""),
+        EngineNames.MySql => ($"create table `{table}` (id int primary key, name varchar(40) null, amount decimal(10,2) null)", $"select id, name, amount from `{table}` where id >= @min order by id", $"update `{table}` set name = @name where id = @id", $"drop table `{table}`"),
         _ => ($"create table \"{table}\" (\"id\" number(10) primary key, \"name\" varchar2(40) null, \"amount\" number(10,2) null)", $"select \"id\", \"name\", \"amount\" from \"{table}\" where \"id\" >= :min order by \"id\"", $"update \"{table}\" set \"name\" = :name where \"id\" = :id", $"drop table \"{table}\""),
     };
 
@@ -165,10 +166,10 @@ public sealed class DatabaseConnectorTests
         var (variable, profile) = Server(engine);
         var connectionString = Support.Var(variable, profile);
         // the MySQL variable names the server; the database the tests use is its own variable
-        if (engine == "mysql") connectionString += ";Database=" + Support.Var("DBDATAKIT_TEST_MYSQL_DB", profile);
+        if (engine == EngineNames.MySql) connectionString += ";Database=" + Support.Var("DBDATAKIT_TEST_MYSQL_DB", profile);
         var context = new ConnectionContext
         {
-            Definition = new ConnectionDefinition { Name = "warehouse", Engine = engine, Tls = engine == "sqlserver" ? new TlsSpec { TrustServerCertificate = true } : new TlsSpec { Encrypt = false, Verify = false } },
+            Definition = new ConnectionDefinition { Name = "warehouse", Engine = engine, Tls = engine == EngineNames.SqlServer ? new TlsSpec { TrustServerCertificate = true } : new TlsSpec { Encrypt = false, Verify = false } },
             Login = new ResolvedLogin(LoginRole.Default, AuthMode.Sql, "env:" + variable) { ConnectionString = SecretValue.From(connectionString) },
         };
         var table = "api_" + Guid.NewGuid().ToString("N")[..10];
@@ -210,12 +211,12 @@ public sealed class DatabaseConnectorTests
         var connectionString = Support.Var("DBDATAKIT_TEST_MSSQL_ODBC", "mssql");
         var context = new ConnectionContext
         {
-            Definition = new ConnectionDefinition { Name = "warehouse", Engine = "odbc", Tls = new TlsSpec { TrustServerCertificate = true } },
+            Definition = new ConnectionDefinition { Name = "warehouse", Engine = EngineNames.Odbc, Tls = new TlsSpec { TrustServerCertificate = true } },
             Login = new ResolvedLogin(LoginRole.Default, AuthMode.Sql, "env:DBDATAKIT_TEST_MSSQL_ODBC") { ConnectionString = SecretValue.From(connectionString) },
         };
         var table = "api_odbc_" + Guid.NewGuid().ToString("N")[..10];
         await using var db = await DatabaseConnector.OpenAsync(context);
-        Assert.Equal("odbc", db.Engine);
+        Assert.Equal(EngineNames.Odbc, db.Engine);
         await db.ExecuteAsync(new DatabaseCommand($"create table [{table}] (id int primary key, name nvarchar(40) null, amount decimal(10,2) null)"));
         try
         {
@@ -253,11 +254,11 @@ public sealed class DatabaseConnectorTests
         var connectionString = Support.Var("DBDATAKIT_TEST_FLIGHT", "flight");
         var context = new ConnectionContext
         {
-            Definition = new ConnectionDefinition { Name = "lake", Engine = "flightsql" },
+            Definition = new ConnectionDefinition { Name = "lake", Engine = EngineNames.FlightSql },
             Login = new ResolvedLogin(LoginRole.Default, AuthMode.Sql, "env:DBDATAKIT_TEST_FLIGHT") { ConnectionString = SecretValue.From(connectionString) },
         };
         await using var db = await DatabaseConnector.OpenAsync(context);
-        Assert.Equal("flightsql", db.Engine);
+        Assert.Equal(EngineNames.FlightSql, db.Engine);
         // sqlflite binds a prepared statement's parameters as text, so the query casts it
         await using (var result = await db.QueryAsync(new DatabaseCommand("select n, 'row ' || cast(n as varchar) as label from range(5) t(n) where n >= cast(@min as bigint) order by n", new Dictionary<string, object?> { ["min"] = 2 }), batchRows: 2))
         {

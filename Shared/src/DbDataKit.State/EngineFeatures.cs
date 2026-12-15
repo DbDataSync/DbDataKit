@@ -72,7 +72,7 @@ public static class EngineFeatures
     /// <summary>What the feature is on each engine, for a message: <c>SQL Server 2025's vector type</c>.</summary>
     public static string Means(EngineFeature feature, string engine) => (feature, engine) switch
     {
-        (EngineFeature.Vector, StateEngineIds.MsSql) => "SQL Server 2025's vector type",
+        (EngineFeature.Vector, StateEngineIds.SqlServer) => "SQL Server 2025's vector type",
         (EngineFeature.Vector, StateEngineIds.Postgres) => "the pgvector extension",
         (EngineFeature.Vector, _) => "vector columns and search",
         _ => Name(feature),
@@ -85,7 +85,7 @@ public static class EngineFeatures
         foreach (var feature in Enum.GetValues<EngineFeature>())
             statuses[feature] = (feature, engine) switch
             {
-                (EngineFeature.Vector, StateEngineIds.MsSql) => MajorOf(version) >= SqlServerVectorMajor ? FeatureStatus.Enabled : FeatureStatus.Missing,
+                (EngineFeature.Vector, StateEngineIds.SqlServer) => MajorOf(version) >= SqlServerVectorMajor ? FeatureStatus.Enabled : FeatureStatus.Missing,
                 (EngineFeature.Vector, StateEngineIds.Postgres) => postgresVector,
                 _ => FeatureStatus.Missing,
             };
@@ -101,7 +101,7 @@ public static class EngineFeatures
         var found = engineName ?? engine;
         var fix = (feature, engine) switch
         {
-            (EngineFeature.Vector, StateEngineIds.MsSql) => "use SQL Server 2025 or later for this install, or pick another engine (PostgreSQL with pgvector)",
+            (EngineFeature.Vector, StateEngineIds.SqlServer) => "use SQL Server 2025 or later for this install, or pick another engine (PostgreSQL with pgvector)",
             (EngineFeature.Vector, StateEngineIds.Postgres) => "install the pgvector extension on the server (the package for your PostgreSQL version, or the pgvector/pgvector image) so that CREATE EXTENSION vector works, or pick another engine for this install",
             (EngineFeature.Vector, _) => "pick SQL Server 2025 or later, or PostgreSQL with pgvector, for this install",
             _ => $"use an engine that has {Name(feature)}",
@@ -115,7 +115,7 @@ public static class EngineFeatures
         var major = MajorOf(version);
         var name = engine switch
         {
-            StateEngineIds.MsSql => major switch { 17 => "SQL Server 2025", 16 => "SQL Server 2022", 15 => "SQL Server 2019", 14 => "SQL Server 2017", 13 => "SQL Server 2016", > 0 => $"SQL Server {major}.x", _ => "SQL Server" },
+            StateEngineIds.SqlServer => major switch { 17 => "SQL Server 2025", 16 => "SQL Server 2022", 15 => "SQL Server 2019", 14 => "SQL Server 2017", 13 => "SQL Server 2016", > 0 => $"SQL Server {major}.x", _ => "SQL Server" },
             StateEngineIds.Postgres => major > 0 ? $"PostgreSQL {major}" : "PostgreSQL",
             _ => "SQLite",
         };
@@ -136,7 +136,7 @@ public static class EngineFeatures
         {
             switch (engine)
             {
-                case StateEngineIds.MsSql:
+                case StateEngineIds.SqlServer:
                     return Judge(engine, Convert.ToString(Scalar(connection, "SELECT CAST(SERVERPROPERTY('ProductVersion') AS nvarchar(64));"), CultureInfo.InvariantCulture));
                 case StateEngineIds.Postgres:
                     var number = Convert.ToInt32(Scalar(connection, "SHOW server_version_num;"), CultureInfo.InvariantCulture);

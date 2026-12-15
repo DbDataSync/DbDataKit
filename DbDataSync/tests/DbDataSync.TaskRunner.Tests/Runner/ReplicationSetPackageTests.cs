@@ -5,6 +5,7 @@ using DbDataKit.Sync.Core.Config;
 using DbDataKit.Sync.Core.Secrets;
 using DbDataSync.TaskRunner.Runner;
 using Xunit;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataSync.TaskRunner.Tests.Runner;
 
@@ -97,7 +98,7 @@ public sealed class ReplicationSetPackageTests : IDisposable
         Assert.Equal("*/15 * * * *", orders.Schedule.Cron);
         Assert.Equal(TimeSpan.FromSeconds(30), built.Manifest.Tasks.Single(t => t.Name == "events").Schedule.Every);
         Assert.Equal(["crm_src", "dwh"], orders.Connections.Select(c => c.Name));
-        Assert.Equal(["sqlserver", "postgres"], orders.Connections.Select(c => c.Kind));     // the engine ids the runner's connections have
+        Assert.Equal([EngineNames.SqlServer, EngineNames.Postgres], orders.Connections.Select(c => c.Kind));     // the engine ids the runner's connections have
         Assert.All(orders.Connections, c => Assert.Equal(SlotEnvironmentFormats.SyncSecret, c.Env));
         Assert.Equal("orders", orders.Inputs.Single(i => i.Name == "replication").Default);
         Assert.Equal(ReplicationSetPackage.RepoDir, orders.Inputs.Single(i => i.Name == "repo_dir").Default);

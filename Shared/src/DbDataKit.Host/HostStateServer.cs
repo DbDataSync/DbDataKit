@@ -5,6 +5,8 @@ using System.Text.Json;
 using DbDataKit.Hosting.Startup;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using PostgresDefaults = DbDataKit.Dialect.PostgresDefaults;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataKit.Host;
 
@@ -26,7 +28,7 @@ public sealed class HostStateServer(HostSettings settings, IServiceContainers pl
     public const string PasswordSecret = "dbdatakit:server:state:host";
 
     /// <summary>The database's superuser in the container. It signs in only over the container's own socket, as the container's account (peer).</summary>
-    public const string Superuser = "postgres";
+    public const string Superuser = PostgresDefaults.Superuser;
 
     private readonly ILogger log = log ?? NullLogger.Instance;
     private readonly TimeProvider clock = clock ?? TimeProvider.System;
@@ -174,7 +176,7 @@ public sealed class HostStateServer(HostSettings settings, IServiceContainers pl
     {
         var login = LoginOf(service);
         var database = DatabaseOf(state.Connection);
-        return state.Engine == "mssql"
+        return state.Engine == EngineNames.SqlServer
             ?
             [
                 $"-- the {service}'s login {login}: make it with a password of its own, then store that password with `dbdatakit state password {service}`",
@@ -245,7 +247,7 @@ public sealed class HostStateServer(HostSettings settings, IServiceContainers pl
 
     // runs SQL as the superuser over the container's own socket, with the statements on standard input
     private Task<(int ExitCode, string Stdout, string Stderr)> PsqlAsync(string id, string sql, CancellationToken cancel, bool quiet = false) =>
-        platform.ExecAsync(id, ["psql", "-X", "-q", "-v", "ON_ERROR_STOP=1", "-U", Superuser, "-d", "postgres", .. quiet ? (string[])["-tA"] : []], Encoding.UTF8.GetBytes(sql), cancel);
+        platform.ExecAsync(id, ["psql", "-X", "-q", "-v", "ON_ERROR_STOP=1", "-U", Superuser, "-d", PostgresDefaults.Database, .. quiet ? (string[])["-tA"] : []], Encoding.UTF8.GetBytes(sql), cancel);
 
     private static string Output((int ExitCode, string Stdout, string Stderr) result) =>
         (result.Stderr.Trim() + " " + result.Stdout.Trim()).Trim() is { Length: > 400 } longer ? longer[..400] + "..." : (result.Stderr.Trim() + " " + result.Stdout.Trim()).Trim();
@@ -267,7 +269,7 @@ public sealed class HostStateServer(HostSettings settings, IServiceContainers pl
 public sealed record StateContainerSpec(string Name, string Image, string Volume, string DataPath, IReadOnlyList<string> Networks, string Host)
 {
     /// <summary>The image's own account, which owns the database's files and signs in as the superuser over the container's socket.</summary>
-    public const string User = "postgres";
+    public const string User = PostgresDefaults.Superuser;
 
     /// <summary>
     /// The container's command, run by the image's entrypoint: at its first start, <c>initdb</c> makes the files with the superuser signing in over

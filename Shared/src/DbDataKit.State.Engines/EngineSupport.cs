@@ -31,12 +31,12 @@ public static class EngineSupport
             return new EngineVersionCheck(false, engine, $"The engine reported the version '{version}', which is not a version number; use a supported release: {Supported(engine)}.");
         return engine switch
         {
-            StateEngineIds.MsSql => Server(parsed.Major, version, SqlServerReleases.FirstOrDefault(r => r.Major == parsed.Major).Name ?? $"SQL Server {parsed.Major}.x", OldestSqlServerMajor, NewestSqlServerMajor, "SQL Server 2022", "SQL Server 2025"),
+            StateEngineIds.SqlServer => Server(parsed.Major, version, SqlServerReleases.FirstOrDefault(r => r.Major == parsed.Major).Name ?? $"SQL Server {parsed.Major}.x", OldestSqlServerMajor, NewestSqlServerMajor, "SQL Server 2022", "SQL Server 2025"),
             StateEngineIds.Postgres => Server(parsed.Major, version, $"PostgreSQL {parsed.Major}", OldestPostgresMajor, NewestPostgresMajor, "PostgreSQL 16", "PostgreSQL 17"),
             StateEngineIds.Sqlite => parsed >= OldestSqlite
                 ? new EngineVersionCheck(true, $"SQLite {parsed}", $"SQLite {parsed} is supported.")
                 : new EngineVersionCheck(false, $"SQLite {parsed}", $"SQLite {parsed} is older than 3.35, the oldest this release supports; use a build of the product with a newer SQLite or another engine (the library comes with the product, so update the product)."),
-            _ => new EngineVersionCheck(false, engine, $"The engine '{engine}' is not one of sqlite, mssql or postgres."),
+            _ => new EngineVersionCheck(false, engine, $"The engine '{engine}' is not one of sqlite, sqlserver or postgres."),
         };
     }
 
@@ -76,7 +76,7 @@ public static class EngineSupport
 
     private static string Supported(string engine) => engine switch
     {
-        StateEngineIds.MsSql => "SQL Server 2022 or 2025",
+        StateEngineIds.SqlServer => "SQL Server 2022 or 2025",
         StateEngineIds.Postgres => "PostgreSQL 16 or 17",
         _ => "SQLite 3.35 or newer",
     };

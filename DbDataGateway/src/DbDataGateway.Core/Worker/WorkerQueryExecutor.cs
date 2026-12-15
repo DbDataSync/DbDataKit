@@ -4,6 +4,7 @@ using Apache.Arrow.Flight;
 using Apache.Arrow.Flight.Client;
 using DbDataGateway.Data;
 using Grpc.Core;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataGateway.Worker;
 
@@ -16,7 +17,7 @@ public interface IWorkerLink
 /// <summary>Runs ODBC queries in the 32-bit worker process and streams the Arrow results back.</summary>
 public sealed class WorkerQueryExecutor(IWorkerLink link, string connectionString, bool readOnly = false, string? metadataMode = null) : IQueryExecutor, IMetadataProvider
 {
-    private static readonly DbDataKit.Dialect.EngineId Odbc = new("odbc");
+    private static readonly DbDataKit.Dialect.EngineId Odbc = new(EngineNames.Odbc);
 
     /// <summary>A worker status that carries a classified failure becomes that failure again (kind and code); anything else passes through.</summary>
     internal static Exception Map(Exception ex) =>

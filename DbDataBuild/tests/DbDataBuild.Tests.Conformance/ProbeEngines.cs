@@ -5,6 +5,7 @@ using Apache.Arrow.Adbc;
 using Apache.Arrow.Adbc.Drivers.Apache.Spark;
 using System.Net.Http.Json;
 using Oracle.ManagedDataAccess.Client;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Conformance;
 
@@ -27,7 +28,7 @@ public sealed class OracleProbeEngine : IProbeEngine
         Loopback.Require(settings["Host"]);
     }
 
-    public string Name => "oracle";
+    public string Name => EngineNames.Oracle;
     public bool EmptyStringIsNull => true;
 
     public async Task StartAsync()

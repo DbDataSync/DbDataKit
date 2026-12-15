@@ -2,6 +2,7 @@ using DbDataKit.Schema.Ddl;
 using DbDataKit.Schema.Planning;
 using DbDataKit.Schema.Questions;
 using DbDataKit.Schema.Reading;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataKit.Schema.Tests;
 
@@ -12,7 +13,7 @@ namespace DbDataKit.Schema.Tests;
 /// </summary>
 public sealed class FixtureHost(Engines engines, params (string Id, string Choice, string? Value)[] answers) : IStructureHost
 {
-    private readonly TableDdl _ddl = engines.Engine == Engines.SqlServer ? new TSqlTableDdl("sqlserver") : new PostgresTableDdl();
+    private readonly TableDdl _ddl = engines.Engine == Engines.SqlServer ? new TSqlTableDdl(EngineNames.SqlServer) : new PostgresTableDdl();
 
     public List<string> Applied { get; } = [];
     public List<string> Noticed { get; } = [];

@@ -2,6 +2,7 @@ using System.Data.Common;
 using DbDataKit.State;
 using Microsoft.Data.SqlClient;
 using Npgsql;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataKit.Testing.State;
 
@@ -108,7 +109,7 @@ public abstract class ServerTestEngine(string name, string id, string setting, s
 
 /// <summary>PostgreSQL: a database per test, dropped with <c>FORCE</c>.</summary>
 public sealed class PostgresTestEngine(string name, string variable, string requireVariable, string testenvProfile)
-    : ServerTestEngine(name, StateEngineIds.Postgres, "postgres", variable, requireVariable, testenvProfile)
+    : ServerTestEngine(name, StateEngineIds.Postgres, EngineNames.Postgres, variable, requireVariable, testenvProfile)
 {
     public override string CountTables(string like) =>
         $"SELECT COUNT(*) FROM information_schema.tables WHERE table_schema NOT IN ('pg_catalog', 'information_schema') AND table_name LIKE '{Quote(like)}'";
@@ -159,7 +160,7 @@ public sealed class PostgresTestEngine(string name, string variable, string requ
 
 /// <summary>SQL Server: a database per test, dropped after every other session on it is rolled back.</summary>
 public sealed class MsSqlTestEngine(string name, string variable, string requireVariable, string testenvProfile)
-    : ServerTestEngine(name, StateEngineIds.MsSql, "mssql", variable, requireVariable, testenvProfile)
+    : ServerTestEngine(name, StateEngineIds.SqlServer, EngineNames.SqlServer, variable, requireVariable, testenvProfile)
 {
     public override string CountTables(string like) => $"SELECT COUNT(*) FROM sys.tables WHERE name LIKE '{Quote(like)}'";
 

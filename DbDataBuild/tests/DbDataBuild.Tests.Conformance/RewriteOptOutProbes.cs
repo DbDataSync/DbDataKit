@@ -1,4 +1,5 @@
 using Xunit;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Conformance;
 
@@ -17,22 +18,22 @@ public class RewriteOptOutProbes
     // (length leaves out the row with the emoji: a character outside the BMP counting as two is a known difference of its own)
     private static readonly Case[] Cases =
     [
-        new("length-trailing-spaces", "SELECT id, length(s) AS v FROM probe WHERE id <> 6", "sqlserver"),
-        new("double-to-int", "SELECT id, CAST(d AS INTEGER) AS v FROM probe WHERE id <> 8", "sqlserver"),
-        new("decimal-to-int", "SELECT id, CAST(n AS INTEGER) AS v FROM probe", "sqlserver"),
-        new("round-double", "SELECT id, round(CAST(2.675 AS DOUBLE) + d * 0, 2) AS v FROM probe WHERE id <> 8", "sqlserver"),
-        new("double-to-decimal", "SELECT id, CAST(CAST(819.025 AS DOUBLE) + d * 0 AS DECIMAL(10, 2)) AS v FROM probe", "sqlserver"),
-        new("avg-double", "SELECT avg(i) AS v FROM probe", "sqlserver"),
-        new("try-cast-parse", "SELECT id, TRY_CAST(s AS INTEGER) AS v FROM probe", "sqlserver"),
-        new("date-diff-weeks", "SELECT id, date_diff('week', dt, DATE '2024-03-01') AS v FROM probe", "sqlserver"),
-        new("date-diff-weeks", "SELECT id, date_diff('week', dt, DATE '2024-03-01') AS v FROM probe", "postgres"),
-        new("date-diff-boundaries", "SELECT id, date_diff('month', dt, DATE '2024-03-01') AS v FROM probe", "postgres"),
-        new("date-diff-boundaries", "SELECT id, date_diff('year', dt, DATE '2025-01-01') AS v FROM probe", "postgres"),
+        new("length-trailing-spaces", "SELECT id, length(s) AS v FROM probe WHERE id <> 6", EngineNames.SqlServer),
+        new("double-to-int", "SELECT id, CAST(d AS INTEGER) AS v FROM probe WHERE id <> 8", EngineNames.SqlServer),
+        new("decimal-to-int", "SELECT id, CAST(n AS INTEGER) AS v FROM probe", EngineNames.SqlServer),
+        new("round-double", "SELECT id, round(CAST(2.675 AS DOUBLE) + d * 0, 2) AS v FROM probe WHERE id <> 8", EngineNames.SqlServer),
+        new("double-to-decimal", "SELECT id, CAST(CAST(819.025 AS DOUBLE) + d * 0 AS DECIMAL(10, 2)) AS v FROM probe", EngineNames.SqlServer),
+        new("avg-double", "SELECT avg(i) AS v FROM probe", EngineNames.SqlServer),
+        new("try-cast-parse", "SELECT id, TRY_CAST(s AS INTEGER) AS v FROM probe", EngineNames.SqlServer),
+        new("date-diff-weeks", "SELECT id, date_diff('week', dt, DATE '2024-03-01') AS v FROM probe", EngineNames.SqlServer),
+        new("date-diff-weeks", "SELECT id, date_diff('week', dt, DATE '2024-03-01') AS v FROM probe", EngineNames.Postgres),
+        new("date-diff-boundaries", "SELECT id, date_diff('month', dt, DATE '2024-03-01') AS v FROM probe", EngineNames.Postgres),
+        new("date-diff-boundaries", "SELECT id, date_diff('year', dt, DATE '2025-01-01') AS v FROM probe", EngineNames.Postgres),
     ];
 
     [SkippableTheory]
-    [InlineData("sqlserver")]
-    [InlineData("postgres")]
+    [InlineData(EngineNames.SqlServer)]
+    [InlineData(EngineNames.Postgres)]
     public async Task Without_an_optional_rewrite_the_query_is_valid_and_the_engine_answers_in_its_own_way(string name)
     {
         var engine = EngineEnv.RequireProbe(name);

@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json.Nodes;
 using DbDataKit.Web.Trust;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataGateway.Tests.Config;
 
@@ -49,7 +50,7 @@ public sealed partial class ManagementTests
         var overview = JsonNode.Parse(await (await CallAsync(server, HttpMethod.Get, "/api/v1/overview", ServerRole.Viewer)).Content.ReadAsStringAsync())!;
         Assert.Equal([$"https://127.0.0.1:{publicPort}"], overview["public"]!["listen"]!.AsArray().Select(a => (string)a!));
         Assert.Equal([$"https://127.0.0.1:{managementPort}"], overview["management"]!["listen"]!.AsArray().Select(a => (string)a!));
-        Assert.Single(overview["flightsql"]!["listen"]!.AsArray());
+        Assert.Single(overview[EngineNames.FlightSql]!["listen"]!.AsArray());
         Assert.Equal([$"https://127.0.0.1:{storePort}"], overview["store"]!["listen"]!.AsArray().Select(a => (string)a!));
         Assert.Null(overview["views"]);                                                  // a module that is off, or on the public listener, has no line of its own
         var names = overview["public"]!["hostNames"]!;

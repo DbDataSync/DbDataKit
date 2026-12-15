@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using Xunit;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Conformance;
 
@@ -235,7 +236,7 @@ public partial class ApplyConformanceTests
             Assert.Equal(["81"], await engine.RowsAsync("SELECT CAST(n AS VARCHAR(20)) FROM marts.heavy"));
             Assert.Contains("max_runtime: \"2s\"", File.ReadAllText(Path.Combine(run.Dir, "rendered", name, "loads.yml")));
 
-            await engine.ExecAsync(name == "postgres" ? "INSERT INTO staging.big SELECT generate_series(4, 600)" : "INSERT INTO staging.big SELECT TOP 597 ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) + 3 FROM sys.all_objects a CROSS JOIN sys.all_objects b");
+            await engine.ExecAsync(name == EngineNames.Postgres ? "INSERT INTO staging.big SELECT generate_series(4, 600)" : "INSERT INTO staging.big SELECT TOP 597 ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) + 3 FROM sys.all_objects a CROSS JOIN sys.all_objects b");
             var clock = System.Diagnostics.Stopwatch.StartNew();
             var cut = run.Cli("connection", "refresh", name, "m");
             clock.Stop();

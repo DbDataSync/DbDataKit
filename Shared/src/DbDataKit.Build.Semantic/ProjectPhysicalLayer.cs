@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using DbDataBuild.Models;
 using DbDataKit.Semantic.Authoring;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Semantic;
 
@@ -39,7 +40,7 @@ public sealed partial class ProjectPhysicalLayer : IPhysicalLayer
     /// </summary>
     public string? SourceKind(string source) =>
         ConnectionOf(source) is { } connection && config.Connections[connection].Kind is { IsBuildTarget: true } kind && SourceName().IsMatch(source)
-            ? kind.Driver == TargetNames.Postgres ? "postgres" : "sqlserver"
+            ? kind.Driver == TargetNames.Postgres ? EngineNames.Postgres : EngineNames.SqlServer
             : null;
 
     /// <summary>

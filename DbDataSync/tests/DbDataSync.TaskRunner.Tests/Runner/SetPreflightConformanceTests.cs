@@ -11,6 +11,7 @@ using Microsoft.Data.SqlClient;
 using Npgsql;
 using Xunit;
 using DbDataSync.TestSupport;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataSync.TaskRunner.Tests.Runner;
 
@@ -202,10 +203,10 @@ public sealed class SetPreflightConformanceTests(Xunit.Abstractions.ITestOutputH
             await ExecAsync(db, $"CREATE USER [{writer}] FOR LOGIN [{writer}]; GRANT SELECT, INSERT, DELETE ON dbo.orders TO [{writer}];");
         }
 
-        Connection("src", "sqlserver", host, port, source, builder.UserID);
-        Connection("tgt", "sqlserver", host, port, target, builder.UserID);
-        Connection("tgt_limited", "sqlserver", host, port, target, login);
-        Connection("tgt_writer", "sqlserver", host, port, target, writer);
+        Connection("src", EngineNames.SqlServer, host, port, source, builder.UserID);
+        Connection("tgt", EngineNames.SqlServer, host, port, target, builder.UserID);
+        Connection("tgt_limited", EngineNames.SqlServer, host, port, target, login);
+        Connection("tgt_writer", EngineNames.SqlServer, host, port, target, writer);
         Replication("ct", MsSqlDriverKinds.ChangeTracking, MsSqlDriverKinds.Merge, MsSqlDriverKinds.StagingTable, "src", source, "dbo", "orders", "tgt", target, "dbo", "orders", filter: "region > 0");
         Replication("limited", "BatchReload", "DeleteInsert", "StagingTable", "src", source, "dbo", "orders", "tgt_limited", target, "dbo", "orders");
         Replication("filtered", "BatchReload", "DeleteInsert", "StagingTable", "src", source, "dbo", "orders", "tgt", target, "dbo", "orders", filter: "regoin > 0");
@@ -325,9 +326,9 @@ public sealed class SetPreflightConformanceTests(Xunit.Abstractions.ITestOutputH
                 + $"GRANT SELECT ON public.orders TO {writer}; GRANT SELECT, INSERT, DELETE ON public.orders_copy TO {writer};");
         }
 
-        Connection("pg", "postgres", builder.Host!, builder.Port, database, builder.Username!);
-        Connection("pg_limited", "postgres", builder.Host!, builder.Port, database, role);
-        Connection("pg_writer", "postgres", builder.Host!, builder.Port, database, writer);
+        Connection("pg", EngineNames.Postgres, builder.Host!, builder.Port, database, builder.Username!);
+        Connection("pg_limited", EngineNames.Postgres, builder.Host!, builder.Port, database, role);
+        Connection("pg_writer", EngineNames.Postgres, builder.Host!, builder.Port, database, writer);
         Replication("refill", "BatchReload", "DeleteInsert", "StagingTable", "pg", database, "public", "orders", "pg_writer", database, "public", "orders_copy");
         Replication("apply", "BatchReload", "ChangeApply", "StagingTable", "pg", database, "public", "orders", "pg_writer", database, "public", "orders_copy");
         Replication("limited", "BatchReload", "DeleteInsert", "StagingTable", "pg", database, "public", "orders", "pg_limited", database, "public", "orders_copy",
@@ -423,8 +424,8 @@ public sealed class SetPreflightConformanceTests(Xunit.Abstractions.ITestOutputH
             await ExecAsync(db, $"GRANT CONNECT ON DATABASE {database} TO {role}; GRANT USAGE ON SCHEMA public TO {role}; GRANT SELECT ON public.orders, public.orders_copy TO {role};");
         }
 
-        Connection("pg", "postgres", builder.Host!, builder.Port, database, builder.Username!);
-        Connection("pg_limited", "postgres", builder.Host!, builder.Port, database, role);
+        Connection("pg", EngineNames.Postgres, builder.Host!, builder.Port, database, builder.Username!);
+        Connection("pg_limited", EngineNames.Postgres, builder.Host!, builder.Port, database, role);
         Replication("west", "BatchReload", "DeleteInsert", "StagingTable", "pg", database, "public", "orders", "pg_limited", database, "public", "orders_copy", filter: "region = 2");
         var connections = new Logins(new Dictionary<string, (string, IDriver)>
         {
@@ -486,7 +487,7 @@ public sealed class SetPreflightConformanceTests(Xunit.Abstractions.ITestOutputH
                 """);
         }
 
-        Connection("pg", "postgres", builder.Host!, builder.Port, database, builder.Username!);
+        Connection("pg", EngineNames.Postgres, builder.Host!, builder.Port, database, builder.Username!);
         Replication("west", "BatchReload", "DeleteInsert", "StagingTable", "pg", database, "public", "orders", "pg", database, "public", "orders_copy");
         var connections = new Logins(new Dictionary<string, (string, IDriver)> { ["pg"] = (admin, new PostgresDriver()) });
         var config = ConfigRepository.ReadOnly(Path.Combine(_root, "config"), SecretStore.ForProviders());

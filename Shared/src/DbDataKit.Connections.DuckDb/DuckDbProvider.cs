@@ -93,7 +93,7 @@ public sealed class DuckDbFailureMapper : IFailureMapper
 /// </summary>
 internal sealed class DuckDbSandboxSession(
     IReadOnlyList<string> statements, IReadOnlyDictionary<string, string> keys, string? notes, IReadOnlyList<string> allowedDirectories)
-    : ReadOnlySession("duckdb", ReadOnlyEnforcement.Engine, statements, keys, notes)
+    : ReadOnlySession(EngineNames.DuckDb, ReadOnlyEnforcement.Engine, statements, keys, notes)
 {
     public override async Task ApplyAsync(DbConnection connection, CancellationToken ct = default)
     {

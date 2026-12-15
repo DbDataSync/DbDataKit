@@ -1,6 +1,7 @@
 using DbDataKit.Connections;
 using DbDataKit.DataModel;
 using DbDataKit.Lineage;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataKit.Store.Tests;
 
@@ -26,7 +27,7 @@ public sealed class EntityModelLineageTests
               region:         {type: VARCHAR(40)}
         """;
 
-    private static readonly ConnectionDefinition Mdm = new() { Name = "mdm_sql", Engine = "sqlserver", Address = new AddressSpec { Host = "SQL01", Database = "Mdm" } };
+    private static readonly ConnectionDefinition Mdm = new() { Name = "mdm_sql", Engine = EngineNames.SqlServer, Address = new AddressSpec { Host = "SQL01", Database = "Mdm" } };
 
     private static DbDataKit.DataModel.DataModel Load()
     {
@@ -55,7 +56,7 @@ public sealed class EntityModelLineageTests
     public void The_table_is_the_node_a_sync_target_on_the_same_server_and_database_is()
     {
         var graph = EntityModelLineage.Design(Load(), Mdm, "store-1");
-        var sync = new ConnectionDefinition { Name = "mdm", Engine = "sqlserver", Address = new AddressSpec { Host = "sql01", Port = 1433, Database = "Mdm" } };
+        var sync = new ConnectionDefinition { Name = "mdm", Engine = EngineNames.SqlServer, Address = new AddressSpec { Host = "sql01", Port = 1433, Database = "Mdm" } };
 
         Assert.NotNull(graph.Node(LineageIdentity.Dataset(sync, "sales_territories", "territory_share").ToString()));
         Assert.StartsWith("sqlserver://sql01/", Assert.Single(graph.Nodes, n => n.Name == "sales_territories.territory").Id);

@@ -1,6 +1,7 @@
 using DbDataBuild.Core;
 using DbDataBuild.Models;
 using static DbDataBuild.Tests.Unit.TestSupport;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;
 
@@ -10,15 +11,15 @@ public class DialectDiscoveryTests
     private static readonly IReadOnlyDictionary<string, DialectProfile> None = new Dictionary<string, DialectProfile>();
 
     [Theory]
-    [InlineData("PostgreSQL", "\"", null, "postgres", "\"", IdentifierCase.Lower)]
-    [InlineData("Microsoft SQL Server", "\"", null, "sqlserver", "\"", IdentifierCase.Preserve)]      // the quote the server reported wins over the built-in's brackets
-    [InlineData("Microsoft SQL Server", "[", null, "sqlserver", "[", IdentifierCase.Preserve)]
-    [InlineData("DuckDB", "\"", null, "duckdb", "\"", IdentifierCase.Preserve)]
-    [InlineData("Microsoft Fabric", null, null, "fabric", "[", IdentifierCase.Preserve)]
-    [InlineData("Oracle", "\"", "uppercase", "ansi", "\"", IdentifierCase.Upper)]
-    [InlineData("ClickHouse", "`", null, "ansi", "`", IdentifierCase.Preserve)]
-    [InlineData(null, null, null, "ansi", "\"", IdentifierCase.Preserve)]
-    [InlineData("MySQL", "'", null, "ansi", "\"", IdentifierCase.Preserve)]                           // a quote the tool does not write is kept out, and said
+    [InlineData("PostgreSQL", "\"", null, EngineNames.Postgres, "\"", IdentifierCase.Lower)]
+    [InlineData("Microsoft SQL Server", "\"", null, EngineNames.SqlServer, "\"", IdentifierCase.Preserve)]      // the quote the server reported wins over the built-in's brackets
+    [InlineData("Microsoft SQL Server", "[", null, EngineNames.SqlServer, "[", IdentifierCase.Preserve)]
+    [InlineData("DuckDB", "\"", null, EngineNames.DuckDb, "\"", IdentifierCase.Preserve)]
+    [InlineData("Microsoft Fabric", null, null, EngineNames.Fabric, "[", IdentifierCase.Preserve)]
+    [InlineData("Oracle", "\"", "uppercase", EngineNames.Ansi, "\"", IdentifierCase.Upper)]
+    [InlineData("ClickHouse", "`", null, EngineNames.Ansi, "`", IdentifierCase.Preserve)]
+    [InlineData(null, null, null, EngineNames.Ansi, "\"", IdentifierCase.Preserve)]
+    [InlineData("MySQL", "'", null, EngineNames.Ansi, "\"", IdentifierCase.Preserve)]                           // a quote the tool does not write is kept out, and said
     public void The_product_picks_the_dialect_and_the_reported_facts_correct_it(string? product, string? quote, string? idCase, string dialect, string open, IdentifierCase folded)
     {
         var chosen = DialectDiscovery.Choose(FlightServerFacts.Of(product, "1", quote, idCase), None);
@@ -108,8 +109,8 @@ public class DialectDiscoveryTests
         Assert.Equal(["a", "d"], DialectLockFile.Missing(config, ["a", "b", "c", "d", "a", "nowhere"]));
         var committed = DialectLockFile.Apply(config, [Entry("a", FlightServerFacts.Of("PostgreSQL", "16", "\""))], diags);
         Assert.Equal(["d"], DialectLockFile.Missing(committed, ["a", "d"]));
-        Assert.Equal("postgres", committed.DialectOf("a").Name);
-        Assert.Equal("ansi", committed.DialectOf("d").Name);
+        Assert.Equal(EngineNames.Postgres, committed.DialectOf("a").Name);
+        Assert.Equal(EngineNames.Ansi, committed.DialectOf("d").Name);
         Assert.Empty(diags);
         var stale = new List<Diagnostic>();
         DialectLockFile.Apply(config, [Entry("b", FlightServerFacts.Of("PostgreSQL", "16", "\"")), Entry("gone", FlightServerFacts.Nothing)], stale);

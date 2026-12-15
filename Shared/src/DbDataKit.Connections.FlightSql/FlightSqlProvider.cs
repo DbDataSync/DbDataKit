@@ -64,14 +64,14 @@ public sealed class FlightSqlComposer : IConnectionStringComposer
 /// </summary>
 public sealed class FlightSqlProvider : DbProviderBase
 {
-    public static readonly EngineId EngineName = new("flightsql");
+    public static readonly EngineId EngineName = new(EngineNames.FlightSql);
 
     /// <param name="dialects">Dialect catalog; null for the built-in one.</param>
     /// <param name="redactor">Scrubs the raw failure text kept when <paramref name="includeRawFailures"/> is on.</param>
     /// <param name="includeRawFailures">Keep the redacted failure text on <c>ConnectionFailure.Raw</c> (local diagnostics only).</param>
     public FlightSqlProvider(DialectCatalog? dialects = null, IRedactor? redactor = null, bool includeRawFailures = false)
         : base(EngineName, new FlightSqlComposer(),
-            ReadOnlySession.NoneAvailable("flightsql", "Nothing at the session level: the upstream server's login and the statement check are the controls."),
+            ReadOnlySession.NoneAvailable(EngineNames.FlightSql, "Nothing at the session level: the upstream server's login and the statement check are the controls."),
             new FlightSqlFailureMapper(), dialects, redactor, includeRawFailures) => catalog = dialects ?? DialectCatalog.Builtin;
 
     private readonly DialectCatalog catalog;
@@ -86,7 +86,7 @@ public sealed class FlightSqlProvider : DbProviderBase
         {
             var colon = id.IndexOf(':', StringComparison.Ordinal);
             foreach (var name in colon > 0 ? [id, id[..colon]] : new[] { id })
-                if (!string.Equals(name, "flightsql", StringComparison.OrdinalIgnoreCase) && catalog.TryGet(new EngineId(name), out var named)) return named!;
+                if (!string.Equals(name, EngineNames.FlightSql, StringComparison.OrdinalIgnoreCase) && catalog.TryGet(new EngineId(name), out var named)) return named!;
         }
         return catalog.Get(EngineId.Ansi);
     }

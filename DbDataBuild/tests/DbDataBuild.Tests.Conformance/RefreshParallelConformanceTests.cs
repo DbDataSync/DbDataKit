@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using Xunit;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Conformance;
 
@@ -51,7 +52,7 @@ public partial class ApplyConformanceTests
     private static async Task<TimeSpan> PauseTotalAsync(Run run, string name, string planId)
     {
         var rl = $"{run.Q("dbdatabuild")}.{run.Q("run_log")}";
-        var diff = name == "postgres" ? "CAST(EXTRACT(EPOCH FROM (ended_utc - started_utc)) * 1000 AS BIGINT)" : "DATEDIFF(MILLISECOND, started_utc, ended_utc)";
+        var diff = name == EngineNames.Postgres ? "CAST(EXTRACT(EPOCH FROM (ended_utc - started_utc)) * 1000 AS BIGINT)" : "DATEDIFF(MILLISECOND, started_utc, ended_utc)";
         var rows = await run.Engine.RowsAsync($"SELECT CAST(SUM({diff}) AS VARCHAR(20)) FROM {rl} WHERE plan_id = '{planId}' AND operation = 'pre_load' AND model IN ('marts.p1', 'marts.p2', 'marts.p3')");
         return TimeSpan.FromMilliseconds(long.Parse(rows.Single()));
     }
