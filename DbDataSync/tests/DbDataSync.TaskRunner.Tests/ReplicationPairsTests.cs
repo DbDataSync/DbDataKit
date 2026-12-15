@@ -534,7 +534,7 @@ public sealed class ReplicationPairsTests : IAsyncLifetime
         Assert.Equal(SyncPositionLogResolveOutcome.Resolved, resolved.Outcome);
         await InsertAsync(5, "five", 5m);
         await DrainAsync(RunMode.Runner);
-        Assert.Empty(new StateTrackingDivergences(_rig.Database).List(identity).Where(d => d.IsOpen));
+        Assert.DoesNotContain(new StateTrackingDivergences(_rig.Database).List(identity), d => d.IsOpen);
         Assert.Equal((int)await TargetEntryCountAsync(), store.Count(identity, SyncPositionLogCopy.Name));
         Assert.Equal(await SourceRowsAsync(), await TargetRowsAsync());
     }

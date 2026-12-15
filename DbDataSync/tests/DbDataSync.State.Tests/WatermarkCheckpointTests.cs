@@ -92,7 +92,7 @@ public sealed class WatermarkCheckpointTests : IClassFixture<LibraryInstallFixtu
 
         var checkpoint = StoreOf(database).GetCheckpoint(WatermarkCheckpoint.Name, WatermarkCheckpoint.ItemKey("orders", "dbo.Orders"))!;
         Assert.Equal(["hold", "intent", "position", "position_time"], checkpoint.Parts.Keys.Order(StringComparer.Ordinal));   // the pending parts are gone once promoted
-        Assert.NotEmpty(store.History(Task, "orders", "dbo.Orders").Where(c => c.Part == "pending_batch"));
+        Assert.Contains(store.History(Task, "orders", "dbo.Orders"), c => c.Part == "pending_batch");
         Assert.Equal(3L, checkpoint.Version);   // intent and hold, the pending load, the promotion
     }
 
