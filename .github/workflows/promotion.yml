@@ -1,33 +1,33 @@
 name: Promotion
 
-# Tier 3 and the promotion of `next` to `main` (docs/ci-lessons.md, "The promotion run").
+# How code moves from `dev` to `test` to `main`, and tier 3 (docs/ci-lessons.md, "The promotion run").
 #
-#   tier 3    every suite with every leg, on Linux and Windows: the repository checks, the planning check (scripts/premerge_no_wip.py), Shared CI with the
-#             previous state engines, every product's CI with its engines, Windows legs, web tests and browser stories, Build's slow engines and its
-#             full conformance run, the installers (Distribution files, Distribution MSI) and the Sandbox wslc check. Each suite is its own workflow,
-#             called with no selection, so it runs everything, as a push does.
+#   start     a scheduled run, or a run started on `dev`: moves `test` to the newest commit of `dev` whose CI is green (scripts/promotion.py
+#             pick; a fast-forward only), then starts tier 3 on `test` (a dispatch), unless `test` is the same commit as `main` or its head
+#             already has a green or running Promotion run. It tests nothing itself.
+#   tier 3    a run on any other branch (`test`, or `main` before a stable release): every suite with every leg, on Linux and Windows: the
+#             repository checks, the planning check (scripts/premerge_no_wip.py), Shared CI with the previous state engines, every product's CI
+#             with its engines, Windows legs, web tests and browser stories, Build's slow engines and its full conformance run, the installers
+#             (Distribution files, Distribution MSI) and the Sandbox wslc check. Each suite is its own workflow, called with no selection, so it
+#             runs everything, as a push does.
 #   report    names the suites that did not pass and their failed jobs, and lists every test retried in the last week, from the retry reports
 #             the CI jobs uploaded (scripts/promotion.py report). It fails when a suite did not pass, except when its only failed jobs are
 #             ones scripts/ci_required.py reports without requiring (`sandbox-wslc / wslc on Windows Server 2025`): those are warnings.
-#   promote   only when the run was started on `next` and the report is green: fast-forwards `main` to the tested commit, a plain push that GitHub
-#             refuses when it is not a fast-forward. When `main` gained commits during the run that change only planning, documentation or
-#             Markdown, it pushes a merge of the tested commit and `main` instead, and brings that merge into `next`; when any of them changes
-#             code, it refuses (scripts/promotion.py promote). This file is the one that scripts/check_branches.py lets push to `main`.
+#   promote   only when the run was started on `test` and the report is green: fast-forwards `main` to the tested commit, a plain push that
+#             GitHub refuses when it is not a fast-forward. Nothing else writes `main` or `test`, so `main` is always the last commit of `test`
+#             that passed tier 3. This file is the one that scripts/check_branches.py lets push to `main` and `test`.
 #
-# The schedule runs on `main`, whose head is not what tier 3 tests, so a scheduled run only starts the real run on `next` (a dispatch), unless
-# `next` has nothing that `main` lacks or its head already has a green or running Promotion run.
-#
-#   gh workflow run promotion.yml --ref next                       tier 3 on the head of next, and the fast-forward of main when green
-#   gh workflow run promotion.yml --ref next -f promote=false      tier 3 only; the summary says what the fast-forward would do
+#   gh workflow run promotion.yml --ref dev                        move test to dev's newest green commit and start tier 3 on it
+#   gh workflow run promotion.yml --ref test                       tier 3 on the head of test, and the fast-forward of main when green
+#   gh workflow run promotion.yml --ref test -f promote=false      tier 3 only; the summary says what the fast-forward would do
 #   gh workflow run promotion.yml --ref main                       tier 3 on the head of main, for a stable release (it never pushes)
 #
-# The push uses the run's own token with `contents: write` (the job's permissions). The commits it moves `main` to are already in the
-# repository, so it may move `main` over changes to workflow files too, which a push of new commits with this token may not. A merge is a new
-# commit: when GitHub refuses it for that reason, the step says so, and the next run fast-forwards `main` once `next` contains it. The protection of
-# `main` must let GitHub Actions push: blocking force pushes and deletion does; requiring a pull request or a status check does not. A push made
-# with this token starts no workflow, so `main` runs nothing again for a commit tier 3 has tested.
+# The pushes use the run's own token with `contents: write` (the job's permissions). The commits they move `test` and `main` to are already in
+# the repository, so they may move them over changes to workflow files too. A push made with this token starts no workflow, so `test` and `main`
+# run nothing again for a commit `dev` has tested; the start job dispatches tier 3 itself. The protection of `test` and `main` must let GitHub
+# Actions push: blocking force pushes and deletion does; requiring a pull request or a status check does not.
 
-run-name: "${{ github.event_name == 'schedule' && 'Promotion: start tier 3 on next' || format('Tier 3 on {0}', github.ref_name) }}"
+run-name: "${{ (github.event_name == 'schedule' || github.ref_name == 'dev') && 'Promotion: move test and start tier 3' || format('Tier 3 on {0}', github.ref_name) }}"
 
 on:
   schedule:
@@ -36,7 +36,7 @@ on:
   workflow_dispatch:
     inputs:
       promote:
-        description: Fast-forward main to the tested commit when the run is green (only when started on next).
+        description: Fast-forward main to the tested commit when the run is green (only when started on test).
         type: boolean
         default: true
 
@@ -49,89 +49,128 @@ permissions:
   contents: read
 
 env:
-  # The branch a green run on `next` fast-forwards.
+  # The branch everything lands on, the branch tier 3 runs on, and the branch a green run on `test` fast-forwards.
+  DEV: dev
+  TEST: test
   TARGET: main
 
 jobs:
-  # A scheduled run: start the run on `next`.
+  # A scheduled run, or one started on `dev`: move `test` to dev's newest green commit and start tier 3 on it.
   start:
-    if: ${{ github.event_name == 'schedule' }}
+    if: ${{ github.event_name == 'schedule' || github.ref_name == 'dev' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     permissions:
       actions: write
+      contents: write
     steps:
-      - name: Start tier 3 on next
+      - uses: actions/checkout@v7
+        with:
+          ref: dev
+          fetch-depth: 0
+      - name: Move test to the newest commit of dev whose CI is green
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          result="$RUNNER_TEMP/pick.txt"
+          for try in 1 2 3; do
+            git fetch --quiet origin "+refs/heads/$DEV:refs/remotes/origin/$DEV" "+refs/heads/$TEST:refs/remotes/origin/$TEST"
+            python3 -I scripts/promotion.py pick --dev-ref "origin/$DEV" --test-ref "origin/$TEST" --branch "$DEV" --result "$result"
+            read -r commit < "$result"
+            if [ "$commit" = "-" ]; then
+              exit 0
+            fi
+            if out=$(git push origin "$commit:refs/heads/$TEST" 2>&1); then
+              echo "::notice::Moved $TEST to $commit."
+              echo "Moved \`$TEST\` to \`$commit\`." >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            echo "$out"
+            case "$out" in
+              *"protected branch"*|*"GH006"*|*"GH013"*)
+                echo "::error::The protection of $TEST refused the push of GitHub Actions. It may block force pushes and deletion, but not require a pull request or a status check for this push."
+                exit 1 ;;
+              *"non-fast-forward"*|*"fetch first"*|*"rejected"*)
+                echo "$TEST moved meanwhile, so the push is not a fast-forward and was refused; deciding again ($try of 3)." ;;
+              *)
+                echo "::error::Pushing $commit to $TEST failed; the output is above."
+                exit 1 ;;
+            esac
+          done
+          echo "::error::$TEST kept moving, so the push was refused three times."
+          exit 1
+      - name: Start tier 3 on test
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
         run: |
-          next=$(gh api "repos/$REPO/commits/next" --jq .sha)
+          test=$(gh api "repos/$REPO/commits/$TEST" --jq .sha)
           base=$(gh api "repos/$REPO/commits/$TARGET" --jq .sha)
-          if [ "$next" = "$base" ]; then
-            echo "::notice::next ($next) is the same commit as $TARGET: nothing to promote."
+          if [ "$test" = "$base" ]; then
+            echo "::notice::$TEST ($test) is the same commit as $TARGET: nothing to promote."
             exit 0
           fi
-          runs=$(gh api "repos/$REPO/actions/workflows/promotion.yml/runs?head_sha=$next&event=workflow_dispatch&per_page=100" \
-            --jq '[.workflow_runs[] | select(.status != "completed" or .conclusion == "success")] | length')
+          runs=$(gh api "repos/$REPO/actions/workflows/promotion.yml/runs?head_sha=$test&event=workflow_dispatch&per_page=100" \
+            --jq "[.workflow_runs[] | select(.head_branch == \"$TEST\") | select(.status != \"completed\" or .conclusion == \"success\")] | length")
           if [ "$runs" -gt 0 ]; then
-            echo "::notice::next ($next) already has a green or running Promotion run."
+            echo "::notice::$TEST ($test) already has a green or running Promotion run."
             exit 0
           fi
-          gh api --method POST "repos/$REPO/actions/workflows/promotion.yml/dispatches" -f ref=next
-          echo "started tier 3 on next ($next)"
+          gh api --method POST "repos/$REPO/actions/workflows/promotion.yml/dispatches" -f ref="$TEST"
+          echo "started tier 3 on $TEST ($test)"
+          echo "Started tier 3 on \`$TEST\` (\`$test\`)." >> "$GITHUB_STEP_SUMMARY"
 
   # Tier 3: every suite, every leg.
   checks:
-    if: ${{ github.event_name != 'schedule' }}
+    if: ${{ github.event_name != 'schedule' && github.ref_name != 'dev' }}
     uses: ./.github/workflows/repo-checks.yml
 
   wip:
-    if: ${{ github.event_name != 'schedule' }}
+    if: ${{ github.event_name != 'schedule' && github.ref_name != 'dev' }}
     uses: ./.github/workflows/planning-wip.yml
 
   shared:
-    if: ${{ github.event_name != 'schedule' }}
+    if: ${{ github.event_name != 'schedule' && github.ref_name != 'dev' }}
     uses: ./.github/workflows/shared-ci.yml
 
   build:
-    if: ${{ github.event_name != 'schedule' }}
+    if: ${{ github.event_name != 'schedule' && github.ref_name != 'dev' }}
     uses: ./.github/workflows/dbdatabuild-ci.yml
 
   build-conformance:
-    if: ${{ github.event_name != 'schedule' }}
+    if: ${{ github.event_name != 'schedule' && github.ref_name != 'dev' }}
     uses: ./.github/workflows/dbdatabuild-conformance-full.yml
 
   gateway:
-    if: ${{ github.event_name != 'schedule' }}
+    if: ${{ github.event_name != 'schedule' && github.ref_name != 'dev' }}
     uses: ./.github/workflows/dbdatagateway-ci.yml
 
   console:
-    if: ${{ github.event_name != 'schedule' }}
+    if: ${{ github.event_name != 'schedule' && github.ref_name != 'dev' }}
     uses: ./.github/workflows/dbdatakit-ci.yml
 
   runner:
-    if: ${{ github.event_name != 'schedule' }}
+    if: ${{ github.event_name != 'schedule' && github.ref_name != 'dev' }}
     uses: ./.github/workflows/dbdatarunner-ci.yml
 
   store:
-    if: ${{ github.event_name != 'schedule' }}
+    if: ${{ github.event_name != 'schedule' && github.ref_name != 'dev' }}
     uses: ./.github/workflows/dbdatastore-ci.yml
 
   sync:
-    if: ${{ github.event_name != 'schedule' }}
+    if: ${{ github.event_name != 'schedule' && github.ref_name != 'dev' }}
     uses: ./.github/workflows/dbdatasync-ci.yml
 
   workspace:
-    if: ${{ github.event_name != 'schedule' }}
+    if: ${{ github.event_name != 'schedule' && github.ref_name != 'dev' }}
     uses: ./.github/workflows/dbdataworkspace-ci.yml
 
   dist:
-    if: ${{ github.event_name != 'schedule' }}
+    if: ${{ github.event_name != 'schedule' && github.ref_name != 'dev' }}
     uses: ./.github/workflows/dist-ci.yml
 
   sandbox-wslc:
-    if: ${{ github.event_name != 'schedule' }}
+    if: ${{ github.event_name != 'schedule' && github.ref_name != 'dev' }}
     uses: ./.github/workflows/sandbox-wslc.yml
 
   # Names the suites that did not pass, lists the tests retried in the last week, and fails when a suite did not pass (a job
@@ -139,7 +178,7 @@ jobs:
   report:
     name: Tier 3 report
     needs: [checks, wip, shared, build, build-conformance, gateway, console, runner, store, sync, workspace, dist, sandbox-wslc]
-    if: ${{ always() && github.event_name != 'schedule' }}
+    if: ${{ always() && github.event_name != 'schedule' && github.ref_name != 'dev' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -153,7 +192,7 @@ jobs:
           NEEDS: ${{ toJSON(needs) }}
         run: python3 -I scripts/promotion.py report --needs "$NEEDS" --days 7
 
-  # Moves `main` to the tested commit: a fast-forward, or a merge when `main` gained only planning and docs during the run; never forced.
+  # Moves `main` to the tested commit of `test`: a fast-forward, never forced.
   promote:
     name: Fast-forward main
     needs: report
@@ -166,23 +205,18 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      # scripts/promotion.py promote decides: `current` (nothing to push), `fast-forward` (push the tested commit), `merge` (push a merge of the
-      # tested commit and main, made when every commit main has that the tested commit lacks changes only planning, documentation or Markdown),
-      # or `refuse` (one of them changes code, or the merge conflicts). A push refused because main moved meanwhile is decided again, three times.
-      - name: Move the target to the tested commit
-        id: move
+      # scripts/promotion.py promote decides: `current` (nothing to push), `fast-forward` (push the tested commit) or `refuse` (main has
+      # commits the tested commit lacks, which only a push from outside this run can make). A push refused because main moved meanwhile is
+      # decided again, three times.
+      - name: Move main to the tested commit
         env:
           SHA: ${{ github.sha }}
           # false for a run started with -f promote=false; empty (on) for any other run.
           PROMOTE: ${{ inputs.promote }}
-          GIT_AUTHOR_NAME: github-actions[bot]
-          GIT_AUTHOR_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
-          GIT_COMMITTER_NAME: github-actions[bot]
-          GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
         run: |
           dry=""
           if [ "$PROMOTE" = "false" ]; then dry="the run was started with promote=false"; fi
-          if [ "$GITHUB_REF" != "refs/heads/next" ] && [ "$TARGET" = "main" ]; then dry="the run was started on $GITHUB_REF_NAME, not next"; fi
+          if [ "$GITHUB_REF" != "refs/heads/$TEST" ]; then dry="the run was started on $GITHUB_REF_NAME, not $TEST"; fi
           result="$RUNNER_TEMP/promote.txt"
           for try in 1 2 3; do
             git fetch --quiet origin "+refs/heads/$TARGET:refs/remotes/origin/$TARGET"
@@ -201,16 +235,12 @@ jobs:
             if out=$(git push origin "$commit:refs/heads/$TARGET" 2>&1); then
               echo "::notice::Moved $TARGET from $current to $commit by $action."
               echo "Moved \`$TARGET\` from \`$current\` to \`$commit\` by $action." >> "$GITHUB_STEP_SUMMARY"
-              echo "pushed=$action" >> "$GITHUB_OUTPUT"
               exit 0
             fi
             echo "$out"
             case "$out" in
               *"protected branch"*|*"GH006"*|*"GH013"*)
                 echo "::error::The protection of $TARGET refused the push of GitHub Actions. It may block force pushes and deletion, but not require a pull request or a status check for this push."
-                exit 1 ;;
-              *"refusing to allow a GitHub App"*)
-                echo "::error::GitHub refused the merge because it changes workflow files relative to $TARGET, which this token may move only by a fast-forward. Once 'Merge main into next' has brought $TARGET into next, the next Promotion run on next fast-forwards $TARGET."
                 exit 1 ;;
               *"non-fast-forward"*|*"fetch first"*|*"rejected"*)
                 echo "$TARGET moved during the run, so the push is not a fast-forward and was refused; deciding again ($try of 3)." ;;
@@ -219,15 +249,5 @@ jobs:
                 exit 1 ;;
             esac
           done
-          echo "::error::$TARGET kept moving, so the push was refused three times. The next Promotion run on next moves it."
+          echo "::error::$TARGET kept moving, so the push was refused three times. The next Promotion run on $TEST moves it."
           exit 1
-      # A merge pushed to main exists only there, and this job's push starts no workflow, so the workflow 'Merge main into next' does not run
-      # for it: bring it into next here, so that next contains main (docs/ci-lessons.md, "The next branch").
-      - name: Bring the merge into next
-        if: ${{ steps.move.outputs.pushed == 'merge' }}
-        env:
-          GIT_AUTHOR_NAME: github-actions[bot]
-          GIT_AUTHOR_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
-          GIT_COMMITTER_NAME: github-actions[bot]
-          GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
-        run: python3 -I scripts/merge_main_into_next.py --apply

@@ -62,10 +62,10 @@ class WorkflowFilterTests(unittest.TestCase):
             self.assertNotRegex(text, r"(?m)^  pull_request:", name)
 
     def test_no_other_workflow_runs_on_every_push_and_pull_request_unfiltered_except_the_fast_ones(self):
-        # A new CI workflow that triggers on main without a path filter would run its suite for a planning merge: add it to PRODUCT_WORKFLOWS (or here, if it is fast).
-        fast = {"planning-wip.yml", "repo-checks.yml", "backup-branch-cleanup.yml", "delete-merged-branch.yml", "merge-main-into-next.yml",
+        # A new CI workflow that triggers on dev without a path filter would run its suite for a planning merge: add it to PRODUCT_WORKFLOWS (or here, if it is fast).
+        fast = {"planning-wip.yml", "repo-checks.yml", "backup-branch-cleanup.yml", "delete-merged-branch.yml",
                 "pull-request.yml",   # starts on every pull request and chooses what to run with scripts/affected.py
-                "status.yml"}         # the status page: Python with the standard library, under a minute, on every push to next
+                "status.yml"}         # the status page: Python with the standard library, under a minute, on every push to dev
         for name in sorted(os.listdir(WORKFLOWS)):
             if not name.endswith(".yml") or name in fast or name in ci_paths.PRODUCT_WORKFLOWS:
                 continue

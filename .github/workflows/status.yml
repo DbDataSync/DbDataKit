@@ -2,18 +2,18 @@ name: Status page
 
 # Writes STATUS.md to the branch `status`: each plan's and subject's tasks by status, the totals, the tests retried in the last week, charts of
 # tasks opened and closed per day and of the backlog since the first commit of planning/, and the weekly measures of how the work goes
-# (scripts/status_page.py, scripts/status_measures.py; docs/ci-lessons.md, "The status page"). It counts on `next`, which holds all planning
-# (main's planning reaches it by "Merge main into next").
+# (scripts/status_page.py, scripts/status_measures.py; docs/ci-lessons.md, "The status page"). It counts on `dev`, where all planning and
+# code land.
 #
-# It runs on every push to next, once a day when nothing moves, and by hand. A push runs the copy of this file on next; the schedule and the
-# dispatch from the Actions page use the copy on main, the default branch. Every run counts on next, whichever copy started it. A push made with a
-# workflow's own token starts no workflow, so the pushes of Merge main into next and of the promotion run start no run of this file.
+# It runs on every push to dev, once a day when nothing moves, and by hand. A push runs the copy of this file on dev; the schedule and the
+# dispatch from the Actions page use the copy on main, the default branch. Every run counts on dev, whichever copy started it. The promotion run
+# moves `test` and `main` with the workflow's own token, which starts no workflow, so those moves start no run of this file.
 # A small job: Python with the standard library, no build, no engine. The branch `status` is written by this file alone, and this file writes
 # nothing else (scripts/check_branches.py). Each run adds one commit on top of the branch, never forced, so the page's history is kept.
 
 on:
   push:
-    branches: [next]
+    branches: [dev]
   schedule:
     - cron: '23 11 * * *'
   workflow_dispatch:
@@ -29,7 +29,7 @@ concurrency:
 
 env:
   # The branch the page counts on.
-  COUNT_ON: next
+  COUNT_ON: dev
 
 jobs:
   page:
@@ -39,9 +39,9 @@ jobs:
     permissions:
       contents: write   # the push to the branch status
       actions: read     # the retry reports (artifacts), and the Promotion and pull request runs the measures count
-      pull-requests: read   # the pull requests into next the measures count
+      pull-requests: read   # the pull requests into dev (and next, its old name) the measures count
     steps:
-      # The whole history of next (the trend reads every commit that changed planning/), main (the lead time of a task pushed straight to it)
+      # The whole history of dev (the trend reads every commit that changed planning/), main (the lead time of a task pushed straight to it)
       # and the task branches (in progress or ready), but only the files the script reads.
       - uses: actions/checkout@v7
         with:
@@ -50,7 +50,7 @@ jobs:
           sparse-checkout: |
             planning
             scripts
-      - name: Fetch next, main and the task branches
+      - name: Fetch dev, main and the task branches
         run: |
           git fetch --quiet origin "+refs/heads/$COUNT_ON:refs/remotes/origin/$COUNT_ON" '+refs/heads/main:refs/remotes/origin/main' \
             '+refs/heads/backup/*:refs/remotes/origin/backup/*'

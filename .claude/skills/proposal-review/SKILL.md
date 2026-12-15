@@ -5,7 +5,7 @@ description: Take the owner through open proposed decisions (<SLUG>-P<n>) in pla
 
 # Reviewing proposals with the owner
 
-1. **Collect.** List the open proposals in `planning/*.md` (and on `next`, if they are only there). Leave out those the owner gave to another session.
+1. **Collect.** List the open proposals in `planning/*.md` (on `dev`, where planning lands; fetch it first). Leave out those the owner gave to another session.
 2. **Sort by likely answer.** For each one, use the owner's recent answers, the docs and the plans to judge how sure its answer is:
    - **Known:** it follows a position the owner has taken ("as built", "no compatibility code", "no child processes", "simple permissions").
    - **Lean:** there is a clear recommendation, but it is a real choice.

@@ -1,6 +1,6 @@
 # Running several workers on one machine
 
-Who does what, and how work reaches `main`, is [planning/ROLES.md](../planning/ROLES.md) (the owner; sessions, which plan and start subagents but do no
+Who does what, and how work reaches `dev` and then `main`, is [planning/ROLES.md](../planning/ROLES.md) (the owner; sessions, which plan and start subagents but do no
 product code work; workers, one subject each on `backup/<slug>-<n>`; the reviewer, which combines them into `work/<slug>` and merges one pull request at
 a time). This page is the machine side of a session with several workers: worktrees, backups, build slots, pacing and the traps already met. The skill `agent-batches` (`.claude/skills/agent-batches/SKILL.md`) is the short checklist.
 
@@ -8,7 +8,7 @@ a time). This page is the machine side of a session with several workers: worktr
 
 - Each worker works in its own git worktree on its task's branch `backup/<slug>-<n>` (`backup/installer-3`); the reviewer on `work/<slug>`; a session's
   own planning changes on `planning/<topic>`. A harness that names the branch otherwise is switched to the standard name before the first push. A branch
-  starts from the current `next` and merges `next` whenever `next` moves (`next` always contains `main`). Nobody rewrites a pushed branch (no amend, squash, rebase or reset of commits
+  starts from the current `dev` and merges `dev` whenever `dev` moves (`dev` always contains `test` and `main`). Nobody rewrites a pushed branch (no amend, squash, rebase or reset of commits
   already pushed).
 - Commit messages start with the task id (`INSTALLER-3: ...`). Work-in-progress notes go in `planning/wip/<SLUG>/<SLUG>-<n>.md` on the task's branch
   (`planning/ROLES.md`).
@@ -16,17 +16,18 @@ a time). This page is the machine side of a session with several workers: worktr
   carries it merges (`docs/branch-cleanup.md`).
 - `python3 -I scripts/plan_status.py <NAME>` prints the plan `planning/plans/<NAME>.md` with the status of each task: merged, in progress, blocked or not
   started. It reads the local refs, so run `git fetch origin` first; with `--remote` it asks `origin` for the `backup/*` branches. A task counts as
-  merged when a commit on `main` names it; with `--base next` a commit on `next` counts too, as on the status page (`docs/ci-lessons.md`, "The status
+  merged when a commit on `main` names it; with `--base dev` a commit on `dev` counts too, as on the status page (`docs/ci-lessons.md`, "The status
   page"), which shows every plan and subject at once.
 - `check_solution.py` and `check_docs_commands.py` also scan `.claude/worktrees`, so in the main checkout they can fail only because agent worktrees exist:
   run them from a clean path or ignore a complaint that names only a worktree path.
 
 ## What CI runs for a branch
 
-- A pushed `backup/*` branch starts no workflow. Its pull request into `next` starts **Pull request**: tier 1 (the repository checks, and the
+- A pushed `backup/*` branch starts no workflow. Its pull request into `dev` starts **Pull request**: tier 1 (the repository checks, and the
   planning check that fails while `planning/wip/` holds a file) and tier 2 (the suites the change can break, chosen by `scripts/affected.py`).
-  To see the answer before pushing: `python3 -I scripts/affected.py --base origin/next`.
-- Tier 3 is the promotion run on `next`, twice a day: every suite with every leg. Its summary lists the suites that failed, the tests retried in
+  To see the answer before pushing: `python3 -I scripts/affected.py --base origin/dev`.
+- Tier 3 is the promotion run on `test`, twice a day, after it moves `test` to the newest commit of `dev` whose CI is green: every suite with every
+  leg. When it is green, `main` moves to the tested commit. Its summary lists the suites that failed, the tests retried in
   the last week (each marked whether `docs/ci-flakes.md` names it) and the flake list's entries without a merged fix.
 - A failed job is rerun only when its failure matches an entry of `docs/ci-flakes.md`; a flake seen for the first time gets an entry there.
   A fix for a test that fails now and then is confirmed with the workflow **Test loop** on the branch (`gh workflow run test-loop.yml --ref
@@ -39,16 +40,16 @@ The machine is temporary: work that exists only in a local branch is lost with i
 pushed at every stopping point; with its wip file it is the handover when a session or machine goes away. Other local work not yet on a pushed branch
 is pushed to **backup branches** too:
 
-- `python3 scripts/backup_branches.py push` pushes local `main` to `backup/main` and every local `work/*` branch that `origin/main` does not contain yet to `backup/<branch>`
-  (for example `backup/work/delivery2`). Plain pushes, never forced: the branches only grow, so each push is a fast-forward. Run it before a long build, before a pause and at the end of a session. Pushes to `backup/*` start no CI run (workflows run on pushes to `main` only).
+- `python3 scripts/backup_branches.py push` pushes local `dev` to `backup/dev` and every local `work/*` branch that `origin/dev` does not contain yet to `backup/<branch>`
+  (for example `backup/work/delivery2`). Plain pushes, never forced: the branches only grow, so each push is a fast-forward. Run it before a long build, before a pause and at the end of a session. Pushes to `backup/*` start no CI run (workflows run on pushes to `dev` only).
 - **Agents never rewrite their branch** (no amend, squash, rebase or reset of commits already made): the backups are plain pushes. If a branch is rewritten anyway, the next push goes to
-  `backup/<branch>-2` (then `-3`...) and the cleanup removes the old name once `main` has the same files (it compares content, not only history, so a squash or rebase is covered).
+  `backup/<branch>-2` (then `-3`...) and the cleanup removes the old name once `dev` has the same files (it compares content, not only history, so a squash or rebase is covered).
 - Only **committed** work is covered: one commit per slice is why the rule exists. An agent's uncommitted files are not backed up; ask a long-running agent to commit work in progress to its branch.
-- The workflow **Backup branch cleanup** (`.github/workflows/backup-branch-cleanup.yml`) runs `python3 scripts/backup_branches.py clean --apply` on every push to `main` (and hourly as a net): a `backup/*` branch is deleted
-  **as soon as** its tip is contained in `origin/main`. Merging a branch with `git merge` (not a squash or cherry-pick) is what keeps its tip contained, so a merged task branch goes with the next push to main. When a `work/<slug>` pull request merges, the workflow **Delete merged branch** also deletes the `backup/<slug>-<n>` branches of the task ids its commits start with, when the pull request carried their tip (so a squash merge is covered too; `docs/branch-cleanup.md`).
-  A backup main has not caught up with is never deleted. `--hours N` keeps a young backup as a margin if ever wanted. By hand: Actions tab, "Run workflow"
+- The workflow **Backup branch cleanup** (`.github/workflows/backup-branch-cleanup.yml`) runs `python3 scripts/backup_branches.py clean --apply` on every push to `dev` (and hourly as a net): a `backup/*` branch is deleted
+  **as soon as** its tip is contained in `origin/dev`. Merging a branch with `git merge` (not a squash or cherry-pick) is what keeps its tip contained, so a merged task branch goes with the next push to dev. When a `work/<slug>` pull request merges, the workflow **Delete merged branch** also deletes the `backup/<slug>-<n>` branches of the task ids its commits start with, when the pull request carried their tip (so a squash merge is covered too; `docs/branch-cleanup.md`).
+  A backup dev has not caught up with is never deleted. `--hours N` keeps a young backup as a margin if ever wanted. By hand: Actions tab, "Run workflow"
   (a dry run unless `apply` is true).
-- To recover after a lost machine: `git fetch origin 'refs/heads/backup/*:refs/remotes/origin/backup/*'`, then merge or check out the backup branches (`backup/main` first).
+- To recover after a lost machine: `git fetch origin 'refs/heads/backup/*:refs/remotes/origin/backup/*'`, then merge or check out the backup branches (`backup/dev` first).
 
 ## Resources (a 4-core machine with a small disk)
 
@@ -85,12 +86,12 @@ When the owner's plan has a usage window (for example a 5-hour limit), the sessi
 
 | Trap | Fix |
 | --- | --- |
-| A worktree starts from an older commit than `next` | `git merge origin/next` before starting; report the base commit |
+| A worktree starts from an older commit than `dev` | `git merge origin/dev` before starting; report the base commit |
 | Two agents rewrite the same rows | A worker edits only its own subject file; two tasks that change the same code go to one worker or one after the other (`planning/ROLES.md`) |
-| A verifier was started on an old branch and its all-clear covered an old tree | Start it from the current `next`; check `git log` of its branch against `next` before trusting the report |
+| A verifier was started on an old branch and its all-clear covered an old tree | Start it from the current `dev`; check `git log` of its branch against `dev` before trusting the report |
 | Specs written without a browser | Run them in CI before the pull request merges; every spec that signs in a new administrator sorts after `first-run` and `identity-home` |
 | Reserved words (`exit`, `identity`) as column names | Only the engine legs find them; run the SQL Server and PostgreSQL legs of a new module before the first push when disk allows |
 | A stop hook nags to push while CI runs | Answer with the run state; push when idle |
 | Disk full | Prune docker images, remove finished worktrees, one build at a time |
 | An agent stops testenv (`testenv/testenv.sh down`) while another agent's engine tests run; those tests then skip silently | A worker or reviewer never stops testenv: it starts it if needed and leaves it up. The session stops it when no agent is left using it |
-| A `git worktree add` fails (a stale local branch of that name) and the next command runs in the shared checkout, merging or committing there | Chain the steps so a failure stops them: `git worktree add -B <branch> <dir> origin/next && cd <dir> && git merge ...`; `-B` reuses a stale local branch. If it happens, `git merge --abort` or `git reset --keep` the shared checkout back to where it was, and say so in the report |
+| A `git worktree add` fails (a stale local branch of that name) and the next command runs in the shared checkout, merging or committing there | Chain the steps so a failure stops them: `git worktree add -B <branch> <dir> origin/dev && cd <dir> && git merge ...`; `-B` reuses a stale local branch. If it happens, `git merge --abort` or `git reset --keep` the shared checkout back to where it was, and say so in the report |

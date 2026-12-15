@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
-"""Backup branches: pending work is pushed to `backup/<name>` branches so a lost machine loses nothing, and the backups that `main` has caught up with are deleted.
+"""Backup branches: pending work is pushed to `backup/<name>` branches so a lost machine loses nothing, and the backups that `dev` has caught up with are deleted.
 
-  push    push local `main` and every local `work/*` branch whose tip is not on origin/main yet to `backup/main` and `backup/<branch>`
+`dev` is the branch all work lands on (CLAUDE.md, "Branches"), so a backup is done with once `dev` holds it.
+
+  push    push local `dev` and every local `work/*` branch whose tip is not on origin/dev yet to `backup/dev` and `backup/<branch>`
           (plain pushes, never forced). When a branch was rewritten (squashed, rebased) and the plain push is refused, it goes to the next free
-          `backup/<branch>-N` instead. Run it after every merge into the local main.
-  clean   delete the remote `backup/*` branches that origin/main has caught up with: the tip is contained in origin/main, or every file the backup changed since
-          the merge-base is identical in origin/main (a squashed or rebased branch) (default: at once; --hours N keeps one younger than N hours as a margin). Dry run unless --apply. The workflow `backup-branch-cleanup.yml` runs it with --apply on every push to main and hourly.
+          `backup/<branch>-N` instead. Run it after every merge into the local dev.
+  clean   delete the remote `backup/*` branches that origin/dev has caught up with: the tip is contained in origin/dev, or every file the backup changed since
+          the merge-base is identical in origin/dev (a squashed or rebased branch) (default: at once; --hours N keeps one younger than N hours as a margin). Dry run unless --apply. The workflow `backup-branch-cleanup.yml` runs it with --apply on every push to dev and hourly.
   tasks   delete the task branches `backup/<slug>-<n>` of a merged pull request: every task id `<SLUG>-<n>:` that starts a commit message in
-          BASE..HEAD names one, and it is deleted when HEAD (the pull request's head) or origin/main carries its tip; one with commits the pull request
+          BASE..HEAD names one, and it is deleted when HEAD (the pull request's head) or origin/dev carries its tip; one with commits the pull request
           did not carry is kept and listed. Dry run unless --apply. The workflow `delete-merged-branch.yml` runs it when a `work/<slug>` pull request merges.
 
 In clean and tasks, a delete that fails on a branch the remote no longer has (another workflow deleted it first) is reported as already deleted, not
@@ -22,6 +24,8 @@ import sys
 import time
 
 PREFIX = "backup/"
+# The branch all work lands on: a backup it holds is done with.
+BASE = "dev"
 # A task id at the start of a commit message: `INSTALLER-3: ...` or `SEO-3: ...` (a slug is capitals and digits starting with a letter,
 # scripts/check_plans.py).
 TASK_ID = re.compile(r"^([A-Z][A-Z0-9]*)-(\d+):")
@@ -48,17 +52,15 @@ def local_branches():
 
 
 def push(remote, dry_run=False):
-    main_ref = f"{remote}/main"
+    main_ref = f"{remote}/{BASE}"
     pushed = []
-    # `backup/main` is already a backup (of a local main that holds merges not yet pushed): it is pushed under its own name.
-    wanted = ["main", "backup/main"] + [b for b in local_branches() if b.startswith("work/")]
+    # `backup/dev` is already a backup (of a local dev that holds merges not yet pushed): it is pushed under its own name.
+    wanted = [BASE, PREFIX + BASE] + [b for b in local_branches() if b.startswith("work/")]
     for branch in wanted:
         if not ref_exists(branch):
             continue
-        if branch != "main" and ref_exists(main_ref) and is_ancestor(branch, main_ref):
-            continue  # already on main: nothing to back up
-        if branch in ("main", "backup/main") and ref_exists(main_ref) and is_ancestor(branch, main_ref):
-            continue
+        if ref_exists(main_ref) and is_ancestor(branch, main_ref):
+            continue  # already on dev: nothing to back up
         target = branch if branch.startswith(PREFIX) else PREFIX + branch
         if dry_run:
             pushed.append((branch, target, "would push"))
@@ -96,7 +98,7 @@ def next_free_name(remote, branch, target):
 
 
 def content_in_main(sha, main_ref):
-    """True when every file the backup changed since the merge-base is identical in main (a squashed or rebased branch whose work main has)."""
+    """True when every file the backup changed since the merge-base is identical in dev (a squashed or rebased branch whose work dev has)."""
     base = git("merge-base", main_ref, sha, check=False).stdout.strip()
     if not base:
         return False
@@ -136,22 +138,22 @@ def delete_remote(remote, name):
 
 def clean(remote, hours, apply, now=None):
     now = time.time() if now is None else now
-    main_ref = f"{remote}/main"
+    main_ref = f"{remote}/{BASE}"
     if not ref_exists(main_ref):
         raise SystemExit(f"{main_ref} does not exist: fetch first")
     deleted = []
     for name, sha, when in remote_backups(remote):
         age_hours = (now - when) / 3600
         if not (is_ancestor(sha, main_ref) or content_in_main(sha, main_ref)):
-            deleted.append((name, f"kept: not on main yet ({age_hours:.0f} h old)"))
+            deleted.append((name, f"kept: not on {BASE} yet ({age_hours:.0f} h old)"))
             continue
         if age_hours < hours:
-            deleted.append((name, f"kept: on main but touched {age_hours:.0f} h ago (under {hours} h)"))
+            deleted.append((name, f"kept: on {BASE} but touched {age_hours:.0f} h ago (under {hours} h)"))
             continue
         if apply:
             deleted.append((name, delete_remote(remote, name)))
         else:
-            deleted.append((name, f"would delete (on main, {age_hours:.0f} h old)"))
+            deleted.append((name, f"would delete (on {BASE}, {age_hours:.0f} h old)"))
     return deleted
 
 
@@ -178,8 +180,8 @@ def commit_messages(base, head):
 
 
 def clean_tasks(remote, base, head, apply):
-    """Delete the `backup/<slug>-<n>` branches of the task ids that start the commit messages of base..head, when head or main carries their tip."""
-    main_ref = f"{remote}/main"
+    """Delete the `backup/<slug>-<n>` branches of the task ids that start the commit messages of base..head, when head or dev carries their tip."""
+    main_ref = f"{remote}/{BASE}"
     rows = []
     for ident in task_ids(commit_messages(base, head)):
         name = task_branch(ident)
@@ -215,7 +217,7 @@ def main(argv=None):
         if not rows:
             print("nothing to back up")
         return 1 if any(state.startswith("FAILED") for _, _, state in rows) else 0
-    git("fetch", "--quiet", args.remote, "main", f"+refs/heads/{PREFIX}*:refs/remotes/{args.remote}/{PREFIX}*", check=False)
+    git("fetch", "--quiet", args.remote, BASE, f"+refs/heads/{PREFIX}*:refs/remotes/{args.remote}/{PREFIX}*", check=False)
     if args.mode == "tasks":
         if not args.base or not args.head:
             parser.error("tasks needs --base and --head")

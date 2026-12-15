@@ -140,7 +140,7 @@ class ReportFromTrx(Temp):
         self.attempts([("N.C.T", "N.C", "T", "Failed", "x")], [("N.C.T", "N.C", "T", "Passed", "")])
         out = os.path.join(self.dir, "out", "retry-report.json")
         env = {"GITHUB_REPOSITORY": "o/r", "GITHUB_WORKFLOW": "Gateway CI", "RUNNER_OS": "Windows", "GITHUB_RUN_ID": "42",
-               "GITHUB_RUN_ATTEMPT": "2", "GITHUB_SHA": "abc", "GITHUB_REF": "refs/heads/next", "GITHUB_SERVER_URL": "https://github.com"}
+               "GITHUB_RUN_ATTEMPT": "2", "GITHUB_SHA": "abc", "GITHUB_REF": "refs/heads/dev", "GITHUB_SERVER_URL": "https://github.com"}
         saved = dict(os.environ)
         os.environ.update(env)
         os.environ.pop("GITHUB_STEP_SUMMARY", None)

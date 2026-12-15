@@ -33,7 +33,7 @@ works in the session's checkout.
 
 **Merging.** Only when the owner says so (until branch protection and the merge queue are on), start the `reviewer` subagent with the subject and its
 ready branches (a branch is ready when its head has no wip file). It merges them into `work/<slug>` one at a time, building and testing after each, then
-merges the pull request into `next`, one pull request at a time, after its checklist: no wip, CI green on the combined result, consistency across
+merges the pull request into `dev`, one pull request at a time, after its checklist: no wip, CI green on the combined result, consistency across
 subjects and docs, every removed proposal backed by a recorded owner answer, every removed design text saying where it went, shared files only
 appended, the index changed only on the owner's word. Mechanical conflicts it resolves; a design conflict comes back to you for the owner.
 
@@ -41,7 +41,7 @@ appended, the index changed only on the owner's word. Mechanical conflicts it re
 (`Answer from the owner, <date>: ...`) on a `planning/<topic>` branch, or ask the reviewer to; the next worker for that subject acts on it.
 
 **Backups.** Workers push their `backup/<slug>-<n>` at every stopping point; `python3 scripts/backup_branches.py push` pushes other unpushed local work.
-The cleanup deletes a backup once `main` contains it, and a task's branch when the `work/<slug>` pull request naming the task merges. Nobody rewrites a
+The cleanup deletes a backup once `dev` contains it, and a task's branch when the `work/<slug>` pull request naming the task merges. Nobody rewrites a
 pushed branch.
 
 **Reporting to the owner.** Per merged pull request: what was built, tests with counts, what was not run, and the new proposed decisions and defaults
