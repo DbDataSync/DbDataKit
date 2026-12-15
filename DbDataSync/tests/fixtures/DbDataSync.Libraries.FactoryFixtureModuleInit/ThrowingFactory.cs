@@ -17,6 +17,7 @@ public sealed class ThrowingFactory : DbProviderFactory
 internal static class ModuleInit
 {
     [ModuleInitializer]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "CA2255", Justification = "A test fixture: the initializer exists to fail when the assembly is loaded for real.")]
     public static void Init() =>
         throw new InvalidOperationException(
             "This module initializer ran — FactoryTypeReflector.Discover must not load assemblies for real.");

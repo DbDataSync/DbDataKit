@@ -12,6 +12,7 @@ namespace DbDataSync.Drivers.Generic.Tests;
 /// point of this class is that the query can be anything.
 /// </summary>
 [Trait("Category", "Integration")]
+[System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1001", Justification = "xUnit calls DisposeAsync (IAsyncLifetime), which disposes these fields in the order the teardown needs.")]
 public sealed class QueryCatalogTests : IAsyncLifetime
 {
     private static string ServerConnectionString =>

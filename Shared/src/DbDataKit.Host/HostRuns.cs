@@ -28,7 +28,7 @@ namespace DbDataKit.Host;
 /// A run gets no variable but its request's, and no file of the host or of a service: no keytab, ticket cache or <c>KRB5*</c> variable reaches it.
 /// Design: docs/host-service.md#sandboxed-runs
 /// </summary>
-public sealed class HostRuns
+public sealed class HostRuns : IDisposable
 {
     /// <summary>The services whose containers may ask for runs and shares.</summary>
     public static IReadOnlySet<string> Callers { get; } = new HashSet<string>(StringComparer.Ordinal) { "runner", "workspace" };
@@ -62,6 +62,8 @@ public sealed class HostRuns
     private readonly ConcurrentDictionary<string, SemaphoreSlim> shareLocks = new(StringComparer.Ordinal);
     private readonly SemaphoreSlim pulling = new(1, 1);
     private bool pulled;
+
+    public void Dispose() => pulling.Dispose();
 
     /// <param name="prefix">The host's prefix: the start of the names of its run containers and volumes, and the value of its label.</param>
     /// <param name="image">The runtime image of the runs; null when the settings name none, and every run is then answered as unavailable.</param>

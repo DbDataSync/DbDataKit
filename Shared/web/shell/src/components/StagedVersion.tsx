@@ -1,3 +1,5 @@
+import { stagedText } from './stagedText'
+
 /** What a publish to a runner left there: the version, whether it is staged or served, how many files went and how many the runner had, and the tasks it carries. Shared by Build's Publish tab and the Runner's publish from files (plan 33, UE05, UE10). */
 export interface StagedVersionData {
   package: string
@@ -18,15 +20,6 @@ export interface StagedVersionData {
   oldScheduled?: string[]
   /** Slots bound by the same call. */
   bound?: string[]
-}
-
-/** What the card says about the state of the version: staged versions wait for every runner of the group to have them ready. */
-export function stagedText(data: Pick<StagedVersionData, 'package' | 'channel' | 'mode' | 'version' | 'changed' | 'promotedFrom'>): string {
-  if (data.promotedFrom) return `Version ${data.version} of ${data.package} is served on ${data.channel} (promoted from ${data.promotedFrom}).`
-  const base = data.mode === 'stage'
-    ? `Version ${data.version} of ${data.package} is staged on ${data.channel}: the runners prepare it and it activates once every runner of the group has it ready (the Runner screens show it).`
-    : `Version ${data.version} of ${data.package} is served on ${data.channel}.`
-  return data.changed ? base : `${base} It is the same content as before; nothing changed.`
 }
 
 /** The card of a published version. `testIdPrefix` names its test ids: `<prefix>-done`, `-summary`, `-counts`, `-tasks`, `-task`, `-old`, `-bound`. */

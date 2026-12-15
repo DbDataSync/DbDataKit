@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { StagedVersionView, stagedText } from './StagedVersion'
+import { StagedVersionView } from './StagedVersion'
+import { stagedText } from './stagedText'
 
 const base = { package: 'orders', channel: 'dev', mode: 'stage', version: 2, changed: true, tasks: [{ name: 'load', detail: '15 * * * *' }, { name: 'check' }] }
 

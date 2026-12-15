@@ -131,7 +131,7 @@ public static class OAuthAuthorizationCode
 /// together. A provider that rotates refresh tokens has the new one written back (<see cref="IRefreshTokenStore"/>) before the access token is used. When the provider says the grant is no longer good (<c>invalid_grant</c>: consent was revoked, or the token expired) the failure is permanent
 /// (<see cref="TokenEndpoint.GrantRevoked"/>), <paramref name="consentLost"/> is told once (the connection is unhealthy until a person gives consent again), and the provider is not asked again with the same refresh token.
 /// </summary>
-internal sealed class AuthorizationCodeTokenSource(string connection, SignInSpec spec, ISecretResolver secrets, HttpMessageInvoker invoker, TimeProvider time, IRefreshTokenStore? store, Action<string, string>? consentLost, Action<string>? refreshed) : ITokenSource
+internal sealed class AuthorizationCodeTokenSource(string connection, SignInSpec spec, ISecretResolver secrets, HttpMessageInvoker invoker, TimeProvider time, IRefreshTokenStore? store, Action<string, string>? consentLost, Action<string>? refreshed) : ITokenSource, IDisposable
 {
     private readonly SemaphoreSlim _gate = new(1, 1);
     private string? _token;
@@ -139,6 +139,8 @@ internal sealed class AuthorizationCodeTokenSource(string connection, SignInSpec
     private string? _refusedRefreshToken;
 
     public int Fetches { get; private set; }
+
+    public void Dispose() => _gate.Dispose();
 
     public async Task<(string Token, bool Fresh)> GetAsync(string? stale, CancellationToken ct)
     {

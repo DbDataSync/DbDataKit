@@ -32,6 +32,7 @@ namespace DbDataSync.TaskRunner.Tests;
 /// Needs the engines of <c>testenv.sh env dbdatasync</c> and PostgreSQL.
 /// </summary>
 [Trait("Category", "Integration")]
+[System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1001", Justification = "xUnit calls DisposeAsync (IAsyncLifetime), which disposes these fields in the order the teardown needs.")]
 public sealed class ReplicationPairsTests : IAsyncLifetime
 {
     private static readonly GitAuthor Author = new("Test", "test@example.com");
@@ -92,6 +93,7 @@ public sealed class ReplicationPairsTests : IAsyncLifetime
 
     public async Task DisposeAsync()
     {
+        _logs?.Dispose();
         _rig?.Dispose();
         if (_source is not null) await _source.DisposeAsync(_sourceTable);
         if (_target is not null) await _target.DisposeAsync(_targetTable);
@@ -535,7 +537,7 @@ public sealed class ReplicationPairsTests : IAsyncLifetime
         Assert.Equal(SyncPositionLogResolveOutcome.Resolved, resolved.Outcome);
         await InsertAsync(5, "five", 5m);
         await DrainAsync(RunMode.Runner);
-        Assert.Empty(new StateTrackingDivergences(_rig.Database).List(identity).Where(d => d.IsOpen));
+        Assert.DoesNotContain(new StateTrackingDivergences(_rig.Database).List(identity), d => d.IsOpen);
         Assert.Equal((int)await TargetEntryCountAsync(), store.Count(identity, SyncPositionLogCopy.Name));
         Assert.Equal(await SourceRowsAsync(), await TargetRowsAsync());
     }

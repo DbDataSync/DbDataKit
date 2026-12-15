@@ -37,7 +37,9 @@ public sealed class HostingEndpointTests : IAsyncLifetime
         try { Directory.Delete(_dir, true); } catch (IOException) { }
     }
 
+    #pragma warning disable CA5359 // a test server with a certificate made for the test; the test checks what it serves, not who it is
     private HttpClient Client() => new(new SocketsHttpHandler { SslOptions = { RemoteCertificateValidationCallback = (_, _, _, _) => true } })
+    #pragma warning restore CA5359
     {
         BaseAddress = _address,
         DefaultRequestVersion = HttpVersion.Version20,
