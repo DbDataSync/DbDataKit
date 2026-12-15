@@ -37,41 +37,6 @@ plan [CONTAINERS](plans/CONTAINERS.md) and its [direction](plans/CONTAINERS/DIRE
 
 ## Proposed decisions
 
-### ODBCPROXY-P1: a caller's credential is bound to its TLS client certificate (security; awaiting the owner)
-
-A Runner on a Linux machine reads the source `sales` through the proxy on a Windows machine. The console signs it a credential for its group and
-`sales`. If that credential leaked (a log, a copied configuration), anyone could read `sales` until it expires.
-
-Options:
-
-1. **Built.** The credential names the SHA-256 fingerprint of the caller's TLS client certificate; the proxy requires a client certificate and
-   refuses a credential presented over a connection whose certificate does not match. A leaked credential is useless without the caller's private
-   key. A credential lasts at most 366 days. The console cannot use a credential it signed for someone else, since it lacks their key; it could
-   still sign one for a key of its own, so the console stays the root of trust, as it is for pairing.
-2. A plain bearer credential (no binding), short-lived and renewed by the caller through the console. Simpler, but a leak works until expiry and
-   every caller needs the console reachable to renew.
-3. Each call signed with the caller's own key (no TLS client certificate). Same protection as option 1, with a signature format of our own to
-   keep.
-
-Recommendation: option 1, built as `docs/odbc-proxy.md`, "The caller's credential", describes.
-
-### ODBCPROXY-P2: how the proxy checks that a statement is one `SELECT` (security; awaiting the owner)
-
-A caller sends `SELECT * INTO copy FROM orders` or `SELECT 1; DELETE FROM orders`. The proxy must refuse both before the driver sees them, for
-drivers whose SQL dialect the suite does not parse.
-
-Options:
-
-1. **Built.** The shared read-only check the Gateway uses (`ReadOnlyPolicy`): a lexical check that accepts one statement starting with `SELECT`
-   or `WITH` and refuses the words that write or call (`INTO`, `CALL`, `EXEC`, ...) outside strings and comments, plus ODBC's read-only access
-   mode on the connection; a host may plug in a full parser. It can refuse a read that uses one of those words as a name, which the caller fixes
-   by quoting it.
-2. A full parser (polyglot-sql) per engine. It has no ODBC dialect and no native library for 32-bit Windows, so it cannot cover the drivers the
-   proxy is for.
-3. No statement check, relying on the access mode and the source's login alone. Many ODBC drivers ignore the access mode.
-
-Recommendation: option 1, built; the source's login stays the real limit (`docs/odbc-proxy.md`, "What the proxy refuses").
-
 ## Shared areas touched
 
 - `DbDataGateway.Worker`, `DbDataGateway.Core` (worker protocol), the pairing code, `DbDataKit.Connections*`, `DbDataKit.Semantic.Ssas`, `dist/`
