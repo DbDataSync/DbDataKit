@@ -292,24 +292,48 @@ public sealed class ServiceHost(HostSettings settings, IServiceContainers platfo
         else withoutLogin.Add(service.Name);
     }
 
-    /// <summary>The last part of the name of the short-lived container that <see cref="ResetStateLoginAsync"/> stores a password from.</summary>
+    /// <summary>The last part of the name of the short-lived container a password is stored from (<see cref="ResetStateLoginAsync"/>).</summary>
     public const string StateResetSuffix = "state-reset";
 
     /// <summary>
     /// Gives the login of <paramref name="service"/> in the state container the host starts a new password and stores it in the service's own store,
     /// for when the two no longer match and the service stops at its state step. The service is stopped, and the password is stored from a container
-    /// of its own image that runs nothing of the service (<c>dbdatakit-runner-state-reset</c>: the service's host folder and volume, the host's
-    /// endpoint when the host serves one, no network), so a service that keeps stopping cannot cut the step short; that container is removed again
-    /// and the service started. Returns null when the login and the store hold the new password, or why they do not.
+    /// of its own image that runs nothing of the service (<see cref="ThroughOwnContainerAsync"/>), so a service that keeps stopping cannot cut the
+    /// step short; then the service is started. Returns null when the login and the store hold the new password, or why they do not.
     /// Design: docs/host-service.md#a-state-container-the-host-starts
     /// </summary>
     public async Task<string?> ResetStateLoginAsync(HostedService service, CancellationToken cancel)
     {
         if (stateServer is null) return "the settings name no state container the host starts (`state.image`).";
-        if (OperatingSystem.IsWindows()) return "this host runs services on Linux only.";
         var state = await platform.FindAsync(stateServer.ContainerName, cancel);
         if (state is not { State: ServiceContainerState.Running } || state.Host != settings.Prefix)
             return $"the state container {stateServer.ContainerName} is not running; start the host service first.";
+        var problem = await ThroughOwnContainerAsync(service, async helper => (await stateServer.SetPasswordAsync(state.Id, service, helper, cancel)).Problem, cancel);
+        if (problem is null)
+            log.LogInformation("The host gave the {Service}'s login {Login} a new password and stored it in the {Service}'s own store.", service.Name, HostStateServer.LoginOf(service.Name), service.Name);
+        return problem;
+    }
+
+    /// <summary>
+    /// Stores <paramref name="password"/>, the password of the service's login on an external state server, in the service's own store: through the
+    /// service's running container, where a service that waits at its state step takes it at once, or, when the container does not run (a service
+    /// that keeps stopping at its state step), through a container of its own image as <see cref="ResetStateLoginAsync"/> does, and the service is
+    /// started. Returns null once it is stored, or why it is not.
+    /// Design: docs/host-service.md#an-external-server
+    /// </summary>
+    public async Task<string?> StoreStatePasswordAsync(HostedService service, string password, CancellationToken cancel)
+    {
+        var found = await platform.FindAsync(ContainerName(service), cancel);
+        if (found is { State: ServiceContainerState.Running } && found.Host == settings.Prefix)
+            return (await HostStateServer.StorePasswordAsync(platform, found.Id, service, password, cancel)).Problem;
+        return await ThroughOwnContainerAsync(service, async helper => (await HostStateServer.StorePasswordAsync(platform, helper, service, password, cancel)).Problem, cancel);
+    }
+
+    // stops the service, runs `store` with a container of the service's image that runs nothing of it (`dbdatakit-runner-state-reset`: the
+    // service's host folder, volume and endpoint, no network), removes that container and starts the service; returns why it did not store
+    private async Task<string?> ThroughOwnContainerAsync(HostedService service, Func<string, Task<string?>> store, CancellationToken cancel)
+    {
+        if (OperatingSystem.IsWindows()) return "this host runs services on Linux only.";
         var found = await platform.FindAsync(ContainerName(service), cancel);
         if (found is null || found.Host != settings.Prefix) return $"the {service.Name} has no container of this host yet; start the host service first.";
         var image = await platform.ImageAsync(service.Image, cancel);
@@ -318,7 +342,7 @@ public sealed class ServiceHost(HostSettings settings, IServiceContainers platfo
 
         if (found.State == ServiceContainerState.Running) await platform.StopAsync(found.Id, StopSeconds, cancel);
         var name = $"{ContainerName(service)}-{StateResetSuffix}";
-        // a container of this name that an earlier reset left goes first
+        // a container of this name that an earlier run left goes first
         if (await platform.FindAsync(name, cancel) is { } left && left.Host == settings.Prefix) await platform.RemoveAsync(left.Id, cancel);
         // its service label is not a service of the settings, so a host that starts removes it if it is ever left behind
         var spec = new ServiceContainerSpec($"{service.Name}-{StateResetSuffix}", name, service.Image, $"{account.Uid}:{account.Gid}", HostFolder(service),
@@ -333,11 +357,7 @@ public sealed class ServiceHost(HostSettings settings, IServiceContainers platfo
         {
             await platform.StartAsync(helper, cancel);
             problem = Endpoints is { } endpoints ? await endpoints.EnsureAsync(service.Name, helper, cancel) : null;
-            if (problem is null)
-            {
-                var (_, set) = await stateServer.SetPasswordAsync(state.Id, service, helper, cancel);
-                problem = set;
-            }
+            problem ??= await store(helper);
         }
         finally
         {
@@ -352,7 +372,6 @@ public sealed class ServiceHost(HostSettings settings, IServiceContainers platfo
             }
         }
         if (problem is not null) return problem;
-        log.LogInformation("The host gave the {Service}'s login {Login} a new password and stored it in the {Service}'s own store.", service.Name, HostStateServer.LoginOf(service.Name), service.Name);
         // the service reads its store at its start; a host service that started it again meanwhile is stopped once more so it does
         if (await platform.FindAsync(found.Id, cancel) is { State: ServiceContainerState.Running }) await platform.StopAsync(found.Id, StopSeconds, cancel);
         await platform.StartAsync(found.Id, cancel);

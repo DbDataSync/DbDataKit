@@ -56,6 +56,8 @@ is its event-log source. In the docs and planning it is "the host service". The 
 | CTRHOST-16 | The host's master key sealed to the machine's TPM on Linux: with a setting in `host.yaml` the host keeps the key with `systemd-creds` sealed to the TPM, so a copy of the disk alone does not open it; the host checks for a TPM at start and refuses the setting without one, naming it; `dbdatakit key export` unseals the key before sealing it under the passphrase | none | S | a test with a fake `systemd-creds`: the key is sealed and unsealed through it, the setting is refused with no TPM, and an export of a sealed key imports on another machine |
 | CTRHOST-20 | The release copies the PostgreSQL image it pins for the state container to `ghcr.io/<owner>/dbdatakit-state` and writes that name and digest into `images.json`, so an install pulls every image of the release from one registry and Docker Hub's limits for anonymous pulls never stop it; before the first stable release | none | S | a release dry run pushes the copy to its throwaway registry and `images.json` names it by digest; the install test pulls the state image from there |
 | CTRHOST-22 | The apps test's setup as a script: a script beside the apps samples (`DbDataGateway/templates/apps/`) starts the console and the Gateway through the host service as `docs/apps-testing.md` describes (the images by id, the Gateway's ports 7821 to 7824, the state sections, the Gateway's modules and listeners, the apps host's client registered with the identity home and its id in the Gateway's `server.yaml`), and the page tells the tester to run it instead of typing the steps | none | S | the console's `images` job runs the script and the Gateway serves a sample app at its apps host |
+| CTRHOST-23 | Releases are signed and checked before anything runs: the release job creates GitHub artifact attestations for the host program, `images.json`, `SHA256SUMS` and each image; `install.sh` checks the host program's attestation before installing it, and `dbdatakit upgrade` (and the host's first pull of a release's images) checks the attestations of `images.json` and of each image against this repository's release workflow, refusing a release that has none or names another repository or workflow. No signing key of the suite's own; before the first stable release | none | M | a test changes a byte of `images.json` after signing and the upgrade refuses it naming the file; an image pushed without an attestation is refused; the install test installs a signed host and refuses an unsigned one |
+| CTRHOST-24 | An upgrade moves the state container to the release's PostgreSQL image when it is the same major version: after the way back is kept, `dbdatakit upgrade` writes the release's state image into `host.yaml` and restarts the state container on it, and a rollback puts the old image back with the state; a release with a new major version leaves the state container as it is and says that moving it needs a dump and a restore, a step of its own. Before the first stable release | none | S | a test upgrades from one PostgreSQL 17 image to another, sees the state container run the new digest with the services' data intact, rolls back to the old digest, and sees a release on another major version leave the container alone with that message |
 
 ## Open designs
 
@@ -86,56 +88,7 @@ The host could start SQL Server as its state database, as it starts PostgreSQL (
 
 ## Proposed decisions
 
-### CTRHOST-P34: the services' volumes are not part of the way back (default, awaiting the owner)
-
-The new Workspace image rewrites a file in its volume at its first start (`/volume/...`). After a rollback the old image starts on its restored
-state and its restored host folder, and finds the file the new image wrote.
-
-- A (built): the volumes stay as they are; the state database and the host folders are put back.
-- B: the upgrade copies each service's volume too (a container the host starts with the volume and a copy of it), and the rollback puts it back. It
-  is the volume part of BACKUPRESTORE-1's backup set; it would make this task larger than it is, so it is a task of its own, with BACKUPRESTORE-1.
-
-Recommendation: B, as a task of its own with BACKUPRESTORE-1.
-
-### CTRHOST-P38: a release is checked by its hashes, not by a signature (default, awaiting the owner)
-
-The upgrade checks `images.json` against the `SHA256SUMS` beside it and each image against its digest. Both files come from the same release, so
-someone who can change the release's files can change both.
-
-- A (built): the hashes, which catch a damaged or mixed-up download.
-- B: the host checks a signature of the release (GitHub's artifact attestation, or a key the host's release carries), a task of its own with a new
-  dependency.
-
-Recommendation: B, as a task of its own before the first stable release.
-
-### CTRHOST-P41: an upgrade keeps the state container's image (default, awaiting the owner)
-
-Ben installed release 2026.12.14.1200 with the state container `postgres@sha256:2a3f...`. Release 2026.12.20.0900 pins a newer PostgreSQL 17
-patch, `postgres@sha256:77b0...`. `dbdatakit upgrade --images /opt/dbdatakit/release/images.json` writes the services' and the runtime's images
-into `host.yaml` and leaves `state.image` as it was, so the state container keeps running the patch of the first install.
-
-- A (built): the upgrade changes only the services' images and the runtime image.
-- B: the upgrade also writes the release's state image when it is the same PostgreSQL major version, after it has kept the way back; a new major
-  version needs a dump and a restore, which stays a step of its own. It changes `HostUpgrade` and its way back, so a task of its own.
-
-Recommendation: B, as a task of its own before the first stable release.
-
-### CTRHOST-P46: the install test binds and installs the Build package with the Runner's own command line (default, awaiting the owner)
-
-`DbDataHost/tests/check-install.sh` runs a Build package on the Runner the host started. It writes the Runner's two catalog connections into
-`/volume/connections`, stores their logins with `dbdatakit-runner secret set --stdin`, and then runs, in the Runner's container,
-`dbdatakit-runner package bind cafe source=cafe_source target=cafe_target --channel dev` and `package install` for the Build runtime and the
-project's package. An administrator would instead publish the project from the Workspace, or the folder from the Runner's Packages screen, and pick
-each slot's connection on the Bindings page. `package bind` is a new verb of the Runner's command line, the development path beside
-`package install`, through the same code as the publishing API's bind.
-
-- A (built): the Runner's own command line, with the new `package bind`.
-- B: the test signs in to the console as an administrator and publishes and binds through the console's API, as a person does. It needs a
-  signed-in session in a shell script (an invitation, a password and the sign-in), which no test of the host does yet; a task of its own.
-
-Recommendation: A for this test; B when a test of the console's deploy through the host is wanted.
-
-### CTRHOST-P47: `state reset` stores the password from a short-lived container of the service's image (default, awaiting the owner)
+### CTRHOST-P47: `state reset` stores the password from a short-lived container of the service's image (awaiting the owner)
 
 An administrator changed the Runner's state password by hand, and the Runner now stops at its state step every few seconds with "password
 authentication failed". `sudo dbdatakit state reset runner` stops the Runner, starts `dbdatakit-runner-state-reset` from the Runner's image
@@ -147,24 +100,11 @@ service's own command to store its state password "inside a service's container"
 - B: run `secret set` in the Runner's own container while it is up between two failed starts. No new container, and the architecture's sentence
   stays as it is; the step fails whenever the Runner stops first, and the administrator runs the command again.
 
+`dbdatakit state password <service>` for an external server uses the same container when the service's container does not run.
+
 Recommendation: A, with the architecture's sentence widened to "inside a service's container, or a short-lived one of its image".
 
-### CTRHOST-P48: `state reset` on an external server (default, awaiting the owner)
-
-`dbdatakit state reset runner` on a host whose settings name an external state server is refused: the host has no login there that may change
-another login's password. The message tells the administrator to set the password on the server and give it with `dbdatakit state password runner`.
-That command runs `secret set` in the Runner's running container, so while the Runner keeps stopping at its state step it fails as often as B of
-CTRHOST-P47.
-
-- A (built): refused, naming `state password`.
-- B: `state password` also stores from the short-lived container of CTRHOST-P47 when the service's container does not run. Small, and it uses
-  the same code; a task of its own, since it changes another command's behaviour.
-- C: with CTRHOST-10 (the host makes the logins on an external server through an administrator's login given once), `state reset` works there too,
-  reading that login from standard input; part of CTRHOST-10.
-
-Recommendation: A now, B as a small task, C inside CTRHOST-10.
-
-### CTRHOST-P49: the host learns each service's instance id from the service and keeps it in memory (default, awaiting the owner)
+### CTRHOST-P49: the host learns each service's instance id from the service and keeps it in memory (awaiting the owner)
 
 A machine runs the console and a Runner; another machine's Runner joined the same console and is listed at `https://runner:7840` too. The host
 now asks the console for this Runner's instance id. A Runner keeps its id in its state, not in a file the host can read, and the console's list
@@ -177,9 +117,9 @@ service joins again under the id it has.
 - A (built): ask the service, keep the ids in memory. No new file; a join again at each upgrade, which the console records as one more
   `server.join` under the same id.
 - B: also keep the ids in a file of the host's own (`/etc/dbdatakit/joined.yaml`), so a host that starts again, or a container made again, knows
-  the id before the start and never joins a service twice. A new stored format with its entry in `docs/formats.json`; a task of its own.
+  the id before the start and never joins a service twice. A new stored format with its entry in `docs/formats.json`.
 - C: the console's `instance list` names the join token each instance spent, and the host keeps the token's id from `setup invite`. No new verb on
-  the servers; it changes the console's stored join tokens; a task of its own.
+  the servers; it changes the console's stored join tokens.
 
 Recommendation: A; B if a join again at each upgrade turns out to be noise in the console's audit.
 

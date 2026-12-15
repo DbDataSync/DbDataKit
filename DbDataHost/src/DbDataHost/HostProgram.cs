@@ -22,7 +22,7 @@ namespace DbDataHost;
 /// <item><c>state grants [&lt;service&gt;] [--settings &lt;file&gt;]</c>: prints the statements that make each service's login on the external state server the
 /// settings name.</item>
 /// <item><c>state password &lt;service&gt; [--settings &lt;file&gt;]</c>: stores the password of the service's login, the first line of standard input, in the
-/// service's own store, through its <c>secret set</c> in its running container.</item>
+/// service's own store, through its <c>secret set</c> in its running container, or in a short-lived container of its image when it does not run.</item>
 /// <item><c>state reset &lt;service&gt; [--settings &lt;file&gt;]</c>: with the state container the host starts, gives the service's login a new password and
 /// stores it in the service's own store in one step, then starts the service again; for when the two no longer match.</item>
 /// <item><c>upgrade --images &lt;images.json&gt; [--admin &lt;login&gt;] [--settings &lt;file&gt;]</c>: with the host service stopped, checks the release, pulls its
@@ -350,63 +350,21 @@ public static class HostProgram
             await error.WriteLineAsync("dbdatakit: the password is the first line of standard input, and none came.");
             return 2;
         }
-        using var docker = new DockerApi(settings.Platform);
-        if (!await docker.PingAsync(stop))
-        {
-            await error.WriteLineAsync($"No container platform answers on {settings.Platform}: start Docker (or rootful Podman's socket), or name its socket as `platform` in {path}.");
-            return 1;
-        }
-        var platform = new DockerServiceContainers(docker);
         var service = services[0];
-        var container = $"{settings.Prefix}-{service.Name}";
-        var found = await platform.FindAsync(container, stop);
-        if (found is not { State: ServiceContainerState.Running } || found.Host != settings.Prefix)
+        var stored = await WithOwnEndpointsAsync(settings, path, stop, logging, host => host.StoreStatePasswordAsync(service, password, stop));
+        if (stored is not null)
         {
-            await error.WriteLineAsync($"dbdatakit: the {service.Name}'s container {container} is not running; start the host service first, and give the password while the {service.Name} waits for it.");
-            return 1;
-        }
-        var (ok, problem) = await HostStateServer.StorePasswordAsync(platform, found.Id, service, password, stop);
-        if (!ok)
-        {
-            await error.WriteLineAsync($"dbdatakit: {problem}");
+            await error.WriteLineAsync($"dbdatakit: the {service.Name}'s state password was not stored: {stored}");
             return 1;
         }
         await output.WriteLineAsync($"Stored the password of the {service.Name}'s login {HostStateServer.LoginOf(service.Name)} in the {service.Name}'s own store, as {HostStateServer.PasswordSecret}.");
         return 0;
     }
 
-    /// <summary>
-    /// <c>state reset &lt;service&gt;</c>: the host's own relay serves the endpoint of the short-lived container the password is stored from, with the
-    /// service's key derived from the host's master key, as the host service does for the service's own container.
-    /// </summary>
+    /// <summary><c>state reset &lt;service&gt;</c>.</summary>
     private static async Task<int> ResetAsync(HostSettings settings, string path, HostedService service, TextWriter output, TextWriter error, CancellationToken stop, ILoggerFactory? logging)
     {
-        using var docker = new DockerApi(settings.Platform);
-        if (!await docker.PingAsync(stop))
-        {
-            await error.WriteLineAsync($"No container platform answers on {settings.Platform}: start Docker (or rootful Podman's socket), or name its socket as `platform` in {path}.");
-            return 1;
-        }
-        using var ownLogging = logging is null ? LoggerFactory.Create(b => b.AddSimpleConsole(o => o.SingleLine = true).SetMinimumLevel(LogLevel.Warning)) : null;
-        var loggers = logging ?? ownLogging!;
-        var master = new HostMasterKey(settings.KeyFolder);
-        var api = new HostApi(master.ServiceKey, loggers.CreateLogger<HostApi>()) { State = settings.State, Stopping = stop };
-        await using var endpoints = new HostEndpoints(RelayFolder, api, new DockerContainerProcesses(settings.Platform), loggers.CreateLogger<HostEndpoints>());
-        if (endpoints.Check() is { } noRelay)
-        {
-            await error.WriteLineAsync(noRelay);
-            return 1;
-        }
-        var host = new ServiceHost(settings, new DockerServiceContainers(docker), loggers.CreateLogger<ServiceHost>()) { Endpoints = endpoints };
-        string? problem;
-        try
-        {
-            problem = await host.ResetStateLoginAsync(service, stop);
-        }
-        catch (Exception e) when (e is InvalidOperationException or ContainerPlatformUnavailableException)
-        {
-            problem = e.Message;
-        }
+        var problem = await WithOwnEndpointsAsync(settings, path, stop, logging, host => host.ResetStateLoginAsync(service, stop));
         if (problem is not null)
         {
             await error.WriteLineAsync($"dbdatakit: the {service.Name}'s state login was not reset: {problem}");
@@ -414,6 +372,33 @@ public static class HostProgram
         }
         await output.WriteLineAsync($"The {service.Name}'s login {HostStateServer.LoginOf(service.Name)} has a new password, stored in the {service.Name}'s own store as {HostStateServer.PasswordSecret}, and the {service.Name} starts again with it.");
         return 0;
+    }
+
+    /// <summary>
+    /// Runs <paramref name="work"/> with a <see cref="ServiceHost"/> that serves endpoints from this command's own relay, the service's key derived
+    /// from the host's master key, as the host service does for the service's own container: the short-lived container a password is stored from
+    /// needs one. Returns why the work did not succeed, or null.
+    /// </summary>
+    private static async Task<string?> WithOwnEndpointsAsync(HostSettings settings, string path, CancellationToken stop, ILoggerFactory? logging, Func<ServiceHost, Task<string?>> work)
+    {
+        using var docker = new DockerApi(settings.Platform);
+        if (!await docker.PingAsync(stop))
+            return $"no container platform answers on {settings.Platform}: start Docker (or rootful Podman's socket), or name its socket as `platform` in {path}.";
+        using var ownLogging = logging is null ? LoggerFactory.Create(b => b.AddSimpleConsole(o => o.SingleLine = true).SetMinimumLevel(LogLevel.Warning)) : null;
+        var loggers = logging ?? ownLogging!;
+        var master = new HostMasterKey(settings.KeyFolder);
+        var api = new HostApi(master.ServiceKey, loggers.CreateLogger<HostApi>()) { State = settings.State, Stopping = stop };
+        await using var endpoints = new HostEndpoints(RelayFolder, api, new DockerContainerProcesses(settings.Platform), loggers.CreateLogger<HostEndpoints>());
+        if (endpoints.Check() is { } noRelay) return noRelay;
+        var host = new ServiceHost(settings, new DockerServiceContainers(docker), loggers.CreateLogger<ServiceHost>()) { Endpoints = endpoints };
+        try
+        {
+            return await work(host);
+        }
+        catch (Exception e) when (e is InvalidOperationException or ContainerPlatformUnavailableException)
+        {
+            return e.Message;
+        }
     }
 
     /// <summary>

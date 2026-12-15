@@ -3,11 +3,14 @@
 
 Each fact the suite depends on is written once. A reader who changes it changes one place, and every part of the suite follows.
 
-**One definition per fact.** A name, a list of known values, a default, a limit, a port or a file location is defined once, in the library that
-owns it, and everything else refers to that definition: other libraries, services, command lines, scripts and tests. A copy of the value in another
-place is a defect, even when it is spelled the same today. Example: the database engine names (`sqlserver`, `postgres`, `duckdb`) are constants in
-the connections library; the Gateway's validation, Build's targets, the state settings and the tests all use those constants, and none of them
-types `"sqlserver"` itself.
+**One definition per fact.** A name, a list of known values, a default, a limit, a port or a file location is defined once, in shared code that
+every part using it can reach, and everything else refers to that definition: other libraries, services, command lines, scripts and tests. That
+place is often not the library of the subject the fact belongs to: it is the lowest shared library that all its users already depend on, so that
+using the definition never pulls in more than it needs. A copy of the value in another place is a defect, even when it is spelled the same today.
+Example: the database engine names (`sqlserver`, `postgres`, `duckdb`) and their aliases are constants in `EngineNames`, in
+`DbDataKit.Dialect.Abstractions`, a library with no dependencies. Connections, dialects, Build's targets, the state settings, the host and the
+tests all use those constants. They aren't in the connections library, because that library would bring configuration and secrets into the state
+library and the host, which only need the names. None of them types `"sqlserver"` itself.
 
 **The same thing has the same name everywhere.** A value keeps its name in every format, setting, command option, message and document. A new
 option takes its values from the existing definition rather than choosing its own. Example: `install.sh --state-database` takes `postgres`, and
