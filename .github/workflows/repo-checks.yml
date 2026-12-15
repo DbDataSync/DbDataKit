@@ -64,10 +64,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      # the whole history: check_plans reads it to find a plan's merged task and the commit that added each new task row
       - uses: actions/checkout@v7
-      # every scripts/check_*.py, found by the runner, and their tests (scripts/checks.py); the checkout is shallow (fetch-depth 1), so a plan's merged
-      # task cannot be found in the history: --history-optional makes that a warning of check_plans here, a failure on a full clone
-      - run: python3 -I scripts/checks.py --tests --history-optional
+        with:
+          fetch-depth: 0
+      # every scripts/check_*.py, found by the runner, and their tests (scripts/checks.py)
+      - run: python3 -I scripts/checks.py --tests
 
   solution:
     needs: changes

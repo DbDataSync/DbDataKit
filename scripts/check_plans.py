@@ -29,11 +29,16 @@
              merged, as for a marker), or scripts/adapter_rows_baseline.txt lists it (the rows that were there when this check was added; the
              list only shrinks, and a line whose row is gone or now passes is a warning to delete it)
   follow-up  follow-up work is done in the task that finds it, not queued (planning/ROLES.md, "Follow-up work"): no task row and no proposed
-             decision (its heading and the text under it) of a subject says "a task of its own" (in any letter case); and a task row added after
-             the commit ROWS_SINCE, when the rule began, says "Why not now:" unless the commit that added it says it is the owner's (its message
-             contains "the owner" or "owner's request", in any letter case). A row that is not committed yet needs "Why not now:". The commits
-             are read from git history (git log -p from ROWS_SINCE to HEAD): a missing or shallow history fails, or is a warning with
-             --history-optional, as for a plan's ids; when ROWS_SINCE is not an ancestor of HEAD (a branch from before the rule) it is a warning
+             decision (its heading and the text under it) of a subject uses a phrase of QUEUED_PHRASES ("a task of its own", "a later task" and
+             the like, in any letter case); a task row added after the commit ROWS_SINCE, when the rule began, says "Why not now:" with a reason,
+             unless the commit that added it carries an owner's marker (OWNER_MARKERS: "(approved by the owner)" or "answered by the owner"); and
+             a "Why not now:" that is empty or only says the work is bigger (BIGGER) is refused wherever it is. A row that is not committed yet
+             needs "Why not now:". The commits are read from git history (git log -p from ROWS_SINCE to HEAD), always: a missing or shallow
+             history, or a HEAD that does not contain ROWS_SINCE, fails, whatever --history-optional says (CI checks out the whole history)
+  wording    the rule files (RULE_FILES: CLAUDE.md, planning/ROLES.md, .claude/agents, .claude/skills, docs/agent-workflow.md,
+             docs/ci-lessons.md) do not use retired wording (RETIRED): "never decide", "defaults it took", "every default", "one batch at a time",
+             "fix task", `work/<slug>`, or `next` as a branch name (`next` in backticks, origin/next, refs/heads/next, --ref next, --base next).
+             A line that says "old name" is history and is not read
 
 Work-in-progress notes under planning/wip/ are not read here; scripts/premerge_no_wip.py refuses them on main.
 
@@ -80,9 +85,28 @@ ADAPTER_WORD = re.compile(r"\badapters?\b", re.I)
 ADAPTER_BASELINE = "scripts/adapter_rows_baseline.txt"
 # The commit that began the rule on follow-up work (planning/ROLES.md, "Follow-up work"); task rows that existed then are not checked.
 ROWS_SINCE = "acc927808f1ece8afdee4f57a5daf218fdcfe569"
-QUEUED = re.compile(r"\ba task of its own\b", re.I)
+# Phrases that queue work for later instead of doing it.
+QUEUED_PHRASES = ("a task of its own", "a separate task", "a later task", "a follow-up task", "as its own task")
+QUEUED = re.compile("|".join(r"\b" + re.escape(p) + r"\b" for p in QUEUED_PHRASES), re.I)
 WHY_NOT_NOW = "Why not now:"
-OWNERS = re.compile(r"\bthe owner\b|\bowner's request\b", re.I)
+# What a commit message carries when the owner asked for the row: the marker of an approved change, or of an answered proposal.
+OWNER_MARKERS = ("(approved by the owner)", "answered by the owner")
+# A reason that only says the work is bigger, which is never a reason (planning/ROLES.md, "Follow-up work").
+BIGGER = re.compile(r"\b(?:bigger|larger|too (?:big|large|much)|more work|a lot of work|out of scope|outside (?:the|this) scope|"
+                    r"takes? (?:longer|more time)|not enough time|no time)\b", re.I)
+REASON_WORDS = 6   # a reason that names a word of BIGGER needs this many other words to say what is not at hand
+# The files that state the working rules, and the wording they no longer use.
+RULE_FILES = ("CLAUDE.md", "planning/ROLES.md", ".claude/agents", ".claude/skills", "docs/agent-workflow.md", "docs/ci-lessons.md")
+RETIRED = [
+    (re.compile(r"\bnever decid", re.I), "never decide"),
+    (re.compile(r"\bdefaults it took\b", re.I), "defaults it took"),
+    (re.compile(r"\bevery default\b", re.I), "every default"),
+    (re.compile(r"\bone batch at a time\b", re.I), "one batch at a time"),
+    (re.compile(r"\bfix task\b", re.I), "fix task"),
+    (re.compile(r"work/<slug>"), "work/<slug>"),
+    (re.compile(r"`next`|origin/next\b|refs/heads/next\b|--ref next\b|--base next\b"), "`next` as a branch name"),
+]
+HISTORY_NOTE = "old name"
 HEADING = re.compile(r"^(#{1,6})\s")
 
 
@@ -196,8 +220,10 @@ def problems(root, history_optional=False, warnings=None, rows_since=ROWS_SINCE)
     out.extend(plan_problems(root, tasks, history_optional, warnings, merged))
     out.extend(adapter_problems(root, planning, subjects, tasks, history_optional, warnings, merged))
     out.extend(queued_problems(planning, subjects))
+    out.extend(reason_problems(planning, subjects))
     if rows_since:
-        out.extend(new_row_problems(root, planning, subjects, rows_since, history_optional, warnings))
+        out.extend(new_row_problems(root, planning, subjects, rows_since))
+    out.extend(wording_problems(root))
 
     deps = task_dependencies(planning, subjects)
     out.extend(cycle_problems(deps))
@@ -380,16 +406,74 @@ def proposal_sections(text):
 
 
 def queued_problems(planning, subjects):
-    """A problem for each task row or proposed decision of a subject that says "a task of its own"."""
+    """A problem for each task row or proposed decision of a subject that uses a phrase of QUEUED_PHRASES."""
     out = []
     for name, ident, cells in task_rows(planning, subjects):
-        if QUEUED.search(" | ".join(cells)):
-            out.append(f"planning/{name}: {ident} says 'a task of its own'; {FOLLOW_UP}, or say under '{WHY_NOT_NOW}' in the row why it "
+        found = QUEUED.search(" | ".join(cells))
+        if found:
+            out.append(f"planning/{name}: {ident} says '{found.group(0)}'; {FOLLOW_UP}, or say under '{WHY_NOT_NOW}' in the row why it "
                        f"cannot be done now")
     for name in subjects:
         for ident, section in proposal_sections(read(os.path.join(planning, name))):
-            if QUEUED.search(section):
-                out.append(f"planning/{name}: {ident} says 'a task of its own'; {FOLLOW_UP}: say what is open instead of queuing a task")
+            found = QUEUED.search(section)
+            if found:
+                out.append(f"planning/{name}: {ident} says '{found.group(0)}'; {FOLLOW_UP}: say what is open instead of queuing a task")
+    return out
+
+
+def reason_of(cells):
+    """The text after "Why not now:" in a task row (to the end of its cell), or None when the row has none."""
+    text = " | ".join(cells)
+    at = text.find(WHY_NOT_NOW)
+    if at < 0:
+        return None
+    return text[at + len(WHY_NOT_NOW):].split(" | ", 1)[0].strip()
+
+
+def weak_reason(reason):
+    """True when a "Why not now:" reason is empty, or names only that the work is bigger."""
+    words = re.findall(r"[A-Za-z0-9][\w'-]*", reason or "")
+    if not words:
+        return True
+    if not BIGGER.search(reason):
+        return False
+    rest = re.findall(r"[A-Za-z0-9][\w'-]*", BIGGER.sub(" ", reason))
+    small = {"the", "a", "an", "it", "is", "this", "that", "and", "or", "to", "of", "than", "now", "be", "would", "work", "task", "change",
+             "much", "very", "here", "for", "in"}
+    return len([w for w in rest if w.lower() not in small]) < REASON_WORDS
+
+
+def reason_problems(planning, subjects):
+    """A problem for each task row whose "Why not now:" is empty or only says the work is bigger."""
+    out = []
+    for name, ident, cells in task_rows(planning, subjects):
+        reason = reason_of(cells)
+        if reason is not None and weak_reason(reason):
+            out.append(f"planning/{name}: {ident} says '{WHY_NOT_NOW}' without a reason the work cannot be done now (empty, or only that it is "
+                       f"bigger); name what is not at hand, the area being changed, or the feature the owner should weigh, or {FOLLOW_UP}")
+    return out
+
+
+def wording_problems(root):
+    """A problem for each line of the rule files that uses retired wording (RETIRED)."""
+    out = []
+    paths = []
+    for entry in RULE_FILES:
+        full = os.path.join(root, entry)
+        if os.path.isdir(full):
+            for folder, dirs, names in os.walk(full):
+                dirs.sort()
+                paths += [os.path.join(folder, n) for n in sorted(names) if n.endswith(".md")]
+        elif os.path.isfile(full):
+            paths.append(full)
+    for path in paths:
+        rel = os.path.relpath(path, root).replace(os.sep, "/")
+        for number, line in enumerate(read(path).splitlines(), 1):
+            if HISTORY_NOTE in line:
+                continue
+            for pattern, words in RETIRED:
+                if pattern.search(line):
+                    out.append(f"{rel}:{number}: retired wording '{words}'; say it as CLAUDE.md and planning/ROLES.md now do")
     return out
 
 
@@ -421,11 +505,11 @@ def rows_added_since(root, since):
         plus = row_ids(line[1:] for line in lines if line.startswith("+") and not line.startswith("+++"))
         minus = row_ids(line[1:] for line in lines if line.startswith("-") and not line.startswith("---"))
         for ident in plus - minus:
-            added[ident] = (commit[:9], message.strip().split("\n")[0], bool(OWNERS.search(message)))
+            added[ident] = (commit[:9], message.strip().split("\n")[0], any(m in message for m in OWNER_MARKERS))
     return added, existing
 
 
-def new_row_problems(root, planning, subjects, since, history_optional, warnings):
+def new_row_problems(root, planning, subjects, since):
     """A problem for each task row added after since without "Why not now:" by a commit whose message does not say it is the owner's."""
     import plan_status  # it imports this module; imported here so that neither import runs before the other is complete
 
@@ -436,16 +520,13 @@ def new_row_problems(root, planning, subjects, since, history_optional, warnings
     code, _ = plan_status.git(root, "rev-parse", "--verify", "--quiet", since + "^{commit}")
     history = None if code != 0 or plan_status.is_shallow(root) else rows_added_since(root, since)
     if history is None:
-        message = f"planning/: the task rows added since {since[:9]} cannot be read from the git history"
-        if history_optional:
-            warnings.append(message + " - the git history is missing or shallow, so this is a warning")
-        else:
-            out.append(message + f"; the git history is missing or shallow: run on a full clone, or pass {HISTORY_OPTIONAL}")
+        out.append(f"planning/: the task rows added since {since[:9]} cannot be read from the git history, which is missing or shallow: run on "
+                   f"a full clone (CI checks out with fetch-depth 0)")
         return out
     code, _ = plan_status.git(root, "merge-base", "--is-ancestor", since, "HEAD")
     if code != 0:
-        warnings.append(f"planning/: HEAD does not contain {since[:9]}, when the rule on follow-up work began, so new task rows are not checked; "
-                        f"merge the current main")
+        out.append(f"planning/: HEAD does not contain {since[:9]}, when the rule on follow-up work began, so its new task rows cannot be "
+                   f"checked; merge the current dev")
         return out
     added, existing = history
     for name, ident, _ in rows:
@@ -457,7 +538,7 @@ def new_row_problems(root, planning, subjects, since, history_optional, warnings
         where = f"added by {commit} '{subject}'" if commit else "not committed yet"
         out.append(f"planning/{name}: {ident} is a new task row ({where}) without '{WHY_NOT_NOW}'; {FOLLOW_UP}, or say under "
                    f"'{WHY_NOT_NOW}' in the row why it cannot be done now (it needs something not at hand, its area is being changed, or it is "
-                   f"a new feature the owner should weigh), or add it in a commit whose message says it is the owner's request")
+                   f"a new feature the owner should weigh), or add it in a commit whose message carries {' or '.join(repr(m) for m in OWNER_MARKERS)}")
     return out
 
 

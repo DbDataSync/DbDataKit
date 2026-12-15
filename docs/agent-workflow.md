@@ -1,18 +1,18 @@
 # Running several workers on one machine
 
 Who does what, and how work reaches `dev` and then `main`, is [planning/ROLES.md](../planning/ROLES.md) (the owner; sessions, which plan and start subagents but do no
-product code work; workers, one subject each on `backup/<slug>-<n>`; the reviewer, which combines them into `work/<slug>` and merges one pull request at
-a time). This page is the machine side of a session with several workers: worktrees, backups, build slots, pacing and the traps already met. The skill `agent-batches` (`.claude/skills/agent-batches/SKILL.md`) is the short checklist.
+product code work; workers, one subject each on `backup/<slug>-<n>`; the reviewer, which combines them into `work/batch-<n>` and merges its pull request;
+several may be open at once). This page is the machine side of a session with several workers: worktrees, backups, build slots, pacing and the traps already met. The skill `agent-batches` (`.claude/skills/agent-batches/SKILL.md`) is the short checklist.
 
 ## Worktrees and branches
 
-- Each worker works in its own git worktree on its task's branch `backup/<slug>-<n>` (`backup/installer-3`); the reviewer on `work/<slug>`; a session's
+- Each worker works in its own git worktree on its task's branch `backup/<slug>-<n>` (`backup/installer-3`); the reviewer on `work/batch-<n>`; a session's
   own planning changes on `planning/<topic>`. A harness that names the branch otherwise is switched to the standard name before the first push. A branch
   starts from the current `dev` and merges `dev` whenever `dev` moves (`dev` always contains `test` and `main`). Nobody rewrites a pushed branch (no amend, squash, rebase or reset of commits
   already pushed).
 - Commit messages start with the task id (`INSTALLER-3: ...`). Work-in-progress notes go in `planning/wip/<SLUG>/<SLUG>-<n>.md` on the task's branch
   (`planning/ROLES.md`).
-- A finished worktree is removed (`git worktree remove -f -f .claude/worktrees/agent-<id>`); its branch stays until the `work/<slug>` pull request that
+- A finished worktree is removed (`git worktree remove -f -f .claude/worktrees/agent-<id>`); its branch stays until the `work/batch-<n>` pull request that
   carries it merges (`docs/branch-cleanup.md`).
 - `python3 -I scripts/plan_status.py <NAME>` prints the plan `planning/plans/<NAME>.md` with the status of each task: merged, in progress, blocked or not
   started. It reads the local refs, so run `git fetch origin` first; with `--remote` it asks `origin` for the `backup/*` branches. A task counts as
@@ -46,7 +46,7 @@ is pushed to **backup branches** too:
   `backup/<branch>-2` (then `-3`...) and the cleanup removes the old name once `dev` has the same files (it compares content, not only history, so a squash or rebase is covered).
 - Only **committed** work is covered: one commit per slice is why the rule exists. An agent's uncommitted files are not backed up; ask a long-running agent to commit work in progress to its branch.
 - The workflow **Backup branch cleanup** (`.github/workflows/backup-branch-cleanup.yml`) runs `python3 scripts/backup_branches.py clean --apply` on every push to `dev` (and hourly as a net): a `backup/*` branch is deleted
-  **as soon as** its tip is contained in `origin/dev`. Merging a branch with `git merge` (not a squash or cherry-pick) is what keeps its tip contained, so a merged task branch goes with the next push to dev. When a `work/<slug>` pull request merges, the workflow **Delete merged branch** also deletes the `backup/<slug>-<n>` branches of the task ids its commits start with, when the pull request carried their tip (so a squash merge is covered too; `docs/branch-cleanup.md`).
+  **as soon as** its tip is contained in `origin/dev`. Merging a branch with `git merge` (not a squash or cherry-pick) is what keeps its tip contained, so a merged task branch goes with the next push to dev. When a `work/batch-<n>` pull request merges, the workflow **Delete merged branch** also deletes the `backup/<slug>-<n>` branches of the task ids its commits start with, when the pull request carried their tip (so a squash merge is covered too; `docs/branch-cleanup.md`).
   A backup dev has not caught up with is never deleted. `--hours N` keeps a young backup as a margin if ever wanted. By hand: Actions tab, "Run workflow"
   (a dry run unless `apply` is true).
 - To recover after a lost machine: `git fetch origin 'refs/heads/backup/*:refs/remotes/origin/backup/*'`, then merge or check out the backup branches (`backup/dev` first).
@@ -71,7 +71,7 @@ is pushed to **backup branches** too:
   alone; the report says which tests were rerun that way.
 - **Model and reasoning for diagnosis.** A task that finds the cause of a failure seen only in CI logs, a Windows-only failure, or a pattern sweep
   across suites runs with high reasoning effort. A cause that cannot be confirmed, by reproducing it here or in the workflow **Test loop** (`docs/ci-lessons.md`, "A test run many times"), is
-  reported as "cause not confirmed", and its flake entry keeps its fix task open rather than saying "fix merged".
+  reported as "cause not confirmed", and its flake entry stays open rather than saying "fix merged".
 
 ## Pacing against a usage limit (2026-11-15)
 
