@@ -60,7 +60,7 @@ public sealed class TlsKeyProtectionTests : IDisposable
         using var existing = DbDataKit.Hosting.Certificates.SelfSignedCertificateGenerator.Create(
             DbDataKit.Hosting.Certificates.SelfSignedCertificateGenerator.Discover([], TimeProvider.System, 825));
         File.WriteAllBytes(Pfx, existing.Export(X509ContentType.Pfx, "earlier-password"));
-        new ProtectedPasswordFile(PasswordFile, []).Write("earlier-password");
+        new ProtectedPasswordFile(PasswordFile, GatewayAcl.KeyFileIdentities(GatewayHost.ServiceName)).Write("earlier-password");
 
         using var loaded = CertificateProvider.Load(Options(), _root, NullLogger.Instance)!;
 
