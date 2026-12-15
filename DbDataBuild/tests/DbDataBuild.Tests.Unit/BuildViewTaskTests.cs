@@ -1,4 +1,5 @@
 using DbDataBuild.Cli.Runner;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;
 
@@ -10,17 +11,17 @@ public sealed class BuildViewTaskTests
     {
         Assert.Equal(["project", "tests", "run", "naming.x", "--tag", "nightly", "--kind", "metadata", "--project", "/p", "--format", "json"],
             BuildViews.Arguments(BuildViews.Tests, new Dictionary<string, string> { ["tests"] = "naming.x", ["tags"] = "nightly", ["kind"] = "metadata" }, "/p"));
-        Assert.Equal(["connection", "status", "sqlserver", "hourly", "--project", "/p", "--format", "json"],
-            BuildViews.Arguments(BuildViews.Status, new Dictionary<string, string> { ["connection"] = "sqlserver", ["plan"] = "hourly" }, "/p"));
-        Assert.Equal(["connection", "compare", "sqlserver", "dbo.orders", "--against-schema", "dev", "--key", "id", "region", "--show-values", "--project", "/p", "--format", "json"],
-            BuildViews.Arguments(BuildViews.Compare, new Dictionary<string, string> { ["connection"] = "sqlserver", ["table"] = "dbo.orders", ["against_schema"] = "dev", ["key"] = "id, region", ["show_values"] = "true" }, "/p"));
+        Assert.Equal(["connection", "status", EngineNames.SqlServer, "hourly", "--project", "/p", "--format", "json"],
+            BuildViews.Arguments(BuildViews.Status, new Dictionary<string, string> { ["connection"] = EngineNames.SqlServer, ["plan"] = "hourly" }, "/p"));
+        Assert.Equal(["connection", "compare", EngineNames.SqlServer, "dbo.orders", "--against-schema", "dev", "--key", "id", "region", "--show-values", "--project", "/p", "--format", "json"],
+            BuildViews.Arguments(BuildViews.Compare, new Dictionary<string, string> { ["connection"] = EngineNames.SqlServer, ["table"] = "dbo.orders", ["against_schema"] = "dev", ["key"] = "id, region", ["show_values"] = "true" }, "/p"));
     }
 
     [Fact]
     public void An_option_in_the_place_of_a_name_is_refused_before_anything_runs()
     {
         Assert.Contains("connection", BuildViews.Refusal(BuildViews.Status, new Dictionary<string, string> { ["connection"] = "--apply" }));
-        Assert.Contains("table", BuildViews.Refusal(BuildViews.Compare, new Dictionary<string, string> { ["connection"] = "sqlserver", ["table"] = "--show-values" }));
+        Assert.Contains("table", BuildViews.Refusal(BuildViews.Compare, new Dictionary<string, string> { ["connection"] = EngineNames.SqlServer, ["table"] = "--show-values" }));
         Assert.Contains("kind", BuildViews.Refusal(BuildViews.Tests, new Dictionary<string, string> { ["kind"] = "semantic" }));
         Assert.Null(BuildViews.Refusal(BuildViews.Tests, new Dictionary<string, string>()));
         Assert.Contains("not a view", BuildViews.Refusal("apply_plan", new Dictionary<string, string>()));
@@ -68,10 +69,10 @@ public sealed class BuildViewTaskTests
     public void The_preflight_takes_the_connections_the_plans_use_and_refuses_an_option_in_their_place()
     {
         var (connections, refusal) = BuildPreflight.Connections("sqlserver, postgres,sqlserver");
-        Assert.Equal(["sqlserver", "postgres"], connections);
+        Assert.Equal([EngineNames.SqlServer, EngineNames.Postgres], connections);
         Assert.Null(refusal);
         Assert.Contains("--apply", BuildPreflight.Connections("sqlserver,--apply").Refusal);
         Assert.NotNull(BuildPreflight.Connections(" , ").Refusal);
-        Assert.Equal("sqlserver,postgres", BuildPreflight.InputOf(["sqlserver", "postgres"]).Default);
+        Assert.Equal("sqlserver,postgres", BuildPreflight.InputOf([EngineNames.SqlServer, EngineNames.Postgres]).Default);
     }
 }

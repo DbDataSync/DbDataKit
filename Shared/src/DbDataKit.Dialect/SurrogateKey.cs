@@ -132,15 +132,15 @@ public static class SurrogateKey
     {
         if (parts.Count == 0) throw new ArgumentException("A key has at least one part.", nameof(parts));
         var e = engine.ToLowerInvariant();
-        if (e is not ("sqlserver" or "postgres")) throw new NotSupportedException($"A key map is kept on sqlserver and postgres, not on '{engine}'.");
+        if (e is not (EngineNames.SqlServer or EngineNames.Postgres)) throw new NotSupportedException($"A key map is kept on sqlserver and postgres, not on '{engine}'.");
         var texts = parts.Select(p => PartSql(e, p)).ToList();
         var isNull = string.Join(" OR ", parts.Select(p => $"{p.Expression} IS NULL"));
-        var joined = string.Join(e == "postgres" ? " || chr(31) || " : " + NCHAR(31) + ", texts);
+        var joined = string.Join(e == EngineNames.Postgres ? " || chr(31) || " : " + NCHAR(31) + ", texts);
         return $"CASE WHEN {isNull} THEN NULL ELSE {joined} END";
     }
 
     /// <summary>The engines <see cref="Sql"/> writes for.</summary>
-    public static readonly IReadOnlyList<string> Engines = ["duckdb", "sqlserver", "fabric", "postgres"];
+    public static readonly IReadOnlyList<string> Engines = [EngineNames.DuckDb, EngineNames.SqlServer, EngineNames.Fabric, EngineNames.Postgres];
 
     /// <summary>
     /// The expression that computes the key on an engine from the parts' expressions. SQL Server and Fabric hash the UTF-8 bytes (a UTF-8 collation, available from SQL Server 2019); PostgreSQL's `sha256` and DuckDB's
@@ -153,36 +153,36 @@ public static class SurrogateKey
         if (!Engines.Contains(e)) throw new NotSupportedException($"No surrogate key is defined for engine '{engine}'; it is defined for {string.Join(", ", Engines)}.");
         var texts = parts.Select(p => PartSql(e, p)).ToList();
         var isNull = string.Join(" OR ", parts.Select(p => $"{p.Expression} IS NULL"));
-        var joined = e is "duckdb" or "postgres"
-            ? string.Join(e == "duckdb" ? " || chr(31) || " : " || chr(31) || ", texts)
+        var joined = e is EngineNames.DuckDb or EngineNames.Postgres
+            ? string.Join(e == EngineNames.DuckDb ? " || chr(31) || " : " || chr(31) || ", texts)
             : string.Join(" + NCHAR(31) + ", texts);
         return $"CASE WHEN {isNull} THEN NULL ELSE {Wrap(e, joined)} END";
     }
 
     private static string PartSql(string e, KeyPart p) => (e, p.Type) switch
     {
-        ("sqlserver" or "fabric", KeyPartType.Text) => $"LTRIM(RTRIM(CAST({p.Expression} AS NVARCHAR(4000))))",
-        ("sqlserver" or "fabric", KeyPartType.Integer) => $"CAST(CAST({p.Expression} AS BIGINT) AS NVARCHAR(20))",
-        ("sqlserver" or "fabric", KeyPartType.Date) => $"CONVERT(NVARCHAR(10), CAST({p.Expression} AS DATE), 23)",
+        (EngineNames.SqlServer or EngineNames.Fabric, KeyPartType.Text) => $"LTRIM(RTRIM(CAST({p.Expression} AS NVARCHAR(4000))))",
+        (EngineNames.SqlServer or EngineNames.Fabric, KeyPartType.Integer) => $"CAST(CAST({p.Expression} AS BIGINT) AS NVARCHAR(20))",
+        (EngineNames.SqlServer or EngineNames.Fabric, KeyPartType.Date) => $"CONVERT(NVARCHAR(10), CAST({p.Expression} AS DATE), 23)",
         // style 120 is `yyyy-mm-dd hh:mi:ss`; written from a DATETIME2(7) it cuts the fraction instead of rounding it
-        ("sqlserver" or "fabric", KeyPartType.Timestamp) => $"CONVERT(NVARCHAR(19), CAST({p.Expression} AS DATETIME2(7)), 120)",
-        ("postgres", KeyPartType.Text) => $"btrim(CAST({p.Expression} AS text), ' ')",
-        ("postgres", KeyPartType.Integer) => $"CAST(CAST({p.Expression} AS bigint) AS text)",
-        ("postgres", KeyPartType.Date) => $"to_char(CAST({p.Expression} AS date), 'YYYY-MM-DD')",
-        ("postgres", KeyPartType.Timestamp) => $"to_char(CAST({p.Expression} AS timestamp), 'YYYY-MM-DD HH24:MI:SS')",
-        ("duckdb", KeyPartType.Text) => $"trim(CAST({p.Expression} AS VARCHAR), ' ')",
-        ("duckdb", KeyPartType.Integer) => $"CAST(CAST({p.Expression} AS BIGINT) AS VARCHAR)",
-        ("duckdb", KeyPartType.Date) => $"strftime(CAST({p.Expression} AS DATE), '%Y-%m-%d')",
-        ("duckdb", KeyPartType.Timestamp) => $"strftime(CAST({p.Expression} AS TIMESTAMP), '%Y-%m-%d %H:%M:%S')",
+        (EngineNames.SqlServer or EngineNames.Fabric, KeyPartType.Timestamp) => $"CONVERT(NVARCHAR(19), CAST({p.Expression} AS DATETIME2(7)), 120)",
+        (EngineNames.Postgres, KeyPartType.Text) => $"btrim(CAST({p.Expression} AS text), ' ')",
+        (EngineNames.Postgres, KeyPartType.Integer) => $"CAST(CAST({p.Expression} AS bigint) AS text)",
+        (EngineNames.Postgres, KeyPartType.Date) => $"to_char(CAST({p.Expression} AS date), 'YYYY-MM-DD')",
+        (EngineNames.Postgres, KeyPartType.Timestamp) => $"to_char(CAST({p.Expression} AS timestamp), 'YYYY-MM-DD HH24:MI:SS')",
+        (EngineNames.DuckDb, KeyPartType.Text) => $"trim(CAST({p.Expression} AS VARCHAR), ' ')",
+        (EngineNames.DuckDb, KeyPartType.Integer) => $"CAST(CAST({p.Expression} AS BIGINT) AS VARCHAR)",
+        (EngineNames.DuckDb, KeyPartType.Date) => $"strftime(CAST({p.Expression} AS DATE), '%Y-%m-%d')",
+        (EngineNames.DuckDb, KeyPartType.Timestamp) => $"strftime(CAST({p.Expression} AS TIMESTAMP), '%Y-%m-%d %H:%M:%S')",
         _ => throw new NotSupportedException(),
     };
 
     private static string Wrap(string e, string joined) => e switch
     {
-        "sqlserver" or "fabric" =>
+        EngineNames.SqlServer or EngineNames.Fabric =>
             // the collation is put on the text before it is cast to VARCHAR, which is what makes the cast write UTF-8 (put after the cast it would only relabel characters the cast had already lost)
             $"CAST(SUBSTRING(HASHBYTES('SHA2_256', CAST(({joined}) COLLATE Latin1_General_100_CI_AS_SC_UTF8 AS VARCHAR(MAX))), 1, 8) AS BIGINT)",
-        "postgres" =>
+        EngineNames.Postgres =>
             $"CAST(CAST('x' || encode(substring(sha256(convert_to({joined}, 'UTF8')) from 1 for 8), 'hex') AS bit(64)) AS bigint)",
         _ => DuckDbHash(joined),
     };

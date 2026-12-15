@@ -6,13 +6,13 @@
 # database server is a SQL Server or PostgreSQL container that stands in for an external one: the service's container reaches it at this machine's
 # address. The check also gives the host settings with a password in the connection, which the host refuses before it starts anything.
 # Run as root (the host makes the host folder for the service's account), with the image built and the host's program published:
-#   sudo DbDataHost/tests/check-state.sh <the dbdatakit program> postgres|mssql <service>=<image>
+#   sudo DbDataHost/tests/check-state.sh <the dbdatakit program> postgres|sqlserver <service>=<image>
 # It uses the names the host gives on any machine (the container dbdatakit-<service>, its network and volume), so run it where no host service
 # runs, and it removes them when it ends.
 set -euo pipefail
 program=$1 engine=$2 given=$3
 [[ $(id -u) == 0 ]] || { echo "check-state.sh runs as root, as the host service does" >&2; exit 2; }
-[[ $engine == postgres || $engine == mssql ]] || { echo "the engine is postgres or mssql, not $engine" >&2; exit 2; }
+[[ $engine == postgres || $engine == sqlserver ]] || { echo "the engine is postgres or sqlserver, not $engine" >&2; exit 2; }
 service=${given%%=*}
 image=$(docker image inspect --format '{{.Id}}' "${given#*=}")
 user=$(docker image inspect --format '{{.Config.User}}' "${given#*=}")

@@ -3,6 +3,7 @@ using DbDataKit.Serving;
 using DbDataKit.State;
 using DbDataGateway.Server.State;
 using DbDataKit.Testing.State;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataGateway.Tests;
 
@@ -74,7 +75,7 @@ public sealed class SavedQueryStoreTests : IDisposable
     [Fact]
     public void The_same_on_a_sql_server_database_the_operator_names()
     {
-        using var database = TestStateDatabase.Create("mssql");
+        using var database = TestStateDatabase.Create(EngineNames.SqlServer);
         Exercise(new SavedQueryStore(GatewayState.Open(_dir, database.ResolvedSettings)));
     }
 }

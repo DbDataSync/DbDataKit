@@ -29,13 +29,13 @@ public sealed partial class GatewayServing
             bool? caseInsensitive = null, nullsLow = null;
             switch (resolved.Options.Provider.ToLowerInvariant())
             {
-                case "sqlserver":
+                case EngineNames.SqlServer:
                     (product, quote, caseInsensitive, nullsLow) = ("Microsoft SQL Server", "\"", true, true);
                     break;
-                case "duckdb":
+                case EngineNames.DuckDb:
                     (product, quote, caseInsensitive, nullsLow) = ("DuckDB", "\"", true, false);
                     break;
-                case "postgres":
+                case EngineNames.Postgres:
                     // names fold to lower case unquoted and text compares exactly; NULLs sort last in an ascending order
                     (product, quote, caseInsensitive, nullsLow) = ("PostgreSQL", "\"", false, false);
                     break;
@@ -199,9 +199,9 @@ public sealed partial class GatewayServing
         /// <summary>True when metadata should come from the driver's catalog API (ODBC SQLTables) instead of INFORMATION_SCHEMA.</summary>
         private static bool UseCatalogApi(ResolvedDataSource source) => source.Options.Metadata.ToLowerInvariant() switch
         {
-            "odbc" => true,
+            EngineNames.Odbc => true,
             "informationschema" => false,
-            _ => source.Options.Provider.Equals("odbc", StringComparison.OrdinalIgnoreCase),
+            _ => source.Options.Provider.Equals(EngineNames.Odbc, StringComparison.OrdinalIgnoreCase),
         };
     }
 }

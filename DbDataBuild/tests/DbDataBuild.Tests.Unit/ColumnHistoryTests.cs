@@ -1,5 +1,6 @@
 using DbDataBuild.Core.Questions;
 using DbDataBuild.Planning;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;
 
@@ -8,7 +9,7 @@ public class ColumnHistoryTests
     private static readonly DateTime T0 = new(2026, 10, 1, 9, 0, 0);
 
     private static AppliedPlan Plan(string id, DateTime at, params ResolvedAnswer[] answers) =>
-        new(id, "alice", at, new Plan(id, "sqlserver", null, false, "0.1.0", [], answers, [], []));
+        new(id, "alice", at, new Plan(id, EngineNames.SqlServer, null, false, "0.1.0", [], answers, [], []));
 
     private static ResolvedAnswer History(string choice, string? note = null) => new("Q-history-marts.fct.discount_code", choice, null, note, AnswerSource.File);
     private static RecordedShape Shape(string plan, DateTime at, string source = "tool") => new("marts.fct", new string('a', 64), at, source, plan);

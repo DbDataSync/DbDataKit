@@ -11,7 +11,7 @@ public class OdbcTests
 
     private static ConnectionContext Ctx(string cs, ResolvedLogin? login = null, AccessMode access = AccessMode.Readwrite, ConnectionPolicy? policy = null) => new()
     {
-        Definition = new ConnectionDefinition { Name = "o", Engine = "odbc", Access = access, ConnectionString = cs },
+        Definition = new ConnectionDefinition { Name = "o", Engine = EngineNames.Odbc, Access = access, ConnectionString = cs },
         Login = login,
         Policy = policy ?? ConnectionPolicy.Default,
     };
@@ -105,7 +105,7 @@ public class OdbcTests
         var ctx = new ConnectionContext
         {
             // The test servers (testenv/) use throwaway self-signed certificates: encrypt, but do not verify.
-            Definition = new ConnectionDefinition { Name = "o", Engine = "odbc", Access = AccessMode.Readonly, Tls = { TrustServerCertificate = true } },
+            Definition = new ConnectionDefinition { Name = "o", Engine = EngineNames.Odbc, Access = AccessMode.Readonly, Tls = { TrustServerCertificate = true } },
             Login = login, Role = LoginRole.Read,
         };
         var provider = new OdbcProvider();

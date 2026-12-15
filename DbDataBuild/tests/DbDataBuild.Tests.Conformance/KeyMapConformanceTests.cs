@@ -2,6 +2,7 @@ using DbDataBuild.Cli;
 using DbDataBuild.Execution;
 using DbDataKit.Transfer;
 using Xunit;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Conformance;
 
@@ -117,11 +118,11 @@ public partial class ApplyConformanceTests
             async Task<long> LogRows() => long.Parse((await engine.RowsAsync($"SELECT COUNT(*) FROM {log}")).Single());
             async Task<bool> LogExists() => long.Parse((await engine.RowsAsync($"SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = 'marts' AND TABLE_NAME = 'customer_key_map_repair'")).Single()) > 0;
             async Task<long> Valued(string textKey) => (await Map()).Single(p => p.Value == textKey).Key;
-            string Bool(bool b) => name == "postgres" ? (b ? "TRUE" : "FALSE") : (b ? "1" : "0");
+            string Bool(bool b) => name == EngineNames.Postgres ? (b ? "TRUE" : "FALSE") : (b ? "1" : "0");
             var first = await Map();
             Assert.Equal(3, first.Count);                                                       // SAP:1, SAP:2, and the fact's SAP:9
             var used = await Valued("SAP|9");
-            var identityOf = new Func<Task<long>>(async () => name == "postgres"
+            var identityOf = new Func<Task<long>>(async () => name == EngineNames.Postgres
                 ? long.Parse((await engine.RowsAsync($"SELECT pg_sequence_last_value(pg_get_serial_sequence('marts.customer_key_map', 'key_value'))")).Single())
                 : long.Parse((await engine.RowsAsync("SELECT CAST(IDENT_CURRENT('marts.customer_key_map') AS BIGINT)")).Single()));
 
@@ -202,7 +203,7 @@ public partial class ApplyConformanceTests
             var nothing = run.Cli("connection", "key-map", "repair", "customer_key", "--operation", "reseed");
             Ok(nothing, "reseed with nothing to do"); Assert.Contains("nothing to do", nothing.Out);
             var max = (await Map()).Keys.Max();
-            await engine.ExecAsync(name == "postgres" ? "SELECT setval(pg_get_serial_sequence('marts.customer_key_map', 'key_value'), 1)" : "DBCC CHECKIDENT ('marts.customer_key_map', RESEED, 1) WITH NO_INFOMSGS");
+            await engine.ExecAsync(name == EngineNames.Postgres ? "SELECT setval(pg_get_serial_sequence('marts.customer_key_map', 'key_value'), 1)" : "DBCC CHECKIDENT ('marts.customer_key_map', RESEED, 1) WITH NO_INFOMSGS");
             Assert.True(await identityOf() < max);
             var below = run.Cli("connection", "key-map", "show", "customer_key"); Ok(below, "show below"); Assert.Contains("BELOW", below.Out);
             var reseedDry = run.Cli("connection", "key-map", "repair", "customer_key", "--operation", "reseed"); Ok(reseedDry, "reseed dry"); Assert.Contains("Nothing was executed", reseedDry.Out);

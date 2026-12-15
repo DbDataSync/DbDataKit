@@ -8,6 +8,7 @@ using DuckDB.NET.Data;
 using Grpc.Core;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataGateway.Tests.Flight;
 
@@ -122,10 +123,10 @@ public sealed class PassThroughRulesFlightTests : IAsyncLifetime
             ["Gateway:Management:Enabled"] = "false",
             ["Gateway:DataDirectory"] = _dir,
             ["Gateway:Compression:Mode"] = "None",
-            ["Gateway:DataSources:warehouse:Provider"] = "duckdb",
+            ["Gateway:DataSources:warehouse:Provider"] = EngineNames.DuckDb,
             ["Gateway:DataSources:warehouse:ConnectionString"] = $"Data Source={database}",
             ["Gateway:DataSources:warehouse:AllowWrites"] = "true",
-            ["Gateway:DataSources:plain:Provider"] = "duckdb",
+            ["Gateway:DataSources:plain:Provider"] = EngineNames.DuckDb,
             ["Gateway:DataSources:plain:ConnectionString"] = $"Data Source={plain}",
             ["Gateway:Semantic:Models:0:Catalog"] = catalog,
             ["Gateway:Semantic:Models:0:Sources:warehouse"] = "warehouse",

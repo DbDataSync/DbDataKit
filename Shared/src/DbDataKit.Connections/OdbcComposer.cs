@@ -12,7 +12,7 @@ public enum OdbcDriverProfile { Unknown, SqlServer, Postgres, DuckDb }
 /// strings go through <see cref="OdbcConnectionPolicy"/> (driver and DSN allow-lists, no FILEDSN or SAVEFILE) before they are read,
 /// credentials are written last, and the driver profile decides TLS and read-only keys.
 /// </summary>
-public sealed class OdbcComposer(string? fixedDriver = null) : ComposerBase(new EngineId("odbc"))
+public sealed class OdbcComposer(string? fixedDriver = null) : ComposerBase(new EngineId(EngineNames.Odbc))
 {
     /// <summary>A driver name supplied by the engine descriptor, used when the string names neither a driver nor a DSN.</summary>
     protected override void ApplyFixed(IKeyBag bag, ConnectionContext ctx)

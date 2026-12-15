@@ -4,6 +4,7 @@ using System.Text.RegularExpressions;
 using DbDataKit.Authoring;
 using DbDataKit.Sync.Packaging;
 using DbDataSync.TaskRunner.Runner;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataKit.Authoring.Server;
 
@@ -68,8 +69,8 @@ public sealed partial class SyncProjectKind(SyncPackageSettings? settings = null
         [
             File("config/scripts/upper-name.yaml", scriptManifest),
             File("config/scripts/upper-name.csx", scriptCode),
-            File("config/connections/source-db.yaml", Connection("source-db", "sqlserver", "source.example.com", "App")),
-            File("config/connections/target-db.yaml", Connection("target-db", "postgres", "target.example.com", "dw")),
+            File("config/connections/source-db.yaml", Connection("source-db", EngineNames.SqlServer, "source.example.com", "App")),
+            File("config/connections/target-db.yaml", Connection("target-db", EngineNames.Postgres, "target.example.com", "dw")),
             File("config/replications/orders/task.yaml", task),
             File("config/replications/orders/table-mappings/orders.yaml", mapping),
             File("README.md", readme),

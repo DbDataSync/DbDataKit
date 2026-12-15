@@ -19,7 +19,7 @@ public sealed class KnowledgeVectorTests : IDisposable
     public void Dispose() => _engines.Dispose();
 
     /// <summary>The engines that can hold vectors here.</summary>
-    public static TheoryData<string> VectorEngines => [StateEngineIds.MsSql, StateEngineIds.Postgres];
+    public static TheoryData<string> VectorEngines => [StateEngineIds.SqlServer, StateEngineIds.Postgres];
 
     private sealed class Caller(string? audience, params string[] readable) : IKnowledgeCaller
     {

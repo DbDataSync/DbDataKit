@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using DbDataKit.Semantic.Abstractions;
 using DbDataKit.Semantic.Emit;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataKit.Semantic;
 
@@ -459,7 +460,7 @@ public sealed partial class QisEngine(Catalog cat, ISourceExecutor executor, Val
         var native = kind switch
         {
             "ssas" => new NativeQuery("dax", DaxEmitter.BuildDax(cat, source, attrs, measures, applied, order, limit, rollup, having, cube)),
-            "postgres" => new NativeQuery("postgres", SqlEmitter.BuildSelect(cat, source, attrs, measures, applied, order, limit, EmitDialects.Postgres, rollup, having, cube).Text),
+            EngineNames.Postgres => new NativeQuery(EngineNames.Postgres, SqlEmitter.BuildSelect(cat, source, attrs, measures, applied, order, limit, EmitDialects.Postgres, rollup, having, cube).Text),
             _ => new NativeQuery("tsql", SqlEmitter.BuildSelect(cat, source, attrs, measures, applied, order, limit, EmitDialects.TSql, rollup, having, cube).Text),
         };
 
@@ -472,7 +473,7 @@ public sealed partial class QisEngine(Catalog cat, ISourceExecutor executor, Val
         {
             var (pgText, pgParams) = SqlEmitter.BuildSelect(cat, source, attrs, measures, applied, order, execLimit, EmitDialects.Postgres, rollup, having, cube);
             postgres = new ParameterizedSql(pgText, pgParams);
-            if (kind == "postgres") execText = pgText;
+            if (kind == EngineNames.Postgres) execText = pgText;
         }
         var compiled = new CompiledQuery(source, native, duckSql, duckParams, execText, postgres);
         // An executor that reads Arrow hands the rows over as columns; a column it cannot (a datetime among them) makes it answer in rows.

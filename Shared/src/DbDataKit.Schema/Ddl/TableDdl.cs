@@ -118,7 +118,7 @@ public sealed class TSqlTableDdl(string engine) : TableDdl(engine)
 }
 
 /// <summary>PostgreSQL.</summary>
-public sealed class PostgresTableDdl() : TableDdl("postgres")
+public sealed class PostgresTableDdl() : TableDdl(EngineNames.Postgres)
 {
     protected override string CollateClause(string collation) => "COLLATE " + Quote(collation);
 

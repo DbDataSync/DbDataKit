@@ -2,6 +2,7 @@ using System.Net;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using DbDataKit.Web.Trust;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataGateway.Tests.Config;
 
@@ -24,7 +25,7 @@ public sealed partial class ManagementTests
             command.CommandText = $"CREATE TABLE IF NOT EXISTS orders (id INTEGER PRIMARY KEY, customer VARCHAR NOT NULL, note VARCHAR, placed TIMESTAMP); INSERT INTO orders VALUES (1, '{RowValue}', NULL, TIMESTAMP '2026-01-01 10:00:00')";
             command.ExecuteNonQuery();
         }
-        return Conn.Yaml(name, "duckdb", "Data Source=" + file);
+        return Conn.Yaml(name, EngineNames.DuckDb, "Data Source=" + file);
     }
 
     [Fact]
@@ -38,7 +39,7 @@ public sealed partial class ManagementTests
         var text = await response.Content.ReadAsStringAsync();
         Assert.True(response.StatusCode == HttpStatusCode.OK, text);
         var answer = JsonNode.Parse(text)!;
-        Assert.Equal("duckdb", (string)answer["engine"]!);
+        Assert.Equal(EngineNames.DuckDb, (string)answer["engine"]!);
         var orders = answer["tables"]!.AsArray().Single(t => (string)t!["name"]! == "orders")!;
         Assert.Equal("table", (string)orders["kind"]!);
         var columns = orders["columns"]!.AsArray().ToDictionary(c => (string)c!["name"]!, c => c!);

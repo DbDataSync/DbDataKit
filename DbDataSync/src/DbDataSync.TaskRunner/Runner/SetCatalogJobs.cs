@@ -137,7 +137,7 @@ internal sealed class SetCatalogRead(ConfigRepository config, IConnectionFactory
         if (sql.Length > SetCatalogSteps.MaxSqlChars) throw new ArgumentException($"The query is longer than {SetCatalogSteps.MaxSqlChars} characters.");
         var connection = Load(connectionName);
         var engine = EngineOf(connection);
-        var dialect = DialectCatalog.Builtin.TryGet(new EngineId(engine), out var known) && known is not null ? known : DialectCatalog.Builtin.Get("ansi");
+        var dialect = DialectCatalog.Builtin.TryGet(new EngineId(engine), out var known) && known is not null ? known : DialectCatalog.Builtin.Get(EngineNames.Ansi);
         // the policy first: a query that writes never reaches the database, not even to be described
         QueryProbe.RequireReadOnly(sql, dialect);
         var (opened, _) = await connections.OpenAsync(connectionName, CredentialRole.Read, ct).ConfigureAwait(false);

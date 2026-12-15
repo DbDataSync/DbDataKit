@@ -1,6 +1,7 @@
 using System.Text;
 using Microsoft.Data.SqlClient;
 using Npgsql;
+using PostgresDefaults = DbDataKit.Dialect.PostgresDefaults;
 
 namespace DbDataKit.Host;
 
@@ -130,7 +131,7 @@ public sealed class PsqlInContainer(IServiceContainers platform, string containe
     }
 
     private Task<(int ExitCode, string Stdout, string Stderr)> RunAsync(string[] options, string input, CancellationToken cancel) =>
-        platform.ExecAsync(container, ["psql", "-X", "-q", "-v", "ON_ERROR_STOP=1", "-U", HostStateServer.Superuser, "-d", "postgres", .. options], Encoding.UTF8.GetBytes(input), cancel);
+        platform.ExecAsync(container, ["psql", "-X", "-q", "-v", "ON_ERROR_STOP=1", "-U", HostStateServer.Superuser, "-d", PostgresDefaults.Database, .. options], Encoding.UTF8.GetBytes(input), cancel);
 }
 
 /// <summary>An external PostgreSQL server, through an administrator's login, connected to its <c>postgres</c> database with no connection pool.</summary>
@@ -140,7 +141,7 @@ public sealed class NpgsqlAdmin(string connection, HostAdminLogin admin) : IPost
 {
     private string Connection => new NpgsqlConnectionStringBuilder(connection)
     {
-        Database = "postgres",
+        Database = PostgresDefaults.Database,
         Username = admin.Login,
         Password = admin.Password,
         Pooling = false,

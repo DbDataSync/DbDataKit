@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using DbDataKit.Hosting.Systemd;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataKit.Host;
 
@@ -51,7 +52,7 @@ public static partial class HostInstall
     public static readonly IReadOnlyList<string> StateDatabases = [StateContainerEngine, NoStateDatabase];
 
     /// <summary>The engine of the state container the host starts, and the install's default state database.</summary>
-    public const string StateContainerEngine = "postgres";
+    public const string StateContainerEngine = EngineNames.Postgres;
 
     /// <summary>The install's choice of no state database: the administrator names one in the settings file before the first start.</summary>
     public const string NoStateDatabase = "none";
@@ -133,7 +134,7 @@ public static partial class HostInstall
     public static void CheckStateDatabase(string stateDatabase)
     {
         if (StateDatabases.Contains(stateDatabase)) return;
-        throw new HostSettingsException(stateDatabase == "sqlserver"
+        throw new HostSettingsException(stateDatabase == EngineNames.SqlServer
             ? "The state database 'sqlserver' is not one the host starts yet: choose postgres, or none and name your SQL Server in host.yaml's state: section."
             : $"The state database is one of {string.Join(" or ", StateDatabases)}, not '{stateDatabase}'.");
     }

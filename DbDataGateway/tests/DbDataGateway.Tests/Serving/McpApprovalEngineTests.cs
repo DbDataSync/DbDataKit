@@ -7,6 +7,7 @@ using DbDataGateway.Server.Serving;
 using DbDataGateway.Server.State;
 using DbDataGateway.Tests.Support;
 using DbDataKit.Testing.State;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataGateway.Tests.Serving;
 
@@ -18,8 +19,8 @@ public sealed class McpApprovalEngineTests : IDisposable
     public void Dispose() => Directory.Delete(_dir, recursive: true);
 
     [Theory]
-    [InlineData("mssql")]
-    [InlineData("postgres")]
+    [InlineData(EngineNames.SqlServer)]
+    [InlineData(EngineNames.Postgres)]
     public async Task A_request_waits_runs_once_when_approved_and_never_when_denied_or_expired(string engine)
     {
         using var database = TestStateDatabase.Create(engine);

@@ -4,6 +4,7 @@ using DbDataBuild.Execution;
 using DbDataBuild.Models;
 using DbDataBuild.Planning;
 using DbDataKit.Jobs.Api;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;
 
@@ -201,7 +202,7 @@ public class RefreshParallelTests
         };
         var options = new ApplyOptions(false, false, new HashSet<string>(), null, false, "test", Lane: "refresh", Refresh: true, RecordShapes: false, Execution: new RefreshExecution(units, prepare, Downstream) { Settled = fleet.Settle }, Parallel: parallel);
         var gate = MutationGate.ForTesting(new FakeConnection(fleet), "apply", StatementKind.Tracking | StatementKind.Data | StatementKind.Ddl, log);
-        var plan = new Plan("p1", "sqlserver", null, false, "t", [], [], [], []);
+        var plan = new Plan("p1", EngineNames.SqlServer, null, false, "t", [], [], [], []);
         Func<CancellationToken, Task<RefreshWorker>> open = _ =>
         {
             Interlocked.Increment(ref fleet.Opened);

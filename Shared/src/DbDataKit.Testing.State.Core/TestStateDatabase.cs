@@ -66,7 +66,7 @@ public sealed class TestStateDatabase : IDisposable
     /// <summary>The engine's id (<see cref="StateEngineIds"/>).</summary>
     public string EngineId => TestEngine.Id;
 
-    /// <summary>The engine as a product's <c>state:</c> section names it: <c>postgres</c>, <c>mssql</c> or <c>sqlite</c>.</summary>
+    /// <summary>The engine as a product's <c>state:</c> section names it: <c>postgres</c>, <c>sqlserver</c> or <c>sqlite</c>.</summary>
     public string Engine => TestEngine.Setting;
 
     /// <summary>Whether the database is on a server engine.</summary>

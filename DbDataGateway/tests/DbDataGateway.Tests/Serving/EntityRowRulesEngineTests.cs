@@ -19,6 +19,7 @@ using DbDataGateway.Tests.Config;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using System.Data.Common;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataGateway.Tests.Serving;
 
@@ -39,7 +40,7 @@ public sealed class EntityRowRulesEngineTests : IDisposable
         Directory.Delete(_dir, recursive: true);
     }
 
-    public static IEnumerable<object[]> Engines => [["mssql"], ["postgres"]];
+    public static IEnumerable<object[]> Engines => [[EngineNames.SqlServer], [EngineNames.Postgres]];
 
     private sealed class Monitor(GatewayOptions value) : IOptionsMonitor<GatewayOptions>
     {
@@ -126,14 +127,14 @@ public sealed class EntityRowRulesEngineTests : IDisposable
         _scratch = TestStateDatabase.Create(engine);
         var connection = _scratch.RealConnection;
         var options = new GatewayOptions { DataDirectory = _dir };   // the key ring of the secrets runtime opens its folder under it: never the default /var/lib/dbdatakit
-        options.DataSources["mdm_sql"] = new DataSourceOptions { Provider = engine == "mssql" ? "sqlserver" : "postgres", ConnectionString = engine == "mssql" ? connection : connection + ";SSL Mode=Disable", Everyone = true };
+        options.DataSources["mdm_sql"] = new DataSourceOptions { Provider = engine == EngineNames.SqlServer ? EngineNames.SqlServer : EngineNames.Postgres, ConnectionString = engine == EngineNames.SqlServer ? connection : connection + ";SSL Mode=Disable", Everyone = true };
         var clock = new Clock(DateTimeOffset.Parse("2026-11-12T10:00:00Z"));
         var monitor = new Monitor(options);
         _state = TestGateway.StateOf(_dir);
         var models = new PublishedEntityModels(ServingKinds.StoreOf(_state));
         models.Publish("sales", Model, "mdm_sql", null, "ada", format: 2);
         var served = models.Find("sales") ?? throw new InvalidOperationException("The model was not served.");
-        var dbEngine = engine == "mssql" ? "sqlserver" : "postgres";
+        var dbEngine = engine == EngineNames.SqlServer ? EngineNames.SqlServer : EngineNames.Postgres;
         var fixture = new Fixture
         {
             Engine = engine, Connection = connection, Database = _scratch, Options = options, Time = clock, Alerts = [], Groups = new(StringComparer.Ordinal),

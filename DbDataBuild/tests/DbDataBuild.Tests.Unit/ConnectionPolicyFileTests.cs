@@ -1,6 +1,7 @@
 using DbDataBuild.Core;
 using DbDataBuild.Models;
 using static DbDataBuild.Tests.Unit.TestSupport;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;
 
@@ -38,7 +39,7 @@ public class ConnectionPolicyFileTests
             Assert.DoesNotContain(diags, d => d.Severity == Severity.Error);
             var policy = config.Connections["warehouse"].GatewayPolicy!;
             Assert.Equal(["batch_size", "classifier", "pass_through", "compression"], policy.Entries.Select(e => e.Key.Value));
-            Assert.Null(config.Connections["sqlserver"].GatewayPolicy);       // implicit, no file
+            Assert.Null(config.Connections[EngineNames.SqlServer].GatewayPolicy);       // implicit, no file
         }
         finally { Directory.Delete(dir, true); }
 

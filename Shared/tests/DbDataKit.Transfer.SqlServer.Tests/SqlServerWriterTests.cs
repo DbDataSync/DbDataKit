@@ -168,7 +168,7 @@ public class SqlServerLiveTests
         await using var cmd = c.CreateCommand();
         cmd.CommandText = "SELECT CONVERT(int, SERVERPROPERTY('ProductMajorVersion'))";
         var major = Convert.ToInt32(await cmd.ExecuteScalarAsync(ct));
-        return new ConformanceEngine("sqlserver", DialectCatalog.For(EngineId.SqlServer), new EngineVersion(major), async token =>
+        return new ConformanceEngine(EngineNames.SqlServer, DialectCatalog.For(EngineId.SqlServer), new EngineVersion(major), async token =>
         {
             var conn = new SqlConnection(ConnectionString);
             await conn.OpenAsync(token);

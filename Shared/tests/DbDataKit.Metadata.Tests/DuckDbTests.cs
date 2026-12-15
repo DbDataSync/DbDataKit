@@ -207,7 +207,7 @@ public class DuckDbTests(DuckDbFixture fixture) : IClassFixture<DuckDbFixture>
         Assert.Equal("\"", facts.QuoteOpen);
         Assert.Equal("\"", facts.QuoteClose);
         Assert.True(facts.SupportsLimit);
-        Assert.Equal("duckdb", DialectProfiles.ToDialect(facts).Id.Value);
+        Assert.Equal(EngineNames.DuckDb, DialectProfiles.ToDialect(facts).Id.Value);
     }
 
     [Fact]

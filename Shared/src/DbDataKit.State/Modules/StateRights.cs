@@ -20,7 +20,7 @@ public static class StateRights
         layout.Engine switch
         {
             StateEngineIds.Postgres => MissingPostgres(connection, layout, level),
-            StateEngineIds.MsSql => MissingMsSql(connection, layout, level, registered),
+            StateEngineIds.SqlServer => MissingMsSql(connection, layout, level, registered),
             _ => [],
         };
 

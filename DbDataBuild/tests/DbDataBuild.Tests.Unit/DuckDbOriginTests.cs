@@ -7,6 +7,7 @@ using DbDataBuild.Planning;
 using DbDataBuild.State;
 using DbDataBuild.Targets;
 using DuckDB.NET.Data;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;
 
@@ -43,7 +44,7 @@ public class DuckDbOriginTests : IDisposable
         return File_;
     }
 
-    private static LoginSettings Login_(string name, string value, string engine = "duckdb") =>
+    private static LoginSettings Login_(string name, string value, string engine = EngineNames.DuckDb) =>
         LoginSettings.FromEnvironment(name, engine, Login.Read, v => v == LoginSettings.VariableName(name, Login.Read) ? value : null).Settings!;
 
     private static ProjectConfig Config(string yaml)
@@ -62,7 +63,7 @@ public class DuckDbOriginTests : IDisposable
         var cfg = Config("connections:\n  analytics: { engine: readonly duckdb }\n");
         var c = cfg.Connections["analytics"];
         Assert.True(c.ReadOnly);
-        Assert.Equal("duckdb", c.Engine);
+        Assert.Equal(EngineNames.DuckDb, c.Engine);
         Assert.Equal(ParameterStyle.Positional, cfg.DialectOf("analytics").Parameters);
         Assert.False(c.Kind.IsBuildTarget);
         var (settings, _) = LoginSettings.FromEnvironment(c, Login.Read, _ => "/data/x.duckdb");
@@ -99,7 +100,7 @@ public class DuckDbOriginTests : IDisposable
     public async Task A_duckdb_file_has_no_routine_definitions_to_watch()
     {
         await using var read = await ReadSession.OpenAsync(Login_("analytics", MakeFile()));
-        Assert.Null(await read.RoutineDefinitionAsync("duckdb", "src.some_function"));
+        Assert.Null(await read.RoutineDefinitionAsync(EngineNames.DuckDb, "src.some_function"));
     }
 
     [Fact]
@@ -184,20 +185,20 @@ public class DuckDbOriginTests : IDisposable
     {
         var path = MakeFile();
         await using var read = await ReadSession.OpenAsync(Login_("analytics", path));
-        Assert.Contains("src", await SourceCatalogReader.SchemasAsync(read, "duckdb"));
-        Assert.DoesNotContain("information_schema", await SourceCatalogReader.SchemasAsync(read, "duckdb"));
-        var shapes = await CatalogReader.ReadObjectsAsync(read, "duckdb", "src");
+        Assert.Contains("src", await SourceCatalogReader.SchemasAsync(read, EngineNames.DuckDb));
+        Assert.DoesNotContain("information_schema", await SourceCatalogReader.SchemasAsync(read, EngineNames.DuckDb));
+        var shapes = await CatalogReader.ReadObjectsAsync(read, EngineNames.DuckDb, "src");
         Assert.Equal(["src.item_codes", "src.items", "src.parts"], shapes.Keys.Order(StringComparer.Ordinal));
         Assert.Equal(ObjectKind.View, shapes["src.item_codes"].Kind);
-        var keys = await SourceCatalogReader.PrimaryKeysAsync(read, "duckdb", "src");
+        var keys = await SourceCatalogReader.PrimaryKeysAsync(read, EngineNames.DuckDb, "src");
         Assert.Equal(["id"], keys["items"]);
-        var fks = await SourceCatalogReader.ForeignKeysAsync(read, "duckdb", "src");
+        var fks = await SourceCatalogReader.ForeignKeysAsync(read, EngineNames.DuckDb, "src");
         var fk = Assert.Single(fks["parts"]);
         Assert.Equal(["item_id"], fk.Columns);
         Assert.Equal(("src", "items"), (fk.ReferencedSchema, fk.ReferencedTable));
         Assert.Equal(["id"], fk.ReferencedColumns);
 
-        var items = MappedModelImport.Describe("duckdb", shapes["src.items"], keys["items"]);
+        var items = MappedModelImport.Describe(EngineNames.DuckDb, shapes["src.items"], keys["items"]);
         string Logical(string column) => items.Columns.Single(c => c.Name == column).LogicalType ?? "(none)";
         Assert.Equal(("BIGINT", "SMALLINT", "INTEGER", "DOUBLE", "BOOLEAN", "DATE", "TIMESTAMP"), (Logical("id"), Logical("small"), Logical("n"), Logical("ratio"), Logical("flag"), Logical("born"), Logical("seen")));
         Assert.Equal(("DECIMAL(18, 3)", "DECIMAL(28, 6)", "VARCHAR", "TIMESTAMP WITH TIME ZONE", "TIME", "UUID", "BLOB", "FLOAT"), (Logical("price"), Logical("big"), Logical("code"), Logical("stamp"), Logical("clock"), Logical("token"), Logical("raw"), Logical("real_")));

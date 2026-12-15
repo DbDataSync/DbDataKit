@@ -99,10 +99,20 @@ state:
   connection: Host=db;Database=runner;Username=runner;Password=secret:state-db
 ```
 
+The engine is `sqlserver`, `postgres` or `sqlite`, the names a connection's `engine` uses too. A connection also takes aliases such as `mssql` or
+`postgresql`, but the state settings do not. A settings file whose `engine` is an alias stops the service at start, and the message names the file and the name to write:
+
+```
+/srv/runner/server.yaml: state.engine: The state engine 'mssql' is not a name the state takes: write 'sqlserver'.
+```
+
+The same holds for `--engine` and `--to-engine` of the `state` commands, for `DBDATAKIT_STATE_<SERVICE>_ENGINE`, for `state.engine` in the host's
+`host.yaml` and for the console's state connections.
+
 A service whose settings name SQLite, or name no engine, stops at start, and its `state` commands are refused. The message names the setting to change:
 
 ```
-The state engine of the Runner is 'sqlite' (named by /srv/runner/server.yaml), and a service's state is on SQL Server or PostgreSQL: SQLite is no longer a service's state engine. Name the database in the state: section of /srv/runner/server.yaml (engine: postgres or mssql, and connection), or in DBDATAKIT_STATE_RUNNER_ENGINE and DBDATAKIT_STATE_RUNNER_CONNECTION (or DBDATAKIT_STATE_ENGINE and DBDATAKIT_STATE_CONNECTION); 'state move' cannot read a SQLite state, so a state kept in SQLite is started again on the new database.
+The state engine of the Runner is 'sqlite' (named by /srv/runner/server.yaml), and a service's state is on SQL Server or PostgreSQL: SQLite is no longer a service's state engine. Name the database in the state: section of /srv/runner/server.yaml (engine: postgres or sqlserver, and connection), or in DBDATAKIT_STATE_RUNNER_ENGINE and DBDATAKIT_STATE_RUNNER_CONNECTION (or DBDATAKIT_STATE_ENGINE and DBDATAKIT_STATE_CONNECTION); 'state move' cannot read a SQLite state, so a state kept in SQLite is started again on the new database.
 ```
 
 `state move` cannot read a SQLite state. A service that kept its state in a SQLite file in an earlier release starts again with an empty state on the new database. `state init --topology service --engine postgres --connection <connection>` names the database in the settings file.

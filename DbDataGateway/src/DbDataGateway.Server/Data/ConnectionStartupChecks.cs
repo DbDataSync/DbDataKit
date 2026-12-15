@@ -1,6 +1,7 @@
 using DbDataGateway.Data;
 using DbDataGateway.Server.Configuration;
 using DbDataGateway.Server.Secrets;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataGateway.Server.Data;
 
@@ -18,7 +19,7 @@ public static class ConnectionStartupChecks
         foreach (var (name, source) in options.DataSources)
         {
             string engine = source.Provider.ToLowerInvariant();
-            if (engine is not ("sqlserver" or "odbc" or "postgres" or "flightsql")) continue;
+            if (engine is not (EngineNames.SqlServer or EngineNames.Odbc or EngineNames.Postgres or EngineNames.FlightSql)) continue;
 
             string connectionString;
             try { connectionString = secrets?.ResolveConnectionString($"Gateway:DataSources:{name}:ConnectionString", source.ConnectionString, source.Provider) ?? source.ConnectionString; }
@@ -31,7 +32,7 @@ public static class ConnectionStartupChecks
             log.LogWarning(
                 "Data source {Source} turns TLS protection off in its connection string ({Setting}). It keeps working as configured, but the default for SQL Server, PostgreSQL and Flight SQL sources is to encrypt and verify the server certificate; " +
                 "install a trusted certificate on the server (or pin it) and remove the setting.",
-                name, engine == "flightsql" ? (!tls.Encrypt ? "grpc:// without TLS" : "tls_skip_verify=true") : !tls.Encrypt ? "Encrypt=false" : "TrustServerCertificate=true");
+                name, engine == EngineNames.FlightSql ? (!tls.Encrypt ? "grpc:// without TLS" : "tls_skip_verify=true") : !tls.Encrypt ? "Encrypt=false" : "TrustServerCertificate=true");
         }
         return named;
     }

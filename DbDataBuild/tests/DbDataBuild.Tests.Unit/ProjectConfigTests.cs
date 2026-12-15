@@ -2,6 +2,7 @@ using DbDataBuild.Core;
 using DbDataBuild.Models;
 using DbDataBuild.Models.Yaml;
 using static DbDataBuild.Tests.Unit.SchemaConformanceTests;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;
 
@@ -128,7 +129,7 @@ public class ProjectConfigTests
         var none = ProjectConfigLoader.Load("{}", "dbdatabuild.yml", [])!;
         Assert.Equal(new LifecycleSettings(new(PlanKeep.Committed, AuditLevel.Full), new(PlanKeep.Committed, AuditLevel.Standard), true, RefreshCheck.Objects, OnFail.Block, 30), none.Lifecycle);
         var cfg = ProjectConfigLoader.Load("plans:\n  deploy: { audit: standard }\nrefresh: { check: live }\nretention: { statement_logs_days: 0 }\nconnections:\n  dev: { engine: postgres, plans: { deploy: { keep: ephemeral } }, refresh: { on_fail: warn } }\n", "dbdatabuild.yml", [])!;
-        Assert.Equal(new LifecycleSettings(new(PlanKeep.Committed, AuditLevel.Standard), new(PlanKeep.Committed, AuditLevel.Standard), true, RefreshCheck.Live, OnFail.Block, 0), cfg.LifecycleOf("sqlserver"));
+        Assert.Equal(new LifecycleSettings(new(PlanKeep.Committed, AuditLevel.Standard), new(PlanKeep.Committed, AuditLevel.Standard), true, RefreshCheck.Live, OnFail.Block, 0), cfg.LifecycleOf(EngineNames.SqlServer));
         Assert.Equal(new LifecycleSettings(new(PlanKeep.Ephemeral, AuditLevel.Standard), new(PlanKeep.Committed, AuditLevel.Standard), true, RefreshCheck.Live, OnFail.Warn, 0), cfg.LifecycleOf("dev"));
         Assert.Contains("refresh check: live", cfg.Describe());
         Assert.DoesNotContain("refresh check", none.Describe());          // the defaults are not repeated in every header
@@ -138,16 +139,16 @@ public class ProjectConfigTests
     public void Full_example_is_read_completely()
     {
         var cfg = ProjectConfigLoader.Load(Full, "dbdatabuild.yml", [])!;
-        Assert.Equal(["sqlserver", "postgres"], cfg.DefaultConnections);
-        Assert.Equal(16, cfg.TargetVersions["sqlserver"]);
-        Assert.Equal(17, cfg.TargetVersions["postgres"]);
-        Assert.False(cfg.TargetVersions.ContainsKey("fabric"));
+        Assert.Equal([EngineNames.SqlServer, EngineNames.Postgres], cfg.DefaultConnections);
+        Assert.Equal(16, cfg.TargetVersions[EngineNames.SqlServer]);
+        Assert.Equal(17, cfg.TargetVersions[EngineNames.Postgres]);
+        Assert.False(cfg.TargetVersions.ContainsKey(EngineNames.Fabric));
         Assert.Equal("ddb_meta", cfg.TrackingSchemaName);
         Assert.Equal(CaseSensitivity.Sensitive, cfg.StringSemantics.Case);
         Assert.Equal(AccentSensitivity.Insensitive, cfg.StringSemantics.Accent);
         Assert.Equal(TrailingSpace.Significant, cfg.StringSemantics.TrailingSpace);
-        Assert.Equal("Latin1_General_100_CS_AI", cfg.StringSemantics.Collations["default"]["sqlserver"]);
-        Assert.Equal("SQL_Latin1_General_CP1_CI_AS", cfg.StringSemantics.Collations["legacy"]["sqlserver"]);
+        Assert.Equal("Latin1_General_100_CS_AI", cfg.StringSemantics.Collations["default"][EngineNames.SqlServer]);
+        Assert.Equal("SQL_Latin1_General_CP1_CI_AS", cfg.StringSemantics.Collations["legacy"][EngineNames.SqlServer]);
         Assert.Equal(Severity.Error, cfg.Policy[PolicyKeys.Approximated]);
         Assert.Equal(Severity.Warning, cfg.Policy[PolicyKeys.Emulated]);
         Assert.Equal(Severity.Note, cfg.Policy[PolicyKeys.Unverified]);
@@ -159,12 +160,12 @@ public class ProjectConfigTests
     {
         var cfg = ProjectConfigLoader.Load("tracking: { schema: x }\n", "dbdatabuild.yml", [])!;
         var d = ProjectConfig.Default;
-        Assert.Equal(["sqlserver"], cfg.DefaultConnections);
+        Assert.Equal([EngineNames.SqlServer], cfg.DefaultConnections);
         Assert.Empty(cfg.TargetVersions);
         Assert.Equal(CaseSensitivity.Insensitive, d.StringSemantics.Case);
         Assert.Equal(AccentSensitivity.Sensitive, d.StringSemantics.Accent);
         Assert.Equal(TrailingSpace.Ignored, d.StringSemantics.TrailingSpace);
-        Assert.Equal("NOCASE", d.StringSemantics.Collations["default"]["duckdb"]);
+        Assert.Equal("NOCASE", d.StringSemantics.Collations["default"][EngineNames.DuckDb]);
         Assert.Equal("dbdatabuild", d.TrackingSchemaName);
         Assert.Equal(Severity.Warning, d.Policy[PolicyKeys.Approximated]);
         Assert.Equal(Severity.Note, d.Policy[PolicyKeys.Emulated]);

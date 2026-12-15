@@ -7,6 +7,7 @@ using DbDataKit.Runner.Api;
 using DbDataKit.Runner.Connections;
 using DbDataKit.Jobs;
 using DbDataKit.Secrets;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataRunner.Server;
 
@@ -19,7 +20,7 @@ namespace DbDataRunner.Server;
 public static class RunnerConnectTest
 {
     // every engine a Sync set or a Build project runs on (plan 33 SC22h): MariaDB is the MySQL provider
-    private static readonly ProviderRegistry Providers = new ProviderRegistry().Register(new SqlServerProvider()).Register(new PostgresProvider()).Register(new MySqlProvider(), "mariadb").Register(new OracleProvider());
+    private static readonly ProviderRegistry Providers = new ProviderRegistry().Register(new SqlServerProvider()).Register(new PostgresProvider()).Register(new MySqlProvider(), EngineNames.MariaDb).Register(new OracleProvider());
 
     /// <summary>
     /// Checks where the connection goes before it opens. A whole connection string (the secret, or a string in the definition) is read with the engine's provider; when the connection also stores an address,

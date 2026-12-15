@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using DbDataKit.Semantic.Abstractions;
 using DbDataKit.Semantic.Emit;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataKit.Semantic;
 
@@ -28,7 +29,7 @@ public sealed partial class QisEngine
         var native = kind switch
         {
             "ssas" => new NativeQuery("dax", DaxEmitter.BuildDax(cat, source, [attribute], [], [], [], null)),
-            "postgres" => new NativeQuery("postgres", table ? SqlEmitter.BuildMembers(cat, source, attribute) : SqlEmitter.BuildSelect(cat, source, [attribute], [], [], [], null, EmitDialects.Postgres).Text),
+            EngineNames.Postgres => new NativeQuery(EngineNames.Postgres, table ? SqlEmitter.BuildMembers(cat, source, attribute) : SqlEmitter.BuildSelect(cat, source, [attribute], [], [], [], null, EmitDialects.Postgres).Text),
             _ => new NativeQuery("tsql", table ? SqlEmitter.BuildMembers(cat, source, attribute) : SqlEmitter.BuildSelect(cat, source, [attribute], [], [], [], null, EmitDialects.TSql).Text),
         };
         var (duckSql, duckParams) = table ? (SqlEmitter.BuildMembers(cat, source, attribute), new List<object?>())

@@ -7,6 +7,7 @@ using DbDataBuild.Models;
 using DbDataBuild.State;
 using Json.Schema;
 using static DbDataBuild.Tests.Unit.TestSupport;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;
 
@@ -66,7 +67,7 @@ public class ProjectUpdateDialectTests : IDisposable
 
     private (int Exit, JsonNode Doc, string Text, string Err) Update(FakeServer? server, Func<string, string?>? env = null, params string[] args)
     {
-        ProjectUpdateCommand.TestOpener.Value = (login, ct) => login.Connection == "proxy_erp" ? Task.FromResult(ReadSession.ForTesting(server!, "flightsql", login.Dialect)) : throw new InvalidOperationException("the explicit dialect must not be asked");
+        ProjectUpdateCommand.TestOpener.Value = (login, ct) => login.Connection == "proxy_erp" ? Task.FromResult(ReadSession.ForTesting(server!, EngineNames.FlightSql, login.Dialect)) : throw new InvalidOperationException("the explicit dialect must not be asked");
         try
         {
             var json = new StringWriter(); var jsonErr = new StringWriter();
@@ -92,7 +93,7 @@ public class ProjectUpdateDialectTests : IDisposable
         Assert.Equal(0, exit);
         Assert.Equal(1, server.Asked);                                                              // proxy_erp only: proxy_fixed names its dialect and files has nothing to ask
         Assert.Equal("new", (string)Row(doc, "proxy_erp")["status"]!);
-        Assert.Equal("postgres", (string)Row(doc, "proxy_erp")["dialect"]!);
+        Assert.Equal(EngineNames.Postgres, (string)Row(doc, "proxy_erp")["dialect"]!);
         Assert.Equal("PostgreSQL", (string)Row(doc, "proxy_erp")["server"]!);
         Assert.Equal("explicit", (string)Row(doc, "proxy_fixed")["status"]!);
         Assert.Equal("nothing_to_discover", (string)Row(doc, "files")["status"]!);
@@ -200,7 +201,7 @@ public class ProjectUpdateDialectTests : IDisposable
         Project();
         var (exit, doc, _, _) = Update(new FakeServer(null));
         Assert.Equal(0, exit);
-        Assert.Equal("ansi", (string)Row(doc, "proxy_erp")["dialect"]!);
+        Assert.Equal(EngineNames.Ansi, (string)Row(doc, "proxy_erp")["dialect"]!);
         Assert.Contains("does not implement GetSqlInfo", (string)Row(doc, "proxy_erp")["note"]!);
         Assert.Contains("dialect: ansi", LockText);
     }
@@ -214,7 +215,7 @@ public class ProjectUpdateDialectTests : IDisposable
         var load = new List<Diagnostic>();
         var config = ProjectConfigLoader.LoadFromProject(dir, load);
         Assert.Contains(load, d => d.Code == "DDB-459");
-        Assert.Equal("sqlserver", config.DialectOf("proxy_erp").Name);                              // the keyword, not the entry
+        Assert.Equal(EngineNames.SqlServer, config.DialectOf("proxy_erp").Name);                              // the keyword, not the entry
         var (exit, doc, _, _) = Update(null);
         Assert.Equal(0, exit);
         Assert.Equal("explicit", (string)Row(doc, "proxy_erp")["status"]!);
@@ -238,7 +239,7 @@ public class ProjectUpdateDialectTests : IDisposable
         Assert.Equal(0, exit);
         Assert.Contains("DDB-458", err + output);
         Assert.Contains("project update", err + output);
-        var loads = File.ReadAllText(Path.Combine(dir, "rendered", "sqlserver", "loads.yml"));
+        var loads = File.ReadAllText(Path.Combine(dir, "rendered", EngineNames.SqlServer, "loads.yml"));
         Assert.Contains("\"id\", \"label\" FROM \"src\".\"events\"", loads.Replace("\\\"", "\""));        // the text is quoted in the YAML
         Assert.Contains("dialect: \"ansi\"", loads);                                                // the dialect and the hash of its profile are in the plan
         Assert.Contains("dialect_hash: ", loads);
@@ -254,7 +255,7 @@ public class ProjectUpdateDialectTests : IDisposable
         var (exit, output, err) = Compile();
         Assert.Equal(0, exit);
         Assert.DoesNotContain("DDB-458", err + output);
-        var loads = File.ReadAllText(Path.Combine(dir, "rendered", "sqlserver", "loads.yml"));
+        var loads = File.ReadAllText(Path.Combine(dir, "rendered", EngineNames.SqlServer, "loads.yml"));
         Assert.Contains("`id`, `label` FROM `src`.`events`", loads);
         var config = ProjectConfigLoader.LoadFromProject(dir, []);
         Assert.Contains($"dialect_hash: \"{DialectDiscovery.Hash(config.DialectOf("proxy_erp"))}\"", loads);
@@ -270,13 +271,13 @@ public class ProjectUpdateDialectTests : IDisposable
         Update(new FakeServer(Postgres));
         var ctx = ProjectContext.Load(dir);
         var copy = ctx.Project.Models.Single(m => m.Name == "dst.events");
-        var origin = ctx.OriginsOf(copy, "sqlserver").Single();
-        var (_, spec) = DbDataBuild.Planning.Planner.CopyTransfer(ctx.Config, copy, DbDataBuild.Targets.TargetRegistry.Get("sqlserver").CreateDdl(ctx.Config.ForConnection("sqlserver")), origin);
-        Assert.Equal("postgres", spec.Dialect);
+        var origin = ctx.OriginsOf(copy, EngineNames.SqlServer).Single();
+        var (_, spec) = DbDataBuild.Planning.Planner.CopyTransfer(ctx.Config, copy, DbDataBuild.Targets.TargetRegistry.Get(EngineNames.SqlServer).CreateDdl(ctx.Config.ForConnection(EngineNames.SqlServer)), origin);
+        Assert.Equal(EngineNames.Postgres, spec.Dialect);
         Assert.Equal(DialectDiscovery.Hash(ctx.Config.DialectOf("proxy_erp")), spec.DialectHash);
         var step = new DbDataBuild.Planning.PlanStep("", DbDataBuild.Planning.StepType.Transfer, copy.Name, "copy", "SELECT 1", DbDataKit.Schema.Planning.RiskClass.Safe, ["copy.transfer"], null, [], Transfer: spec);
         // a connection that is not a Flight SQL one carries neither
-        var plain = DbDataBuild.Planning.Planner.CopyTransfer(ctx.Config, copy, DbDataBuild.Targets.TargetRegistry.Get("sqlserver").CreateDdl(ctx.Config.ForConnection("sqlserver")), origin with { Connection = "files", Engine = "duckdb" }).Spec;
+        var plain = DbDataBuild.Planning.Planner.CopyTransfer(ctx.Config, copy, DbDataBuild.Targets.TargetRegistry.Get(EngineNames.SqlServer).CreateDdl(ctx.Config.ForConnection(EngineNames.SqlServer)), origin with { Connection = "files", Engine = EngineNames.DuckDb }).Spec;
         Assert.Null(plain.Dialect);
         Assert.NotNull(step.Transfer);
     }
@@ -286,7 +287,7 @@ public class ProjectUpdateDialectTests : IDisposable
     private async Task<string?> Check(FakeServer server)
     {
         var config = ProjectConfigLoader.LoadFromProject(dir, []);
-        var access = new OriginAccess(config, Env, Open: (login, ct) => Task.FromResult(ReadSession.ForTesting(server, "flightsql", login.Dialect)));
+        var access = new OriginAccess(config, Env, Open: (login, ct) => Task.FromResult(ReadSession.ForTesting(server, EngineNames.FlightSql, login.Dialect)));
         return await access.CheckAsync("proxy_erp", default);
     }
 

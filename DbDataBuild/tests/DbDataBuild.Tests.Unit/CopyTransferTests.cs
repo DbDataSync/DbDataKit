@@ -5,6 +5,7 @@ using DbDataBuild.Planning;
 using DbDataBuild.State;
 using DbDataBuild.Targets;
 using DbDataBuild.Targets.Ddl;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;
 
@@ -18,8 +19,8 @@ public class CopyTransferTests
 
     private static readonly ProjectConfig PostgresConfig = ProjectConfigLoader.Load("string_semantics:\n  case: sensitive\n  trailing_space: significant\n  collations:\n    default: { duckdb: NFC, postgres: C }\n", "dbdatabuild.yml", [])!;
 
-    private static PlanInput Input(PlannedModel model, string engine = "sqlserver") => new(
-        engine, engine == "postgres" ? PostgresConfig : Config, [model], new Dictionary<string, ObjectShape>(), new HashSet<string>(), new Dictionary<string, string>(), new Dictionary<string, string>(),
+    private static PlanInput Input(PlannedModel model, string engine = EngineNames.SqlServer) => new(
+        engine, engine == EngineNames.Postgres ? PostgresConfig : Config, [model], new Dictionary<string, ObjectShape>(), new HashSet<string>(), new Dictionary<string, string>(), new Dictionary<string, string>(),
         new Dictionary<string, string>(), new HashSet<string>(),
         new Dictionary<string, IReadOnlyList<RenderedLoad>> { [model.Definition.Name] = [new RenderedLoad("default", true, "-- load script", new string('a', 64), null, [], null)] },
         new Dictionary<string, ResolverOutcome>());
@@ -27,7 +28,7 @@ public class CopyTransferTests
     [Fact]
     public void A_copy_plans_its_table_then_the_transfer_then_the_load_then_the_drop_of_the_staging_table()
     {
-        var model = new PlannedModel(Copy(), "SELECT 1", "models/dst/items.yml", "h", [], Origins: [new CopyOrigin("crm", "postgres", "src.items")]);
+        var model = new PlannedModel(Copy(), "SELECT 1", "models/dst/items.yml", "h", [], Origins: [new CopyOrigin("crm", EngineNames.Postgres, "src.items")]);
         var plan = Planner.Plan(Input(model), []);
         Assert.True(plan.Complete);
         Assert.Empty(plan.Blocks);
@@ -49,8 +50,8 @@ public class CopyTransferTests
     [Fact]
     public void A_copy_to_postgres_reads_from_sql_server_in_its_own_quoting()
     {
-        var model = new PlannedModel(Copy(), "SELECT 1", "models/dst/items.yml", "h", [], Origins: [new CopyOrigin("erp", "sqlserver", "src.items")]);
-        var plan = Planner.Plan(Input(model, "postgres"), []);
+        var model = new PlannedModel(Copy(), "SELECT 1", "models/dst/items.yml", "h", [], Origins: [new CopyOrigin("erp", EngineNames.SqlServer, "src.items")]);
+        var plan = Planner.Plan(Input(model, EngineNames.Postgres), []);
         var transfer = plan.Steps.Single(s => s.Type == StepType.Transfer);
         Assert.Equal("SELECT [id], [label] FROM [src].[items]", transfer.Transfer!.ReadText);
         Assert.Contains("CREATE TABLE \"dbdatabuild\".\"stg_dst__items\"", transfer.Text);
@@ -64,7 +65,7 @@ public class CopyTransferTests
             Columns = [new ColumnDefinition("id", "BIGINT", false), new ColumnDefinition("store_id", "VARCHAR(10)", false)], Grain = ["id", "store_id"],
             Slice = new CopySlice("store_id", "${origin.store_id}", "VARCHAR(10)"), SliceColumnAdded = true, From = "pos.orders",
         };
-        var model = new PlannedModel(def, "SELECT 1", "models/dst/orders.yml", "h", [], Origins: [new CopyOrigin("store_17", "postgres", "pos.orders", "017"), new CopyOrigin("store_18", "postgres", "pos.orders", "018")]);
+        var model = new PlannedModel(def, "SELECT 1", "models/dst/orders.yml", "h", [], Origins: [new CopyOrigin("store_17", EngineNames.Postgres, "pos.orders", "017"), new CopyOrigin("store_18", EngineNames.Postgres, "pos.orders", "018")]);
         var input = Input(model);
         var plan = Planner.Plan(input, []);
         Assert.Empty(plan.Blocks);
@@ -83,7 +84,7 @@ public class CopyTransferTests
         Assert.Equal(7, plan.Steps.Select(s => s.Id).Distinct().Count());
 
         // and the plan file keeps the slice
-        var text = PlanDocument.Serialize(new Plan("2026-10-12-00000000", "sqlserver", null, false, "0.1.0", [], [], plan.Steps, []));
+        var text = PlanDocument.Serialize(new Plan("2026-10-12-00000000", EngineNames.SqlServer, null, false, "0.1.0", [], [], plan.Steps, []));
         var parsed = PlanDocument.Parse(text, "p.yml", [])!;
         Assert.Equal(new PlanSlice("store_id", "018", true), parsed.Steps.Single(s => s.Transfer?.Origin == "store_18").Transfer!.Slice);
     }
@@ -92,18 +93,18 @@ public class CopyTransferTests
     public void An_incremental_copy_reads_each_origin_from_its_bound_and_binds_it()
     {
         var def = Copy("dst.orders") with { UniqueKey = ["id"], Watermark = new CopyWatermark("id", null) };
-        var model = new PlannedModel(def, "SELECT 1", "models/dst/orders.yml", "h", [], Origins: [new CopyOrigin("crm", "postgres", "src.items", WatermarkValue: "41")]);
+        var model = new PlannedModel(def, "SELECT 1", "models/dst/orders.yml", "h", [], Origins: [new CopyOrigin("crm", EngineNames.Postgres, "src.items", WatermarkValue: "41")]);
         var transfer = Planner.Plan(Input(model), []).Steps.Single(s => s.Type == StepType.Transfer);
         Assert.Equal("SELECT \"id\", \"label\" FROM \"src\".\"items\" WHERE \"id\" >= @watermark", transfer.Transfer!.ReadText);       // the value is bound by the driver, not in the text
         Assert.Equal(new PlanWatermark("id", "BIGINT", "41"), transfer.Transfer.Watermark);
         Assert.DoesNotContain("41", transfer.Transfer.ReadText);
 
-        var first = new PlannedModel(def, "SELECT 1", "models/dst/orders.yml", "h", [], Origins: [new CopyOrigin("crm", "postgres", "src.items")]);      // nothing in the destination yet: everything is read
+        var first = new PlannedModel(def, "SELECT 1", "models/dst/orders.yml", "h", [], Origins: [new CopyOrigin("crm", EngineNames.Postgres, "src.items")]);      // nothing in the destination yet: everything is read
         var all = Planner.Plan(Input(first), []).Steps.Single(s => s.Type == StepType.Transfer);
         Assert.DoesNotContain("WHERE", all.Transfer!.ReadText);
         Assert.Null(all.Transfer.Watermark);
 
-        var text = PlanDocument.Serialize(new Plan("2026-10-12-00000000", "sqlserver", null, false, "0.1.0", [], [], [transfer], []));
+        var text = PlanDocument.Serialize(new Plan("2026-10-12-00000000", EngineNames.SqlServer, null, false, "0.1.0", [], [], [transfer], []));
         Assert.Equal(new PlanWatermark("id", "BIGINT", "41"), PlanDocument.Parse(text, "p.yml", [])!.Steps.Single().Transfer!.Watermark);
     }
 

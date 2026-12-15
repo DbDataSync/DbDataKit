@@ -2,6 +2,7 @@ using System.Text.RegularExpressions;
 using DbDataBuild.Cli;
 using DbDataBuild.Execution;
 using Xunit;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Conformance;
 
@@ -9,7 +10,7 @@ namespace DbDataBuild.Tests.Conformance;
 [Trait("Group", "apply")]
 public class MacroConformanceTests
 {
-    public static TheoryData<string> Engines => new() { "sqlserver", "postgres" };
+    public static TheoryData<string> Engines => new() { EngineNames.SqlServer, EngineNames.Postgres };
 
     private const string Macros = """
         CREATE MACRO snapshot_at(tbl, col) AS TABLE
@@ -22,7 +23,7 @@ public class MacroConformanceTests
 
     private static string Config(string name) =>
         $"defaults: {{connections: [{name}]}}\ntracking: {{ connection: {name} }}\n" +
-        (name == "postgres" ? "string_semantics:\n  case: sensitive\n  trailing_space: significant\n  collations:\n    default: { duckdb: NFC, postgres: C }\n" : "");
+        (name == EngineNames.Postgres ? "string_semantics:\n  case: sensitive\n  trailing_space: significant\n  collations:\n    default: { duckdb: NFC, postgres: C }\n" : "");
 
     private const string Cols = "grain: [as_of_date, status]\ncolumns:\n  - {name: as_of_date, type: DATE, nullable: false}\n  - {name: status, type: \"VARCHAR(20)\", nullable: false}\n  - {name: total, type: \"DECIMAL(38,2)\", nullable: false}\n";
 
@@ -45,7 +46,7 @@ public class MacroConformanceTests
         string PlanOf(string output) => Path.Combine(dir, Regex.Match(output, @"plan:\s+(\S+\.plan\.yml)").Groups[1].Value);
         try
         {
-            await engine.ExecAsync(name == "postgres" ? "CREATE SCHEMA IF NOT EXISTS src" : "IF SCHEMA_ID('src') IS NULL EXEC('CREATE SCHEMA src')");
+            await engine.ExecAsync(name == EngineNames.Postgres ? "CREATE SCHEMA IF NOT EXISTS src" : "IF SCHEMA_ID('src') IS NULL EXEC('CREATE SCHEMA src')");
             await engine.ExecAsync("DROP TABLE IF EXISTS src.orders");
             await engine.ExecAsync("DROP TABLE IF EXISTS src.orders_snap");
             await engine.ExecAsync("CREATE TABLE src.orders (order_id bigint NOT NULL, amount decimal(18,2) NOT NULL, status varchar(20) NOT NULL)");
@@ -74,11 +75,11 @@ public class MacroConformanceTests
             Ok(Cli("connection", "deploy", "--apply-plan", PlanOf(plan.Out)), "apply");
             // the snapshot: the rows DuckDB gives for the same query (the sums per snapshot date and status)
             Assert.Equal(["2026-01-01|open|15.00", "2026-02-01|open|6.00", "2026-02-01|shipped|12.00"],
-                await engine.RowsAsync("SELECT CONCAT(CONVERT(VARCHAR(10), as_of_date, 23), '|', status, '|', CAST(total AS VARCHAR(20))) FROM marts.snap_totals ORDER BY 1".Replace("CONVERT(VARCHAR(10), as_of_date, 23)", name == "postgres" ? "to_char(as_of_date, 'YYYY-MM-DD')" : "CONVERT(VARCHAR(10), as_of_date, 23)")));
+                await engine.RowsAsync("SELECT CONCAT(CONVERT(VARCHAR(10), as_of_date, 23), '|', status, '|', CAST(total AS VARCHAR(20))) FROM marts.snap_totals ORDER BY 1".Replace("CONVERT(VARCHAR(10), as_of_date, 23)", name == EngineNames.Postgres ? "to_char(as_of_date, 'YYYY-MM-DD')" : "CONVERT(VARCHAR(10), as_of_date, 23)")));
             // the live table: as of today, by the engine's own clock
-            var today = (await engine.RowsAsync(name == "postgres" ? "SELECT to_char(CURRENT_DATE, 'YYYY-MM-DD')" : "SELECT CONVERT(VARCHAR(10), CAST(GETDATE() AS DATE), 23)")).Single();
+            var today = (await engine.RowsAsync(name == EngineNames.Postgres ? "SELECT to_char(CURRENT_DATE, 'YYYY-MM-DD')" : "SELECT CONVERT(VARCHAR(10), CAST(GETDATE() AS DATE), 23)")).Single();
             Assert.Equal([$"{today}|open|30.75", $"{today}|shipped|7.00"],
-                await engine.RowsAsync("SELECT CONCAT(to_char(as_of_date, 'YYYY-MM-DD'), '|', status, '|', CAST(total AS VARCHAR(20))) FROM marts.live_totals ORDER BY 1".Replace("to_char(as_of_date, 'YYYY-MM-DD')", name == "postgres" ? "to_char(as_of_date, 'YYYY-MM-DD')" : "CONVERT(VARCHAR(10), as_of_date, 23)")));
+                await engine.RowsAsync("SELECT CONCAT(to_char(as_of_date, 'YYYY-MM-DD'), '|', status, '|', CAST(total AS VARCHAR(20))) FROM marts.live_totals ORDER BY 1".Replace("to_char(as_of_date, 'YYYY-MM-DD')", name == EngineNames.Postgres ? "to_char(as_of_date, 'YYYY-MM-DD')" : "CONVERT(VARCHAR(10), as_of_date, 23)")));
         }
         finally { try { Directory.Delete(dir, true); } catch (IOException) { } }
     }
@@ -87,7 +88,7 @@ public class MacroConformanceTests
     public async Task A_name_a_connection_gives_the_macro_makes_each_connection_run_the_query_for_its_own_table()
     {
         // two connections of one engine: a live system, and a copy of it that keeps snapshots, each in its own database
-        var server = EngineEnv.Require("sqlserver");
+        var server = EngineEnv.Require(EngineNames.SqlServer);
         await server.StartAsync();
         await using var _ = server;
         var snapDb = "ddb_snap_" + Guid.NewGuid().ToString("N")[..8];

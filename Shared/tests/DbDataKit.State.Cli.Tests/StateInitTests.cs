@@ -2,6 +2,7 @@ using System.Data.Common;
 using DbDataKit.Secrets;
 using DbDataKit.Testing.State;
 using static DbDataKit.State.Cli.Tests.StateCliHarness;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataKit.State.Cli.Tests;
 
@@ -42,7 +43,7 @@ public sealed class StateInitTests : IDisposable
 
     private static string EngineWord(TestStateDatabase db) => EngineName(db.EngineId);
 
-    private static long Schemas(TestStateDatabase db) => Convert.ToInt64(db.Scalar(db.EngineId == StateEngineIds.MsSql ? "SELECT COUNT(*) FROM sys.schemas WHERE name LIKE 'dbdatakit%';" : "SELECT COUNT(*) FROM pg_namespace WHERE nspname LIKE 'dbdatakit%';"));
+    private static long Schemas(TestStateDatabase db) => Convert.ToInt64(db.Scalar(db.EngineId == StateEngineIds.SqlServer ? "SELECT COUNT(*) FROM sys.schemas WHERE name LIKE 'dbdatakit%';" : "SELECT COUNT(*) FROM pg_namespace WHERE nspname LIKE 'dbdatakit%';"));
 
     private static IReadOnlyList<StateModule> Service(string name) => [new StateModule("shared", StateScopeKind.Install, ["CREATE TABLE {table:item} (id {{key}} PRIMARY KEY);"]), new StateModule(name, StateScopeKind.Service, ["CREATE TABLE {table:item} (id {{key}} PRIMARY KEY);"])];
 
@@ -85,7 +86,7 @@ public sealed class StateInitTests : IDisposable
         var ran = await RunAsync(Product(db, [Module("alpha")], StateScope.Standalone), "init", "--topology", "group", "--engine", EngineWord(db), "--connection", Referenced(db, AdminLogin(db)), "--login", login, "--group", "g1");
 
         Assert.Equal(0, ran.Exit);
-        Assert.Contains(engine == StateEngineIds.MsSql ? "CREATE SCHEMA [dbdatakit_alpha]" : "CREATE SCHEMA IF NOT EXISTS dbdatakit_alpha;", ran.Out);
+        Assert.Contains(engine == StateEngineIds.SqlServer ? "CREATE SCHEMA [dbdatakit_alpha]" : "CREATE SCHEMA IF NOT EXISTS dbdatakit_alpha;", ran.Out);
         Assert.Contains(login, ran.Out);
         Assert.False((bool)ran.Data["applied"]!);
         Assert.Equal(0, Schemas(db));   // nothing was executed
@@ -222,7 +223,7 @@ public sealed class StateInitTests : IDisposable
         Assert.Contains(gateStatements, s => s.Contains("dbdatakit_gateway_sales_shared") && s.Contains("dbdatakit_gateway_sales"));
         Assert.Contains("-- login dbdatakit_gateway_sales", g.Out);
         Assert.Equal(0, (await RunAsync(gateway, "grants", "--login", "svc_x")).Exit);
-        Assert.Contains("TO " + (engine == StateEngineIds.MsSql ? "[svc_x]" : "svc_x"), (await RunAsync(gateway, "grants", "--login", "svc_x")).Out);
+        Assert.Contains("TO " + (engine == StateEngineIds.SqlServer ? "[svc_x]" : "svc_x"), (await RunAsync(gateway, "grants", "--login", "svc_x")).Out);
     }
 
     [Theory]
@@ -297,7 +298,7 @@ public sealed class StateInitTests : IDisposable
     {
         var db = _h.Provision(StateEngineIds.Sqlite);
 
-        var ran = await RunAsync(Product(db, [Module("alpha")]), "init", "--topology", topology, "--engine", "postgres", "--connection", "Host=db;Database=d;Username=svc;Password=hunter2plain");
+        var ran = await RunAsync(Product(db, [Module("alpha")]), "init", "--topology", topology, "--engine", EngineNames.Postgres, "--connection", "Host=db;Database=d;Username=svc;Password=hunter2plain");
 
         Assert.Equal(2, ran.Exit);
         Assert.Contains("--connection env:", ran.Error);
@@ -312,7 +313,7 @@ public sealed class StateInitTests : IDisposable
     {
         var db = _h.Provision(StateEngineIds.Sqlite);
 
-        var ran = await RunAsync(Product(db, [Module("alpha")]), "init", "--topology", "group", "--engine", "postgres", "--connection", "env:STATE_CONNECTION", "--admin-connection", "Host=db;Username=sa;Password=adminplain1", "--apply");
+        var ran = await RunAsync(Product(db, [Module("alpha")]), "init", "--topology", "group", "--engine", EngineNames.Postgres, "--connection", "env:STATE_CONNECTION", "--admin-connection", "Host=db;Username=sa;Password=adminplain1", "--apply");
 
         Assert.Equal(2, ran.Exit);
         Assert.Contains("--admin-connection", ran.Error);
@@ -325,7 +326,7 @@ public sealed class StateInitTests : IDisposable
     {
         var db = _h.Provision(StateEngineIds.Sqlite);
 
-        var ran = await RunAsync(Product(db, [Module("alpha")]), "init", "--topology", "group", "--engine", "postgres", "--connection", "env:STATE_CONNECTION");
+        var ran = await RunAsync(Product(db, [Module("alpha")]), "init", "--topology", "group", "--engine", EngineNames.Postgres, "--connection", "env:STATE_CONNECTION");
 
         Assert.NotEqual(2, ran.Exit);   // the variable is not set, which is a different failure
         Assert.Equal("env:STATE_CONNECTION", StateSettingsWriter.Load(SettingsFile).ConnectionString);
@@ -362,8 +363,8 @@ public sealed class StateInitTests : IDisposable
         var before = File.ReadAllText(SettingsFile);
         var context = Product(db, modules);
         var args = engine == StateEngineIds.Sqlite
-            ? new[] { "init", "--topology", "group", "--engine", "postgres", "--connection", "Host=other;Database=d;Username=svc;Password=env:INIT_PW" }
-            : ["init", "--topology", "service", "--engine", "postgres", "--connection", "Host=other;Database=d;Username=svc;Password=env:INIT_PW"];
+            ? new[] { "init", "--topology", "group", "--engine", EngineNames.Postgres, "--connection", "Host=other;Database=d;Username=svc;Password=env:INIT_PW" }
+            : ["init", "--topology", "service", "--engine", EngineNames.Postgres, "--connection", "Host=other;Database=d;Username=svc;Password=env:INIT_PW"];
 
         var ran = await RunAsync(context, args);
 

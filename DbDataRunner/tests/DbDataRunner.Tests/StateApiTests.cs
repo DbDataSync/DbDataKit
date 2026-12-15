@@ -3,6 +3,7 @@ using DbDataKit.Monitoring;
 using DbDataKit.State;
 using DbDataRunner.Server;
 using DbDataKit.Web.Trust;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataRunner.Tests;
 
@@ -61,11 +62,11 @@ public sealed class StateApiTests
         await h.StartAsync();
         await h.PostAsync("/api/v1/state/maintenance", ServerRole.Admin, new { enabled = true, reason = "moving" });
 
-        var (status, body) = await h.PostAsync("/api/v1/state/move", ServerRole.Admin, new { engine = "sqlite", dry_run = true });
+        var (status, body) = await h.PostAsync("/api/v1/state/move", ServerRole.Admin, new { engine = EngineNames.Sqlite, dry_run = true });
         Assert.Equal(HttpStatusCode.BadRequest, status);
         Assert.Contains("never on SQLite", (string?)body!["error"]);
 
-        var (oldKey, refusal) = await h.PostAsync("/api/v1/state/move", ServerRole.Admin, new { engine = "sqlite", sqlite_path = Path.Combine(h.Directory, "moved", "state.db"), dry_run = true });
+        var (oldKey, refusal) = await h.PostAsync("/api/v1/state/move", ServerRole.Admin, new { engine = EngineNames.Sqlite, sqlite_path = Path.Combine(h.Directory, "moved", "state.db"), dry_run = true });
         Assert.Equal(HttpStatusCode.BadRequest, oldKey);
         Assert.Contains("'sqlite_path' is not a setting of the call", (string?)refusal!["error"]);
     }

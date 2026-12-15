@@ -129,7 +129,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        state: [mssql]
+        state: [sqlserver]
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-product

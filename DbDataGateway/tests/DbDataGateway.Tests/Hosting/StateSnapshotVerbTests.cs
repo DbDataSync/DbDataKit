@@ -8,6 +8,7 @@ using DbDataKit.Web.Trust;
 using DbDataGateway.Server.Hosting;
 using DbDataGateway.Server.Configuration;
 using DbDataGateway.Server.State;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataGateway.Tests.Hosting;
 
@@ -91,7 +92,7 @@ public sealed class StateSnapshotVerbTests : IDisposable
     [MemberData(nameof(TestEngines.ServerNames), MemberType = typeof(TestEngines))]
     public async Task State_move_to_another_database_writes_the_state_section_of_the_gateways_server_yaml_and_the_gateway_then_reads_it(string engine)
     {
-        var sourceDatabase = databases.Add("source", "postgres");
+        var sourceDatabase = databases.Add("source", EngineNames.Postgres);
         var target = databases.Add("target", engine);
         Configure(Dir("source"), sourceDatabase);
         OpenState(Dir("source"), sourceDatabase).OpenConnection().Dispose();
@@ -104,7 +105,7 @@ public sealed class StateSnapshotVerbTests : IDisposable
         Assert.Contains($"Password=env:{target.PasswordVariable}", text);
         Assert.DoesNotContain(Password(target), text);
         var read = GatewayConfiguration.LoadState(Dir("source"));
-        Assert.Equal(engine == "mssql" ? StateEngineIds.MsSql : StateEngineIds.Postgres, read.Settings.EngineId);
+        Assert.Equal(engine == EngineNames.SqlServer ? StateEngineIds.SqlServer : StateEngineIds.Postgres, read.Settings.EngineId);
         Assert.Equal(StateSourceKind.File, read.Sources.Engine.Kind);
     }
 
@@ -126,7 +127,7 @@ public sealed class StateSnapshotVerbTests : IDisposable
     [MemberData(nameof(TestEngines.ServerNames), MemberType = typeof(TestEngines))]
     public async Task State_move_stops_before_the_settings_change_when_the_secret_store_cannot_decrypt_a_signing_key(string engine)
     {
-        var source = databases.Add("source", "postgres");
+        var source = databases.Add("source", EngineNames.Postgres);
         var target = databases.Add("target", engine);
         SeedSigningKey(Dir("source"), source, System.Security.Cryptography.RandomNumberGenerator.GetBytes(32), System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
         var before = File.ReadAllText(GatewayConfigFile.PathIn(Dir("source")));
@@ -142,7 +143,7 @@ public sealed class StateSnapshotVerbTests : IDisposable
     [MemberData(nameof(TestEngines.ServerNames), MemberType = typeof(TestEngines))]
     public async Task State_move_goes_through_when_the_secret_store_holds_the_key_that_protected_the_signing_key(string engine)
     {
-        var source = databases.Add("source", "postgres");
+        var source = databases.Add("source", EngineNames.Postgres);
         var target = databases.Add("target", engine);
         var key = System.Security.Cryptography.RandomNumberGenerator.GetBytes(32);
         SeedSigningKey(Dir("source"), source, key, key);

@@ -333,8 +333,8 @@ public class ScopedStatementTests
     // ---------------------------------------------------------------- the shared-dialect way in still works, and callbacks are an addition
 
     [Theory]
-    [InlineData("sqlserver")]
-    [InlineData("postgres")]
+    [InlineData(EngineNames.SqlServer)]
+    [InlineData(EngineNames.Postgres)]
     public void From_a_dialect_quotes_and_marks_exactly_as_the_dialect_does(string engine)
     {
         var d = DialectCatalog.For(engine);

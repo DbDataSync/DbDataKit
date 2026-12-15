@@ -3,15 +3,10 @@ using DbDataKit.Dialect;
 
 namespace DbDataKit.Connections;
 
-/// <summary>Engine id to provider. Ids and aliases are case-insensitive; <c>odbc:name</c> resolves to <c>odbc</c>.</summary>
+/// <summary>Engine id to provider. Ids and aliases (<see cref="EngineNames.Aliases"/>) are case-insensitive; <c>odbc:name</c> resolves to <c>odbc</c>.</summary>
 public sealed class ProviderRegistry
 {
     private readonly Dictionary<string, IDbProvider> _providers = new(StringComparer.OrdinalIgnoreCase);
-
-    private static readonly Dictionary<string, string> BuiltinAliases = new(StringComparer.OrdinalIgnoreCase)
-    {
-        ["mssql"] = "sqlserver", ["sql-server"] = "sqlserver", ["postgresql"] = "postgres", ["pgsql"] = "postgres", ["pg"] = "postgres", ["duck"] = "duckdb",
-    };
 
     public ProviderRegistry() { }
 
@@ -36,7 +31,7 @@ public sealed class ProviderRegistry
         if (string.IsNullOrWhiteSpace(engine)) return false;
         engine = engine.Trim();
         if (_providers.TryGetValue(engine, out provider)) return true;
-        if (BuiltinAliases.TryGetValue(engine, out var canonical) && _providers.TryGetValue(canonical, out provider)) return true;
+        if (EngineNames.TryAlias(engine, out var canonical) && _providers.TryGetValue(canonical, out provider)) return true;
         int colon = engine.IndexOf(':', StringComparison.Ordinal);
         return colon > 0 && _providers.TryGetValue(engine[..colon], out provider);
     }

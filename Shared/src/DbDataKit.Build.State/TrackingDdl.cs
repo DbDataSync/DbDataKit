@@ -1,5 +1,6 @@
 using DbDataBuild.Core;
 using System.Text;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.State;
 
@@ -27,9 +28,9 @@ public static class TrackingDdl
 {
     public static ITrackingDdl For(string target) => target switch
     {
-        "sqlserver" => new TSqlTrackingDdl("sqlserver", unverified: false),
-        "fabric" => new TSqlTrackingDdl("fabric", unverified: true),
-        "postgres" => new PostgresTrackingDdl(),
+        EngineNames.SqlServer => new TSqlTrackingDdl(EngineNames.SqlServer, unverified: false),
+        EngineNames.Fabric => new TSqlTrackingDdl(EngineNames.Fabric, unverified: true),
+        EngineNames.Postgres => new PostgresTrackingDdl(),
         _ => throw new ArgumentException($"Unknown target `{target}`.", nameof(target)),
     };
 
@@ -48,26 +49,26 @@ internal sealed class TSqlTrackingDdl(string target, bool unverified) : ITrackin
 {
     public string Target => target;
     public bool Unverified => unverified;
-    public string Quote(string id) => DbDataBuild.Models.SharedQuoting.Quote("sqlserver", id);
+    public string Quote(string id) => DbDataBuild.Models.SharedQuoting.Quote(EngineNames.SqlServer, id);
 
     // Fabric has no NVARCHAR, and its keys must be declared NONCLUSTERED ... NOT ENFORCED (Microsoft's T-SQL surface area page, 2026-09-30).
     private string Native(TrackingType t) => t switch
     {
-        TrackingType.Name => target == "fabric" ? "varchar(512)" : "nvarchar(512)",
-        TrackingType.Short => target == "fabric" ? "varchar(128)" : "varchar(128)",
+        TrackingType.Name => target == EngineNames.Fabric ? "varchar(512)" : "nvarchar(512)",
+        TrackingType.Short => target == EngineNames.Fabric ? "varchar(128)" : "varchar(128)",
         TrackingType.Hash => "char(64)",
-        TrackingType.Long => target == "fabric" ? "varchar(max)" : "nvarchar(max)",
+        TrackingType.Long => target == EngineNames.Fabric ? "varchar(max)" : "nvarchar(max)",
         TrackingType.BigInt => "bigint",
         TrackingType.Int => "int",
         TrackingType.Guid => "uniqueidentifier",
-        TrackingType.TimestampUtc => target == "fabric" ? "datetime2(6)" : "datetime2(3)",
-        TrackingType.Json => target == "fabric" ? "varchar(max)" : "nvarchar(max)",
+        TrackingType.TimestampUtc => target == EngineNames.Fabric ? "datetime2(6)" : "datetime2(3)",
+        TrackingType.Json => target == EngineNames.Fabric ? "varchar(max)" : "nvarchar(max)",
         _ => throw new ArgumentOutOfRangeException(nameof(t)),
     };
 
     public IReadOnlyList<InitStatement> UpgradeScript(string schema, string connection)
     {
-        if (target == "fabric") throw new NotSupportedException("The upgrade of an older tracking layout has not been verified on Fabric.");
+        if (target == EngineNames.Fabric) throw new NotSupportedException("The upgrade of an older tracking layout has not been verified on Fabric.");
         var s = Quote(schema);
         var list = new List<InitStatement>();
         var n = 0;
@@ -143,14 +144,14 @@ internal sealed class TSqlTrackingDdl(string target, bool unverified) : ITrackin
         {
             var cols = string.Join(",\n", t.Columns.Select(c => $"  {Quote(c.Name)} {Native(c.Type)} {(c.Nullable ? "NULL" : "NOT NULL")}"));
             var key = string.Join(", ", t.PrimaryKey.Select(Quote));
-            var pk = target == "fabric" ? $"PRIMARY KEY NONCLUSTERED ({key}) NOT ENFORCED" : $"PRIMARY KEY ({key})";
+            var pk = target == EngineNames.Fabric ? $"PRIMARY KEY NONCLUSTERED ({key}) NOT ENFORCED" : $"PRIMARY KEY ({key})";
             var obj = $"{s}.{Quote(t.Name)}";
             // a JSON column must hold JSON (Fabric does not have ISJSON constraints verified)
-            var checks = target == "fabric" ? "" : string.Concat(t.Columns.Where(c => c.Type == TrackingType.Json).Select(c => $",\n  CONSTRAINT {Quote($"ck_{t.Name}_{c.Name}")} CHECK (ISJSON({Quote(c.Name)}) = 1)"));
+            var checks = target == EngineNames.Fabric ? "" : string.Concat(t.Columns.Where(c => c.Type == TrackingType.Json).Select(c => $",\n  CONSTRAINT {Quote($"ck_{t.Name}_{c.Name}")} CHECK (ISJSON({Quote(c.Name)}) = 1)"));
             list.Add(new($"init-{n++:00}", $"table {t.Name}: {t.Purpose}",
                 $"IF OBJECT_ID({TrackingDdl.Literal(schema + "." + t.Name)}, N'U') IS NULL\nCREATE TABLE {obj} (\n{cols},\n  CONSTRAINT {Quote("pk_" + t.Name)} {pk}{checks}\n);"));
         }
-        foreach (var (id, text) in TrackingViews.TSql(s, schema, target == "fabric"))
+        foreach (var (id, text) in TrackingViews.TSql(s, schema, target == EngineNames.Fabric))
             list.Add(new($"init-{n++:00}", id, text));
         var v = $"{s}.{Quote("tracking_version")}";
         // the version is recorded only when the newest column of the newest layout is there: a store of an older layout is not claimed by a script that never alters it (`--upgrade` does that)
@@ -166,9 +167,9 @@ internal sealed class TSqlTrackingDdl(string target, bool unverified) : ITrackin
 
 internal sealed class PostgresTrackingDdl : ITrackingDdl
 {
-    public string Target => "postgres";
+    public string Target => EngineNames.Postgres;
     public bool Unverified => false;
-    public string Quote(string id) => DbDataBuild.Models.SharedQuoting.Quote("postgres", id);
+    public string Quote(string id) => DbDataBuild.Models.SharedQuoting.Quote(EngineNames.Postgres, id);
 
     private static string Native(TrackingType t) => t switch
     {

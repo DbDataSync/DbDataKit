@@ -5,6 +5,7 @@ using DbDataBuild.Sql;
 using DbDataBuild.Targets.DuckDb;
 using DbDataBuild.Targets.Rules;
 using DuckDB.NET.Data;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;
 
@@ -129,11 +130,11 @@ public class ValuesListTests
     {
         using var c = Open();
         var lowered = Lower(c, source);
-        var postgres = Render(lowered, "postgres");
+        var postgres = Render(lowered, EngineNames.Postgres);
         Assert.Contains(expected, postgres);
-        var sqlServer = Render(lowered, "sqlserver");
+        var sqlServer = Render(lowered, EngineNames.SqlServer);
         Assert.Contains("VALUES (", sqlServer);
-        Assert.Contains("VALUES (", Render(lowered, "fabric"));
+        Assert.Contains("VALUES (", Render(lowered, EngineNames.Fabric));
     }
 
     [Fact]
@@ -141,7 +142,7 @@ public class ValuesListTests
     {
         using var c = Open();
         var lowered = Lower(c, "SELECT * FROM (VALUES (TIMESTAMP '2024-01-01 10:00:00.5', true), (NULL, NULL)) AS v(ts, b)");
-        var text = Render(lowered, "sqlserver");
+        var text = Render(lowered, EngineNames.SqlServer);
         Assert.Contains("CAST('2024-01-01 10:00:00.5' AS DATETIME2)", text);
         Assert.Contains("CAST(NULL AS BIT)", text);
         Assert.DoesNotContain("UNION", text);
@@ -157,7 +158,7 @@ public class ValuesListTests
     {
         using var c = Open();
         var lowered = Lower(c, ManyRows(rows));
-        foreach (var target in new[] { "sqlserver", "fabric" })
+        foreach (var target in new[] { EngineNames.SqlServer, EngineNames.Fabric })
         {
             var text = Render(lowered, target);
             var perConstructor = Regex.Split(text, @"\(VALUES ").Skip(1).Select(part => Regex.Matches(part.Split(") AS ")[0], @"\(\d+, N?'s\d+',").Count).ToList();
@@ -167,10 +168,10 @@ public class ValuesListTests
             Assert.Equal(constructors - 1, Regex.Matches(text, "UNION ALL").Count);
             Assert.Equal(rows > 1000 ? [TargetRules.ValuesInChunks] : [], TargetRules.Apply(lowered, target).Rules);
         }
-        var postgres = Render(lowered, "postgres");
+        var postgres = Render(lowered, EngineNames.Postgres);
         Assert.Single(Regex.Matches(postgres, @"\(VALUES "));
         Assert.DoesNotContain("UNION", postgres);
-        Assert.Empty(TargetRules.Apply(lowered, "postgres").Rules);
+        Assert.Empty(TargetRules.Apply(lowered, EngineNames.Postgres).Rules);
     }
 
     [Theory]
@@ -181,7 +182,7 @@ public class ValuesListTests
         using var c = Open();
         var source = ManyRows(rows);
         var lowered = Lower(c, source);
-        var chunked = TargetRules.Apply(lowered, "sqlserver").Sql;                     // the rule writes DuckDB's dialect, so DuckDB can run it
+        var chunked = TargetRules.Apply(lowered, EngineNames.SqlServer).Sql;                     // the rule writes DuckDB's dialect, so DuckDB can run it
         Assert.Contains("UNION ALL", chunked);
         var expected = Run(c, source);
         var actual = Run(c, chunked);
@@ -204,10 +205,10 @@ public class ValuesListTests
         })
         {
             var lowered = Lower(c, source);
-            var chunked = TargetRules.Apply(lowered, "sqlserver");
+            var chunked = TargetRules.Apply(lowered, EngineNames.SqlServer);
             Assert.Contains(TargetRules.ValuesInChunks, chunked.Rules);
             Assert.Equal(Run(c, source).Rows, Run(c, chunked.Sql).Rows);
-            Assert.Contains("UNION ALL", Render(lowered, "sqlserver"));
+            Assert.Contains("UNION ALL", Render(lowered, EngineNames.SqlServer));
         }
     }
 
@@ -235,7 +236,7 @@ public class ValuesListTests
         using var c = Open();
         var lowered = Lower(c, "SELECT * FROM (VALUES (1 = 1), (NULL)) AS v(a)");
         Assert.Contains("CAST(CASE WHEN (1 = 1) THEN TRUE WHEN NOT (1 = 1) THEN FALSE END AS BOOLEAN)", lowered);
-        Assert.Contains("CAST(CASE WHEN (1 = 1) THEN CAST(1 AS BIT) WHEN NOT (1 = 1) THEN CAST(0 AS BIT) END AS BIT)", Render(lowered, "sqlserver"));
+        Assert.Contains("CAST(CASE WHEN (1 = 1) THEN CAST(1 AS BIT) WHEN NOT (1 = 1) THEN CAST(0 AS BIT) END AS BIT)", Render(lowered, EngineNames.SqlServer));
     }
 
     [Fact]
@@ -244,8 +245,8 @@ public class ValuesListTests
         using var c = Open();
         var lowered = Lower(c, "SELECT * FROM (VALUES (CAST(1.1 AS FLOAT)), (CAST(2 AS FLOAT))) AS v(a)");
         Assert.Contains("CAST(1.1 AS FLOAT)", lowered);
-        Assert.Contains("REAL", Render(lowered, "sqlserver"));
-        Assert.DoesNotContain("FLOAT", Render(lowered, "sqlserver"));
+        Assert.Contains("REAL", Render(lowered, EngineNames.SqlServer));
+        Assert.DoesNotContain("FLOAT", Render(lowered, EngineNames.SqlServer));
     }
 
     public static TheoryData<string> IntervalCellQueries => new()
@@ -270,7 +271,7 @@ public class ValuesListTests
     {
         using var c = Open();
         var lowered = Lower(c, source);
-        foreach (var target in new[] { "sqlserver", "fabric" })
+        foreach (var target in new[] { EngineNames.SqlServer, EngineNames.Fabric })
         {
             var text = Render(lowered, target);
             Assert.Contains("(VALUES", text);
@@ -279,21 +280,21 @@ public class ValuesListTests
             Assert.DoesNotContain("UNION ALL", text);
             Assert.DoesNotContain("ddb_", text);
         }
-        Assert.Contains("(VALUES", Render(lowered, "postgres"));
+        Assert.Contains("(VALUES", Render(lowered, EngineNames.Postgres));
         // the lowered query is DuckDB's rows (the differential; the engines' rows are in ValuesListConformance)
         Assert.Equal(Run(c, source).Rows, Run(c, lowered).Rows);
     }
 
     [Theory]
-    [InlineData("ceil(1.2)", "sqlserver", "CEILING(")]
-    [InlineData("'a' || 'b'", "sqlserver", "'a' + 'b'")]
-    [InlineData("ln(2.0)", "sqlserver", "LOG(")]
-    [InlineData("current_date", "sqlserver", "CAST(GETDATE() AS DATE)")]
-    [InlineData("last_day(DATE '2024-01-15')", "sqlserver", "EOMONTH(")]
-    [InlineData("CAST(1.5 AS VARCHAR)", "sqlserver", "VARCHAR(MAX)")]
-    [InlineData("regexp_matches('abc', 'b')", "postgres", "'abc' ~ 'b'")]
-    [InlineData("DATE '2024-01-01' - DATE '2023-01-01'", "postgres", "EXTRACT(epoch FROM")]
-    [InlineData("length('a ')", "sqlserver", "LEN('a ' + 'x') - 1")]
+    [InlineData("ceil(1.2)", EngineNames.SqlServer, "CEILING(")]
+    [InlineData("'a' || 'b'", EngineNames.SqlServer, "'a' + 'b'")]
+    [InlineData("ln(2.0)", EngineNames.SqlServer, "LOG(")]
+    [InlineData("current_date", EngineNames.SqlServer, "CAST(GETDATE() AS DATE)")]
+    [InlineData("last_day(DATE '2024-01-15')", EngineNames.SqlServer, "EOMONTH(")]
+    [InlineData("CAST(1.5 AS VARCHAR)", EngineNames.SqlServer, "VARCHAR(MAX)")]
+    [InlineData("regexp_matches('abc', 'b')", EngineNames.Postgres, "'abc' ~ 'b'")]
+    [InlineData("DATE '2024-01-01' - DATE '2023-01-01'", EngineNames.Postgres, "EXTRACT(epoch FROM")]
+    [InlineData("length('a ')", EngineNames.SqlServer, "LEN('a ' + 'x') - 1")]
     public void A_cell_that_is_an_expression_is_translated_as_it_is_in_a_select_list(string cell, string target, string expected)
     {
         using var c = Open();
@@ -307,9 +308,9 @@ public class ValuesListTests
     public void A_list_of_constants_is_transpiled_as_before_and_equal_cells_are_transpiled_once()
     {
         using var c = Open();
-        Assert.Equal("SELECT col0 AS a, col1 AS b FROM (VALUES (1, 'x'), (2, CAST(NULL AS VARCHAR))) AS vals(col0, col1)", Render(Lower(c, "SELECT * FROM (VALUES (1, 'x'), (2, NULL)) AS v(a, b)"), "postgres"));
+        Assert.Equal("SELECT col0 AS a, col1 AS b FROM (VALUES (1, 'x'), (2, CAST(NULL AS VARCHAR))) AS vals(col0, col1)", Render(Lower(c, "SELECT * FROM (VALUES (1, 'x'), (2, NULL)) AS v(a, b)"), EngineNames.Postgres));
         var many = Lower(c, "SELECT * FROM (VALUES " + string.Join(", ", Enumerable.Range(1, 50).Select(i => $"({i}, upper('a') || 'b')")) + ") AS v(a, b)");
-        var text = Render(many, "sqlserver");
+        var text = Render(many, EngineNames.SqlServer);
         Assert.Equal(50, Regex.Count(text, Regex.Escape("'A' + 'b'")));      // (DuckDB 2.0 folds upper('a') to 'A' before the plan)
     }
 
@@ -317,7 +318,7 @@ public class ValuesListTests
     public void The_text_of_an_interval_cell_on_SQL_Server_is_DATEADD_with_a_whole_number_in_the_cell()
     {
         using var c = Open();
-        var text = Render(Lower(c, "SELECT * FROM (VALUES (DATE '2024-01-31' + INTERVAL 1 MONTH, 1), (DATE '2024-03-31' - 4, 2)) AS v(d, n)"), "sqlserver");
+        var text = Render(Lower(c, "SELECT * FROM (VALUES (DATE '2024-01-31' + INTERVAL 1 MONTH, 1), (DATE '2024-03-31' - 4, 2)) AS v(d, n)"), EngineNames.SqlServer);
         Assert.Contains("DATEADD(MONTH, 1, CAST('2024-01-31' AS DATE))", text);
         Assert.Contains("DATEADD(DAY, -(4), CAST('2024-03-31' AS DATE))", text);
     }
@@ -331,7 +332,7 @@ public class ValuesListTests
         var source = "SELECT * FROM (VALUES " + string.Join(", ", Enumerable.Range(1, count).Select(i => $"(DATE '2024-01-31' + INTERVAL {i % 5 + 1} MONTH, {i}, DATE '2024-03-01' + {i % 9})")) + ") AS v(d, n, e)";
         var lowered = Lower(c, source);
         var chunks = (count + TargetRules.ValuesRowLimit - 1) / TargetRules.ValuesRowLimit;
-        foreach (var target in new[] { "sqlserver", "fabric" })
+        foreach (var target in new[] { EngineNames.SqlServer, EngineNames.Fabric })
         {
             Assert.Contains(TargetRules.ValuesInChunks, TargetRules.Apply(lowered, target).Rules);
             var text = Render(lowered, target);
@@ -340,7 +341,7 @@ public class ValuesListTests
             Assert.Equal(count * 2, Regex.Count(text, "DATEADD"));
             Assert.DoesNotContain("INTERVAL", text);
         }
-        Assert.Equal(Run(c, source).Rows, Run(c, TargetRules.Apply(lowered, "sqlserver").Sql).Rows);
+        Assert.Equal(Run(c, source).Rows, Run(c, TargetRules.Apply(lowered, EngineNames.SqlServer).Sql).Rows);
     }
 
     // ---- lateral lists: a list that reads the columns of the outer query ---------------------------------------------------------------------------------------------------------------------------
@@ -405,7 +406,7 @@ public class ValuesListTests
         using var c = Open();
         var cross = Lower(c, "SELECT t.id, v.x, v.y FROM t, LATERAL (VALUES (t.a, 1), (t.a + 1, 2)) AS v(x, y)");
         var left = Lower(c, "SELECT t.id, v.x FROM t LEFT JOIN LATERAL (VALUES (t.a), (t.id)) AS v(x) ON TRUE");
-        foreach (var target in new[] { "sqlserver", "fabric" })
+        foreach (var target in new[] { EngineNames.SqlServer, EngineNames.Fabric })
         {
             var text = Render(cross, target);
             Assert.Contains("CROSS APPLY (", text);
@@ -413,9 +414,9 @@ public class ValuesListTests
             Assert.DoesNotContain("LATERAL", text);
             Assert.Contains("OUTER APPLY (", Render(left, target));
         }
-        Assert.Contains("CROSS JOIN LATERAL (", Render(cross, "postgres"));
-        Assert.Contains("LEFT JOIN LATERAL (", Render(left, "postgres"));
-        Assert.Contains("ON TRUE", Render(left, "postgres"));
+        Assert.Contains("CROSS JOIN LATERAL (", Render(cross, EngineNames.Postgres));
+        Assert.Contains("LEFT JOIN LATERAL (", Render(left, EngineNames.Postgres));
+        Assert.Contains("ON TRUE", Render(left, EngineNames.Postgres));
     }
 
     [Fact]
@@ -424,7 +425,7 @@ public class ValuesListTests
         using var c = Open();
         var source = "SELECT t.id, v.x FROM t, LATERAL (VALUES " + string.Join(", ", Enumerable.Range(1, 2100).Select(i => $"(t.a + {i})")) + ") AS v(x)";
         var lowered = Lower(c, source);
-        var text = Render(lowered, "sqlserver");
+        var text = Render(lowered, EngineNames.SqlServer);
         Assert.Contains("CROSS APPLY (", text);
         Assert.Equal(2, Regex.Count(text, "UNION ALL"));
         Assert.Equal(2100, Regex.Count(text, @"t\.a \+ \d+"));

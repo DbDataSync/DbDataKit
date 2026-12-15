@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using DbDataBuild.Cli;
 using DbDataBuild.Execution;
 using Xunit;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Conformance;
 
@@ -13,7 +14,7 @@ namespace DbDataBuild.Tests.Conformance;
 /// </summary>
 public class SemanticChecksConformanceTests
 {
-    public static TheoryData<string> Engines => new() { "sqlserver", "postgres" };
+    public static TheoryData<string> Engines => new() { EngineNames.SqlServer, EngineNames.Postgres };
 
     private const string PostgresConfig = "defaults: {connections: [postgres]}\ntracking: { connection: postgres }\nparameters:\n  fiscal_start_month: 7\nstring_semantics:\n  case: sensitive\n  trailing_space: significant\n  collations:\n    default: { duckdb: NFC, postgres: C }\npolicy:\n  severity:\n    approximated: note\n";
 
@@ -37,7 +38,7 @@ public class SemanticChecksConformanceTests
             void Ok((int Exit, string Out, string Err) r, string what) => Assert.True(r.Exit == 0, $"{what} failed ({r.Exit}):\n{r.Out}\n{r.Err}");
 
             Ok(Cli("project", "create", "calendar", dir), "create");
-            if (name == "postgres") File.WriteAllText(Path.Combine(dir, "dbdatabuild.yml"), PostgresConfig);
+            if (name == EngineNames.Postgres) File.WriteAllText(Path.Combine(dir, "dbdatabuild.yml"), PostgresConfig);
             Ok(Cli("connection", "sample-data", "--apply"), "sample-data");
             Ok(Cli("project", "compile"), "compile");
             Ok(Cli("connection", "init", "--apply"), "init");
@@ -59,7 +60,7 @@ public class SemanticChecksConformanceTests
             }
 
             // three faults made by hand: a day whose quarter is another year's, a day the sales need deleted, and a day twice
-            var orphanDay = (await engine.RowsAsync(name == "sqlserver" ? "SELECT CONVERT(VARCHAR(10), MIN(sold_on), 23) FROM marts.fct_sales" : "SELECT CAST(MIN(sold_on) AS VARCHAR(10)) FROM marts.fct_sales"))[0];
+            var orphanDay = (await engine.RowsAsync(name == EngineNames.SqlServer ? "SELECT CONVERT(VARCHAR(10), MIN(sold_on), 23) FROM marts.fct_sales" : "SELECT CAST(MIN(sold_on) AS VARCHAR(10)) FROM marts.fct_sales"))[0];
             await engine.ExecAsync("UPDATE marts.dim_date SET fiscal_quarter = 'FY2999-Q9' WHERE calendar_date = '2025-03-15'");
             await engine.ExecAsync($"DELETE FROM marts.dim_date WHERE calendar_date = '{orphanDay}'");
             await engine.ExecAsync("INSERT INTO marts.dim_date SELECT * FROM marts.dim_date WHERE calendar_date = '2025-06-01'");

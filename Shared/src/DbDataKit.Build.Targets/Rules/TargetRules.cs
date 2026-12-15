@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using DbDataBuild.Core;
 using DbDataBuild.Sql;
 using DbDataKit.Sql.Polyglot;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Targets.Rules;
 
@@ -76,23 +77,23 @@ public static partial class TargetRules
     // spelling in after the transpile.
     private static readonly (string Marker, string Spelling, string Target)[] Markers =
     [
-        (@"\bddb_mod\s*\(", "MOD(", "oracle"), (@"\bddb_mod\s*\(", "MOD(", "bigquery"),
-        (@"\bddb_varchar\b", "VARCHAR2(4000)", "oracle"), (@"\bddb_date_diff\s*\(", "DATE_DIFF(", "bigquery"),
-        (@"\bddb_regexp_replace\s*\(", "REGEXP_REPLACE(", "sqlserver"),
-        (@"\bddb_sysdatetimeoffset\s*\(", "SYSDATETIMEOFFSET(", "sqlserver"),
-        (@"\bddb_atn2\s*\(", "ATN2(", "sqlserver"), (@"\bddb_atn2\s*\(", "ATN2(", "fabric"),
-        (@"\bddb_datepart_(\w+)\s*\(", "DATEPART($1, ", "sqlserver"), (@"\bddb_datepart_(\w+)\s*\(", "DATEPART($1, ", "fabric"),
-        (@"\bddb_isoweek\s*\(", "DATEPART(ISO_WEEK, ", "sqlserver"), (@"\bddb_isoweek\s*\(", "DATEPART(ISO_WEEK, ", "fabric"),
-        (@"\bddb_datediff_big_(\w+)\s*\(", "DATEDIFF_BIG($1, ", "sqlserver"), (@"\bddb_datediff_big_(\w+)\s*\(", "DATEDIFF_BIG($1, ", "fabric"),
+        (@"\bddb_mod\s*\(", "MOD(", EngineNames.Oracle), (@"\bddb_mod\s*\(", "MOD(", "bigquery"),
+        (@"\bddb_varchar\b", "VARCHAR2(4000)", EngineNames.Oracle), (@"\bddb_date_diff\s*\(", "DATE_DIFF(", "bigquery"),
+        (@"\bddb_regexp_replace\s*\(", "REGEXP_REPLACE(", EngineNames.SqlServer),
+        (@"\bddb_sysdatetimeoffset\s*\(", "SYSDATETIMEOFFSET(", EngineNames.SqlServer),
+        (@"\bddb_atn2\s*\(", "ATN2(", EngineNames.SqlServer), (@"\bddb_atn2\s*\(", "ATN2(", EngineNames.Fabric),
+        (@"\bddb_datepart_(\w+)\s*\(", "DATEPART($1, ", EngineNames.SqlServer), (@"\bddb_datepart_(\w+)\s*\(", "DATEPART($1, ", EngineNames.Fabric),
+        (@"\bddb_isoweek\s*\(", "DATEPART(ISO_WEEK, ", EngineNames.SqlServer), (@"\bddb_isoweek\s*\(", "DATEPART(ISO_WEEK, ", EngineNames.Fabric),
+        (@"\bddb_datediff_big_(\w+)\s*\(", "DATEDIFF_BIG($1, ", EngineNames.SqlServer), (@"\bddb_datediff_big_(\w+)\s*\(", "DATEDIFF_BIG($1, ", EngineNames.Fabric),
     ];
 
     /// <summary>Replaces the markers of the rules of <paramref name="target"/> in the transpiled text. Returns the text unchanged when it holds none.</summary>
     public static string Finish(string transpiled, string target)
     {
-        if (target == "sqlserver") transpiled = TsqlLiterals.Nationalize(transpiled);
-        if (target is "sqlserver" or "fabric") transpiled = ExpandOperatorMarkers(transpiled);
-        if (target == "postgres") transpiled = ExpandPostgresMarkers(transpiled);
-        if (target is "sqlserver" or "fabric" or "postgres") transpiled = ExpandKeyMarkers(transpiled, target);
+        if (target == EngineNames.SqlServer) transpiled = TsqlLiterals.Nationalize(transpiled);
+        if (target is EngineNames.SqlServer or EngineNames.Fabric) transpiled = ExpandOperatorMarkers(transpiled);
+        if (target == EngineNames.Postgres) transpiled = ExpandPostgresMarkers(transpiled);
+        if (target is EngineNames.SqlServer or EngineNames.Fabric or EngineNames.Postgres) transpiled = ExpandKeyMarkers(transpiled, target);
         foreach (var (marker, spelling, markerTarget) in Markers)
             if (markerTarget == target) transpiled = System.Text.RegularExpressions.Regex.Replace(transpiled, marker, spelling, System.Text.RegularExpressions.RegexOptions.IgnoreCase);
         return transpiled;
@@ -124,10 +125,10 @@ public static partial class TargetRules
 
     private static HashSet<string> BaseRules(string target, int? version) => target switch
     {
-        "sqlserver" => [FloatWidth, ValuesInChunks, NowKeepsTheZone, LogIsBaseTen, IntervalAsDateAdd, AgeParts, BitOperators, ShiftLeft, ShiftRight, FactorialTable, LengthKeepsTrailingSpaces, RoundDouble, TryCastParse, DoubleToInt, WeekdayIndependentOfDateFirst, PadToLength, DatePlusDays, ConcatAsPlus, DateDiffWeeks, ..(version >= SqlServerWithRegularExpressions ? SqlServerRegularExpressions : [])],
-        "fabric" => [FloatWidth, ValuesInChunks, LogIsBaseTen, IntervalAsDateAdd, AgeParts, BitOperators, ShiftLeft, ShiftRight, FactorialTable, LengthKeepsTrailingSpaces, RoundDouble, TryCastParse, DoubleToInt, WeekdayIndependentOfDateFirst, PadToLength, DatePlusDays, ConcatAsPlus, DateDiffWeeks],
-        "postgres" => [FloatWidth,CovarianceExact, NormalizedIntervalStrip, AgeSecond, LogWithBase, TruncDigits, ShiftLeft, ShiftRight, FactorialTable, RoundDouble, TryCastParse, SplitPart, StringAggAsArrayToString, DateDiffBoundaries, DateDiffWeeks, JsonExtractString, JsonArrayLength, RegexpFullMatch, RegexpExtract],
-        "oracle" => [ModAsFunction, VarcharLength, LeftRightAsSubstr],
+        EngineNames.SqlServer => [FloatWidth, ValuesInChunks, NowKeepsTheZone, LogIsBaseTen, IntervalAsDateAdd, AgeParts, BitOperators, ShiftLeft, ShiftRight, FactorialTable, LengthKeepsTrailingSpaces, RoundDouble, TryCastParse, DoubleToInt, WeekdayIndependentOfDateFirst, PadToLength, DatePlusDays, ConcatAsPlus, DateDiffWeeks, ..(version >= SqlServerWithRegularExpressions ? SqlServerRegularExpressions : [])],
+        EngineNames.Fabric => [FloatWidth, ValuesInChunks, LogIsBaseTen, IntervalAsDateAdd, AgeParts, BitOperators, ShiftLeft, ShiftRight, FactorialTable, LengthKeepsTrailingSpaces, RoundDouble, TryCastParse, DoubleToInt, WeekdayIndependentOfDateFirst, PadToLength, DatePlusDays, ConcatAsPlus, DateDiffWeeks],
+        EngineNames.Postgres => [FloatWidth,CovarianceExact, NormalizedIntervalStrip, AgeSecond, LogWithBase, TruncDigits, ShiftLeft, ShiftRight, FactorialTable, RoundDouble, TryCastParse, SplitPart, StringAggAsArrayToString, DateDiffBoundaries, DateDiffWeeks, JsonExtractString, JsonArrayLength, RegexpFullMatch, RegexpExtract],
+        EngineNames.Oracle => [ModAsFunction, VarcharLength, LeftRightAsSubstr],
         "bigquery" => [ModAsFunction, DateDiffArgumentOrder, DateDiffWeeks],
         "spark" => [DivisionByZeroIsInfinity, ConcatSkipsNull, SplitPart, DateDiffBoundaries, DateDiffWeeks, WeekdayIndependentOfDateFirst, DoubleToInt, RegexpFullMatch, RegexpReplaceFlags, SubstringBounds, WeekOfYear],
         _ => [],
@@ -239,7 +240,7 @@ public static partial class TargetRules
                 // DuckDB gives '' when nothing matches (and NULL for a NULL text). PostgreSQL has no regexp_extract: regexp_match returns the groups of the first match as an array without the whole match, so
                 // wrapping the pattern in one more group puts the whole match first and group n is element n + 1. SQL Server 2025's REGEXP_SUBSTR takes the group, and gives NULL for no match
                 // (and for a group that did not take part, which DuckDB also gives as '').
-                return target == "sqlserver"
+                return target == EngineNames.SqlServer
                     ? Template($"CASE WHEN __s IS NULL THEN NULL ELSE coalesce(regexp_substr(__s, __p, 1, 1, 'c', {extractGroup}), '') END", ("__s", extractText), ("__p", extractPattern))
                     : Template($"CASE WHEN __s IS NULL THEN NULL ELSE coalesce((regexp_match(__s, '(' || __p || ')'))[{extractGroup + 1}], '') END", ("__s", extractText), ("__p", extractPattern));
             case "function" when rules.Contains(RegexpReplaceFirst) && IsRegexpReplaceFirstOrAll(body):
@@ -723,14 +724,14 @@ public static partial class TargetRules
         var temporal = type is "date" or "timestamp";
         if (!numeric && !temporal) return null;
 
-        if (target is "sqlserver" or "fabric")
+        if (target is EngineNames.SqlServer or EngineNames.Fabric)
         {
             var blank = Template("nullif(trim(__x), '')", ("__x", x));
             var copy = (JsonObject)JsonNode.Parse(tc.ToJsonString())!;
             copy["this"] = blank;
             return new JsonObject { ["try_cast"] = copy };
         }
-        if (target != "postgres" || temporal) return null;     // PostgreSQL cannot test a date without raising
+        if (target != EngineNames.Postgres || temporal) return null;     // PostgreSQL cannot test a date without raising
 
         var cast = new JsonObject { ["cast"] = new JsonObject { ["this"] = x.DeepClone(), ["to"] = to.DeepClone(), ["double_colon_syntax"] = false } };
         if (IntegerRanges.TryGetValue(type, out var range))

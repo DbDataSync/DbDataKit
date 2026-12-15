@@ -3,6 +3,7 @@ using DbDataBuild.Models;
 using DbDataBuild.Sql.Matrix;
 using DbDataBuild.Targets.Rendering;
 using Xunit;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Conformance;
 
@@ -44,7 +45,7 @@ public class StrategyConformanceTests
         get
         {
             var data = new TheoryData<string, string, string>();
-            foreach (var engine in new[] { "sqlserver", "postgres" })
+            foreach (var engine in new[] { EngineNames.SqlServer, EngineNames.Postgres })
                 foreach (var c in Cases) data.Add(engine, c.Id, c.Variant);
             return data;
         }
@@ -137,7 +138,7 @@ public class StrategyConformanceTests
         var parameters = await ParamsAsync(engine, c, resolver, oracle);
 
         await Assert.ThrowsAnyAsync<Exception>(() => engine.RunScriptAsync(script, parameters));
-        if (engine.Name == "postgres") await engine.ExecAsync("ROLLBACK");                      // a failed PostgreSQL transaction block stays open until the caller ends it
+        if (engine.Name == EngineNames.Postgres) await engine.ExecAsync("ROLLBACK");                      // a failed PostgreSQL transaction block stays open until the caller ends it
 
         using var untouched = new Oracle([], Dataset.Target0);
         Assert.Equal(untouched.Target(), await Dataset.TargetRowsAsync(engine));
@@ -145,8 +146,8 @@ public class StrategyConformanceTests
     }
 
     [SkippableTheory]
-    [InlineData("sqlserver")]
-    [InlineData("postgres")]
+    [InlineData(EngineNames.SqlServer)]
+    [InlineData(EngineNames.Postgres)]
     public async Task Range_reload_honors_whatever_range_is_bound_and_the_text_never_changes(string engineName)
     {
         var c = Find("delete_insert_by_range", "explicit");
@@ -175,8 +176,8 @@ public class StrategyConformanceTests
         $"name: marts.{table}\nkind: full\ncolumns:\n{Dataset.Columns}{extraColumns}loads:\n  w:\n    default: true\n    strategy: watermark_append\n    watermark: {watermark}\n";
 
     [SkippableTheory]
-    [InlineData("sqlserver")]
-    [InlineData("postgres")]
+    [InlineData(EngineNames.SqlServer)]
+    [InlineData(EngineNames.Postgres)]
     public async Task Resolvers_return_the_documented_value_for_every_shape(string engineName)
     {
         await using var engine = EngineEnv.Require(engineName);
@@ -198,8 +199,8 @@ public class StrategyConformanceTests
     }
 
     [SkippableTheory]
-    [InlineData("sqlserver")]
-    [InlineData("postgres")]
+    [InlineData(EngineNames.SqlServer)]
+    [InlineData(EngineNames.Postgres)]
     public async Task Date_and_integer_watermarks_keep_their_types(string engineName)
     {
         await using var engine = EngineEnv.Require(engineName);

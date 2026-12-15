@@ -53,7 +53,7 @@ public class MySqlReaderTests
     public async Task Tables_are_listed_with_the_system_schemas_flagged()
     {
         var conn = new FakeDbConnection(cmd => cmd.Sql.Contains("information_schema.tables", StringComparison.Ordinal)
-            ? FakeResult.Rows(["c", "s", "n", "t"], [null, "shop", "orders", "BASE TABLE"], [null, "shop", "v_orders", "VIEW"], [null, "mysql", "user", "BASE TABLE"]) : null);
+            ? FakeResult.Rows(["c", "s", "n", "t"], [null, "shop", "orders", "BASE TABLE"], [null, "shop", "v_orders", "VIEW"], [null, EngineNames.MySql, "user", "BASE TABLE"]) : null);
         var reader = new MySqlCatalogReader(conn);
 
         var tables = new List<TableRef>();

@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using DbDataBuild.Execution;
 using DbDataBuild.State;
 using DbDataKit.Catalog;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Cli;
 
@@ -86,7 +87,7 @@ internal sealed class CachedImportCatalog(CacheConnection connection, string eng
     public Task<IReadOnlyDictionary<string, IReadOnlyList<PhysicalItem>>?> IndexesAsync(string schema) => Task.FromResult<IReadOnlyDictionary<string, IReadOnlyList<PhysicalItem>>?>(null);
 
     /// <summary>The engines whose type spellings <see cref="ImportedTypes"/> reads from a type name: the ones the tool builds on and DuckDB. An `odbc` or `flightsql` source is mapped through its dialect's `types:`, which only a connection can load.</summary>
-    public static bool Supports(string engine) => engine is "sqlserver" or "postgres" or "duckdb";
+    public static bool Supports(string engine) => engine is EngineNames.SqlServer or EngineNames.Postgres or EngineNames.DuckDb;
 
     /// <summary>The spellings PostgreSQL's own tools use for the names `information_schema` reports in full (`int4` is `integer`): only the ones that mean exactly that, so a type written in either form is read the same.</summary>
     private static readonly Dictionary<string, string> PostgresNames = new(StringComparer.Ordinal)
@@ -107,13 +108,13 @@ internal sealed class CachedImportCatalog(CacheConnection connection, string eng
         var close = open >= 0 ? text.IndexOf(')', open) : -1;
         var (head, argsText, tail) = open >= 0 && close > open ? (text[..open], text[(open + 1)..close], text[(close + 1)..]) : (text, "", "");
         var name = Regex.Replace($"{head} {tail}".Trim().ToLowerInvariant(), @"\s+", " ");
-        if (engine == "postgres" && PostgresNames.TryGetValue(name, out var full)) name = full;
+        if (engine == EngineNames.Postgres && PostgresNames.TryGetValue(name, out var full)) name = full;
         var args = argsText.Length > 0 ? argsText.Split(',', StringSplitOptions.TrimEntries) : [];
         int? length = null, precision = null, scale = null;
         switch (name)
         {
             case "varchar" or "nvarchar" or "char" or "nchar" or "binary" or "varbinary" or "character varying" or "character":
-                length = args.Length > 0 ? Number(args[0]) : engine == "postgres" && name == "character" ? 1 : null;
+                length = args.Length > 0 ? Number(args[0]) : engine == EngineNames.Postgres && name == "character" ? 1 : null;
                 break;
             case "decimal" or "numeric":
                 (precision, scale) = (args.Length > 0 ? Number(args[0]) : null, args.Length > 1 ? Number(args[1]) : args.Length > 0 ? 0 : null);

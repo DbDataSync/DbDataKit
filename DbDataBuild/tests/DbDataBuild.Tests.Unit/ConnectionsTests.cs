@@ -3,6 +3,7 @@ using DbDataBuild.Core;
 using DbDataBuild.Execution;
 using DbDataBuild.Models;
 using static DbDataBuild.Tests.Unit.TestSupport;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;
 
@@ -15,19 +16,19 @@ public class ConnectionsTests
     public void A_connection_named_after_an_engine_exists_without_a_declaration_and_declaring_it_sets_its_version()
     {
         var plain = Load("defaults: {connections: [sqlserver]}\n");
-        Assert.Equal(["fabric", "postgres", "sqlserver"], plain.Connections.Keys.Order());
+        Assert.Equal([EngineNames.Fabric, EngineNames.Postgres, EngineNames.SqlServer], plain.Connections.Keys.Order());
         Assert.All(plain.Connections, c => Assert.Equal(c.Key, c.Value.Engine));
         Assert.Empty(plain.TargetVersions);
-        Assert.Equal(16, Load("connections:\n  sqlserver: { version: 16 }\n").Connections["sqlserver"].Version);
+        Assert.Equal(16, Load("connections:\n  sqlserver: { version: 16 }\n").Connections[EngineNames.SqlServer].Version);
     }
 
     [Fact]
     public void Any_other_name_says_its_engine_and_two_connections_of_one_engine_have_their_own_versions()
     {
         var cfg = Load("defaults: {connections: [wh_old]}\nconnections:\n  wh_old: { engine: sqlserver, version: 16 }\n  wh_new: { engine: sqlserver, version: 17 }\n  lake: { engine: postgres }\n");
-        Assert.Equal("sqlserver", cfg.EngineOf("wh_old"));
-        Assert.Equal("sqlserver", cfg.EngineOf("wh_new"));
-        Assert.Equal("postgres", cfg.EngineOf("lake"));
+        Assert.Equal(EngineNames.SqlServer, cfg.EngineOf("wh_old"));
+        Assert.Equal(EngineNames.SqlServer, cfg.EngineOf("wh_new"));
+        Assert.Equal(EngineNames.Postgres, cfg.EngineOf("lake"));
         Assert.Equal(16, cfg.TargetVersions["wh_old"]);
         Assert.Equal(17, cfg.TargetVersions["wh_new"]);
         Assert.False(cfg.TargetVersions.ContainsKey("lake"));
@@ -57,9 +58,9 @@ public class ConnectionsTests
         Assert.Equal("DBDATAKIT_BUILD_WAREHOUSE_READ", LoginSettings.VariableName("warehouse", Login.Read));
         Assert.Equal("DBDATAKIT_BUILD_WH_NEW_WRITE", LoginSettings.VariableName("wh_new", Login.Write));
         var env = new Dictionary<string, string?> { ["DBDATAKIT_BUILD_SQLSERVER_READ"] = "Server=a;User Id=u;Password=p", ["DBDATAKIT_BUILD_WH_NEW_READ"] = "Server=b;User Id=v;Password=q" };
-        var (own, _) = LoginSettings.FromEnvironment("wh_new", "sqlserver", Login.Read, env.GetValueOrDefault);
-        Assert.Equal(("wh_new", "sqlserver", "v"), (own!.Connection, own.Engine, own.User));
-        var (missing, error) = LoginSettings.FromEnvironment("wh_old", "sqlserver", Login.Read, env.GetValueOrDefault);
+        var (own, _) = LoginSettings.FromEnvironment("wh_new", EngineNames.SqlServer, Login.Read, env.GetValueOrDefault);
+        Assert.Equal(("wh_new", EngineNames.SqlServer, "v"), (own!.Connection, own.Engine, own.User));
+        var (missing, error) = LoginSettings.FromEnvironment("wh_old", EngineNames.SqlServer, Login.Read, env.GetValueOrDefault);
         Assert.Null(missing);
         Assert.Contains("connection `wh_old`", error!.Found);              // the other connection's login is not used
     }
@@ -68,7 +69,7 @@ public class ConnectionsTests
     public void A_model_may_name_a_declared_connection_and_only_a_declared_one()
     {
         const string Yaml = "name: marts.m\nkind: full\nconnections: [wh]\ncolumns:\n  - {name: a, type: BIGINT}\n";
-        var known = new HashSet<string> { "wh", "sqlserver" };
+        var known = new HashSet<string> { "wh", EngineNames.SqlServer };
         var ok = new List<Diagnostic>();
         Assert.Equal(["wh"], ModelDefinitionLoader.Load(Yaml, "m.yml", "marts.m", ok, known)!.Targets);
         var bad = new List<Diagnostic>();
@@ -115,7 +116,7 @@ public class ConnectionsTests
         Assert.Contains("SET XACT_ABORT ON", Script("wh_sql_two"));                                           // two connections of one engine: the same dialect, separate files
         Assert.DoesNotContain("XACT_ABORT", Script("wh_pg"));
         Assert.Contains("BEGIN", Script("wh_pg"));
-        Assert.False(Directory.Exists(Path.Combine(dir, "rendered", "sqlserver")));                           // nothing for a connection the project did not use
+        Assert.False(Directory.Exists(Path.Combine(dir, "rendered", EngineNames.SqlServer)));                           // nothing for a connection the project did not use
         Assert.Equal(0, RenderFiles("--check", "--project", dir).Exit);
         Assert.Equal(CliApp.ExitUsage, RenderFiles("--project", dir, "--connection", "nowhere", "--content").Exit);
     }

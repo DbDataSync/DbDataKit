@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
 using Xunit;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Conformance;
 
@@ -33,8 +34,8 @@ public class ClockConformanceTests
     private static readonly Regex DateLiteral = new(@"\d{4}-\d{2}-\d{2}|\b(19|20|21)\d{3}\b", RegexOptions.CultureInvariant);
 
     [SkippableTheory]
-    [InlineData("sqlserver")]
-    [InlineData("postgres")]
+    [InlineData(EngineNames.SqlServer)]
+    [InlineData(EngineNames.Postgres)]
     public async Task A_clock_call_inside_another_call_gives_DuckDBs_answer_and_is_not_a_literal_of_the_day_of_lowering(string name)
     {
         var engine = EngineEnv.RequireProbe(name);
@@ -57,8 +58,8 @@ public class ClockConformanceTests
     }
 
     [SkippableTheory]
-    [InlineData("sqlserver")]
-    [InlineData("postgres")]
+    [InlineData(EngineNames.SqlServer)]
+    [InlineData(EngineNames.Postgres)]
     public async Task The_engines_clock_is_read_when_the_query_runs(string name)
     {
         var engine = EngineEnv.RequireProbe(name);

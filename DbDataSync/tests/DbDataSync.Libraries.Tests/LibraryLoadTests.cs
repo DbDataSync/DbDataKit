@@ -1,6 +1,7 @@
 using System.Data.Common;
 using DbDataSync.Libraries;
 using Xunit;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataSync.Libraries.Tests;
 
@@ -110,15 +111,15 @@ public sealed class LibraryLoadTests : IAsyncLifetime
     [Fact]
     public async Task GetFactory_OpensDuckDb_FromTheInstalledPackageAndThePinnedEngine()
     {
-        var entry = KnownLibraries.TryGetById("duckdb")!;
+        var entry = KnownLibraries.TryGetById(EngineNames.DuckDb)!;
         await LibraryInstaller.InstallAsync(
             _repoRoot, entry.Id, [new PackageRef(entry.PackageId, entry.PinnedVersion)], entry.FactoryType);
 
-        var libDir = LibraryPaths.LibDir(LibraryPaths.LibraryDir(_repoRoot, "duckdb"));
+        var libDir = LibraryPaths.LibDir(LibraryPaths.LibraryDir(_repoRoot, EngineNames.DuckDb));
         Assert.Contains(Directory.EnumerateFiles(libDir).Select(Path.GetFileName), n => n is "libduckdb.so" or "libduckdb.dylib" or "duckdb.dll");
 
         var registry = new LibraryRegistry(_repoRoot).LoadAll();
-        var factory = registry.GetFactory("duckdb");
+        var factory = registry.GetFactory(EngineNames.DuckDb);
         await using DbConnection connection = factory.CreateConnection()!;
         connection.ConnectionString = "Data Source=:memory:";
         await connection.OpenAsync();

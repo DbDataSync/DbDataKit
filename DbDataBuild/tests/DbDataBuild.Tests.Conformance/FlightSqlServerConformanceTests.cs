@@ -8,6 +8,7 @@ using Google.Protobuf;
 using Grpc.Core;
 using Grpc.Net.Client;
 using Xunit;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Conformance;
 
@@ -67,7 +68,7 @@ internal sealed class SqlFliteSession : IAsyncDisposable
 [Trait("Group", "apply")]
 public class FlightSqlServerConformanceTests
 {
-    public static TheoryData<string> Destinations => new() { "sqlserver", "postgres" };
+    public static TheoryData<string> Destinations => new() { EngineNames.SqlServer, EngineNames.Postgres };
 
     private static void Ok((int Exit, string Out, string Err) r, string what) => FlightRun.Ok(r, what);
 
@@ -110,20 +111,20 @@ public class FlightSqlServerConformanceTests
     public async Task A_bearer_token_comes_from_the_login_the_environment_or_a_command_and_a_wrong_one_is_refused_in_words_that_quote_nothing()
     {
         await using var origin = await SqlFliteSession.OpenAsync();
-        using var run = await FlightRun.SetUpAsync("postgres", origin.TokenLogin);
+        using var run = await FlightRun.SetUpAsync(EngineNames.Postgres, origin.TokenLogin);
         await using var to = run.Destination;
         var s = origin.Schema;
         run.Write($"models/{s}/items.yml", Model(s, "items"));
         run.Write("models/dst/items.yml", $"name: dst.items\nkind: {{copy: {{from: {s}.items}}}}\n");
         await origin.ExecAsync(FlightRun.ItemsDdl.Replace("{s}", s), FlightRun.ItemsRows.Replace("{s}", s));
-        Ok(run.Cli("connection", "init", "postgres", "--apply"), "init");
+        Ok(run.Cli("connection", "init", EngineNames.Postgres, "--apply"), "init");
         Ok(run.Cli("project", "compile"), "compile");
 
         // the token in the login value
         var inspect = run.Cli("connection", "inspect", "proxy");
         Ok(inspect, "inspect with the token");
         Assert.DoesNotContain(origin.Bearer, inspect.Out + inspect.Err);
-        var plan = run.Cli("connection", "deploy", "postgres", "--write-plan");
+        var plan = run.Cli("connection", "deploy", EngineNames.Postgres, "--write-plan");
         Ok(plan, "plan");
         Ok(run.Cli("connection", "deploy", "--apply-plan", FlightRun.PlanOf(run, plan.Out)), "apply with the token");
         Assert.Equal(4, (await FlightRun.ComparableAsync(to, "dst.items")).Count);
@@ -168,7 +169,7 @@ public class FlightSqlServerConformanceTests
         Assert.Contains("refused the credentials", wrong.Out);
         Assert.DoesNotContain("wrong-pw-never-printed", wrong.Out + wrong.Err);
         // the same through a copy: failed as the origin, nothing of the login in the output
-        var refresh = run.Cli("connection", "deploy", "postgres", "--write-plan");
+        var refresh = run.Cli("connection", "deploy", EngineNames.Postgres, "--write-plan");
         Assert.DoesNotContain("wrong-pw-never-printed", refresh.Out + refresh.Err);
     }
 
@@ -178,9 +179,9 @@ public class FlightSqlServerConformanceTests
         var tls = EngineEnv.Get("DBDATAKIT_TEST_FLIGHT_TLS");
         var ca = EngineEnv.Get("DBDATAKIT_TEST_FLIGHT_TLS_CA");
         Skip.If(tls == null || ca == null || !File.Exists(ca), "Set DBDATAKIT_TEST_FLIGHT_TLS and DBDATAKIT_TEST_FLIGHT_TLS_CA (run testenv/testenv.sh up flight flight-tls, then eval \"$(testenv/testenv.sh env dbdatabuild)\").");
-        using var run = await FlightRun.SetUpAsync("postgres", tls!);
+        using var run = await FlightRun.SetUpAsync(EngineNames.Postgres, tls!);
         await using var to = run.Destination;
-        Ok(run.Cli("connection", "init", "postgres", "--apply"), "init");                                          // so that a clean inspect exits 0
+        Ok(run.Cli("connection", "init", EngineNames.Postgres, "--apply"), "init");                                          // so that a clean inspect exits 0
         var login = FlightSqlLogin.Parse(tls!);
         string Value(string options) => $"grpc+tls://localhost:{login.Port};user={login.User};password={login.Password}{options}";
 
@@ -308,6 +309,6 @@ public class FlightSqlServerConformanceTests
         var text = File.ReadAllText(planFile);
         Assert.Contains("CAST(? AS BIGINT) AND (id = CAST(? AS BIGINT) OR born >= CAST(? AS DATE))", text);
         Ok(run.Cli("connection", "deploy", "--apply-plan", planFile), "apply");
-        Assert.Equal(["3:C", "4:D"], await to.RowsAsync(destination == "postgres" ? "SELECT CAST(id AS VARCHAR(10)) || ':' || code FROM dst.picked ORDER BY id" : "SELECT CAST(id AS VARCHAR(10)) + ':' + code FROM dst.picked ORDER BY id"));
+        Assert.Equal(["3:C", "4:D"], await to.RowsAsync(destination == EngineNames.Postgres ? "SELECT CAST(id AS VARCHAR(10)) || ':' || code FROM dst.picked ORDER BY id" : "SELECT CAST(id AS VARCHAR(10)) + ':' + code FROM dst.picked ORDER BY id"));
     }
 }

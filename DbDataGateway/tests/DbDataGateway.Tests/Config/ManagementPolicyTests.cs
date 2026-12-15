@@ -2,6 +2,7 @@ using System.Net;
 using System.Text.Json.Nodes;
 using DbDataKit.Config.Git;
 using DbDataKit.Web.Trust;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataGateway.Tests.Config;
 
@@ -85,7 +86,7 @@ public sealed partial class ManagementTests
         var admin = await PairAsync();
         var publisher = await PairPublisherAsync(build1);
         var other = await PairPublisherAsync(build2);
-        var handMade = Conn.Yaml("erp", "duckdb", "Data Source=:memory:", gateway: ["batch_size: 64", "classifier: strict", "groups: [ops]", "allow_writes: true", "allowed_directories: ['/data']"]);
+        var handMade = Conn.Yaml("erp", EngineNames.DuckDb, "Data Source=:memory:", gateway: ["batch_size: 64", "classifier: strict", "groups: [ops]", "allow_writes: true", "allowed_directories: ['/data']"]);
         File.WriteAllText(ConnectionOf("erp"), handMade);
         File.WriteAllText(ConnectionOf("theirs"), Definition("theirs") + "managed_by: build-2\n");
 
@@ -137,7 +138,7 @@ public sealed partial class ManagementTests
         await StartAsync();
         var admin = await PairAsync();
         await PairPublisherAsync(build1);
-        File.WriteAllText(ConnectionOf("limited"), Conn.Yaml("limited", "duckdb", "Data Source=:memory:", gateway: ["batch_size: 64", "allow_writes: true"]));
+        File.WriteAllText(ConnectionOf("limited"), Conn.Yaml("limited", EngineNames.DuckDb, "Data Source=:memory:", gateway: ["batch_size: 64", "allow_writes: true"]));
         var before = File.ReadAllText(ConnectionOf("limited"));
 
         var refused = await CallAsync(admin, HttpMethod.Post, "/api/v1/data-sources/limited/adopt", ServerRole.Admin, AdoptBody("build-1"));

@@ -1,6 +1,7 @@
 using DbDataBuild.Execution;
 using DbDataBuild.State;
 using Xunit;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Conformance;
 
@@ -10,7 +11,7 @@ namespace DbDataBuild.Tests.Conformance;
 /// </summary>
 public class TrackingConformanceTests
 {
-    public static TheoryData<string> Engines => new() { "sqlserver", "postgres" };
+    public static TheoryData<string> Engines => new() { EngineNames.SqlServer, EngineNames.Postgres };
 
     private static LoginSettings Login(Engine e, Login which) =>
         LoginSettings.FromEnvironment(e.Name, which, _ => e.ConnectionString).Settings!;
@@ -62,7 +63,7 @@ public class TrackingConformanceTests
         await using var engine = EngineEnv.Require(name);
         await engine.StartAsync();
         var q = engine.QuoteIdent;
-        await engine.ExecAsync(name == "postgres" ? "CREATE SCHEMA marts" : "EXEC('CREATE SCHEMA marts')");
+        await engine.ExecAsync(name == EngineNames.Postgres ? "CREATE SCHEMA marts" : "EXEC('CREATE SCHEMA marts')");
         var money = engine.ColumnType("DECIMAL(18,2)");
         await engine.ExecAsync($"CREATE TABLE marts.{q("fct")} ({q("id")} BIGINT NOT NULL, {q("label")} {engine.ColumnType("VARCHAR(20)")} NULL, {q("amount")} {money} NULL, {q("at")} {engine.ColumnType("TIMESTAMP")} NOT NULL)");
         await engine.ExecAsync($"CREATE INDEX ix_fct_id ON marts.{q("fct")} ({q("id")})");
@@ -94,7 +95,7 @@ public class TrackingConformanceTests
         Assert.Equal(fct.PhysicalHash, added.PhysicalHash);
 
         // widening a column changes the shape hash (length is covered)
-        await engine.ExecAsync(name == "postgres" ? $"ALTER TABLE marts.{q("fct")} ALTER COLUMN {q("label")} TYPE VARCHAR(40)" : $"ALTER TABLE marts.{q("fct")} ALTER COLUMN {q("label")} NVARCHAR(40) NULL");
+        await engine.ExecAsync(name == EngineNames.Postgres ? $"ALTER TABLE marts.{q("fct")} ALTER COLUMN {q("label")} TYPE VARCHAR(40)" : $"ALTER TABLE marts.{q("fct")} ALTER COLUMN {q("label")} NVARCHAR(40) NULL");
         var widened = (await CatalogReader.ReadObjectsAsync(read, name, "marts"))["marts.fct"];
         Assert.NotEqual(added.ShapeHash, widened.ShapeHash);
 
@@ -111,7 +112,7 @@ public class TrackingConformanceTests
         await using var engine = EngineEnv.Require(name);
         await engine.StartAsync();
         var q = engine.QuoteIdent;
-        await engine.ExecAsync(name == "postgres" ? "CREATE SCHEMA marts" : "EXEC('CREATE SCHEMA marts')");
+        await engine.ExecAsync(name == EngineNames.Postgres ? "CREATE SCHEMA marts" : "EXEC('CREATE SCHEMA marts')");
         await engine.ExecAsync($"CREATE TABLE marts.{q("fct")} ({q("id")} BIGINT NOT NULL)");
         await using var read = await ReadSession.OpenAsync(Login(engine, DbDataBuild.Execution.Login.Read));
         await using (var g = await GateAsync(engine, StatementKind.Tracking)) await TrackingStore.InitAsync(g, name, SchemaName);
@@ -166,7 +167,7 @@ public class TrackingConformanceTests
     [SkippableFact]
     public async Task A_postgres_read_session_is_read_only_at_the_session_level_too()
     {
-        await using var engine = EngineEnv.Require("postgres");
+        await using var engine = EngineEnv.Require(EngineNames.Postgres);
         await engine.StartAsync();
         await using var read = await ReadSession.OpenAsync(Login(engine, DbDataBuild.Execution.Login.Read));
         var rows = await read.QueryAsync("SELECT current_setting('default_transaction_read_only')");

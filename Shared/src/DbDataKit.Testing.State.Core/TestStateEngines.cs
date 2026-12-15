@@ -1,3 +1,4 @@
+using DbDataKit.Dialect;
 using DbDataKit.State;
 
 namespace DbDataKit.Testing.State;
@@ -10,7 +11,7 @@ namespace DbDataKit.Testing.State;
 /// </summary>
 public static class TestStateEngines
 {
-    /// <summary>The engine of the whole run: <c>postgres</c> (the default), <c>mssql</c> or <c>sqlite</c>.</summary>
+    /// <summary>The engine of the whole run: <c>postgres</c> (the default), <c>sqlserver</c> or <c>sqlite</c>.</summary>
     public const string RunVariable = "DBDATAKIT_TEST_STATE_ENGINE";
 
     /// <summary>Set to <c>true</c>, as CI sets it, a run whose engine is unavailable fails instead of skipping its tests.</summary>
@@ -18,33 +19,37 @@ public static class TestStateEngines
 
     public const string Postgres = StateEngineIds.Postgres;
 
-    public const string MsSql = StateEngineIds.MsSql;
+    public const string SqlServer = StateEngineIds.SqlServer;
 
     public const string Sqlite = StateEngineIds.Sqlite;
 
     /// <summary>The run's engine when it is a server; otherwise a server that is available here, PostgreSQL first.</summary>
     public const string AnyServer = "any-server";
 
+    // the profiles of testenv/docker-compose.yml that start the two server engines: names of containers, not of engines
+    private const string TestenvPostgres = EngineNames.Postgres;
+    private const string TestenvSqlServer = "mssql";
+
     private static readonly ITestStateEngine[] Known =
     [
-        new PostgresTestEngine("postgres", "DBDATAKIT_TEST_POSTGRES", "DBDATAKIT_TEST_REQUIRE_POSTGRES", "postgres"),
-        new MsSqlTestEngine("mssql", "DBDATAKIT_TEST_SQLSERVER", "DBDATAKIT_TEST_REQUIRE_SQLSERVER", "mssql"),
+        new PostgresTestEngine(EngineNames.Postgres, "DBDATAKIT_TEST_POSTGRES", "DBDATAKIT_TEST_REQUIRE_POSTGRES", TestenvPostgres),
+        new MsSqlTestEngine(EngineNames.SqlServer, "DBDATAKIT_TEST_SQLSERVER", "DBDATAKIT_TEST_REQUIRE_SQLSERVER", TestenvSqlServer),
         new SqliteTestEngine(),
         new MsSqlTestEngine("mssql2022", "DBDATAKIT_TEST_SQLSERVER2022", "DBDATAKIT_TEST_REQUIRE_SQLSERVER2022", "mssql2022"),
         new PostgresTestEngine("postgres16", "DBDATAKIT_TEST_POSTGRES16", "DBDATAKIT_TEST_REQUIRE_POSTGRES16", "postgres16"),
     ];
 
     /// <summary>The ids of the three engines, for a theory about the engines (the state library's own tests, migrations, conformance).</summary>
-    public static IReadOnlyList<string> AllIds { get; } = [Postgres, MsSql, Sqlite];
+    public static IReadOnlyList<string> AllIds { get; } = [Postgres, SqlServer, Sqlite];
 
     /// <summary>The ids of the server engines, for a theory about what a server does and a file cannot (a group of instances, a second login).</summary>
-    public static IReadOnlyList<string> ServerIds { get; } = [Postgres, MsSql];
+    public static IReadOnlyList<string> ServerIds { get; } = [Postgres, SqlServer];
 
     /// <summary>The previous release of each server engine, which the state layer still supports: SQL Server 2022 and PostgreSQL 16.</summary>
     public static IReadOnlyList<string> OlderServerNames { get; } = ["mssql2022", "postgres16"];
 
-    /// <summary>The server engines as a settings file and a command line name them (<c>postgres</c>, <c>mssql</c>).</summary>
-    public static IReadOnlyList<string> ServerSettingNames { get; } = ["postgres", "mssql"];
+    /// <summary>The server engines as a settings file and a command line name them (<c>postgres</c>, <c>sqlserver</c>).</summary>
+    public static IReadOnlyList<string> ServerSettingNames { get; } = [EngineNames.Postgres, EngineNames.SqlServer];
 
 
     /// <summary>The run's engine (<see cref="RunVariable"/>).</summary>
@@ -54,7 +59,7 @@ public static class TestStateEngines
         {
             var named = System.Environment.GetEnvironmentVariable(RunVariable);
             return string.IsNullOrWhiteSpace(named) ? Known[0] : Find(named)
-                ?? throw new InvalidOperationException($"{RunVariable} is '{named}', which is not a state engine: use postgres, mssql or sqlite.");
+                ?? throw new InvalidOperationException($"{RunVariable} is '{named}', which is not a state engine: use postgres, sqlserver or sqlite.");
         }
     }
 
@@ -62,7 +67,7 @@ public static class TestStateEngines
     public static string Run => RunEngine.Id;
 
     /// <summary>
-    /// The engine <paramref name="engine"/> names: an id of <see cref="StateEngineIds"/>, a settings name (<c>postgres</c>, <c>mssql</c>,
+    /// The engine <paramref name="engine"/> names: an id of <see cref="StateEngineIds"/>, a settings name (<c>postgres</c>, <c>sqlserver</c>,
     /// <c>sqlite</c>), an older server (<c>postgres16</c>, <c>mssql2022</c>) or <see cref="AnyServer"/>; null is the run's engine.
     /// </summary>
     public static ITestStateEngine For(string? engine)
@@ -76,7 +81,7 @@ public static class TestStateEngines
         }
 
         return Find(engine) ?? throw new ArgumentException(
-            $"'{engine}' is not a state engine a test database is made on: use postgres, mssql, sqlite, postgres16, mssql2022 or {AnyServer}.", nameof(engine));
+            $"'{engine}' is not a state engine a test database is made on: use postgres, sqlserver, sqlite, postgres16, mssql2022 or {AnyServer}.", nameof(engine));
     }
 
     /// <summary>Whether a database can be made on <paramref name="engine"/> (as <see cref="For"/> takes it) here, for a test that covers every engine that is up.</summary>
@@ -88,12 +93,7 @@ public static class TestStateEngines
     private static ITestStateEngine? Find(string engine)
     {
         var name = engine.Trim();
-        var alias = name.ToLowerInvariant() switch
-        {
-            "postgresql" => "postgres",
-            "sqlserver" or "sql-server" => "mssql",
-            var other => other,
-        };
+        var alias = EngineNames.Canonical(name);
         return Known.FirstOrDefault(e => string.Equals(e.Name, alias, StringComparison.Ordinal))
             ?? Known.Take(3).FirstOrDefault(e => string.Equals(e.Id, name, StringComparison.OrdinalIgnoreCase));
     }

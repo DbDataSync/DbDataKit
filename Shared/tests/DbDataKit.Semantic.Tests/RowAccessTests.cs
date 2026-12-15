@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json.Nodes;
 using DbDataKit.Access;
 using DbDataKit.Semantic.Emit;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataKit.Semantic.Tests;
 
@@ -167,12 +168,12 @@ public sealed class RowAccessTests
 
     [Theory]
     [InlineData("tsql")]
-    [InlineData("postgres")]
-    [InlineData("duckdb")]
+    [InlineData(EngineNames.Postgres)]
+    [InlineData(EngineNames.DuckDb)]
     public void The_plan_of_each_dialect_has_the_semi_join_and_no_value_of_the_caller(string dialect)
     {
         var restricted = Sales.Restricted(RowAccessPlan.Build(Sales, Decide("east")));
-        var engine = dialect switch { "tsql" => EmitDialects.TSql, "postgres" => EmitDialects.Postgres, _ => EmitDialects.DuckDb };
+        var engine = dialect switch { "tsql" => EmitDialects.TSql, EngineNames.Postgres => EmitDialects.Postgres, _ => EmitDialects.DuckDb };
         var (text, parameters) = SqlEmitter.BuildSelect(restricted, "sqlserver_sales", ["customers.region"], ["orders.net_revenue"], [], [], null, engine);
         Assert.Contains("EXISTS (SELECT 1 FROM region_access ra1 WHERE ra1.who IN (", text, StringComparison.Ordinal);
         Assert.Contains("EXISTS (SELECT 1 FROM status_access", text, StringComparison.Ordinal);

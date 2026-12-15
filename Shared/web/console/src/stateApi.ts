@@ -9,7 +9,7 @@ export interface StateUser { id: string; name: string; product: string }
 /** A state database the console knows by name (plan 29b, C06): a connection of kind `state`. */
 export interface StateConnectionRow {
   name: string
-  engine: 'postgres' | 'mssql'
+  engine: 'postgres' | 'sqlserver'
   /** The connection string with the password as the secret reference. */
   connection: string | null
   note: string | null
@@ -111,7 +111,7 @@ export const MOVABLE_PRODUCTS = ['dbdatakit-gateway', 'dbdatakit-runner', 'dbdat
 export const offersState = (product: string | null) => (MOVABLE_PRODUCTS as readonly (string | null)[]).includes(product)
 
 /** The engine as a person says it. */
-export const engineName = (engine: string | undefined) => ({ postgres: 'PostgreSQL', mssql: 'SQL Server' } as Record<string, string>)[(engine ?? '').toLowerCase()] ?? engine ?? '?'
+export const engineName = (engine: string | undefined) => ({ postgres: 'PostgreSQL', sqlserver: 'SQL Server' } as Record<string, string>)[(engine ?? '').toLowerCase()] ?? engine ?? '?'
 
 /** The module versions of a state connection in one line: `identity 3, audit 1`. */
 export const versionsLine = (modules: FoundModule[]) => (modules.length === 0 ? 'none' : modules.map((m) => `${m.module} ${m.version}`).join(', '))

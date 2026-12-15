@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using DbDataBuild.Cli;
 using static DbDataBuild.Tests.Unit.TestSupport;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;
 
@@ -47,7 +48,7 @@ public class InspectAndListTests
         Assert.False((bool)read["connects"]!);
         Assert.Equal("reader", (string)read["user"]!);
         Assert.StartsWith("SqlException", (string)read["problem"]!);
-        Assert.Equal("sqlserver", (string)doc["data"]!["engine"]!);
+        Assert.Equal(EngineNames.SqlServer, (string)doc["data"]!["engine"]!);
     }
 
     [Fact]

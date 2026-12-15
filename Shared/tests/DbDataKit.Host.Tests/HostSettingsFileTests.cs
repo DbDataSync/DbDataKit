@@ -1,5 +1,6 @@
 using DbDataKit.Config.Yaml;
 using DbDataKit.Hosting.Startup;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataKit.Host.Tests;
 
@@ -103,16 +104,16 @@ public sealed class HostSettingsFileTests
               engine: postgres
               connection: "Host=db.example.com;Port=5432;Database=dbdatakit"
             """);
-        Assert.Equal(new HostStateDatabase("postgres", "Host=db.example.com;Port=5432;Database=dbdatakit"), settings.State);
+        Assert.Equal(new HostStateDatabase(EngineNames.Postgres, "Host=db.example.com;Port=5432;Database=dbdatakit"), settings.State);
         Assert.Null(Read($"schema: host/1\nservices:\n  runner:\n    image: {Digest}\n").State);
 
-        var password = Refusal($"schema: host/1\nservices:\n  runner:\n    image: {Digest}\nstate:\n  engine: mssql\n  connection: \"Server=db;Database=dbdatakit;Pwd=hunter2\"\n");
+        var password = Refusal($"schema: host/1\nservices:\n  runner:\n    image: {Digest}\nstate:\n  engine: sqlserver\n  connection: \"Server=db;Database=dbdatakit;Pwd=hunter2\"\n");
         Assert.Contains("`state.connection` (line 7) has a password in it (pwd=...), and a password is never written in the host's settings", password);
         Assert.DoesNotContain("hunter2", password);
         Assert.Contains("dbdatakit:server:state:host", password);
         Assert.Contains("`state.connection` (line 7) names a login (username=...)",
             Refusal($"schema: host/1\nservices:\n  runner:\n    image: {Digest}\nstate:\n  engine: postgres\n  connection: \"Host=db;Database=dbdatakit;Username=postgres\"\n"));
-        Assert.Contains("`state.engine` (line 6) is 'sqlite'; the services' state is on postgres or mssql",
+        Assert.Contains("`state.engine` (line 6) is 'sqlite'; the services' state is on postgres or sqlserver",
             Refusal($"schema: host/1\nservices:\n  runner:\n    image: {Digest}\nstate:\n  engine: sqlite\n  connection: \"Data Source=x\"\n"));
         Assert.Contains("`state.connection` is missing", Refusal($"schema: host/1\nservices:\n  runner:\n    image: {Digest}\nstate:\n  engine: postgres\n"));
         Assert.Contains("`state.schemas` (line 8) is not a setting of the host service",
@@ -123,14 +124,14 @@ public sealed class HostSettingsFileTests
     public void A_state_image_has_the_host_start_a_PostgreSQL_container_that_the_services_reach_as_state()
     {
         var settings = Read($"schema: host/1\nservices:\n  runner:\n    image: {Digest}\nstate:\n  engine: postgres\n  image: postgres@{Digest}\n");
-        Assert.Equal("postgres", settings.State!.Engine);
+        Assert.Equal(EngineNames.Postgres, settings.State!.Engine);
         Assert.Equal($"postgres@{Digest}", settings.State.Image);
         Assert.Equal("Host=state;Port=5432;Database=dbdatakit", settings.State.Connection);
 
         Assert.Contains("`state.connection` (line 8) and `state.image` (line 7) are both given",
             Refusal($"schema: host/1\nservices:\n  runner:\n    image: {Digest}\nstate:\n  engine: postgres\n  image: postgres@{Digest}\n  connection: \"Host=db\"\n"));
         Assert.Contains("`state.image` (line 7) starts a state container, which the host runs for postgres only",
-            Refusal($"schema: host/1\nservices:\n  runner:\n    image: {Digest}\nstate:\n  engine: mssql\n  image: mssql@{Digest}\n"));
+            Refusal($"schema: host/1\nservices:\n  runner:\n    image: {Digest}\nstate:\n  engine: sqlserver\n  image: mssql@{Digest}\n"));
         Assert.Contains("`state.image` (line 7) is 'postgres:17', which is not pinned",
             Refusal($"schema: host/1\nservices:\n  runner:\n    image: {Digest}\nstate:\n  engine: postgres\n  image: postgres:17\n"));
     }

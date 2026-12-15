@@ -9,6 +9,7 @@ using DbDataGateway.Server.Configuration;
 using DbDataGateway.Server.Hosting;
 using DbDataGateway.Server.State;
 using Microsoft.AspNetCore.Builder;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataGateway.Tests.Config;
 
@@ -32,7 +33,7 @@ public sealed class GatewayHousekeepingTests : IAsyncLifetime
         return ValueTask.CompletedTask;
     }
 
-    public static TheoryData<string> Engines => ["postgres", "mssql"];
+    public static TheoryData<string> Engines => [EngineNames.Postgres, EngineNames.SqlServer];
 
     [Theory]
     [MemberData(nameof(Engines))]

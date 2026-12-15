@@ -5,6 +5,7 @@ using DbDataKit.Runner.Execution;
 using DbDataKit.Runner.Scheduler;
 using DbDataKit.State;
 using DbDataKit.State.Tests;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataKit.Runner.Tests;
 
@@ -192,8 +193,8 @@ public sealed class DeploymentLineageTests
     {
         // plan 18 G18: what the deleted Build and Sync servers served (models, column edges, replications) comes with the package; a table named by its slot is named by what the channel binds
         using var rig = new Rig(engine);
-        var slot = DbDataKit.Lineage.PackageLineage.SlotConnection("wh", "sqlserver");
-        var warehouse = new DbDataKit.Connections.ConnectionDefinition { Name = "warehouse", Engine = "sqlserver", Address = new DbDataKit.Connections.AddressSpec { Host = "wh.example", Database = "dw" } };
+        var slot = DbDataKit.Lineage.PackageLineage.SlotConnection("wh", EngineNames.SqlServer);
+        var warehouse = new DbDataKit.Connections.ConnectionDefinition { Name = "warehouse", Engine = EngineNames.SqlServer, Address = new DbDataKit.Connections.AddressSpec { Host = "wh.example", Database = "dw" } };
         var (raw, orders) = (LineageIdentity.Dataset(slot, "dbo", "raw"), LineageIdentity.Dataset(slot, "dbo", "orders"));
         var design = new LineageGraph(
             [new LineageNode(raw.ToString(), NodeKind.Dataset, "dbo.raw", true), new LineageNode(orders.ToString(), NodeKind.Dataset, "dbo.orders"),

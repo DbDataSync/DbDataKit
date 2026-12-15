@@ -2,6 +2,7 @@ using DbDataBuild.Cli;
 using DbDataBuild.Core;
 using DbDataBuild.Models;
 using static DbDataBuild.Tests.Unit.TestSupport;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;
 
@@ -112,7 +113,7 @@ public class MacroTests
         var live = Lowered(dir, "marts.live_totals");
         Assert.Contains("SELECT current_date() AS as_of_date, status, sum(amount) AS total\nFROM src.orders\nGROUP BY status", live);
         foreach (var text in new[] { snap, live }) { Assert.DoesNotContain("CASE", text); Assert.DoesNotContain("UNION", text); }
-        Assert.Contains("FROM src.orders_snap", File.ReadAllText(Path.Combine(dir, "rendered", "sqlserver", "marts.snap_totals", "load.default.sql")));
+        Assert.Contains("FROM src.orders_snap", File.ReadAllText(Path.Combine(dir, "rendered", EngineNames.SqlServer, "marts.snap_totals", "load.default.sql")));
     }
 
     [Fact]
@@ -178,7 +179,7 @@ public class MacroTests
         Write(aliasDir, "models/marts/snap_totals.sql", "SELECT status, snap_date AS as_of_date, as_money(sum(amount)) AS total FROM src.orders_snap GROUP BY ALL\n");
         var ok = Cli("project", "compile", "--project", aliasDir);
         Assert.True(ok.Exit == 0, ok.Out + ok.Err);
-        var script = File.ReadAllText(Path.Combine(aliasDir, "rendered", "sqlserver", "marts.snap_totals", "load.default.sql"));
+        var script = File.ReadAllText(Path.Combine(aliasDir, "rendered", EngineNames.SqlServer, "marts.snap_totals", "load.default.sql"));
         Assert.Contains("NUMERIC(12, 2)", script);
         Assert.DoesNotContain("money", script);
     }
@@ -333,7 +334,7 @@ public class MacroTests
         Assert.True(render.Exit == 0, render.Out + render.Err);
         Assert.Contains("DATE '2024-06-30'", Lowered(dir, "marts.live_totals"));
         Assert.DoesNotContain("19904", Lowered(dir, "marts.live_totals"));
-        Assert.Contains("'2024-06-30'", File.ReadAllText(Path.Combine(dir, "rendered", "sqlserver", "marts.live_totals", "load.default.sql")));
+        Assert.Contains("'2024-06-30'", File.ReadAllText(Path.Combine(dir, "rendered", EngineNames.SqlServer, "marts.live_totals", "load.default.sql")));
     }
 
     [Fact]

@@ -6,6 +6,8 @@ using System.Text.Json.Nodes;
 using DbDataKit.Hosting.Startup;
 using DbDataKit.Sandbox;
 using Microsoft.Data.SqlClient;
+using EngineNames = DbDataKit.Dialect.EngineNames;
+using PostgresDefaults = DbDataKit.Dialect.PostgresDefaults;
 
 namespace DbDataKit.Host.Tests;
 
@@ -73,7 +75,7 @@ public sealed class HostUpgradeDockerTests : IClassFixture<HostUpgradeDockerTest
         var path = WriteSettings(v1, $"state:\n  engine: postgres\n  image: {postgres}\n");
         var platform = new DockerServiceContainers(docker);
         var state = $"{prefix}-state";
-        async Task<string> Version() => (await docker.ExecAsync(state, ["psql", "-X", "-tA", "-U", "postgres", "-d", "dbdatakit", "-c",
+        async Task<string> Version() => (await docker.ExecAsync(state, ["psql", "-X", "-tA", "-U", PostgresDefaults.Superuser, "-d", "dbdatakit", "-c",
             $"SELECT v || ' ' || (SELECT count(*) FROM pg_tables WHERE tablename = 'migrated') FROM {login}_test.version"], Cancel)).Stdout.Trim();
 
         await UpgradeAndRollBackAsync(platform, path, v1, v2, admin: null, Version, beforeStart: null);
@@ -106,7 +108,7 @@ public sealed class HostUpgradeDockerTests : IClassFixture<HostUpgradeDockerTest
             var connect = "export SQLCMDPASSWORD=\"$(cat /volume/secret)\"";
             var v1 = await StandInAsync(mssqlImage, 1, login, connect, Query, Cancel, mssql: true);
             var v2 = await StandInAsync(mssqlImage, 2, login, connect, Query, Cancel, mssql: true);
-            var path = WriteSettings(v1, $"state:\n  engine: mssql\n  connection: \"Server={address},{port};Database={database};TrustServerCertificate=true\"\n");
+            var path = WriteSettings(v1, $"state:\n  engine: {EngineNames.SqlServer}\n  connection: \"Server={address},{port};Database={database};TrustServerCertificate=true\"\n");
             var platform = new DockerServiceContainers(docker);
             var inDatabase = new SqlConnectionStringBuilder(adminBuilder.ConnectionString) { InitialCatalog = database }.ConnectionString;
             async Task<string> Version() => await MsScalar(inDatabase,

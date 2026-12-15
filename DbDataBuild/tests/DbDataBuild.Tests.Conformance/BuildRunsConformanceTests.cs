@@ -1,16 +1,17 @@
 using DbDataBuild.State;
 using DbDataKit.State;
 using Xunit;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Conformance;
 
 /// <summary>UI09 on the state engines: the <c>build_runs</c> module follows the conventions, applies once, and the store records and lists runs newest first on SQL Server and PostgreSQL (the Build server that ran it on SQLite was deleted, plan 33 SC23).</summary>
 public class BuildRunsConformanceTests
 {
-    public static TheoryData<string> Engines => new() { "sqlserver", "postgres" };
+    public static TheoryData<string> Engines => new() { EngineNames.SqlServer, EngineNames.Postgres };
 
     private static StateDatabase Open(Engine e) =>
-        StateOpener.Open(new StateSettings(e.Name == "sqlserver" ? StateEngineIds.MsSql : StateEngineIds.Postgres, e.ConnectionString), "unused.db", [BuildRunsModule.Module], BuildTrackingState.Scope);
+        StateOpener.Open(new StateSettings(e.Name == EngineNames.SqlServer ? StateEngineIds.SqlServer : StateEngineIds.Postgres, e.ConnectionString), "unused.db", [BuildRunsModule.Module], BuildTrackingState.Scope);
 
     [SkippableTheory, MemberData(nameof(Engines))]
     public async Task The_module_follows_the_conventions_and_runs_are_recorded_and_listed_newest_first(string name)

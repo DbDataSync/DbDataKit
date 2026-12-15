@@ -25,7 +25,7 @@ internal static class StateVerifyVerb
 
     public static async Task<int> RunAsync(StateVerbContext context, string[] args, CliContext output)
     {
-        var usage = $"Usage: state verify --snapshot <directory> [--db] | --against <snapshot directory or settings file> | --other-engine sqlite|mssql|postgres [--other-connection <connection string with secret references>] [--other-sqlite <file>] [--other-schema <schema>] [--other-prefix <prefix>]  [--rehash-payloads] {context.OptionsUsage}".TrimEnd();
+        var usage = $"Usage: state verify --snapshot <directory> [--db] | --against <snapshot directory or settings file> | --other-engine sqlite|sqlserver|postgres [--other-connection <connection string with secret references>] [--other-sqlite <file>] [--other-schema <schema>] [--other-prefix <prefix>]  [--rehash-payloads] {context.OptionsUsage}".TrimEnd();
         var parsed = CliArgs.Parse(args, new HashSet<string> { "db", "rehash-payloads" }, new HashSet<string>(context.Options.Concat(["snapshot", "against"]).Concat(OtherOptions)));
         var snapshot = parsed.Get("snapshot");
         var against = parsed.Get("against");

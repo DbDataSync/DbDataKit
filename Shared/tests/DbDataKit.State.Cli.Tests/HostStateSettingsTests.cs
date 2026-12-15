@@ -1,5 +1,6 @@
 using DbDataKit.Secrets;
 using DbDataKit.Secrets.Store;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataKit.State.Cli.Tests;
 
@@ -23,7 +24,7 @@ public sealed class HostStateSettingsTests : IDisposable
         var lines = new List<string>();
 
         var wrote = HostStateSettings.WriteIfMissing(new StateSettings(), SettingsFile, Runner, "dbdatakit-runner", InHost, lines.Add,
-            () => new HostGivenState("postgres", "Host=db.example.com;Port=5432;Database=dbdatakit"));
+            () => new HostGivenState(EngineNames.Postgres, "Host=db.example.com;Port=5432;Database=dbdatakit"));
 
         Assert.True(wrote);
         var written = StateSettingsWriter.Load(SettingsFile);
@@ -44,10 +45,10 @@ public sealed class HostStateSettingsTests : IDisposable
     [Fact]
     public void On_sql_server_the_login_is_the_user_id_and_the_console_s_login_names_no_group()
     {
-        var settings = HostStateSettings.SettingsFor(new HostGivenState("mssql", "Server=db,1433;Database=dbdatakit;TrustServerCertificate=true"), new StateSettings(),
+        var settings = HostStateSettings.SettingsFor(new HostGivenState(EngineNames.SqlServer, "Server=db,1433;Database=dbdatakit;TrustServerCertificate=true"), new StateSettings(),
             new StateScope(Group: "main", Service: "dbdatakit-console"), "dbdatakit-console");
 
-        Assert.Equal("mssql", StateTopology.EngineName(settings.EngineId));
+        Assert.Equal(EngineNames.SqlServer, StateTopology.EngineName(settings.EngineId));
         Assert.Equal("Server=db,1433;Database=dbdatakit;TrustServerCertificate=true;User ID=dbdatakit_console;Password=secret:dbdatakit:server:state:host", settings.ConnectionString);
         Assert.Equal("dbdatakit_console_{module}", settings.Namespaces.Default.Schema);
     }
@@ -56,10 +57,10 @@ public sealed class HostStateSettingsTests : IDisposable
     public void A_password_or_a_login_in_what_the_host_gives_is_refused_and_nothing_is_written()
     {
         var password = Assert.Throws<StateTopologyException>(() => HostStateSettings.WriteIfMissing(new StateSettings(), SettingsFile, Runner, "dbdatakit-runner", InHost, _ => { },
-            () => new HostGivenState("postgres", "Host=db;Database=dbdatakit;Password=hunter2")));
+            () => new HostGivenState(EngineNames.Postgres, "Host=db;Database=dbdatakit;Password=hunter2")));
         Assert.Contains("a password in it (password=...)", password.Message);
         Assert.DoesNotContain("hunter2", password.Message);
-        var login = Assert.Throws<StateTopologyException>(() => HostStateSettings.SettingsFor(new HostGivenState("mssql", "Server=db;User Id=sa"), new StateSettings(), Runner, "dbdatakit-runner"));
+        var login = Assert.Throws<StateTopologyException>(() => HostStateSettings.SettingsFor(new HostGivenState(EngineNames.SqlServer, "Server=db;User Id=sa"), new StateSettings(), Runner, "dbdatakit-runner"));
         Assert.Contains("names a login (user id=...); each service connects with its own login, here dbdatakit_runner_main", login.Message);
         Assert.False(File.Exists(SettingsFile));
     }
@@ -71,7 +72,7 @@ public sealed class HostStateSettingsTests : IDisposable
         HostGivenState? Ask() { asked++; return null; }
 
         Assert.False(HostStateSettings.WriteIfMissing(new StateSettings(), SettingsFile, Runner, "dbdatakit-runner", _ => null, _ => { }));
-        Assert.False(HostStateSettings.WriteIfMissing(new StateSettings("postgres", "Host=db"), SettingsFile, Runner, "dbdatakit-runner", InHost, _ => { }, Ask));
+        Assert.False(HostStateSettings.WriteIfMissing(new StateSettings(EngineNames.Postgres, "Host=db"), SettingsFile, Runner, "dbdatakit-runner", InHost, _ => { }, Ask));
         Assert.Equal(0, asked);
 
         var lines = new List<string>();
@@ -84,7 +85,7 @@ public sealed class HostStateSettingsTests : IDisposable
     [Fact]
     public void The_start_waits_for_the_login_s_password_until_it_is_stored_and_only_in_a_host_s_container()
     {
-        var settings = new StateSettings("postgres", "Host=db;Database=dbdatakit;Username=dbdatakit_runner_main;Password=secret:" + HostStateSettings.PasswordSecret);
+        var settings = new StateSettings(EngineNames.Postgres, "Host=db;Database=dbdatakit;Username=dbdatakit_runner_main;Password=secret:" + HostStateSettings.PasswordSecret);
         var looks = 0;
         ISecretResolver Store() => new SecretResolverChain([new EnvSecretProvider(_ => ++looks >= 3 ? "the password" : null)]);
         var lines = new List<string>();
@@ -98,6 +99,6 @@ public sealed class HostStateSettingsTests : IDisposable
         Assert.False(HostStateSettings.WaitForPassword(settings, () => new SecretResolverChain([new EnvSecretProvider(_ => null)]), "dbdatakit-runner", InHost, _ => { }, TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken));
         // outside a host's container, or with another reference, nothing waits
         Assert.True(HostStateSettings.WaitForPassword(settings, () => throw new InvalidOperationException("looked"), "dbdatakit-runner", _ => null, _ => { }));
-        Assert.True(HostStateSettings.WaitForPassword(new StateSettings("postgres", "Host=db;Password=env:PW"), () => throw new InvalidOperationException("looked"), "dbdatakit-runner", InHost, _ => { }));
+        Assert.True(HostStateSettings.WaitForPassword(new StateSettings(EngineNames.Postgres, "Host=db;Password=env:PW"), () => throw new InvalidOperationException("looked"), "dbdatakit-runner", InHost, _ => { }));
     }
 }

@@ -6,6 +6,7 @@ using DbDataBuild.Models;
 using DbDataBuild.State;
 using Json.Schema;
 using static DbDataBuild.Tests.Unit.TestSupport;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;
 
@@ -17,57 +18,57 @@ public class MappedModelImportTests
 
     // target, native type, length, precision, scale, expected logical type ("" none), expected fit
     [Theory]
-    [InlineData("sqlserver", "bigint", null, null, null, "BIGINT", "Exact")]
-    [InlineData("sqlserver", "int", null, null, null, "INTEGER", "Exact")]
-    [InlineData("sqlserver", "smallint", null, null, null, "SMALLINT", "Exact")]
-    [InlineData("sqlserver", "tinyint", null, null, null, "SMALLINT", "Widened")]
-    [InlineData("sqlserver", "bit", null, null, null, "BOOLEAN", "Exact")]
-    [InlineData("sqlserver", "decimal", null, 14, 2, "DECIMAL(14, 2)", "Exact")]
-    [InlineData("sqlserver", "numeric", null, 10, 0, "DECIMAL(10, 0)", "Exact")]
-    [InlineData("sqlserver", "money", null, null, null, "DECIMAL(19, 4)", "Widened")]
-    [InlineData("sqlserver", "smallmoney", null, null, null, "DECIMAL(10, 4)", "Widened")]
-    [InlineData("sqlserver", "float", null, null, null, "DOUBLE", "Exact")]
-    [InlineData("sqlserver", "real", null, null, null, "FLOAT", "Exact")]
-    [InlineData("sqlserver", "date", null, null, null, "DATE", "Exact")]
-    [InlineData("sqlserver", "datetime2", null, null, 6, "TIMESTAMP", "Exact")]
-    [InlineData("sqlserver", "datetime2", null, null, 7, "TIMESTAMP", "Lossy")]
-    [InlineData("sqlserver", "datetime", null, null, null, "TIMESTAMP", "Widened")]
-    [InlineData("sqlserver", "time", null, null, 3, "TIME", "Exact")]
-    [InlineData("sqlserver", "datetimeoffset", null, null, 7, "TIMESTAMP WITH TIME ZONE", "Lossy")]
-    [InlineData("sqlserver", "uniqueidentifier", null, null, null, "UUID", "Exact")]
-    [InlineData("sqlserver", "nvarchar", 50, null, null, "VARCHAR(50)", "Exact")]
-    [InlineData("sqlserver", "varchar", 20, null, null, "VARCHAR(20)", "Exact")]
-    [InlineData("sqlserver", "char", 3, null, null, "VARCHAR(3)", "Widened")]
-    [InlineData("sqlserver", "nvarchar", -1, null, null, "VARCHAR", "Exact")]
-    [InlineData("sqlserver", "varchar", -1, null, null, "VARCHAR", "Exact")]
-    [InlineData("sqlserver", "text", null, null, null, "VARCHAR", "Exact")]
-    [InlineData("sqlserver", "ntext", null, null, null, "VARCHAR", "Exact")]
-    [InlineData("sqlserver", "varbinary", -1, null, null, "BLOB", "Widened")]
-    [InlineData("sqlserver", "xml", null, null, null, "VARCHAR", "Lossy")]
-    [InlineData("sqlserver", "geography", null, null, null, "", "None")]
-    [InlineData("sqlserver", "rowversion", null, null, null, "", "None")]
-    [InlineData("postgres", "bigint", null, null, null, "BIGINT", "Exact")]
-    [InlineData("postgres", "integer", null, null, null, "INTEGER", "Exact")]
-    [InlineData("postgres", "smallint", null, null, null, "SMALLINT", "Exact")]
-    [InlineData("postgres", "boolean", null, null, null, "BOOLEAN", "Exact")]
-    [InlineData("postgres", "numeric", null, 14, 2, "DECIMAL(14, 2)", "Exact")]
-    [InlineData("postgres", "numeric", null, null, null, "", "None")]
-    [InlineData("postgres", "numeric", null, 60, 4, "", "None")]
-    [InlineData("postgres", "real", null, null, null, "FLOAT", "Exact")]
-    [InlineData("postgres", "double precision", null, null, null, "DOUBLE", "Exact")]
-    [InlineData("postgres", "timestamp without time zone", null, null, 6, "TIMESTAMP", "Exact")]
-    [InlineData("postgres", "timestamp with time zone", null, null, 6, "TIMESTAMP WITH TIME ZONE", "Exact")]
-    [InlineData("postgres", "time without time zone", null, null, 6, "TIME", "Exact")]
-    [InlineData("postgres", "uuid", null, null, null, "UUID", "Exact")]
-    [InlineData("postgres", "bytea", null, null, null, "BLOB", "Exact")]
-    [InlineData("postgres", "character varying", 40, null, null, "VARCHAR(40)", "Exact")]
-    [InlineData("postgres", "character varying", null, null, null, "VARCHAR", "Exact")]
-    [InlineData("postgres", "character", 2, null, null, "VARCHAR(2)", "Widened")]
-    [InlineData("postgres", "text", null, null, null, "VARCHAR", "Exact")]
-    [InlineData("postgres", "jsonb", null, null, null, "VARCHAR", "Lossy")]
-    [InlineData("postgres", "json", null, null, null, "VARCHAR", "Lossy")]
-    [InlineData("postgres", "interval", null, null, null, "", "None")]
-    [InlineData("postgres", "ARRAY", null, null, null, "", "None")]
+    [InlineData(EngineNames.SqlServer, "bigint", null, null, null, "BIGINT", "Exact")]
+    [InlineData(EngineNames.SqlServer, "int", null, null, null, "INTEGER", "Exact")]
+    [InlineData(EngineNames.SqlServer, "smallint", null, null, null, "SMALLINT", "Exact")]
+    [InlineData(EngineNames.SqlServer, "tinyint", null, null, null, "SMALLINT", "Widened")]
+    [InlineData(EngineNames.SqlServer, "bit", null, null, null, "BOOLEAN", "Exact")]
+    [InlineData(EngineNames.SqlServer, "decimal", null, 14, 2, "DECIMAL(14, 2)", "Exact")]
+    [InlineData(EngineNames.SqlServer, "numeric", null, 10, 0, "DECIMAL(10, 0)", "Exact")]
+    [InlineData(EngineNames.SqlServer, "money", null, null, null, "DECIMAL(19, 4)", "Widened")]
+    [InlineData(EngineNames.SqlServer, "smallmoney", null, null, null, "DECIMAL(10, 4)", "Widened")]
+    [InlineData(EngineNames.SqlServer, "float", null, null, null, "DOUBLE", "Exact")]
+    [InlineData(EngineNames.SqlServer, "real", null, null, null, "FLOAT", "Exact")]
+    [InlineData(EngineNames.SqlServer, "date", null, null, null, "DATE", "Exact")]
+    [InlineData(EngineNames.SqlServer, "datetime2", null, null, 6, "TIMESTAMP", "Exact")]
+    [InlineData(EngineNames.SqlServer, "datetime2", null, null, 7, "TIMESTAMP", "Lossy")]
+    [InlineData(EngineNames.SqlServer, "datetime", null, null, null, "TIMESTAMP", "Widened")]
+    [InlineData(EngineNames.SqlServer, "time", null, null, 3, "TIME", "Exact")]
+    [InlineData(EngineNames.SqlServer, "datetimeoffset", null, null, 7, "TIMESTAMP WITH TIME ZONE", "Lossy")]
+    [InlineData(EngineNames.SqlServer, "uniqueidentifier", null, null, null, "UUID", "Exact")]
+    [InlineData(EngineNames.SqlServer, "nvarchar", 50, null, null, "VARCHAR(50)", "Exact")]
+    [InlineData(EngineNames.SqlServer, "varchar", 20, null, null, "VARCHAR(20)", "Exact")]
+    [InlineData(EngineNames.SqlServer, "char", 3, null, null, "VARCHAR(3)", "Widened")]
+    [InlineData(EngineNames.SqlServer, "nvarchar", -1, null, null, "VARCHAR", "Exact")]
+    [InlineData(EngineNames.SqlServer, "varchar", -1, null, null, "VARCHAR", "Exact")]
+    [InlineData(EngineNames.SqlServer, "text", null, null, null, "VARCHAR", "Exact")]
+    [InlineData(EngineNames.SqlServer, "ntext", null, null, null, "VARCHAR", "Exact")]
+    [InlineData(EngineNames.SqlServer, "varbinary", -1, null, null, "BLOB", "Widened")]
+    [InlineData(EngineNames.SqlServer, "xml", null, null, null, "VARCHAR", "Lossy")]
+    [InlineData(EngineNames.SqlServer, "geography", null, null, null, "", "None")]
+    [InlineData(EngineNames.SqlServer, "rowversion", null, null, null, "", "None")]
+    [InlineData(EngineNames.Postgres, "bigint", null, null, null, "BIGINT", "Exact")]
+    [InlineData(EngineNames.Postgres, "integer", null, null, null, "INTEGER", "Exact")]
+    [InlineData(EngineNames.Postgres, "smallint", null, null, null, "SMALLINT", "Exact")]
+    [InlineData(EngineNames.Postgres, "boolean", null, null, null, "BOOLEAN", "Exact")]
+    [InlineData(EngineNames.Postgres, "numeric", null, 14, 2, "DECIMAL(14, 2)", "Exact")]
+    [InlineData(EngineNames.Postgres, "numeric", null, null, null, "", "None")]
+    [InlineData(EngineNames.Postgres, "numeric", null, 60, 4, "", "None")]
+    [InlineData(EngineNames.Postgres, "real", null, null, null, "FLOAT", "Exact")]
+    [InlineData(EngineNames.Postgres, "double precision", null, null, null, "DOUBLE", "Exact")]
+    [InlineData(EngineNames.Postgres, "timestamp without time zone", null, null, 6, "TIMESTAMP", "Exact")]
+    [InlineData(EngineNames.Postgres, "timestamp with time zone", null, null, 6, "TIMESTAMP WITH TIME ZONE", "Exact")]
+    [InlineData(EngineNames.Postgres, "time without time zone", null, null, 6, "TIME", "Exact")]
+    [InlineData(EngineNames.Postgres, "uuid", null, null, null, "UUID", "Exact")]
+    [InlineData(EngineNames.Postgres, "bytea", null, null, null, "BLOB", "Exact")]
+    [InlineData(EngineNames.Postgres, "character varying", 40, null, null, "VARCHAR(40)", "Exact")]
+    [InlineData(EngineNames.Postgres, "character varying", null, null, null, "VARCHAR", "Exact")]
+    [InlineData(EngineNames.Postgres, "character", 2, null, null, "VARCHAR(2)", "Widened")]
+    [InlineData(EngineNames.Postgres, "text", null, null, null, "VARCHAR", "Exact")]
+    [InlineData(EngineNames.Postgres, "jsonb", null, null, null, "VARCHAR", "Lossy")]
+    [InlineData(EngineNames.Postgres, "json", null, null, null, "VARCHAR", "Lossy")]
+    [InlineData(EngineNames.Postgres, "interval", null, null, null, "", "None")]
+    [InlineData(EngineNames.Postgres, "ARRAY", null, null, null, "", "None")]
     public void Native_types_map_to_logical_types_with_their_fit(string target, string type, int? length, int? precision, int? scale, string logical, string fit)
     {
         var t = ImportedTypes.From(target, Col(type, length, precision, scale));
@@ -79,7 +80,7 @@ public class MappedModelImportTests
     [Fact]
     public void Every_logical_type_a_mapping_produces_is_one_the_models_can_use()
     {
-        foreach (var target in new[] { "sqlserver", "postgres" })
+        foreach (var target in new[] { EngineNames.SqlServer, EngineNames.Postgres })
             foreach (var type in new[] { "bigint", "int", "integer", "smallint", "tinyint", "bit", "boolean", "float", "real", "double precision", "date", "datetime", "uniqueidentifier", "uuid", "bytea" })
                 if (ImportedTypes.From(target, Col(type)).LogicalType is { } logical)
                     Assert.Equal(logical, Define.LogicalTypes.Canonical(logical));   // canonical spelling, so `define` compares it as written
@@ -91,7 +92,7 @@ public class MappedModelImportTests
     public void A_new_descriptor_takes_live_columns_nullability_and_the_primary_key_as_grain()
     {
         var shape = Shape("staging", "orders", Col("bigint", nullable: false, name: "order_id"), Col("decimal", precision: 14, scale: 2, name: "amount"), Col("text", name: "notes"));
-        var live = MappedModelImport.Describe("sqlserver", shape, ["order_id"]);
+        var live = MappedModelImport.Describe(EngineNames.SqlServer, shape, ["order_id"]);
         Assert.Equal("models/staging/orders.yml", live.File);
         var d = MappedModelImport.ToDescriptor(live, null);
         Assert.Equal("staging.orders", d.Name);
@@ -103,7 +104,7 @@ public class MappedModelImportTests
     [Fact]
     public void Written_descriptors_load_back_identically_and_in_canonical_form()
     {
-        var live = MappedModelImport.Describe("postgres", Shape("sales", "line items", Col("bigint", nullable: false, name: "id"), Col("character varying", 12, name: "Sku Code")), ["id"]);
+        var live = MappedModelImport.Describe(EngineNames.Postgres, Shape("sales", "line items", Col("bigint", nullable: false, name: "id"), Col("character varying", 12, name: "Sku Code")), ["id"]);
         var d = MappedModelImport.ToDescriptor(live, null);
         var yaml = DeclaredModelWriter.Yaml(d);
         Assert.Equal("name: sales.line items\nkind: mapped\ngrain: [id]\ncolumns:\n  - name: id\n    type: BIGINT\n    nullable: false\n  - name: Sku Code\n    type: VARCHAR(12)\n", yaml);
@@ -124,7 +125,7 @@ public class MappedModelImportTests
             new ColumnDefinition("legacy", "INTEGER", true),           // gone from the table
         ], ["order_id", "notes"]);
         var shape = Shape("staging", "orders", Col("bigint", nullable: false, name: "order_id"), Col("text", name: "notes"), Col("date", name: "placed"), Col("geography", name: "shape"));
-        var live = MappedModelImport.Describe("sqlserver", shape, ["order_id"]);
+        var live = MappedModelImport.Describe(EngineNames.SqlServer, shape, ["order_id"]);
         var d = MappedModelImport.ToDescriptor(live, committed);
 
         Assert.Equal(["order_id", "notes"], d.Grain);                                                  // human knowledge wins over the primary key
@@ -151,7 +152,7 @@ public class MappedModelImportTests
             new("index", "IX_lower", IndexText.Canonical(false, ["<expression>"], [])),
             new("index", "IX_shape", IndexText.Canonical(false, ["shape"], [])),
             new("compression", "IX_orders_customer", "NONE partitions=1"));
-        var live = MappedModelImport.Describe("sqlserver", shape, ["id"], [
+        var live = MappedModelImport.Describe(EngineNames.SqlServer, shape, ["id"], [
             new ForeignKeyShape("FK_orders_customer", ["customer_id"], "sales", "customers", ["id"]),
             new ForeignKeyShape("FK_orders_shape", ["shape"], "sales", "shapes", ["id"]),
         ]);
@@ -200,7 +201,7 @@ public class MappedModelImportTests
     {
         Assert.Null(DeclaredModelWriter.PathFor("sales", "a.b"));
         Assert.Null(DeclaredModelWriter.PathFor("s/x", "t"));
-        Assert.Null(MappedModelImport.Describe("postgres", Shape("sales", "a.b", Col("bigint")), null).File);
+        Assert.Null(MappedModelImport.Describe(EngineNames.Postgres, Shape("sales", "a.b", Col("bigint")), null).File);
         Assert.Equal("models/sales/orders.yml", DeclaredModelWriter.PathFor("sales", "orders"));
     }
 

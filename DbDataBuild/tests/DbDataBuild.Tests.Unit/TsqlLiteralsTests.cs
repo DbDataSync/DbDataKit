@@ -1,4 +1,5 @@
 using DbDataBuild.Targets.Rules;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;
 
@@ -22,7 +23,7 @@ public class TsqlLiteralsTests
     [Fact]
     public void It_is_applied_to_the_text_a_load_renders_for_SQL_Server_and_not_for_PostgreSQL()
     {
-        Assert.Equal("SELECT N'é'", TargetRules.Finish("SELECT 'é'", "sqlserver"));
-        Assert.Equal("SELECT 'é'", TargetRules.Finish("SELECT 'é'", "postgres"));
+        Assert.Equal("SELECT N'é'", TargetRules.Finish("SELECT 'é'", EngineNames.SqlServer));
+        Assert.Equal("SELECT 'é'", TargetRules.Finish("SELECT 'é'", EngineNames.Postgres));
     }
 }

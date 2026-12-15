@@ -1,4 +1,5 @@
 using DbDataBuild.Execution;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;
 
@@ -9,20 +10,20 @@ public class QualityAccessTests
     public void The_evaluator_is_given_a_connection_of_the_read_login_only()
     {
         var env = (string name) => name is "DBDATAKIT_BUILD_WAREHOUSE_READ" or "DBDATAKIT_BUILD_WAREHOUSE_WRITE" ? "Host=localhost;Database=x" : null;
-        var (read, _) = LoginSettings.FromEnvironment("warehouse", "postgres", Login.Read, env);
-        var (write, _) = LoginSettings.FromEnvironment("warehouse", "postgres", Login.Write, env);
+        var (read, _) = LoginSettings.FromEnvironment("warehouse", EngineNames.Postgres, Login.Read, env);
+        var (write, _) = LoginSettings.FromEnvironment("warehouse", EngineNames.Postgres, Login.Write, env);
 
         Assert.NotNull(QualityAccess.ReadOnlyOpener(read!));
         Assert.Throws<ArgumentException>(() => QualityAccess.ReadOnlyOpener(write!));
     }
 
     [Theory]
-    [InlineData("sqlserver", true)]
-    [InlineData("postgres", true)]
-    [InlineData("fabric", false)]
-    [InlineData("duckdb", false)]
-    [InlineData("odbc", false)]
-    [InlineData("flightsql", false)]
+    [InlineData(EngineNames.SqlServer, true)]
+    [InlineData(EngineNames.Postgres, true)]
+    [InlineData(EngineNames.Fabric, false)]
+    [InlineData(EngineNames.DuckDb, false)]
+    [InlineData(EngineNames.Odbc, false)]
+    [InlineData(EngineNames.FlightSql, false)]
     public void Checks_are_evaluated_on_the_engines_the_evaluator_has_a_dialect_for(string engine, bool supported) => Assert.Equal(supported, QualityAccess.Supports(engine));
 
     [Fact]

@@ -9,6 +9,7 @@ using DbDataGateway.Tests.Auth;
 using DbDataGateway.Tests.Support;
 using Grpc.Core;
 using Microsoft.Data.SqlClient;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataGateway.Tests.Data;
 
@@ -43,7 +44,7 @@ public class PassThroughSafetyTests
     [MemberData(nameof(Hostile))]
     public void Sql_server_login_survives_unchanged_and_nothing_integrated_remains(string user, string password)
     {
-        string text = TestSources.Registry().Get("sqlserver").Composer.ApplyPassThroughCredentials(SqlBase, user, SecretValue.From(password));
+        string text = TestSources.Registry().Get(EngineNames.SqlServer).Composer.ApplyPassThroughCredentials(SqlBase, user, SecretValue.From(password));
         var b = new SqlConnectionStringBuilder(text);
 
         Assert.Equal(user, b.UserID);
@@ -59,7 +60,7 @@ public class PassThroughSafetyTests
     [MemberData(nameof(Hostile))]
     public void Odbc_login_survives_unchanged_and_nothing_integrated_remains(string user, string password)
     {
-        string text = TestSources.Registry().Get("odbc").Composer.ApplyPassThroughCredentials(OdbcBase, user, SecretValue.From(password));
+        string text = TestSources.Registry().Get(EngineNames.Odbc).Composer.ApplyPassThroughCredentials(OdbcBase, user, SecretValue.From(password));
         var pairs = OdbcConnectionString.Parse(text);
 
         Assert.Equal(user, Assert.Single(pairs, p => p.Key.Equals("UID", StringComparison.OrdinalIgnoreCase)).Value);
@@ -70,8 +71,8 @@ public class PassThroughSafetyTests
     }
 
     [Theory]
-    [InlineData("sqlserver", SqlBase)]
-    [InlineData("odbc", OdbcBase)]
+    [InlineData(EngineNames.SqlServer, SqlBase)]
+    [InlineData(EngineNames.Odbc, OdbcBase)]
     public void The_final_connection_string_has_no_integrated_key_after_the_whole_composition(string provider, string baseString)
     {
         var source = TestSources.Registry().Get(provider);
@@ -79,19 +80,19 @@ public class PassThroughSafetyTests
         var definition = DataSourceDefinitions.Build("pt", new DataSourceOptions { Provider = provider, PassThrough = true }, injected);
         string final = SourceConnection.Create(source, definition, injected).Compose();
 
-        var keys = provider == "odbc"
+        var keys = provider == EngineNames.Odbc
             ? OdbcConnectionString.Parse(final).Select(p => p.Key)
             : new System.Data.Common.DbConnectionStringBuilder { ConnectionString = final }.Keys.Cast<string>();
         AssertNoIntegratedKey(keys);
     }
 
     [Theory]
-    [InlineData("sqlserver")]
-    [InlineData("odbc")]
+    [InlineData(EngineNames.SqlServer)]
+    [InlineData(EngineNames.Odbc)]
     public void Control_characters_and_oversized_logins_are_refused_not_sanitised(string provider)
     {
         var composer = TestSources.Registry().Get(provider).Composer;
-        string baseString = provider == "odbc" ? "Driver={X};Server=a" : "Server=a";
+        string baseString = provider == EngineNames.Odbc ? "Driver={X};Server=a" : "Server=a";
         foreach (var (user, password) in new[] { ("a\nb", "p"), ("a", "p\0q"), ("a\rb", "p"), (new string('u', 600), "p"), ("a", new string('p', 600)), ("", "p") })
             Assert.Throws<ConnectionPolicyException>(() => composer.ApplyPassThroughCredentials(baseString, user, SecretValue.From(password)));
     }
@@ -99,8 +100,8 @@ public class PassThroughSafetyTests
     [Fact]
     public void A_malformed_base_string_is_refused_not_passed_on()
     {
-        Assert.Throws<ConnectionPolicyException>(() => TestSources.Registry().Get("odbc").Composer.ApplyPassThroughCredentials("Driver={unclosed;UID=a", "u", SecretValue.From("p")));
-        Assert.Throws<ConnectionPolicyException>(() => TestSources.Registry().Get("sqlserver").Composer.ApplyPassThroughCredentials("Server=a;NoSuchKeyword=1", "u", SecretValue.From("p")));
+        Assert.Throws<ConnectionPolicyException>(() => TestSources.Registry().Get(EngineNames.Odbc).Composer.ApplyPassThroughCredentials("Driver={unclosed;UID=a", "u", SecretValue.From("p")));
+        Assert.Throws<ConnectionPolicyException>(() => TestSources.Registry().Get(EngineNames.SqlServer).Composer.ApplyPassThroughCredentials("Server=a;NoSuchKeyword=1", "u", SecretValue.From("p")));
     }
 
     [Fact]
@@ -109,7 +110,7 @@ public class PassThroughSafetyTests
         var worker = new CapturingWorker();
         var options = new GatewayOptions
         {
-            DataSources = { ["legacy"] = new DataSourceOptions { Provider = "odbc", Bitness = "x86", PassThrough = true, ConnectionString = OdbcBase } },
+            DataSources = { ["legacy"] = new DataSourceOptions { Provider = EngineNames.Odbc, Bitness = "x86", PassThrough = true, ConnectionString = OdbcBase } },
         };
         var catalog = new DataSourceCatalog(new StaticMonitor(options), TestSources.Registry(), worker);
 

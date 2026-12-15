@@ -3,6 +3,7 @@ using DbDataKit.Serving.FlightSql;
 using System.Net;
 using DbDataKit.Config;
 using DbDataGateway.Server.Hosting;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataGateway.Server.Configuration;
 
@@ -14,12 +15,12 @@ namespace DbDataGateway.Server.Configuration;
 public sealed class GatewayConfigValidator(IReadOnlyList<string>? sourcesWithoutClassifier = null) : IConfigValidator<GatewayOptions>
 {
     /// <summary>Provider names the server registers (a test compares this with the registered <c>IDbProvider</c>s).</summary>
-    public static readonly IReadOnlyList<string> KnownProviders = ["odbc", "sqlserver", "duckdb", "postgres", "flightsql"];
+    public static readonly IReadOnlyList<string> KnownProviders = [EngineNames.Odbc, EngineNames.SqlServer, EngineNames.DuckDb, EngineNames.Postgres, EngineNames.FlightSql];
 
     /// <summary>Providers that can connect with the caller's own credentials (DuckDB has no user authentication).</summary>
-    public static readonly IReadOnlyList<string> PassThroughProviders = ["odbc", "sqlserver", "postgres"];
+    public static readonly IReadOnlyList<string> PassThroughProviders = [EngineNames.Odbc, EngineNames.SqlServer, EngineNames.Postgres];
 
-    private static readonly string[] MetadataModes = ["auto", "odbc", "informationschema"];
+    private static readonly string[] MetadataModes = ["auto", EngineNames.Odbc, "informationschema"];
 
     public void Validate(GatewayOptions o, IConfigValidationContext cx)
     {
@@ -65,13 +66,13 @@ public sealed class GatewayConfigValidator(IReadOnlyList<string>? sourcesWithout
             // nothing named is refused when the state is opened at start (ServiceStateEngine), so a configuration can be checked before its database exists
             if (string.IsNullOrWhiteSpace(settings.Engine) && string.IsNullOrWhiteSpace(settings.ConnectionString)) return;
             if (settings.IsSqlite)
-                cx.Error("State.Engine", $"The state engine is `{o.State.Engine}`, and a service's state is on SQL Server or PostgreSQL: SQLite is no longer a service's state engine.", "Use `postgres` or `mssql` with a connection string; a state kept in SQLite is started again on the new database.");
+                cx.Error("State.Engine", $"The state engine is `{o.State.Engine}`, and a service's state is on SQL Server or PostgreSQL: SQLite is no longer a service's state engine.", "Use `postgres` or `sqlserver` with a connection string; a state kept in SQLite is started again on the new database.");
             else if (string.IsNullOrWhiteSpace(settings.ConnectionString))
                 cx.Error("State.Connection", $"The state engine is `{o.State.Engine}`, which needs a connection string.", "Give the connection string of a database for the gateway's state, with the password as a secret reference.");
         }
         catch (InvalidOperationException ex) when (ex.Message.Contains("is not one of sqlite", StringComparison.Ordinal))
         {
-            cx.Error("State.Engine", $"`{o.State.Engine}` is not a state engine.", "Use `postgres` or `mssql`.");
+            cx.Error("State.Engine", $"`{o.State.Engine}` is not a state engine.", "Use `postgres` or `sqlserver`.");
         }
         catch (InvalidOperationException ex)
         {
@@ -358,13 +359,13 @@ public sealed class GatewayConfigValidator(IReadOnlyList<string>? sourcesWithout
                 cx.Error($"{at}.Bitness", $"`Bitness` is `{source.Bitness}`.", "Use x64 or x86.");
             else if (bitness == "x86")
             {
-                if (provider != "odbc")
+                if (provider != EngineNames.Odbc)
                     cx.Error($"{at}.Bitness", "Bitness x86 works only with the odbc provider (the 32-bit worker hosts ODBC drivers).", "Use Provider odbc, or Bitness x64.");
                 else if (!OperatingSystem.IsWindows())
                     cx.Error($"{at}.Bitness", "Bitness x86 needs the 32-bit worker (DbDataGateway.Worker), which exists only on Windows.", "Run this server on Windows, or use Bitness x64 with a 64-bit driver.");
             }
 
-            if (provider == "flightsql" && source.AllowWrites)
+            if (provider == EngineNames.FlightSql && source.AllowWrites)
                 cx.Error($"{at}.AllowWrites", "A Flight SQL data source is read only: the client has no write path.", "Remove `AllowWrites`.");
 
             if (source.PassThrough && KnownProviders.Contains(provider) && !PassThroughProviders.Contains(provider))
@@ -376,12 +377,12 @@ public sealed class GatewayConfigValidator(IReadOnlyList<string>? sourcesWithout
             for (int i = 0; i < source.AllowedDirectories.Count; i++)
             {
                 string dir = source.AllowedDirectories[i];
-                if (provider != "duckdb")
+                if (provider != EngineNames.DuckDb)
                     cx.Error($"{at}.AllowedDirectories", "`AllowedDirectories` works only with the duckdb provider (it lists directories the DuckDB sandbox lets queries read).", "Remove it or use Provider duckdb.");
                 else if (string.IsNullOrWhiteSpace(dir) || dir.Any(char.IsControl) || !Path.IsPathFullyQualified(dir))
                     cx.Error($"{at}.AllowedDirectories[{i}]", "A directory must be an absolute path without control characters.", "Example: C:/data/parquet or /srv/data/parquet.");
             }
-            if (source.AllowedDirectories.Count > 0 && provider == "duckdb" && source.AllowWrites)
+            if (source.AllowedDirectories.Count > 0 && provider == EngineNames.DuckDb && source.AllowWrites)
                 cx.Warning($"{at}.AllowedDirectories", "The source has `AllowWrites`, so it is not sandboxed and `AllowedDirectories` has no effect.", "Remove it, or drop `AllowWrites` to sandbox the source.");
             if (source.MaxConcurrentQueries > 0 && source.MaxConcurrentQueriesPerUser > source.MaxConcurrentQueries)
                 cx.Warning($"{at}.MaxConcurrentQueriesPerUser", "The per-user cap is above the data source cap, so it can never be reached.", "Lower it or raise `MaxConcurrentQueries`.");

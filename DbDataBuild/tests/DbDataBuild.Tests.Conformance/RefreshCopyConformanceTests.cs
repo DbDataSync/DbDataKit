@@ -3,6 +3,7 @@ using DbDataBuild.Cli;
 using DbDataBuild.Core;
 using DbDataBuild.Execution;
 using Xunit;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Conformance;
 
@@ -26,7 +27,7 @@ public partial class CopyConformanceTests
         pair.Write("models/dst/events.yml", $"name: dst.events\nkind: {copyKind}\nrefresh: {{ hourly: default }}\n");
         pair.Write("models/dst/summary.yml", "name: dst.summary\nkind: full\ncolumns:\n  - {name: day, type: DATE, nullable: false}\n  - {name: n, type: BIGINT}\nrefresh: { hourly: default }\n");
         pair.Write("models/dst/summary.sql", "SELECT day, COUNT(*) AS n FROM dst.events GROUP BY day\n");
-        await from.ExecAsync(origin == "postgres" ? "CREATE SCHEMA src" : "EXEC('CREATE SCHEMA src')");
+        await from.ExecAsync(origin == EngineNames.Postgres ? "CREATE SCHEMA src" : "EXEC('CREATE SCHEMA src')");
         await from.ExecAsync($"CREATE TABLE src.events ({from.QuoteIdent("id")} BIGINT NOT NULL, {from.QuoteIdent("day")} DATE NOT NULL, {from.QuoteIdent("v")} {from.ColumnType("VARCHAR(20)")})");
         await from.ExecAsync("INSERT INTO src.events VALUES (1, '2026-03-01', 'a'), (2, '2026-03-02', 'b'), (3, '2026-03-03', 'c')");
         return pair;
@@ -51,7 +52,7 @@ public partial class CopyConformanceTests
         try
         {
             await DeployAsync(pair, destination);
-            var rows = async () => await toEngine.RowsAsync(destination == "postgres" ? "SELECT CAST(id AS VARCHAR(10)) || ':' || v FROM dst.events ORDER BY id" : "SELECT CAST(id AS VARCHAR(10)) + ':' + v FROM dst.events ORDER BY id");
+            var rows = async () => await toEngine.RowsAsync(destination == EngineNames.Postgres ? "SELECT CAST(id AS VARCHAR(10)) || ':' || v FROM dst.events ORDER BY id" : "SELECT CAST(id AS VARCHAR(10)) + ':' + v FROM dst.events ORDER BY id");
             Assert.Equal(["1:a", "2:b", "3:c"], await rows());
 
             // the compiled plan: the copy is a member, ahead of the summary that reads it, and the origin's read is in the load plan
@@ -123,7 +124,7 @@ public partial class CopyConformanceTests
                 "      start: {resolver: {source: \"SELECT min(day) FROM src.events WHERE day >= DATE '2026-03-01'\"}}\n" +
                 "      end: {resolver: {expression: \"DATE '2026-03-04'\"}}\n" +
                 "refresh: { daily: window }\n");
-            await from.ExecAsync(origin == "postgres" ? "CREATE SCHEMA src" : "EXEC('CREATE SCHEMA src')");
+            await from.ExecAsync(origin == EngineNames.Postgres ? "CREATE SCHEMA src" : "EXEC('CREATE SCHEMA src')");
             await from.ExecAsync($"CREATE TABLE src.events ({from.QuoteIdent("id")} BIGINT NOT NULL, {from.QuoteIdent("day")} DATE NOT NULL, {from.QuoteIdent("v")} {from.ColumnType("VARCHAR(20)")})");
             await from.ExecAsync("INSERT INTO src.events VALUES (1, '2026-03-01', 'a'), (2, '2026-03-02', 'b'), (3, '2026-03-03', 'c'), (9, '2026-03-09', 'late')");
             Ok(pair.Cli("connection", "init", destination, "--apply"), "init");

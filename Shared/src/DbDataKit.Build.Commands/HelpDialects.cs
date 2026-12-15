@@ -1,5 +1,6 @@
 using DbDataBuild.Core;
 using DbDataBuild.Models;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Cli;
 
@@ -13,7 +14,7 @@ internal static class HelpDialects
 
     internal static readonly Field[] Fields =
     [
-        new("extends", [.. DialectProfiles.BuiltIn.Keys.Order(StringComparer.Ordinal), "another profile of the project"], "ansi", "The dialect this one starts from. Each field a profile does not name is the base's.",
+        new("extends", [.. DialectProfiles.BuiltIn.Keys.Order(StringComparer.Ordinal), "another profile of the project"], EngineNames.Ansi, "The dialect this one starts from. Each field a profile does not name is the base's.",
             "every field below."),
         new("quote", ["\"", "`", "[ ]"], "\"", "How an identifier is quoted in the SQL the tool writes for this origin (a copy's read).", "the read of a copy; a native query is sent as written."),
         new("parameters", DialectProfiles.ParameterStyles, "positional", "How a parameter is written: `@name`, `?` bound by position, or `$1`. ODBC and Flight SQL always bind by position, so `named_at` is read as `positional` there.",

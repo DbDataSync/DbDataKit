@@ -64,7 +64,7 @@ public sealed partial class ModelWriter
         _engine = engine;
         _dialect = DialectCatalog.For(new EngineId(engine));
         _clock = clock ?? TimeProvider.System;
-        if (engine is not ("sqlserver" or "postgres")) throw new StoreNotSupportedException($"Models are stored on SQL Server (`sqlserver`) and PostgreSQL (`postgres`); `{engine}` is not one of them yet.");
+        if (engine is not (EngineNames.SqlServer or EngineNames.Postgres)) throw new StoreNotSupportedException($"Models are stored on SQL Server (`sqlserver`) and PostgreSQL (`postgres`); `{engine}` is not one of them yet.");
         foreach (var entity in model.Entities)
             foreach (var rule in entity.Rules ?? [])
             {
@@ -102,7 +102,7 @@ public sealed partial class ModelWriter
         var columns = entity.Attributes.Select(a => a.Name).Append(ModelStorage.VersionColumn).ToList();
         if (Dated(entity)) { columns.Add(ModelStorage.ValidFromColumn); columns.Add(ModelStorage.ValidToColumn); }
         var order = string.Join(", ", entity.Key.Select(Col));
-        var paging = _engine == "sqlserver" ? $"OFFSET {offset} ROWS FETCH NEXT {limit} ROWS ONLY" : $"LIMIT {limit} OFFSET {offset}";
+        var paging = _engine == EngineNames.SqlServer ? $"OFFSET {offset} ROWS FETCH NEXT {limit} ROWS ONLY" : $"LIMIT {limit} OFFSET {offset}";
         return await ViewAsync<IReadOnlyList<StoredRow>>(async tx =>
         {
             var parameters = new List<object?>();
@@ -496,8 +496,8 @@ public sealed partial class ModelWriter
                 : $" AND {OpenOnly(entity)}";
         var columns = entity.Attributes.Select(a => a.Name).Append(ModelStorage.VersionColumn).ToList();
         if (Dated(entity)) { columns.Add(ModelStorage.ValidFromColumn); columns.Add(ModelStorage.ValidToColumn); }
-        var lock_ = forUpdate && _engine == "sqlserver" ? " WITH (UPDLOCK, ROWLOCK)" : "";
-        var suffix = forUpdate && _engine == "postgres" ? " FOR UPDATE" : "";
+        var lock_ = forUpdate && _engine == EngineNames.SqlServer ? " WITH (UPDLOCK, ROWLOCK)" : "";
+        var suffix = forUpdate && _engine == EngineNames.Postgres ? " FOR UPDATE" : "";
         var order = Dated(entity) ? $" ORDER BY {Col(ModelStorage.ValidFromColumn)}" : "";
         await using var command = Command(tx, $"SELECT {string.Join(", ", columns.Select(Col))} FROM {Table(entity.Name)}{lock_} WHERE {where}{order}{suffix}", parameters);
         return await ReadAllAsync(command, entity, ct).ConfigureAwait(false);
@@ -587,7 +587,7 @@ public sealed partial class ModelWriter
     }
 
     /// <summary>A value as the engine's driver takes it: SQL Server's driver has no date-only or time-only parameter in every version, so they become a date-time and a time span there.</summary>
-    private object? ForEngine(object? value) => _engine == "sqlserver" ? value switch { DateOnly d => d.ToDateTime(TimeOnly.MinValue), TimeOnly t => t.ToTimeSpan(), _ => value } : value;
+    private object? ForEngine(object? value) => _engine == EngineNames.SqlServer ? value switch { DateOnly d => d.ToDateTime(TimeOnly.MinValue), TimeOnly t => t.ToTimeSpan(), _ => value } : value;
 
     private async Task<int> ExecuteAsync(DbTransaction? tx, string text, IReadOnlyList<object?> parameters, CancellationToken ct)
     {

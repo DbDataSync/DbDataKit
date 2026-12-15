@@ -28,9 +28,9 @@ public class EngineRegistryTests
     [Fact]
     public void AnIdAnAliasAndAnOdbcNameFindTheirEngine()
     {
-        Assert.Equal("sqlserver", Registry.Find("mssql")!.Id);
-        Assert.Equal("postgres", Registry.Find("PG")!.Id);
-        Assert.Equal("odbc", Registry.Find("odbc:legacy_dsn")!.Id);
+        foreach (var (alias, name) in EngineNames.Aliases)
+            Assert.Equal(name, Registry.Find(alias.ToUpperInvariant())!.Id);
+        Assert.Equal(EngineNames.Odbc, Registry.Find("odbc:legacy_dsn")!.Id);
         Assert.Null(Registry.Find("nosuchengine"));
     }
 
@@ -60,8 +60,11 @@ public class EngineRegistryTests
                 Assert.True(providers.TryGet(alias, out var provider), alias);
                 Assert.Equal(engine.Provider, provider!.Engine.Value);
             }
-        foreach (var alias in new[] { "mssql", "sql-server", "postgresql", "pgsql", "pg", "duck" })
-            Assert.Contains(Registry.Engines, e => e.Aliases.Contains(alias));
+        // the descriptors and the code's constants name the same engines by the same aliases
+        Assert.Equal(EngineNames.Aliases.OrderBy(a => a.Key, StringComparer.Ordinal).Select(a => $"{a.Key}={a.Value}"),
+            Registry.Engines.SelectMany(e => e.Aliases.Select(a => $"{a}={e.Id}")).Order(StringComparer.Ordinal));
+        foreach (var engine in Registry.Engines)
+            Assert.True(EngineNames.IsName(engine.Id), $"{engine.Id}: a descriptor's id is one of EngineNames");
     }
 
     [Fact]
@@ -70,8 +73,8 @@ public class EngineRegistryTests
         var types = typeof(DbDataKit.Metadata.InformationSchemaCatalogReader).Assembly.GetTypes().Select(t => t.Name).ToHashSet();
         var names = new Dictionary<string, string>
         {
-            ["sqlserver"] = "SqlServerCatalogReader", ["postgres"] = "PostgresCatalogReader", ["mysql"] = "MySqlCatalogReader", ["oracle"] = "OracleCatalogReader",
-            ["duckdb"] = "DuckDbCatalogReader", ["odbc"] = "OdbcCatalogReader", ["information_schema"] = "InformationSchemaCatalogReader",
+            [EngineNames.SqlServer] = "SqlServerCatalogReader", [EngineNames.Postgres] = "PostgresCatalogReader", [EngineNames.MySql] = "MySqlCatalogReader", [EngineNames.Oracle] = "OracleCatalogReader",
+            [EngineNames.DuckDb] = "DuckDbCatalogReader", [EngineNames.Odbc] = "OdbcCatalogReader", ["information_schema"] = "InformationSchemaCatalogReader",
         };
         foreach (var engine in Registry.Engines.Where(e => e.CatalogReader is not null))
         {
@@ -84,12 +87,12 @@ public class EngineRegistryTests
     public void TheRolesTheDescriptorsClaimAreTheOnesTheProductsDocument()
     {
         // what the products' READMEs and plan 14 say, as a table: the engines the registry lists in each role
-        Assert.Equal(["duckdb", "flightsql", "mysql", "oracle", "postgres", "sqlserver"], Registry.Supporting(EngineRoles.SyncSource).Select(e => e.Id).Order());
-        Assert.Equal(["mysql", "oracle", "postgres", "sqlserver"], Registry.Supporting(EngineRoles.SyncTarget).Select(e => e.Id).Order());
-        Assert.Equal(["fabric", "postgres", "sqlserver"], Registry.Supporting(EngineRoles.BuildTarget).Select(e => e.Id).Order());
-        Assert.Equal(["duckdb", "odbc", "postgres", "sqlserver"], Registry.Supporting(EngineRoles.GatewaySource).Select(e => e.Id).Order());
-        Assert.Equal(["duckdb", "postgres", "sqlserver"], Registry.Supporting(EngineRoles.SemanticEmitter).Select(e => e.Id).Order());
-        Assert.Equal(["fabric"], Registry.Supporting(EngineRoles.BuildTarget, EngineSupport.Unverified).Where(e => e.Role(EngineRoles.BuildTarget).Status == EngineSupport.Unverified).Select(e => e.Id));
+        Assert.Equal([EngineNames.DuckDb, EngineNames.FlightSql, EngineNames.MySql, EngineNames.Oracle, EngineNames.Postgres, EngineNames.SqlServer], Registry.Supporting(EngineRoles.SyncSource).Select(e => e.Id).Order());
+        Assert.Equal([EngineNames.MySql, EngineNames.Oracle, EngineNames.Postgres, EngineNames.SqlServer], Registry.Supporting(EngineRoles.SyncTarget).Select(e => e.Id).Order());
+        Assert.Equal([EngineNames.Fabric, EngineNames.Postgres, EngineNames.SqlServer], Registry.Supporting(EngineRoles.BuildTarget).Select(e => e.Id).Order());
+        Assert.Equal([EngineNames.DuckDb, EngineNames.Odbc, EngineNames.Postgres, EngineNames.SqlServer], Registry.Supporting(EngineRoles.GatewaySource).Select(e => e.Id).Order());
+        Assert.Equal([EngineNames.DuckDb, EngineNames.Postgres, EngineNames.SqlServer], Registry.Supporting(EngineRoles.SemanticEmitter).Select(e => e.Id).Order());
+        Assert.Equal([EngineNames.Fabric], Registry.Supporting(EngineRoles.BuildTarget, EngineSupport.Unverified).Where(e => e.Role(EngineRoles.BuildTarget).Status == EngineSupport.Unverified).Select(e => e.Id));
     }
 
     // ---- the files are checked as strictly as a connection file ----
@@ -102,14 +105,14 @@ public class EngineRegistryTests
     [Fact]
     public void ADialectWithoutADescriptorIsAnError()
     {
-        var e = Rejects(("ansi.engine.yaml", string.Format(Minimal, "ansi", "ansi")));
+        var e = Rejects(("ansi.engine.yaml", string.Format(Minimal, EngineNames.Ansi, EngineNames.Ansi)));
         Assert.Contains(e.Diagnostics, d => d.Code == "DBD-ENG-010" && d.Message.Contains("`sqlserver`"));
     }
 
     [Fact]
     public void AnUnknownRoleNamesTheFileAndTheLine()
     {
-        var yaml = string.Format(Minimal, "x", "ansi") + "roles:\n  teleport: { status: supported }\n";
+        var yaml = string.Format(Minimal, "x", EngineNames.Ansi) + "roles:\n  teleport: { status: supported }\n";
         var e = Assert.Throws<EngineRegistryException>(() => EngineRegistry.Load([("x.engine.yaml", yaml)]));
         var d = Assert.Single(e.Diagnostics, x => x.Code == DescriptorLoader.UnknownRole);
         Assert.Equal("x.engine.yaml", d.Path);
@@ -119,7 +122,7 @@ public class EngineRegistryTests
     [Fact]
     public void APlannedOrUnverifiedRoleNeedsItsNote()
     {
-        var yaml = string.Format(Minimal, "x", "ansi") + "roles:\n  sync_source: { status: planned }\n";
+        var yaml = string.Format(Minimal, "x", EngineNames.Ansi) + "roles:\n  sync_source: { status: planned }\n";
         var e = Assert.Throws<EngineRegistryException>(() => EngineRegistry.Load([("x.engine.yaml", yaml)]));
         Assert.Contains(e.Diagnostics, d => d.Code == DescriptorLoader.RoleNeedsNote);
     }
@@ -127,7 +130,7 @@ public class EngineRegistryTests
     [Fact]
     public void AnAliasIsOneEnginesOnly()
     {
-        var all = DialectCatalog.Builtin.Ids.Select(id => ($"{id}.engine.yaml", string.Format(Minimal, id, id) + (id == "postgres" ? "aliases: [pg]\n" : id == "mysql" ? "aliases: [pg]\n" : ""))).ToArray();
+        var all = DialectCatalog.Builtin.Ids.Select(id => ($"{id}.engine.yaml", string.Format(Minimal, id, id) + (id == EngineNames.Postgres ? "aliases: [pg]\n" : id == EngineNames.MySql ? "aliases: [pg]\n" : ""))).ToArray();
         var e = Rejects(all);
         Assert.Contains(e.Diagnostics, d => d.Code == "DBD-ENG-009" && d.Message.Contains("`pg`"));
     }

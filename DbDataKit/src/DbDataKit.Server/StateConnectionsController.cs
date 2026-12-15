@@ -5,7 +5,7 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace DbDataKit.Server;
 
-/// <param name="Engine"><c>postgres</c> or <c>mssql</c>.</param>
+/// <param name="Engine"><c>postgres</c> or <c>sqlserver</c>.</param>
 /// <param name="Connection">Server, database and login, without the password.</param>
 /// <param name="Password">Stored in the console's secret store; empty on an edit keeps the stored one.</param>
 public sealed record SaveStateConnectionRequest(string Engine, string? Connection, string? Password, string? Note);

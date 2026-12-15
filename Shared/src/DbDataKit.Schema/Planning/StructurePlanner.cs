@@ -1,5 +1,6 @@
 using DbDataKit.Schema.Ddl;
 using DbDataKit.Schema.Questions;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataKit.Schema.Planning;
 
@@ -116,7 +117,7 @@ public static class StructurePlanner
         if (wanted.Count > 0 && !indexesSupported)
         {
             problems.Add(new StructureProblem(StructureProblemKind.IndexNotSupported,
-                $"index.unsupported: {table.Name} declares index(es) {string.Join(", ", wanted.Select(i => $"`{i.Name}`"))}, and {ddl.Engine switch { "fabric" => "Fabric", var e => e }} has no CREATE INDEX."));
+                $"index.unsupported: {table.Name} declares index(es) {string.Join(", ", wanted.Select(i => $"`{i.Name}`"))}, and {ddl.Engine switch { EngineNames.Fabric => "Fabric", var e => e }} has no CREATE INDEX."));
             return false;
         }
 

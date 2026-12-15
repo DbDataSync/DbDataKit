@@ -1,5 +1,6 @@
 using DbDataKit.Server;
 using DbDataKit.State;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataKit.Server.Tests;
 
@@ -30,11 +31,11 @@ public sealed class ConsoleStateEngineTests : IDisposable
     {
         Assert.Null(ConsoleState.SettingsFrom(_ => null));
 
-        var fromEnvironment = ConsoleState.SettingsFrom(name => name == ConsoleState.EngineVariable ? "mssql" : name == ConsoleState.ConnectionVariable ? "Server=a" : null);
-        Assert.Equal("mssql", fromEnvironment!.Engine);
+        var fromEnvironment = ConsoleState.SettingsFrom(name => name == ConsoleState.EngineVariable ? EngineNames.SqlServer : name == ConsoleState.ConnectionVariable ? "Server=a" : null);
+        Assert.Equal(EngineNames.SqlServer, fromEnvironment!.Engine);
 
-        var flagged = ConsoleState.SettingsFrom(name => name == ConsoleState.EngineVariable ? "mssql" : null, "postgres", "Host=b");
-        Assert.Equal(("postgres", "Host=b"), (flagged!.Engine, flagged.ConnectionString));
+        var flagged = ConsoleState.SettingsFrom(name => name == ConsoleState.EngineVariable ? EngineNames.SqlServer : null, EngineNames.Postgres, "Host=b");
+        Assert.Equal((EngineNames.Postgres, "Host=b"), (flagged!.Engine, flagged.ConnectionString));
 
         var refused = Assert.Throws<ServiceStateEngineException>(() => ConsoleState.Open(directory, environment: _ => null));
         Assert.Contains("No state engine is named for the console", refused.Message);
@@ -46,7 +47,7 @@ public sealed class ConsoleStateEngineTests : IDisposable
     [Fact]
     public void A_state_that_names_sqlite_is_refused_naming_where_it_was_named()
     {
-        var refused = Assert.Throws<ServiceStateEngineException>(() => ConsoleState.Open(directory, environment: name => name == "DBDATAKIT_STATE_ENGINE" ? "sqlite" : null));
+        var refused = Assert.Throws<ServiceStateEngineException>(() => ConsoleState.Open(directory, environment: name => name == "DBDATAKIT_STATE_ENGINE" ? EngineNames.Sqlite : null));
         Assert.Contains("The state engine of the console is 'sqlite' (named by environment variable DBDATAKIT_STATE_ENGINE)", refused.Message);
         Assert.Contains("SQLite is no longer a service's state engine", refused.Message);
         Assert.False(File.Exists(Path.Combine(directory, "state.db")));
@@ -54,7 +55,7 @@ public sealed class ConsoleStateEngineTests : IDisposable
 
     [Fact]
     public void A_server_engine_without_a_connection_string_stops_the_open_and_says_why() =>
-        Assert.Contains("needs a connection string", Assert.Throws<InvalidOperationException>(() => ConsoleState.Open(directory, new StateSettings("postgres"))).Message);
+        Assert.Contains("needs a connection string", Assert.Throws<InvalidOperationException>(() => ConsoleState.Open(directory, new StateSettings(EngineNames.Postgres))).Message);
 
     [Fact]
     public void Users_are_kept_in_a_postgresql_database_the_operator_names_with_the_password_from_the_environment()

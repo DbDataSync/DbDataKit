@@ -4,7 +4,7 @@ The server where people (and, later, agents) author projects in git workspaces (
 **Built:** editing a draft's files, commit, push and merge (GP35a); an app project starts as the app template (GP32); builds from a vendored package store and a read-only preview (GP35b, below); the console reads a build and deploys it as the person ([docs/publishing.md](../docs/publishing.md#deploying-a-build-from-the-control-service)), and the Workspace server never calls a Runner or a Gateway. **Not built:** a preview with live data (the semantic route and the apps host's preview channel), a git remote for a project. The builds write the `build` table of the state module.
 
 ```
-dbdatakit-workspace server run [--repo <server directory>] [--listen https://127.0.0.1:7860] [--state-engine mssql|postgres --state-connection <connection string>]
+dbdatakit-workspace server run [--repo <server directory>] [--listen https://127.0.0.1:7860] [--state-engine sqlserver|postgres --state-connection <connection string>]
 dbdatakit-workspace server pair --max-role <roles> [--repo <server directory>]
 dbdatakit-workspace pair --host <console address> --token <token|-> --console-thumbprint sha256:<hex> [--address <https address>] [--repo <server directory>] [--no-restart]   # the command the console prints (dbdatakit-console setup invite): joins it at the next start; `--no-restart` leaves the installed service running
 dbdatakit-workspace server clients | unpair <client> [--repo <server directory>]
@@ -13,14 +13,14 @@ dbdatakit-workspace project add <id> --path <repository folder> [--title <text>]
 dbdatakit-workspace project list [--repo <server directory>]
 dbdatakit-workspace workspace list [--project <id>] [--repo <server directory>]
 dbdatakit-workspace service install|uninstall|status|start|stop|restart|check|unit
-dbdatakit-workspace state init --topology service|group|install --engine mssql|postgres --connection <connection with Password=secret:NAME or env:NAME> [--login <role or user> [--migrate]] [--admin-connection <reference> --apply] [--group <name>] [--settings <file>] [--repo <server directory>]   # writes the state section of server.yaml: the database the server keeps its state in, on SQL Server or PostgreSQL
-dbdatakit-workspace state show [--offline] [--engine mssql|postgres] [--repo <server directory>]      # the state database: engine, where each setting came from, namespaces, module versions, pending migrations; creates nothing
+dbdatakit-workspace state init --topology service|group|install --engine sqlserver|postgres --connection <connection with Password=secret:NAME or env:NAME> [--login <role or user> [--migrate]] [--admin-connection <reference> --apply] [--group <name>] [--settings <file>] [--repo <server directory>]   # writes the state section of server.yaml: the database the server keeps its state in, on SQL Server or PostgreSQL
+dbdatakit-workspace state show [--offline] [--engine sqlserver|postgres] [--repo <server directory>]      # the state database: engine, where each setting came from, namespaces, module versions, pending migrations; creates nothing
 dbdatakit-workspace state test [--repo <server directory>]                   # opens it read-only and checks rights, engine version and clashes; stops at the first failure with the fix
 dbdatakit-workspace state grants [--login <database role or user>] [--migrate] [--repo <server directory>]
 dbdatakit-workspace state export --to <directory> [--include-secrets-check] [--repo <server directory>]   # the state as a snapshot; stop the server first
 dbdatakit-workspace state import --from <directory> [--migrate-after true|false] [--repo <server directory>]   # into an empty directory's state
 dbdatakit-workspace state verify --snapshot <directory> [--db] [--rehash-payloads] [--repo <server directory>]   # the snapshot against itself, or the state against it
-dbdatakit-workspace state move --to-engine mssql|postgres [--to-connection <string with secret references>] [--yes] [--repo <server directory>]   # offline: export, import into the empty target, verify, then write the new settings
+dbdatakit-workspace state move --to-engine sqlserver|postgres [--to-connection <string with secret references>] [--yes] [--repo <server directory>]   # offline: export, import into the empty target, verify, then write the new settings
 dbdatakit-workspace secret set|list|delete|... [--repo <server directory>]   # the server's own secret store (the shared secret verbs)
 dbdatakit-workspace health check [--url <url>] [--repo <server directory>]
 ```

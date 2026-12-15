@@ -1,5 +1,6 @@
 using DbDataKit.State.Engines.Snapshots;
 using DbDataKit.State.Snapshots;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataKit.State.Tests;
 
@@ -104,9 +105,9 @@ public sealed class StateMoveServiceTests : IDisposable
     }
 
     [Theory]
-    [InlineData("sqlite", "sqlite")]
-    [InlineData("sqlite", "postgres")]
-    [InlineData("mssql", "sqlite")]
+    [InlineData(EngineNames.Sqlite, EngineNames.Sqlite)]
+    [InlineData(EngineNames.Sqlite, EngineNames.Postgres)]
+    [InlineData(EngineNames.SqlServer, EngineNames.Sqlite)]
     public async Task A_target_that_cannot_decrypt_a_seeded_secret_fails_before_the_settings_are_written(string from, string to)
     {
         var (source, _, _) = Seed(from);
@@ -130,7 +131,7 @@ public sealed class StateMoveServiceTests : IDisposable
     }
 
     [Theory]
-    [InlineData("sqlite", "sqlite")]
+    [InlineData(EngineNames.Sqlite, EngineNames.Sqlite)]
     public async Task A_target_that_decrypts_the_sample_is_moved_and_the_restart_instruction_names_the_command(string from, string to)
     {
         var (source, _, _) = Seed(from);
@@ -149,9 +150,9 @@ public sealed class StateMoveServiceTests : IDisposable
     }
 
     [Theory]
-    [InlineData("sqlite", "postgres")]
-    [InlineData("postgres", "mssql")]
-    [InlineData("mssql", "sqlite")]
+    [InlineData(EngineNames.Sqlite, EngineNames.Postgres)]
+    [InlineData(EngineNames.Postgres, EngineNames.SqlServer)]
+    [InlineData(EngineNames.SqlServer, EngineNames.Sqlite)]
     public async Task A_failed_verification_leaves_the_settings_unchanged_and_the_snapshot_for_inspection(string from, string to)
     {
         var (source, _, _) = Seed(from);
@@ -198,7 +199,7 @@ public sealed class StateMoveServiceTests : IDisposable
             insert.ExecuteNonQuery();
         }
 
-        var target = _scratch.Provision("sqlite");
+        var target = _scratch.Provision(EngineNames.Sqlite);
         var settings = SettingsFile();
         var before = File.ReadAllBytes(settings);
 
@@ -217,7 +218,7 @@ public sealed class StateMoveServiceTests : IDisposable
     [Fact]
     public async Task A_failed_preflight_changes_nothing_and_says_why()
     {
-        var (source, _, _) = Seed("sqlite");
+        var (source, _, _) = Seed(EngineNames.Sqlite);
         var settings = SettingsFile();
         var before = File.ReadAllBytes(settings);
 
@@ -225,7 +226,7 @@ public sealed class StateMoveServiceTests : IDisposable
         Assert.Equal(MoveStep.Preflight, same.Step);
         Assert.Equal(StateServiceRefusal.SameDatabase, Assert.IsType<StateServiceException>(same.InnerException).Reason);
 
-        var (occupied, _, _) = Seed("sqlite");
+        var (occupied, _, _) = Seed(EngineNames.Sqlite);
         var notEmpty = await Assert.ThrowsAsync<StateMoveException>(() => Move(source, occupied, settings));
         Assert.Equal(MoveStep.Preflight, notEmpty.Step);
         Assert.Equal(StateServiceRefusal.TargetNotEmpty, Assert.IsType<StateServiceException>(notEmpty.InnerException).Reason);
@@ -241,8 +242,8 @@ public sealed class StateMoveServiceTests : IDisposable
     }
 
     [Theory]
-    [InlineData("postgres", "mssql")]
-    [InlineData("mssql", "postgres")]
+    [InlineData(EngineNames.Postgres, EngineNames.SqlServer)]
+    [InlineData(EngineNames.SqlServer, EngineNames.Postgres)]
     public async Task A_secret_appears_in_no_result_message_or_file_but_stays_a_reference_in_the_settings(string from, string to)
     {
         var (source, _, _) = Seed(from);
@@ -276,8 +277,8 @@ public sealed class StateMoveServiceTests : IDisposable
     [Fact]
     public async Task The_snapshot_can_be_kept_where_the_operator_says_and_a_move_without_a_settings_file_creates_one()
     {
-        var (source, _, _) = Seed("sqlite");
-        var target = _scratch.Provision("sqlite");
+        var (source, _, _) = Seed(EngineNames.Sqlite);
+        var target = _scratch.Provision(EngineNames.Sqlite);
         var settings = Path.Combine(_scratch.Directory, "fresh.yaml");
         var kept = Path.Combine(_scratch.Directory, "keep-me");
 

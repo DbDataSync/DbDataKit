@@ -1,4 +1,5 @@
 using DbDataGateway.Server.Configuration;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataGateway.Tests.Config;
 
@@ -50,7 +51,7 @@ internal static class Conn
     /// <param name="connectionString">The connection string (no credential), or null to leave it out.</param>
     /// <param name="auth">The <c>auth:</c> line(s), such as <c>auth: { mode: sql, user: u, password_secret: env:PW }</c>.</param>
     /// <param name="gateway">Lines for <c>extensions.gateway</c>, each already a <c>key: value</c> (no indentation).</param>
-    public static string Yaml(string name, string engine = "sqlserver", string? connectionString = "Server=s;Database=d", string? auth = null, string[]? gateway = null, string? extra = null)
+    public static string Yaml(string name, string engine = EngineNames.SqlServer, string? connectionString = "Server=s;Database=d", string? auth = null, string[]? gateway = null, string? extra = null)
     {
         var text = $"schema: connection/1\nname: {name}\nengine: {engine}\n";
         if (connectionString is not null) text += $"connection_string: '{connectionString}'\n";

@@ -2,6 +2,7 @@ using System.Text.Json.Nodes;
 using DbDataBuild.Cli;
 using DbDataBuild.Core;
 using static DbDataBuild.Tests.Unit.TestSupport;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;
 
@@ -22,7 +23,7 @@ public class ImportFromCacheTests : IDisposable
         TestFiles.WriteAllText(p, text);
     }
 
-    private void Project(string engine = "postgres")
+    private void Project(string engine = EngineNames.Postgres)
     {
         Write("dbdatabuild.yml", "defaults: {connections: [warehouse]}\ntracking: { connection: warehouse }\n");
         Write("connections/warehouse.yaml", $"schema: connection/1\nname: warehouse\nengine: {engine}\n");
@@ -165,27 +166,27 @@ public class ImportFromCacheTests : IDisposable
         Assert.Contains("says `warehouse` is `sqlserver`", errEngine + Said(docEngine));
 
         // an odbc or flightsql source maps its types through its dialect's `types:`, which only a connection can load: the command refuses it (the same check, by engine)
-        Assert.False(CachedImportCatalog.Supports("odbc"));
-        Assert.False(CachedImportCatalog.Supports("flightsql"));
-        Assert.All(new[] { "sqlserver", "postgres", "duckdb" }, e => Assert.True(CachedImportCatalog.Supports(e)));
+        Assert.False(CachedImportCatalog.Supports(EngineNames.Odbc));
+        Assert.False(CachedImportCatalog.Supports(EngineNames.FlightSql));
+        Assert.All(new[] { EngineNames.SqlServer, EngineNames.Postgres, EngineNames.DuckDb }, e => Assert.True(CachedImportCatalog.Supports(e)));
     }
 
     [Theory]
-    [InlineData("postgres", "int8", "bigint", "BIGINT")]
-    [InlineData("postgres", "varchar", null, "VARCHAR")]
-    [InlineData("postgres", "character varying(20)", null, "VARCHAR(20)")]
-    [InlineData("postgres", "bpchar(3)", null, "VARCHAR(3)")]
-    [InlineData("postgres", "timestamp(3) without time zone", null, "TIMESTAMP")]
-    [InlineData("postgres", "decimal(12,4)", null, "DECIMAL(12, 4)")]
-    [InlineData("postgres", "numeric", null, "(none)")]
-    [InlineData("sqlserver", "nvarchar(max)", null, "VARCHAR")]
-    [InlineData("sqlserver", "nvarchar(40)", null, "VARCHAR(40)")]
-    [InlineData("sqlserver", "decimal(18,2)", null, "DECIMAL(18, 2)")]
-    [InlineData("sqlserver", "datetime2(7)", null, "TIMESTAMP")]
-    [InlineData("sqlserver", "uniqueidentifier", null, "UUID")]
-    [InlineData("sqlserver", "geography", null, "(none)")]
-    [InlineData("duckdb", "DECIMAL(18,3)", null, "DECIMAL(18, 3)")]
-    [InlineData("duckdb", "HUGEINT", null, "(none)")]
+    [InlineData(EngineNames.Postgres, "int8", "bigint", "BIGINT")]
+    [InlineData(EngineNames.Postgres, "varchar", null, "VARCHAR")]
+    [InlineData(EngineNames.Postgres, "character varying(20)", null, "VARCHAR(20)")]
+    [InlineData(EngineNames.Postgres, "bpchar(3)", null, "VARCHAR(3)")]
+    [InlineData(EngineNames.Postgres, "timestamp(3) without time zone", null, "TIMESTAMP")]
+    [InlineData(EngineNames.Postgres, "decimal(12,4)", null, "DECIMAL(12, 4)")]
+    [InlineData(EngineNames.Postgres, "numeric", null, "(none)")]
+    [InlineData(EngineNames.SqlServer, "nvarchar(max)", null, "VARCHAR")]
+    [InlineData(EngineNames.SqlServer, "nvarchar(40)", null, "VARCHAR(40)")]
+    [InlineData(EngineNames.SqlServer, "decimal(18,2)", null, "DECIMAL(18, 2)")]
+    [InlineData(EngineNames.SqlServer, "datetime2(7)", null, "TIMESTAMP")]
+    [InlineData(EngineNames.SqlServer, "uniqueidentifier", null, "UUID")]
+    [InlineData(EngineNames.SqlServer, "geography", null, "(none)")]
+    [InlineData(EngineNames.DuckDb, "DECIMAL(18,3)", null, "DECIMAL(18, 3)")]
+    [InlineData(EngineNames.DuckDb, "HUGEINT", null, "(none)")]
     public async Task A_type_text_is_read_by_the_engines_own_spelling(string engine, string text, string? _, string logical)
     {
         var column = CachedImportCatalog.Shape(engine, new DbDataKit.Catalog.CacheColumn("c", text, true, false));

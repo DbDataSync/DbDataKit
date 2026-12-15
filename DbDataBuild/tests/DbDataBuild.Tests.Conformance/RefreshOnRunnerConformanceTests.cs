@@ -1,6 +1,7 @@
 using DbDataKit.Monitoring;
 using DbDataKit.Runner;
 using Xunit;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Conformance;
 
@@ -56,7 +57,7 @@ public partial class ApplyConformanceTests
 
             // the engine's first start unpacked its natives into the runtime's directory under the runner's cache (not into the read-only view, not under the home directory), and the objects of the cache were not touched
             var extracted = BuildOnRunner.Snapshot(runner.ExtractDirectory);
-            Assert.Contains("duckdb", extracted, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains(EngineNames.DuckDb, extracted, StringComparison.OrdinalIgnoreCase);
             var objects = BuildOnRunner.Snapshot(Path.Combine(runner.DataDirectory, "cache", "objects"));
             Assert.NotEmpty(objects);
 

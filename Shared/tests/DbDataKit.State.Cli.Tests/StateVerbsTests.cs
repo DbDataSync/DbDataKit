@@ -2,6 +2,7 @@ using System.Data.Common;
 using DbDataKit.Secrets;
 using DbDataKit.Testing.State;
 using static DbDataKit.State.Cli.Tests.StateCliHarness;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataKit.State.Cli.Tests;
 
@@ -34,7 +35,7 @@ public sealed class StateVerbsTests : IDisposable
         }
         else
         {
-            Assert.Equal(0, Convert.ToInt32(db.Scalar(engine == StateEngineIds.MsSql ? "SELECT COUNT(*) FROM sys.schemas WHERE name LIKE 'dbdatakit%';" : "SELECT COUNT(*) FROM pg_namespace WHERE nspname LIKE 'dbdatakit%';")));
+            Assert.Equal(0, Convert.ToInt32(db.Scalar(engine == StateEngineIds.SqlServer ? "SELECT COUNT(*) FROM sys.schemas WHERE name LIKE 'dbdatakit%';" : "SELECT COUNT(*) FROM pg_namespace WHERE nspname LIKE 'dbdatakit%';")));
         }
     }
 
@@ -190,7 +191,7 @@ public sealed class StateVerbsTests : IDisposable
         Assert.Equal(StateExit.Unreachable, missing.Exit);
         Assert.Contains("does not exist", missing.Error);
 
-        var unreachable = engine == StateEngineIds.MsSql
+        var unreachable = engine == StateEngineIds.SqlServer
             ? "Server=127.0.0.1,1;User Id=sa;Password=x;Connect Timeout=3;TrustServerCertificate=True;Encrypt=False"
             : "Host=127.0.0.1;Port=1;Username=x;Password=x;Database=x;Timeout=3";
         var down = await RunAsync(Context(db, [Module("alpha")], unreachable), "test");
@@ -251,20 +252,20 @@ public sealed class StateVerbsTests : IDisposable
     {
         var db = _h.Provision(engine);
         Open(db, [Module("alpha")]);
-        var old = engine switch { StateEngineIds.MsSql => "15.0.4000.1", StateEngineIds.Postgres => "15.4", _ => "3.34.1" };
+        var old = engine switch { StateEngineIds.SqlServer => "15.0.4000.1", StateEngineIds.Postgres => "15.4", _ => "3.34.1" };
 
         var ran = await RunAsync(Context(db, [Module("alpha")], version: _ => old), "test");
 
         Assert.Equal(StateExit.EngineVersion, ran.Exit);
-        Assert.Contains(engine switch { StateEngineIds.MsSql => "SQL Server 2022", StateEngineIds.Postgres => "PostgreSQL 16", _ => "3.35" }, ran.Error);
+        Assert.Contains(engine switch { StateEngineIds.SqlServer => "SQL Server 2022", StateEngineIds.Postgres => "PostgreSQL 16", _ => "3.35" }, ran.Error);
         Assert.Contains(ran.Data["steps"]!.AsArray(), s => (string)s!["name"]! == "engine" && (string)s["status"]! == "failed");
     }
 
     [Theory]
-    [InlineData(StateEngineIds.MsSql, "16.0.1000", true, true)]
-    [InlineData(StateEngineIds.MsSql, "17.0.1000.7", true, true)]
-    [InlineData(StateEngineIds.MsSql, "18.0.1", true, false)]
-    [InlineData(StateEngineIds.MsSql, "15.0.2000", false, true)]
+    [InlineData(StateEngineIds.SqlServer, "16.0.1000", true, true)]
+    [InlineData(StateEngineIds.SqlServer, "17.0.1000.7", true, true)]
+    [InlineData(StateEngineIds.SqlServer, "18.0.1", true, false)]
+    [InlineData(StateEngineIds.SqlServer, "15.0.2000", false, true)]
     [InlineData(StateEngineIds.Postgres, "16.4", true, true)]
     [InlineData(StateEngineIds.Postgres, "17.2", true, true)]
     [InlineData(StateEngineIds.Postgres, "18.0", true, false)]
@@ -333,18 +334,18 @@ public sealed class StateVerbsTests : IDisposable
     {
         var db = _h.Provision(StateEngineIds.Sqlite);
 
-        var unknown = new StateVerbContext("tool", "the test tool", _ => new StateTarget(new StateSettings("oracle"), db.RealConnection), [Module("alpha")], StateScope.Install, ["repo"], "[--repo <directory>]");
+        var unknown = new StateVerbContext("tool", "the test tool", _ => new StateTarget(new StateSettings(EngineNames.Oracle), db.RealConnection), [Module("alpha")], StateScope.Install, ["repo"], "[--repo <directory>]");
         var ran = await RunAsync(unknown, "test");
         Assert.Equal(StateExit.Settings, ran.Exit);
-        Assert.Contains("sqlite, mssql or postgres", ran.Error);
+        Assert.Contains("sqlite, sqlserver or postgres", ran.Error);
 
-        var noConnection = new StateVerbContext("tool", "the test tool", _ => new StateTarget(new StateSettings("postgres"), db.RealConnection), [Module("alpha")], StateScope.Install, ["repo"], "[--repo <directory>]");
+        var noConnection = new StateVerbContext("tool", "the test tool", _ => new StateTarget(new StateSettings(EngineNames.Postgres), db.RealConnection), [Module("alpha")], StateScope.Install, ["repo"], "[--repo <directory>]");
         var none = await RunAsync(noConnection, "show");
         Assert.Equal(StateExit.Settings, none.Exit);
         Assert.Contains("state.connection", none.Error);
 
         var resolver = new SecretResolverChain([new EnvSecretProvider(_ => null)]);
-        var missingSecret = new StateVerbContext("tool", "the test tool", _ => new StateTarget(new StateSettings("postgres", "Host=127.0.0.1;Port=1;Username=u;Password=secret:nobody-has-this;Database=d"), db.RealConnection, () => resolver), [Module("alpha")], StateScope.Install, ["repo"], "[--repo <directory>]");
+        var missingSecret = new StateVerbContext("tool", "the test tool", _ => new StateTarget(new StateSettings(EngineNames.Postgres, "Host=127.0.0.1;Port=1;Username=u;Password=secret:nobody-has-this;Database=d"), db.RealConnection, () => resolver), [Module("alpha")], StateScope.Install, ["repo"], "[--repo <directory>]");
         var unresolved = await RunAsync(missingSecret, "test");
         Assert.Equal(StateExit.Settings, unresolved.Exit);
         Assert.Contains("nobody-has-this", unresolved.Error);
@@ -376,9 +377,9 @@ public sealed class StateVerbsTests : IDisposable
     public async Task Grants_prints_the_statements_for_the_products_modules()
     {
         var db = _h.Provision(StateEngineIds.Sqlite);
-        var context = new StateVerbContext("tool", "the test tool", args => new StateTarget(new StateSettings(args.Get("engine")), db.RealConnection), [Module("alpha")], StateScope.Install, ["engine"], "[--engine mssql|postgres]");
+        var context = new StateVerbContext("tool", "the test tool", args => new StateTarget(new StateSettings(args.Get("engine")), db.RealConnection), [Module("alpha")], StateScope.Install, ["engine"], "[--engine sqlserver|postgres]");
 
-        var ran = await RunAsync(context, "grants", "--login", "svc", "--engine", "postgres");
+        var ran = await RunAsync(context, "grants", "--login", "svc", "--engine", EngineNames.Postgres);
 
         Assert.Equal(0, ran.Exit);
         Assert.Contains("GRANT USAGE ON SCHEMA dbdatakit_alpha TO svc;", ran.Out);

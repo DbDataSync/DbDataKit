@@ -2,6 +2,7 @@ using System.Text.RegularExpressions;
 using DbDataKit.DataModel;
 using DbDataKit.DataModel.Storage;
 using DbDataKit.Semantic.Emit;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataKit.Connections.Descriptor.Tests;
 
@@ -62,7 +63,7 @@ public class EngineWitnessTests
         if (host is null) return;   // a source package without the repository around it
         var kinds = Regex.Matches(File.ReadAllText(host), @"new DbDataKit\.Connections\.(\w+)\.\1Provider\(").Select(m => m.Groups[1].Value.ToLowerInvariant()).ToHashSet();
         // FlightSql is a provider too, but a gateway reaching another gateway is not what the role means (descriptor note)
-        kinds.Remove("flightsql");
+        kinds.Remove(EngineNames.FlightSql);
         Assert.NotEmpty(kinds);
         Matches(EngineRoles.GatewaySource, kinds.Select(k => Registry.Engines.Single(e => e.Provider == k || e.Id == k).Id), "a provider registered by GatewaySources");
     }

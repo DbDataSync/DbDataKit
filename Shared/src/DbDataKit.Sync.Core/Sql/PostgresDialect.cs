@@ -18,7 +18,7 @@ public sealed class PostgresDialect : SqlDialect
 
     private PostgresDialect() { }
 
-    private static readonly ISqlDialect Shared = DialectCatalog.Builtin.Get("postgres");
+    private static readonly ISqlDialect Shared = DialectCatalog.Builtin.Get(EngineNames.Postgres);
 
     public override string QuoteIdentifier(string identifier) => SharedQuoting.Quote(Shared, identifier);
 

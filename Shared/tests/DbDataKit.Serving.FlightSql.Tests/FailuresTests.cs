@@ -1,5 +1,6 @@
 using DbDataKit.Connections;
 using Grpc.Core;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataKit.Serving.FlightSql.Tests;
 
@@ -20,7 +21,7 @@ public class FailuresTests
     [Fact]
     public void A_classified_failure_reaches_the_client_as_its_fixed_sentence_and_never_as_the_drivers_text()
     {
-        var failure = new ConnectionFailure(ConnectionFailureKind.Login, "18456", "sqlserver");
+        var failure = new ConnectionFailure(ConnectionFailureKind.Login, "18456", EngineNames.SqlServer);
 
         foreach (var cause in new Exception[] { new ConnectionFailureException(failure), new ServingBackendException(failure) })
         {

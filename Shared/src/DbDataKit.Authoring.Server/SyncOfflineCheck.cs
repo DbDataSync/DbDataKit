@@ -65,11 +65,11 @@ public static class SyncOfflineCheck
     /// <summary>The Sync dialect of each built-in engine, under the name a connection file gives it.</summary>
     private static readonly Dictionary<string, Sql.SqlDialect> BuiltInEngines = new(StringComparer.Ordinal)
     {
-        ["sqlserver"] = Sql.MsSqlDialect.Instance,
-        ["postgres"] = Sql.PostgresDialect.Instance,
-        ["mysql"] = Sql.MySqlDialect.Instance,
-        ["oracle"] = Sql.OracleDialect.Instance,
-        ["duckdb"] = Sql.DuckDbDialect.Instance,
+        [EngineNames.SqlServer] = Sql.MsSqlDialect.Instance,
+        [EngineNames.Postgres] = Sql.PostgresDialect.Instance,
+        [EngineNames.MySql] = Sql.MySqlDialect.Instance,
+        [EngineNames.Oracle] = Sql.OracleDialect.Instance,
+        [EngineNames.DuckDb] = Sql.DuckDbDialect.Instance,
     };
 
     /// <summary>The readers and writers of Sync's generic drivers, which every engine's driver and every <c>driver.yaml</c> offers. Any other kind is an
@@ -216,10 +216,10 @@ public static class SyncOfflineCheck
         /// behind it, or a driver's id, which is a <c>driver.yaml</c> of the draft or a driver the check cannot read.</summary>
         private ConnectionInfo Resolve(string engine, string? dialectName)
         {
-            var ansi = DialectCatalog.Builtin.Get("ansi");
+            var ansi = DialectCatalog.Builtin.Get(EngineNames.Ansi);
             if (BuiltInEngines.TryGetValue(engine, out var builtIn))
                 return new(engine, builtIn, builtIn.ReadColumnType, FilterReader.Of(DialectCatalog.Builtin.Get(engine)), $"the {engine} driver's type map", null);
-            if (engine == "flightsql")
+            if (engine == EngineNames.FlightSql)
             {
                 if (dialectName is null)
                     return new(engine, Sql.AnsiDialect.Instance, native => Sql.FlightSqlTypes.Read(Sql.AnsiDialect.Instance, native), FilterReader.Of(ansi),

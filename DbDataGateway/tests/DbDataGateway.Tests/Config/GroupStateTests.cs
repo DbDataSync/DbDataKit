@@ -20,6 +20,7 @@ using DbDataGateway.Server.State;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataGateway.Tests.Config;
 
@@ -72,7 +73,7 @@ public sealed class GroupStateTests : IAsyncLifetime
         var refused = Assert.Throws<GatewayConfigException>(() => Instance(Path.Combine(_root, "one"), Sqlite));
         Assert.Contains("The state engine is `sqlite`", refused.Message);
         Assert.Contains("SQLite is no longer a service's state engine", refused.Message);
-        Assert.Contains("`postgres` or `mssql`", refused.Message);
+        Assert.Contains("`postgres` or `sqlserver`", refused.Message);
         Assert.False(File.Exists(Path.Combine(_root, "one", "state.db")));
     }
 
@@ -149,7 +150,7 @@ public sealed class GroupStateTests : IAsyncLifetime
     private static (string[] State, Action Drop, string Engine) ScratchState()
     {
         var database = TestStateDatabase.Create(TestEngines.AnyServer);
-        var engine = database.EngineId == TestEngines.MsSql ? "mssql" : "postgres";
+        var engine = database.EngineId == TestEngines.SqlServer ? EngineNames.SqlServer : EngineNames.Postgres;
         Scratches[database.RealConnection] = database;
         return ([$"--Gateway:State:Engine={database.Engine}", $"--Gateway:State:Connection={database.RealConnection}"], () =>
         {
@@ -168,7 +169,7 @@ public sealed class GroupStateTests : IAsyncLifetime
     /// </summary>
     private static string DataSourceLogin(string engine, string database)
     {
-        if (engine != "postgres") return database;
+        if (engine != EngineNames.Postgres) return database;
         var login = database + ";SSL Mode=Require";
         try { using var probe = Scratches[database].OpenConnection(login); }
         catch (Exception ex) when (ex is Npgsql.NpgsqlException or InvalidOperationException or System.Security.Authentication.AuthenticationException)
@@ -383,7 +384,7 @@ public sealed class GroupStateTests : IAsyncLifetime
             foreach (var dir in dirs)
             {
                 Directory.CreateDirectory(Path.Combine(GatewayConfigFile.DirectoryIn(dir), "connections"));
-                File.WriteAllText(Path.Combine(GatewayConfigFile.DirectoryIn(dir), "connections", "sales-ro.yaml"), Conn.Yaml("sales-ro", "duckdb", "Data Source=" + data));
+                File.WriteAllText(Path.Combine(GatewayConfigFile.DirectoryIn(dir), "connections", "sales-ro.yaml"), Conn.Yaml("sales-ro", EngineNames.DuckDb, "Data Source=" + data));
             }
 
             var (a, managementA, _) = await ServingInstance(dirs[0], poll);
@@ -569,7 +570,7 @@ public sealed class GroupStateTests : IAsyncLifetime
             var reference = (string)login["reference"]!;
             // plan 30 PB02: the secret the data source names is bound in production before the data source is written (its own secret, so the client binds it)
             await Call(HttpMethod.Put, "/api/v1/bindings/prod/data-source/sales-ro", new { slots = new Dictionary<string, string> { [reference["secret:".Length..]] = reference["secret:".Length..] } });
-            var source = $"schema: connection/1\nname: sales-ro\nengine: {(engine == "mssql" ? "sqlserver" : "postgres")}\naccess: readonly\nconnection_string_secret: '{reference}'\n";
+            var source = $"schema: connection/1\nname: sales-ro\nengine: {(engine == EngineNames.SqlServer ? EngineNames.SqlServer : EngineNames.Postgres)}\naccess: readonly\nconnection_string_secret: '{reference}'\n";
             var written = JsonNode.Parse(await (await Call(HttpMethod.Put, "/api/v1/data-sources/sales-ro", new { text = source, expected_version = (string?)null })).Content.ReadAsStringAsync())!;
             Assert.True((bool)written["group"]!);
             await Call(HttpMethod.Put, "/api/v1/semantic-models/sales_catalog", new { catalog, sources = new Dictionary<string, string> { ["sqlserver_sales"] = "sales-ro" }, expected_version = (int?)null });
@@ -624,7 +625,7 @@ public sealed class GroupStateTests : IAsyncLifetime
         {
             string[] poll = [.. state, "--Gateway:DefinitionPollSeconds=1"];
             var database = state[1]["--Gateway:State:Connection=".Length..];
-            var storageEngine = engine == "mssql" ? "sqlserver" : "postgres";
+            var storageEngine = engine == EngineNames.SqlServer ? EngineNames.SqlServer : EngineNames.Postgres;
             static string Territories(string? rule) => $$"""
                 schemaVersion: 1
                 name: territories
@@ -666,7 +667,7 @@ public sealed class GroupStateTests : IAsyncLifetime
                 Assert.True(response.StatusCode == expect, $"{method} {path}: {response.StatusCode} {text}");
                 return JsonNode.Parse(text)!;
             }
-            var reference = (string)(await Call(HttpMethod.Put, "/api/v1/secrets/mdm-write", new { value = engine == "postgres" ? database + ";SSL Mode=Require" : database }))["reference"]!;
+            var reference = (string)(await Call(HttpMethod.Put, "/api/v1/secrets/mdm-write", new { value = engine == EngineNames.Postgres ? database + ";SSL Mode=Require" : database }))["reference"]!;
             // plan 30 PB02: the secret the data source names is bound in production before the data source is written (its own secret, so the client binds it)
             await Call(HttpMethod.Put, "/api/v1/bindings/prod/data-source/mdm", new { slots = new Dictionary<string, string> { [reference["secret:".Length..]] = reference["secret:".Length..] } });
             await Call(HttpMethod.Put, "/api/v1/data-sources/mdm", new { text = $"schema: connection/1\nname: mdm\nengine: {storageEngine}\nconnection_string_secret: '{reference}'\n", expected_version = (string?)null });
@@ -727,7 +728,7 @@ public sealed class GroupStateTests : IAsyncLifetime
     {
         var model = DbDataKit.DataModel.DataModelLoader.Load(modelText).Model!;
         await using System.Data.Common.DbConnection db = OpenScratch(database);
-        await DbDataKit.DataModel.Storage.ModelStorage.CreateAsync(db, DbDataKit.DataModel.Storage.ModelStorage.Plan(model, engine == "mssql" ? "sqlserver" : "postgres", model.Name));
+        await DbDataKit.DataModel.Storage.ModelStorage.CreateAsync(db, DbDataKit.DataModel.Storage.ModelStorage.Plan(model, engine == EngineNames.SqlServer ? EngineNames.SqlServer : EngineNames.Postgres, model.Name));
     }
 
     /// <summary>
@@ -748,7 +749,7 @@ public sealed class GroupStateTests : IAsyncLifetime
             Assert.True(response.IsSuccessStatusCode, $"{path}: {response.StatusCode} {await response.Content.ReadAsStringAsync()}");
             return JsonNode.Parse(await response.Content.ReadAsStringAsync())!;
         }
-        var storageEngine = engine == "mssql" ? "sqlserver" : "postgres";
+        var storageEngine = engine == EngineNames.SqlServer ? EngineNames.SqlServer : EngineNames.Postgres;
         var name = DbDataKit.DataModel.DataModelLoader.Load(modelText).Model!.Name;
         var reference = (string)(await Manage(HttpMethod.Put, "/api/v1/secrets/mdm-write", new { value = DataSourceLogin(engine, database) }))["reference"]!;
         // plan 30 PB02: the secret the data source names is bound in production before the data source is written (its own secret, so the client binds it)

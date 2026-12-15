@@ -1,6 +1,7 @@
 using ServerFacts = DbDataKit.Metadata.ServerFacts;
 using DbDataBuild.Core;
 using DbDataBuild.Models.Yaml;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Models;
 
@@ -90,7 +91,7 @@ public static class DialectLockFile
     {
         var baseProfile = userDialects.TryGetValue(entry.Dialect, out var own) ? own : DialectProfiles.BuiltIn.GetValueOrDefault(entry.Dialect);
         if (baseProfile == null) { problems = [$"the dialect `{entry.Dialect}` is neither a built-in nor declared under `dialects:`"]; return null; }
-        baseProfile = DialectProfiles.ForDriver("flightsql", baseProfile);
+        baseProfile = DialectProfiles.ForDriver(EngineNames.FlightSql, baseProfile);
         var (profile, found) = DialectProfiles.Build(baseProfile.Name, baseProfile, null, entry.Quote, entry.Parameters, entry.Ping, entry.Catalog, entry.IdentifierCase, entry.Limit, null);
         problems = found;
         return profile == null ? null : profile with { Extends = baseProfile.Extends };

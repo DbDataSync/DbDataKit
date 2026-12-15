@@ -4,6 +4,7 @@ using DbDataBuild.Execution;
 using DbDataBuild.State;
 using DbDataBuild.Targets.DuckDb;
 using static DbDataBuild.Tests.Unit.TestSupport;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;
 
@@ -118,7 +119,7 @@ public class MetadataDependencyTests
         Assert.Equal(["connection", "subject", "depends_on", "depends_on_category", "depends_on_kind", "depth"], TrackingSchema.Table("metadata_dependency").Columns.Select(c => c.Name));
         Assert.True(TrackingSchema.Table("metadata_dependency").Columns.Single(c => c.Name == "depends_on_kind").Nullable);        // a macro or an unknown table is no model, so it has no model kind
         Assert.False(TrackingSchema.Table("metadata_dependency").Columns.Single(c => c.Name == "depends_on_category").Nullable);
-        foreach (var target in new[] { "sqlserver", "postgres" })
+        foreach (var target in new[] { EngineNames.SqlServer, EngineNames.Postgres })
         {
             var script = TrackingDdl.Render(TrackingDdl.For(target).InitScript("dbdatabuild", "x"));
             Assert.Contains("metadata_dependency", script);

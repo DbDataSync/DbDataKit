@@ -6,6 +6,7 @@ using DbDataBuild.Planning;
 using DbDataBuild.State;
 using DbDataBuild.Targets;
 using DbDataBuild.Targets.Ddl;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;
 
@@ -22,7 +23,7 @@ public class StructureDecisionGoldenTests
         {
             var data = new TheoryData<string, string>();
             foreach (var template in new[] { "adventureworks", "chinook", "fan_in_fan_out", "macro_examples", "retail", "starter" })
-                foreach (var engine in new[] { "sqlserver", "postgres" })
+                foreach (var engine in new[] { EngineNames.SqlServer, EngineNames.Postgres })
                     data.Add(template, engine);
             return data;
         }
@@ -42,7 +43,7 @@ public class StructureDecisionGoldenTests
     private static void Run(string template, string engine, string root)
     {
         Assert.Equal(0, CliApp.Run(["project", "create", template, root], TextWriter.Null, TextWriter.Null));
-        if (engine == "postgres")
+        if (engine == EngineNames.Postgres)
         {
             var original = File.ReadAllText(Path.Combine(root, "dbdatabuild.yml"));
             var parameters = original.IndexOf("\nparameters:\n", StringComparison.Ordinal) is var at and >= 0 ? original[(at + 1)..original.IndexOf("\npolicy:", at, StringComparison.Ordinal)] : "";

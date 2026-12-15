@@ -9,23 +9,23 @@ public class DialectTests
 
     [Fact]
     public void Catalog_contains_all_builtins()
-        => Assert.Equal(["ansi", "duckdb", "fabric", "flightsql", "mysql", "oracle", "postgres", "sqlserver"], DialectCatalog.Builtin.Ids);
+        => Assert.Equal([EngineNames.Ansi, EngineNames.DuckDb, EngineNames.Fabric, EngineNames.FlightSql, EngineNames.MySql, EngineNames.Oracle, EngineNames.Postgres, EngineNames.SqlServer], DialectCatalog.Builtin.Ids);
 
     [Theory]
-    [InlineData("sqlserver", "a]b", "[a]]b]")]
-    [InlineData("postgres", "a\"b", "\"a\"\"b\"")]
-    [InlineData("mysql", "a`b", "`a``b`")]
-    [InlineData("oracle", "ab", "\"ab\"")]
-    [InlineData("duckdb", "x y", "\"x y\"")]
+    [InlineData(EngineNames.SqlServer, "a]b", "[a]]b]")]
+    [InlineData(EngineNames.Postgres, "a\"b", "\"a\"\"b\"")]
+    [InlineData(EngineNames.MySql, "a`b", "`a``b`")]
+    [InlineData(EngineNames.Oracle, "ab", "\"ab\"")]
+    [InlineData(EngineNames.DuckDb, "x y", "\"x y\"")]
     public void Quote_doubles_the_closer(string engine, string name, string expected)
         => Assert.Equal(expected, D(engine).Quote(name));
 
     [Theory]
-    [InlineData("sqlserver")]
-    [InlineData("postgres")]
-    [InlineData("mysql")]
-    [InlineData("duckdb")]
-    [InlineData("fabric")]
+    [InlineData(EngineNames.SqlServer)]
+    [InlineData(EngineNames.Postgres)]
+    [InlineData(EngineNames.MySql)]
+    [InlineData(EngineNames.DuckDb)]
+    [InlineData(EngineNames.Fabric)]
     public void Hostile_names_round_trip_through_quote_and_split(string engine)
     {
         var d = D(engine);
@@ -37,8 +37,8 @@ public class DialectTests
     }
 
     [Theory]
-    [InlineData("sqlserver")]
-    [InlineData("postgres")]
+    [InlineData(EngineNames.SqlServer)]
+    [InlineData(EngineNames.Postgres)]
     public void Control_characters_are_refused(string engine)
     {
         var d = D(engine);
@@ -52,45 +52,45 @@ public class DialectTests
     [Fact]
     public void Oracle_cannot_quote_a_double_quote_and_mysql_trailing_space()
     {
-        Assert.Throws<ArgumentException>(() => D("oracle").Quote("a\"b"));
-        Assert.Throws<ArgumentException>(() => D("mysql").Quote("a "));
+        Assert.Throws<ArgumentException>(() => D(EngineNames.Oracle).Quote("a\"b"));
+        Assert.Throws<ArgumentException>(() => D(EngineNames.MySql).Quote("a "));
     }
 
     [Theory]
-    [InlineData("sqlserver", "a.[b")]
-    [InlineData("sqlserver", "a..b")]
-    [InlineData("sqlserver", "a.")]
-    [InlineData("postgres", "\"a")]
-    [InlineData("postgres", "\"a\"b")]
+    [InlineData(EngineNames.SqlServer, "a.[b")]
+    [InlineData(EngineNames.SqlServer, "a..b")]
+    [InlineData(EngineNames.SqlServer, "a.")]
+    [InlineData(EngineNames.Postgres, "\"a")]
+    [InlineData(EngineNames.Postgres, "\"a\"b")]
     public void Split_rejects_malformed(string engine, string text)
         => Assert.Throws<FormatException>(() => D(engine).SplitQualifiedName(text));
 
     [Fact]
     public void Split_handles_plain_and_mixed()
     {
-        Assert.Equal(["db", "dbo", "T"], D("sqlserver").SplitQualifiedName("db.[dbo] . T"));
-        Assert.Equal(["a.b", "c"], D("postgres").SplitQualifiedName("\"a.b\".c"));
+        Assert.Equal(["db", "dbo", "T"], D(EngineNames.SqlServer).SplitQualifiedName("db.[dbo] . T"));
+        Assert.Equal(["a.b", "c"], D(EngineNames.Postgres).SplitQualifiedName("\"a.b\".c"));
     }
 
     [Fact]
     public void IsSafeUnquoted_considers_fold_reserved_and_temp()
     {
-        Assert.True(D("postgres").IsSafeUnquoted("orders"));
-        Assert.False(D("postgres").IsSafeUnquoted("Orders"));
-        Assert.False(D("postgres").IsSafeUnquoted("select"));
-        Assert.False(D("postgres").IsSafeUnquoted("a b"));
-        Assert.True(D("oracle").IsSafeUnquoted("ORDERS"));
-        Assert.False(D("oracle").IsSafeUnquoted("orders"));
-        Assert.True(D("sqlserver").IsSafeUnquoted("#tmp"));
-        Assert.False(D("postgres").IsSafeUnquoted("#tmp"));
+        Assert.True(D(EngineNames.Postgres).IsSafeUnquoted("orders"));
+        Assert.False(D(EngineNames.Postgres).IsSafeUnquoted("Orders"));
+        Assert.False(D(EngineNames.Postgres).IsSafeUnquoted("select"));
+        Assert.False(D(EngineNames.Postgres).IsSafeUnquoted("a b"));
+        Assert.True(D(EngineNames.Oracle).IsSafeUnquoted("ORDERS"));
+        Assert.False(D(EngineNames.Oracle).IsSafeUnquoted("orders"));
+        Assert.True(D(EngineNames.SqlServer).IsSafeUnquoted("#tmp"));
+        Assert.False(D(EngineNames.Postgres).IsSafeUnquoted("#tmp"));
     }
 
     [Theory]
-    [InlineData("sqlserver", "@p0", "@x")]
-    [InlineData("oracle", ":p0", ":x")]
-    [InlineData("postgres", "$1", "$1")]
-    [InlineData("mysql", "?", "?")]
-    [InlineData("duckdb", "$1", "$1")]
+    [InlineData(EngineNames.SqlServer, "@p0", "@x")]
+    [InlineData(EngineNames.Oracle, ":p0", ":x")]
+    [InlineData(EngineNames.Postgres, "$1", "$1")]
+    [InlineData(EngineNames.MySql, "?", "?")]
+    [InlineData(EngineNames.DuckDb, "$1", "$1")]
     public void Parameter_names(string engine, string byIndex, string byName)
     {
         Assert.Equal(byIndex, D(engine).ParameterName(0));
@@ -100,7 +100,7 @@ public class DialectTests
     [Fact]
     public void Row_limits()
     {
-        var ms = D("sqlserver");
+        var ms = D(EngineNames.SqlServer);
         Assert.Equal("TOP (10) ", ms.RowLimit(RowLimitStyle.TopN, 10).SelectPrefix);
         var ties = ms.RowLimit(RowLimitStyle.TopN, 10, tieSafe: true);
         Assert.Equal("TOP (10) WITH TIES ", ties.SelectPrefix);
@@ -109,30 +109,30 @@ public class DialectTests
         Assert.Throws<ArgumentException>(() => ms.RowLimit(RowLimitStyle.TopN, 10, 5));
         Assert.Throws<ArgumentException>(() => ms.RowLimit(RowLimitStyle.LimitOffset, 10));
 
-        var pg = D("postgres");
+        var pg = D(EngineNames.Postgres);
         Assert.Equal(" LIMIT 10 OFFSET 5", pg.RowLimit(RowLimitStyle.LimitOffset, 10, 5).Suffix);
         Assert.Equal(" LIMIT 10", pg.RowLimit(RowLimitStyle.LimitOffset, 10).Suffix);
         var pgTies = pg.RowLimit(RowLimitStyle.OffsetFetch, 3, tieSafe: true);
         Assert.EndsWith("WITH TIES", pgTies.Suffix);
-        var my = D("mysql").RowLimit(RowLimitStyle.LimitOffset, 3, tieSafe: true);
+        var my = D(EngineNames.MySql).RowLimit(RowLimitStyle.LimitOffset, 3, tieSafe: true);
         Assert.False(my.TieSafe);
         Assert.NotNull(my.Note);
     }
 
     [Theory]
-    [InlineData("sqlserver", "it's", "'it''s'")]
-    [InlineData("sqlserver", "é", "N'é'")]
-    [InlineData("postgres", "a\\b'c", "'a\\b''c'")]
-    [InlineData("mysql", "a\\b'c", "'a\\\\b''c'")]
-    [InlineData("mysql", "trail\\", "'trail\\\\'")]
-    [InlineData("oracle", "x", "'x'")]
+    [InlineData(EngineNames.SqlServer, "it's", "'it''s'")]
+    [InlineData(EngineNames.SqlServer, "é", "N'é'")]
+    [InlineData(EngineNames.Postgres, "a\\b'c", "'a\\b''c'")]
+    [InlineData(EngineNames.MySql, "a\\b'c", "'a\\\\b''c'")]
+    [InlineData(EngineNames.MySql, "trail\\", "'trail\\\\'")]
+    [InlineData(EngineNames.Oracle, "x", "'x'")]
     public void String_literals_escape(string engine, string value, string expected)
         => Assert.Equal(expected, D(engine).Literal(value, CanonicalType.String()));
 
     [Fact]
     public void Other_literals()
     {
-        var ms = D("sqlserver"); var pg = D("postgres");
+        var ms = D(EngineNames.SqlServer); var pg = D(EngineNames.Postgres);
         Assert.Equal("NULL", pg.Literal(null, CanonicalType.Of(CanonicalKind.Int32)));
         Assert.Equal("1", ms.Literal(true, CanonicalType.Of(CanonicalKind.Boolean)));
         Assert.Equal("TRUE", pg.Literal(true, CanonicalType.Of(CanonicalKind.Boolean)));
@@ -153,13 +153,13 @@ public class DialectTests
     [Fact]
     public void Capabilities_reflect_data()
     {
-        Assert.True(D("sqlserver").Caps.HasFlag(EngineCaps.Merge));
-        Assert.False(D("postgres").Caps.HasFlag(EngineCaps.Merge));
-        Assert.True(D("postgres").Caps.HasFlag(EngineCaps.UpsertOnConflict));
-        Assert.False(D("fabric").Caps.HasFlag(EngineCaps.IdentityInsert));
-        Assert.True(D("sqlserver").Caps.HasFlag(EngineCaps.IdentityInsert));
-        Assert.IsType<FabricDialect>(D("fabric"));
-        Assert.IsType<SqlServerDialect>(D("sqlserver"));
+        Assert.True(D(EngineNames.SqlServer).Caps.HasFlag(EngineCaps.Merge));
+        Assert.False(D(EngineNames.Postgres).Caps.HasFlag(EngineCaps.Merge));
+        Assert.True(D(EngineNames.Postgres).Caps.HasFlag(EngineCaps.UpsertOnConflict));
+        Assert.False(D(EngineNames.Fabric).Caps.HasFlag(EngineCaps.IdentityInsert));
+        Assert.True(D(EngineNames.SqlServer).Caps.HasFlag(EngineCaps.IdentityInsert));
+        Assert.IsType<FabricDialect>(D(EngineNames.Fabric));
+        Assert.IsType<SqlServerDialect>(D(EngineNames.SqlServer));
     }
 
     [Fact]
@@ -183,7 +183,7 @@ public class DialectTests
     [Fact]
     public void Project_dialect_extends_builtin_and_keeps_compiled_class()
     {
-        var c = DialectCatalog.Builtin.With(Min.Replace("ansi", "sqlserver") + "identifier: { max_length: 30 }\n");
+        var c = DialectCatalog.Builtin.With(Min.Replace(EngineNames.Ansi, EngineNames.SqlServer) + "identifier: { max_length: 30 }\n");
         var d = c.Get("x");
         Assert.IsType<SqlServerDialect>(d);
         Assert.Equal(30, d.Identifiers.MaxLength);

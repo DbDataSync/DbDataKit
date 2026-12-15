@@ -85,8 +85,8 @@ public static class DraftStorage
 
     private static TableDdl DdlFor(string engine) => engine switch
     {
-        "sqlserver" => new TSqlTableDdl("sqlserver"),
-        "postgres" => new PostgresTableDdl(),
+        EngineNames.SqlServer => new TSqlTableDdl(EngineNames.SqlServer),
+        EngineNames.Postgres => new PostgresTableDdl(),
         _ => throw new StorageException($"Models are stored on SQL Server (`sqlserver`) and PostgreSQL (`postgres`); `{engine}` is not one of them yet."),
     };
 }

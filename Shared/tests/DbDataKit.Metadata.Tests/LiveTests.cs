@@ -32,8 +32,8 @@ public class LiveTests
     }
 
     [Theory]
-    [InlineData("DBDATAKIT_TEST_METADATA_SQLSERVER", "DBDATAKIT_TEST_METADATA_SQLSERVER_PROVIDER", "Microsoft.Data.SqlClient", "sqlserver")]
-    [InlineData("DBDATAKIT_TEST_METADATA_POSTGRES", "DBDATAKIT_TEST_METADATA_POSTGRES_PROVIDER", "Npgsql", "postgres")]
+    [InlineData("DBDATAKIT_TEST_METADATA_SQLSERVER", "DBDATAKIT_TEST_METADATA_SQLSERVER_PROVIDER", "Microsoft.Data.SqlClient", EngineNames.SqlServer)]
+    [InlineData("DBDATAKIT_TEST_METADATA_POSTGRES", "DBDATAKIT_TEST_METADATA_POSTGRES_PROVIDER", "Npgsql", EngineNames.Postgres)]
     public async Task Provider_readers_against_a_real_server(string connectionVariable, string providerVariable, string defaultProvider, string engine)
     {
         string? connectionString = Env(connectionVariable);
@@ -46,7 +46,7 @@ public class LiveTests
         await using var connection = factory!.CreateConnection()!;
         connection.ConnectionString = connectionString;
         await connection.OpenAsync();
-        ICatalogReader reader = engine == "sqlserver" ? new SqlServerCatalogReader(connection) : new PostgresCatalogReader(connection);
+        ICatalogReader reader = engine == EngineNames.SqlServer ? new SqlServerCatalogReader(connection) : new PostgresCatalogReader(connection);
 
         var tables = new List<TableRef>();
         await foreach (var t in reader.ListTablesAsync()) { tables.Add(t); if (tables.Count >= 10) break; }

@@ -36,7 +36,7 @@ public sealed record RunnerSettings(string Directory, Uri Listen)
     /// <summary>The variable that names the server's directory for every command (a container sets it once, so <c>docker exec</c> reaches the same files the server uses): <c>DBDATAKIT_DATA_RUNNER</c>, or the folder <c>runner</c> under <c>DBDATAKIT_DATA</c>.</summary>
     public static string DirectoryVariable => SuiteEnvironment.FolderVariable(ServiceName);
 
-    /// <summary>The state engine (<c>mssql</c> or <c>postgres</c>; unset, the <c>state:</c> section of <c>server.yaml</c> names it): <c>DBDATAKIT_STATE_RUNNER_ENGINE</c>, else <c>DBDATAKIT_STATE_ENGINE</c>.</summary>
+    /// <summary>The state engine (<c>sqlserver</c> or <c>postgres</c>; unset, the <c>state:</c> section of <c>server.yaml</c> names it): <c>DBDATAKIT_STATE_RUNNER_ENGINE</c>, else <c>DBDATAKIT_STATE_ENGINE</c>.</summary>
     public static string StateEngineVariable => SuiteEnvironment.StateEngineVariableOf(ServiceName);
 
     /// <summary>The connection string of a server engine; a <c>secret:</c> or <c>env:</c> reference in it is resolved when the state is opened: <c>DBDATAKIT_STATE_RUNNER_CONNECTION</c>, else <c>DBDATAKIT_STATE_CONNECTION</c>.</summary>

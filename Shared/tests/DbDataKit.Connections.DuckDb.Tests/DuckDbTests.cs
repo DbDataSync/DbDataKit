@@ -1,6 +1,7 @@
 using System.Data.Common;
 using DbDataKit.Secrets;
 using DuckDB.NET.Data;
+using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataKit.Connections.DuckDb.Tests;
 
@@ -16,7 +17,7 @@ public class DuckDbTests
 {
     private static ConnectionContext Ctx(string db, AccessMode access = AccessMode.Readonly, LoginRole role = LoginRole.Default) => new()
     {
-        Definition = new ConnectionDefinition { Name = "d", Engine = "duckdb", Access = access, Address = new AddressSpec { Database = db } },
+        Definition = new ConnectionDefinition { Name = "d", Engine = EngineNames.DuckDb, Access = access, Address = new AddressSpec { Database = db } },
         Role = role,
     };
 
@@ -75,7 +76,7 @@ public class DuckDbTests
     public void Host_port_and_credentials_are_refused()
     {
         var p = new DuckDbProvider();
-        var withHost = new ConnectionContext { Definition = new ConnectionDefinition { Name = "d", Engine = "duckdb", Address = new AddressSpec { Host = "h", Database = "x" } } };
+        var withHost = new ConnectionContext { Definition = new ConnectionDefinition { Name = "d", Engine = EngineNames.DuckDb, Address = new AddressSpec { Host = "h", Database = "x" } } };
         Assert.Throws<ConnectionPolicyException>(() => p.Composer.Compose(withHost));
         var login = new ResolvedLogin(LoginRole.Default, AuthMode.Sql, "t") { UserName = "u", Password = SecretValue.From("p") };
         var ctx = new ConnectionContext { Definition = Ctx("x").Definition, Login = login };
