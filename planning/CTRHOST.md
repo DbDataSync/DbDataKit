@@ -86,22 +86,6 @@ The host could start SQL Server as its state database, as it starts PostgreSQL (
 
 ## Proposed decisions
 
-### CTRHOST-P47: `state reset` stores the password from a short-lived container of the service's image (awaiting the owner)
-
-An administrator changed the Runner's state password by hand, and the Runner now stops at its state step every few seconds with "password
-authentication failed". `sudo dbdatakit state reset runner` stops the Runner, starts `dbdatakit-runner-state-reset` from the Runner's image
-(`sleep infinity`, the Runner's host folder, volume and endpoint, no network), gives the login a new password, runs the Runner's own `secret set
---stdin` there, removes that container and starts the Runner. `docs/architecture.md`, "How our code calls our code", names the host running the
-service's own command to store its state password "inside a service's container"; this container is a second one of the same image.
-
-- A (built): the short-lived container. The step never depends on when the Runner happens to be up.
-- B: run `secret set` in the Runner's own container while it is up between two failed starts. No new container, and the architecture's sentence
-  stays as it is; the step fails whenever the Runner stops first, and the administrator runs the command again.
-
-`dbdatakit state password <service>` for an external server uses the same container when the service's container does not run.
-
-Recommendation: A, with the architecture's sentence widened to "inside a service's container, or a short-lived one of its image".
-
 ### CTRHOST-P49: the host learns each service's instance id from the service and keeps it in memory (awaiting the owner)
 
 A machine runs the console and a Runner; another machine's Runner joined the same console and is listed at `https://runner:7840` too. The host
