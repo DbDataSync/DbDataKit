@@ -153,8 +153,10 @@ Each service's program only runs and configures its service. Everything else is 
   volume, a network for each pair of services that call each other), joins them to the console, gives each container an endpoint to the host and a
   key of its own, derived from the host's master key, and gives each service a login to its state database, in a PostgreSQL the host starts or on an
   external server, with the password kept only in the service's own secret store. It also starts the sandboxed runs the Runner and the Workspace ask
-  for through their endpoints. `install.sh` installs it as one systemd unit, with the release's images pinned by digest. The host on Windows with wslc
-  and upgrades by image are planned; the per-service installers go away once the container install works on Windows too.
+  for through their endpoints. `install.sh` installs it as one systemd unit, with the release's images pinned by digest, and starts the suite on a PostgreSQL
+  the host runs unless told to use another database. `dbdatakit upgrade` moves the services to a new release's images and keeps a way back to the old
+  images and state until the administrator drops it. The host on Windows with wslc, and upgrades the console asks for, are planned; the
+  per-service installers go away once the container install works on Windows too.
 - **Planned.** The Workspace service runs with an outbound allow-list of package sources and git remotes only.
 - **Planned.** DDL (creating, altering or dropping tables) runs as a Runner task that a person starts from the console. The control service starts it
   on the Runner after the person approves the exact statements. Today the Runner accepts these tasks only when the Workspace service starts them; that
