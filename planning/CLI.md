@@ -48,9 +48,9 @@ naming where it went (answer from the owner, 2026-11-28: "Yes to P1, but I'd lik
 reduce legacy designs and confusion"). A person or a script reaches operations through the console: its screens, its MCP endpoint, its agent. CLI-6
 removes the verbs marked remove and the three programs.
 
-Totals: keep 133, operation 141, remove 40, of 314.
+Totals: keep 120, operation 141, remove 53, of 314.
 
-### dbdatakit (the console and the identity home): keep 37, operation 20, remove 9
+### dbdatakit (the console and the identity home): keep 24, operation 20, remove 22
 
 Keep:
 
@@ -59,9 +59,6 @@ Keep:
 - `user invite` [Dockerfile, `suite-scripts.ps1`, person, tests]: how a container or a scripted install invites its
   first people; the same act is also the users operation of AGENTTOOLS-7.
 - `state export|import|backup|restore|verify|move|show|test|grants|init` (10) [person, tests; `state move` by the console's state page].
-- `identity run`, `identity state-export|state-import|state-backup|state-restore|state-verify|state-move|state-show|state-test|state-grants|state-init`
-  (11) [person, tests]: the identity home is a service of its own.
-- `identity client-add`, `identity invite` [person, tests]: registering the first console with a home and inviting its first person.
 - `service install|uninstall|status|start|stop|restart|check|unit` (8) [person, the single-server tests, tests].
 - `health check` [Dockerfile `HEALTHCHECK`, person, tests].
 
@@ -77,6 +74,7 @@ Operation:
 
 Remove:
 
+- `identity run`, `identity state-export|state-import|state-backup|state-restore|state-verify|state-move|state-show|state-test|state-grants|state-init` (11), and `identity client-add`, `identity invite` [person, tests]: the identity home on its own leaves; the home is the Gateway group's identity module, the console registers with it through its join (IDENTITY-1, IDENTITY-4).
 - `identity pair`, `identity clients`, `identity unpair` [person, tests]: the identity home's pairing by code leaves with the old pairing everywhere else (INSTALLER-20).
 
 - `bundle init`, `bundle show` [install `install.sh`, person, tests]: the bundle leaves with the old pairing (INSTALLER-19 answers `bundle init`
@@ -306,30 +304,7 @@ the programs that run the services may become fewer.
 The plan CONTAINERS settles this the other way (owner, 2026-12-06): one program per service, each in an image of its own built on one base image
 with its own user and entry point (`dbdatakit-console`, `dbdatakit-workspace`, `dbdatakit-runner`, `dbdatakit-gateway`, the programs' names today), and `dbdatakit`
 is the host service. Its open questions are answered there: one version per install comes from the images; install folders, firewall rules by
-program path and images per role give way to the images and the Windows front. What is left is the identity home's program, below.
-
-### The identity home on its own
-
-**What.** `dbdatakit identity run` starts the identity home as a service of its own, with its own state and pairing, and the Gateway can serve one
-too. Under the plan CONTAINERS the program name `dbdatakit` is the host service's, so the identity home on its own is either a fifth service image or
-a module of the console and the Gateway only.
-
-**Open questions.** A fifth image or a module only; and the identity home's listeners, moved from ENDPOINTS, which wait for that answer. Each keeps
-its task text and test.
-
-  **The identity home behind the firewall.** The identity home behind the firewall: the public listener forwards the identity paths to a home that runs on its own (`identity.forward_to`)
-  
-  *Its test was:* the sign-in test passes with the home in another process reached only through the Gateway's public listener
-  
-  *Why here:* It touches how the identity home runs, which is the open question above.
-
-  **The identity home on its own.** The identity home on its own (`dbdatakit identity run`) gets a settings file; with it `--listen` takes a list of addresses, and its issuer, pages and calls move under `/identity` like the Gateway's home
-  
-  *Its test was:* a home on its own listens on two addresses; its discovery document is at `<address>/identity/.well-known/openid-configuration`
-  
-  *Why here:* The identity home's own program is an open design in `planning/CLI.md` ("One program for every service, or one per service").
-  
-  *Open questions:* the order against INSTALLER-20 (the compose files already join through `setup.members`, `docs/install.md`, "Docker Compose"); whether each still applies once it lands.
+program path and images per role give way to the images and the Windows front.
 
 ## Shared areas touched
 

@@ -40,7 +40,7 @@ of its features went:
 | the project's tests, the status of a connection, compare (its Tests, Status and Compare tabs) | the read-only manual tasks `tests`, `status` and `compare` of the refresh package, each recording the command's JSON document as the step `view-result`; the Workspace's Runs tab starts them and shows the document |
 | re-checking a model's checks after the data was fixed | the read-only manual task `check` of the refresh package (plan 35 I3a, `CheckJob` over the shared `QualityCheckJob`): every model with checks, or one, evaluated again with the package's read logins and recorded on the Runner, so a block clears without a refresh; the Workspace's Runs tab (Re-check) and the console's Quality page start it |
 | applied a plan, acknowledged a block, loaded sample data for a person | the manual tasks `apply_plan`, `ack` and `sample_data` of the operations package (`project publish --to runner --operations --out`), run on the Runner under the person's name |
-| kept the logins (`secret`, `secret send --to runner`) | the Runner: bind each login to the package's `build-login` slot (its Packages page) |
+| kept the logins (`secret`) | the Runner: bind each login to the package's `build-login` slot (its Packages page) |
 | published data sources and semantic models to a paired Gateway (`server proxy`, `semantic publish`) | the Workspace's publish to a Gateway (the models and data sources `project publish --to gateway --out` writes, no login) |
 | `lineage`, `state`, `health`, `service` | the Workspace's Lineage panel and the Runner's lineage (the package carries the project's design graph, `lineage/design.json`); the Runner's state and health |
 
