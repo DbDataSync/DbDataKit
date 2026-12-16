@@ -1099,3 +1099,7 @@ into the files under it and it could crash. The new files take effect at the pro
   the new protection at the host's next start; `dbdatakit key export` opens a sealed key and seals it under the passphrase as before. On Windows
   the line stops the host. What to do: nothing; `master_key: file`, the default, is how the host kept its key before (docs/host-service.md, "The
   master key sealed to the TPM").
+
+## A draft's Secrets tab
+
+- **New: the Secrets tab of a Workspace draft lists every secret reference its connections name, where the project's deploys bound it on a Runner, and whether that Runner holds it.** The references are read from the draft's files; each Runner is asked through the console for its secrets overview, which needs the administrator role on that Runner. A `Secret` parameter in the sync Designer offers the draft's references as choices. What to do: nothing; open the tab to find a missing secret before a run fails on it.
