@@ -216,7 +216,7 @@ DbDataGateway/src/DbDataGateway.Server/Hosting/Cli.cs: 4
 DbDataGateway/src/DbDataGateway.Server/Hosting/ExportCommand.cs: 1
 DbDataGateway/src/DbDataGateway.Server/Hosting/GatewayAppsModule.cs: 8
 DbDataGateway/src/DbDataGateway.Server/Hosting/GatewayFeedsModule.cs: 1
-DbDataGateway/src/DbDataGateway.Server/Hosting/GatewayHost.cs: 21
+DbDataGateway/src/DbDataGateway.Server/Hosting/GatewayHost.cs: 20
 DbDataGateway/src/DbDataGateway.Server/Hosting/GatewayIdentityModule.cs: 3
 DbDataGateway/src/DbDataGateway.Server/Hosting/GatewayMcpModule.cs: 1
 DbDataGateway/src/DbDataGateway.Server/Hosting/GatewaySemanticSession.cs: 2
@@ -236,7 +236,6 @@ DbDataGateway/src/DbDataGateway.Server/Management/GatewayAccessManagement.cs: 2
 DbDataGateway/src/DbDataGateway.Server/Management/GatewayActivity.cs: 1
 DbDataGateway/src/DbDataGateway.Server/Management/GatewayApps.cs: 7
 DbDataGateway/src/DbDataGateway.Server/Management/GatewayCacheManagement.cs: 3
-DbDataGateway/src/DbDataGateway.Server/Management/GatewayCertificate.cs: 1
 DbDataGateway/src/DbDataGateway.Server/Management/GatewayDataSources.Hook.cs: 3
 DbDataGateway/src/DbDataGateway.Server/Management/GatewayDataSources.Slots.cs: 1
 DbDataGateway/src/DbDataGateway.Server/Management/GatewayDataSources.cs: 18
@@ -309,8 +308,6 @@ DbDataGateway/src/DbDataGateway.Server/State/ServingInstanceLease.cs: 5
 DbDataGateway/src/DbDataGateway.Server/State/ServingModule.cs: 9
 DbDataGateway/src/DbDataGateway.Server/State/StateAuditLog.cs: 1
 DbDataGateway/src/DbDataGateway.Server/State/TableReadsModule.cs: 3
-DbDataGateway/src/DbDataGateway.Server/Tls/CertificateProvider.cs: 1
-DbDataGateway/src/DbDataGateway.Server/Tls/GroupCertificate.cs: 1
 DbDataGateway/src/DbDataGateway.Server/config.example/server.yaml: 1
 DbDataGateway/templates/apps/README.md: 2
 DbDataGateway/tests/DbDataGateway.Tests/AccessExplainTests.cs: 1
@@ -684,7 +681,7 @@ DbDataRunner/src/DbDataRunner.Server/RunnerEngine.cs: 1
 DbDataRunner/src/DbDataRunner.Server/RunnerLabelVerbs.cs: 1
 DbDataRunner/src/DbDataRunner.Server/RunnerLineageNoun.cs: 1
 DbDataRunner/src/DbDataRunner.Server/RunnerSecretStore.cs: 1
-DbDataRunner/src/DbDataRunner.Server/RunnerServer.cs: 18
+DbDataRunner/src/DbDataRunner.Server/RunnerServer.cs: 17
 DbDataRunner/src/DbDataRunner.Server/RunnerService.cs: 1
 DbDataRunner/src/DbDataRunner.Server/RunnerSettings.cs: 9
 DbDataRunner/src/DbDataRunner.Server/RunnerState.cs: 4
@@ -904,7 +901,7 @@ DbDataWorkspace/README.md: 8
 DbDataWorkspace/scripts/package.sh: 1
 DbDataWorkspace/src/DbDataWorkspace.Server/DbDataWorkspace.Server.csproj: 9
 DbDataWorkspace/src/DbDataWorkspace.Server/WorkspaceCli.cs: 2
-DbDataWorkspace/src/DbDataWorkspace.Server/WorkspaceServer.cs: 5
+DbDataWorkspace/src/DbDataWorkspace.Server/WorkspaceServer.cs: 4
 DbDataWorkspace/src/DbDataWorkspace.Server/WorkspaceState.cs: 3
 DbDataWorkspace/tests/DbDataWorkspace.Tests/DbDataWorkspace.Tests.csproj: 1
 DbDataWorkspace/tests/DbDataWorkspace.Tests/FakeBuild.cs: 1
@@ -1802,7 +1799,7 @@ Shared/src/DbDataKit.Web/GroupKey.cs: 1
 Shared/src/DbDataKit.Web/GroupKeyApi.cs: 1
 Shared/src/DbDataKit.Web/GroupTrust.cs: 2
 Shared/src/DbDataKit.Web/GroupTrustStores.cs: 4
-Shared/src/DbDataKit.Web/InstanceRegistry.cs: 2
+Shared/src/DbDataKit.Web/InstanceRegistry.cs: 1
 Shared/src/DbDataKit.Web/KeyRotation.cs: 1
 Shared/src/DbDataKit.Web/ManagementApi.cs: 1
 Shared/src/DbDataKit.Web/ManagementAudit.cs: 1
