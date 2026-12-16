@@ -367,8 +367,9 @@ public static class GatewayHost
     private static void ConfigureKestrel(WebApplicationBuilder builder, GatewayOptions options)
     {
         string dataDirectory = ResolveDataDirectory(options);
-        // the Gateway's own certificate, made from its settings on first use; a group of instances shares it through the state
-        builder.Services.AddSingleton(sp => new GatewayOwnCertificate(() => GatewayTls.Manage(options, dataDirectory, sp.GetRequiredService<ILoggerFactory>().CreateLogger("Tls"),
+        // the Gateway's own certificate, made from its settings on first use; a group of instances shares it through the state. Without TLS nothing is
+        // resolved, so the state is not opened here and a start fails at the step that is really wrong (a literal secret, say)
+        builder.Services.AddSingleton(sp => new GatewayOwnCertificate(() => options.Tls.Mode == TlsMode.None ? null : GatewayTls.Manage(options, dataDirectory, sp.GetRequiredService<ILoggerFactory>().CreateLogger("Tls"),
             secrets: sp.GetRequiredService<SecretsRuntime>(), group: sp.GetRequiredService<GroupCertificate>())));
         builder.Services.AddSingleton(sp => DbDataGateway.Server.State.GatewayState.Open(dataDirectory, options.State.ToSettings(),
             text => sp.GetRequiredService<SecretsRuntime>().ResolveConnectionString("Gateway:State:Connection", text, "state")));
