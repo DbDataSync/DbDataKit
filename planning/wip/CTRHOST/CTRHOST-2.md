@@ -10,9 +10,33 @@
   `POST /spike-control/exec`, `POST /spike-control/next-session`, and `dbdatakit-spike session-flags` (a probe of the session flags
   `WSLCSessionFlagsPersistent` and `OpenExisting` through wslc's compatibility COM interface).
 
-## Open
+## Where to resume
 
-(updated as the lab runs finish)
+Pushed: everything up to the commit "docs, the Windows host section (first part)" on origin/backup/ctrhost-2. Pull request 636 (CTRIMAGE-12) was still
+open; merge dev into this branch once it has merged. The spike build with the lab switches is deployed on srv1 (wslc 3.1.0): `clean-stop.on` in
+`C:\ProgramData\DbDataKitSpike` selects the host's stop order, `/spike-control/exec` and `/next-session` exist, and `dbdatakit-spike session-flags`
+probes wslc's session flags. Lab scratch files (bench results, built program zip) are in the session's scratchpad, not in the repository.
+
+Lab results so far, all on wslc 3.1.0 (`remedy.py`, the checks S02 to S17 first, then the stop):
+- Clean stop order (SessionStop): Terminate timed out in 3 of 3; today's graceful stop and a kill: stuck in the runs so far (kill 3 of 3, today 2 of 2 of 3 done).
+- No remedy freed a stuck session in any run: wslc list/terminate (as the service account and as an administrator; the old session is listed only when
+  Terminate hung, and terminate returns 0 without freeing it), hcsdiag (hangs), ending vmwp (taskkill: no running instance) and wslcsession, force-stopping
+  WSLService (restarts, disk still held), vmcompute (StopPending), another session name over the same storage (disk held). Only a restart of Windows frees it.
+- Bisect of what leaves a session whose Terminate hangs (clean order): S02 alone, S06 to S11, S13/S14 and light traffic (1 or 20 requests direct or
+  through the front) are fine (0 of 2 each); S15 alone and S17 alone hang Terminate (2 of 2 each): heavy traffic through the published ports.
+- Session flags (3.1.0, probe): a session made with Persistent (1) survives the kill of its creator and `Persistent|OpenExisting` (3) reopens it in 3 ms;
+  with flags None the session ends with its creator. Not yet tried after heavy use, nor on 3.0.5.
+
+Still to do, in order: (1) finish today's series (w310-today) and read the three jsonl files; (2) `scripts/cli-repro`-style test with wslc's own CLI
+(a published port, a 1 GiB download, then terminate; script kept in the session scratchpad as cli-repro.ps1) for the report to microsoft/wsl;
+(3) the same series on 3.0.5 (`lab.sh revert`, `lab.sh spike <zip>`, deploy the build, 3 runs each of clean, today, kill; flags probe); (4) fill TBD-STOP-COUNTS and
+TBD-CRASH in docs/host-service.md (After a crash: nothing frees it, the host backs off and says Windows must be restarted; the counts), the recommendation
+of the tested WSL version (dist/wsl.json says 3.1.0 now), proposed decision CTRHOST-P4 (persistent sessions through wslc's compatibility COM interface
+instead of the public SDK; recommendation: ask Microsoft for the flags and build nothing now); (5) rewrite the CTRHOST-2 row in planning/CTRHOST.md to what is
+left (the Windows host program, wslc IServiceContainers/IContainerProcesses, Scoop install, the CI job, gateway lab checks 1 to 9, the safe.directory
+check, DPAPI master key run), delete this file, run `python3 -I scripts/checks.py --tests`.
+
+Not done: the Windows host program itself, the sandbox-wslc.yml job that installs with Scoop, gateway lab checks 1 to 9, the safe.directory run.
 
 ---
 
