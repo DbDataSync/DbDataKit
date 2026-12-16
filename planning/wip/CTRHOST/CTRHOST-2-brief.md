@@ -27,6 +27,7 @@ The spike's results come first, because they change CTRHOST-2.
    - Why the name stays taken, as far as WSL's code shows (not yet tested): when the process is killed, Windows releases its reference to the session. The session's destructor then calls `Terminate` and waits for the termination to complete. If that wait never finishes, the name stays taken.
    - Build the first remedy that recovers reliably, and record the counts in `docs/host-service.md`.
    - If none works, the host stops retrying in a tight loop and backs off. It then shows "Windows must be restarted" on the console's posture page and in the event log. It never restarts Windows by itself.
+   - **Nothing in wslc cleans up after a crash.** As far as WSL's code shows (master branch; check it on the versions you test), a session ends only when it is terminated, when its VM exits on its own, or when its last reference is released. When the process that made it dies, WSL aborts only the call in progress. The SDK's `Timeout` setting is the start-up timeout (how long WSL waits for the container engine in the VM), not an idle timeout. wslc's own idle timeout (`IdleTimeoutSec`, 30 s by default, not set by the SDK) stops only the VM: the session and its name stay, and the next call starts the VM again. So recovery is the host's job at its next start, with the remedies above, and every wslc call the host makes has a time limit and runs where a hang cannot block the host.
    - **The order of a clean stop.** Today no code stops a container cleanly before the session ends. The sandbox launcher's `Dispose` (`WslcContainers.cs:287`) force-deletes the runs' containers and then calls `Terminate`. The spike's `StopAsync` releases the session with its containers still running. The host service, and the launcher's `Dispose`, follow this order:
      1. Remove the event handlers on every open process stream and container, and close those streams (standard input, output and error of each process, the relays included).
      2. Stop each container with `SIGTERM` and a timeout (`WslcStopContainer`), so the services finish their writes to the state database.
@@ -34,16 +35,26 @@ The spike's results come first, because they change CTRHOST-2.
      4. `Terminate` the session, on a thread of its own with a time limit, then release it.
 
      Networks and volumes are left in place; they are not part of the stop. In the lab, compare how often `Terminate` hangs (after S02 to S17, as in the S04 runs) with this order and with today's, and write the counts into `docs/host-service.md`. The order is used whatever the counts show.
+   - **The other wslc problems seen in CI and the lab**, which the host has to survive:
+     - `Terminate` sometimes never returns (4 of 9 spike runs on CI; the second session's end in 1 of 3 lab runs on 3.0.5 and 2 of 3 on 3.1.0). The session then stays running with its disk attached.
+     - `WSLService` cannot stop while such a session exists (`StopPending`), so restarting it is no remedy, and only restarting Windows clears it.
+     - The first start after a `WSLService` restart can block for about two minutes on COM activation (`0x80080005`; 2 of 3 on 3.0.5, none of 3 on 3.1.0).
+     - `wsl --shutdown` does not end a wslc session.
+     - A container filling the session's memory can make the whole VM stop answering, and every object of that session then fails with `0x80010108`. The host treats that as the session's end and starts a new one.
+     - On CI, a wslc call sometimes waited for good and the runner stopped answering (7 of 74 dispatches of one branch).
+     - The probe running as a service under a local account, with its session storage in that account's profile, hung every time; storage in its own folder worked. Keep the session's storage under `C:\ProgramData\DbDataKit\WslcData`.
+     - A port proxy on a published port stops the session from starting (`0x8007271D`) and leaves a `wslcsession` process per attempt.
+     Each of these goes into `docs/host-service.md` with how the host handles it, and into the draft report to microsoft/wsl.
 2. **Installing WSL.** Scoop's install does what the lab did by hand:
    - turns on `Microsoft-Windows-Subsystem-Linux` and `VirtualMachinePlatform`;
    - installs the tested WSL MSI, whose version is defined once and is the same one the start-up check compares against;
    - says a restart is needed when it is.
    - No `winget`.
 3. **Ports.** Published ports listen on `127.0.0.1` only, and other machines come in through the front (CTRHOST-8). The host never puts a port proxy on a published port, because that stops the session from starting.
-4. **Host loopback stays off.** Reaching a Windows service on the same machine (a local SQL Server, the ODBC proxy) is not part of CTRHOST-2:
-   - That is the gateway network, CTRHOST-25, now being built on Linux. Its checks for wslc are being written into `docs/host-service.md`.
-   - When they land, run them in the lab: the network mode (Consommé or NAT), whether a wslc network can route through a container, and nftables in wslc's kernel. Write the results there.
-   - If the gateway cannot run on wslc, report it to the session with your recommendation.
+4. **Host loopback stays off; the gateway network is the way to the outside.** Reaching a Windows service on the same machine (a local SQL Server, the ODBC proxy) is not built into CTRHOST-2 itself:
+   - The gateway network (CTRHOST-25, `network: gateway` in host.yaml) is built and tested on Docker on Linux, and is being merged into `dev`. Each service sits on internal-only networks; its one route out is the egress sidecar `dbdatakit-egress` (nftables plus dnsmasq, the only container with NET_ADMIN), which resolves and forwards only the names and ports on that service's `outbound` list, the machine's own ports marked `host` among them. Read `docs/host-service.md`, "The gateway network".
+   - Its part "On Windows (wslc)" lists what the gateway needs from wslc and lab checks 1 to 9 (whether the session uses NAT or Consommé, whether a wslc network can route through a container, nftables in wslc's kernel, and the rest). Run them in the lab and write the results there; that is the part of CTRHOST-25 still open, along with Podman.
+   - If the checks show the gateway can run on wslc, the Windows host offers `network: gateway` as Linux does. If they show it cannot, report it with your recommendation (for example, the host relaying named Windows ports).
 5. **Memory.** wslc does not stop a container that uses more memory than the session has. Watch each container's memory, and restart a container that goes over its budget, as the row already says.
 6. **`safe.directory`.** Before building it, run the spike on wslc to check the Gateway's `config/` repository in its host folder.
 7. **Host folders are slow for small files** (1.4 s to write 500 files, against 0.1 s on a volume). Use volumes for anything with many small files. Keep a host folder only where Windows has to see the files.
