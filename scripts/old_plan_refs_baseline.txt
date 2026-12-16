@@ -2626,7 +2626,7 @@ docs/examples/excel-hello/config.js: 1
 docs/examples/excel-hello/manifest.xml: 1
 docs/excel-addin-spike.md: 21
 docs/formats.json: 79
-docs/integrations.md: 66
+docs/integrations.md: 63
 docs/knowledge.md: 43
 docs/lineage.md: 2
 docs/locale-data.md: 2
