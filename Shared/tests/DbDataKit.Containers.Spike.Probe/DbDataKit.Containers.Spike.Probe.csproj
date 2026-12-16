@@ -21,5 +21,7 @@
     <InternalsVisibleTo Include="DbDataKit.Containers.Spike.Tests" />
     <!-- the relay's framing, as the sandbox launcher's relay carries it (relay, host-check) -->
     <ProjectReference Include="..\..\src\DbDataKit.Sandbox.Relay\DbDataKit.Sandbox.Relay.csproj" />
+    <!-- the AES keys, the keytab and the SRV lookup, as the suite makes them -->
+    <ProjectReference Include="..\..\src\DbDataKit.Kerberos\DbDataKit.Kerberos.csproj" />
   </ItemGroup>
 </Project>
