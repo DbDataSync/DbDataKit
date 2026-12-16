@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Runtime.Versioning;
 using System.Threading.Channels;
+using DbDataKit.Sandbox.Relay;
 using Microsoft.Extensions.Logging;
 using Microsoft.WSL.Containers;
 
@@ -30,6 +31,7 @@ public sealed class WslcSessionOwner : IAsyncDisposable
     private readonly CancellationTokenSource watchdogStop = new();
     private readonly List<Owned> containers = [];
     private readonly List<IDisposable> streams = [];
+    private readonly List<(RelayChannel Channel, Stream[] Streams)> relays = [];
     private readonly SessionSettings settings;
     private readonly ILogger log;
     private readonly Action<string>? blocked;
@@ -106,6 +108,15 @@ public sealed class WslcSessionOwner : IAsyncDisposable
         lock (streams) streams.Add(stream);
     }
 
+    /// <summary>
+    /// Hands a relay's channel and its streams to the owner. At the end the owner stops the channel's writing, closes the streams and then disposes the
+    /// channel (<see cref="RelayChannel.CloseOwnedAsync"/>), before it stops the containers.
+    /// </summary>
+    public void OwnRelay(RelayChannel channel, params Stream[] relayStreams)
+    {
+        lock (relays) relays.Add((channel, relayStreams));
+    }
+
     private async Task RunLoopAsync()
     {
         try
@@ -156,9 +167,29 @@ public sealed class WslcSessionOwner : IAsyncDisposable
     private List<string> Stop()
     {
         if (session is null) return [];
+        (RelayChannel Channel, Stream[] Streams)[] ending;
+        lock (relays) ending = [.. relays];
+        var closed = new List<string>();
+        foreach (var (channel, relayStreams) in ending)
+        {
+            Begin("close a relay");
+            var timer = Stopwatch.StartNew();
+            try
+            {
+                RelayChannel.CloseOwnedAsync(channel, relayStreams, e => e is IOException or System.Runtime.InteropServices.COMException or ObjectDisposedException).GetAwaiter().GetResult();
+                closed.Add($"close a relay: ok ({timer.ElapsedMilliseconds} ms)");
+            }
+            catch (Exception e)
+            {
+                closed.Add($"close a relay: 0x{e.HResult:X8} {e.Message.Trim()} ({timer.ElapsedMilliseconds} ms)");
+                log.LogWarning(e, "The session's end: a relay did not close after {Milliseconds} ms (0x{HResult:X8}): {Message}", timer.ElapsedMilliseconds, e.HResult, e.Message);
+            }
+            End();
+        }
         var steps = WslcLinearStop.Run(session, [.. containers.Select(c => (c.Name, c.Container, c.Detach))], streams, onTerminated, log, Begin, End);
         session = null;
-        return steps;
+        closed.AddRange(steps);
+        return closed;
     }
 
     private void Begin(string what)

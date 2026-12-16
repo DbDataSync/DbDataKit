@@ -497,20 +497,10 @@ public sealed class WslcContainers : ISandboxContainers, IDisposable
         /// <summary>Ends the relay's channel and every connection on it.</summary>
         public async Task CloseRelayAsync()
         {
-            // closing the relay's standard input ends it, if the container still runs; the streams close first, because a read of a Windows
-            // stream may not end when it is cancelled, and the channel waits for its read
-            foreach (var stream in new[] { relayInput, relayOutput }.OfType<Stream>())
-            {
-                try
-                {
-                    await stream.DisposeAsync();
-                }
-                catch (Exception e) when (e is IOException or System.Runtime.InteropServices.COMException or ObjectDisposedException)
-                {
-                    // the relay ended with its container already
-                }
-            }
-            if (channel is { } open) await open.DisposeAsync();
+            // the channel stops writing, then the streams close (closing the relay's standard input ends it, if the container still runs; a read of
+            // a Windows stream may not end when it is cancelled, and the channel waits for its read), then the channel is disposed
+            await RelayChannel.CloseOwnedAsync(channel, new[] { relayInput, relayOutput }.OfType<Stream>(),
+                e => e is IOException or System.Runtime.InteropServices.COMException or ObjectDisposedException);
         }
 
         public TaskCompletionSource<int> Exited { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);

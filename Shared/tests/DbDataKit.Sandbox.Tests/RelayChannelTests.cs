@@ -453,4 +453,68 @@ public sealed class RelayChannelTests : IDisposable
         public override void SetLength(long value) => throw new NotSupportedException();
         public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
     }
+
+    // a stream that refuses a write once it was disposed, and ends the channel's connection while it is being disposed
+    private sealed class ClosedPipeStream(Stream inner, Action whenClosing) : Stream
+    {
+        public int WritesAfterClose { get; private set; }
+        private bool closed;
+        public override bool CanRead => false;
+        public override bool CanSeek => false;
+        public override bool CanWrite => true;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override void Flush() => inner.Flush();
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => inner.Write(buffer, offset, count);
+        public override async ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            if (closed)
+            {
+                WritesAfterClose++;
+                throw new InvalidOperationException("a write into a closed pipe");
+            }
+            await inner.WriteAsync(buffer, cancellationToken);
+        }
+        protected override void Dispose(bool disposing)
+        {
+            closed = true;
+            // the connection ends now, while the owner is closing the stream, and the channel would write its Close frame
+            whenClosing();
+            Thread.Sleep(300);
+            base.Dispose(disposing);
+        }
+    }
+
+    [Fact]
+    public async Task An_owner_ends_the_channel_s_writing_before_it_closes_the_streams_so_no_Close_frame_is_written_into_a_closed_pipe()
+    {
+        var input = new Pipe();
+        var output = new Pipe();
+        using var socket = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
+        var guarded = new ClosedPipeStream(output.Writer.AsStream(), () =>
+        {
+            socket.Shutdown(SocketShutdown.Both);
+            socket.Close();
+        });
+        var channel = new RelayChannel(input.Reader.AsStream(), guarded, RelayEnd.Starter);
+        _ = channel.Start();
+        using var listener = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
+        var path = Path.Combine(root, "owned.sock");
+        listener.Bind(new UnixDomainSocketEndPoint(path));
+        listener.Listen();
+        var accepting = listener.AcceptAsync(Cancel);
+        await socket.ConnectAsync(new UnixDomainSocketEndPoint(path), Cancel);
+        using var theirs = await accepting;
+        await channel.AddAsync(new NetworkStream(theirs, ownsSocket: false), Cancel);
+        var opened = await output.Reader.ReadAsync(Cancel);
+        output.Reader.AdvanceTo(opened.Buffer.End);
+
+        await RelayChannel.CloseOwnedAsync(channel, [guarded], _ => false);
+
+        Assert.Equal(0, guarded.WritesAfterClose);
+        await input.Writer.CompleteAsync();
+    }
 }

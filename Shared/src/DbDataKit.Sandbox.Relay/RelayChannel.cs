@@ -345,6 +345,28 @@ public sealed class RelayChannel : IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// How an owner ends a channel and the streams it reads and writes: the channel stops writing first, then the streams close, then the channel
+    /// is disposed. A Close frame is therefore never written into a closed stream. An error <paramref name="ignorable"/> accepts while a stream
+    /// closes (the relay ended with its container already) is dropped.
+    /// </summary>
+    public static async Task CloseOwnedAsync(RelayChannel? channel, IEnumerable<Stream> streams, Func<Exception, bool> ignorable)
+    {
+        if (channel is not null) await channel.EndWritingAsync().ConfigureAwait(false);
+        foreach (var stream in streams)
+        {
+            try
+            {
+                await stream.DisposeAsync().ConfigureAwait(false);
+            }
+            catch (Exception e) when (ignorable(e))
+            {
+                // the relay ended with its container already
+            }
+        }
+        if (channel is not null) await channel.DisposeAsync().ConfigureAwait(false);
+    }
+
     /// <summary>Ends the channel and every connection on it.</summary>
     public async ValueTask DisposeAsync()
     {
