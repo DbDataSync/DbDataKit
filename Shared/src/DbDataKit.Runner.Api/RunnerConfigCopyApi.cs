@@ -15,7 +15,7 @@ namespace DbDataKit.Runner.Api;
 /// from. The console reads the copy and puts its part in place through <c>GET</c> and <c>PUT /api/v1/config/copy</c> (<see cref="ConfigCopyApi"/>), both an
 /// administrator's; a part is taken only when every file in it loads as a connection, and each part taken or refused is in the runner's audit with the
 /// commit. The runner keeps running from the files while the console is down.
-/// Design: docs/configuration.md#the-central-repository-and-the-local-copies
+/// Design: DbDataKit/README.md#the-servers-configuration
 /// </summary>
 public static class RunnerConfigCopyApi
 {

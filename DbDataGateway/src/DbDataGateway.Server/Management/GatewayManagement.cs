@@ -189,7 +189,7 @@ public sealed partial class GatewayManagement(IConfigurationRoot configuration, 
     /// <summary>
     /// The console's calls on this Gateway's copy of its part of the central configuration: the read, and the part put in place, checked first as the
     /// Gateway reads its files and then reloaded. A part taken is recorded in the audit with the commit; a refusal with why.
-    /// Design: docs/configuration.md#the-central-repository-and-the-local-copies
+    /// Design: DbDataKit/README.md#the-servers-configuration
     /// </summary>
     private ManagementResult CopyCall(string method, string? body, ManagementCaller caller)
     {

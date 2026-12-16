@@ -34,7 +34,7 @@ public sealed class ConfigCopyException(int status, string message, Exception? i
 /// The copy owns only the paths under <see cref="Roots"/> (a folder ends in <c>/</c>; the empty root is the whole folder); a path with a part that starts with
 /// a dot (<c>.git</c>, the manifest) and a file being written beside its target (<c>*.tmp-*</c>) are never part of it.
 /// </para>
-/// Design: docs/configuration.md#the-central-repository-and-the-local-copies
+/// Design: DbDataKit/README.md#the-servers-configuration
 /// </summary>
 public sealed class LocalConfigCopy : IConfigChangeLog
 {

@@ -14,7 +14,7 @@ namespace DbDataKit.Config.Git;
 /// </list>
 /// Both are an administrator's: a server's files are its whole configuration, with secret references and never a value. The caller checks the role and
 /// records the audit; this class reads and writes the copy.
-/// Design: docs/configuration.md#the-central-repository-and-the-local-copies
+/// Design: DbDataKit/README.md#the-servers-configuration
 /// </summary>
 public static class ConfigCopyApi
 {

@@ -139,7 +139,7 @@ For the people signed in to the console: `GET /api/v1/state` (a viewer: the engi
 
 The console keeps its configuration files in git: its directory is a git repository, and each change the console makes to those files is a
 commit naming who made it. The files kept are the connections (`connections/`), the install agent policy (`agent-policy.yml`), the bindings
-(`bindings.yml`) and the agents' definitions and skills (`agents/`, `skills/`). The console writes a `.gitignore` that lets in only these, so the
+(`bindings.yml`), the agents' definitions and skills (`agents/`, `skills/`) and each server's part (`servers/`, [The servers' configuration](#the-servers-configuration)). The console writes a `.gitignore` that lets in only these, so the
 state database, the certificate, the secret store and the knowledge projects never enter the repository. It also writes a
 `.gitattributes` with `* -text`: git stores each file as its bytes and an undo writes the same bytes back, so a file saved with `\n` line endings
 keeps them on a Windows machine whose git sets `core.autocrlf`.
@@ -162,6 +162,50 @@ The screen is **History** under Settings (`/config-history`, administrators). It
 narrows the list to one file or folder. Opening a commit shows each file before and after, and **Undo this change** reverts it. Files changed on
 the machine are listed at the top with **Commit these changes** and a note for the commit's message; until they are committed, nothing can be
 undone.
+
+## The servers' configuration
+
+The console's configuration repository is the source of every server's configuration. Each Gateway and Runner keeps a local copy of its part in
+its own data folder, runs from that copy, and keeps running from it while the console is down.
+
+What each server's part is:
+
+- A Gateway: its whole `config` folder (`server.yaml`, `gateway/auth.yaml`, `connections/`, `adoptions/`). The repository keeps it in
+  `servers/<instance id>/`.
+- A Runner: the `connections/` folder of its volume. The repository keeps it in `servers/<instance id>/connections/`.
+- A Workspace server keeps no copy. The Servers card shows it as such.
+
+The server keeps a file `.config-copy.json` beside its files. It records the central commit the files are, their digest, and each file's hash as
+it came. A file or folder whose name starts with a dot, such as an earlier `.git`, is never part of the copy.
+
+How a change travels:
+
+- An administrator changes a file of a server's part in the console's repository, and the console commits it. The console then sends the part
+  to the server, which checks the files the way it reads them at start, puts them in place and reloads. A part the server cannot run from is
+  refused with the file and line, and the server keeps the files it had.
+- A server changes its own files, for example when Ana saves the Gateway's server settings or a publisher adds a data source. The server
+  writes the file and records the change with its author and message. At the next pass the console commits it into `servers/<instance id>/`
+  in Ana's name, with the server's name in front of the message (`Edge gateway: Add data source local`), and sends the part back.
+- A file changed by hand on the server's machine is committed in the server's name (`Edge gateway: files changed on its machine`). The first
+  pass over a server takes all its files this way (`Edge gateway: its configuration as the console first took it in`).
+- When a file changed on both sides, the server's change is committed last and wins. The console sends a part only over the files it read, so
+  a change the server makes in between is refused there and taken at the next pass.
+
+The console makes a pass over every server 10 seconds after it starts, every minute, after each commit to its repository and after each change
+relayed to a server. A pass reads the server's copy (`GET /api/v1/config/copy`) and sends the part (`PUT /api/v1/config/copy`) as the console
+itself, with the administrator role; the server's audit records each part it took or refused as `config.copy.apply`.
+
+`GET /api/config/servers` lists every server with the newest commit of its part, the commit it holds and whether it is behind. A server is
+behind when the files it holds are not its part as the repository has it now. Example: the Runner `runners-eu` is stopped when Ana commits a
+change to `servers/<id>/connections/crm.yaml`; the Servers card on **History** shows it behind and not reachable, holding the earlier commit.
+When it is back, the next pass sends the part and it is up to date. `POST /api/config/servers/<id>/send` makes a pass over one server at once
+(the **Send now** button). **History** of one server's part is the history narrowed to `servers/<instance id>/`.
+
+A Gateway whose `config` folder was its own git repository keeps that folder's commits readable on its **Configuration history** screen and at
+`GET /api/v1/config/history`. Nothing is committed to that repository any more; the console's history has every change since.
+
+The console sends each part to the address it paired with. Instances of a Gateway or Runner group behind one address keep their own folders, and
+the console reaches only the instance that answers there.
 
 ## The audit trail
 

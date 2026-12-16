@@ -34,7 +34,7 @@ public sealed record ServerConfigCopy(string Server, string Name, string? Expect
 /// (<c>PUT</c>) when the server holds other files. The send names the digest of the files the console read, so a change made on the server meanwhile
 /// is refused there and taken at the next pass rather than overwritten. When a file changed on both sides, the server's change is committed last.
 /// </para>
-/// Design: docs/configuration.md#the-central-repository-and-the-local-copies
+/// Design: DbDataKit/README.md#the-servers-configuration
 /// </summary>
 public sealed class ConsoleConfigDistribution(ConsoleConfigRepository config, ConsoleInstances instances, ConsoleRelay relay, ConsoleKeyStore identity, ILogger<ConsoleConfigDistribution> log, TimeProvider? clock = null) : IDisposable
 {

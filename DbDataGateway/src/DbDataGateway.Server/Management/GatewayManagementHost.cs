@@ -161,7 +161,7 @@ public static class GatewayManagementHost
         var provider = configuration.Providers.OfType<GatewayConfigDirectoryProvider>().Single();
         // The folder is this Gateway's local copy of its part of the console's configuration: it runs from the files there while the console is down, and
         // records the changes it makes itself for the console to take into the central repository.
-        // Design: docs/configuration.md#the-central-repository-and-the-local-copies
+        // Design: DbDataKit/README.md#the-servers-configuration
         var copy = new LocalConfigCopy(configDirectory, [""]);
         // A folder that was the Gateway's own git repository keeps its history readable (the commits made before the console kept the configuration);
         // nothing is committed to it any more. A folder another account owns stops the start naming the folder, its owner and the fix.
