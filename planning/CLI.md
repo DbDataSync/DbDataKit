@@ -112,7 +112,7 @@ Operation:
 
 - `runs list`, `tasks list|run|pause|resume` [person, tests]: AGENTTOOLS-9, runs (the Runner's Runs and Tasks screens).
 - `label add|remove|list` [person]: AGENTTOOLS-9, Runner settings.
-- `package require-signatures|require-trial-run` [person, tests]: AGENTTOOLS-9, Runner settings.
+- `package require-signatures|require-trial-run` [person, tests]: AGENTTOOLS-9, Runner settings; the settings themselves move to the central repository with CONFIG-4.
 - `package allow-production-binding` [person, tests]: the posture confirmation becomes a field of the binding in the console's central
   configuration repository (CONFIG-4), set with the binding operation (AGENTTOOLS-9).
 - `package install` [the runtime scripts `publish-runtime.sh` of Build, Sync and Store, person, tests]: AGENTTOOLS-9, packages ("Publish a
