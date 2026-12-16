@@ -1,3 +1,4 @@
+using DbDataKit.Testing;
 using DbDataKit.Testing.State;
 using System.Security.Cryptography;
 using System.Text;
@@ -172,8 +173,8 @@ public sealed class FileConnectionTriggerTests
     [Theory, MemberData(nameof(Engines))]
     public async Task A_file_seen_twice_on_an_sftp_source_runs_once(string engine)
     {
-        var host = Environment.GetEnvironmentVariable("DBDATAKIT_TEST_SFTP_HOST");
-        Assert.SkipUnless(!string.IsNullOrEmpty(host), "Start the SFTP server (testenv/testenv.sh up sftp) and set the DBDATAKIT_TEST_SFTP_* variables");
+        var host = TestFileServers.Variable("DBDATAKIT_TEST_SFTP_HOST", "sftp");
+        Assert.SkipWhen(host is null, TestFileServers.SkipReason("DBDATAKIT_TEST_SFTP_HOST", "sftp"));
         var secrets = new SecretResolverChain([new EnvSecretProvider(name => name == "PW" ? Environment.GetEnvironmentVariable("DBDATAKIT_TEST_SFTP_PASSWORD") : null)]);
         var folder = "/" + Guid.NewGuid().ToString("N")[..8];
         ConnectionDefinition Connection(string hostKeys) => Load($"schema: connection/2\nkind: sftp\nname: drop\nfile_server:\n  host: {host}\n  port: {Environment.GetEnvironmentVariable("DBDATAKIT_TEST_SFTP_PORT")}\n  root: {Environment.GetEnvironmentVariable("DBDATAKIT_TEST_SFTP_ROOT")}{folder}\n  host_keys: [{hostKeys}]\nsign_in: {{ method: basic, user: {Environment.GetEnvironmentVariable("DBDATAKIT_TEST_SFTP_USER")}, password_secret: env:PW }}\n{(hostKeys.Length == 0 ? "tls: { verify: false }\n" : "")}");

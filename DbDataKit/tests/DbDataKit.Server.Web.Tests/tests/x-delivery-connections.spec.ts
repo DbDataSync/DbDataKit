@@ -10,7 +10,7 @@ test('a webhook is started from a template, its pasted address is split and only
   const TEMPLATE = 'schema: connection/2\nkind: http\nname: ops-slack\nendpoint: https://hooks.slack.com/services/{token}\nendpoint_secrets:\n  token: secret:x:ops-slack:token\nwebhook:\n  format: slack\n'
   const pasted: unknown[] = []
   await page.route('**/api/outside-connections', (route) => json(route, { kinds: ['http', 'model-provider', 'smtp'], flavors: ['slack', 'teams', 'signed'], connections: [] }))
-  await page.route('**/api/outside-connections/template*', (route) => json(route, { yaml: TEMPLATE }))
+  await page.route('**/api/outside-connections/template*', (route) => json(route, { yaml: TEMPLATE, secretReferences: {} }))
   await page.route('**/api/outside-connections/ops-slack/webhook', (route) => {
     pasted.push(route.request().postDataJSON())
     return json(route, { detected: true, service: 'Slack', format: 'slack', template: 'https://hooks.slack.com/services/{token}', secrets: { token: 'secret:x:ops-slack:token' } })

@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>DbDataKit.Testing.FileServers</PackageId>
+    <Description>The variables of testenv's file servers and object stores for the suites that test against them: a missing one skips the test, or fails it when DBDATAKIT_TEST_REQUIRE_FILE_SERVERS is true, as CI sets it.</Description>
+  </PropertyGroup>
+</Project>

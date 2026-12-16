@@ -23,6 +23,9 @@ public sealed record OutsideConnectionView(string Name, string File, string Yaml
 
     /// <summary>True for an open connection (<c>hosts.extra: ["*"]</c>): the screen labels it "Reaches any host".</summary>
     public bool ReachesAnyHost { get; init; }
+
+    /// <summary>The reference this console keeps each sign-in secret of the connection under, by field (<see cref="ConsoleConnections.SecretReferencesOf"/>): what the screen's form writes into the file when a sign-in method needs that secret.</summary>
+    public IReadOnlyDictionary<string, string> SecretReferences { get; init; } = new Dictionary<string, string>();
 }
 
 /// <summary>The <c>hosts:</c> section of an API connection as the screen shows it: the extra hosts, the denied ones and the hosts the sign-in also goes to.</summary>
@@ -165,15 +168,25 @@ public sealed partial class ConsoleConnections
         if (d.Endpoint is { } endpoint && EndpointTemplate.IsHidden(endpoint)) yield return ("endpoint", "endpoint", endpoint);
         foreach (var (part, reference) in d.EndpointSecrets) yield return (part, "endpoint_secrets." + part, reference);
         if (d.SignIn is not { } s) yield break;
-        if (s.KeySecret is not null) yield return ("key", "sign_in.key_secret", s.KeySecret);
-        if (s.PasswordSecret is not null) yield return ("password", "sign_in.password_secret", s.PasswordSecret);
-        if (s.ClientSecretSecret is not null) yield return ("client_secret", "sign_in.client_secret_secret", s.ClientSecretSecret);
-        if (s.CertificateSecret is not null) yield return ("certificate", "sign_in.certificate_secret", s.CertificateSecret);
-        if (s.CertificatePasswordSecret is not null) yield return ("certificate_password", "sign_in.certificate_password_secret", s.CertificatePasswordSecret);
-        if (s.RefreshTokenSecret is not null) yield return ("refresh_token", "sign_in.refresh_token_secret", s.RefreshTokenSecret);
-        if (s.PrivateKeySecret is not null) yield return ("private_key", "sign_in.private_key_secret", s.PrivateKeySecret);
-        if (s.PassphraseSecret is not null) yield return ("passphrase", "sign_in.passphrase_secret", s.PassphraseSecret);
+        foreach (var (field, key, of) in SignInSecrets)
+            if (of(s) is { } reference) yield return (field, "sign_in." + key, reference);
     }
+
+    /// <summary>The secrets a sign-in can name: the field a typed value is kept under, the key that holds its reference under <c>sign_in</c>, and where the definition holds it.</summary>
+    public static readonly IReadOnlyList<(string Field, string Key, Func<SignInSpec, string?> Of)> SignInSecrets =
+    [
+        ("key", "key_secret", s => s.KeySecret),
+        ("password", "password_secret", s => s.PasswordSecret),
+        ("client_secret", "client_secret_secret", s => s.ClientSecretSecret),
+        ("certificate", "certificate_secret", s => s.CertificateSecret),
+        ("certificate_password", "certificate_password_secret", s => s.CertificatePasswordSecret),
+        ("refresh_token", "refresh_token_secret", s => s.RefreshTokenSecret),
+        ("private_key", "private_key_secret", s => s.PrivateKeySecret),
+        ("passphrase", "passphrase_secret", s => s.PassphraseSecret),
+    ];
+
+    /// <summary>The reference this console keeps each sign-in secret of a connection under, by field: the screen's form writes these, so the format is defined here alone (<see cref="ReferenceFor"/>).</summary>
+    public static IReadOnlyDictionary<string, string> SecretReferencesOf(string connection) => SignInSecrets.ToDictionary(s => s.Field, s => ReferenceFor(connection, s.Field));
 
     /// <summary>Whether a reference can be read now, without keeping what it reads; a problem in words when it cannot.</summary>
     public (bool Available, string? Problem) Probe(string reference)
@@ -200,6 +213,7 @@ public sealed partial class ConsoleConnections
         {
             Hosts = d?.Hosts is { } h ? new HttpHostsView([.. h.Extra], [.. h.Deny], [.. h.SignIn]) : null,
             ReachesAnyHost = HttpHostList.IsOpenSpec(d?.Hosts),
+            SecretReferences = SecretReferencesOf(name),
         };
     }
 

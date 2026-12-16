@@ -4,7 +4,7 @@ import type { OutsideConnection } from '../outsideConnections'
 import { AnyHostBadge, ConnectionHosts } from './OutsideConnections'
 
 const vendor: OutsideConnection = {
-  name: 'vendor', file: 'connections/vendor.yml', yaml: '', kind: 'http', endpoint: 'https://api.vendor.com', signIn: 'api_key', cloud: null, diagnostics: [], secrets: [],
+  name: 'vendor', file: 'connections/vendor.yml', yaml: '', kind: 'http', endpoint: 'https://api.vendor.com', signIn: 'api_key', cloud: null, diagnostics: [], secrets: [], secretReferences: {},
 }
 
 describe('the hosts of an API connection on the screen', () => {

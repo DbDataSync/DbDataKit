@@ -21,11 +21,11 @@ test('an API connection is started from a template, a key written as itself is r
   let saved: string | null = null
   const secretBodies: unknown[] = []
   const row = () => ({
-    name: 'crm', file: 'connections/crm.yml', yaml: saved ?? CRM, kind: 'http', endpoint: 'https://api.example.com/v1', signIn: 'api_key', cloud: null, diagnostics: [],
-    secrets: [{ field: 'key', path: 'sign_in.key_secret', reference: 'secret:dbdatakit:server:connection:crm:key', available: stored, problem: stored ? null : 'The secret `secret:dbdatakit:server:connection:crm:key` is not set. Type it here.' }],
+    name: 'crm', file: 'connections/crm.yml', yaml: saved ?? CRM, kind: 'http', endpoint: 'https://api.example.com/v1', signIn: 'api_key', cloud: null, diagnostics: [], secretReferences: { key: 'secret:dbdatakit:server:connection:crm:key' },
+    secrets: [{ field: 'key', path: 'sign_in.key_secret', reference: 'secret:dbdatakit:server:connection:crm:key', available: stored, problem: stored ? null : 'The secret `secret:dbdatakit:server:connection:crm:key` is not set. Type it here.', keptHere: true }],
   })
   await page.route('**/api/outside-connections', (route) => json(route, { kinds: ['http', 'model-provider'], connections: saved ? [row()] : [] }))
-  await page.route('**/api/outside-connections/template*', (route) => json(route, { yaml: CRM }))
+  await page.route('**/api/outside-connections/template*', (route) => json(route, { yaml: CRM, secretReferences: { key: 'secret:dbdatakit:server:connection:crm:key' } }))
   await page.route('**/api/outside-connections/crm/check', (route) => json(route, { diagnostics: [] }))
   await page.route('**/api/outside-connections/crm/test', (route) => json(route, stored
     ? { ok: true, reached: true, signIn: 'accepted', message: 'https://api.example.com/v1 answered 200 and accepted the sign-in.', kind: null, temporary: false, status: 200, milliseconds: 12 }

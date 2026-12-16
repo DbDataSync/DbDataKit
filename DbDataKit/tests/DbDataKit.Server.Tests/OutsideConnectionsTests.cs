@@ -231,6 +231,31 @@ public sealed class OutsideConnectionsTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task The_template_and_the_connection_carry_the_references_the_form_writes_and_a_secret_typed_under_one_is_kept_here()
+    {
+        // the screen's form writes these references when a sign-in method needs a secret; the console defines them, the screen never makes one
+        var (_, template) = await Call(HttpMethod.Get, "/api/outside-connections/template?kind=sftp&name=drop", admin);
+        var references = template!["secretReferences"]!.AsObject();
+        var privateKey = (string)references["private_key"]!;
+        Assert.Contains("private_key_secret: " + privateKey, (string)template["yaml"]!);
+        foreach (var field in new[] { "key", "password", "private_key", "passphrase" })
+            Assert.False(string.IsNullOrEmpty((string?)references[field]), field);
+
+        // the form switched the sign-in to a password: the file names the password's reference, and a password typed under it is the console's own
+        var yaml = (string)template["yaml"]!;
+        yaml = yaml.Replace("method: ssh_key", "method: basic", StringComparison.Ordinal).Replace("private_key_secret: " + privateKey, "password_secret: " + (string)references["password"]!, StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.OK, (await Call(HttpMethod.Put, "/api/outside-connections/drop", admin, new YamlBody(yaml))).Status);
+        Assert.Equal(HttpStatusCode.OK, (await Call(HttpMethod.Put, "/api/outside-connections/drop/secrets/password", admin, new SecretBody(Canary))).Status);
+        var (_, list) = await Call(HttpMethod.Get, "/api/outside-connections", admin);
+        var row = list!["connections"]!.AsArray().Single(c => (string)c!["name"]! == "drop")!;
+        Assert.Equal(references.ToJsonString(), row["secretReferences"]!.ToJsonString());
+        var secret = row["secrets"]!.AsArray().Single()!;
+        Assert.Equal("password", (string)secret["field"]!);
+        Assert.True((bool)secret["keptHere"]!);
+        Assert.True((bool)secret["available"]!);
+    }
+
+    [Fact]
     public async Task Test_of_an_api_connection_says_whether_the_system_was_reached_and_the_sign_in_accepted_and_holds_no_secret()
     {
         // a local API that wants the key in X-Api-Key
