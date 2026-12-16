@@ -1,5 +1,7 @@
 # dbdatakit, the console
 
+> **Changing:** the subject IDENTITY ([planning/IDENTITY.md](../planning/IDENTITY.md)) is moving the suite to a single identity home in the Gateway group; what this page says about the identity home, the console's own users and sign-in describes today and will change.
+
 The one web interface for the DbData servers (plan 13, U07). It signs people in, holds the users, and manages the Workspace, Runner and Gateway servers paired with it.
 It is a separate host from the servers: a server runs without it, and it is not needed to run one.
 
@@ -64,7 +66,7 @@ address of an account made before this slice, is shown (marked unverified) and n
 
 ## Servers
 
-**Signing in through an identity home** (plan 13a U14): `server run --identity-home https://home.example --identity-client <id> --identity-secret-env HOME_SECRET [--identity-app console] [--identity-home-cert <file>]` makes the console an OpenID Connect client of the home. It keeps no passwords or passkeys and writes no first-run invitation; people sign in at `/api/identity/sign-in` (the sign-in screen's **Sign in with the identity home** button), are the same user id here as everywhere, may sign in only if the home gives them a role on `app:<identity-app>` (`admin` makes them an administrator here), and reach each server with the roles the home holds for them there, never above the ceiling this console was paired with. A console with a home **keeps local users** (the way in when the home is missing): local sign-in is not closed, and a local session is never refreshed from or ended at the home.
+**Signing in through an identity home**: `server run --identity-home https://home.example --identity-client <id> --identity-secret-env HOME_SECRET [--identity-app console] [--identity-home-cert <file>]` makes the console an OpenID Connect client of the home. It writes no first-run invitation, and it keeps the local users it already has; people sign in at `/api/identity/sign-in` (the sign-in screen's **Sign in with the identity home** button), are the same user id here as everywhere, may sign in only if the home gives them a role on `app:<identity-app>` (`admin` makes them an administrator here), and reach each server with the roles the home holds for them there, never above the ceiling this console was paired with. Those **local users** keep signing in the way they did before, which is the way in when the home is missing: local sign-in is not closed, and a local session is never refreshed from or ended at the home.
 
 The home is usually the serving layer's (`identity:` in a Gateway's `server.yaml`, plan 20 O06; register the console there with `dbdatakit-gateway identity client-add --name <name> --redirect https://<console>/api/identity/callback --logout-redirect https://<console>/`), or one that runs on its own (`dbdatakit-console identity run`). `--identity-home-cert` names a certificate file (PEM or DER) to trust for the home's address besides the machine's own trust: the home's certificate itself (a Gateway's self-signed certificate is the `.cer` beside its PFX in the data directory) or the CA that issued it. The host name is checked either way.
 

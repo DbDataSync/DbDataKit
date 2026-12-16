@@ -1,13 +1,17 @@
 # Install, startup and pairing
 
-How the four services (console, Gateway, Runner, Workspace) are installed, start and join the console. This page is the design the install is being
-built to; the work and what exists today are in [planning/INSTALLER.md](../planning/INSTALLER.md). Until a part is built, `dist/README.md` and
-`docs/suite-single-server-install.md` describe the install as it is.
+> **Changing:** the subject IDENTITY ([planning/IDENTITY.md](../planning/IDENTITY.md)) is moving the suite to a single identity home in the Gateway group; what this page says about the identity home, the console's own users and sign-in describes today and will change.
 
-The rule behind every part: **a file is created and used by one account only**. On a Windows client an object an elevated administrator creates is owned
+How the four services (console, Gateway, Runner, Workspace) are installed, start and join the console. On Linux the host service runs them as
+containers ([host-service.md](host-service.md)). On Windows each is installed as a Windows service of its own: the MSI, `install.ps1
+-InstallService` or Scoop's `dbdatakit-full`, then `dbdatakit-console setup single-server`
+([suite-single-server-install.md](suite-single-server-install.md) has the steps). [dist/README.md](../dist/README.md) lists every package. Where a
+part is still planned, its section says so.
+
+Each file of a service is created and used by the service's own account. On a Windows client an object an elevated administrator creates is owned
 by that user, on Windows Server by the Administrators group; a service that then opens it as `NT SERVICE\<name>` fails (git refuses a repository "not
-owned by current user", a key file carries an unexpected grant). If only the service ever creates its files, the owner and the grants are the same on a
-client and on Server.
+owned by current user", a key file carries an unexpected grant). So the install creates only the top folder, and the service creates everything in
+it at its first start: the owner and the grants are then the same on a client and on Server.
 
 Every program of the suite needs the .NET 10 runtime installed on the machine; the four services need ASP.NET Core with it.
 
@@ -486,48 +490,6 @@ from its join and writes `flightsql: { listen: https://0.0.0.0:7821 }`. It does 
 second machine cannot listen on it. If 7821 is held on the second machine, its `startup-failure-dbdatakit-gateway.txt` names 7821 (and the program holding
 it, if Windows says) and the instance does not start until the port is freed.
 
-## Skipping the folder permissions check
-
-`--skip-folder-permissions-check` (on `server run`, `service install` and `dbdatakit-console setup single-server`, which record it in the registered service's
-settings), and the setting `startup.skip_folder_permissions_check: true`, let the folder step accept a folder whose owner or
-access list is not the strict one: a test's temporary folder, a checkout, a test install. It is accepted everywhere, under a service manager too: the user
-decides. It is always visible: a warning at every start, a line in `service check`, and the server marked on the console's posture page. Without a named
-switch, strict checks get loosened in code "just for this case" and stay loose.
-
-The setting goes in the server's own settings file: `settings.yaml` in the console's folder, `config/server.yaml` in the Gateway's, `server.yaml` in
-the Runner's and the Workspace's.
-
-```yaml
-startup:
-  skip_folder_permissions_check: true
-```
-
-Where a skipped check shows:
-
-- At every start: a warning on standard error that names the switch and what the check would have found. A Windows service also writes it to the
-  Application event log, as a warning.
-- `service check`: the line `startup.folder-permissions` names the service and the switch (the registered command line, or the setting and its file).
-- The console's Bindings page, under "Posture choices": a line names every server that skips the check, the console included. Each server reports it in
-  the `loosened` list of its `/version` answer.
-
-Without the switch, a folder that fails the check stops the start at the folder step. The failure file names the folder, its owner, the account, what is
-wrong, and the flag and the setting.
-
-Example: a developer starts a Runner on a folder every account can write to.
-
-```
-$ dbdatakit-runner server run --repo ~/work/runner-a
-The start failed at the folder step: The folder '/home/ada/work/runner-a' is owned by ada, and the service runs as ada. Every account on the machine
-can write to it (mode 0777). `dbdatakit-console setup single-server` sets the folder up. To start on the folder as it is (a test's folder, a checkout), give
-`server run` --skip-folder-permissions-check or set startup.skip_folder_permissions_check: true in /home/ada/work/runner-a/server.yaml. The full reason
-is in /home/ada/work/runner-a/logs/startup-failure-dbdatakit-runner.txt.
-
-$ dbdatakit-runner server run --repo ~/work/runner-a --skip-folder-permissions-check
-Warning: dbdatakit-runner skips the folder permissions check (--skip-folder-permissions-check): the data folder '/home/ada/work/runner-a' is used whatever
-its owner and access list. The check would refuse it: Every account on the machine can write to it (mode 0777).
-Serving on https://127.0.0.1:7840 ...
-```
-
 ## Pairing
 
 The console is the only pairing host and the root of trust; every service uses one pairing library. The console generates, on its command line or in
@@ -675,8 +637,7 @@ call, not a command line), each with a single-use join token in its settings:
 4. It ends with a summary: what is ready, what is not, the console's address, and the first administrator's setup link from `FIRST-RUN.txt`. Run again,
    it skips what is done: a service registered here, running and joined is left alone, so it picks up where it stopped.
 
-`--skip-folder-permissions-check` given to `setup single-server` is passed on to the services it registers and recorded in their settings ("Skipping the
-folder permissions check" above). `dbdatakit-console setup single-server --stop` stops every suite service on the machine (before `scoop update`, for example).
+`--skip-folder-permissions-check` given to `setup single-server` is passed on to the services it registers and recorded in their settings ([configuration.md](configuration.md#skipping-the-folder-permissions-check)). `dbdatakit-console setup single-server --stop` stops every suite service on the machine (before `scoop update`, for example).
 
 Example: on a fresh machine `dbdatakit-console setup single-server` prints four lines that reach `joined`, then the console's address `https://host:7800` and the
 setup link; if the Runner's configured port is held, its line stops at `started`, the contents of `startup-failure-dbdatakit-runner.txt` follow, the summary
