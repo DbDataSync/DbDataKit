@@ -130,7 +130,7 @@ for i in range(1, reps + 1):
         # The service's graceful restart (its release of the session) is timed. A stop still pending after 90 s counts as hung, and its process is
         # killed; a stop that ended is followed by a kill of the new process. Both leave the state a crash leaves.
         old = status().get('pid')
-        ps("Start-Job { Restart-Service DbDataKitSpike -Force } | Out-Null; 'started'", 30, 1)
+        ps("(Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{CommandLine='powershell.exe -NoProfile -Command Restart-Service DbDataKitSpike -Force'}).ReturnValue", 30, 1)
         secs, s0 = wait_ready(90, old)
         rec['graceful_restart_s'] = secs
         if secs is None:

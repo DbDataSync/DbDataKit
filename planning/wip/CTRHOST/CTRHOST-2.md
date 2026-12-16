@@ -1,3 +1,21 @@
+# CTRHOST-2: where the work stands
+
+(The owner's brief follows below the line; this part is kept current.)
+
+## Built so far
+
+- `PlatformCalls`, `SessionStop`, `SessionStart` in `Shared/src/DbDataKit.Sandbox` with tests in `Shared/tests/DbDataKit.Sandbox.Tests`: a platform call on a
+  thread of its own with a time limit, the session's clean stop order, the start with remedies, back-off and the "Windows must be restarted" notice.
+- Lab tools in `testenv/windows-domain/spike-tools/`: `remedy.py` (reproduce the stuck session after a kill and try each remedy in turn); in the spike:
+  `POST /spike-control/exec`, `POST /spike-control/next-session`, and `dbdatakit-spike session-flags` (a probe of the session flags
+  `WSLCSessionFlagsPersistent` and `OpenExisting` through wslc's compatibility COM interface).
+
+## Open
+
+(updated as the lab runs finish)
+
+---
+
 # Brief for the lab session: CTRHOST-2, the host service on Windows with wslc
 
 You are the worker for CTRHOST-2 in `planning/CTRHOST.md` (read its row on `dev`). You can reach the Windows lab (`testenv/windows-domain/`: `srv1`, `dc1`, `cli1`), so build and test on `srv1` directly instead of waiting for CI on every change. CI's `sandbox-wslc.yml` job is still the test that says the task is done.
