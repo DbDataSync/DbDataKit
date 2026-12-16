@@ -61,7 +61,9 @@ public static class FileStoreTester
             var hint = seen is not null ? $" The server shows {seen}: confirm it with its administrator, pin it ({(definition.KindName == ConnectionKinds.Ftps ? "certificate_sha256" : "host_keys")}) and remove `tls.verify: false`." : "";
             if (definition.KindName == ConnectionKinds.Scp) return Done(true, true, "accepted", $"Signed in to {where} over SSH. SCP cannot list a folder, so nothing was read; use `sftp` to browse.{hint}");
             var entries = await store.ListAsync("/", false, ct).ConfigureAwait(false);
-            return Done(true, true, "accepted", $"Signed in to {where} and listed the root: {entries.Count} {(entries.Count == 1 ? "entry" : "entries")}.{hint}");
+            // the folder the connection is rooted at, as the file names it: what a person checks the count against
+            var folder = definition.ObjectStore is { } o ? (o.Prefix.Length > 0 ? $"the folder {o.Prefix}" : "the bucket") : $"the folder {server?.Root ?? "/"}";
+            return Done(true, true, "accepted", $"Signed in to {where} and listed {folder}: {entries.Count} {(entries.Count == 1 ? "entry" : "entries")}.{hint}");
         }
         catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
         {
