@@ -378,6 +378,18 @@ public sealed class SpikeSession : BackgroundService
         SaveLeft();
     }
 
+    private int renamed;
+
+    /// <summary>
+    /// A lab probe: the service's next start of the session takes another name over the same storage folder (and so the same volumes), as a
+    /// recovery from a name a killed process's session keeps. Returns the name.
+    /// </summary>
+    public string TakeAnotherNameKeepingStorage()
+    {
+        SessionName = $"{settings.SessionName}-n{++renamed}";
+        return SessionName;
+    }
+
     /// <summary>Notes a wslc session the service started and could not end (its end did not return), for <c>status</c> and <c>spike.ps1 remove</c>.</summary>
     public void Leave(string what)
     {

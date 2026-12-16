@@ -127,12 +127,21 @@ for i in range(1, reps + 1):
         ps("Remove-Item C:\\ProgramData\\DbDataKitSpike\\sessions-left.json -ErrorAction SilentlyContinue", tries=1)
         task, secs = run_phase('run', f"-Only '{CHECKS}'", 600)
         rec['checks'] = f'{task} in {secs} s'
-        ps("Restart-Service DbDataKitSpike -Force", 200, 1)
-        s0 = wait_ready(180)[1]
-        pid = s0.get('pid'); rec['session_before_kill'] = s0.get('session')
+        # The service's graceful restart (its release of the session) is timed. A stop still pending after 90 s counts as hung, and its process is
+        # killed; a stop that ended is followed by a kill of the new process. Both leave the state a crash leaves.
+        old = status().get('pid')
+        ps("Start-Job { Restart-Service DbDataKitSpike -Force } | Out-Null; 'started'", 30, 1)
+        secs, s0 = wait_ready(90, old)
+        rec['graceful_restart_s'] = secs
+        if secs is None:
+            rec['graceful_restart'] = 'hung: ' + ps("(Get-Service DbDataKitSpike).Status", tries=1).strip()
+            pid = old
+        else:
+            rec['graceful_restart'] = 'ok'
+            pid = s0.get('pid'); rec['session_before_kill'] = s0.get('session')
         rec['vmwp_before'] = ps("(Get-Process vmwp,wslcsession -ErrorAction SilentlyContinue | % { $_.Name + ':' + $_.Id }) -join ','", tries=1).strip()
-        ps(f"Stop-Process -Id {pid} -Force", tries=1)
-        secs, st = wait_ready(60, pid)
+        ps(f"Get-Process -Id {pid} -ErrorAction SilentlyContinue | Stop-Process -Force", tries=1)
+        secs, st = wait_ready(90, pid)
         rec['kill_to_ready_s'] = secs
         if secs is not None:
             rec['outcome'] = 'recovered by itself'
