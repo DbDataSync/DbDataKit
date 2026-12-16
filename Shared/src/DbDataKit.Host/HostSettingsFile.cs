@@ -46,7 +46,7 @@ public static partial class HostSettingsFile
     /// <summary>The folder of the services' host folders unless the file names another.</summary>
     public const string DefaultFolders = "/etc/dbdatakit";
 
-    private static readonly string[] Keys = ["schema", "platform", "folders", "watch_seconds", "runtime", "releases", "network", "egress", "services", "state"];
+    private static readonly string[] Keys = ["schema", "platform", "folders", "watch_seconds", "runtime", "releases", "network", "egress", "master_key", "services", "state"];
     private static readonly string[] ServiceKeys = ["image", "publish", "outbound"];
     private static readonly string[] StateKeys = ["engine", "connection", "image"];
 
@@ -139,6 +139,13 @@ public static partial class HostSettingsFile
                 throw new HostSettingsException($"{source}: `egress` (line {egressNode.Line}) is '{egress}', which is not pinned; name the egress sidecar's image by its digest, " +
                     "like `<image>@sha256:<digest>`, or an image built on this machine by its id (`docker image inspect --format '{{.Id}}' <image>`).");
         }
+        var masterKey = HostKeyProtection.File;
+        if (root.Get("master_key") is { } masterKeyNode)
+        {
+            var word = Text(masterKeyNode, source, "master_key");
+            masterKey = HostKeyProtections.Find(word)
+                ?? throw new HostSettingsException($"{source}: `master_key` (line {masterKeyNode.Line}) is '{word}'; it is {HostKeyProtections.File} or {HostKeyProtections.Tpm}.");
+        }
         if (network == HostNetwork.Gateway && egress is null)
             throw new HostSettingsException($"{source}: `network` is {HostNetworks.Gateway}, which needs `egress`, the image of the egress sidecar, pinned by its digest like `<image>@sha256:<digest>`.");
         if (network == HostNetwork.Relay && servicesNode.Entries.FirstOrDefault(e => e.Value is YamlMapping m && m.Get("outbound") is not null) is { } listed)
@@ -146,7 +153,7 @@ public static partial class HostSettingsFile
                 $"only; with `network: {HostNetworks.Relay}` a service reaches every address. Add `network: {HostNetworks.Gateway}`, or remove the list.");
         return new HostSettings(platform, folders, [.. services.OrderBy(s => s.Service.StartOrder)])
         {
-            WatchSeconds = watch, Runtime = runtime, Releases = releases, State = State(root, source), Network = network, Egress = egress,
+            WatchSeconds = watch, Runtime = runtime, Releases = releases, State = State(root, source), Network = network, Egress = egress, MasterKey = masterKey,
         };
     }
 

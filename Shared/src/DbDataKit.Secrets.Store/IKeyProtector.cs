@@ -6,7 +6,10 @@ namespace DbDataKit.Secrets.Store;
 /// </summary>
 public interface IKeyProtector
 {
-    /// <summary>A stable number for this way of protecting a key (1 raw in a restricted file, 2 DPAPI for the machine, 3 DPAPI for the user).</summary>
+    /// <summary>
+    /// A stable number for this way of protecting a key (1 raw in a restricted file, 2 DPAPI for the machine, 3 DPAPI for the user, 4 the host
+    /// service's key, 5 sealed to the TPM by systemd-creds).
+    /// </summary>
     byte Kind { get; }
 
     string Description { get; }
