@@ -21,7 +21,7 @@ Each kind is proven against a real system before it is called supported.
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
-| CONNECTIONS-1 | The console's connection form (`Shared/web/console/src/connectionForms.ts`) gains the fields of the kinds still to come: a Kerberos account where the kind signs in with one (the accounts `GET /api/v1/kerberos/accounts` of the Runner or the Gateway lists), and the ODBC proxy's source for the proxy kind (ODBCPROXY-4); the form of the other kinds, with Test, is built | ODBCPROXY-4 | S | vitest: the form of a kind that signs in with a Kerberos account offers the accounts the Runner or Gateway holds, and the proxy kind's form offers the proxy's sources |
+| CONNECTIONS-1 | The console's connection form (`Shared/web/console/src/connectionForms.ts`) gains the fields of the kinds still to come: a Kerberos account where the kind signs in with one (the accounts `GET /api/v1/kerberos/accounts` of the Runner or the Gateway lists), and the ODBC proxy's source for the proxy kind (ODBCPROXY-4); the form of the other kinds, with Test, is built | ODBCPROXY-4, KERBEROS-3 | S | vitest: the form of a kind that signs in with a Kerberos account offers the accounts the Runner or Gateway holds, and the proxy kind's form offers the proxy's sources |
 
 ## Needs from other subjects
 
