@@ -407,7 +407,7 @@ The host runs as root. In a cloud session the session's commands already run as 
    When other builds run on the machine, run it through `scripts/build-slot.sh` ([agent-workflow.md](agent-workflow.md)). In a cloud session it takes
    about 3 minutes.
 
-3. Build the base image from that folder, then the four services' images and the runtime image of sandboxed runs, and check them:
+3. Build the base image from that folder, then the four services' images, the runtime image of sandboxed runs and the egress image, and check them:
 
    ```
    $ docker build -f dist/images/Dockerfile.base --build-context build=/tmp/dbdatakit-images -t dbdatakit-base:dev .
@@ -415,6 +415,7 @@ The host runs as root. In a cloud session the session's commands already run as 
        docker build -f "dist/images/Dockerfile.$image" -t "dbdatakit-$image:dev" dist/images
      done
    $ docker build -f dist/images/Dockerfile.runtime -t dbdatakit-runtime:dev dist/images
+   $ docker build -f dist/images/Dockerfile.egress -t dbdatakit-egress:dev .
    $ dist/images/check-images.sh dev
    check-images.sh: the images :dev passed
    ```
@@ -522,7 +523,7 @@ $ docker rm -f $(docker ps -aq --filter label=dbdatakit.host)
 $ docker network rm $(docker network ls -q --filter label=dbdatakit.host)
 $ docker volume rm $(docker volume ls -q --filter label=dbdatakit.host)
 $ rm -rf /etc/dbdatakit-dev /tmp/dbdatakit-images /tmp/dbdatakit-host /tmp/dbdatakit-host.log
-$ docker rmi dbdatakit-base:dev dbdatakit-console:dev dbdatakit-gateway:dev dbdatakit-runner:dev dbdatakit-workspace:dev dbdatakit-runtime:dev
+$ docker rmi dbdatakit-base:dev dbdatakit-console:dev dbdatakit-gateway:dev dbdatakit-runner:dev dbdatakit-workspace:dev dbdatakit-runtime:dev dbdatakit-egress:dev
 ```
 
 The containers have fixed names (`dbdatakit-console`, `dbdatakit-state`), so one host runs on a machine at a time. `DbDataHost/tests/check-images.sh`

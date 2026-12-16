@@ -221,6 +221,31 @@ public sealed class DockerApi : IDisposable
         if (response.StatusCode != HttpStatusCode.Conflict) await EnsureAsync(response, $"make the network {name}", cancel);
     }
 
+    /// <summary>The network's settings as the platform holds them (<c>GET /networks/{name}</c>), or null when there is none of that name.</summary>
+    public async Task<JsonObject?> InspectNetworkAsync(string name, CancellationToken cancel)
+    {
+        using var response = await Call(() => http.GetAsync($"networks/{Uri.EscapeDataString(name)}", cancel));
+        if (response.StatusCode == HttpStatusCode.NotFound) return null;
+        await EnsureAsync(response, $"read the network {name}", cancel);
+        return await response.Content.ReadFromJsonAsync<JsonObject>(cancel);
+    }
+
+    /// <summary>Makes a network from <paramref name="body"/> (<c>POST /networks/create</c>); a network of that name made in the meantime is left as it is.</summary>
+    public async Task CreateNetworkAsync(JsonObject body, CancellationToken cancel)
+    {
+        using var response = await Call(() => http.PostAsJsonAsync("networks/create", body, cancel));
+        // 409: another call made it in the meantime
+        if (response.StatusCode != HttpStatusCode.Conflict) await EnsureAsync(response, $"make the network {body["Name"]}", cancel);
+    }
+
+    /// <summary>What the platform says of itself (<c>GET /version</c>): its version and, for Podman, the component <c>Podman Engine</c>.</summary>
+    public async Task<JsonObject> VersionAsync(CancellationToken cancel)
+    {
+        using var response = await Call(() => http.GetAsync("version", cancel));
+        await EnsureAsync(response, "say its version", cancel);
+        return (await response.Content.ReadFromJsonAsync<JsonObject>(cancel))!;
+    }
+
     /// <summary>Makes a named volume with the labels, unless one of that name is there (the platform answers with the one it has).</summary>
     public async Task EnsureVolumeAsync(string name, IReadOnlyDictionary<string, string> labels, CancellationToken cancel)
     {

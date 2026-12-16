@@ -8,7 +8,7 @@ namespace DbDataKit.Host;
 
 /// <summary>
 /// What the install on Linux writes for the host service: its systemd unit, and a first settings file that names the images of the release it was
-/// installed from, each by its digest, as the release's <c>images.json</c> (<c>release-images/2</c>) lists them, with the state database the install
+/// installed from, each by its digest, as the release's <c>images.json</c> (<c>release-images/3</c>) lists them, with the state database the install
 /// chose: the PostgreSQL container the host starts from the release's <c>state</c> image, or none.
 /// Design: docs/host-service.md#install-it-on-linux
 /// </summary>
@@ -18,7 +18,7 @@ public static partial class HostInstall
     public const string UnitName = "dbdatakit";
 
     /// <summary>The schema of a release's image list.</summary>
-    public const string ImagesSchema = "release-images/2";
+    public const string ImagesSchema = "release-images/3";
 
     /// <summary>
     /// How long systemd waits for the host to say it is ready. Its first start pulls the services' images and waits for the console's health check
@@ -58,8 +58,8 @@ public static partial class HostInstall
     public const string NoStateDatabase = "none";
 
     /// <summary>
-    /// The images a release's <c>images.json</c> lists: each service's, by the names the settings file uses, the runtime image of sandboxed runs and
-    /// the image of the state container. A file of another schema, or one that lacks one of them or names one by anything but its digest, fails
+    /// The images a release's <c>images.json</c> lists: each service's, by the names the settings file uses, the runtime image of sandboxed runs, the
+    /// image of the state container and the egress sidecar's image. A file of another schema, or one that lacks one of them or names one by anything but its digest, fails
     /// naming the file and what is wrong.
     /// </summary>
     public static ReleaseImages ReadImages(string path)
@@ -94,20 +94,23 @@ public static partial class HostInstall
                 throw new HostSettingsException($"{path}: `images.{name}` is '{text}', which is not an image named by its digest, like `<image>@sha256:<digest>`.");
             found[name] = text;
         }
-        if (!images.TryGetProperty("runtime", out var runtime) || runtime.ValueKind != JsonValueKind.String || runtime.GetString() is not { } runtimeImage)
-            throw new HostSettingsException($"{path}: `images.runtime` is missing; the release lists the runtime image of sandboxed runs.");
-        if (!Digested().IsMatch(runtimeImage))
-            throw new HostSettingsException($"{path}: `images.runtime` is '{runtimeImage}', which is not an image named by its digest, like `<image>@sha256:<digest>`.");
-        if (!images.TryGetProperty("state", out var state) || state.ValueKind != JsonValueKind.String || state.GetString() is not { } stateImage)
-            throw new HostSettingsException($"{path}: `images.state` is missing; the release lists the PostgreSQL image of the state container the host starts.");
-        if (!Digested().IsMatch(stateImage))
-            throw new HostSettingsException($"{path}: `images.state` is '{stateImage}', which is not an image named by its digest, like `<image>@sha256:<digest>`.");
-        return new ReleaseImages(version, found, runtimeImage, stateImage);
+        return new ReleaseImages(version, found, Image("runtime", "the runtime image of sandboxed runs"),
+            Image("state", "the PostgreSQL image of the state container the host starts"), Image("egress", "the image of the egress sidecar"));
+
+        string Image(string name, string what)
+        {
+            if (!images.TryGetProperty(name, out var image) || image.ValueKind != JsonValueKind.String || image.GetString() is not { } text)
+                throw new HostSettingsException($"{path}: `images.{name}` is missing; the release lists {what}.");
+            if (!Digested().IsMatch(text))
+                throw new HostSettingsException($"{path}: `images.{name}` is '{text}', which is not an image named by its digest, like `<image>@sha256:<digest>`.");
+            return text;
+        }
     }
 
     /// <summary>
     /// A first settings file for the release's images: every service of the suite on this machine, each with the release's image and the ports it
-    /// publishes by default, and the runtime image sandboxed runs start from. With the state database <c>postgres</c> it also names the state
+    /// publishes by default, the runtime image sandboxed runs start from, and the egress sidecar's image, which the setting <c>network: gateway</c>
+    /// starts (the file keeps <c>network: relay</c>, the default, so naming the image starts nothing). With the state database <c>postgres</c> it also names the state
     /// container the host starts from the release's image, so the host makes every service's login and nobody handles a password; with <c>none</c>
     /// it has no <c>state:</c> section.
     /// </summary>
@@ -119,6 +122,7 @@ public static partial class HostInstall
             .Append(release.Version).Append(".\n")
             .Append("schema: ").Append(HostSettingsFile.Schema).Append('\n')
             .Append("runtime: ").Append(release.Runtime).Append('\n')
+            .Append("egress: ").Append(release.Egress).Append('\n')
             .Append("services:\n");
         foreach (var service in Hosting.Startup.SuiteServices.All)
         {
@@ -188,7 +192,7 @@ public static partial class HostInstall
 }
 
 /// <summary>
-/// The images of one release: its version, each service's image by the names the settings file uses, the runtime image of sandboxed runs and the
-/// PostgreSQL image of the state container the host starts.
+/// The images of one release: its version, each service's image by the names the settings file uses, the runtime image of sandboxed runs, the
+/// PostgreSQL image of the state container the host starts and the image of the egress sidecar.
 /// </summary>
-public sealed record ReleaseImages(string Version, IReadOnlyDictionary<string, string> Images, string Runtime, string State);
+public sealed record ReleaseImages(string Version, IReadOnlyDictionary<string, string> Images, string Runtime, string State, string Egress);

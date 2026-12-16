@@ -10,7 +10,7 @@ namespace DbDataKit.Host;
 /// the image, the account, the host folder, the volume, the networks and the ports, and this class adds the options that are the same for every service.
 /// Design: docs/host-service.md#the-service-containers
 /// </summary>
-public sealed class DockerServiceContainers(DockerApi api) : IServiceContainers, IContainerLogs
+public sealed class DockerServiceContainers(DockerApi api) : IServiceContainers, IContainerLogs, IContainerNetworks
 {
     /// <summary>The most bytes of a container's output <see cref="TailAsync"/> keeps, from its end.</summary>
     public const int MaxLogBytes = 256 * 1024;
@@ -77,6 +77,128 @@ public sealed class DockerServiceContainers(DockerApi api) : IServiceContainers,
         foreach (var network in spec.Networks) await api.EnsureNetworkAsync(network, owned, cancel);
         await api.EnsureVolumeAsync(spec.Volume, owned, cancel);
         return await api.CreateAsync(StateBody(spec), cancel, spec.Name);
+    }
+
+    /// <summary>
+    /// The oldest Docker Engine API that carries the gateway network: Docker 28 added the interface name of a container on a network
+    /// (<c>com.docker.network.endpoint.ifname</c>) and the gateway mode of a bridge network (<c>com.docker.network.bridge.gateway_mode_ipv4</c>).
+    /// </summary>
+    public static readonly Version GatewayApiVersion = new(1, 48);
+
+    // the options of Docker's bridge driver that make each kind of network of the gateway network (docs/host-service.md, "The gateway network")
+    private const string InhibitOption = "com.docker.network.bridge.inhibit_ipv4";
+    private const string GatewayModeOption = "com.docker.network.bridge.gateway_mode_ipv4";
+    private const string Unprotected = "nat-unprotected";
+    private const string InterfaceOption = "com.docker.network.endpoint.ifname";
+
+    public async Task<string?> GatewayProblemAsync(CancellationToken cancel)
+    {
+        var version = await api.VersionAsync(cancel);
+        if (version["Components"] is JsonArray components && components.Any(c => c?["Name"]?.GetValue<string>() == "Podman Engine"))
+            return $"the container platform on {api.SocketPath} is Podman, and the gateway network is built on options of Docker's bridge networks that Podman does not have";
+        var said = version["ApiVersion"]?.GetValue<string>() ?? "";
+        if (!System.Version.TryParse(said, out var apiVersion) || apiVersion < GatewayApiVersion)
+            return $"the gateway network needs Docker 28 or later, and the Docker on {api.SocketPath} is {version["Version"]?.GetValue<string>() ?? "of an unknown version"} (API {said})";
+        return null;
+    }
+
+    public async Task<NetworkAddress> EnsureNetworkAsync(ContainerNetworkSpec spec, CancellationToken cancel)
+    {
+        var found = await api.InspectNetworkAsync(spec.Name, cancel);
+        if (found is null)
+        {
+            var options = new JsonObject();
+            if (spec.Kind == ContainerNetworkKind.Egress) options[InhibitOption] = "true";
+            if (spec.Kind == ContainerNetworkKind.Outside) options[GatewayModeOption] = Unprotected;
+            await api.CreateNetworkAsync(new JsonObject
+            {
+                ["Name"] = spec.Name,
+                ["Driver"] = "bridge",
+                ["Internal"] = spec.Kind == ContainerNetworkKind.Internal,
+                ["Options"] = options,
+                ["Labels"] = new JsonObject { [ServiceContainerSpec.HostLabel] = spec.Host },
+            }, cancel);
+            found = await api.InspectNetworkAsync(spec.Name, cancel)
+                ?? throw new InvalidOperationException($"The network {spec.Name} is not on {api.SocketPath} after the host made it.");
+        }
+        // a network made as another kind would route where this one must not: the host never takes it, and says which setting differs
+        var option = found["Options"]?.AsObject();
+        var isInternal = found["Internal"]?.GetValue<bool>() == true;
+        var wrong = spec.Kind switch
+        {
+            ContainerNetworkKind.Internal when !isInternal => "it routes out",
+            ContainerNetworkKind.Egress when isInternal || option?[InhibitOption]?.GetValue<string>() != "true" => $"it is not a bridge with {InhibitOption}=true",
+            ContainerNetworkKind.Outside when isInternal || option?[GatewayModeOption]?.GetValue<string>() != Unprotected => $"it is not a bridge with {GatewayModeOption}={Unprotected}",
+            _ => null,
+        };
+        if (wrong is not null)
+            throw new InvalidOperationException($"The network {spec.Name} on {api.SocketPath} is not the {spec.Kind.ToString().ToLowerInvariant()} network the host makes: {wrong}. " +
+                $"Remove it (docker network rm {spec.Name}) once no container is on it, and start the host service again.");
+        var ipam = found["IPAM"]?["Config"] is JsonArray config ? config.FirstOrDefault() : null;
+        return new NetworkAddress(ipam?["Subnet"]?.GetValue<string>() ?? "", ipam?["Gateway"]?.GetValue<string>() ?? "");
+    }
+
+    public Task<string> CreateAsync(EgressContainerSpec spec, CancellationToken cancel) => api.CreateAsync(EgressBody(spec), cancel, spec.Name);
+
+    /// <summary>
+    /// The body of <c>POST /containers/create</c> for the egress sidecar: the image as root with NET_ADMIN as its one capability, which it needs for
+    /// its routes, its addresses and its firewall; forwarding on and ports below 1024 open to it in its own network namespace (port 53 for its DNS
+    /// servers), which the platform sets, since the sidecar's root file system and <c>/proc/sys</c> are read-only; a small init that ends its DNS
+    /// servers with it; the outside network and each service's own network under fixed interface names, each service's with a fixed hardware
+    /// address; and the ports the services publish.
+    /// </summary>
+    internal static JsonObject EgressBody(EgressContainerSpec spec)
+    {
+        var exposed = new JsonObject();
+        var bindings = new JsonObject();
+        foreach (var port in spec.Publish)
+        {
+            var key = port.ToString(CultureInfo.InvariantCulture) + "/tcp";
+            exposed[key] = new JsonObject();
+            bindings[key] = new JsonArray(new JsonObject { ["HostIp"] = "", ["HostPort"] = port.ToString(CultureInfo.InvariantCulture) });
+        }
+        var endpoints = new JsonObject
+        {
+            [spec.Outside] = new JsonObject { ["DriverOpts"] = new JsonObject { [InterfaceOption] = GatewayNetwork.OutsideInterface } },
+        };
+        foreach (var attachment in spec.Services)
+            endpoints[attachment.Network] = new JsonObject
+            {
+                ["DriverOpts"] = new JsonObject { [InterfaceOption] = attachment.Interface },
+                ["MacAddress"] = attachment.MacAddress,
+            };
+        return new JsonObject
+        {
+            ["Image"] = spec.Image,
+            ["User"] = "0:0",
+            ["Labels"] = new JsonObject(spec.Labels.Select(l => KeyValuePair.Create(l.Key, (JsonNode?)l.Value))),
+            ["Env"] = new JsonArray(),
+            ["ExposedPorts"] = exposed,
+            ["HostConfig"] = new JsonObject
+            {
+                ["ReadonlyRootfs"] = true,
+                ["Tmpfs"] = new JsonObject
+                {
+                    ["/tmp"] = "rw,nosuid,nodev,size=16m,mode=1777",
+                    ["/run"] = "rw,nosuid,nodev,size=16m,mode=0755",
+                },
+                ["Privileged"] = false,
+                ["CapDrop"] = new JsonArray("ALL"),
+                ["CapAdd"] = new JsonArray("NET_ADMIN"),
+                ["SecurityOpt"] = new JsonArray("no-new-privileges"),
+                ["IpcMode"] = "private",
+                ["Init"] = true,
+                ["Sysctls"] = new JsonObject
+                {
+                    ["net.ipv4.ip_forward"] = "1",
+                    ["net.ipv4.ip_unprivileged_port_start"] = "0",
+                },
+                ["PortBindings"] = bindings,
+                ["NetworkMode"] = spec.Outside,
+                ["RestartPolicy"] = new JsonObject { ["Name"] = "no" },
+            },
+            ["NetworkingConfig"] = new JsonObject { ["EndpointsConfig"] = endpoints },
+        };
     }
 
     /// <summary>
@@ -171,6 +293,7 @@ public sealed class DockerServiceContainers(DockerApi api) : IServiceContainers,
             },
             ["NetworkingConfig"] = new JsonObject { ["EndpointsConfig"] = endpoints },
         };
+        if (spec.Dns is { } dns) ((JsonObject)body["HostConfig"]!)["Dns"] = new JsonArray([.. dns.Select(server => (JsonNode?)server)]);
         if (spec.Entrypoint is { } entrypoint)
         {
             body["Entrypoint"] = new JsonArray([.. entrypoint.Select(word => (JsonNode?)word)]);

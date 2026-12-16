@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>DbDataKit.Outbound</RootNamespace>
+    <Description>The outbound list of a service, without the gate: the outbound: setting and its entries (scheme://host[:port], a host a name, an address or *.suffix), read strictly, for code that needs the list and not the HTTP gate, such as the host service's gateway network.</Description>
+    <IsPackable>true</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\DbDataKit.Config.Yaml\DbDataKit.Config.Yaml.csproj" />
+    <InternalsVisibleTo Include="DbDataKit.Outbound" />
+  </ItemGroup>
+</Project>

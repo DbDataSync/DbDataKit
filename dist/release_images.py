@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """The images of one suite release, and the runtime image the sandbox launcher's files name.
 
-The suite release pushes an image per service (the console, the Gateway, the Runner and the Workspace), the runtime image of sandboxed runs and the
-Gateway's export variant, each to ghcr.io/<owner>/<image>, and copies there the PostgreSQL image the host service starts as its state database
+The suite release pushes an image per service (the console, the Gateway, the Runner and the Workspace), the runtime image of sandboxed runs, the
+egress sidecar's image (the host service's way out with `network: gateway`) and the Gateway's export variant, each to ghcr.io/<owner>/<image>, and copies there the PostgreSQL image the host service starts as its state database
 (`state`, ghcr.io/<owner>/dbdatakit-state). This script writes the file that lists them, `images.json`, which the host service's release carries:
 each image named by its digest and all of them in one registry, so a machine that installs or upgrades the services pulls exactly the images that
 were released, from one place.
 
     release_images.py write --version 2026.12.13.1415 --commit <sha> --out images.json \\
-        console=ghcr.io/example/dbdatakit-console@sha256:<digest> gateway=... runner=... workspace=... runtime=... gateway-export=... \\
+        console=ghcr.io/example/dbdatakit-console@sha256:<digest> gateway=... runner=... workspace=... runtime=... egress=... gateway-export=... \\
         state=ghcr.io/example/dbdatakit-state@sha256:<digest>
     release_images.py check images.json
     release_images.py pin-runtime --file sandbox/runtimes.yaml --image ghcr.io/example/dbdatakit-runtime@sha256:<digest>
@@ -16,7 +16,7 @@ were released, from one place.
 `images.json`:
 
     {
-      "schema": "release-images/2",
+      "schema": "release-images/3",
       "version": "2026.12.13.1415",
       "commit": "<the released commit>",
       "images": {
@@ -35,10 +35,10 @@ import pathlib
 import re
 import sys
 
-SCHEMA = "release-images/2"
-# the services' images, the runtime image and the state database's image are in every release; the export variant only when the commit has the
+SCHEMA = "release-images/3"
+# the services' images, the runtime image, the egress sidecar's image and the state database's image are in every release; the export variant only when the commit has the
 # export layer
-REQUIRED = ("console", "gateway", "runner", "workspace", "runtime", "state")
+REQUIRED = ("console", "gateway", "runner", "workspace", "runtime", "egress", "state")
 OPTIONAL = ("gateway-export",)
 PINNED = re.compile(r"[a-z0-9]+(?:[._-][a-z0-9]+)*(?::\d+)?(?:/[a-z0-9]+(?:[._-][a-z0-9]+)*)+@sha256:[0-9a-f]{64}")
 VERSION = re.compile(r"\d{4}\.\d+\.\d+\.\d+(?:-beta|-snapshot\.g[0-9a-f]+)?")

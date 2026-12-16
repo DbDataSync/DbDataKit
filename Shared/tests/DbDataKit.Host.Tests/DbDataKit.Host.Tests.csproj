@@ -9,4 +9,9 @@
     <ProjectReference Include="..\..\src\DbDataKit.Host\DbDataKit.Host.csproj" />
     <ProjectReference Include="..\..\src\DbDataKit.Testing.Ports\DbDataKit.Testing.Ports.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- GatewayNetworkDockerTests builds the egress image from these, so a change to them runs this project's tests -->
+    <None Include="..\..\..\dist\images\Dockerfile.egress" Visible="false" />
+    <None Include="..\..\..\dist\images\egress\dbdatakit-egress" Visible="false" />
+  </ItemGroup>
 </Project>
