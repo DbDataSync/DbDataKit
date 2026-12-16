@@ -3,6 +3,8 @@
 DPAPI store. `AclHelper` now lives in `DbDataKit.Security.Acl` (namespace `DbDataKit.Security.Acl`, referenced by this package) and is shared with `DbDataKit.Hosting.WindowsService`.
 
 ## Public contract
+- `KeyProtectors.ForService(purpose)`: the one place every service and command line picks how its key ring is protected: `HostKeyProtector` when the host service names its endpoint in `DBDATAKIT_HOST_ENDPOINT`, `DpapiKeyProtector` (DPAPI for the machine, the purpose as entropy) on Windows, and the key ring's restricted file elsewhere ([docs/host-service.md](../../../docs/host-service.md#the-key-of-each-service)).
+- `DpapiKeyProtector(entropy, scope)`: a key ring's data key under DPAPI (kind 2 for the machine, 3 for the current user).
 - `DpapiProtector.Protect/Unprotect/ToInlineRef` (Windows only, `[SupportedOSPlatform("windows")]`).
 - `DpapiSecretStore(directory, entropy, scope, allowedIdentities?)`: `ISecretStore` + `ISecretProvider`.
   One `<name with ':' -> '~'>.secret` file per secret; handles `secret:dbdatakit:...` names and inline `dpapi:<base64>`.

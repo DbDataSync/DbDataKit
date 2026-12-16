@@ -43,10 +43,13 @@ dbdatakit-runner health check [--url <url>] [--repo <server directory>]
 
 ## The server's directory
 
-`--repo` (or `DBDATAKIT_DATA_RUNNER`, or the folder `runner` under `DBDATAKIT_DATA`; by default a folder under the user's local application data) names one directory that holds everything the runner keeps:
+`--repo` (or `DBDATAKIT_DATA_RUNNER`, or the folder `runner` under `DBDATAKIT_DATA`; by default a folder under the user's local application data) names the runner's data folder: `server.yaml`, the join request until the join, and the startup logs. The files below are in its volume, `DBDATAKIT_VOLUME_RUNNER` (`/volume` in the image), or in the same folder when that is not set. [docs/configuration.md](../docs/configuration.md#the-runner) lists what the runner keeps in each place and in its state.
 
 | Path | What |
 | --- | --- |
+| `connections/` | connection files of the runner's own, which win over a copy the console sent |
+| `gateways.json` | the Gateways the runner tells when a task wrote data |
+| `secrets/` | the runner's own secret store and its key ring: the group's key, the password of its state login and of its certificate, the logins sent to it |
 | `tls.pfx`, `tls.cer` | the server's self-signed certificate; a client pins its fingerprint when it pairs. Its password is in the secret store (`dbdatakit:server:tls:pfx-password`, [docs/install.md](../docs/install.md#the-servers-own-certificate)) |
 | `cache/` | the materialized package versions: each file once by hash, a read-only directory per version; a run reads it and never writes it |
 | `scratch/` | one directory per run (its working and temp directory), removed after the run |

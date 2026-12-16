@@ -26,7 +26,7 @@ What each service listens on and how each way of proving who you are is used. It
 | **Child processes under `DbDataKit.Hosting.Children`** (a parent that starts a child) | a named pipe (Windows), a Unix socket (elsewhere), or loopback TCP when asked | the child's own message protocol | the operating system | The parent that started it |
 | **XMLA forwarder** (a test tool, `DbDataKit.Tools.XmlaForwarder`) | a TCP port it is told | raw TCP forwarding to SQL Server Analysis Services, with a recording | none | Test runs only; not shipped |
 
-Every server that a console manages also answers the same four things on its management listener: `GET /health/live`, `GET /health` and `/health/ready`, `GET /version` (all without a token), and the pairing and key-rotation endpoints (no token; the pairing code is the proof).
+Every server that a console manages also answers the same four things on its management listener: `GET /health/live`, `GET /health` and `/health/ready`, `GET /version` (all without a token), and the pairing and key-rotation endpoints (no token; the pairing code is the proof). A server joins the console once, at a start with a join request in its data folder: it calls the console's `POST /api/v1/join` on the console's listener, and every later call is the console calling the server. The Runner, the Workspace and the ODBC proxy join and pair the same way as the Gateway.
 
 ### Default-port clashes to know about
 
@@ -53,6 +53,7 @@ Columns: **Con** console; **Home** identity home on its own; **Px-F** Gateway Fl
 | **OpenID Connect, relying party** | Authorization code with PKCE; the console keeps the home's refresh token protected and asks again for the person's roles | yes, when a `home` is set | n/a (it is the provider) | | | | | | | |
 | **OpenID Connect, provider** | Discovery, JWKS, ES256 id and access tokens, refresh tokens, groups mapped from Entra and Windows groups | the console is the home by default | yes (`identity run`) | | | | | | | |
 | **Console token** (`X-DbData-Token`) | A short-lived (default 5 minutes) Ed25519-signed token naming the person, their roles and a ceiling; audience is the server's instance id; a token id is spent once | issues it | | | yes | yes (the session handler accepts it before a cookie) | yes | yes | | |
+| **Join token** | A single-use, 128-bit token the console makes (`setup invite`, the Add a server screen; 15 minutes by default, up to 24 hours), scoped to one product, a role ceiling and a group. The server calls the console's `POST /api/v1/join` once, over TLS pinned to the thumbprint the command names, with a proof made from the token; the console keeps only a verifier, calls the server back and pins its certificate, and hands a Gateway or a Runner its group's key | yes (issues and checks it) | | | yes (joins) | | | | | |
 | **Pairing code** | A single-use, 100-bit code (10 minutes; five wrong codes cancel all); the code never crosses the wire, both ends prove they hold it, and the client pins the server's certificate | yes (client) | | | yes | yes | yes | yes | | |
 | **Key rotation proof** | A new public key signed by the old key and by itself over the server's instance id, a time and a nonce | yes (client) | | | yes | yes | yes | yes | | |
 | **Announcement with a code** | A server not yet paired POSTs its name, address and a pairing code to the console's private port; a person confirms in the console, which then pairs normally | yes (receives) | | | announces | announces | announces | announces | | |
@@ -77,7 +78,7 @@ Servers a console manages use one set of five roles, carried in the console toke
 | Gateway | the databases | the data source's connection (mapped account, pass-through, integrated, token) with secrets resolved through `secret:` references |
 | Sync | the databases, and a Gateway | the connection's run login (on a Runner, its binding of the set's slots); a Gateway as an Arrow Flight SQL source with the Flight handshake; no server since plan 33 SC23 |
 | Build | the databases | the `DBDATAKIT_BUILD_<TARGET>_<READ|WRITE>` logins (on a Runner, its binding of the package's slots); no server since plan 33 SC23 |
-| Console | every paired server | its signing key (kept in the secret store) and the server's pinned certificate |
+| Console | every joined or paired server | its signing key (kept in the secret store, `dbdatakit:server:identity:signing-key`) and the server's certificate, pinned in `instances.yaml` ([configuration.md](configuration.md#what-a-join-records)) |
 | Console | an identity home | the client id and secret of its OpenID client, over the home's HTTPS |
 
 ## 3. Planned, not built
