@@ -23,7 +23,7 @@ The services in `images.json` have the names the settings file uses, so each ima
 ```
 $ cat images.json
 {
-  "schema": "release-images/2",
+  "schema": "release-images/3",
   ...
   "images": {
     "console": "ghcr.io/example/dbdatakit-console@sha256:5b1f...",
@@ -1275,3 +1275,4 @@ undoes the import.
   calls.
 - **Planned:** the host's event-log entries, and its configuration, backup and log commands.
 - **Planned:** sandboxed runs on Windows, on wslc, through the host as on Linux; runs on gVisor where Docker has `runsc`.
+- **Planned:** the gateway network on rootful Podman, and on wslc once the lab's checks ([On Windows (wslc)](#on-windows-wslc)) show how.

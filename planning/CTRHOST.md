@@ -58,7 +58,7 @@ is its event-log source. In the docs and planning it is "the host service". The 
 | CTRHOST-16 | The host's master key sealed to the machine's TPM on Linux: with a setting in `host.yaml` the host keeps the key with `systemd-creds` sealed to the TPM, so a copy of the disk alone does not open it; the host checks for a TPM at start and refuses the setting without one, naming it; `dbdatakit key export` unseals the key before sealing it under the passphrase | none | S | a test with a fake `systemd-creds`: the key is sealed and unsealed through it, the setting is refused with no TPM, and an export of a sealed key imports on another machine |
 | CTRHOST-23 | Releases are signed and checked before anything runs: the release job creates GitHub artifact attestations for the host program, `images.json`, `SHA256SUMS` and each image; `install.sh` checks the host program's attestation before installing it, and `dbdatakit upgrade` (and the host's first pull of a release's images) checks the attestations of `images.json` and of each image against this repository's release workflow, refusing a release that has none or names another repository or workflow. No signing key of the suite's own; before the first stable release | none | M | a test changes a byte of `images.json` after signing and the upgrade refuses it naming the file; an image pushed without an attestation is refused; the install test installs a signed host and refuses an unsigned one |
 | CTRHOST-24 | An upgrade moves the state container to the release's PostgreSQL image when it is the same major version: after the way back is kept, `dbdatakit upgrade` writes the release's state image into `host.yaml` and restarts the state container on it, and a rollback puts the old image back with the state; a release with a new major version leaves the state container as it is and says that moving it needs a dump and a restore, a step of its own. Before the first stable release | none | S | a test upgrades from one PostgreSQL 17 image to another, sees the state container run the new digest with the services' data intact, rolls back to the old digest, and sees a release on another major version leave the container alone with that message |
-| CTRHOST-25 | The gateway network, a second way for service containers to reach the outside beside the relay: the host's settings choose `network: relay` (as today) or `network: gateway`. With `gateway`, each service's networks are internal-only and its one route out is an egress sidecar container the host starts (the only container holding `NET_ADMIN`): nftables there forwards only to the addresses of the names and ports that service may reach, and a DNS server there (CoreDNS, or another that keeps nftables sets in step with its answers, chosen with its reason) answers only those names, so a service has no other way out. The allow-list is a setting per service in `host.yaml` (names, ports, and the host's own ports such as a local SQL Server or the ODBC proxy, reached only through the sidecar). Sandboxed runs keep no network, and the host API and a run's calls stay on the relay. Built and tested on Docker and Podman on Linux; on wslc it is tried in the lab (whether the session uses NAT or Consommé, whether a wslc network can route through the sidecar, nftables in wslc's kernel) and the result written into `docs/host-service.md` | none | M | a test on Docker starts two services with `network: gateway`: each reaches an allowed name and port, a name off its list does not resolve, an address off its list is dropped, a service cannot reach the other's allowed names, and the host's own listener is reached only on an allowed port |
+| CTRHOST-25 | The gateway network on Podman and on wslc. On Linux with Docker 28 or later it is built (`docs/host-service.md`, "The gateway network"). Left: rootful Podman, which the host refuses with `network: gateway` today, since Podman's Docker-compatible API has none of the bridge options the gateway network is made with (netavark's static routes, `podman network create --route 0.0.0.0/0,<sidecar>` with `--opt no_default_route=1`, are the likely way: the host would make Podman's networks through its own API); and wslc, where the lab runs the checks of `docs/host-service.md`, "On Windows (wslc)", and their results are written there, saying whether the gateway network can be built on wslc and what the host sets up there that Docker sets up on Linux | none | M | `GatewayNetworkDockerTests` runs on rootful Podman too and passes there; the lab's results of the wslc checks are in `docs/host-service.md` (checked by hand in the lab, since wslc runs only there) |
 
 ## Open designs
 
@@ -81,6 +81,46 @@ way of starting them can be added later.
 The host could start SQL Server as its state database, as it starts PostgreSQL (`state: { engine: sqlserver, image: ... }`, chosen at install with `--state-database sqlserver`). SQL Server has no administrator sign-in over a local socket without a password, and its image takes the `sa` password from a variable at its first start, which the host never uses; the host would set `sa`'s password another way (on standard input through `mssql-conf` before the first start, or derived from the master key), keep it or derive it again, and run `sqlcmd` with it. The image is about 1.5 GB. Not needed for the first release; until then SQL Server is an external server whose logins the administrator makes with `dbdatakit state grants`.
 
 ## Proposed decisions
+
+### CTRHOST-P1: the gateway network's outside network drops Docker's protection of container addresses
+
+Awaiting the owner. With `network: gateway`, every connection of a service crosses from the service's own bridge to the sidecar's outside bridge
+inside the machine. Docker's default (`gateway_mode_ipv4=nat`) drops a packet that reaches a container's address from another bridge, which drops
+exactly these connections on a machine with `br_netfilter` loaded (every Docker machine with a bridge network). The host makes the outside network
+`dbdatakit-egress` with `nat-unprotected`, so Docker leaves that protection off for that one network. Example: a person on another machine with a
+route to 172.24.0.0/16 sends a packet straight to the sidecar's address 172.24.0.2. Docker no longer drops it; the sidecar's own firewall does
+(input dropped but DNS from the services' sides, forwarding only to the services' sets and their published ports). The services' own networks keep
+Docker's protection.
+
+- Keep `nat-unprotected` on the outside network, with the sidecar's firewall as its guard (recommended: it is what makes the gateway network work
+  on a stock Docker, and only the sidecar is on that network).
+- Leave Docker's protection on and have the sidecar take its outside address on the service bridges instead (routed mode): more networks and more
+  rules, and nothing reaches the sidecar's outside address directly. Not built.
+
+### CTRHOST-P2: a service with no outbound list reaches nothing under the gateway network
+
+Awaiting the owner. In the services' own settings (`DbDataKit.Outbound`) a missing list means "connect anywhere". In `host.yaml` with
+`network: gateway`, a service without `outbound` reaches nothing outside the machine's containers: the Workspace with no list cannot fetch from
+`api.nuget.org` until the administrator adds `https://api.nuget.org`. Its calls to the console and the state database still work.
+
+- Nothing without a list (recommended, built: the reason to choose `gateway` is a list the machine enforces, and a forgotten list fails closed and
+  shows in the service's errors).
+- Everything without a list, as the services' own lists do: one meaning for a missing list across the suite, but a forgotten list leaves that
+  service open.
+
+### CTRHOST-P3: the egress image is part of every release, and `images.json` becomes `release-images/3`
+
+Awaiting the owner. The suite release builds, checks and pushes `ghcr.io/<owner>/dbdatakit-egress` with the other images, `images.json` lists it
+as `egress`, and the host refuses a `release-images/2` file naming it. `dbdatakit settings init` writes `egress:` into a new `host.yaml` (with
+`network: relay`, so it starts nothing), and an upgrade rewrites that line as it rewrites the services' images. Example: an administrator who sets
+`network: gateway` on a machine installed from a release of this version needs no other change; an install from an older release's `images.json`
+stops, naming the file and its schema. The package `dbdatakit-egress` on GHCR has to be made public once after the first release that pushes it
+(`docs/releases.md`, "The images of a release").
+
+- Release the image with the suite and pin it in `images.json` (recommended, built: the sidecar and the host speak one version of the settings, so
+  they come from the same release).
+- Leave the image out of releases and let administrators build it from `dist/images/Dockerfile.egress`: no format change, but no pinned image to
+  install and no upgrade path.
 
 ## Needs from other subjects
 
