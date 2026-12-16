@@ -104,6 +104,7 @@
     <Project Path="src/DbDataKit.Odbc.Metadata/DbDataKit.Odbc.Metadata.csproj" />
     <Project Path="src/DbDataKit.OdbcProxy/DbDataKit.OdbcProxy.csproj" />
     <Project Path="src/DbDataKit.Outbound/DbDataKit.Outbound.csproj" />
+    <Project Path="src/DbDataKit.Outbound.List/DbDataKit.Outbound.List.csproj" />
     <Project Path="src/DbDataKit.SampleData/DbDataKit.SampleData.csproj" />
     <Project Path="src/DbDataKit.SampleData.Format/DbDataKit.SampleData.Format.csproj" />
     <Project Path="src/DbDataKit.Schema/DbDataKit.Schema.csproj" />

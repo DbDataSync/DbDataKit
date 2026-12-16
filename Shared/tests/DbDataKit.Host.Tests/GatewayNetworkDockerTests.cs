@@ -187,6 +187,7 @@ public sealed class GatewayNetworkDockerTests : IClassFixture<ServiceHostDockerT
     // a listener on every address of the machine that writes its word to each connection; returns its port
     private int Listen(string word)
     {
+        // held bound until the test ends, so nothing else can take its port meanwhile
         var listener = new TcpListener(IPAddress.Any, 0);
         listener.Start();
         listeners.Add(listener);
