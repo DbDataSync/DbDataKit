@@ -16,7 +16,7 @@ namespace DbDataKit.Hosting.Startup;
 /// or <c>startup.skip_folder_permissions_check: true</c> in the server's settings file. A server started with it uses its folder as it is and says so at
 /// every start; <c>service check</c> and the console's posture page show it.
 /// </para>
-/// Design: docs/install.md#skipping-the-folder-permissions-check
+/// Design: docs/configuration.md#skipping-the-folder-permissions-check
 /// </summary>
 public static class FolderPermissions
 {
