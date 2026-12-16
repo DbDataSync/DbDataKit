@@ -1,4 +1,4 @@
-# usage: remedy.py <label> <repetitions> [--mode kill|graceful-today|graceful-clean] [--remedies a,b,c] [--no-reboot]
+# usage: remedy.py <label> <repetitions> [--mode kill|graceful-today|graceful-clean] [--remedies a,b,c|none] [--checks S02,S06,...] [--idle seconds before the stop] [--no-reboot]
 # Reproduces the stuck session after the service's process ends and tries what could free it, in order, counting what recovers. Each repetition:
 #   1. restarts srv1 and waits for the service's session (as bench.py does);
 #   2. runs the checks that use the session (S02, S06 ... S17) as a scheduled task;
@@ -29,7 +29,9 @@ mode = args[args.index('--mode') + 1] if '--mode' in args else 'kill'
 remedies = ['list-svc', 'list-admin', 'terminate-svc', 'terminate-admin', 'hcs', 'vmwp', 'wslservice', 'vmcompute', 'newname']
 if '--remedies' in args: remedies = args[args.index('--remedies') + 1].split(',')
 reboot_first = '--no-reboot' not in args
-CHECKS = "S02,S06,S07,S08,S09,S10,S11,S13,S14,S15,S17"
+CHECKS = args[args.index('--checks') + 1] if '--checks' in args else "S02,S06,S07,S08,S09,S10,S11,S13,S14,S15,S17"
+if remedies == ['none']: remedies = []
+IDLE = int(args[args.index('--idle') + 1]) if '--idle' in args else 0
 WSLC = r'C:\Program Files\WSL\wslc.exe'
 POOL = concurrent.futures.ThreadPoolExecutor(max_workers=16)
 
@@ -151,6 +153,7 @@ for i in range(1, reps + 1):
         ps(f"if ('{mode}' -eq 'graceful-clean') {{ Set-Content {CLEAN} on }} else {{ Remove-Item {CLEAN} -ErrorAction SilentlyContinue }}", 60, 1)
         task, secs = run_phase('run', f"-Only '{CHECKS}'", 600)
         rec['checks'] = f'{task} in {secs} s'
+        if IDLE: time.sleep(IDLE)
         before = status(); old = before.get('pid'); rec['session'] = before.get('session')
         rec['before'] = ps("(Get-Process vmwp,wslcsession -ErrorAction SilentlyContinue | % { $_.Name + ':' + $_.Id }) -join ','", 60, 1).strip()
         if mode == 'kill':
@@ -159,12 +162,12 @@ for i in range(1, reps + 1):
             ps("(Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{CommandLine='powershell.exe -NoProfile -Command Restart-Service DbDataKitSpike -Force'}).ReturnValue", 60, 1)
         secs, st = wait_ready(90, old)
         rec['restart_to_ready_s'] = secs
+        rec['stop_log'] = ps("Get-Content C:\\ProgramData\\DbDataKitSpike\\logs\\service.log | Select-String 'clean stop|did not return' | select -Last 1 | % { $_.Line.Substring(0,[Math]::Min(500,$_.Line.Length)) }", 60, 1).strip()
         if secs is not None:
             rec['outcome'] = 'recovered by itself'
         else:
             rec['service'] = ps("(Get-Service DbDataKitSpike).Status", 60, 1).strip()
             rec['stuck'] = (st.get('starting') or st.get('error') or '')[:200]
-            rec['stop_log'] = ps("Get-Content C:\\ProgramData\\DbDataKitSpike\\logs\\service.log | Select-String 'clean stop|did not return' | select -Last 2 | % { $_.Line.Substring(0,[Math]::Min(400,$_.Line.Length)) }", 60, 1).strip()
             rec['outcome'] = 'stuck'
             for r in remedies:
                 out, wait = apply(r, st)
