@@ -82,17 +82,6 @@ The host could start SQL Server as its state database, as it starts PostgreSQL (
 
 ## Proposed decisions
 
-### CTRHOST-P2: a service with no outbound list reaches nothing under the gateway network
-
-Awaiting the owner. In the services' own settings (`DbDataKit.Outbound`) a missing list means "connect anywhere". In `host.yaml` with
-`network: gateway`, a service without `outbound` reaches nothing outside the machine's containers: the Workspace with no list cannot fetch from
-`api.nuget.org` until the administrator adds `https://api.nuget.org`. Its calls to the console and the state database still work.
-
-- Nothing without a list (recommended, built: the reason to choose `gateway` is a list the machine enforces, and a forgotten list fails closed and
-  shows in the service's errors).
-- Everything without a list, as the services' own lists do: one meaning for a missing list across the suite, but a forgotten list leaves that
-  service open.
-
 ### CTRHOST-P3: the egress image is part of every release, and `images.json` becomes `release-images/3`
 
 Awaiting the owner. The suite release builds, checks and pushes `ghcr.io/<owner>/dbdatakit-egress` with the other images, `images.json` lists it
