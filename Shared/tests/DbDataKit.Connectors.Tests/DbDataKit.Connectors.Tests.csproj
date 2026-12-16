@@ -7,6 +7,7 @@
     <PackageReference Include="xunit.runner.visualstudio" />
     <Using Include="Xunit" />
     <Using Include="DbDataKit.Connections" />
+    <ProjectReference Include="..\..\src\DbDataKit.Testing.FileServers\DbDataKit.Testing.FileServers.csproj" />
     <ProjectReference Include="..\..\src\DbDataKit.Connectors\DbDataKit.Connectors.csproj" />
     <ProjectReference Include="..\..\src\DbDataKit.Secrets\DbDataKit.Secrets.csproj" />
     <ProjectReference Include="..\..\src\DbDataKit.Dialect\DbDataKit.Dialect.csproj" />
