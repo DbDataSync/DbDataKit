@@ -205,7 +205,8 @@ service and cannot be set.
 Each side keeps a list of the certificates it accepts from the other, and accepts any certificate on the list. The console keeps each server's list
 in `instances.yaml`; each server keeps the console's list in its state (`joined-console:<id>`). Each entry records the certificate's fingerprint,
 when it was added, when the certificate ends and when it was last seen. Once a certificate has ended, its entry is removed, except the last entry
-of a list.
+of a list. That entry stays so the console can still reach a server that was off until after its certificate ended, and renew it over that link
+at once; until then the ended certificate is accepted for that one server.
 
 ```yaml
 - id: runner-1

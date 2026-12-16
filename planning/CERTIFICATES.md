@@ -35,16 +35,6 @@ never turns a server into plain HTTP.
 
 ## Proposed decisions
 
-### CERTIFICATES-P4: the last certificate on a trust list stays after it ends
-
-Awaiting the owner. An entry is removed once its certificate has ended, except the last one of a list, so the console can still reach a server that
-was off until after its certificate ended and renew it over the old link. Example: a Runner powered off for 13 months comes back with its old
-certificate; the console still accepts it, renews it at once (urgent) and the link stays without a new join. The cost is that an ended certificate
-stays trusted for that one server until the renewal.
-
-- Keep the last entry (recommended, built).
-- Remove every ended entry: the server must join again.
-
 ## Open designs
 
 Not scheduled. Each becomes tasks only when the owner schedules it. The subject's earlier tasks became the first design below when the plan CONTAINERS moved
