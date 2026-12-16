@@ -35,16 +35,6 @@ never turns a server into plain HTTP.
 
 ## Proposed decisions
 
-### CERTIFICATES-P3: the console switches its own certificate only once every server lists it, until 7 days are left
-
-Awaiting the owner. The console adds its next certificate to each server's list, then serves it. When a server is unreachable, the console waits;
-with fewer than 7 days left it switches anyway, and the server it could not reach must join again. Example: a Gateway is off for the whole window
-except the last week; the console switches on the 24th day, and that Gateway's calls to the console fail until it is joined again from the Add a
-server screen.
-
-- Wait for every server, then switch when urgent (recommended, built): one unreachable server never lets the console's certificate expire.
-- Never switch while a server is missing: the console's certificate can expire and every link breaks.
-
 ### CERTIFICATES-P4: the last certificate on a trust list stays after it ends
 
 Awaiting the owner. An entry is removed once its certificate has ended, except the last one of a list, so the console can still reach a server that
