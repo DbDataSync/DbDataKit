@@ -129,8 +129,8 @@ public static class TestConnections
         return DeliverySettings.Read(node, "settings.yaml", bindings);
     }
 
-    public static DeliveryChannels Channels(DeliverySettings settings, IDeliveryConnections connections, ISecretResolver resolver, SecretScrubber? scrubber = null, TimeProvider? time = null) =>
-        new(settings, connections, DeliveryKinds.Default(), resolver, scrubber ?? new SecretScrubber(), time ?? TimeProvider.System);
+    public static DeliveryChannels Channels(DeliverySettings settings, IDeliveryConnections connections, ISecretResolver resolver, SecretScrubber? scrubber = null, TimeProvider? time = null, IProductionBindingChoices? choices = null) =>
+        new(settings, connections, DeliveryKinds.Default(), resolver, scrubber ?? new SecretScrubber(), time ?? TimeProvider.System, choices);
 
     /// <summary>The channel <paramref name="name"/> in production, bound to <paramref name="definition"/>.</summary>
     public static IDeliveryChannel Single(string name, ConnectionDefinition definition, ISecretResolver resolver, SecretScrubber? scrubber = null, TimeProvider? time = null) =>
