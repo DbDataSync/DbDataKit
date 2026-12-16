@@ -88,6 +88,13 @@ apply() {
     echo "add rule inet $table input ct state established,related accept"
     echo "add rule inet $table forward ct state established,related accept"
     echo "add rule inet $table postrouting oifname \"$outside\" masquerade"
+    # A published port reached from the outside network's own addresses (the machine's port proxy, a container of the machine reaching the
+    # machine's address) arrives from that network. Docker masquerades whatever leaves a bridge from that network's addresses into another bridge,
+    # bridged frames included, so the service would answer the machine past the sidecar. The sidecar puts its own address on such a connection
+    # first; a client from beyond the machine keeps its own.
+    outside_network=$(ip -4 -o addr show dev "$outside" | awk '{ print $4; exit }')
+    [ -n "$outside_network" ] || fail "the interface $outside has no IPv4 address"
+    echo "add rule inet $table postrouting oifname != \"$outside\" ip saddr $outside_network ct status dnat masquerade"
     for s in $services; do
       line=$(awk -v s="$s" '$1 == "service" && $2 == s { print $3, $4 }' "$run/input")
       interface=${line%% *}
@@ -139,13 +146,13 @@ apply() {
       echo "log-facility=-"
       # every name that is not on the service's list is unknown
       echo "address=/#/"
-      # each name the service may reach: Docker's own DNS server in the sidecar asks the machine's DNS servers, and each address of the answer
-      # goes into the set of each port the name is allowed on
-      of allow "$s" | awk '{ sets[$1] = sets[$1] (sets[$1] == "" ? "" : ",") "4#inet#" t "#" s "_" $2 } END { for (n in sets) print n, sets[n] }' t="$table" s="$s" | sort |
-        while read -r n sets; do
-          echo "server=/$n/127.0.0.11"
-          echo "nftset=/$n/$sets"
-        done
+      # each name the service may reach: Docker's own DNS server in the sidecar asks the machine's DNS servers (server=/*.suffix/ forwards the
+      # names under the suffix and not the suffix itself) ...
+      of allow "$s" | awk '{ print $1 }' | sort -u | while read -r n; do echo "server=/$n/127.0.0.11"; done
+      # ... and each address of an answer goes into the set of each port the name is allowed on. nftset= takes no wildcard and matches a name
+      # and the names under it, so *.suffix is written as the suffix, whose own name never resolves unless the list names it too
+      of allow "$s" | awk '{ n = $1; sub(/^\*\./, "", n); set = "4#inet#" t "#" s "_" $2; if (!seen[n, set]++) sets[n] = sets[n] (sets[n] == "" ? "" : ",") set }
+        END { for (n in sets) print n, sets[n] }' t="$table" s="$s" | sort | while read -r n sets; do echo "nftset=/$n/$sets"; done
       of below "$s" | sort -u | while read -r n; do echo "address=/*.$n/"; done
       if [ -n "$(of host "$s")" ]; then echo "host-record=$host_name,$gateway"; fi
     } > "$conf.new"
