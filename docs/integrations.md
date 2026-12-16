@@ -30,7 +30,7 @@ An **integration** is ordinary code that moves data between the suite and a syst
 | Lineage nodes for outside systems | **not built** (IX12) |
 | Recorded HTTP responses and a fake file share for tests | **built** (IX15; `RecordedHttp` and `FakeFileShare` in `DbDataKit.Jobs.Testing`; the recording format `http-recording/1` is in `docs/formats.json`) |
 | Dry run (`--dry-run`, `DbDataKit.Jobs` refuses writes) and the trial run before promotion | **built** (IX16; section 8) |
-| Outbound steps in a non-production channel use the channel's connection or are refused | **built** for the runner (IX17; section 8); the console's delivery channels are held to it when set on the Bindings page, not yet when a file is edited by hand |
+| Outbound steps in a non-production channel use the channel's connection or are refused | **built** for the runner (IX17; section 8) and for the console's delivery channels, also when `bindings.yml` is edited by hand (section 5) |
 | OAuth 2 authorization code (consent once on the console, the refresh token a secret, refresh, revoke, an unhealthy connection when the provider revoked the grant) | **built** (IX03; `OAuthAuthorizationCode`, the Authorize and Disconnect buttons of the Connections screen) |
 | The serving layer's end of webhooks (IX18: the runner's end refuses replays, built; the Gateway's public endpoint is not), the DbDataStore change trigger (IX19: the engine's half is built, a Store feed client is not) | **partly built** |
 | Notebooks | **parked**; no row is built |
@@ -109,9 +109,33 @@ What plan 27 section 4.3 adds for outside systems (clients and formats, landing,
 
 ## 5. Connections to outside systems and channel bindings
 
-An outside system is a **connection** like a database (plan 27 section 4.6): `connection/2` with `kind: http` (endpoint, `sign_in` with secret *references*, TLS options) or `model-provider`. **Built** (IX01, IX02): the format and its refusals, the HTTP client that signs requests in (API key, basic, OAuth 2 client credentials with a cached and once-refreshed token, client certificate) and the shared failure classification (`ConnectionFailure`: temporary or permanent, so retries know the difference). **Not built:** OAuth 2 authorization code (IX03), SFTP, FTPS, SMB, object storage (IX04 to IX06), the console form per kind with a Test button and the per-channel binding screen (IX23). The bindings agent's page `docs/channel-bindings.md` is not in this repository yet; until it is, see CONNECTIONS-1 and CONNECTIONS-2 in [planning/CONNECTIONS.md](../planning/CONNECTIONS.md) and the Runner bindings screen in [`docs/ui-editors.md`](ui-editors.md).
+An outside system is a **connection** like a database (plan 27 section 4.6): `connection/2` with `kind: http` (endpoint, `sign_in` with secret *references*, TLS options) or `model-provider`. **Built** (IX01, IX02): the format and its refusals, the HTTP client that signs requests in (API key, basic, OAuth 2 client credentials with a cached and once-refreshed token, client certificate) and the shared failure classification (`ConnectionFailure`: temporary or permanent, so retries know the difference). The OAuth 2 authorization code sign-in (IX03), the file servers and object stores (IX04 to IX06), the mail server and the report servers are kinds of the same format (the table at the top of this page). Bindings, and the Bindings page that sets them per release channel, are described in [`docs/channel-bindings.md`](channel-bindings.md); the console's form per kind is described below, in "The form of a connection".
 
-A task's slot is bound **per channel**; the sandbox rule (plan 27 section 4.7; IX17, **not built**) is: an outbound step in a non-production channel uses the connection bound for that channel (a sandbox endpoint) or is refused when there is none, and an administrator may bind a production endpoint to a non-production channel as an explicit, recorded, confirmed choice.
+A task's slot is bound **per channel**; the sandbox rule is: an outbound step in a non-production channel uses the connection bound for that channel (a sandbox endpoint) or is refused when there is none, and an administrator may bind a production endpoint to a non-production channel as an explicit, recorded, confirmed choice. The Runner checks it when a run starts (section 8), and the console checks it for its delivery channels (a webhook, an email) each time it takes or tries a message, so a `bindings.yml` edited by hand is held to it too ([`docs/channel-bindings.md`](channel-bindings.md), "Production's connection in a non-production release channel").
+
+### The form of a connection
+
+The console's Connections page shows a form for the kinds `sftp`, `scp`, `ftps`, `smb`, `s3`, `azure-blob` and `smtp`, above the text of the
+connection's file. A field writes its key into that text, and a change made in the text shows in the fields, so the file stays the one thing
+saved and the loader's diagnostics stay the one check. A connection of the kinds `http`, `model-provider` and `report-catalog` is edited as text.
+
+The sign-in method decides which secrets the file names. Choosing `basic` for an SFTP server writes `sign_in.password_secret` and takes
+`private_key_secret` out; choosing `ssh_key` again does the reverse. A reference the file names is the one the console keeps the typed value
+under (`secret:dbdatakit:server:connection:<name>:<field>`); a reference written by hand to another store, such as `env:SFTP_KEY`, is kept as
+it is. A private key is pasted whole into a text area under the form once the file is saved, and the console keeps it in its secret store.
+
+Example: an administrator makes the connection `drop` to a partner's SFTP server.
+
+1. On the Connections page, they type `drop`, choose SFTP and press **Start from a template**.
+2. In the form they fill Host `sftp.partner.example`, Port `22`, Folder `/outgoing` and User `acme`, and leave "Check the server against the
+   pins" off, then press **Save**.
+3. They paste the private key into "SSH private key" and press **Keep it**.
+4. **Test** answers "Signed in to sftp.partner.example:22 and listed the folder /outgoing: 3 entries. The server shows SHA256:...: confirm it
+   with its administrator, pin it (host_keys) and remove `tls.verify: false`."
+5. They confirm the fingerprint with the partner, paste it into "Pinned host keys", turn "Check the server against the pins" on, which removes
+   the `tls` section, and save. Test now checks the server against the pin.
+
+A key the server does not know makes Test answer that the server did not accept the sign-in, with the sign-in marked rejected.
 
 ## 6. Authoring, build, test and publish
 

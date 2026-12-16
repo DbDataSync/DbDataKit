@@ -930,14 +930,41 @@ The upgrade goes in this order, and stops at the first step that fails:
    the list does not name, stops the upgrade before anything changes.
 2. It checks that the attestation names the digest of each image the release names, then pulls each image and checks that the machine holds it
    under that digest. An image the attestation does not name is never pulled, and an image under another digest stops the upgrade before anything
-   changes.
+   changes. With a state container the host starts, this includes the release's PostgreSQL image `state` when it differs from the one
+   `state.image` names.
 3. It stops the container of every service, the console last. Every service keeps its state in the one state database, so they are all upgraded
    together.
 4. It keeps the way back ([The way back](#the-way-back)).
 5. It writes the release's images into `host.yaml`: the `image:` line of each service and the `runtime:` line. Every other line stays as the
-   administrator wrote it, so the state container keeps the image its `state.image` line names.
+   administrator wrote it.
+6. With a state container the host starts, it moves the container to the release's PostgreSQL image when that image has the same major version
+   ([The state container's image](#the-state-containers-image)).
 
 When the host service starts, it makes each service's container from its new image, and each service migrates its state at its first start.
+
+#### The state container's image
+
+Each release names the PostgreSQL image of the state container, `state` in `images.json`: PostgreSQL's own image as its tag was at the release,
+with the minor release and the security fixes of that day. The upgrade reads the major version of both images from the variable `PG_MAJOR`, which
+PostgreSQL's images set:
+
+- The same major version, such as 17 and 17: the upgrade writes the release's image into the `image:` line of the `state` section, then starts the
+  state container again on it. The container keeps its volume, so the database's files stay as they are. The upgrade prints the move as
+  `state  <old image> -> <new image>`.
+- Another major version, such as 17 and 18: the state container stays on its image, and `state.image` is left as it is. A server reads only the
+  data files of its own major version, so moving the database takes a dump of it and a restore into a container of the new image, a step of its own.
+  The upgrade says so and upgrades the services:
+
+  ```
+  The state container stays on ghcr.io/example/dbdatakit-state@sha256:2a3f..., PostgreSQL 17: the release's state image ghcr.io/example/dbdatakit-state@sha256:7c1d... is PostgreSQL 18, which does not read the data files of PostgreSQL 17. Moving the state database to it is a step of its own: a dump of the database and a restore into a container of the new image.
+  ```
+
+- An image that does not set `PG_MAJOR`: the state container stays on its image, and the upgrade says the same.
+
+The way back holds the state container's old image, and a rollback starts the container on it again. The upgrade from the console shows the same
+message on the Bindings page, under the outcome of the upgrade.
+
+An external state server is the administrator's to upgrade; the upgrade never changes it.
 
 The host service holds the file `/etc/dbdatakit/host.lock` while it runs, so `dbdatakit upgrade` and a host service never run at the same time. Run while the
 host service runs, the command stops before it changes anything:
@@ -960,7 +987,7 @@ Before the new images first start, the upgrade keeps three things:
   - An external SQL Server: a database snapshot, `<database>_before_upgrade`, made through an administrator's login. Its sparse files are beside
     the database's data files.
 - A copy of each service's host folder, with the owner and mode of each file, in `/etc/dbdatakit/rollback/folders/`.
-- The images each service ran, in `/etc/dbdatakit/rollback/rollback.json`, which only root can read.
+- The images each service ran, and the state container's image, in `/etc/dbdatakit/rollback/rollback.json`, which only root can read.
 
 The services' volumes are not copied. A rollback leaves in each volume what the new image wrote there.
 
@@ -995,13 +1022,15 @@ Rolled back the upgrade to release 2026.12.20.0900: the state database dbdatakit
 $ sudo systemctl start dbdatakit
 ```
 
-The rollback stops every service and puts the state database back:
+The rollback stops every service. When the upgrade moved the state container to the release's PostgreSQL image, the rollback starts the container
+on its old image again, on the same volume. Then it puts the state database back:
 
 - PostgreSQL: the copy takes the database's place, with the database's owner and rights, and the database the new images changed is dropped.
 - SQL Server: the database reverts to its snapshot, and the snapshot is dropped. A revert breaks the database's log backup chain, so take a full
   backup of it afterwards. SQL Server reverts a database only while it has one snapshot; the rollback names any other snapshot of it, to drop first.
 
-Then it puts each host folder back as it was, writes the old images into `host.yaml` and removes `/etc/dbdatakit/rollback`. When the host service
+Then it puts each host folder back as it was, writes the old images into `host.yaml`, the state container's among them, and removes
+`/etc/dbdatakit/rollback`. When the host service
 starts, each service runs its old image on its old state. What the services wrote after the upgrade is lost.
 
 ### Upgrade from the console

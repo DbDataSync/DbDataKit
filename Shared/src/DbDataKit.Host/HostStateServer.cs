@@ -31,6 +31,15 @@ public sealed class HostStateServer(HostSettings settings, IServiceContainers pl
     /// <summary>The database's superuser in the container. It signs in only over the container's own socket, as the container's account (peer).</summary>
     public const string Superuser = PostgresDefaults.Superuser;
 
+    /// <summary>
+    /// The variable a PostgreSQL image sets to its major version (<c>PG_MAJOR=17</c>), as PostgreSQL's own images and the images built on them do.
+    /// The data files of one major version are read only by that major version, so the host moves the state container only between images of one.
+    /// </summary>
+    public const string MajorVariable = "PG_MAJOR";
+
+    /// <summary>The major version of PostgreSQL in <paramref name="image"/>, or null when the image does not say (<see cref="MajorVariable"/>).</summary>
+    public static string? MajorOf(ServiceImage image) => image.Env.TryGetValue(MajorVariable, out var major) && major.Length > 0 ? major : null;
+
     private readonly ILogger log = log ?? NullLogger.Instance;
     private readonly TimeProvider clock = clock ?? TimeProvider.System;
 

@@ -31,6 +31,9 @@ public sealed class DockerServiceContainers(DockerApi api) : IServiceContainers,
         {
             Volumes = found["Config"]?["Volumes"] is JsonObject volumes ? [.. volumes.Select(v => v.Key)] : [],
             RepoDigests = found["RepoDigests"] is JsonArray digests ? [.. digests.Select(d => d!.GetValue<string>())] : [],
+            Env = found["Config"]?["Env"] is JsonArray env
+                ? env.Select(e => e!.GetValue<string>().Split('=', 2)).Where(p => p.Length == 2).GroupBy(p => p[0], StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.Last()[1], StringComparer.Ordinal)
+                : new Dictionary<string, string>(StringComparer.Ordinal),
         };
     }
 

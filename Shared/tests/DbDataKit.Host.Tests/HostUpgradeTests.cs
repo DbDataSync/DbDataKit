@@ -117,6 +117,20 @@ public sealed class HostUpgradeTests : IDisposable
     }
 
     [Fact]
+    public void The_state_section_s_image_line_changes_only_when_the_state_container_moves()
+    {
+        var before = "postgres@sha256:" + new string('8', 64);
+        var after = "ghcr.io/example/dbdatakit-state@sha256:" + new string('6', 64);
+        var text = "schema: host/1\nservices:\n  runner:\n    image: " + Old + "\nstate:\n  engine: postgres\n  image: " + before + "   # PostgreSQL 17\n";
+        var images = new Dictionary<string, string> { ["runner"] = New };
+
+        Assert.Equal(text.Replace(Old, New, StringComparison.Ordinal), HostSettingsText.WithImages(text, images, null));
+        Assert.Equal(text.Replace(Old, New, StringComparison.Ordinal).Replace(before, after, StringComparison.Ordinal), HostSettingsText.WithImages(text, images, null, state: after));
+        // a service's image line is never taken for the state's
+        Assert.Contains("    image: " + New + "\n", HostSettingsText.WithImages(text, images, null, state: after));
+    }
+
+    [Fact]
     public void The_egress_line_changes_only_where_the_settings_file_has_one()
     {
         var egress = "ghcr.io/example/dbdatakit-egress@sha256:" + new string('7', 64);

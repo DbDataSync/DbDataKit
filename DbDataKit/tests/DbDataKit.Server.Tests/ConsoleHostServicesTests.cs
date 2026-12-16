@@ -190,19 +190,20 @@ public sealed class ConsoleHostServicesTests : IAsyncDisposable
     }
 
     [Fact]
-    public void The_way_back_lists_each_image_the_upgrade_changed()
+    public void The_way_back_lists_each_image_the_upgrade_changed_and_the_last_upgrade_says_why_the_state_container_stayed()
     {
         var view = ConsoleHostServices.Upgrade(JsonNode.Parse("""
             {"allowed":true,"why":null,"wayBack":{"release":"2026.12.20.900","taken":"2026-12-20T09:12:00.0000000+00:00","state":"dbdatakit_before_upgrade",
-             "before":{"console":"c@sha256:1","runner":"r@sha256:1"},"after":{"console":"c@sha256:1","runner":"r@sha256:2"}},
-             "running":null,"last":{"action":"release","version":"2026.12.20.900","finished":"2026-12-20T09:13:00Z","problem":null}}
+             "before":{"console":"c@sha256:1","runner":"r@sha256:1","state":"p@sha256:1"},"after":{"console":"c@sha256:1","runner":"r@sha256:2","state":"p@sha256:2"}},
+             "running":null,"last":{"action":"release","version":"2026.12.20.900","finished":"2026-12-20T09:13:00Z","problem":null,"note":"The state container stays on p@sha256:1"}}
             """)!.AsObject());
 
         Assert.True(view.Allowed);
         Assert.Equal("2026.12.20.900", view.WayBack!.Release);
-        Assert.Equal([new HostImageChange("runner", "r@sha256:1", "r@sha256:2")], view.WayBack.Images);
+        Assert.Equal([new HostImageChange("runner", "r@sha256:1", "r@sha256:2"), new HostImageChange("state", "p@sha256:1", "p@sha256:2")], view.WayBack.Images);
         Assert.Equal(new DateTimeOffset(2026, 12, 20, 9, 12, 0, TimeSpan.Zero), view.WayBack.Taken);
         Assert.Null(view.Last!.Problem);
+        Assert.Equal("The state container stays on p@sha256:1", view.Last.Note);
     }
 
     // a container platform that holds no image and has no container

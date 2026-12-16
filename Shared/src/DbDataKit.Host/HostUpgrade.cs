@@ -13,8 +13,12 @@ namespace DbDataKit.Host;
 /// (<see cref="HostRelease"/>) and pulls every new image. Then, with every service stopped, it keeps the way back: the state database as it is (a
 /// snapshot on SQL Server, a copy on PostgreSQL, <see cref="IStateWayBack"/>), a copy of each service's host folder, and the images the services ran,
 /// in its record <c>&lt;folders&gt;/rollback/rollback.json</c> (<c>host-rollback/1</c>). Last it writes the new images into the settings file, so the
-/// host's next start makes each container from its new image, whose first start migrates the state. A rollback stops the services, puts the state
-/// database and the host folders back, and writes the old images into the settings file; the host's next start runs them on the restored state.
+/// host's next start makes each container from its new image, whose first start migrates the state. When the host starts the state database and the
+/// release's PostgreSQL image is another image of the same major version, the upgrade also writes that image into the settings file's <c>state</c>
+/// section and starts the state container again on it, on the same volume; a release of another major version leaves the state container as it is,
+/// since moving the data files to another major version takes a dump and a restore. A rollback stops the services, starts the state container on its
+/// old image, puts the state database and the host folders back, and writes the old images into the settings file; the host's next start runs them
+/// on the restored state.
 /// Its watch would start the stopped services again, so either runs with the host service stopped (<see cref="HostLock"/>), or inside it with its watch
 /// paused when the console asked for it (<see cref="HostUpgrades"/>).
 /// Design: docs/host-service.md#upgrade-to-a-release
@@ -48,7 +52,8 @@ public sealed partial class HostUpgrade(HostSettings settings, string settingsPa
     public async Task CheckImagesAsync(ReleaseImages release, CancellationToken cancel)
     {
         var problems = new List<string>();
-        foreach (var image in Changes(release).Select(c => c.To).Append(release.Runtime).Concat(EgressChanges(release) ? [release.Egress] : []).Distinct(StringComparer.Ordinal))
+        foreach (var image in Changes(release).Select(c => c.To).Append(release.Runtime).Concat(EgressChanges(release) ? [release.Egress] : [])
+            .Concat(StateChanges(release) ? [release.State] : []).Distinct(StringComparer.Ordinal))
             if (await HostRelease.CheckImageAsync(platform, image, release.Attested, cancel) is { } problem) problems.Add(problem);
         if (problems.Count > 0)
             throw new HostUpgradeException($"The images of release {release.Version} do not match what it names, so the host upgrades nothing: {string.Join("; ", problems)}.");
@@ -60,6 +65,29 @@ public sealed partial class HostUpgrade(HostSettings settings, string settingsPa
     /// </summary>
     public bool EgressChanges(ReleaseImages release) => settings.Egress is { } egress && egress != release.Egress;
 
+    /// <summary>
+    /// Whether <paramref name="release"/> names another PostgreSQL image than the state container the host starts runs; an external server is the
+    /// administrator's to upgrade.
+    /// </summary>
+    public bool StateChanges(ReleaseImages release) => settings.State is { Image: { } image } && image != release.State;
+
+    /// <summary>
+    /// Whether the state container moves to the release's PostgreSQL image, read from the two images once the release's is on the machine: it moves
+    /// when both are the same major version (<see cref="HostStateServer.MajorOf"/>). Otherwise the answer says why it stays, which the upgrade logs
+    /// and returns.
+    /// </summary>
+    public async Task<(bool Move, string? Kept)> StateMoveAsync(ReleaseImages release, CancellationToken cancel)
+    {
+        if (!StateChanges(release)) return (false, null);
+        var current = settings.State!.Image!;
+        var from = await platform.ImageAsync(current, cancel) is { } a ? HostStateServer.MajorOf(a) : null;
+        var to = await platform.ImageAsync(release.State, cancel) is { } b ? HostStateServer.MajorOf(b) : null;
+        if (from is not null && from == to) return (true, null);
+        if (from is null || to is null)
+            return (false, $"The state container stays on {current}: the host cannot tell the PostgreSQL major version of {(from is null ? current : release.State)}, which sets no {HostStateServer.MajorVariable}. Moving the state database to {release.State} is a step of its own: a dump of the database and a restore into a container of that image.");
+        return (false, $"The state container stays on {current}, PostgreSQL {from}: the release's state image {release.State} is PostgreSQL {to}, which does not read the data files of PostgreSQL {from}. Moving the state database to it is a step of its own: a dump of the database and a restore into a container of the new image.");
+    }
+
     /// <summary>The way back an earlier upgrade kept, or null when there is none.</summary>
     public HostRollbackRecord? Pending() => File.Exists(RecordPath) ? HostRollbackRecord.Read(RecordPath) : null;
 
@@ -68,18 +96,25 @@ public sealed partial class HostUpgrade(HostSettings settings, string settingsPa
     /// the way back is taken and the settings file rewritten. An earlier way back is dropped first, since SQL Server reverts a database only to its
     /// one snapshot. <paramref name="admin"/> is the administrator's login an external state server needs; a state container needs none.
     /// </summary>
-    /// <returns>The services whose image changes, with the old and the new image; empty when the machine runs the release already.</returns>
-    public async Task<IReadOnlyList<(string Service, string From, string To)>> UpgradeAsync(ReleaseImages release, HostAdminLogin? admin, CancellationToken cancel)
+    /// <returns>
+    /// The services whose image changes, with the old and the new image (the state container as <c>state</c> when it moves); empty when the machine
+    /// runs the release already. With them, why the state container stays on its image when the release names another it cannot move to.
+    /// </returns>
+    public async Task<HostUpgradeResult> UpgradeAsync(ReleaseImages release, HostAdminLogin? admin, CancellationToken cancel)
     {
         using var held = Lock();
         var changes = Changes(release);
         var runtimeChanges = release.Runtime != settings.Runtime;
-        if (changes.Count == 0 && !runtimeChanges && !EgressChanges(release)) return [];
+        if (changes.Count == 0 && !runtimeChanges && !EgressChanges(release) && !StateChanges(release)) return new([], null, false);
 
         // the release, checked by the host itself: each image the platform holds after the pull is the one the release names
         await CheckImagesAsync(release, cancel);
+        var (moveState, kept) = await StateMoveAsync(release, cancel);
+        if (changes.Count == 0 && !runtimeChanges && !EgressChanges(release) && !moveState) return new([], kept, false);
+        var stateBefore = settings.State?.Image;
+        var stateAfter = moveState ? release.State : stateBefore;
 
-        var state = await WayBackAsync(admin, cancel);
+        var state = await WayBackAsync(settings, admin, cancel);
         if (Pending() is { } earlier)
         {
             log.LogInformation("The host drops the way back of the earlier upgrade to {Release}: an upgrade keeps one way back.", earlier.Release);
@@ -96,7 +131,11 @@ public sealed partial class HostUpgrade(HostSettings settings, string settingsPa
             foreach (var service in settings.Services) HostFolderCopy.Copy(HostFolder(service.Name), Path.Combine(Folder, "folders", service.Name));
             new HostRollbackRecord(release.Version, DateTimeOffset.UtcNow, Images(settings), settings.Runtime,
                 settings.Services.ToDictionary(s => s.Name, s => release.Images.GetValueOrDefault(s.Name) ?? s.Image, StringComparer.Ordinal), release.Runtime,
-                settings.Egress, settings.Egress is null ? null : release.Egress, state.Kind, state.Database, state.Copy, [.. settings.Services.Select(s => s.Name)]).Write(RecordPath);
+                settings.Egress, settings.Egress is null ? null : release.Egress, state.Kind, state.Database, state.Copy, [.. settings.Services.Select(s => s.Name)])
+            {
+                BeforeState = stateBefore,
+                AfterState = stateAfter,
+            }.Write(RecordPath);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -113,9 +152,18 @@ public sealed partial class HostUpgrade(HostSettings settings, string settingsPa
             }
             throw new HostUpgradeException(problem, e);
         }
-        HostSettingsText.Rewrite(settingsPath, release.Images, release.Runtime, settings.Egress is null ? null : release.Egress);
-        return changes;
+        HostSettingsText.Rewrite(settingsPath, release.Images, release.Runtime, settings.Egress is null ? null : release.Egress, moveState ? release.State : null);
+        if (!moveState) return new(changes, kept, true);
+
+        // the state container on the release's image, on the same volume, once the way back is kept; the services are stopped meanwhile
+        log.LogInformation("The host starts the state database again on the release's image {Image}, on its volume.", release.State);
+        if (await new HostStateServer(WithStateImage(release.State), platform, log).EnsureAsync(cancel) is null)
+            throw new HostUpgradeException($"The state database does not start on the release's image {release.State}; the host's output says why. {settingsPath} names the release's images, and the way back is kept: roll back with `dbdatakit upgrade rollback`, which starts the state database on {stateBefore} again.");
+        return new([.. changes, (HostStateServer.Service, stateBefore!, release.State)], null, true);
     }
+
+    // the settings with the state container on another image
+    private HostSettings WithStateImage(string image) => settings with { State = settings.State! with { Image = image } };
 
     /// <summary>
     /// Rolls back the upgrade the record names: stops the services, puts the state database and each host folder back as they were before it, and
@@ -125,7 +173,10 @@ public sealed partial class HostUpgrade(HostSettings settings, string settingsPa
     {
         using var held = Lock();
         var record = Pending() ?? throw new HostUpgradeException($"There is no upgrade to roll back: {RecordPath} is not there.");
-        var state = await WayBackAsync(admin, cancel);
+        // the state container goes back to the image it ran before the upgrade, then the state is put back in it
+        var stateMoved = record.BeforeState is not null && settings.State?.Image is not null && record.BeforeState != settings.State.Image;
+        if (stateMoved) await StopServicesAsync(cancel);
+        var state = await WayBackAsync(stateMoved ? WithStateImage(record.BeforeState!) : settings, admin, cancel);
         if (state.Kind != record.StateKind || state.Copy != record.Copy)
             throw new HostUpgradeException($"The way back in {RecordPath} is the {record.StateKind} {record.Copy}, and the settings now name a state database whose way back would be the {state.Kind} {state.Copy}; put the settings' `state` back as it was at the upgrade.");
         await StopServicesAsync(cancel);
@@ -136,7 +187,7 @@ public sealed partial class HostUpgrade(HostSettings settings, string settingsPa
             var copy = Path.Combine(Folder, "folders", service);
             if (Directory.Exists(copy)) HostFolderCopy.Replace(copy, HostFolder(service));
         }
-        HostSettingsText.Rewrite(settingsPath, record.Before, record.BeforeRuntime, record.BeforeEgress);
+        HostSettingsText.Rewrite(settingsPath, record.Before, record.BeforeRuntime, record.BeforeEgress, stateMoved ? record.BeforeState : null);
         Directory.Delete(Folder, recursive: true);
         return record;
     }
@@ -146,13 +197,13 @@ public sealed partial class HostUpgrade(HostSettings settings, string settingsPa
     {
         using var held = Lock();
         var record = Pending() ?? throw new HostUpgradeException($"There is no way back to drop: {RecordPath} is not there.");
-        await (await WayBackAsync(admin, cancel)).DropAsync(cancel);
+        await (await WayBackAsync(settings, admin, cancel)).DropAsync(cancel);
         Directory.Delete(Folder, recursive: true);
         return record;
     }
 
     // the way back of the state database the settings name; a state container answers to the host itself, an external server only to an administrator
-    private async Task<IStateWayBack> WayBackAsync(HostAdminLogin? admin, CancellationToken cancel)
+    private async Task<IStateWayBack> WayBackAsync(HostSettings settings, HostAdminLogin? admin, CancellationToken cancel)
     {
         if (settings.State is not { } state)
             throw new HostUpgradeException($"{settingsPath} names no state database (`state`), so the host cannot keep the services' state before the new images migrate it. Name it in the settings, or change the images in the settings by hand, with no way back.");
@@ -194,7 +245,8 @@ public sealed partial class HostUpgrade(HostSettings settings, string settingsPa
 
 /// <summary>
 /// The host's record of a way back, <c>&lt;folders&gt;/rollback/rollback.json</c> (<c>host-rollback/1</c>): the release upgraded to, when, the images
-/// each service ran before and after (with the runtime image and the egress sidecar's image), the way back of the state database and the services whose host folders were copied.
+/// each service ran before and after (with the runtime image, the egress sidecar's image and the state container's image), the way back of the state
+/// database and the services whose host folders were copied.
 /// </summary>
 public sealed record HostRollbackRecord(
     string Release, DateTimeOffset Taken, IReadOnlyDictionary<string, string> Before, string? BeforeRuntime, IReadOnlyDictionary<string, string> After,
@@ -202,6 +254,12 @@ public sealed record HostRollbackRecord(
 {
     /// <summary>The schema of the host's record of a way back.</summary>
     public const string Schema = "host-rollback/1";
+
+    /// <summary>The image of the state container the host started before the upgrade; null for an external server.</summary>
+    public string? BeforeState { get; init; }
+
+    /// <summary>The image of the state container after the upgrade: the release's when it moved, else the one before.</summary>
+    public string? AfterState { get; init; }
 
     /// <summary>Reads a record; another schema, or a record that is not whole, fails naming the file.</summary>
     public static HostRollbackRecord Read(string path)
@@ -215,7 +273,11 @@ public sealed record HostRollbackRecord(
             return new HostRollbackRecord(root["release"]!.GetValue<string>(), root["taken"]!.GetValue<DateTimeOffset>(), Map(root["before"]!["images"]!),
                 root["before"]!["runtime"]?.GetValue<string>(), Map(root["after"]!["images"]!), root["after"]!["runtime"]?.GetValue<string>(),
                 root["before"]!["egress"]?.GetValue<string>(), root["after"]!["egress"]?.GetValue<string>(), state["kind"]!.GetValue<string>(), state["database"]!.GetValue<string>(), state["copy"]!.GetValue<string>(),
-                [.. root["folders"]!.AsArray().Select(f => f!.GetValue<string>())]);
+                [.. root["folders"]!.AsArray().Select(f => f!.GetValue<string>())])
+            {
+                BeforeState = root["before"]!["state"]?.GetValue<string>(),
+                AfterState = root["after"]!["state"]?.GetValue<string>(),
+            };
         }
         catch (Exception e) when (e is JsonException or InvalidOperationException or NullReferenceException or FormatException)
         {
@@ -232,8 +294,8 @@ public sealed record HostRollbackRecord(
             ["schema"] = Schema,
             ["release"] = Release,
             ["taken"] = Taken.ToString("O"),
-            ["before"] = new JsonObject { ["images"] = Node(Before), ["runtime"] = BeforeRuntime, ["egress"] = BeforeEgress },
-            ["after"] = new JsonObject { ["images"] = Node(After), ["runtime"] = AfterRuntime, ["egress"] = AfterEgress },
+            ["before"] = new JsonObject { ["images"] = Node(Before), ["runtime"] = BeforeRuntime, ["egress"] = BeforeEgress, ["state"] = BeforeState },
+            ["after"] = new JsonObject { ["images"] = Node(After), ["runtime"] = AfterRuntime, ["egress"] = AfterEgress, ["state"] = AfterState },
             ["state"] = new JsonObject { ["kind"] = StateKind, ["database"] = Database, ["copy"] = Copy },
             ["folders"] = new JsonArray([.. Folders.Select(f => (JsonNode)f)]),
         };
@@ -349,19 +411,21 @@ public static partial class HostFolderCopy
 }
 
 /// <summary>
-/// Rewrites the images in the host's settings file and leaves every other line as the administrator wrote it: the <c>image:</c> line of each service
-/// the <c>runtime:</c> line and the <c>egress:</c> line. The file is read back before it takes the old one's place.
+/// Rewrites the images in the host's settings file and leaves every other line as the administrator wrote it: the <c>image:</c> line of each service,
+/// the <c>runtime:</c> line, the <c>egress:</c> line and the <c>image:</c> line of the <c>state</c> section. The file is read back before it takes the
+/// old one's place.
 /// </summary>
 public static partial class HostSettingsText
 {
     /// <summary>
     /// Writes <paramref name="images"/> (by service), <paramref name="runtime"/> and <paramref name="egress"/> into the settings file at
     /// <paramref name="path"/>. A service the file does not run is passed over; a null runtime removes the line; a null egress image leaves the file's
-    /// <c>egress:</c> line as it is, and an egress image is written only over a line the file has.
+    /// <c>egress:</c> line as it is, and an egress image is written only over a line the file has. A null <paramref name="state"/> leaves the state
+    /// section's image as it is.
     /// </summary>
-    public static void Rewrite(string path, IReadOnlyDictionary<string, string> images, string? runtime, string? egress = null)
+    public static void Rewrite(string path, IReadOnlyDictionary<string, string> images, string? runtime, string? egress = null, string? state = null)
     {
-        var text = WithImages(File.ReadAllText(path), images, runtime, egress);
+        var text = WithImages(File.ReadAllText(path), images, runtime, egress, state);
         var temporary = path + ".new";
         File.WriteAllText(temporary, text);
         if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(temporary, File.GetUnixFileMode(path));
@@ -370,6 +434,8 @@ public static partial class HostSettingsText
             var read = HostSettingsFile.Load(temporary);
             foreach (var service in read.Services.Where(s => images.ContainsKey(s.Name) && images[s.Name] != s.Image))
                 throw new HostUpgradeException($"{path}: the host could not write the {service.Name}'s image into the file; write each service's image on a line of its own, `image: <image>`.");
+            if (state is not null && read.State?.Image != state)
+                throw new HostUpgradeException($"{path}: the host could not write the state database's image into the file; write it on a line of its own in the `state` section, `image: <image>`.");
         }
         catch (Exception e) when (e is HostSettingsException or HostUpgradeException)
         {
@@ -381,7 +447,7 @@ public static partial class HostSettingsText
     }
 
     /// <summary>The text of a settings file with the images replaced.</summary>
-    public static string WithImages(string text, IReadOnlyDictionary<string, string> images, string? runtime, string? egress = null)
+    public static string WithImages(string text, IReadOnlyDictionary<string, string> images, string? runtime, string? egress = null, string? state = null)
     {
         var newline = text.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
         var lines = text.Split('\n').Select(l => l.TrimEnd('\r')).ToList();
@@ -404,6 +470,11 @@ public static partial class HostSettingsText
                     runtimeWritten = true;
                 }
                 else if (section == "egress" && egress is not null) lines[i] = "egress: " + egress + Comment(line);
+                continue;
+            }
+            if (section == "state" && state is not null && ImageLine().Match(line) is { Success: true } stateImage)
+            {
+                lines[i] = stateImage.Groups[1].Value + "image: " + state + Comment(line);
                 continue;
             }
             if (section != "services") continue;
@@ -439,6 +510,13 @@ public static partial class HostSettingsText
     [GeneratedRegex(@"^[^#]*?\S(\s+#.*)$")]
     private static partial Regex CommentAfter();
 }
+
+/// <summary>
+/// What an upgrade changed: each service whose image changed, with the old and the new image (<c>state</c> when the state container moved), why
+/// the state container stayed on its image when the release names another of another major version, and whether the upgrade kept a way back and
+/// wrote the settings file (false when the machine runs the release already).
+/// </summary>
+public sealed record HostUpgradeResult(IReadOnlyList<(string Service, string From, string To)> Changes, string? StateKept, bool Upgraded);
 
 /// <summary>An upgrade, a rollback or the end of a way back that could not be done; the message says why and what was left as it was.</summary>
 public sealed class HostUpgradeException(string message, Exception? inner = null) : InvalidOperationException(message, inner);

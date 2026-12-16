@@ -346,6 +346,7 @@ services:
     command: ["foo:${DBDATAKIT_TEST_PASSWORD:-DbKit_Test_Pw1}:1001:100:upload"]
     volumes:
       - ${DBDATAKIT_TEST_SFTP_KEYS:-./sftp-keys}/client_ed25519.pub:/home/foo/.ssh/keys/client_ed25519.pub:ro
+      - ./sftp/no-penalties.conf:/etc/ssh/sshd_config.d/no-penalties.conf:ro
     ports:
       - "13022:22"
     healthcheck:

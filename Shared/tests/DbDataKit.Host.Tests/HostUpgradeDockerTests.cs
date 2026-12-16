@@ -83,6 +83,89 @@ public sealed class HostUpgradeDockerTests : IClassFixture<HostUpgradeDockerTest
     }
 
     [Fact]
+    public async Task On_PostgreSQL_an_upgrade_moves_the_state_container_to_the_release_s_image_of_its_major_version_and_leaves_it_for_another_major_version()
+    {
+        engine.Need();
+        var docker = engine.Docker!;
+        await engine.EnsureImageAsync(PostgresImage, Cancel);
+        var postgres = (await docker.InspectImageAsync(PostgresImage, Cancel))!["Id"]!.GetValue<string>();
+        // the release's PostgreSQL image: another image of PostgreSQL 17, and one that says it is PostgreSQL 18 (never started)
+        var newer = await engine.CommitAsync(PostgresImage, "true", new JsonObject
+        {
+            ["User"] = "",
+            ["Entrypoint"] = new JsonArray("docker-entrypoint.sh"),
+            ["Cmd"] = new JsonArray("postgres"),
+            ["Labels"] = new JsonObject { ["dbdatakit.test.mark"] = $"state-{Guid.NewGuid():N}" },
+        }, Cancel);
+        images.Add(newer);
+        var nextMajor = await engine.CommitAsync(PostgresImage, "true", new JsonObject
+        {
+            ["User"] = "",
+            ["Env"] = new JsonArray($"{HostStateServer.MajorVariable}=18"),
+            ["Entrypoint"] = new JsonArray("docker-entrypoint.sh"),
+            ["Cmd"] = new JsonArray("postgres"),
+            ["Labels"] = new JsonObject { ["dbdatakit.test.mark"] = $"state-{Guid.NewGuid():N}" },
+        }, Cancel);
+        images.Add(nextMajor);
+        Assert.NotEqual(postgres, newer);
+        var login = HostStateServer.LoginOf("runner");
+        string Query(string sql) => $"psql -X -q -tA -v ON_ERROR_STOP=1 -h state -U {login} -d dbdatakit -c \"{sql}\"";
+        var connect = $"umask 077; printf '*:*:*:{login}:%s\\n' \"$(cat /volume/secret)\" > /tmp/pgpass; export PGPASSFILE=/tmp/pgpass";
+        var v1 = await StandInAsync(postgres, 1, login, connect, Query, Cancel);
+        var v2 = await StandInAsync(postgres, 2, login, connect, Query, Cancel);
+        var path = WriteSettings(v1, $"state:\n  engine: postgres\n  image: {postgres}\n");
+        var platform = new DockerServiceContainers(docker);
+        var state = $"{prefix}-state";
+        var container = $"{prefix}-runner";
+        async Task<string> Version() => (await docker.ExecAsync(state, ["psql", "-X", "-tA", "-U", PostgresDefaults.Superuser, "-d", "dbdatakit", "-c",
+            $"SELECT v || ' ' || (SELECT count(*) FROM pg_tables WHERE tablename = 'migrated') FROM {login}_test.version"], Cancel)).Stdout.Trim();
+        async Task<string> StateImage() => (await docker.InspectAsync(state, Cancel))["Image"]!.GetValue<string>();
+        // the images built here, as the release's attestation would name them (HostUpgradeTests check a release's attestation)
+        ReleaseImages Release(string stateImage) => new("2026.12.20.0900", new Dictionary<string, string> { ["runner"] = v2 }, v1, stateImage,
+            "ghcr.io/example/dbdatakit-egress@sha256:" + new string('7', 64))
+        {
+            Attested = new HashSet<string>([v1, v2, stateImage], StringComparer.Ordinal),
+        };
+
+        await ReadyAsync(container, await StartAsync(platform, path, null));
+        Assert.Equal("1 0", await Version());
+        Assert.Equal(postgres, await StateImage());
+
+        // the same major version: the way back is kept on the old image, then the state container runs the release's image on the same volume
+        var moved = await new HostUpgrade(Settings(path), path, platform).UpgradeAsync(Release(newer), null, Cancel);
+
+        Assert.Equal([("runner", v1, v2), (HostStateServer.Service, postgres, newer)], moved.Changes);
+        Assert.Null(moved.StateKept);
+        Assert.Equal(newer, Settings(path).State!.Image);
+        Assert.Equal(newer, await StateImage());
+        Assert.True((await docker.InspectAsync(state, Cancel))["State"]!["Running"]!.GetValue<bool>(), "the state container does not run on the release's image");
+        Assert.Equal("1 0", await Version());
+        var record = new HostUpgrade(Settings(path), path, platform).Pending()!;
+        Assert.Equal((postgres, newer), (record.BeforeState, record.AfterState));
+        await ReadyAsync(container, await StartAsync(platform, path, null));
+        Assert.Equal("2 1", await Version());
+
+        // the rollback starts the state container on its old image again and puts the state back in it
+        await new HostUpgrade(Settings(path), path, platform).RollbackAsync(null, Cancel);
+
+        Assert.Equal(postgres, Settings(path).State!.Image);
+        Assert.Equal(postgres, await StateImage());
+        await ReadyAsync(container, await StartAsync(platform, path, null));
+        Assert.Equal("1 0", await Version());
+
+        // another major version: the services move, the state container stays on its image, and the upgrade says why
+        var kept = await new HostUpgrade(Settings(path), path, platform).UpgradeAsync(Release(nextMajor), null, Cancel);
+
+        Assert.Equal([("runner", v1, v2)], kept.Changes);
+        Assert.Equal($"The state container stays on {postgres}, PostgreSQL 17: the release's state image {nextMajor} is PostgreSQL 18, which does not read the data files of PostgreSQL 17. Moving the state database to it is a step of its own: a dump of the database and a restore into a container of the new image.", kept.StateKept);
+        Assert.Equal(postgres, Settings(path).State!.Image);
+        Assert.Equal(postgres, await StateImage());
+        Assert.Equal((postgres, postgres), (new HostUpgrade(Settings(path), path, platform).Pending()!.BeforeState, new HostUpgrade(Settings(path), path, platform).Pending()!.AfterState));
+        await ReadyAsync(container, await StartAsync(platform, path, null));
+        Assert.Equal("2 1", await Version());
+    }
+
+    [Fact]
     public async Task The_console_asks_the_host_for_a_release_which_the_host_upgrades_to_with_its_watch_stopped_and_then_for_its_rollback()
     {
         engine.Need();
@@ -99,10 +182,11 @@ public sealed class HostUpgradeDockerTests : IClassFixture<HostUpgradeDockerTest
         var state = $"{prefix}-state";
         async Task<string> Version() => (await docker.ExecAsync(state, ["psql", "-X", "-tA", "-U", PostgresDefaults.Superuser, "-d", "dbdatakit", "-c",
             $"SELECT v || ' ' || (SELECT count(*) FROM pg_tables WHERE tablename = 'migrated') FROM {login}_test.version"], Cancel)).Stdout.Trim();
-        // the release: the Runner on the new image, the runtime unchanged. Images built here have no digest a release could name, so the release is
-        // given as fetched, with the images its attestation names; the fetch and its checks against the attestation and SHA256SUMS are HostUpgradesTests'
+        // the release: the Runner on the new image, the runtime and the state container's image unchanged. Images built here have no digest a release
+        // could name, so the release is given as fetched, with the images its attestation names; the fetch and its checks against the attestation and
+        // SHA256SUMS are HostUpgradesTests'
         const string release = "2026.12.20.900";
-        var fetched = new ReleaseImages(release, new Dictionary<string, string> { ["runner"] = v2 }, v1, "docker.io/library/postgres@sha256:" + new string('6', 64),
+        var fetched = new ReleaseImages(release, new Dictionary<string, string> { ["runner"] = v2 }, v1, postgres,
             "ghcr.io/example/dbdatakit-egress@sha256:" + new string('7', 64))
         {
             Attested = new HashSet<string>([v1, v2], StringComparer.Ordinal),
@@ -207,16 +291,17 @@ public sealed class HostUpgradeDockerTests : IClassFixture<HostUpgradeDockerTest
         await ReadyAsync(container, first);
         Assert.Equal("1 0", await version());
 
-        // the upgrade changes the services' images and the runtime image; the release's state image is not read
+        // the upgrade changes the services' images and the runtime image; the state container (on PostgreSQL) keeps its image, which the release names
         var release = new ReleaseImages("2026.12.20.0900", new Dictionary<string, string> { ["runner"] = v2 }, Settings(path).Runtime!,
-            "docker.io/library/postgres@sha256:" + new string('6', 64), "ghcr.io/example/dbdatakit-egress@sha256:" + new string('7', 64))
+            Settings(path).State!.Image ?? "docker.io/library/postgres@sha256:" + new string('6', 64), "ghcr.io/example/dbdatakit-egress@sha256:" + new string('7', 64))
         {
             // the images built here, as the release's attestation would name them (HostUpgradeTests check a release's attestation)
             Attested = new HashSet<string>([v2, Settings(path).Runtime!], StringComparer.Ordinal),
         };
-        var changes = await new HostUpgrade(Settings(path), path, platform).UpgradeAsync(release, admin, Cancel);
+        var result = await new HostUpgrade(Settings(path), path, platform).UpgradeAsync(release, admin, Cancel);
 
-        Assert.Equal([("runner", v1, v2)], changes);
+        Assert.Equal([("runner", v1, v2)], result.Changes);
+        Assert.Null(result.StateKept);
         Assert.Equal(v2, Settings(path).Services.Single().Image);
         Assert.False((await docker.InspectAsync(container, Cancel))["State"]!["Running"]!.GetValue<bool>(), "the upgrade left the runner running");
         var record = new HostUpgrade(Settings(path), path, platform).Pending();

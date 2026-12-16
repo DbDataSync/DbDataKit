@@ -27,7 +27,7 @@ public sealed record BindingsSaveOutcome(bool Saved, IReadOnlyList<DiagnosticVie
 /// <b>A production connection in a non-production release channel of a slot that sends or writes (a delivery channel) is an explicit, confirmed, recorded choice</b> (IX17; the posture setting <see cref="PostureSetting.ProductionBindingOnNonProduction"/>, scoped to the slot and release channel):
 /// a save that would make one is refused until it is confirmed, and the choice is recorded with who and when. The runner's own package slots are not here (the runner keeps its store, <c>package/1</c> is frozen); the screens read them from the runner.
 /// </summary>
-public sealed class ConsoleBindings
+public sealed class ConsoleBindings : DbDataKit.Delivery.IProductionBindingChoices
 {
     private readonly string _directory;
     private readonly ConsoleConnections _connections;
@@ -229,6 +229,9 @@ public sealed class ConsoleBindings
 
     /// <summary>Whether the production-in-non-production choice of a scope was recorded (confirmed by an administrator).</summary>
     public bool Confirmed(string scope) => ChoiceOf(scope) is not null;
+
+    /// <summary>Whether the delivery channel's entry (a release channel, or <c>*</c>) was confirmed to use production's connection: what the sender asks before each message.</summary>
+    public bool Confirmed(string channel, string entry) => Confirmed(ScopeOf(SlotKind.Delivery, channel, entry));
 
     public Choice? ChoiceOf(string scope) =>
         _choices.List(scope).FirstOrDefault(c => c.Setting == PostureSetting.ProductionBindingOnNonProduction.Name) is { } c ? new Choice(c.Scope, c.ChosenBy, c.ChosenAt, c.Note) : null;

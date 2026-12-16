@@ -283,6 +283,13 @@ jobs:
         with:
           name: console-playwright
           working-directory: DbDataKit/tests/DbDataKit.Server.Web.Tests
+      # The SFTP server the connection form's story signs in to (x-connection-form-sftp.spec.ts): its variables, and the flag that makes a missing one a failure instead of a skip
+      - name: Start the SFTP server
+        working-directory: .
+        run: |
+          testenv/testenv.sh up sftp
+          testenv/testenv.sh env dbdatakit --dotenv | grep '^DBDATAKIT_TEST_SFTP_' >> "$GITHUB_ENV"
+          echo "DBDATAKIT_TEST_REQUIRE_FILE_SERVERS=true" >> "$GITHUB_ENV"
       - name: Run the browser tests
         working-directory: DbDataKit/tests/DbDataKit.Server.Web.Tests
         run: npx playwright test
