@@ -215,6 +215,7 @@ runtime: ghcr.io/example/dbdatakit-runtime@sha256:<digest>   # the image of the 
 releases: https://github.com/DbDataSync/DbDataKit/releases/download   # where the host fetches a release the console asks for
 network: relay                          # or gateway: each service reaches only what its outbound list names
 egress: ghcr.io/example/dbdatakit-egress@sha256:<digest>     # the image of the egress sidecar, which network: gateway starts
+master_key: file                        # or tpm: the master key sealed to the machine's TPM
 services:
   console:
     image: ghcr.io/example/dbdatakit-console@sha256:<digest>
@@ -252,7 +253,10 @@ state:                                  # the state database of every service ("
   `network: gateway` needs it; with `network: relay` the host starts no sidecar.
 - `outbound`, under a service, lists what that service may reach with `network: gateway`. A service without the line reaches nothing outside the
   machine's own containers. With `network: relay` the line stops the host, since the relay would not enforce it.
-- `platform`, `folders`, `watch_seconds`, `releases` and `network` are optional and have the defaults shown.
+- `master_key` says how the host keeps its master key ([The master key sealed to the TPM](#the-master-key-sealed-to-the-tpm)). `file`, the
+  default, keeps it in a file only root can read. `tpm` seals that file to the machine's TPM 2.0 with `systemd-creds`. Any other value stops the
+  host, naming the line.
+- `platform`, `folders`, `watch_seconds`, `releases`, `network` and `master_key` are optional and have the defaults shown.
 - `state` is optional. It names the database every service keeps its state in ([The state database](#the-state-database)). Without it, each
   service's own settings file names its database.
   - `engine` is `postgres` or `sqlserver`. An alias a connection takes, such as `mssql`, is refused with the name to write:
@@ -1228,7 +1232,8 @@ The host keeps one master key. Each service's key is derived from it (HKDF-SHA25
 every start, and one service's key tells nothing about another's.
 
 The master key is a file only root can read, in the folder `/etc/dbdatakit/host-keys` (mode 0700). The host makes it at its first start. A folder or
-file that other accounts can read stops the start, naming the file.
+file that other accounts can read stops the start, naming the file. With `master_key: tpm` the file is sealed to the machine's TPM ([The master
+key sealed to the TPM](#the-master-key-sealed-to-the-tpm)).
 
 A service asks for its key through its endpoint and keeps it in memory only. Its secret store's keys (the key ring in `/volume/secrets/keys`) are
 wrapped with that key, so the key ring opens only in that service's container on a host that holds the same master key. The key is never written to a
@@ -1243,6 +1248,33 @@ their backup.
 
 A service started outside a host container (from a terminal, or as a Windows service of its own) keeps its key ring as before: under DPAPI on Windows,
 and in a file only its account can read elsewhere. A key ring made one way does not open the other way, and the error names both kinds.
+
+### The master key sealed to the TPM
+
+With `master_key: tpm` in the settings file, the host keeps its master key sealed to the machine's TPM 2.0 by `systemd-creds` (systemd 250 or
+later). The file in `/etc/dbdatakit/host-keys` then holds the key encrypted with a key that only this machine's TPM gives out, so a copy of the
+disk, or of that folder, does not open the services' volumes on another machine.
+
+The host checks for the TPM at its start, at `dbdatakit check`, and before an export or import. `systemd-creds has-tpm2` must find the TPM's
+driver, the kernel's support and its subsystem; a machine without them stops the host, naming the setting:
+
+```
+/etc/dbdatakit/host.yaml: `master_key` is tpm, and this machine has no TPM 2.0 that systemd-creds can seal to (`systemd-creds has-tpm2`:
+partial ...). Remove the line, or write `master_key: file`, to keep the key in a file only root can read.
+```
+
+The setting can change at any time. At its next start the host writes the key it has again under the protection the setting names: sealed when
+the line says `tpm`, and back in a plain file when it says `file`. The key is the same, so the services' keys do not change. A copy of the disk
+made while the key was a plain file still holds it plainly; to leave that copy without use, make a new master key on the sealed host and restore
+the services' secrets under it.
+
+The host opens the sealed key once, at the first request for a service's key, and keeps it in its memory until it stops. The containers' requests
+then do not wait for the TPM.
+
+A sealed key opens only on the machine that sealed it. To move it, export it as below: the export opens the key with the TPM and seals it under
+the passphrase, and the import on the other machine seals it again under that machine's setting.
+
+On Windows the host keeps the key under DPAPI for the machine, and `master_key: tpm` stops the host, naming the line.
 
 ### Moving the master key to another machine
 

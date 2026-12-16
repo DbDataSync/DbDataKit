@@ -718,6 +718,7 @@ public static class HostProgram
             }
             else
             {
+                master.CheckProtection();
                 var result = await master.ImportAsync(file, passphrase, stop);
                 await output.WriteLineAsync($"The host derives the services' keys from the master key {result.ActiveKeyId} of {file} from its next start. Restart the host service.");
             }

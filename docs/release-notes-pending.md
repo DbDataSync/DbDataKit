@@ -1090,3 +1090,12 @@ into the files under it and it could crash. The new files take effect at the pro
 - **Changed: a release's `images.json` is `release-images/3` and lists the egress image (`egress`).** The host refuses a `release-images/2` file,
   naming it. `dbdatakit settings init` writes `egress:` into a new `host.yaml`, and an upgrade rewrites that line like the services' images; a file
   without the line keeps having none. What to do: upgrade the host service with a release made from this version or later.
+
+## The host service can seal its master key to the machine's TPM
+
+- **New: `master_key: tpm` in `/etc/dbdatakit/host.yaml` keeps the host's master key sealed to the machine's TPM 2.0 with `systemd-creds`
+  (systemd 250 or later), so a copy of the disk does not open the services' volumes elsewhere.** The host, `dbdatakit check` and `dbdatakit key
+  import` stop on a machine whose TPM `systemd-creds has-tpm2` does not find, naming the line. Changing the line writes the same key again under
+  the new protection at the host's next start; `dbdatakit key export` opens a sealed key and seals it under the passphrase as before. On Windows
+  the line stops the host. What to do: nothing; `master_key: file`, the default, is how the host kept its key before (docs/host-service.md, "The
+  master key sealed to the TPM").
