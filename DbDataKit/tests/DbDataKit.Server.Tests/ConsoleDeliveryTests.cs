@@ -200,6 +200,39 @@ public sealed class ConsoleDeliveryTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_bindings_file_edited_by_hand_that_gives_test_production_s_connection_is_refused_at_the_send_until_an_administrator_confirmed_it()
+    {
+        var file = Path.Combine(directory, "bindings.yml");
+        File.WriteAllText(file, "bindings: 1\ndelivery:\n  hook: hook-conn\n  alerts:\n    prod: hook-conn\n    test: hook-conn\n");
+        var (refused, error) = await Call(HttpMethod.Post, "/api/delivery/channels/alerts/test", admin, new TestSendBody(Channel: "test"));
+        Assert.Equal(HttpStatusCode.Conflict, refused);
+        Assert.Equal("not_bound", (string)error!["code"]!);
+        Assert.Contains("The delivery channel 'alerts' would send through 'hook-conn' in the release channel 'test' (its entry for 'test'), and that is the connection production uses", (string)error["error"]!);
+        Assert.Empty(hits);
+
+        // production sends as before
+        var (prodStatus, prodSent) = await Call(HttpMethod.Post, "/api/delivery/channels/alerts/test", admin, new TestSendBody(Channel: "prod"));
+        Assert.Equal(HttpStatusCode.OK, prodStatus);
+        Assert.Equal("hook-conn", (string)prodSent!["connection"]!);
+        Assert.Single(hits);
+
+        // the administrator confirms the same binding on the Bindings page: the choice is recorded and the next test message goes through
+        var body = new SlotBody(new() { ["prod"] = [new("hook-conn")], ["test"] = [new("hook-conn")] }) with { Confirm = ["bindings/delivery/alerts/test"], Note = "test may notify the live hook" };
+        Assert.Equal(HttpStatusCode.OK, (await Call(HttpMethod.Put, "/api/bindings/slots/delivery/alerts", admin, body)).Status);
+        var (allowed, sent) = await Call(HttpMethod.Post, "/api/delivery/channels/alerts/test", admin, new TestSendBody(Channel: "test"));
+        Assert.Equal(HttpStatusCode.OK, allowed);
+        Assert.Equal("sent", (string)sent!["message"]!["status"]!);
+        Assert.Equal(2, hits.Count);
+
+        // a `*` written by hand is its own entry: the choice for 'test' does not cover it
+        File.WriteAllText(file, "bindings: 1\ndelivery:\n  hook: hook-conn\n  alerts:\n    \"*\": hook-conn\n");
+        var (star, starError) = await Call(HttpMethod.Post, "/api/delivery/channels/alerts/test", admin, new TestSendBody(Channel: "test"));
+        Assert.Equal(HttpStatusCode.Conflict, star);
+        Assert.Contains("its `*` entry, which production uses too", (string)starError!["error"]!);
+        Assert.Equal(2, hits.Count);
+    }
+
+    [Fact]
     public async Task A_test_send_that_the_far_side_refuses_shows_its_words_and_a_parked_message_can_be_sent_again()
     {
         answer = 410;

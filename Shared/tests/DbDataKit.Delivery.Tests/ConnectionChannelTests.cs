@@ -115,11 +115,68 @@ public sealed class ConnectionChannelTests : IDisposable
 
         var e = await Assert.ThrowsAsync<ChannelNotBoundException>(() => service.SendAsync(Request("alerts", "test")));
         Assert.Equal(("alerts", "test"), (e.Channel, e.ReleaseChannel));
+        Assert.Contains("The delivery channel 'alerts' is not bound in the release channel 'test'", e.Message);
         Assert.Contains("never uses another's connection", e.Message);
         await Assert.ThrowsAsync<UnknownChannelException>(() => service.SendAsync(Request("nope", "test")));
         Assert.Empty(h.Store.List());
         await service.RunOnceAsync();
         Assert.Empty(prod.Seen);
+    }
+
+    /// <summary>The choices an administrator confirmed, by delivery channel and entry.</summary>
+    private sealed class Choices(params (string Channel, string Entry)[] confirmed) : IProductionBindingChoices
+    {
+        public bool Confirmed(string channel, string entry) => confirmed.Contains((channel, entry));
+    }
+
+    [Theory]
+    [InlineData("""{"alerts": {"prod": "slack-ops", "test": "slack-ops"}}""", "test", "its entry for 'test'")]
+    [InlineData("""{"alerts": {"*": "slack-ops"}}""", "*", "its `*` entry, which production uses too")]
+    public async Task A_file_edited_by_hand_that_gives_test_production_s_connection_is_refused_until_an_administrator_confirmed_it(string bindings, string entry, string words)
+    {
+        using var h = new DeliveryHarness();
+        var prod = Listener();
+        var connections = new FixedDeliveryConnections([Slack("slack-ops", $"http://127.0.0.1:{prod.Port}")]);
+        var channels = TestConnections.Channels(TestConnections.Settings(bindings), connections, Secrets(), time: h.Clock);
+        var service = h.Service(channels, "a");
+
+        var e = await Assert.ThrowsAsync<ChannelNotBoundException>(() => service.SendAsync(Request("alerts", "test")));
+        Assert.Equal(("alerts", "test"), (e.Channel, e.ReleaseChannel));
+        Assert.Contains($"The delivery channel 'alerts' would send through 'slack-ops' in the release channel 'test' ({words}), and that is the connection production uses", e.Message);
+        Assert.Empty(h.Store.List());
+        await service.RunOnceAsync();
+        Assert.Empty(prod.Seen);
+
+        await service.SendAsync(Request("alerts"));                                               // production itself sends as before
+        await service.RunOnceAsync();
+        Assert.Single(prod.Seen);
+
+        var confirmed = TestConnections.Channels(TestConnections.Settings(bindings), connections, Secrets(), time: h.Clock, choices: new Choices(("alerts", entry)));
+        var allowed = h.Service(confirmed, "b");
+        var id = await allowed.SendAsync(Request("alerts", "test"));
+        await allowed.RunOnceAsync();
+        Assert.Equal("sent", h.Store.Find(id)!.Status);
+        Assert.Equal(2, prod.Seen.Count);
+        Assert.Null(TestConnections.Channels(TestConnections.Settings(bindings), connections, Secrets(), choices: new Choices(("alerts", "dev"))).Resolve("alerts", "test").Channel);   // a choice is for its own entry only
+    }
+
+    [Fact]
+    public async Task A_message_waiting_in_the_outbox_when_the_file_is_changed_to_production_s_connection_is_parked_and_never_reaches_production()
+    {
+        using var h = new DeliveryHarness();
+        var prod = Listener();
+        var sandbox = Listener();
+        var connections = new FixedDeliveryConnections([Slack("slack-ops", $"http://127.0.0.1:{prod.Port}"), Slack("slack-sandbox", $"http://127.0.0.1:{sandbox.Port}")]);
+        var before = h.Service(TestConnections.Channels(TestConnections.Settings("""{"alerts": {"prod": "slack-ops", "test": "slack-sandbox"}}"""), connections, Secrets(), time: h.Clock), "a");
+        var id = await before.SendAsync(Request("alerts", "test"));
+
+        var after = h.Service(TestConnections.Channels(TestConnections.Settings("""{"alerts": {"prod": "slack-ops", "test": "slack-ops"}}"""), connections, Secrets(), time: h.Clock), "b");
+        await after.RunOnceAsync();
+        var row = h.Store.Find(id)!;
+        Assert.Equal(("dead", "permanent"), (row.Status, row.LastOutcome));
+        Assert.Contains("that is the connection production uses", row.LastDetail);
+        Assert.Empty(prod.Seen);
+        Assert.Empty(sandbox.Seen);
     }
 
     [Fact]
