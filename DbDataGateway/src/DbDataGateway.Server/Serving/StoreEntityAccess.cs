@@ -19,7 +19,7 @@ public sealed class StoreEntityAccess(IRulesTableLedger ledger, Func<string, IRe
 
     /// <summary>The one instance of a state in this process (the store module, the apps host, the views module and the tools of an agent all read through it, so they share the resolver's memory of each rules table's names and its alert).</summary>
     public static StoreEntityAccess For(StateDatabase state, TimeProvider? time = null) =>
-        PerState.GetValue(state, s => new StoreEntityAccess(RulesTableLedger.For(s, time), userId => [.. new HomeDirectory(s).GroupsOf(userId).Select(g => g.Name)], new Alerts(new StateAuditLog(s), time), time));
+        PerState.GetValue(state, s => new StoreEntityAccess(RulesTableLedger.For(s, time), userId => [.. new HomeDirectory(s).GroupsOf(userId).Select(g => g.Name)], new Alerts(DbDataKit.State.Api.StateAuditLog.Management(s, DbDataGateway.Server.State.GatewayState.ServiceId), time), time));
 
     /// <summary>The key of the keyed hash for <c>mask: hash</c> (the group's, <see cref="GroupMaskKey"/>); the host sets it, and a host that does not has hash masks hide the attribute.</summary>
     public Func<byte[]>? MaskKey { get; set; }

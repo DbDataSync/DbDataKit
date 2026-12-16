@@ -50,6 +50,8 @@ public sealed class StateAuditLog : IAuditLog
     }
 
     /// <summary>The management entries of the service <paramref name="serviceId"/>: verb <c>management.&lt;command&gt;</c>, through the console that made the token, or <c>command</c> when none did.</summary>
+    /// <param name="state">The service's state database, with the <c>audit</c> module.</param>
+    /// <param name="serviceId">The service's name, recorded on every entry.</param>
     /// <param name="failed">Told, with the sentence to log and the error, when an entry could not be written and is kept, or was dropped.</param>
     public static StateAuditLog Management(StateDatabase state, string serviceId, Action<string, Exception?>? failed = null) => new(state, serviceId, maintenance: false, failed);
 
