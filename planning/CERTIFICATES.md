@@ -33,8 +33,6 @@ never turns a server into plain HTTP.
 - ALERTING-4: a notification when a management certificate is inside its renewal window and not renewed; the console's Servers page shows the
   warning meanwhile.
 
-## Proposed decisions
-
 ## Open designs
 
 Not scheduled. Each becomes tasks only when the owner schedules it. The subject's earlier tasks became the first design below when the plan CONTAINERS moved
