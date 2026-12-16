@@ -1,0 +1,63 @@
+# Brief for the lab session: CTRHOST-2, the host service on Windows with wslc
+
+You are the worker for CTRHOST-2 in `planning/CTRHOST.md` (read its row on `dev`). You can reach the Windows lab (`testenv/windows-domain/`: `srv1`, `dc1`, `cli1`), so build and test on `srv1` directly instead of waiting for CI on every change. CI's `sandbox-wslc.yml` job is still the test that says the task is done.
+
+Read first: `planning/ROLES.md` and `.claude/agents/worker.md`; `docs/host-service.md` (how the Linux host works: the host API, the relay, sandboxed runs); `docs/code-standards.md`; and your own `planning/plans/CONTAINERS/SPIKE.md` on `backup/ctrimage-12`, especially "What this means for the host service (from the lab)".
+
+## Step 1: finish CTRIMAGE-12
+
+The spike's results come first, because they change CTRHOST-2.
+
+- On `backup/ctrimage-12`, write the results into `planning/plans/CONTAINERS/DIRECTION.md` and change the tasks they decide, as SPIKE.md's "What the results decide" says.
+- Change the CTRHOST-2 row too (see "What CTRHOST-2 changes to").
+- Delete `planning/wip/CTRIMAGE/CTRIMAGE-12.md`, open the pull request into `dev`, and merge it when it is green.
+- The open lab items stay in CTRIMAGE-12 only if they are cheap now: the spike setting for the LDAP server, then S20 and S21 again under wslc. Otherwise write each finding into the doc of the task it belongs to (KERBEROS-3 or KERBEROS-5). Do not add new task rows.
+
+## Step 2: build CTRHOST-2 on `backup/ctrhost-2`, from `dev` once step 1 has merged
+
+### What CTRHOST-2 changes to, from the lab's findings
+
+1. **Recovering after a crash.** The row's plan was to wait for the stuck session name and then restart `WSLService`. The lab showed that does not work (5 of 5 runs on 3.0.5, 4 of 5 on 3.1.0).
+   - Try these in the lab, in order, after S02 to S17 have used the session:
+     - list and end the old session with wslc's own command line: `wslc system session list`, then `wslc --session <name> system session terminate`. Run them as the service's account and as an administrator, and record what each sees (sessions live in a COM server per user, so an administrator may not see the service's session). Run the terminate as a separate process with a time limit;
+     - end the old session's `vmwp.exe`;
+     - stop `WSLService` by force;
+     - start under a new session name, keeping the services' volumes;
+     - open the existing session with `WSLCSessionFlagsOpenExisting`, through WSL's internal session-manager interface (`CreateSession` / `CreateSession2`). The public SDK's `WslcCreateSession` always passes `WSLCSessionFlagsNone` (`src/windows/WslcSDK/wslcsdk.cpp` in microsoft/WSL), so this means calling that interface ourselves. Find where the flag is defined, and test it on the versions you test (3.0.5 and 3.1.0), not only on WSL's master branch. Microsoft does not support that interface for outside callers and may change it, so build this remedy only if it is clearly the most reliable one, and say so. Either way, add a request for the flag in the public SDK to the draft report to microsoft/wsl.
+   - Why the name stays taken, as far as WSL's code shows (not yet tested): when the process is killed, Windows releases its reference to the session. The session's destructor then calls `Terminate` and waits for the termination to complete. If that wait never finishes, the name stays taken.
+   - Build the first remedy that recovers reliably, and record the counts in `docs/host-service.md`.
+   - If none works, the host stops retrying in a tight loop and backs off. It then shows "Windows must be restarted" on the console's posture page and in the event log. It never restarts Windows by itself.
+   - **The order of a clean stop.** Today no code stops a container cleanly before the session ends. The sandbox launcher's `Dispose` (`WslcContainers.cs:287`) force-deletes the runs' containers and then calls `Terminate`. The spike's `StopAsync` releases the session with its containers still running. The host service, and the launcher's `Dispose`, follow this order:
+     1. Remove the event handlers on every open process stream and container, and close those streams (standard input, output and error of each process, the relays included).
+     2. Stop each container with `SIGTERM` and a timeout (`WslcStopContainer`), so the services finish their writes to the state database.
+     3. Delete the containers.
+     4. `Terminate` the session, on a thread of its own with a time limit, then release it.
+
+     Networks and volumes are left in place; they are not part of the stop. In the lab, compare how often `Terminate` hangs (after S02 to S17, as in the S04 runs) with this order and with today's, and write the counts into `docs/host-service.md`. The order is used whatever the counts show.
+2. **Installing WSL.** Scoop's install does what the lab did by hand:
+   - turns on `Microsoft-Windows-Subsystem-Linux` and `VirtualMachinePlatform`;
+   - installs the tested WSL MSI, whose version is defined once and is the same one the start-up check compares against;
+   - says a restart is needed when it is.
+   - No `winget`.
+3. **Ports.** Published ports listen on `127.0.0.1` only, and other machines come in through the front (CTRHOST-8). The host never puts a port proxy on a published port, because that stops the session from starting.
+4. **Host loopback stays off.** Reaching a Windows service on the same machine (a local SQL Server, the ODBC proxy) is not part of CTRHOST-2:
+   - That is the gateway network, CTRHOST-25, now being built on Linux. Its checks for wslc are being written into `docs/host-service.md`.
+   - When they land, run them in the lab: the network mode (Consommé or NAT), whether a wslc network can route through a container, and nftables in wslc's kernel. Write the results there.
+   - If the gateway cannot run on wslc, report it to the session with your recommendation.
+5. **Memory.** wslc does not stop a container that uses more memory than the session has. Watch each container's memory, and restart a container that goes over its budget, as the row already says.
+6. **`safe.directory`.** Before building it, run the spike on wslc to check the Gateway's `config/` repository in its host folder.
+7. **Host folders are slow for small files** (1.4 s to write 500 files, against 0.1 s on a volume). Use volumes for anything with many small files. Keep a host folder only where Windows has to see the files.
+8. **WSL version.** Test on both 3.0.5 and 3.1.0; 3.1.0 fixes the two-minute block when `WSLService` restarts. Make whichever you recommend the tested version, and say why.
+
+### Rules
+
+- There are no keys or passwords in environment variables or files. The master key is protected by DPAPI for the machine (`HostMasterKey`), and a service's secrets go through its own `secret set --stdin`.
+- The suite has no stable release yet, so add no compatibility code.
+- Shared code goes under `Shared/src`. Use the existing `IContainerProcesses` and `DbDataKit.Sandbox.Wslc`; do not build a second container interface.
+- Never skip a test, and never raise a CI time limit.
+- Commits start with `CTRHOST-2:`. Push every commit as soon as it is made, and keep `planning/wip/CTRHOST/CTRHOST-2.md` up to date. Merge `dev` into your branch whenever `dev` moves.
+- Decide the choices the task leaves open and build what you recommend. Fix what you find in this task; add no task rows or proposals for follow-up work. Only a choice the owner has to make (security posture, something promised publicly) comes back, with your recommendation.
+- A report to microsoft/wsl is a public post: draft it for the owner, and do not post it.
+- Done when: a job of `sandbox-wslc.yml` installs with Scoop and the four services answer their health checks. Report the branch, the commit and that run.
+
+This brief is a wip file, so `dev` cannot take it. Delete it from `backup/ctrimage-12` together with CTRIMAGE-12's wip file. Start `backup/ctrhost-2` with it as `planning/wip/CTRHOST/CTRHOST-2.md`, and keep that file as the task's work in progress.
