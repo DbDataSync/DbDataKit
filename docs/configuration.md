@@ -48,17 +48,16 @@ but no product pushes them to a remote: copy the volume, or push the repository 
 | `group/connections/`: the data sources the group publishes, written from the state by each instance | data folder | each instance | made again from the state |
 | The secret store (`secrets/`): the group's key, the password of its certificates, the secrets the console or a publishing client stored | volume | the Gateway; `PUT /api/v1/secrets/<name>` through the console; `secret set` on the machine | nothing |
 | `dbdatagateway-selfsigned.pfx`, `.cer`, and `dbdatagateway-public-selfsigned.pfx` for the names of its host-name list | volume | the Gateway | nothing |
-| `pairing-codes.json`: pairing codes made with `server pair` that wait to be used | volume | `server pair` | nothing |
-| The state database: its instance id, the consoles it joined and the clients paired with it, the host-name list, published data sources, semantic models, apps and views, sessions, the identity home (people, clients, signing keys), clients' secrets and the mask key, encrypted with the group's key, saved queries, audit | its schemas | the Gateway | `state backup` |
+| The state database: its instance id, the consoles it joined, the clients paired with it and the pairing codes that wait, the host-name list, published data sources, semantic models, apps and views, sessions, the identity home (people, clients, signing keys), clients' secrets and the mask key, encrypted with the group's key, saved queries, audit | its schemas | the Gateway | `state backup` |
 
 ### The Runner
 
 | What | Where | Who writes it | Backed up by |
 | --- | --- | --- | --- |
 | `server.yaml`: `listen:`, the `state:` section, `sandbox:`, `connections:` (limits of hosted connections), `outbound_refresh_seconds` | data folder | an administrator; the Runner writes `listen:` and, under the host, `state:` at its first start | nothing |
-| `connections/`: connection files of the Runner's own, which win over a copy the console sent | data folder | an administrator | nothing |
+| `connections/`: connection files of the Runner's own, which win over a copy the console sent | volume | an administrator | nothing |
 | `DBDATAKIT_RUNNER_GROUP`, `DBDATAKIT_RUNNER_CHANNELS` and the Runner's other variables | the service's environment (the image's, under the host) | the administrator who installs it | nothing |
-| `gateways.json`: the Gateways it tells when a task wrote data | data folder | `dbdatakit-runner gateway add`, the console's Link | nothing |
+| `gateways.json`: the Gateways it tells when a task wrote data | volume | `dbdatakit-runner gateway add`, the console's Link | nothing |
 | The secret store (`secrets/`): the group's key, the password of its state login and of its certificate | volume | the Runner; the host for the state password | nothing |
 | `tls.pfx`, `tls.cer`, `cache/` (package versions), `scratch/` (one folder per run), `run/` (the socket its tasks use) | volume | the Runner | nothing; the cache is fetched again from the state |
 | The state database: packages and their versions, what each channel serves, each slot's binding (`definition_binding`) and the confirmations a binding needs (`posture_choice`), the console's copies of connections (`connection_copy`), the logins sent to the group (encrypted with the group's key), group settings (the outbound list, `require_signatures`), the trusted publisher keys, paired clients and joined consoles, runs, progress, audit | its schemas | the Runner, mostly through the console | `state backup` |
