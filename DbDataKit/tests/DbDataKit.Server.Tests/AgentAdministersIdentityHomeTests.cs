@@ -89,11 +89,12 @@ public sealed class AgentAdministersIdentityHomeTests : IAsyncLifetime
 
     private static string Text(JsonNode result) => (string)result["content"]![0]!["text"]!;
 
-    /// <summary>The home's record of its operations' calls, oldest first.</summary>
+    /// <summary>The home's record of its operations' calls in its state, oldest first; the file earlier versions wrote is not made.</summary>
     private List<JsonNode> HomeRecord()
     {
-        var file = Path.Combine(homeDirectory, "management-audit.log");
-        return File.Exists(file) ? [.. File.ReadAllLines(file).Where(l => l.Length > 0).Select(l => JsonNode.Parse(l)!)] : [];
+        Assert.False(File.Exists(Path.Combine(homeDirectory, DbDataKit.State.Api.StateAuditLog.LegacyFileName)));
+        return [.. DbDataKit.State.Api.StateAuditLog.Management(TestConsole.IdentityStateOf(homeDirectory), IdentityHostState.ServiceId).Read(1000)
+            .Select(e => System.Text.Json.JsonSerializer.SerializeToNode(e, System.Text.Json.JsonSerializerOptions.Web)!)];
     }
 
     [Fact]

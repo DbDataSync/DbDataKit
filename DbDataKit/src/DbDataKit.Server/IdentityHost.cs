@@ -70,9 +70,15 @@ public sealed record IdentityHostSettings(string Directory, Uri Listen, Uri? Pub
     }
 }
 
-/// <summary>The home's state database: the <c>identity</c> module (<see cref="DbDataKit.Identity.IdentityHomeState"/>), which holds everything an install's people are. A database made by the earlier structure is refused naming it (plan 29a Q16).</summary>
+/// <summary>The home's state database: the <c>identity</c> module (<see cref="DbDataKit.Identity.IdentityHomeState"/>), which holds everything an install's people are, and the <c>audit</c> module, the home's management audit. A database made by the earlier structure is refused naming it (plan 29a Q16).</summary>
 public static class IdentityHostState
 {
+    /// <summary>The name the home's entries carry in the audit.</summary>
+    public const string ServiceId = IdentityHostSettings.Product;
+
+    /// <summary>The modules the home's own host builds its state from.</summary>
+    public static IReadOnlyList<StateModule> Modules { get; } = [.. DbDataKit.Identity.IdentityHomeState.Modules, AuditModule.Module];
+
     /// <summary>Opens the home's state on SQL Server or PostgreSQL; settings that name SQLite, or none, are refused naming the setting (<see cref="ServiceStateEngine"/>).</summary>
     /// <param name="settings">Where the state is; null: <see cref="IdentityHostSettings.ResolveState"/> without flags.</param>
     public static StateDatabase Open(string directory, StateSettings? settings = null, Func<string, string?>? environment = null)
@@ -87,7 +93,7 @@ public static class IdentityHostState
         ServiceStateEngine.Require(settings, IdentityHostSettings.ServiceName, "identity home", IdentityHostSettings.SettingsFileIn(directory), source);
         var path = Path.Combine(directory, "state.db");
         // the password of a server engine is a secret reference: the home's store, then the environment
-        return StateOpener.Open(settings, path, DbDataKit.Identity.IdentityHomeState.Modules, StateScope.Install, Secrets(directory, environment), "dbdatakit-console identity");
+        return StateOpener.Open(settings, path, Modules, StateScope.Install, Secrets(directory, environment), "dbdatakit-console identity");
     }
 
     /// <summary>The resolver for the references in a server engine's connection string: the home's secret store, then the environment.</summary>
@@ -191,8 +197,11 @@ public static class IdentityHost
         // the home's session policy is for people at the home, so they are marked anonymous as the admin API below is
         var maintenance = new MaintenanceGate();
         app.UseMaintenance(maintenance, context => context.ManagementTokenOrNull() is { } token && ManagementAuthorization.Authorize(token, ServerRole.Admin).Allowed);
-        var audit = new FileAuditLog(Path.Combine(settings.Directory, "management-audit.log"));
-        app.MapState(StateApi(settings, instanceId, maintenance, audit)).AllowAnonymous();
+        var homeState = app.Services.GetRequiredService<StateDatabase>();
+        var audit = StateAuditLog.Management(homeState, IdentityHostState.ServiceId, (message, ex) => log(ex is null ? $"warn: {message}" : $"warn: {message} {ex}"));
+        if (audit.ImportFile(settings.Directory) is > 0 and var imported)
+            log($"Read {imported} entries of {StateAuditLog.LegacyFileName} into the state's audit; the file is now {StateAuditLog.LegacyFileName}.imported.");
+        app.MapState(StateApi(settings, instanceId, maintenance, StateAuditLog.Maintenance(homeState, IdentityHostState.ServiceId))).AllowAnonymous();
 
         // the home's administration is its operations: the screens' calls below and the console's agents (through its relay) run them as the person the token names, and the audit records each
         var admin = new IdentityAdminApi(app.Services.GetRequiredService<StateDatabase>(), settings.Public.AbsoluteUri);
@@ -216,7 +225,7 @@ public static class IdentityHost
         return app;
     }
 
-    /// <summary>The state endpoints over the home's state: the settings it was started with, the audit in a file beside <c>server.yaml</c> (the home's state has no audit module), which the home's operations write too.</summary>
+    /// <summary>The state endpoints over the home's state: the settings it was started with, and their audit in the state's <c>audit</c> module.</summary>
     private static StateManagement StateApi(IdentityHostSettings settings, string instanceId, IMaintenanceGate gate, IAuditLog audit) => new(new StateManagementOptions(
         IdentityHostSettings.Product, "dbdatakit-console identity", "the identity home",
         () =>
@@ -225,7 +234,7 @@ public static class IdentityHost
             return new DbDataKit.State.Cli.StateTarget(settings.State ?? resolved.Settings, Path.Combine(settings.Directory, "state.db"), () => IdentityHostState.Secrets(settings.Directory),
                 IdentityHostSettings.SettingsFileIn(settings.Directory), settings.StateSources ?? resolved.Sources);
         },
-        DbDataKit.Identity.IdentityHomeState.Modules, StateScope.Install, gate, audit, instanceId, ConsoleHost.Version, Move: true, SecretSamples: IdentityHostSecrets.Samples(settings.Directory)));
+        IdentityHostState.Modules, StateScope.Install, gate, audit, instanceId, ConsoleHost.Version, Move: true, SecretSamples: IdentityHostSecrets.Samples(settings.Directory)));
 
     /// <summary>Where the management calls a paired console makes live: the token check covers this prefix only.</summary>
     public const string ManagementPrefix = "/api/v1/";

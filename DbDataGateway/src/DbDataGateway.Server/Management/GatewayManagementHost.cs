@@ -170,7 +170,7 @@ public static class GatewayManagementHost
         var maintenance = new MaintenanceGate(onEnter: _ => app.Services.GetRequiredService<DbDataGateway.Server.State.ServingInstanceLease>().Pause(), onLeave: () => app.Services.GetRequiredService<DbDataGateway.Server.State.ServingInstanceLease>().Resume());
         var management = new GatewayManagement(configuration, configDirectory, instanceId, GatewayHost.Version);
         // one for every kind of change, in the state every instance of a group shares (plan 20 O02); the file it used to be is read in once
-        var audit = new DbDataGateway.Server.State.StateAuditLog(app.Services.GetRequiredService<DbDataKit.State.StateDatabase>());
+        var audit = app.Services.GetRequiredService<DbDataKit.State.Api.StateAuditLog>();
         var adoptions = new DataSourceAdoptions(configDirectory);
         // what one paired client owns, an administrator may hand to another (the group's hand-overs): every owner check below reads the owner through it
         var handovers = new DbDataKit.State.Api.OwnerHandovers(new GroupSettings(state));
@@ -218,7 +218,7 @@ public static class GatewayManagementHost
                 catch (GatewayConfigException ex) { throw new InvalidOperationException(ex.Message, ex); }
             },
             DbDataGateway.Server.State.GatewayState.Modules, DbDataGateway.Server.State.GatewayState.ScopeOf(), maintenance,
-            new StateAuditSink(app.Services.GetRequiredService<DbDataKit.State.StateDatabase>(), DbDataGateway.Server.State.GatewayState.ServiceId),
+            DbDataKit.State.Api.StateAuditLog.Maintenance(app.Services.GetRequiredService<DbDataKit.State.StateDatabase>(), DbDataGateway.Server.State.GatewayState.ServiceId),
             instanceId, GatewayHost.Version, app.Services.GetRequiredService<DbDataGateway.Server.State.ServingInstanceLease>(), Move: true,
             SecretSamples: DbDataGateway.Server.State.GatewayStateSecrets.For(() => options))));
         // the result cache's calls (plan 24a UC13, UC16); a change a producer reports is mapped to what this Gateway serves by its lineage graph
@@ -278,7 +278,7 @@ public static class GatewayManagementHost
                 ? GatewayKerberosAccounts.Over(kerberosGroup, audit)
                 : GatewayKerberosAccounts.Over(SecretsRuntime.OpenStore(options), audit));
         if (audit.ImportFile(dataDirectory) is > 0 and var imported)
-            app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataGateway.Management").LogInformation("Read {Count} entries of {File} into the state's audit; the file is now {File}.imported.", imported, DbDataGateway.Server.State.StateAuditLog.LegacyFileName, DbDataGateway.Server.State.StateAuditLog.LegacyFileName);
+            app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataGateway.Management").LogInformation("Read {Count} entries of {File} into the state's audit; the file is now {File}.imported.", imported, DbDataKit.State.Api.StateAuditLog.LegacyFileName, DbDataKit.State.Api.StateAuditLog.LegacyFileName);
         // a token one instance of a group accepted is refused by every other (plan 20 O02b): the used ids are in the state they share
         var used = new DbDataKit.State.IdentityOneTimeValues(app.Services.GetRequiredService<DbDataKit.State.StateDatabase>());
         var validator = new ConsoleTokenValidator(instanceId, clients, new StateReplayCache(used, "management:" + instanceId));

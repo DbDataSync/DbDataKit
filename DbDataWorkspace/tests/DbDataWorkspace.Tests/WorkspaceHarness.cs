@@ -81,7 +81,8 @@ internal sealed class WorkspaceHarness : IAsyncDisposable
     /// <summary>The server's services, for a test that reads what the server registered.</summary>
     public IServiceProvider Services => app.Services;
 
-    public IReadOnlyList<AuditEntry> Audit() => new FileAuditLog(Path.Combine(Directory, "management-audit.log")).Read();
+    /// <summary>The server's management audit in its state.</summary>
+    public IReadOnlyList<AuditEntry> Audit() => DbDataKit.State.Api.StateAuditLog.Management(WorkspaceState.Open(Directory, Settings.State, Scratch is null ? null : Scratch.Environment), WorkspaceState.ServiceId).Read(1000);
 
     public async ValueTask DisposeAsync()
     {

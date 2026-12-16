@@ -120,8 +120,8 @@ public sealed class GroupStateTests : IAsyncLifetime
 
             // one audit: what one instance records, the other reads
             var at = DateTimeOffset.UtcNow;
-            new StateAuditLog(database).Append(new AuditEntry(at, "console-1", "Console", "grace", "Grace Hopper", true, "data-source.write", "erp", "ok", "t1"));
-            Assert.Contains(new StateAuditLog(b.Services.GetRequiredService<StateDatabase>()).Read(), e => e.Command == "data-source.write" && e.UserId == "grace");
+            DbDataKit.State.Api.StateAuditLog.Management(database, DbDataGateway.Server.State.GatewayState.ServiceId).Append(new AuditEntry(at, "console-1", "Console", "grace", "Grace Hopper", true, "data-source.write", "erp", "ok", "t1"));
+            Assert.Contains(DbDataKit.State.Api.StateAuditLog.Management(b.Services.GetRequiredService<StateDatabase>(), DbDataGateway.Server.State.GatewayState.ServiceId).Read(), e => e.Command == "data-source.write" && e.UserId == "grace");
 
             // a third instance with a key of its own (none copied) is refused, naming the secret, and keeps no key it made
             // (as it is built, since a group's certificate needs the key, or as it starts)
@@ -1038,12 +1038,12 @@ public sealed class GroupStateTests : IAsyncLifetime
     {
         var directory = Path.Combine(_root, "legacy");
         Directory.CreateDirectory(directory);
-        var file = Path.Combine(directory, StateAuditLog.LegacyFileName);
+        var file = Path.Combine(directory, DbDataKit.State.Api.StateAuditLog.LegacyFileName);
         File.WriteAllLines(file, [
             """{"at":"2026-10-01T10:00:00+00:00","consoleId":"c1","consoleName":"Console","userId":"ada","userName":"Ada","byConsole":true,"command":"data-source.write","target":"erp","outcome":"ok","tokenId":"t1"}""",
             """{"at":"2026-10-02T10:00:00+00:00","consoleId":"c1","consoleName":"Console","userId":"ada","userName":"Ada","byConsole":true,"command":"secret.set","target":"x","outcome":"ok","tokenId":"t2"}""",
         ]);
-        var log = new StateAuditLog(TestGateway.StateOf(directory));
+        var log = DbDataKit.State.Api.StateAuditLog.Management(TestGateway.StateOf(directory), DbDataGateway.Server.State.GatewayState.ServiceId);
 
         Assert.Equal(2, log.ImportFile(directory));
         Assert.Equal(["data-source.write", "secret.set"], log.Read().Select(e => e.Command));

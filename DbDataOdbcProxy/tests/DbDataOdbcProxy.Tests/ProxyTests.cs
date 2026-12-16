@@ -42,7 +42,7 @@ public sealed class ProxyTests : IAsyncLifetime
             builder.WebHost.ConfigureKestrel(k => k.Listen(IPAddress.Loopback, port, l => l.UseHttps(certificate)));
             var app = builder.Build();
             app.MapJoin(new JoinService(_console, "Test console", () => _consoleFingerprint, _tokens, new HttpJoinCallback(TimeSpan.FromSeconds(10)),
-                new FileAuditLog(Path.Combine(_folder.FullName, "console-audit.log"))));
+                new NoAudit()));
             return app;
         });
     }
@@ -51,6 +51,14 @@ public sealed class ProxyTests : IAsyncLifetime
     {
         await _consoleHost.DisposeAsync();
         _folder.Delete(recursive: true);
+    }
+
+    /// <summary>The test console's audit of joins, which these tests do not read.</summary>
+    private sealed class NoAudit : IAuditLog
+    {
+        public void Append(AuditEntry entry) { }
+
+        public IReadOnlyList<AuditEntry> Read(int limit = 100) => [];
     }
 
     private static X509Certificate2 SelfSigned(string name)

@@ -141,7 +141,7 @@ public sealed class AppsRemoteTests : IAsyncLifetime
         Assert.Contains("notes  serves version 1  (versions: 1, 2)", listed.Out);
 
         // the Gateway's audit names the client, for each change
-        var audit = new StateAuditLog(State).Read(50);
+        var audit = DbDataKit.State.Api.StateAuditLog.Management(State, DbDataGateway.Server.State.GatewayState.ServiceId).Read(50);
         Assert.Contains(audit, a => a.Command == "app publish" && a.Target == "notes" && a.UserName == "ada-laptop");
     }
 

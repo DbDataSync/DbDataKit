@@ -36,7 +36,7 @@ public static class IdentityCli
                 var directory = DirectoryOf(args, environment);
                 return DbDataKit.State.Cli.StateTarget.From(IdentityHostSettings.ResolveState(directory, environment, args.Get("engine")), Path.Combine(directory, "state.db"), () => IdentityHostState.Secrets(directory, environment), IdentityHostSettings.SettingsFileIn(directory));
             },
-            IdentityHomeState.Modules, StateScope.Install, ["engine", "repo"], "[--engine sqlserver|postgres] [--repo <identity directory>]")
+            IdentityHostState.Modules, StateScope.Install, ["engine", "repo"], "[--engine sqlserver|postgres] [--repo <identity directory>]")
         {
             ServerEnginesOnly = true,
             CommandOf = verb => $"dbdatakit-console identity state-{verb}",

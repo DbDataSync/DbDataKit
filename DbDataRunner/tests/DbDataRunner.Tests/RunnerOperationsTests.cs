@@ -83,7 +83,7 @@ public sealed class RunnerOperationsTests
 
         // the Runner's own audit has the run as one started on its route; the management audit has each operation's call as the person's
         Assert.Contains(h.Audit.Read(new AuditQuery(Verb: RunnerControl.RunVerb, Limit: 20)), r => r.Entry.Outcome == AuditEvent.Ok && r.Entry.TargetId == "sample/dev/ok");
-        var record = new FileAuditLog(Path.Combine(h.Directory, "management-audit.log")).Read(100);
+        var record = h.ManagementAudit();
         Assert.Contains(record, e => (e.Command, e.UserId, e.Outcome) == ("package.publish", "ada", "ok"));
         Assert.Contains(record, e => e.Command == "task.run" && e.Outcome.StartsWith("role: 'task run' needs the role 'operator'", StringComparison.Ordinal));
         Assert.Contains(record, e => (e.Command, e.Target, e.Outcome) == ("task.run", "sample", "ok"));
@@ -130,7 +130,7 @@ public sealed class RunnerOperationsTests
         Assert.Equal(HttpStatusCode.OK, (await h.PostAsync("/api/v1/operations/posture/revoke", ServerRole.Admin, new { setting = "longer_limits", scope = "*" })).Status);
         Assert.Empty((await h.PostAsync("/api/v1/operations/posture/list", ServerRole.Viewer, new { })).Body!["choices"]!.AsArray());
 
-        var record = new FileAuditLog(Path.Combine(h.Directory, "management-audit.log")).Read(100);
+        var record = h.ManagementAudit();
         Assert.Contains(record, e => (e.Command, e.Target, e.Outcome) == ("setting.set", "require_signatures", "ok"));
         Assert.Contains(record, e => (e.Command, e.Target, e.Outcome) == ("posture.choose", "longer_limits", "ok"));
     }
@@ -169,7 +169,7 @@ public sealed class RunnerOperationsTests
         Assert.Equal(HttpStatusCode.NotFound, noneStatus);
         Assert.Contains("is not bound in channel 'dev'", System.Text.RegularExpressions.Regex.Unescape(none!.ToJsonString()));
 
-        var record = new FileAuditLog(Path.Combine(h.Directory, "management-audit.log")).Read(100);
+        var record = h.ManagementAudit();
         Assert.Contains(record, e => (e.Command, e.Target, e.Outcome) == ("binding.set", "orders", "ok"));
         Assert.Contains(record, e => e.Command == "binding.set" && e.Outcome.StartsWith("role:", StringComparison.Ordinal));
     }

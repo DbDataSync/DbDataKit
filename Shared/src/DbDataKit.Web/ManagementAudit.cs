@@ -1,6 +1,3 @@
-using System.Text;
-using System.Text.Json;
-
 namespace DbDataKit.Web.Trust;
 
 /// <summary>
@@ -12,50 +9,13 @@ public sealed record AuditEntry(
     DateTimeOffset At, string ConsoleId, string ConsoleName, string UserId, string? UserName, bool ByConsole,
     string Command, string? Target, string Outcome, string TokenId, string? Detail = null);
 
+/// <summary>A service's management audit. Every service keeps it in its state database (<c>StateAuditLog</c> in <c>DbDataKit.State.Api</c>).</summary>
 public interface IAuditLog
 {
     void Append(AuditEntry entry);
 
     /// <summary>The newest <paramref name="limit"/> entries, newest last.</summary>
     IReadOnlyList<AuditEntry> Read(int limit = 100);
-}
-
-/// <summary>An append-only file of JSON lines, one entry each; entries are written whole, one at a time.</summary>
-public sealed class FileAuditLog(string path) : IAuditLog
-{
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
-    private readonly object _gate = new();
-
-    public void Append(AuditEntry entry)
-    {
-        var line = JsonSerializer.Serialize(entry, Json) + "\n";
-        lock (_gate)
-        {
-            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
-            var options = new FileStreamOptions { Mode = FileMode.Append, Access = FileAccess.Write, Share = FileShare.Read };
-            if (!OperatingSystem.IsWindows()) options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
-            using var stream = new FileStream(path, options);
-            stream.Write(Encoding.UTF8.GetBytes(line));
-        }
-    }
-
-    public IReadOnlyList<AuditEntry> Read(int limit = 100)
-    {
-        lock (_gate)
-        {
-            if (!File.Exists(path)) return [];
-            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-            using var reader = new StreamReader(stream, Encoding.UTF8);
-            var lines = new Queue<AuditEntry>();
-            while (reader.ReadLine() is { Length: > 0 } line)
-            {
-                if (JsonSerializer.Deserialize<AuditEntry>(line, Json) is not { } entry) continue;
-                lines.Enqueue(entry);
-                if (lines.Count > limit) lines.Dequeue();
-            }
-            return [.. lines];
-        }
-    }
 }
 
 /// <summary>
