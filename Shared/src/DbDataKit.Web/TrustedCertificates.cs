@@ -34,9 +34,15 @@ public static class TrustedCertificates
         return live.Count > 0 ? live : list.Count > 0 ? [Current(list)!] : [];
     }
 
-    /// <summary>The certificate the other side presents now, as far as is known: the one seen most recently, else the one added last.</summary>
-    public static TrustedCertificate? Current(IReadOnlyList<TrustedCertificate> list) =>
-        list.Where(c => c.Seen is not null).OrderByDescending(c => c.Seen).FirstOrDefault() ?? list.OrderByDescending(c => c.Added).FirstOrDefault();
+    /// <summary>
+    /// The certificate the other side presents now, as far as is known: the one seen most recently, else the one added last. Of two seen at the same
+    /// moment (the old one at the start of a renewal, the new one at its end), the one added later.
+    /// </summary>
+    public static TrustedCertificate? Current(IReadOnlyList<TrustedCertificate> list)
+    {
+        var ordered = list.Select((c, i) => (Certificate: c, Index: i)).OrderByDescending(c => c.Certificate.Added).ThenByDescending(c => c.Index).Select(c => c.Certificate).ToList();
+        return ordered.Where(c => c.Seen is not null).OrderByDescending(c => c.Seen).FirstOrDefault() ?? ordered.FirstOrDefault();
+    }
 
     public static bool Accepts(IEnumerable<TrustedCertificate> list, string fingerprint) => list.Any(c => string.Equals(c.Fingerprint, fingerprint, StringComparison.Ordinal));
 }

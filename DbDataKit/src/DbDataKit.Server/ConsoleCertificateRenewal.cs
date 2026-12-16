@@ -51,6 +51,9 @@ public sealed class ConsoleCertificateRenewal(InstanceRegistry registry, Console
 
     public int RenewBeforeDays => own.Options.RenewBeforeDays;
 
+    /// <summary>The time on the clock renewals are timed by.</summary>
+    public DateTimeOffset Now => _clock.GetUtcNow();
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         using var timer = new PeriodicTimer(Interval, _clock);
@@ -115,8 +118,8 @@ public sealed class ConsoleCertificateRenewal(InstanceRegistry registry, Console
         }
         var presented = (string)said["fingerprint"]!;
         var notAfter = Time(said["not_after"]);
-        if (TrustedCertificates.Accepts(instance.Trusted, presented)) instance = registry.Saw(instanceId, presented, notAfter);
-        instance = registry.Prune(instanceId);
+        if (TrustedCertificates.Accepts(instance.Trusted, presented)) instance = registry.Saw(instanceId, presented, notAfter, at: now);
+        instance = registry.Prune(instanceId, now);
         Note(null, said);
 
         var namesCovered = (bool?)said["names_covered"] ?? true;
@@ -135,7 +138,7 @@ public sealed class ConsoleCertificateRenewal(InstanceRegistry registry, Console
             return;
         }
         // 2. the console trusts it before the server presents it, so no call between the two is refused
-        instance = registry.Trust(instanceId, fingerprint, Time(next!["not_after"]));
+        instance = registry.Trust(instanceId, fingerprint, Time(next!["not_after"]), now);
         // 3. the switch, over the old certificate (still on the list)
         var (switched, answer) = await relay.CallAsConsoleAsync(instance, ServerRole.Admin, HttpMethod.Post, ManagementCertificateEndpoints.SwitchPath, new { fingerprint }, ct);
         if (switched != 200)
@@ -149,7 +152,7 @@ public sealed class ConsoleCertificateRenewal(InstanceRegistry registry, Console
             Note("it switched, but a new connection was still handed its old certificate; the console looks again at the next pass", said);
             return;
         }
-        registry.Saw(instanceId, fingerprint, Time(answer?["not_after"]) ?? Time(next["not_after"]), renewed: true);
+        registry.Saw(instanceId, fingerprint, Time(answer?["not_after"]) ?? Time(next["not_after"]), renewed: true, at: now);
         log.LogInformation("Renewed the certificate of {Server}: {Old} -> {New}; the old one stays trusted until it ends.", instance.Name, presented, fingerprint);
         _states[instanceId] = new CertificateRenewalState(now, null, Time(answer?["not_after"]) ?? Time(next["not_after"]), true, true);
     }

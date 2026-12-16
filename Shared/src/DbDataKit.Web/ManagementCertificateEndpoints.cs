@@ -117,7 +117,7 @@ public static class ManagementCertificateEndpoints
             var token = context.ManagementToken();
             if (!token.IsConsole) return Results.Json(new { error = "Only a console adds its own certificate." }, statusCode: StatusCodes.Status403Forbidden);
             var body = await ReadAsync<ConsoleBody>(context);
-            if (body?.Fingerprint is not { Length: > 0 } fingerprint || Thumbprints.Parse(fingerprint) is not { } parsed)
+            if (body?.Fingerprint is not { Length: > 0 } fingerprint || ParseFingerprint(fingerprint) is not { } parsed)
                 return Results.Json(new { error = "Name the fingerprint of the console's next certificate." }, statusCode: StatusCodes.Status400BadRequest);
             var listed = consoles?.Trust(token.Client.Id, parsed, body.NotAfter) == true;
             audit?.Invoke(context, "certificate trust console", listed ? "trusted" : "not joined", parsed);
@@ -125,6 +125,10 @@ public static class ManagementCertificateEndpoints
         });
         return endpoints;
     }
+
+    /// <summary>64 hex digits, bare or as the join command writes them (<c>sha256:</c> first); null when it is neither.</summary>
+    private static string? ParseFingerprint(string text) =>
+        Thumbprints.Parse(text) ?? (text.Trim() is { Length: 64 } hex && hex.All(Uri.IsHexDigit) ? hex.ToLowerInvariant() : null);
 
     private static IResult? Refusal(HttpContext context, ServerRole needed)
     {

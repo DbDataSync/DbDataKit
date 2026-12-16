@@ -117,13 +117,14 @@ public sealed class InstanceRegistry(string path, TimeProvider? clock = null)
         Find(instanceId) is { } found ? found.Generation == generation ? found : Write(found with { Generation = generation }) : null;
 
     /// <summary>Adds <paramref name="fingerprint"/> to the server's trust list (or sets its end when it is there); the server's other certificates stay trusted.</summary>
-    public RegisteredInstance Trust(string instanceId, string fingerprint, DateTimeOffset? expires) =>
-        Change(instanceId, i => i with { Certificates = TrustedCertificates.Add(i.Trusted, fingerprint, expires, _clock.GetUtcNow()) });
+    /// <remarks><paramref name="at"/> is the time to record (the renewal's clock); the registry's clock when null. The same holds for <see cref="Saw"/> and <see cref="Prune"/>.</remarks>
+    public RegisteredInstance Trust(string instanceId, string fingerprint, DateTimeOffset? expires, DateTimeOffset? at = null) =>
+        Change(instanceId, i => i with { Certificates = TrustedCertificates.Add(i.Trusted, fingerprint, expires, at ?? _clock.GetUtcNow()) });
 
     /// <summary>Records that the server presented <paramref name="fingerprint"/> now; with <paramref name="renewed"/>, that this was the end of a renewal.</summary>
-    public RegisteredInstance Saw(string instanceId, string fingerprint, DateTimeOffset? expires, bool renewed = false)
+    public RegisteredInstance Saw(string instanceId, string fingerprint, DateTimeOffset? expires, bool renewed = false, DateTimeOffset? at = null)
     {
-        var now = _clock.GetUtcNow();
+        var now = at ?? _clock.GetUtcNow();
         return Change(instanceId, i =>
         {
             var seen = TrustedCertificates.Saw(i.Trusted, fingerprint, expires, now);
@@ -132,10 +133,10 @@ public sealed class InstanceRegistry(string path, TimeProvider? clock = null)
     }
 
     /// <summary>Removes the certificates of the server's trust list that have ended (never the last one). The entry is written only when something was removed.</summary>
-    public RegisteredInstance Prune(string instanceId)
+    public RegisteredInstance Prune(string instanceId, DateTimeOffset? at = null)
     {
         var found = Find(instanceId) ?? throw new InvalidOperationException($"No instance '{instanceId}' is registered.");
-        var pruned = TrustedCertificates.Prune(found.Trusted, _clock.GetUtcNow());
+        var pruned = TrustedCertificates.Prune(found.Trusted, at ?? _clock.GetUtcNow());
         return pruned.Count == found.Trusted.Count ? found : Write(found with { Certificates = pruned, CertificateFingerprint = TrustedCertificates.Current(pruned)!.Fingerprint });
     }
 

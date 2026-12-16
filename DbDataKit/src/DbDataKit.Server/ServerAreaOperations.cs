@@ -209,12 +209,12 @@ public sealed class ServerAreaOperations(ConsoleInstances instances, ConsoleRela
         Certificate: CertificateOf(s.Instance, renewal));
 
     /// <summary>The server's management certificate as the console knows it, with the warning the Servers page shows when a renewal is due and has not happened.</summary>
-    internal static CertificateSummary CertificateOf(RegisteredInstance instance, ConsoleCertificateRenewal? renewal, DateTimeOffset? now = null)
+    public static CertificateSummary CertificateOf(RegisteredInstance instance, ConsoleCertificateRenewal? renewal, DateTimeOffset? now = null)
     {
         var current = DbDataKit.Web.Trust.TrustedCertificates.Current(instance.Trusted);
         var state = renewal?.States.GetValueOrDefault(instance.InstanceId);
         var notAfter = state?.NotAfter ?? current?.Expires;
-        var at = now ?? DateTimeOffset.UtcNow;
+        var at = now ?? renewal?.Now ?? DateTimeOffset.UtcNow;
         var window = renewal?.RenewBeforeDays ?? DbDataKit.Hosting.Certificates.CertificateOptions.DefaultRenewBeforeDays;
         string? warning = null;
         if (notAfter is { } end && (end - at).TotalDays < window)
