@@ -412,6 +412,27 @@ public sealed class ServiceHost(HostSettings settings, IServiceContainers platfo
         return await ThroughOwnContainerAsync(service, async helper => (await HostStateServer.StorePasswordAsync(platform, helper, service, password, cancel)).Problem, cancel);
     }
 
+    /// <summary>
+    /// Writes the key ring of <paramref name="service"/> again under the key its endpoint gives now, after the host's master key was rotated: the
+    /// service is stopped, its own <c>secret rewrap-keys</c> runs in a container of its image that runs nothing of it (as
+    /// <see cref="ResetStateLoginAsync"/> does), <paramref name="rewrapped"/> is called once that succeeded, and the service is started again, so its
+    /// new process asks for its keys after the record says its ring is under the new master key. Returns null once rewrapped, or why it is not.
+    /// Design: docs/host-service.md#rotating-the-master-key
+    /// </summary>
+    public Task<string?> RewrapKeysAsync(HostedService service, Action rewrapped, CancellationToken cancel) =>
+        ThroughOwnContainerAsync(service, async helper =>
+        {
+            var result = await platform.ExecAsync(helper, [service.Service.Program, "secret", "rewrap-keys"], cancel);
+            if (result.ExitCode != 0)
+                return $"`{service.Service.Program} secret rewrap-keys` exited with {result.ExitCode}: {(result.Stderr.Trim() + " " + result.Stdout.Trim()).Trim()}";
+            rewrapped();
+            return null;
+        }, cancel);
+
+    /// <summary>Whether <paramref name="service"/> has a container of this host, running or not.</summary>
+    public async Task<bool> HasContainerAsync(HostedService service, CancellationToken cancel) =>
+        await platform.FindAsync(ContainerName(service), cancel) is { } found && found.Host == settings.Prefix;
+
     // stops the service, runs `store` with a container of the service's image that runs nothing of it (`dbdatakit-runner-state-reset`: the
     // service's host folder, volume and endpoint, no network), removes that container and starts the service; returns why it did not store
     private async Task<string?> ThroughOwnContainerAsync(HostedService service, Func<string, Task<string?>> store, CancellationToken cancel)

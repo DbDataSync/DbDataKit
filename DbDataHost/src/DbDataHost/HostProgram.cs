@@ -16,6 +16,9 @@ namespace DbDataHost;
 /// <item><c>key export &lt;file&gt; [--settings &lt;file&gt;]</c> and <c>key import &lt;file&gt; [--settings &lt;file&gt;]</c>: write the host's master key,
 /// sealed under a passphrase, or read one another host wrote and derive the services' keys from it. At a terminal the passphrase is asked without
 /// echo (twice for an export); otherwise it is the first line of standard input.</item>
+/// <item><c>key rotate [--settings &lt;file&gt;]</c>: makes a new master key and writes each service's key ring again under the key derived from it, one
+/// service at a time in a container of its image, then deletes the old master key; a run that stopped is gone on with by the next
+/// (<see cref="HostKeyRotation"/>).</item>
 /// <item><c>service unit [--settings &lt;file&gt;]</c>: prints the host service's systemd unit, which the install writes.</item>
 /// <item><c>settings init --images &lt;images.json&gt; [--state-database postgres|none] [--settings &lt;file&gt;]</c>: writes a settings file that names the
 /// images of a release, each by its digest, when there is none, with the state container the host starts from the release's PostgreSQL image
@@ -45,6 +48,7 @@ public static class HostProgram
     private static readonly string Usage =
         $"Usage: dbdatakit serve|check|status [--settings <file>]   (default {HostSettingsFile.DefaultPath})\n" +
         "       dbdatakit key export|import <file> [--settings <file>]   (the passphrase is asked without echo, or the first line of piped standard input)\n" +
+        "       dbdatakit key rotate [--settings <file>]\n" +
         "       dbdatakit service unit [--settings <file>]\n" +
         "       dbdatakit settings init --images <images.json> [--state-database postgres|none] [--settings <file>]\n" +
         "       dbdatakit state logins [<service>] --admin <login> [--settings <file>]   (the --admin login's password is asked without echo, or the first line of piped standard input)\n" +
@@ -71,14 +75,22 @@ public static class HostProgram
         string? keyFile = null;
         if (command == "key")
         {
-            if (args.Length < 3 || args[1] is not ("export" or "import"))
+            if (args.Length > 1 && args[1] == "rotate")
             {
-                await error.WriteLineAsync($"dbdatakit: key takes export or import and a file. {Usage}");
+                command = "key rotate";
+                first = 2;
+            }
+            else if (args.Length < 3 || args[1] is not ("export" or "import"))
+            {
+                await error.WriteLineAsync($"dbdatakit: key takes rotate, or export or import and a file. {Usage}");
                 return 2;
             }
-            command = "key " + args[1];
-            keyFile = args[2];
-            first = 3;
+            else
+            {
+                command = "key " + args[1];
+                keyFile = args[2];
+                first = 3;
+            }
         }
         var path = HostSettingsFile.DefaultPath;
         for (var i = first; i < args.Length; i++)
@@ -135,12 +147,15 @@ public static class HostProgram
             return 0;
         }
 
+        if (command == "key rotate") return await RotateAsync(settings, path, output, error, stop, logging);
+
         using var ownLogging = logging is null ? LoggerFactory.Create(b => b.AddSimpleConsole(o => o.SingleLine = true).SetMinimumLevel(LogLevel.Information)) : null;
         var loggers = logging ?? ownLogging!;
         if (command == "status")
         {
             var platform = new DockerServiceContainers(docker);
             await WriteAsync(output, await new ServiceHost(settings, platform, loggers.CreateLogger<ServiceHost>()).StatusAsync(stop));
+            await output.WriteLineAsync(MasterKeyLine(settings, path));
             if (WayBack(settings, path, platform) is { } pending)
                 await output.WriteLineAsync($"{"upgrade",-10} to release {pending.Release} on {pending.Taken:yyyy-MM-dd HH:mm} UTC, with its way back: `dbdatakit upgrade rollback` goes back, `dbdatakit upgrade finish` keeps it");
             return 0;
@@ -175,7 +190,13 @@ public static class HostProgram
             await error.WriteLineAsync($"The host's master key in {settings.KeyFolder} cannot be used: {e.Message}");
             return 1;
         }
-        var api = new HostApi(master.ServiceKey, loggers.CreateLogger<HostApi>()) { State = settings.State, Stopping = stop };
+        var api = new HostApi(master.ServiceKey, loggers.CreateLogger<HostApi>())
+        {
+            State = settings.State,
+            Stopping = stop,
+            OtherKey = master.OtherServiceKey,
+            MasterKeyRotated = () => master.ReadRotation().LastRotated,
+        };
         var processes = new DockerContainerProcesses(settings.Platform);
         await using var endpoints = new HostEndpoints(RelayFolder, api, processes, loggers.CreateLogger<HostEndpoints>());
         if (endpoints.Check() is { } noRelay)
@@ -494,7 +515,7 @@ public static class HostProgram
         using var ownLogging = logging is null ? LoggerFactory.Create(b => b.AddSimpleConsole(o => o.SingleLine = true).SetMinimumLevel(LogLevel.Warning)) : null;
         var loggers = logging ?? ownLogging!;
         var master = HostMasterKey.For(settings, path);
-        var api = new HostApi(master.ServiceKey, loggers.CreateLogger<HostApi>()) { State = settings.State, Stopping = stop };
+        var api = new HostApi(master.ServiceKey, loggers.CreateLogger<HostApi>()) { State = settings.State, Stopping = stop, OtherKey = master.OtherServiceKey };
         await using var endpoints = new HostEndpoints(RelayFolder, api, new DockerContainerProcesses(settings.Platform), loggers.CreateLogger<HostEndpoints>());
         if (endpoints.Check() is { } noRelay) return noRelay;
         var host = new ServiceHost(settings, new DockerServiceContainers(docker), loggers.CreateLogger<ServiceHost>()) { Endpoints = endpoints };
@@ -729,6 +750,92 @@ public static class HostProgram
         {
             await error.WriteLineAsync($"dbdatakit: {e.Message}");
             return 1;
+        }
+    }
+
+    /// <summary>
+    /// <c>key rotate</c>: a new master key, each service's key ring written again under it in a container of the service's image, whose endpoint this
+    /// command serves with the new key and the old one as the other; then the old master key is deleted. A service that could not be rewrapped keeps
+    /// the old one's key and runs on; the command says which, and running it again goes on.
+    /// </summary>
+    [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
+    private static async Task<int> RotateAsync(HostSettings settings, string path, TextWriter output, TextWriter error, CancellationToken stop, ILoggerFactory? logging)
+    {
+        var master = HostMasterKey.For(settings, path);
+        using var docker = new DockerApi(settings.Platform);
+        using var ownLogging = logging is null ? LoggerFactory.Create(b => b.AddSimpleConsole(o => o.SingleLine = true).SetMinimumLevel(LogLevel.Warning)) : null;
+        var loggers = logging ?? ownLogging!;
+        // one rotation at a time: beside the key's folder, as the key ring keeps its own lock
+        FileStream gate;
+        try
+        {
+            master.Ensure();
+            gate = new FileStream(master.Folder.TrimEnd('/') + ".rotate.lock", new FileStreamOptions
+            {
+                Mode = FileMode.OpenOrCreate,
+                Access = FileAccess.ReadWrite,
+                Share = FileShare.None,
+                Options = FileOptions.DeleteOnClose,
+                UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite,
+            });
+        }
+        catch (HostSettingsException e)
+        {
+            await error.WriteLineAsync(e.Message);
+            return 1;
+        }
+        catch (Exception e) when (e is DbDataKit.Secrets.Store.KeyPermissionException or IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            await error.WriteLineAsync($"dbdatakit: the master key in {settings.KeyFolder} cannot be rotated now: {e.Message}");
+            return 1;
+        }
+        await using var _ = gate;
+        // the containers this command starts get the new master key's key and the old one's as the other
+        var api = new HostApi(s => master.RewrapKeys(s).Key, loggers.CreateLogger<HostApi>()) { State = settings.State, Stopping = stop, OtherKey = s => master.RewrapKeys(s).Other };
+        await using var endpoints = new HostEndpoints(RelayFolder, api, new DockerContainerProcesses(settings.Platform), loggers.CreateLogger<HostEndpoints>());
+        if (endpoints.Check() is { } noRelay)
+        {
+            await error.WriteLineAsync(noRelay);
+            return 1;
+        }
+        var host = new ServiceHost(settings, new DockerServiceContainers(docker), loggers.CreateLogger<ServiceHost>()) { Endpoints = endpoints };
+        HostKeyRotationResult result;
+        try
+        {
+            result = await new HostKeyRotation(master, settings.Services, host.HasContainerAsync, host.RewrapKeysAsync).RunAsync(stop);
+        }
+        catch (Exception e) when (e is InvalidOperationException or ContainerPlatformUnavailableException or InvalidDataException or IOException or DbDataKit.Secrets.Store.KeyPermissionException)
+        {
+            await error.WriteLineAsync($"dbdatakit: the rotation stopped, and every service still opens its key ring; run `dbdatakit key rotate` again to go on: {e.Message}");
+            return 1;
+        }
+        await output.WriteLineAsync(result.Resumed
+            ? $"Went on with the rotation of the master key from {result.From} to {result.To}."
+            : $"Made the master key {result.To} to take the place of {result.From}.");
+        foreach (var step in result.Steps)
+            await output.WriteLineAsync($"{step.Service,-10} {(step.Rewrapped ? "key ring under the new key" : "not rewrapped: " + step.Note)}{(step.Rewrapped && step.Note is not null ? $" ({step.Note})" : "")}");
+        if (result.Finished is null)
+        {
+            await error.WriteLineAsync($"dbdatakit: the rotation has not finished. The services not rewrapped keep the old master key's key and run on; fix what is named above and run `dbdatakit key rotate` again.");
+            return 1;
+        }
+        await output.WriteLineAsync($"The rotation finished, and the master key {result.From} is deleted. An export made before it no longer opens the services' key rings: export the key again with `dbdatakit key export <file>`.");
+        return 0;
+    }
+
+    // the line `status` prints about the master key: when it was last rotated, or the rotation that has not finished
+    private static string MasterKeyLine(HostSettings settings, string path)
+    {
+        try
+        {
+            var state = HostMasterKey.For(settings, path).ReadRotation();
+            if (state.Running is { } running)
+                return $"{"master key",-10} a rotation to {running.To} started on {running.Started:yyyy-MM-dd HH:mm} UTC has not finished: run `dbdatakit key rotate` to go on";
+            return state.LastRotated is { } rotated ? $"{"master key",-10} last rotated on {rotated:yyyy-MM-dd HH:mm} UTC" : $"{"master key",-10} never rotated";
+        }
+        catch (Exception e) when (e is InvalidDataException or IOException or UnauthorizedAccessException or HostSettingsException)
+        {
+            return $"{"master key",-10} its record of rotations cannot be read: {e.Message}";
         }
     }
 

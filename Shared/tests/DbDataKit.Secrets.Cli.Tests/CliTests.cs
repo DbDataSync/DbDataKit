@@ -36,6 +36,7 @@ internal sealed class MemoryStore : ISecretStore, ISecretResolver, ISecretAdmin
     public Task<int> ExportAsync(string path, SecretValue passphrase, string prefix = "", CancellationToken ct = default) { Admin.Add($"export {path} prefix={prefix} pass={passphrase.RevealString()}"); return Task.FromResult(Data.Count); }
     public int BackupKeys(string path, SecretValue passphrase) { Admin.Add($"key-backup {path} pass={passphrase.RevealString()}"); return 1; }
     public Task<SecretKeyRestoreResult> RestoreKeysAsync(string path, SecretValue passphrase, bool activate = false, CancellationToken ct = default) { Admin.Add($"key-restore {path} activate={activate} pass={passphrase.RevealString()}"); return Task.FromResult(new SecretKeyRestoreResult(["k1"], [], "k1")); }
+    public int RewrapKeys() { Admin.Add("rewrap-keys"); return 2; }
     public Task<SecretImportResult> ImportAsync(string path, SecretValue passphrase, bool overwrite = false, CancellationToken ct = default) { Admin.Add($"import {path} overwrite={overwrite} pass={passphrase.RevealString()}"); return Task.FromResult(new SecretImportResult(2, 1, overwrite ? 1 : 0)); }
     public ValueTask<SecretValue> ResolveAsync(SecretRef r, CancellationToken ct = default) =>
         r.Kind == SecretRefKind.Secret && Data.TryGetValue(r.Target, out var v) ? ValueTask.FromResult(SecretValue.From(v))
@@ -235,6 +236,16 @@ public class CliTests
         Assert.Equal(["key-backup keys.yaml pass=a passphrase of length", "key-restore keys.yaml activate=True pass=a passphrase of length"], store.Admin);
         Assert.Equal(2, cli.Execute(["key-backup"], new FakeConsole()));
         Assert.Equal(2, cli.Execute(["key-restore", "a.yaml", "hunter2hunter2"], new FakeConsole()));
+    }
+
+    [Fact]
+    public void RewrapKeys_WritesTheKeysAgain_AndTakesNoArgument()
+    {
+        var (cli, store, con) = Make();
+        Assert.Equal(0, cli.Execute(["rewrap-keys"], con));
+        Assert.Contains("wrote 2 key(s) again", con.All);
+        Assert.Equal(["rewrap-keys"], store.Admin);
+        Assert.Equal(2, cli.Execute(["rewrap-keys", "extra"], new FakeConsole()));
     }
 
     [Fact]
