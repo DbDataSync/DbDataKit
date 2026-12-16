@@ -134,6 +134,12 @@ public sealed class LocalConfigCopy : IConfigChangeLog
         }
     }
 
+    /// <summary>Every change recorded since the console last sent the copy, oldest first, whether or not its files still differ.</summary>
+    public IReadOnlyList<ConfigCopyChange> Recorded()
+    {
+        lock (_lock) return ReadManifest().Changes;
+    }
+
     /// <summary>
     /// Records a change the server made to files of the copy, for the console to take with its message and author. Paths outside the copy are left out;
     /// the id of the record, or null when no path was the copy's.

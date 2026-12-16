@@ -149,3 +149,16 @@ internal sealed class EnvScope : IDisposable
         foreach (var name in _names) Environment.SetEnvironmentVariable(name, null);
     }
 }
+
+/// <summary>
+/// The changes a Gateway recorded in its local copy of the console's configuration (what a commit of its own repository used to be), newest first, as
+/// commits: the record's id, message and author; <paramref name="prefix"/> narrows them to the records that name a path under it.
+/// </summary>
+internal static class ConfigRecords
+{
+    public static IReadOnlyList<DbDataKit.Config.Git.CommitInfo> History(string configDirectory, string prefix, int limit = 50) =>
+        [.. new DbDataKit.Config.Git.LocalConfigCopy(configDirectory, [""]).Recorded()
+            .Where(c => prefix.Length == 0 || c.Paths.Any(p => p == prefix.TrimEnd('/') || p.StartsWith(prefix.TrimEnd('/') + "/", StringComparison.Ordinal)))
+            .Reverse().Take(limit)
+            .Select(c => new DbDataKit.Config.Git.CommitInfo(c.Id, c.Message, c.AuthorName, c.AuthorEmail, c.At))];
+}

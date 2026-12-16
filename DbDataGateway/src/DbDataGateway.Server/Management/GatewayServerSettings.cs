@@ -20,7 +20,7 @@ namespace DbDataGateway.Server.Management;
 /// </list>
 /// A masked value (quoted, <c>'********'</c>, since a bare run of stars is a YAML alias) that comes back as it is keeps the secret in the file; a secret typed over it replaces it. A running Gateway rereads the file at once, but the modules, listeners, TLS, state and the settings of what they host are read when it starts: the answer lists the changed keys among them (<c>restart_keys</c>), and the screen says a restart is needed.
 /// </summary>
-public sealed partial class GatewayServerSettings(string configDirectory, GatewayManagement validation, Action reload, IAuditLog audit, GitCommitService? git, TimeProvider? clock = null)
+public sealed partial class GatewayServerSettings(string configDirectory, GatewayManagement validation, Action reload, IAuditLog audit, IConfigChangeLog? git, TimeProvider? clock = null)
 {
     public const string Mask = "********";
     public const string File_ = "server.yaml";
@@ -237,8 +237,7 @@ public sealed partial class GatewayServerSettings(string configDirectory, Gatewa
         {
             try
             {
-                git?.CommitChanges([FilePath], $"Edit server.yaml ({string.Join(", ", written.Changed)}){(note is null ? "" : ": " + note)}", caller.Author);
-                commit = git?.GetHistory("", 1).FirstOrDefault()?.Sha;
+                commit = git?.CommitChanges([FilePath], $"Edit server.yaml ({string.Join(", ", written.Changed)}){(note is null ? "" : ": " + note)}", caller.Author);
             }
             catch (Exception ex) when (ex is LibGit2Sharp.LibGit2SharpException or IOException) { /* written; the history missed this one */ }
             reload();
@@ -247,7 +246,7 @@ public sealed partial class GatewayServerSettings(string configDirectory, Gatewa
         return ManagementResult.Ok(new JsonObject
         {
             ["version"] = Sha(written.Text), ["changed"] = new JsonArray([.. written.Changed.Select(k => (JsonNode)k)]), ["restart_keys"] = new JsonArray([.. restart.Select(k => (JsonNode)k)]),
-            ["restart_needed"] = restart.Count > 0, ["commit"] = commit, ["diagnostics"] = written.Validation?["diagnostics"]?.DeepClone(),
+            ["restart_needed"] = restart.Count > 0, ["recorded"] = commit, ["diagnostics"] = written.Validation?["diagnostics"]?.DeepClone(),
         });
     }
 

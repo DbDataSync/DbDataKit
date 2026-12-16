@@ -335,35 +335,73 @@ public sealed partial class ManagementTests
     }
 
     [Fact]
-    public async Task The_history_starts_with_the_configuration_as_found_each_change_is_a_commit_and_a_diff_shows_both_sides_without_a_key()
+    public async Task A_folder_that_was_the_Gateways_own_repository_keeps_its_history_readable_and_a_change_now_is_recorded_for_the_console()
     {
+        // a folder from before the console kept the configuration: the Gateway's own repository, with its first commit
+        Write("connections/scratch.yaml", Scratch("scratch"));
+        Write("gateway/auth.yaml", $"jwt:\n  signingKey: {Sentinel}-jwt\n  audience: api://x\n  mappings: [ {{ claim: c, value: v, dataSources: ['*'] }} ]\n");   // as the start writes it
+        var earlier = new DbDataKit.Config.Git.GitCommitService(ConfigDirectory);
+        earlier.CommitChanges([.. Directory.EnumerateFiles(ConfigDirectory, "*.yaml", SearchOption.AllDirectories)], "Configuration as found", new DbDataKit.Config.Git.GitAuthor("dbdatakit-gateway", "dbdatakit-gateway@local.invalid"));
         await StartAsync();
         var server = await PairAsync();
-        Write("connections/scratch.yaml", Scratch("scratch"));
         var view = await IdentitiesAsync(server);
         await CallAsync(server, HttpMethod.Put, "/api/v1/auth", ServerRole.Admin, JsonSerializer(new { allow_pass_through = false, expected_version = (string)view["auth_version"]! }));
 
+        // the earlier history is read as it was; the change made now is not committed to it
         var commits = JsonNode.Parse(await (await CallAsync(server, HttpMethod.Get, "/api/v1/config/history", ServerRole.Admin)).Content.ReadAsStringAsync())!["commits"]!.AsArray();
-        Assert.Equal(["Set pass-through off", "Configuration as found"], commits.Select(c => (string)c!["message"]!).ToList());
-        Assert.Equal("Ada", (string)commits[0]!["author"]!);
+        Assert.Equal(["Configuration as found"], commits.Select(c => (string)c!["message"]!).ToList());
 
         // the first commit holds the files as they were found, with the secrets in them masked
-        var initial = JsonNode.Parse(await (await CallAsync(server, HttpMethod.Get, $"/api/v1/config/history/{(string)commits[1]!["sha"]!}", ServerRole.Admin)).Content.ReadAsStringAsync())!;
+        var initial = JsonNode.Parse(await (await CallAsync(server, HttpMethod.Get, $"/api/v1/config/history/{(string)commits[0]!["sha"]!}", ServerRole.Admin)).Content.ReadAsStringAsync())!;
         var auth = initial["changes"]!.AsArray().Single(c => ((string)c!["path"]!).EndsWith("auth.yaml"))!;
         Assert.Equal("added", (string)auth["kind"]!);
         Assert.Contains("signingKey: ********", (string)auth["after"]!);
         Assert.DoesNotContain(Sentinel, initial.ToJsonString());
 
-        // the change adds an entry; the hash of the new password is not in the diff either
-        var change = JsonNode.Parse(await (await CallAsync(server, HttpMethod.Get, $"/api/v1/config/history/{(string)commits[0]!["sha"]!}", ServerRole.Admin)).Content.ReadAsStringAsync())!;
-        var modified = change["changes"]!.AsArray().Single()!;
-        Assert.Equal("modified", (string)modified["kind"]!);
-        Assert.DoesNotContain(Sentinel, change.ToJsonString());
-        Assert.Contains("allowPassThrough: false", (string)modified["after"]!);
-        Assert.DoesNotContain("allowPassThrough", (string)modified["before"]!);
+        // the change is recorded in the local copy, in the person's name, with the file's new text for the console to take; the folder's .git is never part of it
+        var copy = JsonNode.Parse(await (await CallAsync(server, HttpMethod.Get, "/api/v1/config/copy", ServerRole.Admin)).Content.ReadAsStringAsync())!;
+        Assert.Null(copy["held"]);
+        var change = copy["changes"]!.AsArray().Single(c => (string)c!["message"]! == "Set pass-through off")!;
+        Assert.Equal("Ada", (string)change["author"]!["name"]!);
+        Assert.Equal(["gateway/auth.yaml"], change["paths"]!.AsArray().Select(p => (string)p!).ToList());
+        Assert.Contains("allowPassThrough: false", (string)copy["files"]!["gateway/auth.yaml"]!);
+        Assert.DoesNotContain(copy["files"]!.AsObject(), f => f.Key.StartsWith(".git", StringComparison.Ordinal));
 
         Assert.Equal(HttpStatusCode.NotFound, (await CallAsync(server, HttpMethod.Get, "/api/v1/config/history/0000000", ServerRole.Admin)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await CallAsync(server, HttpMethod.Get, "/api/v1/config/history/not-a-sha", ServerRole.Admin)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await CallAsync(server, HttpMethod.Get, "/api/v1/config/history", ServerRole.Viewer)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await CallAsync(server, HttpMethod.Get, "/api/v1/config/copy", ServerRole.Viewer)).StatusCode);
+    }
+
+    [Fact]
+    public async Task A_part_the_console_sends_is_put_in_place_and_reloaded_and_one_the_Gateway_cannot_run_from_is_refused()
+    {
+        await StartAsync();
+        var server = await PairAsync();
+        var read = JsonNode.Parse(await (await CallAsync(server, HttpMethod.Get, "/api/v1/config/copy", ServerRole.Admin)).Content.ReadAsStringAsync())!;
+        var files = read["files"]!.AsObject().Where(f => f.Value is not null).ToDictionary(f => f.Key, f => (string)f.Value!, StringComparer.Ordinal);
+        files["connections/sent.yaml"] = Scratch("sent");
+
+        var sent = await CallAsync(server, HttpMethod.Put, "/api/v1/config/copy", ServerRole.Admin, JsonSerializer(new
+        {
+            commit = "abcdef1234567890abcdef1234567890abcdef12", digest = DbDataKit.Config.Git.LocalConfigCopy.Digest(files), basis = (string)read["local_digest"]!, from = "console-a", files,
+        }));
+        var answer = JsonNode.Parse(await sent.Content.ReadAsStringAsync())!;
+        Assert.True(sent.StatusCode == HttpStatusCode.OK, answer.ToJsonString());
+        Assert.Equal("abcdef1234567890abcdef1234567890abcdef12", (string)answer["held"]!["commit"]!);
+        Assert.Empty(answer["unrecorded"]!.AsArray());
+        var listed = JsonNode.Parse(await (await CallAsync(server, HttpMethod.Get, "/api/v1/data-sources", ServerRole.Admin)).Content.ReadAsStringAsync())!;
+        Assert.Contains(listed["data_sources"]!.AsArray(), d => (string)d!["name"]! == "sent");
+        Assert.Contains(ConfigTestSupport.AuditEntries(dataDirectory).Select(e => e.ToJsonString()), e => e.Contains("config.copy.apply", StringComparison.Ordinal) && e.Contains("abcdef12", StringComparison.Ordinal));
+
+        // a server.yaml the Gateway cannot read is refused, naming the file, and nothing is written
+        var broken = new Dictionary<string, string>(files) { ["server.yaml"] = "schemaVersion: 2\nnotASetting: 1\n" };
+        var refused = await CallAsync(server, HttpMethod.Put, "/api/v1/config/copy", ServerRole.Admin, JsonSerializer(new
+        {
+            commit = "bbbbbbb1234567890abcdef1234567890abcdef1", digest = DbDataKit.Config.Git.LocalConfigCopy.Digest(broken), basis = (string)answer["local_digest"]!, files = broken,
+        }));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, refused.StatusCode);
+        Assert.Contains("server.yaml", await refused.Content.ReadAsStringAsync());
+        Assert.DoesNotContain("notASetting", File.ReadAllText(Path.Combine(ConfigDirectory, "server.yaml")));
     }
 }

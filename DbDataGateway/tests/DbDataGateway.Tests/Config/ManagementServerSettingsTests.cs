@@ -29,7 +29,7 @@ public sealed partial class ManagementTests
         await StartAsync();
         var admin = await PairAsync(ServerRole.Admin | ServerRole.Author | ServerRole.Approver);
         var before = File.ReadAllText(ServerFile);
-        var history = new GitCommitService(ConfigDirectory).GetHistory("", 50).Count;
+        var history = ConfigRecords.History(ConfigDirectory, "", 50).Count;
         foreach (var held in new[] { ServerRole.Viewer, ServerRole.Operator, ServerRole.Author, ServerRole.Approver })
         {
             var roles = ServerRoles.Close(held);
@@ -39,7 +39,7 @@ public sealed partial class ManagementTests
             Assert.Equal(HttpStatusCode.Forbidden, (await SettingsAsync(admin, HttpMethod.Put, "", new { text = before + "logSql: false\n" }, roles)).Status);
         }
         Assert.Equal(before, File.ReadAllText(ServerFile));
-        Assert.Equal(history, new GitCommitService(ConfigDirectory).GetHistory("", 50).Count);
+        Assert.Equal(history, ConfigRecords.History(ConfigDirectory, "", 50).Count);
         Assert.DoesNotContain(ConfigTestSupport.AuditEntries(dataDirectory), e => e.ToJsonString().Contains("server.yaml", StringComparison.Ordinal));
         Assert.Equal(HttpStatusCode.MethodNotAllowed, (await SettingsAsync(admin, HttpMethod.Delete, "")).Status);
     }
@@ -69,8 +69,8 @@ public sealed partial class ManagementTests
         Assert.Contains("logSql: false", onDisk);
         Assert.DoesNotContain("********", onDisk);
         Assert.Empty(Directory.GetFiles(ConfigDirectory, "*.tmp-*", SearchOption.AllDirectories));   // the write is a temporary file moved over, none is left
-        var commit = new GitCommitService(ConfigDirectory).GetHistory("", 1)[0];
-        Assert.Equal((string)put.Body["commit"]!, commit.Sha);
+        var commit = ConfigRecords.History(ConfigDirectory, "", 1)[0];
+        Assert.Equal((string)put.Body["recorded"]!, commit.Sha);
         Assert.Equal("Edit server.yaml (logSql): quieter", commit.Message.Trim());
         Assert.Equal("Ada", commit.AuthorName);
         Assert.Equal((string)put.Body["version"]!, (string)(await SettingsAsync(admin, HttpMethod.Get, "")).Body["version"]!);
@@ -127,7 +127,7 @@ public sealed partial class ManagementTests
         var text = ((string)read.Body["text"]!).TrimEnd();
         var version = (string)read.Body["version"]!;
         var before = File.ReadAllText(ServerFile);
-        var history = new GitCommitService(ConfigDirectory).GetHistory("", 50).Count;
+        var history = ConfigRecords.History(ConfigDirectory, "", 50).Count;
 
         var good = await SettingsAsync(admin, HttpMethod.Post, "/check", new { text = text + "\nviews: { cacheSeconds: 60 }\nmodules: [flightsql, views]\n" });
         Assert.True((bool)good.Body["valid"]!, good.Body.ToJsonString());
@@ -165,7 +165,7 @@ public sealed partial class ManagementTests
         Assert.Equal(HttpStatusCode.BadRequest, (await SettingsAsync(admin, HttpMethod.Put, "", new { expected_version = version })).Status);
 
         Assert.Equal(before, File.ReadAllText(ServerFile));
-        Assert.Equal(history, new GitCommitService(ConfigDirectory).GetHistory("", 50).Count);
+        Assert.Equal(history, ConfigRecords.History(ConfigDirectory, "", 50).Count);
     }
 
     [Fact]
@@ -195,12 +195,12 @@ public sealed partial class ManagementTests
         Assert.Equal(["views"], put.Body["restart_keys"]!.AsArray().Select(k => (string)k!).ToArray());
 
         // the same text again: nothing is written and nothing is committed
-        var history = new GitCommitService(ConfigDirectory).GetHistory("", 50).Count;
+        var history = ConfigRecords.History(ConfigDirectory, "", 50).Count;
         var again = await SettingsAsync(admin, HttpMethod.Get, "");
         var same = await SettingsAsync(admin, HttpMethod.Put, "", new { text = (string)again.Body["text"]!, expected_version = (string)again.Body["version"]! });
         Assert.Equal(HttpStatusCode.OK, same.Status);
         Assert.Empty(same.Body["changed"]!.AsArray());
-        Assert.Equal(history, new GitCommitService(ConfigDirectory).GetHistory("", 50).Count);
+        Assert.Equal(history, ConfigRecords.History(ConfigDirectory, "", 50).Count);
     }
 
     [Fact]
