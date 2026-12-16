@@ -1158,12 +1158,3 @@ into the files under it and it could crash. The new files take effect at the pro
   `reset --yes` is the way back when the key is lost on every instance and in the console: it removes what the lost key protected (on a Runner, the
   logins sent to the group; on a Gateway, also the sessions, the identity home's signing keys and the mask key) and the group's check value, so the
   next join gives the group a new key. What to do: send the logins and secrets again after a reset. docs/configuration.md, "The group keys".
-- **Changed: the console reads the identity home's client secret from its own secret store.** `--identity-secret-env` on `dbdatakit-console server
-  run` is refused, with a message that names the command to use. What to do: store the secret with `dbdatakit-console secret set
-  dbdatakit:server:identity:home-client-secret --stdin` and start the console without the flag. docs/configuration.md, "The identity home's client
-  secret".
-- **Changed: an identity home that runs on its own protects its signing keys with a key in its own secret store**
-  (`dbdatakit:server:identity:home-signing-protection`), in place of the framework's key ring in `dataprotection/`, which the home no longer reads: a home set up by an earlier
-  release stops at its start with a message naming the secret. The home's store has the shared secret verbs under `dbdatakit-console identity
-  secret-<verb> --repo <dir>`. What to do: set an earlier home up again on an empty state database, then export the home's store with `dbdatakit-console identity secret-export <file> --repo <dir>` and keep it with the state backups.
-  docs/configuration.md, "The identity home's signing keys".

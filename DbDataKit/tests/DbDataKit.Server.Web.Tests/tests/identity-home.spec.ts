@@ -114,15 +114,13 @@ test('the serving layer signs a person in with no console running, and the admin
   const client = identity('client-add', '--name', 'Administrator console', '--redirect', `${consoleUrl}/api/identity/callback`, '--logout-redirect', `${consoleUrl}/`)
   identity('assign', '--user', ada.id, '--app', 'console', '--roles', 'admin')
 
-  // The operator stores the client's secret in the console's own secret store, and the console starts as a client of the serving layer's home, trusting the Gateway's own certificate for it.
-  execFileSync('dotnet', ['exec', consoleDll, 'secret', 'set', 'dbdatakit:server:identity:home-client-secret', '--stdin'],
-    { input: client.secret, env: { ...process.env, DBDATAKIT_DATA_SERVER: consoleDirectory }, encoding: 'utf8' })
+  // The console starts as a client of the serving layer's home, trusting the Gateway's own certificate for it.
   const certificate = fs.readdirSync(gatewayDirectory).find((name) => name.endsWith('.cer'))!
   const consoleProcess = start([
     consoleDll, 'server', 'run', '--repo', consoleDirectory, '--listen', consoleUrl, '--web-root', webRoot,
-    '--identity-home', homeUrl, '--identity-client', client.client_id,
+    '--identity-home', homeUrl, '--identity-client', client.client_id, '--identity-secret-env', 'DBDATAKIT_E2E_HOME_SECRET',
     '--identity-home-cert', path.join(gatewayDirectory, certificate),
-  ])
+  ], { DBDATAKIT_E2E_HOME_SECRET: client.secret })
   await waitFor(`${consoleUrl}/health/live`, consoleProcess.output)
 
   // The console's sign-in screen offers the home; she is sent there, is already signed in, and comes back signed in to the console as the home's user.

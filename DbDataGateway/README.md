@@ -247,8 +247,8 @@ The gateway can serve the install's **identity home** (plan 20, O06): who people
   once and kept only as a hash. For unattended work, `identity service-account-add --name <name>`, then `identity assign --user <its id> ...` and `identity token-create --account <name> --name <name>
   [--days <n> | --no-expiry]` (the account's name is the user name). `identity token-list [--user <id>]` and `identity token-revoke --id <id>` see and revoke anyone's; `identity service-account-list` and
   `identity service-account-remove --name <name>` (its tokens are revoked).
-* **A console signs in through it** with `dbdatakit-console server run --identity-home <the home's address> --identity-client <client id>` (the client registered with `identity client-add`,
-  its redirect `https://<console>/api/identity/callback`). The client's secret goes into the console's secret store: `dbdatakit-console secret set dbdatakit:server:identity:home-client-secret --stdin`.
+* **A console signs in through it** with `dbdatakit-console server run --identity-home <the home's address> --identity-client <client id> --identity-secret-env <variable>` (the client registered with `identity client-add`,
+  its redirect `https://<console>/api/identity/callback`).
 * **State and keys:** its people, roles, clients and signing keys are in the gateway's state database (`state:`), so gateways that share one are the same home. The signing keys are protected with the group's key
   `dbdatakit:gateway:state:session-key`, which the console hands every gateway of the group when it joins, so nothing is copied between gateways by hand. A gateway
   whose key cannot read the signing keys in the state refuses to start and names the secret. A backup of the home is the state database and that secret. Signing keys

@@ -55,20 +55,12 @@ public static class ConsoleCli
     private static string DirectoryOf(CliArgs parsed, Func<string, string?>? environment) =>
         Path.GetFullPath(parsed.Get("repo") ?? ConsoleSettings.DefaultDirectory(environment));
 
-    /// <summary>The identity home's client secret from the console's store; null, with a line saying so, when none is stored (a public client).</summary>
-    private static string? HomeClientSecret(string directory, Func<string, string?>? environment, Action<string> warn)
-    {
-        if (ConsoleSecrets.HomeClientSecret(directory, environment) is { } secret) return secret;
-        warn($"No client secret for the identity home is stored ({IdentityHomeSettings.ClientSecretName}): the console signs in as a public client. A confidential client's secret is stored with `dbdatakit-console secret set {IdentityHomeSettings.ClientSecretName} --stdin`.");
-        return null;
-    }
-
     private static async Task<int> RunServerAsync(string[] args, CliContext context, Func<string, string?>? environment)
     {
         var parsed = CliArgs.Parse(args, new HashSet<string> { FolderPermissions.FlagName, DevelopmentFlag.FlagName }, new HashSet<string> { "repo", "listen", "public-url", "web-root", "announce-listen", "state-engine", "state-connection", "identity-home", "identity-client", "identity-secret-env", "identity-app", "identity-home-cert" });
         if (parsed.Unknown.Count > 0 || parsed.Words.Count > 0)
         {
-            await context.Error.WriteLineAsync($"Unexpected: {string.Join(' ', parsed.Unknown.Concat(parsed.Words))}. Usage: server run [--repo <console directory>] [--listen https://<name>:<port>] [--public-url https://<name>:<port>] [--announce-listen http://<address>:<port>] [--state-engine sqlserver|postgres --state-connection <connection string>] [--identity-home <https address> --identity-client <id> [--identity-app <id>] [--identity-home-cert <file>]] [--skip-folder-permissions-check] [--development]");
+            await context.Error.WriteLineAsync($"Unexpected: {string.Join(' ', parsed.Unknown.Concat(parsed.Words))}. Usage: server run [--repo <console directory>] [--listen https://<name>:<port>] [--public-url https://<name>:<port>] [--announce-listen http://<address>:<port>] [--state-engine sqlserver|postgres --state-connection <connection string>] [--identity-home <https address> --identity-client <id> [--identity-secret-env <variable>] [--identity-app <id>] [--identity-home-cert <file>]] [--skip-folder-permissions-check] [--development]");
             return CliExit.Usage;
         }
         IReadOnlyList<Uri>? listenFlag = null;
@@ -102,18 +94,17 @@ public static class ConsoleCli
 
         // A console that keeps no users of its own signs people in through an identity home (plan 13a U14)
         IdentityHomeSettings? home = null;
-        // the client's secret is a password: it is read from the console's secret store, never from a variable
-        // Design: docs/configuration.md#the-identity-homes-client-secret
-        if (parsed.Get("identity-secret-env") is not null)
-        {
-            await context.Error.WriteLineAsync($"--identity-secret-env is no longer read: the console keeps the identity home's client secret in its own secret store. Store it with `dbdatakit-console secret set {IdentityHomeSettings.ClientSecretName} --stdin` and start without the flag.");
-            return CliExit.Usage;
-        }
         if (parsed.Get("identity-home") is { } homeText || parsed.Get("identity-client") is not null)
         {
             if (!Uri.TryCreate(parsed.Get("identity-home"), UriKind.Absolute, out var authority) || authority.Scheme is not ("https" or "http") || string.IsNullOrWhiteSpace(parsed.Get("identity-client")))
             {
                 await context.Error.WriteLineAsync("--identity-home (the home's address) and --identity-client (the id it registered this console under) go together.");
+                return CliExit.Usage;
+            }
+            string? secret = null;
+            if (parsed.Get("identity-secret-env") is { Length: > 0 } variable && string.IsNullOrEmpty(secret = (environment ?? Environment.GetEnvironmentVariable)(variable)))
+            {
+                await context.Error.WriteLineAsync($"--identity-secret-env names {variable}, which is not set.");
                 return CliExit.Usage;
             }
             string? trusted = null;
@@ -127,7 +118,7 @@ public static class ConsoleCli
                     return CliExit.Usage;
                 }
             }
-            home = new IdentityHomeSettings(authority, parsed.Get("identity-client")!, null, parsed.Get("identity-app") ?? "console", TrustedCertificate: trusted);
+            home = new IdentityHomeSettings(authority, parsed.Get("identity-client")!, secret, parsed.Get("identity-app") ?? "console", TrustedCertificate: trusted);
         }
 
         // every step of the start is reported the same way in every server: the step that failed and why, in the startup-failure file, and a non-zero exit
@@ -180,11 +171,7 @@ public static class ConsoleCli
                     Directory.CreateDirectory(settings.Volume);
                 }
             })
-            .Step(StartupStep.Certificate, _ =>
-            {
-                certificate = DbDataKit.Hosting.Certificates.DirectoryCertificate.Load(settings!.Volume, () => ConsoleSecrets.Open(settings.Directory, environment), line => context.Error.WriteLine(line));
-                if (settings.Home is { } signIn) settings = settings with { Home = signIn with { ClientSecret = HomeClientSecret(settings.Directory, environment, line => context.Error.WriteLine(line)) } };
-            })
+            .Step(StartupStep.Certificate, _ => certificate = DbDataKit.Hosting.Certificates.DirectoryCertificate.Load(settings!.Volume, () => ConsoleSecrets.Open(settings.Directory, environment), line => context.Error.WriteLine(line)))
             .Step(StartupStep.State, _ =>
             {
                 DbDataKit.State.Cli.HostStateSettings.WaitForPassword(settings!.State ?? new(), () => new DbDataKit.Secrets.SecretResolverChain([ConsoleSecrets.Open(settings.Directory, environment), new DbDataKit.Secrets.EnvSecretProvider(environment)]),

@@ -186,21 +186,6 @@ public sealed class ConsoleCliTests : IDisposable
     }
 
     [Fact]
-    public async Task The_identity_homes_client_secret_is_read_from_the_consoles_store_and_the_variable_flag_is_refused_naming_where_it_goes()
-    {
-        var refused = await Run("server", "run", "--repo", directory, "--identity-home", "https://home.example", "--identity-client", "console", "--identity-secret-env", "HOME_SECRET");
-        Assert.Equal(2, refused.Exit);
-        Assert.Contains("--identity-secret-env", refused.Err);
-        Assert.Contains($"secret set {IdentityHomeSettings.ClientSecretName} --stdin", refused.Err);
-        Assert.Equal("dbdatakit:server:identity:home-client-secret", IdentityHomeSettings.ClientSecretName.ToString());
-
-        Assert.Null(ConsoleSecrets.HomeClientSecret(directory, _ => null));
-        using (var value = DbDataKit.Secrets.SecretValue.From("the-home-secret"))
-            await ConsoleSecrets.Open(directory, _ => null).SetAsync(IdentityHomeSettings.ClientSecretName, value);
-        Assert.Equal("the-home-secret", ConsoleSecrets.HomeClientSecret(directory, _ => null));
-    }
-
-    [Fact]
     public async Task The_directory_comes_from_the_variable_when_there_is_no_option()
     {
         Assert.Equal(directory, ConsoleSettings.DefaultDirectory(v => v == ConsoleSettings.DirectoryVariable ? directory : null));

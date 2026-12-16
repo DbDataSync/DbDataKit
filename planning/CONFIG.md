@@ -52,22 +52,6 @@ keeps that key. Another instance joined afterwards is handed the right key.
   wrong key stays wrong until someone deletes its copy by hand on the console's machine (`dbdatakit-console secret delete
   dbdatakit:server:group-key:<id>`) and joins an instance again.
 
-### CONFIG-P4: a standalone identity home protects its signing keys with a key in its own secret store
-
-Awaiting the owner. The identity home that runs on its own (`dbdatakit-console identity run`) protected its signing keys in the state with the
-framework's key ring in `dataprotection/`, which no backup covered: a restored state without that folder could not start, with no way back. It now
-protects them with `dbdatakit:server:identity:home-signing-protection` in the home's own secret store, and the home has the shared secret verbs as
-`identity secret-<verb> --repo <dir>`. Example: Ana runs `dbdatakit-console identity secret-export /backup/identity-secrets.yaml --repo
-/var/lib/dbdatakit/identity` once; after the machine is lost she installs the home, runs `identity secret-import` with the same file and passphrase,
-restores the state with `identity state-restore`, and the home starts with the same signing keys, so every console's session keeps working.
-`dataprotection/` is no longer read: a home set up by an earlier release stops at its start with a message naming the secret, and is set up again on
-an empty state database (no conversion code before the first stable release).
-
-- The key in the home's secret store (recommended, built): the home's store is backed up the way every service's store is (an export under a
-  passphrase, the key ring's backup or the host's master key), and the key is encrypted at rest, where `dataprotection/` held its keys as plain files.
-- Keep `dataprotection/` and name it in the backup set: no change for an existing home, but the home's keys stay in a folder of plain files that only a
-  copy of the directory backs up.
-
 ## Open designs
 
 ### Where a secret's value comes from

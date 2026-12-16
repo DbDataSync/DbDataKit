@@ -266,58 +266,18 @@ public sealed class IdentityHostTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task A_home_whose_store_lost_the_key_of_its_signing_keys_says_so_and_starts_again_once_the_store_is_restored()
+    public async Task A_home_moved_without_its_key_ring_cannot_read_its_signing_keys_and_says_so_instead_of_signing_with_nothing()
     {
         await SignIn();
-        var jwksBefore = await browser.GetStringAsync($"{homeUrl}/identity/jwks");
         await home!.DisposeAsync();
         home = null;
-
-        // the key that protects the signing keys is in the home's own store, which its command line lists (never the value)
-        var listed = await Cli("identity", "secret-list", "--repo", homeDirectory);
-        Assert.Equal(0, listed.Exit);
-        Assert.Contains(IdentityHostSecrets.ProtectionKeyName.ToString(), listed.Out);
-        string kept;
-        using (var held = await ConsoleSecrets.Open(homeDirectory, _ => null).TryResolveAsync(IdentityHostSecrets.ProtectionKeyName.ToRef()))
-            kept = held!.RevealString();
-
-        // a copy of the directory whose store lost the key: the start stops and names the secret and how to restore it, and makes no key of its own in its place
         var moved = Path.Combine(root, "elsewhere", "home-2");
         Copy(homeDirectory, moved);
-        await ConsoleSecrets.Open(moved, _ => null).DeleteAsync(IdentityHostSecrets.ProtectionKeyName);
+        Directory.Delete(Path.Combine(moved, "dataprotection"), true);                       // the keys are in the state; what protects them stayed behind
         var ex = await Assert.ThrowsAnyAsync<Exception>(() => StartHome(moved));
-        Assert.Contains(IdentityHostSecrets.ProtectionKeyName.ToString(), Messages(ex));
-        Assert.Contains("secret-import", Messages(ex));
-        Assert.Null(await ConsoleSecrets.Open(moved, _ => null).TryResolveAsync(IdentityHostSecrets.ProtectionKeyName.ToRef()));
+        Assert.IsAssignableFrom<CryptographicException>(Unwrap(ex));
 
-        // with the store's secret back (an import of an export does the same), the home starts with the same keys
-        using (var value = DbDataKit.Secrets.SecretValue.From(kept))
-            await ConsoleSecrets.Open(moved, _ => null).SetAsync(IdentityHostSecrets.ProtectionKeyName, value);
-        home = await StartHome(moved);
-        Assert.Equal(jwksBefore, await browser.GetStringAsync($"{homeUrl}/identity/jwks"));
-
-        static string Messages(Exception e) => e.Message + (e.InnerException is { } inner ? "\n" + Messages(inner) : "");
-    }
-
-    [Fact]
-    public async Task Signing_keys_the_key_in_the_store_does_not_open_stop_the_start_naming_the_secret_and_no_key_is_made_or_converted()
-    {
-        // another directory whose store holds another key, over the running home's state: an earlier home's dataprotection/ is never read
-        var directory = Path.Combine(root, "other-home");
-        Directory.CreateDirectory(Path.Combine(directory, "dataprotection"));
-        using (var other = DbDataKit.Secrets.SecretValue.From(KeySigningKeyProtector.NewKey()))
-            await ConsoleSecrets.Open(directory, _ => null).SetAsync(IdentityHostSecrets.ProtectionKeyName, other);
-        var state = home!.Services.GetRequiredService<StateDatabase>();
-        var ex = Assert.Throws<InvalidOperationException>(() => IdentityHostSecrets.Protector(directory, state, _ => null));
-        Assert.Contains(IdentityHostSecrets.ProtectionKeyName.ToString(), ex.Message);
-        Assert.Contains("dataprotection/", ex.Message);
-        Assert.IsAssignableFrom<CryptographicException>(ex.InnerException);
-
-        // a store without the key over a state with keys: refused, and the store is left without a key
-        var empty = Path.Combine(root, "empty-home");
-        Directory.CreateDirectory(empty);
-        Assert.Contains(IdentityHostSecrets.ProtectionKeyName.ToString(), Assert.Throws<InvalidOperationException>(() => IdentityHostSecrets.Protector(empty, state, _ => null)).Message);
-        Assert.Null(await ConsoleSecrets.Open(empty, _ => null).TryResolveAsync(IdentityHostSecrets.ProtectionKeyName.ToRef()));
+        static Exception Unwrap(Exception e) => e.InnerException is { } inner && e is not CryptographicException ? Unwrap(inner) : e;
     }
 
     [Fact]

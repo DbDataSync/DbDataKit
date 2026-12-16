@@ -82,8 +82,6 @@ ONE_WORD = r'Noun\.Command\(\s*"(?P<one>[a-z][a-z-]*)"'                         
 TOKENS = re.compile(f"{ONE_WORD}|{NOUN_DEF}|{VERB_DEF}|{FACTORY}")
 HEAD = re.compile(r"^\s*(?:[$>]\s*|sudo\s+|(?:\.|[\w.:\\/-]*[\\/]))?$")   # what may stand before a program name for the line to be that command
 LEGACY = re.compile(r"Legacy\s*=[^{]*\{([^}]*)\}")      # Sync's commands that stay outside the router
-# shared verbs listed under a product's noun with a prefix: `...Verbs.Select(v => v with { Name = "state-" + v.Name ...` (the identity home's state-show, secret-export)
-PREFIXED = re.compile(r'Name\s*=\s*"(?P<prefix>[a-z][a-z-]*-)"\s*\+\s*\w+\.Name')
 
 
 def read(path):
@@ -165,14 +163,6 @@ def commands_of(root, product):
                     current = noun
                 if current:
                     found.update((current, v) for v in verbs)
-        for prefixed in PREFIXED.finditer(text):
-            # the verbs of the nearest shared factory before it, under the nearest noun before it
-            before = text[:prefixed.start()]
-            nouns = list(re.finditer(NOUN_DEF, before))
-            factories = [m for m in re.finditer(FACTORY, before) if f"{m.group('cls')}.{m.group('method')}" in shared]
-            if nouns and factories:
-                verbs = shared[f"{factories[-1].group('cls')}.{factories[-1].group('method')}"][1]
-                found.update((nouns[-1].group("noun"), prefixed.group("prefix") + v) for v in verbs)
         for legacy in LEGACY.findall(text):
             found.update((w,) for w in re.findall(r'"([a-z][a-z-]*)"', legacy))
     for line in read(os.path.join(folder, "docs", "commands.md")).splitlines():
