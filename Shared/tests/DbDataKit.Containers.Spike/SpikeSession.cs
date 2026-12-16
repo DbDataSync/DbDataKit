@@ -723,7 +723,7 @@ public sealed class SpikeSession : BackgroundService
                 Release = () => ending.Session.Dispose(),
             };
             var result = await SessionStop.RunAsync(plan, log, cancel);
-            log.LogInformation("The session's clean stop: {Steps}; left: {Left}.", string.Join("; ", result.Steps.Select(s => $"{s.Step}: {s.Outcome}")), result.Left);
+            log.LogInformation("The session's clean stop: {Steps}; left: {Left}.", result.Summary, result.Left);
             running = null;
             return;
         }

@@ -313,7 +313,7 @@ public sealed class WslcContainers : ISandboxContainers, IDisposable
         var result = SessionStop.RunAsync(plan, log).GetAwaiter().GetResult();
         if (result.Left)
             log.LogWarning("The wslc session '{Name}' did not end ({Steps}); it keeps its name and disk until Windows restarts.", settings.Name,
-                string.Join("; ", result.Steps.Select(s => $"{s.Step}: {s.Outcome}")));
+                result.Summary);
     }
 
     // wslc reports a failure as a COM error (an HResult) through the WinRT projection

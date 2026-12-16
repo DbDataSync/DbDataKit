@@ -40,12 +40,16 @@ public sealed class SessionStopTests
         var plan = new SessionStopPlan
         {
             CloseStreams = () => order.Add("streams"),
-            Containers = [new("a", () => order.Add("stop a"), () => order.Add("delete a")), new("b", () => order.Add("stop b"), () => order.Add("delete b"))],
+            Containers = [new("a", () => { lock (order) order.Add("stop a"); }, () => { lock (order) order.Add("delete a"); }), new("b", () => { lock (order) order.Add("stop b"); }, () => { lock (order) order.Add("delete b"); })],
             Terminate = () => order.Add("terminate"),
             Release = () => order.Add("release"),
         };
         var result = await SessionStop.RunAsync(plan, NullLogger.Instance, Cancel);
-        Assert.Equal(["streams", "stop a", "stop b", "delete a", "delete b", "terminate", "release"], order);
+        // the containers are stopped together, then deleted together
+        Assert.Equal("streams", order[0]);
+        Assert.Equal(["stop a", "stop b"], order.Skip(1).Take(2).Order().ToArray());
+        Assert.Equal(["delete a", "delete b"], order.Skip(3).Take(2).Order().ToArray());
+        Assert.Equal(["terminate", "release"], order.Skip(5).ToArray());
         Assert.False(result.Left);
         Assert.All(result.Steps, s => Assert.Equal("ok", s.Outcome));
     }
@@ -63,11 +67,12 @@ public sealed class SessionStopTests
                 Terminate = () => never.Wait(),
                 Release = () => released = true,
                 EndLimit = TimeSpan.FromMilliseconds(200),
+                TotalLimit = TimeSpan.FromSeconds(20),
             };
             var result = await SessionStop.RunAsync(plan, NullLogger.Instance, Cancel);
             Assert.True(result.Left);
             Assert.False(released);
-            Assert.Contains(("terminate", "timed out"), result.Steps);
+            Assert.Contains(result.Steps, s => s.Step == "terminate" && s.Outcome == "timed out");
         }
         finally
         {
@@ -85,15 +90,16 @@ public sealed class SessionStopTests
             var plan = new SessionStopPlan
             {
                 CloseStreams = () => calls.Add("streams"),
-                Containers = [new("a", () => never.Wait(), () => calls.Add("delete a")), new("b", () => calls.Add("stop b"), () => calls.Add("delete b"))],
+                Containers = [new("a", () => never.Wait(), () => calls.Add("delete a")), new("b", () => { lock (calls) calls.Add("stop b"); }, () => calls.Add("delete b"))],
                 Terminate = () => calls.Add("terminate"),
                 Release = () => calls.Add("release"),
-                StepLimit = TimeSpan.FromMilliseconds(200),
+                StepLimit = TimeSpan.FromMilliseconds(2000),
+                TotalLimit = TimeSpan.FromSeconds(20),
             };
             var result = await SessionStop.RunAsync(plan, NullLogger.Instance, Cancel);
-            Assert.Equal(["streams", "terminate", "release"], calls);
+            Assert.Equal(["streams", "stop b", "terminate", "release"], calls);
             Assert.False(result.Left);
-            Assert.Contains(("stop b", "skipped: the session did not answer"), result.Steps);
+            Assert.Contains(result.Steps, s => s.Step == "delete a" && s.Outcome == "skipped: the session did not answer");
         }
         finally
         {
