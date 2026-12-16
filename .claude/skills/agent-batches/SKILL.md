@@ -46,4 +46,4 @@ pushed branch.
 
 **Reporting to the owner.** Per merged pull request: what was built, tests with counts, what was not run, and the new proposed decisions. A worker
 builds what it recommends for each open choice and writes it into the product doc; only a significant choice or a question only the owner can answer
-becomes a proposed decision, shown to the owner before the batch merges.
+becomes a proposed decision, shown to the owner before its pull request merges.
