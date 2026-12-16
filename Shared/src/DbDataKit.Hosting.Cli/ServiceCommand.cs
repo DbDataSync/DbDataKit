@@ -350,7 +350,7 @@ public sealed class ServiceCommand(
     /// <summary>
     /// The line of <c>service check</c> that says whether the server's start checks its data folder's owner and access list: a warning naming the service
     /// and what skips the check (the registered command line, or the setting in its settings file), or that the check runs. Null for a program that is not a
-    /// service of the suite. Design: docs/install.md#skipping-the-folder-permissions-check
+    /// service of the suite. Design: docs/configuration.md#skipping-the-folder-permissions-check
     /// </summary>
     private ServiceCheckItem? FolderPermissionsCheck(ParsedArgs parsed, bool skipByFlag)
     {
