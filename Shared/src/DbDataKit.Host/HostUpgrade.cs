@@ -42,14 +42,14 @@ public sealed partial class HostUpgrade(HostSettings settings, string settingsPa
         [.. settings.Services.Where(s => release.Images.TryGetValue(s.Name, out var image) && image != s.Image).Select(s => (s.Name, s.Image, release.Images[s.Name]))];
 
     /// <summary>
-    /// Pulls each image of <paramref name="release"/> the machine does not run yet, and checks that the platform holds it under the digest the release
-    /// names; throws, naming each image that does not match, before anything is stopped.
+    /// Pulls each image of <paramref name="release"/> the machine does not run yet, once the release's attestation names its digest, and checks that
+    /// the platform holds it under the digest the release names; throws, naming each image that does not match, before anything is stopped.
     /// </summary>
     public async Task CheckImagesAsync(ReleaseImages release, CancellationToken cancel)
     {
         var problems = new List<string>();
         foreach (var image in Changes(release).Select(c => c.To).Append(release.Runtime).Distinct(StringComparer.Ordinal))
-            if (await HostRelease.CheckImageAsync(platform, image, cancel) is { } problem) problems.Add(problem);
+            if (await HostRelease.CheckImageAsync(platform, image, release.Attested, cancel) is { } problem) problems.Add(problem);
         if (problems.Count > 0)
             throw new HostUpgradeException($"The images of release {release.Version} do not match what it names, so the host upgrades nothing: {string.Join("; ", problems)}.");
     }

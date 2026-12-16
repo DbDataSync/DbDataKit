@@ -34,6 +34,8 @@ namespace DbDataHost;
 /// images, keeps a way back of the state and the host folders, and writes the release's images into the settings; <c>upgrade rollback</c> puts the
 /// state, the host folders and the old images back, and <c>upgrade finish</c> drops the way back. An external state server's administrator login is
 /// named with <c>--admin</c>, its password the first line of standard input.</item>
+/// <item><c>release check [&lt;folder&gt;]</c>: checks a release's files in the folder (by default the installed release beside the program) against the
+/// release's attestation, as an upgrade does, and prints each file and image the attestation names.</item>
 /// <item>Any other command is the console's: the host runs <c>dbdatakit-console</c> with the same words in the console's running container and prints
 /// what it answers, checked (<see cref="ConsoleCommands"/>); <c>--settings &lt;file&gt;</c> among the words is the host's and is not passed on.</item>
 /// </list>
@@ -51,12 +53,16 @@ public static class HostProgram
         "       dbdatakit state grants [<service>] [--settings <file>]\n" +
         "       dbdatakit state password <service> [--settings <file>]   (the password is the first line of standard input)\n" +
         "       dbdatakit state reset <service> [--admin <login>] [--settings <file>]\n" +
+        "       dbdatakit release check [<folder>]   (default the installed release, beside the program)\n" +
         "       dbdatakit upgrade --images <images.json> [--admin <login>] [--settings <file>]\n" +
         "       dbdatakit upgrade rollback|finish [--admin <login>] [--settings <file>]   (the --admin login's password is asked without echo, or the first line of piped standard input)\n" +
         "       dbdatakit <any other command> [--settings <file>]   (asked of the console: runs as `dbdatakit-console <command>` in its container)";
 
-    public static async Task<int> RunAsync(string[] args, TextWriter output, TextWriter error, CancellationToken stop, ILoggerFactory? logging = null, TextReader? input = null)
+    /// <summary>Runs the command <paramref name="args"/>; a release is checked against <paramref name="trust"/>, by default the suite's, built into the program.</summary>
+    public static async Task<int> RunAsync(string[] args, TextWriter output, TextWriter error, CancellationToken stop, ILoggerFactory? logging = null, TextReader? input = null,
+        ReleaseTrust? trust = null)
     {
+        var releaseTrust = trust ?? ReleaseTrust.Suite;
         if (args.Length == 0 || args[0] is "-h" or "--help" or "help")
         {
             await output.WriteLineAsync(Usage);
@@ -65,7 +71,8 @@ public static class HostProgram
         var command = args[0];
         if (command is "service" or "settings") return await InstallAsync(args, output, error);
         if (command == "state") return await StateAsync(args, output, error, input, stop, logging);
-        if (command == "upgrade") return await UpgradeAsync(args, output, error, input, stop, logging);
+        if (command == "upgrade") return await UpgradeAsync(args, output, error, input, stop, logging, releaseTrust);
+        if (command == "release") return await ReleaseAsync(args, output, error, releaseTrust);
         if (!ConsoleCommands.HostCommands.Contains(command)) return await ConsoleAsync(args, output, error, input ?? (Console.IsInputRedirected ? Console.In : null), stop);
         var first = 1;
         string? keyFile = null;
@@ -163,8 +170,10 @@ public static class HostProgram
             return 1;
         }
         // the upgrades the console asks for: the host runs each with its watch stopped, then reads its settings again and starts the services from them
-        var containers = new DockerServiceContainers(docker);
-        var upgrades = new HostUpgrades(settings, path, containers, loggers.CreateLogger<HostUpgrades>()) { Stopping = stop };
+        // an image the host pulls must be one a release it holds attests (docs/host-service.md, "Signed releases")
+        var attested = HostAttestedImages.For(settings, ReleaseFolder, releaseTrust);
+        var containers = new DockerServiceContainers(docker) { BeforePull = attested.CheckAsync };
+        var upgrades = new HostUpgrades(settings, path, containers, loggers.CreateLogger<HostUpgrades>()) { Stopping = stop, Trust = releaseTrust };
         api.Upgrades = upgrades;
         HostRuns? runs = null;
         try
@@ -173,7 +182,10 @@ public static class HostProgram
             {
                 // the Runner's and the Workspace's sandboxed runs, from the runtime image the settings name; the runs an earlier host left are removed first
                 runs?.Dispose();
-                runs = new HostRuns(settings.Prefix, settings.Runtime, RelayFolder, docker, processes, endpoints.OpenAsync, loggers.CreateLogger<HostRuns>());
+                runs = new HostRuns(settings.Prefix, settings.Runtime, RelayFolder, docker, processes, endpoints.OpenAsync, loggers.CreateLogger<HostRuns>())
+                {
+                    BeforePull = attested.CheckAsync,
+                };
                 if (settings.Runtime is null)
                     loggers.CreateLogger<HostRuns>().LogWarning("The settings in {Path} name no runtime image (`runtime`), so the host runs no sandboxed runs; the Runner and the Workspace then do what their sandbox.missing says.", path);
                 try
@@ -559,7 +571,59 @@ public static class HostProgram
     /// The upgrade commands: <c>upgrade --images</c> upgrades the services to a release's images with a way back, <c>upgrade rollback</c> goes back,
     /// <c>upgrade finish</c> drops the way back. Each runs with the host service stopped and leaves the services stopped for its next start.
     /// </summary>
-    private static async Task<int> UpgradeAsync(string[] args, TextWriter output, TextWriter error, TextReader? input, CancellationToken stop, ILoggerFactory? logging)
+    // a release's files checked as the install and an upgrade check them: the attestation, then each file the release's SHA256SUMS lists
+    private static async Task<int> ReleaseAsync(string[] args, TextWriter output, TextWriter error, ReleaseTrust trust)
+    {
+        if (args.Length is < 2 or > 3 || args[1] != "check")
+        {
+            await error.WriteLineAsync($"dbdatakit: release takes check and, if not the installed release, its folder. {Usage}");
+            return 2;
+        }
+        var folder = Path.GetFullPath(args.Length == 3 ? args[2] : ReleaseFolder);
+        try
+        {
+            var bundle = Path.Combine(folder, ReleaseTrust.BundleFile);
+            var attested = ReleaseAttestation.Verify(bundle, trust);
+            await output.WriteLineAsync($"{bundle}: attested by {trust.Signer.Identity}.");
+            var sums = Path.Combine(folder, HostRelease.SumsFile);
+            var listed = File.Exists(sums)
+                ? File.ReadAllLines(sums).Select(l => l.Split(' ', 2, StringSplitOptions.TrimEntries)).Where(p => p.Length == 2).Select(p => p[1].TrimStart('*')).ToList()
+                : [];
+            var problems = 0;
+            foreach (var file in listed.Prepend(HostRelease.SumsFile).Where(f => File.Exists(Path.Combine(folder, f))))
+            {
+                await using var stream = File.OpenRead(Path.Combine(folder, file));
+                var hash = Convert.ToHexStringLower(await System.Security.Cryptography.SHA256.HashDataAsync(stream));
+                var named = attested.Names(hash);
+                if (!named) problems++;
+                await output.WriteLineAsync($"{file,-40} {(named ? "attested" : $"NOT ATTESTED: its SHA-256 {hash} is not one the attestation names")}");
+            }
+            // the images, once the files are the release's: images.json is read as an upgrade reads it
+            if (problems == 0 && File.Exists(Path.Combine(folder, "images.json")))
+            {
+                var release = HostRelease.Read(Path.Combine(folder, "images.json"), trust);
+                foreach (var (name, image) in release.Images.Append(KeyValuePair.Create("runtime", release.Runtime)).Append(KeyValuePair.Create("state", release.State)))
+                {
+                    var why = HostRelease.Unattested(image, release.Attested);
+                    if (why is not null) problems++;
+                    await output.WriteLineAsync($"{name,-40} {image} {(why is null ? "attested" : "NOT ATTESTED")}");
+                }
+            }
+            if (problems > 0)
+            {
+                await error.WriteLineAsync($"dbdatakit: {problems} of the release's files or images in {folder} are not the ones {trust.Signer.Identity} made.");
+                return 1;
+            }
+            return 0;
+        }
+        catch (HostSettingsException e)
+        {
+            await error.WriteLineAsync($"dbdatakit: {e.Message}");
+            return 1;
+        }
+    }
+
+    private static async Task<int> UpgradeAsync(string[] args, TextWriter output, TextWriter error, TextReader? input, CancellationToken stop, ILoggerFactory? logging, ReleaseTrust trust)
     {
         var verb = args.Length > 1 && args[1] is "rollback" or "finish" ? args[1] : "";
         var path = HostSettingsFile.DefaultPath;
@@ -591,7 +655,7 @@ public static class HostProgram
         {
             settings = HostSettingsFile.Load(path);
             // the release is checked before anything else: a file whose hash the release does not list changes nothing
-            if (images is not null) release = HostRelease.Read(images);
+            if (images is not null) release = HostRelease.Read(images, trust);
         }
         catch (HostSettingsException e)
         {
@@ -656,6 +720,9 @@ public static class HostProgram
 
     /// <summary>The host's relay folder: <c>relay</c> beside the program, where its release puts the relay of each container's endpoint.</summary>
     public static string RelayFolder { get; set; } = Path.Combine(AppContext.BaseDirectory, "relay");
+
+    /// <summary>The installed release's files beside the program: <c>images.json</c>, <c>SHA256SUMS</c> and the attestation, which <c>install.sh</c> puts there.</summary>
+    public static string ReleaseFolder { get; set; } = Path.Combine(AppContext.BaseDirectory, "release");
 
     private static async Task<int> KeyAsync(string command, string file, HostSettings settings, TextReader? input, TextWriter output, TextWriter error, CancellationToken stop)
     {

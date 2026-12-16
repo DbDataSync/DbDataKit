@@ -9,4 +9,9 @@
     <ProjectReference Include="..\..\src\DbDataKit.Host\DbDataKit.Host.csproj" />
     <ProjectReference Include="..\..\src\DbDataKit.Testing.Ports\DbDataKit.Testing.Ports.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- Sigstore's own bundles the attestation tests check, and the suite's trust file -->
+    <None Include="attestations\**" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\dist\release-trust.json" Link="release-trust.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

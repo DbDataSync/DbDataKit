@@ -1,3 +1,5 @@
+using DbDataKit.Host;
+using DbDataKit.Host.Tests;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 namespace DbDataHost.Tests;
 
@@ -197,24 +199,60 @@ public sealed class HostProgramTests : IDisposable
     }
 
     [Fact]
-    public async Task An_upgrade_to_a_release_whose_image_list_does_not_match_its_SHA256SUMS_is_refused_and_changes_nothing()
+    public async Task An_upgrade_to_a_release_that_is_not_attested_or_whose_image_list_does_not_match_is_refused_and_changes_nothing()
     {
         if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
         var path = Settings($"schema: host/1\nfolders: {root}\nservices:\n  runner:\n    image: {Digest}\n");
         var before = File.ReadAllText(path);
         var images = Images(runner: "ghcr.io/example/dbdatakit-runner@sha256:" + new string('b', 64));
+        var sums = Path.Combine(root, "SHA256SUMS");
+        using var sigstore = new TestSigstore();
+        Task<(int Code, string Output, string Error)> Upgrade() => Run(sigstore.Trust, "upgrade", "--images", images, "--settings", path);
+        void Sign() => sigstore.SignInto(root, TestSigstore.Files([.. new[] { images, sums }.Where(File.Exists)]));
 
-        // no SHA256SUMS beside the release's image list
-        var (code, _, error) = await Run("upgrade", "--images", images, "--settings", path);
+        // a release with no attestation: nothing shows the release workflow made it
+        var (code, _, error) = await Upgrade();
+        Assert.Equal(1, code);
+        Assert.Contains("the release's attestation release.sigstore.json is not beside it, so the host cannot tell that " +
+            "https://github.com/DbDataSync/DbDataKit/.github/workflows/suite-release.yml@refs/heads/main made the release", error);
+
+        // an attestation of another workflow: the suite's own trust refuses it
+        var fork = new ReleaseSigner("someone/fork", ".github/workflows/suite-release.yml", "refs/heads/main", TestSigstore.Suite.Issuer);
+        File.WriteAllText(Path.Combine(root, ReleaseTrust.BundleFile), sigstore.Sign(TestSigstore.Files(images), by: fork));
+        (code, _, error) = await Upgrade();
+        Assert.Equal(1, code);
+        Assert.Contains("it was signed by https://github.com/someone/fork/.github/workflows/suite-release.yml@refs/heads/main, another repository or workflow", error);
+
+        // attested, with no SHA256SUMS beside the release's image list
+        Sign();
+        (code, _, error) = await Upgrade();
         Assert.Equal(1, code);
         Assert.Contains("the release's SHA256SUMS is not beside it, so the host cannot check the file", error);
 
-        // a SHA256SUMS that lists another hash: images.json is not the release's
-        File.WriteAllText(Path.Combine(root, "SHA256SUMS"), $"{new string('c', 64)}  images.json\n");
-        (code, _, error) = await Run("upgrade", "--images", images, "--settings", path);
+        // an attested SHA256SUMS that lists another hash: images.json is not the release's
+        File.WriteAllText(sums, $"{new string('c', 64)}  images.json\n");
+        Sign();
+        (code, _, error) = await Upgrade();
         Assert.Equal(1, code);
         Assert.Contains($"and the release's SHA256SUMS lists {new string('c', 64)}: the file is not the release's. The host upgrades nothing.", error);
+
+        // a byte of images.json changed after it was signed, and its SHA256SUMS written again to match: the attestation does not name it
+        File.WriteAllText(sums, $"{Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(images)))}  images.json\n");
+        Sign();
+        File.WriteAllText(images, File.ReadAllText(images).Replace("bbbb", "bbbc", StringComparison.Ordinal));
+        File.WriteAllText(sums, $"{Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(images)))}  images.json\n");
+        (code, _, error) = await Upgrade();
+        Assert.Equal(1, code);
+        Assert.StartsWith($"{images} has the SHA-256 ", error);
+        Assert.Contains("which the release's attestation", error);
         Assert.Equal(before, File.ReadAllText(path));
+
+        // release check says the same of each file
+        (code, var output, error) = await Run(sigstore.Trust, "release", "check", root);
+        Assert.Equal(1, code);
+        Assert.Contains("images.json", output);
+        Assert.Contains("NOT ATTESTED", output);
+        Assert.Contains("are not the ones https://github.com/DbDataSync/DbDataKit/.github/workflows/suite-release.yml@refs/heads/main made", error);
 
         // upgrade is the host's own command, never asked of the console
         Assert.Contains("upgrade", DbDataKit.Host.ConsoleCommands.HostCommands);
@@ -356,6 +394,14 @@ public sealed class HostProgramTests : IDisposable
         var problems = await process.StandardError.ReadToEndAsync(Cancel);
         await process.WaitForExitAsync(Cancel);
         return (process.ExitCode, text + problems);
+    }
+
+    private async Task<(int Code, string Output, string Error)> Run(ReleaseTrust trust, params string[] args)
+    {
+        var output = new StringWriter();
+        var error = new StringWriter();
+        var code = await HostProgram.RunAsync(args, output, error, Cancel, trust: trust);
+        return (code, output.ToString(), error.ToString());
     }
 
     private async Task<(int Code, string Output, string Error)> RunWith(string input, params string[] args)

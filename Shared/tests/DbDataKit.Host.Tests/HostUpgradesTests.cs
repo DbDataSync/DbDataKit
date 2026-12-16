@@ -23,11 +23,18 @@ public sealed class HostUpgradesTests : IDisposable
     // a short folder of its own: a Unix socket's path is limited to about 100 bytes
     private readonly string root = Directory.CreateTempSubdirectory("hup-").FullName;
 
-    public void Dispose() => Directory.Delete(root, recursive: true);
+    private readonly TestSigstore sigstore = new();
+
+    public void Dispose()
+    {
+        sigstore.Dispose();
+        Directory.Delete(root, recursive: true);
+    }
 
     private string Mirror => Path.Combine(root, "mirror");
 
-    // the release's images.json and SHA256SUMS in the mirror's folder of the version, the sums listing the file's own hash unless another is named
+    // the release's images.json, SHA256SUMS and attestation in the mirror's folder of the version, the sums listing the file's own hash unless another
+    // is named
     private void Publish(string version, string runner, string? named = null, string? listedHash = null)
     {
         var folder = Directory.CreateDirectory(Path.Combine(Mirror, "dbdatakit", "v" + version)).FullName;
@@ -37,6 +44,9 @@ public sealed class HostUpgradesTests : IDisposable
         File.WriteAllText(path, $"{{\n  \"schema\": \"release-images/2\",\n  \"version\": \"{named ?? version}\",\n  \"commit\": \"abc\",\n  \"images\": {{\n{images},\n    \"runtime\": \"{Runtime}\",\n    \"state\": \"docker.io/library/postgres@sha256:{new string('6', 64)}\"\n  }}\n}}\n");
         var hash = listedHash ?? Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(path)));
         File.WriteAllText(Path.Combine(folder, "SHA256SUMS"), $"{hash}  images.json\n");
+        var release = HostInstall.ReadImages(path);
+        sigstore.SignInto(folder, [.. TestSigstore.Files(path, Path.Combine(folder, "SHA256SUMS")),
+            .. TestSigstore.Images([.. release.Images.Values, release.Runtime, release.State])]);
     }
 
     // the host's settings with the Runner on the old image, the mirror as its releases, and the state section given
@@ -51,7 +61,7 @@ public sealed class HostUpgradesTests : IDisposable
     {
         var (settings, path) = state is null ? Settings() : Settings(state);
         var platform = new Images();
-        var upgrades = new HostUpgrades(settings, path, platform) { Stopping = Cancel };
+        var upgrades = new HostUpgrades(settings, path, platform) { Stopping = Cancel, Trust = sigstore.Trust };
         return (new HostApi(_ => new byte[32]) { Upgrades = upgrades, Stopping = Cancel }, upgrades, platform);
     }
 

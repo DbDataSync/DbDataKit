@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <RootNamespace>DbDataKit.Host</RootNamespace>
-    <Description>The host service: its settings file (host/1), the service containers it starts through one platform interface (Docker or rootful Podman on Linux), the checks of each service's host folder, the start, watch and adoption of the containers, the host API's endpoint in each container, the master key the key of each service is derived from, and upgrades to a release with a way back.</Description>
+    <Description>The host service: its settings file (host/1), the service containers it starts through one platform interface (Docker or rootful Podman on Linux), the checks of each service's host folder, the start, watch and adoption of the containers, the host API's endpoint in each container, the master key the key of each service is derived from, and upgrades to a release with a way back, each release checked against its attestation.</Description>
     <IsPackable>true</IsPackable>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
@@ -11,11 +11,18 @@
     <!-- the way back before an upgrade on an external state server: a SQL Server snapshot, a PostgreSQL copy -->
     <PackageReference Include="Microsoft.Data.SqlClient" />
     <PackageReference Include="Npgsql" />
+    <!-- a release's attestation: the timestamp authority's token (Pkcs) and the transparency log's Ed25519 checkpoints (BouncyCastle) -->
+    <PackageReference Include="System.Security.Cryptography.Pkcs" />
+    <PackageReference Include="BouncyCastle.Cryptography" />
     <ProjectReference Include="..\DbDataKit.Config.Yaml\DbDataKit.Config.Yaml.csproj" />
     <ProjectReference Include="..\DbDataKit.Hosting.Startup\DbDataKit.Hosting.Startup.csproj" />
     <ProjectReference Include="..\DbDataKit.Sandbox\DbDataKit.Sandbox.csproj" />
     <ProjectReference Include="..\DbDataKit.Sandbox.Relay\DbDataKit.Sandbox.Relay.csproj" />
     <ProjectReference Include="..\DbDataKit.Secrets.Windows\DbDataKit.Secrets.Windows.csproj" />
     <InternalsVisibleTo Include="DbDataKit.Host.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- who may sign a release and Sigstore's roots, the one file install.sh is bound with too -->
+    <EmbeddedResource Include="..\..\..\dist\release-trust.json" LogicalName="release-trust.json" Link="release-trust.json" />
   </ItemGroup>
 </Project>

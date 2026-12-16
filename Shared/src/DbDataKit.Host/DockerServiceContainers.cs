@@ -34,7 +34,15 @@ public sealed class DockerServiceContainers(DockerApi api) : IServiceContainers,
         };
     }
 
-    public Task PullAsync(string image, CancellationToken cancel) => api.PullAsync(image, cancel);
+    /// <summary>Asked before each pull, and throws to refuse it: the host service checks that a release it holds attests the image
+    /// (<see cref="HostAttestedImages"/>).</summary>
+    public Func<string, CancellationToken, Task>? BeforePull { get; init; }
+
+    public async Task PullAsync(string image, CancellationToken cancel)
+    {
+        if (BeforePull is not null) await BeforePull(image, cancel);
+        await api.PullAsync(image, cancel);
+    }
 
     public async Task<IReadOnlyList<ServiceContainer>> ListAsync(string host, CancellationToken cancel)
     {

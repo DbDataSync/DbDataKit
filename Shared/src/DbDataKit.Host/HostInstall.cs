@@ -189,6 +189,11 @@ public static partial class HostInstall
 
 /// <summary>
 /// The images of one release: its version, each service's image by the names the settings file uses, the runtime image of sandboxed runs and the
-/// PostgreSQL image of the state container the host starts.
+/// PostgreSQL image of the state container the host starts. <see cref="Attested"/> holds the digests the release's attestation names
+/// (<see cref="HostRelease.Read"/> fills it), and an upgrade pulls and runs only an image whose digest is among them.
 /// </summary>
-public sealed record ReleaseImages(string Version, IReadOnlyDictionary<string, string> Images, string Runtime, string State);
+public sealed record ReleaseImages(string Version, IReadOnlyDictionary<string, string> Images, string Runtime, string State)
+{
+    /// <summary>The digests (<c>sha256:&lt;hex&gt;</c>) of the subjects of the release's attestation; empty for a release read without one.</summary>
+    public IReadOnlySet<string> Attested { get; init; } = new HashSet<string>(StringComparer.Ordinal);
+}

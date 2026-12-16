@@ -40,6 +40,9 @@ public sealed class HostUpgrades(HostSettings settings, string settingsPath, ISe
     /// </summary>
     public Func<HostSettings, string, CancellationToken, Task<ReleaseImages>>? Fetch { get; init; }
 
+    /// <summary>The trust the fetched release is checked against; the suite's by default.</summary>
+    public ReleaseTrust? Trust { get; init; }
+
     /// <summary>The work that runs now, or null; a test waits for it.</summary>
     public Task Settled { get; private set; } = Task.CompletedTask;
 
@@ -248,8 +251,8 @@ public sealed class HostUpgrades(HostSettings settings, string settingsPath, ISe
         await done.Task.WaitAsync(Stopping);
     }
 
-    private static Task<ReleaseImages> DefaultFetch(HostSettings current, string version, CancellationToken cancel) =>
-        new HostReleaseSource(current.Releases, current.Folders).FetchAsync(version, cancel);
+    private Task<ReleaseImages> DefaultFetch(HostSettings current, string version, CancellationToken cancel) =>
+        new HostReleaseSource(current.Releases, current.Folders, trust: Trust).FetchAsync(version, cancel);
 
     private static string Words(string action, string version) => action switch
     {

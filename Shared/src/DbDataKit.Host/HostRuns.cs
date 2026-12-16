@@ -96,6 +96,9 @@ public sealed class HostRuns : IDisposable
     /// <summary>How long a run's relay may take to listen.</summary>
     public TimeSpan RelayWait { get; init; } = TimeSpan.FromSeconds(30);
 
+    /// <summary>Asked before the runtime image is pulled, and throws to refuse it (<see cref="HostAttestedImages"/>).</summary>
+    public Func<string, CancellationToken, Task>? BeforePull { get; init; }
+
     /// <summary>The answer to <c>{"call":"limits"}</c>.</summary>
     public JsonObject LimitsAnswer()
     {
@@ -505,6 +508,7 @@ public sealed class HostRuns : IDisposable
             if (!await docker.ImageExistsAsync(Image!, cancel))
             {
                 log.LogInformation("The host pulls the runtime image {Image} of sandboxed runs.", Image);
+                if (BeforePull is not null) await BeforePull(Image!, cancel);
                 await docker.PullAsync(Image!, cancel);
             }
             pulled = true;
