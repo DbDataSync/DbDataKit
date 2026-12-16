@@ -107,6 +107,21 @@ public sealed class HostUpgradeTests : IDisposable
     }
 
     [Fact]
+    public void The_egress_line_changes_only_where_the_settings_file_has_one()
+    {
+        var egress = "ghcr.io/example/dbdatakit-egress@sha256:" + new string('7', 64);
+        var newer = "ghcr.io/example/dbdatakit-egress@sha256:" + new string('5', 64);
+        var text = "schema: host/1\nnetwork: gateway\negress: " + egress + "   # the sidecar\nservices:\n  runner:\n    image: " + Old + "\n";
+
+        Assert.Equal(text.Replace(egress, newer), HostSettingsText.WithImages(text, new Dictionary<string, string>(), null, newer));
+        // no egress image given: the line stays as it is
+        Assert.Equal(text, HostSettingsText.WithImages(text, new Dictionary<string, string>(), null));
+        // a file without the line gets none
+        var without = "schema: host/1\nservices:\n  runner:\n    image: " + Old + "\n";
+        Assert.Equal(without, HostSettingsText.WithImages(without, new Dictionary<string, string>(), null, newer));
+    }
+
+    [Fact]
     public void An_upgrade_or_a_rollback_does_not_run_while_the_host_service_holds_its_lock()
     {
         if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");

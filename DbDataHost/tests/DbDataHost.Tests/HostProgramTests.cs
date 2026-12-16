@@ -408,6 +408,9 @@ public sealed class HostProgramTests : IDisposable
         Assert.Equal([7800], settings.Services.Single(s => s.Name == "console").Publish);
         // the runtime image sandboxed runs start from, from the release too
         Assert.Contains($"runtime: ghcr.io/example/dbdatakit-runtime@{Digest}\n", File.ReadAllText(path));
+        // the egress sidecar's image, which the gateway network starts; the file keeps the relay, so naming it starts nothing
+        Assert.Contains($"egress: ghcr.io/example/dbdatakit-egress@{Digest}\n", File.ReadAllText(path));
+        Assert.Equal(DbDataKit.Host.HostNetwork.Relay, settings.Network);
         // the folder that holds the services' host folders is root's and closed to writes by others, as the host requires
         Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute | UnixFileMode.GroupRead | UnixFileMode.GroupExecute
             | UnixFileMode.OtherRead | UnixFileMode.OtherExecute, File.GetUnixFileMode(Path.GetDirectoryName(path)!));
