@@ -77,6 +77,9 @@ for given in "$@"; do
   [[ -n $digest ]] || { cat "$work/push.log"; echo "the push of $name gave no digest"; exit 1; }
   images[$name]=$registry/dbdatakit-$name@$digest
   entries+=("$name=${images[$name]}")
+  # the program built for this test trusts only the suite's own releases, so the host would refuse to pull an image this test's release names;
+  # each is on the machine by its digest before the host starts, as an administrator pulls an image no suite release attests
+  docker pull "${images[$name]}" > /dev/null
 done
 packages=$work/packages/release-dbdatakit
 mkdir -p "$packages"

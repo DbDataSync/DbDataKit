@@ -138,7 +138,11 @@ public sealed class ConsoleHostServicesTests : IAsyncDisposable
             Fetch = (_, version, _) =>
             {
                 asked.Add(version);
-                return Task.FromResult(new ReleaseImages(version, new Dictionary<string, string> { ["runner"] = newer }, "", "postgres@sha256:" + new string('8', 64), "egress@sha256:" + new string('9', 64)));
+                // the release's attestation names each of its images: the host's check of an attestation is the host's tests'
+                return Task.FromResult(new ReleaseImages(version, new Dictionary<string, string> { ["runner"] = newer }, "runtime@sha256:" + new string('7', 64), "postgres@sha256:" + new string('8', 64), "egress@sha256:" + new string('9', 64))
+                {
+                    Attested = new HashSet<string>(["sha256:" + new string('2', 64), "sha256:" + new string('7', 64), "sha256:" + new string('8', 64), "sha256:" + new string('9', 64)], StringComparer.Ordinal),
+                });
             },
         };
         var api = FakeHost();
