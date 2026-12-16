@@ -169,7 +169,13 @@ export function outsideDetail(c: OutsideConnection): string {
 export const secretProblems = (c: OutsideConnection): string[] => c.secrets.filter((s) => !s.available).map((s) => s.problem ?? `${s.reference} is not set.`)
 
 /** Whether the secret a reference names is one the console keeps for this connection (so a typed value can be kept here under it). */
-export const keptHere = (name: string, s: ConnectionSecret): boolean => s.keptHere ?? s.reference === `secret:dbdatakit:server:connection:${name}:${s.field}`
+/** The reference the console keeps a connection's secret under (the server writes the same in its templates). */
+export const secretReference = (name: string, field: string): string => `secret:dbdatakit:server:connection:${name}:${field}`
+
+/** The secrets typed as text of several lines (a private key): a text area where the others are one hidden line. */
+export const MULTILINE_SECRETS: ReadonlySet<string> = new Set(['private_key'])
+
+export const keptHere = (name: string, s: ConnectionSecret): boolean => s.keptHere ?? s.reference === secretReference(name, s.field)
 
 /** The diagnostics a refused save carries in its body, shown as a check shows them. */
 export const refusedDiagnostics = (e: unknown): Diagnostic[] => (e as { body?: { diagnostics?: Diagnostic[] } } | null)?.body?.diagnostics ?? []

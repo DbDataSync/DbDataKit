@@ -27,8 +27,9 @@ export type HostUpgradeData = {
   wayBackProblem: string | null
   /** the work the host runs now: release (an upgrade), rollback or finish */
   running: { action: string; version: string; since: string } | null
-  /** how the last work the console asked for ended since the host started; `problem` is null when it went through */
-  last: { action: string; version: string; finished: string; problem: string | null } | null
+  /** how the last work the console asked for ended since the host started; `problem` is null when it went through, and `note` is what the host
+   * says of work that went through, such as why the state container kept its image */
+  last: { action: string; version: string; finished: string; problem: string | null; note?: string | null } | null
 }
 
 export type HostServicesData = { underHost: boolean; problem: string | null; services: HostServiceRow[]; upgrade?: HostUpgradeData | null; upgradeProblem?: string | null }
@@ -119,6 +120,7 @@ export function HostUpgradeView({ data, actions }: { data: HostServicesData | un
           {u.last.problem ? `The host could not run ${workWords(u.last.action, u.last.version)}: ${u.last.problem}` : `The host ran ${workWords(u.last.action, u.last.version)} at ${when(u.last.finished)}.`}
         </div>
       )}
+      {u.last && !u.last.problem && u.last.note && <div className="banner" data-testid="host-upgrade-note">{u.last.note}</div>}
       {u.wayBackProblem && <div className="banner" data-testid="host-upgrade-wayback-problem">{u.wayBackProblem}</div>}
       {u.wayBack ? (
         <div data-testid="host-upgrade-wayback">
