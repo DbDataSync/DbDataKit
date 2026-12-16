@@ -1,14 +1,16 @@
 import { useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ErrorBanner } from '@dbdatakit/shell'
 import { ConsoleShell } from '../ConsoleShell'
-import { changeWord, commitAuthor, configHistoryApi, shortSha, type ConfigCommit, type ConfigCommitDiff, type UncommittedFile } from '../configHistory'
+import { changeWord, commitAuthor, configHistoryApi, copyState, shortSha, type ConfigCommit, type ConfigCommitDiff, type ServerConfigCopy, type UncommittedFile } from '../configHistory'
 
 const when = (iso: string) => new Date(iso).toLocaleString()
 
 export interface ConfigHistoryViewProps {
   commits: ConfigCommit[]
   uncommitted: UncommittedFile[]
+  servers: ServerConfigCopy[]
   open: string | null
   diff: ConfigCommitDiff | null
   path: string
@@ -20,16 +22,17 @@ export interface ConfigHistoryViewProps {
   onOpen: (sha: string | null) => void
   onCommitUncommitted: () => void
   onUndo: (sha: string) => void
+  onSend: (server: string) => void
 }
 
 /** The page without its data fetching, so it can be rendered and pressed in a test. */
-export function ConfigHistoryView({ commits, uncommitted, open, diff, path, note, busy, error, onPath, onNote, onOpen, onCommitUncommitted, onUndo }: ConfigHistoryViewProps) {
+export function ConfigHistoryView({ commits, uncommitted, servers, open, diff, path, note, busy, error, onPath, onNote, onOpen, onCommitUncommitted, onUndo, onSend }: ConfigHistoryViewProps) {
   const waiting = uncommitted.length > 0
   return (
     <div className="pane" data-testid="config-history">
       <div className="page-head">
         <h1 className="page-title">Configuration history</h1>
-        <span className="page-note">Every change the console made to its connections, the agent policy, the bindings and the agents&apos; definitions, with who made it. Undo a change here; the console writes the file back as it was.</span>
+        <span className="page-note">Every change the console made to its connections, the agent policy, the bindings, the agents&apos; definitions and each server&apos;s configuration, with who made it. Undo a change here; the console writes the file back as it was.</span>
       </div>
       <ErrorBanner error={error} />
       {waiting && (
@@ -41,6 +44,26 @@ export function ConfigHistoryView({ commits, uncommitted, open, diff, path, note
             <input value={note} onChange={(e) => onNote(e.target.value)} placeholder="What was changed (optional)" maxLength={200} data-testid="config-uncommitted-note" />
             <button type="button" className="btn btn-sm btn-primary" disabled={busy} onClick={onCommitUncommitted} data-testid="config-uncommitted-commit">Commit these changes</button>
           </div>
+        </div></div>
+      )}
+      {servers.length > 0 && (
+        <div className="card" style={{ marginBottom: 12 }} data-testid="config-servers"><div className="card-body">
+          <strong>Servers</strong>
+          <div className="hint">Each Gateway and Runner runs from a copy of its part of this configuration. The console sends a server its part after each change and every minute; a server that is behind runs from an earlier commit.</div>
+          <table className="table"><tbody>
+            {servers.map((s) => (
+              <tr key={s.server} data-testid="config-server" data-server={s.server} data-behind={s.behind ? 'true' : 'false'}>
+                <td>{s.name}</td>
+                <td data-testid="config-server-state" title={s.problem ?? undefined}>{copyState(s)}</td>
+                <td className="mono">{s.keepsCopy && (s.held ? `holds ${shortSha(s.held)}` : 'holds nothing yet')}{s.behind && s.expected ? ` of ${shortSha(s.expected)}` : ''}</td>
+                <td>{s.problem && <span className="hint" data-testid="config-server-problem">{s.problem}</span>}</td>
+                <td className="row" style={{ gap: 6 }}>
+                  {s.keepsCopy && <button type="button" className="btn btn-sm" onClick={() => onPath(s.folder)} data-testid="config-server-history">History</button>}
+                  {s.keepsCopy && <button type="button" className="btn btn-sm" disabled={busy} onClick={() => onSend(s.server)} data-testid="config-server-send">Send now</button>}
+                </td>
+              </tr>
+            ))}
+          </tbody></table>
         </div></div>
       )}
       <div className="row" style={{ gap: 12, marginBottom: 12 }}>
@@ -73,23 +96,26 @@ export function ConfigHistoryView({ commits, uncommitted, open, diff, path, note
   )
 }
 
-/** The history of the console's configuration files (administrators): its commits newest first, the changes made on the machine, and undoing a commit. */
+/** The history of the console's configuration files (administrators): its commits newest first, the changes made on the machine, undoing a commit, and where each server stands with its part. `?path=` opens the history of one path. */
 export function ConfigHistoryPage() {
   const client = useQueryClient()
-  const [path, setPath] = useState('')
+  const [search] = useSearchParams()
+  const [path, setPath] = useState(search.get('path') ?? '')
   const [note, setNote] = useState('')
   const [open, setOpen] = useState<string | null>(null)
   const refresh = () => client.invalidateQueries({ queryKey: ['config'] })
   const history = useQuery({ queryKey: ['config', 'history', path], queryFn: () => configHistoryApi.history(path.trim() || undefined) })
   const uncommitted = useQuery({ queryKey: ['config', 'uncommitted'], queryFn: configHistoryApi.uncommitted })
+  const servers = useQuery({ queryKey: ['config', 'servers'], queryFn: configHistoryApi.servers, refetchInterval: 30_000 })
   const diff = useQuery({ queryKey: ['config', 'commit', open], queryFn: () => configHistoryApi.commit(open!), enabled: open !== null })
   const commit = useMutation({ mutationFn: () => configHistoryApi.commitUncommitted(note), onSuccess: () => { setNote(''); refresh() } })
+  const send = useMutation({ mutationFn: (server: string) => configHistoryApi.send(server), onSuccess: refresh })
   const undo = useMutation({ mutationFn: (sha: string) => configHistoryApi.revert(sha), onSuccess: () => { setOpen(null); refresh() } })
   return (
     <ConsoleShell crumbs={[{ label: 'Configuration history', heading: true }]}>
-      <ConfigHistoryView commits={history.data ?? []} uncommitted={uncommitted.data ?? []} open={open} diff={diff.data ?? null} path={path} note={note}
-        busy={commit.isPending || undo.isPending} error={history.error ?? uncommitted.error ?? diff.error ?? commit.error ?? undo.error}
-        onPath={setPath} onNote={setNote} onOpen={setOpen} onCommitUncommitted={() => commit.mutate()} onUndo={(sha) => undo.mutate(sha)} />
+      <ConfigHistoryView commits={history.data ?? []} uncommitted={uncommitted.data ?? []} servers={servers.data ?? []} open={open} diff={diff.data ?? null} path={path} note={note}
+        busy={commit.isPending || undo.isPending || send.isPending} error={history.error ?? uncommitted.error ?? servers.error ?? diff.error ?? commit.error ?? undo.error ?? send.error}
+        onPath={setPath} onNote={setNote} onOpen={setOpen} onCommitUncommitted={() => commit.mutate()} onUndo={(sha) => undo.mutate(sha)} onSend={(server) => send.mutate(server)} />
     </ConsoleShell>
   )
 }

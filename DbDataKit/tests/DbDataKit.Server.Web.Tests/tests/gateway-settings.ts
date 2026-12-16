@@ -1,13 +1,13 @@
 import { expect, type Page, type Route } from '@playwright/test'
 
-// Plan 33, UE17: the Gateway's server settings screen (server.yaml as a form and as text, checked by the Gateway's validator as it changes, saved as a commit, with the restart said) against a Gateway whose relay is mocked in
+// Plan 33, UE17: the Gateway's server settings screen (server.yaml as a form and as text, checked by the Gateway's validator as it changes, saved and recorded for the console's history, with the restart said) against a Gateway whose relay is mocked in
 // the page (the Gateway side, with the real validator, the masking, the version, the commit and the audit, is DbDataGateway.Tests' ManagementTests). The mock keeps the file and every body the screen sent. Its check and edit are a
 // toy over the few lines this story uses (a second implementation, which is why the real ones are tested on the real host); what the story shows is the screen.
 
 const SERVER = 'gw-1'
 const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) })
 const SECRET = 'SENTINEL-tls-pw-4e2a'
-const COMMIT = '5f3c9a1b7d2e4a60918273645f0e1d2c3b4a5968'
+const RECORDED = '2026-12-16T10:00:00.0000000Z-1'
 
 export interface SettingsMock {
   sent: Record<string, any[]>
@@ -76,9 +76,8 @@ export async function mockSettings(page: Page): Promise<SettingsMock> {
       file = text
       if (keys.length > 0) version++
       const restart = keys.filter((k) => ['modules', 'views', 'tls'].includes(k))
-      return json(route, { version: `v${version}`, changed: keys, restart_keys: restart, restart_needed: restart.length > 0, commit: keys.length > 0 ? COMMIT : null, diagnostics: [] })
+      return json(route, { version: `v${version}`, changed: keys, restart_keys: restart, restart_needed: restart.length > 0, recorded: keys.length > 0 ? RECORDED : null, diagnostics: [] })
     }
-    if (tail === `config/history/${COMMIT}`) return json(route, { sha: COMMIT, message: 'Edit server.yaml (modules): add the views module', truncated: false, changes: [{ path: 'server.yaml', kind: 'modified', before: masked('modules: [flightsql]'), after: 'modules: [flightsql, views]' }] })
     if (tail === 'config/history') return json(route, { commits: [] })
     return json(route, { error: 'There is no such call.' }, 404)
   })
@@ -87,7 +86,7 @@ export async function mockSettings(page: Page): Promise<SettingsMock> {
 
 /**
  * UE17: the settings are read with the secret masked; a change in the form is made in the text by the Gateway (the form and the text are one document) and checked a moment later; a restart is said before saving and after; an error is shown
- * beside its field and in the text view with its line; Save says why it is off; the save is the masked text and the version read, with the note; the commit is one click away and shows the change; a file changed by someone else is refused with
+ * beside its field and in the text view with its line; Save says why it is off; the save is the masked text and the version read, with the note; the console's history of this Gateway is one click away; a file changed by someone else is refused with
  * the draft kept.
  */
 export async function settingsStory(page: Page) {
@@ -136,7 +135,7 @@ export async function settingsStory(page: Page) {
   await expect(page.getByTestId('settings-cache-problem')).toHaveCount(0)
   await expect(page.getByTestId('settings-save')).toBeEnabled()
 
-  // save: the masked text and the version read go, with the note; the answer names the commit and the restart
+  // save: the masked text and the version read go, with the note; the answer says the change is recorded and names the restart
   await page.getByTestId('settings-note').fill('add the views module')
   await page.getByTestId('settings-save').click()
   await expect(page.getByTestId('settings-saved')).toContainText('Saved: modules, views.')
@@ -153,11 +152,9 @@ export async function settingsStory(page: Page) {
   await expect(page.getByTestId('settings-save-why')).toHaveText('Nothing is changed yet.')
   expect(await page.content()).not.toContain(SECRET)
 
-  // the commit is one click away and shows the change, with the secret still masked
-  await page.getByTestId('settings-saved-commit').click()
-  await expect(page.getByTestId('gateway-config-commit')).toBeVisible()
-  await expect(page.getByTestId('change-server.yaml')).toContainText('modules: [flightsql, views]')
-  expect(await page.content()).not.toContain(SECRET)
+  // the change is recorded for the console, and the console's history of this Gateway's part is one click away
+  await expect(page.getByTestId('settings-saved-recorded')).toContainText('The console takes the change into its configuration history')
+  await expect(page.getByTestId('settings-saved-history')).toHaveAttribute('href', `/config-history?path=${encodeURIComponent(`servers/${SERVER}/`)}`)
 
   // the file changed under the person (by hand, say): the save is refused, the draft is kept, and reading again drops it
   await page.goto(`/servers/${SERVER}/settings`)

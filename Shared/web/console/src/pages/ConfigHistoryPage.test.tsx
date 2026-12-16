@@ -1,14 +1,14 @@
 import { isValidElement, type ReactElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
-import { changeWord, commitAuthor, type ConfigCommit } from '../configHistory'
+import { changeWord, commitAuthor, copyState, type ConfigCommit, type ServerConfigCopy } from '../configHistory'
 import { ConfigHistoryView, type ConfigHistoryViewProps } from './ConfigHistoryPage'
 
 const commit = (over: Partial<ConfigCommit> = {}): ConfigCommit => ({ sha: 'a1b2c3d4e5f6', message: "Change the connection 'crm'", author: 'Ana', authorId: 'u1', at: '2026-12-03T10:00:00Z', ...over })
 const props = (over: Partial<ConfigHistoryViewProps> = {}): ConfigHistoryViewProps => ({
   commits: [commit(), commit({ sha: 'f6e5d4c3b2a1', message: "Remove the connection 'old': its file was deleted on the machine", author: 'the console', authorId: 'console' })],
-  uncommitted: [], open: null, diff: null, path: '', note: '', busy: false, error: null,
-  onPath: () => {}, onNote: () => {}, onOpen: () => {}, onCommitUncommitted: () => {}, onUndo: () => {}, ...over,
+  uncommitted: [], servers: [], open: null, diff: null, path: '', note: '', busy: false, error: null,
+  onPath: () => {}, onNote: () => {}, onOpen: () => {}, onCommitUncommitted: () => {}, onUndo: () => {}, onSend: () => {}, ...over,
 })
 const html = (over?: Partial<ConfigHistoryViewProps>) => renderToStaticMarkup(ConfigHistoryView(props(over)))
 
@@ -23,6 +23,39 @@ function find(node: ReactNode, testId: string): ReactElement<Record<string, unkn
 }
 
 const opened = { sha: 'a1b2c3d4e5f6', message: "Change the connection 'crm'", truncated: false, changes: [{ path: 'connections/crm.yml', kind: 'modified', before: 'endpoint: /v1\n', after: 'endpoint: /v2\n' }] }
+
+const server = (over: Partial<ServerConfigCopy> = {}): ServerConfigCopy => ({
+  server: 'r1', name: 'runners-eu', folder: 'servers/r1/', expected: 'b2c3d4e5f6a1', held: 'a1b2c3d4e5f6', receivedAt: '2026-12-03T10:00:00Z',
+  keepsCopy: true, reachable: false, behind: true, checkedAt: '2026-12-03T10:05:00Z', taken: 0, problem: 'the server did not answer', ...over,
+})
+
+describe('the servers card', () => {
+  it('is left out when no server is joined', () => {
+    expect(html()).not.toContain('data-testid="config-servers"')
+  })
+
+  it('shows a server behind with the commit it holds, opens its history and sends its part', () => {
+    const onPath = vi.fn()
+    const onSend = vi.fn()
+    const view = ConfigHistoryView(props({ servers: [server(), server({ server: 'w1', name: 'workspace', folder: 'servers/w1/', keepsCopy: false, behind: false, held: null, expected: null, problem: null })], onPath, onSend }))
+    const text = renderToStaticMarkup(view)
+    expect(text).toContain('runners-eu')
+    expect(text).toContain('behind, not reachable')
+    expect(text).toContain('holds a1b2c3d of b2c3d4e')
+    expect(text).toContain('keeps no copy')
+    ;(find(view, 'config-server-history')!.props.onClick as () => void)()
+    expect(onPath).toHaveBeenCalledWith('servers/r1/')
+    ;(find(view, 'config-server-send')!.props.onClick as () => void)()
+    expect(onSend).toHaveBeenCalledWith('r1')
+  })
+
+  it('says each state in words', () => {
+    expect(copyState(server({ behind: false, reachable: true }))).toBe('up to date')
+    expect(copyState(server({ behind: true, reachable: true }))).toBe('behind')
+    expect(copyState(server({ checkedAt: null }))).toBe('not checked yet')
+    expect(copyState(server({ keepsCopy: false }))).toBe('keeps no copy')
+  })
+})
 
 describe('the configuration history', () => {
   it('lists each commit with its message and author, the console\'s own as the console', () => {

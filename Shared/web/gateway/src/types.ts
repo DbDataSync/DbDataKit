@@ -198,7 +198,7 @@ export interface ExportComponentState {
   pins_verified: boolean | null; pins_note: string | null
   problems: string[]; summary: string; install: ExportInstallProgress
 }
-export interface SettingsWritten { version: string; changed: string[]; restart_keys: string[]; restart_needed: boolean; commit: string | null }
+export interface SettingsWritten { version: string; changed: string[]; restart_keys: string[]; restart_needed: boolean; recorded: string | null }
 
 /** What a model's catalog says (`GET /api/v1/semantic-models/{name}/catalog`, plan 14a SL12): no data source and no connection. */
 export interface CatalogBinding { source: string; join: string | null; column: string; dax: string | null }
