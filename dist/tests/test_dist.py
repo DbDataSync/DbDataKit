@@ -90,9 +90,10 @@ class FakeGitHub:
         self.server.server_close()
 
     def add_release(self, product, version, *, prerelease=False, draft=False, exe_payload=b"v", corrupt=False, crlf=False, rids=("win-x64", "linux-x64"), platforms=None,
-                    extra=None, corrupt_extra=False):
+                    extra=None, corrupt_extra=False, attest=None):
         tag = f"{product}/v{version}"
         assets, sums = [], []
+        files = {}   # what the release's attestation names (the host service's release)
         for rid in rids:
             exe = (platforms or META["platforms"])[rid]["exe"]
             data = make_zip({exe: exe_payload, "settings.json": b'{"shipped": true}', "lib/a.txt": b"a"})
@@ -101,10 +102,15 @@ class FakeGitHub:
             if corrupt:
                 sums[-1] = f"{'0' * 64}  {name}"
             self._asset(assets, tag, name, data)
+            files[name] = data
         for name, data in (extra or {}).items():   # further assets the release lists in SHA256SUMS (the host service's images.json)
             sums.append(f"{'0' * 64 if corrupt_extra else hashlib.sha256(data).hexdigest()}  {name}")
             self._asset(assets, tag, name, data)
-        self._asset(assets, tag, "SHA256SUMS", (("\r\n" if crlf else "\n").join(sums) + ("\r\n" if crlf else "\n")).encode())
+            files[name] = data
+        files["SHA256SUMS"] = (("\r\n" if crlf else "\n").join(sums) + ("\r\n" if crlf else "\n")).encode()
+        self._asset(assets, tag, "SHA256SUMS", files["SHA256SUMS"])
+        if attest:   # the host service's attestation: a function of the release's files that gives the bundle
+            self._asset(assets, tag, "release.sigstore.json", attest(files))
         self._asset(assets, tag, "install.sh", b"#!/bin/sh\n")   # unrelated asset
         self.clock += 1
         self.releases.insert(0, {"tag_name": tag, "name": tag, "draft": draft, "prerelease": prerelease,
@@ -117,10 +123,12 @@ class FakeGitHub:
         assets.append({"name": name, "browser_download_url": self.base + path})
 
 
-def bind(out, meta=META, version=None, sums=None):
+def bind(out, meta=META, version=None, sums=None, trust=None):
     meta_path = out / "dist.json"
     meta_path.write_text(json.dumps(meta))
     cmd = [sys.executable, "-I", str(DIST / "dist.py"), "bind", "--meta", str(meta_path), "--out", str(out), "--repo", REPO]
+    if trust:
+        cmd += ["--trust", str(trust)]
     if version:
         sums_path = out / "SHA256SUMS"
         sums_path.write_text(sums)
@@ -437,15 +445,39 @@ class HostServiceInstallTests(DistTestCase):
     IMAGES = json.dumps({"schema": "release-images/2", "images": {}}).encode()
 
     @classmethod
+    def signed(cls, signer=None, skip=None):
+        """An attestation of the release's files, made by dist/tests/sign_release.py with the test's trust (all but `skip`)."""
+        def attest(files):
+            folder = pathlib.Path(tempfile.mkdtemp(prefix="attest-", dir=cls.tmp))
+            args = [sys.executable, "-I", str(DIST / "tests" / "sign_release.py"), "sign", str(cls.keys), str(folder / "bundle.json")]
+            for name, data in files.items():
+                if name != skip:
+                    (folder / name).write_bytes(data)
+                    args += ["--file", str(folder / name)]
+            if signer:
+                args += ["--signer", signer]
+            subprocess.run(args, check=True, capture_output=True)
+            return (folder / "bundle.json").read_bytes()
+        return attest
+
+    @classmethod
     def setUpClass(cls):
         super().setUpClass()
+        cls.keys = cls.tmp / "sigstore"
+        subprocess.run([sys.executable, "-I", str(DIST / "tests" / "sign_release.py"), "trust", str(cls.keys)], check=True, capture_output=True)
         platforms = cls.HOST["platforms"]
-        cls.gh.add_release("hoster", "2026.6.6.0600", rids=("linux-x64",), platforms=platforms, extra={"images.json": cls.IMAGES})
+        cls.gh.add_release("hoster", "2026.6.6.0600", rids=("linux-x64",), platforms=platforms, extra={"images.json": cls.IMAGES}, attest=cls.signed())
         cls.gh.add_release("hoster", "2026.7.7.0700", rids=("linux-x64",), platforms=platforms)
-        cls.gh.add_release("hoster", "2026.8.8.0800", rids=("linux-x64",), platforms=platforms, extra={"images.json": cls.IMAGES}, corrupt_extra=True)
+        cls.gh.add_release("hoster", "2026.8.8.0800", rids=("linux-x64",), platforms=platforms, extra={"images.json": cls.IMAGES}, corrupt_extra=True,
+                           attest=cls.signed())
+        cls.gh.add_release("hoster", "2026.9.9.0900", rids=("linux-x64",), platforms=platforms, extra={"images.json": cls.IMAGES})
+        cls.gh.add_release("hoster", "2026.10.10.1000", rids=("linux-x64",), platforms=platforms, extra={"images.json": cls.IMAGES},
+                           attest=cls.signed(signer="https://github.com/someone/fork/.github/workflows/suite-release.yml@refs/heads/main"))
+        cls.gh.add_release("hoster", "2026.11.11.1100", rids=("linux-x64",), platforms=platforms, extra={"images.json": cls.IMAGES},
+                           attest=cls.signed(skip="hoster-v2026.11.11.1100-linux-x64.zip"))
         cls.out = cls.tmp / "hoster-bound"
         cls.out.mkdir()
-        bind(cls.out, meta={k: v for k, v in cls.HOST.items() if k != "service"})
+        bind(cls.out, meta={k: v for k, v in cls.HOST.items() if k != "service"}, trust=cls.keys / "trust.json")
 
     def run_host(self, *args):
         home = self.fresh()
@@ -491,9 +523,38 @@ class HostServiceInstallTests(DistTestCase):
         self.assertIn("Checksum mismatch for images.json", r.stderr)
         self.assertFalse((home / "data" / "hoster").exists())
 
+    def test_a_release_with_no_attestation_or_one_of_another_workflow_or_of_other_files_installs_nothing(self):
+        home, r = self.run_host("--version", "2026.9.9.0900")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("has no attestation (release.sigstore.json), so nothing shows that "
+                      "https://github.com/DbDataSync/DbDataKit/.github/workflows/suite-release.yml@refs/heads/main made it", r.stderr)
+        self.assertFalse((home / "data" / "hoster").exists())
+        home, r = self.run_host("--version", "2026.10.10.1000")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("it was signed by https://github.com/someone/fork/.github/workflows/suite-release.yml@refs/heads/main, another repository or workflow", r.stderr)
+        self.assertFalse((home / "data" / "hoster").exists())
+        home, r = self.run_host("--version", "2026.11.11.1100")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("it does not name hoster-v2026.11.11.1100-linux-x64.zip, whose SHA-256 is", r.stderr)
+        self.assertFalse((home / "data" / "hoster").exists())
+
+    def test_the_suite_s_trust_is_bound_from_its_file(self):
+        out = self.fresh()
+        subprocess.run([sys.executable, "-I", str(DIST / "dist.py"), "bind", "--meta", str(REPO_ROOT / "DbDataHost/dist.json"), "--out", str(out), "--repo", REPO],
+                       check=True, capture_output=True)
+        sh = (out / "install.sh").read_text()
+        self.assertIn("TRUST_SIGNER='https://github.com/DbDataSync/DbDataKit/.github/workflows/suite-release.yml@refs/heads/main'", sh)
+        self.assertIn("TRUST_ISSUER='https://token.actions.githubusercontent.com'", sh)
+        self.assertIn("-----BEGIN CERTIFICATE-----", sh)
+        # the transparency log of Sigstore's public instance, by its key's id
+        self.assertIn("c0d23d6ad406973f9559f3ba2d1ca01f84147d8ffc5b8445c224f98b9591801d ecdsa ", sh)
+        self.assertNotIn("TRUST_SIGNER='", (self.tmp / "install.sh").read_text())
+
     def test_without_a_system_install_only_the_program_is_put_in_place(self):
         home, r = self.run_host("--version", "2026.6.6.0600")
         self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("The release's attestation names hoster-v2026.6.6.0600-linux-x64.zip, images.json and SHA256SUMS, signed by "
+                      "https://github.com/DbDataSync/DbDataKit/.github/workflows/suite-release.yml@refs/heads/main.", r.stdout)
         self.assertTrue((home / "data" / "hoster" / "hoster").exists())
         self.assertIn("only a system install on Linux (--system, as root) sets up the host service", r.stderr)
         template = (DIST / "install.sh").read_text()

@@ -11,7 +11,7 @@
 #   curl -fsSL .../install.sh | bash -s -- --version 2026.10.19.1200
 #   ./install.sh --dry-run --prerelease
 #
-# Needs: curl or wget, awk, sha256sum or shasum, and one of unzip / python3 / bsdtar.
+# Needs: curl or wget, awk, sha256sum or shasum, and one of unzip / python3 / bsdtar; the host service's release also openssl and base64.
 set -euo pipefail
 
 # >>> bound by dist/dist.py when a release is published: edit <Product>/dist.json, not this block <<<
@@ -189,11 +189,14 @@ ZIP_NAME="$PRODUCT-v$RELEASE_VERSION-$RID.zip"
 ZIP_URL="$(printf '%s' "$ASSETS" | awk -v n="/$ZIP_NAME" 'index($0, n) && substr($0, length($0) - length(n) + 1) == n { print; exit }')"
 SUMS_URL="$(printf '%s' "$ASSETS" | awk '/\/SHA256SUMS$/ { print; exit }')"
 [ -n "$ZIP_URL" ] && [ -n "$SUMS_URL" ] || die "Release $RELEASE_TAG has no $RID package ($ZIP_NAME)."
-# the host service's release lists the images of the same release, each by its digest
+# the host service's release lists the images of the same release, each by its digest, and carries its attestation
 IMAGES_URL=''
+ATTESTATION_URL=''
 if [ "${HOST_SERVICE:-0}" = 1 ]; then
   IMAGES_URL="$(printf '%s' "$ASSETS" | awk '/\/images\.json$/ { print; exit }')"
   [ -n "$IMAGES_URL" ] || die "Release $RELEASE_TAG has no images.json, the list of the images released with it."
+  ATTESTATION_URL="$(printf '%s' "$ASSETS" | awk '/\/release\.sigstore\.json$/ { print; exit }')"
+  [ -n "$ATTESTATION_URL" ] || die "Release $RELEASE_TAG has no attestation (release.sigstore.json), so nothing shows that $TRUST_SIGNER made it; it is not installed."
 fi
 
 if [ "$DRY_RUN" = 1 ]; then
@@ -202,6 +205,7 @@ if [ "$DRY_RUN" = 1 ]; then
   echo "  package   $ZIP_URL"
   echo "  checksums $SUMS_URL"
   [ -z "$IMAGES_URL" ] || echo "  images    $IMAGES_URL"
+  [ -z "$ATTESTATION_URL" ] || echo "  attested  $ATTESTATION_URL (by $TRUST_SIGNER)"
   if [ -n "$IMAGES_URL" ] && [ "$STATE_DATABASE" = postgres ]; then echo "  state     postgres, a container the host starts from the image images.json names"
   elif [ -n "$IMAGES_URL" ]; then echo "  state     none: name your database server in host.yaml before the first start"; fi
   [ "$WITH_PDF_EXPORT" = 1 ] && [ "$EXPORT_COMPONENT" = 1 ] && echo "  then      $EXE export install --version $RELEASE_VERSION${EXPORT_SOURCE:+ --source $EXPORT_SOURCE}"
@@ -237,6 +241,94 @@ verify "$ZIP_NAME"
 if [ -n "$IMAGES_URL" ]; then
   fetch "$IMAGES_URL" "$WORK/images.json"
   verify images.json
+fi
+
+# --- The release's attestation (the host service) ---
+# The host service's release is signed by GitHub's artifact attestations: one Sigstore bundle whose in-toto statement names the zip, images.json,
+# SHA256SUMS and every image by its SHA-256, signed with a short-lived certificate of Sigstore's Fulcio that names the release workflow, and logged in
+# Sigstore's Rekor. Before anything is copied, the bundle is checked against the trust bound above (dist/release-trust.json): the certificate chains
+# to Fulcio's root at the time the log or a timestamp authority gives, names the workflow and GitHub's token service, the statement's signature
+# checks, the log entry is of that signature, and the statement names the zip's and images.json's hashes. It needs openssl and base64.
+# Design: docs/host-service.md#signed-releases
+attest_field() { # attest_field <name> <file>: the first string or number value of "<name>" in the JSON file, or nothing
+  { tr -d '\n' < "$2" | grep -o "\"$1\" *: *\"\{0,1\}[^\",}]*" || true; } | head -n 1 | sed 's/^[^:]*: *"\{0,1\}//'
+}
+attest_refuse() { die "the release's attestation does not check: $*. It is not installed; the host service installs only a release $TRUST_SIGNER made."; }
+check_attestation() { # check_attestation <bundle> <file>...: each file must be a subject of the bundle, which must check against the trust
+  local bundle="$1" a="$WORK/attest" payload_type sig_b64 time set key_id kind key line found entry body_ok hex tsa
+  shift
+  command -v openssl >/dev/null 2>&1 || die "openssl is required to check the release's attestation."
+  mkdir -p "$a"
+  # the certificate, the envelope and the statement
+  attest_field rawBytes "$bundle" | base64 -d > "$a/leaf.der" 2>/dev/null || attest_refuse "it has no signing certificate"
+  openssl x509 -inform der -in "$a/leaf.der" -out "$a/leaf.pem" 2>/dev/null || attest_refuse "its signing certificate cannot be read"
+  payload_type="$(attest_field payloadType "$bundle")"
+  [ "$payload_type" = 'application/vnd.in-toto+json' ] || attest_refuse "its envelope does not hold an in-toto statement"
+  attest_field payload "$bundle" | base64 -d > "$a/payload" 2>/dev/null || attest_refuse "its statement cannot be read"
+  sig_b64="$(attest_field sig "$bundle")"
+  printf '%s' "$sig_b64" | base64 -d > "$a/sig" 2>/dev/null || attest_refuse "its signature cannot be read"
+  { printf 'DSSEv1 %s %s %s ' "${#payload_type}" "$payload_type" "$(wc -c < "$a/payload" | tr -d ' ')"; cat "$a/payload"; } > "$a/pae"
+  openssl x509 -in "$a/leaf.pem" -pubkey -noout > "$a/leaf.pub"
+  openssl dgst -sha256 -verify "$a/leaf.pub" -signature "$a/sig" "$a/pae" >/dev/null 2>&1 ||
+    attest_refuse "its signature does not match its statement: the statement was changed after it was signed"
+  # the signer: the workflow as the certificate's URI, issued for a token of GitHub's token service, for code signing
+  openssl x509 -in "$a/leaf.pem" -noout -ext subjectAltName 2>/dev/null | grep -qxF "    URI:$TRUST_SIGNER" ||
+    attest_refuse "it was signed by $(openssl x509 -in "$a/leaf.pem" -noout -ext subjectAltName 2>/dev/null | sed -n 's/^ *URI://p' | head -n 1), another repository or workflow than $TRUST_SIGNER"
+  openssl x509 -in "$a/leaf.pem" -noout -text > "$a/leaf.txt"
+  line="$(awk '/1\.3\.6\.1\.4\.1\.57264\.1\.8:/ { getline; sub(/^ +/, ""); print substr($0, 3); exit }' "$a/leaf.txt")"
+  [ "$line" = "$TRUST_ISSUER" ] || attest_refuse "its certificate was issued for a token of '${line:-no issuer}', not of $TRUST_ISSUER"
+  grep -q 'Code Signing' "$a/leaf.txt" || attest_refuse "its certificate is not for code signing"
+  # the log entry: of this signature and statement, in a log the trust holds; its signed entry timestamp gives the time
+  body="$(attest_field canonicalizedBody "$bundle")"
+  [ -n "$body" ] || attest_refuse "it has no transparency log entry"
+  printf '%s' "$body" | base64 -d > "$a/body" 2>/dev/null
+  body_ok=0
+  if grep -qF "$sig_b64" "$a/body" || grep -qF "$(printf '%s' "$sig_b64" | base64 -w0)" "$a/body"; then
+    for hex in "$(openssl dgst -sha256 -r "$a/payload" | cut -d' ' -f1)" "$(openssl dgst -sha256 -r "$a/pae" | cut -d' ' -f1)" \
+      "$(openssl dgst -sha256 -binary "$a/payload" | base64 -w0)" "$(openssl dgst -sha256 -binary "$a/pae" | base64 -w0)"; do
+      grep -qF "$hex" "$a/body" && body_ok=1
+    done
+  fi
+  [ "$body_ok" = 1 ] || attest_refuse "its log entry is not of its signature and statement"
+  key_id="$(attest_field keyId "$bundle" | base64 -d 2>/dev/null | od -An -v -tx1 | tr -d ' \n')"
+  entry="$(printf '%s\n' "$TRUST_LOGS" | awk -v id="$key_id" '$1 == id { print; exit }')"
+  [ -n "$entry" ] || attest_refuse "its log entry is in a log the trust does not hold (key $key_id)"
+  kind="$(printf '%s' "$entry" | cut -d' ' -f2)"; key="$(printf '%s' "$entry" | cut -d' ' -f3)"
+  { echo '-----BEGIN PUBLIC KEY-----'; printf '%s\n' "$key" | fold -w 64; echo '-----END PUBLIC KEY-----'; } > "$a/log.pem"
+  time=''
+  set="$(attest_field signedEntryTimestamp "$bundle")"
+  if [ -n "$set" ] && [ "$kind" = ecdsa ]; then
+    printf '{"body":"%s","integratedTime":%s,"logID":"%s","logIndex":%s}' "$body" "$(attest_field integratedTime "$bundle")" "$key_id" "$(attest_field logIndex "$bundle")" > "$a/set.json"
+    printf '%s' "$set" | base64 -d > "$a/set.sig"
+    openssl dgst -sha256 -verify "$a/log.pem" -signature "$a/set.sig" "$a/set.json" >/dev/null 2>&1 || attest_refuse "its log entry's signed timestamp does not check with the log's key"
+    time="$(attest_field integratedTime "$bundle")"
+  fi
+  tsa="$(attest_field signedTimestamp "$bundle")"
+  if [ -n "$tsa" ]; then
+    # a timestamp authority's answer over the signature: its time, once the answer checks against the authorities of the trust
+    printf '%s' "$tsa" | base64 -d > "$a/tsr"
+    printf '%s\n' "$TRUST_TSA_ROOTS" > "$a/tsa-roots.pem"; printf '%s\n' "$TRUST_TSA_INTERMEDIATES" > "$a/tsa-between.pem"
+    openssl ts -verify -data "$a/sig" -in "$a/tsr" -CAfile "$a/tsa-roots.pem" -untrusted "$a/tsa-between.pem" >/dev/null 2>&1 ||
+      attest_refuse "its timestamp authority's answer does not check"
+    [ -n "$time" ] || time="$(date -u -d "$(openssl ts -reply -in "$a/tsr" -text 2>/dev/null | sed -n 's/^Time stamp: //p')" +%s)"
+  fi
+  [ -n "$time" ] || attest_refuse "nothing in it shows when it was signed: no signed log timestamp and no timestamp authority's answer"
+  # the certificate, at the time it was signed, chains to a Fulcio root of the trust
+  printf '%s\n' "$TRUST_CA_ROOTS" > "$a/ca-roots.pem"; printf '%s\n' "$TRUST_CA_INTERMEDIATES" > "$a/ca-between.pem"
+  between=(); [ -s "$a/ca-between.pem" ] && [ -n "$TRUST_CA_INTERMEDIATES" ] && between=(-untrusted "$a/ca-between.pem")
+  openssl verify -attime "$time" -CAfile "$a/ca-roots.pem" "${between[@]}" "$a/leaf.pem" >/dev/null 2>&1 ||
+    attest_refuse "its certificate does not chain to a Fulcio authority the trust holds, or was not valid when it was signed"
+  # each file: its SHA-256 is a subject of the statement
+  tr -d ' \n' < "$a/payload" > "$a/statement"
+  for found in "$@"; do
+    hex="$(openssl dgst -sha256 -r "$WORK/$found" | cut -d' ' -f1)"
+    grep -qF "\"sha256\":\"$hex\"" "$a/statement" || attest_refuse "it does not name $found, whose SHA-256 is $hex: the file is not the one $TRUST_SIGNER made"
+  done
+}
+if [ -n "$ATTESTATION_URL" ]; then
+  fetch "$ATTESTATION_URL" "$WORK/release.sigstore.json"
+  check_attestation "$WORK/release.sigstore.json" "$ZIP_NAME" images.json SHA256SUMS
+  echo "The release's attestation names $ZIP_NAME, images.json and SHA256SUMS, signed by $TRUST_SIGNER."
 fi
 
 mkdir "$WORK/files"
@@ -303,7 +395,7 @@ if [ "${HOST_SERVICE:-0}" = 1 ] && [ "$SYSTEM" = 1 ] && [ "$(uname -s)" = Linux 
   [ ! -e "$HOST_SETTINGS" ] || SETTINGS_KEPT=1
   # the release's image list and its hashes stay beside the program, where `dbdatakit upgrade --images` reads and checks them
   mkdir -p "$INSTALL_DIR/release"
-  cp -f "$WORK/images.json" "$WORK/SHA256SUMS" "$INSTALL_DIR/release/"
+  cp -f "$WORK/images.json" "$WORK/SHA256SUMS" "$WORK/release.sigstore.json" "$INSTALL_DIR/release/"
   "$INSTALL_DIR/$EXE" settings init --images "$INSTALL_DIR/release/images.json" --state-database "$STATE_DATABASE" --settings "$HOST_SETTINGS" ||
     die "the host service's settings could not be written (see the message above)."
   UNIT_DIR="${SYSTEMD_DIR:-/etc/systemd/system}"
