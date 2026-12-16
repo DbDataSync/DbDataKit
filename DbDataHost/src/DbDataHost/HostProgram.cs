@@ -106,7 +106,7 @@ public static class HostProgram
             await error.WriteLineAsync(e.Message);
             return 1;
         }
-        if (keyFile is not null) return await KeyAsync(command, keyFile, settings, input, output, error, stop);
+        if (keyFile is not null) return await KeyAsync(command, keyFile, settings, path, input, output, error, stop);
         using var docker = new DockerApi(settings.Platform);
         if (!await docker.PingAsync(stop))
         {
@@ -122,6 +122,15 @@ public static class HostProgram
         }
         if (command == "check")
         {
+            try
+            {
+                HostMasterKey.For(settings, path).CheckProtection();
+            }
+            catch (HostSettingsException e)
+            {
+                await error.WriteLineAsync(e.Message);
+                return 1;
+            }
             await output.WriteLineAsync($"The settings in {path} are right, and the container platform answers on {settings.Platform}.");
             return 0;
         }
@@ -151,10 +160,15 @@ public static class HostProgram
         using var held = running;
 
         // the master key the services' keys come from, made at the first start; and the relay that serves each container's endpoint
-        var master = new HostMasterKey(settings.KeyFolder);
+        var master = HostMasterKey.For(settings, path);
         try
         {
             master.Ensure();
+        }
+        catch (HostSettingsException e)
+        {
+            await error.WriteLineAsync(e.Message);
+            return 1;
         }
         catch (Exception e) when (e is DbDataKit.Secrets.Store.KeyPermissionException or IOException or UnauthorizedAccessException or InvalidDataException)
         {
@@ -479,7 +493,7 @@ public static class HostProgram
             return $"no container platform answers on {settings.Platform}: start Docker (or rootful Podman's socket), or name its socket as `platform` in {path}.";
         using var ownLogging = logging is null ? LoggerFactory.Create(b => b.AddSimpleConsole(o => o.SingleLine = true).SetMinimumLevel(LogLevel.Warning)) : null;
         var loggers = logging ?? ownLogging!;
-        var master = new HostMasterKey(settings.KeyFolder);
+        var master = HostMasterKey.For(settings, path);
         var api = new HostApi(master.ServiceKey, loggers.CreateLogger<HostApi>()) { State = settings.State, Stopping = stop };
         await using var endpoints = new HostEndpoints(RelayFolder, api, new DockerContainerProcesses(settings.Platform), loggers.CreateLogger<HostEndpoints>());
         if (endpoints.Check() is { } noRelay) return noRelay;
@@ -665,7 +679,7 @@ public static class HostProgram
     /// <summary>The host's relay folder: <c>relay</c> beside the program, where its release puts the relay of each container's endpoint.</summary>
     public static string RelayFolder { get; set; } = Path.Combine(AppContext.BaseDirectory, "relay");
 
-    private static async Task<int> KeyAsync(string command, string file, HostSettings settings, TextReader? input, TextWriter output, TextWriter error, CancellationToken stop)
+    private static async Task<int> KeyAsync(string command, string file, HostSettings settings, string path, TextReader? input, TextWriter output, TextWriter error, CancellationToken stop)
     {
         string? line;
         if (input is null && !Console.IsInputRedirected)
@@ -694,7 +708,7 @@ public static class HostProgram
             }
         }
         using var passphrase = DbDataKit.Secrets.SecretValue.From(line);
-        var master = new HostMasterKey(settings.KeyFolder);
+        var master = HostMasterKey.For(settings, path);
         try
         {
             if (command == "key export")
@@ -705,12 +719,13 @@ public static class HostProgram
             }
             else
             {
+                master.CheckProtection();
                 var result = await master.ImportAsync(file, passphrase, stop);
                 await output.WriteLineAsync($"The host derives the services' keys from the master key {result.ActiveKeyId} of {file} from its next start. Restart the host service.");
             }
             return 0;
         }
-        catch (Exception e) when (e is DbDataKit.Secrets.Store.SecretStoreException or DbDataKit.Secrets.Store.KeyPermissionException or ArgumentException or IOException or UnauthorizedAccessException)
+        catch (Exception e) when (e is DbDataKit.Secrets.Store.SecretStoreException or DbDataKit.Secrets.Store.KeyPermissionException or HostSettingsException or ArgumentException or IOException or UnauthorizedAccessException)
         {
             await error.WriteLineAsync($"dbdatakit: {e.Message}");
             return 1;

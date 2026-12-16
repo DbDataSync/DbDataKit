@@ -144,6 +144,40 @@ public sealed class KeyRing : IKeySource
         return key;
     }
 
+    /// <summary>
+    /// Writes each key that <paramref name="previous"/> protected again with this ring's protector, so a ring whose protection changed (the host's
+    /// master key sealed to the TPM, or no longer) keeps its keys. Keys of any other kind are left as they are. Returns how many were written.
+    /// </summary>
+    public int Reprotect(IKeyProtector previous)
+    {
+        if (previous.Kind == _protector.Kind || !System.IO.Directory.Exists(_directory)) return 0;
+        VerifyPermissions(_directory);
+        var written = 0;
+        foreach (var id in KeyIds())
+        {
+            var path = KeyPath(id);
+            VerifyPermissions(path);
+            var content = ReadShared(path);
+            if (content.Length < Magic.Length + 2 || !content.AsSpan(0, Magic.Length).SequenceEqual(Magic) || content[Magic.Length] != Format
+                || content[Magic.Length + 1] != previous.Kind) continue;
+            var key = previous.Unprotect(content.AsSpan(Magic.Length + 2));
+            try
+            {
+                if (key.Length != KeyLength) throw new InvalidDataException($"'{path}' does not hold a {KeyLength * 8}-bit key.");
+                var blob = _protector.Protect(key);
+                var again = new byte[Magic.Length + 2 + blob.Length];
+                Magic.CopyTo(again, 0);
+                again[Magic.Length] = Format;
+                again[Magic.Length + 1] = _protector.Kind;
+                blob.CopyTo(again, Magic.Length + 2);
+                WriteAtomically(path, again);
+                written++;
+            }
+            finally { CryptographicOperations.ZeroMemory(key); }
+        }
+        return written;
+    }
+
     /// <summary>Removes a key. The active key cannot be removed.</summary>
     public void DeleteKey(string id)
     {

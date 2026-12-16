@@ -54,6 +54,15 @@ public sealed class HostSettingsFileTests
     }
 
     [Fact]
+    public void The_master_key_is_kept_in_a_file_unless_the_file_says_tpm()
+    {
+        Assert.Equal(HostKeyProtection.File, Read($"schema: host/1\nservices:\n  runner:\n    image: {Digest}\n").MasterKey);
+        Assert.Equal(HostKeyProtection.Tpm, Read($"schema: host/1\nmaster_key: tpm\nservices:\n  runner:\n    image: {Digest}\n").MasterKey);
+        Assert.Equal(HostKeyProtection.File, Read($"schema: host/1\nmaster_key: file\nservices:\n  runner:\n    image: {Digest}\n").MasterKey);
+        Assert.Equal("host.yaml: `master_key` (line 2) is 'tpm2'; it is file or tpm.", Refusal($"schema: host/1\nmaster_key: tpm2\nservices:\n  runner:\n    image: {Digest}\n"));
+    }
+
+    [Fact]
     public void A_Gateway_with_no_publish_line_publishes_Flight_SQL_and_never_its_management_port()
     {
         // the Gateway's image listens on its management port (7822) on the container's addresses for the console's network; the machine's
