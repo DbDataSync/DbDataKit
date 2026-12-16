@@ -830,7 +830,8 @@ Worked out with the owner on 2026-12-03; not split into tasks yet.
   to receive or do, as named **grants** per version, each allowed on its own, labelled on the version's row and in the run, and audited. The
   first grants: `secrets` (the version may be bound to a generic connection, or later to a key or certificate it holds itself) and
   `unsandboxed` (the version may run in a process of its own). Later grants may follow, such as `any-host`. "Trusted" is the short word for a
-  version with at least one grant. Today's allowance of an unsandboxed version becomes the `unsandboxed` grant.
+  version with at least one grant. The `unsandboxed` grant is given per binding, in each channel on its own, so a version can be trusted in a
+  development or test channel before production; it is a field of the binding in the central configuration (CONFIG-4).
 - **A package says which grants it needs.** Each task declares the grants it asks for in its manifest (for example
   `grants: [secrets]`, or a capability label while `package/1` is frozen, as `hosted-connections` is). An administrator can allow only grants a
   version asks for; the Packages screen shows a waiting version with the grants it asks for, and a version that asks for none needs no

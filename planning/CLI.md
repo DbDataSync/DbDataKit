@@ -48,9 +48,9 @@ naming where it went (answer from the owner, 2026-11-28: "Yes to P1, but I'd lik
 reduce legacy designs and confusion"). A person or a script reaches operations through the console: its screens, its MCP endpoint, its agent. CLI-6
 removes the verbs marked remove and the three programs.
 
-Totals: keep 136, operation 141, remove 37, of 314.
+Totals: keep 133, operation 141, remove 40, of 314.
 
-### dbdatakit (the console and the identity home): keep 40, operation 20, remove 6
+### dbdatakit (the console and the identity home): keep 37, operation 20, remove 9
 
 Keep:
 
@@ -59,8 +59,8 @@ Keep:
 - `user invite` [Dockerfile, `suite-scripts.ps1`, person, tests]: how a container or a scripted install invites its
   first people; the same act is also the users operation of AGENTTOOLS-7.
 - `state export|import|backup|restore|verify|move|show|test|grants|init` (10) [person, tests; `state move` by the console's state page].
-- `identity run`, `identity pair|clients|unpair`, `identity state-export|state-import|state-backup|state-restore|state-verify|state-move|state-show|state-test|state-grants|state-init`
-  (14) [person, tests]: the identity home is a service of its own.
+- `identity run`, `identity state-export|state-import|state-backup|state-restore|state-verify|state-move|state-show|state-test|state-grants|state-init`
+  (11) [person, tests]: the identity home is a service of its own.
 - `identity client-add`, `identity invite` [person, tests]: registering the first console with a home and inviting its first person.
 - `service install|uninstall|status|start|stop|restart|check|unit` (8) [person, the single-server tests, tests].
 - `health check` [Dockerfile `HEALTHCHECK`, person, tests].
@@ -76,6 +76,8 @@ Operation:
   are built (`KnowledgeOperations` in the console), and the verbs run them with CLI-5.
 
 Remove:
+
+- `identity pair`, `identity clients`, `identity unpair` [person, tests]: the identity home's pairing by code leaves with the old pairing everywhere else (INSTALLER-20).
 
 - `bundle init`, `bundle show` [install `install.sh`, person, tests]: the bundle leaves with the old pairing (INSTALLER-19 answers `bundle init`
   as an unknown command; INSTALLER-20 deletes the bundle). A server joins by the command the console gives (`setup invite`).
