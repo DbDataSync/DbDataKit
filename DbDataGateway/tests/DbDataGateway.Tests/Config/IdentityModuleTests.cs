@@ -219,7 +219,7 @@ public sealed class IdentityModuleTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task The_signing_keys_survive_a_restart_and_an_instance_with_another_key_refuses_to_start_naming_the_secret()
+    public async Task The_signing_keys_survive_a_restart_and_an_instance_with_another_group_key_refuses_to_start_naming_it()
     {
         await StartAsync();
         using (var http = Trusting(new Uri(IdentityUrl)))
@@ -231,15 +231,54 @@ public sealed class IdentityModuleTests : IAsyncLifetime
             Assert.Equal(before, await again.GetStringAsync("/identity/jwks"));
         }
         await StopAsync();
-
-        // another key in this instance's store: what a second instance of a group given the wrong secret would have
+        // the signing keys are protected with the group's key: no secret of the identity home's own is made
         var store = SecretsRuntime.OpenStore(new GatewayOptions { DataDirectory = dataDirectory });
+        using (var none = await store.TryResolveAsync(SecretRef.Parse("secret:" + GatewayIdentityModule.SigningKeySecret)))
+            Assert.Null(none);
+
+        // another group key in this instance's store: what an instance given another group's key would have
         using (var other = SecretValue.From(KeySigningKeyProtector.NewKey()))
-            await store.SetAsync(SecretName.Parse(GatewayIdentityModule.SigningKeySecret), other);
+            await store.SetAsync(SecretName.Parse(DbDataGateway.Server.State.GroupSessionKey.Secret), other);
         var failed = await Assert.ThrowsAnyAsync<SecretConfigurationException>(() => StartAsync());
-        Assert.Contains(GatewayIdentityModule.SigningKeySecret, failed.Message);
+        Assert.Contains(DbDataGateway.Server.State.GroupSessionKey.Secret, failed.Message);
         Assert.Contains("same key", failed.Message);
         if (app is not null) { await app.DisposeAsync(); app = null; }
+    }
+
+    [Fact]
+    public async Task Signing_keys_protected_with_the_earlier_secret_open_with_the_group_key_alone_after_a_start_that_holds_it_and_the_secret_is_gone()
+    {
+        await StartAsync();
+        string before;
+        using (var http = Trusting(new Uri(IdentityUrl))) before = await http.GetStringAsync("/identity/jwks");
+        await StopAsync();
+
+        // the state as an earlier build left it: the signing keys protected with a key of their own, kept in the secret the home made
+        var options = new GatewayOptions { DataDirectory = dataDirectory };
+        var store = SecretsRuntime.OpenStore(options);
+        var state = TestGateway.StateOf(dataDirectory);
+        var groupKey = new DbDataGateway.Server.State.GroupSessionKey(state, new DbDataGateway.Tests.Auth.StaticMonitor(options));
+        var earlier = KeySigningKeyProtector.NewKey();
+        Assert.Equal(1, new SigningKeys(state, KeySigningKeyProtector.FromBase64(earlier)).Reprotect(groupKey));
+        Assert.ThrowsAny<CryptographicException>(() => new SigningKeys(state, groupKey).Jwks());
+
+        // without the earlier secret the instance refuses to start, naming it
+        var failed = await Assert.ThrowsAnyAsync<SecretConfigurationException>(() => StartAsync());
+        Assert.Contains(GatewayIdentityModule.SigningKeySecret, failed.Message);
+        if (app is not null) { await app.DisposeAsync(); app = null; }
+
+        // with it, the start protects the keys with the group's key and removes the secret; the home publishes the same keys
+        using (var value = SecretValue.From(earlier))
+            await store.SetAsync(SecretName.Parse(GatewayIdentityModule.SigningKeySecret), value);
+        await StartAsync();
+        using (var http = Trusting(new Uri(IdentityUrl))) Assert.Equal(before, await http.GetStringAsync("/identity/jwks"));
+        await StopAsync();
+        using (var gone = await store.TryResolveAsync(SecretRef.Parse("secret:" + GatewayIdentityModule.SigningKeySecret)))
+            Assert.Null(gone);
+
+        // the next start needs nothing but the group's key
+        await StartAsync();
+        using (var http = Trusting(new Uri(IdentityUrl))) Assert.Equal(before, await http.GetStringAsync("/identity/jwks"));
     }
 
     [Fact]

@@ -10,15 +10,15 @@ using DbDataGateway.Server.Secrets;
 namespace DbDataGateway.Server.State;
 
 /// <summary>
-/// The encrypted columns of the gateway's state, with the keys of its secret store (plan 29b C04), for <c>state move</c> and the move the console starts: the identity home's signing keys (protected with the secret
-/// <see cref="GatewayIdentityModule.SigningKeySecret"/>) and the secrets of a group's clients (protected with <see cref="GroupSessionKey.Secret"/>). A key that is not in the store decrypts nothing, so the move says so
+/// The encrypted columns of the gateway's state, with the keys of its secret store (plan 29b C04), for <c>state move</c> and the move the console starts: the identity home's signing keys and the secrets of a group's
+/// clients, both protected with the group's key <see cref="GroupSessionKey.Secret"/>. A key that is not in the store decrypts nothing, so the move says so
 /// before it changes the settings.
 /// </summary>
 public static class GatewayStateSecrets
 {
     public static IReadOnlyList<StateSecretSample> For(Func<GatewayOptions> options) =>
     [
-        new StateSecretSample(IdentityModule.Name, "signing_key", "private_key", value => Open(options, GatewayIdentityModule.SigningKeySecret, value)),
+        new StateSecretSample(IdentityModule.Name, "signing_key", "private_key", value => Open(options, GroupSessionKey.Secret, value)),
         new StateSecretSample(TrustModule.Name, "group_secret", "value", value => Open(options, GroupSessionKey.Secret, value)),
     ];
 

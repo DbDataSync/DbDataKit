@@ -591,6 +591,11 @@ makes the key at the first instance's join, and every further instance that join
 by hand. The instance keeps the key in its own secret store. A key that does not open what the group's state already holds is refused, naming the
 secret, and the join step fails. A Gateway that starts with a join request waiting makes no key of its own until the join has given it the group's.
 
+A Gateway group's identity home protects its signing keys with the same key, so every instance that joined the group signs people in and checks the
+home's tokens with no other key copied. Signing keys a Gateway protected with the earlier secret `dbdatakit:gateway:identity:signing-keys` are
+protected again with the group's key at the next start of an instance that holds that secret, which then removes it. Until that start, an instance
+that does not hold the secret refuses to start and names it, so start the instance that made the home first.
+
 A Gateway that ran alone before it joined made its own key at its first start, and its state holds values protected with that key. The Gateway sends
 the key with its join:
 

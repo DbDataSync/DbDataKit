@@ -63,6 +63,35 @@ public sealed record HostSettings(string Platform, string Folders, IReadOnlyList
 
     /// <summary>The image of the egress sidecar of the gateway network, pinned like the services' images; null when the file names none.</summary>
     public string? Egress { get; init; }
+
+    /// <summary>
+    /// How the host keeps its master key in <see cref="KeyFolder"/>: <see cref="HostKeyProtection.File"/>, a file only root reads, or
+    /// <see cref="HostKeyProtection.Tpm"/>, sealed to the machine's TPM with systemd-creds (<see cref="HostMasterKey"/>).
+    /// </summary>
+    public HostKeyProtection MasterKey { get; init; } = HostKeyProtection.File;
+}
+
+/// <summary>
+/// How the host keeps its master key, the setting <c>master_key</c> of the host's settings file.
+/// Design: docs/host-service.md#the-master-key-sealed-to-the-tpm
+/// </summary>
+public enum HostKeyProtection
+{
+    /// <summary><c>file</c>: a file only root can read, in a folder only root can open (on Windows, under DPAPI for the machine).</summary>
+    File,
+
+    /// <summary><c>tpm</c>: sealed to the machine's TPM 2.0 with systemd-creds, so a copy of the disk alone does not open it. Linux only.</summary>
+    Tpm,
+}
+
+/// <summary>The words of the setting <c>master_key</c>.</summary>
+public static class HostKeyProtections
+{
+    public const string File = "file";
+    public const string Tpm = "tpm";
+
+    /// <summary>The protection the word names, or null.</summary>
+    public static HostKeyProtection? Find(string word) => word switch { File => HostKeyProtection.File, Tpm => HostKeyProtection.Tpm, _ => null };
 }
 
 /// <summary>

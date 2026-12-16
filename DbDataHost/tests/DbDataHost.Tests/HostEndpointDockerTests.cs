@@ -40,7 +40,10 @@ public sealed class HostEndpointDockerTests : IClassFixture<HostEndpointDockerTe
             foreach (var id in await docker.ListAsync($"{ServiceContainerSpec.HostLabel}={prefix}", timeout.Token))
                 try { await docker.RemoveAsync(id, timeout.Token); } catch (InvalidOperationException e) when (e.Message.Contains("(409)", StringComparison.Ordinal)) { }
             await Until(async () => (await docker.ListAsync($"{ServiceContainerSpec.HostLabel}={prefix}", timeout.Token)).Count == 0, "the test's containers to go");
-            await docker.RemoveNetworkAsync($"{prefix}-gateway-runner", timeout.Token);
+            // the networks of every set of services the tests start: the Gateway with the Runner, the Runner alone, the Runner with the Workspace
+            var sets = new SuiteService[][] { [SuiteServices.Gateway, SuiteServices.Runner], [SuiteServices.Runner], [SuiteServices.Runner, SuiteServices.Workspace] };
+            foreach (var network in sets.SelectMany(set => set.SelectMany(service => ServicePairs.NetworksOf(prefix, service, set))).Distinct())
+                await docker.RemoveNetworkAsync(network, timeout.Token);
             foreach (var volume in await docker.ListVolumesAsync($"{ServiceContainerSpec.HostLabel}={prefix}", timeout.Token)) await docker.RemoveVolumeAsync(volume, timeout.Token);
             foreach (var service in new[] { "gateway", "runner" }) await docker.RemoveVolumeAsync($"{prefix}-{service}", timeout.Token);
         }

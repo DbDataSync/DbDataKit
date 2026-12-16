@@ -1095,6 +1095,23 @@ into the files under it and it could crash. The new files take effect at the pro
 
 - **Changed: every release of the host service carries an attestation, `release.sigstore.json`, which the suite's release workflow signs with Sigstore; `install.sh --system`, `dbdatakit upgrade`, an upgrade from the console and `dbdatakit serve` refuse a release or an image it does not name.** The attestation names the release's zip, `images.json`, `SHA256SUMS` and every image of `images.json` by its digest, and must be signed by `https://github.com/DbDataSync/DbDataKit/.github/workflows/suite-release.yml@refs/heads/main`. `dbdatakit serve` pulls an image only when an attestation in `/opt/dbdatakit/release` or `/etc/dbdatakit/releases/` names its digest; an image the machine holds already starts without the check. The new command `dbdatakit release check [<folder>]` prints what a release's attestation names. A release built before this change, a dry run, a snapshot of another branch and a fork's release have no attestation the host trusts. What to do: install `openssl` on the machine before `install.sh --system`. A mirror or an offline folder named as `releases` in `host.yaml` also holds each release's `release.sigstore.json`. To run an image no release attests, pull it on the machine yourself (`docker pull <image>`) before the host starts it. See docs/host-service.md, "Signed releases".
 
+## The host service can seal its master key to the machine's TPM
+
+- **New: `master_key: tpm` in `/etc/dbdatakit/host.yaml` keeps the host's master key sealed to the machine's TPM 2.0 with `systemd-creds`
+  (systemd 250 or later), so a copy of the disk does not open the services' volumes elsewhere.** The host, `dbdatakit check` and `dbdatakit key
+  import` stop on a machine whose TPM `systemd-creds has-tpm2` does not find, naming the line. Changing the line writes the same key again under
+  the new protection at the host's next start; `dbdatakit key export` opens a sealed key and seals it under the passphrase as before. On Windows
+  the line stops the host. What to do: nothing; `master_key: file`, the default, is how the host kept its key before (docs/host-service.md, "The
+  master key sealed to the TPM").
+
+## A Gateway group's identity home needs no key copied by hand
+
+- **Changed: the Gateway's identity home protects its signing keys with the group's key `dbdatakit:gateway:state:session-key`, which the console
+  hands every instance when it joins; the secret `dbdatakit:gateway:identity:signing-keys` is no longer made or copied.** The first start of an
+  instance that holds that secret protects the signing keys in the state with the group's key and removes the secret. Until then, an instance that
+  does not hold it refuses to start and names it. A state move checks the signing keys against the group's key. What to do: start the Gateway that
+  made the identity home first after the upgrade; the other instances of its group then start with nothing copied.
+
 ## An upgrade moves the state container to the release's PostgreSQL image
 
 - **Changed: `dbdatakit upgrade` and an upgrade from the console move the state container the host starts to the release's PostgreSQL image (`state` in `images.json`) when it has the same major version.** After the way back is kept, the upgrade writes the image into the `image:` line of `host.yaml`'s `state` section and starts the state container again on it, on the same volume; the upgrade prints `state  <old> -> <new>`, and a rollback starts the container on its old image again. A release whose PostgreSQL image is another major version (read from the image's `PG_MAJOR`) leaves the state container as it is and says that moving it takes a dump and a restore; the console shows the same message under the upgrade's outcome. The way back's record (`/etc/dbdatakit/rollback/rollback.json`) gains the state container's image before and after. What to do: nothing. See docs/host-service.md, "The state container's image".
