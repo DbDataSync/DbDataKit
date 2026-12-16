@@ -3,7 +3,7 @@
 // shows in the fields, and the server's loader stays the one that says what is wrong. A secret is never a field's value: the file holds its reference,
 // and the value typed once goes to the console's secret store.
 import { parseYaml, removeAt, setAt, type YamlPath } from '@dbdatakit/shell'
-import { secretReference, type OutsideKind } from './outsideConnections'
+import type { OutsideKind, SecretReferences } from './outsideConnections'
 
 /** What a field holds: text, a whole number, one of a list, a list of texts (one per line), true and false, or whether an optional secret is named (`reference`: ticked writes the secret's reference, unticked removes it). */
 export type FieldType = 'text' | 'number' | 'select' | 'lines' | 'bool' | 'reference'
@@ -167,7 +167,7 @@ function without(yaml: string, path: YamlPath): string {
  * The text with a field set to what was typed, then each secret of the form named or not as the fields now say (`withSecrets`). An empty field removes its key; a number is written as one; a list as one item
  * per non-empty line; a boolean only when it differs from its default. Throws when the text does not parse (the form is not shown then).
  */
-export function withField(yaml: string, form: KindForm, field: FormField, typed: string, connection: string): string {
+export function withField(yaml: string, form: KindForm, field: FormField, typed: string, references: SecretReferences): string {
   const empty = typed.trim() === ''
   let next: string
   switch (field.type) {
@@ -178,21 +178,21 @@ export function withField(yaml: string, form: KindForm, field: FormField, typed:
       next = field.defaultValue !== undefined && on === field.defaultValue ? without(yaml, field.path) : setAt(yaml, field.path, on)
       break
     }
-    case 'reference': next = typed === 'true' ? setAt(yaml, field.path, secretReference(connection, field.field ?? '')) : without(yaml, field.path); break
+    case 'reference': next = typed === 'true' && references[field.field ?? ''] ? setAt(yaml, field.path, references[field.field ?? '']) : without(yaml, field.path); break
     default: next = empty ? without(yaml, field.path) : setAt(yaml, field.path, typed)
   }
-  return withSecrets(next, form, connection)
+  return withSecrets(next, form, references)
 }
 
 /**
- * The text with each secret the form needs named by its reference in the console's store, and each one the fields no longer ask for removed: choosing `basic` in place of `ssh_key` writes
+ * The text with each secret the form needs named by its reference in the console's store (`references`, as the server made them), and each one the fields no longer ask for removed: choosing `basic` in place of `ssh_key` writes
  * `password_secret` and takes `private_key_secret` (and a passphrase) out, as the loader allows only the keys of the method chosen. A reference the person wrote by hand (to another store) is kept.
  */
-export function withSecrets(yaml: string, form: KindForm, connection: string): string {
+export function withSecrets(yaml: string, form: KindForm, references: SecretReferences): string {
   let next = yaml
   for (const s of form.secrets) {
     const has = at(parseYaml(next).value, s.path)
-    if (shown(next, s)) { if (typeof has !== 'string' || has === '') next = setAt(next, s.path, secretReference(connection, s.field)) }
+    if (shown(next, s)) { if ((typeof has !== 'string' || has === '') && references[s.field]) next = setAt(next, s.path, references[s.field]) }
     else next = without(next, s.path)
   }
   for (const f of form.fields) if (f.type === 'reference' && !shown(next, f)) next = without(next, f.path)

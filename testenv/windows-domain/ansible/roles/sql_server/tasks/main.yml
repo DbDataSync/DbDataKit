@@ -12,25 +12,23 @@
         path: "{{ sql_server_work_dir }}"
         state: directory
 
-    - name: Copy the installer from this machine
+    - name: Make the media folder
+      ansible.windows.win_file:
+        path: "{{ sql_server_work_dir }}\\media"
+        state: directory
+
+    - name: Copy the Express package from this machine
       ansible.windows.win_copy:
-        src: "{{ sql_server_installer }}"
-        dest: "{{ sql_server_work_dir }}\\installer.exe"
+        src: "{{ sql_server_package }}"
+        dest: "{{ sql_server_work_dir }}\\media\\SQLEXPR_x64_ENU.exe"
         mode: preserve
-      when: sql_server_installer != ''
+      when: sql_server_package != ''
 
-    - name: Download the installer
+    - name: Download the Express package
       ansible.windows.win_get_url:
-        url: "{{ sql_server_installer_url }}"
-        dest: "{{ sql_server_work_dir }}\\installer.exe"
-      when: sql_server_installer == ''
-
-    - name: Download the media
-      ansible.windows.win_command: >-
-        "{{ sql_server_work_dir }}\installer.exe" /Action=Download /MediaPath="{{ sql_server_work_dir }}\media" /MediaType=CAB /Quiet
-      args:
-        creates: "{{ sql_server_work_dir }}\\media"
-      become: true
+        url: "{{ sql_server_package_url }}"
+        dest: "{{ sql_server_work_dir }}\\media\\SQLEXPR_x64_ENU.exe"
+      when: sql_server_package == ''
 
     - name: Unpack the media
       ansible.windows.win_powershell:
@@ -63,7 +61,7 @@
       when: sql_server_setup.rc == 3010
 
 - name: Let the network reach SQL Server
-  ansible.windows.win_firewall_rule:
+  community.windows.win_firewall_rule:
     name: Lab SQL Server
     direction: in
     action: allow

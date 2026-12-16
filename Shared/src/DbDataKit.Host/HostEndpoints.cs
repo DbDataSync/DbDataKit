@@ -188,7 +188,8 @@ public sealed class HostEndpoints : IAsyncDisposable
         {
             if (Disposed) return;
             Disposed = true;
-            // closing the relay's input ends the relay, and the connections it carried with it
+            // closing the relay's input ends the relay, and the connections it carried with it; the channel stops writing into that input first
+            await channel.EndWritingAsync();
             await process.Input.DisposeAsync();
             await channel.DisposeAsync();
             await process.DisposeAsync();

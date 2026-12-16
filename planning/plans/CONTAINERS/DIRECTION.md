@@ -153,13 +153,28 @@ Windows sign-in for people is kept on both platforms; it is not removed without 
   across a session restart. The containers do **not** survive a restart of the host service's process, so an upgrade of the host service restarts
   the services: the host service is kept small and upgraded rarely. After the process is killed, the session's name can stay taken for two minutes or
   more (`0x800700B7`); `wsl --shutdown` does not free it and does not end the session, a restart of `WSLService` does (the session's end is seen
-  within a second). The host service recovers by waiting, then restarting `WSLService`. A port published by wslc shows the container wslc's gateway
+  within a second). The lab later showed that waiting and restarting `WSLService` do not recover it (below). A port published by wslc shows the container wslc's gateway
   (169.254.73.254), not the client, which the front's signed header answers. The front worked: Negotiate passed the user and their groups, forged
   headers were refused, HTTP/2 and gRPC passed, at 170 to 350 MiB/s on the same machine. The details are in [SPIKE.md](SPIKE.md) on the spike's
   branch.
-- **Still to prove**, by the owner's run in the test domain: a session that starts at boot with nobody signed in; Kerberos, LDAP, SQL Server and
-  PostgreSQL inside a container on a domain-joined host; Windows sign-in through the front from another machine and its throughput; and several days
-  running.
+- **What the lab found (test domain, wslc 3.0.5 and 3.1.0, 2026-12-15 and 16).** The spike ran on a Windows Server 2025 member of the test domain; the
+  details and numbers are in [SPIKE.md](SPIKE.md), "What the lab found (domain)", "wslc 3.0.5 and 3.1.0 compared (lab)" and "What this means for the
+  host service (from the lab)". What changes the plan:
+  - A session starts at boot with nobody signed in, six seconds after Windows, and is ready in 12 seconds.
+  - **A killed process can leave its session stuck for good.** In a session that has been in use, the new process never gets the name back (about 57
+    attempts in 7 minutes, then the same), the old session's worker stays alive and `WSLService` cannot stop, so waiting and restarting it do not
+    recover; only a restart of Windows did (5 of 5 on 3.0.5, 4 of 5 on 3.1.0). CTRHOST-2 tries other remedies in the lab and, when none works, tells the
+    administrator that Windows must be restarted.
+  - **WSL comes from its MSI.** On Windows Server 2025 `wsl.exe --install` fails, both Windows features it needs are off, and `winget` fails to open its
+    index; the host service's install turns the features on and installs the tested MSI.
+  - Published ports listen on the host's loopback only, so other machines come in through the front. A container reaches the host through the
+    session's host name and not through the host's own name. wslc does not limit one container's memory inside the session.
+  - Windows sign-in through the front works from another machine with Kerberos through the machine account's `HOST` SPN, with the person's groups and
+    their address passed on.
+  - wslc 3.1.0 removes the two-minute block when `WSLService` restarts and changes nothing else measured; it is a pre-release.
+- **Still to prove:** several days running (a 4.8-hour soak on 3.1.0 had no unanswered sample and no change of session); the Negotiate endpoint with
+  LDAP under wslc (S20 and S21; the spike has no setting for the LDAP server, KERBEROS-3 and KERBEROS-5 carry it); and the recovery after a crash
+  (CTRHOST-2).
 
 ## Upgrades
 

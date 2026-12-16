@@ -505,6 +505,11 @@ create() {
             say "Defining $name (${VM_CPUS[$name]} processors, ${VM_MEMORY[$name]} MB, $(vm_ip "$name"))"
             virsh_ define "$file" > /dev/null
         fi
+        # A VM added to a lab whose network exists has no address reservation yet, and would start on a DHCP address.
+        if ! virsh_ net-dumpxml "$NETWORK_NAME" | grep -q "name='$name'"; then
+            say "Reserving $(vm_ip "$name") for $name on the network $NETWORK_NAME"
+            virsh_ net-update "$NETWORK_NAME" add ip-dhcp-host "<host mac='$(vm_mac "$name")' name='$name' ip='$(vm_ip "$name")'/>" --live --config > /dev/null
+        fi
     done
     write_inventory
     start
@@ -628,8 +633,8 @@ all:
     lab_netbios_name: "$NETBIOS_NAME"
     lab_gateway: "$GATEWAY"
     lab_time_source: "$time_source"
-    lab_sql_server_installer: "$SQL_SERVER_INSTALLER"
-    lab_sql_server_installer_url: "$SQL_SERVER_INSTALLER_URL"
+    lab_sql_server_package: "${SQL_SERVER_PACKAGE:-}"
+    lab_sql_server_package_url: "${SQL_SERVER_PACKAGE_URL:-}"
     spike_service_account: "$SPIKE_SERVICE_ACCOUNT"
     spike_spn_host: "$SPIKE_SPN_HOST"
     spike_test_user: "$SPIKE_TEST_USER"

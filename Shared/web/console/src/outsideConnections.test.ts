@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { NEW_CHOICES, canTest, consentReturn, needsConsent, isConnectionName, keptHere, secretLabel, splitSummary, webhookChoices, webhookYaml, yamlWebhookFormat, outsideDetail, refusedDiagnostics, secretProblems, testSummary, type OutsideConnection, type OutsideTest } from './outsideConnections'
+import { NEW_CHOICES, canTest, consentReturn, needsConsent, isConnectionName, secretLabel, splitSummary, webhookChoices, webhookYaml, yamlWebhookFormat, outsideDetail, refusedDiagnostics, secretProblems, testSummary, type OutsideConnection, type OutsideTest } from './outsideConnections'
 import { ApiError } from '@dbdatakit/shell'
 
 const crm: OutsideConnection = {
-  name: 'crm', file: 'connections/crm.yml', yaml: '', kind: 'http', endpoint: 'https://api.example.com/v1', signIn: 'api_key', cloud: null, diagnostics: [],
-  secrets: [{ field: 'key', path: 'sign_in.key_secret', reference: 'secret:dbdatakit:server:connection:crm:key', available: false, problem: 'The secret `secret:dbdatakit:server:connection:crm:key` is not set.' }],
+  name: 'crm', file: 'connections/crm.yml', yaml: '', kind: 'http', endpoint: 'https://api.example.com/v1', signIn: 'api_key', cloud: null, diagnostics: [], secretReferences: {},
+  secrets: [{ field: 'key', path: 'sign_in.key_secret', reference: 'secret:dbdatakit:server:connection:crm:key', available: false, problem: 'The secret `secret:dbdatakit:server:connection:crm:key` is not set.', keptHere: true }],
 }
 
 describe('outside connections (plan 27a IX01)', () => {
@@ -20,12 +20,9 @@ describe('outside connections (plan 27a IX01)', () => {
     expect(outsideDetail({ ...crm, kind: null, endpoint: null })).toBe('the file does not read')
   })
 
-  it('lists the secrets that cannot be read and offers typing only for a reference the console keeps', () => {
+  it('lists the secrets that cannot be read', () => {
     expect(secretProblems(crm)).toHaveLength(1)
     expect(secretProblems({ ...crm, secrets: [{ ...crm.secrets[0], available: true }] })).toEqual([])
-    expect(keptHere('crm', crm.secrets[0])).toBe(true)
-    expect(keptHere('other', crm.secrets[0])).toBe(false)
-    expect(keptHere('crm', { ...crm.secrets[0], reference: 'env:CRM_KEY' })).toBe(false)
   })
 
   it('reads the diagnostics a refused save carries', () => {
@@ -49,8 +46,6 @@ describe('outside connections (plan 27a IX01)', () => {
     expect(secretLabel('key')).toBe('API key')
     expect(secretLabel('token', 'endpoint_secrets.token')).toBe('Secret part {token} of the address')
     expect(secretLabel('endpoint', 'endpoint')).toBe('The whole address (a secret)')
-    expect(keptHere('slack-ops', { field: 'token', path: 'endpoint_secrets.token', reference: 'secret:anything:slack-ops:token', available: true, problem: null, keptHere: true })).toBe(true)
-    expect(keptHere('slack-ops', { field: 'token', path: 'endpoint_secrets.token', reference: 'env:SLACK_TOKEN', available: true, problem: null, keptHere: false })).toBe(false)
   })
 
   it('knows a connection that signs in with consent, and reads the outcome the callback sends the person back with (plan 27a IX03)', () => {

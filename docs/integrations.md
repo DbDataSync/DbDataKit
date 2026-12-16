@@ -120,9 +120,10 @@ connection's file. A field writes its key into that text, and a change made in t
 saved and the loader's diagnostics stay the one check. A connection of the kinds `http`, `model-provider` and `report-catalog` is edited as text.
 
 The sign-in method decides which secrets the file names. Choosing `basic` for an SFTP server writes `sign_in.password_secret` and takes
-`private_key_secret` out; choosing `ssh_key` again does the reverse. A reference the file names is the one the console keeps the typed value
-under (`secret:dbdatakit:server:connection:<name>:<field>`); a reference written by hand to another store, such as `env:SFTP_KEY`, is kept as
-it is. A private key is pasted whole into a text area under the form once the file is saved, and the console keeps it in its secret store.
+`private_key_secret` out; choosing `ssh_key` again does the reverse. The reference the form writes is the one the console keeps the typed value
+under (`secret:dbdatakit:server:connection:<name>:<field>`). The console sends these references with the template and with each saved
+connection (`secretReferences`), so the screen never makes one itself. A reference written by hand to another store, such as `env:SFTP_KEY`, is
+kept as it is. A private key is pasted whole into a text area under the form once the file is saved, and the console keeps it in its secret store.
 
 Example: an administrator makes the connection `drop` to a partner's SFTP server.
 

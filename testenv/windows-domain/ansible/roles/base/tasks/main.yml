@@ -32,7 +32,7 @@
       else { $Ansible.Changed = $false }
 
 - name: Answer ping
-  ansible.windows.win_firewall_rule:
+  community.windows.win_firewall_rule:
     name: Lab ICMPv4 echo
     direction: in
     action: allow
