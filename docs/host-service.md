@@ -173,6 +173,7 @@ dbdatakit check  [--settings <file>]     # checks the settings and that the plat
 dbdatakit status [--settings <file>]     # prints each service's container, whether it runs and its health
 dbdatakit key export <file> [--settings <file>]   # writes the host's master key, sealed under a passphrase
 dbdatakit key import <file> [--settings <file>]   # reads a master key another host exported
+dbdatakit key rotate [--settings <file>]          # makes a new master key and writes every service's key ring again under it
 dbdatakit service unit [--settings <file>]        # prints the host service's systemd unit
 dbdatakit settings init --images <images.json> [--state-database postgres|none] [--settings <file>]   # writes the settings file for a release's images, when there is none
 dbdatakit state logins [<service>] --admin <login> [--settings <file>]   # makes each service's login on an external server through an administrator's login
@@ -197,6 +198,7 @@ workspace  running, starting
 $ dbdatakit status
 runner     running, healthy
 workspace  running, healthy
+master key last rotated on 2026-12-01 09:12 UTC
 ```
 
 Under systemd, `serve` tells systemd it is ready once the containers are started, and what it prints goes to the journal. Stopping the host
@@ -1064,6 +1066,13 @@ is at most 64 KB. Each request names the version of the API it is written for (`
 
 A request for another service's key is refused and written to the host's output as a warning.
 
+While a rotation of the master key is unfinished, the answer also has `other`, the second key the service's key ring may be wrapped with
+([Rotating the master key](#rotating-the-master-key)):
+
+```
+{"api":2,"call":"key"}   -> during a rotation: {"key":"q2Vb...=","other":"Zt8x...="}
+```
+
 The call `state` asks for the state database the host's settings name ([The state database](#the-state-database)). The answer is `null` when they
 name none:
 
@@ -1077,6 +1086,12 @@ not start it, if it did not. The console's container is told of every service th
 ```
 {"api":2,"call":"health"}   -> from the Runner's container: {"services":[{"service":"runner","image":"ghcr.io/example/dbdatakit-runner@sha256:9c1e...",
                                "state":"running","health":"healthy","problem":null}]}
+```
+
+The console's container is also told when the master key was last rotated (`null` when it never was):
+
+```
+{"api":2,"call":"health"}   -> from the console's container: {"services":[...],"master_key":{"rotated":"2026-12-01T09:12:00+00:00"}}
 ```
 
 The console shows the answer on its Bindings page, in the section "What the host runs": each service with its image's digest, its state and the result of
@@ -1304,6 +1319,42 @@ A sealed key opens only on the machine that sealed it. To move it, export it as 
 the passphrase, and the import on the other machine seals it again under that machine's setting.
 
 On Windows the host keeps the key under DPAPI for the machine, and `master_key: tpm` stops the host, naming the line.
+
+### Rotating the master key
+
+`dbdatakit key rotate` replaces the master key with a new one. Rotate it when a copy of the key may have left the machine (an old export, a disk
+image taken while the key was a plain file), or on the schedule your security policy sets.
+
+```
+$ sudo dbdatakit key rotate
+Made the master key 7d41e0c2a9f3 to take the place of 3f9c0a12be47.
+console    key ring under the new key
+runner     key ring under the new key
+workspace  key ring under the new key
+The rotation finished, and the master key 3f9c0a12be47 is deleted. An export made before it no longer opens the services' key rings: export the key again with `dbdatakit key export <file>`.
+```
+
+The host does this for each service in turn:
+
+1. It records the rotation in `/etc/dbdatakit/host-keys/rotation.json` and adds the new key beside the old one, under the protection the
+   settings name (`master_key: tpm` seals it too).
+2. It stops the service's container and runs `<program> secret rewrap-keys` in a container of the same image. That container's endpoint gives the
+   key derived from the new master key, and the old one's as a second key, so the command opens each key file and writes it again under the new
+   key.
+3. It records the service as done, then starts its container again. From then on the service's endpoint gives the new key.
+
+When every service is done, the new key becomes the master key, the old one is deleted, and `dbdatakit status` shows the date. The host also gives
+the date to the console in its answer about the services' health (`master_key` in [The host API](#the-host-api)). A service whose container has not been made yet is counted as done: its key
+ring is made under the new key at its first start.
+
+A rotation that stops halfway (the command is interrupted, a service's container fails to start, the machine stops) leaves every key ring
+readable. While a rotation is unfinished, each service's endpoint gives two keys: a service not yet done gets the old key first and the new one
+second, and a service done gets them the other way round. Each service starts and reads its secrets either way. `dbdatakit status` says the
+rotation has not finished, and `dbdatakit key rotate` run again goes on with the services not yet done. `dbdatakit key import` is refused while a
+rotation is unfinished, and two rotations never run at once.
+
+Export the key again once the rotation finishes ([Moving the master key to another machine](#moving-the-master-key-to-another-machine)). An export
+made before the rotation holds the old key, which no longer opens the services' key rings.
 
 ### Moving the master key to another machine
 

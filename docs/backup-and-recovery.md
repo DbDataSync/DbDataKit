@@ -10,6 +10,7 @@ What to back up, with which command, and how to get a lost install back. Where e
 | **The state databases**: users and passkeys, join tokens, paired clients, audit, approvals, run history, published packages and definitions, bindings | The database's own backups **and** `state backup` of each service | `state backup --to <folder>`, `state restore --from <folder>`; each service does it on a schedule when `state.housekeeping.backup_directory` is set |
 | **The console's configuration repository** (connections, bindings, agents, skills) and **the Gateway's** (`config/`) | Git history on the machine. No product pushes it to a remote | push it yourself, or copy the volume |
 | **The console's `instances.yaml`**, the **services' certificates**, **`dataprotection/`** | Only a copy of the volume | copy the volume while the service is stopped |
+| **An identity home's secret store**, which holds the key of its signing keys, on a home that runs on its own | An export under a passphrase, made by hand, and a backup of its key ring | `dbdatakit-console identity secret-export <file>`, `identity secret-key-backup <file>`; `identity secret-import`, `identity secret-key-restore` |
 | **The Workspace's projects** | Each project's git history | push each project to a remote of your own |
 | **The data in your own databases** | Your database backups | not the suite's |
 
@@ -40,8 +41,9 @@ writes its own snapshots: there is no one backup set for the whole suite.
 
 **Planned.** One backup set for every service, in one place the console sets.
 
-The state backup does not hold the volume. The framework's key ring of an identity home that runs on its own (`dataprotection/` in the home's
-directory) protects the home's signing keys, and a restored state without it does not start: back that folder up with the state.
+The state backup does not hold the volume. An identity home that runs on its own protects its signing keys with a key in its own secret store,
+and a restored state does not start without it: export the store with `dbdatakit-console identity secret-export <file>` when you set the home up
+([configuration.md](configuration.md#the-identity-homes-signing-keys)).
 
 ## The keys
 
@@ -54,6 +56,9 @@ On a machine the host service runs, every service's key ring is wrapped with a k
 $ sudo dbdatakit key export /root/dbdatakit-master.yaml        # asks for a passphrase of at least 12 characters, twice
 $ sudo dbdatakit key import /root/dbdatakit-master.yaml        # on the new machine, before its services start
 ```
+
+Export it again after each `dbdatakit key rotate`: the rotation deletes the old master key, and an export made before it no longer opens the
+services' key rings ([host-service.md](host-service.md#rotating-the-master-key)).
 
 On a service installed without the host, back up the service's own key ring, run as the account that owns the service's folder:
 
@@ -88,7 +93,7 @@ Practise this once on a spare machine; the steps are the order that works.
 2. **Restore the keys** before any service starts: `dbdatakit key import <file>` on a host machine, or `secret key-restore <file>` for each service
    installed without the host.
 3. **Restore the host folders and volumes** you copied: the settings files, the console's volume with `instances.yaml` and its configuration
-   repository, and an identity home's `dataprotection/`.
+   repository. On an identity home that runs on its own, `identity secret-key-restore` and `identity secret-import` restore its secret store.
 4. **Restore the state**: point the settings at an empty state database, then `state restore --from <folder>` for each service. `state show`
    lists the modules at this program's versions.
 5. **Start** the services, **sign in**, open the Health page and read the data you backed up. Run `state verify --snapshot <folder> --db` if you

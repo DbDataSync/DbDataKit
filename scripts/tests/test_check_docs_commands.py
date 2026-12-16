@@ -152,6 +152,24 @@ public static class IdentityCommand {
         })
         self.assertEqual({("identity", "invite"), ("identity", "assign")}, check.commands_of(root, "dbdatakit-gateway"))
 
+    def test_shared_verbs_listed_with_a_prefix_join_the_noun_under_their_prefixed_names(self):
+        root = self.tree({
+            "Shared/src/DbDataKit.Secrets.Cli/SecretNoun.cs": """
+public static class SecretNoun {
+    public static Noun Create(Func<SecretCli> cli) => new("secret", "Secrets", [
+        Forward(cli, "export", "Write every secret", EffectClass.OfflineOnly, ""),
+    ]);
+}
+""",
+            "DbDataKit/src/DbDataKit.Server/IdentityCli.cs": """
+public static class IdentityCli {
+    public static Noun Noun() => new("identity", "The identity home", [ .. SecretVerbs() ]);
+    private static IEnumerable<Verb> SecretVerbs() => SecretNoun.Create(Open).Verbs.Select(v => v with { Name = "secret-" + v.Name });
+}
+""",
+        })
+        self.assertIn(("identity", "secret-export"), check.commands_of(root, "dbdatakit-console"))
+
     def test_a_command_of_one_word_is_read_from_a_shared_factory_and_from_a_product(self):
         root = self.tree({
             "Shared/src/DbDataKit.Web/JoinPairCommand.cs": """

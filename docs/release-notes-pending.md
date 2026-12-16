@@ -1142,3 +1142,28 @@ into the files under it and it could crash. The new files take effect at the pro
   in with an account yet. docs/kerberos.md describes the accounts.
 - **Changed: a Gateway group's shared secret store also keeps the Gateway's Kerberos accounts** (`dbdatakit:gateway:kerberos:...`), so every
   instance of the group signs in as an account entered once. What to do: nothing.
+
+## The host's master key rotates, and a group key lost everywhere can be reset
+
+- **New: `dbdatakit key rotate` replaces the host's master key.** It writes each service's key ring again under the new key, one service at a
+  time, and deletes the old key when every service is done. A rotation that stops halfway leaves every key ring readable, and the same command
+  finishes it. `dbdatakit status` shows when the key was last rotated or that a rotation has not finished. What to do: export the key again after a
+  rotation (`dbdatakit key export <file>`); an earlier export no longer opens the key rings. docs/host-service.md, "Rotating the master key".
+- **New: the secret verb `rewrap-keys`** writes every key of a service's key ring again under the ring's current protection. The host runs it in
+  each service's container during a rotation. What to do: nothing.
+- **Changed: a Runner instance sends its group's key when it joins the console, as a Gateway instance does, and the console keeps the key an
+  instance sends.** A console that lost its copy of a group's key gets it back from the next join of an instance that holds it. A join from the
+  Servers page to a Runner instance without the key, in a group whose key the console does not hold, is refused with what to do. What to do: nothing.
+- **New: `group-key show` and `group-key reset --yes` on the Runner and the Gateway.** `show` says whether the instance and the group hold a key.
+  `reset --yes` is the way back when the key is lost on every instance and in the console: it removes what the lost key protected (on a Runner, the
+  logins sent to the group; on a Gateway, also the sessions, the identity home's signing keys and the mask key) and the group's check value, so the
+  next join gives the group a new key. What to do: send the logins and secrets again after a reset. docs/configuration.md, "The group keys".
+- **Changed: the console reads the identity home's client secret from its own secret store.** `--identity-secret-env` on `dbdatakit-console server
+  run` is refused, with a message that names the command to use. What to do: store the secret with `dbdatakit-console secret set
+  dbdatakit:server:identity:home-client-secret --stdin` and start the console without the flag. docs/configuration.md, "The identity home's client
+  secret".
+- **Changed: an identity home that runs on its own protects its signing keys with a key in its own secret store**
+  (`dbdatakit:server:identity:home-signing-protection`), in place of the framework's key ring in `dataprotection/`, which the home no longer reads: a home set up by an earlier
+  release stops at its start with a message naming the secret. The home's store has the shared secret verbs under `dbdatakit-console identity
+  secret-<verb> --repo <dir>`. What to do: set an earlier home up again on an empty state database, then export the home's store with `dbdatakit-console identity secret-export <file> --repo <dir>` and keep it with the state backups.
+  docs/configuration.md, "The identity home's signing keys".

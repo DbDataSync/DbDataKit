@@ -77,9 +77,13 @@ public sealed record ConsoleSettings(string Directory, Uri Listen, Uri? PublicUr
         SuiteEnvironment.ResolveDataFolder(ServiceName, environment, System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "dbdatakit-console", "server"));
 }
 
-/// <summary>Where this console's people are signed in: the home's address, the client id the home registered this console under (and its secret, read from the variable named), and which app of the home is this console (its roles decide who may sign in here). A session asks the home for the person's roles again every <paramref name="RefreshInterval"/> (default 5 minutes); when the home cannot be asked, the last roles are kept for <paramref name="Grace"/> more (default 10 minutes) and then the person holds no role on any server.</summary>
+/// <summary>Where this console's people are signed in: the home's address, the client id the home registered this console under (and its secret, read from the console's own secret store under <see cref="ClientSecretName"/>), and which app of the home is this console (its roles decide who may sign in here). A session asks the home for the person's roles again every <paramref name="RefreshInterval"/> (default 5 minutes); when the home cannot be asked, the last roles are kept for <paramref name="Grace"/> more (default 10 minutes) and then the person holds no role on any server.</summary>
 /// <param name="TrustedCertificate">A certificate file (PEM or DER) to trust for the home's address besides the machine's own trust: the home's certificate itself (a serving layer's self-signed one, which it writes beside its PFX as a .cer) or the CA that issued it. Null: the machine's trust only.</param>
-public sealed record IdentityHomeSettings(Uri Authority, string ClientId, string? ClientSecret, string AppId = "console", TimeSpan? RefreshInterval = null, TimeSpan? Grace = null, string? TrustedCertificate = null);
+public sealed record IdentityHomeSettings(Uri Authority, string ClientId, string? ClientSecret, string AppId = "console", TimeSpan? RefreshInterval = null, TimeSpan? Grace = null, string? TrustedCertificate = null)
+{
+    /// <summary>Where the console keeps the secret the home gave its client; no value: the console signs in as a public client.</summary>
+    public static DbDataKit.Secrets.SecretName ClientSecretName => DbDataKit.Identity.OidcClients.ConsoleSecretName;
+}
 
 /// <summary>
 /// The console's state database, built from modules (plan 29a Q15): <c>identity</c> (the users, their sessions, invitations and one-time values), <c>notifications</c> (the feed and each

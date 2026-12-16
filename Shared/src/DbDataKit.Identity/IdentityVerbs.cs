@@ -198,7 +198,7 @@ public static class IdentityVerbs
         {
             var (client, secret) = new OidcClients(where.Open(parsed)).Register(name, redirects, confidential: !parsed.Has("public"), Uris(parsed.Get("logout-redirect")));
             await context.Out.WriteLineAsync($"Registered {client.Name}: client id {client.ClientId}");
-            if (secret is not null) await context.Out.WriteLineAsync($"Secret (shown once; give it to the console as the value of the variable --identity-secret-env names): {secret}");
+            if (secret is not null) await context.Out.WriteLineAsync($"Secret (shown once; store it in the console's secret store with `dbdatakit-console secret set {OidcClients.ConsoleSecretName} --stdin`): {secret}");
             context.Data["client_id"] = client.ClientId;
             context.Data["name"] = client.Name;
             context.Data["confidential"] = client.Confidential;

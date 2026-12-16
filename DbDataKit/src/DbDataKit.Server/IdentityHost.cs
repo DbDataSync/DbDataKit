@@ -5,6 +5,7 @@ using DbDataKit.Hosting;
 using DbDataKit.Hosting.Certificates;
 using DbDataKit.Identity;
 using DbDataKit.Monitoring;
+using DbDataKit.Secrets;
 using DbDataKit.Operations;
 using DbDataKit.State;
 using DbDataKit.State.Api;
@@ -22,7 +23,7 @@ using Microsoft.Extensions.Logging;
 namespace DbDataKit.Server;
 
 /// <summary>Where an identity home that runs on its own keeps what is its own, and where it listens (plan 13a U15).</summary>
-/// <param name="Directory">The home's directory: <c>dataprotection/</c> (the key ring that protects the signing keys at rest), <c>secrets/</c>, its certificate, and <c>FIRST-RUN.txt</c> until the first administrator exists. <b>Moving the home is moving this directory and the state database</b>, which holds users, sessions, invitations, groups, role assignments, clients and signing keys.</param>
+/// <param name="Directory">The home's directory: <c>secrets/</c> (with the key that protects the signing keys at rest), <c>dataprotection/</c> (the framework's key ring), its certificate, and <c>FIRST-RUN.txt</c> until the first administrator exists. <b>Moving the home is moving this directory and the state database</b>, which holds users, sessions, invitations, groups, role assignments, clients and signing keys.</param>
 /// <param name="Listen">The address it listens on; HTTPS (a passkey needs a secure origin).</param>
 /// <param name="PublicUrl">The address every console, app and browser reaches the home at, which is the token issuer: it has to be the same before and after the home moves. Null: the address it listens on, or <c>localhost</c> on the same port where that is every address.</param>
 /// <param name="State">The engine of the state database, SQL Server or PostgreSQL; null: the environment and <c>server.yaml</c> in <see cref="Directory"/> say.</param>
@@ -95,39 +96,80 @@ public static class IdentityHostState
         new DbDataKit.Secrets.SecretResolverChain([ConsoleSecrets.Open(directory, environment), new DbDataKit.Secrets.EnvSecretProvider(environment)]);
 }
 
-/// <summary>The encrypted columns of the home's state (plan 29b C04): the signing keys, protected with the key ring in <c>dataprotection/</c> of the home's directory.</summary>
+/// <summary>
+/// The encrypted columns of the home's state: the signing keys, protected with a key the home keeps in its own secret store (<see cref="ProtectionKeyName"/>),
+/// so the store's backups (its key ring's backup, an export of its secrets, the host's master key) are what bring them back with a restored state.
+/// Design: docs/configuration.md#the-identity-homes-signing-keys
+/// </summary>
 public static class IdentityHostSecrets
 {
-    public const string SigningKeyPurpose = "dbdatakit-identity.signing-key";
     public const string ApplicationName = "dbdatakit-identity";
 
-    public static IReadOnlyList<DbDataKit.State.Engines.Snapshots.StateSecretSample> Samples(string directory) =>
+    /// <summary>The secret in the home's store that protects its signing keys: 32 bytes, as base64.</summary>
+    public static readonly SecretName ProtectionKeyName = new("server", "identity", "home-signing-protection");
+
+    public static IReadOnlyList<DbDataKit.State.Engines.Snapshots.StateSecretSample> Samples(string directory, Func<string, string?>? environment = null) =>
     [
-        new DbDataKit.State.Engines.Snapshots.StateSecretSample(IdentityModule.Name, "signing_key", "private_key", value => Opens(directory, value)),
+        new DbDataKit.State.Engines.Snapshots.StateSecretSample(IdentityModule.Name, "signing_key", "private_key", value => Opens(directory, environment, value)),
     ];
 
-    /// <summary>True when the home's key ring decrypts the value. A directory with no key ring decrypts nothing, and none is made for the question.</summary>
-    private static bool Opens(string directory, string stored)
+    /// <summary>True when the key in the home's store decrypts the value. A store without the key decrypts nothing, and none is made for the question.</summary>
+    private static bool Opens(string directory, Func<string, string?>? environment, string stored)
     {
-        var ring = new DirectoryInfo(Path.Combine(directory, "dataprotection"));
-        if (!ring.Exists) return false;
-        var provider = DataProtectionProvider.Create(ring, builder => builder.SetApplicationName(ApplicationName));
-        _ = provider.CreateProtector(SigningKeyPurpose).Unprotect(Convert.FromBase64String(stored));
+        if (Held(directory, environment) is not { } protector) return false;
+        _ = protector.Unprotect(Convert.FromBase64String(stored));
         return true;
     }
-}
 
-/// <summary>Protects the signing keys at rest with the framework's key ring, which the home keeps in its directory.</summary>
-public sealed class DataProtectionSigningKeyProtector(IDataProtector protector) : ISigningKeyProtector
-{
-    public byte[] Protect(byte[] privateKey) => protector.Protect(privateKey);
-    public byte[] Unprotect(byte[] protectedKey) => protector.Unprotect(protectedKey);
+    private static KeySigningKeyProtector? Held(string directory, Func<string, string?>? environment)
+    {
+        using var held = ConsoleSecrets.Open(directory, environment).TryResolveAsync(ProtectionKeyName.ToRef()).GetAwaiter().GetResult();
+        if (held is null || held.IsEmpty) return null;
+        try { return KeySigningKeyProtector.FromBase64(held.RevealString()); }
+        catch (FormatException ex) { throw new InvalidOperationException($"The secret {ProtectionKeyName} in the identity home's store is not a key: {ex.Message}", ex); }
+    }
+
+    /// <summary>
+    /// The protector of the signing keys: the key in the home's store, made the first time, when the state holds no signing key. A state whose keys the
+    /// store's key does not open stops the start, naming the secret; nothing is made in its place.
+    /// </summary>
+    public static KeySigningKeyProtector Protector(string directory, StateDatabase state, Func<string, string?>? environment)
+    {
+        var protector = Held(directory, environment);
+        if (protector is null)
+        {
+            if (StoredKeys(state) > 0) throw new InvalidOperationException(Missing(directory));
+            using (var value = SecretValue.From(KeySigningKeyProtector.NewKey()))
+                ConsoleSecrets.Open(directory, environment).SetAsync(ProtectionKeyName, value).GetAwaiter().GetResult();
+            return Held(directory, environment)!;
+        }
+        try { _ = new SigningKeys(state, protector).Current(); }
+        catch (System.Security.Cryptography.CryptographicException ex)
+        {
+            throw new InvalidOperationException($"The identity home's signing keys in its state database do not open with the key {ProtectionKeyName} in its secret store in {directory}: " +
+                "the store is not the one the keys were made under. A home set up by an earlier release kept them under the framework's key ring in dataprotection/, which this release does not read: " +
+                "set that home up again on an empty state database. Otherwise restore the store the keys were made under, then start the home again.", ex);
+        }
+        return protector;
+    }
+
+    private static string Missing(string directory) =>
+        $"The identity home's signing keys in its state database are protected with the key {ProtectionKeyName}, which the home's secret store in {directory} does not hold. " +
+        "Restore the store's secrets (`dbdatakit-console identity secret-import <file>` of an export) and its key ring (`identity secret-key-restore <file>`, or the host's master key), then start the home again. " +
+        "A home set up by an earlier release kept its keys under dataprotection/, which this release does not read: set it up again on an empty state database.";
+
+    private static long StoredKeys(StateDatabase state) => state.Retry(() =>
+    {
+        using var connection = state.OpenConnection();
+        using var count = state.Command(IdentityModule.Name, connection, "SELECT COUNT(*) FROM {table:signing_key};");
+        return Convert.ToInt64(count.ExecuteScalar(), System.Globalization.CultureInfo.InvariantCulture);
+    });
 }
 
 /// <summary>
 /// The identity home on its own (plan 13a U15, <c>dbdatakit-console identity run</c>): <see cref="DbDataKit.Identity"/>'s OpenID Connect provider and the shared sign-in (passkeys, sessions, invitations, users) in a host that is
 /// nothing else, so it can sit behind the firewall with the serving layer forwarding its public endpoints (plan 20, O07), or run beside the consoles until the serving layer hosts it (O06).
-/// Every console, app and token keeps working when the home moves here from anywhere, as long as the address (the issuer), the state and the key ring move with it: the signing keys, the refresh tokens, the clients and
+/// Every console, app and token keeps working when the home moves here from anywhere, as long as the address (the issuer), the state and the secret store in its directory move with it: the signing keys, the refresh tokens, the clients and
 /// the roles are all in the state.
 /// </summary>
 public static class IdentityHost
@@ -168,7 +210,7 @@ public static class IdentityHost
         builder.Services.AddHttpContextAccessor();   // the audit of the operations reads the token of the call it records
         builder.AddIdentityHome(new IdentityHomeOptions(settings.Public, settings.Directory,
             sp => sp.GetRequiredService<StateDatabase>(),
-            sp => new DataProtectionSigningKeyProtector(sp.GetRequiredService<IDataProtectionProvider>().CreateProtector(IdentityHostSecrets.SigningKeyPurpose)),
+            sp => IdentityHostSecrets.Protector(settings.Directory, sp.GetRequiredService<StateDatabase>(), null),
             Auth));
         configure?.Invoke(builder.Services);
 

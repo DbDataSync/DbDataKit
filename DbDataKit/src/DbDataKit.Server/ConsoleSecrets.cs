@@ -15,4 +15,11 @@ public static class ConsoleSecrets
         IKeyProtector? protector = DbDataKit.Secrets.Windows.KeyProtectors.ForService(DpapiEntropy, environment);
         return new EncryptedFileSecretStore(SecretKeys.StoreDirectory(directory), SecretKeys.Open(directory, new SecretKeyOptions(), protector, environment));
     }
+
+    /// <summary>The secret the identity home gave this console's client (<see cref="IdentityHomeSettings.ClientSecretName"/>); null when none is stored.</summary>
+    public static string? HomeClientSecret(string consoleDirectory, Func<string, string?>? environment = null)
+    {
+        using var value = Open(consoleDirectory, environment).TryResolveAsync(IdentityHomeSettings.ClientSecretName.ToRef()).GetAwaiter().GetResult();
+        return value is null || value.IsEmpty ? null : value.RevealString();
+    }
 }

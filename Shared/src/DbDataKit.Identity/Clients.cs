@@ -11,6 +11,13 @@ public sealed class OidcClients(StateDatabase database)
 {
     private const string Module = IdentityModule.Name;
 
+    /// <summary>
+    /// Where a console keeps the secret of the client the home registered it under: in the console's own secret store, never in a variable or a settings file
+    /// (<c>dbdatakit-console secret set dbdatakit:server:identity:home-client-secret --stdin</c>).
+    /// Design: docs/configuration.md#the-identity-homes-client-secret
+    /// </summary>
+    public static readonly DbDataKit.Secrets.SecretName ConsoleSecretName = new("server", "identity", "home-client-secret");
+
     /// <summary>Registers a client. Returns the secret once for a confidential client, null for a public one.</summary>
     public (OidcClient Client, string? Secret) Register(string name, IReadOnlyList<string> redirectUris, bool confidential, IReadOnlyList<string>? postLogoutRedirectUris = null)
     {

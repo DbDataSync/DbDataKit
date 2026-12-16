@@ -34,7 +34,7 @@ but no product pushes them to a remote: copy the volume, or push the repository 
 | `settings.yaml`: `listen:`, the `state:` section, `setup:` (the members it joins at its start, the setup link's lifetime), `upgrade:` (the release feed) | data folder | the console writes `listen:` at its first start; an administrator writes the rest; `state init` and `state move` write `state:` | nothing |
 | The configuration repository: connections (`connections/`), the install's agent policy (`agent-policy.yml`), the bindings of its delivery channels and models (`bindings.yml`), agents and skills (`agents/`, `skills/`) | volume, a git repository | the console, as the person who saved the change; a file changed by hand stays uncommitted until an administrator commits it | git history on the machine, no remote |
 | `instances.yaml`: each server it manages, with its address, the fingerprint of its certificate, which of the console's keys it holds and the ceiling of its roles | volume | the console, at each join or pairing | nothing |
-| The secret store (`secrets/`) and its key ring (`secrets/keys/`): its signing key, its publisher key, the key of each Gateway and Runner group, the password of its state login and of its certificate | volume | the console; `dbdatakit-console secret set` for the state password | nothing |
+| The secret store (`secrets/`) and its key ring (`secrets/keys/`): its signing key, its publisher key, the key of each Gateway and Runner group, the password of its state login and of its certificate, the identity home's client secret | volume | the console; `dbdatakit-console secret set` for the state password and the client secret | nothing |
 | `tls.pfx`, `tls.cer` | volume | the console, at its first start and when it renews | nothing |
 | `dataprotection/`: the framework's key ring that protects the refresh tokens of people signed in through an identity home | volume | the console, at its first start | nothing |
 | The knowledge projects | volume | the console | nothing |
@@ -123,7 +123,10 @@ These are on the machine only, and a rebuilt machine needs them again before any
 - **Kept:** a file only root can read in `/etc/dbdatakit/host-keys/` (mode 0700). With `master_key: tpm` the file is sealed to the machine's TPM by
   `systemd-creds`, so a copy of the disk does not open it elsewhere.
 - **Made:** by the host at its first start.
-- **Expires:** never. It is not rotated.
+- **Rotates:** `sudo dbdatakit key rotate` makes a new master key and writes every service's key ring again under the keys derived from it
+  ([host-service.md](host-service.md#rotating-the-master-key)). The old key is deleted when every service is done. A rotation that stops halfway
+  leaves every ring readable, and running the command again finishes it. `dbdatakit status` shows the date of the last
+  rotation. Export the key again after a rotation: an export made before it holds the old key.
 - **Lost:** no service's key ring opens, so every secret in every volume of the machine is lost with it: the state passwords, the certificates'
   passwords, the copies of the group keys and every secret stored on the service. The way back is `dbdatakit key import <file>` from an export.
   Without an export, each service's secrets are made or set again: `dbdatakit state reset <service>` for the state password, a new certificate and a
@@ -177,14 +180,30 @@ $ sudo dbdatakit key export /root/dbdatakit-master.yaml
   holds a check value, so an instance given another key is refused at its start, naming the secret.
 - **Made:** by the console at the first join of an instance of the group, and handed to each instance in the join's answer. A Gateway that ran
   alone first made its own key and sends it with its join; the console keeps that one.
+- **Sent back:** an instance that holds the group's key sends it with every join. The console checks nothing against it and keeps it in place of
+  its own copy, because the instance checked the key against the group's state at its start. A join from the Servers page to a Runner instance that
+  holds no key, in a group that has one, is refused while the console holds no copy: join an instance that holds the key first, with a command
+  from the Add a server screen.
 - **Expires:** never. It is not rotated.
 - **Lost:**
   - On one instance: the instance joins again, and the console hands it the key.
-  - In the console only: the instances keep working. A Gateway instance that joins again sends its key, and the console keeps it. For a Runner group
-    the console has no way to get it back, and a new instance's join is refused because the console makes a key that is not the group's.
-  - Everywhere: what the group encrypted cannot be read. A Gateway group loses its sessions, its clients' secrets and its identity home's signing
-    keys, and the mask key, so every hashed mask changes. A Runner group loses the logins sent to it. The suite has no command that sets a new key
-    over a group whose state holds a check value.
+  - In the console only: the instances keep working. Join one instance of the group again with a command from the Add a server screen; it sends
+    its key, and the console keeps it.
+  - Everywhere: what the group encrypted cannot be read. A Gateway group loses its sessions, its clients' secrets, its identity home's signing
+    keys and the mask key, so every hashed mask changes. A Runner group loses the logins sent to it. `group-key reset --yes`, run on a machine
+    of the group, removes those values and the group's check value; the next join gives the group a new key, and the logins and secrets are sent
+    again. The reset is refused on an instance that holds the key, and each reset is written to the group's audit as `group.key.reset`.
+
+`group-key show` says whether this instance holds the key and whether the group has one:
+
+```
+$ dbdatakit-runner group-key show
+The group has a key, and this instance does not hold it (dbdatakit:runner:state:group-key): join it from the console, which hands the key over.
+$ dbdatakit-runner group-key reset --yes
+Removed 3 values the group kept under its lost key, and the group's check value. Join an instance from the console now: ...
+```
+
+The Gateway has the same commands, `dbdatakit-gateway group-key show` and `dbdatakit-gateway group-key reset --yes`.
 
 ### The Gateway's mask key
 
@@ -216,16 +235,41 @@ $ sudo dbdatakit key export /root/dbdatakit-master.yaml
 - **Made:** at the console's first start.
 - **Lost:** each person signed in through the home signs in again.
 
+### The identity home's client secret
+
+- **Protects:** the console's sign-in at an identity home, when the home registered the console as a confidential client.
+- **Kept:** in the console's secret store, `dbdatakit:server:identity:home-client-secret`. A variable or a settings file never holds it.
+- **Made:** by the home, when `identity client-add` registers the console; the command shows it once. Store it on the console's machine:
+
+  ```
+  $ dbdatakit-console secret set dbdatakit:server:identity:home-client-secret --stdin < client-secret.txt
+  ```
+
+  A console started with `--identity-home` and no stored secret signs in as a public client and says so at its start. `--identity-secret-env` is
+  refused with a message that names the command above.
+- **Lost:** nobody can sign in through the home. Register the console again with `identity client-add` and store the new secret.
+
 ### The identity home's signing keys
 
 - **Protects:** the tokens the home issues. A console or an app that trusts the home checks them against the home's published keys.
 - **Kept:**
   - In a Gateway's identity home: in the group's state, encrypted with the group's key.
-  - In a home that runs on its own (`dbdatakit-console identity run`): in its state, encrypted with the framework's key ring in `dataprotection/` of
-    the home's directory.
+  - In a home that runs on its own (`dbdatakit-console identity run`): in its state, encrypted with a key in the home's own secret store,
+    `dbdatakit:server:identity:home-signing-protection`. The home makes that key at its first start, on a state that holds no signing key. A state
+    whose keys that key does not open stops the start, naming the secret. A home set up by an earlier release kept its keys under the framework's
+    key ring in `dataprotection/`, which the home no longer reads: set that home up again on an empty state database.
 - **Made:** at the home's first use.
-- **Lost:** a Gateway's home loses them with the group's key. A home that runs on its own loses them with `dataprotection/`, which `state backup`
-  does not hold: the home does not start, and the suite has no way back. Back up that folder with the state.
+- **Lost:** a Gateway's home loses them with the group's key. A home that runs on its own needs its state and its secret store together: a state
+  restored beside a store without the key stops the start, naming the secret, and the home does not make a key in its place. Back up the store
+  with the home's own secret verbs, run on its machine:
+
+  ```
+  $ dbdatakit-console identity secret-export /backup/identity-secrets.yaml --repo /var/lib/dbdatakit/identity
+  $ dbdatakit-console identity secret-key-backup /backup/identity-secret-key.yaml --repo /var/lib/dbdatakit/identity
+  ```
+
+  On a new machine, `identity secret-key-restore <file>` and `identity secret-import <file>` with the same `--repo` bring them back before the
+  home starts. The export holds the key under a passphrase, so the export alone brings it back; keep the file and its passphrase apart.
 
 ### Passkeys
 

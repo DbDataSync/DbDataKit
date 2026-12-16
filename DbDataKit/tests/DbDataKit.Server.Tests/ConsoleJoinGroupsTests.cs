@@ -6,8 +6,8 @@ using ServerJoinRequest = DbDataKit.Web.Trust.JoinRequest;
 namespace DbDataKit.Server.Tests;
 
 /// <summary>
-/// The console's groups during a join: one key per group, kept by the group's instance id and the same at every join; the key a group already holds kept when
-/// the console has none; the first Gateway's listen settings handed to a further instance only; a token for a named group refused for an instance of another
+/// The console's groups during a join: one key per group, kept by the group's instance id and the same at every join; the key an instance sends, which its group already holds, kept in place of
+/// the console's copy; the first Gateway's listen settings handed to a further instance only; a token for a named group refused for an instance of another
 /// state database, and for an instance known under another group.
 /// </summary>
 public sealed class ConsoleJoinGroupsTests : IDisposable
