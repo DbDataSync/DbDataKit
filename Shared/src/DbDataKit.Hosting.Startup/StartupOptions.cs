@@ -76,7 +76,7 @@ public sealed class StartupContext
     /// <code>
     /// .Step(StartupStep.Folder, step => step.CheckFolderPermissions(directory, SkipFolderPermissions.Read(flagGiven, settingsFile), settingsFile))
     /// </code>
-    /// Design: docs/install.md#skipping-the-folder-permissions-check
+    /// Design: docs/configuration.md#skipping-the-folder-permissions-check
     /// </summary>
     /// <param name="folder">The data folder; a folder that is not there passes (the server makes it as its own account).</param>
     /// <param name="skip">Whether the check is skipped, and by what.</param>
