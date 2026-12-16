@@ -3,11 +3,44 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { CodeEditor, ErrorBanner, Field, useIsAdmin } from '@dbdatakit/shell'
 import type { Diagnostic } from '../agents'
 import {
-  ANY_HOST_LABEL, KIND_LABEL, NEW_CHOICES, hostsSummary, canTest, consentReturn, isConnectionName, needsConsent, keptHere, outsideApi, outsideDetail, refusedDiagnostics, secretLabel, secretProblems, splitSummary, testSummary, webhookChoices, webhookYaml, yamlWebhookFormat,
-  type OutsideConnection, type WebhookChoices, type WebhookSplit,
+  ANY_HOST_LABEL, KIND_LABEL, MULTILINE_SECRETS, NEW_CHOICES, hostsSummary, canTest, consentReturn, isConnectionName, needsConsent, outsideApi, outsideDetail, refusedDiagnostics, secretLabel, secretProblems, splitSummary, testSummary, webhookChoices, webhookYaml, yamlWebhookFormat,
+  type OutsideConnection, type SecretReferences, type WebhookChoices, type WebhookSplit,
 } from '../outsideConnections'
+import { fieldValue, formOf, kindOfText, shown as fieldShown, withField, type FormField, type KindForm } from '../connectionForms'
 
 const columns = '1.6fr 1fr 3fr 1.4fr'
+
+/**
+ * The form of a connection's kind over its file (Design: docs/integrations.md#the-form-of-a-connection): each field writes its key into the same text the editor below shows, so a change in either shows
+ * in the other. Nothing is shown while the text does not parse or names a kind edited as text.
+ */
+export function ConnectionForm({ yaml, references, readOnly, onChange }: { yaml: string; references: SecretReferences; readOnly: boolean; onChange: (yaml: string) => void }) {
+  let form: KindForm | null
+  try { form = formOf(kindOfText(yaml)) } catch { form = null }
+  if (!form) return null
+  const change = (f: FormField, typed: string) => onChange(withField(yaml, form, f, typed, references))
+  return (
+    <div className="row" style={{ gap: 12, flexWrap: 'wrap', alignItems: 'flex-start', marginBottom: 12 }} data-testid="outside-form">
+      {form.fields.filter((f) => fieldShown(yaml, f)).map((f) => {
+        const key = f.path.join('.')
+        const v = fieldValue(yaml, f)
+        const testId = `outside-form-${key}`
+        if (f.type === 'bool' || f.type === 'reference')
+          return <label key={key} style={{ alignSelf: 'center' }} title={f.hint}><input type="checkbox" checked={v === 'true'} disabled={readOnly} onChange={(e) => change(f, String(e.target.checked))} data-testid={testId} /> {f.label}</label>
+        return (
+          <Field key={key} label={f.label}>
+            {f.type === 'select'
+              ? <select className="input" value={v} disabled={readOnly} onChange={(e) => change(f, e.target.value)} data-testid={testId}>{v === '' && <option value="" />}{f.options!.map((o) => <option key={o} value={o}>{o}</option>)}</select>
+              : f.type === 'lines'
+                ? <textarea className="input mono" rows={Math.max(2, v.split('\n').length)} style={{ minWidth: 360 }} value={v} placeholder={f.placeholder} readOnly={readOnly} onChange={(e) => change(f, e.target.value)} data-testid={testId} />
+                : <input className="input" inputMode={f.type === 'number' ? 'numeric' : undefined} value={v} placeholder={f.placeholder} readOnly={readOnly} onChange={(e) => change(f, e.target.value)} data-testid={testId} />}
+            {f.hint && <div className="hint" style={{ maxWidth: 420 }}>{f.hint}</div>}
+          </Field>
+        )
+      })}
+    </div>
+  )
+}
 
 /** The label of an open connection on its row: "Reaches any host". Nothing for any other connection. */
 export function AnyHostBadge({ connection }: { connection: OutsideConnection }) {
@@ -43,9 +76,11 @@ export function OutsideConnections() {
   const [split, setSplit] = useState<WebhookSplit | null>(null)
   const choice = NEW_CHOICES.find((c) => c.id === newChoice) ?? NEW_CHOICES[0]
   const [secrets, setSecrets] = useState<Record<string, string>>({})
+  // the references the form writes, as the server made them: from the template of a new connection, then from the saved connection
+  const [references, setReferences] = useState<SecretReferences>({})
   const refresh = () => client.invalidateQueries({ queryKey: ['outside-connections'] })
   const connection: OutsideConnection | undefined = list.data?.connections.find((c) => c.name === selected)
-  useEffect(() => { if (connection) { setYaml(connection.yaml); setProblems(connection.diagnostics) } }, [connection?.name, connection?.yaml]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (connection) { setYaml(connection.yaml); setProblems(connection.diagnostics); setReferences(connection.secretReferences) } }, [connection?.name, connection?.yaml]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const save = useMutation({ mutationFn: () => outsideApi.save(selected!, yaml), onSuccess: (r) => { setProblems(r.diagnostics); refresh() } })
   const check = useMutation({ mutationFn: () => outsideApi.check(selected!, yaml), onSuccess: (r) => setProblems(r.diagnostics) })
@@ -58,7 +93,7 @@ export function OutsideConnections() {
   const keep = useMutation({ mutationFn: (field: string) => outsideApi.setSecret(selected!, field, secrets[field] ?? '').then(() => field), onSuccess: (field) => { setSecrets((s) => ({ ...s, [field]: '' })); refresh() } })
   const start = useMutation({
     mutationFn: () => outsideApi.template(choice.kind, newName, choice.flavor),
-    onSuccess: (r) => { setSelected(newName); setYaml(r.yaml); setProblems([]); setNewName(''); setSplit(null); setMarking(null) },
+    onSuccess: (r) => { setSelected(newName); setYaml(r.yaml); setReferences(r.secretReferences); setProblems([]); setNewName(''); setSplit(null); setMarking(null) },
   })
   // a pasted webhook address: split on the server (a known service by its pattern, another by what the person marks), the parts kept in the secret store, only the template and the references come back
   const splitWebhook = useMutation({
@@ -114,6 +149,7 @@ export function OutsideConnections() {
         <div className="card" style={{ marginTop: 16 }} data-testid="outside-editor">
           <h3 className="page-title" style={{ fontSize: 15 }}>{`Connection ${selected}`}{connection ? '' : ' (not saved yet)'}</h3>
           {connection && <ConnectionHosts connection={connection} />}
+          <ConnectionForm yaml={yaml} references={references} readOnly={!isAdmin} onChange={(v) => { setYaml(v); setProblems([]) }} />
           <CodeEditor value={yaml} language="yaml" onChange={(v) => { setYaml(v); setProblems([]) }} diagnostics={shown.map((d) => ({ line: d.line, column: d.column, message: d.message, severity: severityOf(d) }))} readOnly={!isAdmin} testId="outside-yaml" />
           <div data-testid="outside-diagnostics">{shown.map((d, i) => <div key={i} data-testid="outside-diagnostic" data-severity={d.severity}><span className="mono">{d.code}</span> line {d.line}: {d.message}{d.fix ? ` ${d.fix}` : ''}</div>)}</div>
           {isAdmin && (
@@ -169,10 +205,13 @@ export function OutsideConnections() {
           {connection && connection.secrets.map((s) => (
             <div key={s.path} style={{ marginTop: 10 }} data-testid="outside-secret" data-field={s.field} data-available={s.available}>
               <strong>{secretLabel(s.field, s.path)}</strong> <span className="mono">{s.reference}</span>: {s.available ? 'it can be read.' : s.problem ?? 'not set.'}
-              {isAdmin && keptHere(connection.name, s) && (
+              {isAdmin && s.keptHere && (
                 <form className="row" style={{ gap: 8, marginTop: 4 }} onSubmit={(e) => { e.preventDefault(); if (secrets[s.field]) keep.mutate(s.field) }}>
-                  <input type="password" autoComplete="off" className="input" style={{ minWidth: 320 }} value={secrets[s.field] ?? ''} onChange={(e) => setSecrets((all) => ({ ...all, [s.field]: e.target.value }))}
-                    placeholder="type it; it is kept in the secret store and not shown again" data-testid="outside-secret-input" />
+                  {MULTILINE_SECRETS.has(s.field)
+                    ? <textarea autoComplete="off" spellCheck={false} className="input mono" rows={4} style={{ minWidth: 420 }} value={secrets[s.field] ?? ''} onChange={(e) => setSecrets((all) => ({ ...all, [s.field]: e.target.value }))}
+                      placeholder="paste it; it is kept in the secret store and not shown again" data-testid="outside-secret-input" />
+                    : <input type="password" autoComplete="off" className="input" style={{ minWidth: 320 }} value={secrets[s.field] ?? ''} onChange={(e) => setSecrets((all) => ({ ...all, [s.field]: e.target.value }))}
+                      placeholder="type it; it is kept in the secret store and not shown again" data-testid="outside-secret-input" />}
                   <button type="submit" className="btn" disabled={!secrets[s.field]} data-testid="outside-secret-save">Keep it</button>
                 </form>
               )}

@@ -109,7 +109,7 @@ public sealed class StateSnapshotVerbTests : IDisposable
         Assert.Equal(StateSourceKind.File, read.Sources.Engine.Kind);
     }
 
-    /// <summary>A gateway on <paramref name="database"/> whose state holds a signing key made with one key and whose secret store holds the secret of <paramref name="storeKey"/> (null: none).</summary>
+    /// <summary>A gateway on <paramref name="database"/> whose state holds a signing key made with one key and whose secret store holds the group's key <paramref name="storeKey"/> (null: none).</summary>
     private static void SeedSigningKey(string directory, TestStateDatabase database, byte[] madeWith, byte[]? storeKey)
     {
         Configure(directory, database);
@@ -120,7 +120,7 @@ public sealed class StateSnapshotVerbTests : IDisposable
         var options = GatewayConfiguration.LoadOptions(directory);
         options.DataDirectory = directory;
         using var value = DbDataKit.Secrets.SecretValue.From(Convert.ToBase64String(storeKey));
-        DbDataGateway.Server.Secrets.SecretsRuntime.OpenStore(options).SetAsync(DbDataKit.Secrets.SecretName.Parse(GatewayIdentityModule.SigningKeySecret), value).GetAwaiter().GetResult();
+        DbDataGateway.Server.Secrets.SecretsRuntime.OpenStore(options).SetAsync(DbDataKit.Secrets.SecretName.Parse(DbDataGateway.Server.State.GroupSessionKey.Secret), value).GetAwaiter().GetResult();
     }
 
     [Theory]

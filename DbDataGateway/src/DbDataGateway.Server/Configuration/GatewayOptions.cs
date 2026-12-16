@@ -290,7 +290,7 @@ public sealed class ManagementOptions
 /// <summary>
 /// The identity home as a module of the serving layer (plan 20, section 6 and O06): the OpenID Connect provider every console and app signs people in through, the passkey sign-in and invitations, on an HTTPS
 /// listener of its own (browsers reach it, so HTTP/1.1 as well as HTTP/2). Its people, roles, clients and signing keys are in the state database, so every instance of a group that shares it is the same home;
-/// the signing keys are protected with the secret <c>dbdatakit:gateway:identity:signing-keys</c>, made on the first start and copied to every other instance of the group.
+/// the signing keys are protected with the group's key <c>dbdatakit:gateway:state:session-key</c>, which the console hands every instance at its join.
 /// </summary>
 /// <summary>The <c>apps</c> module (plan 26, AP05): where it listens. Its pages are https only.</summary>
 [ConfigSchema(Naming = KeyNaming.Verbatim)]

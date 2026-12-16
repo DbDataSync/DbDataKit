@@ -43,8 +43,11 @@ public sealed record HostImageChange(string Service, string? Before, string? Aft
 /// <summary>Work the host runs: <paramref name="Action"/> is <c>release</c>, <c>rollback</c> or <c>finish</c>, for the release <paramref name="Version"/>.</summary>
 public sealed record HostUpgradeWork(string Action, string Version, DateTimeOffset Since);
 
-/// <summary>How the last work ended: <paramref name="Problem"/> is why it failed, or null when it went through.</summary>
-public sealed record HostUpgradeOutcome(string Action, string Version, DateTimeOffset Finished, string? Problem);
+/// <summary>
+/// How the last work ended: <paramref name="Problem"/> is why it failed, or null when it went through; <paramref name="Note"/> is what the host says
+/// of work that went through, such as why the state container kept its image.
+/// </summary>
+public sealed record HostUpgradeOutcome(string Action, string Version, DateTimeOffset Finished, string? Problem, string? Note = null);
 
 /// <summary>What the host accepted: the work, the release, and for an upgrade the services whose image changes.</summary>
 public sealed record HostUpgradeAccepted(string Action, string Version, IReadOnlyList<HostImageChange> Changes);
@@ -124,7 +127,7 @@ public sealed class ConsoleHostServices(string? endpoint, TimeSpan wait)
                     .Select(s => new HostImageChange(s, before.GetValueOrDefault(s), after.GetValueOrDefault(s)))]);
         }
         var running = answer["running"] is JsonObject r ? new HostUpgradeWork(Text(r, "action") ?? "", Text(r, "version") ?? "", When(r, "since") ?? DateTimeOffset.MinValue) : null;
-        var last = answer["last"] is JsonObject l ? new HostUpgradeOutcome(Text(l, "action") ?? "", Text(l, "version") ?? "", When(l, "finished") ?? DateTimeOffset.MinValue, Text(l, "problem")) : null;
+        var last = answer["last"] is JsonObject l ? new HostUpgradeOutcome(Text(l, "action") ?? "", Text(l, "version") ?? "", When(l, "finished") ?? DateTimeOffset.MinValue, Text(l, "problem"), Text(l, "note")) : null;
         return new HostUpgradeView(answer["allowed"] is JsonValue a && a.TryGetValue<bool>(out var allowed) && allowed, Text(answer, "why"), wayBack, Text(answer, "wayBackProblem"), running, last);
     }
 

@@ -121,8 +121,10 @@ public sealed class HostUpgrades(HostSettings settings, string settingsPath, ISe
                 return Error(e.Message);
             }
             var changes = upgrade.Changes(release);
-            if (changes.Count == 0 && release.Runtime == current.Runtime && !upgrade.EgressChanges(release)) return Error($"the services run the images of release {release.Version} already");
-            if (!Start("release", release.Version, ct => upgrade.CheckImagesAsync(release, ct), async ct => await upgrade.UpgradeAsync(release, null, ct)))
+            if (changes.Count == 0 && release.Runtime == current.Runtime && !upgrade.EgressChanges(release) && !upgrade.StateChanges(release))
+                return Error($"the services run the images of release {release.Version} already");
+            string? kept = null;
+            if (!Start("release", release.Version, ct => upgrade.CheckImagesAsync(release, ct), async ct => kept = (await upgrade.UpgradeAsync(release, null, ct)).StateKept, () => kept))
                 return Error("the host runs another piece of work; ask again once it has ended");
             return new JsonObject
             {
@@ -166,8 +168,8 @@ public sealed class HostUpgrades(HostSettings settings, string settingsPath, ISe
                 {
                     ["release"] = record.Release,
                     ["taken"] = record.Taken.ToString("O"),
-                    ["before"] = Images(record.Before),
-                    ["after"] = Images(record.After),
+                    ["before"] = Images(record.Before, record.BeforeState),
+                    ["after"] = Images(record.After, record.AfterState),
                     ["state"] = record.Copy,
                 };
         }
@@ -186,7 +188,7 @@ public sealed class HostUpgrades(HostSettings settings, string settingsPath, ISe
             ["wayBack"] = wayBack,
             ["wayBackProblem"] = problem,
             ["running"] = now is null ? null : new JsonObject { ["action"] = now.Action, ["version"] = now.Version, ["since"] = now.Since.ToString("O") },
-            ["last"] = then is null ? null : new JsonObject { ["action"] = then.Action, ["version"] = then.Version, ["finished"] = then.Finished.ToString("O"), ["problem"] = then.Problem },
+            ["last"] = then is null ? null : new JsonObject { ["action"] = then.Action, ["version"] = then.Version, ["finished"] = then.Finished.ToString("O"), ["problem"] = then.Problem, ["note"] = then.Note },
         };
     }
 
@@ -199,7 +201,8 @@ public sealed class HostUpgrades(HostSettings settings, string settingsPath, ISe
     };
 
     // starts a piece of work: `before` runs while the services run, `stopped` with the watch stopped; false when one runs already
-    private bool Start(string action, string version, Func<CancellationToken, Task>? before, Func<CancellationToken, Task>? stopped)
+    // `note` reads what the work has to say once it went through, such as why the state container kept its image
+    private bool Start(string action, string version, Func<CancellationToken, Task>? before, Func<CancellationToken, Task>? stopped, Func<string?>? note = null)
     {
         var work = new Work(action, version, clock.GetUtcNow());
         lock (gate)
@@ -230,7 +233,8 @@ public sealed class HostUpgrades(HostSettings settings, string settingsPath, ISe
             lock (gate)
             {
                 running = null;
-                last = new Outcome(action, version, clock.GetUtcNow(), problem);
+                last = new Outcome(action, version, clock.GetUtcNow(), problem, problem is null ? note?.Invoke() : null);
+                if (last.Note is { } said) log.LogWarning("{Note}", said);
             }
         });
         return true;
@@ -258,11 +262,17 @@ public sealed class HostUpgrades(HostSettings settings, string settingsPath, ISe
         _ => $"the finish of the upgrade to release {version}",
     };
 
-    private static JsonObject Images(IReadOnlyDictionary<string, string> images) => new([.. images.Select(p => KeyValuePair.Create(p.Key, (JsonNode?)p.Value))]);
+    // the services' images, and the state container's as `state` when the host starts one
+    private static JsonObject Images(IReadOnlyDictionary<string, string> images, string? state)
+    {
+        var node = new JsonObject([.. images.Select(p => KeyValuePair.Create(p.Key, (JsonNode?)p.Value))]);
+        if (state is not null) node[HostStateServer.Service] = state;
+        return node;
+    }
 
     private static JsonObject Error(string why) => new() { ["error"] = why };
 
     private sealed record Work(string Action, string Version, DateTimeOffset Since);
 
-    private sealed record Outcome(string Action, string Version, DateTimeOffset Finished, string? Problem);
+    private sealed record Outcome(string Action, string Version, DateTimeOffset Finished, string? Problem, string? Note);
 }

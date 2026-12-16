@@ -41,7 +41,7 @@ public sealed class HomeIdentityTests : IDisposable
         };
         _monitor = new StaticMonitor(_options);
         _state = TestGateway.StateOf(_directory);
-        _callers = new HomeCallers(_monitor, _state);
+        _callers = new HomeCallers(_monitor, _state, new DbDataGateway.Server.State.GroupSessionKey(_state, _monitor));
     }
 
     public void Dispose()

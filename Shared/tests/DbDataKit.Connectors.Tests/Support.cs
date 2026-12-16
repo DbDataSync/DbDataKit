@@ -1,3 +1,4 @@
+using DbDataKit.Testing;
 using System.Text;
 using DbDataKit.Secrets;
 
@@ -16,10 +17,7 @@ internal static class Support
     public static ISecretResolver Secrets(IReadOnlyDictionary<string, string> values) =>
         new SecretResolverChain([new EnvSecretProvider(name => values.GetValueOrDefault(name))]);
 
-    /// <summary>
-    /// The variable, or the test is skipped naming what to start. It fails instead when <paramref name="require"/> is set to true, as CI sets <c>DBDATAKIT_TEST_REQUIRE_FILE_SERVERS</c>
-    /// for the file servers.
-    /// </summary>
+    /// <summary>The variable, or the test is skipped naming what to start. It fails instead when <paramref name="require"/> is set to true.</summary>
     public static string Var(string name, string start, string? require = null)
     {
         var value = Environment.GetEnvironmentVariable(name);
@@ -32,7 +30,13 @@ internal static class Support
         return value!;
     }
 
-    public static string FileVar(string name, string start) => Var(name, start, "DBDATAKIT_TEST_REQUIRE_FILE_SERVERS");
+    /// <summary>A file server's variable: skipped without it, failed when the run requires the file servers (<see cref="TestFileServers"/>).</summary>
+    public static string FileVar(string name, string start)
+    {
+        var value = TestFileServers.Variable(name, start);
+        Assert.SkipWhen(value is null, TestFileServers.SkipReason(name, start));
+        return value!;
+    }
 
     /// <summary>Removes a test's temporary folder. A file the engine still holds open (Windows refuses to delete one) is left for the system's temporary-file cleanup rather than failing a test that passed.</summary>
     public static void DeleteFolder(string folder)

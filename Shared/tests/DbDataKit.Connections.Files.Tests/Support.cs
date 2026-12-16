@@ -1,3 +1,4 @@
+using DbDataKit.Testing;
 using System.Text;
 using DbDataKit.Secrets;
 
@@ -23,16 +24,12 @@ internal static class Support
     public static ISecretResolver Secrets(IReadOnlyDictionary<string, string> values) =>
         new SecretResolverChain([new EnvSecretProvider(name => values.GetValueOrDefault(name))]);
 
-    /// <summary>The variable, or the test is skipped saying what to start (it fails instead when <c>DBDATAKIT_TEST_REQUIRE_FILE_SERVERS</c> is true, as CI sets it).</summary>
+    /// <summary>The variable, or the test is skipped saying what to start; it fails instead when the run requires the file servers (<see cref="TestFileServers"/>).</summary>
     public static string Var(string name)
     {
-        var value = Environment.GetEnvironmentVariable(name);
-        if (string.IsNullOrEmpty(value))
-        {
-            Assert.False(Environment.GetEnvironmentVariable("DBDATAKIT_TEST_REQUIRE_FILE_SERVERS") is "true", $"{name} is required but not set");
-            Assert.Skip($"Start the file servers (testenv/testenv.sh up sftp ftps) and set {name}");
-        }
-
+        const string profiles = "sftp ssh ftps s3 azurite";
+        var value = TestFileServers.Variable(name, profiles);
+        Assert.SkipWhen(value is null, TestFileServers.SkipReason(name, profiles));
         return value!;
     }
 

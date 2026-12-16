@@ -68,6 +68,42 @@ public sealed class RelayChannelTests : IDisposable
     }
 
     [Fact]
+    public async Task After_its_writing_ends_a_channel_writes_nothing_so_its_owner_may_close_the_output_while_a_connection_ends()
+    {
+        var input = new Pipe();
+        var output = new Pipe();
+        var channel = new RelayChannel(input.Reader.AsStream(), output.Writer.AsStream(), RelayEnd.Starter);
+        _ = channel.Start();
+        // a connection this end opened, as the host opens one into a container: its other half is what the host's caller holds
+        using var socket = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
+        using var listener = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
+        var path = Path.Combine(root, "pair.sock");
+        listener.Bind(new UnixDomainSocketEndPoint(path));
+        listener.Listen();
+        var accepting = listener.AcceptAsync(Cancel);
+        await socket.ConnectAsync(new UnixDomainSocketEndPoint(path), Cancel);
+        using var theirs = await accepting;
+        await channel.AddAsync(new NetworkStream(theirs, ownsSocket: false), Cancel);
+        var opened = await output.Reader.ReadAsync(Cancel);
+        Assert.Equal((byte)RelayFrameType.Open, opened.Buffer.FirstSpan[0]);
+        output.Reader.AdvanceTo(opened.Buffer.End);
+
+        // the owner ends the channel's writing, then closes its output: a pipe's writer refuses a write after that with InvalidOperationException
+        await channel.EndWritingAsync();
+        await output.Writer.CompleteAsync();
+        // the connection ends at that moment: its Close is not written into the closed output
+        socket.Shutdown(SocketShutdown.Both);
+        socket.Close();
+        // a connection opened after the end is refused, not written
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => channel.AddAsync(new MemoryStream(), Cancel));
+        await input.Writer.CompleteAsync();
+
+        await channel.DisposeAsync();
+        Assert.Null(channel.Broken);
+        Assert.Equal(0, channel.OpenConnections);
+    }
+
+    [Fact]
     public async Task Connections_inside_the_container_reach_the_caller_s_socket_through_the_launcher_and_back()
     {
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(Cancel);

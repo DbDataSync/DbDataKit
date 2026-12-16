@@ -75,6 +75,26 @@ public sealed class HostEndpointsTests : IDisposable
     }
 
     [Fact]
+    public async Task A_host_that_stops_while_a_connection_into_a_container_ends_stops_cleanly()
+    {
+        // the connection's end and the host's stop race: the channel must not write the connection's Close after the relay's input is closed
+        for (var i = 0; i < 100; i++)
+        {
+            var relays = new InProcessRelays(Socket);
+            var endpoints = Endpoints(relays);
+            Assert.Null(await endpoints.EnsureAsync("runner", $"r{i}", Cancel));
+            using var runs = new System.Net.Sockets.Socket(System.Net.Sockets.AddressFamily.Unix, System.Net.Sockets.SocketType.Stream, System.Net.Sockets.ProtocolType.Unspecified);
+            runs.Bind(new System.Net.Sockets.UnixDomainSocketEndPoint(Socket($"r{i}-runs")));
+            runs.Listen();
+            var opened = await endpoints.OpenAsync("runner", Cancel);
+            await opened.WriteAsync("hello\n"u8.ToArray(), Cancel);
+            using var accepted = await runs.AcceptAsync(Cancel);
+
+            await Task.WhenAll(opened.DisposeAsync().AsTask(), endpoints.DisposeAsync().AsTask());
+        }
+    }
+
+    [Fact]
     public void Only_the_runner_and_the_workspace_may_ask_for_runs_and_a_host_with_no_runs_answers_that_none_is_available()
     {
         var api = new HostApi(_ => new byte[32]);

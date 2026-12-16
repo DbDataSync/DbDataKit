@@ -55,6 +55,51 @@ public sealed class SigningKeys(StateDatabase database, ISigningKeyProtector pro
         cmd.ExecuteNonQuery();
     });
 
+    /// <summary>
+    /// Protects every stored key that <paramref name="previous"/> opens again with this protector, retired ones too, in one transaction, and returns how many
+    /// it wrote. A key this protector opens already is left as it is, so two hosts that do this at once over one state both end with every key under this
+    /// protector. A key neither opens throws <see cref="CryptographicException"/> and nothing is written.
+    /// </summary>
+    public int Reprotect(ISigningKeyProtector previous) => database.Retry(() =>
+    {
+        using var connection = database.OpenConnection();
+        using var transaction = connection.BeginTransaction();
+        var rows = new List<(string Kid, string Stored)>();
+        using (var read = database.Command(Module, connection, transaction, "SELECT kid, private_key FROM {table:signing_key};"))
+        {
+            using var reader = read.ExecuteReader();
+            while (reader.Read()) rows.Add((reader.GetString(0), reader.GetString(1)));
+        }
+        var written = 0;
+        foreach (var (kid, stored) in rows)
+        {
+            var bytes = Convert.FromBase64String(stored);
+            if (Opens(protector, bytes)) continue;
+            var plain = previous.Unprotect(bytes);
+            try
+            {
+                using var write = database.Command(Module, connection, transaction, "UPDATE {table:signing_key} SET private_key = $key WHERE kid = $kid;");
+                write.Bind(database, "kid", kid);
+                write.Bind(database, "key", Convert.ToBase64String(protector.Protect(plain)));
+                write.ExecuteNonQuery();
+                written++;
+            }
+            finally { CryptographicOperations.ZeroMemory(plain); }
+        }
+        transaction.Commit();
+        return written;
+    });
+
+    private static bool Opens(ISigningKeyProtector with, byte[] stored)
+    {
+        try
+        {
+            CryptographicOperations.ZeroMemory(with.Unprotect(stored));
+            return true;
+        }
+        catch (CryptographicException) { return false; }
+    }
+
     /// <summary>The public halves of every key that is not retired, as a JSON Web Key Set.</summary>
     public object Jwks() => new
     {

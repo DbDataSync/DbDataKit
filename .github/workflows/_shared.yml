@@ -161,6 +161,18 @@ jobs:
         if: runner.os == 'Linux'
         working-directory: .
         run: testenv/testenv.sh env dbdatakit --dotenv >> "$GITHUB_ENV"
+      # testenv's file servers and object stores, for the suites that test against them (Connections.Files, Connectors, and Runner's SFTP trigger):
+      # started in the background while the job restores and builds, so the pulls add no time, and awaited before the Test step. The servers are
+      # required there (DBDATAKIT_TEST_REQUIRE_FILE_SERVERS): without them those tests skipped on every run. docs/ci-lessons.md, "Tests that skip in CI"
+      - name: Start the file servers (in the background)
+        id: files
+        if: runner.os == 'Linux'
+        working-directory: .
+        run: |
+          if grep -qE 'DbDataKit\.(Connections\.Files|Connectors|Runner)\.Tests' Shared/part.slnf; then
+            echo "started=true" >> "$GITHUB_OUTPUT"
+            nohup bash -c 'testenv/testenv.sh up sftp ssh ftps s3 azurite > "$RUNNER_TEMP/file-servers.log" 2>&1; echo $? > "$RUNNER_TEMP/file-servers.exit"' > /dev/null 2>&1 &
+          fi
 
       - uses: ./.github/actions/duckdb-cache
       - name: Fetch the pinned DuckDB engine
@@ -216,6 +228,15 @@ jobs:
       - name: Build
         if: ${{ steps.pick.outputs.count != '0' }}
         run: dotnet build part.slnf --no-restore -c Release
+      - name: Point the suite at the file servers
+        if: ${{ steps.files.outputs.started == 'true' }}
+        working-directory: .
+        run: |
+          for i in $(seq 1 300); do [ -f "$RUNNER_TEMP/file-servers.exit" ] && break; sleep 1; done
+          cat "$RUNNER_TEMP/file-servers.log"
+          [ "$(cat "$RUNNER_TEMP/file-servers.exit" 2>/dev/null)" = 0 ] || { echo "::error::testenv's file servers did not start"; exit 1; }
+          testenv/testenv.sh env dbdatakit --dotenv | grep -E '^DBDATAKIT_TEST_(SFTP|SSH|FTPS|S3|AZURITE)_' >> "$GITHUB_ENV"
+          echo "DBDATAKIT_TEST_REQUIRE_FILE_SERVERS=true" >> "$GITHUB_ENV"
       - name: Test
         if: ${{ steps.pick.outputs.tests != '0' }}
         run: dotnet test --solution part.slnf --no-build -c Release --retry-failed-tests 1 --retry-failed-tests-max-tests 20 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
