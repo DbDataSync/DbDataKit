@@ -1,56 +1,96 @@
 # Backup and recovery
 
-What to back up, with which command, and how to get a lost install back. Each part of the suite's state has one answer; the recovery drill at the end is the order to do them in. (Plan 22 section 4, slices GP19 to GP22 of plan 22a.)
+What to back up, with which command, and how to get a lost install back. Where each setting and key lives, and what losing each one costs, is in
+[configuration.md](configuration.md).
 
-| Part of the suite's state | How it is protected | Command or setting |
+| Part of the suite | How it is protected | Command or setting |
 | --- | --- | --- |
-| **Definitions**: Sync configuration, Build projects, serving-layer configuration, connection definitions without secret values, app source, DbDataStore models | A **git remote** per configuration repository: every commit is pushed in the background, a remote that is down never fails a commit and catches up when it returns | the library `GitRemotePusher` (`DbDataKit.Config.Git`); **no product reads a `git.remote` setting yet** (see "Git remotes") |
-| **The secrets store's key** | A separate backup of the data keys under a passphrase. **Never in git**, and the passphrase is kept apart from the file | `secret key-backup <file>`, `secret key-restore <file>` |
-| **The state database**: identity home, pairing and trust, audit, approvals, change requests, run history, delivery outbox | On SQL Server or PostgreSQL: the database's own backups **and** `state backup`. On SQLite: `state backup` | `state backup --to <folder>`, `state restore --from <folder>`; every server does it on a schedule of its own when `state.housekeeping.backup_directory` is set |
-| **DbDataStore's data, the warehouse** | The customer's database backups; Build can rebuild the warehouse | not the suite's |
+| **The host's master key**, on a machine the host service runs | An export sealed under a passphrase, made by hand. **Never in git**, and the passphrase is kept apart from the file | `dbdatakit key export <file>`, `dbdatakit key import <file>` |
+| **A service's key ring**, on a service installed without the host | A backup of the data keys under a passphrase, made by hand. Kept like the master key's export | `<program> secret key-backup <file>`, `<program> secret key-restore <file>` |
+| **The state databases**: users and passkeys, join tokens, paired clients, audit, approvals, run history, published packages and definitions, bindings | The database's own backups **and** `state backup` of each service | `state backup --to <folder>`, `state restore --from <folder>`; each service does it on a schedule when `state.housekeeping.backup_directory` is set |
+| **The console's configuration repository** (connections, bindings, agents, skills) and **the Gateway's** (`config/`) | Git history on the machine. No product pushes it to a remote | push it yourself, or copy the volume |
+| **The console's `instances.yaml`**, the **services' certificates**, **`dataprotection/`** | Only a copy of the volume | copy the volume while the service is stopped |
+| **The Workspace's projects** | Each project's git history | push each project to a remote of your own |
+| **The data in your own databases** | Your database backups | not the suite's |
 
 ## The state backup
 
-`state backup --to <folder>` writes a snapshot of the product's state to `<folder>/state-<UTC time>` **while the service keeps running**. It is the snapshot `state export` writes (format `state-snapshot/1`: a manifest with every module's version and each file's size, row count and SHA-256), so there is one format to know. It reads in one transaction on SQLite and PostgreSQL, so it is consistent as of its start while writers go on; on SQL Server it reads committed rows table by table (a row written while it runs can be in one table and not yet in another, so take it at a quiet time or use the database's own backup there). It is written to a `.partial` folder and renamed only after it was re-hashed against its own manifest: **a folder named `state-<time>` is a backup that verified**. The secrets in it are as stored, encrypted; the keys that decrypt them are not in it (that is the key backup).
+`state backup --to <folder>` writes a snapshot of the service's state to `<folder>/state-<UTC time>` **while the service keeps running**. It is the
+snapshot `state export` writes (format `state-snapshot/1`: a manifest with every module's version and each file's size, row count and SHA-256), so
+there is one format to know. On PostgreSQL it reads in one transaction, so it is consistent as of its start while writers go on. On SQL Server it
+reads committed rows table by table: a row written while it runs can be in one table and not yet in another, so take it at a quiet time or use the
+database's own backup there. It is written to a `.partial` folder and renamed only after it was re-hashed against its own manifest: **a folder named
+`state-<time>` is a backup that verified**. The secrets in it are as stored, encrypted. The keys that decrypt them are not in it: they are in the
+service's key ring and the host's master key.
 
-`state restore --from <folder>` restores into the **empty** database the product's settings name (the service stopped):
+`state restore --from <folder>` restores into the **empty** database the service's settings name, with the service stopped:
 
-- given a folder of backups it takes the newest; given one backup it takes that one;
-- the backup is checked against its manifest **before the target is touched**: one changed byte stops the restore and leaves the database as it was;
-- a database that already holds a module is refused naming it (restore never merges into live data), and a backup made by a newer program than this one is refused;
-- a failed import empties the target again, so it can be retried; afterwards the modules are migrated to this program's versions.
+- Given a folder of backups, it takes the newest. Given one backup, it takes that one.
+- The backup is checked against its manifest **before the target is touched**: one changed byte stops the restore and leaves the database as it was.
+- A database that already holds a module is refused, naming it: a restore never merges into live data. A backup made by a newer program than this
+  one is refused.
+- A failed import empties the target again, so it can be retried. Afterwards the modules are migrated to this program's versions.
 
 `state verify --snapshot <backup> --db` then compares the restored database with the backup, table by table.
 
-Every server (the console, the Workspace, the Gateway, the Runner) runs the same snapshot of its own state in its own process when the `housekeeping:` part of its `state:` section names a folder (`backup_directory`, `backup_every_hours`, `backup_keep`; `Shared/src/DbDataKit.State.Engines/README.md`, "Housekeeping"); each run is recorded in the server's run history as `state-backup`. One backup set for the four services, in one place the console sets, is plan 35 I8.
+Every service (the console, the Workspace, the Gateway, the Runner) takes the same snapshot of its own state in its own process when the
+`housekeeping:` part of its `state:` section names a folder (`backup_directory`, `backup_every_hours`, `backup_keep`;
+`Shared/src/DbDataKit.State.Engines/README.md`, "Housekeeping"). Each run is recorded in the service's run history as `state-backup`. Each service
+writes its own snapshots: there is no one backup set for the whole suite.
 
-## The secrets key
+The state backup does not hold the volume. The framework's key ring of an identity home that runs on its own (`dataprotection/` in the home's
+directory) protects the home's signing keys, and a restored state without it does not start: back that folder up with the state.
 
-The secrets file is useless without the key that encrypted it, and a key bound to a machine (Windows DPAPI) cannot be read on another. So the key is backed up on its own:
+## The keys
+
+A secret store is useless without the key that encrypted it, and a key bound to a machine (DPAPI, the host's master key, a TPM) cannot be read on
+another. So the key is backed up on its own.
+
+On a machine the host service runs, every service's key ring is wrapped with a key the host derives from its master key. Export the master key once:
+
+```
+$ sudo dbdatakit key export /root/dbdatakit-master.yaml        # asks for a passphrase of at least 12 characters, twice
+$ sudo dbdatakit key import /root/dbdatakit-master.yaml        # on the new machine, before its services start
+```
+
+On a service installed without the host, back up the service's own key ring, run as the account that owns the service's folder:
 
 ```
 secret key-backup D:\vault\dbdatakit-secret-key.yaml          # asks for a passphrase of at least 12 characters, twice
 secret key-restore D:\vault\dbdatakit-secret-key.yaml         # on the new machine: asks for the passphrase
 ```
 
-- The file holds each data key sealed with AES-256-GCM under a key derived from the passphrase (PBKDF2-SHA256, 600,000 rounds), and the id of the active key; it says nothing about the machine. It is the format `secret-key/1` (`docs/formats.json`).
-- **Restoring stores each key under the new machine's own protection**: a key that DPAPI bound to the old machine or account is thereby re-keyed to this one. A key the ring already has is kept, never replaced; the backup's active key becomes the active one only in a ring that has none (`--activate` makes it so in one that has).
+- Both files are the format `secret-key/1` (`docs/formats.json`): each key sealed with AES-256-GCM under a key derived from the passphrase
+  (PBKDF2-SHA256, 600,000 rounds). They say nothing about the machine.
+- **Restoring stores each key under the new machine's own protection**: a key that DPAPI bound to the old machine or account is re-keyed to this
+  one. A key the ring has is kept, never replaced. The backup's active key becomes the active one only in a ring that has none (`--activate` makes
+  it so in one that has).
 - A wrong passphrase, a changed file or a key moved to another id is refused before anything is stored.
-- **Without a backup** a key file that cannot be read on this machine says so and names the command; if there is no backup the secrets it protected cannot be read, and the way on is to set them again with `secret set` under a new key.
-- Keep the file and the passphrase in different places, and out of git. The secrets themselves can also be exported (`secret export`, under a passphrase) to move a server.
+- **Without a backup** a key file that cannot be read on this machine says so and names the command. The secrets it protected cannot be read, and
+  the way on is to set them again ([configuration.md](configuration.md#keys-key-rings-and-certificates) says what each one costs).
+- Keep the file and the passphrase in different places, and out of git. The secrets themselves can also be exported (`secret export`, under a
+  passphrase) to move a service.
 
 ## Git remotes
 
-A configuration repository is pushed after each commit by `GitRemotePusher`: the commit is made first and never waits for, or fails because of, the remote. A push that fails (the remote down, a refused credential) is recorded with the remote's words, the token taken out, and tried again every 30 seconds; the next successful push carries everything committed meanwhile. The credential is a secret reference read for each push and given to git only through its credential callback: it is not in the remote's address, in `.git/config`, in a log or in a file of the repository (an address with a login in it is refused). `GitRemotePusher.Status` is what a product shows in `health`: the remote, whether a push is pending, when the last one worked, and the last failure. **Not wired yet:** the library is built and tested, but the products (Sync, the serving layer, DbDataStore, the console) do not yet read a `git.remote` setting or show the status in `health`; until they do, set the remote on the repository yourself (`git remote add origin ...`) and push from a schedule of your own.
+The library `GitRemotePusher` (`DbDataKit.Config.Git`) pushes a configuration repository after each commit: the commit is made first and never
+waits for, or fails because of, the remote. A push that fails is recorded with the remote's words, the token taken out, and tried again every 30
+seconds. The credential is a secret reference read for each push and given to git only through its credential callback. No product reads a
+`git.remote` setting yet, so set the remote on the repository yourself (`git remote add origin ...`) and push from a schedule of your own.
 
 ## The recovery drill
 
 Practise this once on a spare machine; the steps are the order that works.
 
-1. **Install** the same version of the suite on the new machine (`docs/releases.md`).
-2. **Restore the secrets key**: `secret key-restore <file>`.
-3. **Restore the state**: create or point the settings at an empty state database, then `state restore --from <folder>`; `state show` lists the modules at this program's versions.
-4. **Restore the definitions**: clone each configuration repository from its remote (the console's repositories, Sync's, the serving layer's, the DbDataStore models'); published definitions can be republished from them.
-5. **Start** the services, **sign in**, open the Health page and read the data you backed up; run `state verify --snapshot <folder> --db` if you want proof.
+1. **Install** the same release of the suite on the new machine (`docs/releases.md`, `docs/host-service.md`).
+2. **Restore the keys** before any service starts: `dbdatakit key import <file>` on a host machine, or `secret key-restore <file>` for each service
+   installed without the host.
+3. **Restore the host folders and volumes** you copied: the settings files, the console's volume with `instances.yaml` and its configuration
+   repository, and an identity home's `dataprotection/`.
+4. **Restore the state**: point the settings at an empty state database, then `state restore --from <folder>` for each service. `state show`
+   lists the modules at this program's versions.
+5. **Start** the services, **sign in**, open the Health page and read the data you backed up. Run `state verify --snapshot <folder> --db` if you
+   want proof.
+6. **Join again** each server whose certificate or volume was not restored: make a new command on the Add a server screen and run it on that server.
 
 A drill that fails at a step is a finding: fix it before you need it.
