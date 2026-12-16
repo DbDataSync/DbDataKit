@@ -37,6 +37,8 @@ switch (args[0])
         return SessionFlagsProbe.Run(args);
     case "client" when args.Length > 1 && args[1] == "front":
         return await Client.FrontAsync(options);
+    case "client" when args.Length > 1 && args[1] == "piece":
+        return await Client.PieceAsync(options);
     case "client" when args.Length > 1 && args[1] == "negotiate":
         return await Client.NegotiateAsync(options);
     default:
