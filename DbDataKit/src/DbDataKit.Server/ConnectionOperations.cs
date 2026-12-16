@@ -20,8 +20,8 @@ public sealed record ConnectionTemplateInput(
     [property: Description("The connection's name: a letter, then letters, digits, '-', '_' and '.'.")] string Name,
     [property: Description("For kind http only: slack, teams, signed or oauth.")] string? Flavor = null);
 
-/// <summary>A starting file for a connection.</summary>
-public sealed record ConnectionTemplate(string Yaml);
+/// <summary>A starting file for a connection, and the reference the console keeps each sign-in secret of it under, by field (what a form writes when a method needs that secret).</summary>
+public sealed record ConnectionTemplate(string Yaml, IReadOnlyDictionary<string, string> SecretReferences);
 
 public sealed record ConnectionFileInput(
     [property: Description("The connection's name; the file's name: must match.")] string Name,
@@ -159,7 +159,7 @@ public sealed class ConnectionOperations(ConsoleConnections connections, McpClie
         if (input.Flavor is { } flavor && (input.Kind != ConnectionKinds.Http || !Flavors.Contains(flavor)))
             throw new OperationFailedException("A flavor is slack, teams, signed or oauth, and goes with kind http.");
         if (!Kinds.Contains(input.Kind)) throw new OperationFailedException($"The console keeps connections of kind {string.Join(", ", Kinds)}.");
-        return new ConnectionTemplate(ConsoleConnections.Template(input.Kind, name, input.Flavor));
+        return new ConnectionTemplate(ConsoleConnections.Template(input.Kind, name, input.Flavor), ConsoleConnections.SecretReferencesOf(name));
     }
 
     private async Task<ConnectionWebhookSplit> SplitAsync(ConnectionWebhookInput input, CancellationToken ct)
