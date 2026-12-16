@@ -94,3 +94,18 @@ program folder over `C:\ProgramData\DbDataKitSpike\program`, and `C:\spike\spike
 session will not start" section) in docs/host-service.md; the 0-of-9 remedy table (remedy.py runs); delete PlatformCalls/SessionStop; CTRHOST-P4;
 run `python3 -I scripts/checks.py --tests`; delete this file when ready.
 Not done: the Windows host program, the Scoop install, the CI job, gateway lab checks 1 to 9, safe.directory, persistent-session test after heavy use.
+
+## Reproduction attempts (interim)
+
+Baseline: today's stop (variant A: Restart-Service, session released); wslc 3.1.0; srv1 restarted before every attempt; one traffic piece alone per attempt
+(`dbdatakit-spike client piece --name P`, driven by `testenv/windows-domain/spike-tools/recipes.py`); "stuck" = the new process's session does not
+start within 120 s (0x800700B7). Counts are stuck / attempts.
+- control, no traffic (`none`): 0 / 2.
+- S15 pieces: signed request through the front plus forged header through it 0 / 2; unsigned request to the published port 0 / 2; forged header to the published port 0 / 2.
+- S17 pieces: gRPC-framed stream through the front (HTTPS, h2) 0 / 2 and straight to the h2c port 0 / 2; 256 MiB over HTTPS/h2 through the front 1 / 2;
+  256 MiB over HTTP/1.1 through the front 1 / 2 (so far); 256 MiB straight from the published port: running.
+- aborted download (8 MiB read, then dropped) through the front 0 / 2 and straight 0 / 2; client holding a keep-alive connection open at the stop 0 / 2.
+- 50 concurrent downloads of 16 MiB (half through the front, half straight): 2 / 2 stuck.
+Next: `many` split into many-front, many-direct and many-h2 with counts of 10 and 50, five attempts each, then a control that passes 5 of 5; then the
+CLI-only repro (`cli-recipe.ps1`: a container in a session made by the wslc compatibility call, two published ports, the same client, `wslc system
+session terminate` with a 180 s limit) to see whether wslc alone hangs; then the best recipe on 3.0.5.

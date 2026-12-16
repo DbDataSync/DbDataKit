@@ -101,7 +101,7 @@ internal static class Client
     public static async Task<int> PieceAsync(Options options)
     {
         var name = options.Get("name") ?? "";
-        var mb = options.Int("mb", 256);
+        var mb = options.Int("mb", name.StartsWith("many", StringComparison.Ordinal) ? 16 : 256);
         var e = new Endpoints { Server = "localhost", FrontHttp = 18480, FrontHttps = 18443, Direct = 18490, DirectH2c = 18491 };
         var handler = new Handler();
         using var client = handler.Make(signIn: false);
@@ -131,12 +131,19 @@ internal static class Client
             case "abort-front": await AbortAsync($"{e.FrontHttpUrl}/svc-a/bytes?mb={mb}"); break;
             case "abort-direct": await AbortAsync($"{e.DirectUrl}/bytes?mb={mb}"); break;
             case "many":
-                await Task.WhenAll(Enumerable.Range(0, 50).Select(async i =>
+            case "many-front":
+            case "many-direct":
+            case "many-h2":
+                // N downloads at once, each on a connection of its own (HTTP/1.1), through the front, straight from the published port, or both
+                var count = options.Int("count", 50);
+                await Task.WhenAll(Enumerable.Range(0, count).Select(async i =>
                 {
                     using var own = new Handler().Make(signIn: false);
-                    await DownloadAsync(own, i % 2 == 0 ? $"{e.FrontHttpUrl}/svc-a/bytes?mb=16" : $"{e.DirectUrl}/bytes?mb=16", HttpVersion.Version11);
+                    var viaFront = name == "many-front" || name == "many-h2" || (name == "many" && i % 2 == 0);
+                    var url = name == "many-h2" ? $"{e.FrontHttpsUrl}/svc-a/bytes?mb={mb}" : viaFront ? $"{e.FrontHttpUrl}/svc-a/bytes?mb={mb}" : $"{e.DirectUrl}/bytes?mb={mb}";
+                    await DownloadAsync(own, url, name == "many-h2" ? HttpVersion.Version20 : HttpVersion.Version11);
                 }));
-                Console.WriteLine("50 downloads");
+                Console.WriteLine($"{count} downloads of {mb} MiB");
                 break;
             case "keepalive": Console.WriteLine(S(await GetJsonAsync(client, $"{e.FrontHttpUrl}/svc-a/echo"), "front.signed")); break;
             default: Console.Error.WriteLine("no piece " + name); return 2;

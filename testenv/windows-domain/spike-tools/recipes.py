@@ -1,4 +1,4 @@
-# usage: recipes.py <label> <reps> <recipe> [<recipe> ...]   (a recipe is a piece name of `dbdatakit-spike client piece`, or NAME+hold for a client that stays connected)
+# usage: recipes.py <label> <reps> <recipe> [<recipe> ...]   (a recipe is a piece name of `dbdatakit-spike client piece`, NAME@COUNT for its --count, or NAME+hold for a client that stays connected)
 # For each recipe and repetition: restart srv1, wait for the service's session, run the one piece of S15/S17 traffic alone, record the TCP connections
 # on the published ports and the front's ports, then end the service the way spike's variant A does (Restart-Service, the session released, no stop
 # switch) and wait up to 120 s for the new process's session. One line per attempt in recipes-<label>.jsonl in $SPIKE_BENCH_OUT: `stuck` is true when
@@ -60,13 +60,15 @@ for recipe in recipes:
         ps("foreach ($f in 'clean-stop.on','linear-stop.on','drain-front.on') { Remove-Item %s$f -EA SilentlyContinue }" % D, 60)
         st = wait_ready(120); old = st.get('pid') if st else None
         name, _, hold = recipe.partition('+')
+        name, _, count = name.partition('@')
+        extra = (' --count ' + count) if count else ''
         t0 = time.time()
         if name != 'none':
             if hold:
-                ps("(Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{CommandLine='%s client piece --name %s --hold 240'}).ReturnValue" % (EXE, name), 60, 1)
+                ps("(Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{CommandLine='%s client piece --name %s%s --hold 240'}).ReturnValue" % (EXE, name, extra), 60, 1)
                 time.sleep(25)
             else:
-                rec['piece'] = ps("& '%s' client piece --name %s 2>&1 | Out-String" % (EXE, name), 330, 1).strip()[:300]
+                rec['piece'] = ps("& '%s' client piece --name %s%s 2>&1 | Out-String" % (EXE, name, extra), 330, 1).strip()[:300]
         rec['piece_s'] = round(time.time() - t0, 1)
         rec['connections'] = ps(CONN, 60, 1).strip()
         ps("(Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{CommandLine='powershell.exe -NoProfile -Command Restart-Service DbDataKitSpike -Force'}).ReturnValue", 60, 1)
