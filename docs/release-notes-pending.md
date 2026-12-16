@@ -1136,7 +1136,7 @@ into the files under it and it could crash. The new files take effect at the pro
   Runner's Packages page or the Gateway's Secrets page (card **Kerberos accounts**), or with `PUT /api/v1/kerberos/accounts/<name>`. The service signs
   in to the domain with the password, which proves it, and keeps a keytab of the account's AES-256 and AES-128 keys in its secret store
   (`dbdatakit:<service>:kerberos:<name>:keytab`, beside the description `...:account` in the format `kerberos-account/1`). The password is not kept.
-  An account with RC4 keys only is refused with what to change in Active Directory. **Check** signs in with the stored key and says whether the
+  An account with only `arcfour-hmac` keys is refused with what to change in Active Directory. **Check** signs in with the stored key and says whether the
   domain still takes it. Each change and each read of a keytab is audited (`kerberos.account.set`, `kerberos.account.delete`,
   `kerberos.keytab.read`). A keytab is written to a file only on memory-backed storage, such as `/dev/shm`. What to do: nothing; no connection signs
   in with an account yet. docs/kerberos.md describes the accounts.

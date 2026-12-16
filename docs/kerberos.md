@@ -43,7 +43,7 @@ The service then:
 5. writes a keytab with an entry for the account and for each service name, and stores it with the account's description;
 6. forgets the password.
 
-The keytab holds AES keys only. An account whose keys the domain makes with RC4 only is refused: set the account's `msDS-SupportedEncryptionTypes`
+The keytab holds AES keys only. An account whose keys the domain makes with the older `arcfour-hmac` type only is refused: set the account's `msDS-SupportedEncryptionTypes`
 to 24 (AES-128 and AES-256) in Active Directory, then set its password again so the domain makes the AES keys.
 
 Entering an account again under the same name replaces it. That is how a new password is entered after the domain changed it: **New password**
@@ -111,7 +111,7 @@ A keytab leaves the store only as a file on memory-backed storage (tmpfs, such a
 `KRB5_KTNAME`, `KRB5_CLIENT_KTNAME` and `KRB5CCNAME` for the program that signs in. The files are overwritten with zeros and deleted when the sign-in
 is done. The service refuses to write a keytab to a folder on disk, and refuses to write one on Windows.
 
-The `krb5.conf` allows the AES types only, so no ticket is asked for or accepted with RC4. It names the KDCs entered, or lets the Kerberos library
+The `krb5.conf` allows the AES types only, so no ticket is asked for or accepted with the older `arcfour-hmac` type. It names the KDCs entered, or lets the Kerberos library
 find them in DNS.
 
 ### Errors and what to do

@@ -206,7 +206,7 @@ The console writes to a remote runner **route by route, as the signed-in person*
 | --- | --- |
 | viewer | the reads, `HEAD` and `GET artifacts`, `GET definitions/integration/{name}/versions/{n}` (what a promotion reads) |
 | operator | run, pause, resume, `PUT .../owner` |
-| admin | the package life cycle, `PUT artifacts`, `PUT definitions`, `PUT bindings`, `PUT settings/require_signatures`, `PUT .../labels`, `PUT trust/integration/keys` and `POST trust/integration/{key id}/revoke`, `POST outbound/check` and `PUT outbound` |
+| admin | the package life cycle, `PUT artifacts`, `PUT definitions`, `PUT bindings`, `PUT settings/require_signatures`, `PUT .../labels`, `PUT trust/integration/keys` and `POST trust/integration/{key id}/revoke`, `POST outbound/check` and `PUT outbound`, and every call of `kerberos/accounts` (reads included, since an account names the domain's service accounts) |
 
 A publisher is also accepted where the runner accepts one. There is no blanket PUT or HEAD pass: a call that is not a row (a product's report of decisions, a webhook, any other path or method) is refused with "the console relays only its management calls". The token the relay signs carries the signed-in person's roles (never a console or service identity). The relay refuses before the runner is asked, with "This needs the <role> role on <server>, and you hold <roles> there", and the runner checks the same roles again from the token. The console's person holds admin, never publisher, and admin is not limited by owner. An upload has its own limits (no Kestrel body limit, 30 minutes, the runner's cap decides).
 

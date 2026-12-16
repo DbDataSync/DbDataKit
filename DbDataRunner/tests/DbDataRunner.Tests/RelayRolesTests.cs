@@ -40,6 +40,8 @@ public sealed class RelayRolesTests
         { "PUT", "/api/v1/settings/require_signatures", ServerRole.Admin }, { "PUT", "/api/v1/settings/require_trial_run", ServerRole.Admin }, { "PUT", $"/api/v1/instances/{Instance}/labels", ServerRole.Admin },
         { "PUT", "/api/v1/trust/integration/keys", ServerRole.Admin }, { "POST", "/api/v1/trust/integration/0123456789abcdef/revoke", ServerRole.Admin },
         { "GET", "/api/v1/outbound", ServerRole.Viewer }, { "POST", "/api/v1/outbound/check", ServerRole.Admin }, { "PUT", "/api/v1/outbound", ServerRole.Admin },
+        { "GET", "/api/v1/kerberos/accounts", ServerRole.Admin }, { "GET", "/api/v1/kerberos/accounts/etl", ServerRole.Admin }, { "PUT", "/api/v1/kerberos/accounts/etl", ServerRole.Admin },
+        { "DELETE", "/api/v1/kerberos/accounts/etl", ServerRole.Admin }, { "POST", "/api/v1/kerberos/accounts/etl/check", ServerRole.Admin },
     };
 
     private static object? BodyOf(string method, string path) => method switch
@@ -51,6 +53,7 @@ public sealed class RelayRolesTests
         "PUT" when path.EndsWith("/owner", StringComparison.Ordinal) => new { owner = "runner", reason = "relay roles test" },
         "PUT" when path.EndsWith("/trust/integration/keys", StringComparison.Ordinal) => new { public_key = "AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA", label = "relay roles test" },   // the API reads the key before it checks the role
         "PUT" when path.EndsWith("/outbound", StringComparison.Ordinal) => new { entries = (string[]?)null },
+        "PUT" when path.Contains("/kerberos/accounts/", StringComparison.Ordinal) => new { account = "svc-etl", domain = "corp.example.invalid", password = "relay roles test", kdcs = new[] { "127.0.0.1:1" } },
         "POST" => new { channel = "dev" },
         _ => null,
     };
