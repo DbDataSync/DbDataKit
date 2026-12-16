@@ -136,7 +136,7 @@ public static class GatewayListeners
             }
             var temp = settingsFile + "." + Guid.NewGuid().ToString("N")[..8] + ".tmp";
             File.WriteAllText(temp, text, new UTF8Encoding(false));
-            ConfigFileReplace.Replace(temp, settingsFile);
+            DbDataKit.Config.Git.ConfigFileReplace.Replace(temp, settingsFile);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
