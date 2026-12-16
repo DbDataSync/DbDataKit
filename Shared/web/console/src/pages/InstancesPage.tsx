@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ErrorBanner, Field, useIsAdmin } from '@dbdatakit/shell'
+import { ErrorBanner, Field, request, useIsAdmin } from '@dbdatakit/shell'
 import { consoleApi, instancesKey, type InstanceSummary } from '../api'
 import { PendingServers } from './PendingServers'
 import { Link } from 'react-router-dom'
@@ -8,6 +8,7 @@ import { ConsoleShell } from '../ConsoleShell'
 import { linkDone, linkPurpose, linkableServers } from '../linkServers'
 import { offersState } from '../stateApi'
 import { availableKey, upgradeApi } from '../upgradeApi'
+import { certificateLine, listedFingerprints, ownCertificateLine, type OwnCertificate } from '../certificates'
 
 const COLUMNS = '1.4fr 1.4fr 1.8fr 2fr 1fr'
 
@@ -62,6 +63,8 @@ export function InstancesPage() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: instancesKey }),
   })
 
+  // this console's own certificate, which it renews the way it renews the servers'
+  const own = useQuery({ queryKey: ['console', 'certificate'], queryFn: () => request<OwnCertificate>('/api/v1/certificate'), enabled: isAdmin, refetchInterval: 60_000, retry: false })
   const reachable = (instances.data ?? []).filter((i) => i.reachable)
   const linkers = linkableServers(reachable)
   const gateways = reachable.filter((i) => i.product === 'dbdatakit-gateway')
@@ -80,7 +83,7 @@ export function InstancesPage() {
       <div className="pane" data-testid="instances-page">
         <div className="page-head">
           <h1 className="page-title">Servers</h1>
-          <span className="page-note">The DbData servers this console manages. <Link to="/add-server" data-testid="instances-add-server-link">Add a server</Link> makes the command a server joins with; a server can also be paired with a code its administrator makes (<span className="mono">server pair</span>). Either way the console pins its certificate.</span>
+          <span className="page-note">The DbData servers this console manages. <Link to="/add-server" data-testid="instances-add-server-link">Add a server</Link> makes the command a server joins with; a server can also be paired with a code its administrator makes (<span className="mono">server pair</span>). Either way the console trusts its certificate, and renews it in the days before it ends.</span>
         </div>
 
         <ErrorBanner error={instances.error ?? forget.error} />
@@ -90,6 +93,16 @@ export function InstancesPage() {
         <div className="page-note" style={{ marginBottom: 10 }}>
           <Link to="/state/console" data-testid="console-state-link">This console&apos;s own state</Link> (read-only here: its move is the command line). <Link to="/upgrades" data-testid="upgrades-link">Upgrades</Link>: what is available and upgrading a server.
         </div>
+
+        {own.data && (() => {
+          const line = ownCertificateLine(own.data)
+          return (
+            <div className="page-note" style={{ marginBottom: 10 }} data-testid="console-certificate">
+              {line.text}
+              {line.warning && <div data-testid="console-certificate-warning" data-tone="warn">{line.warning}</div>}
+            </div>
+          )
+        })()}
 
         <div className="card flush" data-testid="instances-table">
           <div className="grid-head" style={{ gridTemplateColumns: COLUMNS, gap: 14 }}>
@@ -111,6 +124,13 @@ export function InstancesPage() {
                       ? <div className="hint" data-testid="instance-newer" data-outside={row.outsideAfterRelease ? 'true' : 'false'}>Newer available: {row.newest}{row.outsideAfterRelease ? ' (outside N-1 after this release)' : ''}</div>
                       : null
                   })()}
+                  {certificateLine(instance.certificate) && (
+                    <details className="hint" data-testid="instance-certificate">
+                      <summary>{certificateLine(instance.certificate)}</summary>
+                      <ul className="mono" data-testid="instance-certificate-listed">{listedFingerprints(instance.certificate).map((line) => <li key={line}>{line}</li>)}</ul>
+                    </details>
+                  )}
+                  {instance.certificate?.warning && <div data-testid="instance-certificate-warning" data-tone="warn">{instance.certificate.warning}</div>}
                 </span>
                 <span className="mono">{instance.url}</span>
                 <span className="row" style={{ gap: 8 }}>
