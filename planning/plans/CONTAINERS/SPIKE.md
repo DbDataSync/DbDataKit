@@ -312,6 +312,35 @@ raw records and the harness are in the owner's lab folder (`results-2026-12-15/w
   running, or a container taking more memory than the session has.** Three repetitions or five are too few to say that the S25 rate rose.
 - The S04 runs that hang leave the old session's `vmwp.exe` alive and WSLService unable to stop; a restart of Windows frees it, as on 3.0.5.
 
+## What this means for the host service (from the lab)
+
+What the host service has to deal with on Windows Server 2025, from the lab's runs on wslc 3.0.5 and 3.1.0. These are findings; the tasks they touch are
+named at the end of "What the lab found (domain)".
+
+- **A killed service process can leave its session stuck until Windows restarts.** After the process is killed in a session that has been in use, the
+  new process is refused the session name (`0x800700B7`) and retries without end: about 57 attempts in 7 minutes, then the same until someone stops
+  it. The old session's `vmwp.exe` stays alive, and WSLService can stay in `StopPending` when asked to stop. Waiting did not free the name, and
+  restarting WSLService did not, because it did not stop. A restart of Windows freed it. Other remedies (ending `vmwp.exe`, stopping WSLService by
+  force) were not tried. CTRHOST-2's plan to wait for the name and then restart WSLService does not recover this case. On wslc 3.0.5 the case came up
+  in 5 of 5 runs after the checks S02 to S17, and in 4 of 5 on 3.1.0.
+- **WSL is installed from its MSI on Windows Server 2025.** On a fresh Server 2025 `wsl.exe` is a stub, and `wsl.exe --install --no-distribution` answers
+  "The Windows Subsystem for Linux is not installed." Both Windows features, `Microsoft-Windows-Subsystem-Linux` and `VirtualMachinePlatform`, are
+  off until something enables them, and WSL itself comes from the MSI of github.com/microsoft/WSL (`wsl.3.0.5.0.x64.msi`, 368 MB; `wsl.3.1.0.0.x64.msi`
+  installs over 3.0.5 and needs a restart). `winget` fails to open its package index on this build (`0x8a15000f`). The host service's install has to do
+  these steps itself.
+- **The ports wslc publishes are reachable from the host's loopback only,** and a `netsh interface portproxy` rule on one of them stops the service's
+  session from starting (`0x8007271D`, a failed attempt leaves a `wslcsession` process each time). Other machines reach a service through the front.
+- **A container reaches the host through the session's host name (`spike-host`), not through the host's own name.** Services of the suite that run on the
+  same machine as the host service (SQL Server for the state, a Gateway's data source) are reached through that name, or have to be on another machine.
+- **A host folder is slow for small files.** 500 files of 1 KiB took 1411 ms to write and 542 ms to read in a mounted host folder, against 115 ms and
+  8 ms on a volume (S08); every file shows as owner root with mode 777, and Windows sees what the container writes as owned by the service's account.
+- **The Negotiate endpoint's `NullReferenceException`.** ASP.NET Core's Negotiate handler throws in `LdapAdapter.RetrieveClaimsAsync` when the LDAP lookup
+  of the person's groups fails or finds nothing to read, and answers 500 with no body. The owner reports it as a known problem of recent ASP.NET Core
+  releases that needs a custom shim in the suite's own code or a patch from Microsoft. In the lab it showed under wslc and, for the service account's
+  own sign-in, under Docker. Reading LDAP from the domain's name instead of a domain controller's name is the lab's untested explanation of the wslc case.
+- **Repeating a check.** `testenv/windows-domain/spike-tools/` has the scripts that repeat a check with a restart of `srv1` between runs (the lab's
+  README, "Repeat a check"). S04 hangs only after the checks that use the session have run, so it has to be repeated with them.
+
 ## What the results decide
 
 - The choice between a volume and a host folder per run (CTRSANDBOX-2).

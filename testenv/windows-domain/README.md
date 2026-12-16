@@ -330,6 +330,33 @@ srv2    desktop  domain_member      4     8192       100      21       host-pass
 `--dir` keeps a second lab apart from the first: `lab.sh --dir ~/labs/second init`. Give the second lab its own `NETWORK_NAME`,
 `NETWORK_BRIDGE`, `NETWORK_PREFIX`, `POOL_NAME` and `POOL_PATH` before you build it.
 
+## Repeat a check
+
+`.\spike.ps1 run` asks for the service account's password at the console, so it cannot run over a plain WinRM command. The scripts in `spike-tools/`
+run a phase as a scheduled task of `LAB\Administrator` on `srv1` and answer that prompt from `secrets.yml`. They need `pywinrm` (installed in step 2)
+and read the lab's folder from `LAB_DIR`:
+
+```
+export LAB_DIR=~/.local/share/dbdatakit-lab
+python3 -I testenv/windows-domain/spike-tools/spiketask.py start 192.168.150.20 run -Only "'S05'"
+python3 -I testenv/windows-domain/spike-tools/spiketask.py wait 192.168.150.20 run 300
+python3 -I testenv/windows-domain/spike-tools/spiketask.py log 192.168.150.20 run 40
+```
+
+`bench.py` repeats one check: it restarts `srv1`, waits for the service's session, runs the check, and writes one line per repetition to
+`bench-<label>.jsonl` in `SPIKE_BENCH_OUT` (the current folder when it is not set). A run that does not finish in seven minutes counts as hung, and its
+line holds the state of the service. S04 hangs only after the checks that use the session have run, so repeat it with them:
+
+```
+SPIKE_BENCH_OUT=~/bench python3 -I testenv/windows-domain/spike-tools/bench.py wslc305 \
+  "S04:S02,S06,S07,S08,S09,S10,S11,S13,S14,S15,S17,S04" 5
+python3 -I testenv/windows-domain/spike-tools/summ.py wslc305
+```
+
+Run it in the background (`nohup`): five hung repetitions take about 45 minutes. To compare wslc versions, install the other version's MSI on `srv1`,
+restart it, run `.\spike.ps1 install`, and repeat. `sessions-left.json` in `C:\ProgramData\DbDataKitSpike` survives a restart of Windows and keeps S05
+from restarting WSLService; move it aside before repeating S05.
+
 ## The parts
 
 | File | What it does |
@@ -339,6 +366,7 @@ srv2    desktop  domain_member      4     8192       100      21       host-pass
 | `packer/guest/` | The scripts the image build runs inside Windows: the first sign-in, the virtio and QEMU guest tools, Windows Update, sysprep |
 | `ansible/site.yml` | Runs each role on the VMs whose role or feature names it |
 | `ansible/spike.yml` | Copies the spike package to the VMs with the features `spike` and `spike_remote` |
+| `spike-tools/` | Python scripts that run a spike phase as a scheduled task on `srv1` (`spiketask.py`) and repeat one check with a restart of `srv1` before each run, recording whether it hung (`bench.py`, `summ.py`) |
 
 Each role of the playbook works on its own, so another playbook can use it on VMs made from the same image:
 
