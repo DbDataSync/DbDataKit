@@ -434,7 +434,7 @@ class HostServiceInstallTests(DistTestCase):
     the zip; a system install on Linux then writes host.yaml and the unit (dist/tests/host-install-e2e.sh runs that part on a machine with systemd)."""
 
     HOST = dict(META, product="hoster", displayName="Hoster", platforms={"linux-x64": {"exe": "hoster"}}, hostService=True)
-    IMAGES = json.dumps({"schema": "release-images/2", "images": {}}).encode()
+    IMAGES = json.dumps({"schema": "release-images/3", "images": {}}).encode()
 
     @classmethod
     def setUpClass(cls):

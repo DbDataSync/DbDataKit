@@ -366,7 +366,7 @@ public sealed class HostProgramTests : IDisposable
         return (code, output.ToString(), error.ToString());
     }
 
-    private string Images(string? runner = null, string schema = "release-images/2")
+    private string Images(string? runner = null, string schema = "release-images/3")
     {
         var path = Path.Combine(root, "images.json");
         File.WriteAllText(path, $$"""
@@ -380,6 +380,7 @@ public sealed class HostProgramTests : IDisposable
                 "runner": "{{runner ?? "ghcr.io/example/dbdatakit-runner@" + Digest}}",
                 "workspace": "ghcr.io/example/dbdatakit-workspace@{{Digest}}",
                 "runtime": "ghcr.io/example/dbdatakit-runtime@{{Digest}}",
+                "egress": "ghcr.io/example/dbdatakit-egress@{{Digest}}",
                 "state": "docker.io/library/postgres@{{Digest}}"
               }
             }
@@ -434,9 +435,9 @@ public sealed class HostProgramTests : IDisposable
         Assert.Contains("`images.runner` is 'ghcr.io/example/dbdatakit-runner:latest', which is not an image named by its digest", error);
         Assert.False(File.Exists(path));
 
-        (code, _, error) = await Run("settings", "init", "--images", Images(schema: "release-images/1"), "--settings", path);
+        (code, _, error) = await Run("settings", "init", "--images", Images(schema: "release-images/2"), "--settings", path);
         Assert.Equal(1, code);
-        Assert.Contains("images.json: `schema` is 'release-images/1', and this host reads release-images/2.", error);
+        Assert.Contains("images.json: `schema` is 'release-images/2', and this host reads release-images/3.", error);
 
         // a release that names no state image
         var images = Images();

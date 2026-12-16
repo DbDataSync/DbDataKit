@@ -1,0 +1,28 @@
+# The egress image: the one way out of the internal networks when the host service's setting `network` is `gateway`. Ubuntu with nftables, which
+# forwards a service's connections only to the addresses and ports on its list, dnsmasq, which answers a service only the names on its list and puts
+# each address it answers into that list's nftables set, and iproute2; the host service runs its script, dist/images/egress/dbdatakit-egress, as the
+# container's command (`serve`) and gives it the lists through `dbdatakit-egress apply`. It runs as root with the capability NET_ADMIN alone, which
+# the host service sets when it starts the container; no file keeps its setuid or setgid bit.
+# Design: docs/host-service.md#the-gateway-network
+# Built from the root of the repository:
+#   docker build -f dist/images/Dockerfile.egress -t dbdatakit-egress:dev .
+# The packages (APT_PACKAGES) are installed by scripts/apt-install.sh from .apt-archives/images-egress when CI saved them there
+# (.github/actions/apt-cache fills it from the stage apt-archives below), and from the package mirror with retries otherwise. docs/ci-lessons.md,
+# "Package mirror outages".
+ARG EGRESS_BASE=ubuntu:24.04@sha256:71ce974fca8456629225ce15108a7d8907a5a24da3afc1d45936d043dbf0d8eb
+ARG APT_PACKAGES="nftables dnsmasq-base iproute2"
+
+# The saved packages, as files: `docker build -f dist/images/Dockerfile.egress --target apt-archives --output type=local,dest=.apt-archives/images-egress .`
+FROM ${EGRESS_BASE} AS apt-fill
+ARG APT_PACKAGES
+RUN --mount=type=bind,source=scripts/apt-install.sh,target=/tmp/apt-install.sh bash /tmp/apt-install.sh --fill /out $APT_PACKAGES
+FROM scratch AS apt-archives
+COPY --from=apt-fill /out /
+
+FROM ${EGRESS_BASE}
+ARG APT_PACKAGES
+# The whole build context is mounted, not copied: the saved packages are no layer of the image, and a context without them is not an error.
+RUN --mount=type=bind,target=/ctx bash /ctx/scripts/apt-install.sh --archives /ctx/.apt-archives/images-egress --clean $APT_PACKAGES \
+ && install -m 0755 /ctx/dist/images/egress/dbdatakit-egress /usr/local/bin/dbdatakit-egress \
+ && find / -xdev -type f -perm /6000 -exec chmod ug-s {} +
+CMD ["dbdatakit-egress", "serve"]

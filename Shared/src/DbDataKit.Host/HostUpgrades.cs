@@ -121,7 +121,7 @@ public sealed class HostUpgrades(HostSettings settings, string settingsPath, ISe
                 return Error(e.Message);
             }
             var changes = upgrade.Changes(release);
-            if (changes.Count == 0 && release.Runtime == current.Runtime) return Error($"the services run the images of release {release.Version} already");
+            if (changes.Count == 0 && release.Runtime == current.Runtime && !upgrade.EgressChanges(release)) return Error($"the services run the images of release {release.Version} already");
             if (!Start("release", release.Version, ct => upgrade.CheckImagesAsync(release, ct), async ct => await upgrade.UpgradeAsync(release, null, ct)))
                 return Error("the host runs another piece of work; ask again once it has ended");
             return new JsonObject
