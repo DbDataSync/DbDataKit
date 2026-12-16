@@ -173,47 +173,70 @@ An install without `--system`, or on another system than Linux, puts the program
 ## Signed releases
 
 Every release of the host service carries an attestation, `release.sigstore.json`. It is a Sigstore bundle that the suite's release workflow
-signs while it builds the release, with the identity GitHub gives that workflow:
+signs while it builds the release, with the identity GitHub gives that workflow at the ref it runs on:
 
 ```
 https://github.com/DbDataSync/DbDataKit/.github/workflows/suite-release.yml@refs/heads/main
+https://github.com/DbDataSync/DbDataKit/.github/workflows/suite-release.yml@refs/tags/dbdatakit/v2026.12.14.1200
 ```
 
-The attestation names the SHA-256 of the release's zip, `images.json` and `SHA256SUMS`, and the digest of every image `images.json` names. A
-person who changes one of these files, or an image in the registry, cannot change the attestation to match, so the install and the host refuse
-the change.
+The host trusts that workflow on two kinds of ref:
+
+- `refs/heads/main`: a release, a beta or a snapshot of `main`.
+- `refs/tags/dbdatakit/v*`: the host's version tags, which every release creates. Running the workflow from the tag of an older release releases
+  that release's commit again, for example to rebuild it with newer base images:
+  `gh workflow run suite-release.yml --ref dbdatakit/v2026.12.14.1200`.
+
+The workflow releases the commit it runs at and no other.
+
+The attestation names the SHA-256 of the release's zip, `images.json` and `SHA256SUMS`, and the digest of every image `images.json` names. Its
+certificate also names the commit the workflow ran at. A person who changes one of these files, or an image in the registry, cannot change the
+attestation to match, so the install and the host refuse the change.
 
 The host service checks it before it uses a release:
 
-- `install.sh` checks the attestation, and that it names the zip, `images.json` and `SHA256SUMS`, before it copies anything. It needs `openssl`.
+- `install.sh` checks the attestation, and that it names the zip, `images.json` and `SHA256SUMS`, before it copies anything.
 - `dbdatakit upgrade` and an upgrade from the console check the attestation beside `images.json`, and that it names every image of the release,
   before they pull an image.
 - `dbdatakit serve` pulls an image the machine does not hold only when an attestation the host keeps names its digest. Those attestations are the
   installed release's, in `/opt/dbdatakit/release`, and each release an upgrade from the console fetched, in `/etc/dbdatakit/releases/`.
 
-The check has three parts:
+The check has five parts:
 
-1. The attestation's certificate was issued by Sigstore's certificate authority (Fulcio) to the workflow above, for a token of GitHub Actions
+1. The attestation's certificate was issued by Sigstore's certificate authority (Fulcio) to the release workflow, for a token of GitHub Actions
    (`https://token.actions.githubusercontent.com`).
-2. Sigstore's transparency log (Rekor) or a timestamp authority recorded the signature while the certificate was valid. The certificate is valid for
+2. The certificate's ref (Fulcio's extension Source Repository Ref) is the ref in the workflow's identity, and it is `main` or a version tag of the
+   host, or the certificate's commit is one the machine lists (below).
+3. Sigstore's transparency log (Rekor) or a timestamp authority recorded the signature while the certificate was valid. The certificate is valid for
    ten minutes, so the record shows the workflow signed during its run.
-3. The signature covers the list of file hashes and image digests.
+4. The signature covers the list of file hashes and image digests.
+5. The commit `images.json` records is the certificate's commit (Fulcio's extension Source Repository Digest), so the release is the one that run
+   built.
 
-The workflow identity and Sigstore's public keys are in the program, and `install.sh` carries the same. They come from `dist/release-trust.json`
-in the repository, so a program of one release checks the releases after it with the keys it was built with.
+The workflow, its refs, the OIDs of Fulcio's extensions and Sigstore's public keys are in the program, and `install.sh` carries the same. They come
+from `dist/release-trust.json` in the repository, so a program of one release checks the releases after it with the keys it was built with.
 
-A refused release names the file and the identity the host trusts:
+`install.sh` checks parts 1, 2, 4 and 5 and the chain of the certificate with `openssl`, which the install of the host service requires. For part 3
+it checks the transparency log's signed entry timestamp (a log of Rekor version 1, where GitHub's attestations are logged) or the timestamp
+authority's token (a log of Rekor version 2). It does not walk the Merkle inclusion proof of a Rekor version 2 entry. The program the install puts in
+place checks that proof at each upgrade and with `dbdatakit release check`. A machine without `openssl` stops the install before it copies anything:
+
+```
+error: openssl is required to check the release's attestation.
+```
+
+A refused release names the file and what the host trusts:
 
 ```
 $ sudo dbdatakit upgrade --images /opt/dbdatakit/release/images.json
-dbdatakit: /opt/dbdatakit/release/images.json has the SHA-256 4f1c..., which the release's attestation /opt/dbdatakit/release/release.sigstore.json does not name: the file is not the one https://github.com/DbDataSync/DbDataKit/.github/workflows/suite-release.yml@refs/heads/main made. The host upgrades nothing.
+dbdatakit: /opt/dbdatakit/release/images.json has the SHA-256 4f1c..., which the release's attestation /opt/dbdatakit/release/release.sigstore.json does not name: the file is not the one https://github.com/DbDataSync/DbDataKit/.github/workflows/suite-release.yml on refs/heads/main or refs/tags/dbdatakit/v* made. The host upgrades nothing.
 ```
 
-`dbdatakit release check` prints what the attestation of a release folder names:
+`dbdatakit release check` prints who signed a release folder's attestation, at which commit, and what it names:
 
 ```
 $ dbdatakit release check
-/opt/dbdatakit/release/release.sigstore.json: attested by https://github.com/DbDataSync/DbDataKit/.github/workflows/suite-release.yml@refs/heads/main.
+/opt/dbdatakit/release/release.sigstore.json: attested by https://github.com/DbDataSync/DbDataKit/.github/workflows/suite-release.yml@refs/heads/main at the commit 26d16513386ffaa790b1c32f927544f1322e4194 (https://github.com/DbDataSync/DbDataKit/commit/26d16513386ffaa790b1c32f927544f1322e4194).
 SHA256SUMS                               attested
 dbdatakit-v2026.12.14.1200-linux-x64.zip attested
 images.json                              attested
@@ -224,22 +247,75 @@ console                                  ghcr.io/example/dbdatakit-console@sha25
 Some releases have no attestation the host trusts, and the host refuses them:
 
 - A dry run of the release workflow publishes nothing and signs nothing.
-- A snapshot of a branch other than `main` is signed with that branch's identity.
+- A snapshot of a branch other than `main` is signed with that branch's identity. A machine that lists its commit accepts it (below).
 - A release built in a fork is signed with the fork's identity.
 
-To run an image no release attests, such as an image you built, pull it on the machine yourself (`docker pull <image>`) and name it in `host.yaml`.
-The host starts an image the machine holds without checking it; it checks only what it pulls.
+### Trusting a branch's release on a test machine
+
+A team that tests a snapshot of a feature branch on a test machine lists the snapshot's commit on that machine. With the list, the machine also
+trusts the release workflow on any ref of the repository, but only at a listed commit. A machine with no list trusts `main` and the version tags
+alone.
+
+The list is `trusted_release_commits` in `host.yaml`, full commit ids:
+
+```yaml
+trusted_release_commits:
+  - 0123456789abcdef0123456789abcdef01234567
+```
+
+`install.sh --trust-release-commit <commit>` accepts the snapshot at install, and a new `host.yaml` lists the commit, so the host also pulls the
+snapshot's images. Repeat the option for several commits. When `host.yaml` is there already and does not list the commit, the install says so and
+prints the line to add.
+
+```
+$ sudo ./install.sh --system --version 2026.12.16.1400-snapshot.g0123456 --trust-release-commit 0123456789abcdef0123456789abcdef01234567
+The release's attestation names dbdatakit-v2026.12.16.1400-snapshot.g0123456-linux-x64.zip, images.json and SHA256SUMS, signed by https://github.com/DbDataSync/DbDataKit/.github/workflows/suite-release.yml at the commit 0123456789abcdef0123456789abcdef01234567 (https://github.com/DbDataSync/DbDataKit/commit/0123456789abcdef0123456789abcdef01234567), which --trust-release-commit lists.
+```
+
+Without the option the install stops and names the commit to list:
+
+```
+error: the release's attestation does not check: it was signed by https://github.com/DbDataSync/DbDataKit/.github/workflows/suite-release.yml@refs/heads/feature-x at the commit 0123456789abcdef0123456789abcdef01234567, and the host trusts that workflow only on refs/heads/main or refs/tags/dbdatakit/v*. A machine meant to run this release is installed with --trust-release-commit 0123456789abcdef0123456789abcdef01234567. ...
+```
+
+`dbdatakit status` and the console's posture page show the listed commits, so the extra trust is visible on the machine and in the console.
+
+### The release a machine runs
+
+`dbdatakit status` names the release the services run and the commit it was built from, with a link to the commit on GitHub. It is the release
+the host holds, in `/opt/dbdatakit/release` or `/etc/dbdatakit/releases/`, whose `images.json` names every service's image in `host.yaml`. The
+console's posture page shows the same, and the commit of each upgrade, its way back and the last upgrade's outcome.
+
+```
+$ sudo dbdatakit status
+release    2026.12.14.1200, built from the commit 26d16513386ffaa790b1c32f927544f1322e4194 (https://github.com/DbDataSync/DbDataKit/commit/26d16513386ffaa790b1c32f927544f1322e4194)
+console    running, healthy
+gateway    running, healthy
+runner     running, healthy
+workspace  running, healthy
+state      running
+```
+
+### Images you build yourself
+
+To run an image no release attests, such as an image you built, put it on the machine yourself (`docker pull <image>`, or build it there) and name
+it in `host.yaml`. The host checks only what it pulls, and starts an image the machine holds as it is. Whoever can put an image on the machine
+already holds the container platform's socket, which is root there, so a check of held images would stop no one. The host still stops a registry or
+a mirror from handing it an image no release names.
+
+`dbdatakit status` and the console's posture page mark each running service whose image no release the host holds attests, such as
+`unreleased console build` or `unreleased Runner build`, so a person sees which services run a build of their own.
 
 ## Run it
 
 ```
 dbdatakit serve  [--settings <file>]     # starts the services, then watches them until it is stopped
 dbdatakit check  [--settings <file>]     # checks the settings and that the platform answers, then exits
-dbdatakit status [--settings <file>]     # prints each service's container, whether it runs and its health
+dbdatakit status [--settings <file>]     # prints the release the services run, then each service's container, whether it runs and its health
 dbdatakit key export <file> [--settings <file>]   # writes the host's master key, sealed under a passphrase
 dbdatakit key import <file> [--settings <file>]   # reads a master key another host exported
 dbdatakit service unit [--settings <file>]        # prints the host service's systemd unit
-dbdatakit settings init --images <images.json> [--state-database postgres|none] [--settings <file>]   # writes the settings file for a release's images, when there is none
+dbdatakit settings init --images <images.json> [--state-database postgres|none] [--trusted-release-commit <commit>]... [--settings <file>]   # writes the settings file for a release's images, when there is none
 dbdatakit state logins [<service>] --admin <login> [--settings <file>]   # makes each service's login on an external server through an administrator's login
 dbdatakit state grants [<service>] [--settings <file>]     # prints the statements that make each service's login on an external server
 dbdatakit state password <service> [--settings <file>]     # stores a login's password, read from standard input, in its service's store
@@ -247,7 +323,7 @@ dbdatakit state reset <service> [--admin <login>] [--settings <file>]   # gives 
 dbdatakit upgrade --images <images.json> [--admin <login>] [--settings <file>]   # upgrades the services to a release's images, with a way back
 dbdatakit upgrade rollback [--admin <login>] [--settings <file>]   # goes back to the images, the state and the host folders of before the upgrade
 dbdatakit upgrade finish [--admin <login>] [--settings <file>]     # keeps the upgrade and drops its way back
-dbdatakit release check [<folder>]       # checks a release's files and images against its attestation (default: /opt/dbdatakit/release)
+dbdatakit release check [<folder>] [--settings <file>]   # checks a release's files and images against its attestation (default: /opt/dbdatakit/release)
 ```
 
 Every command reads `/etc/dbdatakit/host.yaml` unless `--settings` names another file. The host service runs as root, since the platform's socket
@@ -282,6 +358,7 @@ releases: https://github.com/DbDataSync/DbDataKit/releases/download   # where th
 network: relay                          # or gateway: each service reaches only what its outbound list names
 egress: ghcr.io/example/dbdatakit-egress@sha256:<digest>     # the image of the egress sidecar, which network: gateway starts
 master_key: file                        # or tpm: the master key sealed to the machine's TPM
+trusted_release_commits: []             # further commits whose releases this machine trusts from any branch
 services:
   console:
     image: ghcr.io/example/dbdatakit-console@sha256:<digest>
@@ -322,6 +399,9 @@ state:                                  # the state database of every service ("
 - `master_key` says how the host keeps its master key ([The master key sealed to the TPM](#the-master-key-sealed-to-the-tpm)). `file`, the
   default, keeps it in a file only root can read. `tpm` seals that file to the machine's TPM 2.0 with `systemd-creds`. Any other value stops the
   host, naming the line.
+- `trusted_release_commits` lists full commit ids whose releases this machine trusts from any branch, such as a snapshot on a test machine
+  ([Trusting a branch's release on a test machine](#trusting-a-branchs-release-on-a-test-machine)). Without it, the host trusts releases of `main`
+  and of its version tags alone. A value that is not 40 hex digits stops the host, naming the line.
 - `platform`, `folders`, `watch_seconds`, `releases`, `network` and `master_key` are optional and have the defaults shown.
 - `state` is optional. It names the database every service keeps its state in ([The state database](#the-state-database)). Without it, each
   service's own settings file names its database.

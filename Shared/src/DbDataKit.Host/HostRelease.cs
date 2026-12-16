@@ -5,7 +5,8 @@ namespace DbDataKit.Host;
 /// <summary>
 /// The checks the host makes of a release before it upgrades to it, by itself and whoever asked: the release's attestation
 /// (<see cref="ReleaseTrust.BundleFile"/>, beside its <c>images.json</c>) must check against the suite's trust and name the SHA-256 of
-/// <c>images.json</c> and of <c>SHA256SUMS</c>; <c>images.json</c> must be listed with its own hash in <c>SHA256SUMS</c>; and each image must be one
+/// <c>images.json</c> and of <c>SHA256SUMS</c>; the commit <c>images.json</c> records must be the commit the workflow ran at, as the attestation's
+/// certificate says; <c>images.json</c> must be listed with its own hash in <c>SHA256SUMS</c>; and each image must be one
 /// the attestation names by its digest, the one the platform holds after the pull. Anything that does not match stops the upgrade before a
 /// container is stopped.
 /// Design: docs/host-service.md#signed-releases
@@ -30,16 +31,16 @@ public static class HostRelease
         var bundle = Path.Combine(folder, ReleaseTrust.BundleFile);
         if (!File.Exists(full)) throw new HostSettingsException($"{full}: the release's image list is not there.");
         if (!File.Exists(bundle))
-            throw new HostSettingsException($"{full}: the release's attestation {ReleaseTrust.BundleFile} is not beside it, so the host cannot tell that {trust.Signer.Identity} made the release; put the release's {ReleaseTrust.BundleFile} in {folder}. The host upgrades nothing.");
+            throw new HostSettingsException($"{full}: the release's attestation {ReleaseTrust.BundleFile} is not beside it, so the host cannot tell that {trust.Describe()} made the release; put the release's {ReleaseTrust.BundleFile} in {folder}. The host upgrades nothing.");
         var attested = ReleaseAttestation.Verify(bundle, trust);
         var actual = Hash(full);
         if (!attested.Names(actual))
-            throw new HostSettingsException($"{full} has the SHA-256 {actual}, which the release's attestation {bundle} does not name: the file is not the one {trust.Signer.Identity} made. The host upgrades nothing.");
+            throw new HostSettingsException($"{full} has the SHA-256 {actual}, which the release's attestation {bundle} does not name: the file is not the one {trust.Describe()} made. The host upgrades nothing.");
         if (!File.Exists(sums))
             throw new HostSettingsException($"{full}: the release's {SumsFile} is not beside it, so the host cannot check the file; put the release's {SumsFile} in {folder}.");
         var sumsHash = Hash(sums);
         if (!attested.Names(sumsHash))
-            throw new HostSettingsException($"{sums} has the SHA-256 {sumsHash}, which the release's attestation {bundle} does not name: the file is not the one {trust.Signer.Identity} made. The host upgrades nothing.");
+            throw new HostSettingsException($"{sums} has the SHA-256 {sumsHash}, which the release's attestation {bundle} does not name: the file is not the one {trust.Describe()} made. The host upgrades nothing.");
         string? listed = null;
         foreach (var line in File.ReadAllLines(sums))
         {
@@ -50,7 +51,11 @@ public static class HostRelease
         if (listed is null) throw new HostSettingsException($"{sums} does not list {name}, so the host cannot check it.");
         if (actual != listed)
             throw new HostSettingsException($"{full} has the SHA-256 {actual}, and the release's {SumsFile} lists {listed}: the file is not the release's. The host upgrades nothing.");
-        return HostInstall.ReadImages(full) with { Attested = Digests(attested) };
+        var release = HostInstall.ReadImages(full);
+        if (release.Commit != attested.Commit)
+            throw new HostSettingsException($"{full} records the commit {release.Commit}, and its attestation {bundle} was signed by {attested.Identity} at the commit {attested.Commit}: " +
+                "the release is not the one that run built. The host upgrades nothing.");
+        return release with { Attested = Digests(attested), ByListedCommit = attested.ByListedCommit };
     }
 
     /// <summary>The digests (<c>sha256:&lt;hex&gt;</c>) an attestation names.</summary>
@@ -123,9 +128,12 @@ public static class HostRelease
 /// </summary>
 public sealed class HostAttestedImages(ReleaseTrust trust, IReadOnlyList<string> releaseFolders)
 {
-    /// <summary>The releases a host with these settings holds: the program's own <paramref name="programRelease"/> and the fetched ones.</summary>
+    /// <summary>
+    /// The releases a host with these settings holds: the program's own <paramref name="programRelease"/> and the fetched ones, checked against
+    /// <paramref name="trust"/> (the suite's by default) with the commits the settings list.
+    /// </summary>
     public static HostAttestedImages For(HostSettings settings, string programRelease, ReleaseTrust? trust = null) =>
-        new(trust ?? ReleaseTrust.Suite, [programRelease, Path.Combine(settings.Folders, "releases")]);
+        new((trust ?? ReleaseTrust.Suite).For(settings), [programRelease, Path.Combine(settings.Folders, "releases")]);
 
     /// <summary>
     /// Throws an <see cref="InvalidOperationException"/>, naming the image and the attestations the host holds, when none of them names
@@ -151,9 +159,59 @@ public sealed class HostAttestedImages(ReleaseTrust trust, IReadOnlyList<string>
         if (HostRelease.Unattested(image, digests) is { } why)
             throw new InvalidOperationException(
                 $"The host does not pull {image}: {why}. The attestations the host holds: {(held.Count == 0 ? "none" : string.Join("; ", held))}. " +
-                $"To run an image no release of {trust.Signer.Identity} attests, pull it yourself (`docker pull {image}`) before the host starts it.");
+                $"To run an image no release of {trust.Describe()} attests, pull it yourself (`docker pull {image}`) before the host starts it.");
         return Task.CompletedTask;
     }
+
+    /// <summary>
+    /// The release whose images the services of <paramref name="settings"/> run, among the releases the host holds whose attestation checks: each
+    /// service's image is that release's. Null when none is.
+    /// </summary>
+    public ReleaseImages? Running(HostSettings settings)
+    {
+        foreach (var bundle in Bundles())
+        {
+            ReleaseImages release;
+            try
+            {
+                release = HostRelease.Read(Path.Combine(Path.GetDirectoryName(bundle)!, "images.json"), trust);
+            }
+            catch (HostSettingsException)
+            {
+                // a release that does not check is no release the services run
+                continue;
+            }
+            if (settings.Services.All(s => release.Images.GetValueOrDefault(s.Name) == s.Image)) return release;
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// Marks each running service whose image no attestation the host holds names: <see cref="ServiceStatus.Build"/> says it runs an unreleased
+    /// build of that service (<c>unreleased Runner build</c>), such as an image an administrator built or pulled on the machine.
+    /// </summary>
+    public IReadOnlyList<ServiceStatus> Mark(IReadOnlyList<ServiceStatus> statuses)
+    {
+        var digests = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var bundle in Bundles())
+        {
+            try
+            {
+                digests.UnionWith(HostRelease.Digests(ReleaseAttestation.Verify(bundle, trust)));
+            }
+            catch (HostSettingsException)
+            {
+                // an attestation that does not check names no released image
+            }
+        }
+        return [.. statuses.Select(s => s.State == ServiceContainerState.Running && s.Image is { } image && HostRelease.Unattested(image, digests) is not null
+            ? s with { Build = UnreleasedBuild(s.Service) }
+            : s)];
+    }
+
+    /// <summary>The words for a running image no release attests: <c>unreleased console build</c>, <c>unreleased Runner build</c>.</summary>
+    public static string UnreleasedBuild(string service) =>
+        $"unreleased {(HostedService.Find(service) is { } suite ? suite.Word : service == HostStateServer.Service ? HostStateServer.Word : service == GatewayNetwork.Service ? GatewayNetwork.Word : service)} build";
 
     private IEnumerable<string> Bundles()
     {

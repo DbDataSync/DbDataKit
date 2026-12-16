@@ -80,21 +80,6 @@ The host could start SQL Server as its state database, as it starts PostgreSQL (
 
 ## Proposed decisions
 
-### CTRHOST-P51: the host trusts only the release workflow on `main` (built, awaiting the owner)
-
-A team builds a snapshot of a feature branch (`suite-release.yml --ref feature-x -f snapshot=true`) and installs it on a test machine with
-`install.sh --system --version <the snapshot>`. The snapshot's attestation is signed with the identity
-`https://github.com/DbDataSync/DbDataKit/.github/workflows/suite-release.yml@refs/heads/feature-x`, and the install stops: "it was signed by ...
-feature-x, another repository or workflow than ...@refs/heads/main". Releases and betas from `main` install as before.
-
-- A (built): trust the one identity `suite-release.yml@refs/heads/main`. A snapshot of another branch cannot be installed by `install.sh` or
-  upgraded to; the team runs a snapshot's images by pulling them by hand. Anyone who can push to a branch cannot make a release every host accepts.
-- B: trust `suite-release.yml` on any ref of this repository. Snapshots install, but anyone who can push a branch and start the workflow makes
-  a release every host accepts.
-- C: A, plus a setting in `host.yaml` (and an `install.sh` option) naming further refs a machine trusts, for test machines.
-
-Recommendation: A. Who may push to `main` is then the one thing that decides what hosts run.
-
 ### CTRHOST-P52: an image the machine holds starts without a check (built, awaiting the owner)
 
 An administrator builds a console image of their own, tags it, and names it in `host.yaml`. `dbdatakit serve` finds the image on the machine and

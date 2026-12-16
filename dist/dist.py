@@ -471,7 +471,8 @@ def _pem(der_b64):
 
 
 def release_trust_lines(path=RELEASE_TRUST):
-    """The host service's release trust (release-trust/1) as install.sh's bound variables: the signer's identity and issuer, the certificate
+    """The host service's release trust (release-trust/1) as install.sh's bound variables: the signer's workflow, the refs it is trusted on (a ref,
+    or a prefix ending in *), its issuer, the OIDs of the Fulcio extensions the check reads (issuer, commit, ref), the certificate
     authorities' roots and intermediates as PEM, the transparency logs' keys (one `<key id hex> <kind> <DER key in base64>` line each) and the
     timestamp authorities' roots and intermediates. Design: docs/host-service.md#signed-releases"""
     trust = json.loads(pathlib.Path(path).read_text(encoding="utf-8"))
@@ -494,9 +495,20 @@ def release_trust_lines(path=RELEASE_TRUST):
         kind = "ed25519" if "ED25519" in log["publicKey"].get("keyDetails", "") else "ecdsa"
         key_id = base64.b64decode(log["logId"]["keyId"]).hex()
         logs.append(f"{key_id} {kind} {log['publicKey']['rawBytes']}")
+    workflow = 'https://github.com/' + signer['repository'] + '/' + signer['workflow']
+    refs = signer["refs"]
+    if not refs:
+        raise SystemExit(f"{path}: the signer names no refs")
+    certificate = trust["certificate"]
     return [
-        f"TRUST_SIGNER={_sh('https://github.com/' + signer['repository'] + '/' + signer['workflow'] + '@' + signer['ref'])}",
+        f"TRUST_WORKFLOW={_sh(workflow)}",
+        f"TRUST_REFS={_sh(chr(10).join(refs))}",
+        f"TRUST_SIGNER={_sh(workflow + ' on ' + ' or '.join(refs))}",
+        f"TRUST_COMMIT_URL={_sh('https://github.com/' + signer['repository'] + '/commit/')}",
         f"TRUST_ISSUER={_sh(signer['issuer'])}",
+        f"TRUST_OID_ISSUER={_sh(certificate['issuer'])}",
+        f"TRUST_OID_COMMIT={_sh(certificate['sourceRepositoryDigest'])}",
+        f"TRUST_OID_REF={_sh(certificate['sourceRepositoryRef'])}",
         f"TRUST_CA_ROOTS={_sh(ca_roots)}",
         f"TRUST_CA_INTERMEDIATES={_sh(ca_between)}",
         f"TRUST_LOGS={_sh(chr(10).join(logs))}",

@@ -18,6 +18,9 @@ public sealed record SuiteService(string Product, string Program, string Windows
     /// <summary>The name the service manager lists the Windows service under: the service's own name (<c>DbDataGateway</c>).</summary>
     public string DisplayName => WindowsName;
 
+    /// <summary>What a person calls the service in a sentence: <c>console</c>, <c>Gateway</c>, <c>Runner</c>, <c>Workspace</c>.</summary>
+    public string Word => SuiteServices.WordOf(this);
+
     /// <summary>The Windows account the service runs as: <c>NT SERVICE\DbDataGateway</c>.</summary>
     public string WindowsAccount => $@"NT SERVICE\{WindowsName}";
 
@@ -131,6 +134,18 @@ public static class SuiteServices
         "dbdatakit-workspace" => WorkspacePorts,
         "dbdatakit-proxy-x64" => OdbcProxy64Ports,
         "dbdatakit-proxy-x32" => OdbcProxy32Ports,
+        _ => throw new ArgumentException($"'{service.Program}' is not a service of the suite.", nameof(service)),
+    };
+
+    /// <summary>What a person calls <paramref name="service"/> in a sentence: the console in lower case, as the docs write it, the others by name.</summary>
+    public static string WordOf(SuiteService service) => service.Program switch
+    {
+        "dbdatakit-console" => "console",
+        "dbdatakit-gateway" => "Gateway",
+        "dbdatakit-runner" => "Runner",
+        "dbdatakit-workspace" => "Workspace",
+        "dbdatakit-proxy-x64" => "ODBC proxy (64-bit)",
+        "dbdatakit-proxy-x32" => "ODBC proxy (32-bit)",
         _ => throw new ArgumentException($"'{service.Program}' is not a service of the suite.", nameof(service)),
     };
 

@@ -92,8 +92,8 @@ image_args=()
 for name in "${!images[@]}"; do image_args+=(--image "${images[$name]}"); done
 python3 -I dist/tests/sign_release.py trust "$work/sigstore"
 subjects=(--file "$packages/dbdatakit-v$version-linux-x64.zip" --file "$packages/images.json" --file "$packages/SHA256SUMS" "${image_args[@]}")
-python3 -I dist/tests/sign_release.py sign "$work/sigstore" "$packages/release.sigstore.json" "${subjects[@]}"
-python3 -I dist/tests/sign_release.py sign "$work/sigstore" "$work/fork.sigstore.json" --signer "https://github.com/someone/fork/.github/workflows/suite-release.yml@refs/heads/main" "${subjects[@]}"
+python3 -I dist/tests/sign_release.py sign "$work/sigstore" "$packages/release.sigstore.json" --commit "$commit" "${subjects[@]}"
+python3 -I dist/tests/sign_release.py sign "$work/sigstore" "$work/fork.sigstore.json" --signer "https://github.com/someone/fork/.github/workflows/suite-release.yml@refs/heads/main" --commit "$commit" "${subjects[@]}"
 python3 -I dist/tests/fake_releases.py --packages "$work/packages" --version "$version" --repo "$repo" --port "$port" &
 server_pid=$!
 for _ in $(seq 1 30); do curl -sf "http://127.0.0.1:$port/repos/$repo/releases" > /dev/null && break; sleep 1; done

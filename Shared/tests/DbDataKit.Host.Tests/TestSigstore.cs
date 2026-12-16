@@ -9,12 +9,18 @@ namespace DbDataKit.Host.Tests;
 /// <summary>
 /// A stand-in for Sigstore and GitHub's release workflow: a Fulcio root and a Rekor key made for the test, a <see cref="ReleaseTrust"/> that holds
 /// them, and bundles signed as GitHub's artifact attestations sign a release: an in-toto statement of the subjects, a DSSE signature with a key whose
-/// short-lived certificate names the workflow, and a log entry with Rekor's signed entry timestamp.
+/// short-lived certificate names the workflow at its ref and commit, and a log entry with Rekor's signed entry timestamp.
 /// </summary>
 public sealed class TestSigstore : IDisposable
 {
-    /// <summary>The workflow the suite trusts.</summary>
-    public static readonly ReleaseSigner Suite = new("DbDataSync/DbDataKit", ".github/workflows/suite-release.yml", "refs/heads/main", "https://token.actions.githubusercontent.com");
+    /// <summary>The workflow the suite trusts, as the suite's own trust file names it.</summary>
+    public static ReleaseSigner Suite => ReleaseTrust.Suite.Signer;
+
+    /// <summary>The commit a test's release is built from, as its <c>images.json</c> records it; the workflow signs at it unless told otherwise.</summary>
+    public const string Commit = "26d16513386ffaa790b1c32f927544f1322e4194";
+
+    /// <summary>The ref of the main branch, where the workflow signs unless told otherwise.</summary>
+    public const string Main = "refs/heads/main";
 
     private readonly ECDsa rootKey = ECDsa.Create(ECCurve.NamedCurves.nistP384);
     private readonly ECDsa logKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
@@ -39,7 +45,11 @@ public sealed class TestSigstore : IDisposable
     public JsonObject TrustJson(ReleaseSigner signer) => new()
     {
         ["schema"] = ReleaseTrust.Schema,
-        ["signer"] = new JsonObject { ["repository"] = signer.Repository, ["workflow"] = signer.Workflow, ["ref"] = signer.Ref, ["issuer"] = signer.Issuer },
+        ["signer"] = new JsonObject
+        {
+            ["repository"] = signer.Repository, ["workflow"] = signer.Workflow, ["refs"] = new JsonArray([.. signer.Refs.Select(r => (JsonNode?)r)]), ["issuer"] = signer.Issuer,
+        },
+        ["certificate"] = Extensions(),
         ["sigstore"] = new JsonObject
         {
             ["mediaType"] = "application/vnd.dev.sigstore.trustedroot+json;version=0.1",
@@ -67,6 +77,14 @@ public sealed class TestSigstore : IDisposable
         },
     };
 
+    /// <summary>The Fulcio extensions of the suite's trust file, as a trust file writes them.</summary>
+    public static JsonObject Extensions() => new()
+    {
+        ["issuer"] = ReleaseTrust.Suite.Extensions.Issuer,
+        ["sourceRepositoryDigest"] = ReleaseTrust.Suite.Extensions.SourceRepositoryDigest,
+        ["sourceRepositoryRef"] = ReleaseTrust.Suite.Extensions.SourceRepositoryRef,
+    };
+
     private byte[] LogId => SHA256.HashData(logKey.ExportSubjectPublicKeyInfo());
 
     /// <summary>The subjects of files on disk, by their names and SHA-256.</summary>
@@ -78,10 +96,13 @@ public sealed class TestSigstore : IDisposable
         images.Where(i => i.Contains("@sha256:", StringComparison.Ordinal)).Select(i => (i[..i.IndexOf('@')], i[(i.IndexOf('@') + 8)..]));
 
     /// <summary>
-    /// A bundle of the subjects given, signed as <paramref name="by"/> (the trust's signer by default), and logged at <paramref name="at"/> (now by
-    /// default); <paramref name="tamper"/> changes the statement after it was signed.
+    /// A bundle of the subjects given, signed by the workflow of <paramref name="by"/> (the trust's signer by default) on <paramref name="gitRef"/>
+    /// (main by default) at <paramref name="commit"/> (<see cref="Commit"/> by default), and logged at <paramref name="at"/> (now by default);
+    /// <paramref name="certificateRef"/> gives the certificate's ref extension another ref than its subject, and <paramref name="tamper"/> changes the
+    /// statement after it was signed.
     /// </summary>
-    public string Sign(IEnumerable<(string Name, string Sha256)> subjects, ReleaseSigner? by = null, DateTimeOffset? at = null, bool tamper = false, bool logged = true)
+    public string Sign(IEnumerable<(string Name, string Sha256)> subjects, ReleaseSigner? by = null, DateTimeOffset? at = null, bool tamper = false, bool logged = true,
+        string gitRef = Main, string commit = Commit, string? certificateRef = null)
     {
         by ??= Signer;
         var time = at ?? DateTimeOffset.UtcNow;
@@ -97,7 +118,7 @@ public sealed class TestSigstore : IDisposable
         byte[] pae = [.. Encoding.UTF8.GetBytes($"DSSEv1 {type.Length} {type} {payload.Length} "), .. payload];
         using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         var signature = key.SignData(pae, HashAlgorithmName.SHA256, DSASignatureFormat.Rfc3279DerSequence);
-        using var leaf = Leaf(key, by, time);
+        using var leaf = Leaf(key, by, gitRef, certificateRef ?? gitRef, commit, time);
         if (tamper) payload = Encoding.UTF8.GetBytes(statement.ToJsonString().Replace("\"_type\"", " \"_type\"", StringComparison.Ordinal));
 
         var body = new JsonObject
@@ -144,24 +165,29 @@ public sealed class TestSigstore : IDisposable
         }.ToJsonString();
     }
 
-    /// <summary>Writes a bundle of <paramref name="subjects"/> as the release's attestation in <paramref name="folder"/>.</summary>
-    public string SignInto(string folder, IEnumerable<(string Name, string Sha256)> subjects)
+    /// <summary>Writes a bundle of <paramref name="subjects"/> as the release's attestation in <paramref name="folder"/>, signed on <paramref name="gitRef"/> at <paramref name="commit"/>.</summary>
+    public string SignInto(string folder, IEnumerable<(string Name, string Sha256)> subjects, string gitRef = Main, string commit = Commit)
     {
         var path = Path.Combine(folder, ReleaseTrust.BundleFile);
-        File.WriteAllText(path, Sign(subjects));
+        File.WriteAllText(path, Sign(subjects, gitRef: gitRef, commit: commit));
         return path;
     }
 
-    // Fulcio's certificate: ten minutes, code signing, the workflow as the subject's URI and GitHub's token service as the issuer (v2, a UTF8String)
-    private X509Certificate2 Leaf(ECDsa key, ReleaseSigner by, DateTimeOffset time)
+    // Fulcio's certificate: ten minutes, code signing, the workflow at its ref as the subject's URI, and as UTF8Strings GitHub's token service as the
+    // issuer, the ref and the commit
+    private X509Certificate2 Leaf(ECDsa key, ReleaseSigner by, string gitRef, string certificateRef, string commit, DateTimeOffset time)
     {
         var request = new CertificateRequest("", key, HashAlgorithmName.SHA256);
         var san = new AsnWriter(AsnEncodingRules.DER);
-        using (san.PushSequence()) san.WriteCharacterString(UniversalTagNumber.IA5String, by.Identity, new Asn1Tag(TagClass.ContextSpecific, 6));
+        using (san.PushSequence()) san.WriteCharacterString(UniversalTagNumber.IA5String, $"{by.WorkflowUri}@{gitRef}", new Asn1Tag(TagClass.ContextSpecific, 6));
         request.CertificateExtensions.Add(new X509Extension("2.5.29.17", san.Encode(), true));
-        var issuer = new AsnWriter(AsnEncodingRules.DER);
-        issuer.WriteCharacterString(UniversalTagNumber.UTF8String, by.Issuer);
-        request.CertificateExtensions.Add(new X509Extension("1.3.6.1.4.1.57264.1.8", issuer.Encode(), false));
+        var extensions = ReleaseTrust.Suite.Extensions;
+        foreach (var (oid, value) in new[] { (extensions.Issuer, by.Issuer), (extensions.SourceRepositoryRef, certificateRef), (extensions.SourceRepositoryDigest, commit) })
+        {
+            var text = new AsnWriter(AsnEncodingRules.DER);
+            text.WriteCharacterString(UniversalTagNumber.UTF8String, value);
+            request.CertificateExtensions.Add(new X509Extension(oid, text.Encode(), false));
+        }
         request.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension([new Oid("1.3.6.1.5.5.7.3.3")], false));
         request.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.DigitalSignature, true));
         var serial = RandomNumberGenerator.GetBytes(16);

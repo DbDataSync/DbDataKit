@@ -46,7 +46,7 @@ public static partial class HostSettingsFile
     /// <summary>The folder of the services' host folders unless the file names another.</summary>
     public const string DefaultFolders = "/etc/dbdatakit";
 
-    private static readonly string[] Keys = ["schema", "platform", "folders", "watch_seconds", "runtime", "releases", "network", "egress", "master_key", "services", "state"];
+    private static readonly string[] Keys = ["schema", "platform", "folders", "watch_seconds", "runtime", "releases", "network", "egress", "master_key", "trusted_release_commits", "services", "state"];
     private static readonly string[] ServiceKeys = ["image", "publish", "outbound"];
     private static readonly string[] StateKeys = ["engine", "connection", "image"];
 
@@ -154,6 +154,7 @@ public static partial class HostSettingsFile
         return new HostSettings(platform, folders, [.. services.OrderBy(s => s.Service.StartOrder)])
         {
             WatchSeconds = watch, Runtime = runtime, Releases = releases, State = State(root, source), Network = network, Egress = egress, MasterKey = masterKey,
+            TrustedReleaseCommits = TrustedCommits(root, source),
         };
     }
 
@@ -207,6 +208,22 @@ public static partial class HostSettingsFile
             throw new HostSettingsException($"{source}: `state.connection` (line {connectionNode.Line}) names a login ({login}=...). Remove it: each service connects " +
                 "with a login of its own, dbdatakit_<service> or dbdatakit_<service>_<group>, which it adds itself.");
         return new HostStateDatabase(engine, connection);
+    }
+
+    // the commits whose releases the machine trusts from any ref: a list of full commit ids
+    private static List<string> TrustedCommits(YamlMapping root, string source)
+    {
+        if (root.Get("trusted_release_commits") is not { } node) return [];
+        var items = node is YamlSequence sequence ? sequence.Items : [node];
+        var commits = new List<string>();
+        foreach (var item in items)
+        {
+            var commit = Text(item, source, "trusted_release_commits");
+            if (!ReleaseAttestation.IsCommit(commit))
+                throw new HostSettingsException($"{source}: `trusted_release_commits` (line {item.Line}) names '{commit}', which is not a full commit id (40 hex digits).");
+            commits.Add(commit.ToLowerInvariant());
+        }
+        return [.. commits.Distinct(StringComparer.Ordinal)];
     }
 
     private static List<int> Publish(YamlMapping settings, SuiteService service, string source, string name)

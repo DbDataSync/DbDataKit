@@ -17,19 +17,18 @@ namespace DbDataKit.Host;
 /// <item>its transparency log entry checks: Rekor's signed entry timestamp, or an inclusion proof up to a checkpoint the log signed together with a
 /// timestamp authority's token over the signature; that gives the time the release was signed;</item>
 /// <item>its certificate chains to a trusted Fulcio authority and was valid at that time, for code signing;</item>
-/// <item>the certificate names the trust's signer: the workflow file of the repository at its ref, issued by GitHub's token service;</item>
+/// <item>the certificate names the trust's workflow, issued by GitHub's token service; its ref extension is the ref its subject names, and that ref
+/// is one the trust names, or the commit extension is a commit the trust lists;</item>
 /// <item>the in-toto statement's DSSE signature checks with the certificate's key, and the log entry is of that signature and statement.</item>
 /// </list>
-/// It returns the statement's subjects; whoever asked then looks for its file's or image's digest among them.
+/// It returns the statement's subjects and the commit and ref the workflow ran at; whoever asked then looks for its file's or image's digest among
+/// them, and for the commit of its release.
 /// Design: docs/host-service.md#signed-releases
 /// </summary>
 public static class ReleaseAttestation
 {
     private const string InTotoPayloadType = "application/vnd.in-toto+json";
     private const string CodeSigning = "1.3.6.1.5.5.7.3.3";
-    // Fulcio's extensions: the issuer of the identity token, as a raw string (v1) and as a DER UTF8String (v2)
-    private const string IssuerV1 = "1.3.6.1.4.1.57264.1.1";
-    private const string IssuerV2 = "1.3.6.1.4.1.57264.1.8";
 
     /// <summary>Reads and checks the bundle at <paramref name="path"/>; a bundle that does not check fails naming the file and what is wrong.</summary>
     public static AttestedSubjects Verify(string path, ReleaseTrust trust)
@@ -44,21 +43,21 @@ public static class ReleaseAttestation
     {
         try
         {
-            return new AttestedSubjects(source, Check(JsonNode.Parse(json) ?? throw Refused("it is empty"), trust));
+            return Check(JsonNode.Parse(json) ?? throw Refused("it is empty"), trust, source);
         }
         catch (BundleException e)
         {
-            throw new HostSettingsException($"{source}: {e.Message} The host trusts only a release attested by {trust.Signer.Identity}.", e);
+            throw new HostSettingsException($"{source}: {e.Message} The host trusts only a release attested by {trust.Describe()}.", e);
         }
         catch (Exception e) when (e is System.Text.Json.JsonException or FormatException or InvalidOperationException or CryptographicException or ArgumentException or AsnContentException
             // a bundle is read as it comes: a missing member is a null the next step trips on
             or NullReferenceException or InvalidCastException or OverflowException)
         {
-            throw new HostSettingsException($"{source} is not a Sigstore bundle the host can read ({e.Message}). The host trusts only a release attested by {trust.Signer.Identity}.", e);
+            throw new HostSettingsException($"{source} is not a Sigstore bundle the host can read ({e.Message}). The host trusts only a release attested by {trust.Describe()}.", e);
         }
     }
 
-    private static IReadOnlyList<ReleaseSubject> Check(JsonNode bundle, ReleaseTrust trust)
+    private static AttestedSubjects Check(JsonNode bundle, ReleaseTrust trust, string source)
     {
         if ((string?)bundle["mediaType"] is not { } media || !media.StartsWith("application/vnd.dev.sigstore.bundle", StringComparison.Ordinal))
             throw Refused("it is not a Sigstore bundle (no `mediaType` application/vnd.dev.sigstore.bundle...).");
@@ -77,11 +76,11 @@ public static class ReleaseAttestation
         using (var key = leaf.GetECDsaPublicKey() ?? throw Refused("its certificate's key is not an ECDSA key."))
             if (!key.VerifyData(pae, signature, HashAlgorithmName.SHA256, DSASignatureFormat.Rfc3279DerSequence))
                 throw Refused("its signature does not match its statement: the statement was changed after it was signed.");
-        CheckIdentity(leaf, trust.Signer);
+        var (identity, commit, gitRef, byCommit) = CheckIdentity(leaf, trust);
 
         // the time it was signed, from the log or a timestamp authority: the certificate lives ten minutes, and must have been valid then
         foreach (var time in SignedTimes(material, trust, pae, payload, signature)) CheckChain(leaf, trust, time);
-        return Subjects(payload);
+        return new AttestedSubjects(source, Subjects(payload)) { Identity = identity, Commit = commit, Ref = gitRef, ByListedCommit = byCommit };
     }
 
     // DSSE's pre-authentication encoding, what the signature is over
@@ -259,16 +258,36 @@ public static class ReleaseAttestation
         return builder.Build(leaf);
     }
 
-    private static void CheckIdentity(X509Certificate2 leaf, ReleaseSigner signer)
+    // The workflow, at a ref the trust names or at a commit it lists; the certificate's ref and commit extensions say where the workflow ran, and its
+    // subject's ref must be that same ref
+    private static (string Identity, string Commit, string Ref, bool ByListedCommit) CheckIdentity(X509Certificate2 leaf, ReleaseTrust trust)
     {
+        var signer = trust.Signer;
         var uris = SubjectUris(leaf);
-        if (!uris.Contains(signer.Identity))
-            throw Refused($"it was signed by {(uris.Count == 0 ? "a certificate that names no workflow" : string.Join(", ", uris))}, another repository or workflow than {signer.Identity}.");
-        string? issuer = null;
-        if (leaf.Extensions[IssuerV2] is { } v2) issuer = new AsnReader(v2.RawData, AsnEncodingRules.DER).ReadCharacterString(UniversalTagNumber.UTF8String);
-        else if (leaf.Extensions[IssuerV1] is { } v1) issuer = Encoding.UTF8.GetString(v1.RawData);
+        var prefix = signer.WorkflowUri + "@";
+        var identity = uris.FirstOrDefault(u => u.StartsWith(prefix, StringComparison.Ordinal))
+            ?? throw Refused($"it was signed by {(uris.Count == 0 ? "a certificate that names no workflow" : string.Join(", ", uris))}, another repository or workflow than {signer.WorkflowUri}.");
+        var issuer = Utf8Extension(leaf, trust.Extensions.Issuer);
         if (issuer != signer.Issuer) throw Refused($"its certificate was issued for a token of {issuer ?? "no issuer"}, not of {signer.Issuer}.");
+        var named = identity[prefix.Length..];
+        var gitRef = Utf8Extension(leaf, trust.Extensions.SourceRepositoryRef)
+            ?? throw Refused($"its certificate names no ref (the extension {trust.Extensions.SourceRepositoryRef}), so nothing shows where {identity} ran.");
+        if (gitRef != named) throw Refused($"its certificate's ref {gitRef} is not the ref of the workflow it names, {named}.");
+        var commit = Utf8Extension(leaf, trust.Extensions.SourceRepositoryDigest) is { } digest && IsCommit(digest) ? digest.ToLowerInvariant()
+            : throw Refused($"its certificate names no commit (the extension {trust.Extensions.SourceRepositoryDigest}), so nothing shows what {identity} built.");
+        if (signer.Trusts(gitRef)) return (identity, commit, gitRef, false);
+        if (trust.Commits.Contains(commit, StringComparer.Ordinal)) return (identity, commit, gitRef, true);
+        throw Refused($"it was signed by {identity} at the commit {commit}, and the host trusts that workflow only on {string.Join(" or ", signer.Refs)}" +
+            (trust.Commits.Count == 0 ? "" : $" and at the commits {string.Join(", ", trust.Commits)}") +
+            $". A machine meant to run this release lists {commit} in trusted_release_commits of host.yaml.");
     }
+
+    /// <summary>Whether <paramref name="text"/> is a full commit id: 40 hex digits.</summary>
+    public static bool IsCommit(string? text) => text is { Length: 40 } && text.All(char.IsAsciiHexDigit);
+
+    // an extension of Fulcio's v2 kind: a DER UTF8String
+    private static string? Utf8Extension(X509Certificate2 leaf, string oid) =>
+        leaf.Extensions[oid] is { } extension ? new AsnReader(extension.RawData, AsnEncodingRules.DER).ReadCharacterString(UniversalTagNumber.UTF8String) : null;
 
     // the certificate's subject alternative names of the URI kind ([6] IA5String)
     private static List<string> SubjectUris(X509Certificate2 leaf)
@@ -308,9 +327,21 @@ public sealed record ReleaseSubject(string Name, IReadOnlyDictionary<string, str
     public string? Sha256 => Digests.GetValueOrDefault("sha256");
 }
 
-/// <summary>The subjects of an attestation that checked, and the file it came from.</summary>
+/// <summary>The subjects of an attestation that checked, the file it came from, and who signed it where.</summary>
 public sealed record AttestedSubjects(string Source, IReadOnlyList<ReleaseSubject> Subjects)
 {
+    /// <summary>The certificate's subject: the workflow at its ref.</summary>
+    public string Identity { get; init; } = "";
+
+    /// <summary>The commit the workflow ran at (the certificate's Source Repository Digest), 40 lower-case hex digits.</summary>
+    public string Commit { get; init; } = "";
+
+    /// <summary>The ref the workflow ran on (the certificate's Source Repository Ref).</summary>
+    public string Ref { get; init; } = "";
+
+    /// <summary>Whether the trust accepted it only because it lists <see cref="Commit"/>, on a ref it does not name.</summary>
+    public bool ByListedCommit { get; init; }
+
     /// <summary>Whether a subject has the SHA-256 <paramref name="hex"/>.</summary>
     public bool Names(string hex) => Subjects.Any(s => s.Sha256 == hex.ToLowerInvariant());
 }

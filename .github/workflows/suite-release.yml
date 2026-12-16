@@ -12,7 +12,11 @@ name: Suite release
 #   gh workflow run suite-release.yml --ref main -f beta=true                    a beta release of every product
 #   gh workflow run suite-release.yml --ref <any branch> -f snapshot=true       a snapshot of that branch: no main, CI or conformance guards, no images
 #   gh workflow run suite-release.yml --ref <any branch> -f snapshot=true -f dry_run=true    a dry run of that branch, images included
-#   gh workflow run suite-release.yml --ref main -f sha=<an older commit on main>
+#   gh workflow run suite-release.yml --ref dbdatakit/v<version>                 a release of an older commit: run from the host's version tag at it
+#
+# The run releases the commit it runs at, and no other: the release's attestation is signed with this workflow's identity at its ref and commit,
+# and the host checks that images.json records that commit (docs/host-service.md, "Signed releases"). A run from main releases main's head; a run
+# from a version tag of the host (dbdatakit/v<version>, which every release creates) releases the commit of that tag, which must be on main.
 #
 # A dry run keeps every package on the run (artifacts `release-<product>`) and the last job checks that each holds its zips, its MSI and a SHA256SUMS
 # that lists them, and that the host service's images.json names every image by its digest. The products stay releasable on their own: each *-release.yml still has its own dispatch. One CalVer version, computed by the
@@ -28,13 +32,9 @@ on:
       snapshot:
         description: >-
           Publish as a snapshot: a prerelease (-snapshot.g<sha> suffix) cut from any branch or commit with none of the release guards (not
-          on main, no green CI run, no conformance gate). `sha` empty means the commit this run was dispatched against. Not with beta.
+          on main, no green CI run, no conformance gate) of the commit this run was dispatched against. Not with beta.
         type: boolean
         default: false
-      sha:
-        description: The commit to release. Empty means the newest commit on main. It must be on main.
-        type: string
-        default: ''
       dry_run:
         description: Build everything and keep it on the run, but tag nothing and publish nothing (the images are pushed to a registry on the runner only).
         type: boolean
@@ -63,7 +63,8 @@ jobs:
         uses: ./.github/actions/release-guard
         with:
           workflow-file: suite-release.yml
-          sha: ${{ inputs.sha }}
+          # an older commit is released from the host's version tag at it
+          tag-prefix: dbdatakit/v
           beta: ${{ inputs.beta }}
           snapshot: ${{ inputs.snapshot }}
           dry-run: ${{ inputs.dry_run }}
@@ -505,8 +506,9 @@ jobs:
         run: |
           set -euo pipefail
           cp "$BUNDLE" assets/release.sigstore.json
-          # the host trusts only this workflow on main: a snapshot of another branch is signed, and the host refuses it
-          if [ "$GITHUB_REF" = refs/heads/main ]; then "$RUNNER_TEMP/zip-smoke/dbdatakit" release check assets; fi
+          # the host trusts this workflow on main and on its version tags, which the guard requires of every release but a snapshot; a snapshot of
+          # another branch is signed too, and the host refuses it unless its machine lists the commit (trusted_release_commits)
+          if [ "${{ inputs.snapshot }}" != true ]; then "$RUNNER_TEMP/zip-smoke/dbdatakit" release check assets; fi
       - uses: actions/upload-artifact@v7
         if: ${{ inputs.dry_run }}
         with:

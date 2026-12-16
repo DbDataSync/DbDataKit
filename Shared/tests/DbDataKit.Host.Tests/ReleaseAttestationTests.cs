@@ -26,7 +26,11 @@ public sealed class ReleaseAttestationTests : IDisposable
     private static ReleaseTrust TrustOf(JsonNode sigstoreRoot, ReleaseSigner signer) => ReleaseTrust.Parse(new JsonObject
     {
         ["schema"] = ReleaseTrust.Schema,
-        ["signer"] = new JsonObject { ["repository"] = signer.Repository, ["workflow"] = signer.Workflow, ["ref"] = signer.Ref, ["issuer"] = signer.Issuer },
+        ["signer"] = new JsonObject
+        {
+            ["repository"] = signer.Repository, ["workflow"] = signer.Workflow, ["refs"] = new JsonArray([.. signer.Refs.Select(r => (JsonNode?)r)]), ["issuer"] = signer.Issuer,
+        },
+        ["certificate"] = TestSigstore.Extensions(),
         ["sigstore"] = sigstoreRoot.DeepClone(),
     }.ToJsonString(), "the test's trust");
 
@@ -36,9 +40,13 @@ public sealed class ReleaseAttestationTests : IDisposable
         var bundle = Path.Combine(Fixtures, "sigstore-js-2.1.0.sigstore.json");
         // the suite's own trust file, with the signer of that release
         var suiteRoot = JsonNode.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "release-trust.json")))!["sigstore"]!;
-        var sigstoreJs = new ReleaseSigner("sigstore/sigstore-js", ".github/workflows/release.yml", "refs/heads/main", "https://token.actions.githubusercontent.com");
+        var sigstoreJs = new ReleaseSigner("sigstore/sigstore-js", ".github/workflows/release.yml", ["refs/heads/main"], "https://token.actions.githubusercontent.com");
 
         var subjects = ReleaseAttestation.Verify(bundle, TrustOf(suiteRoot, sigstoreJs));
+        // the certificate's commit and ref: where the workflow ran
+        Assert.Equal("26d16513386ffaa790b1c32f927544f1322e4194", subjects.Commit);
+        Assert.Equal("refs/heads/main", subjects.Ref);
+        Assert.False(subjects.ByListedCommit);
         var subject = Assert.Single(subjects.Subjects);
         Assert.Equal("pkg:npm/sigstore@2.1.0", subject.Name);
         Assert.StartsWith("90f223f992e4c88d", subject.Digests["sha512"]);
@@ -46,11 +54,13 @@ public sealed class ReleaseAttestationTests : IDisposable
         // the suite trusts only its own release workflow
         var refused = Assert.Throws<HostSettingsException>(() => ReleaseAttestation.Verify(bundle, ReleaseTrust.Suite));
         Assert.Contains("it was signed by https://github.com/sigstore/sigstore-js/.github/workflows/release.yml@refs/heads/main, another repository or workflow than " +
-            "https://github.com/DbDataSync/DbDataKit/.github/workflows/suite-release.yml@refs/heads/main", refused.Message);
+            "https://github.com/DbDataSync/DbDataKit/.github/workflows/suite-release.yml.", refused.Message);
+        Assert.Contains("The host trusts only a release attested by https://github.com/DbDataSync/DbDataKit/.github/workflows/suite-release.yml on refs/heads/main or refs/tags/dbdatakit/v*.", refused.Message);
 
-        // another ref of the same workflow is another signer
-        var branch = sigstoreJs with { Ref = "refs/heads/feature" };
-        Assert.Contains("another repository or workflow", Assert.Throws<HostSettingsException>(() => ReleaseAttestation.Verify(bundle, TrustOf(suiteRoot, branch))).Message);
+        // the workflow on a ref the trust does not name is refused, unless the trust lists the commit it ran at
+        var tags = sigstoreJs with { Refs = ["refs/tags/v*"] };
+        Assert.Contains("the host trusts that workflow only on refs/tags/v*", Assert.Throws<HostSettingsException>(() => ReleaseAttestation.Verify(bundle, TrustOf(suiteRoot, tags))).Message);
+        Assert.True(ReleaseAttestation.Verify(bundle, TrustOf(suiteRoot, tags).WithCommits(["26D16513386FFAA790B1C32F927544F1322E4194"])).ByListedCommit);
     }
 
     [Fact]
@@ -58,7 +68,7 @@ public sealed class ReleaseAttestationTests : IDisposable
     {
         var staging = JsonNode.Parse(File.ReadAllText(Path.Combine(Fixtures, "rekor2-dsse.trusted_root.json")))!;
         var beacon = new ReleaseSigner("sigstore-conformance/extremely-dangerous-public-oidc-beacon", ".github/workflows/extremely-dangerous-oidc-beacon.yml",
-            "refs/heads/main", "https://token.actions.githubusercontent.com");
+            ["refs/heads/main"], "https://token.actions.githubusercontent.com");
         var bundle = Path.Combine(Fixtures, "rekor2-dsse.sigstore.json");
 
         var subject = Assert.Single(ReleaseAttestation.Verify(bundle, TrustOf(staging, beacon)).Subjects);
@@ -89,7 +99,7 @@ public sealed class ReleaseAttestationTests : IDisposable
             Assert.Throws<HostSettingsException>(() => ReleaseAttestation.Verify(sigstore.Sign(subjects, tamper: true), sigstore.Trust, "tampered")).Message);
         Assert.Contains("it has no transparency log entry",
             Assert.Throws<HostSettingsException>(() => ReleaseAttestation.Verify(sigstore.Sign(subjects, logged: false), sigstore.Trust, "unlogged")).Message);
-        var other = new ReleaseSigner("someone/fork", ".github/workflows/suite-release.yml", "refs/heads/main", TestSigstore.Suite.Issuer);
+        var other = TestSigstore.Suite with { Repository = "someone/fork" };
         var refused = Assert.Throws<HostSettingsException>(() => ReleaseAttestation.Verify(sigstore.Sign(subjects, by: other), sigstore.Trust, "fork"));
         Assert.Contains("https://github.com/someone/fork/.github/workflows/suite-release.yml@refs/heads/main, another repository or workflow", refused.Message);
         Assert.StartsWith("fork: ", refused.Message);
@@ -109,7 +119,10 @@ public sealed class ReleaseAttestationTests : IDisposable
     }
 
     // a release folder: images.json naming the images given, its SHA256SUMS, and the attestation of both files and every image
-    private string Release(params string[] images)
+    private string Release(params string[] images) => ReleaseAt(TestSigstore.Commit, TestSigstore.Main, TestSigstore.Commit, images);
+
+    // a release whose images.json records `commit`, signed by the workflow on `gitRef` at `signedAt`
+    private string ReleaseAt(string commit, string gitRef, string signedAt, params string[] images)
     {
         var folder = Directory.CreateDirectory(Path.Combine(root, "release")).FullName;
         var path = Path.Combine(folder, "images.json");
@@ -117,7 +130,7 @@ public sealed class ReleaseAttestationTests : IDisposable
             {
               "schema": "release-images/3",
               "version": "2026.12.20.900",
-              "commit": "abc",
+              "commit": "{{commit}}",
               "images": {
                 "console": "{{images[0]}}",
                 "gateway": "{{images[0].Replace("console", "gateway", StringComparison.Ordinal)}}",
@@ -130,7 +143,7 @@ public sealed class ReleaseAttestationTests : IDisposable
             }
             """);
         WriteSums(folder);
-        sigstore.SignInto(folder, [.. TestSigstore.Files(path, Path.Combine(folder, HostRelease.SumsFile)), .. TestSigstore.Images(images)]);
+        sigstore.SignInto(folder, [.. TestSigstore.Files(path, Path.Combine(folder, HostRelease.SumsFile)), .. TestSigstore.Images(images)], gitRef, signedAt);
         return path;
     }
 
@@ -197,5 +210,85 @@ public sealed class ReleaseAttestationTests : IDisposable
         File.WriteAllText(Path.Combine(fetched, ReleaseTrust.BundleFile), elsewhere.Sign(TestSigstore.Images("ghcr.io/example/dbdatakit-gateway@sha256:" + new string('5', 64))));
         refused = await Assert.ThrowsAsync<InvalidOperationException>(() => images.CheckAsync("ghcr.io/example/dbdatakit-gateway@sha256:" + new string('5', 64), Cancel));
         Assert.Contains($"{Path.Combine(fetched, ReleaseTrust.BundleFile)} (refused: ", refused.Message);
+    }
+
+    [Fact]
+    public void A_release_from_main_or_a_version_tag_is_accepted_and_one_of_another_branch_only_at_a_listed_commit()
+    {
+        const string branchCommit = "0123456789abcdef0123456789abcdef01234567";
+        var suiteTrust = sigstore.Trust;
+
+        // main and the host's version tags are trusted by themselves
+        var fromMain = HostRelease.Read(Release(Console, Runtime, State, Egress), suiteTrust);
+        Assert.Equal(TestSigstore.Commit, fromMain.Commit);
+        Assert.False(fromMain.ByListedCommit);
+        var fromTag = HostRelease.Read(ReleaseAt(TestSigstore.Commit, "refs/tags/dbdatakit/v2026.12.1.1200", TestSigstore.Commit, Console, Runtime, State, Egress), suiteTrust);
+        Assert.Equal(TestSigstore.Commit, fromTag.Commit);
+        // a tag of another product is not one
+        var otherTag = Assert.Throws<HostSettingsException>(() => HostRelease.Read(ReleaseAt(TestSigstore.Commit, "refs/tags/dbdatakit-console/v2026.12.1.1200", TestSigstore.Commit, Console, Runtime, State, Egress), suiteTrust));
+        Assert.Contains("the host trusts that workflow only on refs/heads/main or refs/tags/dbdatakit/v*", otherTag.Message);
+
+        // a snapshot of a feature branch: refused, naming the commit to list
+        var path = ReleaseAt(branchCommit, "refs/heads/feature-x", branchCommit, Console, Runtime, State, Egress);
+        var refused = Assert.Throws<HostSettingsException>(() => HostRelease.Read(path, suiteTrust));
+        Assert.Contains($"it was signed by https://github.com/DbDataSync/DbDataKit/.github/workflows/suite-release.yml@refs/heads/feature-x at the commit {branchCommit}", refused.Message);
+        Assert.Contains($"lists {branchCommit} in trusted_release_commits of host.yaml", refused.Message);
+        // listed: accepted, and marked as trusted by the list; another listed commit does not help
+        var listed = HostRelease.Read(path, suiteTrust.WithCommits([branchCommit]));
+        Assert.True(listed.ByListedCommit);
+        Assert.Equal(branchCommit, listed.Commit);
+        Assert.Contains("trusted_release_commits", Assert.Throws<HostSettingsException>(() => HostRelease.Read(path, suiteTrust.WithCommits([new string('f', 40)]))).Message);
+    }
+
+    [Fact]
+    public void A_release_whose_images_json_records_another_commit_than_the_one_it_was_signed_at_is_refused()
+    {
+        var other = new string('e', 40);
+        var path = ReleaseAt(other, TestSigstore.Main, TestSigstore.Commit, Console, Runtime, State, Egress);
+        var refused = Assert.Throws<HostSettingsException>(() => HostRelease.Read(path, sigstore.Trust));
+        Assert.Contains($"{path} records the commit {other}, and its attestation", refused.Message);
+        Assert.Contains($"at the commit {TestSigstore.Commit}", refused.Message);
+        // listing the commit images.json records does not make it the commit the run built
+        Assert.Contains("records the commit", Assert.Throws<HostSettingsException>(() => HostRelease.Read(path, sigstore.Trust.WithCommits([other]))).Message);
+    }
+
+    [Fact]
+    public void A_certificate_whose_ref_is_not_the_ref_of_its_workflow_is_refused()
+    {
+        var subjects = new[] { ("images.json", new string('a', 64)) };
+        var refused = Assert.Throws<HostSettingsException>(() =>
+            ReleaseAttestation.Verify(sigstore.Sign(subjects, gitRef: "refs/heads/main", certificateRef: "refs/heads/feature-x"), sigstore.Trust, "mixed"));
+        Assert.Contains("its certificate's ref refs/heads/feature-x is not the ref of the workflow it names, refs/heads/main", refused.Message);
+    }
+
+    [Fact]
+    public void A_running_service_whose_image_no_release_attests_is_marked_as_an_unreleased_build()
+    {
+        var path = Release(Console, Runtime, State, Egress);
+        var images = new HostAttestedImages(sigstore.Trust, [Path.GetDirectoryName(path)!]);
+        var built = "sha256:" + new string('9', 64);
+        var marked = images.Mark([
+            new ServiceStatus("console", "c1", ServiceContainerState.Running, "healthy", null) { Image = built },
+            new ServiceStatus("runner", "r1", ServiceContainerState.Running, null, null) { Image = "ghcr.io/example/dbdatakit-runner@sha256:" + new string('4', 64) },
+            new ServiceStatus("gateway", "g1", ServiceContainerState.Running, null, null) { Image = Console.Replace("console", "gateway", StringComparison.Ordinal) },
+            new ServiceStatus("workspace", null, null, null, "no container") { Image = built },
+            new ServiceStatus(HostStateServer.Service, "s1", ServiceContainerState.Running, null, null) { Image = built },
+        ]);
+        Assert.Equal(["unreleased console build", "unreleased Runner build", null, null, "unreleased state database build"], marked.Select(s => s.Build));
+    }
+
+    [Fact]
+    public void The_release_the_services_run_is_the_held_release_that_names_every_image()
+    {
+        var path = Release(Console, Runtime, State, Egress);
+        var images = new HostAttestedImages(sigstore.Trust, [Path.GetDirectoryName(path)!]);
+        var named = HostInstall.ReadImages(path).Images;
+        var settings = new HostSettings("/run/docker.sock", root, [.. Hosting.Startup.SuiteServices.All.Select(s => new HostedService(s, named[HostedService.NameOf(s)], []))]);
+        var running = images.Running(settings);
+        Assert.Equal("2026.12.20.900", running?.Version);
+        Assert.Equal(TestSigstore.Commit, running?.Commit);
+
+        var other = new HostSettings("/run/docker.sock", root, [.. settings.Services.Select(s => s.Name == "runner" ? s with { Image = "sha256:" + new string('9', 64) } : s)]);
+        Assert.Null(images.Running(other));
     }
 }

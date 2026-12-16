@@ -129,7 +129,7 @@ public sealed partial class HostUpgrade(HostSettings settings, string settingsPa
         {
             MakeFolder();
             foreach (var service in settings.Services) HostFolderCopy.Copy(HostFolder(service.Name), Path.Combine(Folder, "folders", service.Name));
-            new HostRollbackRecord(release.Version, DateTimeOffset.UtcNow, Images(settings), settings.Runtime,
+            new HostRollbackRecord(release.Version, release.Commit, DateTimeOffset.UtcNow, Images(settings), settings.Runtime,
                 settings.Services.ToDictionary(s => s.Name, s => release.Images.GetValueOrDefault(s.Name) ?? s.Image, StringComparer.Ordinal), release.Runtime,
                 settings.Egress, settings.Egress is null ? null : release.Egress, state.Kind, state.Database, state.Copy, [.. settings.Services.Select(s => s.Name)])
             {
@@ -244,12 +244,13 @@ public sealed partial class HostUpgrade(HostSettings settings, string settingsPa
 }
 
 /// <summary>
-/// The host's record of a way back, <c>&lt;folders&gt;/rollback/rollback.json</c> (<c>host-rollback/1</c>): the release upgraded to, when, the images
+/// The host's record of a way back, <c>&lt;folders&gt;/rollback/rollback.json</c> (<c>host-rollback/1</c>): the release upgraded to and the commit it
+/// was built from, when, the images
 /// each service ran before and after (with the runtime image, the egress sidecar's image and the state container's image), the way back of the state
 /// database and the services whose host folders were copied.
 /// </summary>
 public sealed record HostRollbackRecord(
-    string Release, DateTimeOffset Taken, IReadOnlyDictionary<string, string> Before, string? BeforeRuntime, IReadOnlyDictionary<string, string> After,
+    string Release, string Commit, DateTimeOffset Taken, IReadOnlyDictionary<string, string> Before, string? BeforeRuntime, IReadOnlyDictionary<string, string> After,
     string? AfterRuntime, string? BeforeEgress, string? AfterEgress, string StateKind, string Database, string Copy, IReadOnlyList<string> Folders)
 {
     /// <summary>The schema of the host's record of a way back.</summary>
@@ -270,7 +271,7 @@ public sealed record HostRollbackRecord(
             if (root["schema"]?.GetValue<string>() is not Schema and var schema)
                 throw new HostUpgradeException($"{path}: the record is `{schema}`, and this host reads `{Schema}`.");
             var state = root["state"]!.AsObject();
-            return new HostRollbackRecord(root["release"]!.GetValue<string>(), root["taken"]!.GetValue<DateTimeOffset>(), Map(root["before"]!["images"]!),
+            return new HostRollbackRecord(root["release"]!.GetValue<string>(), root["commit"]!.GetValue<string>(), root["taken"]!.GetValue<DateTimeOffset>(), Map(root["before"]!["images"]!),
                 root["before"]!["runtime"]?.GetValue<string>(), Map(root["after"]!["images"]!), root["after"]!["runtime"]?.GetValue<string>(),
                 root["before"]!["egress"]?.GetValue<string>(), root["after"]!["egress"]?.GetValue<string>(), state["kind"]!.GetValue<string>(), state["database"]!.GetValue<string>(), state["copy"]!.GetValue<string>(),
                 [.. root["folders"]!.AsArray().Select(f => f!.GetValue<string>())])
@@ -293,6 +294,7 @@ public sealed record HostRollbackRecord(
         {
             ["schema"] = Schema,
             ["release"] = Release,
+            ["commit"] = Commit,
             ["taken"] = Taken.ToString("O"),
             ["before"] = new JsonObject { ["images"] = Node(Before), ["runtime"] = BeforeRuntime, ["egress"] = BeforeEgress, ["state"] = BeforeState },
             ["after"] = new JsonObject { ["images"] = Node(After), ["runtime"] = AfterRuntime, ["egress"] = AfterEgress, ["state"] = AfterState },

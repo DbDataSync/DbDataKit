@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """A stand-in for Sigstore and the release workflow, for the install tests: a Fulcio root and a Rekor key made for the test, written as a trust file
 (release-trust/1, as dist/release-trust.json is), and a release attestation (release.sigstore.json) signed as GitHub's artifact attestations sign:
-an in-toto statement of the subjects, a DSSE signature with a key whose certificate names the workflow, and a log entry with the log's signed entry
-timestamp. Standard library and the openssl command only.
+an in-toto statement of the subjects, a DSSE signature with a key whose certificate names the workflow at its ref and the commit it ran at, and a
+log entry with the log's signed entry timestamp. The signer, its refs and the certificate's extensions are the suite's, from dist/release-trust.json.
+Standard library and the openssl command only.
 
     python3 -I dist/tests/sign_release.py trust <folder>                      writes <folder>/trust.json and the keys beside it
-    python3 -I dist/tests/sign_release.py sign <folder> <out> [--signer <identity>] [--file <path>]... [--image <name>@sha256:<hex>]...
+    python3 -I dist/tests/sign_release.py sign <folder> <out> [--signer <workflow>@<ref>] [--commit <commit>] [--file <path>]... [--image <name>@sha256:<hex>]...
 
 Design: docs/host-service.md#signed-releases
 """
@@ -18,12 +19,12 @@ import subprocess
 import tempfile
 import time
 
-SUITE = {
-    "repository": "DbDataSync/DbDataKit",
-    "workflow": ".github/workflows/suite-release.yml",
-    "ref": "refs/heads/main",
-    "issuer": "https://token.actions.githubusercontent.com",
-}
+SUITE_TRUST = json.loads((pathlib.Path(__file__).resolve().parent.parent / "release-trust.json").read_text(encoding="utf-8"))
+SUITE = SUITE_TRUST["signer"]
+EXTENSIONS = SUITE_TRUST["certificate"]
+WORKFLOW = f"https://github.com/{SUITE['repository']}/{SUITE['workflow']}"
+# the commit a test release is built from, as its images.json records it
+COMMIT = "26d16513386ffaa790b1c32f927544f1322e4194"
 PAYLOAD_TYPE = "application/vnd.in-toto+json"
 LOG_INDEX = 1234
 
@@ -47,6 +48,7 @@ def make_trust(folder):
     trust = {
         "schema": "release-trust/1",
         "signer": SUITE,
+        "certificate": EXTENSIONS,
         "sigstore": {
             "mediaType": "application/vnd.dev.sigstore.trustedroot+json;version=0.1",
             "tlogs": [{
@@ -69,9 +71,10 @@ def make_trust(folder):
     return folder / "trust.json"
 
 
-def sign(folder, out, subjects, signer=None):
+def sign(folder, out, subjects, signer=None, commit=COMMIT):
     folder = pathlib.Path(folder)
-    identity = signer or f"https://github.com/{SUITE['repository']}/{SUITE['workflow']}@{SUITE['ref']}"
+    identity = signer or f"{WORKFLOW}@refs/heads/main"
+    ref = identity.split("@", 1)[1]
     statement = json.dumps({
         "_type": "https://in-toto.io/Statement/v1",
         "subject": [{"name": name, "digest": {"sha256": hex_digest}} for name, hex_digest in subjects],
@@ -85,7 +88,9 @@ def sign(folder, out, subjects, signer=None):
         openssl("req", "-new", "-key", str(work / "leaf.key"), "-subj", "/", "-out", str(work / "leaf.csr"))
         (work / "ext.cnf").write_text(
             f"subjectAltName=critical,URI:{identity}\n"
-            f"1.3.6.1.4.1.57264.1.8=ASN1:UTF8String:{SUITE['issuer']}\n"
+            f"{EXTENSIONS['issuer']}=ASN1:UTF8String:{SUITE['issuer']}\n"
+            f"{EXTENSIONS['sourceRepositoryRef']}=ASN1:UTF8String:{ref}\n"
+            f"{EXTENSIONS['sourceRepositoryDigest']}=ASN1:UTF8String:{commit}\n"
             "extendedKeyUsage=codeSigning\nkeyUsage=critical,digitalSignature\n", encoding="utf-8")
         openssl("x509", "-req", "-in", str(work / "leaf.csr"), "-CA", str(folder / "root.pem"), "-CAkey", str(folder / "root.key"), "-CAcreateserial",
                 "-days", "1", "-extfile", str(work / "ext.cnf"), "-out", str(work / "leaf.pem"))
@@ -134,6 +139,7 @@ def main():
     s.add_argument("folder")
     s.add_argument("out")
     s.add_argument("--signer")
+    s.add_argument("--commit", default=COMMIT)
     s.add_argument("--file", action="append", default=[])
     s.add_argument("--image", action="append", default=[])
     args = parser.parse_args()
@@ -142,7 +148,7 @@ def main():
         return
     subjects = [(pathlib.Path(f).name, hashlib.sha256(pathlib.Path(f).read_bytes()).hexdigest()) for f in args.file]
     subjects += [(i.split("@", 1)[0], i.split("@sha256:", 1)[1]) for i in args.image]
-    sign(args.folder, args.out, subjects, args.signer)
+    sign(args.folder, args.out, subjects, args.signer, args.commit)
 
 
 if __name__ == "__main__":

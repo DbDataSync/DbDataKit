@@ -33,6 +33,9 @@ SYSTEMD_DIR=''
 INSTALL_DIR=''
 STATE_DATABASE=postgres
 STATE_DATABASE_GIVEN=0
+TRUSTED_COMMITS=''
+ATTESTED_COMMIT=''
+ATTESTED_BY_LIST=0
 REPO="$DEFAULT_REPO"
 API_BASE='https://api.github.com'
 
@@ -52,6 +55,9 @@ Usage: install.sh [options]
   --state-database <d>  for the host service, with --system: where the services keep their state. postgres (the default): a PostgreSQL container the
                       host starts from the release's image, making each service's login itself, so the install starts the suite with nothing more to do.
                       none: host.yaml names no state database and the unit is not started; name your own database server in host.yaml first
+  --trust-release-commit <commit>  for the host service: also trust a release the suite's release workflow built at this commit (a full commit id)
+                      on any branch, such as a snapshot of a feature branch on a test machine. Repeat it for several; a new host.yaml lists them as
+                      trusted_release_commits, so the host trusts the release's images too
   --install-dir <d>   install into <d>
   --no-link           do not put the program on the PATH
   --announce-url <u>  the console's announce address (http://console:7801). With --system (root) it writes the systemd drop-in that sets DBDATAKIT_ANNOUNCE_URL for the
@@ -82,6 +88,10 @@ while [ $# -gt 0 ]; do
     --export-source) [ $# -ge 2 ] || die "--export-source needs a value"; EXPORT_SOURCE="$2"; shift 2 ;;
     --systemd-dir) [ $# -ge 2 ] || die "--systemd-dir needs a value"; SYSTEMD_DIR="$2"; shift 2 ;;
     --state-database) [ $# -ge 2 ] || die "--state-database needs a value"; STATE_DATABASE="$2"; STATE_DATABASE_GIVEN=1; shift 2 ;;
+    --trust-release-commit) [ $# -ge 2 ] || die "--trust-release-commit needs a value"
+      case "$2" in *[!0-9a-fA-F]*|'') die "--trust-release-commit is a full commit id (40 hex digits), not '$2'." ;; esac
+      [ "${#2}" = 40 ] || die "--trust-release-commit is a full commit id (40 hex digits), not '$2'."
+      TRUSTED_COMMITS="$TRUSTED_COMMITS $(printf '%s' "$2" | tr 'A-F' 'a-f')"; shift 2 ;;
     --sandbox-gvisor) SANDBOX_GVISOR=1; shift ;;
     --repo) [ $# -ge 2 ] || die "--repo needs a value"; REPO="$2"; shift 2 ;;
     --api-base) [ $# -ge 2 ] || die "--api-base needs a value"; API_BASE="$2"; shift 2 ;;
@@ -247,15 +257,19 @@ fi
 # The host service's release is signed by GitHub's artifact attestations: one Sigstore bundle whose in-toto statement names the zip, images.json,
 # SHA256SUMS and every image by its SHA-256, signed with a short-lived certificate of Sigstore's Fulcio that names the release workflow, and logged in
 # Sigstore's Rekor. Before anything is copied, the bundle is checked against the trust bound above (dist/release-trust.json): the certificate chains
-# to Fulcio's root at the time the log or a timestamp authority gives, names the workflow and GitHub's token service, the statement's signature
-# checks, the log entry is of that signature, and the statement names the zip's and images.json's hashes. It needs openssl and base64.
+# to Fulcio's root at the time the log or a timestamp authority gives, names the workflow and GitHub's token service, ran on a ref the trust names
+# (or at a commit --trust-release-commit lists), the statement's signature checks, the log entry is of that signature, the statement names the
+# zip's and images.json's hashes, and images.json records the commit the certificate names. It needs openssl and base64.
 # Design: docs/host-service.md#signed-releases
 attest_field() { # attest_field <name> <file>: the first string or number value of "<name>" in the JSON file, or nothing
   { tr -d '\n' < "$2" | grep -o "\"$1\" *: *\"\{0,1\}[^\",}]*" || true; } | head -n 1 | sed 's/^[^:]*: *"\{0,1\}//'
 }
 attest_refuse() { die "the release's attestation does not check: $*. It is not installed; the host service installs only a release $TRUST_SIGNER made."; }
+cert_ext() { # cert_ext <oid> <certificate text>: the value of one of Fulcio's extensions, a DER UTF8String openssl prints after its two header bytes
+  awk -v oid="$1:" '{ l = $0; gsub(/^ +| +$/, "", l) } l == oid { getline; sub(/^ +/, ""); print substr($0, 3); exit }' "$2"
+}
 check_attestation() { # check_attestation <bundle> <file>...: each file must be a subject of the bundle, which must check against the trust
-  local bundle="$1" a="$WORK/attest" payload_type sig_b64 time set key_id kind key line found entry body_ok hex tsa
+  local bundle="$1" a="$WORK/attest" payload_type sig_b64 time set key_id kind key line found entry body_ok hex tsa identity cert_ref ref_ok pattern
   shift
   command -v openssl >/dev/null 2>&1 || die "openssl is required to check the release's attestation."
   mkdir -p "$a"
@@ -271,12 +285,33 @@ check_attestation() { # check_attestation <bundle> <file>...: each file must be 
   openssl x509 -in "$a/leaf.pem" -pubkey -noout > "$a/leaf.pub"
   openssl dgst -sha256 -verify "$a/leaf.pub" -signature "$a/sig" "$a/pae" >/dev/null 2>&1 ||
     attest_refuse "its signature does not match its statement: the statement was changed after it was signed"
-  # the signer: the workflow as the certificate's URI, issued for a token of GitHub's token service, for code signing
-  openssl x509 -in "$a/leaf.pem" -noout -ext subjectAltName 2>/dev/null | grep -qxF "    URI:$TRUST_SIGNER" ||
-    attest_refuse "it was signed by $(openssl x509 -in "$a/leaf.pem" -noout -ext subjectAltName 2>/dev/null | sed -n 's/^ *URI://p' | head -n 1), another repository or workflow than $TRUST_SIGNER"
+  # the signer: the workflow at a ref as the certificate's URI, issued for a token of GitHub's token service, for code signing; the certificate's
+  # ref is that ref, and the ref is one the trust names, or the commit the certificate names is one --trust-release-commit lists
+  identity="$(openssl x509 -in "$a/leaf.pem" -noout -ext subjectAltName 2>/dev/null | sed -n 's/^ *URI://p' | awk -v w="$TRUST_WORKFLOW@" 'index($0, w) == 1 { print; exit }')"
+  [ -n "$identity" ] ||
+    attest_refuse "it was signed by $(openssl x509 -in "$a/leaf.pem" -noout -ext subjectAltName 2>/dev/null | sed -n 's/^ *URI://p' | head -n 1), another repository or workflow than $TRUST_WORKFLOW"
   openssl x509 -in "$a/leaf.pem" -noout -text > "$a/leaf.txt"
-  line="$(awk '/1\.3\.6\.1\.4\.1\.57264\.1\.8:/ { getline; sub(/^ +/, ""); print substr($0, 3); exit }' "$a/leaf.txt")"
+  line="$(cert_ext "$TRUST_OID_ISSUER" "$a/leaf.txt")"
   [ "$line" = "$TRUST_ISSUER" ] || attest_refuse "its certificate was issued for a token of '${line:-no issuer}', not of $TRUST_ISSUER"
+  cert_ref="$(cert_ext "$TRUST_OID_REF" "$a/leaf.txt")"
+  [ -n "$cert_ref" ] || attest_refuse "its certificate names no ref (the extension $TRUST_OID_REF), so nothing shows where $identity ran"
+  [ "$cert_ref" = "${identity#"$TRUST_WORKFLOW@"}" ] || attest_refuse "its certificate's ref $cert_ref is not the ref of the workflow it names, ${identity#"$TRUST_WORKFLOW@"}"
+  ATTESTED_COMMIT="$(cert_ext "$TRUST_OID_COMMIT" "$a/leaf.txt" | tr 'A-F' 'a-f')"
+  case "$ATTESTED_COMMIT" in *[!0-9a-f]*|'') attest_refuse "its certificate names no commit (the extension $TRUST_OID_COMMIT), so nothing shows what $identity built" ;; esac
+  [ "${#ATTESTED_COMMIT}" = 40 ] || attest_refuse "its certificate names no commit (the extension $TRUST_OID_COMMIT), so nothing shows what $identity built"
+  ref_ok=0
+  while IFS= read -r pattern; do
+    [ -n "$pattern" ] || continue
+    # shellcheck disable=SC2254 # a pattern of the trust: a ref, or a prefix ending in *
+    case "$cert_ref" in $pattern) ref_ok=1 ;; esac
+  done <<< "$TRUST_REFS"
+  ATTESTED_BY_LIST=0
+  if [ "$ref_ok" = 0 ]; then
+    case " $TRUSTED_COMMITS " in
+      *" $ATTESTED_COMMIT "*) ATTESTED_BY_LIST=1 ;;
+      *) attest_refuse "it was signed by $identity at the commit $ATTESTED_COMMIT, and the host trusts that workflow only on $(printf '%s\n' "$TRUST_REFS" | awk 'NR > 1 { printf " or " } { printf "%s", $0 }')$([ -z "$TRUSTED_COMMITS" ] || printf ' and at the commits%s' "$TRUSTED_COMMITS"). A machine meant to run this release is installed with --trust-release-commit $ATTESTED_COMMIT" ;;
+    esac
+  fi
   grep -q 'Code Signing' "$a/leaf.txt" || attest_refuse "its certificate is not for code signing"
   # the log entry: of this signature and statement, in a log the trust holds; its signed entry timestamp gives the time
   body="$(attest_field canonicalizedBody "$bundle")"
@@ -325,10 +360,21 @@ check_attestation() { # check_attestation <bundle> <file>...: each file must be 
     grep -qF "\"sha256\":\"$hex\"" "$a/statement" || attest_refuse "it does not name $found, whose SHA-256 is $hex: the file is not the one $TRUST_SIGNER made"
   done
 }
+if [ -n "$TRUSTED_COMMITS" ] && [ "${HOST_SERVICE:-0}" != 1 ]; then
+  echo "Note: --trust-release-commit is for the host service (dbdatakit) and is ignored." >&2
+fi
 if [ -n "$ATTESTATION_URL" ]; then
   fetch "$ATTESTATION_URL" "$WORK/release.sigstore.json"
   check_attestation "$WORK/release.sigstore.json" "$ZIP_NAME" images.json SHA256SUMS
-  echo "The release's attestation names $ZIP_NAME, images.json and SHA256SUMS, signed by $TRUST_SIGNER."
+  # the release is the one that run built: images.json records the commit the certificate names
+  recorded="$(attest_field commit "$WORK/images.json" | tr 'A-F' 'a-f')"
+  [ "$recorded" = "$ATTESTED_COMMIT" ] ||
+    attest_refuse "images.json records the commit ${recorded:-none}, and the attestation was signed at the commit $ATTESTED_COMMIT: the release is not the one that run built"
+  if [ "$ATTESTED_BY_LIST" = 1 ]; then
+    echo "The release's attestation names $ZIP_NAME, images.json and SHA256SUMS, signed by $TRUST_WORKFLOW at the commit $ATTESTED_COMMIT ($TRUST_COMMIT_URL$ATTESTED_COMMIT), which --trust-release-commit lists."
+  else
+    echo "The release's attestation names $ZIP_NAME, images.json and SHA256SUMS, signed by $TRUST_SIGNER at the commit $ATTESTED_COMMIT ($TRUST_COMMIT_URL$ATTESTED_COMMIT)."
+  fi
 fi
 
 mkdir "$WORK/files"
@@ -396,8 +442,15 @@ if [ "${HOST_SERVICE:-0}" = 1 ] && [ "$SYSTEM" = 1 ] && [ "$(uname -s)" = Linux 
   # the release's image list and its hashes stay beside the program, where `dbdatakit upgrade --images` reads and checks them
   mkdir -p "$INSTALL_DIR/release"
   cp -f "$WORK/images.json" "$WORK/SHA256SUMS" "$WORK/release.sigstore.json" "$INSTALL_DIR/release/"
-  "$INSTALL_DIR/$EXE" settings init --images "$INSTALL_DIR/release/images.json" --state-database "$STATE_DATABASE" --settings "$HOST_SETTINGS" ||
+  trust_args=()
+  for commit in $TRUSTED_COMMITS; do trust_args+=(--trusted-release-commit "$commit"); done
+  "$INSTALL_DIR/$EXE" settings init --images "$INSTALL_DIR/release/images.json" --state-database "$STATE_DATABASE" "${trust_args[@]}" --settings "$HOST_SETTINGS" ||
     die "the host service's settings could not be written (see the message above)."
+  # a kept host.yaml that does not trust this release: the host would refuse to pull its images
+  if [ "$SETTINGS_KEPT" = 1 ] && [ "$ATTESTED_BY_LIST" = 1 ] && ! "$INSTALL_DIR/$EXE" release check "$INSTALL_DIR/release" --settings "$HOST_SETTINGS" >/dev/null 2>&1; then
+    echo "Note: $HOST_SETTINGS was kept, and it does not list $ATTESTED_COMMIT in trusted_release_commits, so the host service refuses this release's images. Add it there:" >&2
+    echo "  trusted_release_commits: [$ATTESTED_COMMIT]" >&2
+  fi
   UNIT_DIR="${SYSTEMD_DIR:-/etc/systemd/system}"
   UNIT="$UNIT_DIR/$EXE.service"
   unit_text="$("$INSTALL_DIR/$EXE" service unit --settings "$HOST_SETTINGS")" || die "the host service's unit could not be made (see the message above)."
