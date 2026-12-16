@@ -74,6 +74,12 @@ Several threads and timing
 
 ## Where to resume (current)
 
+Interim (3.1.0): variant C (linear stop) with a 256 MiB download through the front and through the published port before each stop: run 1 of 5
+completed 10 of 10 cycles with no hang (terminate 0.6 to 1.3 s). The threaded stop (B) hung Terminate every time after S15/S17. Wait for the other runs.
+Also fixed (own commit): a relay's channel must stop writing before its streams close (`RelayChannel.CloseOwnedAsync`; used by the launcher's
+`Run.CloseRelayAsync`, the spike's host channel and `WslcSessionOwner.OwnRelay`), test `An_owner_ends_the_channel_s_writing_before_...`; add it to the
+review list as a self-inflicted order problem (Close frame written into a closed pipe).
+
 Built and pushed: `WslcSessionOwner` (one queue, one loop, straight-line start and stop, a watchdog that only reads a timestamp) and `WslcLinearStop`
 in Shared/src/DbDataKit.Sandbox.Wslc; the sandbox launcher's `WslcContainers` now starts and ends its session directly (no PlatformCalls, no thread,
 each step logged with HRESULT and message). `SessionStart` calls the start directly. Still in the tree for the lab comparison and to be DELETED after
