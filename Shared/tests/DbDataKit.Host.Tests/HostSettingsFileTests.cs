@@ -80,8 +80,8 @@ public sealed class HostSettingsFileTests
     [Fact]
     public void A_key_a_service_or_a_port_the_host_does_not_take_is_refused_with_its_line()
     {
-        Assert.Contains("`network` (line 2) is not a setting of the host service",
-            Refusal($"schema: host/1\nnetwork: host\nservices:\n  runner:\n    image: {Digest}\n"));
+        Assert.Contains("`privileged` (line 2) is not a setting of the host service",
+            Refusal($"schema: host/1\nprivileged: true\nservices:\n  runner:\n    image: {Digest}\n"));
         Assert.Contains("`services.runner.privileged` (line 5) is not a setting of the host service",
             Refusal($"schema: host/1\nservices:\n  runner:\n    image: {Digest}\n    privileged: true\n"));
         Assert.Contains("`services.store` (line 3) is not a service; the host runs console, gateway, runner, workspace",
@@ -146,5 +146,61 @@ public sealed class HostSettingsFileTests
         Assert.Equal(["p-console-workspace"], ServicePairs.NetworksOf("p", SuiteServices.Workspace, all));
         // a service with no partner on the machine gets a network of its own
         Assert.Equal(["p-workspace"], ServicePairs.NetworksOf("p", SuiteServices.Workspace, [SuiteServices.Workspace, SuiteServices.Runner]));
+    }
+
+    [Fact]
+    public void The_gateway_network_takes_the_egress_image_and_each_service_s_outbound_list_and_a_service_without_one_reaches_nothing()
+    {
+        var settings = Read($"""
+            schema: host/1
+            network: gateway
+            egress: ghcr.io/example/dbdatakit-egress@{Digest}
+            services:
+              runner:
+                image: {Digest}
+                outbound:
+                  - https://api.example.com
+                  - tcp://*.db.example.com:5432
+                  - tcp://10.1.2.3:1433
+                  - tcp://host.internal:1433
+              workspace:
+                image: {Digest}
+            """);
+
+        Assert.Equal(HostNetwork.Gateway, settings.Network);
+        Assert.Equal($"ghcr.io/example/dbdatakit-egress@{Digest}", settings.Egress);
+        var runner = settings.Services.Single(s => s.Name == "runner");
+        Assert.Equal([("api.example.com", false, 443), ("*.db.example.com", true, 5432), ("10.1.2.3", false, 1433), ("host.internal", false, 1433)],
+            runner.Outbound.Items.Select(e => (e.Host, e.Wildcard, e.Port)));
+        Assert.True(settings.Services.Single(s => s.Name == "workspace").Outbound.Restricted);
+        Assert.Empty(settings.Services.Single(s => s.Name == "workspace").Outbound.Items);
+    }
+
+    [Fact]
+    public void The_relay_is_the_default_and_the_egress_image_is_read_with_it_but_not_used()
+    {
+        var settings = Read($"schema: host/1\negress: ghcr.io/example/dbdatakit-egress@{Digest}\nservices:\n  runner:\n    image: {Digest}\n");
+        Assert.Equal(HostNetwork.Relay, settings.Network);
+        Assert.Equal($"ghcr.io/example/dbdatakit-egress@{Digest}", settings.Egress);
+    }
+
+    [Fact]
+    public void The_network_settings_are_refused_naming_the_file_the_line_and_what_to_write()
+    {
+        Assert.Contains("host.yaml: `network` (line 2) is 'nat'; it is relay or gateway.",
+            Refusal($"schema: host/1\nnetwork: nat\nservices:\n  runner:\n    image: {Digest}\n"));
+        Assert.Contains("host.yaml: `network` is gateway, which needs `egress`",
+            Refusal($"schema: host/1\nnetwork: gateway\nservices:\n  runner:\n    image: {Digest}\n"));
+        Assert.Contains("`egress` (line 3) is 'dbdatakit-egress:dev', which is not pinned",
+            Refusal($"schema: host/1\nnetwork: gateway\negress: dbdatakit-egress:dev\nservices:\n  runner:\n    image: {Digest}\n"));
+        // a list the relay would not enforce is refused rather than ignored
+        Assert.Contains("`services.runner.outbound` (line 6) is read with `network: gateway` only",
+            Refusal($"schema: host/1\nservices:\n  runner:\n    image: {Digest}\n    outbound:\n      - https://api.example.com\n"));
+        var gateway = $"schema: host/1\nnetwork: gateway\negress: {Digest}\nservices:\n  runner:\n    image: {Digest}\n";
+        Assert.Contains("`services.runner.outbound` (line 7) has no value. Write a list of destinations, or remove the line: a service without a list reaches nothing",
+            Refusal(gateway + "    outbound:\n"));
+        Assert.Contains("`services.runner.outbound` (line 8)", Refusal(gateway + "    outbound:\n      - https://api.example.com/path\n"));
+        Assert.Contains("has `tcp://[::1]:1433`, an IPv6 address; the gateway network carries IPv4 only.",
+            Refusal(gateway + "    outbound:\n      - tcp://[::1]:1433\n"));
     }
 }

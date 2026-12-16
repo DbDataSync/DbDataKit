@@ -224,6 +224,10 @@ public static partial class HostSettingsFile
     private static OutboundList Outbound(YamlMapping settings, string source, string name)
     {
         if (settings.Get("outbound") is not { } node) return OutboundList.Nothing;
+        // in the services' own settings an absent list allows everything; here it allows nothing, so an empty value says so in the host's terms
+        if (node is YamlScalar { Value.Length: 0, Quoted: false })
+            throw new HostSettingsException($"{source}: `services.{name}.outbound` (line {node.Line}) has no value. Write a list of destinations, or remove the line: a service " +
+                "without a list reaches nothing through the egress sidecar.");
         OutboundList list;
         try
         {

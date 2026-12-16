@@ -26,6 +26,13 @@ table=dbdatakit_egress
 fail() { echo "dbdatakit-egress: $*" >&2; exit 1; }
 
 serve() {
+  # until the first apply the sidecar forwards nothing and answers nothing; apply keeps these chains and their policies
+  nft -f - <<RULES
+add table inet $table
+add chain inet $table input { type filter hook input priority filter; policy drop; }
+add chain inet $table forward { type filter hook forward priority filter; policy drop; }
+add rule inet $table input iif lo accept
+RULES
   trap 'exit 0' TERM INT
   while :; do sleep 3600 & wait $! || true; done
 }
