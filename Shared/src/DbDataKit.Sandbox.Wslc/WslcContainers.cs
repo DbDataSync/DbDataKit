@@ -79,15 +79,19 @@ public sealed class WslcContainers : ISandboxContainers, IDisposable
                 CpuCount = (uint)settings.Cpus,
             };
             var starting = new Session(options);
-            // a start that does not return (the session's name or disk held by an earlier session) must not block the launcher's own start
-            PlatformCalls.RunAsync($"the start of the wslc session '{settings.Name}'", starting.Start, TimeSpan.FromMinutes(3)).GetAwaiter().GetResult();
+            var timer = System.Diagnostics.Stopwatch.StartNew();
+            try
+            {
+                starting.Start();
+            }
+            catch (Exception e)
+            {
+                log.LogError(e, "The wslc session '{Name}' did not start after {Milliseconds} ms (0x{HResult:X8}): {Message}", settings.Name, timer.ElapsedMilliseconds, e.HResult, e.Message);
+                starting.Dispose();
+                throw;
+            }
+            log.LogInformation("The wslc session '{Name}' started in {Milliseconds} ms.", settings.Name, timer.ElapsedMilliseconds);
             session = starting;
-        }
-        catch (PlatformCallTimeoutException e)
-        {
-            throw new ContainerPlatformUnavailableException(
-                $"The wslc session '{settings.Name}' did not start within {e.Limit.TotalSeconds:F0} seconds. An earlier session may still hold its name or disk; " +
-                "Windows has to restart to free it.", e);
         }
         catch (Exception e) when (e is not ContainerPlatformUnavailableException && IsWslc(e))
         {
@@ -292,36 +296,36 @@ public sealed class WslcContainers : ISandboxContainers, IDisposable
     }
 
     /// <summary>
-    /// Ends the runs' containers and the session in the order that keeps wslc's <c>Terminate</c> from hanging: the event handlers removed and the relay
-    /// streams closed, each container stopped with SIGTERM, deleted, then the session ended on a thread of its own with a time limit and released.
-    /// A session whose end does not return is left as it is (and logged); nothing here throws.
-    /// Design: docs/host-service.md#wslc-calls-and-their-time-limits
+    /// Ends the runs' containers and the session, straight through on the calling thread and in a fixed order: the event handlers removed, the relay
+    /// streams closed, each container stopped with SIGTERM, deleted and released, then the session ended and released. No call is given up on; each
+    /// step's time and error are logged, since a slow call's error says why it was slow. Nothing here throws.
+    /// Design: docs/host-service.md#the-order-of-a-clean-stop
     /// </summary>
     public void Dispose()
     {
         var current = session;
         session = null;
-        var ending = runs.Keys.ToArray().Select(id => (id, run: runs.TryRemove(id, out var removed) ? removed : null)).Where(r => r.run is not null).ToArray();
-        if (current is null)
+        var ending = runs.Keys.ToArray().Select(id => (id, run: runs.TryRemove(id, out var removed) ? removed : null)).Where(r => r.run is not null).Select(r => (r.id, run: r.run!)).ToArray();
+        void Step(string name, Action action)
         {
-            foreach (var (_, run) in ending) run!.Delete(log);
-            return;
-        }
-        var plan = new SessionStopPlan
-        {
-            CloseStreams = () =>
+            var timer = System.Diagnostics.Stopwatch.StartNew();
+            try
             {
-                foreach (var (_, run) in ending) run!.Detach();
-                foreach (var (_, run) in ending) run!.CloseRelayAsync().GetAwaiter().GetResult();
-            },
-            Containers = [.. ending.Select(r => new ContainerEnd(ContainerPrefix + r.id, () => r.run!.Stop(), () => r.run!.Delete(log)))],
-            Terminate = () => current.Terminate(),
-            Release = () => current.Dispose(),
-        };
-        var result = SessionStop.RunAsync(plan, log).GetAwaiter().GetResult();
-        if (result.Left)
-            log.LogWarning("The wslc session '{Name}' did not end ({Steps}); it keeps its name and disk until Windows restarts.", settings.Name,
-                result.Summary);
+                action();
+                log.LogInformation("The session's end: {Step} in {Milliseconds} ms.", name, timer.ElapsedMilliseconds);
+            }
+            catch (Exception e)
+            {
+                log.LogWarning(e, "The session's end: {Step} failed after {Milliseconds} ms (0x{HResult:X8}): {Message}", name, timer.ElapsedMilliseconds, e.HResult, e.Message);
+            }
+        }
+        foreach (var (id, run) in ending) Step($"remove the handlers of {id}", run.Detach);
+        foreach (var (id, run) in ending) Step($"close the relay of {id}", () => run.CloseRelayAsync().GetAwaiter().GetResult());
+        if (current is not null) foreach (var (id, run) in ending) Step($"stop {id}", run.Stop);
+        foreach (var (id, run) in ending) Step($"delete {id}", () => run.Delete(log));
+        if (current is null) return;
+        Step("terminate the session", current.Terminate);
+        Step("release the session", current.Dispose);
     }
 
     // wslc reports a failure as a COM error (an HResult) through the WinRT projection

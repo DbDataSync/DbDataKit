@@ -9,7 +9,6 @@ public sealed class SessionStartTests
 
     private static readonly SessionStartOptions Quick = new()
     {
-        StartLimit = TimeSpan.FromSeconds(5),
         FirstWait = TimeSpan.FromMilliseconds(5),
         MaxWait = TimeSpan.FromMilliseconds(20),
         AttemptsBeforeRestartNeeded = 3,
@@ -85,33 +84,5 @@ public sealed class SessionStartTests
         var session = await SessionStart.StartAsync("s", () => taken ? throw new InvalidOperationException("taken") : "started", Taken, [boom, frees],
             Quick, NullLogger.Instance, null, Cancel);
         Assert.Equal("started", session);
-    }
-
-    [Fact]
-    public async Task A_start_that_never_returns_counts_as_a_failed_attempt()
-    {
-        var never = new ManualResetEventSlim();
-        var starts = 0;
-        try
-        {
-            var options = new SessionStartOptions
-            {
-                StartLimit = TimeSpan.FromMilliseconds(100),
-                FirstWait = TimeSpan.FromMilliseconds(5),
-                MaxWait = TimeSpan.FromMilliseconds(20),
-                AttemptsBeforeRestartNeeded = 5,
-            };
-            var session = await SessionStart.StartAsync("s", () =>
-            {
-                if (Interlocked.Increment(ref starts) == 1) never.Wait();
-                return "started";
-            }, Taken, [], options, NullLogger.Instance, null, Cancel);
-            Assert.Equal("started", session);
-            Assert.Equal(2, starts);
-        }
-        finally
-        {
-            never.Set();
-        }
     }
 }

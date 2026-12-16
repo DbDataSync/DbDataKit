@@ -13,9 +13,6 @@ public sealed record SessionRemedy(string Name, Func<string, CancellationToken, 
 /// <summary>How long and how often a session's start is tried.</summary>
 public sealed class SessionStartOptions
 {
-    /// <summary>How long one start may take; a start that does not return leaves its thread blocked and counts as a failed attempt.</summary>
-    public TimeSpan StartLimit { get; init; } = TimeSpan.FromMinutes(3);
-
     /// <summary>The wait after the first failed attempt, doubled after each one, up to <see cref="MaxWait"/>.</summary>
     public TimeSpan FirstWait { get; init; } = TimeSpan.FromSeconds(5);
 
@@ -38,6 +35,21 @@ public sealed class SessionStartOptions
 /// </summary>
 public static class SessionStart
 {
+    // a start is called directly and waited for however long it takes: wslc's error after a long wait says why it failed, so it is logged whole
+    private static T Start<T>(string name, Func<T> start, ILogger log)
+    {
+        var timer = System.Diagnostics.Stopwatch.StartNew();
+        try
+        {
+            return start();
+        }
+        catch (Exception e)
+        {
+            log.LogWarning("The start of the session {Name} failed after {Milliseconds} ms (0x{HResult:X8}): {Message}", name, timer.ElapsedMilliseconds, e.HResult, e.Message);
+            throw;
+        }
+    }
+
     /// <summary>
     /// Starts the session with <paramref name="start"/>, retrying until it starts or <paramref name="cancel"/> is cancelled.
     /// </summary>
@@ -59,7 +71,7 @@ public static class SessionStart
             Exception failure;
             try
             {
-                var started = await PlatformCalls.RunAsync($"the start of the wslc session {name}", start, options.StartLimit, cancel);
+                var started = Start(name, start, log);
                 if (told) restartNeeded?.Invoke(null);
                 if (attempt > 1) log.LogInformation("The session {Name} started at attempt {Attempt}.", name, attempt);
                 return started;
@@ -87,7 +99,7 @@ public static class SessionStart
                     // a remedy that freed the name shows in the next start, tried at once
                     try
                     {
-                        var started = await PlatformCalls.RunAsync($"the start of the wslc session {name}", start, options.StartLimit, cancel);
+                        var started = Start(name, start, log);
                         log.LogWarning("The session {Name} started after the remedy {Remedy}.", name, remedy.Name);
                         if (told) restartNeeded?.Invoke(null);
                         return started;

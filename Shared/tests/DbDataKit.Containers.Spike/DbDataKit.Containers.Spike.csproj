@@ -37,5 +37,6 @@
     <ProjectReference Include="..\..\src\DbDataKit.Sandbox.Relay\DbDataKit.Sandbox.Relay.csproj" />
     <!-- the session's stop order and time-limited calls, which the host service uses -->
     <ProjectReference Include="..\..\src\DbDataKit.Sandbox\DbDataKit.Sandbox.csproj" />
+    <ProjectReference Include="..\..\src\DbDataKit.Sandbox.Wslc\DbDataKit.Sandbox.Wslc.csproj" />
   </ItemGroup>
 </Project>

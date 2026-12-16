@@ -4,6 +4,7 @@ using System.Runtime.Versioning;
 using System.Text;
 using System.Text.Json;
 using DbDataKit.Sandbox;
+using DbDataKit.Sandbox.Wslc;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.WSL.Containers;
@@ -710,6 +711,22 @@ public sealed class SpikeSession : BackgroundService
     public override async Task StopAsync(CancellationToken cancel)
     {
         await base.StopAsync(cancel);
+        // linear-stop.on: the owner's straight-line stop (WslcLinearStop), no thread and no abandoned call; with drain-front.on too, the front's
+        // connections to the published ports are closed first. The time of each step is logged.
+        if (File.Exists(Path.Combine(settings.Data, "linear-stop.on")) && running is { IsLeft: false } linear)
+        {
+            linear.OnPurpose = true;
+            if (File.Exists(Path.Combine(settings.Data, "drain-front.on")))
+            {
+                Front.Drain?.Invoke();
+                await Task.Delay(TimeSpan.FromSeconds(3), cancel);
+                log.LogInformation("The front's connections to the published ports were closed before the session's end.");
+            }
+            var steps = WslcLinearStop.Run(linear.Session, [.. containers.Select(c => (c.Key, c.Value, (Action?)null))], [], null, log);
+            log.LogInformation("The session's linear stop: {Steps}", string.Join("; ", steps));
+            running = null;
+            return;
+        }
         // With the file clean-stop.on in the data folder the session ends in the order the host service uses (SessionStop); without it the
         // session is released, not ended, so that the lab can compare how often each hangs.
         if (File.Exists(Path.Combine(settings.Data, "clean-stop.on")) && running is { IsLeft: false } ending)
