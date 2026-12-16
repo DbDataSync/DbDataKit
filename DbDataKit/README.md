@@ -191,6 +191,11 @@ How a change travels:
 - When a file changed on both sides, the server's change is committed last and wins. The console sends a part only over the files it read, so
   a change the server makes in between is refused there and taken at the next pass.
 
+A secret's value never enters the repository. When a server's YAML file holds a literal value for a key such as `password`,
+`certificatePassword` or `signingKey`, the console takes nothing from that server and sends it nothing. The Servers card names the file and line:
+`runners-eu holds a secret's value in connections/billing.yaml at line 5 (password)`. Replace the value with a secret reference (`secret:`, `env:`,
+`file:` or `dpapi:`), and the next pass takes the file.
+
 The console makes a pass over every server 10 seconds after it starts, every minute, after each commit to its repository and after each change
 relayed to a server. A pass reads the server's copy (`GET /api/v1/config/copy`) and sends the part (`PUT /api/v1/config/copy`) as the console
 itself, with the administrator role; the server's audit records each part it took or refused as `config.copy.apply`.
