@@ -286,6 +286,32 @@ What did not, or needs a decision:
 Tasks these touch: CTRHOST-2 (the stuck session after a kill, WSLService, the memory of a container), CTRHOST-8 (published ports on loopback only, so
 the front is the way in), CTRSANDBOX-2 (the socket of a run), KERBEROS-3 and KERBEROS-5 (S16 and S20 left open).
 
+## wslc 3.0.5 and 3.1.0 compared (lab)
+
+On 2026-12-16 the lab repeated the checks that CI's known wslc problems come from, on wslc 3.0.5 and then on 3.1.0 (a pre-release published 2026-12-11;
+`wsl.3.1.0.0.x64.msi` installed over 3.0.5 on `srv1`, the machine restarted, the same package installed). Each repetition started with a restart of
+`srv1`; a check that did not finish in 7 minutes counts as hung. The spike, built against 3.0.5's SDK, installed and ran on 3.1.0 without a change. The
+raw records and the harness are in the owner's lab folder (`results-2026-12-15/wslc-3.0.5-vs-3.1.0/`).
+
+| Check | 3.0.5 | 3.1.0 |
+| --- | --- | --- |
+| S04 alone (restart, then kill the service's process) | 5 of 5 recover; the new session starts in 11 to 15 s | 5 of 5 recover; 10 to 15 s |
+| S04 after S02 to S17 have run (as in CI) | **5 of 5 hung**: about 57 attempts in 7 minutes, no session | **4 of 5 hung**; the fifth recovered after 90 s |
+| S05, `wsl --shutdown` | the session kept running, 3 of 3 (the script waited 62 s each time) | the same, 3 of 3 |
+| S05, restart of WSLService | back in 18 s, then 120 s twice | back in 18 to 25 s, 3 of 3 |
+| S12, a container holding 5 GiB in a 4 GiB session | held 5120 MiB and was not stopped, 2 of 2; the session survived | the same, 2 of 2 |
+| S25, ending the second session | did not return within 60 s once in 3 | did not return within 60 s twice in 3 |
+
+- **The CI problems reproduce here.** The stuck session name after a kill (S04) is the strongest: it needs the checks before it to have used the session,
+  and happened every time on 3.0.5. The two-minute block when WSLService restarts (S05; CI's COM activation delay) happened twice in three. The second
+  session's end not returning (S25) happened once in three.
+- **3.1.0 helps with the restart of WSLService (S05).** The two-minute block did not occur in three runs (one run on 3.1.0 skipped the restart because
+  the spike's guard saw a session left by earlier hung runs in `sessions-left.json`, which survives a restart of Windows; the runs counted above started
+  with that file moved aside).
+- **3.1.0 does not fix the stuck session after a kill (S04), the session end that does not return (S25), `wsl --shutdown` leaving the session
+  running, or a container taking more memory than the session has.** Three repetitions or five are too few to say that the S25 rate rose.
+- The S04 runs that hang leave the old session's `vmwp.exe` alive and WSLService unable to stop; a restart of Windows frees it, as on 3.0.5.
+
 ## What the results decide
 
 - The choice between a volume and a host folder per run (CTRSANDBOX-2).

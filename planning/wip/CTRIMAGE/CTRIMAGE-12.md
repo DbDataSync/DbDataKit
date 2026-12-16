@@ -59,3 +59,8 @@ Recorded in `planning/plans/CONTAINERS/SPIKE.md`, "What the lab found (domain)".
   `cli1` of the owner's `lab.conf` has the features `sql_server,iis_windows_auth` and 4096 MB, so the spike's SQL Server and IIS checks run against another machine.
 - Open: the soak (days), S23 (needs a Linux machine with Docker in the domain), the spike has no setting for the LDAP server (the 500 in S21 and the LDAP failure in S20 most likely follow from reading LDAP by the domain's name; the
   same package under Docker passes with the domain controller named): a package change, then S20 and S21 again in wslc.
+
+## wslc 3.0.5 and 3.1.0 (2026-12-16)
+
+Recorded in `planning/plans/CONTAINERS/SPIKE.md`, "wslc 3.0.5 and 3.1.0 compared (lab)". `srv1` is left on wslc 3.1.0 (installed over 3.0.5), with the spike
+installed; the other two VMs and the `clean` snapshots are on 3.0.5. Defaults taken: 3.1.0 is a pre-release, and the owner asked for the test.
