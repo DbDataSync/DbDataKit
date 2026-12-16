@@ -423,7 +423,7 @@ DbDataGateway/tests/DbDataGateway.Tests/Support/FakeExportRelease.cs: 1
 DbDataGateway/tests/DbDataGateway.Tests/Support/GatewayFixture.cs: 1
 DbDataGateway/tests/DbDataGateway.Tests/Support/HomeSeed.cs: 1
 DbDataGateway/tests/interop/run-flightsql-e2e.sh: 1
-DbDataKit/README.md: 22
+DbDataKit/README.md: 21
 DbDataKit/docs/first-run.md: 1
 DbDataKit/src/DbDataKit.Server/ActivityController.cs: 1
 DbDataKit/src/DbDataKit.Server/AgentsController.cs: 19
@@ -1183,7 +1183,6 @@ Shared/src/DbDataKit.Identity/KeySigningKeyProtector.cs: 2
 Shared/src/DbDataKit.Identity/OpenIdClient.cs: 6
 Shared/src/DbDataKit.Identity/OpenIdEndpoints.cs: 1
 Shared/src/DbDataKit.Identity/OpenIdProvider.cs: 5
-Shared/src/DbDataKit.Identity/README.md: 18
 Shared/src/DbDataKit.Identity/UpstreamSignIn.cs: 2
 Shared/src/DbDataKit.Knowledge.Cli/BuildMetadataDefinitions.cs: 2
 Shared/src/DbDataKit.Knowledge.Cli/DbDataKit.Knowledge.Cli.csproj: 4
@@ -2638,7 +2637,6 @@ docs/semantic/presentation.md: 1
 docs/semantic/semantic-sql.md: 2
 docs/serving-layer.md: 68
 docs/suite-data-flow.md: 4
-docs/suite-listeners-and-auth.md: 6
 docs/suite-single-server-install.md: 1
 docs/testing-environment.md: 3
 docs/ui-coverage.md: 139

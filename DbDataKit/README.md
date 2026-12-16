@@ -1,5 +1,7 @@
 # dbdatakit, the console
 
+> **Changing:** the subject IDENTITY ([planning/IDENTITY.md](../planning/IDENTITY.md)) is moving the suite to a single identity home in the Gateway group; what this page says about the identity home, the console's own users and sign-in describes today and will change.
+
 The one web interface for the DbData servers (plan 13, U07). It signs people in, holds the users, and manages the Workspace, Runner and Gateway servers paired with it.
 It is a separate host from the servers: a server runs without it, and it is not needed to run one.
 

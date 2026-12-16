@@ -1,5 +1,7 @@
 # Listeners, protocols and authentication across the suite
 
+> **Changing:** the subject IDENTITY ([planning/IDENTITY.md](../planning/IDENTITY.md)) is moving the suite to a single identity home in the Gateway group; what this page says about the identity home, the console's own users and sign-in describes today and will change.
+
 What each service listens on and how each way of proving who you are is used. The libraries (`DbDataKit.*`) have no listeners of their own; they
 are mounted into these services.
 
