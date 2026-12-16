@@ -11,10 +11,11 @@ namespace DbDataGateway.Server.State;
 /// group can serve the session and the database never holds a password in the clear. The key is the secret <see cref="Secret"/> in the instance's own store. The console that manages the group makes it and hands it to each
 /// instance in the answer to its join; an instance that starts with a join request waiting and holds no key makes none and serves nothing that needs it until the join step has kept the console's
 /// (<see cref="AwaitingJoin"/>). An instance that never joins a console makes its own at its first start. The state holds a value encrypted with the key, so an instance given another key refuses to start, naming the secret,
-/// instead of failing sessions one by one. The key is the suite's shared group key (<see cref="GroupKey"/>, plan 28c E20d), which the Runner's group uses too.
+/// instead of failing sessions one by one. The identity home's signing keys are protected with it too, so an instance joined to the group opens them with no other key copied.
+/// The key is the suite's shared group key (<see cref="GroupKey"/>, plan 28c E20d), which the Runner's group uses too.
 /// Design: docs/install.md#pairing
 /// </summary>
-public sealed class GroupSessionKey
+public sealed class GroupSessionKey : DbDataKit.Identity.ISigningKeyProtector
 {
     public const string Secret = "dbdatakit:gateway:state:session-key";
 
