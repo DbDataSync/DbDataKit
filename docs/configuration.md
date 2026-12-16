@@ -116,8 +116,8 @@ These are on the machine only, and a rebuilt machine needs them again before any
 
 ## Where each part keeps its audit
 
-Every service keeps its management audit in its own state database, in the `audit` module: the console, the Gateway, the Runner, the Workspace and
-the identity home. `state backup` covers it with the rest of the state. An entry says who acted, through which console, the command, its target and
+Every service keeps its management audit in its own state database, in the `audit` module: the console, the Gateway, the Runner and the
+Workspace. The standalone identity home (`dbdatakit-console identity run`) writes its audit to `management-audit.log` in its folder. `state backup` covers it with the rest of the state. An entry says who acted, through which console, the command, its target and
 how it ended. It never holds a value: no secret, no file's content.
 
 The audit records:
@@ -133,7 +133,8 @@ next entry once the state answers. Its log says when an entry is kept and when o
 before the state answers again. A switch of the maintenance mode is different: when its entry cannot be written, the switch is undone and the call
 answers 500.
 
-A `management-audit.log` file left in a service's volume or folder by an earlier version is not read. The service ignores it, and you can delete it.
+A `management-audit.log` file left in the volume of a Runner, Workspace or Gateway by an earlier version is not read. The service ignores it, and
+you can delete it.
 
 ## Running a service from a checkout
 

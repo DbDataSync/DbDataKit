@@ -56,8 +56,8 @@ keep that model from being a rework (R1 to R8).
   list|create|remove|token-create`, each needing `admin`; `role-assignment set`, `group-mapping set` and their lists are marked as storing roles. The
   admin API's routes (`IdentityAdminApi`, the Identity home screen's calls) run them through the host's pipeline and check no role. `group
   member-add|member-remove` name the person as their target and the group in the entry's details (`Operation.DetailInput`). `dbdatakit identity
-  run` and a Gateway with `identity` on map them with `MapServerOperations` and record each change and refusal in the management audit of their state (the Gateway's
-  in place of its own record of identity changes), so the console offers them as `<operation>_on_<home>`; the console's golden lists
+  run` and a Gateway with `identity` on map them with `MapServerOperations` and record each change and refusal (`management-audit.log`, the Gateway's
+  state audit in place of its own record of identity changes), so the console offers them as `<operation>_on_<home>`; the console's golden lists
   them after its own. `AgentAdministersIdentityHomeTests`: an agent makes a group through `/mcp`, waiting in the inbox. The `identity` verbs of
   planning/CLI.md are still commands on the home's state (CLI-5).
 - **The command surface** (`Shared/src/DbDataKit.Cli`): a `Noun`/`Verb` per command with a spec, a JSON Schema for its output, an effect class and

@@ -7,8 +7,8 @@ namespace DbDataKit.State.Api;
 /// <summary>
 /// A service's management audit in its state database, on the shared <c>audit</c> module: one entry per change made through the management API, an operation, a command or the state endpoints (who,
 /// which console, what, the outcome; never a value). The module's own columns carry what every service says in common (the person, the console it came through, the verb, the target, the outcome) and
-/// the whole <see cref="AuditEntry"/> is kept as the detail, so reading it back gives exactly what was written. Every service writes through this one class: the console, the Gateway, the Runner, the
-/// Workspace and the identity home.
+/// the whole <see cref="AuditEntry"/> is kept as the detail, so reading it back gives exactly what was written. The console, the Gateway, the Runner and the
+/// Workspace write through this one class.
 /// <para>
 /// Two kinds of entry are kept apart by their verb. <see cref="Management"/> writes <c>management.&lt;command&gt;</c> (a change on a screen, an operation's call, an outbound refusal) and
 /// <see cref="Maintenance"/> writes the state endpoints' own <c>state.maintenance</c>; each reads back only its own kind.

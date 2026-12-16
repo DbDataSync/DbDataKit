@@ -637,7 +637,8 @@ so they carry the trait `outward` and ask every time too. Example: Ana asks her 
 Workspace. The agent calls `group_list_on_identity_home` to find the group's id, which runs at once, then `role_assignment_set_on_identity_home`,
 which waits in Ana's inbox until she approves it.
 
-The home records each change and each refusal as yours, in the audit of its state database: `dbdatakit-console identity run` and a Gateway alike. The entry names the operation (`role-assignment.set`) and what it acted on as its target (the person or group, a group's
+The home records each change and each refusal as yours: `dbdatakit-console identity run` in `management-audit.log` in its directory, a Gateway in the
+audit of its state. The entry names the operation (`role-assignment.set`) and what it acted on as its target (the person or group, a group's
 name, an attribute, an id), with the agent's MCP client in its details, and nothing else of the input. Adding a person to a group or taking
 them out names the person as its target and the group in its details, so an auditor finds every entry about Bo by Bo's id: adding Bo to
 `Analysts` is `group.member-add` with Bo's id as its target and the group in its details. A read on the screen is not recorded
