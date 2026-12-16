@@ -643,13 +643,14 @@ public static class HostProgram
                 await output.WriteLineAsync($"Kept the upgrade to release {kept.Release}: the way back ({kept.Copy} and the copies of the host folders) is dropped.");
                 return 0;
             }
-            var changes = await upgrade.UpgradeAsync(release!, login, stop);
-            if (changes.Count == 0 && release!.Runtime == settings.Runtime)
+            var result = await upgrade.UpgradeAsync(release!, login, stop);
+            if (result.StateKept is { } stays) await output.WriteLineAsync(stays);
+            if (!result.Upgraded)
             {
-                await output.WriteLineAsync($"The services in {path} run the images of release {release.Version} already; nothing changed.");
+                await output.WriteLineAsync($"The services in {path} run the images of release {release!.Version} already; nothing changed.");
                 return 0;
             }
-            foreach (var (service, from, to) in changes) await output.WriteLineAsync($"{service,-10} {from} -> {to}");
+            foreach (var (service, from, to) in result.Changes) await output.WriteLineAsync($"{service,-10} {from} -> {to}");
             await output.WriteLineAsync($"Upgraded {path} to the images of release {release!.Version}, with a way back. Start the host service: systemctl start {HostInstall.UnitName}. " +
                 "Each service's new image migrates the state at its first start. `dbdatakit upgrade rollback` goes back to the images, the state and the host folders of before; `dbdatakit upgrade finish` keeps the upgrade and drops the way back.");
             return 0;

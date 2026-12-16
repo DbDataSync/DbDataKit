@@ -91,7 +91,7 @@ public sealed class FileServerTests
         var shown = await ShownKey();
         var ok = await FileStoreTester.TestAsync(SftpConnection("sftp", $"\"{shown}\"", Password), Support.Secrets(SftpSecrets()));
         Assert.True(ok.Ok, ok.Message);
-        Assert.Contains("listed the root", ok.Message, StringComparison.Ordinal);
+        Assert.Contains("listed the folder /upload", ok.Message, StringComparison.Ordinal);
         Assert.DoesNotContain("pin it", ok.Message, StringComparison.Ordinal);
 
         var open = await FileStoreTester.TestAsync(SftpConnection("sftp", "", Password, "tls: { verify: false }\n"), Support.Secrets(SftpSecrets()));

@@ -103,6 +103,12 @@ describe('the host\'s upgrades', () => {
     const failed = upgradeHtml(upgrade({ last: { action: 'rollback', version: '2026.12.20.900', finished: '2026-12-20T09:20:00Z', problem: 'the snapshot is gone' } }), actions)
     expect(failed).toContain('data-outcome="failed"')
     expect(failed).toContain('The host could not run the rollback of the upgrade to release 2026.12.20.900: the snapshot is gone')
+
+    const kept = 'The state container stays on ghcr.io/example/dbdatakit-state@sha256:2a3f, PostgreSQL 17: the release\'s state image is PostgreSQL 18'
+    const noted = upgradeHtml(upgrade({ last: { action: 'release', version: '2026.12.20.900', finished: '2026-12-20T09:20:00Z', problem: null, note: kept } }), actions)
+    expect(noted).toContain('data-outcome="ok"')
+    expect(noted).toContain('data-testid="host-upgrade-note"')
+    expect(noted).toContain('PostgreSQL 18')
   })
 
   it('names why the host could not be asked, and shows nothing outside a host', () => {
