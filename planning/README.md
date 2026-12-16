@@ -15,7 +15,7 @@ Subjects in priority order. The owner sets the order, the status and the assignm
 | 5 | [ODBCPROXY](ODBCPROXY.md) | Windows-only and 32-bit ODBC drivers, and SSAS, are read through a paired, read-only Windows proxy the console configures | queued | unassigned |
 | 6 | [INSTALLER](INSTALLER.md) | Services start one way, fail in words, join the console by a generated command; no pairing codes (hosting moves to CONTAINERS) | active | unassigned |
 | 7 | [TRUSTZONES](TRUSTZONES.md) | The console links Gateway and Runner groups; Serving asks Work through an outbox; Work tells and reads Serving; logins per service | next | unassigned |
-| 8 | [CERTIFICATES](CERTIFICATES.md) | Enterprise certificates on the console's and the Gateway's user-facing endpoints; management certificates renew themselves without breaking a link; open designs only, low priority, since the plan CONTAINERS (owner, 2026-12-06) | open design | unassigned |
+| 8 | [CERTIFICATES](CERTIFICATES.md) | The console renews every server's management certificate without breaking a link (CERTIFICATES-10, in progress); the open designs cover certificates a company CA issues for the endpoints outside clients use | active | unassigned |
 | 9 | [ALERTING](ALERTING.md) | Failed runs, checks, approvals, a silent console or a dead server reach a person, from the console and from each service | queued | unassigned |
 | 10 | [DATAQUALITY](DATAQUALITY.md) | The checks of replications, Store models, data sources and catalogs are evaluated; a blocked dataset keeps its last good version served | queued | unassigned |
 | 11 | [AUTHORING](AUTHORING.md) | Everything the deleted servers did is done from Workspace projects, with browser stories | queued | unassigned |
