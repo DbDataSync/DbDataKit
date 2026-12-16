@@ -38,6 +38,8 @@ Every service (the console, the Workspace, the Gateway, the Runner) takes the sa
 `Shared/src/DbDataKit.State.Engines/README.md`, "Housekeeping"). Each run is recorded in the service's run history as `state-backup`. Each service
 writes its own snapshots: there is no one backup set for the whole suite.
 
+**Planned.** One backup set for every service, in one place the console sets.
+
 The state backup does not hold the volume. The framework's key ring of an identity home that runs on its own (`dataprotection/` in the home's
 directory) protects the home's signing keys, and a restored state without it does not start: back that folder up with the state.
 

@@ -641,6 +641,10 @@ can reach but that cannot reach the console's 7800; the administrator runs `dbda
 the Servers page, and the Runner is listed ready. The console hands a Runner paired this way its group's key. A further instance of the
 group is paired on the Servers page with **Join an instance to a runner group**, by its address and a code made on it.
 
+**Planned.** The console starts a join by token itself, for a server that cannot reach it. The console still makes the command for the remote
+machine, token included, and then either takes the server's address up front or waits for the administrator to run the command there and enter the
+address the command prints. The console then connects to the server and pins it, with the same token scope and single use.
+
 ## The console's publisher key
 
 The console signs each version it deploys to a Runner or a Gateway with a publisher key of its own. Every Runner and Gateway group the console
