@@ -10,6 +10,68 @@
   `POST /spike-control/exec`, `POST /spike-control/next-session`, and `dbdatakit-spike session-flags` (a probe of the session flags
   `WSLCSessionFlagsPersistent` and `OpenExisting` through wslc's compatibility COM interface).
 
+## The owner's direction (replaces the priority below; read first)
+
+The stuck-session cases are recovery cases. First make the standard scenarios solid, make recovery simple and known (documented where not obvious).
+Code that manages wslc must be linear and direct: part of the hangs may be self-inflicted by our own structure (Terminate on another thread, calls
+abandoned on a timeout, our own concurrency and disposal instead of `using` / `await using` and async/await). No thread switching and no
+multi-threaded access to the API. Startup and shutdown are straight-line code in one async function that serves requests from a simple queue. A wslc
+call may take a minute or two before it errors and the error may say why: do not cut calls off at 8 s and throw that away.
+
+Order: (1) review our wslc code first and list in this file every place that starts a thread or uses Task.Run for an API call, abandons a call on a
+timeout, fires and forgets, leaves handlers/streams/containers/sessions undisposed (COM/WinRT objects freed by the finalizer), calls the API from
+more than one thread, or relies on timing; (2) one linear owner of the session (`WslcSessionOwner`, IAsyncDisposable, in
+Shared/src/DbDataKit.Sandbox.Wslc): one Channel request queue and one reader loop, no Task.Run, no abandoned calls, deterministic disposal order
+(handlers removed, streams closed, containers stopped with SIGTERM and a timeout, deleted, session terminated and released); a watchdog may only
+read a timestamp and log "call X has run N s"; the same type in the host and the sandbox launcher; a switch in the spike to use it; old tests stay;
+(3) measure the standard scenarios on 3.1.0 and 3.0.5: (a) 30 cycles of start session, two service containers, a request through each, graceful
+stop, start; (b) the same with S15/S17 traffic before each stop; (c) graceful restart of the host process with containers running; per cycle every
+call's duration and any error with full HRESULT and message; variants A (today), B (clean order with threads/timeouts), C (linear owner), at least 5
+repetitions each on both versions, counts into docs/host-service.md replacing TBD-STOP-COUNTS; (4) Terminate and session start get 3 minutes, log
+their time and exact error; variant D = C plus draining the front's upstream connections to published ports before Terminate; (5) recovery stays
+simple: log HRESULT and message, back off, say "Windows must be restarted"; document what works and what was tried, with counts, in a short "If a
+session will not start" section; no more remedies; Persistent/OpenExisting only documented (test it after heavy use only with time left); (6) then the
+rest of the brief. Report: standard-scenario numbers first, then the review of our code, then long-call times and errors, then recovery, then what is
+not done. Stop any file server on 192.168.150.1 when done (none is running now).
+
+## Review of our wslc code (step 1; each item is a place to change or justify)
+
+Threads, Task.Run and abandoned calls
+- `Shared/src/DbDataKit.Sandbox/PlatformCalls.cs`: starts a `new Thread` per call and abandons it on timeout. Replaced by the linear owner.
+- `SessionStop.cs`: runs every step through PlatformCalls (threads), stops and deletes containers in parallel (`Task.WhenAll`: concurrent API calls from
+  several threads), abandons Terminate after 8 s, and skips Release when Terminate "timed out" (the session object is then never disposed).
+- `SessionStart.cs`: start through PlatformCalls (3 minutes, abandoned), then a second start at once after each remedy (a second concurrent start if the first is still running).
+- `WslcContainers.StartSession`: PlatformCalls for `Start` (abandoned after 3 minutes); `Dispose` runs `SessionStop` with `.GetAwaiter().GetResult()`, and its
+  steps run on other threads, so Stop/Delete/Terminate/Dispose are called from threads other than the one that created the session.
+- `WslcSessionStart.cs`, `WslcCommand.cs`: processes with time limits (fine: they are other processes), but `WslcSessionStart` makes a session per attempt on the
+  threads of PlatformCalls.
+- Spike `SpikeSession.cs`: `Task.Run(() => StartSession(...))` (line ~140), `EndWithin` (`Task.Run` for Terminate/Dispose, abandoned after 60 s),
+  `StartSession` under `lock (gate)` doing blocking calls (`GetAwaiter().GetResult()` for LoadImage and exec) so any caller thread may hold the API; the
+  watchdog loop calls `GetImages` (API) from its own thread while checks call the API from request threads: the session is used from many threads.
+- Spike `WslcHostContainers.cs` (S25): `Task.Run` for Terminate/Dispose with a limit; `Task.WhenAny(.., Task.Delay)` timeouts on exec that go on without the process.
+- Fire and forget: `_ = channel.Start()` and `_ = CopyErrorsAsync(...)` in `WslcContainers.Run.StartCommandAsync` and in `WslcHostContainers` (`_ = CopyErrorsAsync`);
+  both read process streams on thread-pool threads and are never awaited at disposal.
+
+Handlers, streams, objects released by the finalizer
+- `WslcContainers.Run.Watch`: handlers are removed only in the new `Detach` (called from Dispose); `RemoveAsync` and `Delete` do not call it, so a run
+  removed through the launcher's normal path keeps its handlers attached until the objects are collected.
+- `Run.StartCommandAsync`: the relay's output streams (`WslcReadStream`) are disposed in `CloseRelayAsync` only for the stdin/stdout pair; the standard-error stream
+  wrapper (`CopyErrorsAsync`) is never disposed.
+- `Run.Delete`: `started?.Dispose()` and `Container.Dispose()` run after Delete, but `Process` objects of `Container.CreateProcess` in `ExecAsync`-style calls
+  are not all disposed (spike: `WslcHostContainers.Exec` creates a process and disposes only `if (owns)`).
+- Spike `SpikeSession`: `Container` and `Process` objects are kept in a dictionary, handlers added with lambdas that are never removed (lines ~552, 626, 643);
+  `container.Dispose()` is called on restart without removing handlers or closing streams; processes made by `Exec`/`RunAsync` are not disposed on every path.
+- `Session`: `Terminated` handler (`started.Terminated += ...`) is never removed; the old `Session` is released only by `EndWithin` Dispose on a thread.
+- The projection's objects are WinRT/COM; `Dispose` releases the reference deterministically, but wherever a path throws before a `Dispose` or only
+  the dictionary is cleared (`containers.Clear()`), release is left to the finalizer.
+
+Several threads and timing
+- Events (`OutputReceived`, `Exited`, `Terminated`) arrive on wslc's threads and are handled with `lock`s and `TrySetResult`; the `Terminated` handler
+  intentionally takes no lock because the thread that ends a session holds it (a lock-order workaround).
+- Timing: `Thread.Sleep(500)` / `Task.Delay` polling in `WaitUntilServing`; `StartAsync(relay)` waits for a relay to "listen" with a time limit;
+  `Checks` use fixed delays; the watchdog calls the API every 10 s.
+- Our own `Dispose` of the sandbox launcher (`WslcContainers.Dispose`) is synchronous and blocks on the thread-based stop.
+
 ## Where to resume
 
 Pushed: everything up to the commit "docs, the Windows host section (first part)" on origin/backup/ctrhost-2. Pull request 636 merged; dev is merged into this branch (0b895d23c). The spike build with the lab switches is deployed on srv1 (wslc 3.1.0): `clean-stop.on` in
