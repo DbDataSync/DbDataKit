@@ -8,13 +8,8 @@ namespace DbDataKit.State.Api.Tests;
 public sealed class StateAuditLogTests : IDisposable
 {
     private readonly TestStateDatabases _databases = new();
-    private readonly string _root = Directory.CreateTempSubdirectory("state-audit-").FullName;
 
-    public void Dispose()
-    {
-        _databases.Dispose();
-        try { Directory.Delete(_root, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
-    }
+    public void Dispose() => _databases.Dispose();
 
     private static AuditEntry Entry(string command, string? target, string outcome = "ok", string consoleId = "console-1", string user = "ada") =>
         new(DateTimeOffset.UtcNow, consoleId, "Console", user, "Ada", true, command, target, outcome, "token-1", "project 'orders'");
@@ -35,7 +30,7 @@ public sealed class StateAuditLogTests : IDisposable
         var rows = new AuditLog(state, "dbdatakit-runner").Read(new AuditQuery(VerbPrefix: "management."));
         Assert.Equal(["management.task_run", "management.package_publish"], rows.Select(r => r.Entry.Verb));
         Assert.All(rows, r => Assert.Equal(("person", "ada", "console", "console-1", "management", "sample"), (r.Entry.ActorKind, r.Entry.ActorId, r.Entry.ViaKind, r.Entry.ViaId, r.Entry.TargetKind, r.Entry.TargetId)));
-        Assert.Equal(["role_task_run_needs_the_role_operator", "ok"], rows.Select(r => r.Entry.Outcome));
+        Assert.Equal(["role___task_run__needs_the_role__operator", "ok"], rows.Select(r => r.Entry.Outcome));
     }
 
     [Theory]
@@ -87,25 +82,6 @@ public sealed class StateAuditLogTests : IDisposable
 
         Assert.Equal(0, audit.Pending);
         Assert.Equal(["first", "second"], audit.Read().Select(e => e.Target));
-    }
-
-    [Theory]
-    [MemberData(nameof(Engines), MemberType = typeof(StateApiData))]
-    public void The_file_an_earlier_version_wrote_is_read_into_the_state_once(string engine)
-    {
-        var state = _databases.Create(engine).Open([AuditModule.Module], StateScope.Install);
-        var file = Path.Combine(_root, StateAuditLog.LegacyFileName);
-        var json = new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web);
-        // the file as earlier versions wrote it: one entry per line, the last cut short when the writer stopped
-        File.WriteAllText(file, System.Text.Json.JsonSerializer.Serialize(Entry("project.create", "orders"), json) + "\n" + System.Text.Json.JsonSerializer.Serialize(Entry("file.write", "orders"), json) + "\n{\"at\":\"2026-");
-        var audit = StateAuditLog.Management(state, "dbdatakit-workspace");
-
-        Assert.Equal(2, audit.ImportFile(_root));
-
-        Assert.Equal(["project.create", "file.write"], audit.Read().Select(e => e.Command));
-        Assert.False(File.Exists(file));
-        Assert.True(File.Exists(file + ".imported"));
-        Assert.Equal(0, audit.ImportFile(_root));
     }
 
     private static string TableOfEntries(TestStateDatabase db)

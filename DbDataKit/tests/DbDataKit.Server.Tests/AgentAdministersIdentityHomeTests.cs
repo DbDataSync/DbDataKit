@@ -92,7 +92,7 @@ public sealed class AgentAdministersIdentityHomeTests : IAsyncLifetime
     /// <summary>The home's record of its operations' calls in its state, oldest first; the file earlier versions wrote is not made.</summary>
     private List<JsonNode> HomeRecord()
     {
-        Assert.False(File.Exists(Path.Combine(homeDirectory, DbDataKit.State.Api.StateAuditLog.LegacyFileName)));
+        Assert.False(File.Exists(Path.Combine(homeDirectory, "management-audit.log")));
         return [.. DbDataKit.State.Api.StateAuditLog.Management(TestConsole.IdentityStateOf(homeDirectory), IdentityHostState.ServiceId).Read(1000)
             .Select(e => System.Text.Json.JsonSerializer.SerializeToNode(e, System.Text.Json.JsonSerializerOptions.Web)!)];
     }

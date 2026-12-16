@@ -176,8 +176,6 @@ public static class RunnerServer
         app.MapCertificateStatus(() => certificate);   // days left and subject, for the console's Monitoring (UI10)
         // the management audit: the upgrade calls and the operations below, in the state
         var audit = DbDataKit.State.Api.StateAuditLog.Management(state, RunnerState.ServiceId, (message, ex) => log(ex is null ? message : $"{message} {ex}"));
-        if (audit.ImportFile(settings.Volume) is > 0 and var imported)
-            log($"Read {imported} entries of {DbDataKit.State.Api.StateAuditLog.LegacyFileName} into the state's audit; the file is now {DbDataKit.State.Api.StateAuditLog.LegacyFileName}.imported.");
         // the server upgrades itself when the console says so (plan 24a UC09)
         DbDataKit.Upgrade.UpgradeSetup.MapUpgrade(app, DbDataKit.Hosting.Startup.SuiteServices.Runner.Program, Version, RunnerService.RegistrationName, settings.Listen.Port, audit, () => [.. clients.All().Select(c => new DbDataKit.Upgrade.PeerGeneration(c.Name, c.Generation))]);
         RunnerApi.Map(app, state, () => app.Services.GetRequiredService<RunnerEngine>(), instanceId, new RunnerApiOptions("/api/v1", RunnerCallers.TokenResolver, RunnerSettings.Product, Version)

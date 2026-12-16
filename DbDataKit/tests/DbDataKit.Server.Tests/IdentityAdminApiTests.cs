@@ -164,7 +164,7 @@ public sealed class IdentityAdminApiTests : IAsyncLifetime
     /// <summary>The home's management audit in its state, oldest first; the file earlier versions wrote is not made.</summary>
     private IReadOnlyList<JsonNode> AuditEntries()
     {
-        Assert.False(File.Exists(Path.Combine(directory, DbDataKit.State.Api.StateAuditLog.LegacyFileName)));
+        Assert.False(File.Exists(Path.Combine(directory, "management-audit.log")));
         return [.. DbDataKit.State.Api.StateAuditLog.Management(TestConsole.IdentityStateOf(directory), IdentityHostState.ServiceId).Read(1000)
             .Select(e => System.Text.Json.JsonSerializer.SerializeToNode(e, System.Text.Json.JsonSerializerOptions.Web)!)];
     }

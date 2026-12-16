@@ -1146,7 +1146,6 @@ into the files under it and it could crash. The new files take effect at the pro
 ## Every service keeps its management audit in its state
 
 - **Changed: the Runner, the Workspace and the identity home write their management audit to their state database**, in the `audit` module, as the
-  console and the Gateway already did. `management-audit.log` is no longer written. At its next start each of them reads an existing
-  `management-audit.log` into the state once, renames it to `management-audit.log.imported` and logs how many entries it read. The Workspace's and
-  the identity home's state databases gain the `audit` module when they start. What to do: nothing; delete the `.imported` file once you have
-  checked the audit. `state backup` now covers the audit of every service. docs/configuration.md, "Where each part keeps its audit".
+  console and the Gateway already did. `management-audit.log` is no longer written or read, by these or by the Gateway: an earlier file is ignored, and its entries are not
+  in the new audit. The Workspace's and the identity home's state databases gain the `audit` module when they start. What to do: keep or delete the
+  old `management-audit.log` as you need; `state backup` now covers the audit of every service. docs/configuration.md, "Where each part keeps its audit".

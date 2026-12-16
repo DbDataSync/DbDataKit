@@ -199,8 +199,6 @@ public static class IdentityHost
         app.UseMaintenance(maintenance, context => context.ManagementTokenOrNull() is { } token && ManagementAuthorization.Authorize(token, ServerRole.Admin).Allowed);
         var homeState = app.Services.GetRequiredService<StateDatabase>();
         var audit = StateAuditLog.Management(homeState, IdentityHostState.ServiceId, (message, ex) => log(ex is null ? $"warn: {message}" : $"warn: {message} {ex}"));
-        if (audit.ImportFile(settings.Directory) is > 0 and var imported)
-            log($"Read {imported} entries of {StateAuditLog.LegacyFileName} into the state's audit; the file is now {StateAuditLog.LegacyFileName}.imported.");
         app.MapState(StateApi(settings, instanceId, maintenance, StateAuditLog.Maintenance(homeState, IdentityHostState.ServiceId))).AllowAnonymous();
 
         // the home's administration is its operations: the screens' calls below and the console's agents (through its relay) run them as the person the token names, and the audit records each

@@ -22,9 +22,6 @@ namespace DbDataKit.State.Api;
 /// </summary>
 public sealed class StateAuditLog : IAuditLog
 {
-    /// <summary>The file earlier versions of every service wrote their management audit to, in their data folder; <see cref="ImportFile"/> reads it into the state once.</summary>
-    public const string LegacyFileName = "management-audit.log";
-
     /// <summary>How many entries are kept in memory while the state cannot be reached.</summary>
     public const int MaxPending = 10_000;
 
@@ -100,26 +97,6 @@ public sealed class StateAuditLog : IAuditLog
             if (record.Entry.Detail is { } detail && JsonSerializer.Deserialize<AuditEntry>(detail, Json) is { } entry) newest.Add(entry);
         newest.Reverse();
         return newest;
-    }
-
-    /// <summary>Takes the entries of <see cref="LegacyFileName"/> in <paramref name="directory"/> into the state, once, and renames the file to <c>.imported</c>; the number read, 0 when there is no file.</summary>
-    public int ImportFile(string directory)
-    {
-        var path = Path.Combine(directory, LegacyFileName);
-        if (!File.Exists(path)) return 0;
-        var count = 0;
-        foreach (var line in File.ReadLines(path))
-        {
-            if (line.Length == 0) continue;
-            AuditEntry? entry;
-            try { entry = JsonSerializer.Deserialize<AuditEntry>(line, Json); }
-            catch (JsonException) { continue; }   // a line cut short when the file's writer stopped: the rest of the file is still read
-            if (entry is null) continue;
-            Append(entry);
-            count++;
-        }
-        File.Move(path, path + ".imported", overwrite: true);
-        return count;
     }
 
     // called under the gate: writes the oldest first and stops at the first that fails, so the order is kept

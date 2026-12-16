@@ -1,6 +1,6 @@
 # CONFIG-6 work in progress
 
-Built: `StateAuditLog` in `DbDataKit.State.Api` (management and maintenance kinds, pending queue, legacy import); the Gateway's class and
+Built: `StateAuditLog` in `DbDataKit.State.Api` (management and maintenance kinds, pending queue); the Gateway's class and
 `StateAuditSink` deleted; Runner, Workspace (server and `outbound set`), identity home use it; `audit` module added to the Workspace's and the
 identity host's state; `FileAuditLog` deleted; docs updated.
 

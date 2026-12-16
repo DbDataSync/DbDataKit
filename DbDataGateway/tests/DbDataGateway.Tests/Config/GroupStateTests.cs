@@ -1032,24 +1032,4 @@ public sealed class GroupStateTests : IAsyncLifetime
         Assert.True(Directory.Exists(Path.Combine(dir, PublishedSemanticModels.LegacyFolder + ".imported")));
         Assert.Equal(0, published.ImportFolder(dir));   // once
     }
-
-    [Fact]
-    public void The_audit_file_an_instance_wrote_before_is_read_into_the_state_once()
-    {
-        var directory = Path.Combine(_root, "legacy");
-        Directory.CreateDirectory(directory);
-        var file = Path.Combine(directory, DbDataKit.State.Api.StateAuditLog.LegacyFileName);
-        File.WriteAllLines(file, [
-            """{"at":"2026-10-01T10:00:00+00:00","consoleId":"c1","consoleName":"Console","userId":"ada","userName":"Ada","byConsole":true,"command":"data-source.write","target":"erp","outcome":"ok","tokenId":"t1"}""",
-            """{"at":"2026-10-02T10:00:00+00:00","consoleId":"c1","consoleName":"Console","userId":"ada","userName":"Ada","byConsole":true,"command":"secret.set","target":"x","outcome":"ok","tokenId":"t2"}""",
-        ]);
-        var log = DbDataKit.State.Api.StateAuditLog.Management(TestGateway.StateOf(directory), DbDataGateway.Server.State.GatewayState.ServiceId);
-
-        Assert.Equal(2, log.ImportFile(directory));
-        Assert.Equal(["data-source.write", "secret.set"], log.Read().Select(e => e.Command));
-        Assert.False(File.Exists(file));
-        Assert.True(File.Exists(file + ".imported"));
-        Assert.Equal(0, log.ImportFile(directory));   // once
-        Assert.Equal(2, log.Read().Count);
-    }
 }

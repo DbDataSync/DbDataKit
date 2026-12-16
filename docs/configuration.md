@@ -133,9 +133,7 @@ next entry once the state answers. Its log says when an entry is kept and when o
 before the state answers again. A switch of the maintenance mode is different: when its entry cannot be written, the switch is undone and the call
 answers 500.
 
-Earlier versions wrote the audit to `management-audit.log` in the volume (the identity home: in its folder). At its next start the service reads
-that file into the state once, renames it to `management-audit.log.imported` and logs how many entries it read. Delete the renamed file once you
-have checked the audit.
+A `management-audit.log` file left in a service's volume or folder by an earlier version is not read. The service ignores it, and you can delete it.
 
 ## Keys, key rings and certificates
 

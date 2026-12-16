@@ -169,7 +169,7 @@ public static class GatewayManagementHost
         // while in maintenance the instance's own row in the state stops being refreshed, so a move's comparison against the source sees no change in it (plan 29b C06)
         var maintenance = new MaintenanceGate(onEnter: _ => app.Services.GetRequiredService<DbDataGateway.Server.State.ServingInstanceLease>().Pause(), onLeave: () => app.Services.GetRequiredService<DbDataGateway.Server.State.ServingInstanceLease>().Resume());
         var management = new GatewayManagement(configuration, configDirectory, instanceId, GatewayHost.Version);
-        // one for every kind of change, in the state every instance of a group shares (plan 20 O02); the file it used to be is read in once
+        // one for every kind of change, in the state every instance of a group shares (plan 20 O02)
         var audit = app.Services.GetRequiredService<DbDataKit.State.Api.StateAuditLog>();
         var adoptions = new DataSourceAdoptions(configDirectory);
         // what one paired client owns, an administrator may hand to another (the group's hand-overs): every owner check below reads the owner through it
@@ -277,8 +277,6 @@ public static class GatewayManagementHost
             kerberos: app.Services.GetRequiredService<GroupSecretStore>() is { Enabled: true } kerberosGroup
                 ? GatewayKerberosAccounts.Over(kerberosGroup, audit)
                 : GatewayKerberosAccounts.Over(SecretsRuntime.OpenStore(options), audit));
-        if (audit.ImportFile(dataDirectory) is > 0 and var imported)
-            app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataGateway.Management").LogInformation("Read {Count} entries of {File} into the state's audit; the file is now {File}.imported.", imported, DbDataKit.State.Api.StateAuditLog.LegacyFileName, DbDataKit.State.Api.StateAuditLog.LegacyFileName);
         // a token one instance of a group accepted is refused by every other (plan 20 O02b): the used ids are in the state they share
         var used = new DbDataKit.State.IdentityOneTimeValues(app.Services.GetRequiredService<DbDataKit.State.StateDatabase>());
         var validator = new ConsoleTokenValidator(instanceId, clients, new StateReplayCache(used, "management:" + instanceId));

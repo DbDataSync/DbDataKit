@@ -67,8 +67,6 @@ public static class WorkspaceServer
         // the outbound list: the destinations the server's own code may connect to (package sources, the projects' git remotes); a refusal is written to the management audit.
         // The console it joins and its telemetry endpoint are added by the host code.
         var audit = DbDataKit.State.Api.StateAuditLog.Management(state, WorkspaceState.ServiceId, (message, ex) => log(ex is null ? message : $"{message} {ex}"));
-        if (audit.ImportFile(settings.Volume) is > 0 and var imported)
-            log($"Read {imported} entries of {DbDataKit.State.Api.StateAuditLog.LegacyFileName} into the state's audit; the file is now {DbDataKit.State.Api.StateAuditLog.LegacyFileName}.imported.");
         OutboundSettings.RefuseInFile(settings.ServerYaml, WorkspaceOutbound.WhereEdited);
         var groupOutbound = new GroupOutboundList(new GroupSettings(state));
         var outboundText = groupOutbound.Text();
