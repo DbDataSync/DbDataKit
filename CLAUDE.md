@@ -102,7 +102,7 @@ Test engines (every variable of a test, harness or CI step is `DBDATAKIT_TEST_<N
 ## Making changes
 
 How the work is run is [planning/ROLES.md](planning/ROLES.md): the owner, the sessions the owner talks with, the workers they start
-(`.claude/agents/worker.md`) and the reviewer that merges (`.claude/agents/reviewer.md`). In short:
+(`.claude/agents/worker.md`), who merge their own tasks, and the reviewer that combines several (`.claude/agents/reviewer.md`). In short:
 
 - **A session does no product code work.** A conversation with the owner talks, designs, writes and changes planning (subject files, proposed decisions,
   open designs) and starts workers and reviewers; it writes no product code, fixes no tests and resolves no merge conflicts. That work is a worker's
@@ -123,7 +123,7 @@ How the work is run is [planning/ROLES.md](planning/ROLES.md): the owner, the se
 - Open work is a **subject** in `planning/` (`planning/README.md` is the only index; the owner sets its order, status and assignment). A worker builds one
   subject's tasks on `backup/<slug>-<n>` (`backup/installer-3`), edits only its subject file and the code and docs its tasks need, starts each commit
   message with the task id (`INSTALLER-3: ...`), merges `dev` into its branch when `dev` moves, builds what it recommends for choices its task leaves open, and reports significant choices and questions (`.claude/agents/worker.md`).
-  The reviewer combines every ready task branch, across subjects, into one batch branch `work/batch-<n>` and merges its pull request (title listing the slugs) into `dev`; a single ready branch goes in by its own pull request, and several pull requests may be open at once. A drafting worker (`.claude/agents/drafter.md`) is started only when the owner asks for one.
+  A worker merges its own ready task into `dev` by its own pull request once CI is green; several pull requests may be open at once. The reviewer is used only when two or more ready branches go in together or conflict: it combines them into one batch branch `work/batch-<n>` and merges its pull request (title listing the slugs) into `dev`. A drafting worker (`.claude/agents/drafter.md`) is started only when the owner asks for one.
   A session commits planning and docs straight to `dev`; a change to a file only the owner changes is shown to the owner first and then committed to `dev`.
 - **Nothing stays only on one machine:** every commit is pushed to its branch as soon as it is made; a report names the branch and commit where the work is pushed. A harness that starts on another branch name switches to the standard one before
   its first push.
@@ -178,7 +178,7 @@ How the work is run is [planning/ROLES.md](planning/ROLES.md): the owner, the se
 | `dev` | The one working branch and the default: every task's code (by its pull request), and all planning, docs and owner answers. A task is done when its pull request into `dev` is green and merged | sessions, straight away for planning and docs; code only by a merged pull request |
 | `test` | The commit of `dev` under the full run: promotion moves it to `dev`'s newest commit whose CI is green | CI only (the promotion run) |
 | `main` | The stable branch: the last commit of `test` that passed the full run. A failure in the full run is fixed by a pull request into `dev`, and `main` waits for the next green run | CI only (the promotion run) |
-| `work/batch-<n>` | Two or more ready task branches combined for one pull request into `dev` (a single ready branch goes in by its own pull request) | the reviewer |
+| `work/batch-<n>` | Two or more ready task branches combined for one pull request into `dev` (a single ready branch goes in by its worker's own pull request) | the reviewer |
 | `backup/<slug>-<n>` | One task's work in progress, including its `planning/wip/` file, which never leaves this branch | its worker |
 | `backup/draft-<area>` | A drafting worker's batch of tasks, finished on the same branch | its drafting worker, then the worker that finishes it |
 | `status` | The status page | CI only |

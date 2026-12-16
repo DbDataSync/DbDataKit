@@ -612,10 +612,10 @@ public sealed class ServiceHostTests : IDisposable
     }
 
     /// <summary>A container platform in memory: it keeps what it was asked to make and lets a test stop a container.</summary>
-    private sealed class FakeContainers : IServiceContainers
+    private class FakeContainers : IServiceContainers
     {
         private readonly Dictionary<string, ServiceContainer> containers = [];
-        private int next;
+        protected int next;
 
         public string User { get; init; } = "10103:10103";
         public Dictionary<string, string> Users { get; } = [];
@@ -700,5 +700,102 @@ public sealed class ServiceHostTests : IDisposable
             Removed.Add(id);
             return Task.CompletedTask;
         }
+    }
+
+    // a platform that makes the gateway network's networks: each gets the next /24 of 10.99.0.0/16, its gateway the first address
+    private sealed class FakeNetworkContainers : FakeContainers, IContainerNetworks
+    {
+        public Dictionary<string, ContainerNetworkKind> Networks { get; } = [];
+        public List<EgressContainerSpec> EgressCreated { get; } = [];
+        public string? Problem { get; set; }
+
+        public Task<string?> GatewayProblemAsync(CancellationToken cancel) => Task.FromResult(Problem);
+
+        public Task<NetworkAddress> EnsureNetworkAsync(ContainerNetworkSpec spec, CancellationToken cancel)
+        {
+            Networks.TryAdd(spec.Name, spec.Kind);
+            var n = Networks.Keys.ToList().IndexOf(spec.Name) + 1;
+            return Task.FromResult(new NetworkAddress($"10.99.{n}.0/24", $"10.99.{n}.1"));
+        }
+
+        public Task<string> CreateAsync(EgressContainerSpec spec, CancellationToken cancel)
+        {
+            EgressCreated.Add(spec);
+            var id = $"c{++next}";
+            Add(new ServiceContainer(id, spec.Name, spec.Labels, ServiceContainerState.Created, null, 0));
+            return Task.FromResult(id);
+        }
+    }
+
+    private HostSettings Gateway(params HostedService[] services) =>
+        new("/var/run/docker.sock", root, services) { Prefix = "test", WatchSeconds = 5, Network = HostNetwork.Gateway, Egress = Image.Replace('1', '9') };
+
+    [Fact]
+    public async Task With_the_gateway_network_on_a_platform_that_cannot_make_it_the_host_starts_no_service()
+    {
+        if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
+        var platform = Platform();
+
+        var statuses = await new ServiceHost(Gateway(new HostedService(SuiteServices.Runner, Image, [])), platform).StartAsync(Cancel);
+
+        Assert.Equal("the networks of the gateway network could not be made: the container platform fake cannot carry the gateway network.", Assert.Single(statuses).Problem);
+        Assert.Empty(platform.Created);
+
+        var refusing = new FakeNetworkContainers { User = TestAccount.User(root), Problem = "the Podman Engine cannot carry it" };
+        statuses = await new ServiceHost(Gateway(new HostedService(SuiteServices.Runner, Image, [])), refusing).StartAsync(Cancel);
+        Assert.Contains("the Podman Engine cannot carry it", Assert.Single(statuses).Problem);
+        Assert.Empty(refusing.Created);
+        Assert.Empty(refusing.Networks);
+    }
+
+    [Fact]
+    public async Task With_the_gateway_network_each_service_sits_on_its_own_network_asks_the_sidecar_for_names_and_publishes_through_it()
+    {
+        if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
+        var platform = new FakeNetworkContainers { User = TestAccount.User(root), ExecInput = (_, _, _) => (0, "", "") };
+        var settings = Gateway(
+            new HostedService(SuiteServices.Console, Image, [7800]),
+            new HostedService(SuiteServices.Runner, Image, [])
+            {
+                Outbound = DbDataKit.Outbound.OutboundList.Parse(
+                    ["https://api.example.com", "https://login.example.com", "tcp://*.example.com:5432", "tcp://10.1.2.3:1433", "tcp://host.internal:1433", "tcp://db.internal:5432"], "test"),
+            });
+
+        var statuses = await new ServiceHost(settings, platform).StartAsync(Cancel);
+
+        Assert.All(statuses, s => Assert.Null(s.Problem));
+        Assert.Equal(ContainerNetworkKind.Outside, platform.Networks["test-egress"]);
+        Assert.Equal(ContainerNetworkKind.Egress, platform.Networks["test-egress-runner"]);
+        Assert.Equal(ContainerNetworkKind.Internal, platform.Networks["test-internal-console-runner"]);
+        var runner = platform.Created.Single(c => c.Service == "runner");
+        Assert.Equal(["test-egress-runner", "test-internal-console-runner"], runner.Networks);
+        Assert.Equal(["10.99.4.1"], runner.Dns);
+        // the console publishes nothing itself: the sidecar publishes its port and hands each connection on to it
+        Assert.Empty(platform.Created.Single(c => c.Service == "console").Publish);
+        var egress = Assert.Single(platform.EgressCreated);
+        Assert.Equal([7800], egress.Publish);
+        Assert.Equal(["svc-console", "svc-runner"], egress.Services.Select(s => s.Interface));
+        Assert.Equal("02:dd:0a:63:04:01", egress.Services[1].MacAddress);
+
+        // the sidecar is given its settings once the services run, one item a line; the names under an exact name stay unknown, unless a wildcard
+        // allows them
+        var (_, command, input) = Assert.Single(platform.Inputs);
+        Assert.Equal(GatewayNetwork.ApplyCommand, command);
+        Assert.Equal("""
+            version 1
+            outside outside 10.99.1.1
+            host-name host.internal
+            service console svc-console 10.99.2.1/24
+            service runner svc-runner 10.99.4.1/24
+            publish console 7800
+            allow runner api.example.com 443
+            allow runner login.example.com 443
+            allow runner *.example.com 5432
+            allow-address runner 10.1.2.3 1433
+            host runner 1433
+            allow runner db.internal 5432
+            below runner db.internal
+
+            """.Replace("\r\n", "\n"), input);
     }
 }

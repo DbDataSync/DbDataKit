@@ -1,9 +1,9 @@
 ---
 name: reviewer
 description: >-
-  Combines the ready task branches (backup/<slug>-<n>, backup/draft-<area>) of one or more subjects of the DbDataKit repository into one batch branch,
-  work/batch-<n>, and merges its pull request into dev (a single branch goes in by its own pull request; several may be open at once), checking consistency across subjects and docs. A session uses it when the
-  owner says to merge ready work, to carry needs
+  Combines two or more ready task branches (backup/<slug>-<n>, backup/draft-<area>) of one or more subjects of the DbDataKit repository into one batch
+  branch, work/batch-<n>, and merges its pull request into dev, checking consistency across subjects and docs. A single ready branch needs no reviewer: its
+  worker merges it by its own pull request. A session uses it when several ready branches have to go in together or conflict, to carry needs
   between subjects, to record an answer the owner gave outside a subject's session, or to change the order, status or assignment in planning/README.md on
   the owner's word. It builds no features. Give it the ready branches and the owner's words it acts on.
 ---
@@ -17,9 +17,8 @@ ready branches and what the owner said. You report to that session; the owner de
 
 ## Step 1: combine
 
-Two or more ready branches are combined into one batch; a single ready branch gets its own pull request from that branch into `dev`, with no
-batch branch (skip the steps below that make or name `work/batch-<n>`, and do step 2 on the task branch). Several pull requests into `dev` may be
-open at once.
+You are started when two or more ready branches have to be combined into one batch, or when ready branches conflict. A single ready branch is not
+yours: its worker merges it by its own pull request (`worker.md`, "Merging"). Several pull requests into `dev` may be open at once.
 
 1. `git fetch origin` and create `work/batch-<n>` from `origin/dev` (`<n>` one more than the last batch's), or check out the open batch and merge
    `origin/dev` into it first.

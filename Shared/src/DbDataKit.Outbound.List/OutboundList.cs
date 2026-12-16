@@ -54,6 +54,13 @@ public readonly record struct OutboundDestination(string Host, int Port)
     }
 }
 
+/// <summary>One entry of an outbound list as read.</summary>
+/// <param name="Text">The entry as written.</param>
+/// <param name="Host">The host: a name or an address in lower case, or <c>*.suffix</c>.</param>
+/// <param name="Wildcard">True for <c>*.suffix</c>, which stands for every name under the suffix and not the suffix itself.</param>
+/// <param name="Port">The port, the scheme's default when the entry names none.</param>
+public sealed record OutboundEntry(string Text, string Host, bool Wildcard, int Port);
+
 /// <summary>
 /// The destinations a service may connect to. An entry is an address without a path: <c>scheme://host[:port]</c> with the scheme <c>http</c> (80), <c>https</c> (443), <c>ssh</c> (22),
 /// <c>git</c> (9418) or <c>tcp</c> (a port is required). The host is a name, an IP address, or <c>*.suffix</c>, which stands for every name under the suffix and not the suffix itself.
@@ -77,6 +84,12 @@ public sealed class OutboundList
 
     /// <summary>The entries as written.</summary>
     public IReadOnlyList<string> Entries => [.. entries.Select(e => e.Text)];
+
+    /// <summary>
+    /// The entries as read: each host (lower case; for a wildcard, the <c>*.suffix</c> as written) and port. Code that enforces the list somewhere
+    /// else than the gate, such as the host service's egress sidecar, reads it here.
+    /// </summary>
+    public IReadOnlyList<OutboundEntry> Items => [.. entries.Select(e => new OutboundEntry(e.Text, e.Host, e.Wildcard, e.Port))];
 
     /// <summary>Reads the entries; one that is not valid fails with <see cref="OutboundSettingsException"/> naming <paramref name="source"/> and the entry.</summary>
     public static OutboundList Parse(IEnumerable<string> items, string source)

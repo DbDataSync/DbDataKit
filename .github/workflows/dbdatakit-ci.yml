@@ -330,6 +330,11 @@ jobs:
         with:
           name: images-base
           dockerfile: dist/images/Dockerfile.base
+      # the egress sidecar's packages come from .apt-archives/images-egress, inside its build context
+      - uses: ./.github/actions/apt-cache
+        with:
+          name: images-egress
+          dockerfile: dist/images/Dockerfile.egress
       # the host service's program, published and packaged before the images are built
       - uses: actions/setup-dotnet@v6
         with:
@@ -348,6 +353,7 @@ jobs:
             docker build -f "dist/images/Dockerfile.$image" -t "dbdatakit-$image:dev" dist/images
           done
           docker build -f dist/images/Dockerfile.runtime -t dbdatakit-runtime:dev dist/images
+          docker build -f dist/images/Dockerfile.egress -t dbdatakit-egress:dev .
       - name: No setuid or setgid file, every licence, each service its own user, the runtime image without the services
         run: dist/images/check-images.sh dev
       # the console's state is on SQL Server or PostgreSQL: a PostgreSQL container beside it, named by the console's state variables
@@ -403,7 +409,7 @@ jobs:
           DbDataHost/scripts/package.sh "$version" "$RUNNER_TEMP/host-release"
           sudo DbDataHost/tests/check-install.sh --build-runtime "$RUNNER_TEMP/build-runtime" "$RUNNER_TEMP/host-release" "$version" "$GITHUB_SHA" console=dbdatakit-console:dev \
             gateway=dbdatakit-gateway:dev runner=dbdatakit-runner:dev workspace=dbdatakit-workspace:dev runtime=dbdatakit-runtime:dev \
-            state=postgres:17
+            egress=dbdatakit-egress:dev state=postgres:17
       # The apps test's setup (docs/apps-testing.md, step 1): the host service starts the console and a Gateway with its identity home and apps host
       # on its state container, and the sample apps are published (DbDataGateway/templates/apps/start-apps-host.sh). The apps host serves the code
       # app's page under its policy and sends a person who is not signed in to the identity home with the client the script registered.

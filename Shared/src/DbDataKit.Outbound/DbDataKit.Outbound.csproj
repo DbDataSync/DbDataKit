@@ -8,6 +8,7 @@
   <ItemGroup>
     <None Include="README.md" Pack="true" PackagePath="/" />
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
-    <ProjectReference Include="..\DbDataKit.Config.Yaml\DbDataKit.Config.Yaml.csproj" />
+    <!-- the list and its setting; this library adds the gate every outbound connection goes through -->
+    <ProjectReference Include="..\DbDataKit.Outbound.List\DbDataKit.Outbound.List.csproj" />
   </ItemGroup>
 </Project>
