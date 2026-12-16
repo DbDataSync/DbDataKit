@@ -3,6 +3,7 @@ using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Text;
 using System.Text.Json;
+using DbDataKit.Sandbox;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.WSL.Containers;
@@ -709,7 +710,23 @@ public sealed class SpikeSession : BackgroundService
     public override async Task StopAsync(CancellationToken cancel)
     {
         await base.StopAsync(cancel);
-        // The session is released, not ended: whether its containers outlive this process is what a restart of the service shows.
+        // With the file clean-stop.on in the data folder the session ends in the order the host service uses (SessionStop); without it the
+        // session is released, not ended, so that the lab can compare how often each hangs.
+        if (File.Exists(Path.Combine(settings.Data, "clean-stop.on")) && running is { IsLeft: false } ending)
+        {
+            ending.OnPurpose = true;
+            var plan = new SessionStopPlan
+            {
+                CloseStreams = () => { },
+                Containers = [.. containers.Select(c => new ContainerEnd(c.Key, () => c.Value.Stop(Signal.SIGTERM, TimeSpan.FromSeconds(5)), () => c.Value.Delete(DeleteContainerOption.Force)))],
+                Terminate = () => ending.Session.Terminate(),
+                Release = () => ending.Session.Dispose(),
+            };
+            var result = await SessionStop.RunAsync(plan, log, cancel);
+            log.LogInformation("The session's clean stop: {Steps}; left: {Left}.", string.Join("; ", result.Steps.Select(s => $"{s.Step}: {s.Outcome}")), result.Left);
+            running = null;
+            return;
+        }
         lock (gate)
         {
             foreach (var container in containers.Values) container.Dispose();

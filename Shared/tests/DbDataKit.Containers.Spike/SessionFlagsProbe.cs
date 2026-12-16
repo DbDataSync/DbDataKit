@@ -67,6 +67,25 @@ public static class SessionFlagsProbe
     [DllImport("kernel32.dll")]
     private static extern uint WaitForSingleObject(IntPtr handle, uint milliseconds);
 
+    [DllImport("ole32.dll")]
+    private static extern int CoSetProxyBlanket(IntPtr proxy, uint authnService, uint authzService, IntPtr serverPrincipal, uint authnLevel,
+        uint impersonationLevel, IntPtr authInfo, uint capabilities);
+
+    // wslc's SDK allows the service to impersonate the caller before it calls a session manager or a session
+    private static void AllowImpersonation(object proxy, Type contract)
+    {
+        var unknown = Marshal.GetComInterfaceForObject(proxy, contract);
+        try
+        {
+            var hr = CoSetProxyBlanket(unknown, 0xFFFFFFFF, 0xFFFFFFFF, new IntPtr(-1), 0, 3, new IntPtr(-1), 0);
+            if (hr < 0) Console.WriteLine($"CoSetProxyBlanket = 0x{hr:X8}");
+        }
+        finally
+        {
+            Marshal.Release(unknown);
+        }
+    }
+
     public static int Run(string[] args)
     {
         if (args.Length < 5)
@@ -78,6 +97,7 @@ public static class SessionFlagsProbe
         var flags = int.Parse(args[4], System.Globalization.CultureInfo.InvariantCulture);
         var type = Type.GetTypeFromCLSID(new Guid("a9b7a1b9-0671-405c-95f1-e0612cb4ce8f"))!;
         var manager = (ISessionManager)Activator.CreateInstance(type)!;
+        AllowImpersonation(manager, typeof(ISessionManager));
         var version = new Version { Major = 3, Minor = 1, Revision = 0 };
         manager.GetVersion(out var runtime);
         Console.WriteLine($"wslc runtime {runtime.Major}.{runtime.Minor}.{runtime.Revision}");
@@ -98,6 +118,7 @@ public static class SessionFlagsProbe
         var hr = manager.CreateSession(ref settings, flags, IntPtr.Zero, out var created);
         Console.WriteLine($"{mode}: CreateSession(flags {flags}) = 0x{hr:X8} in {watch.ElapsedMilliseconds} ms (client supported: {supported})");
         if (hr < 0) return 1;
+        AllowImpersonation(created, typeof(ISession));
         var session = (ISession)created;
         var open = session.OpenContainer("no-such-container", out _);
         Console.WriteLine($"{mode}: OpenContainer of a name that does not exist = 0x{open:X8} (0x80040603 means the session answered)");
