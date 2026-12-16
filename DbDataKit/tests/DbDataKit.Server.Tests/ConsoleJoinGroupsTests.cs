@@ -75,8 +75,22 @@ public sealed class ConsoleJoinGroupsTests : IDisposable
     {
         var held = GroupCipher.NewKey();
         Assert.Equal(held, (await JoinAsync(Request("gateway", "gateway-2", "https://gw:7822", groupKey: held), null)).GroupKey);
-        // once the console keeps a key, another one offered changes nothing
-        Assert.Equal(held, (await JoinAsync(Request("gateway", "gateway-2", "https://gw-b:7822", groupKey: GroupCipher.NewKey()), null)).GroupKey);
+        // an instance that joins without a key is handed the console's
+        Assert.Equal(held, (await JoinAsync(Request("gateway", "gateway-2", "https://gw-b:7822"), null)).GroupKey);
+    }
+
+    [Fact]
+    public async Task A_runner_group_whose_key_the_console_lost_or_made_wrong_gets_its_own_key_back_from_a_join()
+    {
+        // the console made a key for the group while it kept none (a new instance joined first after the loss), and the group refused it
+        var wrong = (await JoinAsync(Request("runner", "runner-9", "https://rn-new:7840"), null)).GroupKey;
+        // an instance that holds the group's key, checked against the group's check value at its start, joins again and sends it: the console keeps it
+        var groups = GroupCipher.NewKey();
+        Assert.Equal(groups, (await JoinAsync(Request("runner", "runner-9", "https://rn-a:7840", groupKey: groups), null)).GroupKey);
+        Assert.NotEqual(wrong, groups);
+        using (var kept = await store.TryResolveAsync(ConsoleGroupKeys.NameFor("runner-9").ToRef())) Assert.Equal(groups, kept!.RevealString());
+        // and hands it to the next instance that joins
+        Assert.Equal(groups, (await JoinAsync(Request("runner", "runner-9", "https://rn-new:7840"), null)).GroupKey);
     }
 
     [Fact]

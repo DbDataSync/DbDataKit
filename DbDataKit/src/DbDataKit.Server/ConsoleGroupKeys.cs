@@ -52,6 +52,14 @@ public sealed class ConsoleGroupKeys(EncryptedFileSecretStore store, ConsoleInst
             target = group with { Url = url, CertificateFingerprint = paired.CertificateFingerprint };
         }
 
+        // a group that has a key the console does not keep would refuse a new one: its own key comes back with a join of one of its instances
+        if (!await ConsoleGroupKeyRing.HeldAsync(store, group.InstanceId, ct))
+        {
+            var (held, answer) = await relay.CallAsync(target, HttpMethod.Get, "/api/v1/group/key", null, ct);
+            if (held == 200 && answer?["group_has_key"]?.GetValue<bool>() == true)
+                return Record(group, where, new GroupJoin(409,
+                    $"{group.Name} has a key this console does not keep. Join one of its instances that holds the key again with a command from Add a server (dbdatakit-console setup invite runner): the instance sends its key with the join, and the console keeps it.", where));
+        }
         var key = await KeyOfAsync(group.InstanceId, ct);
         var (status, body) = await relay.CallAsync(target, HttpMethod.Put, "/api/v1/group/key", new { key }, ct);
         var outcome = status == 200

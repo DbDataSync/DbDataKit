@@ -18,8 +18,10 @@ public static class ConsoleGroupKeyRing
     public static SecretName NameFor(string groupId) => new("server", "group-key", groupId);
 
     /// <summary>
-    /// The group's key: the one the console keeps; when it keeps none, <paramref name="offered"/> (the key the group already holds, sent by its instance), else a new one.
-    /// The key is kept before it is returned.
+    /// The group's key. <paramref name="offered"/>, the key a joining instance holds, wins: an instance sends only a key it checked against the group's
+    /// check value at its start, so it is the key the group's values are protected with, and a copy the console made while it held none is replaced.
+    /// Without one, the key the console keeps, else a new one. The key is kept before it is returned.
+    /// Design: docs/configuration.md#the-group-keys
     /// </summary>
     public static async Task<string> KeyOfAsync(ISecretStore store, ISecretProvider reader, string groupId, string? offered, CancellationToken ct)
     {
@@ -27,13 +29,20 @@ public static class ConsoleGroupKeyRing
         try
         {
             using (var held = await reader.TryResolveAsync(NameFor(groupId).ToRef(), ct))
-                if (held is not null) return held.RevealString();
+                if (held is not null && (offered is null || held.RevealString() == offered)) return held.RevealString();
             var key = offered ?? GroupCipher.NewKey();
             using var value = SecretValue.From(key);
             await store.SetAsync(NameFor(groupId), value, ct);
             return key;
         }
         finally { Gate.Release(); }
+    }
+
+    /// <summary>Whether the console keeps a key for the group.</summary>
+    public static async Task<bool> HeldAsync(ISecretProvider reader, string groupId, CancellationToken ct)
+    {
+        using var held = await reader.TryResolveAsync(NameFor(groupId).ToRef(), ct);
+        return held is not null;
     }
 }
 

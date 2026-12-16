@@ -122,6 +122,16 @@ public sealed class GroupKey(StateDatabase state, Func<ISecretStore> store, Grou
         }
     }
 
+    /// <summary>
+    /// The group's key as base64 when this instance holds it (checked against the group's check value), else null. A joining server sends it, so a
+    /// console that lost its copy, or never had one, takes the key the group already protects its values with.
+    /// </summary>
+    public string? HeldText()
+    {
+        try { return Convert.ToBase64String(Load()); }
+        catch (GroupKeyException) { return null; }
+    }
+
     /// <summary>Whether the group has a key yet: some instance loaded or was given one.</summary>
     public bool GroupHasKey => ReadCheck() is not null;
 
@@ -152,6 +162,42 @@ public sealed class GroupKey(StateDatabase state, Func<ISecretStore> store, Grou
             opened.SetAsync(SecretName.Parse(spec.Secret), value).GetAwaiter().GetResult();
             _key = key;
             return false;
+        }
+    }
+
+    /// <summary>
+    /// Sets the group free of a key that is lost on every instance and in the console: in one transaction, every value the group keeps encrypted in
+    /// the <c>trust</c> module's <c>group_secret</c> table, what <paramref name="discard"/> removes of the product's own (what else the key protected),
+    /// and the group's check value go, and this instance's copy of a key that is not the group's is removed. The next key the group is given or makes
+    /// becomes its key. Refused with <see cref="InvalidOperationException"/> when this instance holds the group's key: then nothing is lost, and the
+    /// other instances take the key from the console or from a join. Returns how many values of <c>group_secret</c> went.
+    /// Design: docs/configuration.md#the-group-keys
+    /// </summary>
+    public int Reset(Action<StateDatabase, System.Data.Common.DbConnection, System.Data.Common.DbTransaction>? discard = null)
+    {
+        lock (_gate)
+        {
+            if (Held)
+                throw new InvalidOperationException($"This instance holds the group's key {spec.Secret}, so nothing is lost: join the other instances from the console, which hands them the key. Nothing was removed.");
+            var removed = state.Retry(() =>
+            {
+                using var connection = state.OpenConnection();
+                using var transaction = connection.BeginTransaction();
+                int count;
+                using (var values = state.Command(TrustModule.Name, connection, transaction, "DELETE FROM {table:group_secret};"))
+                    count = values.ExecuteNonQuery();
+                discard?.Invoke(state, connection, transaction);
+                using (var check = state.Command(TrustModule.Name, connection, transaction, "DELETE FROM {table:group_key} WHERE name = $name;"))
+                {
+                    check.Bind(state, "name", spec.CheckName);
+                    check.ExecuteNonQuery();
+                }
+                transaction.Commit();
+                return count;
+            });
+            store().DeleteAsync(SecretName.Parse(spec.Secret)).GetAwaiter().GetResult();
+            _key = null;
+            return removed;
         }
     }
 

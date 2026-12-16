@@ -59,7 +59,7 @@ public static class GatewayManagementHost
             await callback.StartAsync(ct);
             await ServerJoin.RunAsync(dataDirectory,
                 () => new JoiningServer("gateway", target.InstanceId, Dns.GetHostName(), ServerJoin.AddressFor(addresses[0].ToUri()), PairingProof.CertificateFingerprint(certificate),
-                    ConsoleSigningKey.Generate(), Listeners: GatewayListeners.Reported(options), GroupKey: HeldKey(options, sessionKey)),
+                    ConsoleSigningKey.Generate(), Listeners: GatewayListeners.Reported(options), GroupKey: sessionKey.Key.HeldText()),
                 pending, target.Clients, new JoinedConsoles(new GroupSettings(target.State)), ct,
                 keep: joined =>
                 {
@@ -91,14 +91,6 @@ public static class GatewayManagementHost
         return callback;
     }
 
-    /// <summary>The group's key as this instance holds it, sent with the join so a console that keeps none for the group keeps this one; null when it holds none.</summary>
-    private static string? HeldKey(GatewayOptions options, DbDataGateway.Server.State.GroupSessionKey sessionKey)
-    {
-        if (!sessionKey.Key.Held) return null;
-        var store = SecretsRuntime.OpenStore(options) as DbDataKit.Secrets.ISecretProvider;
-        using var held = store?.TryResolveAsync(DbDataKit.Secrets.SecretRef.Parse("secret:" + DbDataGateway.Server.State.GroupSessionKey.Secret)).AsTask().GetAwaiter().GetResult();
-        return held?.RevealString();
-    }
 
     /// <summary>Adds the management listener to Kestrel (after the Flight one). Only when the options ask for it and TLS is on.</summary>
     public static void Listen(KestrelServerOptions kestrel, GatewayOptions options, TlsCertificateHolder holder)

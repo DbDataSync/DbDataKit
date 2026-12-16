@@ -135,4 +135,48 @@ public sealed class RunnerGroupSecretsTests
         Assert.DoesNotContain(Value, everything);
         Assert.DoesNotContain(key, everything);
     }
+
+    [Theory, MemberData(nameof(ServerEngines))]
+    public async Task An_instance_sends_the_key_it_holds_and_a_group_whose_key_is_lost_everywhere_is_reset_and_takes_a_new_one(string engine)
+    {
+        await using var a = new RunnerHarness(engine);
+        var store = new RunnerSecretStore(a.Directory);
+        RunnerGroupSecrets Fresh() => new(a.State, () => store.Open(), store.Provider, () => store.Exists);
+        var secrets = Fresh();
+        Assert.Null(secrets.HeldKey);
+
+        // the key a join sends is the one the instance holds, checked against the group's
+        var key = GroupCipher.NewKey();
+        secrets.Key.Join(key);
+        Assert.Equal(key, secrets.HeldKey);
+        using (var value = SecretValue.From(Value)) await secrets.Store.SetAsync(SecretName.Parse(Name), value);
+        // an instance that holds the key refuses a reset: nothing is lost
+        Assert.Contains("holds the group's key", Assert.Throws<InvalidOperationException>(() => Fresh().Key.Reset()).Message);
+
+        // every copy is lost: the group refuses any other key, and only a reset sets it free
+        await store.Open().DeleteAsync(SecretName.Parse(RunnerGroupSecrets.KeySecret));
+        var lost = Fresh();
+        Assert.Null(lost.HeldKey);
+        Assert.True(lost.Key.GroupHasKey);
+        Assert.Throws<GroupKeyException>(() => lost.Key.Join(GroupCipher.NewKey()));
+
+        var context = new DbDataKit.Cli.CliContext(new StringWriter(), new StringWriter(), TextReader.Null);
+        var audited = new List<string>();
+        var noun = GroupKeyCommand.Create(new GroupKeyCommandOptions("dbdatakit-runner", ["repo"], "[--repo <dir>]", _ => lost.Key, null, (_, outcome, _) => audited.Add(outcome)));
+        var reset = noun.Verbs.Single(v => v.Name == "reset");
+        Assert.Equal(2, await reset.Run([], context));
+        Assert.True(lost.Key.GroupHasKey);
+        Assert.Equal(0, await reset.Run(["--yes"], context));
+        Assert.Equal(1, context.Data["removed"]);
+        Assert.Equal(["ok"], audited);
+        Assert.False(lost.Key.GroupHasKey);
+
+        // the next key the group is given becomes its key; what the lost one protected is gone
+        var next = GroupCipher.NewKey();
+        Assert.False(Fresh().Key.Join(next));
+        var after = Fresh();
+        Assert.Equal(next, after.HeldKey);
+        using var gone = await after.Provider.TryResolveAsync(SecretRef.Parse("secret:" + Name));
+        Assert.Null(gone);
+    }
 }
