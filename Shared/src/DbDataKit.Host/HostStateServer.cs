@@ -40,8 +40,13 @@ public sealed class HostStateServer(HostSettings settings, IServiceContainers pl
     /// <summary>The state container's volume, which holds the database's files: <c>dbdatakit-state</c>.</summary>
     public string VolumeName => $"{settings.Prefix}-{Service}";
 
-    /// <summary>The network a service shares with the state container and with nothing else: <c>dbdatakit-state-runner</c>.</summary>
-    public static string NetworkOf(string prefix, string service) => $"{prefix}-{Service}-{service}";
+    /// <summary>
+    /// The network a service shares with the state container and with nothing else: <c>dbdatakit-state-runner</c>, or with the gateway network one
+    /// with no route out, <c>dbdatakit-internal-state-runner</c>.
+    /// </summary>
+    public static string NetworkOf(HostSettings settings, string service) => settings.Network == HostNetwork.Gateway
+        ? GatewayNetwork.InternalNetworkOf(settings.Prefix, Service, service)
+        : $"{settings.Prefix}-{Service}-{service}";
 
     /// <summary>
     /// The login of <paramref name="service"/> in a host's container, as the service names it when it writes its <c>state:</c> section: the console's
@@ -107,7 +112,7 @@ public sealed class HostStateServer(HostSettings settings, IServiceContainers pl
 
     /// <summary>The state container as the settings ask for it: its image, its volume at the image's own volume, and one network per service.</summary>
     public StateContainerSpec Spec(string image, string dataPath) =>
-        new(ContainerName, image, VolumeName, dataPath, [.. settings.Services.Select(s => NetworkOf(settings.Prefix, s.Name))], settings.Prefix);
+        new(ContainerName, image, VolumeName, dataPath, [.. settings.Services.Select(s => NetworkOf(settings, s.Name))], settings.Prefix);
 
     /// <summary>The logins in the state container <paramref name="state"/>, made by its superuser over the container's own socket.</summary>
     public IStateLogins ContainerLogins(string state) => new PostgresLogins(new PsqlInContainer(platform, state), HostStateDatabase.ContainerDatabase);

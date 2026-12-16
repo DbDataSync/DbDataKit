@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using DbDataKit.Config.Yaml;
 using DbDataKit.Dialect;
 using DbDataKit.Hosting.Startup;
+using DbDataKit.Outbound;
 using DbDataKit.Sandbox;
 
 namespace DbDataKit.Host;
@@ -27,6 +28,10 @@ namespace DbDataKit.Host;
 ///   # or, in place of connection, a PostgreSQL container the host starts and makes each service's login in:
 ///   # image: postgres@sha256:&lt;digest&gt;
 /// runtime: ghcr.io/&lt;owner&gt;/dbdatakit-runtime@sha256:&lt;digest&gt;   # the image of sandboxed runs
+/// network: gateway                        # or relay (the default): the services' only way out is the egress sidecar
+/// egress: ghcr.io/&lt;owner&gt;/dbdatakit-egress@sha256:&lt;digest&gt;     # the egress sidecar's image
+///   # and under a service, what it may reach through the sidecar:
+///   #   outbound: [tcp://db.example.com:1433, https://*.example.com, tcp://host.internal:7870]
 /// </code>
 /// Design: docs/host-service.md#the-settings-file
 /// </summary>
@@ -41,8 +46,8 @@ public static partial class HostSettingsFile
     /// <summary>The folder of the services' host folders unless the file names another.</summary>
     public const string DefaultFolders = "/etc/dbdatakit";
 
-    private static readonly string[] Keys = ["schema", "platform", "folders", "watch_seconds", "runtime", "releases", "services", "state"];
-    private static readonly string[] ServiceKeys = ["image", "publish"];
+    private static readonly string[] Keys = ["schema", "platform", "folders", "watch_seconds", "runtime", "releases", "network", "egress", "services", "state"];
+    private static readonly string[] ServiceKeys = ["image", "publish", "outbound"];
     private static readonly string[] StateKeys = ["engine", "connection", "image"];
 
     // the keys of a connection string that name a login or its password, in the spellings SqlClient and Npgsql take
@@ -101,7 +106,7 @@ public static partial class HostSettingsFile
             if (!PinnedImage().IsMatch(image))
                 throw new HostSettingsException($"{source}: `services.{name}.image` (line {imageNode.Line}) is '{image}', which is not pinned; name it by its digest, " +
                     "like `<image>@sha256:<digest>`, or an image built on this machine by its id (`docker image inspect --format '{{.Id}}' <image>`).");
-            services.Add(new HostedService(service, image, Publish(settings, service, source, name)));
+            services.Add(new HostedService(service, image, Publish(settings, service, source, name)) { Outbound = Outbound(settings, source, name) });
         }
         var watch = root.Get("watch_seconds") is { } watchNode ? Whole(watchNode, source, "watch_seconds", 1, 3600) : 5;
         string? runtime = null;
@@ -119,7 +124,30 @@ public static partial class HostSettingsFile
             if (HostReleaseSource.Problem(releases) is { } wrong)
                 throw new HostSettingsException($"{source}: `releases` (line {releasesNode.Line}) is '{releases}', which {wrong}.");
         }
-        return new HostSettings(platform, folders, [.. services.OrderBy(s => s.Service.StartOrder)]) { WatchSeconds = watch, Runtime = runtime, Releases = releases, State = State(root, source) };
+        var network = HostNetwork.Relay;
+        if (root.Get("network") is { } networkNode)
+        {
+            var word = Text(networkNode, source, "network");
+            network = HostNetworks.Find(word)
+                ?? throw new HostSettingsException($"{source}: `network` (line {networkNode.Line}) is '{word}'; it is {HostNetworks.Relay} or {HostNetworks.Gateway}.");
+        }
+        string? egress = null;
+        if (root.Get("egress") is { } egressNode)
+        {
+            egress = Text(egressNode, source, "egress");
+            if (!PinnedImage().IsMatch(egress))
+                throw new HostSettingsException($"{source}: `egress` (line {egressNode.Line}) is '{egress}', which is not pinned; name the egress sidecar's image by its digest, " +
+                    "like `<image>@sha256:<digest>`, or an image built on this machine by its id (`docker image inspect --format '{{.Id}}' <image>`).");
+        }
+        if (network == HostNetwork.Gateway && egress is null)
+            throw new HostSettingsException($"{source}: `network` is {HostNetworks.Gateway}, which needs `egress`, the image of the egress sidecar, pinned by its digest like `<image>@sha256:<digest>`.");
+        if (network == HostNetwork.Relay && servicesNode.Entries.FirstOrDefault(e => e.Value is YamlMapping m && m.Get("outbound") is not null) is { } listed)
+            throw new HostSettingsException($"{source}: `services.{listed.Key.Value}.outbound` (line {((YamlMapping)listed.Value).Get("outbound")!.Line}) is read with `network: {HostNetworks.Gateway}` " +
+                $"only; with `network: {HostNetworks.Relay}` a service reaches every address. Add `network: {HostNetworks.Gateway}`, or remove the list.");
+        return new HostSettings(platform, folders, [.. services.OrderBy(s => s.Service.StartOrder)])
+        {
+            WatchSeconds = watch, Runtime = runtime, Releases = releases, State = State(root, source), Network = network, Egress = egress,
+        };
     }
 
     // the state: section: the engine and a connection to the server and the database. A password is never written in this file, and each service
@@ -190,6 +218,24 @@ public static partial class HostSettingsFile
             ports.Add(port);
         }
         return ports;
+    }
+
+    // what a service may reach through the egress sidecar, in the form of the services' own outbound lists; the sidecar carries IPv4 only
+    private static OutboundList Outbound(YamlMapping settings, string source, string name)
+    {
+        if (settings.Get("outbound") is not { } node) return OutboundList.Nothing;
+        OutboundList list;
+        try
+        {
+            list = OutboundSettings.Read(node, $"{source}: `services.{name}.outbound` (line {node.Line})");
+        }
+        catch (OutboundSettingsException e)
+        {
+            throw new HostSettingsException(e.Message, e);
+        }
+        if (list.Items.FirstOrDefault(e => System.Net.IPAddress.TryParse(e.Host, out var address) && address.AddressFamily != System.Net.Sockets.AddressFamily.InterNetwork) is { } six)
+            throw new HostSettingsException($"{source}: `services.{name}.outbound` (line {node.Line}) has `{six.Text}`, an IPv6 address; the gateway network carries IPv4 only.");
+        return list;
     }
 
     private static void Known(YamlMapping mapping, string[] keys, string source, string prefix)

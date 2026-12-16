@@ -54,6 +54,41 @@ public sealed record HostSettings(string Platform, string Folders, IReadOnlyList
     /// <c>/dbdatakit/v&lt;version&gt;/&lt;file&gt;</c>, an https address or a <c>file://</c> folder (<see cref="HostReleaseSource"/>).
     /// </summary>
     public string Releases { get; init; } = HostReleaseSource.DefaultBase;
+
+    /// <summary>
+    /// How the service containers reach the outside: <see cref="HostNetwork.Relay"/>, through their networks as any container does, or
+    /// <see cref="HostNetwork.Gateway"/>, only through the egress sidecar, to the names and ports each service's <see cref="HostedService.Outbound"/> lists.
+    /// </summary>
+    public HostNetwork Network { get; init; } = HostNetwork.Relay;
+
+    /// <summary>The image of the egress sidecar of the gateway network, pinned like the services' images; null when the file names none.</summary>
+    public string? Egress { get; init; }
+}
+
+/// <summary>
+/// How the service containers reach the outside, the setting <c>network</c> of the host's settings file.
+/// Design: docs/host-service.md#the-gateway-network
+/// </summary>
+public enum HostNetwork
+{
+    /// <summary><c>relay</c>: each service's networks reach the outside as any container's do.</summary>
+    Relay,
+
+    /// <summary><c>gateway</c>: each service's only way out is the egress sidecar, to the names and ports on its list.</summary>
+    Gateway,
+}
+
+/// <summary>The words of the setting <c>network</c>.</summary>
+public static class HostNetworks
+{
+    public const string Relay = "relay";
+    public const string Gateway = "gateway";
+
+    /// <summary>The setting's word for <paramref name="network"/>.</summary>
+    public static string NameOf(HostNetwork network) => network == HostNetwork.Gateway ? Gateway : Relay;
+
+    /// <summary>The network the word names, or null.</summary>
+    public static HostNetwork? Find(string word) => word switch { Relay => HostNetwork.Relay, Gateway => HostNetwork.Gateway, _ => null };
 }
 
 /// <summary>
@@ -89,6 +124,13 @@ public sealed record HostStateDatabase(string Engine, string Connection)
 /// <param name="Publish">The ports of the container the machine's addresses publish, each at the same number.</param>
 public sealed record HostedService(SuiteService Service, string Image, IReadOnlyList<int> Publish)
 {
+    /// <summary>
+    /// What the service may reach through the egress sidecar with the gateway network, its setting <c>outbound</c>, in the form of the services' own
+    /// outbound lists (<c>tcp://db.example.com:1433</c>, <c>https://*.example.com</c>), where <see cref="GatewayNetwork.MachineName"/> is the
+    /// machine itself. Without the setting the service reaches nothing outside its own networks.
+    /// </summary>
+    public DbDataKit.Outbound.OutboundList Outbound { get; init; } = DbDataKit.Outbound.OutboundList.Nothing;
+
     /// <summary>The service's name in the settings file, its host folder and its container: <c>console</c>, <c>gateway</c>, <c>runner</c>, <c>workspace</c>.</summary>
     public string Name => NameOf(Service);
 

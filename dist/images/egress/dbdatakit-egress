@@ -1,24 +1,27 @@
 #!/bin/sh
-# The egress sidecar of the gateway network: the one container that holds NET_ADMIN, and the one way out of the service containers' networks.
+# The egress sidecar of the gateway network: the one container that holds NET_ADMIN, and the only way out of the service containers' networks.
 # Design: docs/host-service.md#the-gateway-network
 #
 #   dbdatakit-egress serve    the container's process: waits until the container is stopped
 #   dbdatakit-egress apply    reads the host's settings for the sidecar on standard input, one item a line, and puts them in force:
 #
-#     machine <address>                  the machine's address on the network `outside` (that network's gateway)
-#     service <service> <address/bits>   a service's own network, on the interface svc-<service>; the sidecar takes the network's gateway address
-#     allow <service> <name> <port>      the service may reach <name> and the names under it on <port>, TCP and UDP
-#     host <service> <port>              the service may reach the machine's own <port> at the name host.internal
-#     publish <service> <port>           the machine's <port> reaches the service's own <port>
+#     outside <interface> <address>              the network toward the machine and beyond, and the machine's address on it (its gateway)
+#     host-name <name>                           the name a service reaches the machine's own ports at
+#     service <service> <interface> <addr/bits>  a service's own network; the sidecar takes its gateway address <addr>
+#     allow <service> <name> <port>              the service may reach <name> on <port> (TCP and UDP); *.<suffix> is every name under <suffix>
+#     below <service> <name>                     the names under <name> are unknown to the service (a name stands for itself alone)
+#     allow-address <service> <address> <port>  the service may reach that address on <port>
+#     host <service> <port>                      the service may reach the machine's own <port> at the host name
+#     publish <service> <port>                   the machine's <port> reaches the service's <port>
 #
-# apply can run again at any time: it replaces the routing, the firewall and the DNS servers as a whole. Each service gets a DNS server of its own,
-# on its network's gateway address, that answers the names on its list and nothing else, and that adds each address it answers into the firewall's
-# set for that service and port before the answer leaves. The firewall forwards a service's connection only to an address in one of its sets.
+# Each service gets a DNS server of its own, on its network's gateway address, that answers the names on its list and nothing else, and adds each
+# address it answers into the firewall's set for that service and port before the answer leaves. The firewall forwards a service's connection only
+# to an address in one of its sets. apply runs again whenever a service starts: the routes and the firewall's rules are put in place again, the
+# sets keep the addresses already answered, and a DNS server restarts only when its settings changed.
 set -eu
 
 run=/run/egress
 table=dbdatakit_egress
-host_name=host.internal
 
 fail() { echo "dbdatakit-egress: $*" >&2; exit 1; }
 
@@ -27,97 +30,105 @@ serve() {
   while :; do sleep 3600 & wait $! || true; done
 }
 
-# word <text> <what>: refuses anything but the letters, digits, dots and dashes of a name, so nothing in the input reaches a file as syntax
-word() { case "$1" in ''|*[!a-z0-9.-]*) fail "$2 '$1' is not a name of lower-case letters, digits, dots and dashes" ;; esac; }
-number() { case "$1" in ''|*[!0-9]*) fail "$2 '$1' is not a number" ;; esac; [ "$1" -ge 1 ] && [ "$1" -le 65535 ] || fail "$2 $1 is not a port"; }
+# Each value is checked before it reaches a file, so nothing in the input is read as syntax by nft or dnsmasq.
+name() { case "$1" in ''|*[!a-z0-9.-]*) fail "$2 '$1' is not a name of lower-case letters, digits, dots and dashes" ;; esac; }
+port() { case "$1" in ''|*[!0-9]*) fail "$2 '$1' is not a port" ;; esac; [ "$1" -ge 1 ] && [ "$1" -le 65535 ] || fail "$2 $1 is not a port"; }
 address() { case "$1" in ''|*[!0-9./]*) fail "$2 '$1' is not an IPv4 address" ;; esac; }
+pattern() { case "$1" in '*.'*) name "${1#\*.}" "$2" ;; *) name "$1" "$2" ;; esac; }
+
+# the lines of the input of one kind for one service, without the kind and the service
+of() { awk -v k="$1" -v s="$2" '$1 == k && $2 == s { $1 = ""; $2 = ""; sub(/^ +/, ""); print }' "$run/input"; }
+ports_of() { { of allow "$1" | awk '{ print $2 }'; of allow-address "$1" | awk '{ print $2 }'; } | sort -un; }
 
 apply() {
   mkdir -p "$run"
   cat > "$run/input"
-  machine=""
-  services=""
+  outside="" machine="" host_name="" services=""
   while read -r kind a b c; do
     case "$kind" in
       '') ;;
-      machine) address "$a" "the machine's address"; machine=$a ;;
-      service) word "$a" service; address "$b" "the $a's network"; services="$services $a"; echo "$b" > "$run/net-$a" ;;
-      allow) word "$a" service; word "$b" name; number "$c" "the port of $b" ;;
-      host|publish) word "$a" service; number "$b" "the $kind port" ;;
+      outside) name "$a" interface; address "$b" "the machine's address"; outside=$a machine=$b ;;
+      host-name) name "$a" "the host name"; host_name=$a ;;
+      service) name "$a" service; name "$b" interface; address "$c" "the $a's network"; services="$services $a" ;;
+      allow) name "$a" service; pattern "$b" name; port "$c" "the port of $b" ;;
+      below) name "$a" service; name "$b" name ;;
+      allow-address) name "$a" service; address "$b" address; port "$c" "the port of $b" ;;
+      host|publish) name "$a" service; port "$b" "the $kind port" ;;
       *) fail "'$kind' is not a line apply reads" ;;
     esac
   done < "$run/input"
-  [ -n "$machine" ] || fail "the input names no machine address"
+  [ -n "$outside" ] || fail "the input names no outside network"
+  [ -n "$host_name" ] || fail "the input names no host name"
 
-  # every connection out leaves through the network outside, whatever network Docker chose for the default route
-  ip route replace default via "$machine" dev outside
+  # every connection out leaves through the outside network, whichever network Docker chose for the default route
+  ip route replace default via "$machine" dev "$outside"
 
   rules="$run/rules.nft"
   {
-    echo "table inet $table"
-    echo "delete table inet $table"
-    echo "table inet $table {"
+    # the table and its sets are made once and kept: an address the DNS servers answered stays in its set while the sidecar runs
+    echo "add table inet $table"
     for s in $services; do
-      for p in $(awk -v s="$s" '$1 == "allow" && $2 == s { print $4 }' "$run/input" | sort -un); do
-        echo "  set ${s}_$p { type ipv4_addr; }"
+      for p in $(ports_of "$s"); do
+        echo "add set inet $table ${s}_$p { type ipv4_addr; flags interval; auto-merge; }"
+        of allow-address "$s" | awk -v p="$p" '$2 == p { print $1 }' | while read -r range; do
+          echo "add element inet $table ${s}_$p { $range }"
+        done
       done
     done
-    echo "  chain input {"
-    echo "    type filter hook input priority filter; policy drop;"
-    echo "    iif lo accept"
-    echo "    ct state established,related accept"
-    for s in $services; do
-      gw=$(cut -d/ -f1 "$run/net-$s")
-      echo "    iifname \"svc-$s\" ip daddr $gw udp dport 53 accept"
-      echo "    iifname \"svc-$s\" ip daddr $gw tcp dport 53 accept"
+    for chain in input forward prerouting postrouting; do
+      case $chain in
+        input|forward) hook="type filter hook $chain priority filter; policy drop;" ;;
+        prerouting) hook="type nat hook prerouting priority dstnat;" ;;
+        postrouting) hook="type nat hook postrouting priority srcnat;" ;;
+      esac
+      echo "add chain inet $table $chain { $hook }"
+      echo "flush chain inet $table $chain"
     done
-    echo "  }"
-    echo "  chain forward {"
-    echo "    type filter hook forward priority filter; policy drop;"
-    echo "    ct state established,related accept"
+    echo "add rule inet $table input iif lo accept"
+    echo "add rule inet $table input ct state established,related accept"
+    echo "add rule inet $table forward ct state established,related accept"
+    echo "add rule inet $table postrouting oifname \"$outside\" masquerade"
     for s in $services; do
-      echo "    iifname \"svc-$s\" oifname \"outside\" ct status dnat accept"
-      for p in $(awk -v s="$s" '$1 == "allow" && $2 == s { print $4 }' "$run/input" | sort -un); do
-        echo "    iifname \"svc-$s\" oifname \"outside\" ip daddr @${s}_$p meta l4proto { tcp, udp } th dport $p accept"
+      line=$(awk -v s="$s" '$1 == "service" && $2 == s { print $3, $4 }' "$run/input")
+      interface=${line%% *}
+      gateway=${line#* }
+      gateway=${gateway%/*}
+      # the service asks its own DNS server only, at its network's gateway address
+      echo "add rule inet $table input iifname \"$interface\" ip daddr $gateway meta l4proto { tcp, udp } th dport 53 accept"
+      for p in $(ports_of "$s"); do
+        echo "add rule inet $table forward iifname \"$interface\" oifname \"$outside\" ip daddr @${s}_$p meta l4proto { tcp, udp } th dport $p accept"
       done
-      echo "    iifname \"outside\" oifname \"svc-$s\" ct status dnat accept"
-    done
-    echo "  }"
-    echo "  chain prerouting {"
-    echo "    type nat hook prerouting priority dstnat;"
-    for s in $services; do
-      gw=$(cut -d/ -f1 "$run/net-$s")
-      for p in $(awk -v s="$s" '$1 == "host" && $2 == s { print $3 }' "$run/input" | sort -un); do
-        echo "    iifname \"svc-$s\" ip daddr $gw meta l4proto { tcp, udp } th dport $p dnat ip to $machine"
+      for p in $(of host "$s" | sort -un); do
+        echo "add rule inet $table prerouting iifname \"$interface\" ip daddr $gateway meta l4proto { tcp, udp } th dport $p dnat ip to $machine"
       done
-      ports=$(awk -v s="$s" '$1 == "publish" && $2 == s { print $3 }' "$run/input" | sort -un)
-      if [ -n "$ports" ]; then
-        # the service's address on its own network, which Docker's DNS gives the sidecar; a service that does not run yet is published at the next apply
+      # what the prerouting rules sent on: the machine's allowed ports from this service, the published ports to it
+      echo "add rule inet $table forward iifname \"$interface\" oifname \"$outside\" ct status dnat accept"
+      echo "add rule inet $table forward iifname \"$outside\" oifname \"$interface\" ct status dnat accept"
+      published=$(of publish "$s" | sort -un)
+      if [ -n "$published" ]; then
+        # the service's address on its own network, which Docker's DNS gives the sidecar there; a service that does not run yet is published at
+        # the next apply, which the host runs once it started the service
         target=$(getent ahostsv4 "$s" | awk '{ print $1; exit }') || true
         if [ -n "$target" ]; then
-          for p in $ports; do echo "    iifname \"outside\" meta l4proto tcp th dport $p dnat ip to $target"; done
+          for p in $published; do echo "add rule inet $table prerouting iifname \"$outside\" tcp dport $p dnat ip to $target"; done
         else
-          echo "dbdatakit-egress: the $s does not answer at its name yet; its ports are published at the next apply" >&2
+          echo "dbdatakit-egress: the $s does not answer at its name yet; its ports are published once it runs" >&2
         fi
       fi
     done
-    echo "  }"
-    echo "  chain postrouting {"
-    echo "    type nat hook postrouting priority srcnat;"
-    echo "    oifname \"outside\" masquerade"
-    echo "  }"
-    echo "}"
   } > "$rules"
   nft -f "$rules"
 
   for s in $services; do
-    net=$(cat "$run/net-$s")
-    gw=${net%/*}
+    line=$(awk -v s="$s" '$1 == "service" && $2 == s { print $3, $4 }' "$run/input")
+    interface=${line%% *}
+    network=${line#* }
+    gateway=${network%/*}
     # the sidecar answers at the gateway address of the service's network, the address Docker gives each container there as its default route
-    ip addr replace "$net" dev "svc-$s"
+    ip addr replace "$network" dev "$interface"
     conf="$run/dns-$s.conf"
     {
-      echo "listen-address=$gw"
+      echo "listen-address=$gateway"
       echo "bind-interfaces"
       echo "no-resolv"
       echo "no-hosts"
@@ -126,19 +137,32 @@ apply() {
       echo "pid-file=$run/dns-$s.pid"
       echo "filter-AAAA"
       echo "log-facility=-"
-      # every name not on the service's list is unknown
+      # every name that is not on the service's list is unknown
       echo "address=/#/"
-      awk -v s="$s" '$1 == "allow" && $2 == s { print $3, $4 }' "$run/input" | sort -u | while read -r name port; do
-        echo "server=/$name/127.0.0.11"
-        echo "nftset=/$name/4#inet#$table#${s}_$port"
-      done
-      if awk -v s="$s" '$1 == "host" && $2 == s { found = 1 } END { exit !found }' "$run/input"; then
-        echo "host-record=$host_name,$gw"
-      fi
-    } > "$conf"
-    if [ -f "$run/dns-$s.pid" ]; then kill "$(cat "$run/dns-$s.pid")" 2>/dev/null || true; rm -f "$run/dns-$s.pid"; sleep 0.2; fi
-    # an empty group keeps the root account without supplementary groups to drop, so dnsmasq keeps NET_ADMIN for the firewall's sets
-    dnsmasq --conf-file="$conf" --group=""
+      # each name the service may reach: Docker's own DNS server in the sidecar asks the machine's DNS servers, and each address of the answer
+      # goes into the set of each port the name is allowed on
+      of allow "$s" | awk '{ sets[$1] = sets[$1] (sets[$1] == "" ? "" : ",") "4#inet#" t "#" s "_" $2 } END { for (n in sets) print n, sets[n] }' t="$table" s="$s" | sort |
+        while read -r n sets; do
+          echo "server=/$n/127.0.0.11"
+          echo "nftset=/$n/$sets"
+        done
+      of below "$s" | sort -u | while read -r n; do echo "address=/*.$n/"; done
+      if [ -n "$(of host "$s")" ]; then echo "host-record=$host_name,$gateway"; fi
+    } > "$conf.new"
+    pid=""
+    if [ -f "$run/dns-$s.pid" ]; then pid=$(cat "$run/dns-$s.pid"); fi
+    if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null && cmp -s "$conf.new" "$conf"; then
+      rm "$conf.new"
+      continue
+    fi
+    if [ -n "$pid" ]; then
+      kill "$pid" 2>/dev/null || true
+      while kill -0 "$pid" 2>/dev/null; do sleep 0.1; done
+    fi
+    mv "$conf.new" "$conf"
+    # An empty group keeps dnsmasq from dropping supplementary groups, which needs a capability the sidecar does not have; as root with the
+    # container's capabilities it keeps NET_ADMIN, which adding to the firewall's sets needs. Its log goes to the container's output.
+    dnsmasq --conf-file="$conf" --group="" > /proc/1/fd/1 2>&1
   done
   echo "dbdatakit-egress: applied the settings of$services"
 }

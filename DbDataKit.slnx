@@ -120,6 +120,7 @@
     <Project Path="Shared/src/DbDataKit.Tracking.Build/DbDataKit.Tracking.Build.csproj" />
     <Project Path="Shared/src/DbDataKit.Monitoring/DbDataKit.Monitoring.csproj" />
     <Project Path="Shared/src/DbDataKit.Outbound/DbDataKit.Outbound.csproj" />
+    <Project Path="Shared/src/DbDataKit.Outbound.List/DbDataKit.Outbound.List.csproj" />
     <Project Path="Shared/src/DbDataKit.Odbc.Metadata/DbDataKit.Odbc.Metadata.csproj" />
     <Project Path="Shared/src/DbDataKit.OdbcProxy/DbDataKit.OdbcProxy.csproj" />
     <Project Path="Shared/src/DbDataKit.SampleData/DbDataKit.SampleData.csproj" />
