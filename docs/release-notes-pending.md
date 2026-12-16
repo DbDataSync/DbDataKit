@@ -1100,6 +1100,14 @@ into the files under it and it could crash. The new files take effect at the pro
   the line stops the host. What to do: nothing; `master_key: file`, the default, is how the host kept its key before (docs/host-service.md, "The
   master key sealed to the TPM").
 
+## A Gateway group's identity home needs no key copied by hand
+
+- **Changed: the Gateway's identity home protects its signing keys with the group's key `dbdatakit:gateway:state:session-key`, which the console
+  hands every instance when it joins; the secret `dbdatakit:gateway:identity:signing-keys` is no longer made or copied.** The first start of an
+  instance that holds that secret protects the signing keys in the state with the group's key and removes the secret. Until then, an instance that
+  does not hold it refuses to start and names it. A state move checks the signing keys against the group's key. What to do: start the Gateway that
+  made the identity home first after the upgrade; the other instances of its group then start with nothing copied.
+
 ## An upgrade moves the state container to the release's PostgreSQL image
 
 - **Changed: `dbdatakit upgrade` and an upgrade from the console move the state container the host starts to the release's PostgreSQL image (`state` in `images.json`) when it has the same major version.** After the way back is kept, the upgrade writes the image into the `image:` line of `host.yaml`'s `state` section and starts the state container again on it, on the same volume; the upgrade prints `state  <old> -> <new>`, and a rollback starts the container on its old image again. A release whose PostgreSQL image is another major version (read from the image's `PG_MAJOR`) leaves the state container as it is and says that moving it takes a dump and a restore; the console shows the same message under the upgrade's outcome. The way back's record (`/etc/dbdatakit/rollback/rollback.json`) gains the state container's image before and after. What to do: nothing. See docs/host-service.md, "The state container's image".

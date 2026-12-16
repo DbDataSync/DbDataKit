@@ -249,9 +249,11 @@ The gateway can serve the install's **identity home** (plan 20, O06): who people
   `identity service-account-remove --name <name>` (its tokens are revoked).
 * **A console signs in through it** with `dbdatakit-console server run --identity-home <the home's address> --identity-client <client id> --identity-secret-env <variable>` (the client registered with `identity client-add`,
   its redirect `https://<console>/api/identity/callback`).
-* **State and keys:** its people, roles, clients and signing keys are in the gateway's state database (`state:`), so gateways that share one are the same home. The signing keys are protected with the key in the
-  secret `dbdatakit:gateway:identity:signing-keys`, made on the first start; copy it into the store of every other gateway of the group (`dbdatakit-gateway secret set dbdatakit:gateway:identity:signing-keys --stdin`). A gateway
-  whose key cannot read the signing keys in the state refuses to start and names the secret. A backup of the home is the state database and that secret.
+* **State and keys:** its people, roles, clients and signing keys are in the gateway's state database (`state:`), so gateways that share one are the same home. The signing keys are protected with the group's key
+  `dbdatakit:gateway:state:session-key`, which the console hands every gateway of the group when it joins, so nothing is copied between gateways by hand. A gateway
+  whose key cannot read the signing keys in the state refuses to start and names the secret. A backup of the home is the state database and that secret. Signing keys
+  protected with the earlier secret `dbdatakit:gateway:identity:signing-keys` are protected again with the group's key by the first start of a gateway that holds that
+  secret, which then removes it; until then, a gateway that does not hold it refuses to start and names it.
 * **Signing in through Entra ID** (O06b): register an app for the home in the tenant, with the redirect URI `<the home's address>/identity/upstream/entra/callback`, a client secret, and the `groups` claim in its id token;
   then `identity: { entra: { authority: https://login.microsoftonline.com/<tenant id>/v2.0, clientId: <app id>, clientSecret: secret:dbdatakit:gateway:identity:entra } }` (the secret set with
   `dbdatakit-gateway secret set dbdatakit:gateway:identity:entra --stdin`). The sign-in page offers **Sign in with Microsoft Entra ID**; the person is the home's user found by their Entra id (or, with `trustEmail: true` for a
@@ -261,8 +263,8 @@ The gateway can serve the install's **identity home** (plan 20, O06): who people
   account key, and its group SIDs and `DOMAIN\group` names what `identity map-group --source windows` matches. On Linux it needs the home's keytab (`KRB5_KTNAME`); the Kerberos name is then the credential.
 * **From a console** (13a U21): with `management:` on too, a paired console's Gateway screens have an **Identity home** item: people, role assignments, group mappings, groups, consoles and apps, service accounts and tokens, through the management API's `/api/v1/identity/...` (the admin role; a gateway with `identity` off answers 404). Each call runs one of the identity home's operations, which records each change and each refusal in the Gateway's audit (`group.create`, `attribute-mapping.add`, with what it acted on as the target); a paired console also offers these operations to agents (`docs/agent-tools.md`, "The identity home's tools").
 * **In a group** (O02b): any gateway of the group serves the home, whichever one a browser or console reaches. What a sign-in holds between two requests (a passkey ceremony's challenge, an Entra sign-in's
-  verifier and nonce) is in the state and used once, as are the ids of the management tokens a console sent, so a balancer needs no sticky sessions. The group's host-name list is in its state, so every gateway has the same sign-in host; give every gateway both keys
-  (`dbdatakit:gateway:identity:signing-keys` and `dbdatakit:gateway:state:session-key`) and, for the console to see one server, the same `server.yaml` instance id and paired consoles. **Windows sign-in with NTLM**
+  verifier and nonce) is in the state and used once, as are the ids of the management tokens a console sent, so a balancer needs no sticky sessions. The group's host-name list is in its state, so every gateway has the same sign-in host; join every gateway to the group from the
+  console (`dbdatakit-console setup invite gateway --group <group>`), which hands each the group's key `dbdatakit:gateway:state:session-key` and, for the console to see one server, the group's instance id. **Windows sign-in with NTLM**
   takes several requests on one connection: a balancer must keep a connection on one gateway (any layer-4 balancer does), or use Kerberos, which takes one.
 
 ### Validation, schema version and the config commands

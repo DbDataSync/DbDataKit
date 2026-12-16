@@ -7,6 +7,7 @@ using DbDataKit.Web.Auth;
 using DbDataKit.Serving;
 using DbDataGateway.Server.Configuration;
 using DbDataGateway.Server.Secrets;
+using DbDataGateway.Server.State;
 using DbDataGateway.Server.Tls;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
 using Microsoft.Extensions.Options;
@@ -18,14 +19,17 @@ namespace DbDataGateway.Server.Hosting;
 /// the private console. It is a web application of its own inside the Gateway's process (its own pipeline, sign-in and fallback policy, none of which touch the Flight or management listeners), over the Gateway's
 /// state database, with the Gateway's certificate.
 /// <para>
-/// The signing keys live in the state, protected with the key in the secret <see cref="SigningKeySecret"/>: made on the first start, and copied to every other instance of a group that shares the state
-/// (<c>dbdatakit-gateway secret set dbdatakit:gateway:identity:signing-keys --stdin</c>). An instance with another key refuses to start, naming the secret.
+/// The signing keys live in the state, protected with the group's key (<see cref="GroupSessionKey"/>), which the console hands every instance at its join, so no
+/// key is copied between instances by hand. Keys protected with the earlier secret <see cref="SigningKeySecret"/> are protected again with the group's key by the
+/// first start of an instance that holds that secret, which then removes it. An instance whose state still has such keys and which does not hold the secret refuses
+/// to start, naming it.
+/// Design: docs/install.md#groups
 /// </para>
 /// </summary>
 public sealed class GatewayIdentityModule(
-    IOptionsMonitor<GatewayOptions> options, StateDatabase state, TlsCertificateHolder certificate, SecretsRuntime secrets, ILoggerFactory loggers, GroupCertificate? group = null, PublicMounts? mounts = null, PublicCertificates? publicCertificates = null, GatewayHostNames? hostNames = null) : IHostedService, IServingModule, IAsyncDisposable
+    IOptionsMonitor<GatewayOptions> options, StateDatabase state, TlsCertificateHolder certificate, SecretsRuntime secrets, GroupSessionKey sessionKey, ILoggerFactory loggers, GroupCertificate? group = null, PublicMounts? mounts = null, PublicCertificates? publicCertificates = null, GatewayHostNames? hostNames = null) : IHostedService, IServingModule, IAsyncDisposable
 {
-    /// <summary>The secret that holds the key the signing keys are protected with.</summary>
+    /// <summary>The secret that held the key the signing keys were protected with before the group's key protected them; an instance that holds it moves the keys and removes it.</summary>
     public const string SigningKeySecret = "dbdatakit:gateway:identity:signing-keys";
 
     /// <summary>The home's own sign-in: its cookie, its configuration section, and what a person is told to run for an invitation.</summary>
@@ -113,40 +117,44 @@ public sealed class GatewayIdentityModule(
     }
 
     /// <summary>
-    /// The protector from the secret store, the key made there on a first start. A home whose state already holds signing keys made with another key (a second instance given no copy of the group's, or a
-    /// different one) is a configuration error that names the secret; the key made for it is removed again.
+    /// The group's key, checked against the signing keys in the state. Keys protected with the earlier secret <see cref="SigningKeySecret"/> are protected again with
+    /// the group's key when this instance holds that secret, and the secret is removed; without it, such keys stop the start, naming the secret.
     /// </summary>
-    private async Task<KeySigningKeyProtector> ProtectorAsync(GatewayOptions current, CancellationToken cancellationToken)
+    private async Task<ISigningKeyProtector> ProtectorAsync(GatewayOptions current, CancellationToken cancellationToken)
     {
+        sessionKey.Ensure();
+        var keys = new SigningKeys(state, sessionKey);
         var store = SecretsRuntime.OpenStore(current);
-        var name = SecretName.Parse(SigningKeySecret);
-        var made = false;
-        using var held = await store.TryResolveAsync(SecretRef.Parse("secret:" + SigningKeySecret), cancellationToken);
-        string text;
-        if (held is null)
+        using (var held = await store.TryResolveAsync(SecretRef.Parse("secret:" + SigningKeySecret), cancellationToken))
         {
-            text = KeySigningKeyProtector.NewKey();
-            using var value = SecretValue.From(text);
-            await store.SetAsync(name, value, cancellationToken);
-            made = true;
+            if (held is not null)
+            {
+                KeySigningKeyProtector previous;
+                try { previous = KeySigningKeyProtector.FromBase64(held.RevealString()); }
+                catch (FormatException ex) { throw new SecretConfigurationException(SigningKeySecret, $"The secret {SigningKeySecret} is not a key: {ex.Message} Remove it, if the identity home's signing keys are protected with the group's key {GroupSessionKey.Secret} already.", ex); }
+                int moved;
+                try { moved = keys.Reprotect(previous); }
+                catch (CryptographicException ex)
+                {
+                    throw new SecretConfigurationException(SigningKeySecret,
+                        $"The identity home's signing keys in the state database open neither with the key in {SigningKeySecret} nor with the group's key {GroupSessionKey.Secret}. " +
+                        $"Start the instance that holds the key they were made with first, or join this instance to the group from the console that manages it.", ex);
+                }
+                await store.DeleteAsync(SecretName.Parse(SigningKeySecret), cancellationToken);
+                _log.LogInformation("The identity home's signing keys are protected with the group's key {GroupKey} now ({Moved} protected again); the secret {Earlier} is removed.", GroupSessionKey.Secret, moved, SigningKeySecret);
+            }
         }
-        else text = held.RevealString();
-
-        KeySigningKeyProtector protector;
-        try { protector = KeySigningKeyProtector.FromBase64(text); }
-        catch (FormatException ex) { throw new SecretConfigurationException(SigningKeySecret, $"The secret {SigningKeySecret} is not a key: {ex.Message} Remove it to have one made, if this home has no signing key yet."); }
         try
         {
-            new SigningKeys(state, protector).Current();
+            keys.Current();
         }
-        catch (CryptographicException)
+        catch (CryptographicException ex)
         {
-            if (made) await store.DeleteAsync(name, cancellationToken);
             throw new SecretConfigurationException(SigningKeySecret,
-                $"The identity home's signing keys in the state database were protected with another key than the one in {SigningKeySecret}. Every instance that shares the state needs the same key: " +
-                $"copy it from the instance that made it (dbdatakit-gateway secret export there) into this one's store (dbdatakit-gateway secret set {SigningKeySecret} --stdin).");
+                $"The identity home's signing keys in the state database are protected with the key in {SigningKeySecret}, which this instance does not hold. Start once an instance of the group " +
+                $"that holds it (it protects them with the group's key {GroupSessionKey.Secret} and removes that secret), or set it in this instance's store (dbdatakit-gateway secret set {SigningKeySecret} --stdin).", ex);
         }
-        return protector;
+        return sessionKey;
     }
 
     public async Task StopAsync(CancellationToken cancellationToken)
