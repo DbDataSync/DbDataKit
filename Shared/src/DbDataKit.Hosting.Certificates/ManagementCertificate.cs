@@ -169,8 +169,9 @@ public sealed class ManagementCertificate
     }
 
     /// <summary>
-    /// The periodic check: takes the group's certificate when another instance switched it, picks up a replaced file or store certificate, and, when this
-    /// server renews its own (<paramref name="renewItself"/>), renews a self-signed certificate that is due. True when the served certificate changed.
+    /// The periodic check: loads the certificate when none is served yet, takes the group's certificate when another instance switched it, picks up a
+    /// replaced file or store certificate, and, when this server renews its own (<paramref name="renewItself"/>), renews a self-signed certificate that is
+    /// due. True when the served certificate changed.
     /// </summary>
     public bool Upkeep(bool renewItself)
     {
@@ -191,7 +192,12 @@ public sealed class ManagementCertificate
                 _log?.Invoke($"Took the group's certificate {groups.Thumbprint}, valid until {groups.NotAfter.ToUniversalTime():u}.");
                 return true;
             }
-            if (!renewItself || current is null || !Due(current)) return false;
+            if (current is null)
+            {
+                Load(renewItself);
+                return true;
+            }
+            if (!renewItself || !Due(current)) return false;
             var made = Make();
             var served = Shared ? _share!.Offer(CertificateSlot.Current, made, current) : made;
             Keep(served);

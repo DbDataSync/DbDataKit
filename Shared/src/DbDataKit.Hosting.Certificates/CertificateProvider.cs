@@ -45,13 +45,13 @@ public sealed class CertificateProvider(
     {
         if (string.IsNullOrWhiteSpace(o.Path)) throw new InvalidOperationException("Certificate File mode needs a Path.");
         var ext = System.IO.Path.GetExtension(o.Path).ToLowerInvariant();
-        if (ext is ".pfx" or ".p12")
+        // a file without a key file beside it is a PFX, whatever its extension; an exportable key set avoids Windows (SChannel) refusing an ephemeral key
+        if (ext is ".pfx" or ".p12" || o.KeyPath is null)
         {
             var password = o.PasswordSecretName is null ? null : PfxPassword.Resolve(secrets, o.PasswordSecretName);
-            return X509CertificateLoader.LoadPkcs12FromFile(o.Path, password);
+            return X509CertificateLoader.LoadPkcs12FromFile(o.Path, password, X509KeyStorageFlags.Exportable);
         }
 
-        if (o.KeyPath is null) throw new InvalidOperationException("A PEM certificate needs KeyPath.");
         var password2 = o.PasswordSecretName is null ? null : PfxPassword.Resolve(secrets, o.PasswordSecretName);
         using var pem = password2 is null
             ? X509Certificate2.CreateFromPemFile(o.Path, o.KeyPath)

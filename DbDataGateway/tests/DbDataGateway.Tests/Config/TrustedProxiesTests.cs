@@ -125,7 +125,6 @@ public sealed class TrustedProxiesTests : IAsyncDisposable
         var mounts = new PublicMounts();
         mounts.Add(new PublicMount { Name = "echo", Server = server, Prefix = "/echo", Claims = context => context.Request.Host.Host == Bound });
 
-        var holder = new TlsCertificateHolder();
         var port = 0;
         var listener = await TestPorts.StartAsync(
             () =>
@@ -134,8 +133,7 @@ public sealed class TrustedProxiesTests : IAsyncDisposable
                 var options = new GatewayOptions { DataDirectory = _dir, Tls = { Mode = TlsMode.SelfSigned } };
                 options.Public.Listen.Add($"https://127.0.0.1:{port}");
                 options.Public.TrustedProxies.AddRange(proxies);
-                holder.Set(CertificateProvider.Load(options, _dir, NullLogger.Instance));
-                return new PublicListener(new StaticMonitor(options), mounts, holder, null!, NullLoggerFactory.Instance);
+                return new PublicListener(new StaticMonitor(options), mounts, new GatewayOwnCertificate(() => GatewayTls.Manage(options, _dir, NullLogger.Instance)));
             },
             listener => listener.StartAsync(TestContext.Current.CancellationToken),
             listener => listener.DisposeAsync());

@@ -63,7 +63,20 @@ public static class ManagementCertificateEndpoints
         var time = clock ?? TimeProvider.System;
         endpoints.MapGet(CertificateStatusEndpoint.Path, (HttpContext context) =>
             Refusal(context, ServerRole.Viewer) ?? Results.Json(Describe(certificate, mode, time.GetUtcNow())));
+        return endpoints.MapCertificateRenewal(certificate, consoles, audit);
+    }
 
+    /// <summary>
+    /// Maps the three calls of the renewal (<c>next</c>, <c>switch</c>, <c>console</c>) without the status route, for a server that describes its
+    /// certificate on a route of its own and adds <see cref="Describe"/>'s fields to it (the Gateway).
+    /// </summary>
+    /// <param name="endpoints">The server's routes.</param>
+    /// <param name="certificate">The server's management certificate.</param>
+    /// <param name="consoles">The consoles this server joined; null on a server that keeps none.</param>
+    /// <param name="audit">Told of each change and refusal, as for <see cref="MapManagementCertificate"/>.</param>
+    public static IEndpointRouteBuilder MapCertificateRenewal(this IEndpointRouteBuilder endpoints, ManagementCertificate certificate, JoinedConsoles? consoles = null,
+        Action<HttpContext, string, string, string>? audit = null)
+    {
         endpoints.MapPost(NextPath, (HttpContext context) =>
         {
             if (Refusal(context, ServerRole.Admin) is { } refused) return refused;

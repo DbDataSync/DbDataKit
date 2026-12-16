@@ -27,7 +27,7 @@ namespace DbDataGateway.Server.Hosting;
 /// </para>
 /// </summary>
 public sealed class GatewayIdentityModule(
-    IOptionsMonitor<GatewayOptions> options, StateDatabase state, TlsCertificateHolder certificate, SecretsRuntime secrets, GroupSessionKey sessionKey, ILoggerFactory loggers, GroupCertificate? group = null, PublicMounts? mounts = null, PublicCertificates? publicCertificates = null, GatewayHostNames? hostNames = null) : IHostedService, IServingModule, IAsyncDisposable
+    IOptionsMonitor<GatewayOptions> options, StateDatabase state, GatewayOwnCertificate certificate, SecretsRuntime secrets, GroupSessionKey sessionKey, ILoggerFactory loggers, PublicMounts? mounts = null, PublicCertificates? publicCertificates = null, GatewayHostNames? hostNames = null) : IHostedService, IServingModule, IAsyncDisposable
 {
     /// <summary>The secret that held the key the signing keys were protected with before the group's key protected them; an instance that holds it moves the keys and removes it.</summary>
     public const string SigningKeySecret = "dbdatakit:gateway:identity:signing-keys";
@@ -82,8 +82,7 @@ public sealed class GatewayIdentityModule(
         var protector = await ProtectorAsync(current, cancellationToken);
 
         // the Flight listener loads the certificate when Kestrel starts, which is after the hosted services: the home may be first
-        if (certificate.Current is null)
-            certificate.Set(CertificateProvider.Load(current, GatewayHost.ResolveDataDirectory(current), loggers.CreateLogger("Tls"), secrets: secrets, group: group));
+        certificate.Load();
 
         // Its settings are the Gateway's (passed in here), so it reads no settings files of its own and watches none: a file watcher is an inotify instance on Linux, of which a user has 128.
         var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions { Args = ["--hostBuilder:reloadConfigOnChange=false"], ContentRootPath = AppContext.BaseDirectory });

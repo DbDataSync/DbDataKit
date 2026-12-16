@@ -21,9 +21,9 @@ public sealed class TlsKeyProtectionTests : IDisposable
         try { Directory.Delete(_root, true); } catch (IOException) { }
     }
 
-    private string Pfx => Path.Combine(_root, CertificateProvider.SelfSignedFileName);
+    private string Pfx => Path.Combine(_root, GatewayTls.SelfSignedFileName);
 
-    private string PasswordFile => Pfx + CertificateProvider.PasswordFileSuffix;
+    private string PasswordFile => Pfx + GatewayTls.PasswordFileSuffix;
 
     private GatewayOptions Options(string? password = null) => new()
     {
@@ -40,7 +40,7 @@ public sealed class TlsKeyProtectionTests : IDisposable
     [Fact]
     public async Task Generated_pfx_is_not_openable_with_an_empty_password_and_opens_with_the_one_in_the_secret_store()
     {
-        using var cert = CertificateProvider.Load(Options(), _root, NullLogger.Instance)!;
+        using var cert = GatewayTls.Load(Options(), _root, NullLogger.Instance)!;
 
         Assert.ThrowsAny<CryptographicException>(() => X509CertificateLoader.LoadPkcs12FromFile(Pfx, null));
         Assert.ThrowsAny<CryptographicException>(() => X509CertificateLoader.LoadPkcs12FromFile(Pfx, ""));
@@ -62,7 +62,7 @@ public sealed class TlsKeyProtectionTests : IDisposable
         File.WriteAllBytes(Pfx, existing.Export(X509ContentType.Pfx, "earlier-password"));
         new ProtectedPasswordFile(PasswordFile, GatewayAcl.KeyFileIdentities(GatewayHost.ServiceName)).Write("earlier-password");
 
-        using var loaded = CertificateProvider.Load(Options(), _root, NullLogger.Instance)!;
+        using var loaded = GatewayTls.Load(Options(), _root, NullLogger.Instance)!;
 
         Assert.Equal(existing.Thumbprint, loaded.Thumbprint); // the console's pin still matches
         Assert.False(File.Exists(PasswordFile));
@@ -74,7 +74,7 @@ public sealed class TlsKeyProtectionTests : IDisposable
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix file modes");
         if (OperatingSystem.IsWindows()) return; // unreachable after the skip; lets the platform analyzer see the guard
-        using var cert = CertificateProvider.Load(Options(), _root, NullLogger.Instance)!;
+        using var cert = GatewayTls.Load(Options(), _root, NullLogger.Instance)!;
         Assert.Equal(AclHelper.DefaultFileMode, File.GetUnixFileMode(Pfx));
     }
 
@@ -83,7 +83,7 @@ public sealed class TlsKeyProtectionTests : IDisposable
     {
         Assert.SkipUnless(OperatingSystem.IsWindows(), "Windows ACLs");
         Assert.False(Directory.Exists(_root));
-        using var cert = CertificateProvider.Load(Options(), _root, NullLogger.Instance)!;
+        using var cert = GatewayTls.Load(Options(), _root, NullLogger.Instance)!;
 
         var identities = GatewayAcl.KeyFileIdentities("DbDataGateway");
         Assert.True(AclHelper.Verify(Pfx, identities).InSync, string.Join("; ", AclHelper.Verify(Pfx, identities).Drift));
@@ -111,7 +111,7 @@ public sealed class TlsKeyProtectionTests : IDisposable
             DbDataKit.Hosting.Certificates.SelfSignedCertificateGenerator.Discover([], TimeProvider.System, 825));
         File.WriteAllBytes(Pfx, existing.Export(X509ContentType.Pfx, "old-config-password"));
 
-        using var loaded = CertificateProvider.Load(Options("old-config-password"), _root, NullLogger.Instance)!;
+        using var loaded = GatewayTls.Load(Options("old-config-password"), _root, NullLogger.Instance)!;
 
         Assert.Equal(existing.Thumbprint, loaded.Thumbprint);
         Assert.False(File.Exists(PasswordFile));
@@ -122,17 +122,17 @@ public sealed class TlsKeyProtectionTests : IDisposable
     public void Certificate_is_rotated_before_it_expires()
     {
         var time = new FakeTimeProvider(DateTimeOffset.UtcNow);
-        using var first = CertificateProvider.Load(Options(), _root, NullLogger.Instance, time)!;
-        using var again = CertificateProvider.Load(Options(), _root, NullLogger.Instance, time)!;
+        using var first = GatewayTls.Load(Options(), _root, NullLogger.Instance, time)!;
+        using var again = GatewayTls.Load(Options(), _root, NullLogger.Instance, time)!;
         Assert.Equal(first.Thumbprint, again.Thumbprint);
 
-        time.Advance(TimeSpan.FromDays(825 - 20)); // inside the 30 day renewal window
-        Assert.True(CertificateProvider.NeedsRotation(first, time));
-        using var rotated = CertificateProvider.Load(Options(), _root, NullLogger.Instance, time)!;
+        time.Advance(TimeSpan.FromDays(365 - 20)); // inside the 30 day renewal window
+        Assert.True(GatewayTls.NeedsRotation(first, time));
+        using var rotated = GatewayTls.Load(Options(), _root, NullLogger.Instance, time)!;
 
         Assert.NotEqual(first.Thumbprint, rotated.Thumbprint);
         Assert.True(rotated.NotAfter.ToUniversalTime() > first.NotAfter.ToUniversalTime());
-        Assert.False(CertificateProvider.NeedsRotation(rotated, time));
+        Assert.False(GatewayTls.NeedsRotation(rotated, time));
     }
 
     [Fact]
@@ -140,15 +140,22 @@ public sealed class TlsKeyProtectionTests : IDisposable
     {
         var time = new FakeTimeProvider(DateTimeOffset.UtcNow);
         var options = Options();
-        var holder = new TlsCertificateHolder();
-        holder.Set(CertificateProvider.Load(options, _root, NullLogger.Instance, time));
-        var service = new CertificateRotationService(holder, options, _root, NullLogger<CertificateRotationService>.Instance, time);
+        var holder = new GatewayOwnCertificate(() => GatewayTls.Manage(options, _root, NullLogger.Instance, time));
+        holder.Load();
+        var joined = false;
+        var service = new DbDataKit.Web.Trust.ManagementCertificateUpkeep(holder.Management!, () => !joined, NullLogger.Instance, time);
         string before = holder.Current!.Thumbprint;
 
         Assert.False(service.Check()); // plenty of validity left
         Assert.Equal(before, holder.Current.Thumbprint);
 
-        time.Advance(TimeSpan.FromDays(800));
+        // once a console is paired, the console renews it: the gateway keeps the one it has, even inside the window
+        time.Advance(TimeSpan.FromDays(340));
+        joined = true;
+        Assert.False(service.Check());
+        Assert.Equal(before, holder.Current.Thumbprint);
+
+        joined = false;
         Assert.True(service.Check());
         Assert.NotEqual(before, holder.Current.Thumbprint);
         Assert.False(service.Check()); // fresh certificate: nothing more to do
@@ -157,22 +164,21 @@ public sealed class TlsKeyProtectionTests : IDisposable
     [Fact]
     public async Task A_lost_password_means_a_new_certificate_instead_of_a_failed_start()
     {
-        using var first = CertificateProvider.Load(Options(), _root, NullLogger.Instance)!;
+        using var first = GatewayTls.Load(Options(), _root, NullLogger.Instance)!;
         await SecretsRuntime.OpenStore(Options(), _root).DeleteAsync(DbDataKit.Secrets.CertificateSecrets.Server);
-        using var second = CertificateProvider.Load(Options(), _root, NullLogger.Instance)!;
+        using var second = GatewayTls.Load(Options(), _root, NullLogger.Instance)!;
         Assert.NotEqual(first.Thumbprint, second.Thumbprint);
         Assert.NotNull(await StoredPasswordAsync());
     }
 
     [Fact]
-    public void Validity_behaviour_is_unchanged()
+    public void The_self_signed_certificate_lasts_as_long_as_every_other_services()
     {
         var options = Options();
-        options.Tls.SelfSignedValidityDays = 100;
-        using var cert = CertificateProvider.Load(options, _root, NullLogger.Instance)!;
+        using var cert = GatewayTls.Load(options, _root, NullLogger.Instance)!;
         var san = cert.Extensions.OfType<X509SubjectAlternativeNameExtension>().Single();
         Assert.Contains("::1", san.EnumerateIPAddresses().Select(i => i.ToString()));
-        Assert.InRange((cert.NotAfter.ToUniversalTime() - DateTime.UtcNow).TotalDays, 99, 101);
+        Assert.InRange((cert.NotAfter.ToUniversalTime() - DateTime.UtcNow).TotalDays, DbDataKit.Hosting.Certificates.CertificateOptions.DefaultValidityDays - 1, DbDataKit.Hosting.Certificates.CertificateOptions.DefaultValidityDays + 1);
         Assert.True(cert.HasPrivateKey);
     }
 }
@@ -205,7 +211,7 @@ public sealed class CertCliTests : IDisposable
 
         var ensured = Run(options, _root, "ensure");
         Assert.Equal(0, ensured.Code);
-        Assert.True(File.Exists(Path.Combine(_root, CertificateProvider.SelfSignedFileName)));
+        Assert.True(File.Exists(Path.Combine(_root, GatewayTls.SelfSignedFileName)));
 
         var shown = Run(options, _root, "show");
         Assert.Equal(0, shown.Code);

@@ -111,7 +111,6 @@ export const gatewayApi = {
   },
   certificate: {
     get: () => request<CertificateInfo>(`${v1}/certificate`),
-    renew: () => request<CertificateInfo>(`${v1}/certificate/renew`, { method: 'POST', body: JSON.stringify({ confirm: true }) }),
   },
   activity: {
     sessions: () => request<{ sessions: SessionRow[] }>(`${v1}/sessions`).then((r) => r.sessions),

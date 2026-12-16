@@ -102,7 +102,7 @@ public sealed class ConsoleCertificateRenewal(InstanceRegistry registry, Console
             Time(said?["not_after"]) ?? _states.GetValueOrDefault(instanceId)?.NotAfter, (bool?)said?["renewable"] ?? _states.GetValueOrDefault(instanceId)?.Renewable,
             (bool?)said?["names_covered"] ?? _states.GetValueOrDefault(instanceId)?.NamesCovered);
 
-        var (status, said) = await relay.CallAsConsoleAsync(instance, ServerRole.Viewer, HttpMethod.Get, CertificateStatusEndpoint.Path, null, ct);
+        var (status, said) = await relay.CallAsConsoleAsync(instance, ServerRole.Admin, HttpMethod.Get, CertificateStatusEndpoint.Path, null, ct);
         if (status != 200 || said?["fingerprint"] is null)
         {
             Note(status switch

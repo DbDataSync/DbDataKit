@@ -482,8 +482,8 @@ public sealed class GroupStateTests : IAsyncLifetime
             var (b, managementB, _) = await ServingInstance(dirs[1], []);
 
             // one certificate for the group, though each instance would have made its own
-            var thumbprint = a.Services.GetRequiredService<DbDataGateway.Server.Tls.TlsCertificateHolder>().Current!.Thumbprint;
-            Assert.Equal(thumbprint, b.Services.GetRequiredService<DbDataGateway.Server.Tls.TlsCertificateHolder>().Current!.Thumbprint);
+            var thumbprint = a.Services.GetRequiredService<DbDataGateway.Server.Tls.GatewayOwnCertificate>().Current!.Thumbprint;
+            Assert.Equal(thumbprint, b.Services.GetRequiredService<DbDataGateway.Server.Tls.GatewayOwnCertificate>().Current!.Thumbprint);
 
             // the operator makes a code on the command line of the first instance's machine; the console redeems it through the second
             var output = new StringWriter();

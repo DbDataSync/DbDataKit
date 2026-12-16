@@ -70,8 +70,10 @@ export interface CertificateInfo {
   needs_renewal?: boolean
   renew_before_days: number
   names?: string[]
-  renewed?: boolean
-  warning?: string
+  fingerprint?: string
+  renewable?: boolean
+  names_covered?: boolean
+  staged?: { fingerprint: string; not_after: string } | null
 }
 
 export interface SessionRow { id: string; user: string; method: string; data_sources: string[]; last_used: string; expires: string }
