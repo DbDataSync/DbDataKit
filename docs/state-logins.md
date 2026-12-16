@@ -37,7 +37,14 @@ Settings that already name a schema, a prefix, a file or a registry are kept as 
 
 ## Granting
 
-By default an administrator creates the login (its password is never printed or made by the suite), then runs the statements `state grants` prints:
+Who makes the login and its password:
+
+- The host service starts the state database in a container of its own (`state.image`): the host makes each login and its password, and stores the
+  password in the service's own store. Nothing is typed ([host-service.md](host-service.md#a-state-container-the-host-starts)).
+- The host service names an external server: `dbdatakit state logins --admin <login>` makes the logins through an administrator's login, or an
+  administrator makes them and gives each password to its service with `dbdatakit state password` ([host-service.md](host-service.md#an-external-server)).
+- A service installed without the host: an administrator creates the login, then runs the statements `state grants` prints, and stores the password
+  with `<program> secret set dbdatakit:server:state:host`. The service never prints a password.
 
 ```
 $ dbdatakit-runner state grants
@@ -54,7 +61,7 @@ GRANT USAGE ON SCHEMA dbdatakit_runner_main_runs TO dbdatakit_runner_main;
 
 ## Limits
 
-- By default the login is created by the administrator. A login that is not the default name works the same way: the schemas still start with the default name.
+- A login that is not the default name works the same way: the schemas still start with the default name.
 - The topology `group` (one database for one group) writes the same per-login names as `install` (`dbdatakit_<service>_<group>_<module>` and its registry schema), and the login is granted those schemas. A group setup made earlier on the built-in names (`dbdatakit_<module>`) is not migrated: the service refuses to start and the message names the settings file and the `state:` setting.
 - A service whose settings already hold data in other schemas keeps them: `state init` refuses to move them and points to `state move`.
 - The console shows another service's runs, audit and notifications through that service's API. This works wherever the console can reach the service, including a service whose database the console has no network path to (SQL Server Express on its machine, a database in a private container network). The console's login reads only its own modules, and no login reads another's schemas.
