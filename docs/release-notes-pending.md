@@ -1077,3 +1077,24 @@ into the files under it and it could crash. The new files take effect at the pro
 - **The ODBC proxy keeps its certificate's password in its own encrypted secret store** (`secrets\` in its data folder, the key protected with DPAPI for the machine), like the other servers, and lists it nowhere. What to do: nothing.
 - **The spare ports of the suite are now 7890 to 7899.** The ODBC proxy's programs take 7880 to 7884 and 7885 to 7889, which were spare. What to do: a program of your own that listens on one of 7880 to 7889 on a machine where the proxy runs moves to another port.
 - **Changed: `install.ps1` installs a product whose only Windows zip is win-x86.** It downloads that zip, installs it under `Program Files (x86)` on a 64-bit machine and runs on 32-bit Windows. What to do: nothing; the other products' `install.ps1` behaves as before.
+
+## The host service can route every service through an egress sidecar
+
+- **New: `network: gateway` in `/etc/dbdatakit/host.yaml` puts each service on networks with no way out of their own; the egress sidecar
+  `dbdatakit-egress`, a container the host starts, is the one way out.** Each service's `outbound` list in `host.yaml` names what it may reach
+  (`https://api.example.com`, `tcp://*.db.example.com:5432`, `tcp://10.20.0.15:1433`, `tcp://host.internal:1433` for a port of the machine itself).
+  The sidecar answers a service only the names on its list and forwards its connections only to the addresses and ports on it; the sidecar also
+  publishes the services' ports. It needs Docker 28 or later; on Podman `dbdatakit check` and `serve` stop with the reason. `network: relay`, the
+  default, is how the host ran before. What to do: nothing, unless you want the machine to limit what each service reaches; docs/host-service.md,
+  "The gateway network", has the settings.
+- **Changed: a release's `images.json` is `release-images/3` and lists the egress image (`egress`).** The host refuses a `release-images/2` file,
+  naming it. `dbdatakit settings init` writes `egress:` into a new `host.yaml`, and an upgrade rewrites that line like the services' images; a file
+  without the line keeps having none. What to do: upgrade the host service with a release made from this version or later.
+
+## A draft's Secrets tab
+
+- **New: the Secrets tab of a Workspace draft lists every secret reference its connections name, where the project's deploys bound it on a Runner, and whether that Runner holds it.** The references are read from the draft's files; each Runner is asked through the console for its secrets overview, which needs the administrator role on that Runner. A `Secret` parameter in the sync Designer offers the draft's references as choices. What to do: nothing; open the tab to find a missing secret before a run fails on it.
+
+## A test message never reaches production's connection
+
+- **Changed: the console refuses a message of a delivery channel (a webhook, an email) in a release channel other than `prod` when that release channel's entry in `bindings.yml` names the connection `prod` uses, unless an administrator confirmed that choice.** The check is made when a message is taken and at each try, so a file edited by hand or committed to the console's configuration repository is held to it; the console reads a changed `bindings.yml` before the next message without a restart. A `*` entry that `prod` falls to as well is the same case. A refused send answers `not_bound` with the channel, the release channel and the connection; a message already in the outbox is parked with the same words. What to do: bind the release channel to a sandbox connection of its own, or confirm the choice on the Bindings page (saving the binding there asks for it).

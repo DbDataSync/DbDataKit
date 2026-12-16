@@ -29,7 +29,7 @@ that started you gave you the subject, the task ids and what the owner said. You
 - A choice is significant when it changes what a user sees or must do beyond the task's design; changes a stored format, a release or something
   people cannot easily undo; changes security or trust (who can reach what, what is checked); adds an outside dependency, a service or a cost; or
   goes against a product doc or `docs/architecture.md`. Build what you recommend for it too, and write it as a proposed decision `<SLUG>-P<n>` with
-  the options and your recommendation, so the owner sees it before the batch merges.
+  the options and your recommendation, so the owner sees it before your pull request merges.
 - Fix what you find in the area you are working in, on the same branch, tests included, and name it in your report. Something outside it is one line
   in your report: what you saw and where. Never write a task row, and never suggest one in a proposal.
 - Shared files (`docs/ci-lessons.md`, `docs/formats.json`, `docs/ui-editors.md`, `docs/ui-coverage.md`, `docs/release-notes-pending.md`,
@@ -54,7 +54,7 @@ that started you gave you the subject, the task ids and what the owner said. You
 ## Branch
 
 - The branch names, and who writes each branch, are in `CLAUDE.md`, "Branches"; use those names and no other. Your work reaches `dev`
-  by the reviewer's pull request, never by a push to `dev`, `test` or `main`.
+  by your own pull request ("Merging" below), never by a push to `dev`, `test` or `main`.
 - One task, one branch: `backup/<slug>-<n>`, the slug in lower case (`backup/installer-3` for `INSTALLER-3`), started from the current `origin/dev`
   (`git fetch origin dev && git checkout -b backup/installer-3 origin/dev`), or checked out from the remote when the task is being resumed. If your
   harness started you on a branch of another name, switch to the standard name before your first push and keep pushing there.
@@ -108,8 +108,25 @@ Then the product's build and the suites your change can affect (`CLAUDE.md`, "Bu
 ## Your report
 
 To the session that started you: the branch and its head commit; ready or not (and what is left); what was built; the tests run with counts and what was
-not run; each significant choice and open question (the proposals you added), and what you fixed beyond the task; needs from other subjects. Never
-merge into `dev` or a batch branch `work/batch-<n>`, and never push to `dev`, `test` or `main`: the reviewer does.
+not run; each significant choice and open question (the proposals you added), and what you fixed beyond the task; needs from other subjects; the pull request and its merge commit once merged. Never push to `dev`, `test` or `main`.
+
+## Merging
+
+A ready task (its "Done when" passes, no file under `planning/wip/`, `python3 -I scripts/checks.py --premerge` passes) goes into `dev` by your own
+pull request; no reviewer is involved. Several pull requests may be open at once. Use `gh api` REST only (no `gh pr`, no GraphQL).
+
+1. Merge `origin/dev` into the branch, push, and open a pull request from `backup/<slug>-<n>` into `dev`
+   (`gh api -X POST repos/DbDataSync/DbDataKit/pulls -f head=<branch> -f base=dev -f title=... -f body=...`). The title starts with the task id; the
+   description says what was built, the tests run, and the proposals it adds or removes.
+2. Wait until CI is green on that head. When `dev` moves, merge it in; a move only in `planning/`, `docs/` or `*.md` files with no conflict does not
+   need a new run.
+3. A failure in your change: fix it on the branch. A failure in code your pull request does not change: CI already retried the test once, so do not
+   rerun it; add an entry to `docs/ci-flakes.md` (a commit that fixes a flaky test says `Flaky test: <test>` and the entry's Fix column names it) and
+   report it; fix it on your branch if the cause is in reach. An infrastructure failure (`docs/ci-lessons.md`, "Infrastructure") gets one rerun.
+4. Check the list in `planning/ROLES.md`, "Before a pull request merges", then merge with a merge commit
+   (`gh api -X PUT repos/DbDataSync/DbDataKit/pulls/<n>/merge -f merge_method=merge -f sha=<head>`). A pull request that adds a proposal waits for
+   the session's word that the owner has seen it; go on with your next task meanwhile.
+5. If the API refuses you the pull request or the merge, report the ready branch to the session, which opens or merges it.
 
 ## Pushing
 

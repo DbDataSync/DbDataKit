@@ -60,14 +60,18 @@ def wait_ready(limit, not_pid=None):
         time.sleep(5)
     return None, st
 
-def reboot_and_wait(limit=420):
+BOOT = "(Get-CimInstance Win32_OperatingSystem).LastBootUpTime.ToUniversalTime().ToString('o')"
+
+def reboot_and_wait(limit=480):
     t0 = time.time()
-    ps("shutdown /r /t 3 /f", 30, 1)
+    old = ps(BOOT, 60, 2).strip()[:19]
+    try: winrm.Session('http://%s:5985/wsman' % IP, auth=('Administrator', ADMIN), transport='ntlm').run_cmd('shutdown', ['/r', '/t', '3', '/f'])
+    except Exception: pass
     time.sleep(40)
     while time.time() - t0 < limit:
-        out = ps("(Get-CimInstance Win32_OperatingSystem).LastBootUpTime.ToUniversalTime().ToString('o'); (Get-Service WSLService,DbDataKitSpike | % { $_.Name + '=' + $_.Status }) -join ';'; (Get-Content C:\\ProgramData\\DbDataKitSpike\\logs\\service.log -Tail 400 | Select-String 'session started' | Select-Object -Last 1).Line", 60, 1)
+        out = ps(BOOT + "; (Get-Service WSLService,DbDataKitSpike | % { $_.Name + '=' + $_.Status }) -join ';'; (Get-Content C:\\ProgramData\\DbDataKitSpike\\logs\\service.log -Tail 400 | Select-String 'session started' | Select-Object -Last 1).Line", 60, 1)
         lines = [l.strip() for l in out.strip().splitlines() if l.strip()]
-        if len(lines) >= 3 and 'DbDataKitSpike=Running' in lines[1]:
+        if len(lines) >= 3 and 'DbDataKitSpike=Running' in lines[1] and lines[0][:19] != old:
             boot = lines[0][:19]; started = re.match(r'(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)', lines[2])
             if started and started.group(1) > boot: return int(time.time() - t0)
         time.sleep(10)

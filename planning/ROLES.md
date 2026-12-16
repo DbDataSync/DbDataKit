@@ -23,7 +23,7 @@ Any conversation the owner chats with. Several may run at once, on any machine. 
 - takes a new request through planning first ("A new request", under Flows): what is planned and documented, what overlaps, agreed with the owner,
   before anything changes;
 - talks with the owner, designs, and writes and changes planning: subject files, proposed decisions, open designs, committed straight to `dev`;
-- starts workers and reviewers, and brings their results, significant choices and questions to the owner before the batch merges;
+- starts workers and reviewers, and brings their results, significant choices and questions to the owner before their pull requests merge;
 - sends a problem it sees in a report back to that worker, or to a worker on the same branch, to be fixed now, and does not write it up as a task or
   ask the owner whether to;
 - starts every worker and reviewer with `isolation: "worktree"`, so none works in the session's checkout, and names in the brief a branch that no
@@ -94,7 +94,9 @@ A subagent (`.claude/agents/worker.md`) limited to one subject, often one task. 
   says which) and questions only the owner can answer, as proposals; fixes what it finds in its area on the same branch;
 - edits only its subject file and the code and docs its tasks need; it edits another subject's file only to clear references to a task it finished (Task rows), and never edits `planning/README.md`;
 - starts each commit message with the task id (`<SLUG>-<n>: ...`), reads `docs/ci-lessons.md` before it pushes and runs the repository checks;
-- merges `dev` into its branch whenever `dev` moves; it never rewrites a pushed branch (no amend, squash, rebase or reset of pushed commits).
+- merges `dev` into its branch whenever `dev` moves; it never rewrites a pushed branch (no amend, squash, rebase or reset of pushed commits);
+- when its task is ready, opens its own pull request into `dev`, fixes what fails in its change, and merges it when CI is green (`worker.md`,
+  "Merging"); a pull request that adds a proposal waits for the session's word that the owner has seen it. No reviewer is involved.
 
 ### A drafting worker
 
@@ -107,10 +109,10 @@ reviewer whole, as one ready branch for the next batch.
 
 ### The reviewer
 
-A subagent (`.claude/agents/reviewer.md`) that combines and merges. It builds no features. It works in two steps:
+A subagent (`.claude/agents/reviewer.md`) that combines and merges. It builds no features. A session starts it only when two or more ready branches
+have to go in together, or when ready branches conflict; a single ready branch is merged by its own worker. It works in two steps:
 
-1. **Combines** the ready task branches into one batch branch, `work/batch-<n>`, made from `dev`, when two or more are ready together; a single
-   ready branch gets its own pull request into `dev`, with no batch branch. It takes every ready branch across subjects, in
+1. **Combines** the ready task branches into one batch branch, `work/batch-<n>`, made from `dev`. It takes every ready branch across subjects, in
    priority order (`planning/README.md`), one at a time, building and running the affected tests after each merge. A branch that conflicts with another
    subject's design, or that breaks a test, is left out and reported. The others go on.
 2. **Prepares the merge** of the batch's pull request into `dev`. The title lists the slugs (`SEMANTICS, CI, AGENTTOOLS: ...`), and the description
@@ -142,7 +144,7 @@ Besides, it:
 
 The branches, what each holds and who writes it are in `CLAUDE.md`, "Branches"; every agent and session uses those names. A task branch is
 `backup/<slug>-<n>`, the slug in lower case, then the task number (`backup/installer-3`). The reviewer's combined branch is `work/batch-<n>`
-(`work/batch-12`): the ready branches of one or more subjects, for one pull request into `dev` whose title lists the slugs; a single ready branch goes in by its own pull request. How `dev` reaches `test` and
+(`work/batch-12`): the ready branches of one or more subjects, for one pull request into `dev` whose title lists the slugs; a single ready branch goes in by its worker's own pull request. How `dev` reaches `test` and
 `main`, and what runs on each, is in `docs/ci-lessons.md`, "The promotion run".
 
 **Few branches.** Tasks done one after another by the same worker share one branch: the first task's `backup/<slug>-<n>`, with each later task's commits on top of it, each commit still starting with its own task id. A new branch is made only when workers run at the same time, one branch per worker. When such a worker finishes, the session merges its branch into the run's branch locally, pushes the result, and lists the finished branch in `scripts/branches-to-delete.txt` in the same change. A session never leaves a finished branch behind.
@@ -288,9 +290,9 @@ or the reviewer) does so only on the owner's word.
 | needs review | written for the owner to accept or change before work starts |
 | open design | only open designs, no tasks yet |
 
-## The reviewer's checklist
+## Before a pull request merges
 
-Before it merges a pull request into `dev`, the reviewer checks:
+Before a pull request into `dev` merges, whoever merges it (the worker for its own task, the reviewer for a batch) checks:
 
 - no file under `planning/wip/` (`python3 -I scripts/checks.py --premerge`);
 - CI green on the combined result (`dev` merged into the branch);

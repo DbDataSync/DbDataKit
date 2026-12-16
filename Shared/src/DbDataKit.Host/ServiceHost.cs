@@ -26,6 +26,11 @@ public sealed class ServiceHost(HostSettings settings, IServiceContainers platfo
     // the state database the host starts itself, when the settings name its image; and its container's id once it answers
     private readonly HostStateServer? stateServer = settings.State?.Image is null ? null : new HostStateServer(settings, platform, log, clock);
     private string? stateContainer;
+    // the egress sidecar and its networks with the gateway network; its container's id once it runs, and whether it has its settings since the
+    // services last started
+    private readonly EgressSidecar? egress = settings.Network == HostNetwork.Gateway ? new EgressSidecar(settings, platform, log) : null;
+    private string? egressContainer;
+    private bool egressApplied;
     // the services whose login in the state container is not made yet, or whose password is not in their store; the watch tries again
     private readonly HashSet<string> withoutLogin = new(StringComparer.Ordinal);
     // why the host last did not start each service, until it starts it; the call health reports it
@@ -49,16 +54,26 @@ public sealed class ServiceHost(HostSettings settings, IServiceContainers platfo
         var mine = await platform.ListAsync(settings.Prefix, cancel);
         var names = settings.Services.Select(s => s.Name).ToHashSet(StringComparer.Ordinal);
         if (stateServer is not null) names.Add(HostStateServer.Service);
+        if (egress is not null) names.Add(GatewayNetwork.Service);
         foreach (var stale in mine.Where(c => c.Service is null || !names.Contains(c.Service)))
         {
             log.LogInformation("The host removes the container {Container}: this machine no longer runs the {Service} (its volume is kept).", stale.Name, stale.Service);
             await platform.RemoveAsync(stale.Id, cancel);
+        }
+        // with the gateway network, its networks and the sidecar first: a service starts only on networks whose one way out is the sidecar
+        if (egress is not null)
+        {
+            if (!await egress.PrepareAsync(cancel))
+                return [.. settings.Services.Select(s => Refused(s, $"the networks of the gateway network could not be made: {egress.Blocked ?? "the host's log says why"}."))];
+            egressContainer = await egress.EnsureAsync(cancel);
         }
         // the state database first: each service makes its state at its start, with the login the host makes there
         if (stateServer is not null) stateContainer = await stateServer.EnsureAsync(cancel);
         var statuses = new List<ServiceStatus>();
         foreach (var service in settings.Services)
             statuses.Add(await StartServiceAsync(service, waitForConsole: true, cancel));
+        // the sidecar learns the services' addresses for the ports they publish once they run
+        if (egressContainer is not null) egressApplied = await egress!.ApplyAsync(egressContainer, cancel);
         return statuses;
     }
 
@@ -79,6 +94,13 @@ public sealed class ServiceHost(HostSettings settings, IServiceContainers platfo
             statuses.Add((found is null || found.Host != settings.Prefix
                 ? new ServiceStatus(HostStateServer.Service, null, null, null, "no container")
                 : new ServiceStatus(HostStateServer.Service, found.Id, found.State, found.Health, null)) with { Image = settings.State?.Image });
+        }
+        if (egress is not null)
+        {
+            var found = await platform.FindAsync(egress.ContainerName, cancel);
+            statuses.Add((found is null || found.Host != settings.Prefix
+                ? new ServiceStatus(GatewayNetwork.Service, null, null, null, egress.Blocked ?? "no container")
+                : new ServiceStatus(GatewayNetwork.Service, found.Id, found.State, found.Health, null)) with { Image = settings.Egress });
         }
         return statuses;
     }
@@ -127,6 +149,17 @@ public sealed class ServiceHost(HostSettings settings, IServiceContainers platfo
     /// </summary>
     public async Task CheckAsync(CancellationToken cancel)
     {
+        if (egress is not null)
+        {
+            // networks that could not be made are made first; while the platform cannot carry the gateway network no service starts
+            if (!egress.Prepared && (egress.Blocked is not null || !await egress.PrepareAsync(cancel))) return;
+            if (egressContainer is null || await platform.FindAsync(egressContainer, cancel) is not { State: ServiceContainerState.Running })
+            {
+                log.LogWarning("The egress sidecar's container {Container} is not running; the host starts it again.", egress.ContainerName);
+                egressContainer = await egress.EnsureAsync(cancel);
+                egressApplied = false;
+            }
+        }
         if (stateServer is not null && (stateContainer is null || await platform.FindAsync(stateContainer, cancel) is not { State: ServiceContainerState.Running }))
         {
             log.LogWarning("The state database's container {Container} is not running; the host starts it again.", stateServer.ContainerName);
@@ -162,11 +195,14 @@ public sealed class ServiceHost(HostSettings settings, IServiceContainers platfo
             else
                 log.LogWarning("The {Service}'s container is gone; the host makes it again.", service.Name);
             var status = await StartServiceAsync(service, waitForConsole: false, cancel);
+            egressApplied = false;
             var delay = restart is null ? TimeSpan.FromSeconds(settings.WatchSeconds)
                 : TimeSpan.FromSeconds(Math.Min(settings.MaxRestartDelaySeconds, restart.Delay.TotalSeconds * 2));
             restarts[service.Name] = new Restart(now, delay);
             if (status.Problem is not null) log.LogError("The host could not start the {Service}: {Problem}", service.Name, status.Problem);
         }
+        // a service that started again has a new address, which the ports it publishes reach through the sidecar
+        if (egress is not null && egressContainer is not null && !egressApplied) egressApplied = await egress.ApplyAsync(egressContainer, cancel);
     }
 
     private readonly SessionMemoryWatch memory = new();
@@ -230,13 +266,16 @@ public sealed class ServiceHost(HostSettings settings, IServiceContainers platfo
         if (HostFolders.Check(folder, service.Name, account.Uid, account.Gid) is { } wrong) return Refused(service, wrong);
 
         var running = settings.Services.Select(s => s.Service).ToList();
-        var networks = ServicePairs.NetworksOf(settings.Prefix, service.Service, running);
+        // with the gateway network, the service's own network, whose one way out is the sidecar, and networks with no route out to its partners
+        var networks = egress is not null ? egress.NetworksOf(service) : ServicePairs.NetworksOf(settings.Prefix, service.Service, running);
         // a network the service shares with the state container alone, where it reaches the database as `state`
-        if (stateServer is not null) networks = [.. networks, HostStateServer.NetworkOf(settings.Prefix, service.Name)];
+        if (stateServer is not null) networks = [.. networks, HostStateServer.NetworkOf(settings, service.Name)];
         var spec = new ServiceContainerSpec(service.Name, ContainerName(service), service.Image, $"{account.Uid}:{account.Gid}", folder, VolumeName(service),
-            networks, service.Publish, settings.Prefix)
+            // with the gateway network the sidecar publishes the service's ports and passes them on to it
+            networks, egress is not null ? [] : service.Publish, settings.Prefix)
         {
             RelayFolder = Endpoints?.RelayFolder,
+            Dns = egress?.DnsOf(service),
         };
 
         var found = await platform.FindAsync(spec.Name, cancel);

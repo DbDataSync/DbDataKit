@@ -136,16 +136,33 @@ public sealed class ConsoleDelivery
         return changed;
     }
 
-    public DeliverySettings Settings => _settings;
+    public DeliverySettings Settings
+    {
+        get
+        {
+            Fresh();
+            return _settings;
+        }
+    }
 
     /// <summary>Why the <c>delivery:</c> section could not be used, or null.</summary>
-    public string? Problem => _problem;
+    public string? Problem
+    {
+        get
+        {
+            Fresh();
+            return _problem;
+        }
+    }
 
-    /// <summary>Reads <c>settings.yaml</c> and the bindings again and makes the channels from them: what a saved binding does, so the sender uses the new bindings at once.</summary>
+    private string _bindingsStamp = "\0";
+
+    /// <summary>Reads <c>settings.yaml</c> and the bindings again and makes the channels from them: what a saved binding does, so the sender uses the new bindings at once. <see cref="Channels"/> calls it too when <c>bindings.yml</c> was changed by hand.</summary>
     public void Reload()
     {
+        _bindingsStamp = _bindings.Stamp();
         (_settings, _problem) = ConsoleDeliverySettings.Load(_directory, _bindings.Current);
-        _channels = new DeliveryChannels(_settings, new ConsoleDeliveryConnections(Connections), Kinds, Resolver, Scrubber, Time);
+        _channels = new DeliveryChannels(_settings, new ConsoleDeliveryConnections(Connections), Kinds, Resolver, Scrubber, Time, _bindings);
     }
 
     /// <summary>The connections a message can be sent through, for the screen's choice: name, the channel kind it makes and where it reaches (its template, never the address).</summary>
@@ -158,7 +175,20 @@ public sealed class ConsoleDelivery
 
     public SecretScrubber Scrubber { get; }
 
-    public DeliveryChannels Channels => _channels;
+    /// <summary>The channels as the bindings are now: a <c>bindings.yml</c> edited by hand is read again before the next message is taken or tried, so it is held to the same rules as one saved on the Bindings page.</summary>
+    public DeliveryChannels Channels
+    {
+        get
+        {
+            Fresh();
+            return _channels;
+        }
+    }
+
+    private void Fresh()
+    {
+        if (_bindings.Stamp() != _bindingsStamp) Reload();
+    }
 
     public ConsoleConnections Connections { get; }
 

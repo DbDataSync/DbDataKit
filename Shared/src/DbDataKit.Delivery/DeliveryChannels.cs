@@ -70,11 +70,24 @@ internal sealed class BoundChannel(IDeliveryChannel inner, string connection) : 
 }
 
 /// <summary>
+/// The administrator's recorded choices that let a non-production release channel send through a connection production uses (the posture setting <c>production_binding_on_non_production</c>). The console keeps them with its bindings; a host
+/// with none passes nothing and every such send is refused.
+/// </summary>
+public interface IProductionBindingChoices
+{
+    /// <summary>Whether an administrator confirmed that the delivery channel <paramref name="channel"/> may use production's connection through its entry <paramref name="entry"/> (a release channel, or <c>*</c>).</summary>
+    bool Confirmed(string channel, string entry);
+}
+
+/// <summary>
 /// The delivery channels of an install (plan 22a GP18 fold, plan 21): each delivery channel name is bound, <b>per release channel</b>, to a connection (<see cref="ChannelBinding"/>), and the channel is made from that connection's definition
 /// (<see cref="DeliveryConnectionRules"/>) when a message is sent, so an edited connection is used by the next message. A release channel with no binding has no channel (the one rule of <c>docs/channel-bindings.md</c>, <see cref="DbDataKit.Connections.Bindings.SlotBinding.Resolve"/>): <see cref="Resolve"/> never answers with another release channel's connection, which is what keeps a test
-/// message from reaching production's Slack. A channel made from a connection is kept until the connection changes (its HTTP client is not made again for each message).
+/// message from reaching production's Slack. A non-production release channel whose entry names a connection that production also resolves to (the same name written twice, or a <c>*</c> that production falls to as well) is refused too,
+/// unless an administrator confirmed that choice (<see cref="IProductionBindingChoices"/>): the check is made at every send, so a <c>bindings.yml</c> edited by hand is held to it as much as one saved through the console.
+/// A channel made from a connection is kept until the connection changes (its HTTP client is not made again for each message).
+/// Design: docs/channel-bindings.md#productions-connection-in-a-non-production-release-channel-ix17
 /// </summary>
-public sealed class DeliveryChannels(DeliverySettings settings, IDeliveryConnections connections, ChannelKinds kinds, ISecretResolver resolver, SecretScrubber scrubber, TimeProvider? time = null) : IDeliveryChannels
+public sealed class DeliveryChannels(DeliverySettings settings, IDeliveryConnections connections, ChannelKinds kinds, ISecretResolver resolver, SecretScrubber scrubber, TimeProvider? time = null, IProductionBindingChoices? choices = null) : IDeliveryChannels
 {
     private readonly TimeProvider _time = time ?? TimeProvider.System;
     private readonly object _gate = new();
@@ -97,6 +110,8 @@ public sealed class DeliveryChannels(DeliverySettings settings, IDeliveryConnect
         var bound = binding.Resolve(release);
         if (bound.Primary?.Connection is not { } connectionName)
             return new ChannelResolution(null, null, release, $"{bound.Unbound} The message was not sent.");
+        if (SharesProduction(binding, release, bound, connectionName) is { } shared)
+            return new ChannelResolution(null, connectionName, release, shared);
 
         var lookup = connections.Find(connectionName);
         if (lookup.Definition is not { } definition)
@@ -122,5 +137,17 @@ public sealed class DeliveryChannels(DeliverySettings settings, IDeliveryConnect
                 return new ChannelResolution(null, connectionName, release, $"The channel '{binding.Name}' ({release}) cannot be made from the connection '{connectionName}': {e.Message}", Retryable: true);
             }
         }
+    }
+
+    /// <summary>Why a non-production release channel may not send through <paramref name="connection"/>, or null when it may: production resolves the same channel to that connection and no administrator confirmed the choice for the entry used.</summary>
+    private string? SharesProduction(ChannelBinding binding, string release, DbDataKit.Connections.Bindings.BindingResolution bound, string connection)
+    {
+        if (release == DbDataKit.State.DefinitionStore.Production) return null;
+        if (binding.Resolve(DbDataKit.State.DefinitionStore.Production).Primary?.Connection is not { } production || !string.Equals(production, connection, StringComparison.Ordinal)) return null;
+        var entry = bound.From ?? release;
+        if (choices?.Confirmed(binding.Name, entry) == true) return null;
+        var where = entry == ChannelBinding.AnyReleaseChannel ? $"its `*` entry, which production uses too" : $"its entry for '{release}'";
+        return $"The delivery channel '{binding.Name}' would send through '{connection}' in the release channel '{release}' ({where}), and that is the connection production uses: the message would reach production's far side. "
+            + $"The message was not sent. Bind '{binding.Name}' in '{release}' to a connection of its own (a sandbox), or have an administrator confirm the choice on the Bindings page; the choice is recorded with who and when.";
     }
 }

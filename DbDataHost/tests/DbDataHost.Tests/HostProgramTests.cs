@@ -366,7 +366,7 @@ public sealed class HostProgramTests : IDisposable
         return (code, output.ToString(), error.ToString());
     }
 
-    private string Images(string? runner = null, string schema = "release-images/2")
+    private string Images(string? runner = null, string schema = "release-images/3")
     {
         var path = Path.Combine(root, "images.json");
         File.WriteAllText(path, $$"""
@@ -380,6 +380,7 @@ public sealed class HostProgramTests : IDisposable
                 "runner": "{{runner ?? "ghcr.io/example/dbdatakit-runner@" + Digest}}",
                 "workspace": "ghcr.io/example/dbdatakit-workspace@{{Digest}}",
                 "runtime": "ghcr.io/example/dbdatakit-runtime@{{Digest}}",
+                "egress": "ghcr.io/example/dbdatakit-egress@{{Digest}}",
                 "state": "docker.io/library/postgres@{{Digest}}"
               }
             }
@@ -407,6 +408,9 @@ public sealed class HostProgramTests : IDisposable
         Assert.Equal([7800], settings.Services.Single(s => s.Name == "console").Publish);
         // the runtime image sandboxed runs start from, from the release too
         Assert.Contains($"runtime: ghcr.io/example/dbdatakit-runtime@{Digest}\n", File.ReadAllText(path));
+        // the egress sidecar's image, which the gateway network starts; the file keeps the relay, so naming it starts nothing
+        Assert.Contains($"egress: ghcr.io/example/dbdatakit-egress@{Digest}\n", File.ReadAllText(path));
+        Assert.Equal(DbDataKit.Host.HostNetwork.Relay, settings.Network);
         // the folder that holds the services' host folders is root's and closed to writes by others, as the host requires
         Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute | UnixFileMode.GroupRead | UnixFileMode.GroupExecute
             | UnixFileMode.OtherRead | UnixFileMode.OtherExecute, File.GetUnixFileMode(Path.GetDirectoryName(path)!));
@@ -434,9 +438,9 @@ public sealed class HostProgramTests : IDisposable
         Assert.Contains("`images.runner` is 'ghcr.io/example/dbdatakit-runner:latest', which is not an image named by its digest", error);
         Assert.False(File.Exists(path));
 
-        (code, _, error) = await Run("settings", "init", "--images", Images(schema: "release-images/1"), "--settings", path);
+        (code, _, error) = await Run("settings", "init", "--images", Images(schema: "release-images/2"), "--settings", path);
         Assert.Equal(1, code);
-        Assert.Contains("images.json: `schema` is 'release-images/1', and this host reads release-images/2.", error);
+        Assert.Contains("images.json: `schema` is 'release-images/2', and this host reads release-images/3.", error);
 
         // a release that names no state image
         var images = Images();
