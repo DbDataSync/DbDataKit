@@ -269,6 +269,10 @@ classified failure in words. The driver's own message stays in the proxy's log, 
 The proxy reads a source's file on each call. A change applies to the next read without a restart. The proxy serves its sources after a restart
 from its folder, also while the console is stopped.
 
+The proxy is the one place a source and its logins are kept. When the proxy's machine is lost, its sources go with it, as its logins and its
+certificate do: publish them again to the proxy that replaces it. Keep a copy of each source's connection string, without its password, where you
+keep the console's backups.
+
 Who may do what:
 
 - A person who holds the viewer role on the proxy reads its sources.
@@ -300,3 +304,6 @@ Example, a Runner of the group `runner-group-1` reads `sales` for run 42:
 
 - **Planned.** The Runner and the Gateway reading through the proxy with a connection kind that names the proxy and its source.
 - **Planned.** SQL Server Analysis Services read through the proxy with ADOMD.NET.
+- **Planned.** The proxy's sources kept in the console's central configuration: the console keeps each source, without its login, in its
+  configuration repository with its history and publishes it to the proxy, which serves from its copy while the console is down. A proxy that
+  replaces a lost one gets its sources back from the console; only its logins are typed again, since they stay in the proxy's own store.

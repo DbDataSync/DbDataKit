@@ -26,6 +26,7 @@ plan [CONTAINERS](plans/CONTAINERS.md) and its [direction](plans/CONTAINERS/DIRE
 | --- | --- | --- | --- | --- |
 | ODBCPROXY-4 | The Runner and the Gateway read through the proxy: a connection kind that names the proxy and its source, in the Runner's outbound list; Sync sources, Build and integration tasks use it; the connection form (CONNECTIONS-1) offers it | none | M | a Runner task reads rows from a proxy source in a test, and a Sync replication whose target is a proxy source is refused naming the rule |
 | ODBCPROXY-5 | SSAS through the proxy: the proxy runs the SSAS executor's queries with ADOMD.NET on Windows and returns Arrow batches over its protocol; the Gateway's SSAS connection names the proxy and its SSAS source; only queries are run (MDX, DAX `EVALUATE`, `$SYSTEM` DMV queries through ADOMD.NET's reader), never an XMLA command that processes or changes a model; a role that can write is refused as SEMANTICS-9 says | none | M | the `semantic-ssas` job (Windows, with SSAS) runs a model's query from a Gateway through the proxy and gets its rows; an XMLA command is refused naming the rule |
+| ODBCPROXY-6 | The proxy's sources in the central configuration: the console keeps each source, without its login, in its configuration repository with its history, and publishes it to the proxy, which keeps it as its local copy and serves from it while the console is down; logins stay in the proxy's own store, typed on the proxy's screen as today; the proxy reports the commit it holds, and the console shows a proxy that is behind or whose copy was changed and publishes the repository's version again; a lost proxy gets its sources back from the console and only its logins are typed again | CONFIG-3 | M | integration test: a source published in the console is in the repository's history and reaches the proxy, which serves it with the console stopped; a new proxy joined in place of a lost one receives the sources and refuses a read until its login is typed |
 
 ## Open designs
 
@@ -38,24 +39,6 @@ plan [CONTAINERS](plans/CONTAINERS.md) and its [direction](plans/CONTAINERS/DIRE
 - SEMANTICS-6, -8 and -9: their SSAS work is done in the proxy's SSAS executor (ODBCPROXY-5), which the Gateway reaches through the proxy.
 
 ## Proposed decisions
-
-### ODBCPROXY-P6: the proxy holds its sources, and the console edits them through the relay without keeping a copy (as built, awaiting the owner)
-
-**Scenario.** Ana administers the console. She opens the 32-bit proxy on the Servers page, adds the source `sales` with its Access connection
-string and types the reader's password once. The console sends both to the proxy as Ana, through its relay; the proxy writes `sources\sales.yaml`
-(a `connection/2` file with a reference in `Pwd`) and keeps the password in its own secret store. The console keeps nothing: the list Ana sees is
-the proxy's answer. When the console is stopped, the proxy restarts and serves `sales` from its folder. When the proxy's machine is lost, its
-sources go with it, as its logins and its certificate do; Ana publishes them again to the new proxy.
-
-**Options.**
-
-1. As built: the proxy is where a source lives, as a Gateway's data source lives on the Gateway. One copy, no drift between the console and the
-   proxy, and the same relay route by route as the other servers' screens (`ServerProducts.OdbcProxyRoutes`).
-2. The console keeps each source (without its login) in its configuration repository, with its history, and publishes it to the proxy, which keeps
-   a copy. A lost proxy gets its sources back from the console, but the logins still have to be typed again, and the console must reconcile a proxy
-   whose copy differs.
-
-**Recommendation.** Option 1.
 
 ### ODBCPROXY-P7: the run or person of a read is the caller's word, beside the group its credential proves (as built, awaiting the owner)
 
