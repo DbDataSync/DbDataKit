@@ -38,23 +38,6 @@ plan [CONTAINERS](plans/CONTAINERS.md) and its [direction](plans/CONTAINERS/DIRE
 
 - SEMANTICS-6, -8 and -9: their SSAS work is done in the proxy's SSAS executor (ODBCPROXY-5), which the Gateway reaches through the proxy.
 
-## Proposed decisions
-
-### ODBCPROXY-P7: the run or person of a read is the caller's word, beside the group its credential proves (as built, awaiting the owner)
-
-**Scenario.** A Runner of `runner-group-1` reads `sales` for run 42. It sends `x-odbc-proxy-for: run:42` with its credential, and the proxy's
-audit records the console, `runner-group-1`, the credential's id, `sales`, `source.query`, `for run:42` and `ok`. The credential proves the group;
-the run is what the Runner says.
-
-**Options.**
-
-1. As built: an optional header, recorded as the caller states it. The Runner's own run records say which run read what, and the two records can be
-   matched by the time and the credential.
-2. The console signs a credential per run or per person. The run is then proven, but the console has to be up for every run to start, and the
-   credential, which lives up to 366 days today, becomes short-lived.
-
-**Recommendation.** Option 1.
-
 ## Shared areas touched
 
 - `DbDataGateway.Worker`, `DbDataGateway.Core` (worker protocol), the shared join code (`ServerJoin`), `DbDataKit.Connections*`, `DbDataKit.Semantic.Ssas`, `dist/`

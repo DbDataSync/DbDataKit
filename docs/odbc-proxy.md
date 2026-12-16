@@ -291,6 +291,11 @@ console. It holds:
   the credential's id, the source, the call (`source.query`, `source.catalog` or `source.server-facts`), the run or person from `x-odbc-proxy-for`,
   and how it ended (`ok`, `refused: <rule>` or `failed: <kind>`).
 
+The credential proves the group: the proxy checks the console's signature on it. The run or person is the caller's own statement in
+`x-odbc-proxy-for`, recorded as the caller sent it, and a call without the header is recorded without one. To know which run read a source, match
+the entry with the Runner's record of its runs by the time and the credential's id. A credential lives long and is not issued per run, so a run
+starts while the console is down.
+
 A statement, a parameter, a row and a login are never written to the audit. A call refused for its credential is written to the proxy's log only,
 since the proxy does not know who made it.
 
