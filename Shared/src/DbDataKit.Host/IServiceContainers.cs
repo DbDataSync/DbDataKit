@@ -74,6 +74,50 @@ public interface IContainerLogs
     Task<string> TailAsync(string id, int lines, CancellationToken cancel);
 }
 
+/// <summary>
+/// The networks and the egress sidecar of the gateway network (<c>network: gateway</c>), on a platform that can carry them: each service's own
+/// network routes to a gateway address no machine interface holds, which the sidecar takes, and every other network of a service has no route out.
+/// A platform that cannot carry them does not implement it, and the host then refuses the gateway network.
+/// Design: docs/host-service.md#the-gateway-network
+/// </summary>
+public interface IContainerNetworks
+{
+    /// <summary>Why this platform cannot carry the gateway network (its kind or its version), or null when it can.</summary>
+    Task<string?> GatewayProblemAsync(CancellationToken cancel);
+
+    /// <summary>
+    /// Makes the network when it is missing and returns its addresses. A network of that name that is there with another kind is not changed: the
+    /// call fails naming it, since containers of another host may be on it.
+    /// </summary>
+    Task<NetworkAddress> EnsureNetworkAsync(ContainerNetworkSpec spec, CancellationToken cancel);
+
+    /// <summary>Creates the egress sidecar's container, not started yet, on networks <see cref="EnsureNetworkAsync"/> made, and returns its id.</summary>
+    Task<string> CreateAsync(EgressContainerSpec spec, CancellationToken cancel);
+}
+
+/// <summary>What a network of the gateway network is for.</summary>
+public enum ContainerNetworkKind
+{
+    /// <summary>Between services, or a service and the state container: no route out, and no address of the machine on it.</summary>
+    Internal,
+
+    /// <summary>A service's own network: its default route goes to the network's gateway address, which the sidecar takes and no machine interface holds.</summary>
+    Egress,
+
+    /// <summary>The sidecar's way to the machine and beyond, with the machine's address as its gateway; the sidecar's own firewall guards it.</summary>
+    Outside,
+}
+
+/// <summary>A network the host asks for: its name, its kind and the host's prefix, the value of its label.</summary>
+public sealed record ContainerNetworkSpec(string Name, ContainerNetworkKind Kind, string Host);
+
+/// <summary>A network's addresses: its range (<c>172.25.0.0/16</c>) and its gateway address (<c>172.25.0.1</c>), empty for an internal network.</summary>
+public sealed record NetworkAddress(string Subnet, string Gateway)
+{
+    /// <summary>The gateway address with the range's length, as the sidecar takes it on its interface: <c>172.25.0.1/16</c>.</summary>
+    public string GatewayWithBits => $"{Gateway}/{Subnet[(Subnet.IndexOf('/', StringComparison.Ordinal) + 1)..]}";
+}
+
 /// <summary>An image on the machine.</summary>
 /// <param name="Id">The platform's id of the image.</param>
 /// <param name="User">The image's <c>USER</c>, as it wrote it (<c>10103:10103</c>), or empty.</param>
@@ -161,6 +205,12 @@ public sealed record ServiceContainerSpec(
     public IReadOnlyList<string>? Entrypoint { get; init; }
 
     /// <summary>
+    /// The DNS servers the container asks for names that are not containers of its networks, or null for the platform's. With the gateway network
+    /// it is the egress sidecar's address on the service's own network, so the service resolves only the names on its list.
+    /// </summary>
+    public IReadOnlyList<string>? Dns { get; init; }
+
+    /// <summary>
     /// A hash of everything the spec asks for. A running container whose label holds the same fingerprint is what the settings ask for, and the host
     /// adopts it; another fingerprint (a new image digest, another port) makes the host replace the container.
     /// </summary>
@@ -172,6 +222,7 @@ public sealed record ServiceContainerSpec(
                 ? [Service, Name, Image, User, HostFolder, Volume, Networks, Publish, Host]
                 : [Service, Name, Image, User, HostFolder, Volume, Networks, Publish, Host, RelayFolder];
             if (Entrypoint is not null) parts = [.. parts, Entrypoint];
+            if (Dns is not null) parts = [.. parts, "dns", Dns];
             var text = JsonSerializer.Serialize(parts);
             return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)))[..32];
         }

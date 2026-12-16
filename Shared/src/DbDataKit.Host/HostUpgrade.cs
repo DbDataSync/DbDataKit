@@ -48,11 +48,17 @@ public sealed partial class HostUpgrade(HostSettings settings, string settingsPa
     public async Task CheckImagesAsync(ReleaseImages release, CancellationToken cancel)
     {
         var problems = new List<string>();
-        foreach (var image in Changes(release).Select(c => c.To).Append(release.Runtime).Distinct(StringComparer.Ordinal))
+        foreach (var image in Changes(release).Select(c => c.To).Append(release.Runtime).Concat(EgressChanges(release) ? [release.Egress] : []).Distinct(StringComparer.Ordinal))
             if (await HostRelease.CheckImageAsync(platform, image, release.Attested, cancel) is { } problem) problems.Add(problem);
         if (problems.Count > 0)
             throw new HostUpgradeException($"The images of release {release.Version} do not match what it names, so the host upgrades nothing: {string.Join("; ", problems)}.");
     }
+
+    /// <summary>
+    /// Whether <paramref name="release"/> changes the egress sidecar's image: only a settings file that names one has it rewritten, since a file
+    /// without the line has no use for the image.
+    /// </summary>
+    public bool EgressChanges(ReleaseImages release) => settings.Egress is { } egress && egress != release.Egress;
 
     /// <summary>The way back an earlier upgrade kept, or null when there is none.</summary>
     public HostRollbackRecord? Pending() => File.Exists(RecordPath) ? HostRollbackRecord.Read(RecordPath) : null;
@@ -68,7 +74,7 @@ public sealed partial class HostUpgrade(HostSettings settings, string settingsPa
         using var held = Lock();
         var changes = Changes(release);
         var runtimeChanges = release.Runtime != settings.Runtime;
-        if (changes.Count == 0 && !runtimeChanges) return [];
+        if (changes.Count == 0 && !runtimeChanges && !EgressChanges(release)) return [];
 
         // the release, checked by the host itself: each image the platform holds after the pull is the one the release names
         await CheckImagesAsync(release, cancel);
@@ -90,7 +96,7 @@ public sealed partial class HostUpgrade(HostSettings settings, string settingsPa
             foreach (var service in settings.Services) HostFolderCopy.Copy(HostFolder(service.Name), Path.Combine(Folder, "folders", service.Name));
             new HostRollbackRecord(release.Version, DateTimeOffset.UtcNow, Images(settings), settings.Runtime,
                 settings.Services.ToDictionary(s => s.Name, s => release.Images.GetValueOrDefault(s.Name) ?? s.Image, StringComparer.Ordinal), release.Runtime,
-                state.Kind, state.Database, state.Copy, [.. settings.Services.Select(s => s.Name)]).Write(RecordPath);
+                settings.Egress, settings.Egress is null ? null : release.Egress, state.Kind, state.Database, state.Copy, [.. settings.Services.Select(s => s.Name)]).Write(RecordPath);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -107,7 +113,7 @@ public sealed partial class HostUpgrade(HostSettings settings, string settingsPa
             }
             throw new HostUpgradeException(problem, e);
         }
-        HostSettingsText.Rewrite(settingsPath, release.Images, release.Runtime);
+        HostSettingsText.Rewrite(settingsPath, release.Images, release.Runtime, settings.Egress is null ? null : release.Egress);
         return changes;
     }
 
@@ -130,7 +136,7 @@ public sealed partial class HostUpgrade(HostSettings settings, string settingsPa
             var copy = Path.Combine(Folder, "folders", service);
             if (Directory.Exists(copy)) HostFolderCopy.Replace(copy, HostFolder(service));
         }
-        HostSettingsText.Rewrite(settingsPath, record.Before, record.BeforeRuntime);
+        HostSettingsText.Rewrite(settingsPath, record.Before, record.BeforeRuntime, record.BeforeEgress);
         Directory.Delete(Folder, recursive: true);
         return record;
     }
@@ -188,11 +194,11 @@ public sealed partial class HostUpgrade(HostSettings settings, string settingsPa
 
 /// <summary>
 /// The host's record of a way back, <c>&lt;folders&gt;/rollback/rollback.json</c> (<c>host-rollback/1</c>): the release upgraded to, when, the images
-/// each service ran before and after, the way back of the state database and the services whose host folders were copied.
+/// each service ran before and after (with the runtime image and the egress sidecar's image), the way back of the state database and the services whose host folders were copied.
 /// </summary>
 public sealed record HostRollbackRecord(
     string Release, DateTimeOffset Taken, IReadOnlyDictionary<string, string> Before, string? BeforeRuntime, IReadOnlyDictionary<string, string> After,
-    string? AfterRuntime, string StateKind, string Database, string Copy, IReadOnlyList<string> Folders)
+    string? AfterRuntime, string? BeforeEgress, string? AfterEgress, string StateKind, string Database, string Copy, IReadOnlyList<string> Folders)
 {
     /// <summary>The schema of the host's record of a way back.</summary>
     public const string Schema = "host-rollback/1";
@@ -208,7 +214,7 @@ public sealed record HostRollbackRecord(
             var state = root["state"]!.AsObject();
             return new HostRollbackRecord(root["release"]!.GetValue<string>(), root["taken"]!.GetValue<DateTimeOffset>(), Map(root["before"]!["images"]!),
                 root["before"]!["runtime"]?.GetValue<string>(), Map(root["after"]!["images"]!), root["after"]!["runtime"]?.GetValue<string>(),
-                state["kind"]!.GetValue<string>(), state["database"]!.GetValue<string>(), state["copy"]!.GetValue<string>(),
+                root["before"]!["egress"]?.GetValue<string>(), root["after"]!["egress"]?.GetValue<string>(), state["kind"]!.GetValue<string>(), state["database"]!.GetValue<string>(), state["copy"]!.GetValue<string>(),
                 [.. root["folders"]!.AsArray().Select(f => f!.GetValue<string>())]);
         }
         catch (Exception e) when (e is JsonException or InvalidOperationException or NullReferenceException or FormatException)
@@ -226,8 +232,8 @@ public sealed record HostRollbackRecord(
             ["schema"] = Schema,
             ["release"] = Release,
             ["taken"] = Taken.ToString("O"),
-            ["before"] = new JsonObject { ["images"] = Node(Before), ["runtime"] = BeforeRuntime },
-            ["after"] = new JsonObject { ["images"] = Node(After), ["runtime"] = AfterRuntime },
+            ["before"] = new JsonObject { ["images"] = Node(Before), ["runtime"] = BeforeRuntime, ["egress"] = BeforeEgress },
+            ["after"] = new JsonObject { ["images"] = Node(After), ["runtime"] = AfterRuntime, ["egress"] = AfterEgress },
             ["state"] = new JsonObject { ["kind"] = StateKind, ["database"] = Database, ["copy"] = Copy },
             ["folders"] = new JsonArray([.. Folders.Select(f => (JsonNode)f)]),
         };
@@ -344,17 +350,18 @@ public static partial class HostFolderCopy
 
 /// <summary>
 /// Rewrites the images in the host's settings file and leaves every other line as the administrator wrote it: the <c>image:</c> line of each service
-/// and the <c>runtime:</c> line. The file is read back before it takes the old one's place.
+/// the <c>runtime:</c> line and the <c>egress:</c> line. The file is read back before it takes the old one's place.
 /// </summary>
 public static partial class HostSettingsText
 {
     /// <summary>
-    /// Writes <paramref name="images"/> (by service) and <paramref name="runtime"/> into the settings file at <paramref name="path"/>. A service the
-    /// file does not run is passed over; a null runtime removes the line.
+    /// Writes <paramref name="images"/> (by service), <paramref name="runtime"/> and <paramref name="egress"/> into the settings file at
+    /// <paramref name="path"/>. A service the file does not run is passed over; a null runtime removes the line; a null egress image leaves the file's
+    /// <c>egress:</c> line as it is, and an egress image is written only over a line the file has.
     /// </summary>
-    public static void Rewrite(string path, IReadOnlyDictionary<string, string> images, string? runtime)
+    public static void Rewrite(string path, IReadOnlyDictionary<string, string> images, string? runtime, string? egress = null)
     {
-        var text = WithImages(File.ReadAllText(path), images, runtime);
+        var text = WithImages(File.ReadAllText(path), images, runtime, egress);
         var temporary = path + ".new";
         File.WriteAllText(temporary, text);
         if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(temporary, File.GetUnixFileMode(path));
@@ -374,7 +381,7 @@ public static partial class HostSettingsText
     }
 
     /// <summary>The text of a settings file with the images replaced.</summary>
-    public static string WithImages(string text, IReadOnlyDictionary<string, string> images, string? runtime)
+    public static string WithImages(string text, IReadOnlyDictionary<string, string> images, string? runtime, string? egress = null)
     {
         var newline = text.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
         var lines = text.Split('\n').Select(l => l.TrimEnd('\r')).ToList();
@@ -396,6 +403,7 @@ public static partial class HostSettingsText
                     else lines[i] = "runtime: " + runtime + Comment(line);
                     runtimeWritten = true;
                 }
+                else if (section == "egress" && egress is not null) lines[i] = "egress: " + egress + Comment(line);
                 continue;
             }
             if (section != "services") continue;

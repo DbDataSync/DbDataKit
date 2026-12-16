@@ -1078,6 +1078,19 @@ into the files under it and it could crash. The new files take effect at the pro
 - **The spare ports of the suite are now 7890 to 7899.** The ODBC proxy's programs take 7880 to 7884 and 7885 to 7889, which were spare. What to do: a program of your own that listens on one of 7880 to 7889 on a machine where the proxy runs moves to another port.
 - **Changed: `install.ps1` installs a product whose only Windows zip is win-x86.** It downloads that zip, installs it under `Program Files (x86)` on a 64-bit machine and runs on 32-bit Windows. What to do: nothing; the other products' `install.ps1` behaves as before.
 
+## The host service can route every service through an egress sidecar
+
+- **New: `network: gateway` in `/etc/dbdatakit/host.yaml` puts each service on networks with no way out of their own; the egress sidecar
+  `dbdatakit-egress`, a container the host starts, is the one way out.** Each service's `outbound` list in `host.yaml` names what it may reach
+  (`https://api.example.com`, `tcp://*.db.example.com:5432`, `tcp://10.20.0.15:1433`, `tcp://host.internal:1433` for a port of the machine itself).
+  The sidecar answers a service only the names on its list and forwards its connections only to the addresses and ports on it; the sidecar also
+  publishes the services' ports. It needs Docker 28 or later; on Podman `dbdatakit check` and `serve` stop with the reason. `network: relay`, the
+  default, is how the host ran before. What to do: nothing, unless you want the machine to limit what each service reaches; docs/host-service.md,
+  "The gateway network", has the settings.
+- **Changed: a release's `images.json` is `release-images/3` and lists the egress image (`egress`).** The host refuses a `release-images/2` file,
+  naming it. `dbdatakit settings init` writes `egress:` into a new `host.yaml`, and an upgrade rewrites that line like the services' images; a file
+  without the line keeps having none. What to do: upgrade the host service with a release made from this version or later.
+
 ## The host service installs and runs only releases the suite's release workflow signed
 
 - **Changed: every release of the host service carries an attestation, `release.sigstore.json`, which the suite's release workflow signs with Sigstore; `install.sh --system`, `dbdatakit upgrade`, an upgrade from the console and `dbdatakit serve` refuse a release or an image it does not name.** The attestation names the release's zip, `images.json`, `SHA256SUMS` and every image of `images.json` by its digest, and must be signed by `https://github.com/DbDataSync/DbDataKit/.github/workflows/suite-release.yml@refs/heads/main`. `dbdatakit serve` pulls an image only when an attestation in `/opt/dbdatakit/release` or `/etc/dbdatakit/releases/` names its digest; an image the machine holds already starts without the check. The new command `dbdatakit release check [<folder>]` prints what a release's attestation names. A release built before this change, a dry run, a snapshot of another branch and a fork's release have no attestation the host trusts. What to do: install `openssl` on the machine before `install.sh --system`. A mirror or an offline folder named as `releases` in `host.yaml` also holds each release's `release.sigstore.json`. To run an image no release attests, pull it on the machine yourself (`docker pull <image>`) before the host starts it. See docs/host-service.md, "Signed releases".

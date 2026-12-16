@@ -15,7 +15,7 @@
 # (DbDataHost/scripts/package.sh <version> <release folder>, self-contained, so the machine needs no .NET runtime) and the Build runtime package
 # written (DbDataBuild/scripts/publish-runtime.sh linux-x64 <folder>):
 #   sudo DbDataHost/tests/check-install.sh --build-runtime <folder> <release folder> <version> <commit> console=<image> gateway=<image> \
-#     runner=<image> workspace=<image> runtime=<image> state=<image>
+#     runner=<image> workspace=<image> runtime=<image> egress=<image> state=<image>
 # It installs into the places an install uses (/opt/dbdatakit, /etc/dbdatakit, the unit dbdatakit), so run it where the host service is not installed;
 # it refuses to start when they are there, and removes them, the containers, their volumes and networks when it ends.
 set -euo pipefail

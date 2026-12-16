@@ -115,7 +115,7 @@ public sealed class ReleaseAttestationTests : IDisposable
         var path = Path.Combine(folder, "images.json");
         File.WriteAllText(path, $$"""
             {
-              "schema": "release-images/2",
+              "schema": "release-images/3",
               "version": "2026.12.20.900",
               "commit": "abc",
               "images": {
@@ -124,6 +124,7 @@ public sealed class ReleaseAttestationTests : IDisposable
                 "runner": "{{images[0].Replace("console", "runner", StringComparison.Ordinal)}}",
                 "workspace": "{{images[0].Replace("console", "workspace", StringComparison.Ordinal)}}",
                 "runtime": "{{images[1]}}",
+                "egress": "{{images[3]}}",
                 "state": "{{images[2]}}"
               }
             }
@@ -139,11 +140,12 @@ public sealed class ReleaseAttestationTests : IDisposable
     private const string Console = "ghcr.io/example/dbdatakit-console@sha256:1111111111111111111111111111111111111111111111111111111111111111";
     private const string Runtime = "ghcr.io/example/dbdatakit-runtime@sha256:2222222222222222222222222222222222222222222222222222222222222222";
     private const string State = "ghcr.io/example/dbdatakit-state@sha256:3333333333333333333333333333333333333333333333333333333333333333";
+    private const string Egress = "ghcr.io/example/dbdatakit-egress@sha256:7777777777777777777777777777777777777777777777777777777777777777";
 
     [Fact]
     public void A_byte_of_images_json_changed_after_signing_is_refused_naming_the_file_even_with_its_SHA256SUMS_written_again()
     {
-        var path = Release(Console, Runtime, State);
+        var path = Release(Console, Runtime, State, Egress);
         var release = HostRelease.Read(path, sigstore.Trust);
         Assert.Contains("sha256:" + new string('1', 64), release.Attested);
 
@@ -161,7 +163,7 @@ public sealed class ReleaseAttestationTests : IDisposable
     [Fact]
     public async Task An_image_the_release_s_attestation_does_not_name_is_refused_and_never_pulled()
     {
-        var release = HostRelease.Read(Release(Console, Runtime, State), sigstore.Trust);
+        var release = HostRelease.Read(Release(Console, Runtime, State, Egress), sigstore.Trust);
         var platform = new HostUpgradeTests.Images();
         var pushed = "ghcr.io/example/dbdatakit-runner@sha256:" + new string('4', 64);
 
@@ -176,7 +178,7 @@ public sealed class ReleaseAttestationTests : IDisposable
     [Fact]
     public async Task The_host_pulls_as_it_starts_only_an_image_a_release_it_holds_attests()
     {
-        var path = Release(Console, Runtime, State);
+        var path = Release(Console, Runtime, State, Egress);
         var program = Path.GetDirectoryName(path)!;
         var folders = Directory.CreateDirectory(Path.Combine(root, "etc")).FullName;
         var images = new HostAttestedImages(sigstore.Trust, [program, Path.Combine(folders, "releases")]);

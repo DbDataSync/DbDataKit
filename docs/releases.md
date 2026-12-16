@@ -115,10 +115,11 @@ The job `images` of `suite-release.yml` builds the images of `dist/images` from 
 | `ghcr.io/<owner>/dbdatakit-runner` | the Runner |
 | `ghcr.io/<owner>/dbdatakit-workspace` | the Workspace |
 | `ghcr.io/<owner>/dbdatakit-runtime` | the runtime image of sandboxed runs (`dist/images/Dockerfile.runtime`) |
+| `ghcr.io/<owner>/dbdatakit-egress` | the egress sidecar of the host service's gateway network (`dist/images/Dockerfile.egress`; [host-service.md](host-service.md#the-gateway-network)) |
 | `ghcr.io/<owner>/dbdatakit-state` | PostgreSQL's own image `postgres:17` as its tag is at the release, the state database the host service starts |
 
 Before it pushes, the job runs `dist/images/check-images.sh` (no setuid or setgid file, every licence, each service as its own user, the runtime
-image without the services), starts the console's image on a PostgreSQL state database until its health check passes, and starts the export
+image without the services, the egress image with its script and a dnsmasq that fills nftables sets), starts the console's image on a PostgreSQL state database until its health check passes, and starts the export
 image's browser. Each image gets the release's version as its tag; a stable release also moves `latest` (`latest-export` for the export variant).
 
 GHCR makes the package of an image private when the first release pushes it, and a machine that installs the suite pulls without signing in. After
@@ -134,7 +135,7 @@ and refuses an image that is not under the same registry and owner as the consol
 
 ```json
 {
-  "schema": "release-images/2",
+  "schema": "release-images/3",
   "version": "2026.12.13.1415",
   "commit": "<the released commit>",
   "images": {
@@ -143,6 +144,7 @@ and refuses an image that is not under the same registry and owner as the consol
     "runner": "ghcr.io/<owner>/dbdatakit-runner@sha256:<digest>",
     "workspace": "ghcr.io/<owner>/dbdatakit-workspace@sha256:<digest>",
     "runtime": "ghcr.io/<owner>/dbdatakit-runtime@sha256:<digest>",
+    "egress": "ghcr.io/<owner>/dbdatakit-egress@sha256:<digest>",
     "state": "ghcr.io/<owner>/dbdatakit-state@sha256:<digest>",
     "gateway-export": "ghcr.io/<owner>/dbdatakit-gateway@sha256:<digest>"
   }

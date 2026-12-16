@@ -138,7 +138,7 @@ public sealed class ConsoleHostServicesTests : IAsyncDisposable
             Fetch = (_, version, _) =>
             {
                 asked.Add(version);
-                return Task.FromResult(new ReleaseImages(version, new Dictionary<string, string> { ["runner"] = newer }, "", "postgres@sha256:" + new string('8', 64)));
+                return Task.FromResult(new ReleaseImages(version, new Dictionary<string, string> { ["runner"] = newer }, "", "postgres@sha256:" + new string('8', 64), "egress@sha256:" + new string('9', 64)));
             },
         };
         var api = FakeHost();

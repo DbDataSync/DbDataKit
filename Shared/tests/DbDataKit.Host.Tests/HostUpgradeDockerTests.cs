@@ -102,7 +102,8 @@ public sealed class HostUpgradeDockerTests : IClassFixture<HostUpgradeDockerTest
         // the release: the Runner on the new image, the runtime unchanged. Images built here have no digest a release could name, so the release is
         // given as fetched, with the images its attestation names; the fetch and its checks against the attestation and SHA256SUMS are HostUpgradesTests'
         const string release = "2026.12.20.900";
-        var fetched = new ReleaseImages(release, new Dictionary<string, string> { ["runner"] = v2 }, v1, "docker.io/library/postgres@sha256:" + new string('6', 64))
+        var fetched = new ReleaseImages(release, new Dictionary<string, string> { ["runner"] = v2 }, v1, "docker.io/library/postgres@sha256:" + new string('6', 64),
+            "ghcr.io/example/dbdatakit-egress@sha256:" + new string('7', 64))
         {
             Attested = new HashSet<string>([v1, v2], StringComparer.Ordinal),
         };
@@ -208,7 +209,7 @@ public sealed class HostUpgradeDockerTests : IClassFixture<HostUpgradeDockerTest
 
         // the upgrade changes the services' images and the runtime image; the release's state image is not read
         var release = new ReleaseImages("2026.12.20.0900", new Dictionary<string, string> { ["runner"] = v2 }, Settings(path).Runtime!,
-            "docker.io/library/postgres@sha256:" + new string('6', 64))
+            "docker.io/library/postgres@sha256:" + new string('6', 64), "ghcr.io/example/dbdatakit-egress@sha256:" + new string('7', 64))
         {
             // the images built here, as the release's attestation would name them (HostUpgradeTests check a release's attestation)
             Attested = new HashSet<string>([v2, Settings(path).Runtime!], StringComparer.Ordinal),

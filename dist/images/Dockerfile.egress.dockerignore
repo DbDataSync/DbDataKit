@@ -1,0 +1,6 @@
+# The build context of dist/images/Dockerfile.egress is the repository's root; the image needs only the install script, the packages CI saved for
+# it, and the sidecar's script.
+*
+!scripts/apt-install.sh
+!.apt-archives/images-egress
+!dist/images/egress/dbdatakit-egress

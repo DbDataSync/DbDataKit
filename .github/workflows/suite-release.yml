@@ -247,7 +247,7 @@ jobs:
       actions: read
 
   # The images of the suite (dist/images), built from the released commit: the base image with the four services' programs, an image per service
-  # on it, the runtime image of sandboxed runs, and the Gateway's export variant (the export layer, dist/export/Dockerfile, on the Gateway's image).
+  # on it, the runtime image of sandboxed runs, the egress sidecar's image, and the Gateway's export variant (the export layer, dist/export/Dockerfile, on the Gateway's image).
   # They are checked as CI checks them (dist/images/check-images.sh), the console's image must come up healthy on a PostgreSQL state database, and
   # the export layer's browser must start. Each is pushed to ghcr.io/<owner>/dbdatakit-<image> with the version's tag (a stable release also moves
   # `latest`; the export variant is the tag <version>-export of dbdatakit-gateway). A dry run pushes the same images to a registry on the runner
@@ -286,6 +286,11 @@ jobs:
         with:
           name: images-base
           dockerfile: dist/images/Dockerfile.base
+      # the egress sidecar's packages come from .apt-archives/images-egress, inside its build context
+      - uses: ./.github/actions/apt-cache
+        with:
+          name: images-egress
+          dockerfile: dist/images/Dockerfile.egress
       - name: Build the images
         run: |
           docker build -f dist/images/Dockerfile.base -t dbdatakit-base:release .
@@ -293,6 +298,7 @@ jobs:
             docker build -f "dist/images/Dockerfile.$image" --build-arg BASE=dbdatakit-base:release -t "dbdatakit-$image:release" dist/images
           done
           docker build -f dist/images/Dockerfile.runtime -t dbdatakit-runtime:release dist/images
+          docker build -f dist/images/Dockerfile.egress -t dbdatakit-egress:release .
       - name: No setuid or setgid file, every licence, each service its own user, the runtime image without the services
         run: dist/images/check-images.sh release
       # The console's state is on SQL Server or PostgreSQL: a PostgreSQL container beside it, named by the console's state variables.
@@ -369,7 +375,7 @@ jobs:
           # images.json names each image where people pull it, ghcr.io/<owner>/<image>@<digest>; a dry run's digests come from the registry on the runner
           release="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}"
           entries=()
-          for image in console gateway runner workspace runtime; do
+          for image in console gateway runner workspace runtime egress; do
             digest="$(push "dbdatakit-$image:release" "$PUSH_TO/dbdatakit-$image:$VERSION")"
             entries+=("$image=$release/dbdatakit-$image@$digest")
             if [ "$PRERELEASE" != true ] && [ "$DRY_RUN" != true ]; then

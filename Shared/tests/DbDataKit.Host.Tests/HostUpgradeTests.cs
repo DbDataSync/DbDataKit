@@ -33,12 +33,12 @@ public sealed class HostUpgradeTests : IDisposable
         var path = Path.Combine(folder, "images.json");
         var images = string.Join(",\n", SuiteServices.All.Select(s => HostedService.NameOf(s)).Select(n =>
             $"    \"{n}\": \"{(n == "runner" ? runner : $"ghcr.io/example/dbdatakit-{n}@sha256:{new string('4', 64)}")}\""));
-        File.WriteAllText(path, $"{{\n  \"schema\": \"release-images/2\",\n  \"version\": \"2026.12.20.0900\",\n  \"commit\": \"abc\",\n  \"images\": {{\n{images},\n    \"runtime\": \"{Runtime}\",\n    \"state\": \"docker.io/library/postgres@sha256:{new string('6', 64)}\"\n  }}\n}}\n");
+        File.WriteAllText(path, $"{{\n  \"schema\": \"release-images/3\",\n  \"version\": \"2026.12.20.0900\",\n  \"commit\": \"abc\",\n  \"images\": {{\n{images},\n    \"runtime\": \"{Runtime}\",\n    \"egress\": \"ghcr.io/example/dbdatakit-egress@sha256:{new string('7', 64)}\",\n    \"state\": \"docker.io/library/postgres@sha256:{new string('6', 64)}\"\n  }}\n}}\n");
         var hash = listedHash ?? Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(path)));
         if (sums) File.WriteAllText(Path.Combine(folder, "SHA256SUMS"), $"{new string('5', 64)}  dbdatakit-v2026.12.20.0900-linux-x64.zip\n{hash}  images.json\n");
         var release = HostInstall.ReadImages(path);
         sigstore.SignInto(folder, [.. TestSigstore.Files([.. new[] { path, Path.Combine(folder, "SHA256SUMS") }.Where(File.Exists)]),
-            .. TestSigstore.Images([.. release.Images.Values, release.Runtime, release.State])]);
+            .. TestSigstore.Images([.. release.Images.Values, release.Runtime, release.State, release.Egress])]);
         return path;
     }
 
@@ -114,6 +114,21 @@ public sealed class HostUpgradeTests : IDisposable
             new string('8', 64) + "\n", upgraded);
         // the way back writes the old ones, and a runtime the settings had none of goes away
         Assert.Equal(text.Replace("\"" + Old + "\"", Old), HostSettingsText.WithImages(upgraded, new Dictionary<string, string> { ["runner"] = Old }, null));
+    }
+
+    [Fact]
+    public void The_egress_line_changes_only_where_the_settings_file_has_one()
+    {
+        var egress = "ghcr.io/example/dbdatakit-egress@sha256:" + new string('7', 64);
+        var newer = "ghcr.io/example/dbdatakit-egress@sha256:" + new string('5', 64);
+        var text = "schema: host/1\nnetwork: gateway\negress: " + egress + "   # the sidecar\nservices:\n  runner:\n    image: " + Old + "\n";
+
+        Assert.Equal(text.Replace(egress, newer), HostSettingsText.WithImages(text, new Dictionary<string, string>(), null, newer));
+        // no egress image given: the line stays as it is
+        Assert.Equal(text, HostSettingsText.WithImages(text, new Dictionary<string, string>(), null));
+        // a file without the line gets none
+        var without = "schema: host/1\nservices:\n  runner:\n    image: " + Old + "\n";
+        Assert.Equal(without, HostSettingsText.WithImages(without, new Dictionary<string, string>(), null, newer));
     }
 
     [Fact]
