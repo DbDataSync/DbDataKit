@@ -63,6 +63,28 @@ but differ on each machine: ports, paths, sandbox limits. Today nothing outside 
 only on the machine, is also recorded centrally (so a lost machine can be rebuilt and the console can show it), or moves into the central repository
 in a section for that machine.
 
+### The address a configuration commit names its author by
+
+A commit of the console's configuration names its author by the display name and `<person id>@dbdatakit.console` (`DbDataKit/README.md`,
+"Configuration history"). The owner, 2026-12-03, kept this as built "with an open follow up for p78 to discuss using UPN/email as an option". The
+central repository's commits name their authors the same way.
+Open: whether a person's UPN or email address can be used instead, when they have one, and what that means for a repository copied elsewhere.
+
+### Posture choices that belong to one machine
+
+Two choices loosen what a server checks, and today each belongs to one machine or one package version rather than to a binding:
+
+- **Skipping the folder-permissions check:** `--skip-folder-permissions-check` on `server run` or `startup.skip_folder_permissions_check: true` in
+  the server's settings file. The server lists it under `loosened` in its `/version` answer, and the console's Bindings page names the server under
+  "Posture choices".
+- **Running a package without the sandbox:** today the Runner's posture setting `unsandboxed`, scope `<package>@<version>`, a grant per package
+  version (`SANDBOX.md`, "What exists today" and the open design "Trust grants and the generic connection").
+
+The rule "System configuration and state" makes a binding's confirmation a field of the binding in the central repository. To settle: whether running
+a package without the sandbox becomes a field of each binding that runs it or stays a grant of the package version; whether skipping the
+folder-permissions check stays in the machine's settings file (it is about that machine's disk, and the server needs it before it reaches the console)
+or is recorded centrally as well; and how the console shows each one on the Configuration screen.
+
 ### How administrators are recognised when the directory changes
 
 An administrator is recognised from the console's own users, from Windows groups checked on each request, or from an identity home's assignments with
