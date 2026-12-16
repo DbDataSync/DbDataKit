@@ -154,7 +154,7 @@ so an administrator copies each image from `images.json` into the settings file 
 
 The job `host` signs the release with a GitHub artifact attestation, `release.sigstore.json`. Its subjects are the zip, `images.json`,
 `SHA256SUMS` and each image of `images.json` by its digest (`dist/release_images.py subjects` prints the images' lines). The job then runs
-`dbdatakit release check` on the release's folder with the program it built, so a release the host would refuse is never published. A dry run is
+`dbdatakit release check` on the release's folder with the program it built, so a release of `main` that the host would refuse is never published. A dry run is
 not signed. `install.sh`, `dbdatakit upgrade` and the host's pulls check the attestation ([host-service.md](host-service.md#signed-releases)).
 
 The Runner's and the Workspace's packages carry the sandbox launcher, whose runtimes file names the image each runtime runs. The release writes the
