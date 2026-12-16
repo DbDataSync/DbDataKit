@@ -82,21 +82,6 @@ The host could start SQL Server as its state database, as it starts PostgreSQL (
 
 ## Proposed decisions
 
-### CTRHOST-P1: the gateway network's outside network drops Docker's protection of container addresses
-
-Awaiting the owner. With `network: gateway`, every connection of a service crosses from the service's own bridge to the sidecar's outside bridge
-inside the machine. Docker's default (`gateway_mode_ipv4=nat`) drops a packet that reaches a container's address from another bridge, which drops
-exactly these connections on a machine with `br_netfilter` loaded (every Docker machine with a bridge network). The host makes the outside network
-`dbdatakit-egress` with `nat-unprotected`, so Docker leaves that protection off for that one network. Example: a person on another machine with a
-route to 172.24.0.0/16 sends a packet straight to the sidecar's address 172.24.0.2. Docker no longer drops it; the sidecar's own firewall does
-(input dropped but DNS from the services' sides, forwarding only to the services' sets and their published ports). The services' own networks keep
-Docker's protection.
-
-- Keep `nat-unprotected` on the outside network, with the sidecar's firewall as its guard (recommended: it is what makes the gateway network work
-  on a stock Docker, and only the sidecar is on that network).
-- Leave Docker's protection on and have the sidecar take its outside address on the service bridges instead (routed mode): more networks and more
-  rules, and nothing reaches the sidecar's outside address directly. Not built.
-
 ### CTRHOST-P2: a service with no outbound list reaches nothing under the gateway network
 
 Awaiting the owner. In the services' own settings (`DbDataKit.Outbound`) a missing list means "connect anywhere". In `host.yaml` with
