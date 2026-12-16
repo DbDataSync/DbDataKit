@@ -33,9 +33,9 @@ but no product pushes them to a remote: copy the volume, or push the repository 
 | --- | --- | --- | --- |
 | `settings.yaml`: `listen:`, the `state:` section, `setup:` (the members it joins at its start, the setup link's lifetime), `upgrade:` (the release feed) | data folder | the console writes `listen:` at its first start; an administrator writes the rest; `state init` and `state move` write `state:` | nothing |
 | The configuration repository: connections (`connections/`), the install's agent policy (`agent-policy.yml`), the bindings of its delivery channels and models (`bindings.yml`), agents and skills (`agents/`, `skills/`) | volume, a git repository | the console, as the person who saved the change; a file changed by hand stays uncommitted until an administrator commits it | git history on the machine, no remote |
-| `instances.yaml`: each server it manages, with its address, the fingerprint of its certificate, which of the console's keys it holds and the ceiling of its roles | volume | the console, at each join or pairing | nothing |
+| `instances.yaml`: each server it manages, with its address, the list of its certificates' fingerprints the console accepts, which of the console's keys it holds and the ceiling of its roles | volume | the console, at each join or pairing and at each renewal of the server's certificate | nothing |
 | The secret store (`secrets/`) and its key ring (`secrets/keys/`): its signing key, its publisher key, the key of each Gateway and Runner group, the password of its state login and of its certificate | volume | the console; `dbdatakit-console secret set` for the state password | nothing |
-| `tls.pfx`, `tls.cer` | volume | the console, at its first start and when it renews | nothing |
+| `tls.pfx`, `tls.cer` | volume | the console, at its first start and when it renews its certificate | nothing |
 | `dataprotection/`: the framework's key ring that protects the refresh tokens of people signed in through an identity home | volume | the console, at its first start | nothing |
 | The knowledge projects | volume | the console | nothing |
 | The state database: users, passkeys, sessions, invitations, join tokens, each group's first instance, audit, approvals, notifications, subscriptions, releases, the confirmations of its own bindings | its schemas | the console | `state backup` |
@@ -196,17 +196,23 @@ $ sudo dbdatakit key export /root/dbdatakit-master.yaml
 
 ### Each service's own certificate
 
-- **Protects:** the service's HTTPS listeners. The console pins each server's certificate when the server joins, and each joined server records the
-  console's.
+- **Protects:** the service's HTTPS listeners. When a server joins, the console lists the server's certificate in `instances.yaml` and the server
+  lists the console's in its state. Each side accepts any certificate on its list
+  ([install.md](install.md#renewing-the-management-certificates)).
 - **Kept:** a self-signed PFX in the volume (`tls.pfx` for the console, the Runner and the Workspace; `dbdatagateway-selfsigned.pfx` for the
   Gateway), encrypted with a random password kept in the service's own store under `dbdatakit:server:tls:pfx-password`. A Gateway's certificate for
   the names of its host-name list is `dbdatagateway-public-selfsigned.pfx`, with its password under `dbdatakit:server:tls:public-pfx-password`.
 - **Made:** by the service at its first start.
-- **Expires:** after 365 days. The console, the Runner and the Workspace make a new one at a start when fewer than 30 days remain or the machine's
-  names changed. The Gateway does the same while it runs. `cert renew` makes a new one at once.
-- **Lost, or renewed:** the service makes a new certificate, and the console's pin of it no longer matches, so the console's calls to it fail. Join
-  the server again: make a new command on the Add a server screen and run it on the server. A renewed console certificate changes nothing for
-  servers that already joined; a join command made before the renewal names the old thumbprint, so make a new one.
+- **Expires:** after 365 days.
+- **Renewed:** when fewer than 30 days remain or the machine's names changed:
+  - A server that has joined a console: the console renews it, on a weekday during the day, by adding the new certificate to its list before the
+    server serves it. The link to the server stays up, and the old certificate stays on the list until it ends.
+  - The console: it adds its new certificate to every server's list, then serves it.
+  - A service that has not joined a console: the service renews it itself, at its start and while it runs. `cert renew` on the Gateway renews it at
+    once.
+- **A join command made before the console renewed:** it names the old thumbprint and fails. Make a new one.
+- **Lost:** the service makes a new certificate at its next start. The console never listed it, so the console's calls to the server fail. Join
+  the server again: make a new command on the Add a server screen and run it on the server.
 - A certificate an administrator gives (`File` or `Store` mode on the Gateway) is the administrator's to renew.
 
 ### The framework's key ring of the console
@@ -246,8 +252,8 @@ in, `dbdatakit-console user invite --role admin --email <address>` run on the co
 A server joins the console with a single-use token from `dbdatakit-console setup invite` or the Add a server screen
 ([install.md](install.md#pairing)). After the join:
 
-- The console's `instances.yaml` holds the server's id, address, certificate fingerprint and ceiling. Its state holds the group's first instance.
-- The server's state holds the console as a paired client (its public key and ceiling) and as a joined console (its address and certificate
+- The console's `instances.yaml` holds the server's id, address, ceiling and a list with its certificate's fingerprint. Its state holds the group's first instance.
+- The server's state holds the console as a paired client (its public key and ceiling) and as a joined console (its address and a list with its certificate's
   thumbprint). A token's own value is kept nowhere.
 
 Losing `instances.yaml` makes the console forget every server: each joins again with a new command. A server joined again keeps its id and its

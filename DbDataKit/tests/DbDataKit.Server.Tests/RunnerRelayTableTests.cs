@@ -34,6 +34,9 @@ public sealed class RunnerRelayTableTests : IAsyncLifetime
         [("DELETE", "/api/v1/gateways/{name}")] = "the pairing with a gateway is made by the console's own operation (ServerAreaOperations), not through the relay",
         [("GET", "/api/v1/metadata/channels")] = "the console asks it itself, as the person, when it reads a database's shape for a Workspace draft (ConsoleCatalogRead)",
         [("POST", "/api/v1/metadata/{channel}/{task}")] = "the console starts the built-in task itself, as the person, when it reads a database's shape for a Workspace draft (ConsoleCatalogRead)",
+        [("POST", "/api/v1/certificate/next")] = "the console renews the server's certificate itself (ConsoleCertificateRenewal), as the console, over the link the old certificate secures; no screen calls it",
+        [("POST", "/api/v1/certificate/switch")] = "the console renews the server's certificate itself (ConsoleCertificateRenewal), as the console, over the link the old certificate secures; no screen calls it",
+        [("PUT", "/api/v1/certificate/console")] = "the console renews the server's certificate itself (ConsoleCertificateRenewal), as the console, over the link the old certificate secures; no screen calls it",
     };
 
     /// <summary>The Runner's operations: the console lists and runs them itself, for its agents, as the person a call names (ConsoleServerOperations), never through the relay.</summary>
