@@ -83,10 +83,18 @@ mkdir -p "$packages"
 cp "$release/dbdatakit-v$version-linux-x64.zip" "$packages/"
 python3 -I dist/release_images.py write --version "$version" --commit "$commit" --out "$packages/images.json" "${entries[@]}"
 (cd "$packages" && sha256sum -- * > SHA256SUMS)
+# The release's attestation, signed by a test Sigstore whose trust is bound into install.sh in place of the suite's; a second one signed for
+# another workflow is swapped in to check that the install refuses it
+image_args=()
+for name in "${!images[@]}"; do image_args+=(--image "${images[$name]}"); done
+python3 -I dist/tests/sign_release.py trust "$work/sigstore"
+subjects=(--file "$packages/dbdatakit-v$version-linux-x64.zip" --file "$packages/images.json" --file "$packages/SHA256SUMS" "${image_args[@]}")
+python3 -I dist/tests/sign_release.py sign "$work/sigstore" "$packages/release.sigstore.json" "${subjects[@]}"
+python3 -I dist/tests/sign_release.py sign "$work/sigstore" "$work/fork.sigstore.json" --signer "https://github.com/someone/fork/.github/workflows/suite-release.yml@refs/heads/main" "${subjects[@]}"
 python3 -I dist/tests/fake_releases.py --packages "$work/packages" --version "$version" --repo "$repo" --port "$port" &
 server_pid=$!
 for _ in $(seq 1 30); do curl -sf "http://127.0.0.1:$port/repos/$repo/releases" > /dev/null && break; sleep 1; done
-python3 -I dist/dist.py bind --meta DbDataHost/dist.json --out "$work/bound" --repo "$repo" > /dev/null
+python3 -I dist/dist.py bind --meta DbDataHost/dist.json --out "$work/bound" --repo "$repo" --trust "$work/sigstore/trust.json" > /dev/null
 [[ -n ${images[state]:-} ]] || { echo "the release needs the state database's image: state=<image>" >&2; exit 2; }
 
 run_install() { local name=$1; shift; bash "$work/bound/install.sh" --system --api-base "http://127.0.0.1:$port" --repo "$repo" --version "$version" "$@" 2>&1 | tee "$work/install-$name.txt"; }
@@ -96,6 +104,8 @@ installed() {
   [[ -x /opt/dbdatakit/dbdatakit && -f /opt/dbdatakit/relay/dbdatakit-relay.dll ]] || { echo "the program and its relay are not in /opt/dbdatakit"; exit 1; }
   # the release's image list and its hashes, which `dbdatakit upgrade --images` reads and checks
   [[ -f /opt/dbdatakit/release/images.json && -f /opt/dbdatakit/release/SHA256SUMS ]] || { echo "the release's images.json and SHA256SUMS are not in /opt/dbdatakit/release"; exit 1; }
+  # the attestation the host checks them against, and every image it pulls
+  [[ -f /opt/dbdatakit/release/release.sigstore.json ]] || { echo "the release's attestation is not in /opt/dbdatakit/release"; exit 1; }
   [[ $(readlink /usr/local/bin/dbdatakit) == /opt/dbdatakit/dbdatakit ]] || { echo "dbdatakit is not on the PATH"; exit 1; }
   grep -qx "ExecStart=/opt/dbdatakit/dbdatakit serve --settings /etc/dbdatakit/host.yaml" "$unit" || { cat "$unit"; echo "the unit does not run the host service"; exit 1; }
   grep -qx "User=root" "$unit" || { echo "the unit does not run as root"; exit 1; }
@@ -105,6 +115,15 @@ installed() {
   grep -qx "runtime: ${images[runtime]}" /etc/dbdatakit/host.yaml || { cat /etc/dbdatakit/host.yaml; echo "host.yaml does not name the runtime image of the release"; exit 1; }
   [[ $(stat -c '%U %a' /etc/dbdatakit) == "root 755" ]] || { echo "/etc/dbdatakit is not root's with mode 755: $(stat -c '%U %a' /etc/dbdatakit)"; exit 1; }
 }
+
+echo "=== install.sh --system of a release attested by another workflow"
+cp "$packages/release.sigstore.json" "$work/suite.sigstore.json"
+cp "$work/fork.sigstore.json" "$packages/release.sigstore.json"
+! run_install fork || { echo "the install of a release attested by another workflow succeeded"; exit 1; }
+grep -q "another repository or workflow than" "$work/install-fork.txt" || { echo "the install did not say who signed the release"; exit 1; }
+[[ ! -e /opt/dbdatakit && ! -e /etc/dbdatakit ]] || { echo "the refused install left files in place"; exit 1; }
+cp "$work/suite.sigstore.json" "$packages/release.sigstore.json"
+echo "a release attested by another workflow was refused and nothing was installed"
 
 echo "=== install.sh --system --state-database none"
 run_install none --state-database none
