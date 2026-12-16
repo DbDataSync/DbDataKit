@@ -12,13 +12,12 @@
 
 ## Where to resume
 
-Pushed: everything up to the commit "docs, the Windows host section (first part)" on origin/backup/ctrhost-2. Pull request 636 (CTRIMAGE-12) was still
-open; merge dev into this branch once it has merged. The spike build with the lab switches is deployed on srv1 (wslc 3.1.0): `clean-stop.on` in
+Pushed: everything up to the commit "docs, the Windows host section (first part)" on origin/backup/ctrhost-2. Pull request 636 merged; dev is merged into this branch (0b895d23c). The spike build with the lab switches is deployed on srv1 (wslc 3.1.0): `clean-stop.on` in
 `C:\ProgramData\DbDataKitSpike` selects the host's stop order, `/spike-control/exec` and `/next-session` exist, and `dbdatakit-spike session-flags`
 probes wslc's session flags. Lab scratch files (bench results, built program zip) are in the session's scratchpad, not in the repository.
 
 Lab results so far, all on wslc 3.1.0 (`remedy.py`, the checks S02 to S17 first, then the stop):
-- Clean stop order (SessionStop): Terminate timed out in 3 of 3; today's graceful stop and a kill: stuck in the runs so far (kill 3 of 3, today 2 of 2 of 3 done).
+- Clean stop order (SessionStop): Terminate timed out in 3 of 3; today's graceful stop: stuck 3 of 3; a kill: stuck 3 of 3 (0x80070020 or 0x800700B7).
 - No remedy freed a stuck session in any run: wslc list/terminate (as the service account and as an administrator; the old session is listed only when
   Terminate hung, and terminate returns 0 without freeing it), hcsdiag (hangs), ending vmwp (taskkill: no running instance) and wslcsession, force-stopping
   WSLService (restarts, disk still held), vmcompute (StopPending), another session name over the same storage (disk held). Only a restart of Windows frees it.
@@ -27,8 +26,8 @@ Lab results so far, all on wslc 3.1.0 (`remedy.py`, the checks S02 to S17 first,
 - Session flags (3.1.0, probe): a session made with Persistent (1) survives the kill of its creator and `Persistent|OpenExisting` (3) reopens it in 3 ms;
   with flags None the session ends with its creator. Not yet tried after heavy use, nor on 3.0.5.
 
-Still to do, in order: (1) finish today's series (w310-today) and read the three jsonl files; (2) `scripts/cli-repro`-style test with wslc's own CLI
-(a published port, a 1 GiB download, then terminate; script kept in the session scratchpad as cli-repro.ps1) for the report to microsoft/wsl;
+Still to do, in order: (1) done (counts above); (2) `scripts/cli-repro`-style test with wslc's own CLI
+(a published port, a 1 GiB download, then terminate; `wslc --session X` does not create a session: first make it with `dbdatakit-spike session-flags create X <storage> 1 --hold`; script kept in the session scratchpad as cli-repro.ps1) for the report to microsoft/wsl;
 (3) the same series on 3.0.5 (`lab.sh revert`, `lab.sh spike <zip>`, deploy the build, 3 runs each of clean, today, kill; flags probe); (4) fill TBD-STOP-COUNTS and
 TBD-CRASH in docs/host-service.md (After a crash: nothing frees it, the host backs off and says Windows must be restarted; the counts), the recommendation
 of the tested WSL version (dist/wsl.json says 3.1.0 now), proposed decision CTRHOST-P4 (persistent sessions through wslc's compatibility COM interface
