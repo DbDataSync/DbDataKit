@@ -2616,10 +2616,9 @@ docs/agents/order.txt: 1
 docs/apps-testing.md: 39
 docs/apps.md: 43
 docs/authoring-parity.md: 111
-docs/backup-and-recovery.md: 5
 docs/bi-tools-on-semantic-models.md: 12
 docs/branch-cleanup.md: 2
-docs/channel-bindings.md: 15
+docs/channel-bindings.md: 14
 docs/code-comments.md: 1
 docs/engine-support.md: 6
 docs/examples/excel-hello/config.js: 1

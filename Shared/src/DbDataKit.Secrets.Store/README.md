@@ -37,7 +37,12 @@ The file's owner is asked of the system's `stat` and `id` (.NET has no call for 
 
 ## Backup
 
-Back up the key (the file in `keys/`, or the platform's key) **separately** from `secrets.yaml`: either one alone is useless. A DPAPI key file cannot be copied to another machine; moving a
-server goes through `secret export` and `secret import`.
+Back up the key **separately** from `secrets.yaml`: either one alone is useless. A copy of a key file is no backup, since a DPAPI key or a key wrapped with the host's key does not open on another machine:
+
+- In a container the host service started: the host's master key is the backup, `dbdatakit key export <file>` on the host.
+- Elsewhere: `secret key-backup <file>` writes the keys under a passphrase (`secret-key/1`), and `secret key-restore <file>` stores them under the new machine's protection.
+- A key the platform provides is the platform's to back up.
+
+Moving a server's values goes through `secret export` and `secret import`. What losing each secret costs is in [docs/configuration.md](../../../docs/configuration.md#keys-key-rings-and-certificates).
 
 Machine-scope DPAPI is not a boundary between processes on one host: any process of the machine that has the entropy can decrypt, so the access list on `<data>/secrets` is the control.
