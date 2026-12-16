@@ -29,10 +29,43 @@ console, and the value lives only in the stores of the groups that use it.
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
-| CONFIG-2 | The console's screens of what restoring the suite depends on, one per area: **Bootstrap** (each machine's host settings, state section, sandbox settings, ports, the folders and volumes it uses), **Keys and certificates** (each key and certificate on each server: what it protects, expiry, last rotation, whether a backup covers it, and what losing it costs, from one definition in a shared library that the page and `docs/configuration.md` use), **Configuration** (each kind of setting rolled up, marked when it is centrally managed, with a page per server that shows the actual files and paths) and **State** (each server's state database, its modules and its backup). Each service reports its own through one shared call the console reads through the relay; the host service reports the machine's. | | L | vitest and server tests: each page lists a Runner's, a Gateway's and the host's items from their reports; a key's loss text comes from the shared definition; a server that does not answer is shown as unreachable with its last report |
+| CONFIG-2 | The console's screens of what restoring the suite depends on, one per area: **Bootstrap** (each machine's host settings, state section, sandbox settings, ports, the folders and volumes it uses), **Keys and certificates** (each key and certificate on each server: what it protects, expiry, last rotation (the host's master key's is `master_key.rotated` in the host API's `health` answer to the console's container, `docs/host-service.md`, "The host API"), whether a backup covers it, and what losing it costs, from one definition in a shared library that the page and `docs/configuration.md` use), **Configuration** (each kind of setting rolled up, marked when it is centrally managed, with a page per server that shows the actual files and paths) and **State** (each server's state database, its modules and its backup). Each service reports its own through one shared call the console reads through the relay; the host service reports the machine's. | | L | vitest and server tests: each page lists a Runner's, a Gateway's and the host's items from their reports; a key's loss text comes from the shared definition; a server that does not answer is shown as unreachable with its last report |
 | CONFIG-3 | The central configuration repository and its local copies: the console's configuration repository becomes the one source; each server receives the part of it that it uses over the relay, keeps it as a local copy in its data folder, runs from the copy while the console is down, and reports which commit it holds; a change committed in the console reaches each server, and the console shows a server that is behind. The Gateway's own configuration repository becomes its local copy (its history kept in the central repository) and `AGENTTOOLS-23` is voided. One console is the source; the open design "Which console is the source" settles more than one. | | L | integration test: a change committed in the console reaches a Runner and a Gateway, each reports the new commit; with the console stopped each starts from its copy; a server that missed a change is shown behind and catches up |
 | CONFIG-4 | System configuration moves out of state into the central repository (the rule "System configuration and state"): each service's outbound list becomes one list in the repository, the host's egress rules and the service's own check both derived from it (the `outbound:` lists in `host.yaml` and the `outbound-list` group setting go); Runner slot bindings with their posture confirmation as a field of the binding; a package's permission to run without the sandbox is a field of each binding too, per channel, so a person can trust it in a development or test channel before production (today a grant per package version, the Runner's `unsandboxed` posture setting) (`definition_binding`, `runner.posture_choice` and `bindings.posture_choice` go, and the Runner and console operations write the repository); the Gateway's host-name list and signature setting; the Runner's and Workspace's `require_signatures` and `require_trial_run`. Each server still enforces from its local copy. Rewrites TRUSTZONES-17 part 1, AGENTTOOLS-9's binding and posture operations, and `docs/channel-bindings.md`. | CONFIG-3 | L | tests: a binding of a production connection to a non-production channel without its confirmation is refused by the Runner from its copy; an outbound list changed in the console reaches the egress sidecar and the service; no setting the rule calls configuration is read from a state table |
-| CONFIG-5 | Rotating the host master key: `dbdatakit key rotate` makes a new master key, re-wraps every service's key ring under keys derived from it, keeps the old one until every ring opens with the new one, and the Keys and certificates page shows its last rotation; `dbdatakit key export` is named in the backup set. | | M | test: after a rotation every service starts and reads its secrets; a rotation stopped halfway leaves every ring readable; the old key is gone after it completes |
+
+## Proposed decisions
+
+### CONFIG-P3: the console keeps the group key a joining instance sends, in place of its own copy
+
+Awaiting the owner. A Runner instance now sends the group key it holds when it joins the console, as a Gateway instance already did, and the console
+keeps the key an instance sends even when it holds another one for that group. Example: the console's store lost
+`dbdatakit:server:group-key:runner-a1`, or holds a wrong key after a restore of an older console volume. Ana joins one Runner instance of the group
+again with a command from the Add a server screen; the instance sends the key it checked against the group's state at its start, and the console
+keeps that key. Another instance joined afterwards is handed the right key.
+
+- Keep the key the instance sends (recommended, built): a console that lost or holds a wrong copy is repaired by one join, with no command on the
+  console's machine. The instance sends only a key that opened its group's state at its start, so an honest instance never sends a wrong one. A
+  person who holds a valid join token for the group and runs a modified instance could make the console keep a wrong key; the next instance the
+  console joins would then be refused at its start (it cannot read the group's state), which stops joins but exposes nothing.
+- Keep the console's copy and refuse a join that sends another key: the console's copy can never be replaced by a join, so a console that holds a
+  wrong key stays wrong until someone deletes its copy by hand on the console's machine (`dbdatakit-console secret delete
+  dbdatakit:server:group-key:<id>`) and joins an instance again.
+
+### CONFIG-P4: a standalone identity home protects its signing keys with a key in its own secret store
+
+Awaiting the owner. The identity home that runs on its own (`dbdatakit-console identity run`) protected its signing keys in the state with the
+framework's key ring in `dataprotection/`, which no backup covered: a restored state without that folder could not start, with no way back. It now
+protects them with `dbdatakit:server:identity:home-signing-protection` in the home's own secret store, and the home has the shared secret verbs as
+`identity secret-<verb> --repo <dir>`. Example: Ana runs `dbdatakit-console identity secret-export /backup/identity-secrets.yaml --repo
+/var/lib/dbdatakit/identity` once; after the machine is lost she installs the home, runs `identity secret-import` with the same file and passphrase,
+restores the state with `identity state-restore`, and the home starts with the same signing keys, so every console's session keeps working.
+`dataprotection/` is no longer read: a home set up by an earlier release stops at its start with a message naming the secret, and is set up again on
+an empty state database (no conversion code before the first stable release).
+
+- The key in the home's secret store (recommended, built): the home's store is backed up the way every service's store is (an export under a
+  passphrase, the key ring's backup or the host's master key), and the key is encrypted at rest, where `dataprotection/` held its keys as plain files.
+- Keep `dataprotection/` and name it in the backup set: no change for an existing home, but the home's keys stay in a folder of plain files that only a
+  copy of the directory backs up.
 
 ## Open designs
 
