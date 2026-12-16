@@ -460,6 +460,16 @@
       "note": "written and read by LocalConfigCopy (DbDataKit.Config.Git) in the Gateway's config folder and the Runner's connections folder: the console's commit the files are, the digest of the files (sha256 over each path and its hash, sorted), when and from whom they came, each file's hash as it came, and the journal of changes the server made since (id, message, author, time, paths) until the console takes them. A manifest of another format is refused naming the file. The same shape, with the files, is the body of GET and PUT /api/v1/config/copy (ConfigCopyApi). Design: DbDataKit/README.md#the-servers-configuration",
       "version_source": { "file": "Shared/src/DbDataKit.Config.Git/LocalConfigCopy.cs", "pattern": "public const int Version = (\\d+);" },
       "files": [ { "path": "Shared/src/DbDataKit.Config.Git/LocalConfigCopy.cs", "sha256": null } ]
+    },
+    {
+      "id": "gateway-config",
+      "title": "The Gateway's configuration folder (config/server.yaml with schemaVersion: N, gateway/auth.yaml, connections/<name>.yaml in the connection format)",
+      "current": 2,
+      "previous": 1,
+      "status": "open",
+      "note": "read by GatewayConfigDirectory and bound strictly by GatewayConfig (DbDataGateway.Server): server.yaml carries schemaVersion, which covers gateway/auth.yaml too; a file of an older schemaVersion is migrated by GatewayConfigMigrations (1 to 2 changes defaults only), one of a newer one is refused naming the file. The folder is the Gateway's local copy of servers/<instance id>/ of the console's configuration repository (config-copy). Design: DbDataGateway/README.md#configuration",
+      "version_source": { "file": "DbDataGateway/src/DbDataGateway.Server/Configuration/GatewayConfig.cs", "pattern": "public const int LatestSchemaVersion = (\\d+);" },
+      "files": [ { "path": "DbDataGateway/src/DbDataGateway.Server/Configuration/GatewayConfig.cs", "sha256": null } ]
     }
   ]
 }

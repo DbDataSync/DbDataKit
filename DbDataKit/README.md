@@ -176,6 +176,10 @@ What each server's part is:
 - A Runner: the `connections/` folder of its volume. The repository keeps it in `servers/<instance id>/connections/`.
 - A Workspace server keeps no copy. The Servers card shows it as such.
 
+The console treats every server it manages the same way. A server takes part when it serves `GET` and `PUT /api/v1/config/copy` over the
+folders it runs from (`LocalConfigCopy` and `ConfigCopyApi` of `Shared/src/DbDataKit.Config.Git`, given those folders as its roots). A server
+that answers 404 to the read keeps no copy, and the console leaves it alone.
+
 The server keeps a file `.config-copy.json` beside its files. It records the central commit the files are, their digest, and each file's hash as
 it came. A file or folder whose name starts with a dot, such as an earlier `.git`, is never part of the copy.
 
