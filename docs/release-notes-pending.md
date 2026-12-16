@@ -1091,6 +1091,10 @@ into the files under it and it could crash. The new files take effect at the pro
   naming it. `dbdatakit settings init` writes `egress:` into a new `host.yaml`, and an upgrade rewrites that line like the services' images; a file
   without the line keeps having none. What to do: upgrade the host service with a release made from this version or later.
 
+## An upgrade moves the state container to the release's PostgreSQL image
+
+- **Changed: `dbdatakit upgrade` and an upgrade from the console move the state container the host starts to the release's PostgreSQL image (`state` in `images.json`) when it has the same major version.** After the way back is kept, the upgrade writes the image into the `image:` line of `host.yaml`'s `state` section and starts the state container again on it, on the same volume; the upgrade prints `state  <old> -> <new>`, and a rollback starts the container on its old image again. A release whose PostgreSQL image is another major version (read from the image's `PG_MAJOR`) leaves the state container as it is and says that moving it takes a dump and a restore; the console shows the same message under the upgrade's outcome. The way back's record (`/etc/dbdatakit/rollback/rollback.json`) gains the state container's image before and after. What to do: nothing. See docs/host-service.md, "The state container's image".
+
 ## A draft's Secrets tab
 
 - **New: the Secrets tab of a Workspace draft lists every secret reference its connections name, where the project's deploys bound it on a Runner, and whether that Runner holds it.** The references are read from the draft's files; each Runner is asked through the console for its secrets overview, which needs the administrator role on that Runner. A `Secret` parameter in the sync Designer offers the draft's references as choices. What to do: nothing; open the tab to find a missing secret before a run fails on it.
