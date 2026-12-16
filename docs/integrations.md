@@ -113,6 +113,30 @@ An outside system is a **connection** like a database (plan 27 section 4.6): `co
 
 A task's slot is bound **per channel**; the sandbox rule (plan 27 section 4.7; IX17, **not built**) is: an outbound step in a non-production channel uses the connection bound for that channel (a sandbox endpoint) or is refused when there is none, and an administrator may bind a production endpoint to a non-production channel as an explicit, recorded, confirmed choice.
 
+### The form of a connection
+
+The console's Connections page shows a form for the kinds `sftp`, `scp`, `ftps`, `smb`, `s3`, `azure-blob` and `smtp`, above the text of the
+connection's file. A field writes its key into that text, and a change made in the text shows in the fields, so the file stays the one thing
+saved and the loader's diagnostics stay the one check. A connection of the kinds `http`, `model-provider` and `report-catalog` is edited as text.
+
+The sign-in method decides which secrets the file names. Choosing `basic` for an SFTP server writes `sign_in.password_secret` and takes
+`private_key_secret` out; choosing `ssh_key` again does the reverse. A reference the file names is the one the console keeps the typed value
+under (`secret:dbdatakit:server:connection:<name>:<field>`); a reference written by hand to another store, such as `env:SFTP_KEY`, is kept as
+it is. A private key is pasted whole into a text area under the form once the file is saved, and the console keeps it in its secret store.
+
+Example: an administrator makes the connection `drop` to a partner's SFTP server.
+
+1. On the Connections page, they type `drop`, choose SFTP and press **Start from a template**.
+2. In the form they fill Host `sftp.partner.example`, Port `22`, Folder `/outgoing` and User `acme`, and leave "Check the server against the
+   pins" off, then press **Save**.
+3. They paste the private key into "SSH private key" and press **Keep it**.
+4. **Test** answers "Signed in to sftp.partner.example:22 and listed the folder /outgoing: 3 entries. The server shows SHA256:...: confirm it
+   with its administrator, pin it (host_keys) and remove `tls.verify: false`."
+5. They confirm the fingerprint with the partner, paste it into "Pinned host keys", turn "Check the server against the pins" on, which removes
+   the `tls` section, and save. Test now checks the server against the pin.
+
+A key the server does not know makes Test answer that the server did not accept the sign-in, with the sign-in marked rejected.
+
 ## 6. Authoring, build, test and publish
 
 ### The project

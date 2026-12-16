@@ -1090,3 +1090,13 @@ into the files under it and it could crash. The new files take effect at the pro
 - **Changed: a release's `images.json` is `release-images/3` and lists the egress image (`egress`).** The host refuses a `release-images/2` file,
   naming it. `dbdatakit settings init` writes `egress:` into a new `host.yaml`, and an upgrade rewrites that line like the services' images; a file
   without the line keeps having none. What to do: upgrade the host service with a release made from this version or later.
+
+## A connection to a file server or an object store is made in a form
+
+- **New: the console's Connections page shows a form for the kinds `sftp`, `scp`, `ftps`, `smb`, `s3`, `azure-blob` and `smtp`, above the file's
+  text.** Each field (the host, the port, the folder, the user, the sign-in method, the pinned host keys) writes its key into the same
+  `connections/<name>.yml` the text editor shows, so either can be used. Choosing the sign-in method names the secrets that method needs and takes
+  out the others. A private key is pasted whole into the screen and kept in the console's secret store. What to do: nothing; docs/integrations.md,
+  "The form of a connection", shows an SFTP connection made with it.
+- **Changed: Test of a file server says which folder it listed** ("Signed in to files.example.com:22 and listed the folder /upload: 3 entries.")
+  in place of "listed the root". What to do: nothing.
