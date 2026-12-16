@@ -1,15 +1,8 @@
 import { request } from '@dbdatakit/shell'
+import type { SecretsOverview } from '@dbdatakit/workspace'
 import type { InstanceSummary } from './api'
 
-/** What `GET /api/v1/secrets/overview` answers on a Gateway and on a runner (`SecretsOverview`): names, references and dates, never a value. */
-export interface SecretsOverview {
-  product: string
-  provider: string
-  secrets: { name: string; reference: string; updated: string | null; used_by: string[] }[]
-  references: { reference: string; kind: string; status: 'present' | 'missing' | 'outside'; used_by: string[] }[]
-  missing: string[]
-  unused: string[]
-}
+export type { SecretsOverview }
 
 /** One server's overview, or why there is none. */
 export interface ServerSecrets {

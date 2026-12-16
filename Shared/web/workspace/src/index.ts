@@ -37,3 +37,7 @@ export { commitsAfter, errorsUnder, provisioningPlanKey, useDraftCheck, useDraft
 export type { DraftPublication, PlanEdits, ProvisioningApply } from './designerData'
 export { RunResult as ProvisioningRunResult } from './pages/SyncProvisioningPanel'
 export type { RunnerVersion } from './deploys'
+// the secrets overview of a draft's connections, read from the Runners through the console, and the choices of a `Secret` parameter
+export { SecretReferenceList, SecretRowsView, SecretsPanel } from './pages/SecretsPanel'
+export { REFERENCE_SCHEMES, isReferenceFile, projectReferences, referencesIn, secretRows, secretTargets, stateOn, stateWords, useProjectSecrets } from './projectSecrets'
+export type { ProjectReference, ReferenceBinding, ReferenceKind, ReferencePlace, ReferenceState, RunnerOverview, SecretRow, SecretsOverview, SecretTarget } from './projectSecrets'
