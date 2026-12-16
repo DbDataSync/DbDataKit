@@ -1098,3 +1098,7 @@ into the files under it and it could crash. The new files take effect at the pro
   instance that holds that secret protects the signing keys in the state with the group's key and removes the secret. Until then, an instance that
   does not hold it refuses to start and names it. A state move checks the signing keys against the group's key. What to do: start the Gateway that
   made the identity home first after the upgrade; the other instances of its group then start with nothing copied.
+
+## A draft's Secrets tab
+
+- **New: the Secrets tab of a Workspace draft lists every secret reference its connections name, where the project's deploys bound it on a Runner, and whether that Runner holds it.** The references are read from the draft's files; each Runner is asked through the console for its secrets overview, which needs the administrator role on that Runner. A `Secret` parameter in the sync Designer offers the draft's references as choices. What to do: nothing; open the tab to find a missing secret before a run fails on it.

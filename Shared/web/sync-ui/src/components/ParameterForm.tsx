@@ -1,4 +1,5 @@
 import { CodeEditor, Field, KeyValueTable } from '@dbdatakit/shell'
+import { SecretReferenceList } from '@dbdatakit/workspace'
 import { isVararg, occurrences, varargEntries, withVararg } from './parameterValues'
 import type { ParameterDescriptor } from '../types'
 
@@ -128,8 +129,14 @@ function Control({ parameter, value, set, options, testId }: {
       )
 
     case 'Secret':
-      // The file holds a reference to a secret, never the secret: the draft's check refuses a value that is not one.
-      return <input className="input mono" placeholder="secret:<name>" value={value} onChange={(e) => set(e.target.value)} data-testid={testId} />
+      // The file holds a reference to a secret, never the secret: the draft's check refuses a value that is not one. The choices are the
+      // draft's own references with whether the Runner holds each (the Secrets tab's overview); another reference can still be typed.
+      return (
+        <>
+          <input className="input mono" placeholder="secret:<name>" list={`${testId}-choices`} value={value} onChange={(e) => set(e.target.value)} data-testid={testId} />
+          <SecretReferenceList listId={`${testId}-choices`} />
+        </>
+      )
 
     case 'Sql':
       return <CodeEditor value={value} language="sql" onChange={set} minLines={6} testId={testId} />
