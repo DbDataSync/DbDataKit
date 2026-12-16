@@ -45,7 +45,7 @@ public static class ConsoleKeyRotation
     public static async Task RotateOnAsync(RegisteredInstance instance, ConsoleIdentity current, ConsoleIdentity next, TimeProvider? clock = null, CancellationToken ct = default)
     {
         var request = KeyRotationRequest.Create(instance.InstanceId, current.Id, current.Key, next.Key, (clock ?? TimeProvider.System).GetUtcNow());
-        using var http = new HttpClient(PairingClient.Pinned(instance.CertificateFingerprint)) { Timeout = TimeSpan.FromSeconds(30) };
+        using var http = new HttpClient(PairingClient.Pinned(instance.Fingerprints)) { Timeout = TimeSpan.FromSeconds(30) };
         using var response = await http.PostAsJsonAsync(new Uri(instance.Url, ManagementApi.RotationPath), new
         {
             clientId = request.ClientId,
