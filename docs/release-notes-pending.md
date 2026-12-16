@@ -1090,3 +1090,7 @@ into the files under it and it could crash. The new files take effect at the pro
 - **Changed: a release's `images.json` is `release-images/3` and lists the egress image (`egress`).** The host refuses a `release-images/2` file,
   naming it. `dbdatakit settings init` writes `egress:` into a new `host.yaml`, and an upgrade rewrites that line like the services' images; a file
   without the line keeps having none. What to do: upgrade the host service with a release made from this version or later.
+
+## An upgrade moves the state container to the release's PostgreSQL image
+
+- **Changed: `dbdatakit upgrade` and an upgrade from the console move the state container the host starts to the release's PostgreSQL image (`state` in `images.json`) when it has the same major version.** After the way back is kept, the upgrade writes the image into the `image:` line of `host.yaml`'s `state` section and starts the state container again on it, on the same volume; the upgrade prints `state  <old> -> <new>`, and a rollback starts the container on its old image again. A release whose PostgreSQL image is another major version (read from the image's `PG_MAJOR`) leaves the state container as it is and says that moving it takes a dump and a restore; the console shows the same message under the upgrade's outcome. The way back's record (`/etc/dbdatakit/rollback/rollback.json`) gains the state container's image before and after. What to do: nothing. See docs/host-service.md, "The state container's image".
