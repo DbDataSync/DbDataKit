@@ -36,7 +36,8 @@ public static class RunnerCli
         ConsoleCancelEventHandler onCancel = (_, e) => { e.Cancel = true; stop.Cancel(); };
         Console.CancelKeyPress += onCancel;
         using var terminate = System.Runtime.InteropServices.PosixSignalRegistration.Create(System.Runtime.InteropServices.PosixSignal.SIGTERM, c => { c.Cancel = true; stop.Cancel(); });
-        try { return await DbDataKit.State.ServiceStateEngine.RunRefusingCleanlyAsync(() => Router().RunAsync(args, context with { Cancellation = context.Cancellation.CanBeCanceled ? context.Cancellation : stop.Token }), context.Error); }
+        try { return await DbDataKit.State.ServiceStateEngine.RunRefusingCleanlyAsync(() => DbDataKit.Secrets.Store.KeyPermissionException.RunRefusingCleanlyAsync(
+            () => Router().RunAsync(args, context with { Cancellation = context.Cancellation.CanBeCanceled ? context.Cancellation : stop.Token }), context.Error), context.Error); }
         finally { Console.CancelKeyPress -= onCancel; }
     }
 
@@ -208,7 +209,7 @@ public static class RunnerCli
                     Directory.CreateDirectory(settings.Volume);
                 }
             })
-            .Step(StartupStep.Certificate, _ => certificate = DbDataKit.Hosting.Certificates.DirectoryCertificate.Load(settings!.Volume))
+            .Step(StartupStep.Certificate, _ => certificate = DbDataKit.Hosting.Certificates.DirectoryCertificate.Load(settings!.Volume, new RunnerSecretStore(settings.Directory, environment).Open, line => context.Error.WriteLine(line)))
             .Step(StartupStep.State, _ =>
             {
                 DbDataKit.State.Cli.HostStateSettings.WaitForPassword(settings!.State, () => RunnerState.StateSecrets(settings.Directory, environment), service.Program, environment, line => context.Error.WriteLine(line), cancellation: context.Cancellation);

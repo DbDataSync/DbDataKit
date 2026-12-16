@@ -81,30 +81,14 @@ public static class RunnerService
             }
 
             var directory = Path.GetFullPath(parsed.Get("repo") ?? RunnerSettings.DefaultDirectory(environment));
-            var verb = HostingNouns.Cert(Command(directory)).Verbs.Single(v => v.Name == name);
+            var verb = HostingNouns.Cert(Command(directory, environment)).Verbs.Single(v => v.Name == name);
             return await verb.Run([], context);
         }, DataSchemas.None);
 
-    /// <summary>The shared certificate command over the server's own certificate: the same file, password file and options <see cref="DirectoryCertificate.Load"/> uses.</summary>
-    public static CertCommand Command(string serverDirectory)
+    /// <summary>The shared certificate command over the server's own certificate: the same file, secret and options <see cref="DirectoryCertificate.Load"/> uses.</summary>
+    public static CertCommand Command(string serverDirectory, Func<string, string?>? environment = null)
     {
-        var directory = RunnerSettings.VolumeOf(serverDirectory);
-        var passwordFile = Path.Combine(directory, DirectoryCertificate.PasswordFileName);
-        void Restrict(string path)
-        {
-            if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite);
-        }
-
-        var secrets = new DelegateSecretSource((_, generate) =>
-        {
-            if (File.Exists(passwordFile)) return File.ReadAllText(passwordFile).Trim();
-            Directory.CreateDirectory(directory);
-            var made = generate();
-            File.WriteAllText(passwordFile, made);
-            Restrict(passwordFile);
-            return made;
-        });
-        var options = new CertificateOptions { Mode = CertificateMode.SelfSigned, Path = Path.Combine(directory, DirectoryCertificate.PfxFileName) };
-        return new CertCommand(options, secrets, new CertificateProvider(secrets, restrictFileAccess: Restrict));
+        var (options, secrets, provider) = DirectoryCertificate.Setup(RunnerSettings.VolumeOf(serverDirectory, environment), new RunnerSecretStore(serverDirectory, environment).Open);
+        return new CertCommand(options, secrets, provider);
     }
 }

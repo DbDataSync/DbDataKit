@@ -78,44 +78,4 @@ public class ProtectedPasswordFile(
         Directory.CreateDirectory(System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(Path))!);
         AclHelper.WriteAllBytesRestricted(Path, Encoding.UTF8.GetBytes($"{header}\n{kind}\n{value}\n"), identities);
     }
-
-    /// <summary>
-    /// Earlier versions wrote the PFX with an empty password. Re-encrypts such a file with a random password kept in
-    /// <paramref name="store"/> (same key and thumbprint, so clients that trust the .cer are unaffected). Does nothing
-    /// when the store already holds a password, or when the file is missing or unreadable (the provider replaces it).
-    /// </summary>
-    /// <returns>True when the file was re-encrypted.</returns>
-    public static bool MigrateUnprotectedPfx(string pfxPath, ProtectedPasswordFile store, IReadOnlyList<string> identities)
-    {
-        if (!File.Exists(pfxPath) || store.Exists) return false;
-
-        X509Certificate2 legacy;
-        try
-        {
-            legacy = X509CertificateLoader.LoadPkcs12FromFile(pfxPath, null, X509KeyStorageFlags.Exportable | X509KeyStorageFlags.EphemeralKeySet);
-        }
-        catch (CryptographicException)
-        {
-            return false;
-        }
-
-        using (legacy)
-        {
-            string password = PfxPassword.Generate();
-            string temp = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(pfxPath))!, $".{Guid.NewGuid():N}.tmp");
-            try
-            {
-                File.WriteAllBytes(temp, legacy.Export(X509ContentType.Pfx, password));
-                AclHelper.Restrict(temp, identities);
-                store.Write(password);
-                File.Move(temp, pfxPath, overwrite: true);
-            }
-            finally
-            {
-                if (File.Exists(temp)) File.Delete(temp);
-            }
-
-            return true;
-        }
-    }
 }

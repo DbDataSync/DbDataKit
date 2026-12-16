@@ -9,16 +9,14 @@ $Members = @()
 $MachineVars = @()
 # <<< end bound
 
-#region common
-function Fail([string]$message) { throw "dbdatakit-full: $message" }
-function Say([string]$message) { Write-Host "dbdatakit-full: $message" }
+#region helpers
+# Shared with the scripts of a product's own manifest that registers a service (dist/service-scripts.ps1): running a program, the file a service runs, stopping one.
 function Run([string]$exe, [string[]]$arguments) {
   $old = $ErrorActionPreference
   $ErrorActionPreference = 'Continue'
   try { $text = (& $exe @arguments 2>&1 | Out-String); $exitCode = $LASTEXITCODE } finally { $ErrorActionPreference = $old }
   return [pscustomobject]@{ Code = $exitCode; Output = $text }
 }
-function Scrub([string]$text, [string]$secret) { if ($secret) { return $text.Replace($secret, '***') } else { return $text } }
 function ServicePath([string]$name) {
   $service = Get-CimInstance Win32_Service -Filter "Name='$name'" -ErrorAction SilentlyContinue
   if (-not $service) { return $null }
@@ -30,18 +28,26 @@ function Stopped([string]$name) {
   $service = Get-Service -Name $name -ErrorAction SilentlyContinue
   if ($service -and $service.Status -ne 'Stopped') { Stop-Service -Name $name -Force -ErrorAction Stop; $service.WaitForStatus('Stopped', '00:01:00') }
 }
+function UnderFolder([string]$path, [string]$folder) { return ($path -and $path.StartsWith($folder.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase)) }
+# Scoop runs post_install with $dir naming its `current` junction: the version's name is Scoop's $version, else what the junction points at
+function VersionName() {
+  if ($version) { return [string]$version }
+  $item = Get-Item -LiteralPath $dir
+  if ($item.Target) { return (Split-Path ([string]($item.Target | Select-Object -First 1)) -Leaf) }
+  return (Split-Path $dir -Leaf)
+}
+#endregion
+
+#region common
+function Fail([string]$message) { throw "dbdatakit-full: $message" }
+function Say([string]$message) { Write-Host "dbdatakit-full: $message" }
+function Scrub([string]$text, [string]$secret) { if ($secret) { return $text.Replace($secret, '***') } else { return $text } }
 $appDir = Split-Path $dir -Parent
 # The services run from a copy of this version's files under %ProgramData%, never from Scoop's app folder: Scoop refuses to update an app while a process runs from its folder.
 $binRoot = Join-Path $env:ProgramData 'DbDataKit\bin'
-# Scoop runs post_install with $dir naming its `current` junction: the folder of the copy is named by the version ($version is Scoop's own variable), else by what the junction points at
-$versionName = $null
-if ($version) { $versionName = [string]$version } else {
-  $item = Get-Item -LiteralPath $dir
-  if ($item.Target) { $versionName = Split-Path ([string]($item.Target | Select-Object -First 1)) -Leaf } else { $versionName = Split-Path $dir -Leaf }
-}
-$binThis = Join-Path $binRoot $versionName
+# the folder of the copy is named by the version
+$binThis = Join-Path $binRoot (VersionName)
 $base = $binThis
-function UnderFolder([string]$path, [string]$folder) { return ($path -and $path.StartsWith($folder.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase)) }
 function ExeOf($member, [string]$root) { return (Join-Path (Join-Path $root $member.Folder) $member.Exe) }
 # the command a person types for a member (its program file without .exe, dbdatakit-gateway), which messages name
 function ProgramOf($member) { return [IO.Path]::GetFileNameWithoutExtension($member.Exe) }

@@ -45,6 +45,79 @@ Wrote the unit /etc/systemd/system/dbdatakit-gateway.service: the service runs a
 Example: `dbdatakit-gateway secret set warehouse` with the service running asks the service to store the value; no file in its folder is touched by the
 administrator's account. With the service stopped, `secret set --recovery` writes the file and gives it the service's account as owner.
 
+## The state database of a service installed on its own
+
+A service installed by the MSI, `install.ps1 -InstallService`, Scoop's `dbdatakit-full`, `install.sh --system` or `dbdatakit-console setup
+single-server` keeps its state on SQL Server or PostgreSQL. It stops at its first start until a database is named for it, with a message that names
+the settings to set. `dbdatakit-full` and `setup single-server` start the services they register, so name the databases before you run them.
+
+Make an empty database for each service on your database server, with a login that may create tables in it. Then, for each service:
+
+1. Name the engine and the connection where the service reads them at every start. The connection names the login's password as
+   `secret:dbdatakit:server:state:host`, never the password itself.
+   - On Windows, in two machine variables: `DBDATAKIT_STATE_<SERVICE>_ENGINE` (`postgres` or `sqlserver`) and `DBDATAKIT_STATE_<SERVICE>_CONNECTION`,
+     where `<SERVICE>` is `SERVER` for the console, `GATEWAY`, `RUNNER` or `WORKSPACE`.
+   - On Linux with `install.sh --system`, in the same two variables in `/etc/<program>/state.env`, which the unit reads through a drop-in.
+   - With the host service on Linux, the host's settings name one database for every service ([The services in containers on
+     Linux](#the-services-in-containers-on-linux)).
+2. Store the password once in the service's own secret store, with `<program> secret set dbdatakit:server:state:host`, run as the account that owns
+   the service's folder: an elevated prompt on Windows, the service's user on Linux. The store's key ring is opened only by that account, so a
+   password stored by another account is a password the service cannot read.
+
+On Windows, for the Runner, in an elevated PowerShell:
+
+```
+[Environment]::SetEnvironmentVariable('DBDATAKIT_STATE_RUNNER_ENGINE', 'postgres', 'Machine')
+[Environment]::SetEnvironmentVariable('DBDATAKIT_STATE_RUNNER_CONNECTION', 'Host=db.example.com;Database=dbdatakit_runner;Username=dbdatakit_runner;Password=secret:dbdatakit:server:state:host', 'Machine')
+$env:DBDATAKIT_DATA = "$env:ProgramData\DbDataKit"
+dbdatakit-runner secret set dbdatakit:server:state:host
+```
+
+`secret set` asks for the password and stores it in `%ProgramData%\DbDataKit\runner\secrets`, where the Runner's service reads it. Set
+`DBDATAKIT_DATA` first in a terminal that does not have it yet: without it, the command writes to another folder than the service reads. Any copy of
+the program of the same release writes the same store. Before `dbdatakit-full` installs the programs, run `secret set` from the release's zip
+extracted to a folder of your own. Every user on the machine can read a machine variable, which is why the password stays in the store.
+
+Do not name the Gateway's database with `dbdatakit-gateway state init` before the Gateway's first start on Windows. That command writes the
+`state:` section into `config\server.yaml` as the administrator, and the Gateway then cannot make its configuration repository in a folder another
+account owns ([The Gateway's configuration repository](#the-gateways-configuration-repository)).
+
+On Linux, for the Runner, after `install.sh --system` and before the Runner's first start:
+
+```
+$ sudo install -d -m 0755 /etc/dbdatakit-runner /etc/systemd/system/dbdatakit-runner.service.d
+$ sudo sh -c 'umask 077; cat > /etc/dbdatakit-runner/state.env' <<'ENV'
+DBDATAKIT_STATE_RUNNER_ENGINE="postgres"
+DBDATAKIT_STATE_RUNNER_CONNECTION="Host=db.example.com;Database=dbdatakit_runner;Username=dbdatakit_runner;Password=secret:dbdatakit:server:state:host"
+ENV
+$ printf '[Service]\nEnvironmentFile=/etc/dbdatakit-runner/state.env\n' | sudo tee /etc/systemd/system/dbdatakit-runner.service.d/state.conf
+$ sudo systemctl daemon-reload
+$ sudo install -d -o dbdatakit-runner -g dbdatakit -m 0700 /var/lib/dbdatakit/runner
+$ sudo -u dbdatakit-runner env DBDATAKIT_DATA=/var/lib/dbdatakit /opt/dbdatakit-runner/dbdatakit-runner secret set dbdatakit:server:state:host
+```
+
+The folder `/var/lib/dbdatakit/runner` is the one systemd gives the unit at its start. Make it first, owned by the service's user, so that `secret
+set` can make the store in it. `secret set` asks for the password, or reads it from standard input with `--stdin`.
+
+A command run as root against a service's folder stops when it needs that service's store, and names the account to run it as:
+
+```
+$ sudo dbdatakit-console setup link
+The secret key file '/var/lib/dbdatakit/server/secrets/keys/active' is owned by dbdatakit-console, and this command runs as root. The key folder
+'/var/lib/dbdatakit/server/secrets/keys' is dbdatakit-console's, and a key ring is opened only by the account that owns it. Run the command as
+dbdatakit-console, for example with: sudo -u dbdatakit-console <the command>.
+```
+
+`setup single-server` runs as root, because it registers and starts the services. It makes each server's join token in the console's state and names
+the console's certificate in the join request. The state's password and the certificate's password are both in the console's store, so on Linux it
+runs that step as the account that owns the console's folder: it runs the console's own
+`setup invite <server> --format json` with `runuser -u dbdatakit-console`, and writes the join request it returns into the server's folder. Run the
+setup with the console's `state.env` read first, so the console's command finds its database:
+
+```
+$ sudo sh -c 'set -a; . /etc/dbdatakit-console/state.env; set +a; exec /opt/dbdatakit-console/dbdatakit-console setup single-server'
+```
+
 ## The data folder and the volume
 
 A service keeps its files in two folders. The data folder holds what a person reads or edits. The volume holds the keys, the certificate and
@@ -55,7 +128,7 @@ everything else the service writes for itself.
   first-run file `FIRST-RUN.txt` (the Gateway's is in `identity/`), the startup logs (`logs/`) and the state backups a relative
   `state.housekeeping.backup_directory` names. The Gateway also writes the data sources its group publishes to `group/connections/` there, beside
   `config/`, where its configuration reads them.
-- **The volume** (`DBDATAKIT_VOLUME_<SERVICE>`): the secret store and its key ring (`secrets/`), the certificate and its password file, the
+- **The volume** (`DBDATAKIT_VOLUME_<SERVICE>`): the secret store and its key ring (`secrets/`), the certificate (its password is in the secret store), the
   sign-in keys (`dataprotection/`), the audit files, the console's list of servers (`instances.yaml`) and the configuration it keeps in git, the
   Workspace's projects and git workspaces, the Runner's package cache, its runs' scratch folders and the socket its tasks talk to, and the caches.
 
@@ -74,11 +147,41 @@ $ docker run -d --name runner -v /etc/dbdatakit/runner:/data -v runner-volume:/v
 $ ls /etc/dbdatakit/runner
 logs  server.yaml
 $ docker exec runner ls /volume
-cache  run  scratch  tls-pfx-password  tls.pfx
+cache  run  scratch  secrets  tls.cer  tls.pfx
 ```
 
 No container mounts another service's volume. The Gateway's local admin channel is a socket in its volume (`/volume/run/local/channel.sock`), so
 only the Gateway's user and root inside the Gateway's container reach it. `docker exec gateway dbdatakit-gateway access mask-key-status` asks the running Gateway through it.
+
+### The server's own certificate
+
+A service that is given no other certificate makes a self-signed one at its first start and keeps it in its volume:
+
+- The console, the Workspace and the Runner keep it in `tls.pfx`, with the public certificate in `tls.cer` beside it.
+- The Gateway keeps it in `dbdatagateway-selfsigned.pfx` and `.cer` in its data directory. The certificate it serves for the names of its
+  host-name list is `dbdatagateway-public-selfsigned.pfx` ([serving-layer.md](serving-layer.md#host-names)).
+
+The PFX is encrypted with a random password. The service keeps that password in its own secret store, under
+`dbdatakit:server:tls:pfx-password` (the Gateway's public certificate under `dbdatakit:server:tls:public-pfx-password`). The password is never
+written to a file of its own or to an environment variable, so a copy of the PFX is useless without the secret store and its key. The service
+reads the password at each start and when it renews the certificate.
+
+The password belongs to the service, so the secrets screens and the secrets API leave it out, as they leave out the password of the service's state
+login ([host-service.md](host-service.md#the-state-database)). The secrets overview of a Runner or a Gateway does not list it, and the Runner's
+`PUT` and `DELETE /api/v1/secrets/<name>` refuse a name under `dbdatakit:server:tls:` with 409, record the refusal in the audit and name
+`cert renew`. The service's own `secret` command on its machine lists it:
+
+```
+$ docker exec runner dbdatakit-runner secret list dbdatakit:server:tls:
+dbdatakit:server:tls:pfx-password  written 2026-12-15 09:12 UTC  key <key id>
+```
+
+Earlier versions kept the password in a file beside the PFX: `tls-pfx-password` for the console, the Workspace and the Runner, and `dbdatagateway-selfsigned.pfx.pwd` for the Gateway. A service that finds such a file at its start moves the password into its secret store,
+deletes the file and logs the move. The certificate stays the same, so a console that pinned it does not need to pair again. A file that cannot
+be read (a Gateway's file copied from another Windows machine) is deleted, and the service makes a new certificate.
+
+Deleting the password from the secret store, or losing the store's key, makes the PFX unreadable. The service then makes a new certificate at its
+next start, and each console that pinned the old one has to pair again.
 
 ## The services in containers on Linux
 
@@ -111,8 +214,9 @@ Each service needs its state database before its first start: a service refuses 
   first start, with a login of its own, and reads the login's password from its own secret store
   ([host-service.md](host-service.md#the-state-database)). Pick this to keep every service on one database server with no password in a file.
   With `state.image` the host starts that database itself, a PostgreSQL container, and makes each login and its password: nothing is typed. With
-  `state.connection` on an external server, `dbdatakit state grants` prints the statements that make the logins, and `dbdatakit state password`
-  gives each login's password to its service.
+  `state.connection` on an external server, `dbdatakit state logins --admin <login>` makes the logins through an administrator's login of the
+  server and gives each password to its service; or `dbdatakit state grants` prints the statements for an administrator to make them, and
+  `dbdatakit state password` gives each login's password to its service.
 - The `state:` section of the service's settings file in its host folder names the database. Pick this for a service whose database differs from
   the others'. Write the file as the service's account, readable by it alone:
 
@@ -253,6 +357,11 @@ descriptions:
 - `DbDataRunner`: "DbDataKit runner: runs published tasks (data loads, replication, deployments and quality checks) on schedule or on demand."
 - `DbDataWorkspace`: "DbDataKit workspace: where people and agents author, test and publish apps, data models, replications and master data."
 
+The ODBC proxy's two programs are Windows services of their own, installed on a machine apart from the suite (`docs/odbc-proxy.md`):
+
+- `DbDataOdbcProxy64`: "DbDataKit ODBC proxy (64-bit): reads data sources through this machine's 64-bit ODBC drivers for the services of a paired console."
+- `DbDataOdbcProxy32`: "DbDataKit ODBC proxy (32-bit): reads data sources through this machine's 32-bit ODBC drivers for the services of a paired console."
+
 Each Windows service's display name, the name `services.msc` lists, is its service name (`DbDataRunner`).
 
 On Linux each service has a system user named as its program (`dbdatakit-gateway`) in the group `dbdatakit`, made by `install.sh --system`. Its
@@ -273,7 +382,8 @@ to it.
 
 The suite uses one range, **7800 to 7899**, outside Windows' default ports (80, 443, 135, 445, 3389, 5040, 5357, 5985, 5986, 7680, 47001, the dynamic
 range 49152 to 65535) and common developer ports. Each service has a sub-block: the console 7800 to 7819 (default 7800), the Gateway 7820 to 7839, the
-Runner 7840 to 7859 (default 7840), the Workspace 7860 to 7879 (default 7860); 7880 to 7899 are spare. With no port configured, a service takes a free
+Runner 7840 to 7859 (default 7840), the Workspace 7860 to 7879 (default 7860), the ODBC proxy's 64-bit program 7880 to 7884 and its 32-bit program
+7885 to 7889 (`docs/odbc-proxy.md`); 7890 to 7899 are spare. With no port configured, a service takes a free
 port of its sub-block at first start and pins it in its own settings. Windows' excluded port ranges (Hyper-V and WinNAT reserve ranges that move at boot)
 are still skipped, because a machine whose dynamic range was lowered can reserve inside any range; when the whole sub-block is excluded the service fails
 and the failure file names the ranges. A configured port is never moved. A free port is found by binding it, which skips a port another program holds. The service reads the excluded ranges from Windows at each start, because Windows can let a loopback listener bind inside an excluded range. The identity home, when it runs on its own, keeps a port in the console's sub-block. The service reports its address to the console
@@ -571,7 +681,7 @@ Example: on a fresh machine `dbdatakit-console setup single-server` prints four 
 setup link; if the Runner's configured port is held, its line stops at `started`, the contents of `startup-failure-dbdatakit-runner.txt` follow, the summary
 names the Runner as not ready, and a second run after the port is freed finishes it and leaves the other three alone.
 
-`dbdatakit-console setup invite <gateway|runner|workspace> [--role <ceiling>] [--group <g>]` mints a join token and prints the pairing command for a remote
+`dbdatakit-console setup invite <gateway|runner|workspace|proxy-x64|proxy-x32> [--role <ceiling>] [--group <g>]` mints a join token and prints the pairing command for a remote
 machine; the console's Add a server screen makes the same call.
 
 ```
@@ -587,11 +697,12 @@ before the console's first start.
 
 The console's **Add a server** screen (in the Servers group of the navigation, for administrators) makes the same token:
 
-- **Make the command.** The administrator chooses the server (Gateway, Runner or Workspace), ticks the roles of the ceiling (admin is ticked to
-  start with), names a group if the server joins one, sets how many minutes the command works (15 to start with) and checks the console's address.
+- **Make the command.** The administrator chooses the server (a Gateway, a Runner, a Workspace, or the 64-bit or 32-bit ODBC proxy), ticks the
+  roles of the ceiling (admin is ticked to start with), names a group if the server joins one, sets how many minutes the command works (15 to start with) and checks the console's address.
   The address starts as the one the browser opened the console at; a server on another machine needs an address that machine reaches. The screen
   shows the command once, with a Copy button: the console keeps no copy of the token, and a command that names a loopback address carries a note
-  that only a server on the console's machine reaches it.
+  that only a server on the console's machine reaches it. The servers, the roles and the limits on the form come from the console
+  (`GET /api/join-tokens/choices`), so the screen offers exactly what `setup invite` accepts.
 - **Waiting to be used.** Every token made on the screen or with `setup invite` is listed until a server spends it or it ends: the server, the
   ceiling, the group, who made it and when it ends. Cancel ends a token, so its command joins nothing. The console's audit records who made a token
   on the screen (`join_token.create`) and who cancelled one (`join_token.cancel`); a token made with `setup invite` is recorded as `server.invite`.

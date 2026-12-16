@@ -11,7 +11,8 @@ never turns a server into plain HTTP.
 ## What exists today
 
 - Each server makes and renews its own managed self-signed certificate (`DbDataKit.Hosting.Certificates`: `SelfSigned`, `CertificateProvider`,
-  `ProtectedPasswordFile`); the shared `cert` command has `status` and `renew` for it (`Shared/src/DbDataKit.Hosting.Cli/CertCommand.cs`).
+  `DirectoryCertificate`), with the PFX's password in the server's own secret store (`StoredPfxPassword`, `docs/install.md`, "The server's own
+  certificate"); the shared `cert` command has `status` and `renew` for it (`Shared/src/DbDataKit.Hosting.Cli/CertCommand.cs`).
 - The console remembers one fingerprint per paired server's management certificate (a pin); the join library in `DbDataKit.Web` (`JoinedServer`, `JoinedConsole`) makes the pin go both ways: the console keeps each server's in `instances.yaml`, and each server keeps the console's in its group's settings (`JoinedConsoles`). Renewing a
   self-signed management certificate changes its fingerprint, so today the link breaks until the server is paired again.
 - An AD CS enroller exists as a library and nothing exposes it: `DbDataKit.Hosting.Certificates.Windows` has CA discovery (`CaDiscovery`), the template
@@ -23,7 +24,7 @@ never turns a server into plain HTTP.
 
 ## Open designs
 
-Not scheduled. Each becomes tasks only when the owner schedules it. The subject's tasks became the first design below when the plan CONTAINERS moved
+Not scheduled. Each becomes tasks only when the owner schedules it. The subject's earlier tasks became the first design below when the plan CONTAINERS moved
 the console and the Gateway into Linux containers, where the AD CS enroller (which needs a domain-joined Windows host) cannot run (owner, 2026-12-06:
 low priority, an open design with its concepts and no tasks).
 

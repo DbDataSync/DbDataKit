@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text;
 using System.Text.Json.Nodes;
+using DbDataKit.Hosting.Startup;
 using DbDataKit.State;
 using DbDataKit.Web.Trust;
 using Microsoft.AspNetCore.Builder;
@@ -97,6 +98,24 @@ public sealed class JoinTokensApiTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task The_form_s_choices_are_the_console_s_own_lists_and_need_a_signed_in_person()
+    {
+        var (viewer, _) = Session(UserRole.Viewer, "Vic");
+        var choices = await Json(await Send(HttpMethod.Get, "/api/join-tokens/choices", viewer), HttpStatusCode.OK);
+
+        var products = choices["products"]!.AsArray().Select(p => new JoinProduct((string)p!["id"]!, (string)p["label"]!, (string)p["noun"]!, (string)p["program"]!));
+        Assert.Equal(ConsoleJoins.Joinable, products);
+        Assert.Contains(products, p => p.Id == SuiteServices.OdbcProxy32.DataFolder && p.Program == SuiteServices.OdbcProxy32.Program);
+        Assert.Equal(ServerRoles.Names(ServerRoles.All), choices["roles"]!.AsArray().Select(r => (string)r!));
+        Assert.Equal(ServerRoles.Names(JoinTokens.DefaultCeiling), choices["defaultRoles"]!.AsArray().Select(r => (string)r!));
+        Assert.Equal(JoinTokens.DefaultLifetime.TotalMinutes, (int)choices["defaultMinutes"]!);
+        Assert.Equal(JoinTokens.MaxLifetime.TotalMinutes, (int)choices["maxMinutes"]!);
+
+        using var anonymous = await http.GetAsync("/api/join-tokens/choices");
+        Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);
+    }
+
+    [Fact]
     public async Task Without_an_address_the_command_names_the_console_s_public_address_and_a_loopback_address_is_flagged()
     {
         var (admin, _) = Session(UserRole.Admin, "Ada");
@@ -111,7 +130,8 @@ public sealed class JoinTokensApiTests : IAsyncLifetime
     }
 
     [Theory]
-    [InlineData("""{"product":"store"}""", "a Gateway, a Runner or a Workspace")]
+    // {products}: the list the console names, from ConsoleJoins.ProductList (an attribute takes constants only)
+    [InlineData("""{"product":"store"}""", "Choose the server that joins: {products}.")]
     [InlineData("""{"product":"runner","roles":["chief"]}""", "is not a role ceiling")]
     [InlineData("""{"product":"runner","minutes":2000}""", "from 1 to 1440 minutes")]
     [InlineData("""{"product":"runner","group":"no spaces"}""", "the group is letters")]
@@ -121,7 +141,7 @@ public sealed class JoinTokensApiTests : IAsyncLifetime
     {
         var (admin, _) = Session(UserRole.Admin, "Ada");
         var refused = await Json(await Send(HttpMethod.Post, "/api/join-tokens", admin, body), HttpStatusCode.BadRequest);
-        Assert.Contains(words, (string)refused["error"]!);
+        Assert.Contains(words.Replace("{products}", ConsoleJoins.ProductList), (string)refused["error"]!);
         Assert.Empty(app.Services.GetRequiredService<ConsoleJoins>().Tokens.All());
     }
 

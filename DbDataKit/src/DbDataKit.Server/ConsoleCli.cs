@@ -23,7 +23,11 @@ public static class ConsoleCli
 
     public static Task<int> RunAsync(string[] args) => RunAsync(args, CliContext.Console());
 
-    public static Task<int> RunAsync(string[] args, CliContext context) => DbDataKit.State.ServiceStateEngine.RunRefusingCleanlyAsync(() => Router().RunAsync(args, context), context.Error);
+    public static Task<int> RunAsync(string[] args, CliContext context) => RunAsync(args, context, environment: null);
+
+    /// <summary>The command line as a person runs it, reading <paramref name="environment"/> (the process's when null): a refusal of the state engine or of a secret key ends with its words and exit code 1.</summary>
+    public static Task<int> RunAsync(string[] args, CliContext context, Func<string, string?>? environment) => DbDataKit.State.ServiceStateEngine.RunRefusingCleanlyAsync(
+        () => DbDataKit.Secrets.Store.KeyPermissionException.RunRefusingCleanlyAsync(() => Router(environment).RunAsync(args, context), context.Error), context.Error);
 
     public static NounRouter Router(Func<string, string?>? environment = null, Func<DbDataKit.State.Engines.Snapshots.MoveOptions, DbDataKit.State.Engines.Snapshots.MoveOptions>? configureMove = null) => new(Program,
     [
@@ -167,7 +171,7 @@ public static class ConsoleCli
                     Directory.CreateDirectory(settings.Volume);
                 }
             })
-            .Step(StartupStep.Certificate, _ => certificate = DbDataKit.Hosting.Certificates.DirectoryCertificate.Load(settings!.Volume))
+            .Step(StartupStep.Certificate, _ => certificate = DbDataKit.Hosting.Certificates.DirectoryCertificate.Load(settings!.Volume, () => ConsoleSecrets.Open(settings.Directory, environment), line => context.Error.WriteLine(line)))
             .Step(StartupStep.State, _ =>
             {
                 DbDataKit.State.Cli.HostStateSettings.WaitForPassword(settings!.State ?? new(), () => new DbDataKit.Secrets.SecretResolverChain([ConsoleSecrets.Open(settings.Directory, environment), new DbDataKit.Secrets.EnvSecretProvider(environment)]),
@@ -593,7 +597,7 @@ public static class ConsoleCli
             ? new WindowsSuiteServiceHost(new DbDataKit.Hosting.WindowsService.WindowsServiceControlManager(), new DbDataKit.Security.Acl.FileSystemAclService(), new ElevationDetector())
             : new SystemdSuiteServiceHost();
         var consoleFolder = SuiteEnvironment.ResolveServiceFolder(ConsoleSettings.ServiceName, environment);
-        var setup = new SingleServerSetup(host, new ConsoleSingleServer(consoleFolder, environment));
+        var setup = new SingleServerSetup(host, new ConsoleSingleServer(consoleFolder, environment, ConsoleCommandAccount.For(consoleFolder, Environment.ProcessPath ?? "dbdatakit-console")));
         var options = new SingleServerSetupOptions { SkipFolderPermissionsCheck = parsed.Has(FolderPermissions.FlagName) };
         if (parsed.Has("stop")) return await setup.StopAllAsync(options, context.Out, context.Cancellation);
 
@@ -613,15 +617,15 @@ public static class ConsoleCli
     /// </summary>
     private static async Task<int> SetupInviteAsync(string[] args, CliContext context, Func<string, string?>? environment)
     {
-        const string usage = "Usage: setup invite <gateway|runner|workspace> [--role <role>[,<role>...]] [--group <group>] [--minutes <n>] [--url <console address>] [--repo <console directory>]";
+        const string usage = "Usage: setup invite <gateway|runner|workspace|proxy-x64|proxy-x32> [--role <role>[,<role>...]] [--group <group>] [--minutes <n>] [--url <console address>] [--repo <console directory>]";
         var parsed = CliArgs.Parse(args, new HashSet<string>(), new HashSet<string> { "repo", "role", "group", "minutes", "url" });
         if (parsed.Unknown.Count > 0 || parsed.Words.Count != 1) { await context.Error.WriteLineAsync(usage); return CliExit.Usage; }
         var product = parsed.Words[0].ToLowerInvariant();
-        if (!ConsoleJoins.Products.ContainsKey(product)) { await context.Error.WriteLineAsync($"'{parsed.Words[0]}' is not a server that joins the console: gateway, runner or workspace."); return CliExit.Usage; }
-        var ceiling = ServerRole.Admin;
+        if (!ConsoleJoins.Products.ContainsKey(product)) { await context.Error.WriteLineAsync($"'{parsed.Words[0]}' is not a server that joins the console: {ConsoleJoins.ProductList}."); return CliExit.Usage; }
+        var ceiling = JoinTokens.DefaultCeiling;
         if (parsed.Get("role") is { } roles && (!ServerRoles.TryParse(roles.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries), out ceiling) || ceiling == ServerRole.None))
         {
-            await context.Error.WriteLineAsync($"'{roles}' is not a role ceiling: give roles separated by commas (viewer, operator, author, approver, admin, publisher).");
+            await context.Error.WriteLineAsync($"'{roles}' is not a role ceiling: give roles separated by commas ({string.Join(", ", ServerRoles.Names(ServerRoles.All))}).");
             return CliExit.Usage;
         }
         TimeSpan? lifetime = null;

@@ -31,7 +31,7 @@ public static class ConsoleHost
     public static string Version { get; } =
         (typeof(ConsoleHost).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "0.0.0").Split('+')[0];
 
-    public static X509Certificate2 Certificate(string directory) => DirectoryCertificate.Load(ConsoleSettings.VolumeOf(directory));
+    public static X509Certificate2 Certificate(string directory) => DirectoryCertificate.Load(ConsoleSettings.VolumeOf(directory), () => ConsoleSecrets.Open(directory));
 
     /// <param name="webRoot">The built web app; the folder <c>wwwroot</c> beside the program when null. Without it the host serves the API and a page that says the app is not installed.</param>
     public static WebApplication Build(ConsoleSettings settings, X509Certificate2 certificate, Action<string> log, string? webRoot = null, Action<IServiceCollection>? configure = null)

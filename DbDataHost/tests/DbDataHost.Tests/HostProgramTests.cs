@@ -103,8 +103,48 @@ public sealed class HostProgramTests : IDisposable
         // the settings file is written again with the external server
         Settings($"schema: host/1\nservices:\n  runner:\n    image: {Digest}\nstate:\n  engine: postgres\n  connection: \"Host=db.example.com;Database=suite\"\n");
         (code, _, error) = await Run("state", "reset", "runner", "--settings", path);
+        Assert.Equal(2, code);
+        Assert.Contains("name an administrator's login there with --admin <login>", error);
+        Assert.Contains("give it to the runner's store with `dbdatakit state password runner`", error);
+    }
+
+    [Fact]
+    public async Task State_logins_takes_an_administrator_s_login_of_an_external_server_with_its_password_on_standard_input_only()
+    {
+        if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
+        var path = Settings($"schema: host/1\nplatform: {Path.Combine(root, "docker.sock")}\nservices:\n  runner:\n    image: {Digest}\nstate:\n  engine: postgres\n  connection: \"Host=db.example.com;Database=suite\"\n");
+
+        var (code, _, error) = await Run("state", "logins", "--settings", path);
+        Assert.Equal(2, code);
+        Assert.Contains("name it with --admin <login>, its password on standard input", error);
+        (code, _, error) = await Run("state", "logins", "--admin", "dbadmin", "secret-in-an-argument", "--settings", path);
         Assert.Equal(1, code);
-        Assert.Contains("then give it to the runner's store with `dbdatakit state password runner`", error);
+        Assert.Contains("does not run a service named 'secret-in-an-argument'", error);
+        (code, _, error) = await Run("state", "password", "runner", "--admin", "dbadmin", "--settings", path);
+        Assert.Equal(2, code);
+        Assert.Contains("'--admin' is not an option of state password", error);
+
+        // with no line on standard input nothing is asked of the server
+        var none = new StringWriter();
+        code = await HostProgram.RunAsync(["state", "logins", "--admin", "dbadmin", "--settings", path], new StringWriter(), none, Cancel, input: new StringReader(""));
+        Assert.Equal(2, code);
+        Assert.Contains("the password of dbadmin is typed at the terminal or is the first line of standard input, and none came", none.ToString());
+
+        // with its password, the command needs the container platform the services' stores are reached through
+        none = new StringWriter();
+        code = await HostProgram.RunAsync(["state", "logins", "--admin", "dbadmin", "--settings", path], new StringWriter(), none, Cancel, input: new StringReader("hunter2\n"));
+        Assert.Equal(1, code);
+        Assert.Contains("no container platform answers on", none.ToString());
+        Assert.DoesNotContain("hunter2", none.ToString());
+
+        // a state container the host starts: the host makes the logins itself, and takes no administrator's login
+        var container = Settings($"schema: host/1\nservices:\n  runner:\n    image: {Digest}\nstate:\n  engine: postgres\n  image: postgres@{Digest}\n");
+        (code, _, error) = await Run("state", "logins", "--admin", "dbadmin", "--settings", container);
+        Assert.Equal(1, code);
+        Assert.Contains("the host makes each service's login and stores its password itself", error);
+        (code, _, error) = await Run("state", "reset", "runner", "--admin", "dbadmin", "--settings", container);
+        Assert.Equal(1, code);
+        Assert.Contains("state reset takes no --admin there", error);
     }
 
     [Fact]
@@ -186,7 +226,7 @@ public sealed class HostProgramTests : IDisposable
         Assert.DoesNotContain("asks the console", error);
         (code, _, error) = await RunWith("", "upgrade", "rollback", "--admin", "sa", "--settings", path);
         Assert.Equal(2, code);
-        Assert.Equal("dbdatakit: the password of sa is the first line of standard input, and none came.", error.Trim());
+        Assert.Equal("dbdatakit: the password of sa is typed at the terminal or is the first line of standard input, and none came.", error.Trim());
     }
 
     [Fact]

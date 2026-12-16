@@ -17,7 +17,7 @@ namespace DbDataKit.State.Cli;
 public static class HostStateSettings
 {
     /// <summary>The secret in the service's own store that holds its login's password.</summary>
-    public const string PasswordSecret = "dbdatakit:server:state:host";
+    public const string PasswordSecret = DbDataKit.Secrets.ServerOwnedSecrets.StatePasswordName;
 
     /// <summary>How long the start waits for the host's endpoint to answer.</summary>
     public static readonly TimeSpan EndpointWait = TimeSpan.FromMinutes(1);

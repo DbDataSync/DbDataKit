@@ -140,6 +140,24 @@ export interface JoinTokenMade {
   loopback: boolean
 }
 
+/** A server that joins the console by a token: its id (`runner`, `proxy-x64`), the name the screen shows, the name a sentence uses, its program. */
+export interface JoinProduct {
+  id: string
+  label: string
+  noun: string
+  program: string
+}
+
+/** What the Add a server form offers, as the console defines it: the servers that join, the roles a ceiling can hold, the ceiling a token gets
+ * when none is chosen, and how long a token works when not told and at most (minutes). */
+export interface JoinChoices {
+  products: JoinProduct[]
+  roles: string[]
+  defaultRoles: string[]
+  defaultMinutes: number
+  maxMinutes: number
+}
+
 /** A join token still waiting to be used: never its value. */
 export interface WaitingJoinToken {
   id: string
@@ -154,6 +172,7 @@ export interface WaitingJoinToken {
 
 export const instancesKey = ['instances'] as const
 export const joinTokensKey = ['join-tokens'] as const
+export const joinChoicesKey = ['join-choices'] as const
 export const pendingKey = ['instances', 'pending'] as const
 
 export const consoleApi = {
@@ -186,6 +205,7 @@ export const consoleApi = {
   },
   /** The single-use tokens a server joins the console with (the Add a server screen). */
   joinTokens: {
+    choices: () => request<JoinChoices>('/api/join-tokens/choices'),
     waiting: () => request<WaitingJoinToken[]>('/api/join-tokens'),
     make: (body: JoinTokenRequest) => request<JoinTokenMade>('/api/join-tokens', { method: 'POST', body: JSON.stringify(body) }),
     cancel: (id: string) => request<void>(`/api/join-tokens/${encodeURIComponent(id)}`, { method: 'DELETE' }),

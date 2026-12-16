@@ -43,7 +43,7 @@ Choose where with `--state-database`:
 - `postgres`, the default: the host starts a PostgreSQL container from the image the release names, and makes each service's login and its password
   itself. Choose it to have the suite running on this machine with nothing more to do.
 - `none`: the install names no state database. Choose it to keep the state on a database server of your own, with its own backups and monitoring;
-  you name the server in `host.yaml` and make the logins before the first start.
+  you name the server in `host.yaml`, and the host makes the logins through an administrator's login once the services' containers are there.
 
 A SQL Server database is always a server of your own: choose `none` and name it in `host.yaml`. `--state-database sqlserver` stops the install
 before it downloads anything, since the host does not start a SQL Server container.
@@ -106,8 +106,9 @@ With `--state-database none` the install writes `host.yaml` without a `state:` s
 ```
 $ curl -fsSL https://github.com/DbDataSync/DbDataKit/releases/download/dbdatakit/dist/install.sh | sudo bash -s -- --system --state-database none
 ...
-Before the first start, name the state database in host.yaml and make each service's login (docs/host-service.md, "Install it on Linux").
+Before the first start, name the state database in host.yaml (docs/host-service.md, "Install it on Linux").
 Then start the host service, which starts the services and joins them to the console: systemctl enable --now --no-block dbdatakit
+Then make each service's login through an administrator's login of that server, its password on standard input: dbdatakit state logins --admin <login>
 ```
 
 Before the first start:
@@ -120,9 +121,7 @@ Before the first start:
      connection: "Host=db.example.com;Port=5432;Database=dbdatakit"
    ```
 
-2. On the database server, make the login of each service with a password of its own: `dbdatakit_console`, `dbdatakit_gateway_main`,
-   `dbdatakit_runner_main` and `dbdatakit_workspace_main`. Let each login create its schemas in the database. `dbdatakit state grants` prints the
-   statements ([An external server](#an-external-server)).
+2. Make the database on the server, if it is not there yet.
 
 Then start the host service without waiting for it. At its first start each service writes its own `state:` section and waits up to 3 minutes for
 its login's password:
@@ -131,16 +130,19 @@ its login's password:
 $ sudo systemctl enable --now --no-block dbdatakit
 ```
 
-Give each login's password to the host once `dbdatakit status` lists the service's container. The host starts the console first and the other
-services once the console is healthy:
+Once `dbdatakit status` lists the services' containers, have the host make each service's login through an administrator's login of the server.
+Its password is the first line of standard input, or is typed without echo at a terminal, and the host keeps it nowhere:
 
 ```
-$ sudo dbdatakit state password console < console-password.txt
-Stored the password of the console's login dbdatakit_console in the console's own store, as dbdatakit:server:state:host.
+$ sudo dbdatakit state logins --admin dbadmin < dbadmin-password.txt
+console    dbdatakit_console: made on the server, with a new password stored in the console's own store as dbdatakit:server:state:host.
+gateway    dbdatakit_gateway_main: made on the server, with a new password stored in the gateway's own store as dbdatakit:server:state:host.
+runner     dbdatakit_runner_main: made on the server, with a new password stored in the runner's own store as dbdatakit:server:state:host.
+workspace  dbdatakit_workspace_main: made on the server, with a new password stored in the workspace's own store as dbdatakit:server:state:host.
 ```
 
-Do the same for `gateway`, `runner` and `workspace`. A service whose password is not stored within the 3 minutes stops, and the host starts it
-again. When every service runs, each answers its health check:
+To keep the administrator's login away from the host, make the logins yourself instead ([An external server](#an-external-server)). A service whose
+password is not stored within the 3 minutes stops, and the host starts it again. When every service runs, each answers its health check:
 
 ```
 $ sudo dbdatakit status
@@ -173,9 +175,10 @@ dbdatakit key export <file> [--settings <file>]   # writes the host's master key
 dbdatakit key import <file> [--settings <file>]   # reads a master key another host exported
 dbdatakit service unit [--settings <file>]        # prints the host service's systemd unit
 dbdatakit settings init --images <images.json> [--state-database postgres|none] [--settings <file>]   # writes the settings file for a release's images, when there is none
+dbdatakit state logins [<service>] --admin <login> [--settings <file>]   # makes each service's login on an external server through an administrator's login
 dbdatakit state grants [<service>] [--settings <file>]     # prints the statements that make each service's login on an external server
 dbdatakit state password <service> [--settings <file>]     # stores a login's password, read from standard input, in its service's store
-dbdatakit state reset <service> [--settings <file>]        # gives a login in the state container a new password, stored in its service's store
+dbdatakit state reset <service> [--admin <login>] [--settings <file>]   # gives a service's login a new password, stored in its service's store
 dbdatakit upgrade --images <images.json> [--admin <login>] [--settings <file>]   # upgrades the services to a release's images, with a way back
 dbdatakit upgrade rollback [--admin <login>] [--settings <file>]   # goes back to the images, the state and the host folders of before the upgrade
 dbdatakit upgrade finish [--admin <login>] [--settings <file>]     # keeps the upgrade and drops its way back
@@ -209,6 +212,7 @@ platform: /var/run/docker.sock          # rootful Podman: /run/podman/podman.soc
 folders: /etc/dbdatakit                 # each service's host folder is folders/<service>
 watch_seconds: 5                        # how often the host looks at its containers
 runtime: ghcr.io/example/dbdatakit-runtime@sha256:<digest>   # the image of the sandboxed runs
+releases: https://github.com/DbDataSync/DbDataKit/releases/download   # where the host fetches a release the console asks for
 services:
   console:
     image: ghcr.io/example/dbdatakit-console@sha256:<digest>
@@ -235,7 +239,11 @@ state:                                  # the state database of every service ("
 - `runtime` names the image the host starts sandboxed runs from ("Sandboxed runs"), pinned like the services' images. It is the image `runtime` of
   the release. Without it, the host answers every request for a run as unavailable, and the Runner and the Workspace do what their setting
   `sandbox.missing` says ([sandbox.md](sandbox.md#when-no-sandbox-answers)). The host writes a warning at its start when the line is missing.
-- `platform`, `folders` and `watch_seconds` are optional and have the defaults shown.
+- `releases` is where the host fetches a release when the console asks for an upgrade to it ([Upgrade from the
+  console](#upgrade-from-the-console)): an https address, or a `file://` folder on the machine, holding each release's files at
+  `dbdatakit/v<version>/images.json` and `dbdatakit/v<version>/SHA256SUMS`. A mirror of the suite's GitHub releases, or a folder an offline
+  machine is given, has that layout. Any other address stops the host, naming the line.
+- `platform`, `folders`, `watch_seconds` and `releases` are optional and have the defaults shown.
 - `state` is optional. It names the database every service keeps its state in ([The state database](#the-state-database)). Without it, each
   service's own settings file names its database.
   - `engine` is `postgres` or `sqlserver`. An alias a connection takes, such as `mssql`, is refused with the name to write:
@@ -387,8 +395,9 @@ to it with a login of its own and keeps its tables in schemas of its own ([state
 
 - A PostgreSQL container the host starts (`state.image`). The host makes each service's login and its password. Nobody types a password. Choose it
   for a machine that keeps the suite's state on the machine itself.
-- An external SQL Server or PostgreSQL server (`state.connection`). The administrator makes each service's login and gives its password once to the
-  host. Choose it to keep the state on a server that has its own backups and monitoring.
+- An external SQL Server or PostgreSQL server (`state.connection`). The host makes each service's login through an administrator's login it is
+  given for one command, or the administrator makes the logins and gives each password once to the host. Choose it to keep the state on a server
+  that has its own backups and monitoring.
 
 Each login is named after its service: `dbdatakit_console`, `dbdatakit_gateway_main`, `dbdatakit_runner_main` and `dbdatakit_workspace_main`.
 
@@ -426,6 +435,12 @@ settings. Remove it: each service reads its login's password from its own secret
 
 When the password is not stored within the 3 minutes, the service stops at its state step, and its startup-failure file names the secret it could
 not read. The host starts it again with its usual wait.
+
+The password belongs to the service, so the secrets screens and the secrets API leave it out, as they leave out the password of the service's own
+certificate ([install.md](install.md#the-servers-own-certificate)). A service's secrets overview does not list a name under
+`dbdatakit:server:state:`, and the Runner's `PUT` and `DELETE /api/v1/secrets/<name>` refuse one with 409 and record the refusal in its audit. The
+answer names the two ways to change the password: `dbdatakit state reset <service>` on the host, or `<program> secret set <name> --stdin` on the
+service's machine.
 
 ### A state container the host starts
 
@@ -483,9 +498,8 @@ The runner's login dbdatakit_runner_main has a new password, stored in the runne
 ```
 
 Run it while the host service runs: the service reaches its store's key through the host service once it starts again. A short-lived container that
-an interrupted reset left behind is removed the next time the host service starts. On an external server the host has no login that may change
-another login's password, so `state reset` refuses and names the other way: the administrator sets the new password on the server, then gives it to
-the service with `dbdatakit state password <service>`.
+an interrupted reset left behind is removed the next time the host service starts. On an external server the reset needs an administrator's login
+([An external server](#an-external-server)).
 `dbdatakit status` lists the state container on a line of its own:
 
 ```
@@ -497,8 +511,56 @@ state      running
 
 ### An external server
 
-Before the services start, the administrator makes the database on the server. `dbdatakit state grants` prints, for each service the host runs, the
-statements that make its login and let it create its schemas in that database:
+The database must be on the server before the services start. The administrator gives each service its login in one of two ways:
+
+- The host makes the logins through an administrator's login of the server. Choose it when you can give the host such a login for one command.
+- The administrator makes the logins with the statements the host prints, and gives each password once to the host. Choose it when the server's
+  administrators make every login themselves.
+
+#### The host makes the logins
+
+Start the host service. Each service writes its `state:` section and waits for its password. Then run `dbdatakit state logins` with an
+administrator's login. Its password is the first line of standard input, or is typed without echo at a terminal. The host keeps it only in memory
+while the command runs:
+
+```
+$ sudo dbdatakit state logins --admin dbadmin < dbadmin-password.txt
+runner     dbdatakit_runner_main: made on the server, with a new password stored in the runner's own store as dbdatakit:server:state:host.
+```
+
+For each service the host runs, or only the one named (`dbdatakit state logins runner --admin dbadmin`), the host:
+
+1. Makes a new password of 32 random bytes.
+2. Makes the service's login on the server when it is missing, sets the password on it, and lets it create its schemas in the database: on
+   PostgreSQL `CREATE ROLE`, `ALTER ROLE ... PASSWORD` with the password's SCRAM verifier, so the password itself never reaches the server, and
+   `GRANT CREATE ON DATABASE`; on SQL Server `CREATE LOGIN` or `ALTER LOGIN`, then `CREATE USER` (or `ALTER USER ... WITH LOGIN` for a user that is
+   there) and `GRANT CREATE SCHEMA, CREATE TABLE` in the database.
+3. Stores the password in the service's own store, as `state password` does below.
+
+A service whose login is on the server and whose running container's store holds its password keeps both, so the command can be run again after
+adding a service:
+
+```
+runner     dbdatakit_runner_main: kept; the runner's store holds its password.
+```
+
+The administrator's login needs these rights:
+
+- PostgreSQL: `CREATEROLE` and the right to grant on the state database (its owner), or a superuser.
+- SQL Server: `securityadmin` on the server, and `db_owner` in the state database (or `db_securityadmin` and `db_accessadmin`).
+
+The command changes nothing on the server while the service has no container yet, since its store would have nowhere to take the password: start
+the host service first. A database that is not on the server, or an administrator's login the server refuses, stops that service's login with the
+server's answer. The exit code is 1 when one service's login was not made.
+
+`dbdatakit state reset <service> --admin dbadmin` gives a login a new password the same way when the login and the store no longer agree: it stops
+the service, stores the new password from the short-lived container `dbdatakit-<service>-state-reset` ([A state container the host
+starts](#a-state-container-the-host-starts)), and starts the service again.
+
+#### The administrator makes the logins
+
+`dbdatakit state grants` prints, for each service the host runs, the statements that make its login and let it create its schemas in that
+database:
 
 ```
 $ sudo dbdatakit state grants runner
@@ -524,12 +586,20 @@ Stored the password of the runner's login dbdatakit_runner_main in the runner's 
 The host stores it by running the Runner's `secret set dbdatakit:server:state:host --stdin` in the Runner's container, where the waiting Runner takes
 it at once. A Runner that keeps stopping at its state step, for example after its password was changed on the server, is not running when the
 command comes: the host then stops it, stores the password from `dbdatakit-runner-state-reset`, a short-lived container of the Runner's image with
-its host folder, volume and endpoint and no network, removes that container and starts the Runner. With `state.image`, both commands refuse to run,
-since the host makes the logins and their passwords itself; `dbdatakit state reset` gives such a login a new password.
+its host folder, volume and endpoint and no network, removes that container and starts the Runner. With `state.image`, `state logins`, `state grants`
+and `state password` refuse to run, since the host makes the logins and their passwords itself; `dbdatakit state reset` gives such a login a new
+password.
 
 ## Upgrade to a release
 
-`dbdatakit upgrade` moves the services of the machine to the images of a release and keeps a way back. First install the release's program, which
+An upgrade moves the services of the machine to the images of a release and keeps a way back. An administrator runs it in one of two ways:
+
+- On the machine, with `dbdatakit upgrade` and the host service stopped. This works with every state database, and is the way when the state
+  database is on an external server.
+- From the console, which asks the host service for a release by its version ([Upgrade from the console](#upgrade-from-the-console)). The host
+  fetches and checks the release itself, and runs the same steps while it serves. This works when the host starts the state database.
+
+`dbdatakit upgrade` needs the release's files on the machine. First install the release's program, which
 puts its `images.json` and `SHA256SUMS` in `/opt/dbdatakit/release` and keeps `host.yaml`. The services keep running while the program is replaced.
 Then stop the host service, upgrade, and start it again:
 
@@ -559,8 +629,8 @@ The upgrade goes in this order, and stops at the first step that fails:
 
 When the host service starts, it makes each service's container from its new image, and each service migrates its state at its first start.
 
-The host service holds the file `/etc/dbdatakit/host.lock` while it runs, so an upgrade and a host service never run at the same time. Run while the
-host service runs, the upgrade stops before it changes anything:
+The host service holds the file `/etc/dbdatakit/host.lock` while it runs, so `dbdatakit upgrade` and a host service never run at the same time. Run while the
+host service runs, the command stops before it changes anything:
 
 ```
 dbdatakit: The host service runs (it holds /etc/dbdatakit/host.lock); stop it first (`systemctl stop dbdatakit`), then run the command again. The
@@ -584,8 +654,8 @@ Before the new images first start, the upgrade keeps three things:
 
 The services' volumes are not copied. A rollback leaves in each volume what the new image wrote there.
 
-On an external server, name an administrator's login with `--admin`. Its password is the first line of standard input, and the host keeps it
-nowhere. On SQL Server the login needs to create a database and restore the state database, for example as a member of `dbcreator` that owns the
+On an external server, name an administrator's login with `--admin`. Its password is the first line of standard input, or is typed without echo at
+a terminal, and the host keeps it nowhere. On SQL Server the login needs to create a database and restore the state database, for example as a member of `dbcreator` that owns the
 state database. On PostgreSQL it needs to create a database and own the state database, or be a superuser:
 
 ```
@@ -623,6 +693,50 @@ The rollback stops every service and puts the state database back:
 
 Then it puts each host folder back as it was, writes the old images into `host.yaml` and removes `/etc/dbdatakit/rollback`. When the host service
 starts, each service runs its old image on its old state. What the services wrote after the upgrade is lost.
+
+### Upgrade from the console
+
+An administrator upgrades the machine from the console's Bindings page, in the section "What the host runs". The section shows the way back the
+host keeps, with each image the upgrade changed, and offers three actions:
+
+- **Upgrade**, with the release's version, such as `2026.12.20.0900`.
+- **Roll back**, while the host keeps a way back.
+- **Keep the upgrade**, which drops the way back, as `dbdatakit upgrade finish` does.
+
+The console sends the host only the version. The host does the rest:
+
+1. It fetches the release's `images.json` and `SHA256SUMS` from the address `releases` in `host.yaml` names, by default the suite's GitHub
+   releases: `https://github.com/DbDataSync/DbDataKit/releases/download/dbdatakit/v2026.12.20.0900/images.json`. It keeps them in
+   `/etc/dbdatakit/releases/2026.12.20.0900/`, which only root can read.
+2. It checks `images.json` against `SHA256SUMS`, as `dbdatakit upgrade` does. A file whose hash the list does not hold, a file that names another
+   version, or a release the services run already is refused at once, and the console shows the host's reason:
+
+   ```
+   The host service refused this container the upgrade to release 2026.12.20.0900: /etc/dbdatakit/releases/2026.12.20.0900.new/images.json has the
+   SHA-256 4f1c..., and the release's SHA256SUMS lists 9a0b...: the file is not the release's. The host upgrades nothing.
+   ```
+
+3. It answers that it accepted the upgrade, with each service whose image changes, and goes on in the background. It pulls each new image and
+   checks its digest while the services still run.
+4. It pauses its watch of the containers, then stops every service, keeps the way back and writes the new images into `host.yaml`, as
+   [`dbdatakit upgrade`](#upgrade-to-a-release) does.
+5. It reads `host.yaml` again and starts each service from its new image. The console is stopped for this too, so the page stops answering for a
+   moment and then shows the outcome.
+
+A rollback goes the same way: the host stops every service, puts the state database and the host folders back, writes the old images into
+`host.yaml`, and starts the services again. Keeping the upgrade drops the way back while the services run.
+
+The host runs one of these at a time. While one runs, the section says which and since when, and the host refuses another. The section shows how
+the last one ended until the host service restarts; the host's output has each step, as for `dbdatakit upgrade`.
+
+Only the console's container may ask the host for an upgrade (the call `upgrade`, [The host API](#the-host-api)), and only an administrator of the
+console may ask the console for one. The console's audit records each request as `host.upgrade`, `host.rollback` or `host.finish`.
+
+The host refuses the console's request in these cases, and the section says why:
+
+- The state database is on an external server. Its way back is made through an administrator's login, which the host keeps nowhere, so run
+  `dbdatakit upgrade --admin <login>` on the machine.
+- `host.yaml` has no `state` section. The host cannot keep the services' state, so change the images in `host.yaml` by hand.
 
 ## Watching the containers
 
@@ -691,7 +805,8 @@ not start it, if it did not. The console's container is told of every service th
 ```
 
 The console shows the answer on its Bindings page, in the section "What the host runs": each service with its image's digest, its state and the result of
-the checks the host makes before it starts the service: its image, its image's user and its host folder. The section is read only; the settings file is changed on the host's machine. A service the host refused shows the host's reason:
+the checks the host makes before it starts the service: its image, its image's user and its host folder. The settings file is changed on the host's
+machine, or by an upgrade the console asks for ([Upgrade from the console](#upgrade-from-the-console)). A service the host refused shows the host's reason:
 
 ```
 Service    Image digest    State      Checks before its start
@@ -713,6 +828,21 @@ to 1000. An answer that would be longer than a line takes keeps the end of the o
 
 The Runner's and the Workspace's containers also ask for sandboxed runs with the calls `limits`, `share` and `run` ("Sandboxed runs").
 
+The console's container asks for an upgrade, a rollback or a finish with the call `upgrade` ([Upgrade from the console](#upgrade-from-the-console)).
+Without `action`, it asks where the upgrades stand:
+
+```
+{"api":2,"call":"upgrade","action":"release","version":"2026.12.20.0900"}
+    -> {"accepted":{"action":"release","version":"2026.12.20.0900","changes":[{"service":"runner","from":"...@sha256:9c1e...","to":"...@sha256:e4d2..."}]}}
+{"api":2,"call":"upgrade","action":"rollback"}   -> {"accepted":{"action":"rollback","version":"2026.12.20.0900"}}
+{"api":2,"call":"upgrade"}
+    -> {"upgrade":{"allowed":true,"why":null,"wayBack":{"release":"2026.12.20.0900","taken":"2026-12-20T09:14:00Z","before":{...},"after":{...},
+       "state":"dbdatakit_before_upgrade"},"wayBackProblem":null,"running":null,"last":{"action":"release","version":"2026.12.20.0900",
+       "finished":"2026-12-20T09:15:10Z","problem":null}}}
+{"api":2,"call":"upgrade"}   -> from the Gateway's container: {"error":"the gateway's container may not ask the host for an upgrade; only the
+                                console's may"}
+```
+
 ### What each container may ask
 
 The calls are the whole of what a container can ask the host. Each container may ask:
@@ -724,9 +854,11 @@ The calls are the whole of what a container can ask the host. Each container may
 | `limits`, `share`, `run` | 1 | the Runner and the Workspace | sandboxed runs, and folders kept for their own runs |
 | `health` | 2 | every service | its own container's state; the console is told of every service |
 | `logs` | 2 | every service | its own container's output |
+| `upgrade` | 2 | the console | an upgrade to a release, its rollback or its finish, which the host fetches, checks and runs |
 
-No call starts, stops, restarts or upgrades a container, and no container is given another's key or output. A container that asks for what it may not
-have is refused, and the host writes a warning to its output:
+Only `upgrade` changes the containers the host runs, and it names a release's version only: the host fetches and checks the release itself. No
+call starts, stops or restarts one container, and no container is given another's key or output. A container that asks for what it may not have is
+refused, and the host writes a warning to its output:
 
 ```
 {"api":2,"call":"run","request":{...}}   -> from the Gateway's container: {"error":"the gateway's container may not ask for sandboxed runs;
@@ -738,13 +870,13 @@ have is refused, and the host writes a warning to its output:
 
 The host service is released apart from the images, so a machine can run images of one release with the host of the release before. The host
 answers two versions of the API: its own and the one before it. The host speaks version 2; version 1 has the calls `key`, `state`, `limits`,
-`share` and `run`, and version 2 adds `health` and `logs`.
+`share` and `run`, and version 2 adds `health`, `logs` and `upgrade`.
 
 - An image of the same release as the host asks in version 2, and the host answers.
 - An image of the release before asks in version 1, and the host answers it as version 1 did. A call of version 2 asked in version 1 is refused,
   naming its version.
 - An image asks a host of the release before, which speaks version 1 only. The host refuses version 2, and the image asks again in version 1 on the
-  same connection and keeps to it. Every call of version 1 works; `health` and `logs` are refused, since that host does not have them.
+  same connection and keeps to it. Every call of version 1 works; `health`, `logs` and `upgrade` are refused, since that host does not have them.
 
 A host refuses a version it does not speak, and names the versions it does:
 
@@ -895,11 +1027,9 @@ undoes the import.
 
 ## Planned changes
 
-- **Planned:** the host makes each service's login on an external server through an administrator's login it is given once.
 - **Planned:** a SQL Server container the host starts as the state database.
 - **Planned:** the host service runs on Windows, on wslc. There the containers end when the host's session ends, so the host starts them again at
   its start instead of adopting them. The host keeps its master key under DPAPI for the machine, and starts each container's relay with wslc's process
   calls.
-- **Planned:** the console asks the host for an upgrade to a release by its version, and the host fetches the release and checks it itself.
 - **Planned:** the host's event-log entries, and its configuration, backup and log commands.
 - **Planned:** sandboxed runs on Windows, on wslc, through the host as on Linux; runs on gVisor where Docker has `runsc`.

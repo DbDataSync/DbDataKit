@@ -40,7 +40,7 @@ public sealed class RunnerOutboundTests : IAsyncDisposable
     /// <summary>A Gateway's cache route over HTTPS on this machine: it takes a data change and says it served it.</summary>
     private async Task<(int Port, string Fingerprint)> StartGatewayAsync()
     {
-        var certificate = DirectoryCertificate.Load(gatewayDirectory);
+        var certificate = DirectoryCertificate.Load(gatewayDirectory, () => new DbDataKit.Secrets.Store.EncryptedFileSecretStore(DbDataKit.Secrets.Store.SecretKeys.StoreDirectory(gatewayDirectory), DbDataKit.Secrets.Store.SecretKeys.Open(gatewayDirectory)));
         var builder = WebApplication.CreateSlimBuilder();
         builder.Logging.ClearProviders();
         builder.WebHost.ConfigureKestrel(o => o.Listen(IPAddress.Loopback, 0, l => l.UseHttps(certificate)));

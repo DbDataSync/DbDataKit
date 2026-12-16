@@ -23,7 +23,9 @@ public sealed class ListenPortsTests : StartupTestBase
         Assert.Equal(new PortRange(7820, 7839), SuiteServices.Gateway.Ports);
         Assert.Equal(new PortRange(7840, 7859), SuiteServices.Runner.Ports);
         Assert.Equal(new PortRange(7860, 7879), SuiteServices.Workspace.Ports);
-        var blocks = SuiteServices.All.Select(s => s.Ports).Append(SuiteServices.SparePorts).ToList();
+        Assert.Equal(new PortRange(7880, 7884), SuiteServices.OdbcProxy64.Ports);
+        Assert.Equal(new PortRange(7885, 7889), SuiteServices.OdbcProxy32.Ports);
+        var blocks = SuiteServices.All.Concat(SuiteServices.OdbcProxies).Select(s => s.Ports).Append(SuiteServices.SparePorts).ToList();
         Assert.All(blocks, b => Assert.True(SuiteServices.SuitePorts.Contains(b.Start) && SuiteServices.SuitePorts.Contains(b.End)));
         for (var i = 0; i < blocks.Count; i++)
             for (var j = i + 1; j < blocks.Count; j++)

@@ -40,7 +40,7 @@ def dated_commit(root, message, when):
 
 class StatusPageOfAPlanningFolder(PlanRepo, unittest.TestCase):
     def page(self, **kwargs):
-        kwargs.setdefault("base", "main")
+        kwargs.setdefault("base", "dev")
         kwargs.setdefault("now", NOW)
         kwargs.setdefault("retried", False)
         return status_page.page(self.work, **kwargs)
@@ -60,13 +60,13 @@ class StatusPageOfAPlanningFolder(PlanRepo, unittest.TestCase):
         self.assertEqual(expected["unknown"], got["unknown"])
 
     def test_a_branch_with_its_wip_file_is_in_progress_and_one_without_is_ready(self):
-        self.assertEqual("ready", status_page.task_statuses(self.work, ["ALPHABETA-3"], "main")["ALPHABETA-3"])
+        self.assertEqual("ready", status_page.task_statuses(self.work, ["ALPHABETA-3"], "dev")["ALPHABETA-3"])
         git(self.work, "checkout", "-q", "-b", "backup/alphabeta-3")
         write(self.work, "planning/wip/ALPHABETA/ALPHABETA-3.md", "# ALPHABETA-3\n\nbuilt: nothing yet\n")
         self.commit("ALPHABETA-3: the wip file")
         git(self.work, "push", "-q", "origin", "backup/alphabeta-3:refs/heads/backup/alphabeta-3")
         git(self.work, "fetch", "-q", "origin")
-        self.assertEqual("in progress", status_page.task_statuses(self.work, ["ALPHABETA-3"], "main")["ALPHABETA-3"])
+        self.assertEqual("in progress", status_page.task_statuses(self.work, ["ALPHABETA-3"], "dev")["ALPHABETA-3"])
 
     def test_each_subject_shows_its_rows_by_status_and_its_open_proposals(self):
         text = subject("ALPHABETA", [(2, "none"), (3, "none"), (4, "ALPHABETA-2"), (5, "none"), (7, "none")])

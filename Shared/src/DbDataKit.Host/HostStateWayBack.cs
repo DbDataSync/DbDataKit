@@ -159,7 +159,7 @@ public sealed class NpgsqlAdmin(string connection, HostAdminLogin admin) : IPost
             }
             catch (PostgresException e)
             {
-                throw new HostUpgradeException($"The state server refused `{statement}`: {e.MessageText}", e);
+                throw new HostUpgradeException($"The state server refused `{Shown(statement)}`: {e.MessageText}", e);
             }
         }
     }
@@ -174,6 +174,10 @@ public sealed class NpgsqlAdmin(string connection, HostAdminLogin admin) : IPost
             rows.Add(reader.GetValue(0) switch { bool b => b ? "t" : "f", var v => Convert.ToString(v, System.Globalization.CultureInfo.InvariantCulture) ?? "" });
         return rows;
     }
+
+    // a statement as a message names it: a password or its verifier is left out
+    private static string Shown(string statement) =>
+        System.Text.RegularExpressions.Regex.Replace(statement, @"PASSWORD\s+'[^']*'", "PASSWORD '...'", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
 
     private async Task<NpgsqlConnection> OpenAsync(CancellationToken cancel)
     {

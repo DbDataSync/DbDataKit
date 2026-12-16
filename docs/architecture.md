@@ -155,8 +155,13 @@ Each service's program only runs and configures its service. Everything else is 
   external server, with the password kept only in the service's own secret store. It also starts the sandboxed runs the Runner and the Workspace ask
   for through their endpoints. `install.sh` installs it as one systemd unit, with the release's images pinned by digest, and starts the suite on a PostgreSQL
   the host runs unless told to use another database. `dbdatakit upgrade` moves the services to a new release's images and keeps a way back to the old
-  images and state until the administrator drops it. The host on Windows with wslc, and upgrades the console asks for, are planned; the
+  images and state until the administrator drops it. An administrator can also start an upgrade, a rollback or its finish from the console, except where the state is on an external server. The host on Windows with wslc is planned; the
   per-service installers go away once the container install works on Windows too.
+- **In progress.** A host can run its services on a gateway network (`network: gateway` in host.yaml) instead of the relay. Each service sits on internal-only networks whose only route out is an egress sidecar the host starts (`dbdatakit-egress`, the one container with NET_ADMIN). Its DNS server answers only the names on that service's list, and its firewall forwards only to the addresses those names resolved to and to the listed ports, including ports of the machine itself. Sandboxed runs keep no network, and the host API stays on the relay. It is built on Docker 28 and later on Linux; Podman and Windows (wslc) are planned.
+- **In progress.** Windows-only and 32-bit ODBC drivers, and SSAS, are read through the ODBC proxy: a read-only Windows service (`dbdatakit-proxy-x64`
+  and `dbdatakit-proxy-x32`) paired with a console on any machine, which serves Arrow Flight with mutual TLS only to callers the console vouches for.
+  Its protocol and the Windows service are built; the console publishing its sources, the Runner and the Gateway reading through it, and SSAS
+  through it are planned.
 - **Planned.** The Workspace service runs with an outbound allow-list of package sources and git remotes only.
 - **Planned.** DDL (creating, altering or dropping tables) runs as a Runner task that a person starts from the console. The control service starts it
   on the Runner after the person approves the exact statements. Today the Runner accepts these tasks only when the Workspace service starts them; that

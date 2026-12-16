@@ -78,7 +78,7 @@ public sealed class CertificateProvider(
     private X509Certificate2 LoadOrCreateSelfSigned(CertificateOptions o)
     {
         if (string.IsNullOrWhiteSpace(o.Path)) throw new InvalidOperationException("SelfSigned mode needs a Path for the managed PFX.");
-        var secretName = o.PasswordSecretName ?? "tls-pfx-password";
+        var secretName = o.PasswordSecretName ?? DbDataKit.Secrets.CertificateSecrets.Server.ToString();
         var password = PfxPassword.Resolve(secrets, secretName);
         var request = SelfSignedCertificateGenerator.Discover(o.AdditionalHostNames, _time, o.ValidityDays, fqdnLookup);
 
@@ -115,7 +115,7 @@ public sealed class CertificateProvider(
         ArgumentNullException.ThrowIfNull(options);
         if (options.Mode != CertificateMode.SelfSigned) throw new NotSupportedException("Only managed self-signed certificates can be renewed here.");
         if (string.IsNullOrWhiteSpace(options.Path)) throw new InvalidOperationException("SelfSigned mode needs a Path for the managed PFX.");
-        var password = PfxPassword.Resolve(secrets, options.PasswordSecretName ?? "tls-pfx-password");
+        var password = PfxPassword.Resolve(secrets, options.PasswordSecretName ?? DbDataKit.Secrets.CertificateSecrets.Server.ToString());
         var created = SelfSignedCertificateGenerator.Create(
             SelfSignedCertificateGenerator.Discover(options.AdditionalHostNames, _time, options.ValidityDays, fqdnLookup));
         Persist(created, options, password);

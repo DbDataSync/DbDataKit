@@ -26,7 +26,8 @@ public static class WorkspaceCli
         ConsoleCancelEventHandler onCancel = (_, e) => { e.Cancel = true; stop.Cancel(); };
         Console.CancelKeyPress += onCancel;
         using var terminate = System.Runtime.InteropServices.PosixSignalRegistration.Create(System.Runtime.InteropServices.PosixSignal.SIGTERM, c => { c.Cancel = true; stop.Cancel(); });
-        try { return await DbDataKit.State.ServiceStateEngine.RunRefusingCleanlyAsync(() => Router(invocation: args).RunAsync(args, context with { Cancellation = context.Cancellation.CanBeCanceled ? context.Cancellation : stop.Token }), context.Error); }
+        try { return await DbDataKit.State.ServiceStateEngine.RunRefusingCleanlyAsync(() => DbDataKit.Secrets.Store.KeyPermissionException.RunRefusingCleanlyAsync(
+            () => Router(invocation: args).RunAsync(args, context with { Cancellation = context.Cancellation.CanBeCanceled ? context.Cancellation : stop.Token }), context.Error), context.Error); }
         finally { Console.CancelKeyPress -= onCancel; }
     }
 
@@ -201,7 +202,7 @@ public static class WorkspaceCli
                     Directory.CreateDirectory(settings.Volume);
                 }
             })
-            .Step(StartupStep.Certificate, _ => certificate = DbDataKit.Hosting.Certificates.DirectoryCertificate.Load(settings!.Volume))
+            .Step(StartupStep.Certificate, _ => certificate = DbDataKit.Hosting.Certificates.DirectoryCertificate.Load(settings!.Volume, () => WorkspaceSecrets.Open(settings.Directory, environment), line => context.Error.WriteLine(line)))
             // building the server opens its state and runs the state's migrations
             .Step(StartupStep.State, _ =>
             {

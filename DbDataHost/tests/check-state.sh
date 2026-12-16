@@ -1,17 +1,20 @@
 #!/usr/bin/env bash
 # The host service gives a service its state database on an external server: the host's settings name the engine and the server with no login and
 # no password, the service asks for them through its endpoint at its first start and writes its state: section with its own login,
-# dbdatakit_<service>[_<group>], and it starts once that login's password is in its own secret store. The administrator makes the login with the
-# statements `dbdatakit state grants` prints and gives its password once to `dbdatakit state password`, which stores it in the service's store. The
+# dbdatakit_<service>[_<group>], and it starts once that login's password is in its own secret store. The login is made one of two ways, the
+# check's last argument: `admin` has the host make it through an administrator's login given on standard input (`dbdatakit state logins`),
+# check that a second run keeps it, and give it a new password with `dbdatakit state reset --admin`; `grants` (the default) has the administrator
+# make it with the statements `dbdatakit state grants` prints and give its password once to `dbdatakit state password`. The
 # database server is a SQL Server or PostgreSQL container that stands in for an external one: the service's container reaches it at this machine's
 # address. The check also gives the host settings with a password in the connection, which the host refuses before it starts anything.
 # Run as root (the host makes the host folder for the service's account), with the image built and the host's program published:
-#   sudo DbDataHost/tests/check-state.sh <the dbdatakit program> postgres|sqlserver <service>=<image>
+#   sudo DbDataHost/tests/check-state.sh <the dbdatakit program> postgres|sqlserver <service>=<image> [grants|admin]
 # It uses the names the host gives on any machine (the container dbdatakit-<service>, its network and volume), so run it where no host service
 # runs, and it removes them when it ends.
 set -euo pipefail
-program=$1 engine=$2 given=$3
+program=$1 engine=$2 given=$3 way=${4:-grants}
 [[ $(id -u) == 0 ]] || { echo "check-state.sh runs as root, as the host service does" >&2; exit 2; }
+[[ $way == grants || $way == admin ]] || { echo "the login is made by grants or admin, not $way" >&2; exit 2; }
 [[ $engine == postgres || $engine == sqlserver ]] || { echo "the engine is postgres or sqlserver, not $engine" >&2; exit 2; }
 service=${given%%=*}
 image=$(docker image inspect --format '{{.Id}}' "${given#*=}")
@@ -84,6 +87,7 @@ echo "the host refuses a state connection with a password in it"
 host_settings "$connection" > "$root/host.yaml"
 "$program" check --settings "$root/host.yaml"
 
+if [[ $way == grants ]]; then
 # The administrator makes the login with the statements the host prints, putting in a password of their own where the statements ask for one
 "$program" state grants "$service" --settings "$root/host.yaml" > "$root/grants.sql"
 cat "$root/grants.sql"
@@ -96,6 +100,8 @@ while IFS= read -r line; do
   esac
 done < "$root/grants.sql" > "$root/grants-run.sql"
 if [[ $engine == postgres ]]; then sql dbdatakit < "$root/grants-run.sql"; else sql < "$root/grants-run.sql"; fi
+fi
+admin=postgres; [[ $engine == postgres ]] || admin=sa
 
 "$program" serve --settings "$root/host.yaml" > "$root/host.log" 2>&1 &
 host_pid=$!
@@ -114,12 +120,21 @@ grep -q "schema: \"\\?${login}_registry" "$settings" || { echo "the $service's s
 ! grep -q -- "$password" "$settings" || { echo "the $service's settings hold the password"; exit 1; }
 echo "the $service wrote its state section with its login $login and no password"
 
-# The administrator gives the password once to the host, which stores it in the service's own store through the service's command in its container
-for _ in $(seq 1 30); do
-  "$program" state password "$service" --settings "$root/host.yaml" <<< "$password" > "$root/secret.txt" 2>&1 && break
-  sleep 2
-done
-grep -q "$secret" "$root/secret.txt" || { echo "the password could not be stored in the $service's store:"; cat "$root/secret.txt"; exit 1; }
+if [[ $way == grants ]]; then
+  # The administrator gives the password once to the host, which stores it in the service's own store through the service's command in its container
+  for _ in $(seq 1 30); do
+    "$program" state password "$service" --settings "$root/host.yaml" <<< "$password" > "$root/secret.txt" 2>&1 && break
+    sleep 2
+  done
+  grep -q "$secret" "$root/secret.txt" || { echo "the password could not be stored in the $service's store:"; cat "$root/secret.txt"; exit 1; }
+else
+  # The host makes the login itself through the administrator's login, given once on standard input; the login's password is never shown
+  "$program" state logins "$service" --admin "$admin" --settings "$root/host.yaml" <<< "$admin_password" > "$root/logins.txt" 2>&1 ||
+    { echo "the host did not make the $service's login:"; cat "$root/logins.txt"; exit 1; }
+  cat "$root/logins.txt"
+  grep -q "$login: made on the server" "$root/logins.txt" || { echo "the host does not say it made the $service's login $login"; exit 1; }
+  ! grep -q -- "$admin_password" "$root/logins.txt" "$root/host.yaml" "$settings" || { echo "the administrator's password was written somewhere"; exit 1; }
+fi
 
 # The service starts with its login: it answers its health check, and its sessions and schemas on the server are its login's
 for _ in $(seq 1 90); do docker exec "dbdatakit-$service" "dbdatakit-$service" health check > /dev/null 2>&1 && break; sleep 2; done
@@ -138,3 +153,18 @@ while read -r schema owner; do
 done <<< "$schemas"
 echo "the $service started on $engine with its login $login, and its schemas are its own:"
 echo "$schemas" | sed 's/^/  /'
+
+if [[ $way == admin ]]; then
+  # A second run finds the login and the password in the running service's store, and changes nothing
+  "$program" state logins "$service" --admin "$admin" --settings "$root/host.yaml" <<< "$admin_password" > "$root/logins.txt" 2>&1 ||
+    { echo "the second state logins failed:"; cat "$root/logins.txt"; exit 1; }
+  grep -q "$login: kept" "$root/logins.txt" || { echo "a second state logins did not keep the $service's login:"; cat "$root/logins.txt"; exit 1; }
+  # A reset gives the login a new password through the administrator's login, stores it, and the service starts again with it
+  "$program" state reset "$service" --admin "$admin" --settings "$root/host.yaml" <<< "$admin_password" > "$root/reset.txt" 2>&1 ||
+    { echo "the reset of the $service's login failed:"; cat "$root/reset.txt"; exit 1; }
+  grep -q "has a new password" "$root/reset.txt" || { echo "the reset does not say what it did:"; cat "$root/reset.txt"; exit 1; }
+  sleep 5
+  for _ in $(seq 1 90); do docker exec "dbdatakit-$service" "dbdatakit-$service" health check > /dev/null 2>&1 && break; sleep 2; done
+  docker exec "dbdatakit-$service" "dbdatakit-$service" health check || { echo "the $service did not start again with its new password"; exit 1; }
+  echo "the host made the $service's login through the administrator's login, kept it when asked again, and gave it a new password"
+fi

@@ -65,9 +65,12 @@ public sealed class SecretsRuntime
     /// The encrypted secret store of this installation: <c>&lt;DataDirectory&gt;/secrets/secrets.yaml</c>, its key in <c>secrets/keys</c> (DPAPI on Windows, a 0600 file elsewhere, created on first use)
     /// or the key file the options or <c>DBDATAKIT_SECRETS_KEY_FILE</c> name. Refuses a key file that others can read.
     /// </summary>
-    public static EncryptedFileSecretStore OpenStore(GatewayOptions options, Func<string, string?>? environment = null)
+    public static EncryptedFileSecretStore OpenStore(GatewayOptions options, Func<string, string?>? environment = null) =>
+        OpenStore(options, Hosting.GatewayHost.ResolveDataDirectory(options), environment);
+
+    /// <summary>The encrypted secret store in <paramref name="dataDirectory"/>, with the key the options name: the store of the certificate kept in that directory.</summary>
+    public static EncryptedFileSecretStore OpenStore(GatewayOptions options, string dataDirectory, Func<string, string?>? environment = null)
     {
-        string dataDirectory = Hosting.GatewayHost.ResolveDataDirectory(options);
         IKeyProtector? protector = KeyProtectors.ForService(DpapiEntropy, environment);
         var keys = SecretKeys.Open(dataDirectory, new SecretKeyOptions { KeyFile = options.Secrets.KeyFile }, protector, environment);
         return new EncryptedFileSecretStore(SecretKeys.StoreDirectory(dataDirectory), keys);

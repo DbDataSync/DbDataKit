@@ -35,7 +35,7 @@ public static class WorkspaceState
 
     /// <summary>The resolver for the references in a server engine's connection string: the server's own secret store, then the environment.</summary>
     public static DbDataKit.Secrets.ISecretResolver Secrets(string directory, Func<string, string?>? environment = null) =>
-        new DbDataKit.Secrets.SecretResolverChain([WorkspaceSecrets.Open(directory), new DbDataKit.Secrets.EnvSecretProvider(environment)]);
+        new DbDataKit.Secrets.SecretResolverChain([WorkspaceSecrets.Open(directory, environment), new DbDataKit.Secrets.EnvSecretProvider(environment)]);
 
     /// <summary>Opens the state on SQL Server or PostgreSQL; settings that name SQLite, or none, are refused naming the setting (<see cref="ServiceStateEngine"/>).</summary>
     /// <param name="settings">Where the state is; null: <see cref="Resolve"/> without flags.</param>

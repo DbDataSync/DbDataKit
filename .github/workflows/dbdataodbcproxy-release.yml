@@ -1,0 +1,187 @@
+name: DbDataOdbcProxy release
+
+# Cut a release by dispatching this against main (docs/releases.md):
+#
+#   gh workflow run dbdataodbcproxy-release.yml --ref main -f beta=false
+#   gh workflow run dbdataodbcproxy-release.yml --ref main -f sha=<an older commit on main>
+#
+# It releases the newest commit on main, or `sha` (which must be on main), and only if that exact commit has a green "DbDataOdbcProxy CI" run
+# (.github/actions/release-guard). The ODBC proxy is two programs, each released under its own name: dbdatakit-proxy-x64 (win-x64) and
+# dbdatakit-proxy-x32 (win-x86), both self-contained, packed on one Ubuntu job (DbDataOdbcProxy/scripts/package.sh). Each gets its tag
+# <program>/v<version> and a GitHub Release in THIS repository (its zip, SHA256SUMS, and the standard install.ps1 / Scoop manifest, bound by
+# .github/actions/publish-dist from DbDataOdbcProxy/dist-x64.json or dist-x32.json). No MSI: Scoop registers the service. No branch is pushed or
+# merged. Built-in GITHUB_TOKEN only.
+
+on:
+  workflow_dispatch:
+    inputs:
+      beta:
+        description: Publish as a prerelease (-beta suffix on the version, prerelease flag on the GitHub Releases).
+        type: boolean
+        default: false
+      snapshot:
+        description: >-
+          Publish as a snapshot: a prerelease (-snapshot.g<sha> suffix) cut from any branch or commit with none of the release guards (not
+          on main, no green CI run). `sha` empty means the commit this run was dispatched against. Not with beta.
+        type: boolean
+        default: false
+      sha:
+        description: The commit to release. Empty means the newest commit on main. It must be on main and have a green DbDataOdbcProxy CI run.
+        type: string
+        default: ''
+      version:
+        description: The release version, exactly as it would be tagged (2026.10.30.1415 or 2026.10.30.1415-beta). Empty means the UTC clock now. suite-release.yml passes one so every product of a suite release has the same.
+        type: string
+        default: ''
+      dry_run:
+        description: Build everything and attach the files to the run (artifacts "release-<program>"), but tag nothing and publish nothing.
+        type: boolean
+        default: false
+  # suite-release.yml calls this, with dry_run for the suite's dry run.
+  workflow_call:
+    inputs:
+      beta:
+        description: Publish as a prerelease (-beta suffix on the version, prerelease flag on the GitHub Releases).
+        type: boolean
+        default: false
+      snapshot:
+        description: >-
+          Publish as a snapshot: a prerelease (-snapshot.g<sha> suffix) cut from any branch or commit with none of the release guards (not
+          on main, no green CI run). `sha` empty means the commit this run was dispatched against. Not with beta.
+        type: boolean
+        default: false
+      sha:
+        description: The commit to release. Empty means the newest commit on main. It must be on main and have a green DbDataOdbcProxy CI run.
+        type: string
+        default: ''
+      version:
+        description: The release version, exactly as it would be tagged (2026.10.30.1415 or 2026.10.30.1415-beta). Empty means the UTC clock now.
+        type: string
+        default: ''
+      dry_run:
+        description: Build everything and attach the files to the run (artifacts "release-<program>"), but tag nothing and publish nothing.
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  # Reads the CI runs for the commit being released.
+  actions: read
+
+defaults:
+  run:
+    working-directory: DbDataOdbcProxy
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    # The ceiling fails a hung build fast instead of after GitHub's six-hour default.
+    timeout-minutes: 20
+    outputs:
+      sha: ${{ steps.guard.outputs.sha }}
+      version: ${{ steps.guard.outputs.version }}
+      prerelease: ${{ steps.guard.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: guard
+        uses: ./.github/actions/release-guard
+        with:
+          workflow-file: dbdataodbcproxy-release.yml
+          ci: .github/workflows/dbdataodbcproxy-ci.yml
+          sha: ${{ inputs.sha }}
+          beta: ${{ inputs.beta }}
+          snapshot: ${{ inputs.snapshot }}
+          dry-run: ${{ inputs.dry_run }}
+          version: ${{ inputs.version }}
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: DbDataOdbcProxy/global.json
+      # package.sh refuses a program that is not a Windows program of its platform's machine type
+      - name: Package win-x64 and win-x86
+        env:
+          VERSION: ${{ steps.guard.outputs.version }}
+        run: |
+          scripts/package.sh win-x64 "$VERSION" "$PWD/artifacts/release/dbdatakit-proxy-x64"
+          scripts/package.sh win-x86 "$VERSION" "$PWD/artifacts/release/dbdatakit-proxy-x32"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dbdatakit-proxy-packages
+          path: DbDataOdbcProxy/artifacts/release
+          if-no-files-found: error
+
+  # One release per program. Nothing is tagged or published until both packages exist: a tag is a claim that this version shipped.
+  release:
+    needs: package
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - program: dbdatakit-proxy-x64
+            meta: DbDataOdbcProxy/dist-x64.json
+            title: DbDataKit ODBC proxy (64-bit)
+          - program: dbdatakit-proxy-x32
+            meta: DbDataOdbcProxy/dist-x32.json
+            title: DbDataKit ODBC proxy (32-bit)
+    env:
+      PRODUCT: ${{ matrix.program }}
+      SHA: ${{ needs.package.outputs.sha }}
+      VERSION: ${{ needs.package.outputs.version }}
+      PRERELEASE: ${{ needs.package.outputs.prerelease }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.package.outputs.sha }}
+      - uses: actions/download-artifact@v8
+        with:
+          name: dbdatakit-proxy-packages
+          path: packages
+      - name: This program's package and its checksums
+        run: |
+          mkdir assets
+          mv "packages/$PRODUCT"/*.zip assets/
+          cd assets && sha256sum * > SHA256SUMS && cat SHA256SUMS
+      # A dry run (suite-release.yml) keeps the files on the run instead of publishing them.
+      - uses: actions/upload-artifact@v7
+        if: ${{ inputs.dry_run }}
+        with:
+          name: release-${{ matrix.program }}
+          path: assets/*
+          if-no-files-found: error
+      - name: Tag this commit with the released version
+        if: ${{ !inputs.dry_run }}
+        run: |
+          git tag "$PRODUCT/v$VERSION"
+          git push origin "refs/tags/$PRODUCT/v$VERSION"
+      - name: Publish the GitHub Release
+        if: ${{ !inputs.dry_run }}
+        env:
+          TITLE: ${{ matrix.title }}
+        run: |
+          prerelease_flag=()
+          [ "$PRERELEASE" = "true" ] && prerelease_flag=(--prerelease)
+          # --latest=false: "latest" is one marker for the whole repository, not one per product.
+          gh release create "$PRODUCT/v$VERSION" \
+            --verify-tag \
+            --latest=false \
+            --title "$TITLE $VERSION" \
+            --notes "$TITLE $VERSION, packed from $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/commit/$SHA. Install it with Scoop from an elevated prompt: scoop install -g $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$PRODUCT/dist/$PRODUCT.json (docs/odbc-proxy.md). The version is the UTC date and time this release was built." \
+            "${prerelease_flag[@]}" \
+            assets/*
+      - uses: ./.github/actions/publish-dist
+        if: ${{ !inputs.dry_run }}
+        with:
+          product: ${{ matrix.program }}
+          meta: ${{ matrix.meta }}
+          version: ${{ env.VERSION }}
+          prerelease: ${{ env.PRERELEASE }}
+          sums: assets/SHA256SUMS
+          sha: ${{ env.SHA }}

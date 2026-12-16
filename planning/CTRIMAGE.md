@@ -46,10 +46,6 @@ Before any of it is built, a spike proves the parts the design rests on, on Wind
 - PAGEFORMAT-12: whether the export component's Chromium and fonts go in the base image, in place of its release zips, `-export` image and Windows
   leg.
 
-## Proposed decisions
-
-None open.
-
 ## Shared areas touched
 
 - `dist/`, `testenv/`, `scripts/dev-instance.sh`, `DbDataKit.State*`, `DbDataKit.Hosting*`, `.github/workflows/`, `Shared/tests/DbDataKit.Sandbox.WslcProbe`.

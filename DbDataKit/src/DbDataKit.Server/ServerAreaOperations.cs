@@ -42,7 +42,7 @@ public sealed record ServerDone(string Id);
 public sealed record JoinTokenList(IReadOnlyList<WaitingJoinToken> Tokens);
 
 public sealed record JoinTokenCreateInput(
-    [property: Description("The server the token is for: gateway, runner or workspace.")] string Product,
+    [property: Description("The server the token is for: gateway, runner, workspace, proxy-x64 (the 64-bit ODBC proxy) or proxy-x32 (the 32-bit one).")] string Product,
     [property: Description("The role ceiling the console is paired with on that server: viewer, operator, author, approver, admin or publisher; admin when left out.")] IReadOnlyList<string>? Roles = null,
     [property: Description("The group the server joins; none when left out.")] string? Group = null,
     [property: Description("How long the token works, 1 to 1440 minutes; 15 when left out.")] int? Minutes = null,
@@ -166,10 +166,10 @@ public sealed class ServerAreaOperations(ConsoleInstances instances, ConsoleRela
     private JoinTokenMade MakeToken(OperationCaller caller, JoinTokenCreateInput input)
     {
         var product = (input.Product ?? "").Trim().ToLowerInvariant();
-        if (!ConsoleJoins.Products.ContainsKey(product)) throw new OperationFailedException("Choose the server that joins: a Gateway, a Runner or a Workspace.");
-        var ceiling = ServerRole.Admin;
+        if (!ConsoleJoins.Products.ContainsKey(product)) throw new OperationFailedException($"Choose the server that joins: {ConsoleJoins.ProductList}.");
+        var ceiling = JoinTokens.DefaultCeiling;
         if (input.Roles is { Count: > 0 } roles && (!ServerRoles.TryParse(roles, out ceiling) || ceiling == ServerRole.None))
-            throw new OperationFailedException($"'{string.Join(',', roles)}' is not a role ceiling: choose from viewer, operator, author, approver, admin and publisher.");
+            throw new OperationFailedException($"'{string.Join(',', roles)}' is not a role ceiling: choose from {string.Join(", ", JoinChoices.Current.Roles)}.");
         if (input.Minutes is { } minutes && (minutes < 1 || minutes > JoinTokens.MaxLifetime.TotalMinutes))
             throw new OperationFailedException($"A token works from 1 to {JoinTokens.MaxLifetime.TotalMinutes:0} minutes.");
         var scope = new JoinScope(product, ceiling, string.IsNullOrWhiteSpace(input.Group) ? null : input.Group.Trim());

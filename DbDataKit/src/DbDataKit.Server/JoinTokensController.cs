@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using DbDataKit.Operations;
 using DbDataKit.Web.Auth;
+using DbDataKit.Web.Trust;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -17,6 +18,14 @@ public sealed record JoinTokenRequest(string? Product, IReadOnlyList<string>? Ro
 /// <param name="Loopback">The command names a loopback address, which only a server on the console's machine reaches.</param>
 public sealed record JoinTokenMade(string Command, string TokenId, string Product, IReadOnlyList<string> Roles, string? Group, DateTimeOffset Expires, bool Loopback);
 
+/// <summary>What the Add a server form offers, from the console's own definitions: the servers that join, the roles a ceiling can hold, the ceiling a
+/// token gets when none is chosen, and how long a token works when not told and at most.</summary>
+public sealed record JoinChoices(IReadOnlyList<JoinProduct> Products, IReadOnlyList<string> Roles, IReadOnlyList<string> DefaultRoles, int DefaultMinutes, int MaxMinutes)
+{
+    public static JoinChoices Current { get; } = new(ConsoleJoins.Joinable, ServerRoles.Names(ServerRoles.All), ServerRoles.Names(JoinTokens.DefaultCeiling),
+        (int)JoinTokens.DefaultLifetime.TotalMinutes, (int)JoinTokens.MaxLifetime.TotalMinutes);
+}
+
 /// <summary>A token that waits to be used, as the Add a server screen lists it: never its value.</summary>
 public sealed record WaitingJoinToken(string Id, string Product, IReadOnlyList<string> Roles, string? Group, string MadeBy, DateTimeOffset MadeAt, DateTimeOffset Expires, int Tries);
 
@@ -32,6 +41,10 @@ public sealed record WaitingJoinToken(string Id, string Product, IReadOnlyList<s
 [Route("api/join-tokens")]
 public sealed class JoinTokensController(ServerAreaOperations operations, OperationPipeline pipeline, CurrentUser currentUser) : ControllerBase
 {
+    /// <summary>What the form offers; the same for everyone, so any signed-in person may read it.</summary>
+    [HttpGet("choices")]
+    public IActionResult Choices() => Ok(JoinChoices.Current);
+
     [HttpGet]
     public async Task<IActionResult> Waiting(CancellationToken cancellation)
     {

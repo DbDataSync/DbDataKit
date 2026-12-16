@@ -1,6 +1,6 @@
 """A temporary git repository with a planning folder and a remote, for the tests of plan_status.py and the plan checks of check_plans.py.
 
-The remote's main has these commits: `ALPHABETA-1: ...` (its row has left the subject: merged) and `ALPHABETA-6 and ALPHABETA-7 (#12)` (a pull-request
+The remote's dev has these commits: `ALPHABETA-1: ...` (its row has left the subject: merged) and `ALPHABETA-6 and ALPHABETA-7 (#12)` (a pull-request
 title; ALPHABETA-6 has left the subject, ALPHABETA-7 still has a row: done in part). The subject ALPHABETA keeps the rows 2 to 5 and 7: ALPHABETA-3 has
 a pushed branch backup/alphabeta-3, ALPHABETA-4 depends on ALPHABETA-2 (not merged), ALPHABETA-5 depends on nothing.
 """
@@ -35,16 +35,16 @@ ROWS = [(2, "none"), (3, "none"), (4, "ALPHABETA-2"), (5, "none"), (7, "none")]
 
 
 class PlanRepo:
-    """setUp makes self.remote (bare) and self.work (its clone, on main, pushed); tearDown removes both."""
+    """setUp makes self.remote (bare) and self.work (its clone, on dev, pushed); tearDown removes both."""
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         base = self.tmp.name
         self.remote = os.path.join(base, "remote.git")
         self.work = os.path.join(base, "work")
-        run_git(base, "init", "--bare", "-b", "main", self.remote)
+        run_git(base, "init", "--bare", "-b", "dev", self.remote)
         run_git(base, "clone", self.remote, self.work)
-        git(self.work, "checkout", "-b", "main")
+        git(self.work, "checkout", "-b", "dev")
         write(self.work, "planning/README.md",
               "# Planning\n\n| # | Subject | Goal | Status | Assigned |\n| --- | --- | --- | --- | --- |\n| 1 | [ALPHABETA](ALPHABETA.md) | g | queued | unassigned |\n")
         write(self.work, "planning/ROLES.md", "# Roles\n")
@@ -54,8 +54,8 @@ class PlanRepo:
         self.commit("ALPHABETA-1: the first part")
         self.commit("ALPHABETA-6 and ALPHABETA-7 (#12)", allow_empty=True)
         self.commit("ALPHABETA-10: a task whose id starts like another's", allow_empty=True)
-        git(self.work, "push", "origin", "main")
-        git(self.work, "push", "origin", "main:refs/heads/backup/alphabeta-3")
+        git(self.work, "push", "origin", "dev")
+        git(self.work, "push", "origin", "dev:refs/heads/backup/alphabeta-3")
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -68,4 +68,4 @@ class PlanRepo:
         write(self.work, f"planning/plans/{name}.md", plan(name, *ids))
         self.commit(f"Planning: the plan {name}")
         if push:
-            git(self.work, "push", "origin", "main")
+            git(self.work, "push", "origin", "dev")
