@@ -82,20 +82,6 @@ The host could start SQL Server as its state database, as it starts PostgreSQL (
 
 ## Proposed decisions
 
-### CTRHOST-P3: the egress image is part of every release, and `images.json` becomes `release-images/3`
-
-Awaiting the owner. The suite release builds, checks and pushes `ghcr.io/<owner>/dbdatakit-egress` with the other images, `images.json` lists it
-as `egress`, and the host refuses a `release-images/2` file naming it. `dbdatakit settings init` writes `egress:` into a new `host.yaml` (with
-`network: relay`, so it starts nothing), and an upgrade rewrites that line as it rewrites the services' images. Example: an administrator who sets
-`network: gateway` on a machine installed from a release of this version needs no other change; an install from an older release's `images.json`
-stops, naming the file and its schema. The package `dbdatakit-egress` on GHCR has to be made public once after the first release that pushes it
-(`docs/releases.md`, "The images of a release").
-
-- Release the image with the suite and pin it in `images.json` (recommended, built: the sidecar and the host speak one version of the settings, so
-  they come from the same release).
-- Leave the image out of releases and let administrators build it from `dist/images/Dockerfile.egress`: no format change, but no pinned image to
-  install and no upgrade path.
-
 ## Needs from other subjects
 
 - The Gateway believes `X-Forwarded-For`, `-Proto` and `-Host` only from the addresses in `public.trustedProxies` (`docs/serving-layer.md`, "Behind a
