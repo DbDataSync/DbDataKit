@@ -35,19 +35,6 @@ never turns a server into plain HTTP.
 
 ## Proposed decisions
 
-### CERTIFICATES-P1: one 365-day lifetime for every management certificate, and the Gateway loses its own renew call and button
-
-Awaiting the owner. The Gateway made its self-signed certificate for 825 days (`tls.selfSignedValidityDays`) and had `POST
-/api/v1/certificate/renew` and a Renew button on its TLS page. On the shared library it lasts 365 days like the others, the setting is gone, and the
-call and the button are gone. Example: an administrator who wants a Gateway's new certificate now opens the console's Servers page and waits for the
-console's next pass inside the window, or, on a Gateway that has not joined a console, runs `dbdatakit-gateway cert renew`. A `server.yaml` that still
-sets `tls.selfSignedValidityDays` stops the Gateway at start with its unknown-key error (DBP-104) naming the key; the administrator removes the line.
-
-- One lifetime and no renew call on any server (recommended, built): a renewal is always the console's four steps, so no call can break a link,
-  and every service behaves the same.
-- Keep a renew call that renews through the console (a button on the Servers page that runs the console's renewal of that server at once). Not
-  built; it adds a screen and an audit verb.
-
 ### CERTIFICATES-P2: the console renews on weekdays from 09:00 to 16:00 of its own clock, and at any hour inside the last 7 days
 
 Awaiting the owner. The row says "in daytime hours". Built: Monday to Friday, 09:00 to 16:00 in the console machine's local time zone; with fewer than

@@ -198,6 +198,10 @@ days before it ends. Who renews it depends on whether the service has joined a c
 - A server that has joined a console leaves the renewal to the console, so the console never loses its link to it.
 - A certificate an administrator gives (`File` or `Store` mode on the Gateway) is the administrator's to renew.
 
+No service's management API has a call that renews its certificate at once, and the Gateway's TLS page has no Renew button: a call
+that changed a joined server's certificate outside the console's renewal would break the console's link to it. The lifetime is the same for every
+service and cannot be set.
+
 Each side keeps a list of the certificates it accepts from the other, and accepts any certificate on the list. The console keeps each server's list
 in `instances.yaml`; each server keeps the console's list in its state (`joined-console:<id>`). Each entry records the certificate's fingerprint,
 when it was added, when the certificate ends and when it was last seen. Once a certificate has ended, its entry is removed, except the last entry
