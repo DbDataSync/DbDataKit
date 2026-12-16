@@ -114,6 +114,55 @@ These are on the machine only, and a rebuilt machine needs them again before any
 - The join request, until the service has joined.
 - The listen addresses, ports and folders in each settings file.
 
+## Running a service from a checkout
+
+A service started from a checkout, the development instance and a test run each on folders an install did not make.
+
+### Skipping the folder permissions check
+
+
+`--skip-folder-permissions-check` (on `server run`, `service install` and `dbdatakit-console setup single-server`, which record it in the registered service's
+settings), and the setting `startup.skip_folder_permissions_check: true`, let the folder step accept a folder whose owner or
+access list is not the strict one. Use it to run a service from a checkout, for the development instance (`scripts/dev-instance.sh`) and in tests,
+whose folders are temporary folders an install did not make. A service the host service runs in a container never needs it: the host makes and
+checks each service's host folder itself, with no switch to skip it ([host-service.md](host-service.md#the-host-folders)). The switch is accepted
+everywhere, under a service manager too, and it is always visible: a warning at every start, a line in `service check`, and the server named on the
+console's Bindings page.
+
+The setting goes in the server's own settings file: `settings.yaml` in the console's folder, `config/server.yaml` in the Gateway's, `server.yaml` in
+the Runner's and the Workspace's.
+
+```yaml
+startup:
+  skip_folder_permissions_check: true
+```
+
+Where a skipped check shows:
+
+- At every start: a warning on standard error that names the switch and what the check would have found. A Windows service also writes it to the
+  Application event log, as a warning.
+- `service check`: the line `startup.folder-permissions` names the service and the switch (the registered command line, or the setting and its file).
+- The console's Bindings page, under "Posture choices": a line names every server that skips the check, the console included. Each server reports it in
+  the `loosened` list of its `/version` answer.
+
+Without the switch, a folder that fails the check stops the start at the folder step. The failure file names the folder, its owner, the account, what is
+wrong, and the flag and the setting.
+
+Example: a developer starts a Runner on a folder every account can write to.
+
+```
+$ dbdatakit-runner server run --repo ~/work/runner-a
+The start failed at the folder step: The folder '/home/ada/work/runner-a' is owned by ada, and the service runs as ada. Every account on the machine
+can write to it (mode 0777). `dbdatakit-console setup single-server` sets the folder up. To start on the folder as it is (a test's folder, a checkout), give
+`server run` --skip-folder-permissions-check or set startup.skip_folder_permissions_check: true in /home/ada/work/runner-a/server.yaml. The full reason
+is in /home/ada/work/runner-a/logs/startup-failure-dbdatakit-runner.txt.
+
+$ dbdatakit-runner server run --repo ~/work/runner-a --skip-folder-permissions-check
+Warning: dbdatakit-runner skips the folder permissions check (--skip-folder-permissions-check): the data folder '/home/ada/work/runner-a' is used whatever
+its owner and access list. The check would refuse it: Every account on the machine can write to it (mode 0777).
+Serving on https://127.0.0.1:7840 ...
+```
+
 ## Keys, key rings and certificates
 
 ### The host's master key
