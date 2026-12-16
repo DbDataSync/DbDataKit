@@ -182,7 +182,8 @@ Each scenario says what code runs, where it runs, and what it may reach. "Today"
 2. **Git on the Workspace.** Clone, fetch and push a project's workspace. Git reaches the project's remotes only, with the remote's own credential and
    no others.
    Today: git runs with the server's own access. The Workspace's own code, such as its push of a draft (libgit2, in its process), connects only to
-   the destinations of its outbound list (`outbound:` in `server.yaml`).
+   the destinations of its outbound list. The list is kept in the group's state today (`GroupOutboundList`; `OutboundSettings.RefuseInFile` stops
+   a start whose `server.yaml` still has an `outbound:` line), and CONFIG-4 moves it into the console's central configuration repository.
 3. **Develop, test and debug on the Workspace.** An integration's tests, a Sync script's Test, a Sync driver or metadata script, and a data model's build
    and tests. These run in a sandbox with no network, no real source or target, and no secrets. They reach fakes, recorded or generated responses,
    sample data and DuckDB through hosted connections.
@@ -887,9 +888,13 @@ a service's own code, the operating system's rules for the programs a service st
 
 #### Outbound rules applied by the operating system
 
-**What.** The install applies each service's outbound list (`DbDataKit.Outbound`, the `outbound:` setting) as rules the service cannot get around: firewall rules for the service's
-account on Windows and Linux, and outbound rules for its container. The rules cover programs the service starts (git, `dotnet restore`, npm), which
-the library cannot see. The install applies them automatically, and `service check` reports when they are missing or out of date.
+**What.** Each service's outbound list (`DbDataKit.Outbound`) is applied as rules the service cannot get around. The rules cover programs the
+service starts (git, `dotnet restore`, npm), which the library cannot see.
+
+Containers are built: with `network: gateway` in `host.yaml`, the host's egress sidecar is the only way out of the service containers, and its DNS
+server and firewall allow only what the service's list names (`docs/host-service.md`, "The gateway network"). Today that list is the `outbound:`
+list in `host.yaml`, kept apart from the service's own list; CONFIG-4 derives both from the one list in the console's central configuration
+repository. Rules for a service installed without the host (a Windows service, a systemd unit) are not built.
 
 **Why.** The outbound list stops our own code. Only the operating system or the container platform stops a program that ignores it. The rules are also a
 partial mitigation of supply chain attacks: a compromised package or build tool running in a service cannot send data to, or fetch code from, an
@@ -900,12 +905,13 @@ address that is not on the list.
 - Firewall rules match addresses, and the lists name hosts. A host such as a cloud provider's endpoint changes addresses often, so a list of addresses
   kept by hand is not workable. Options: rules that the platform keeps in step with DNS (Windows Firewall's FQDN-based dynamic keywords, an nftables
   set filled from DNS, a container network policy that matches DNS names), or one forward proxy that the firewall makes the only way out.
-- Which platforms come first: Windows services, Linux systemd units, containers.
+- Whether a service installed without the host gets rules at all (firewall rules for its account on Windows and on Linux under systemd), and which
+  comes first.
 - How a list item that is a package source with mirrors and CDNs (NuGet, npm) is written.
 
 #### Outbound list: what the first form leaves out
 
-**What.** The outbound list (`DbDataKit.Outbound`) ships with the simplest form: an entry is `scheme://host[:port]`, and a service with no `outbound:` line
+**What.** The outbound list (`DbDataKit.Outbound`) ships with the simplest form: an entry is `scheme://host[:port]`, and a group with no list
 connects anywhere. This design keeps what that form defers, so it is reviewed later.
 
 **Why.** The first form fits the lists people can write today (package sources, git remotes, a database host). Two choices were taken for now and may not
@@ -916,8 +922,8 @@ hold once installs use the lists in earnest.
 - Paths: whether an entry may name a path prefix (`https://github.com/org/`), so a list can allow one organisation of a host rather than all of it.
 - Address ranges: whether an entry may be a range such as `10.0.0.0/8`, for internal servers that have no name worth listing, and how names and ranges
   meet in the operating-system rules of the design above.
-- Closed by default: whether a service with no `outbound:` line should connect nowhere, so a new install is closed until an administrator lists what it
-  needs (the installer could write the list), and what an upgrade of an install without the line does then.
+- Closed by default: whether a group with no list should connect nowhere, so a new install is closed until an administrator lists what it
+  needs (the installer could write the list), and what an upgrade of an install without a list does then.
 
 #### The outbound list behind an HTTP proxy
 
