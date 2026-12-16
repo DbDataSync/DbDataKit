@@ -1,4 +1,4 @@
-# usage: remedy.py <label> <repetitions> [--mode kill|graceful-today|graceful-clean] [--remedies a,b,c|none] [--checks S02,S06,...] [--idle seconds before the stop] [--no-reboot]
+# usage: remedy.py <label> <repetitions> [--mode kill|graceful-today|graceful-clean] [--remedies a,b,c|none] [--checks S02,S06,...] [--idle seconds before the stop] [--pre PowerShell run on srv1 after the checks] [--no-reboot]
 # Reproduces the stuck session after the service's process ends and tries what could free it, in order, counting what recovers. Each repetition:
 #   1. restarts srv1 and waits for the service's session (as bench.py does);
 #   2. runs the checks that use the session (S02, S06 ... S17) as a scheduled task;
@@ -31,6 +31,7 @@ if '--remedies' in args: remedies = args[args.index('--remedies') + 1].split(','
 reboot_first = '--no-reboot' not in args
 CHECKS = args[args.index('--checks') + 1] if '--checks' in args else "S02,S06,S07,S08,S09,S10,S11,S13,S14,S15,S17"
 if remedies == ['none']: remedies = []
+PRE = args[args.index('--pre') + 1] if '--pre' in args else ''
 IDLE = int(args[args.index('--idle') + 1]) if '--idle' in args else 0
 WSLC = r'C:\Program Files\WSL\wslc.exe'
 POOL = concurrent.futures.ThreadPoolExecutor(max_workers=16)
@@ -153,6 +154,7 @@ for i in range(1, reps + 1):
         ps(f"if ('{mode}' -eq 'graceful-clean') {{ Set-Content {CLEAN} on }} else {{ Remove-Item {CLEAN} -ErrorAction SilentlyContinue }}", 60, 1)
         task, secs = run_phase('run', f"-Only '{CHECKS}'", 600)
         rec['checks'] = f'{task} in {secs} s'
+        if PRE: rec['pre'] = ps(PRE, 180, 1).strip()[:300]
         if IDLE: time.sleep(IDLE)
         before = status(); old = before.get('pid'); rec['session'] = before.get('session')
         rec['before'] = ps("(Get-Process vmwp,wslcsession -ErrorAction SilentlyContinue | % { $_.Name + ':' + $_.Id }) -join ','", 60, 1).strip()

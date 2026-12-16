@@ -78,8 +78,16 @@ public sealed class WslcContainers : ISandboxContainers, IDisposable
                 MemorySizeInMB = (uint)settings.MemoryMb,
                 CpuCount = (uint)settings.Cpus,
             };
-            session = new Session(options);
-            session.Start();
+            var starting = new Session(options);
+            // a start that does not return (the session's name or disk held by an earlier session) must not block the launcher's own start
+            PlatformCalls.RunAsync($"the start of the wslc session '{settings.Name}'", starting.Start, TimeSpan.FromMinutes(3)).GetAwaiter().GetResult();
+            session = starting;
+        }
+        catch (PlatformCallTimeoutException e)
+        {
+            throw new ContainerPlatformUnavailableException(
+                $"The wslc session '{settings.Name}' did not start within {e.Limit.TotalSeconds:F0} seconds. An earlier session may still hold its name or disk; " +
+                "Windows has to restart to free it.", e);
         }
         catch (Exception e) when (e is not ContainerPlatformUnavailableException && IsWslc(e))
         {
