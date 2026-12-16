@@ -782,6 +782,7 @@ public sealed class ServiceHostTests : IDisposable
         var (_, command, input) = Assert.Single(platform.Inputs);
         Assert.Equal(GatewayNetwork.ApplyCommand, command);
         Assert.Equal("""
+            version 1
             outside outside 10.99.1.1
             host-name host.internal
             service console svc-console 10.99.2.1/24

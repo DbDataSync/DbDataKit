@@ -213,6 +213,8 @@ folders: /etc/dbdatakit                 # each service's host folder is folders/
 watch_seconds: 5                        # how often the host looks at its containers
 runtime: ghcr.io/example/dbdatakit-runtime@sha256:<digest>   # the image of the sandboxed runs
 releases: https://github.com/DbDataSync/DbDataKit/releases/download   # where the host fetches a release the console asks for
+network: relay                          # or gateway: each service reaches only what its outbound list names
+egress: ghcr.io/example/dbdatakit-egress@sha256:<digest>     # the image of the egress sidecar, which network: gateway starts
 services:
   console:
     image: ghcr.io/example/dbdatakit-console@sha256:<digest>
@@ -243,7 +245,14 @@ state:                                  # the state database of every service ("
   console](#upgrade-from-the-console)): an https address, or a `file://` folder on the machine, holding each release's files at
   `dbdatakit/v<version>/images.json` and `dbdatakit/v<version>/SHA256SUMS`. A mirror of the suite's GitHub releases, or a folder an offline
   machine is given, has that layout. Any other address stops the host, naming the line.
-- `platform`, `folders`, `watch_seconds` and `releases` are optional and have the defaults shown.
+- `network` says how the service containers reach other machines ([The gateway network](#the-gateway-network)). `relay`, the default, lets each
+  service reach any address. `gateway` puts the services on networks whose only way out is the egress sidecar, which lets each service reach only
+  the names, addresses and ports of its `outbound` list. Any other value stops the host, naming the line.
+- `egress` names the egress sidecar's image, pinned like the services' images. It is the image `egress` of the release, and the install writes it.
+  `network: gateway` needs it; with `network: relay` the host starts no sidecar.
+- `outbound`, under a service, lists what that service may reach with `network: gateway`. A service without the line reaches nothing outside the
+  machine's own containers. With `network: relay` the line stops the host, since the relay would not enforce it.
+- `platform`, `folders`, `watch_seconds`, `releases` and `network` are optional and have the defaults shown.
 - `state` is optional. It names the database every service keeps its state in ([The state database](#the-state-database)). Without it, each
   service's own settings file names its database.
   - `engine` is `postgres` or `sqlserver`. An alias a connection takes, such as `mssql`, is refused with the name to write:
@@ -301,8 +310,241 @@ A network is made only when both of its services run on the machine. The Workspa
 the Gateway or the Runner by name or by address. A service whose partners all run on other machines gets a network of its own,
 `dbdatakit-<service>`, so it still reaches the outside.
 
+With `network: gateway` the networks have other names and no route out, and the egress sidecar publishes the services' ports ([The gateway
+network](#the-gateway-network)).
+
 Every container, volume and network the host makes carries the label `dbdatakit.host`. A container also carries the service's name
 (`dbdatakit.host.service`) and a fingerprint of the settings it was made from (`dbdatakit.host.spec`).
+
+## The gateway network
+
+The setting `network` chooses how the service containers reach other machines.
+
+- `network: relay`, the default: each service sits on Docker's bridge networks, and Docker forwards its connections to any address. What a
+  service may reach is up to the service itself, for example the Runner's outbound list
+  ([DbDataRunner/README.md](../DbDataRunner/README.md#where-the-runner-connects)).
+- `network: gateway`: each service sits on networks with no way out of their own. The one way out is the egress sidecar, a container the host
+  starts, `dbdatakit-egress`. The sidecar's DNS server answers a service only the names on its list, and its firewall forwards a service's
+  connection only to the addresses and ports on its list. Everything else is dropped.
+
+Choose `gateway` when the machine, not each service, should decide what a service reaches, or when you want to read and test those rules with
+standard Linux tools. The sidecar is nftables and dnsmasq in an Ubuntu image, so `nft list ruleset` and dnsmasq's log answer questions about it. A connection the list
+allows goes through the kernel's forwarding, with no program of the suite in its path.
+
+The host API, the sandboxed runs and the networks between the services stay the same with either setting. A sandboxed run still has no network,
+and a run's calls to its service still go through the host's relay ([Sandboxed runs](#sandboxed-runs)).
+
+### What each service may reach
+
+Each service's `outbound` list in `host.yaml` names what it may reach, in the form of the services' own outbound lists
+([DbDataKit.Outbound](../Shared/src/DbDataKit.Outbound/README.md)):
+
+```yaml
+schema: host/1
+network: gateway
+egress: ghcr.io/example/dbdatakit-egress@sha256:<digest>
+services:
+  console:
+    image: ghcr.io/example/dbdatakit-console@sha256:<digest>
+  runner:
+    image: ghcr.io/example/dbdatakit-runner@sha256:<digest>
+    outbound:
+      - https://api.example.com            # the name api.example.com, port 443
+      - tcp://*.db.example.com:5432         # every name under db.example.com, port 5432
+      - tcp://10.20.0.15:1433               # that address, port 1433
+      - tcp://host.internal:1433            # SQL Server on this machine
+  workspace:
+    image: ghcr.io/example/dbdatakit-workspace@sha256:<digest>
+    outbound:
+      - https://api.nuget.org
+      - ssh://github.com
+```
+
+- An entry is `scheme://host[:port]`. The scheme gives the port when the entry names none: `http` 80, `https` 443, `ssh` 22, `git` 9418; `tcp`
+  needs a port. The sidecar allows TCP and UDP on the port; the scheme does not limit the protocol.
+- A name stands for itself alone. `api.example.com` lets the Runner resolve and reach `api.example.com`, and `x.api.example.com` stays unknown to it.
+- `*.db.example.com` stands for every name under `db.example.com`, and not for `db.example.com` itself.
+- An IPv4 address is reached without a name. An IPv6 address stops the host, naming the line: the gateway network carries IPv4 only.
+- `host.internal` is this machine ([The machine's own ports](#the-machines-own-ports)).
+- A service without `outbound` reaches nothing outside the machine's containers. The console, the Gateway and the Runner still reach each other
+  over their own networks, which need no entry.
+- Each service has its own DNS server in the sidecar, so a service cannot resolve a name that only another service's list names. Its firewall
+  rules are its own too: the Runner cannot reach the Workspace's `api.nuget.org` by its address either.
+
+A name that is not on the list does not resolve:
+
+```
+$ docker exec dbdatakit-runner getent hosts www.example.org; echo $?
+2
+```
+
+An address that is not on the list does not answer: the connection times out, since the sidecar drops it without a reply.
+
+The host reads the lists when it starts. After you change one, restart the host service: the host starts a new sidecar with the new lists.
+
+### How a service's connections reach the sidecar
+
+The service containers hold no capability, so they cannot change their own routes or DNS server. The host makes Docker set both when it starts the
+container:
+
+- Each service gets a network of its own, `dbdatakit-egress-<service>`, which it shares with the sidecar alone. The network is made with Docker's
+  option `com.docker.network.bridge.inhibit_ipv4`: Docker gives the service a default route to the network's gateway address, and the machine
+  does not take that address. The sidecar takes it. So the service's default route leads to the sidecar from its first packet.
+- The host names the sidecar's address as the service's DNS server, so every name the service looks up goes to the sidecar's DNS server for that
+  service.
+- The networks between services are `dbdatakit-internal-<a>-<b>` (for example `dbdatakit-internal-console-runner`), made with Docker's
+  `--internal`: they carry the services' calls to each other and have no route out. With `state.image`, each service and the state container
+  share `dbdatakit-internal-state-<service>`, also internal.
+- The sidecar's own network toward the machine and beyond is `dbdatakit-egress`. It is the only network with a way out, and only the sidecar is on
+  it.
+
+Every other way would need more: services that share the sidecar's network namespace would see each other's ports, and the sidecar's firewall
+could not tell them apart; a service that sets its own route needs `NET_ADMIN` in its container.
+
+The sidecar's container has these options, and only the sidecar has `NET_ADMIN`:
+
+- it runs as root with every capability dropped but `NET_ADMIN`, which nftables and the routes need, with `no-new-privileges`;
+- its root file system is read-only, with an in-memory `/tmp` and `/run`;
+- forwarding is on in its own network namespace, which changes nothing on the machine;
+- its interface on each service's network is named `svc-<service>` and its interface toward the machine `outside`, so its rules name them;
+- on each service's network its hardware address is made from the gateway address (`02:dd:ac:19:00:01` for 172.25.0.1), so a sidecar the
+  host starts again takes over at once: the services' kernels remember the gateway's hardware address;
+- it publishes every port the services publish ([Published ports](#published-ports)), and the services publish none themselves.
+
+Until the host gives it its settings, the sidecar forwards nothing and answers no DNS query. The host gives it its settings with
+`dbdatakit-egress apply`, on standard input, after it starts the sidecar and each time it starts a service. Settings it cannot read change nothing,
+and the host logs why.
+
+### The DNS server and the firewall
+
+For each service the sidecar runs dnsmasq on the gateway address of the service's network. It answers the names on the service's list. For any
+other name it answers that the name does not exist (NXDOMAIN). It asks Docker's DNS server inside the sidecar for the listed names, and Docker
+asks the machine's DNS servers.
+
+Each address an answer holds goes into the nftables set for that service and port before the answer leaves the sidecar, so the firewall allows
+the address by the time the service connects. dnsmasq does this itself (`nftset=`). CoreDNS has no nftables support in its own build: a second
+program would have to watch its answers and add the addresses, and a service could connect before that program added them.
+
+The firewall (`table inet dbdatakit_egress` in the sidecar) drops what it does not allow:
+
+- a connection from a service goes out only to an address in one of that service's sets, on that set's port;
+- an address entry is in its set from the start;
+- the replies of an allowed connection come back;
+- a service reaches the sidecar only for DNS, on its own network's gateway address.
+
+Limits of the sets:
+
+- An address stays in its set while the sidecar runs. When a name's address changes, the old address stays reachable until the host starts the
+  sidecar again.
+- The firewall allows addresses. When two names share an address, a service whose list names one of them reaches the other's address on the same
+  port.
+- An exact name and a wildcard under it, on one service's list, fill the same sets, so the names under the exact name reach its ports too.
+
+To see what the sidecar does:
+
+```
+docker exec dbdatakit-egress nft list table inet dbdatakit_egress     # the rules and the addresses in each set
+docker exec dbdatakit-egress cat /run/egress/dns-runner.conf          # the runner's DNS server and the names it answers
+docker logs dbdatakit-egress                                          # dnsmasq's start and its errors
+```
+
+### The machine's own ports
+
+A service reaches a port of this machine, such as a SQL Server or the ODBC proxy on the machine, at `host.internal` when its list names the port:
+
+```yaml
+    outbound:
+      - tcp://host.internal:1433
+```
+
+The sidecar answers `host.internal` with its own address on the service's network, and forwards the listed ports to the machine's address on
+the outside network (the gateway of `dbdatakit-egress`, for example 172.24.0.1). Every other port of the machine is dropped, and so is the
+machine's address itself.
+
+- The program on the machine must listen on that address. A SQL Server that listens on every address does; one that listens on `127.0.0.1` alone
+  is not reached.
+- The machine's own firewall must let in connections from the outside network's addresses (`docker network inspect dbdatakit-egress` shows the
+  subnet).
+- A container on the machine that publishes a port is reached the same way, at `host.internal` and its published port.
+
+### Published ports
+
+The sidecar publishes the ports of every service, at the same numbers, and forwards each connection to the service that publishes it. A client on
+another machine keeps its own address: the console sees the address of the browser that signed in. A connection from the machine itself, or from
+a container on the machine, reaches the service from the sidecar's address. Docker would otherwise send the service's answer past the sidecar.
+
+### What the platform needs
+
+- **Docker 28 or later** (API 1.48). The host names the sidecar's interfaces and makes the outside network with Docker's
+  `com.docker.network.bridge.gateway_mode_ipv4=nat-unprotected`. Docker's default mode drops a packet that reaches a container's address from
+  another bridge, which is the path every connection of the gateway network takes through the sidecar. The sidecar's own firewall guards that
+  network instead.
+- **Podman cannot carry it.** Its bridge networks have none of these options. With Podman, `dbdatakit check` and `dbdatakit serve` stop with the
+  reason, and the host starts no service:
+
+  ```
+  $ dbdatakit check
+  /etc/dbdatakit/host.yaml: `network` is gateway, and the container platform on /run/podman/podman.sock is Podman, and the gateway network is
+  built on options of Docker's bridge networks that Podman does not have. Use `network: relay` on this platform.
+  ```
+
+- With an older Docker the message names its version.
+
+The networks of the two settings have different names. After you change `network`, the host makes the new networks and starts every container
+again on them; the old networks stay until you remove them with `docker network rm`.
+
+### On Windows (wslc)
+
+The host on Windows runs the services in a wslc session ([Planned changes](#planned-changes)), and the gateway network is planned there too. It
+needs these things of wslc. The SDK (`Microsoft.WSL.Containers` 3.0.5, `wslcsdk.h`) shows what it offers; the lab checks below settle the rest.
+
+| The gateway network needs | What the 3.0.5 SDK offers |
+| --- | --- |
+| A network whose containers' default route leads to an address the sidecar holds | `WslcCreateSessionNetwork` takes a subnet and a gateway address, and `WSLC_NETWORK_FLAG_INTERNAL`; a container can take a fixed address on a network (`WslcContainerNetwork.ipv4Address`). Whether the session's bridge holds the gateway address is not said |
+| A DNS server for each container | No setting: a container uses the session's DNS |
+| `NET_ADMIN` for the sidecar alone | `WslcSetContainerSettingsCapabilityAdditions`; a machine policy can refuse it (`WSLC_E_CAPABILITY_ADDITIONS_DISABLED`) |
+| Forwarding on in the sidecar | No sysctl setting |
+| Fixed interface names and hardware addresses | No setting |
+| nftables in the session's kernel | Not said |
+| The machine's own ports | The session's host name for the host's loopback (`WslcSetSessionSettingsHostLoopback`); the lab reached SQL Server and IIS on the host through it |
+| Published ports | Port mappings on a container, which listen on the host's loopback only (the lab's finding) |
+
+How the session reaches other machines matters too. The session most likely uses WSL's user-mode networking, which carries TCP and UDP through a
+proxy in Windows, rather than a NAT on a Hyper-V switch. Nobody has confirmed it. Inside the session, the sidecar's rules work the same either way;
+the difference shows in the Windows firewall and in what other machines see.
+
+Lab checks on `srv1`, each in a session made as the host service makes it, with the egress image imported and a stand-in service of the
+runtime-deps Alpine image:
+
+1. **The session's network mode.** Before and after the session starts, run `Get-NetAdapter -IncludeHidden | Where-Object Name -like 'vEthernet*'`,
+   `Get-NetNat` and `hnsdiag list networks`. A NAT session adds a `vEthernet` adapter and an HNS network of type NAT; a user-mode session adds
+   neither. In a container, `ip route` and `cat /etc/resolv.conf` show the session's gateway and DNS server; from `dc1`, a listener sees which
+   address a container's connection comes from.
+2. **nftables in the session's kernel.** In the egress image with `NET_ADMIN` added, run
+   `nft add table inet t && nft add set inet t s '{ type ipv4_addr; }' && nft list ruleset`. Then start
+   `dnsmasq --no-daemon --group= --listen-address=<the container's address> --nftset=/example.com/4#inet#t#s --server=/example.com/<the session's DNS>`,
+   ask it from the stand-in with `nslookup example.com <the egress container's address>`, and check that `nft list set inet t s` holds the address.
+3. **Forwarding in the sidecar.** In the same container, `cat /proc/sys/net/ipv4/ip_forward`, then `sysctl -w net.ipv4.ip_forward=1`: does
+   `NET_ADMIN` let the sidecar turn it on in its own namespace?
+4. **A network that routes through a container.** Make a network with `WslcCreateSessionNetwork` and a gateway of `10.250.1.1/24`, then:
+   from inside a container on it, does the session's bridge answer at `10.250.1.1` (`ping -c1 10.250.1.1` before the sidecar starts)? Start the
+   sidecar on it with the fixed address `10.250.1.1`, and a stand-in with none: does the stand-in's `ip route` show `default via 10.250.1.1`, and does
+   a connection from the stand-in leave through the sidecar (`nft add rule ... counter` in the sidecar counts it)? Repeat with
+   `WSLC_NETWORK_FLAG_INTERNAL`: does the stand-in then have no default route at all?
+5. **The DNS server a container asks.** On a network made with `WslcCreateSessionNetwork`, read the stand-in's `/etc/resolv.conf`. If it names
+   Docker's `127.0.0.11`, check whether that server forwards to the address the stand-in's default route leads to (a dnsmasq in the sidecar that logs
+   queries shows it), or to the session's DNS server.
+6. **The machine's ports through the sidecar.** From the sidecar, connect to the loopback host name's address on a port the host listens on (SQL
+   Server on 1433); then from the stand-in through the sidecar, with the sidecar forwarding that port to that address.
+7. **Published ports.** Map a port on the sidecar, forward it in the sidecar to the stand-in, and connect from `srv1` and from `dc1`: the lab found
+   that published ports listen on the host's loopback only.
+8. **A new sidecar.** Remove the sidecar and start a new one on the same address: how long until the stand-in reaches it again? `ip neigh` in the
+   stand-in shows the hardware address it remembers for `10.250.1.1`; on Docker the host keeps that address the same, and the SDK has no setting
+   for it.
+9. **Capability policy.** Whether `NET_ADMIN` is allowed on the lab's machines, and which policy refuses it.
+
+Check 4 decides whether the gateway network can be built on wslc as it is on Docker. Checks 3 and 5 decide what the host has to set up inside the
+sidecar and the services that Docker sets up on Linux.
 
 ## The host folders
 

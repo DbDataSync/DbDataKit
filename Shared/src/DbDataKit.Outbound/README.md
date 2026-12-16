@@ -13,6 +13,9 @@ outbound:
 - **One list per group.** A service keeps its list in its group's state (`GroupOutboundList` in `DbDataKit.Web`), so every instance checks the same list; `OutboundSettings.RefuseInFile` stops the start of a service whose settings file still has an `outbound:` line. The list is a list of `scheme://host[:port]`, and the same form can be read from a file (`OutboundSettings.Load`). The scheme gives the port its default (`http` 80, `https` 443, `ssh` 22, `git` 9418); `tcp` has none, so it needs a port. A host is a name, an address, or `*.suffix` for every name under the suffix (not the suffix itself). A path, a query, a login or an address range (`10.0.0.0/8`) in an entry is refused: an entry names a host and a port.
 - **No list, no limit.** A group without a list connects anywhere. An empty list connects only to the destinations the service adds itself. In a file, a line with no value fails, so an emptied list is never read as either.
 - **Strict.** A value that is not a list, or an entry that is not valid, fails at start naming the file, the line and the entry.
+- **The list alone is a library of its own.** `OutboundList`, `OutboundEntry` and `OutboundSettings` are in `DbDataKit.Outbound.List`, which needs
+  no ASP.NET Core, so the host service reads the same form for its gateway network ([host-service.md](../../../docs/host-service.md#the-gateway-network)).
+  `OutboundList.Items` gives each entry's host, whether it is a wildcard, and its port, for code that enforces the list somewhere else than the gate.
 
 ```csharp
 var list = new GroupOutboundList(new GroupSettings(state)).Load();

@@ -5,6 +5,7 @@
 #   dbdatakit-egress serve    the container's process: waits until the container is stopped
 #   dbdatakit-egress apply    reads the host's settings for the sidecar on standard input, one item a line, and puts them in force:
 #
+#     version 1                                  the version of these settings; the first line, and another version is refused
 #     outside <interface> <address>              the network toward the machine and beyond, and the machine's address on it (its gateway)
 #     host-name <name>                           the name a service reaches the machine's own ports at
 #     service <service> <interface> <addr/bits>  a service's own network; the sidecar takes its gateway address <addr>
@@ -49,11 +50,13 @@ ports_of() { { of allow "$1" | awk '{ print $2 }'; of allow-address "$1" | awk '
 
 apply() {
   mkdir -p "$run"
-  cat > "$run/input"
-  outside="" machine="" host_name="" services=""
+  # the settings are checked whole before they replace the ones in force
+  cat > "$run/input.new"
+  version="" outside="" machine="" host_name="" services=""
   while read -r kind a b c; do
     case "$kind" in
       '') ;;
+      version) version=$a ;;
       outside) name "$a" interface; address "$b" "the machine's address"; outside=$a machine=$b ;;
       host-name) name "$a" "the host name"; host_name=$a ;;
       service) name "$a" service; name "$b" interface; address "$c" "the $a's network"; services="$services $a" ;;
@@ -63,9 +66,11 @@ apply() {
       host|publish) name "$a" service; port "$b" "the $kind port" ;;
       *) fail "'$kind' is not a line apply reads" ;;
     esac
-  done < "$run/input"
+  done < "$run/input.new"
+  [ "$version" = 1 ] || fail "this sidecar reads version 1 of the settings, and the host gave version '$version'; run the egress image of the host's release"
   [ -n "$outside" ] || fail "the input names no outside network"
   [ -n "$host_name" ] || fail "the input names no host name"
+  mv "$run/input.new" "$run/input"
 
   # every connection out leaves through the outside network, whichever network Docker chose for the default route
   ip route replace default via "$machine" dev "$outside"

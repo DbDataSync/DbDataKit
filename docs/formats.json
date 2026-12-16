@@ -422,6 +422,16 @@
       "files": [ { "path": "dist/release_images.py", "sha256": null } ]
     },
     {
+      "id": "egress-settings",
+      "title": "The egress sidecar's settings (what the host service gives `dbdatakit-egress apply` in the sidecar's container on its standard input, version N)",
+      "current": 1,
+      "previous": 1,
+      "status": "open",
+      "note": "written by EgressSidecar.Input (DbDataKit.Host) and read by dist/images/egress/dbdatakit-egress in the egress image, with `network: gateway`. One item a line, words separated by spaces: `version 1` (first; another version is refused naming both), `outside <interface> <machine address>`, `host-name <name>`, `service <service> <interface> <gateway/bits>`, and per service `allow <service> <name or *.suffix> <port>`, `below <service> <name>` (the names under an exact name answer NXDOMAIN), `allow-address <service> <IPv4 address> <port>`, `host <service> <port>` (the machine's own port at the host name) and `publish <service> <port>`. Each value is checked before it reaches nft or dnsmasq; settings that fail the check change nothing. Exit code 0 when the settings are in force, 1 when refused or not applied (the reason on standard error), 2 for a wrong command. Design: docs/host-service.md#the-gateway-network",
+      "version_source": { "file": "Shared/src/DbDataKit.Host/GatewayNetwork.cs", "pattern": "public const int SettingsVersion = (\\d+);" },
+      "files": [ { "path": "Shared/src/DbDataKit.Host/GatewayNetwork.cs", "sha256": null }, { "path": "dist/images/egress/dbdatakit-egress", "sha256": null } ]
+    },
+    {
       "id": "odbc-proxy",
       "title": "The ODBC proxy's protocol (the Arrow Flight calls a caller makes to the ODBC proxy, and the credential a console signs for a caller, version N)",
       "current": 1,

@@ -113,6 +113,13 @@ public static class HostProgram
             await error.WriteLineAsync($"No container platform answers on {settings.Platform}: start Docker (or rootful Podman's socket), or name its socket as `platform` in {path}.");
             return 1;
         }
+        // the gateway network needs a platform that makes its networks as the host asks; the host starts no service on one that cannot, and
+        // status still reports what runs
+        if (command != "status" && settings.Network == HostNetwork.Gateway && await new DockerServiceContainers(docker).GatewayProblemAsync(stop) is { } gatewayProblem)
+        {
+            await error.WriteLineAsync($"{path}: `network` is {HostNetworks.Gateway}, and {gatewayProblem}. Use `network: {HostNetworks.Relay}` on this platform.");
+            return 1;
+        }
         if (command == "check")
         {
             await output.WriteLineAsync($"The settings in {path} are right, and the container platform answers on {settings.Platform}.");

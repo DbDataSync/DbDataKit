@@ -95,7 +95,7 @@ public sealed class DockerServiceContainers(DockerApi api) : IServiceContainers,
     {
         var version = await api.VersionAsync(cancel);
         if (version["Components"] is JsonArray components && components.Any(c => c?["Name"]?.GetValue<string>() == "Podman Engine"))
-            return $"the container platform on {api.SocketPath} is Podman, and the gateway network is built on options of Docker's bridge networks that Podman does not have; use network: relay";
+            return $"the container platform on {api.SocketPath} is Podman, and the gateway network is built on options of Docker's bridge networks that Podman does not have";
         var said = version["ApiVersion"]?.GetValue<string>() ?? "";
         if (!System.Version.TryParse(said, out var apiVersion) || apiVersion < GatewayApiVersion)
             return $"the gateway network needs Docker 28 or later, and the Docker on {api.SocketPath} is {version["Version"]?.GetValue<string>() ?? "of an unknown version"} (API {said})";

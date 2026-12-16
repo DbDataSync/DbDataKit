@@ -27,6 +27,12 @@ public static class GatewayNetwork
     /// <summary>The sidecar's interface on its network toward the machine and beyond.</summary>
     public const string OutsideInterface = "outside";
 
+    /// <summary>
+    /// The version of the settings the host gives the sidecar (<see cref="EgressSidecar.Input"/>), their first line. The sidecar's program refuses
+    /// settings of another version, so a sidecar image of another release fails naming both versions instead of reading them wrongly.
+    /// </summary>
+    public const int SettingsVersion = 1;
+
     /// <summary>The sidecar's program in its image, which puts the host's settings for it in force.</summary>
     public static IReadOnlyList<string> ApplyCommand { get; } = ["dbdatakit-egress", "apply"];
 
@@ -186,7 +192,7 @@ public sealed class EgressSidecar(HostSettings settings, IServiceContainers plat
     public IReadOnlyList<string> DnsOf(HostedService service) => [Address(service.Name).Gateway];
 
     /// <summary>
-    /// What the sidecar is told, one item a line (the program <c>dbdatakit-egress apply</c> in its image reads it): the outside network and the
+    /// What the sidecar is told, one item a line (the program <c>dbdatakit-egress apply</c> in its image reads it): the version, the outside network and the
     /// machine's address there, the name of the machine, each service's network, and each service's list and published ports.
     /// </summary>
     public string Input
@@ -194,6 +200,7 @@ public sealed class EgressSidecar(HostSettings settings, IServiceContainers plat
         get
         {
             var text = new StringBuilder();
+            text.Append("version ").Append(GatewayNetwork.SettingsVersion.ToString(CultureInfo.InvariantCulture)).Append('\n');
             text.Append("outside ").Append(GatewayNetwork.OutsideInterface).Append(' ').Append(Outside.Gateway).Append('\n');
             text.Append("host-name ").Append(GatewayNetwork.MachineName).Append('\n');
             foreach (var service in settings.Services)
