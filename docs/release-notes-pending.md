@@ -1159,3 +1159,12 @@ into the files under it and it could crash. The new files take effect at the pro
   stops the Gateway's start with a message naming it. The answer of `PUT /api/v1/config/server.yaml` has `recorded` (the id of the recorded change) in place of `commit`. What to do:
   delete `config/.git` in the Gateway's data folder before starting the new release (copy it elsewhere first to keep the old history), and read
   the Gateway's history in the console's **History**, under `servers/<instance id>/`. A script that read `commit` from the answer reads `recorded`.
+- **New: a conflict or a secret's value in a server's configuration stops its updates until a person acts.** When a file changed on a server and,
+  differently, in the console's repository since the commit the server holds, or a changed file holds a literal `password`, `certificatePassword`
+  or `signingKey`, the console takes nothing from that server and sends it nothing. The Servers card on **History** shows it in red with the files
+  and commits (never a secret's value), and the console's log, the server's log and the server's `GET /api/v1/config/copy` (`problem`) say the
+  same. **Keep the server's version** and **Keep the console's version** (`POST /api/config/servers/<id>/resolve?keep=server|console`) end a
+  conflict; a secret's value ends when it becomes a reference. What to do: nothing until a server shows one.
+- **New: every instance of a Gateway or Runner group receives its configuration.** The instance the console reaches keeps the part in the group's
+  state, and every other instance takes it within 10 seconds; a Gateway instance keeps its own listen addresses. The Servers card shows a group's
+  instances and how many are behind. What to do: nothing.

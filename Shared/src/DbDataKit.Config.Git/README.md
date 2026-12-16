@@ -29,7 +29,8 @@ beside them:
   "received_at": "2026-12-16T10:00:00Z",
   "from": "console",
   "files": { "server.yaml": "sha256:...", "connections/crm.yaml": "sha256:..." },
-  "changes": [ { "id": "a1b2c3d4e5f6", "message": "Add data source local", "author": { "name": "Ada", "email": "ada@example.com" }, "at": "...", "paths": ["connections/local.yaml"] } ]
+  "changes": [ { "id": "a1b2c3d4e5f6", "message": "Add data source local", "author": { "name": "Ada", "email": "ada@example.com" }, "at": "...", "paths": ["connections/local.yaml"] } ],
+  "problem": null
 }
 ```
 
@@ -37,6 +38,8 @@ beside them:
   now was changed on the machine; the console takes it as such.
 - `digest` is the SHA-256 over every managed file's path and hash, sorted by path. The console compares it with its own part to tell a server behind.
 - `changes` is the journal of changes the server made itself, with their author and message, kept until the console takes them.
+- `problem` is why the console holds the server back (a conflict or a secret's value), as the console sent it with `PUT {"problem": "..."}`
+  (`Report`). The server shows it in its read and log until the console sends a part, which clears it.
 - A path with a part that starts with a dot (`.git`, `.config-copy.json`) or a temporary file of `ConfigFileReplace` is never managed.
 - A manifest of another format is refused with a message naming the file.
 
@@ -44,3 +47,13 @@ beside them:
 `Apply` replaces the managed files with the console's part: it refuses a path outside the roots or with a dot part (400), a file over 1 MiB (413),
 a `basis` that is not the digest of the files now (409), and files the server's own check refuses (422). `ConfigCopyApi` is the HTTP shape both
 servers serve at `/api/v1/config/copy`.
+
+## A group's instances
+
+`GroupConfigCopy` hands the part the console sent to one instance of a group to every other instance, through two settings of the group's
+shared state (`config-copy:part` and `config-copy:instances`, read and written with a compare-and-set). `Share` keeps the part after the console
+put it in place; `Follow`, which each instance runs every 10 seconds, puts a newer part in its own copy and records where the instance stands.
+`ConfigCopyApi` given the group lists every instance (`instances`) and the digest the group's state holds (`group_digest`). An instance that
+never held a part takes the group's; one whose files changed on its machine since its last part keeps them and reports a conflict, unless the
+part was shared with `force` (a person kept the console's version). `Apply` takes an `adjust` function for a value that differs on each machine
+of a group, such as a Gateway instance's listen address; the manifest keeps the hash of the text written, so the adjusted file is not a change.
