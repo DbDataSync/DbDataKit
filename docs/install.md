@@ -79,8 +79,8 @@ the program of the same release writes the same store. Before `dbdatakit-full` i
 extracted to a folder of your own. Every user on the machine can read a machine variable, which is why the password stays in the store.
 
 Do not name the Gateway's database with `dbdatakit-gateway state init` before the Gateway's first start on Windows. That command writes the
-`state:` section into `config\server.yaml` as the administrator, and the Gateway then cannot make its configuration repository in a folder another
-account owns ([The Gateway's configuration repository](#the-gateways-configuration-repository)).
+`state:` section into `config\server.yaml` as the administrator, and the Gateway then cannot write its configuration in a folder another
+account owns.
 
 On Linux, for the Runner, after `install.sh --system` and before the Runner's first start:
 
@@ -243,18 +243,21 @@ console prints ([Pairing](#pairing)).
 
 The host does not yet make the services' logins or store their passwords, and does not yet install itself as a systemd unit ([host-service.md](host-service.md#planned-changes)).
 
-## The Gateway's configuration repository
+## The Gateway's earlier configuration repository
 
-The Gateway keeps its settings in a git repository, the `config` folder of its data folder, which it makes at its first start. Git refuses a repository
-whose folder another account owns. When git refuses `config` for its owner, the Gateway does not start: the start-failure file names the folder, its
-owner, the account the Gateway runs as and the fix. This happens when another account made the folder, for example an administrator's command run
-before the service first started, or a folder copied from another machine.
+The Gateway keeps its settings in the `config` folder of its data folder, as a local copy of its part of the console's configuration
+([DbDataKit/README.md](../DbDataKit/README.md#the-servers-configuration)). A Gateway of an earlier release made that folder a git repository.
+The Gateway still opens such a repository, read only, to show its commits on its **Configuration history** screen, and commits nothing to it.
+
+Git refuses a repository whose folder another account owns. When git refuses `config` for its owner, the Gateway does not start: the start-failure
+file names the folder, its owner, the account the Gateway runs as and the fix. This happens when another account made the folder, for example an
+administrator's command run before the service first started, or a folder copied from another machine.
 
 Example: `C:\ProgramData\DbDataKit\gateway\config` is owned by `CONTOSO\ada`. The start-failure file says: `The configuration repository
 'C:\ProgramData\DbDataKit\gateway\config' cannot be opened: 'C:\ProgramData\DbDataKit\gateway\config' is owned by CONTOSO\ada, and
 NT SERVICE\DbDataGateway, the account this runs as, does not own it, so git refuses the repository. As an administrator, make NT SERVICE\DbDataGateway
 the owner of the folder and what is in it (icacls "C:\ProgramData\DbDataKit\gateway\config" /setowner "NT SERVICE\DbDataGateway" /T /C), then start
-it again.`
+it again.` To drop the old history instead, delete the folder's `.git` folder.
 
 ## One startup sequence
 

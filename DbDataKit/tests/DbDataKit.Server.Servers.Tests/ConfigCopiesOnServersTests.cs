@@ -11,7 +11,7 @@ namespace DbDataKit.Server.Servers.Tests;
 /// this process. The console takes each server's own files into its repository at the first pass and sends them back, so each holds a central commit; a
 /// change committed in the console reaches both; a change made on the Gateway through its API is taken into the repository in the person's name; a
 /// Runner that was down when a change was committed is shown behind and catches up when it is back; and with the console stopped, both start again from
-/// their copies.
+/// their copies. A file with a secret's value written in it is not taken into the repository.
 /// </summary>
 public sealed class ConfigCopiesOnServersTests : IAsyncLifetime
 {
@@ -168,6 +168,21 @@ public sealed class ConfigCopiesOnServersTests : IAsyncLifetime
         Assert.False(StatusOf(runnerId).Behind, StatusOf(runnerId).ToString());
         Assert.Contains("/data/warehouse.duckdb", File.ReadAllText(Path.Combine(runnerDirectory, "connections", "crm.yaml")));
         Assert.Equal(changed, (string?)(await CopyOn(runnerId))["held"]!["commit"]);
+
+        // a connection file written by hand on the Runner with a password in it: the console takes nothing from the Runner and says which file, and
+        // takes it once the password is a reference
+        var handMade = Path.Combine(runnerDirectory, "connections", "billing.yaml");
+        File.WriteAllText(handMade, "schema: connection/1\nname: billing\nengine: postgres\nconnection_string: 'Host=billing.example'\nauth: { mode: sql, user: billing, password: hunter2-literal }\n");
+        await distribution.PassAsync(default);
+        var refused = StatusOf(runnerId);
+        Assert.Contains("connections/billing.yaml at line 5 (password)", refused.Problem, StringComparison.Ordinal);
+        Assert.False(File.Exists(Central(runnerId, "connections/billing.yaml")));
+        Assert.True(File.Exists(handMade));   // the console sent nothing over it
+        File.WriteAllText(handMade, "schema: connection/1\nname: billing\nengine: postgres\nconnection_string: 'Host=billing.example'\nauth: { mode: sql, user: billing, password_secret: env:BILLING_PASSWORD }\n");
+        await distribution.PassAsync(default);
+        Assert.Null(StatusOf(runnerId).Problem);
+        Assert.Contains("env:BILLING_PASSWORD", File.ReadAllText(Central(runnerId, "connections/billing.yaml")));
+        Assert.False(StatusOf(runnerId).Behind, StatusOf(runnerId).ToString());
 
         // the console is stopped: both start again from their copies, which still hold the console's commits and nothing changed by hand
         var expected = (Gateway: StatusOf(gatewayId).Expected, Runner: StatusOf(runnerId).Expected);

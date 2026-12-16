@@ -450,6 +450,16 @@
       "note": "written and read by KerberosAccount (DbDataKit.Kerberos) in the Runner's and the Gateway's secret stores: the name, the account, its principal, realm and domain, the KDCs entered, the key version and encryption types of the keytab, the SPNs, who made it and when, and when the password expires; never a key. A description of another version is refused naming the secret and the version, and says to enter the account's password again, which makes it anew. The keytab beside it (...:keytab, base64) is MIT's keytab file, version 0x502, which the suite does not version (docs/kerberos.md).",
       "version_source": { "file": "Shared/src/DbDataKit.Kerberos/KerberosAccount.cs", "pattern": "public const int FormatVersion = (\\d+);" },
       "files": [ { "path": "Shared/src/DbDataKit.Kerberos/KerberosAccount.cs", "sha256": null } ]
+    },
+    {
+      "id": "config-copy",
+      "title": "A server's local copy of its part of the console's configuration (.config-copy.json beside the files, format: config-copy/N)",
+      "current": 1,
+      "previous": 1,
+      "status": "open",
+      "note": "written and read by LocalConfigCopy (DbDataKit.Config.Git) in the Gateway's config folder and the Runner's connections folder: the console's commit the files are, the digest of the files (sha256 over each path and its hash, sorted), when and from whom they came, each file's hash as it came, and the journal of changes the server made since (id, message, author, time, paths) until the console takes them. A manifest of another format is refused naming the file. The same shape, with the files, is the body of GET and PUT /api/v1/config/copy (ConfigCopyApi). Design: DbDataKit/README.md#the-servers-configuration",
+      "version_source": { "file": "Shared/src/DbDataKit.Config.Git/LocalConfigCopy.cs", "pattern": "public const int Version = (\\d+);" },
+      "files": [ { "path": "Shared/src/DbDataKit.Config.Git/LocalConfigCopy.cs", "sha256": null } ]
     }
   ]
 }

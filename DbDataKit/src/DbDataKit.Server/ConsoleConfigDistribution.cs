@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Text.Json.Nodes;
 using DbDataKit.Config.Git;
+using DbDataKit.Secrets;
 using DbDataKit.Web.Trust;
 using Microsoft.Extensions.Hosting;
 
@@ -98,6 +99,10 @@ public sealed class ConsoleConfigDistribution(ConsoleConfigRepository config, Co
         if (status != 200 || body is not JsonObject read) return Remember(instance, k => k with { Reachable = true, CheckedAt = now, Problem = Said(status, body, $"{instance.Name} answered {status} to the read of its copy.") });
         if (!config.Available) return Remember(instance, k => k with { Reachable = true, CheckedAt = now, Problem = "The console's directory could not be kept as a git repository; the console's log says why." });
 
+        // a secret's value never enters the repository: a server whose files hold one is neither taken nor sent to until the value is a reference,
+        // so its own change is not overwritten either
+        if (LiteralSecret(instance, read) is { } literal) return Remember(instance, k => k with { Reachable = true, CheckedAt = now, Problem = literal });
+
         var held = read["held"] as JsonObject;
         var taken = Take(instance, read, held is null);
 
@@ -164,6 +169,18 @@ public sealed class ConsoleConfigDistribution(ConsoleConfigRepository config, Co
             if (config.CommitAs([.. byHand.Select(Write)], message, new GitAuthor(instance.Name, AddressOf(instance))) is not null) count++;
         }
         return count;
+    }
+
+    /// <summary>The first file of a server that holds a secret's value as a literal, said for the Servers card, or null when none does.</summary>
+    private static string? LiteralSecret(RegisteredInstance instance, JsonObject read)
+    {
+        foreach (var (path, node) in (read["files"] as JsonObject ?? []).OrderBy(f => f.Key, StringComparer.Ordinal))
+        {
+            if (!path.EndsWith(".yaml", StringComparison.OrdinalIgnoreCase) && !path.EndsWith(".yml", StringComparison.OrdinalIgnoreCase)) continue;
+            if (CredentialKeyDetector.FindInYaml((string?)node) is [var (key, line), ..])
+                return $"{instance.Name} holds a secret's value in {path} at line {line} ({key}). Its configuration is not taken or sent until the value is a secret reference (secret:, env:, file: or dpapi:).";
+        }
+        return null;
     }
 
     /// <summary>The address a server's own commits carry: its instance id, never a mailbox.</summary>

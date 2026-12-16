@@ -1142,3 +1142,20 @@ into the files under it and it could crash. The new files take effect at the pro
   in with an account yet. docs/kerberos.md describes the accounts.
 - **Changed: a Gateway group's shared secret store also keeps the Gateway's Kerberos accounts** (`dbdatakit:gateway:kerberos:...`), so every
   instance of the group signs in as an account entered once. What to do: nothing.
+
+## The console keeps every server's configuration
+
+- **Changed: the console's configuration repository holds each Gateway's and Runner's configuration, and each server runs from a local copy of its
+  part.** The repository gains a folder `servers/<instance id>/`: a Gateway's whole `config` folder, and a Runner's `connections/` folder. About 10
+  seconds after the console starts, then every minute and after each change, the console takes what each server changed and sends it its part
+  (`GET` and `PUT /api/v1/config/copy` on the server, called by the console as itself). The server checks the part, writes it, reloads and keeps
+  `.config-copy.json` beside the files. When the console is down, the server starts and runs from the files it holds. **History** in the console
+  has a **Servers** card that shows the commit each server holds, which servers are behind, and **Send now**; `GET /api/config/servers` and
+  `POST /api/config/servers/<id>/send` are the same for administrators. What to do: nothing. The first pass after the upgrade commits each server's
+  files in its name ("its configuration as the console first took it in").
+- **Changed: the Gateway no longer commits to its `config` folder.** A change made through the Gateway's management API is recorded in
+  `.config-copy.json` with the person who made it, and the console commits it into its repository in that person's name. A folder that was a git
+  repository keeps its earlier commits readable on the Gateway's **Configuration history** screen and at `GET /api/v1/config/history`; a new install
+  makes no repository. The answer of `PUT /api/v1/config/server.yaml` has `recorded` (the id of the recorded change) in place of `commit`. What to do:
+  read a Gateway's history since the upgrade in the console's **History**, under `servers/<instance id>/`. A script that read `commit` from the
+  answer reads `recorded`.
