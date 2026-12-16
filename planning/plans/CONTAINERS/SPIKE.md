@@ -311,6 +311,9 @@ raw records and the harness are in the owner's lab folder (`results-2026-12-15/w
 - **3.1.0 does not fix the stuck session after a kill (S04), the session end that does not return (S25), `wsl --shutdown` leaving the session
   running, or a container taking more memory than the session has.** Three repetitions or five are too few to say that the S25 rate rose.
 - The S04 runs that hang leave the old session's `vmwp.exe` alive and WSLService unable to stop; a restart of Windows frees it, as on 3.0.5.
+- **A soak on 3.1.0 ran 4.8 hours before it was stopped for other lab work (S24).** 291 samples, one a minute, with no S04: none went unanswered, the
+  session stayed at generation 1 with both containers running, the VM's memory stayed between 634 and 720 MB, and the clock difference between the
+  containers and the host stayed between -348 and -153 ms. A 24-hour soak was planned and has not been done.
 
 ## What this means for the host service (from the lab)
 
