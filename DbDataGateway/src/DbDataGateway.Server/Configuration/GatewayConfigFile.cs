@@ -120,6 +120,19 @@ public static class GatewayConfigFile
     }
 
     /// <summary>
+    /// The message for a configuration folder that an earlier release made a git repository of (its <c>.git</c> folder), or null when it is none. The
+    /// console's configuration repository keeps the Gateway's configuration and its history now; the old repository is not read and not converted, so
+    /// the server stops until its <c>.git</c> folder is deleted. Design: DbDataKit/README.md#the-servers-configuration
+    /// </summary>
+    public static string? EarlierRepositoryMessage(string dataDirectory)
+    {
+        var git = Path.Combine(DirectoryIn(dataDirectory), ".git");
+        if (!Directory.Exists(git) && !File.Exists(git)) return null;
+        return $"'{git}' is the configuration history of an earlier release, which this release does not read: the console keeps the Gateway's " +
+               "configuration and its history now. Delete that .git folder (copy it elsewhere first to keep the old history), then start the Gateway again.";
+    }
+
+    /// <summary>
     /// Adds the configuration directory to a builder that already has the host's sources, then the environment variables and the command line again so they still win.
     /// </summary>
     public static void AddDataDirectory(IConfigurationBuilder configuration, string dataDirectory, string[] args)

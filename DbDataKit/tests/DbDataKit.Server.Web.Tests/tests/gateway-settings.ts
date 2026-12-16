@@ -78,7 +78,6 @@ export async function mockSettings(page: Page): Promise<SettingsMock> {
       const restart = keys.filter((k) => ['modules', 'views', 'tls'].includes(k))
       return json(route, { version: `v${version}`, changed: keys, restart_keys: restart, restart_needed: restart.length > 0, recorded: keys.length > 0 ? RECORDED : null, diagnostics: [] })
     }
-    if (tail === 'config/history') return json(route, { commits: [] })
     return json(route, { error: 'There is no such call.' }, 404)
   })
   return { sent, file: () => file, refuseNextAsStale: () => { stale = true } }

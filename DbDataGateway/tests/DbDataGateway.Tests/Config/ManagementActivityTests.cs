@@ -335,41 +335,24 @@ public sealed partial class ManagementTests
     }
 
     [Fact]
-    public async Task A_folder_that_was_the_Gateways_own_repository_keeps_its_history_readable_and_a_change_now_is_recorded_for_the_console()
+    public async Task A_change_made_on_the_Gateway_is_recorded_for_the_console_in_the_persons_name()
     {
-        // a folder from before the console kept the configuration: the Gateway's own repository, with its first commit
         Write("connections/scratch.yaml", Scratch("scratch"));
-        Write("gateway/auth.yaml", $"jwt:\n  signingKey: {Sentinel}-jwt\n  audience: api://x\n  mappings: [ {{ claim: c, value: v, dataSources: ['*'] }} ]\n");   // as the start writes it
-        var earlier = new DbDataKit.Config.Git.GitCommitService(ConfigDirectory);
-        earlier.CommitChanges([.. Directory.EnumerateFiles(ConfigDirectory, "*.yaml", SearchOption.AllDirectories)], "Configuration as found", new DbDataKit.Config.Git.GitAuthor("dbdatakit-gateway", "dbdatakit-gateway@local.invalid"));
         await StartAsync();
         var server = await PairAsync();
         var view = await IdentitiesAsync(server);
         await CallAsync(server, HttpMethod.Put, "/api/v1/auth", ServerRole.Admin, JsonSerializer(new { allow_pass_through = false, expected_version = (string)view["auth_version"]! }));
 
-        // the earlier history is read as it was; the change made now is not committed to it
-        var commits = JsonNode.Parse(await (await CallAsync(server, HttpMethod.Get, "/api/v1/config/history", ServerRole.Admin)).Content.ReadAsStringAsync())!["commits"]!.AsArray();
-        Assert.Equal(["Configuration as found"], commits.Select(c => (string)c!["message"]!).ToList());
-
-        // the first commit holds the files as they were found, with the secrets in them masked
-        var initial = JsonNode.Parse(await (await CallAsync(server, HttpMethod.Get, $"/api/v1/config/history/{(string)commits[0]!["sha"]!}", ServerRole.Admin)).Content.ReadAsStringAsync())!;
-        var auth = initial["changes"]!.AsArray().Single(c => ((string)c!["path"]!).EndsWith("auth.yaml"))!;
-        Assert.Equal("added", (string)auth["kind"]!);
-        Assert.Contains("signingKey: ********", (string)auth["after"]!);
-        Assert.DoesNotContain(Sentinel, initial.ToJsonString());
-
-        // the change is recorded in the local copy, in the person's name, with the file's new text for the console to take; the folder's .git is never part of it
+        // the change is recorded in the local copy, in the person's name, with the file's new text for the console to take
         var copy = JsonNode.Parse(await (await CallAsync(server, HttpMethod.Get, "/api/v1/config/copy", ServerRole.Admin)).Content.ReadAsStringAsync())!;
         Assert.Null(copy["held"]);
         var change = copy["changes"]!.AsArray().Single(c => (string)c!["message"]! == "Set pass-through off")!;
         Assert.Equal("Ada", (string)change["author"]!["name"]!);
         Assert.Equal(["gateway/auth.yaml"], change["paths"]!.AsArray().Select(p => (string)p!).ToList());
         Assert.Contains("allowPassThrough: false", (string)copy["files"]!["gateway/auth.yaml"]!);
-        Assert.DoesNotContain(copy["files"]!.AsObject(), f => f.Key.StartsWith(".git", StringComparison.Ordinal));
 
-        Assert.Equal(HttpStatusCode.NotFound, (await CallAsync(server, HttpMethod.Get, "/api/v1/config/history/0000000", ServerRole.Admin)).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await CallAsync(server, HttpMethod.Get, "/api/v1/config/history/not-a-sha", ServerRole.Admin)).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await CallAsync(server, HttpMethod.Get, "/api/v1/config/history", ServerRole.Viewer)).StatusCode);
+        // the Gateway keeps no history of its own: the console's repository has it
+        Assert.Equal(HttpStatusCode.NotFound, (await CallAsync(server, HttpMethod.Get, "/api/v1/config/history", ServerRole.Admin)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await CallAsync(server, HttpMethod.Get, "/api/v1/config/copy", ServerRole.Viewer)).StatusCode);
     }
 

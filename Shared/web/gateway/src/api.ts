@@ -5,7 +5,7 @@ import type { AccessCoverage, AccessExplanation, AccessRulesAnswer } from './acc
 import type { CacheOverview } from './cacheTypes'
 import type { ReplayResult, RunDetail, RunResult, RunRow, SavedQueryRow, SavedQueryVersionRow } from './runTypes'
 import type {
-  AdoptAnswer, DefinitionDescription, ExportComponentState, PruneAnswer, SemanticCatalogView, EntityModelDetail, EntityModelRow, SemanticModelDetail, SemanticModelRow, AppApprovals, AppCheck, AppDomainCheck, AppDetail, AppInstances, AppsList, NavigationSetRow, ServerClient, CertificateInfo, JwtMapping, CommitDiff, CommitRow, DataSourceFile, DataSourceSummary, FailureRow, Identities, Limits, NotificationRow, Overview, HostNameList, HostNamesAnswer, QueryRow, SecretWritten, SecretsList, ServerSettings, SettingsCheck, SettingsEdit, SettingsWritten, SessionRow, TestResult, WriteDataSourceResult,
+  AdoptAnswer, DefinitionDescription, ExportComponentState, PruneAnswer, SemanticCatalogView, EntityModelDetail, EntityModelRow, SemanticModelDetail, SemanticModelRow, AppApprovals, AppCheck, AppDomainCheck, AppDetail, AppInstances, AppsList, NavigationSetRow, ServerClient, CertificateInfo, JwtMapping, DataSourceFile, DataSourceSummary, FailureRow, Identities, Limits, NotificationRow, Overview, HostNameList, HostNamesAnswer, QueryRow, SecretWritten, SecretsList, ServerSettings, SettingsCheck, SettingsEdit, SettingsWritten, SessionRow, TestResult, WriteDataSourceResult,
 } from './types'
 
 const v1 = '/api/v1'
@@ -187,9 +187,5 @@ export const gatewayApi = {
     explain: (query: Record<string, string | string[]>) => request<AccessExplanation>(`${v1}/access/explain?${queryText(query)}`),
     coverage: (model: string, dataset?: string) => request<AccessCoverage>(`${v1}/access/coverage?${queryText({ model, ...(dataset ? { dataset } : {}) })}`),
     rotateMaskKey: () => request<{ rotated: boolean; cleared: number }>(`${v1}/access/mask-key/rotate`, { method: 'POST' }),
-  },
-  history: {
-    list: () => request<{ commits: CommitRow[] }>(`${v1}/config/history`).then((r) => r.commits),
-    commit: (sha: string) => request<CommitDiff>(`${v1}/config/history/${enc(sha)}`),
   },
 }

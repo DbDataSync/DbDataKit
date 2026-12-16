@@ -46,7 +46,7 @@ and runs from it while the console is down ([DbDataKit/README.md](../DbDataKit/R
 
 | What | Where | Who writes it | Backed up by |
 | --- | --- | --- | --- |
-| `config/`: `server.yaml` (listeners, modules, authentication, the `state:` section) and the data sources and other files the Gateway reads; `.config-copy.json`, the console's commit the files are | data folder, a local copy of `servers/<instance id>/` of the console's repository | the console, which sends the part after each change; an administrator through the management API or by hand, and `state init`, each change recorded for the console to take | the console's repository; a folder that was a git repository of its own keeps its earlier commits |
+| `config/`: `server.yaml` (listeners, modules, authentication, the `state:` section) and the data sources and other files the Gateway reads; `.config-copy.json`, the console's commit the files are | data folder, a local copy of `servers/<instance id>/` of the console's repository | the console, which sends the part after each change; an administrator through the management API or by hand, and `state init`, each change recorded for the console to take | the console's repository |
 | `group/connections/`: the data sources the group publishes, written from the state by each instance | data folder | each instance | made again from the state |
 | The secret store (`secrets/`): the group's key, the password of its certificates, the secrets the console or a publishing client stored | volume | the Gateway; `PUT /api/v1/secrets/<name>` through the console; `secret set` on the machine | nothing |
 | `dbdatagateway-selfsigned.pfx`, `.cer`, and `dbdatagateway-public-selfsigned.pfx` for the names of its host-name list | volume | the Gateway | nothing |

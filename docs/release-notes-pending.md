@@ -1154,8 +1154,8 @@ into the files under it and it could crash. The new files take effect at the pro
   `POST /api/config/servers/<id>/send` are the same for administrators. What to do: nothing. The first pass after the upgrade commits each server's
   files in its name ("its configuration as the console first took it in").
 - **Changed: the Gateway no longer commits to its `config` folder.** A change made through the Gateway's management API is recorded in
-  `.config-copy.json` with the person who made it, and the console commits it into its repository in that person's name. A folder that was a git
-  repository keeps its earlier commits readable on the Gateway's **Configuration history** screen and at `GET /api/v1/config/history`; a new install
-  makes no repository. The answer of `PUT /api/v1/config/server.yaml` has `recorded` (the id of the recorded change) in place of `commit`. What to do:
-  read a Gateway's history since the upgrade in the console's **History**, under `servers/<instance id>/`. A script that read `commit` from the
-  answer reads `recorded`.
+  `.config-copy.json` with the person who made it, and the console commits it into its repository in that person's name. The Gateway's
+  **Configuration history** screen and `GET /api/v1/config/history` are gone, and a `config` folder that holds a `.git` folder of an earlier release
+  stops the Gateway's start with a message naming it. The answer of `PUT /api/v1/config/server.yaml` has `recorded` (the id of the recorded change) in place of `commit`. What to do:
+  delete `config/.git` in the Gateway's data folder before starting the new release (copy it elsewhere first to keep the old history), and read
+  the Gateway's history in the console's **History**, under `servers/<instance id>/`. A script that read `commit` from the answer reads `recorded`.

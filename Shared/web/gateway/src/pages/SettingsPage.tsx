@@ -276,7 +276,7 @@ export function SettingsPage() {
 
   if (!isAdmin) return <GatewayShell crumbs={[{ label: 'Server settings', heading: true }]}><div className="pane"><div className="empty">This screen is for administrators.</div></div></GatewayShell>
   return (
-    <GatewayShell crumbs={[{ label: 'Configuration history', to: '/config' }, { label: 'Server settings', heading: true }]}>
+    <GatewayShell crumbs={[{ label: 'Server settings', heading: true }]}>
       <SettingsView
         loading={file.isPending} loadError={file.error ? (file.error instanceof Error ? file.error.message : String(file.error)) : null}
         text={text} dirty={dirty} masked={file.data?.masked ?? false} tab={tab}

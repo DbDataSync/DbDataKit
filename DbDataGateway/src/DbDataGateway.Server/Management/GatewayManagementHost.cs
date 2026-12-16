@@ -163,9 +163,6 @@ public static class GatewayManagementHost
         // records the changes it makes itself for the console to take into the central repository.
         // Design: DbDataKit/README.md#the-servers-configuration
         var copy = new LocalConfigCopy(configDirectory, [""]);
-        // A folder that was the Gateway's own git repository keeps its history readable (the commits made before the console kept the configuration);
-        // nothing is committed to it any more. A folder another account owns stops the start naming the folder, its owner and the fix.
-        var git = GitCommitService.IsRepositoryAt(configDirectory) ? new GitRepositoryOwnership().Open(configDirectory) : null;
         // the data sources need the management object's validation, and it needs them to route to: made in two steps
         GatewayDataSources? dataSources = null;
         // while in maintenance the instance's own row in the state stops being refreshed, so a move's comparison against the source sees no change in it (plan 29b C06)
@@ -232,7 +229,7 @@ public static class GatewayManagementHost
         var identityAdmin = options.Identity.Enabled
             ? new DbDataKit.Identity.IdentityAdminApi(app.Services.GetRequiredService<DbDataKit.State.StateDatabase>(), GatewayIdentityModule.PublicUrlOf(options, app.Services.GetRequiredService<GatewayHostNames>()).AbsoluteUri, new DbDataKit.Identity.AccessTokenPolicy(options.Identity.AccessTokenMaxDays))
             : null;
-        management = new GatewayManagement(configuration, configDirectory, instanceId, GatewayHost.Version, dataSources, identities, activity, certificate, git,
+        management = new GatewayManagement(configuration, configDirectory, instanceId, GatewayHost.Version, dataSources, identities, activity, certificate,
             new GatewaySecrets(app.Services.GetRequiredService<GroupSecretStore>() is { Enabled: true } group ? group : SecretsRuntime.OpenStore(options), audit, references: dataSources.References), files.Codes(),
             semanticModels,
             pairedClients: clients.All,

@@ -246,22 +246,6 @@ console prints ([Pairing](#pairing)).
 
 The host makes each service's login and stores its password, and `install.sh` installs the host as a systemd unit ([host-service.md](host-service.md#the-state-database)).
 
-## The Gateway's earlier configuration repository
-
-The Gateway keeps its settings in the `config` folder of its data folder, as a local copy of its part of the console's configuration
-([DbDataKit/README.md](../DbDataKit/README.md#the-servers-configuration)). A Gateway of an earlier release made that folder a git repository.
-The Gateway still opens such a repository, read only, to show its commits on its **Configuration history** screen, and commits nothing to it.
-
-Git refuses a repository whose folder another account owns. When git refuses `config` for its owner, the Gateway does not start: the start-failure
-file names the folder, its owner, the account the Gateway runs as and the fix. This happens when another account made the folder, for example an
-administrator's command run before the service first started, or a folder copied from another machine.
-
-Example: `C:\ProgramData\DbDataKit\gateway\config` is owned by `CONTOSO\ada`. The start-failure file says: `The configuration repository
-'C:\ProgramData\DbDataKit\gateway\config' cannot be opened: 'C:\ProgramData\DbDataKit\gateway\config' is owned by CONTOSO\ada, and
-NT SERVICE\DbDataGateway, the account this runs as, does not own it, so git refuses the repository. As an administrator, make NT SERVICE\DbDataGateway
-the owner of the folder and what is in it (icacls "C:\ProgramData\DbDataKit\gateway\config" /setowner "NT SERVICE\DbDataGateway" /T /C), then start
-it again.` To drop the old history instead, delete the folder's `.git` folder.
-
 ## One startup sequence
 
 Every server's `server run` (as a service or not) runs the same steps before it serves anything, from one shared library, on Windows and Linux: settle the

@@ -80,8 +80,6 @@ export interface LimitRow { data_source: string; max_concurrent_queries: number;
 export interface Limits { data_sources: LimitRow[]; login_throttle: { max_failed_logins: number; lockout_minutes: number; held: { client: string; user: string; failures: number; locked_until: string | null }[] } }
 export interface FailureRow { at: string; data_source: string; kind: string; code: string | null; engine: string | null; message: string }
 export interface NotificationRow { id: number; kind: string; created: string; message: string }
-export interface CommitRow { sha: string; message: string; author: string; email: string; when: string }
-export interface CommitDiff { sha: string; message: string; truncated: boolean; changes: { path: string; kind: string; before: string | null; after: string | null }[] }
 
 // ---- Apps (plan 26, AP24): what the Gateway's /api/v1/apps, /app-instances, /app-navigation and /app-approvals answer ----
 

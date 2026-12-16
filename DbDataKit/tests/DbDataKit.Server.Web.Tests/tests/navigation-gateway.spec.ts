@@ -17,9 +17,9 @@ const groups: [string, [string, string][]][] = [
   ['', [['Overview', 'rail-overview']]],
   ['Serving', [['Data sources', 'rail-data-sources'], ['Models', 'rail-models'], ['Saved queries', 'rail-saved-queries'], ['Apps', 'rail-apps'], ['Result cache', 'rail-cache']]],
   ['Access', [['Access rules', 'rail-access'], ['Users and sign-in', 'rail-identities'], ['Identity home', 'rail-identity-home'], ['Publishers', 'rail-trust'], ['Secrets', 'rail-secrets']]],
-  ['Server', [['Certificate', 'rail-tls'], ['Activity', 'rail-activity'], ['Server settings', 'rail-settings'], ['Configuration history', 'rail-config']]],
+  ['Server', [['Certificate', 'rail-tls'], ['Activity', 'rail-activity'], ['Server settings', 'rail-settings']]],
 ]
-const adminOnly = new Set(['rail-data-sources', 'rail-identities', 'rail-identity-home', 'rail-secrets', 'rail-tls', 'rail-activity', 'rail-settings', 'rail-config'])
+const adminOnly = new Set(['rail-data-sources', 'rail-identities', 'rail-identity-home', 'rail-secrets', 'rail-tls', 'rail-activity', 'rail-settings'])
 
 /** The test Gateway's id in this console: the one paired already, or paired now with a new code. */
 async function testGateway(request: APIRequestContext): Promise<string> {

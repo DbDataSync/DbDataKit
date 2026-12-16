@@ -181,7 +181,7 @@ folders it runs from (`LocalConfigCopy` and `ConfigCopyApi` of `Shared/src/DbDat
 that answers 404 to the read keeps no copy, and the console leaves it alone.
 
 The server keeps a file `.config-copy.json` beside its files. It records the central commit the files are, their digest, and each file's hash as
-it came. A file or folder whose name starts with a dot, such as an earlier `.git`, is never part of the copy.
+it came. A file or folder whose name starts with a dot, such as `.config-copy.json` itself, is never part of the copy.
 
 How a change travels:
 
@@ -211,8 +211,8 @@ change to `servers/<id>/connections/crm.yaml`; the Servers card on **History** s
 When it is back, the next pass sends the part and it is up to date. `POST /api/config/servers/<id>/send` makes a pass over one server at once
 (the **Send now** button). **History** of one server's part is the history narrowed to `servers/<instance id>/`.
 
-A Gateway whose `config` folder was its own git repository keeps that folder's commits readable on its **Configuration history** screen and at
-`GET /api/v1/config/history`. Nothing is committed to that repository any more; the console's history has every change since.
+A Gateway whose `config` folder holds a `.git` folder, made by an earlier release, does not start. Its startup-failure message names the `.git`
+folder: delete it, after copying it elsewhere if you want the old history, and start the Gateway again.
 
 The console sends each part to the address it paired with. Instances of a Gateway or Runner group behind one address keep their own folders, and
 the console reaches only the instance that answers there.

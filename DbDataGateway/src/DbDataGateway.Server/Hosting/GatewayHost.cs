@@ -45,9 +45,10 @@ public static class GatewayHost
                 // A Windows service starts in System32; settings and the worker are found relative to the executable.
                 ContentRootPath = AppContext.BaseDirectory,
             });
-            // The settings live in the data directory's config folder (Configuration/GatewayConfigFile.cs). The file of earlier releases is refused.
+            // The settings live in the data directory's config folder (Configuration/GatewayConfigFile.cs). The file of earlier releases and the folder's git repository of earlier releases are refused.
             var dataDirectory = GatewayConfigFile.ResolveDataDirectory(args);
             if (GatewayConfigFile.LegacyFileMessage(dataDirectory) is { } legacy) throw new GatewayConfigException(legacy, []);
+            if (GatewayConfigFile.EarlierRepositoryMessage(dataDirectory) is { } repository) throw new GatewayConfigException(repository, []);
             GatewayConfigFile.AddDataDirectory(builder.Configuration, dataDirectory, args);
         }
         catch (Exception ex) when (ex is InvalidDataException or FormatException)

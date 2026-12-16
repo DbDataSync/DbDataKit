@@ -142,10 +142,6 @@ test('first run: invitation, passkey, sign-in, users, servers', async ({ page, c
   await expect(page.getByTestId('gateway-activity')).toBeVisible()
   await expect(page.getByTestId('lockouts-table')).toContainText('Nobody is locked out.')
 
-  // The mapping made above is a commit by the person who made it.
-  await page.getByTestId('rail-config').click()
-  await expect(page.getByTestId('commits-table').locator('[data-testid^="commit-"]').first()).toBeVisible()
-
   await page.getByTestId('rail-instances').click()
 
   // E05, the Connections view: the Gateway's data sources are listed, and one is copied on the same Gateway under another name (a copy to or from a Sync server went with the Sync server, plan 33 SC23). The target reads

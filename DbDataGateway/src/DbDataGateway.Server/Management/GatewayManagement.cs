@@ -29,7 +29,7 @@ public sealed record ManagementResult(int Status, JsonNode Body)
 /// </list>
 /// A secret is never part of an answer: the settings are shown the way <c>config show</c> shows them, and the sentinel test puts a value in every place a secret can be and looks for it in every answer.
 /// </summary>
-public sealed partial class GatewayManagement(IConfigurationRoot configuration, string configDirectory, string instanceId, string version, GatewayDataSources? dataSources = null, GatewayIdentities? identities = null, GatewayActivity? activity = null, GatewayCertificate? certificate = null, DbDataKit.Config.Git.GitCommitService? git = null, GatewaySecrets? secrets = null, IPairingCodeStore? pairingCodes = null, GatewaySemanticModels? semanticModels = null, Func<IReadOnlyList<PairedClient>>? pairedClients = null, DbDataKit.Identity.IdentityAdminApi? identityAdmin = null, GatewayEntityModels? entityModels = null, DbDataKit.State.Api.StateManagement? stateApi = null, GatewayApps? apps = null, GatewayViewsManagement? views = null, IAuditLog? audit = null, GatewayServerSettings? serverSettings = null, GatewayUserQueries? userQueries = null, GatewaySemanticRuns? semanticRuns = null, GatewayLineage? lineage = null, GatewayDefinitionsManagement? definitions = null, GatewayCacheManagement? cache = null, GatewayExportManagement? export = null, GatewayAccessManagement? accessKeys = null, GatewayHostNamesManagement? hostNames = null, GatewayKerberosAccounts? kerberos = null, DbDataKit.Config.Git.LocalConfigCopy? copy = null, Action? reload = null)
+public sealed partial class GatewayManagement(IConfigurationRoot configuration, string configDirectory, string instanceId, string version, GatewayDataSources? dataSources = null, GatewayIdentities? identities = null, GatewayActivity? activity = null, GatewayCertificate? certificate = null, GatewaySecrets? secrets = null, IPairingCodeStore? pairingCodes = null, GatewaySemanticModels? semanticModels = null, Func<IReadOnlyList<PairedClient>>? pairedClients = null, DbDataKit.Identity.IdentityAdminApi? identityAdmin = null, GatewayEntityModels? entityModels = null, DbDataKit.State.Api.StateManagement? stateApi = null, GatewayApps? apps = null, GatewayViewsManagement? views = null, IAuditLog? audit = null, GatewayServerSettings? serverSettings = null, GatewayUserQueries? userQueries = null, GatewaySemanticRuns? semanticRuns = null, GatewayLineage? lineage = null, GatewayDefinitionsManagement? definitions = null, GatewayCacheManagement? cache = null, GatewayExportManagement? export = null, GatewayAccessManagement? accessKeys = null, GatewayHostNamesManagement? hostNames = null, GatewayKerberosAccounts? kerberos = null, DbDataKit.Config.Git.LocalConfigCopy? copy = null, Action? reload = null)
 {
     /// <summary>The Gateway's lineage graph as the cache maps a data change to what it serves (24a UC13); null when the lineage is not wired.</summary>
     public DbDataKit.Lineage.LineageGraph? BuildLineage() => lineage?.Build(readers: false, out _);
@@ -84,12 +84,7 @@ public sealed partial class GatewayManagement(IConfigurationRoot configuration, 
                 return serverSettings is null ? ManagementResult.Problem(404, "There is no such call.") : await serverSettings.HandleAsync(method, route, body, caller, cancellationToken);
             case ("GET" or "PUT", Prefix + "/config/copy") when copy is not null:
                 return caller.Holds(ServerRole.Admin) ? CopyCall(method, body, caller) : Denied(ServerRole.Admin);
-            case ("GET", Prefix + "/config/history"):
-                return caller.Holds(ServerRole.Admin) ? History(int.TryParse(query["limit"], out var limit) ? Math.Clamp(limit, 1, 200) : 50) : Denied(ServerRole.Admin);
         }
-
-        if (method == "GET" && route.StartsWith(Prefix + "/config/history/", StringComparison.Ordinal))
-            return caller.Holds(ServerRole.Admin) ? Commit(route[(Prefix + "/config/history/").Length..]) : Denied(ServerRole.Admin);
 
         if (route == DbDataKit.Identity.IdentityAdminApi.Prefix || route.StartsWith(DbDataKit.Identity.IdentityAdminApi.Prefix + "/", StringComparison.Ordinal))
         {
@@ -230,44 +225,6 @@ public sealed partial class GatewayManagement(IConfigurationRoot configuration, 
         }
     }
 
-    // ---- history ----
-
-    private ManagementResult History(int limit)
-    {
-        if (git is null) return ManagementResult.Ok(new JsonObject { ["commits"] = new JsonArray() });
-        return ManagementResult.Ok(new JsonObject
-        {
-            ["commits"] = new JsonArray([.. git.GetHistory("", limit).Select(c => (JsonNode)new JsonObject
-            {
-                ["sha"] = c.Sha, ["message"] = c.Message, ["author"] = c.AuthorName, ["email"] = c.AuthorEmail, ["when"] = c.WhenUtc,
-            })]),
-        });
-    }
-
-    private ManagementResult Commit(string sha)
-    {
-        if (git is null || sha.Length < 7 || !sha.All(char.IsAsciiHexDigit)) return ManagementResult.Problem(404, "There is no such commit.");
-        try
-        {
-            var diff = git.GetCommitDiff("", sha);
-            return ManagementResult.Ok(new JsonObject
-            {
-                ["sha"] = diff.Sha, ["message"] = diff.Message, ["truncated"] = diff.Truncated,
-                ["changes"] = new JsonArray([.. diff.Changes.Select(c => (JsonNode)new JsonObject
-                {
-                    ["path"] = c.Path, ["kind"] = c.Kind.ToString().ToLowerInvariant(), ["before"] = c.Before is null ? null : Redact(c.Before), ["after"] = c.After is null ? null : Redact(c.After),
-                })]),
-            });
-        }
-        catch (DbDataKit.Config.Git.GitCommitNotFoundException) { return ManagementResult.Problem(404, "There is no such commit."); }
-    }
-
-    /// <summary>A password hash, a signing key and a certificate password are not shown, in a diff any more than anywhere else: the line says that the value is there, and that it changed.</summary>
-    internal static string Redact(string text) => SecretLine().Replace(text, "${key}${sep}********");
-
-    [System.Text.RegularExpressions.GeneratedRegex(@"(?<key>\b(?:passwordHash|signingKey|certificatePassword)\b)(?<sep>\s*:\s*)(?:'[^']*'|""[^""]*""|[^,}\r\n]+)", System.Text.RegularExpressions.RegexOptions.IgnoreCase)]
-    private static partial System.Text.RegularExpressions.Regex SecretLine();
-
     private JsonObject About() => new() { ["product"] = "dbdatakit-gateway", ["version"] = version, ["instance_id"] = instanceId, ["api_version"] = ManagementApi.Version };
 
     private JsonObject Config()
@@ -346,7 +303,7 @@ public sealed partial class GatewayManagement(IConfigurationRoot configuration, 
         name is "server.yaml" or "gateway/auth.yaml" or "gateway/users.yaml"
         || (name.StartsWith("connections/", StringComparison.Ordinal) && name.EndsWith(".yaml", StringComparison.Ordinal) && name["connections/".Length..] is { Length: > 5 } stem && !stem.Contains('/') && !stem.Contains('\\') && !stem.Contains(".."));
 
-    /// <summary>Copies the files of the layout and nothing else. The folder is a git repository, whose objects are read-only files that Windows will not delete again, and validation reads none of it.</summary>
+    /// <summary>Copies the files of the layout and nothing else: validation reads nothing else in the folder.</summary>
     private static void CopyDirectory(string from, string to)
     {
         foreach (var file in Directory.EnumerateFiles(from, "*", SearchOption.AllDirectories))
