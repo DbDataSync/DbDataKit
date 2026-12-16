@@ -1,8 +1,7 @@
-using DbDataKit.Containers.Spike.Probe;
 
-namespace DbDataKit.Containers.Spike.Tests;
+namespace DbDataKit.Kerberos.Tests;
 
-public class SrvTests
+public class DnsSrvTests
 {
     // An answer to _ldap._tcp.example.com SRV with two records; the second target's domain points back into the question (compression).
     private static byte[] Answer(int rcode = 0)
@@ -29,24 +28,19 @@ public class SrvTests
     [Fact]
     public void Srv_records_are_read_with_their_targets_and_ports()
     {
-        var records = Net.ParseSrv(Answer());
-        Assert.Equal([new Net.SrvRecord("dc1.example.com", 389, 0, 100), new Net.SrvRecord("dc2.example.com", 3268, 0, 100)], records);
+        var records = DnsSrv.ParseSrv(Answer());
+        Assert.Equal([new DnsSrv.SrvRecord("dc1.example.com", 389, 0, 100), new DnsSrv.SrvRecord("dc2.example.com", 3268, 0, 100)], records);
     }
 
     [Fact]
     public void A_name_the_server_does_not_know_says_so() =>
-        Assert.Contains("no such name", Assert.Throws<InvalidDataException>(() => Net.ParseSrv(Answer(rcode: 3))).Message);
+        Assert.Contains("no such name", Assert.Throws<InvalidDataException>(() => DnsSrv.ParseSrv(Answer(rcode: 3))).Message);
 
     [Fact]
     public void A_query_asks_for_the_name_label_by_label_with_recursion()
     {
-        var query = Net.Query("_kerberos._tcp.example.com", 33);
+        var query = DnsSrv.Query("_kerberos._tcp.example.com", 33);
         Assert.Equal(0x01, query[2]);
         Assert.Equal(Labels("_kerberos", "_tcp", "example", "com").Concat(new byte[] { 0, 33, 0, 1 }), query[12..]);
     }
-
-    [Fact]
-    public void A_binary_sid_reads_as_text() =>
-        Assert.Equal("S-1-5-21-1004336348-1177238915-682003330-512",
-            Sids.ToText(Convert.FromHexString("010500000000000515000000dcf4dc3b833d2b46828ba62800020000")));
 }

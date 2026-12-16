@@ -212,6 +212,18 @@ The spike's Kerberos checks run against this domain in CI (`Shared/tests/DbDataK
 check). SQL Server is not part of the domain: SQL Server on Linux signs in with Active Directory only after a keytab and an `mssql-conf` setup of its
 own.
 
+The Kerberos library's tests (`Shared/tests/DbDataKit.Kerberos.Tests`) sign in to this domain when its variables are set: a keytab the library makes
+from `svc-dbdatakit`'s password must be accepted by MIT's `kinit -k`, and the key version the library reads must be the one in the domain's service
+ticket for `HTTP/app.dbkit.test`. They need MIT's tools on the machine (`apt-get install krb5-user`). Without the variables or the tools, these tests
+skip. With `DBDATAKIT_TEST_REQUIRE_SAMBA_AD=true` they fail instead, which is how the Shared CI job `kerberos-domain` runs them:
+
+```
+testenv/samba-ad/fill-on-host.sh            # in a cloud session, where apt is refused inside Docker builds
+DBDATAKIT_TEST_PULL=false testenv/testenv.sh up samba-ad
+eval "$(testenv/testenv.sh env)"
+cd Shared && DBDATAKIT_TEST_REQUIRE_SAMBA_AD=true dotnet test --project tests/DbDataKit.Kerberos.Tests
+```
+
 ## The test domain on a KVM machine
 
 `testenv/windows-domain/` builds an Active Directory domain of Windows Server 2025 VMs on a Linux machine with KVM: a domain controller and a

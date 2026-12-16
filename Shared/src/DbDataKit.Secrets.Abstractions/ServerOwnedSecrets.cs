@@ -1,8 +1,9 @@
 namespace DbDataKit.Secrets;
 
 /// <summary>
-/// The secrets a service keeps in its own store for itself: the password of its state login (<c>dbdatakit:server:state:...</c>) and the passwords of
-/// the certificates it makes (<c>dbdatakit:server:tls:...</c>). They belong to the service, not to a connection or a person, so a service's secrets API
+/// The secrets a service keeps in its own store for itself: the password of its state login (<c>dbdatakit:server:state:...</c>), the passwords of
+/// the certificates it makes (<c>dbdatakit:server:tls:...</c>) and the keytabs of its Kerberos accounts (<c>dbdatakit:&lt;service&gt;:kerberos:...</c>,
+/// made from a password by the Kerberos accounts call). They belong to the service, not to a connection or a person, so a service's secrets API
 /// neither lists, writes nor deletes them, and its secrets overview leaves them out. The command that changes each is named by <see cref="HowToChange"/>;
 /// the service's local <c>secret</c> command on its machine still lists and sets them.
 /// Design: docs/install.md#the-servers-own-certificate
@@ -18,12 +19,17 @@ public static class ServerOwnedSecrets
     private const string StateKind = "state";
     private const string CertificateKind = "tls";
 
-    /// <summary>Whether <paramref name="name"/> belongs to the service itself (<c>dbdatakit:server:state:...</c> or <c>dbdatakit:server:tls:...</c>).</summary>
+    /// <summary>The kind of the secrets that hold a Kerberos account: <c>dbdatakit:&lt;service&gt;:kerberos:&lt;account&gt;:&lt;part&gt;</c>.</summary>
+    public const string KerberosKind = "kerberos";
+
+    /// <summary>Whether <paramref name="name"/> belongs to the service itself (<c>dbdatakit:server:state:...</c>, <c>dbdatakit:server:tls:...</c> or a Kerberos account's).</summary>
     public static bool Holds(SecretName name) =>
-        name.Product == StatePassword.Product && name.Kind is StateKind or CertificateKind;
+        (name.Product == StatePassword.Product && name.Kind is StateKind or CertificateKind) || name.Kind == KerberosKind;
 
     /// <summary>The sentence a secrets API answers a write or a delete of <paramref name="name"/> with: whose it is and the command that changes it.</summary>
-    public static string HowToChange(SecretName name, string program) => name.Kind == CertificateKind
+    public static string HowToChange(SecretName name, string program) => name.Kind == KerberosKind
+        ? $"{name} is part of the Kerberos account '{name.Name}', whose keytab the service makes from the account's password; change or remove it on the Kerberos accounts screen of this service in the console (PUT or DELETE /api/v1/kerberos/accounts/{name.Name})."
+        : name.Kind == CertificateKind
         ? $"{name} is the password of this service's own certificate and is kept by the service; renew the certificate with '{program} cert renew' on its machine."
         : $"{name} is the password of this service's state login and is kept by the service; change it with 'dbdatakit state reset <service>' on the host, or '{program} secret set {name} --stdin' on the service's machine.";
 }

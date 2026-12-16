@@ -34,6 +34,7 @@
     <DbDataKitReference Include="Secrets.Windows" />
     <DbDataKitReference Include="Secrets.Store" />
     <DbDataKitReference Include="Secrets.Cli" />
+    <DbDataKitReference Include="Kerberos" />   <!-- the Kerberos accounts: a keytab made from an account's password, kept in the secret store -->
     <PackageReference Include="System.Security.Cryptography.ProtectedData" />
     <DbDataKitReference Include="Hosting.Abstractions" />
     <DbDataKitReference Include="Hosting" />

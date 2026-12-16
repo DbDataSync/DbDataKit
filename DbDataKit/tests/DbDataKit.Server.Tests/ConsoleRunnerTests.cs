@@ -204,6 +204,8 @@ public sealed class ConsoleRunnerTests : IAsyncLifetime
         ("PUT", "api/v1/bindings/{name}/integration/{name}", ServerRole.Admin, ServerRole.Publisher), ("DELETE", "api/v1/bindings/{name}/integration/{name}/{name}", ServerRole.Admin, ServerRole.Publisher), ("POST", "api/v1/bindings/{name}/integration/{name}/test", ServerRole.Admin, ServerRole.None), ("PUT", "api/v1/settings/require_signatures", ServerRole.Admin, ServerRole.None), ("PUT", "api/v1/settings/require_trial_run", ServerRole.Admin, ServerRole.None),
         ("PUT", "api/v1/trust/integration/keys", ServerRole.Admin, ServerRole.None), ("POST", "api/v1/trust/integration/{name}/revoke", ServerRole.Admin, ServerRole.None),
         ("GET", "api/v1/outbound", ServerRole.Viewer, ServerRole.None), ("POST", "api/v1/outbound/check", ServerRole.Admin, ServerRole.None), ("PUT", "api/v1/outbound", ServerRole.Admin, ServerRole.None),
+        ("GET", "api/v1/kerberos/accounts", ServerRole.Admin, ServerRole.None), ("GET", "api/v1/kerberos/accounts/{name}", ServerRole.Admin, ServerRole.None), ("PUT", "api/v1/kerberos/accounts/{name}", ServerRole.Admin, ServerRole.None),
+        ("DELETE", "api/v1/kerberos/accounts/{name}", ServerRole.Admin, ServerRole.None), ("POST", "api/v1/kerberos/accounts/{name}/check", ServerRole.Admin, ServerRole.None),
         ("PUT", "api/v1/posture-choices", ServerRole.Admin, ServerRole.None),
         ("PUT", "api/v1/instances/{id}/labels", ServerRole.Admin, ServerRole.None), ("POST", "api/v1/tracking/divergences/{id}/resolve", ServerRole.Admin, ServerRole.None), ("POST", "api/v1/quality/release", ServerRole.Admin, ServerRole.None),
         ("POST", "api/v1/state/maintenance", ServerRole.Admin, ServerRole.None), ("POST", "api/v1/state/move", ServerRole.Admin, ServerRole.None), ("POST", "api/v1/upgrade", ServerRole.Admin, ServerRole.None),
@@ -482,6 +484,12 @@ public sealed class ConsoleRunnerRelay : IAsyncLifetime
         server.MapGet("/api/v1/outbound", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Json(new { restricted = false, entries = (string[]?)null })));
         server.MapPost("/api/v1/outbound/check", (HttpContext c) => Needs(c, ServerRole.Admin, () => Results.Json(new { cut_off = Array.Empty<object>() })));
         server.MapPut("/api/v1/outbound", (HttpContext c) => Needs(c, ServerRole.Admin, () => Results.Json(new { restricted = false, entries = (string[]?)null })));
+        // the Kerberos accounts card of the Packages page
+        server.MapGet("/api/v1/kerberos/accounts", (HttpContext c) => Needs(c, ServerRole.Admin, () => Results.Json(new { accounts = Array.Empty<object>() })));
+        server.MapGet("/api/v1/kerberos/accounts/{name}", (HttpContext c, string name) => Needs(c, ServerRole.Admin, () => Results.Json(new { name })));
+        server.MapPut("/api/v1/kerberos/accounts/{name}", (HttpContext c, string name) => Needs(c, ServerRole.Admin, () => Results.Json(new { name })));
+        server.MapDelete("/api/v1/kerberos/accounts/{name}", (HttpContext c, string name) => Needs(c, ServerRole.Admin, () => Results.Json(new { name, removed = true })));
+        server.MapPost("/api/v1/kerberos/accounts/{name}/check", (HttpContext c) => Needs(c, ServerRole.Admin, () => Results.Json(new { ok = true })));
         server.MapGet("/api/v1/definitions/integration/{name}/versions/{n}", (HttpContext c, string name, string n) => Needs(c, ServerRole.Viewer, () => Results.Json(new { name, version = n })));
         server.MapPut("/api/v1/tasks/{package}/{channel}/{task}/owner", (HttpContext c) => Needs(c, ServerRole.Operator, () => Results.Json(new { owner = "runner" })));
         server.MapPut("/api/v1/instances/{id}/labels", (HttpContext c) => Needs(c, ServerRole.Admin, () => Results.Json(new { added = Array.Empty<string>() })));

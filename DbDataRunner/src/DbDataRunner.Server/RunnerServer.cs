@@ -197,6 +197,8 @@ public static class RunnerServer
         RunnerSecretsApi.Map(app, state, () => groupSecrets.Store, "/api/v1", RunnerCallers.TokenResolver,
             connections: () => RunnerConnections.Inventory(state, app.Services.GetRequiredService<RunnerEngine>().Group, RunnerSettings.Product, settings.ToHostSettings().ConnectionsDirectory),
             listHeld: (_, ct) => groupSecrets.ListHeldAsync(async (opened, c) => opened is DbDataKit.Secrets.Store.ISecretAdmin admin ? [.. (await admin.ListInfoAsync("", c)).Select(i => new DbDataKit.Secrets.SecretHeld(i.Name, i.Updated == default ? null : i.Updated))] : await RunnerSecretsApi.NamesOnly(opened, c), ct));   // UI06: the overview
+        // the Kerberos accounts: a keytab made from an account's password, kept in the group's store, every read audited
+        RunnerKerberosApi.Map(app, state, RunnerKerberosApi.Accounts(() => groupSecrets.Store, () => groupSecrets.Provider), "/api/v1", RunnerCallers.TokenResolver);
         // the console hands the group's key to an instance it joins (plan 28c E20d); audited as runner.group.join, never the key
         var groupAudit = new AuditLog(state, RunnerState.ServiceId);
         GroupKeyApi.Map(app, "/api/v1", () => groupSecrets.Key, (context, role) => RunnerCallers.TokenResolver(context).Authorize(role).Allowed,

@@ -222,6 +222,75 @@ jobs:
         with:
           name: shared-state-older-engines
 
+  # Whether a pull request touches the Kerberos library, its fake KDC, its tests or the test domain. Only then does the domain job run on a pull request.
+  kerberos-changes:
+    name: Does the pull request touch Kerberos?
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.diff.outputs.run }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: diff
+        run: |
+          if git diff --name-only "${{ github.event.pull_request.base.sha }}" "${{ github.sha }}" \
+            | grep -E '^Shared/src/DbDataKit\.(Testing\.)?Kerberos/|^Shared/tests/DbDataKit\.Kerberos\.Tests/|^testenv/samba-ad/'; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  # The Kerberos library against testenv's Samba AD domain controller: a keytab made from a password is accepted by MIT's kinit -k, the key version
+  # read from the domain is the one the domain's own service ticket carries, and each read of a keytab is audited. The domain tests fail here, not skip
+  # (DBDATAKIT_TEST_REQUIRE_SAMBA_AD): a skipped domain test is a test that did not run. Elsewhere they skip when no domain is set.
+  kerberos-domain:
+    name: Kerberos accounts against the test domain (Samba AD)
+    needs: [changes, kerberos-changes]
+    if: ${{ always() && needs.changes.outputs.build == 'true' && (github.event_name != 'pull_request' || needs.kerberos-changes.outputs.run == 'true') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'ci:full') && 20 || 40 }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: "10.0.x"
+          cache: true
+          cache-dependency-path: "Shared/**/*.csproj"
+      # MIT's kinit, klist and ktutil, the reference the keytab is checked against
+      - uses: ./.github/actions/apt-cache
+        with:
+          name: kerberos-client
+          packages: krb5-user
+      # the domain controller installs Samba from .apt-archives/samba-ad (its build context), not from Ubuntu's servers
+      - uses: ./.github/actions/apt-cache
+        with:
+          name: samba-ad
+          dockerfile: testenv/samba-ad/Dockerfile
+      - name: Start the test domain controller (testenv profile samba-ad)
+        run: testenv/testenv.sh up samba-ad
+      - name: Point the suite at the test domain
+        run: |
+          testenv/testenv.sh env --dotenv >> "$GITHUB_ENV"
+          echo "DBDATAKIT_TEST_REQUIRE_SAMBA_AD=true" >> "$GITHUB_ENV"
+      - name: Test Kerberos
+        working-directory: Shared
+        run: dotnet test --project tests/DbDataKit.Kerberos.Tests --retry-failed-tests 1 --retry-failed-tests-max-tests 20 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
+      - name: The domain controller's log, when a test failed
+        if: ${{ failure() }}
+        run: docker logs dbkit-test-samba-ad 2>&1 | tail -80
+      - name: Stop the test domain controller
+        if: ${{ always() }}
+        run: testenv/testenv.sh down
+      # the tests this job ran twice, in the artifact retry-report-...: docs/ci-lessons.md, "Retries and the retry report"
+      - name: Report the retried tests
+        if: ${{ always() }}
+        uses: ./.github/actions/retry-report
+        with:
+          name: shared-kerberos-domain
+
   # Whether a pull request touches what the SSAS job tests: the DAX emitter, the sample model, or the SSAS executor. Only then does the Windows job run on a pull request.
   ssas-changes:
     name: Does the pull request touch the DAX path?

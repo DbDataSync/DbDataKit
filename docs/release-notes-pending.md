@@ -1129,3 +1129,16 @@ into the files under it and it could crash. The new files take effect at the pro
   "The form of a connection", shows an SFTP connection made with it.
 - **Changed: Test of a file server says which folder it listed** ("Signed in to files.example.com:22 and listed the folder /upload: 3 entries.")
   in place of "listed the root". What to do: nothing.
+
+## Kerberos accounts on the Runner and the Gateway
+
+- **New: the Runner and the Gateway keep Kerberos accounts.** An administrator enters a domain account, its domain and its password once, on the
+  Runner's Packages page or the Gateway's Secrets page (card **Kerberos accounts**), or with `PUT /api/v1/kerberos/accounts/<name>`. The service signs
+  in to the domain with the password, which proves it, and keeps a keytab of the account's AES-256 and AES-128 keys in its secret store
+  (`dbdatakit:<service>:kerberos:<name>:keytab`, beside the description `...:account` in the format `kerberos-account/1`). The password is not kept.
+  An account with only `arcfour-hmac` keys is refused with what to change in Active Directory. **Check** signs in with the stored key and says whether the
+  domain still takes it. Each change and each read of a keytab is audited (`kerberos.account.set`, `kerberos.account.delete`,
+  `kerberos.keytab.read`). A keytab is written to a file only on memory-backed storage, such as `/dev/shm`. What to do: nothing; no connection signs
+  in with an account yet. docs/kerberos.md describes the accounts.
+- **Changed: a Gateway group's shared secret store also keeps the Gateway's Kerberos accounts** (`dbdatakit:gateway:kerberos:...`), so every
+  instance of the group signs in as an account entered once. What to do: nothing.
