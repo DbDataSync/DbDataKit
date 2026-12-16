@@ -80,21 +80,6 @@ The host could start SQL Server as its state database, as it starts PostgreSQL (
 
 ## Proposed decisions
 
-### CTRHOST-P52: an image the machine holds starts without a check (built, awaiting the owner)
-
-An administrator builds a console image of their own, tags it, and names it in `host.yaml`. `dbdatakit serve` finds the image on the machine and
-starts it; it checks attestations only for an image it has to pull. Had the image not been on the machine, the host would have refused to pull it:
-"The host does not pull ...: it is not an image the release's attestation names ... To run an image no release of ... attests, pull it yourself
-(`docker pull ...`) before the host starts it."
-
-- A (built): check what the host pulls; an image already on the machine runs as it is. Whoever can put an image on the machine is root there
-  already (the platform's socket), so a check of held images stops no one who can bypass it.
-- B: check every image the host starts against the attestations it holds, held or not, with a setting in `host.yaml` that lists images the
-  administrator allows unchecked.
-
-Recommendation: A. It keeps an administrator's own images working with nothing more to set, and still stops a registry or a mirror from handing the
-host an image the release did not name.
-
 ### CTRHOST-P53: `install.sh` needs `openssl` and checks the attestation's record by its signed timestamp (built, awaiting the owner)
 
 An administrator runs `install.sh --system` on a minimal Debian machine without `openssl`. The install stops before it copies anything:
