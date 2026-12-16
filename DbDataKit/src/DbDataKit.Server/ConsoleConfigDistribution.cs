@@ -18,11 +18,38 @@ namespace DbDataKit.Server;
 /// <param name="Reachable">False when the server did not answer the last read; the other values are from the read before.</param>
 /// <param name="Taken">How many changes made on the server the last read took into the central repository.</param>
 /// <param name="Problem">Why the last pass did not finish, in words; null when it did.</param>
+/// <param name="Instances">For a server of a group, where each of its instances stands (the instance the console reached reports them all); empty for a
+/// server that keeps no group.</param>
+/// <param name="Block">Why nothing is taken from the server or sent to it until a person acts (a conflict, a secret's value); null when nothing is held back.</param>
 public sealed record ServerConfigCopy(string Server, string Name, string? Expected, string ExpectedDigest, string? Held, string? HeldDigest, DateTimeOffset? ReceivedAt,
-    bool KeepsCopy, bool Reachable, DateTimeOffset? CheckedAt, int Taken, string? Problem)
+    bool KeepsCopy, bool Reachable, DateTimeOffset? CheckedAt, int Taken, string? Problem, IReadOnlyList<GroupInstanceCopy>? Instances = null, ConfigBlock? Block = null)
 {
-    /// <summary>The server does not hold the files of its part as they are in the central repository now.</summary>
-    public bool Behind => KeepsCopy && HeldDigest != ExpectedDigest;
+    /// <summary>The server, or one of its group's instances, does not hold the files of its part as they are in the central repository now.</summary>
+    public bool Behind => KeepsCopy && (HeldDigest != ExpectedDigest || (Instances ?? []).Any(i => i.Digest != ExpectedDigest));
+
+    /// <summary>The instances of the server's group that do not hold its part as it is now.</summary>
+    public IReadOnlyList<GroupInstanceCopy> InstancesBehind => KeepsCopy ? [.. (Instances ?? []).Where(i => i.Digest != ExpectedDigest)] : [];
+}
+
+/// <summary>Which side's files a person keeps to end a conflict on a server.</summary>
+public enum KeepSide
+{
+    /// <summary>The server's changed files are taken into the repository over the console's.</summary>
+    Server,
+
+    /// <summary>The server's changes are dropped and the console's part is put in place over them.</summary>
+    Console,
+}
+
+/// <summary>
+/// Why the console holds a server's configuration back until a person acts: <see cref="ConflictKind"/> (the files both sides changed since
+/// <paramref name="Held"/>, the commit the server holds; <paramref name="Central"/> is the console's newest) or <see cref="SecretKind"/> (the file that
+/// holds a secret's value).
+/// </summary>
+public sealed record ConfigBlock(string Kind, IReadOnlyList<string> Files, string? Held, string? Central, string Message)
+{
+    public const string ConflictKind = "conflict";
+    public const string SecretKind = "secret";
 }
 
 /// <summary>
@@ -33,7 +60,18 @@ public sealed record ServerConfigCopy(string Server, string Name, string? Expect
 /// <c>connections/</c>. One pass over a server reads its copy (<c>GET /api/v1/config/copy</c>, as the console itself), commits each change the server
 /// recorded in the name of who made it and the files changed by hand in the server's name, then sends the part as it is at its newest commit
 /// (<c>PUT</c>) when the server holds other files. The send names the digest of the files the console read, so a change made on the server meanwhile
-/// is refused there and taken at the next pass rather than overwritten. When a file changed on both sides, the server's change is committed last.
+/// is refused there and taken at the next pass rather than overwritten.
+/// </para>
+/// <para>
+/// Two things stop a server's pass until a person acts, and each fails loudly: on the Servers card, in the console's log, and in the server's own read
+/// and log (<see cref="LocalConfigCopy.Report"/>). A file the server and the console both changed since the commit the server holds is a conflict, ended
+/// by keeping one side (<see cref="ResolveAsync"/>). A changed file that holds a secret's value is never taken; it is ended by making the value a
+/// reference on the server or by keeping the console's version.
+/// </para>
+/// <para>
+/// The console reaches a group at one instance. That instance keeps the part in the group's state and every other instance follows it there
+/// (<see cref="GroupConfigCopy"/>); its read lists where each instance stands, and the server is behind while any of them is. A group whose state holds
+/// another part is sent its part again.
 /// </para>
 /// Design: DbDataKit/README.md#the-servers-configuration
 /// </summary>
@@ -90,43 +128,111 @@ public sealed class ConsoleConfigDistribution(ConsoleConfigRepository config, Co
         finally { _gate.Release(); }
     }
 
-    private async Task<ServerConfigCopy> SyncLockedAsync(RegisteredInstance instance, CancellationToken ct)
+    /// <summary>
+    /// Ends a conflict on one server by keeping one side, then brings it up to date: <see cref="KeepSide.Server"/> takes the server's changed files into
+    /// the repository over the console's, <see cref="KeepSide.Console"/> takes nothing from the server and sends the console's part over its files (on
+    /// every instance of its group too).
+    /// </summary>
+    public async Task<ServerConfigCopy> ResolveAsync(RegisteredInstance instance, KeepSide keep, CancellationToken ct)
+    {
+        await _gate.WaitAsync(ct);
+        try { return await SyncLockedAsync(instance, ct, keep); }
+        finally { _gate.Release(); }
+    }
+
+    private async Task<ServerConfigCopy> SyncLockedAsync(RegisteredInstance instance, CancellationToken ct, KeepSide? keep = null)
     {
         var now = _clock.GetUtcNow();
         var (status, body) = await relay.CallAsConsoleAsync(instance, ServerRole.Admin, HttpMethod.Get, ConfigCopyApi.Route, null, ct);
-        if (status == 404) return Remember(instance, k => k with { KeepsCopy = false, Reachable = true, CheckedAt = now, Problem = null });
+        if (status == 404) return Remember(instance, k => k with { KeepsCopy = false, Reachable = true, CheckedAt = now, Problem = null, Block = null });
         if (status == 502) return Remember(instance, k => k with { Reachable = false, CheckedAt = now, Problem = Said(status, body, $"{instance.Name} did not answer.") });
         if (status != 200 || body is not JsonObject read) return Remember(instance, k => k with { Reachable = true, CheckedAt = now, Problem = Said(status, body, $"{instance.Name} answered {status} to the read of its copy.") });
         if (!config.Available) return Remember(instance, k => k with { Reachable = true, CheckedAt = now, Problem = "The console's directory could not be kept as a git repository; the console's log says why." });
 
-        // a secret's value never enters the repository: a server whose files hold one is neither taken nor sent to until the value is a reference,
-        // so its own change is not overwritten either
-        if (LiteralSecret(instance, read) is { } literal) return Remember(instance, k => k with { Reachable = true, CheckedAt = now, Problem = literal });
-
         var held = read["held"] as JsonObject;
-        var taken = Take(instance, read, held is null);
-
-        var (commit, files) = PartOf(instance.InstanceId);
-        var digest = LocalConfigCopy.Digest(files);
         string? heldCommit = (string?)held?["commit"], heldDigest = (string?)held?["digest"];
         DateTimeOffset? receivedAt = held?["received_at"]?.GetValue<DateTimeOffset>();
+        var group = InstancesOf(read);
+        var (commit, files) = PartOf(instance.InstanceId);
+        var digest = LocalConfigCopy.Digest(files);
+        ServerConfigCopy Blocked(ConfigBlock block) =>
+            Remember(instance, _ => new ServerConfigCopy(instance.InstanceId, instance.Name, commit, digest, heldCommit, heldDigest, receivedAt, true, true, now, 0, block.Message, group, block));
+
+        // a secret's value never enters the repository: a server whose changed files hold one is neither taken nor sent to until the value is a
+        // reference or a person keeps the console's version, so its own change is not overwritten either
+        if (keep != KeepSide.Console && LiteralSecret(instance, read) is { } literal)
+            return Blocked(await Hold(instance, read, literal, ct));
+        // a file changed on the server and in the console since the commit the server holds: nothing is taken or sent until a person keeps one side
+        if (keep is null && Conflict(instance, read, heldCommit, commit, files) is { } conflict)
+            return Blocked(await Hold(instance, read, conflict, ct));
+
+        var taken = keep == KeepSide.Console ? 0 : Take(instance, read, held is null);
+        (commit, files) = PartOf(instance.InstanceId);
+        digest = LocalConfigCopy.Digest(files);
         string? problem = null;
-        // a part nothing was ever committed for is sent as the newest commit of the repository, so the server reports one
+        // a part nothing was ever committed for is sent as the newest commit of the repository, so the server reports one; a server of a group whose
+        // state holds another part (or none) is sent its part again, so the group's other instances follow it
         var sending = commit ?? config.History(null, 1).FirstOrDefault()?.Sha;
-        if (sending is not null && (heldDigest != digest || (commit is not null && heldCommit != commit)))
+        var groupStale = read.TryGetPropertyValue("group_digest", out var shared) && (string?)shared != digest;
+        if (sending is not null && (heldDigest != digest || (commit is not null && heldCommit != commit) || groupStale || keep == KeepSide.Console || read["problem"] is not null))
         {
             var from = (await identity.GetOrCreateAsync(ct)).Id;
             var (sent, answer) = await relay.CallAsConsoleAsync(instance, ServerRole.Admin, HttpMethod.Put, ConfigCopyApi.Route,
-                new { commit = sending, digest, basis = (string?)read["local_digest"], from, files }, ct);
-            if (sent == 200 && answer?["held"] is JsonObject after)
+                new { commit = sending, digest, basis = (string?)read["local_digest"], from, files, force = keep == KeepSide.Console }, ct);
+            if (sent == 200 && answer is JsonObject after && after["held"] is JsonObject afterHeld)
             {
-                (heldCommit, heldDigest, receivedAt) = ((string?)after["commit"], (string?)after["digest"], after["received_at"]?.GetValue<DateTimeOffset>());
+                (heldCommit, heldDigest, receivedAt) = ((string?)afterHeld["commit"], (string?)afterHeld["digest"], afterHeld["received_at"]?.GetValue<DateTimeOffset>());
+                group = InstancesOf(after);
                 log.LogInformation("{Server} holds the configuration of commit {Commit} now", instance.Name, heldCommit);
             }
             else problem = Said(sent, answer, $"{instance.Name} answered {sent} to the part sent.");
         }
-        return Remember(instance, _ => new ServerConfigCopy(instance.InstanceId, instance.Name, commit, digest, heldCommit, heldDigest, receivedAt, true, true, now, taken, problem));
+        if (keep is { } kept) log.LogInformation("The conflict on {Server} was ended by keeping the {Side}'s version", instance.Name, kept == KeepSide.Server ? "server" : "console");
+        return Remember(instance, _ => new ServerConfigCopy(instance.InstanceId, instance.Name, commit, digest, heldCommit, heldDigest, receivedAt, true, true, now, taken, problem, group));
     }
+
+    /// <summary>
+    /// The files both the server and the console changed since the commit the server holds, with a different text on each side, or null when there are
+    /// none. A server that never held a commit has nothing to conflict with: the console takes its files first.
+    /// </summary>
+    private ConfigBlock? Conflict(RegisteredInstance instance, JsonObject read, string? heldCommit, string? central, IReadOnlyDictionary<string, string> files)
+    {
+        if (heldCommit is null) return null;
+        var changedHere = (read["files"] as JsonObject ?? []).Select(f => (f.Key, Text: (string?)f.Value)).ToList();
+        if (changedHere.Count == 0) return null;
+        var folder = FolderOf(instance.InstanceId);
+        IReadOnlyDictionary<string, string> before;
+        try { before = config.FilesAt(folder, heldCommit).ToDictionary(f => f.Key[folder.Length..], f => f.Value, StringComparer.Ordinal); }
+        // a commit this repository does not have (another console's, or one lost with the repository): every file the console holds counts as changed
+        catch (GitCommitNotFoundException) { before = new Dictionary<string, string>(); }
+        var both = changedHere
+            .Where(f => before.GetValueOrDefault(f.Key) != files.GetValueOrDefault(f.Key))
+            .Where(f => f.Text != files.GetValueOrDefault(f.Key))
+            .Select(f => f.Key).Order(StringComparer.Ordinal).ToList();
+        if (both.Count == 0) return null;
+        var message = $"{instance.Name} and the console both changed {string.Join(", ", both)} since commit {Short(heldCommit)}, which {instance.Name} holds; the console's newest is " +
+            $"{(central is null ? "none" : Short(central))}. Nothing is taken from it or sent to it until a person keeps one side: the server's version or the console's.";
+        return new ConfigBlock(ConfigBlock.ConflictKind, both, heldCommit, central, message);
+    }
+
+    // tells the server why it is held back, so its own read and log say it too, and logs it once when it is new
+    private async Task<ConfigBlock> Hold(RegisteredInstance instance, JsonObject read, ConfigBlock block, CancellationToken ct)
+    {
+        if ((string?)read["problem"] != block.Message)
+        {
+            log.LogError("The configuration of {Server} is held back: {Problem}", instance.Name, block.Message);
+            var (status, answer) = await relay.CallAsConsoleAsync(instance, ServerRole.Admin, HttpMethod.Put, ConfigCopyApi.Route, new { problem = block.Message }, ct);
+            if (status != 200) log.LogWarning("{Server} did not record why its configuration is held back: {Answer}", instance.Name, Said(status, answer, $"it answered {status}."));
+        }
+        return block;
+    }
+
+    private static string Short(string commit) => commit.Length > 7 ? commit[..7] : commit;
+
+    // where each instance of the server's group stands, as the instance read reports them; empty for a server that keeps no group
+    private static IReadOnlyList<GroupInstanceCopy> InstancesOf(JsonObject read) =>
+        [.. (read["instances"] as JsonArray ?? []).OfType<JsonObject>().Select(i => new GroupInstanceCopy((string?)i["name"] ?? "", (string?)i["commit"], (string?)i["digest"],
+            i["checked_at"]?.GetValue<DateTimeOffset>() ?? default, (string?)i["problem"]))];
 
     /// <summary>
     /// Commits the changes a server reports into its folder of the repository: each recorded change in the name it names, then the files changed by hand
@@ -171,14 +277,16 @@ public sealed class ConsoleConfigDistribution(ConsoleConfigRepository config, Co
         return count;
     }
 
-    /// <summary>The first file of a server that holds a secret's value as a literal, said for the Servers card, or null when none does.</summary>
-    private static string? LiteralSecret(RegisteredInstance instance, JsonObject read)
+    /// <summary>The first changed file of a server that holds a secret's value as a literal, named with its line and key (never the value), or null when none does.</summary>
+    private static ConfigBlock? LiteralSecret(RegisteredInstance instance, JsonObject read)
     {
         foreach (var (path, node) in (read["files"] as JsonObject ?? []).OrderBy(f => f.Key, StringComparer.Ordinal))
         {
             if (!path.EndsWith(".yaml", StringComparison.OrdinalIgnoreCase) && !path.EndsWith(".yml", StringComparison.OrdinalIgnoreCase)) continue;
             if (CredentialKeyDetector.FindInYaml((string?)node) is [var (key, line), ..])
-                return $"{instance.Name} holds a secret's value in {path} at line {line} ({key}). Its configuration is not taken or sent until the value is a secret reference (secret:, env:, file: or dpapi:).";
+                return new ConfigBlock(ConfigBlock.SecretKind, [path], (string?)read["held"]?["commit"], null,
+                    $"{instance.Name} holds a secret's value in {path} at line {line} ({key}). Nothing is taken from it or sent to it until the value is a secret reference " +
+                    "(secret:, env:, file: or dpapi:) or a person keeps the console's version.");
         }
         return null;
     }

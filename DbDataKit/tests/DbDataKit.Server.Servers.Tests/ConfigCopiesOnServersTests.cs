@@ -11,7 +11,7 @@ namespace DbDataKit.Server.Servers.Tests;
 /// this process. The console takes each server's own files into its repository at the first pass and sends them back, so each holds a central commit; a
 /// change committed in the console reaches both; a change made on the Gateway through its API is taken into the repository in the person's name; a
 /// Runner that was down when a change was committed is shown behind and catches up when it is back; and with the console stopped, both start again from
-/// their copies. A file with a secret's value written in it is not taken into the repository.
+/// their copies. A file with a secret's value written in it, and a file changed on both sides, hold the server back loudly until a person acts.
 /// </summary>
 public sealed class ConfigCopiesOnServersTests : IAsyncLifetime
 {
@@ -176,12 +176,56 @@ public sealed class ConfigCopiesOnServersTests : IAsyncLifetime
         await distribution.PassAsync(default);
         var refused = StatusOf(runnerId);
         Assert.Contains("connections/billing.yaml at line 5 (password)", refused.Problem, StringComparison.Ordinal);
+        Assert.Equal(ConfigBlock.SecretKind, refused.Block!.Kind);
+        Assert.Equal(["connections/billing.yaml"], refused.Block.Files);
+        Assert.DoesNotContain("hunter2", refused.Problem, StringComparison.Ordinal);
+        Assert.Equal(refused.Problem, (string?)(await CopyOn(runnerId))["problem"]);   // the Runner's own read says it too
         Assert.False(File.Exists(Central(runnerId, "connections/billing.yaml")));
         Assert.True(File.Exists(handMade));   // the console sent nothing over it
         File.WriteAllText(handMade, "schema: connection/1\nname: billing\nengine: postgres\nconnection_string: 'Host=billing.example'\nauth: { mode: sql, user: billing, password_secret: env:BILLING_PASSWORD }\n");
         await distribution.PassAsync(default);
         Assert.Null(StatusOf(runnerId).Problem);
+        Assert.Null(StatusOf(runnerId).Block);
+        Assert.Null((string?)(await CopyOn(runnerId))["problem"]);
         Assert.Contains("env:BILLING_PASSWORD", File.ReadAllText(Central(runnerId, "connections/billing.yaml")));
+        Assert.False(StatusOf(runnerId).Behind, StatusOf(runnerId).ToString());
+
+        // the same file changed on the Runner's machine and in the console: nothing is taken or sent, the conflict names the file and both commits on
+        // the console and in the Runner's own read, and a person ends it by keeping one side
+        var onRunner = Path.Combine(runnerDirectory, "connections", "crm.yaml");
+        var heldBefore = StatusOf(runnerId).Held!;
+        async Task<string> Conflict(string onMachine, string inConsole)
+        {
+            File.WriteAllText(onRunner, onMachine);
+            var central = CommitCentral("Change crm in the console", (runnerId, "connections/crm.yaml", inConsole));
+            await distribution.PassAsync(default);
+            var conflict = StatusOf(runnerId);
+            Assert.Equal(ConfigBlock.ConflictKind, conflict.Block?.Kind);
+            Assert.Equal(["connections/crm.yaml"], conflict.Block!.Files);
+            Assert.Contains($"both changed connections/crm.yaml since commit {conflict.Held![..7]}", conflict.Problem, StringComparison.Ordinal);
+            Assert.Contains(central[..7], conflict.Problem, StringComparison.Ordinal);
+            Assert.Equal(conflict.Problem, (string?)(await CopyOn(runnerId))["problem"]);
+            Assert.Equal(onMachine, File.ReadAllText(onRunner));                                  // nothing sent
+            Assert.Equal(inConsole, File.ReadAllText(Central(runnerId, "connections/crm.yaml"))); // nothing taken
+            await distribution.PassAsync(default);                                                // and it stays so
+            Assert.Equal(onMachine, File.ReadAllText(onRunner));
+            return central;
+        }
+        var consoleSide = Crm.Replace(":memory:", "/data/console.duckdb", StringComparison.Ordinal);
+        var kept = await Conflict(Crm.Replace(":memory:", "/data/runner.duckdb", StringComparison.Ordinal), consoleSide);
+        Assert.NotEqual(heldBefore, kept);
+        var resolved = await distribution.ResolveAsync(Instance(runnerId), KeepSide.Console, default);
+        Assert.Null(resolved.Block);
+        Assert.Equal(consoleSide, File.ReadAllText(onRunner));
+        Assert.Equal(kept, (string?)(await CopyOn(runnerId))["held"]!["commit"]);
+        Assert.Null((string?)(await CopyOn(runnerId))["problem"]);
+
+        var runnerSide = Crm.Replace(":memory:", "/data/runner-kept.duckdb", StringComparison.Ordinal);
+        await Conflict(runnerSide, Crm.Replace(":memory:", "/data/console-lost.duckdb", StringComparison.Ordinal));
+        resolved = await distribution.ResolveAsync(Instance(runnerId), KeepSide.Server, default);
+        Assert.Null(resolved.Block);
+        Assert.Equal(runnerSide, File.ReadAllText(Central(runnerId, "connections/crm.yaml")));
+        Assert.Equal(runnerSide, File.ReadAllText(onRunner));
         Assert.False(StatusOf(runnerId).Behind, StatusOf(runnerId).ToString());
 
         // the console is stopped: both start again from their copies, which still hold the console's commits and nothing changed by hand

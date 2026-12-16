@@ -112,6 +112,26 @@ public static class GatewayListeners
         return taken.Any(t => !now[t.Setting].SequenceEqual(t.Urls.Select(u => u.ToString())));
     }
 
+    /// <summary>
+    /// <paramref name="text"/>, a <c>server.yaml</c> another instance of the group wrote (<paramref name="sent"/> as it reads), with the group's ports kept on
+    /// this instance's own addresses (<see cref="FromGroup"/> over <paramref name="own"/>, the settings this instance runs with). A listener whose addresses
+    /// are already this instance's is left as written.
+    /// </summary>
+    /// <exception cref="DbDataKit.Config.Git.ConfigCopyException">An address cannot be written into the text (422); the message names the file and setting.</exception>
+    public static string KeepOwnAddresses(string text, GatewayOptions own, GatewayOptions sent, string file)
+    {
+        var handed = Reported(sent);
+        foreach (var (setting, urls) in FromGroup(own, handed))
+        {
+            if (handed[setting].SequenceEqual(urls.Select(u => u.ToString()), StringComparer.Ordinal)) continue;
+            var value = urls.Count == 1 ? new YamlValue(urls[0].ToString()) : YamlValue.Raw("[" + string.Join(", ", urls.Select(u => YamlText.FlowScalar(u.ToString()))) + "]");
+            var edit = YamlEditor.Set(text, setting, value, file);
+            text = edit.Text ?? throw new DbDataKit.Config.Git.ConfigCopyException(422,
+                $"This instance listens on its own addresses and cannot write them into {file} as `{setting}`: {edit.Problem?.Message ?? "the edit was refused"}");
+        }
+        return text;
+    }
+
     // the listeners every instance of a group has on the same ports, with the address one takes when its setting names none
     private static IEnumerable<(string Setting, IReadOnlyList<string> Listen, string DefaultHost)> Shared(GatewayOptions o) =>
     [

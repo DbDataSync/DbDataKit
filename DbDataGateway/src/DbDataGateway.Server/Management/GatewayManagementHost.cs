@@ -163,6 +163,12 @@ public static class GatewayManagementHost
         // records the changes it makes itself for the console to take into the central repository.
         // Design: DbDataKit/README.md#the-servers-configuration
         var copy = new LocalConfigCopy(configDirectory, [""]);
+        // The console calls a group at one instance's address: that instance keeps the part it is sent in the group's state, and every instance follows
+        // it there, keeping its own listen addresses in server.yaml.
+        var groupSettings = new GroupSettings(state);
+        GatewayManagement? checks = null;
+        var groupCopy = new GroupConfigCopy(copy, groupSettings.Get, groupSettings.Put, $"{Environment.MachineName} {configDirectory}",
+            check: files => checks?.CheckPart(files), adjust: (path, text) => checks?.KeepOwnAddresses(path, text) ?? text, applied: provider.ReloadNow);
         // the data sources need the management object's validation, and it needs them to route to: made in two steps
         GatewayDataSources? dataSources = null;
         // while in maintenance the instance's own row in the state stops being refreshed, so a move's comparison against the source sees no change in it (plan 29b C06)
@@ -276,7 +282,22 @@ public static class GatewayManagementHost
             kerberos: app.Services.GetRequiredService<GroupSecretStore>() is { Enabled: true } kerberosGroup
                 ? GatewayKerberosAccounts.Over(kerberosGroup, audit)
                 : GatewayKerberosAccounts.Over(SecretsRuntime.OpenStore(options), audit),
-            copy: copy, reload: provider.ReloadNow);
+            copy: copy, reload: provider.ReloadNow, group: groupCopy);
+        checks = management;
+        var followLog = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataGateway.Configuration");
+        string? lastProblem = null;
+        var follower = new Timer(_ =>
+        {
+            try
+            {
+                // logged once when it changes, not on every look
+                var why = groupCopy.Follow();
+                if (why is not null && why != lastProblem) followLog.LogWarning("This instance does not hold its group's configuration: {Why}", why);
+                lastProblem = why;
+            }
+            catch (Exception ex) { followLog.LogWarning(ex, "The group's configuration could not be followed"); }
+        }, null, TimeSpan.FromSeconds(3), GroupConfigCopy.Interval);
+        app.Lifetime.ApplicationStopping.Register(() => follower.Dispose());
         if (audit.ImportFile(dataDirectory) is > 0 and var imported)
             app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataGateway.Management").LogInformation("Read {Count} entries of {File} into the state's audit; the file is now {File}.imported.", imported, DbDataGateway.Server.State.StateAuditLog.LegacyFileName, DbDataGateway.Server.State.StateAuditLog.LegacyFileName);
         // a token one instance of a group accepted is refused by every other (plan 20 O02b): the used ids are in the state they share

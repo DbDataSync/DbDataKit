@@ -13,9 +13,12 @@ public sealed record ConfigCopyHeld(string Commit, string Digest, DateTimeOffset
 
 /// <summary>
 /// A copy as it stands: what it holds (null before the console first sent anything), the digest of the files on disk now, the changes made here since
-/// (<paramref name="Changes"/> recorded with an author, <paramref name="Unrecorded"/> made by hand) and the text of each changed file (null when deleted).
+/// (<paramref name="Changes"/> recorded with an author, <paramref name="Unrecorded"/> made by hand), the text of each changed file (null when deleted), and
+/// why the console last held this server's configuration back (<paramref name="Problem"/>: a conflict or a secret's value, <see cref="LocalConfigCopy.Report"/>;
+/// null once it sent a part again).
 /// </summary>
-public sealed record ConfigCopyStatus(ConfigCopyHeld? Held, string LocalDigest, IReadOnlyList<ConfigCopyChange> Changes, IReadOnlyList<string> Unrecorded, IReadOnlyDictionary<string, string?> Changed);
+public sealed record ConfigCopyStatus(ConfigCopyHeld? Held, string LocalDigest, IReadOnlyList<ConfigCopyChange> Changes, IReadOnlyList<string> Unrecorded, IReadOnlyDictionary<string, string?> Changed,
+    string? Problem = null);
 
 /// <summary>A copy refused what it was sent, or could not be read; <see cref="Status"/> is the HTTP status that says which (400, 409, 413, 422, 500).</summary>
 public sealed class ConfigCopyException(int status, string message, Exception? inner = null) : Exception(message, inner)
@@ -130,7 +133,23 @@ public sealed class LocalConfigCopy : IConfigChangeLog
                 .Select(c => c with { Paths = [.. owner.Where(o => ReferenceEquals(o.Value, c)).Select(o => o.Key).Order(StringComparer.Ordinal)] }).ToList();
             var unrecorded = changed.Where(p => !owner.ContainsKey(p)).ToList();
             var texts = changed.ToDictionary(p => p, p => current.TryGetValue(p, out var t) ? t : null, StringComparer.Ordinal);
-            return new ConfigCopyStatus(manifest.Held, Digest(current), changes, unrecorded, texts);
+            return new ConfigCopyStatus(manifest.Held, Digest(current), changes, unrecorded, texts, manifest.Problem);
+        }
+    }
+
+    /// <summary>
+    /// Records why the console holds this server's configuration back (<paramref name="problem"/>: the files both sides changed, or a secret's value in a
+    /// file), so the server reports it in its own read and log until the console sends a part again; null clears it. Returns true when that changed what
+    /// the copy reports.
+    /// </summary>
+    public bool Report(string? problem)
+    {
+        lock (_lock)
+        {
+            var manifest = ReadManifest();
+            if (manifest.Problem == problem) return false;
+            WriteManifest(manifest with { Problem = problem });
+            return true;
         }
     }
 
@@ -167,8 +186,14 @@ public sealed class LocalConfigCopy : IConfigChangeLog
     /// them before it sent this). Refused, writing nothing, when a path is not the copy's or the files are not <paramref name="digest"/> (400), a file is
     /// too large (413), the files on disk are no longer <paramref name="basis"/>, the digest the console read with the changes it took (409), or
     /// <paramref name="check"/>, the server's own reading of the files, says why it cannot run from them (422).
+    /// <para>
+    /// <paramref name="adjust"/> gives the text this server writes for a file it is sent, for the few values that belong to each machine of a group (a
+    /// Gateway instance's own listen address). The manifest keeps the hash of the text written, so the adjusted file does not count as changed here, and
+    /// the digest the copy holds stays <paramref name="digest"/>, the part as the console has it.
+    /// </para>
     /// </summary>
-    public ConfigCopyHeld Apply(string commit, string digest, string basis, IReadOnlyDictionary<string, string> files, string? from, Func<IReadOnlyDictionary<string, string>, string?>? check = null)
+    public ConfigCopyHeld Apply(string commit, string digest, string basis, IReadOnlyDictionary<string, string> files, string? from, Func<IReadOnlyDictionary<string, string>, string?>? check = null,
+        Func<string, string, string>? adjust = null)
     {
         ArgumentNullException.ThrowIfNull(files);
         if (string.IsNullOrWhiteSpace(commit) || commit.Length is < 7 or > 64 || !commit.All(char.IsAsciiHexDigit)) throw new ConfigCopyException(400, "The commit is not a commit id.");
@@ -186,9 +211,10 @@ public sealed class LocalConfigCopy : IConfigChangeLog
             var current = Files();
             if (Digest(current) != basis)
                 throw new ConfigCopyException(409, "The files of this server's copy changed since the console read them; the console takes the change first, then sends its part again.");
-            if (check?.Invoke(files) is { } refused) throw new ConfigCopyException(422, refused);
+            var written = adjust is null ? files : files.ToDictionary(f => f.Key, f => adjust(f.Key, f.Value), StringComparer.Ordinal);
+            if (check?.Invoke(written) is { } refused) throw new ConfigCopyException(422, refused);
 
-            foreach (var (path, text) in files)
+            foreach (var (path, text) in written)
             {
                 if (current.TryGetValue(path, out var held) && held == text) continue;
                 var target = Path.Combine(Folder, path);
@@ -200,7 +226,7 @@ public sealed class LocalConfigCopy : IConfigChangeLog
             foreach (var path in current.Keys.Where(p => !files.ContainsKey(p))) File.Delete(Path.Combine(Folder, path));
 
             var received = new ConfigCopyHeld(commit.ToLowerInvariant(), digest, _clock.GetUtcNow(), from);
-            WriteManifest(new Manifest(received, files.ToDictionary(f => f.Key, f => Hash(f.Value), StringComparer.Ordinal), []));
+            WriteManifest(new Manifest(received, written.ToDictionary(f => f.Key, f => Hash(f.Value), StringComparer.Ordinal), [], null));
             return received;
         }
     }
@@ -216,9 +242,9 @@ public sealed class LocalConfigCopy : IConfigChangeLog
             .Where(p => !(current.TryGetValue(p, out var text) && hashes.TryGetValue(p, out var hash) && Hash(text) == hash))
             .Order(StringComparer.Ordinal)];
 
-    private sealed record Manifest(ConfigCopyHeld? Held, IReadOnlyDictionary<string, string> Files, IReadOnlyList<ConfigCopyChange> Changes)
+    private sealed record Manifest(ConfigCopyHeld? Held, IReadOnlyDictionary<string, string> Files, IReadOnlyList<ConfigCopyChange> Changes, string? Problem)
     {
-        public static readonly Manifest Empty = new(null, new Dictionary<string, string>(), []);
+        public static readonly Manifest Empty = new(null, new Dictionary<string, string>(), [], null);
     }
 
     private Manifest ReadManifest()
@@ -239,7 +265,7 @@ public sealed class LocalConfigCopy : IConfigChangeLog
             var changes = (json["changes"] as JsonArray ?? []).OfType<JsonObject>().Select(c => new ConfigCopyChange((string)c["id"]!, (string?)c["message"] ?? "",
                 (string?)c["author"]?["name"] ?? "", (string?)c["author"]?["email"] ?? "", c["at"]!.GetValue<DateTimeOffset>(),
                 [.. (c["paths"] as JsonArray ?? []).Select(p => (string)p!)])).ToList();
-            return new Manifest(held, files, changes);
+            return new Manifest(held, files, changes, (string?)json["problem"]);
         }
         catch (Exception ex) when (ex is InvalidOperationException or FormatException or NullReferenceException or JsonException)
         {
@@ -262,6 +288,7 @@ public sealed class LocalConfigCopy : IConfigChangeLog
                 ["id"] = c.Id, ["message"] = c.Message, ["author"] = new JsonObject { ["name"] = c.AuthorName, ["email"] = c.AuthorEmail }, ["at"] = c.At,
                 ["paths"] = new JsonArray([.. c.Paths.Select(p => (JsonNode)p)]),
             })]),
+            ["problem"] = manifest.Problem,
         };
         Directory.CreateDirectory(Folder);
         var temp = ManifestPath + ".tmp-" + Guid.NewGuid().ToString("N")[..8];

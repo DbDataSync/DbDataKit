@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ErrorBanner } from '@dbdatakit/shell'
 import { ConsoleShell } from '../ConsoleShell'
-import { changeWord, commitAuthor, configHistoryApi, copyState, shortSha, type ConfigCommit, type ConfigCommitDiff, type ServerConfigCopy, type UncommittedFile } from '../configHistory'
+import { changeWord, commitAuthor, configHistoryApi, copyState, instancesState, shortSha, type KeepSide, type ConfigCommit, type ConfigCommitDiff, type ServerConfigCopy, type UncommittedFile } from '../configHistory'
 
 const when = (iso: string) => new Date(iso).toLocaleString()
 
@@ -23,10 +23,11 @@ export interface ConfigHistoryViewProps {
   onCommitUncommitted: () => void
   onUndo: (sha: string) => void
   onSend: (server: string) => void
+  onResolve: (server: string, keep: KeepSide) => void
 }
 
 /** The page without its data fetching, so it can be rendered and pressed in a test. */
-export function ConfigHistoryView({ commits, uncommitted, servers, open, diff, path, note, busy, error, onPath, onNote, onOpen, onCommitUncommitted, onUndo, onSend }: ConfigHistoryViewProps) {
+export function ConfigHistoryView({ commits, uncommitted, servers, open, diff, path, note, busy, error, onPath, onNote, onOpen, onCommitUncommitted, onUndo, onSend, onResolve }: ConfigHistoryViewProps) {
   const waiting = uncommitted.length > 0
   return (
     <div className="pane" data-testid="config-history">
@@ -56,10 +57,16 @@ export function ConfigHistoryView({ commits, uncommitted, servers, open, diff, p
                 <td>{s.name}</td>
                 <td data-testid="config-server-state" title={s.problem ?? undefined}>{copyState(s)}</td>
                 <td className="mono">{s.keepsCopy && (s.held ? `holds ${shortSha(s.held)}` : 'holds nothing yet')}{s.behind && s.expected ? ` of ${shortSha(s.expected)}` : ''}</td>
-                <td>{s.problem && <span className="hint" data-testid="config-server-problem">{s.problem}</span>}</td>
+                <td>
+                  {s.problem && <span className={s.block ? 'error' : 'hint'} data-testid="config-server-problem">{s.problem}</span>}
+                  {instancesState(s) && <div className="hint" data-testid="config-server-instances">{instancesState(s)}</div>}
+                  {(s.instances ?? []).filter((i) => i.problem).map((i) => <div key={i.name} className="error" data-testid="config-server-instance-problem">{i.problem}</div>)}
+                </td>
                 <td className="row" style={{ gap: 6 }}>
                   {s.keepsCopy && <button type="button" className="btn btn-sm" onClick={() => onPath(s.folder)} data-testid="config-server-history">History</button>}
                   {s.keepsCopy && <button type="button" className="btn btn-sm" disabled={busy} onClick={() => onSend(s.server)} data-testid="config-server-send">Send now</button>}
+                  {s.block?.kind === 'conflict' && <button type="button" className="btn btn-sm" disabled={busy} onClick={() => onResolve(s.server, 'server')} data-testid="config-server-keep-server">Keep the server's version</button>}
+                  {(s.block || (s.instances ?? []).some((i) => i.problem)) && <button type="button" className="btn btn-sm" disabled={busy} onClick={() => onResolve(s.server, 'console')} data-testid="config-server-keep-console">Keep the console's version</button>}
                 </td>
               </tr>
             ))}
@@ -110,12 +117,14 @@ export function ConfigHistoryPage() {
   const diff = useQuery({ queryKey: ['config', 'commit', open], queryFn: () => configHistoryApi.commit(open!), enabled: open !== null })
   const commit = useMutation({ mutationFn: () => configHistoryApi.commitUncommitted(note), onSuccess: () => { setNote(''); refresh() } })
   const send = useMutation({ mutationFn: (server: string) => configHistoryApi.send(server), onSuccess: refresh })
+  const resolve = useMutation({ mutationFn: ({ server, keep }: { server: string; keep: KeepSide }) => configHistoryApi.resolve(server, keep), onSuccess: refresh })
   const undo = useMutation({ mutationFn: (sha: string) => configHistoryApi.revert(sha), onSuccess: () => { setOpen(null); refresh() } })
   return (
     <ConsoleShell crumbs={[{ label: 'Configuration history', heading: true }]}>
       <ConfigHistoryView commits={history.data ?? []} uncommitted={uncommitted.data ?? []} servers={servers.data ?? []} open={open} diff={diff.data ?? null} path={path} note={note}
-        busy={commit.isPending || undo.isPending || send.isPending} error={history.error ?? uncommitted.error ?? servers.error ?? diff.error ?? commit.error ?? undo.error ?? send.error}
-        onPath={setPath} onNote={setNote} onOpen={setOpen} onCommitUncommitted={() => commit.mutate()} onUndo={(sha) => undo.mutate(sha)} onSend={(server) => send.mutate(server)} />
+        busy={commit.isPending || undo.isPending || send.isPending || resolve.isPending} error={history.error ?? uncommitted.error ?? servers.error ?? diff.error ?? commit.error ?? undo.error ?? send.error ?? resolve.error}
+        onPath={setPath} onNote={setNote} onOpen={setOpen} onCommitUncommitted={() => commit.mutate()} onUndo={(sha) => undo.mutate(sha)} onSend={(server) => send.mutate(server)}
+        onResolve={(server, keep) => resolve.mutate({ server, keep })} />
     </ConsoleShell>
   )
 }

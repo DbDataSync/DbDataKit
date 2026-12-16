@@ -38,8 +38,41 @@ public static class RunnerConfigCopyApi
         return problems.Count == 0 ? null : "The runner cannot run from these files: " + string.Join("; ", problems);
     }
 
+    /// <summary>
+    /// The copy as one instance of the runner's group (<see cref="GroupConfigCopy"/>): a part the console puts in place here is kept in the group's state, and
+    /// every instance follows it. A runner on its own is a group of one. <paramref name="instanceName"/> names this instance in the list the console reads.
+    /// </summary>
+    public static GroupConfigCopy Group(LocalConfigCopy copy, StateDatabase state, string instanceName, Action? changed = null)
+    {
+        var settings = new GroupSettings(state);
+        return new GroupConfigCopy(copy, settings.Get, settings.Put, instanceName, Check, applied: changed);
+    }
+
+    /// <summary>
+    /// Follows the group's part every <see cref="GroupConfigCopy.Interval"/> until <paramref name="stopping"/>, logging a reason this instance does not
+    /// take it once each time the reason changes.
+    /// </summary>
+    public static IDisposable Follow(GroupConfigCopy group, Action<string> log, CancellationToken stopping)
+    {
+        string? last = null;
+        var timer = new Timer(_ =>
+        {
+            try
+            {
+                var why = group.Follow();
+                if (why is not null && why != last) log($"This instance does not hold its group's configuration: {why}");
+                last = why;
+            }
+            catch (Exception ex) { log($"The group's configuration could not be followed: {ex}"); }
+        }, null, TimeSpan.FromSeconds(3), GroupConfigCopy.Interval);
+        stopping.Register(() => timer.Dispose());
+        return timer;
+    }
+
     /// <param name="changed">Called after a part was put in place (the runner checks its connections again).</param>
-    public static void Map(IEndpointRouteBuilder app, LocalConfigCopy copy, StateDatabase state, RunnerCallerResolver callerOf, string serviceId = RunnerNames.ServiceId, Action? changed = null)
+    /// <param name="group">The copy as an instance of the runner's group; null serves the copy alone.</param>
+    public static void Map(IEndpointRouteBuilder app, LocalConfigCopy copy, StateDatabase state, RunnerCallerResolver callerOf, string serviceId = RunnerNames.ServiceId, Action? changed = null,
+        GroupConfigCopy? group = null)
     {
         var audit = new AuditLog(state, serviceId);
         app.MapMethods(ConfigCopyApi.Route, ["GET", "PUT"], async (HttpContext context) =>
@@ -54,7 +87,7 @@ public static class RunnerConfigCopyApi
             string? body = null;
             if (method == "PUT")
                 using (var reader = new StreamReader(context.Request.Body)) body = await reader.ReadToEndAsync(context.RequestAborted);
-            var (status, answer) = ConfigCopyApi.Handle(copy, method, body, Check, _ => changed?.Invoke());
+            var (status, answer) = ConfigCopyApi.Handle(copy, method, body, Check, _ => changed?.Invoke(), group);
             if (method == "PUT")
                 Record(audit, caller.Actor, status == 200 ? AuditEvent.Ok : AuditEvent.Refused,
                     status == 200 ? new { commit = (string?)answer["held"]?["commit"] } : (object)new { status, reason = (string?)answer["error"] });

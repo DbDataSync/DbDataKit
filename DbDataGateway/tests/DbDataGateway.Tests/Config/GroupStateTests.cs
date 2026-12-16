@@ -1052,4 +1052,61 @@ public sealed class GroupStateTests : IAsyncLifetime
         Assert.Equal(0, log.ImportFile(directory));   // once
         Assert.Equal(2, log.Read().Count);
     }
+    [Fact]
+    public async Task A_part_the_console_sends_to_one_instance_of_a_group_is_taken_by_every_instance_and_both_report_the_new_commit()
+    {
+        // the console reaches a group at one instance; that instance keeps the part in the group's state and every other instance follows it there
+        var (state, drop, _) = ScratchState();
+        try
+        {
+            var (dirA, dirB) = (Path.Combine(_root, "a"), Path.Combine(_root, "b"));
+            var (a, managementA, _) = await ServingInstance(dirA, state);
+            var storeA = SecretsRuntime.OpenStore(new GatewayOptions { DataDirectory = dirA });
+            using (var key = await storeA.TryResolveAsync(SecretRef.Parse("secret:" + GroupSessionKey.Secret)))
+                await SecretsRuntime.OpenStore(new GatewayOptions { DataDirectory = dirB }).SetAsync(SecretName.Parse(GroupSessionKey.Secret), key!);
+            await ServingInstance(dirB, state);
+            var console = new ConsoleIdentity("console-1", ConsoleSigningKey.Generate());
+            var paired = await PairingClient.PairAsync(new Uri($"https://127.0.0.1:{managementA}"),
+                new PairingFiles(GatewayConfigFile.PathIn(dirA), Path.Combine(dirA, "pairing-codes.json"), a.Services.GetRequiredService<StateDatabase>()).Codes().Create(ServerRole.Admin).Code, console);
+            async Task<JsonNode> Call(HttpMethod method, object? body = null)
+            {
+                using var http = new HttpClient(PairingClient.Pinned(paired.CertificateFingerprint));
+                using var request = new HttpRequestMessage(method, $"https://127.0.0.1:{managementA}{DbDataKit.Config.Git.ConfigCopyApi.Route}");
+                request.Headers.Add(ManagementAuthentication.TokenHeader, console.Issuer().Issue(new ConsoleTokenRequest(paired.InstanceId, "ada", "Ada", ServerRole.Admin)));
+                if (body is not null) request.Content = new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json");
+                var response = await http.SendAsync(request);
+                var text = await response.Content.ReadAsStringAsync();
+                Assert.True(response.IsSuccessStatusCode, text);
+                return JsonNode.Parse(text)!;
+            }
+
+            var read = await Call(HttpMethod.Get);
+            var files = read["files"]!.AsObject().Where(f => f.Value is not null).ToDictionary(f => f.Key, f => (string)f.Value!, StringComparer.Ordinal);
+            files["connections/sent.yaml"] = Conn.Yaml("sent", EngineNames.DuckDb, "Data Source=" + Path.Combine(_root, "sent.duckdb"));
+            const string commit = "abcdef1234567890abcdef1234567890abcdef12";
+            var digest = DbDataKit.Config.Git.LocalConfigCopy.Digest(files);
+            await Call(HttpMethod.Put, new { commit, digest, basis = (string)read["local_digest"]!, from = "console-1", files });
+
+            // B takes the part when it next looks, and A's read lists both instances on the new commit
+            var atB = Path.Combine(GatewayConfigFile.DirectoryIn(dirB), "connections", "sent.yaml");
+            JsonArray instances = [];
+            for (var i = 0; i < 300; i++)
+            {
+                instances = (await Call(HttpMethod.Get))["instances"]!.AsArray();
+                if (File.Exists(atB) && instances.Count == 2 && instances.All(n => (string?)n!["commit"] == commit)) break;
+                await Task.Delay(100);
+            }
+            Assert.Equal(files["connections/sent.yaml"], File.ReadAllText(atB));
+            Assert.Equal(2, instances.Count);
+            Assert.All(instances, n => Assert.Equal((commit, digest, (string?)null), ((string?)n!["commit"], (string?)n["digest"], (string?)n["problem"])));
+        }
+        finally
+        {
+            foreach (var app in _apps)
+            {
+                try { await app.StopAsync(); } catch (Exception ex) when (ex is OperationCanceledException or InvalidOperationException) { }
+            }
+            drop();
+        }
+    }
 }

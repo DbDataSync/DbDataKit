@@ -15,10 +15,20 @@ export interface UncommittedFile { path: string; kind: 'added' | 'modified' | 'd
  * Where one server stands with its part of the configuration (`servers/<server>/` in the console's repository): `expected` is the newest commit
  * of its part, `held` the commit its local copy was made from. A server with `keepsCopy` false (a Workspace) keeps no copy.
  */
+/** Why nothing is taken from a server or sent to it until a person acts: files both sides changed, or a file that holds a secret's value. */
+export interface ConfigBlock { kind: 'conflict' | 'secret'; files: string[]; held: string | null; central: string | null }
+
+/** One instance of a server's group, as the instance the console reached reports it. */
+export interface GroupInstance { name: string; held: string | null; behind: boolean; checkedAt: string; problem: string | null }
+
 export interface ServerConfigCopy {
   server: string; name: string; folder: string; expected: string | null; held: string | null; receivedAt: string | null
   keepsCopy: boolean; reachable: boolean; behind: boolean; checkedAt: string | null; taken: number; problem: string | null
+  block?: ConfigBlock | null; instances?: GroupInstance[]
 }
+
+/** Which version a person keeps to end what holds a server back. */
+export type KeepSide = 'server' | 'console'
 
 export const configHistoryApi = {
   history: (path?: string) => request<ConfigCommit[]>(`/api/config/history${path ? `?path=${encodeURIComponent(path)}` : ''}`),
@@ -27,6 +37,7 @@ export const configHistoryApi = {
   commitUncommitted: (note?: string) => request<{ sha: string | null; committed: boolean }>('/api/config/uncommitted/commit', { method: 'POST', body: JSON.stringify({ note: note?.trim() || null }) }),
   servers: () => request<ServerConfigCopy[]>('/api/config/servers'),
   send: (server: string) => request<ServerConfigCopy>(`/api/config/servers/${encodeURIComponent(server)}/send`, { method: 'POST' }),
+  resolve: (server: string, keep: KeepSide) => request<ServerConfigCopy>(`/api/config/servers/${encodeURIComponent(server)}/resolve?keep=${keep}`, { method: 'POST' }),
   revert: (sha: string) => request<{ sha: string | null }>(`/api/config/commits/${encodeURIComponent(sha)}/revert`, { method: 'POST' }),
 }
 
@@ -43,6 +54,14 @@ export function changeWord(kind: string): string {
   }
 }
 
+/** How many instances of a server's group there are and how many are behind, or null for a server that keeps no group of two or more. */
+export function instancesState(s: ServerConfigCopy): string | null {
+  const all = s.instances ?? []
+  if (all.length < 2) return null
+  const behind = all.filter((i) => i.behind).length
+  return behind === 0 ? `${all.length} instances, all up to date` : `${all.length} instances, ${behind} behind`
+}
+
 /** The short form of a commit's id the screen shows. */
 export const shortSha = (sha: string) => sha.slice(0, 7)
 
@@ -50,6 +69,8 @@ export const shortSha = (sha: string) => sha.slice(0, 7)
 export function copyState(s: ServerConfigCopy): string {
   if (!s.keepsCopy) return 'keeps no copy'
   if (!s.checkedAt) return 'not checked yet'
+  if (s.block?.kind === 'conflict') return 'in conflict'
+  if (s.block?.kind === 'secret') return 'holds a secret\'s value'
   if (s.behind) return s.reachable ? 'behind' : 'behind, not reachable'
   return s.reachable ? 'up to date' : 'up to date when last reached'
 }

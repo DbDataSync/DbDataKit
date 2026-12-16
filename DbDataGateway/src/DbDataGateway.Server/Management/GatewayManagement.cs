@@ -29,7 +29,7 @@ public sealed record ManagementResult(int Status, JsonNode Body)
 /// </list>
 /// A secret is never part of an answer: the settings are shown the way <c>config show</c> shows them, and the sentinel test puts a value in every place a secret can be and looks for it in every answer.
 /// </summary>
-public sealed partial class GatewayManagement(IConfigurationRoot configuration, string configDirectory, string instanceId, string version, GatewayDataSources? dataSources = null, GatewayIdentities? identities = null, GatewayActivity? activity = null, GatewayCertificate? certificate = null, GatewaySecrets? secrets = null, IPairingCodeStore? pairingCodes = null, GatewaySemanticModels? semanticModels = null, Func<IReadOnlyList<PairedClient>>? pairedClients = null, DbDataKit.Identity.IdentityAdminApi? identityAdmin = null, GatewayEntityModels? entityModels = null, DbDataKit.State.Api.StateManagement? stateApi = null, GatewayApps? apps = null, GatewayViewsManagement? views = null, IAuditLog? audit = null, GatewayServerSettings? serverSettings = null, GatewayUserQueries? userQueries = null, GatewaySemanticRuns? semanticRuns = null, GatewayLineage? lineage = null, GatewayDefinitionsManagement? definitions = null, GatewayCacheManagement? cache = null, GatewayExportManagement? export = null, GatewayAccessManagement? accessKeys = null, GatewayHostNamesManagement? hostNames = null, GatewayKerberosAccounts? kerberos = null, DbDataKit.Config.Git.LocalConfigCopy? copy = null, Action? reload = null)
+public sealed partial class GatewayManagement(IConfigurationRoot configuration, string configDirectory, string instanceId, string version, GatewayDataSources? dataSources = null, GatewayIdentities? identities = null, GatewayActivity? activity = null, GatewayCertificate? certificate = null, GatewaySecrets? secrets = null, IPairingCodeStore? pairingCodes = null, GatewaySemanticModels? semanticModels = null, Func<IReadOnlyList<PairedClient>>? pairedClients = null, DbDataKit.Identity.IdentityAdminApi? identityAdmin = null, GatewayEntityModels? entityModels = null, DbDataKit.State.Api.StateManagement? stateApi = null, GatewayApps? apps = null, GatewayViewsManagement? views = null, IAuditLog? audit = null, GatewayServerSettings? serverSettings = null, GatewayUserQueries? userQueries = null, GatewaySemanticRuns? semanticRuns = null, GatewayLineage? lineage = null, GatewayDefinitionsManagement? definitions = null, GatewayCacheManagement? cache = null, GatewayExportManagement? export = null, GatewayAccessManagement? accessKeys = null, GatewayHostNamesManagement? hostNames = null, GatewayKerberosAccounts? kerberos = null, DbDataKit.Config.Git.LocalConfigCopy? copy = null, Action? reload = null, DbDataKit.Config.Git.GroupConfigCopy? group = null)
 {
     /// <summary>The Gateway's lineage graph as the cache maps a data change to what it serves (24a UC13); null when the lineage is not wired.</summary>
     public DbDataKit.Lineage.LineageGraph? BuildLineage() => lineage?.Build(readers: false, out _);
@@ -188,7 +188,7 @@ public sealed partial class GatewayManagement(IConfigurationRoot configuration, 
     /// </summary>
     private ManagementResult CopyCall(string method, string? body, ManagementCaller caller)
     {
-        var (status, answer) = DbDataKit.Config.Git.ConfigCopyApi.Handle(copy!, method, body, CheckPart, _ => reload?.Invoke());
+        var (status, answer) = DbDataKit.Config.Git.ConfigCopyApi.Handle(copy!, method, body, CheckPart, _ => reload?.Invoke(), group);
         if (method == "PUT" && audit is not null)
             audit.Append(caller.Audit(DbDataKit.Config.Git.ConfigCopyApi.ApplyVerb, "config", status == 200 ? $"commit {(string?)answer["held"]?["commit"]}" : $"refused ({status}): {(string?)answer["error"]}", DateTimeOffset.UtcNow));
         return new ManagementResult(status, answer);
@@ -198,7 +198,28 @@ public sealed partial class GatewayManagement(IConfigurationRoot configuration, 
     /// Why this Gateway cannot run from exactly these files (a part the console sends: every file of the folder, nothing else), or null when it can. Only the
     /// files of the layout are read, as a start reads them; an error the files cause is named with its file and line.
     /// </summary>
-    public string? CheckPart(IReadOnlyDictionary<string, string> files)
+    public string? CheckPart(IReadOnlyDictionary<string, string> files) => LoadPart(files, (load, scratch) =>
+    {
+        // what the files say wrong, not what the environment of this check lacks
+        var errors = load.Diagnostics.Where(d => d.Severity == ConfigSeverity.Error && d.Path.Length > 0).ToList();
+        return errors.Count == 0 ? null
+            : "The Gateway cannot run from these files: " + string.Join("; ", errors.Select(d => $"{d.Path.Replace(scratch, "config")}{(d.Line > 0 ? $":{d.Line}" : "")}: {d.Message}"));
+    }, refused: message => message);
+
+    /// <summary>
+    /// The text this instance writes for <paramref name="path"/> of a part: <c>server.yaml</c> with the group's ports on this instance's own listen
+    /// addresses (each instance of a group listens on its own machine), every other file as it is sent.
+    /// </summary>
+    public string KeepOwnAddresses(string path, string text)
+    {
+        if (path != GatewayConfigFile.ServerFileName) return text;
+        var own = GatewayConfig.Load(configuration).Value;
+        var sent = LoadPart(new Dictionary<string, string> { [path] = text }, (load, _) => load.Value, refused: _ => null);
+        return own is null || sent is null ? text : Hosting.GatewayListeners.KeepOwnAddresses(text, own, sent, path);
+    }
+
+    // the files written to a scratch folder and loaded as a start loads them
+    private static T LoadPart<T>(IReadOnlyDictionary<string, string> files, Func<GatewayConfigLoad, string, T> read, Func<string, T> refused)
     {
         var scratch = Directory.CreateTempSubdirectory("dbdatagateway-part-").FullName;
         try
@@ -209,15 +230,8 @@ public sealed partial class GatewayManagement(IConfigurationRoot configuration, 
                 Directory.CreateDirectory(Path.GetDirectoryName(target)!);
                 File.WriteAllText(target, text);
             }
-            try
-            {
-                var load = GatewayConfig.Load(new ConfigurationBuilder().Add(new GatewayConfigDirectorySource(scratch)).Build());
-                // what the files say wrong, not what the environment of this check lacks
-                var errors = load.Diagnostics.Where(d => d.Severity == ConfigSeverity.Error && d.Path.Length > 0).ToList();
-                return errors.Count == 0 ? null
-                    : "The Gateway cannot run from these files: " + string.Join("; ", errors.Select(d => $"{d.Path.Replace(scratch, "config")}{(d.Line > 0 ? $":{d.Line}" : "")}: {d.Message}"));
-            }
-            catch (InvalidDataException ex) { return ex.Message.Replace(scratch, "config"); }
+            try { return read(GatewayConfig.Load(new ConfigurationBuilder().Add(new GatewayConfigDirectorySource(scratch)).Build()), scratch); }
+            catch (InvalidDataException ex) { return refused(ex.Message.Replace(scratch, "config")); }
         }
         finally
         {
