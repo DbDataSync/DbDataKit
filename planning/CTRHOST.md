@@ -35,7 +35,8 @@ is its event-log source. In the docs and planning it is "the host service". The 
   the same upgrade, its rollback or its finish from the console's section "What the host runs" (the host API call `upgrade`, console only): the host
   fetches the release's `images.json` and `SHA256SUMS` from its `releases` address, checks them with the same code as the command
   (`HostRelease.Read`, then `HostUpgrade.CheckImagesAsync` for the images), and runs the upgrade inside `serve` with its watch paused
-  (`HostUpgrades`; `docs/host-service.md`, "Upgrade from the console"); a check CTRHOST-23 adds to those two methods covers both ways. `docs/ui-editors.md` has the row `host-settings`; the
+  (`HostUpgrades`; `docs/host-service.md`, "Upgrade from the console"). Both ways, the install and `serve`'s pulls check the release's
+  Sigstore attestation `release.sigstore.json` against the suite's release workflow (`ReleaseAttestation`, `docs/host-service.md`, "Signed releases"). `docs/ui-editors.md` has the row `host-settings`; the
   front's addresses and certificates join it with CTRHOST-8.
 - The sandbox launcher `dbdatakit-sandbox` already runs as a service, holds the Docker or Podman socket on Linux and the wslc session on Windows,
   starts containers, tells its callers apart by their account, has its own event-log source and installs with `install.sh` and Scoop. The host
@@ -56,7 +57,6 @@ is its event-log source. In the docs and planning it is "the host service". The 
 | CTRHOST-6 | The event log and the host's commands: the host writes each container's start, stop, crash and image change to its event-log source (the journal on Linux); `config show`, `config backup` and `logs` read a service's host folder and output | CTRHOST-2 | S | tests of each command, and a test that a crashed container's entry is written |
 | CTRHOST-7 | The plan's waiting text copied into the protected files (`docs/architecture.md`, `CLAUDE.md`, `planning/ROLES.md`) in one change for the owner's approval, and the plan's direction file reduced to what is still open; the command examples in those files and in the product docs are revisited for the new architecture, since on an install the services' own programs are inside their containers and a person reaches their commands through the host service and the console, not by typing `dbdatakit-<service>` (owner, 2026-12-07) | every other task of the plan CONTAINERS | S | the owner approves the pull request, and `scripts/checks.py` passes |
 | CTRHOST-16 | The host's master key sealed to the machine's TPM on Linux: with a setting in `host.yaml` the host keeps the key with `systemd-creds` sealed to the TPM, so a copy of the disk alone does not open it; the host checks for a TPM at start and refuses the setting without one, naming it; `dbdatakit key export` unseals the key before sealing it under the passphrase | none | S | a test with a fake `systemd-creds`: the key is sealed and unsealed through it, the setting is refused with no TPM, and an export of a sealed key imports on another machine |
-| CTRHOST-23 | Releases are signed and checked before anything runs: the release job creates GitHub artifact attestations for the host program, `images.json`, `SHA256SUMS` and each image; `install.sh` checks the host program's attestation before installing it, and `dbdatakit upgrade` (and the host's first pull of a release's images) checks the attestations of `images.json` and of each image against this repository's release workflow, refusing a release that has none or names another repository or workflow. No signing key of the suite's own; before the first stable release | none | M | a test changes a byte of `images.json` after signing and the upgrade refuses it naming the file; an image pushed without an attestation is refused; the install test installs a signed host and refuses an unsigned one |
 | CTRHOST-24 | An upgrade moves the state container to the release's PostgreSQL image when it is the same major version: after the way back is kept, `dbdatakit upgrade` writes the release's state image into `host.yaml` and restarts the state container on it, and a rollback puts the old image back with the state; a release with a new major version leaves the state container as it is and says that moving it needs a dump and a restore, a step of its own. Before the first stable release | none | S | a test upgrades from one PostgreSQL 17 image to another, sees the state container run the new digest with the services' data intact, rolls back to the old digest, and sees a release on another major version leave the container alone with that message |
 | CTRHOST-25 | The gateway network, a second way for service containers to reach the outside beside the relay: the host's settings choose `network: relay` (as today) or `network: gateway`. With `gateway`, each service's networks are internal-only and its one route out is an egress sidecar container the host starts (the only container holding `NET_ADMIN`): nftables there forwards only to the addresses of the names and ports that service may reach, and a DNS server there (CoreDNS, or another that keeps nftables sets in step with its answers, chosen with its reason) answers only those names, so a service has no other way out. The allow-list is a setting per service in `host.yaml` (names, ports, and the host's own ports such as a local SQL Server or the ODBC proxy, reached only through the sidecar). Sandboxed runs keep no network, and the host API and a run's calls stay on the relay. Built and tested on Docker and Podman on Linux; on wslc it is tried in the lab (whether the session uses NAT or Consommé, whether a wslc network can route through the sidecar, nftables in wslc's kernel) and the result written into `docs/host-service.md` | none | M | a test on Docker starts two services with `network: gateway`: each reaches an allowed name and port, a name off its list does not resolve, an address off its list is dropped, a service cannot reach the other's allowed names, and the host's own listener is reached only on an allowed port |
 
@@ -81,6 +81,52 @@ way of starting them can be added later.
 The host could start SQL Server as its state database, as it starts PostgreSQL (`state: { engine: sqlserver, image: ... }`, chosen at install with `--state-database sqlserver`). SQL Server has no administrator sign-in over a local socket without a password, and its image takes the `sa` password from a variable at its first start, which the host never uses; the host would set `sa`'s password another way (on standard input through `mssql-conf` before the first start, or derived from the master key), keep it or derive it again, and run `sqlcmd` with it. The image is about 1.5 GB. Not needed for the first release; until then SQL Server is an external server whose logins the administrator makes with `dbdatakit state grants`.
 
 ## Proposed decisions
+
+### CTRHOST-P51: the host trusts only the release workflow on `main` (built, awaiting the owner)
+
+A team builds a snapshot of a feature branch (`suite-release.yml --ref feature-x -f snapshot=true`) and installs it on a test machine with
+`install.sh --system --version <the snapshot>`. The snapshot's attestation is signed with the identity
+`https://github.com/DbDataSync/DbDataKit/.github/workflows/suite-release.yml@refs/heads/feature-x`, and the install stops: "it was signed by ...
+feature-x, another repository or workflow than ...@refs/heads/main". Releases and betas from `main` install as before.
+
+- A (built): trust the one identity `suite-release.yml@refs/heads/main`. A snapshot of another branch cannot be installed by `install.sh` or
+  upgraded to; the team runs a snapshot's images by pulling them by hand. Anyone who can push to a branch cannot make a release every host accepts.
+- B: trust `suite-release.yml` on any ref of this repository. Snapshots install, but anyone who can push a branch and start the workflow makes
+  a release every host accepts.
+- C: A, plus a setting in `host.yaml` (and an `install.sh` option) naming further refs a machine trusts, for test machines.
+
+Recommendation: A. Who may push to `main` is then the one thing that decides what hosts run.
+
+### CTRHOST-P52: an image the machine holds starts without a check (built, awaiting the owner)
+
+An administrator builds a console image of their own, tags it, and names it in `host.yaml`. `dbdatakit serve` finds the image on the machine and
+starts it; it checks attestations only for an image it has to pull. Had the image not been on the machine, the host would have refused to pull it:
+"The host does not pull ...: it is not an image the release's attestation names ... To run an image no release of ... attests, pull it yourself
+(`docker pull ...`) before the host starts it."
+
+- A (built): check what the host pulls; an image already on the machine runs as it is. Whoever can put an image on the machine is root there
+  already (the platform's socket), so a check of held images stops no one who can bypass it.
+- B: check every image the host starts against the attestations it holds, held or not, with a setting in `host.yaml` that lists images the
+  administrator allows unchecked.
+
+Recommendation: A. It keeps an administrator's own images working with nothing more to set, and still stops a registry or a mirror from handing the
+host an image the release did not name.
+
+### CTRHOST-P53: `install.sh` needs `openssl` and checks the attestation's record by its signed timestamp (built, awaiting the owner)
+
+An administrator runs `install.sh --system` on a minimal Debian machine without `openssl`. The install stops before it copies anything:
+"openssl is required to check the release's attestation." With `openssl`, the install checks the certificate chain, the workflow identity, the
+signature over the statement, and the transparency log's signed entry timestamp (a log of Rekor version 1) or the timestamp authority's token (a log
+of Rekor version 2). It does not walk the Merkle inclusion proof of a Rekor version 2 entry; the host program checks that proof at each upgrade and
+with `dbdatakit release check`.
+
+- A (built): require `openssl`, and check in `install.sh` what `openssl` can check. No download of a verifier is needed, and the program the install
+  puts in place checks the rest.
+- B: `install.sh` downloads a pinned `cosign` (or `gh attestation verify`) by its hash and checks with it. Every check runs before install, at the
+  cost of a second program to download and pin.
+- C: `install.sh` checks only the hashes, and the installed program checks the attestation at its first start.
+
+Recommendation: A. GitHub's attestations today are logged in Rekor version 1, whose signed entry timestamp `install.sh` checks in full.
 
 ## Needs from other subjects
 

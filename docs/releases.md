@@ -60,8 +60,8 @@ and computes the version, which it hands to the console job and to each product'
 - the ODBC proxy, by calling `dbdataodbcproxy-release.yml`: a win-x64 zip of `dbdatakit-proxy-x64` and a win-x86 zip of `dbdatakit-proxy-x32`, each
   with its own tag, GitHub Release, `install.ps1` and Scoop manifest, and no MSI;
 - the images of `dist/images`, pushed to GHCR ([The images of a release](#the-images-of-a-release));
-- the host service (`dbdatakit`, `DbDataHost/`): its linux-x64 zip, `images.json`, `SHA256SUMS`, the tag `dbdatakit/v<version>` and its GitHub
-  Release.
+- the host service (`dbdatakit`, `DbDataHost/`): its linux-x64 zip, `images.json`, `SHA256SUMS`, the attestation `release.sigstore.json`, the
+  tag `dbdatakit/v<version>` and its GitHub Release.
 
 ```
 gh workflow run suite-release.yml --ref main                       # a release of everything
@@ -151,6 +151,11 @@ and refuses an image that is not under the same registry and owner as the consol
 
 The service names are the ones the host service's settings use (`/etc/dbdatakit/host.yaml`, [host-service.md](host-service.md#the-settings-file)),
 so an administrator copies each image from `images.json` into the settings file as it is.
+
+The job `host` signs the release with a GitHub artifact attestation, `release.sigstore.json`. Its subjects are the zip, `images.json`,
+`SHA256SUMS` and each image of `images.json` by its digest (`dist/release_images.py subjects` prints the images' lines). The job then runs
+`dbdatakit release check` on the release's folder with the program it built, so a release the host would refuse is never published. A dry run is
+not signed. `install.sh`, `dbdatakit upgrade` and the host's pulls check the attestation ([host-service.md](host-service.md#signed-releases)).
 
 The Runner's and the Workspace's packages carry the sandbox launcher, whose runtimes file names the image each runtime runs. The release writes the
 runtime image it pushed under `dotnet` in that file: `sandbox/runtimes.yaml` in the linux-x64 zip and `sandbox/runtimes.wslc.yaml` in the win-x64

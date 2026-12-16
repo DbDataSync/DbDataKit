@@ -17,6 +17,8 @@ Each suite release releases the host service as `dbdatakit/v<version>` on GitHub
 - `images.json`: the images of the same release, each named by its digest ([releases.md](releases.md#the-images-of-a-release)), and the
   PostgreSQL image the host starts as the state database.
 - `SHA256SUMS`, which lists both.
+- `release.sigstore.json`: the release's attestation, which shows that the suite's release workflow made the zip, `images.json`, `SHA256SUMS`
+  and every image `images.json` names ([Signed releases](#signed-releases)).
 
 The services in `images.json` have the names the settings file uses, so each image is copied from it into `/etc/dbdatakit/host.yaml` as it is:
 
@@ -34,8 +36,8 @@ $ cat images.json
 
 ## Install it on Linux
 
-`install.sh` installs the host service from its release. Run it as root with `--system`. The machine needs Docker or rootful Podman, and no .NET
-runtime.
+`install.sh` installs the host service from its release. Run it as root with `--system`. The machine needs Docker or rootful Podman, `openssl`
+to check the release's attestation, and no .NET runtime.
 
 The services keep their state in one SQL Server or PostgreSQL database, each with a login of its own ([The state database](#the-state-database)).
 Choose where with `--state-database`:
@@ -52,6 +54,7 @@ With the default, the install ends with the suite running:
 
 ```
 $ curl -fsSL https://github.com/DbDataSync/DbDataKit/releases/download/dbdatakit/dist/install.sh | sudo bash -s -- --system
+The release's attestation names dbdatakit-v2026.12.14.1200-linux-x64.zip, images.json and SHA256SUMS, signed by https://github.com/DbDataSync/DbDataKit/.github/workflows/suite-release.yml@refs/heads/main.
 Installing DbDataKit 2026.12.14.1200 to /opt/dbdatakit
 Installed DbDataKit 2026.12.14.1200.
 Wrote /etc/dbdatakit/host.yaml: the console, the Gateway, the Runner and the Workspace, each from its image of release 2026.12.14.1200, and their state database in a PostgreSQL container the host starts (ghcr.io/example/dbdatakit-state@sha256:2a3f...).
@@ -67,10 +70,12 @@ The host service runs and joins the Gateway, the Runner and the Workspace to the
 
 The install does these things:
 
-1. It downloads the release's zip and `images.json`, and checks both against the release's `SHA256SUMS`. A file whose hash differs stops the install
-   before anything is copied.
-2. It puts the program in `/opt/dbdatakit` and links it as `/usr/local/bin/dbdatakit`, and the release's `images.json` and `SHA256SUMS` in
-   `/opt/dbdatakit/release`.
+1. It downloads the release's zip, `images.json`, `SHA256SUMS` and `release.sigstore.json`. It checks the attestation and that it names the
+   zip, `images.json` and `SHA256SUMS` ([Signed releases](#signed-releases)), and checks the zip and `images.json` against `SHA256SUMS`. A
+   release without an attestation, an attestation the suite's release workflow did not sign, or a file whose hash differs stops the install before
+   anything is copied.
+2. It puts the program in `/opt/dbdatakit` and links it as `/usr/local/bin/dbdatakit`, and the release's `images.json`, `SHA256SUMS` and
+   `release.sigstore.json` in `/opt/dbdatakit/release`.
 3. When `/etc/dbdatakit/host.yaml` is not there, it writes the file with `dbdatakit settings init --images images.json --state-database <choice>`.
    The file names the four services, each with its image of the release by its digest, and the release's runtime image of sandboxed runs as
    `runtime`. With `postgres` it also has the `state:` section of the state container, from the release's `state` image:
@@ -165,6 +170,66 @@ Running the install again puts the program of the release in place and keeps the
 
 An install without `--system`, or on another system than Linux, puts the program in place for the user who ran it and writes neither file.
 
+## Signed releases
+
+Every release of the host service carries an attestation, `release.sigstore.json`. It is a Sigstore bundle that the suite's release workflow
+signs while it builds the release, with the identity GitHub gives that workflow:
+
+```
+https://github.com/DbDataSync/DbDataKit/.github/workflows/suite-release.yml@refs/heads/main
+```
+
+The attestation names the SHA-256 of the release's zip, `images.json` and `SHA256SUMS`, and the digest of every image `images.json` names. A
+person who changes one of these files, or an image in the registry, cannot change the attestation to match, so the install and the host refuse
+the change.
+
+The host service checks it before it uses a release:
+
+- `install.sh` checks the attestation, and that it names the zip, `images.json` and `SHA256SUMS`, before it copies anything. It needs `openssl`.
+- `dbdatakit upgrade` and an upgrade from the console check the attestation beside `images.json`, and that it names every image of the release,
+  before they pull an image.
+- `dbdatakit serve` pulls an image the machine does not hold only when an attestation the host keeps names its digest. Those attestations are the
+  installed release's, in `/opt/dbdatakit/release`, and each release an upgrade from the console fetched, in `/etc/dbdatakit/releases/`.
+
+The check has three parts:
+
+1. The attestation's certificate was issued by Sigstore's certificate authority (Fulcio) to the workflow above, for a token of GitHub Actions
+   (`https://token.actions.githubusercontent.com`).
+2. Sigstore's transparency log (Rekor) or a timestamp authority recorded the signature while the certificate was valid. The certificate is valid for
+   ten minutes, so the record shows the workflow signed during its run.
+3. The signature covers the list of file hashes and image digests.
+
+The workflow identity and Sigstore's public keys are in the program, and `install.sh` carries the same. They come from `dist/release-trust.json`
+in the repository, so a program of one release checks the releases after it with the keys it was built with.
+
+A refused release names the file and the identity the host trusts:
+
+```
+$ sudo dbdatakit upgrade --images /opt/dbdatakit/release/images.json
+dbdatakit: /opt/dbdatakit/release/images.json has the SHA-256 4f1c..., which the release's attestation /opt/dbdatakit/release/release.sigstore.json does not name: the file is not the one https://github.com/DbDataSync/DbDataKit/.github/workflows/suite-release.yml@refs/heads/main made. The host upgrades nothing.
+```
+
+`dbdatakit release check` prints what the attestation of a release folder names:
+
+```
+$ dbdatakit release check
+/opt/dbdatakit/release/release.sigstore.json: attested by https://github.com/DbDataSync/DbDataKit/.github/workflows/suite-release.yml@refs/heads/main.
+SHA256SUMS                               attested
+dbdatakit-v2026.12.14.1200-linux-x64.zip attested
+images.json                              attested
+console                                  ghcr.io/example/dbdatakit-console@sha256:5b1f... attested
+...
+```
+
+Some releases have no attestation the host trusts, and the host refuses them:
+
+- A dry run of the release workflow publishes nothing and signs nothing.
+- A snapshot of a branch other than `main` is signed with that branch's identity.
+- A release built in a fork is signed with the fork's identity.
+
+To run an image no release attests, such as an image you built, pull it on the machine yourself (`docker pull <image>`) and name it in `host.yaml`.
+The host starts an image the machine holds without checking it; it checks only what it pulls.
+
 ## Run it
 
 ```
@@ -182,6 +247,7 @@ dbdatakit state reset <service> [--admin <login>] [--settings <file>]   # gives 
 dbdatakit upgrade --images <images.json> [--admin <login>] [--settings <file>]   # upgrades the services to a release's images, with a way back
 dbdatakit upgrade rollback [--admin <login>] [--settings <file>]   # goes back to the images, the state and the host folders of before the upgrade
 dbdatakit upgrade finish [--admin <login>] [--settings <file>]     # keeps the upgrade and drops its way back
+dbdatakit release check [<folder>]       # checks a release's files and images against its attestation (default: /opt/dbdatakit/release)
 ```
 
 Every command reads `/etc/dbdatakit/host.yaml` unless `--settings` names another file. The host service runs as root, since the platform's socket
@@ -241,7 +307,7 @@ state:                                  # the state database of every service ("
   `sandbox.missing` says ([sandbox.md](sandbox.md#when-no-sandbox-answers)). The host writes a warning at its start when the line is missing.
 - `releases` is where the host fetches a release when the console asks for an upgrade to it ([Upgrade from the
   console](#upgrade-from-the-console)): an https address, or a `file://` folder on the machine, holding each release's files at
-  `dbdatakit/v<version>/images.json` and `dbdatakit/v<version>/SHA256SUMS`. A mirror of the suite's GitHub releases, or a folder an offline
+  `dbdatakit/v<version>/images.json`, `dbdatakit/v<version>/SHA256SUMS` and `dbdatakit/v<version>/release.sigstore.json`. A mirror of the suite's GitHub releases, or a folder an offline
   machine is given, has that layout. Any other address stops the host, naming the line.
 - `platform`, `folders`, `watch_seconds` and `releases` are optional and have the defaults shown.
 - `state` is optional. It names the database every service keeps its state in ([The state database](#the-state-database)). Without it, each
@@ -600,7 +666,7 @@ An upgrade moves the services of the machine to the images of a release and keep
   fetches and checks the release itself, and runs the same steps while it serves. This works when the host starts the state database.
 
 `dbdatakit upgrade` needs the release's files on the machine. First install the release's program, which
-puts its `images.json` and `SHA256SUMS` in `/opt/dbdatakit/release` and keeps `host.yaml`. The services keep running while the program is replaced.
+puts its `images.json`, `SHA256SUMS` and `release.sigstore.json` in `/opt/dbdatakit/release` and keeps `host.yaml`. The services keep running while the program is replaced.
 Then stop the host service, upgrade, and start it again:
 
 ```
@@ -617,10 +683,12 @@ $ sudo systemctl start dbdatakit
 
 The upgrade goes in this order, and stops at the first step that fails:
 
-1. It checks the release's `images.json` against the `SHA256SUMS` beside it. A file whose hash the list does not hold stops the upgrade before
-   anything changes.
-2. It pulls each image the release names and checks that the machine holds it under the digest the release names. An image under another digest
-   stops the upgrade before anything changes.
+1. It checks the release's attestation `release.sigstore.json` beside `images.json` ([Signed releases](#signed-releases)), that the attestation
+   names `images.json` and `SHA256SUMS`, and `images.json` against `SHA256SUMS`. A release without an attestation, or a file the attestation or
+   the list does not name, stops the upgrade before anything changes.
+2. It checks that the attestation names the digest of each image the release names, then pulls each image and checks that the machine holds it
+   under that digest. An image the attestation does not name is never pulled, and an image under another digest stops the upgrade before anything
+   changes.
 3. It stops the container of every service, the console last. Every service keeps its state in the one state database, so they are all upgraded
    together.
 4. It keeps the way back ([The way back](#the-way-back)).
@@ -705,11 +773,11 @@ host keeps, with each image the upgrade changed, and offers three actions:
 
 The console sends the host only the version. The host does the rest:
 
-1. It fetches the release's `images.json` and `SHA256SUMS` from the address `releases` in `host.yaml` names, by default the suite's GitHub
+1. It fetches the release's `images.json`, `SHA256SUMS` and `release.sigstore.json` from the address `releases` in `host.yaml` names, by default the suite's GitHub
    releases: `https://github.com/DbDataSync/DbDataKit/releases/download/dbdatakit/v2026.12.20.0900/images.json`. It keeps them in
    `/etc/dbdatakit/releases/2026.12.20.0900/`, which only root can read.
-2. It checks `images.json` against `SHA256SUMS`, as `dbdatakit upgrade` does. A file whose hash the list does not hold, a file that names another
-   version, or a release the services run already is refused at once, and the console shows the host's reason:
+2. It checks the attestation and `images.json` against `SHA256SUMS`, as `dbdatakit upgrade` does. A release without an attestation, a file the
+   attestation or the list does not name, a file that names another version, or a release the services run already is refused at once, and the console shows the host's reason:
 
    ```
    The host service refused this container the upgrade to release 2026.12.20.0900: /etc/dbdatakit/releases/2026.12.20.0900.new/images.json has the

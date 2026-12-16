@@ -434,6 +434,12 @@ jobs:
     if: ${{ !cancelled() && needs.guard.result == 'success' && (needs.images.result == 'success' || needs.images.result == 'skipped') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # id-token and attestations: the release's attestation, signed by Sigstore with this workflow's identity
+    permissions:
+      contents: write
+      actions: read
+      id-token: write
+      attestations: write
     env:
       PRODUCT: dbdatakit
       SHA: ${{ needs.guard.outputs.sha }}
@@ -471,6 +477,30 @@ jobs:
       - name: Checksums
         working-directory: assets
         run: sha256sum * > SHA256SUMS && cat SHA256SUMS
+      # The release's attestation, release.sigstore.json (docs/host-service.md, "Signed releases"): one Sigstore bundle signed with this workflow's
+      # identity, whose subjects are the zip, images.json, SHA256SUMS and each image of images.json by its digest. install.sh and the host check it
+      # before they install, upgrade or pull. A dry run is not signed: nothing of it is published.
+      - name: The subjects of the release's attestation
+        if: ${{ !inputs.dry_run }}
+        working-directory: assets
+        run: |
+          set -euo pipefail
+          { cat SHA256SUMS; sha256sum SHA256SUMS; if [ -f images.json ]; then python3 -I ../dist/release_images.py subjects images.json; fi; } > "$RUNNER_TEMP/subjects.txt"
+          cat "$RUNNER_TEMP/subjects.txt"
+      - id: attest
+        if: ${{ !inputs.dry_run }}
+        uses: actions/attest-build-provenance@v3
+        with:
+          subject-checksums: ${{ runner.temp }}/subjects.txt
+      - name: The attestation as the host checks it
+        if: ${{ !inputs.dry_run }}
+        env:
+          BUNDLE: ${{ steps.attest.outputs.bundle-path }}
+        run: |
+          set -euo pipefail
+          cp "$BUNDLE" assets/release.sigstore.json
+          # the host trusts only this workflow on main: a snapshot of another branch is signed, and the host refuses it
+          if [ "$GITHUB_REF" = refs/heads/main ]; then "$RUNNER_TEMP/zip-smoke/dbdatakit" release check assets; fi
       - uses: actions/upload-artifact@v7
         if: ${{ inputs.dry_run }}
         with:

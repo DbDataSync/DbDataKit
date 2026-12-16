@@ -11,6 +11,7 @@ were released, from one place.
         console=ghcr.io/example/dbdatakit-console@sha256:<digest> gateway=... runner=... workspace=... runtime=... gateway-export=... \\
         state=ghcr.io/example/dbdatakit-state@sha256:<digest>
     release_images.py check images.json
+    release_images.py subjects images.json
     release_images.py pin-runtime --file sandbox/runtimes.yaml --image ghcr.io/example/dbdatakit-runtime@sha256:<digest>
 
 `images.json`:
@@ -24,6 +25,9 @@ were released, from one place.
         ...
       }
     }
+
+`subjects` prints each image as `<sha256 hex>  <image without its digest>`, the lines of the subject checksums the release's attestation is
+signed over beside the release's files (docs/host-service.md, "Signed releases").
 
 `pin-runtime` writes the runtime image under `dotnet` in the launcher's runtimes file (runtimes.yaml on Linux, runtimes.wslc.yaml on Windows), in
 place of the image the file named, and keeps the file's comments.
@@ -114,6 +118,20 @@ def check(args):
         print(f"{name:15} {image}")
 
 
+def subjects(args):
+    path = pathlib.Path(args.file)
+    try:
+        document = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as ex:
+        raise SystemExit(f"{path}: cannot be read: {ex}") from ex
+    problems = problems_of(document)
+    if problems:
+        raise SystemExit(f"{path}:\n  " + "\n  ".join(problems))
+    for image in document["images"].values():
+        name, _, digest = image.partition("@sha256:")
+        print(f"{digest}  {name}")
+
+
 def pin_runtime(args):
     if not PINNED.fullmatch(args.image):
         raise SystemExit(f"'{args.image}' is not an image named by its digest (<registry>/<name>@sha256:<64 hex digits>)")
@@ -136,6 +154,9 @@ def main():
     c = sub.add_parser("check", help="check an images.json and print its images")
     c.add_argument("file")
     c.set_defaults(func=check)
+    s = sub.add_parser("subjects", help="print each image of an images.json as a subject checksum line (<sha256 hex>  <image>)")
+    s.add_argument("file")
+    s.set_defaults(func=subjects)
     p = sub.add_parser("pin-runtime", help="name the runtime image under `dotnet` in a runtimes file of the sandbox launcher")
     p.add_argument("--file", required=True)
     p.add_argument("--image", required=True)
