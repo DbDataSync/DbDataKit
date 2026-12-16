@@ -69,13 +69,6 @@ A commit of the console's configuration names its author by the display name and
 central repository's commits name their authors the same way.
 Open: whether a person's UPN or email address can be used instead, when they have one, and what that means for a repository copied elsewhere.
 
-### Skipping the folder-permissions check
-
-`--skip-folder-permissions-check` on `server run`, or `startup.skip_folder_permissions_check: true` in the server's settings file, loosens what one
-server checks about its own disk. The server lists it under `loosened` in its `/version` answer, and the console's Bindings page names the server under
-"Posture choices". To settle: whether it stays only in the machine's settings file (the server needs it before it reaches the console) or is also
-recorded centrally, and how the Configuration screen shows it.
-
 ### How administrators are recognised when the directory changes
 
 An administrator is recognised from the console's own users, from Windows groups checked on each request, or from an identity home's assignments with
