@@ -78,6 +78,29 @@ public sealed class ServiceHostTests : IDisposable
     }
 
     [Fact]
+    public async Task The_container_that_uses_the_most_is_restarted_when_the_containers_fill_the_session_s_memory()
+    {
+        if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
+        var platform = Platform();
+        var host = new ServiceHost(Settings(SuiteServices.Console, SuiteServices.Runner), platform);
+        var started = await host.StartAsync(Cancel);
+        var console = started[0].Container!;
+        var runner = started[1].Container!;
+        platform.SessionBytes = 4000;
+        platform.Usage[console] = 500;
+        platform.Usage[runner] = 3300;
+
+        // two looks over 90 percent are not enough; the third stops the Runner's container, and the look after it starts it again
+        await host.CheckAsync(Cancel);
+        await host.CheckAsync(Cancel);
+        Assert.Equal(1, platform.Starts[runner]);
+        await host.CheckAsync(Cancel);
+        await host.CheckAsync(Cancel);
+        Assert.Equal(2, platform.Starts[runner]);
+        Assert.Equal(1, platform.Starts[console]);
+    }
+
+    [Fact]
     public async Task A_container_that_stops_is_started_again_at_once_then_after_a_wait_that_doubles()
     {
         if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
@@ -612,8 +635,12 @@ public sealed class ServiceHostTests : IDisposable
     }
 
     /// <summary>A container platform in memory: it keeps what it was asked to make and lets a test stop a container.</summary>
-    private sealed class FakeContainers : IServiceContainers
+    private sealed class FakeContainers : IServiceContainers, IContainerMemory
     {
+        public long SessionBytes { get; set; }
+        public Dictionary<string, long> Usage { get; } = [];
+        public Task<IReadOnlyDictionary<string, long>> UsageAsync(CancellationToken cancel) => Task.FromResult<IReadOnlyDictionary<string, long>>(new Dictionary<string, long>(Usage));
+
         private readonly Dictionary<string, ServiceContainer> containers = [];
         private int next;
 

@@ -132,10 +132,18 @@ public sealed class ServiceHost(HostSettings settings, IServiceContainers platfo
             log.LogWarning("The state database's container {Container} is not running; the host starts it again.", stateServer.ContainerName);
             stateContainer = await stateServer.EnsureAsync(cancel);
         }
+        var overfull = await MemoryLookAsync(cancel);
         foreach (var service in settings.Services)
         {
             var found = await platform.FindAsync(ContainerName(service), cancel);
             var now = clock.GetUtcNow();
+            if (found is { State: ServiceContainerState.Running } && found.Id == overfull)
+            {
+                log.LogWarning("The containers together fill the memory of the {Platform} session, and the {Service}'s container {Container} uses the most; the host restarts it.",
+                    platform.Name, service.Name, found.Name);
+                await platform.StopAsync(found.Id, 10, cancel);
+                continue;
+            }
             if (found is { State: ServiceContainerState.Running })
             {
                 if (restarts.TryGetValue(service.Name, out var r) && now - r.At > TimeSpan.FromSeconds(settings.MaxRestartDelaySeconds))
@@ -158,6 +166,24 @@ public sealed class ServiceHost(HostSettings settings, IServiceContainers platfo
                 : TimeSpan.FromSeconds(Math.Min(settings.MaxRestartDelaySeconds, restart.Delay.TotalSeconds * 2));
             restarts[service.Name] = new Restart(now, delay);
             if (status.Problem is not null) log.LogError("The host could not start the {Service}: {Problem}", service.Name, status.Problem);
+        }
+    }
+
+    private readonly SessionMemoryWatch memory = new();
+
+    // the id of the container to stop because the containers together fill the session's memory, or null; only a platform that limits the memory
+    // of all containers together (wslc) says what each uses
+    private async Task<string?> MemoryLookAsync(CancellationToken cancel)
+    {
+        if (platform is not IContainerMemory measured) return null;
+        try
+        {
+            return memory.Look(await measured.UsageAsync(cancel), measured.SessionBytes);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            log.LogWarning(e, "The host could not read the memory the containers use on {Platform}.", platform.Name);
+            return null;
         }
     }
 
