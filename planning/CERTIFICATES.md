@@ -35,16 +35,6 @@ never turns a server into plain HTTP.
 
 ## Proposed decisions
 
-### CERTIFICATES-P2: the console renews on weekdays from 09:00 to 16:00 of its own clock, and at any hour inside the last 7 days
-
-Awaiting the owner. The row says "in daytime hours". Built: Monday to Friday, 09:00 to 16:00 in the console machine's local time zone; with fewer than
-7 days left, or when the certificate no longer covers the machine's names, at any hour. Example: a Runner's certificate enters its 30-day window on
-a Saturday; the console renews it on Monday at its first hourly pass after 09:00. A console in UTC managing servers in another time zone renews by
-its own clock.
-
-- Weekdays, 09:00 to 16:00 of the console's clock, urgent below 7 days (recommended, built).
-- Hours set in `settings.yaml` (more to learn and test, no one has asked for it).
-
 ### CERTIFICATES-P3: the console switches its own certificate only once every server lists it, until 7 days are left
 
 Awaiting the owner. The console adds its next certificate to each server's list, then serves it. When a server is unreachable, the console waits;
