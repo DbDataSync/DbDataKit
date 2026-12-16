@@ -277,7 +277,7 @@ public sealed class GroupStateTests : IAsyncLifetime
             var paired = await PairingClient.PairAsync(new Uri($"https://127.0.0.1:{managementA}"), pairing.Codes().Create(ServerRole.Viewer | ServerRole.Operator | ServerRole.Admin).Code, console);
             var storeA = SecretsRuntime.OpenStore(new GatewayOptions { DataDirectory = dirA });
             var storeB = SecretsRuntime.OpenStore(new GatewayOptions { DataDirectory = dirB });
-            foreach (var secret in new[] { GroupSessionKey.Secret, GatewayIdentityModule.SigningKeySecret })
+            foreach (var secret in new[] { GroupSessionKey.Secret })
                 using (var key = await storeA.TryResolveAsync(SecretRef.Parse("secret:" + secret)))
                     await storeB.SetAsync(SecretName.Parse(secret), key!);
             // the same instance id and paired console are the group's, in its state (plan 20 O04): nothing to copy
@@ -390,7 +390,7 @@ public sealed class GroupStateTests : IAsyncLifetime
             var (a, managementA, _) = await ServingInstance(dirs[0], poll);
             var storeA = SecretsRuntime.OpenStore(new GatewayOptions { DataDirectory = dirs[0] });
             foreach (var other in dirs[1..])
-                foreach (var secret in new[] { GroupSessionKey.Secret, GatewayIdentityModule.SigningKeySecret })
+                foreach (var secret in new[] { GroupSessionKey.Secret })
                     using (var key = await storeA.TryResolveAsync(SecretRef.Parse("secret:" + secret)))
                         await SecretsRuntime.OpenStore(new GatewayOptions { DataDirectory = other }).SetAsync(SecretName.Parse(secret), key!);
             var (b, _, _) = await ServingInstance(dirs[1], poll);
@@ -476,7 +476,7 @@ public sealed class GroupStateTests : IAsyncLifetime
             }
             var (a, managementA, _) = await ServingInstance(dirs[0], []);
             var storeA = SecretsRuntime.OpenStore(new GatewayOptions { DataDirectory = dirs[0] });
-            foreach (var secret in new[] { GroupSessionKey.Secret, GatewayIdentityModule.SigningKeySecret })
+            foreach (var secret in new[] { GroupSessionKey.Secret })
                 using (var key = await storeA.TryResolveAsync(SecretRef.Parse("secret:" + secret)))
                     await SecretsRuntime.OpenStore(new GatewayOptions { DataDirectory = dirs[1] }).SetAsync(SecretName.Parse(secret), key!);
             var (b, managementB, _) = await ServingInstance(dirs[1], []);
@@ -545,7 +545,7 @@ public sealed class GroupStateTests : IAsyncLifetime
             var (a, managementA, _) = await ServingInstance(dirs[0], poll);
             var storeA = SecretsRuntime.OpenStore(new GatewayOptions { DataDirectory = dirs[0] });
             foreach (var other in dirs[1..])
-                foreach (var secret in new[] { GroupSessionKey.Secret, GatewayIdentityModule.SigningKeySecret })
+                foreach (var secret in new[] { GroupSessionKey.Secret })
                     using (var key = await storeA.TryResolveAsync(SecretRef.Parse("secret:" + secret)))
                         await SecretsRuntime.OpenStore(new GatewayOptions { DataDirectory = other }).SetAsync(SecretName.Parse(secret), key!);
             var (b, _, _) = await ServingInstance(dirs[1], poll);
@@ -647,7 +647,7 @@ public sealed class GroupStateTests : IAsyncLifetime
             var (a, managementA, _) = await ServingInstance(dirs[0], poll);
             var storeA = SecretsRuntime.OpenStore(new GatewayOptions { DataDirectory = dirs[0] });
             foreach (var other in dirs[1..])
-                foreach (var secret in new[] { GroupSessionKey.Secret, GatewayIdentityModule.SigningKeySecret })
+                foreach (var secret in new[] { GroupSessionKey.Secret })
                     using (var key = await storeA.TryResolveAsync(SecretRef.Parse("secret:" + secret)))
                         await SecretsRuntime.OpenStore(new GatewayOptions { DataDirectory = other }).SetAsync(SecretName.Parse(secret), key!);
             var (b, _, _) = await ServingInstance(dirs[1], poll);
@@ -785,7 +785,7 @@ public sealed class GroupStateTests : IAsyncLifetime
             string[] withStore = [.. state, "--Gateway:DefinitionPollSeconds=1", "--Gateway:Modules:0=flightsql", "--Gateway:Modules:1=store"];
             var (a, managementA, _, storeA) = await ServingInstance(dirs[0], withStore, "Gateway:Store:Listen");
             var keys = SecretsRuntime.OpenStore(new GatewayOptions { DataDirectory = dirs[0] });
-            foreach (var secret in new[] { GroupSessionKey.Secret, GatewayIdentityModule.SigningKeySecret })
+            foreach (var secret in new[] { GroupSessionKey.Secret })
                 using (var key = await keys.TryResolveAsync(SecretRef.Parse("secret:" + secret)))
                     await SecretsRuntime.OpenStore(new GatewayOptions { DataDirectory = dirs[1] }).SetAsync(SecretName.Parse(secret), key!);
             var (b, _, _, storeB) = await ServingInstance(dirs[1], withStore, "Gateway:Store:Listen");
@@ -918,15 +918,13 @@ public sealed class GroupStateTests : IAsyncLifetime
             // the tokens are the identity home's (plan 26 AP19): this test's provider shares the state and the signing keys of the home the identity module serves, trades a person's refresh token for the instance's access token as the apps
             // host does, and the host checks the result against the keys the home publishes
             var current = app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<GatewayOptions>>().CurrentValue;
-            using var held = await SecretsRuntime.OpenStore(current).TryResolveAsync(SecretRef.Parse("secret:" + GatewayIdentityModule.SigningKeySecret), default);
-            Assert.NotNull(held);
             var homeClients = new OidcClients(groupState);
             var homeDirectory = new HomeDirectory(groupState);
             var homeUsers = new IdentityUserStore(groupState);
             const string Callback = "https://127.0.0.1/apps/-/callback";
             var hostClient = homeClients.Register("Apps host", [Callback], confidential: false).Client;
             foreach (var instance in new[] { "acme", "globex" }) AppInstanceClients.Ensure(homeClients, instance, Callback);
-            var provider = new OpenIdProvider(groupState, homeUsers, homeDirectory, homeClients, new SigningKeys(groupState, KeySigningKeyProtector.FromBase64(held!.RevealString())),
+            var provider = new OpenIdProvider(groupState, homeUsers, homeDirectory, homeClients, new SigningKeys(groupState, app.Services.GetRequiredService<GroupSessionKey>()),
                 GatewayIdentityModule.PublicUrlOf(current, app.Services.GetRequiredService<GatewayHostNames>()).AbsoluteUri,
                 apps: new DbDataKit.Apps.AppInstanceGrants(instances, new DbDataKit.Apps.AppApprovalStore(new DefinitionStore(groupState))), appHosts: id => id == hostClient.ClientId);
             var people = new Dictionary<string, UserRecord>();

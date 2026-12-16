@@ -8,7 +8,7 @@ Contracts and pure logic for Plan 02. No dependencies.
 - `SecretName`: `dbdatakit:<service>:<kind>:<name>[:<part>]`, lower-cased, segments `[A-Za-z0-9._-]`.
   Read/write split is the `read`/`write` part (no fallback between them). `<service>` is the service or module that owns the secret and follows the environment
   variables (`DBDATAKIT_`): `server` (the DbDataKit console), `gateway`, `runner`, `sync`, `build`, `store`, `workspace`; for example
-  `dbdatakit:build:connection:warehouse:write`, `dbdatakit:server:state:<name>`, `dbdatakit:gateway:identity:signing-keys`.
+  `dbdatakit:build:connection:warehouse:write`, `dbdatakit:server:state:<name>`, `dbdatakit:gateway:state:session-key`.
   **Clean break (plan 33 SC31c):** secret names used to start with the older root (`dbdata`) followed by the product, with `console` for the console and `proxy` for the
   Gateway before its rename. A name that does not start `dbdatakit:` is not a secret name, there is no alias, and a store written under the old names does not find its
   secrets: they are set again under the new names (the old-to-new table is in `docs/release-notes-pending.md`). The environment variable of a secret follows its name
