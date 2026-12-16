@@ -114,6 +114,29 @@ These are on the machine only, and a rebuilt machine needs them again before any
 - The join request, until the service has joined.
 - The listen addresses, ports and folders in each settings file.
 
+## Where each part keeps its audit
+
+Every service keeps its management audit in its own state database, in the `audit` module: the console, the Gateway, the Runner, the Workspace and
+the identity home. `state backup` covers it with the rest of the state. An entry says who acted, through which console, the command, its target and
+how it ended. It never holds a value: no secret, no file's content.
+
+The audit records:
+
+- A change made on a server's screens or through its management API, and each operation an agent calls through the console, as the person the
+  console's token names. The entry's verb is `management.<command>`: an agent's `file write` on the Workspace is `management.file_write`.
+- A change made with a command on the machine, such as `dbdatakit-workspace outbound set`, as the operating system's user, through `command`.
+- A connection the server's own outbound list refused, as the system, through `server`.
+- The state endpoints' maintenance mode, with the verb `state.maintenance`.
+
+When the state cannot be reached, the service keeps the management entries it makes in memory, up to 10,000, and writes them in order before the
+next entry once the state answers. Its log says when an entry is kept and when one is dropped. An entry kept in memory is lost if the service stops
+before the state answers again. A switch of the maintenance mode is different: when its entry cannot be written, the switch is undone and the call
+answers 500.
+
+Earlier versions wrote the audit to `management-audit.log` in the volume (the identity home: in its folder). At its next start the service reads
+that file into the state once, renames it to `management-audit.log.imported` and logs how many entries it read. Delete the renamed file once you
+have checked the audit.
+
 ## Keys, key rings and certificates
 
 ### The host's master key

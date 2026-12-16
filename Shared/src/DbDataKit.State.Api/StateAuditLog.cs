@@ -14,8 +14,9 @@ namespace DbDataKit.State.Api;
 /// <see cref="Maintenance"/> writes the state endpoints' own <c>state.maintenance</c>; each reads back only its own kind.
 /// </para>
 /// <para>
-/// An entry that cannot be written because the state cannot be reached is kept in memory, in order, and written before the next entry that can be (or by <see cref="Flush"/>), so a short outage loses
-/// nothing. At most <see cref="MaxPending"/> are kept; past that the oldest is dropped and the failure callback is told.
+/// A management entry that cannot be written because the state cannot be reached is kept in memory, in order, and written before the next entry that can be (or by <see cref="Flush"/>), so a short
+/// outage loses nothing. At most <see cref="MaxPending"/> are kept; past that the oldest is dropped and the failure callback is told. A maintenance entry is written at once or its error is thrown,
+/// because the state endpoints undo a maintenance switch whose entry cannot be written.
 /// </para>
 /// Design: docs/configuration.md#where-each-part-keeps-its-audit
 /// </summary>
@@ -52,8 +53,8 @@ public sealed class StateAuditLog : IAuditLog
     /// <param name="failed">Told, with the sentence to log and the error, when an entry could not be written and is kept, or was dropped.</param>
     public static StateAuditLog Management(StateDatabase state, string serviceId, Action<string, Exception?>? failed = null) => new(state, serviceId, maintenance: false, failed);
 
-    /// <summary>The state endpoints' entries (<c>state.maintenance</c>) of the service <paramref name="serviceId"/>, the verb kept as the command names it.</summary>
-    public static StateAuditLog Maintenance(StateDatabase state, string serviceId, Action<string, Exception?>? failed = null) => new(state, serviceId, maintenance: true, failed);
+    /// <summary>The state endpoints' entries (<c>state.maintenance</c>) of the service <paramref name="serviceId"/>, the verb kept as the command names it; written at once, or the error is thrown.</summary>
+    public static StateAuditLog Maintenance(StateDatabase state, string serviceId) => new(state, serviceId, maintenance: true, failed: null);
 
     /// <summary>How many entries wait for the state.</summary>
     public int Pending
@@ -65,6 +66,12 @@ public sealed class StateAuditLog : IAuditLog
     {
         ArgumentNullException.ThrowIfNull(entry);
         var record = EventOf(entry);
+        if (_maintenance)
+        {
+            // the maintenance switch is undone when its entry cannot be written, so the error goes to the caller and nothing is kept
+            _state.Retry(() => _audit.Record(record));
+            return;
+        }
         lock (_gate)
         {
             _pending.Enqueue(record);

@@ -56,8 +56,8 @@ keep that model from being a rework (R1 to R8).
   list|create|remove|token-create`, each needing `admin`; `role-assignment set`, `group-mapping set` and their lists are marked as storing roles. The
   admin API's routes (`IdentityAdminApi`, the Identity home screen's calls) run them through the host's pipeline and check no role. `group
   member-add|member-remove` name the person as their target and the group in the entry's details (`Operation.DetailInput`). `dbdatakit identity
-  run` and a Gateway with `identity` on map them with `MapServerOperations` and record each change and refusal (`management-audit.log`, the Gateway's
-  state audit in place of its own record of identity changes), so the console offers them as `<operation>_on_<home>`; the console's golden lists
+  run` and a Gateway with `identity` on map them with `MapServerOperations` and record each change and refusal in the management audit of their state (the Gateway's
+  in place of its own record of identity changes), so the console offers them as `<operation>_on_<home>`; the console's golden lists
   them after its own. `AgentAdministersIdentityHomeTests`: an agent makes a group through `/mcp`, waiting in the inbox. The `identity` verbs of
   planning/CLI.md are still commands on the home's state (CLI-5).
 - **The command surface** (`Shared/src/DbDataKit.Cli`): a `Noun`/`Verb` per command with a spec, a JSON Schema for its output, an effect class and
@@ -84,7 +84,7 @@ keep that model from being a rework (R1 to R8).
   the Gateway are the servers with operations (below).
 - **The Runner's operations** (`RunnerOperations` in `DbDataKit.Runner.Api`, `docs/agent-tools.md`, "The Runner's tools"): `package
   list|show|publish`, `channel list`, `task list|run|pause|resume`, `run list|show|cancel`, over the code of the routes (`RunnerPublishing`'s shared
-  publish API, `RunnerControl`, the run store). The Runner maps them with `MapServerOperations` and records each call in `management-audit.log`;
+  publish API, `RunnerControl`, the run store). The Runner maps them with `MapServerOperations` and records each call in the management audit of its state;
   its slot bindings (`binding set|remove`), its instances' labels (`label list|set`, sharing `RunnerGroupApi.SetLabels` with the route), its lineage (`lineage show`, a closed `LineageView` from `DbDataKit.Lineage`), its publishing settings (`setting show|set`: `require_signatures`, `require_trial_run`) and its posture choices (`posture list|choose|revoke`, sharing `RunnerPublishApi.ChoosePosture` with the route); its golden lists only them. The person reaches the publish API and the audit's actor through `RunnerOperationCallers`, delegates made from the
   call's token, because the shared publish API still decides an owner's scope with the token's roles itself; the rest of AGENTTOOLS-9 removes those checks.
 - **The Gateway's data sources as operations** (`GatewayAdminOperations` in `DbDataGateway.Server.Management`, `docs/agent-tools.md`, "The Gateway's
@@ -96,7 +96,7 @@ keep that model from being a rework (R1 to R8).
 - **The Workspace's operations** (`WorkspaceOperations` in `DbDataKit.Authoring.Server`, `docs/agent-tools.md`, "The Workspace's tools"): `project
   list|create`, `workspace list|create|abandon|changes|commit|merge|check`, `file list|read|write|delete`, `build start|show`, over the same code as
   the management routes (a draft's events recorded by `WorkspaceManagement.Recorder` for both), every input naming its project first
-  (`WorkspaceOperations.ProjectInput`). The Workspace maps them with `MapServerOperations` and records each call in `management-audit.log` as the
+  (`WorkspaceOperations.ProjectInput`). The Workspace maps them with `MapServerOperations` and records each call in the management audit of its state as the
   person's (`ServerOperationAudit` in `DbDataKit.Web`), with the MCP client of a call the console relays for an outside agent in the entry's details
   (`ServerOperations.ClientHeader`); its golden lists them after the commands. `AgentAuthorsOnWorkspaceTests` (the console's
   servers suite): through `/mcp` an agent makes a build, a sync and a store project, a draft, writes, commits, checks and builds each as the person,
