@@ -61,7 +61,7 @@ def set_variant():
     ps("foreach ($f in 'clean-stop.on','linear-stop.on','drain-front.on') { Remove-Item %s$f -EA SilentlyContinue }; " % D + ''.join("Set-Content %s%s on; " % (D, f) for f in sw), 60)
 
 def requests():
-    code = "$r=@(); foreach ($u in 'http://localhost:18480/svc-a/health','http://127.0.0.1:18492/health') { try { $r += (Invoke-WebRequest $u -UseBasicParsing -TimeoutSec 30).StatusCode } catch { $r += $_.Exception.Message } }; "
+    code = "$r=@(); foreach ($u in 'http://localhost:18480/svc-a/health','http://127.0.0.1:18493/health') { try { $r += (Invoke-WebRequest $u -UseBasicParsing -TimeoutSec 30).StatusCode } catch { $r += $_.Exception.Message } }; "
     if heavy:
         code += "foreach ($u in 'http://localhost:18480/svc-a/bytes?mb=%d','http://127.0.0.1:18490/bytes?mb=%d') { try { $s=[Diagnostics.Stopwatch]::StartNew(); Invoke-WebRequest $u -UseBasicParsing -TimeoutSec 280 -OutFile C:\\lab\\big.bin; $r += ('' + $s.ElapsedMilliseconds + ' ms') } catch { $r += $_.Exception.Message } }; Remove-Item C:\\lab\\big.bin -EA SilentlyContinue; " % (heavy, heavy)
     return ps(code + "$r -join ','", 320, 1).strip()[:300]
