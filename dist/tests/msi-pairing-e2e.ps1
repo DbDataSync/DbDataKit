@@ -50,7 +50,7 @@ Assert (Test-Path $product) "the product is at $product"
 
 Write-Host '=== start the product and the console'
 # the work folder is under the runner's temporary folder, whose access list lets Users write: a test's folder, so the servers skip the folder
-# permissions check (docs/install.md, "Skipping the folder permissions check")
+# permissions check (docs/configuration.md, "Skipping the folder permissions check")
 $productDirData = Join-Path $work 'product'; $consoleDirData = Join-Path $work 'console'
 $productUrl = "https://127.0.0.1:$ProductPort"; $consoleUrl = "https://127.0.0.1:$ConsolePort"
 $made = Run $product @('server', 'pair', '--repo', $productDirData, '--max-role', 'viewer')
