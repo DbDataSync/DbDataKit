@@ -80,21 +80,7 @@ The host could start SQL Server as its state database, as it starts PostgreSQL (
 
 ## Proposed decisions
 
-### CTRHOST-P53: `install.sh` needs `openssl` and checks the attestation's record by its signed timestamp (built, awaiting the owner)
-
-An administrator runs `install.sh --system` on a minimal Debian machine without `openssl`. The install stops before it copies anything:
-"openssl is required to check the release's attestation." With `openssl`, the install checks the certificate chain, the workflow identity, the
-signature over the statement, and the transparency log's signed entry timestamp (a log of Rekor version 1) or the timestamp authority's token (a log
-of Rekor version 2). It does not walk the Merkle inclusion proof of a Rekor version 2 entry; the host program checks that proof at each upgrade and
-with `dbdatakit release check`.
-
-- A (built): require `openssl`, and check in `install.sh` what `openssl` can check. No download of a verifier is needed, and the program the install
-  puts in place checks the rest.
-- B: `install.sh` downloads a pinned `cosign` (or `gh attestation verify`) by its hash and checks with it. Every check runs before install, at the
-  cost of a second program to download and pin.
-- C: `install.sh` checks only the hashes, and the installed program checks the attestation at its first start.
-
-Recommendation: A. GitHub's attestations today are logged in Rekor version 1, whose signed entry timestamp `install.sh` checks in full.
+None.
 
 ## Needs from other subjects
 
