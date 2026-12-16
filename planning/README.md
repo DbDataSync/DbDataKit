@@ -51,6 +51,7 @@ Subjects in priority order. The owner sets the order, the status and the assignm
 | 42 | [BUILD](BUILD.md) | Build's remaining work as a Workspace project and a Runner package, starting with its tracking | queued | unassigned |
 | 43 | [LINEAGE](LINEAGE.md) | Lineage the suite cannot see on its own: declared entries, OpenLineage export, tracing a value back | queued | unassigned |
 | 44 | [SEEDS](SEEDS.md) | Reference data (real rows such as country codes) kept in a project and deployed with its version, built the same way as sample data | queued | unassigned |
+| 45 | [CONFIG](CONFIG.md) | One source of configuration in the console's repository with local copies on each part; secrets managed from the console and kept only in the groups that use them | needs review | unassigned |
 
 ## Plans
 
