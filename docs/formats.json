@@ -440,6 +440,16 @@
       "note": "spoken by DbDataKit.OdbcProxy on both ends: OdbcProxyFlightServer in the proxy and OdbcProxyConnection in a caller. Every call carries the header x-odbc-proxy-version (a call of another version is refused naming both), the caller's credential in x-odbc-proxy-grant and the caller's certificate in the TLS handshake. A query is a DoGet whose ticket is a JSON OdbcProxyQuery (source, sql, parameters with a type of null|int|long|decimal|double|boolean|string|date|datetime|bytes and the value as invariant text, batchRows, timeoutSeconds); the actions are `catalog` (one JSON entry per table, its columns as an Arrow IPC schema in base64) and `server-facts` (the source's ServerFacts as JSON). A refusal names its rule in the trailer x-odbc-proxy-rule; a source's failure carries x-failure-kind and x-failure-code. The credential is `base64url(header).base64url(claims).base64url(Ed25519 signature)` of the type dbdata-odbc-proxy-grant with the claims iss, aud, grp, src, cnf (the SHA-256 fingerprint of the caller's certificate), jti, iat, exp and v (this version). Design: docs/odbc-proxy.md#the-protocol, docs/odbc-proxy.md#the-callers-credential",
       "version_source": { "file": "Shared/src/DbDataKit.OdbcProxy/OdbcProxyProtocol.cs", "pattern": "public const int Version = (\\d+);" },
       "files": [ { "path": "Shared/src/DbDataKit.OdbcProxy/OdbcProxyProtocol.cs", "sha256": null }, { "path": "Shared/src/DbDataKit.OdbcProxy/OdbcProxyGrant.cs", "sha256": null } ]
+    },
+    {
+      "id": "kerberos-account",
+      "title": "A Kerberos account's description (the secret dbdatakit:<service>:kerberos:<name>:account beside its keytab, schema: kerberos-account/N)",
+      "current": 1,
+      "previous": 1,
+      "status": "open",
+      "note": "written and read by KerberosAccount (DbDataKit.Kerberos) in the Runner's and the Gateway's secret stores: the name, the account, its principal, realm and domain, the KDCs entered, the key version and encryption types of the keytab, the SPNs, who made it and when, and when the password expires; never a key. A description of another version is refused naming the secret and the version, and says to enter the account's password again, which makes it anew. The keytab beside it (...:keytab, base64) is MIT's keytab file, version 0x502, which the suite does not version (docs/kerberos.md).",
+      "version_source": { "file": "Shared/src/DbDataKit.Kerberos/KerberosAccount.cs", "pattern": "public const int FormatVersion = (\\d+);" },
+      "files": [ { "path": "Shared/src/DbDataKit.Kerberos/KerberosAccount.cs", "sha256": null } ]
     }
   ]
 }

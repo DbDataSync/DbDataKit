@@ -8,6 +8,10 @@ account's password, and on Linux the console and the Gateway accept people's Win
 
 ## What exists today
 
+- Kerberos accounts (`docs/kerberos.md`): an administrator enters a domain account and its password once on the Runner's or the Gateway's screen
+  (`/api/v1/kerberos/accounts`); the service keeps a keytab of the account's AES keys in its secret store, records the key version and the
+  password's expiry the KDC reports, audits each read of a keytab, and writes a keytab only to memory-backed storage with a `krb5.conf` beside it
+  (`KerberosAccounts.OpenFilesAsync` in `Shared/src/DbDataKit.Kerberos`). No connection signs in with an account yet.
 - Windows sign-in to databases works only for a service running on Windows as a Windows account.
 - `Identity.Windows` has a Kerberos path with a keytab on Linux for people signing in; it was never run (`DbDataGateway/README.md`). The Gateway's and
   the console's Windows sign-in (Negotiate) maps roles from group SIDs (`docs/suite-listeners-and-auth.md`, "Windows sign-in").
@@ -28,9 +32,8 @@ account's password, and on Linux the console and the Gateway accept people's Win
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
-| KERBEROS-2 | A Kerberos account: an administrator enters the account, its domain and its password once; the suite derives the AES keys (no RC4 key), stores the keytab as a secret in the Runner's or the Gateway's store (never the console's or the Workspace's) and discards the password; each read of the keytab is audited; when used it is written only to memory-backed storage; it has an expiry like any secret (TRUSTZONES-12); the domain comes from the host service on Windows or is entered, and its controllers are found by DNS; a console screen edits it | none | M | tests derive the keys against RFC 3962's test vectors; `kinit -k` accepts the keytab in a test; a read of the keytab writes an audit entry |
-| KERBEROS-3 | SQL Server, PostgreSQL and HTTP connections, and the state database's login, sign in with a Kerberos account; a process signs in as one account and refuses a second, naming both; the Runner runs `kinit` and gives each task process only the ticket cache of the account its connections name, never the keytab | KERBEROS-2 | M | a test signs in to PostgreSQL with GSSAPI against a test domain in `testenv`; the second-account refusal has a test; a test checks that a task process gets a ticket cache and no keytab |
-| KERBEROS-5 | Windows sign-in for people on Linux: the console and the Gateway accept Kerberos tickets for an SPN registered on a Kerberos account (`HTTP/<name>`, registered once by a domain administrator), from the keytab with an entry per SPN; the person's groups are read with an LDAP (GSSAPI) bind, so roles map from group SIDs as on Windows; a service behind the Windows front takes the front's signed identity through the same path; the account's AES setting (`msDS-SupportedEncryptionTypes`) is checked and named when it is missing. NTLM is not offered on Linux. ASP.NET Core's Negotiate handler fails with a `NullReferenceException` in `LdapAdapter.RetrieveClaimsAsync` (an answer of 500) for a person in no group but their primary one (found by the spike against Samba AD), so the groups are read by the suite's own LDAP call or the case is guarded | KERBEROS-2 | M | a test against testenv's `samba-ad` domain controller signs a person in with a Kerberos ticket and maps a role from a group, and signs in a person in no group but their primary one; a ticket encrypted with RC4 is refused naming the account setting |
+| KERBEROS-3 | SQL Server, PostgreSQL and HTTP connections, and the state database's login, sign in with a Kerberos account; a process signs in as one account and refuses a second, naming both; the Runner runs `kinit` and gives each task process only the ticket cache of the account its connections name, never the keytab | none | M | a test signs in to PostgreSQL with GSSAPI against a test domain in `testenv`; the second-account refusal has a test; a test checks that a task process gets a ticket cache and no keytab |
+| KERBEROS-5 | Windows sign-in for people on Linux: the console and the Gateway accept Kerberos tickets for an SPN registered on a Kerberos account (`HTTP/<name>`, registered once by a domain administrator), from the keytab with an entry per SPN; the person's groups are read with an LDAP (GSSAPI) bind, so roles map from group SIDs as on Windows; a service behind the Windows front takes the front's signed identity through the same path; the account's AES setting (`msDS-SupportedEncryptionTypes`) is checked and named when it is missing. NTLM is not offered on Linux. ASP.NET Core's Negotiate handler fails with a `NullReferenceException` in `LdapAdapter.RetrieveClaimsAsync` (an answer of 500) for a person in no group but their primary one (found by the spike against Samba AD), so the groups are read by the suite's own LDAP call or the case is guarded | none | M | a test against testenv's `samba-ad` domain controller signs a person in with a Kerberos ticket and maps a role from a group, and signs in a person in no group but their primary one; a ticket encrypted with RC4 is refused naming the account setting |
 
 ## Open designs
 
@@ -49,6 +52,10 @@ containers land (2026-12-06). Its test would read, write and list a share of a S
 ## Needs from other subjects
 
 - `testenv`'s `samba-ad` profile (`docs/testing-environment.md`, "The test domain (Samba AD)"): the test domain for KERBEROS-3 and KERBEROS-5.
+- TRUSTZONES-12: the keytab secret (`dbdatakit:<service>:kerberos:<name>:keytab`) gets the expiry every secret gets, set to the password's expiry
+  that the account's description already records (`password_expires`), so the warning before it expires covers Kerberos accounts.
+- CTRHOST-2: the host service on Windows gives a service the machine's domain, which the Kerberos accounts card then fills in; today the
+  administrator enters it.
 
 ## Proposed decisions
 

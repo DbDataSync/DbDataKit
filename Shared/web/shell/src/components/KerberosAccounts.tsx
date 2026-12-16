@@ -53,7 +53,7 @@ export function KerberosAccountsView(p: KerberosAccountsViewProps) {
               {p.accounts.map((a) => {
                 const check = p.checks[a.name]
                 return (
-                  <tr key={a.name} data-testid="kerberos-account" data-name={a.name}>
+                  <tr key={a.name} data-testid="kerberos-row" data-name={a.name}>
                     <td><code>{a.name}</code></td>
                     <td>
                       {a.principal}

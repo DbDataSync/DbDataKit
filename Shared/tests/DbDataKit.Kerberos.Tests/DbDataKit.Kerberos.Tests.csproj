@@ -3,5 +3,6 @@
     <Using Include="Xunit" />
     <ProjectReference Include="..\..\src\DbDataKit.Kerberos\DbDataKit.Kerberos.csproj" />
     <ProjectReference Include="..\..\src\DbDataKit.Testing.Kerberos\DbDataKit.Testing.Kerberos.csproj" />
+    <ProjectReference Include="..\..\src\DbDataKit.Testing.Ports\DbDataKit.Testing.Ports.csproj" />
   </ItemGroup>
 </Project>

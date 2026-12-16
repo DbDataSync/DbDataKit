@@ -91,10 +91,7 @@ public class KerberosAccountsTests
     public async Task A_kdc_that_does_not_answer_is_named()
     {
         var (accounts, _, audit) = Make();
-        var closed = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
-        closed.Start();
-        var port = ((System.Net.IPEndPoint)closed.LocalEndpoint).Port;
-        closed.Stop();
+        using var closed = DbDataKit.Testing.TestPorts.Unanswered(out var port);
         var ex = await Assert.ThrowsAsync<KerberosException>(() => accounts.SetAsync(new KerberosAccountRequest("etl", "svc-etl", "example.com", [$"127.0.0.1:{port}"], []), Password, Ana, audit.Add, CancellationToken.None));
         Assert.Null(ex.Code);
         Assert.Contains($"No KDC of EXAMPLE.COM answered: 127.0.0.1:{port}", ex.Message);

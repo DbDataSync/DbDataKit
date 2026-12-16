@@ -499,6 +499,14 @@ Literals still work, but the gateway logs a one-time warning naming the config k
 Every resolved secret is registered with a redactor that scrubs all log output (messages and exception text) and the
 text of errors returned to clients; `Password=...`-style fragments are scrubbed even when the value is unknown.
 
+#### Kerberos accounts
+
+An administrator enters a domain account and its password once, on the **Secrets** page's **Kerberos accounts** card or with
+`PUT /api/v1/kerberos/accounts/<name>` on the management API. The Gateway signs in to the domain with the password and keeps a keytab of the
+account's AES keys under `dbdatakit:gateway:kerberos:<name>:keytab`, in the group's store when the group shares its state. The password is not
+kept. Every change and every read of a keytab is a line of the management audit. How it works, what is stored and what each error means:
+[docs/kerberos.md](../docs/kerberos.md).
+
 ### Authentication
 
 Everything arrives as a Flight call; the gateway denies any call without valid credentials (except the handshake).
