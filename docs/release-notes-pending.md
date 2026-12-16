@@ -1090,3 +1090,7 @@ into the files under it and it could crash. The new files take effect at the pro
 - **Changed: a release's `images.json` is `release-images/3` and lists the egress image (`egress`).** The host refuses a `release-images/2` file,
   naming it. `dbdatakit settings init` writes `egress:` into a new `host.yaml`, and an upgrade rewrites that line like the services' images; a file
   without the line keeps having none. What to do: upgrade the host service with a release made from this version or later.
+
+## A test message never reaches production's connection
+
+- **Changed: the console refuses a message of a delivery channel (a webhook, an email) in a release channel other than `prod` when that release channel's entry in `bindings.yml` names the connection `prod` uses, unless an administrator confirmed that choice.** The check is made when a message is taken and at each try, so a file edited by hand or committed to the console's configuration repository is held to it; the console reads a changed `bindings.yml` before the next message without a restart. A `*` entry that `prod` falls to as well is the same case. A refused send answers `not_bound` with the channel, the release channel and the connection; a message already in the outbox is parked with the same words. What to do: bind the release channel to a sandbox connection of its own, or confirm the choice on the Bindings page (saving the binding there asks for it).
