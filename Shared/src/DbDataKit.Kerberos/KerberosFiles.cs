@@ -18,7 +18,8 @@ public static class MemoryBackedStorage
     public static string? FileSystemOf(string path, string mountInfo = "/proc/self/mountinfo")
     {
         if (!File.Exists(mountInfo)) return null;
-        var full = Path.GetFullPath(path).TrimEnd('/') + "/";
+        // mountinfo names Linux paths: an absolute one is compared as it is written, so a copy of the file reads the same on any system
+        var full = (path.StartsWith('/') && !OperatingSystem.IsWindows() ? Path.GetFullPath(path) : path).TrimEnd('/') + "/";
         string? best = null, type = null;
         foreach (var line in File.ReadLines(mountInfo))
         {
