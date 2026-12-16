@@ -79,22 +79,15 @@ public sealed class TrustListTests : IDisposable
     }
 
     [Fact]
-    public void An_entry_with_the_single_fingerprint_of_an_earlier_version_is_read_as_a_list_of_one_and_written_as_a_list()
+    public void An_entry_without_a_list_of_certificates_is_refused_naming_the_file_and_saying_to_join_again()
     {
         var path = Path.Combine(_folder.FullName, "instances.yaml");
         File.WriteAllText(path, $"instances:\n  - {{id: gw-1, name: gateway, url: 'https://gw.example:7830/', fingerprint: {Old}, apiVersion: 1, paired: '2026-01-05T08:00:00Z'}}\n");
-        var registry = new InstanceRegistry(path, _clock);
 
-        var found = registry.Find("gw-1")!;
-        Assert.Equal(Old, found.CertificateFingerprint);
-        Assert.Equal([Old], found.Fingerprints);
-        Assert.Equal(new DateTimeOffset(2026, 1, 5, 8, 0, 0, TimeSpan.Zero), found.Certificates.Single().Added);
-
-        registry.Trust("gw-1", New, null);
-        var text = File.ReadAllText(path);
-        Assert.Contains("certificates:", text, StringComparison.Ordinal);
-        Assert.DoesNotContain(" fingerprint: " + Old + ", apiVersion", text, StringComparison.Ordinal);
-        Assert.Equal([Old, New], new InstanceRegistry(path, _clock).Find("gw-1")!.Fingerprints);
+        var refused = Assert.Throws<InvalidDataException>(() => new InstanceRegistry(path, _clock).All());
+        Assert.Contains(path, refused.Message, StringComparison.Ordinal);
+        Assert.Contains("gw-1", refused.Message, StringComparison.Ordinal);
+        Assert.Contains("join the server again", refused.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -118,15 +111,18 @@ public sealed class TrustListTests : IDisposable
     }
 
     [Fact]
-    public void A_joined_console_kept_with_the_single_thumbprint_of_an_earlier_version_is_read_as_a_list_of_one()
+    public void A_joined_console_kept_without_a_list_of_certificates_is_refused_naming_the_setting_and_a_new_join_replaces_it()
     {
         var settings = new MemorySettings();
         settings.Values["joined-console:console-1"] = $"{{\"url\":\"https://console.example:7800/\",\"thumbprint\":\"{Thumbprints.Format(Old)}\",\"joinedAt\":\"2026-01-05T08:00:00+00:00\"}}";
         var consoles = new JoinedConsoles(settings, _clock);
 
-        Assert.Equal([Old], consoles.Find("console-1")!.Certificates.Select(c => c.Fingerprint));
-        Assert.True(consoles.Trust("console-1", New, null));
-        Assert.Equal([Old, New], consoles.Find("console-1")!.Certificates.Select(c => c.Fingerprint));
-        Assert.Contains("\"certificates\"", settings.Values["joined-console:console-1"], StringComparison.Ordinal);
+        var refused = Assert.Throws<InvalidDataException>(() => consoles.Find("console-1"));
+        Assert.Contains("joined-console:console-1", refused.Message, StringComparison.Ordinal);
+        Assert.Contains("Join this server to the console again", refused.Message, StringComparison.Ordinal);
+        Assert.False(consoles.Trust("console-1", New, null));
+
+        consoles.Save(new JoinedConsole("console-1", "Console", [1, 2, 3], new Uri("https://console.example:7800"), New, ServerRole.Admin, null, T0));
+        Assert.Equal([New], consoles.Find("console-1")!.Certificates.Select(c => c.Fingerprint));
     }
 }

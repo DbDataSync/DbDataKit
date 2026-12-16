@@ -12,7 +12,7 @@ public sealed record RegisteredInstance(string InstanceId, string Name, Uri Url,
     /// <summary>When the console last renewed the server's certificate; null when it never has.</summary>
     public DateTimeOffset? Renewed { get; init; }
 
-    /// <summary>The trust list as a call checks it: <see cref="Certificates"/>, or the one pin of an entry that has no list.</summary>
+    /// <summary>The trust list as a call checks it: <see cref="Certificates"/>, or, for a server just paired, the one certificate it presented.</summary>
     public IReadOnlyList<TrustedCertificate> Trusted =>
         Certificates.Count > 0 ? Certificates : [new TrustedCertificate(CertificateFingerprint, PairedAt ?? DateTimeOffset.MinValue)];
 
@@ -23,8 +23,7 @@ public sealed record RegisteredInstance(string InstanceId, string Name, Uri Url,
 /// <summary>
 /// The servers a console is paired with: the <c>instances</c> list of the console's <c>instances.yaml</c>, one flow mapping each. It holds no secret: the trust
 /// list of each server is certificate fingerprints (<c>certificates</c>, each with when it was added, its end and when it was last seen), the key that signs
-/// for these servers is in the secret store (<see cref="ConsoleKeyStore"/>). An entry written with the single <c>fingerprint</c> key of earlier versions is
-/// read as a list of that one certificate and written with the list the next time it changes.
+/// for these servers is in the secret store (<see cref="ConsoleKeyStore"/>). An entry with no <c>certificates</c> list is refused naming the file.
 /// Design: docs/install.md#renewing-the-management-certificates
 /// </summary>
 public sealed class InstanceRegistry(string path, TimeProvider? clock = null)
@@ -45,7 +44,9 @@ public sealed class InstanceRegistry(string path, TimeProvider? clock = null)
             if (Text("id") is not { } id || Text("url") is not { } url || !Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps) continue;
             _ = int.TryParse(Text("apiVersion"), CultureInfo.InvariantCulture, out var version);
             DateTimeOffset? paired = Time(Text("paired"));
-            var certificates = CertificatesOf(entry, Text("fingerprint"), paired);
+            if (entry.Get("certificates") is not YamlSequence && Text("fingerprint") is not null)
+                throw new InvalidDataException($"{Path}: the entry of the server '{id}' has no 'certificates:' list; this console cannot read it. Remove the entry and join the server again from the Add a server screen.");
+            var certificates = CertificatesOf(entry, paired);
             if (TrustedCertificates.Current(certificates) is not { } current) continue; // not trusted: it has no pin
             var ceiling = entry.Get("ceiling") is YamlSequence roles && ServerRoles.TryParse(roles.Items.OfType<YamlScalar>().Select(r => r.Value), out var parsed) ? parsed : ServerRole.None;
             // an entry written before the generation has no such key and reads as none, as an older console reads an entry that has it
@@ -59,8 +60,8 @@ public sealed class InstanceRegistry(string path, TimeProvider? clock = null)
     private static DateTimeOffset? Time(string? text) =>
         DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var when) ? when : null;
 
-    /// <summary>The <c>certificates</c> list of an entry, or the one certificate of the <c>fingerprint</c> key an earlier version wrote.</summary>
-    private static IReadOnlyList<TrustedCertificate> CertificatesOf(YamlMapping entry, string? single, DateTimeOffset? paired)
+    /// <summary>The <c>certificates</c> list of an entry; empty when it has none.</summary>
+    private static IReadOnlyList<TrustedCertificate> CertificatesOf(YamlMapping entry, DateTimeOffset? paired)
     {
         if (entry.Get("certificates") is YamlSequence list)
             return [.. list.Items.OfType<YamlMapping>()
@@ -68,7 +69,7 @@ public sealed class InstanceRegistry(string path, TimeProvider? clock = null)
                 .Where(c => c.Fingerprint is not null)
                 .Select(c => new TrustedCertificate(c.Fingerprint!, Time((c.Map.Get("added") as YamlScalar)?.Value) ?? paired ?? DateTimeOffset.MinValue,
                     Time((c.Map.Get("expires") as YamlScalar)?.Value), Time((c.Map.Get("seen") as YamlScalar)?.Value)))];
-        return single is null ? [] : [new TrustedCertificate(single, paired ?? DateTimeOffset.MinValue)];
+        return [];
     }
 
     /// <summary>The instance with this id or, failing that, this name (ignoring case); null when none or when the name is ambiguous.</summary>

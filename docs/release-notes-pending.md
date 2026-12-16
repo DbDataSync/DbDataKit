@@ -1148,11 +1148,12 @@ into the files under it and it could crash. The new files take effect at the pro
 - **The console renews the self-signed management certificate of every server that joined it, and its own, and a renewal keeps every link.**
   Inside the 30 days before a certificate ends, on a weekday between 09:00 and 16:00 of the console's clock (at any hour inside the last 7 days),
   the console asks the server for its next certificate, lists it, tells the server to serve it and checks the new one answers. `instances.yaml`
-  lists each server's certificates under `certificates:` in place of the one `fingerprint:`, and a server keeps a list of the console's certificates;
-  an entry an earlier version wrote is read as a list of one and written back as a list. A server that has joined a console no longer renews its
-  own certificate; one that has not joined renews it at its start and while it runs. The Servers page shows each server's certificate end, last
-  renewal, listed fingerprints and a warning when it is due and not renewed. What to do: nothing. A server whose certificate changed before this
-  release still needs a new join.
+  lists each server's certificates under `certificates:` in place of the one `fingerprint:`, and a server keeps a list of the console's certificates.
+  A server that has joined a console no longer renews its own certificate; one that has not joined renews it at its start and while it runs. The
+  Servers page shows each server's certificate end, last renewal, listed fingerprints and a warning when it is due and not renewed. The
+  console refuses an `instances.yaml` entry that has the one `fingerprint:`, naming the file and the server, and a server refuses a joined console it
+  kept with one thumbprint, naming the setting `joined-console:<id>`. What to do: after the upgrade, remove the console's `instances.yaml`
+  entries that have `fingerprint:` and join each of those servers again with a new command from the Add a server screen.
 - **The Gateway's self-signed certificate lasts 365 days, like every other service's, and the Gateway's renew call and button are gone.** `POST
   /api/v1/certificate/renew` answers 404 and the TLS page has no Renew button; the console renews a joined Gateway. `tls.selfSignedValidityDays` is
   removed, and a `server.yaml` that still sets it stops the Gateway at start with the unknown-key error naming it. What to do: remove
