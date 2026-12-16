@@ -25,6 +25,12 @@ public sealed class ConsoleRelay(ConsoleInstances instances, ConsoleKeyStore key
 
     public const string Prefix = "/relay";
 
+    /// <summary>
+    /// Raised after a relayed call that may have changed something on a server (any method but GET and HEAD) succeeded, with the server: the server may
+    /// have recorded a change of its configuration that the console takes into the central repository (<see cref="ConsoleConfigDistribution"/>).
+    /// </summary>
+    public event Action<RegisteredInstance>? Wrote;
+
     private static readonly string[] ForwardedRequestHeaders = ["Accept", "Accept-Language", "If-Match", "If-None-Match", "Content-Type"];
     private static readonly string[] ForwardedResponseHeaders = ["ETag", "Content-Disposition", "Cache-Control", "Last-Modified", "Location", "Content-Security-Policy", "X-Content-Type-Options", "Referrer-Policy"];   // the last three are a Workspace preview's: a built app is shown in a sandbox the server describes
 
@@ -322,6 +328,11 @@ public sealed class ConsoleRelay(ConsoleInstances instances, ConsoleKeyStore key
                 if (response.Headers.TryGetValues(name, out var values) || response.Content.Headers.TryGetValues(name, out values)) context.Response.Headers[name] = values.ToArray();
             if (response.Content.Headers.ContentType is { } contentType) context.Response.ContentType = contentType.ToString();
             await response.Content.CopyToAsync(context.Response.Body, context.RequestAborted);
+            if (response.IsSuccessStatusCode && !HttpMethods.IsGet(context.Request.Method) && !HttpMethods.IsHead(context.Request.Method))
+            {
+                try { Wrote?.Invoke(instance); }
+                catch (Exception ex) { log.LogWarning(ex, "A listener of a change relayed to {Server} failed; the change is made", instance.Name); }
+            }
         }
         catch (IncompatibleServerException ex)
         {

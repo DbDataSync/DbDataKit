@@ -15,7 +15,7 @@ public sealed record ConfigCommitBody(string? Note = null);
 [ApiController]
 [Route("api/config")]
 [Authorize(Policies.Admin)]
-public sealed class ConfigHistoryController(ConsoleConfigRepository config) : ControllerBase
+public sealed class ConfigHistoryController(ConsoleConfigRepository config, ConsoleConfigDistribution distribution, ConsoleInstances instances) : ControllerBase
 {
     private static readonly IActionResult NotKept = new ObjectResult(new { error = "The console's directory could not be kept as a git repository; the console's log says why." }) { StatusCode = StatusCodes.Status503ServiceUnavailable };
 
@@ -70,6 +70,29 @@ public sealed class ConfigHistoryController(ConsoleConfigRepository config) : Co
         catch (GitCommitNotFoundException ex) { return NotFound(new { error = $"There is no commit {ex.Sha} in the console's configuration." }); }
         catch (GitRevertConflictException ex) { return Conflict(new { error = ex.Message, paths = ex.Paths }); }
     }
+
+    /// <summary>
+    /// Where each server stands with its part of the configuration (<c>servers/&lt;id&gt;/</c>): the newest commit of its part, the commit it holds, whether
+    /// it is behind, and why the last pass did not finish.
+    /// </summary>
+    [HttpGet("servers")]
+    public IActionResult Servers() => Ok(distribution.Statuses().Select(View));
+
+    /// <summary>Takes what one server changed and sends it its part now, instead of at the next pass.</summary>
+    [HttpPost("servers/{server}/send")]
+    public async Task<IActionResult> Send(string server, CancellationToken ct)
+    {
+        if (!config.Available) return NotKept;
+        if (instances.Registry.Find(server) is not { } instance) return NotFound(new { error = $"No server '{server}' is registered." });
+        await distribution.SyncAsync(instance, ct);
+        return Ok(View(distribution.Statuses().Single(s => s.Server == instance.InstanceId)));
+    }
+
+    private static object View(ServerConfigCopy s) => new
+    {
+        server = s.Server, name = s.Name, folder = ConsoleConfigDistribution.FolderOf(s.Server), expected = s.Expected, held = s.Held, receivedAt = s.ReceivedAt,
+        keepsCopy = s.KeepsCopy, reachable = s.Reachable, behind = s.Behind, checkedAt = s.CheckedAt, taken = s.Taken, problem = s.Problem,
+    };
 
     private static string AuthorId(string email) => email.EndsWith("@dbdatakit.console", StringComparison.Ordinal) ? email[..^"@dbdatakit.console".Length] : email;
 }

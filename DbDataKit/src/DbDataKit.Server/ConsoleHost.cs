@@ -136,6 +136,9 @@ public static class ConsoleHost
         builder.Services.AddSingleton<ConsoleTrust>();   // the console's publisher key in the trust store of every Runner and Gateway group it manages
         builder.Services.AddSingleton<ConsoleTrustService>();
         builder.Services.AddHostedService(sp => sp.GetRequiredService<ConsoleTrustService>());
+        builder.Services.AddSingleton<ConsoleConfigDistribution>();   // each server's part of the central configuration, kept up to date on the server, and what the server changed taken in
+        builder.Services.AddSingleton<ConsoleConfigDistributionService>();
+        builder.Services.AddHostedService(sp => sp.GetRequiredService<ConsoleConfigDistributionService>());
         builder.Services.AddSingleton<ConsoleGroupKeys>();   // plan 28c E20d: the keys of the groups this console manages, handed to each instance it joins
         builder.Services.TryAddSingleton<IBuildRelay>(sp => sp.GetRequiredService<ConsoleRelay>());   // an agent's Build commands run on a server as the person (plan 27a AG14)
         builder.Services.AddSingleton<ConsoleLineage>();
@@ -303,6 +306,8 @@ public static class ConsoleHost
                 await app.Services.GetRequiredService<ConsoleJoins>().RecordAsync(server, ct);
                 // the server keeps the console as a client once it has the answer; the pass retries until it does
                 app.Services.GetRequiredService<ConsoleTrustService>().Request(server.InstanceId);
+                // its configuration is taken into the central repository and its part sent back at once
+                app.Services.GetRequiredService<ConsoleConfigDistributionService>().Request();
             }).AllowAnonymous();
         app.MapRelay();
         if (settings.Home is not null) app.MapFederation();
