@@ -29,7 +29,7 @@ public sealed record ManagementResult(int Status, JsonNode Body)
 /// </list>
 /// A secret is never part of an answer: the settings are shown the way <c>config show</c> shows them, and the sentinel test puts a value in every place a secret can be and looks for it in every answer.
 /// </summary>
-public sealed partial class GatewayManagement(IConfigurationRoot configuration, string configDirectory, string instanceId, string version, GatewayDataSources? dataSources = null, GatewayIdentities? identities = null, GatewayActivity? activity = null, GatewayCertificate? certificate = null, DbDataKit.Config.Git.GitCommitService? git = null, GatewaySecrets? secrets = null, IPairingCodeStore? pairingCodes = null, GatewaySemanticModels? semanticModels = null, Func<IReadOnlyList<PairedClient>>? pairedClients = null, DbDataKit.Identity.IdentityAdminApi? identityAdmin = null, GatewayEntityModels? entityModels = null, DbDataKit.State.Api.StateManagement? stateApi = null, GatewayApps? apps = null, GatewayViewsManagement? views = null, IAuditLog? audit = null, GatewayServerSettings? serverSettings = null, GatewayUserQueries? userQueries = null, GatewaySemanticRuns? semanticRuns = null, GatewayLineage? lineage = null, GatewayDefinitionsManagement? definitions = null, GatewayCacheManagement? cache = null, GatewayExportManagement? export = null, GatewayAccessManagement? accessKeys = null, GatewayHostNamesManagement? hostNames = null)
+public sealed partial class GatewayManagement(IConfigurationRoot configuration, string configDirectory, string instanceId, string version, GatewayDataSources? dataSources = null, GatewayIdentities? identities = null, GatewayActivity? activity = null, GatewayCertificate? certificate = null, DbDataKit.Config.Git.GitCommitService? git = null, GatewaySecrets? secrets = null, IPairingCodeStore? pairingCodes = null, GatewaySemanticModels? semanticModels = null, Func<IReadOnlyList<PairedClient>>? pairedClients = null, DbDataKit.Identity.IdentityAdminApi? identityAdmin = null, GatewayEntityModels? entityModels = null, DbDataKit.State.Api.StateManagement? stateApi = null, GatewayApps? apps = null, GatewayViewsManagement? views = null, IAuditLog? audit = null, GatewayServerSettings? serverSettings = null, GatewayUserQueries? userQueries = null, GatewaySemanticRuns? semanticRuns = null, GatewayLineage? lineage = null, GatewayDefinitionsManagement? definitions = null, GatewayCacheManagement? cache = null, GatewayExportManagement? export = null, GatewayAccessManagement? accessKeys = null, GatewayHostNamesManagement? hostNames = null, GatewayKerberosAccounts? kerberos = null)
 {
     /// <summary>The Gateway's lineage graph as the cache maps a data change to what it serves (24a UC13); null when the lineage is not wired.</summary>
     public DbDataKit.Lineage.LineageGraph? BuildLineage() => lineage?.Build(readers: false, out _);
@@ -137,6 +137,12 @@ public sealed partial class GatewayManagement(IConfigurationRoot configuration, 
                 var rest = route.Length > (Prefix + "/" + kind).Length ? route[(Prefix + "/" + kind + "/").Length..].Split('/') : [];
                 return await apps.HandleAsync(method, kind, rest, body, caller, cancellationToken);
             }
+        if (GatewayKerberosAccounts.Handles(route))
+        {
+            if (kerberos is null) return ManagementResult.Problem(404, "There is no such call.");
+            // the Kerberos accounts: an administrator's, checked and audited by GatewayKerberosAccounts
+            return await kerberos.HandleAsync(method, route, body, caller, cancellationToken);
+        }
         if (route == Prefix + "/secrets" || route.StartsWith(Prefix + "/secrets/", StringComparison.Ordinal))
         {
             if (secrets is null) return ManagementResult.Problem(404, "There is no such call.");

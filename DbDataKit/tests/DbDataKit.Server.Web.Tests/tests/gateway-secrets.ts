@@ -22,6 +22,8 @@ export async function mockGateway(page: Page): Promise<SecretsMock> {
     const tail = decodeURIComponent(url.pathname.slice(`/relay/${SERVER}/api/v1/`.length))
     const body = method === 'PUT' || method === 'POST' ? request.postDataJSON() as Record<string, any> : undefined
     if (method !== 'GET') (mock.sent[`${method} ${tail}`] ??= []).push(body ?? null)
+    // the page's Kerberos accounts card (its own story is runner-kerberos.spec.ts): this Gateway has none
+    if (tail === 'kerberos/accounts' && method === 'GET') return json(route, { accounts: [] })
     if (tail === 'secrets' && method === 'GET') {
       const names = [...mock.secrets.keys()].sort()
       return json(route, { secrets: names, items: names.map((name) => ({ name, reference: reference(name) })) })

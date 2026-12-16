@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useIsAdmin } from '@dbdatakit/shell'
+import { KerberosAccounts, useIsAdmin } from '@dbdatakit/shell'
 import { gatewayApi } from '../api'
 import { GatewayShell } from '../GatewayShell'
 import { afterCall, checkSecret, passwordLine, sorted, type SecretForm } from '../secrets'
@@ -115,6 +115,7 @@ export function SecretsPage() {
         onRemove={(name) => void settle(() => gatewayApi.secrets.remove(name), () => { setConfirming(null); setWritten(null) })}
         onKeep={() => setConfirming(null)}
       />
+      <div className="pane" style={{ paddingTop: 0 }}><KerberosAccounts api={gatewayApi.kerberos} canEdit queryKey="gateway" /></div>
     </GatewayShell>
   )
 }

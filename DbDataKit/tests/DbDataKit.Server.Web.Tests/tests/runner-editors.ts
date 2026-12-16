@@ -29,6 +29,9 @@ export interface MockRunner {
   instances: { id: string; host: string; live: boolean; labels: { label: string; source: 'admin' | 'reported' }[] }[]
   /** The `outbound:` setting of the runner's server.yaml: null when the file has no line. */
   outbound: string[] | null
+  /** The runner's Kerberos accounts by name, as `GET /api/v1/kerberos/accounts` answers them, and the password the mock domain takes for each account. */
+  kerberos: Map<string, Record<string, unknown>>
+  domainPasswords: Record<string, string>
   /** What was published from files, by package name: the versions in the order they were made. */
   published: Map<string, { version: number; channel: string; mode: string; manifest: string; content: string }[]>
   lastBody: (key: string) => unknown | undefined
@@ -44,6 +47,7 @@ const SLOTS = [
 export async function mockRunner(page: Page): Promise<MockRunner> {
   const mock: MockRunner = {
     sent: {}, requireSignatures: false, conflictNext: false, deny: false, artifacts: new Set(), fileCalls: [], published: new Map(), outbound: null,
+    kerberos: new Map(), domainPasswords: { 'svc-etl': 'Domain-pass-1' },
     instances: [
       { id: 'a1111111-1111-4111-8111-111111111111', host: 'orders-1', live: true, labels: [{ label: 'os:linux', source: 'reported' }, { label: 'ssd', source: 'admin' }] },
       { id: 'b2222222-2222-4222-8222-222222222222', host: 'orders-2', live: false, labels: [{ label: 'os:linux', source: 'reported' }] },
@@ -119,6 +123,30 @@ export async function mockRunner(page: Page): Promise<MockRunner> {
       if (cut.length > 0 && body!.confirm !== true) return json(route, { error: 'This list would cut off 1 connection of the service: erp. Confirm to save it anyway.', cut_off: cut }, 409)
       mock.outbound = entries === null ? null : entries.map((e) => e.trim())
       return json(route, outbound())
+    }
+    // the Kerberos accounts: the mock domain CORP.EXAMPLE.COM takes the password in `domainPasswords` and refuses another in the words of the runner's KDC client
+    if (parts[0] === 'kerberos' && parts[1] === 'accounts') {
+      if (mock.deny) return needsAdmin()
+      const name = parts[2]
+      if (method === 'GET' && name === undefined) return json(route, { accounts: [...mock.kerberos.values()] })
+      if (method === 'PUT' && name !== undefined) {
+        const realm = String(body!.domain).toUpperCase()
+        const account = String(body!.account)
+        if (mock.domainPasswords[account] === undefined) return refuse(422, `The domain ${realm} has no account ${account}. Name the account by its sAMAccountName, without the domain.`)
+        if (mock.domainPasswords[account] !== body!.password) return refuse(422, `The password of ${account}@${realm} is not right.`)
+        const made = {
+          format: 'kerberos-account/1', name: name.toLowerCase(), account, principal: `${account}@${realm}`, realm, domain: String(body!.domain), kdcs: body!.kdcs, key_version: 3,
+          encryption_types: ['aes256-cts-hmac-sha1-96', 'aes128-cts-hmac-sha1-96'], spns: body!.spns, created: '2026-12-16T09:00:00.0000000+00:00', created_by: 'ada', password_expires: '2027-03-01T00:00:00.0000000+00:00',
+        }
+        mock.kerberos.set(made.name, made)
+        return json(route, made)
+      }
+      if (name !== undefined && !mock.kerberos.has(name)) return refuse(404, `This service holds no Kerberos account '${name}'.`)
+      if (method === 'POST' && parts[3] === 'check') {
+        const a = mock.kerberos.get(name!)!
+        return json(route, { ok: true, message: `The domain signs ${a.principal} in with the keytab's aes256-cts-hmac-sha1-96 key, version 3.`, key_version: 3, domain_key_version: 3, password_expires: a.password_expires, kdc: 'dc1.corp.example.com' })
+      }
+      if (method === 'DELETE') { mock.kerberos.delete(name!); return json(route, { name, removed: true }) }
     }
     if (method === 'GET' && tail === 'settings') return json(route, { require_signatures: mock.requireSignatures, max_artifact_bytes: 536870912 })
     if (method === 'PUT' && tail === 'settings/require_signatures') {
@@ -520,6 +548,76 @@ export async function outboundStory(page: Page) {
   await card.getByTestId('outbound-mode-listed').check()
   await card.getByTestId('outbound-entries').fill('ssh://github.com')
   await card.getByTestId('outbound-save').click()
+  await expect(card).toContainText('This needs the admin role.')
+  expect(outside).toEqual([])
+}
+
+/**
+ * A runner's Kerberos accounts on its Packages page: a wrong password refused in the domain's words with the password gone from the form, the account
+ * made with what was typed (and nothing kept in the page), checked, its new password entered from New password, deleted after a confirmation, and a
+ * refusal by role in the runner's words.
+ */
+export async function kerberosStory(page: Page) {
+  const outside: string[] = []
+  const origin = new URL(page.url()).origin
+  page.on('request', (request) => { if (/^https?:/.test(request.url()) && !request.url().startsWith(origin)) outside.push(request.url()) })
+  const runner = await mockRunner(page)
+  const card = page.getByTestId('kerberos-accounts')
+
+  await page.goto(`/servers/${RUNNER}/packages`)
+  await expect(card.getByTestId('kerberos-none')).toBeVisible()
+  await expect(card.getByTestId('kerberos-save')).toBeDisabled()
+
+  // ---- the form names what is missing; a wrong password is refused in the domain's words, and the password does not stay in the form
+  await card.getByTestId('kerberos-name').fill('etl')
+  await card.getByTestId('kerberos-account').fill('svc-etl')
+  await card.getByTestId('kerberos-domain').fill('corp.example.com')
+  await expect(card.getByTestId('kerberos-problem')).toContainText('is not kept')
+  await card.getByTestId('kerberos-password').fill('wrong')
+  await card.getByTestId('kerberos-spns').fill('HTTP/app.corp.example.com')
+  await card.getByTestId('kerberos-save').click()
+  await expect(card).toContainText('The password of svc-etl@CORP.EXAMPLE.COM is not right.')
+  await expect(card.getByTestId('kerberos-password')).toHaveValue('')
+  await expect(card.getByTestId('kerberos-name')).toHaveValue('etl')
+
+  // ---- the right password makes the account; the form is cleared and the list shows it, never a key
+  await card.getByTestId('kerberos-password').fill('Domain-pass-1')
+  await card.getByTestId('kerberos-save').click()
+  const row = card.getByTestId('kerberos-row')
+  await expect(row).toHaveAttribute('data-name', 'etl')
+  await expect(row).toContainText('svc-etl@CORP.EXAMPLE.COM')
+  await expect(row).toContainText('HTTP/app.corp.example.com')
+  await expect(row).toContainText('key version 3')
+  await expect(row.getByTestId('kerberos-expiry')).toContainText('expires 2027-03-01')
+  expect(runner.lastBody('PUT kerberos/accounts/etl')).toEqual({ account: 'svc-etl', domain: 'corp.example.com', password: 'Domain-pass-1', kdcs: [], spns: ['HTTP/app.corp.example.com'] })
+  await expect(card.getByTestId('kerberos-password')).toHaveValue('')
+  await expect(card.getByTestId('kerberos-name')).toHaveValue('')
+
+  // ---- Check signs in with the stored key and says so
+  await row.getByTestId('kerberos-check').click()
+  await expect(row.getByTestId('kerberos-check-result')).toHaveAttribute('data-ok', 'true')
+  await expect(row.getByTestId('kerberos-check-result')).toContainText('version 3')
+
+  // ---- New password fills the form with the account's fields and no password
+  await row.getByTestId('kerberos-renew').click()
+  await expect(card.getByTestId('kerberos-name')).toHaveValue('etl')
+  await expect(card.getByTestId('kerberos-account')).toHaveValue('svc-etl')
+  await expect(card.getByTestId('kerberos-spns')).toHaveValue('HTTP/app.corp.example.com')
+  await expect(card.getByTestId('kerberos-password')).toHaveValue('')
+
+  // ---- Delete asks first, and Keep it keeps it
+  await row.getByTestId('kerberos-remove').click()
+  await expect(row.getByTestId('kerberos-remove-ask')).toContainText('connections that name etl stop signing in')
+  await row.getByTestId('kerberos-remove-cancel').click()
+  await row.getByTestId('kerberos-remove').click()
+  await row.getByTestId('kerberos-remove-go').click()
+  await expect(card.getByTestId('kerberos-none')).toBeVisible()
+  expect(runner.kerberos.size).toBe(0)
+
+  // ---- a refusal by role is shown in the runner's words
+  runner.deny = true
+  await card.getByTestId('kerberos-password').fill('Domain-pass-1')
+  await card.getByTestId('kerberos-save').click()
   await expect(card).toContainText('This needs the admin role.')
   expect(outside).toEqual([])
 }

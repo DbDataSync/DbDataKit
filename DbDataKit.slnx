@@ -193,6 +193,8 @@
     <Project Path="Shared/src/DbDataKit.Sync.Drivers.Descriptor/DbDataKit.Sync.Drivers.Descriptor.csproj" />
     <Project Path="Shared/src/DbDataKit.Sync.Libraries/DbDataKit.Sync.Libraries.csproj" />
     <Project Path="Shared/src/DbDataKit.Sync.Packaging/DbDataKit.Sync.Packaging.csproj" />
+    <Project Path="Shared/src/DbDataKit.Kerberos/DbDataKit.Kerberos.csproj" />
+    <Project Path="Shared/src/DbDataKit.Testing.Kerberos/DbDataKit.Testing.Kerberos.csproj" />
   </Folder>
   <Folder Name="/Shared/tools/">
     <Project Path="Shared/tools/DbDataKit.Tools.XmlaForwarder/DbDataKit.Tools.XmlaForwarder.csproj" />
@@ -334,6 +336,7 @@
     <Project Path="Shared/tests/DbDataKit.Sync.Drivers.Descriptor.Tests/DbDataKit.Sync.Drivers.Descriptor.Tests.csproj" />
     <Project Path="Shared/tests/DbDataKit.Sync.Scripting.Abstractions.Tests/DbDataKit.Sync.Scripting.Abstractions.Tests.csproj" />
     <Project Path="Shared/tests/DbDataKit.Authoring.Server.Tests/DbDataKit.Authoring.Server.Tests.csproj" />
+    <Project Path="Shared/tests/DbDataKit.Kerberos.Tests/DbDataKit.Kerberos.Tests.csproj" />
   </Folder>
   <Folder Name="/DbDataGateway/src/">
     <Project Path="DbDataGateway/src/DbDataGateway.Core/DbDataGateway.Core.csproj" />

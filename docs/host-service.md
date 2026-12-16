@@ -1071,7 +1071,8 @@ Before the new images first start, the upgrade keeps three things:
   - An external SQL Server: a database snapshot, `<database>_before_upgrade`, made through an administrator's login. Its sparse files are beside
     the database's data files.
 - A copy of each service's host folder, with the owner and mode of each file, in `/etc/dbdatakit/rollback/folders/`.
-- The images each service ran, and the state container's image, in `/etc/dbdatakit/rollback/rollback.json`, which only root can read.
+- The images each service ran, the state container's image, and the release upgraded to with the commit it was built from, in
+  `/etc/dbdatakit/rollback/rollback.json`, which only root can read.
 
 The services' volumes are not copied. A rollback leaves in each volume what the new image wrote there.
 

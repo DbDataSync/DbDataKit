@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>DbDataKit.Testing.Kerberos</PackageId>
+    <Description>A KDC for one account in a test's own process, so the suites that make Kerberos accounts test the sign-in, a wrong password, an account with no AES key and a moved key version with no domain controller.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\DbDataKit.Kerberos\DbDataKit.Kerberos.csproj" />
+  </ItemGroup>
+</Project>

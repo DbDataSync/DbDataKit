@@ -1,4 +1,4 @@
-import { put, request, type TrustApi, type TrustState } from '@dbdatakit/shell'
+import { kerberosAccountsApi, put, request, type TrustApi, type TrustState } from '@dbdatakit/shell'
 import type { RenderedViewDocument } from '@dbdatakit/visuals'
 import type { InstanceRequest, NavigationRequest, PublishBody } from './appEditors'
 import type { AccessCoverage, AccessExplanation, AccessRulesAnswer } from './accessTypes'
@@ -159,6 +159,8 @@ export const gatewayApi = {
     set: (name: string, value: string) => put<SecretWritten>(`${v1}/secrets/${enc(name)}`, { value }),
     remove: (name: string) => request<{ name: string; removed: boolean }>(`${v1}/secrets/${enc(name)}`, { method: 'DELETE' }),
   },
+  /** The Kerberos accounts the Gateway signs in as: the password is sent once to make the keytab, which never comes back. */
+  kerberos: kerberosAccountsApi(),
   /** server.yaml (plan 33, UE17): read with its secrets masked, checked and edited as a draft (nothing written), written against the version read. */
   settings: {
     read: () => request<ServerSettings>(`${v1}/config/server.yaml`),
