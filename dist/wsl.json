@@ -1,0 +1,6 @@
+{
+  "version": "3.1.0",
+  "msi": "wsl.3.1.0.0.x64.msi",
+  "url": "https://github.com/microsoft/WSL/releases/download/3.1.0/wsl.3.1.0.0.x64.msi",
+  "sha256": "8af82a61a0745b6528c5cad4a17c5f399a0d01508a14730ebaa28b54c859dd42"
+}

@@ -40,7 +40,7 @@ def ps(code, timeout=90, tries=3):
 
 CTRL = "$t=(Get-Content C:\\ProgramData\\DbDataKitSpike\\control.token).Trim(); $h=@{'X-Spike-Token'=$t}; "
 def status():
-    out = ps(CTRL + "try { Invoke-RestMethod -Uri http://127.0.0.1:18481/spike-control/status -Headers $h -TimeoutSec 15 | ConvertTo-Json -Compress } catch { 'ERR ' + $_.Exception.Message }", 60, 1)
+    out = ps(CTRL + "try { Invoke-RestMethod -Uri http://localhost:18481/spike-control/status -Headers $h -TimeoutSec 15 | ConvertTo-Json -Compress } catch { 'ERR ' + $_.Exception.Message }", 60, 1)
     try: return json.loads(out.strip())
     except Exception: return {'error': out.strip()[:200]}
 
@@ -94,7 +94,7 @@ Start-ScheduledTask -TaskName {name}; 'started'""")
 
 def svc_exec(file, argv, timeout=60):
     body = json.dumps({'File': file, 'Arguments': argv, 'TimeoutSeconds': timeout}).replace("'", "''")
-    out = ps(CTRL + f"try {{ Invoke-RestMethod -Method Post -Uri http://127.0.0.1:18481/spike-control/exec -Headers $h -Body '{body}' -ContentType 'application/json' -TimeoutSec {timeout + 20} | ConvertTo-Json -Compress }} catch {{ 'ERR ' + $_.Exception.Message }}", timeout + 60, 1)
+    out = ps(CTRL + f"try {{ Invoke-RestMethod -Method Post -Uri http://localhost:18481/spike-control/exec -Headers $h -Body '{body}' -ContentType 'application/json' -TimeoutSec {timeout + 20} | ConvertTo-Json -Compress }} catch {{ 'ERR ' + $_.Exception.Message }}", timeout + 60, 1)
     return out.strip()[:700]
 
 def admin_exec(file, argv, timeout=60):
@@ -114,7 +114,7 @@ def apply(remedy, st, killed_pid):
     if remedy == 'vmwp': return ps("$p = Get-Process vmwp -ErrorAction SilentlyContinue; 'vmwp: ' + ($p | % { $_.Id }) -join ','; $p | Stop-Process -Force -ErrorAction Continue; Start-Sleep 3; 'left: ' + (Get-Process vmwp -ErrorAction SilentlyContinue | Measure-Object).Count", 60, 1).strip()[:500], True
     if remedy == 'wslservice': return ps("sc.exe stop WSLService | Out-String; Start-Sleep 15; 'state: ' + (Get-Service WSLService).Status; $p = Get-Process wslservice -ErrorAction SilentlyContinue; if ($p) { $p | Stop-Process -Force; Start-Sleep 5 }; 'state after kill: ' + (Get-Service WSLService).Status + ', processes ' + (Get-Process wslservice -ErrorAction SilentlyContinue | Measure-Object).Count; Get-Service WSLService | Start-Service -ErrorAction Continue; 'state: ' + (Get-Service WSLService).Status", 150, 1).strip()[:500], True
     if remedy == 'newname':
-        out = ps(CTRL + "try { Invoke-RestMethod -Method Post -Uri http://127.0.0.1:18481/spike-control/next-session -Headers $h -TimeoutSec 30 } catch { 'ERR ' + $_.Exception.Message }", 60, 1)
+        out = ps(CTRL + "try { Invoke-RestMethod -Method Post -Uri http://localhost:18481/spike-control/next-session -Headers $h -TimeoutSec 30 } catch { 'ERR ' + $_.Exception.Message }", 60, 1)
         return out.strip()[:300], True
     return 'unknown remedy', False
 
