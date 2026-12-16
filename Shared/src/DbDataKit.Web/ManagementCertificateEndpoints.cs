@@ -30,6 +30,9 @@ public static class ManagementCertificateEndpoints
     public const string SwitchPath = CertificateStatusEndpoint.Path + "/switch";
     public const string ConsolePath = CertificateStatusEndpoint.Path + "/console";
 
+    /// <summary>The audit verbs of the three calls; the outcome is <see cref="DbDataKit.State.AuditEvent.Ok"/> or <see cref="DbDataKit.State.AuditEvent.Refused"/>.</summary>
+    public const string StageVerb = "certificate.stage", SwitchVerb = "certificate.switch", TrustConsoleVerb = "certificate.trust_console";
+
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     private sealed record SwitchBody(string? Fingerprint);
@@ -56,7 +59,7 @@ public static class ManagementCertificateEndpoints
     /// <param name="consoles">The consoles this server joined, whose trust lists a console's next certificate is added to; null on a server that keeps none.</param>
     /// <param name="mode">How the certificate is made, as the server says it.</param>
     /// <param name="clock">The time days left are counted from.</param>
-    /// <param name="audit">Told of each change and refusal: the verb (<c>certificate stage</c>, <c>certificate switch</c>, <c>certificate trust console</c>), the outcome and a detail without any key.</param>
+    /// <param name="audit">Told of each change and refusal: the verb (<see cref="StageVerb"/>, <see cref="SwitchVerb"/>, <see cref="TrustConsoleVerb"/>), the outcome (<c>ok</c> or <c>refused</c>) and a detail as a JSON object without any key.</param>
     public static IEndpointRouteBuilder MapManagementCertificate(this IEndpointRouteBuilder endpoints, ManagementCertificate certificate, JoinedConsoles? consoles = null,
         string mode = "self-signed", TimeProvider? clock = null, Action<HttpContext, string, string, string>? audit = null)
     {
@@ -83,12 +86,12 @@ public static class ManagementCertificateEndpoints
             try
             {
                 var staged = certificate.Stage();
-                audit?.Invoke(context, "certificate stage", "staged", CertificateFingerprint.Of(staged));
+                audit?.Invoke(context, StageVerb, Ok, Detail("fingerprint", CertificateFingerprint.Of(staged)));
                 return Results.Json(new { fingerprint = CertificateFingerprint.Of(staged), not_after = new DateTimeOffset(staged.NotAfter.ToUniversalTime(), TimeSpan.Zero) });
             }
             catch (NotSupportedException ex)
             {
-                audit?.Invoke(context, "certificate stage", "refused", ex.Message);
+                audit?.Invoke(context, StageVerb, Refused, Detail("reason", ex.Message));
                 return Results.Json(new { error = ex.Message }, statusCode: StatusCodes.Status409Conflict);
             }
         });
@@ -101,12 +104,12 @@ public static class ManagementCertificateEndpoints
             try
             {
                 var served = certificate.Switch(fingerprint);
-                audit?.Invoke(context, "certificate switch", "switched", fingerprint);
+                audit?.Invoke(context, SwitchVerb, Ok, Detail("fingerprint", fingerprint));
                 return Results.Json(new { fingerprint = CertificateFingerprint.Of(served), not_after = new DateTimeOffset(served.NotAfter.ToUniversalTime(), TimeSpan.Zero) });
             }
             catch (CertificateSwitchException ex)
             {
-                audit?.Invoke(context, "certificate switch", "refused", ex.Message);
+                audit?.Invoke(context, SwitchVerb, Refused, Detail("reason", ex.Message));
                 return Results.Json(new { error = ex.Message }, statusCode: StatusCodes.Status409Conflict);
             }
         });
@@ -120,11 +123,15 @@ public static class ManagementCertificateEndpoints
             if (body?.Fingerprint is not { Length: > 0 } fingerprint || ParseFingerprint(fingerprint) is not { } parsed)
                 return Results.Json(new { error = "Name the fingerprint of the console's next certificate." }, statusCode: StatusCodes.Status400BadRequest);
             var listed = consoles?.Trust(token.Client.Id, parsed, body.NotAfter) == true;
-            audit?.Invoke(context, "certificate trust console", listed ? "trusted" : "not joined", parsed);
+            audit?.Invoke(context, TrustConsoleVerb, listed ? Ok : Refused, listed ? Detail("fingerprint", parsed) : Detail("reason", "this server did not join that console"));
             return Results.Json(new { listed });
         });
         return endpoints;
     }
+
+    private const string Ok = DbDataKit.State.AuditEvent.Ok, Refused = DbDataKit.State.AuditEvent.Refused;
+
+    private static string Detail(string name, string value) => new JsonObject { [name] = value }.ToJsonString();
 
     /// <summary>64 hex digits, bare or as the join command writes them (<c>sha256:</c> first); null when it is neither.</summary>
     private static string? ParseFingerprint(string text) =>

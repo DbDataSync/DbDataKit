@@ -29,7 +29,7 @@ public sealed class JoinByTokenTests
     }
 
     /// <summary>What <c>setup invite</c> printed: the arguments of the <c>pair</c> command after the program's name.</summary>
-    private static async Task<string[]> InviteAsync(NounRouter console, string directory, Uri consoleUrl, string product)
+    internal static async Task<string[]> InviteAsync(NounRouter console, string directory, Uri consoleUrl, string product)
     {
         var (output, error) = (new StringWriter(), new StringWriter());
         var exit = await console.RunAsync(["setup", "invite", product, "--url", consoleUrl.GetLeftPart(UriPartial.Authority), "--repo", directory], new CliContext(output, error, TextReader.Null));
@@ -38,7 +38,7 @@ public sealed class JoinByTokenTests
         return line.Split(' ', StringSplitOptions.RemoveEmptyEntries)[1..];
     }
 
-    private static async Task<RegisteredInstance> ListedAsync(InstanceRegistry registry, Func<RegisteredInstance, bool> which, RealProcess process)
+    internal static async Task<RegisteredInstance> ListedAsync(InstanceRegistry registry, Func<RegisteredInstance, bool> which, RealProcess process)
     {
         var until = DateTime.UtcNow + TimeSpan.FromSeconds(90);
         while (DateTime.UtcNow < until)
