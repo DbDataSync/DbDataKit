@@ -62,6 +62,8 @@ public sealed class RelayChannel : IAsyncDisposable
     private readonly TaskCompletionSource ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private Task? reading;
     private uint last;
+    // set under the write lock once the channel stops writing: no frame is written after it, so the owner may close the output
+    private bool writesEnded;
 
     /// <param name="input">The frames the other end sends.</param>
     /// <param name="output">Where this end's frames go.</param>
@@ -176,9 +178,13 @@ public sealed class RelayChannel : IAsyncDisposable
         header[0] = (byte)type;
         BinaryPrimitives.WriteUInt32BigEndian(header.AsSpan(1), id);
         BinaryPrimitives.WriteInt32BigEndian(header.AsSpan(5), payload.Length);
+        // a write is cancelled with the channel too, so ending the channel's writing never waits on a caller's write
+        using var linked = cancel.CanBeCanceled && cancel != stop.Token ? CancellationTokenSource.CreateLinkedTokenSource(cancel, stop.Token) : null;
+        cancel = linked?.Token ?? (cancel.CanBeCanceled ? cancel : stop.Token);
         await writing.WaitAsync(cancel).ConfigureAwait(false);
         try
         {
+            if (writesEnded) throw new IOException("The relay's channel has ended, so it writes no more frames.");
             await output.WriteAsync(header, cancel).ConfigureAwait(false);
             if (payload.Length > 0) await output.WriteAsync(payload, cancel).ConfigureAwait(false);
             await output.FlushAsync(cancel).ConfigureAwait(false);
@@ -320,9 +326,29 @@ public sealed class RelayChannel : IAsyncDisposable
         foreach (var id in connections.Keys) await EndAsync(id, tell: false).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// Ends the channel's writing: a frame being written is cancelled with the channel, and no frame is written after this returns, not even the
+    /// Close of a connection that ends at the same moment. An owner that closes the output before it disposes the channel (to end the relay, or
+    /// because a read of its stream does not end when cancelled) calls this first, so the channel never writes into a closed stream.
+    /// </summary>
+    public async Task EndWritingAsync()
+    {
+        if (!stop.IsCancellationRequested) await stop.CancelAsync().ConfigureAwait(false);
+        await writing.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            writesEnded = true;
+        }
+        finally
+        {
+            writing.Release();
+        }
+    }
+
     /// <summary>Ends the channel and every connection on it.</summary>
     public async ValueTask DisposeAsync()
     {
+        await EndWritingAsync().ConfigureAwait(false);
         await StopAsync().ConfigureAwait(false);
         if (reading is { } r)
         {

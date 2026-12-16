@@ -119,6 +119,12 @@ public static class ServerProducts
         new("GET", "api/v1/outbound", ServerRole.Viewer),                                                   // the Outbound list card: the group's list, this instance's additions, the connections it leaves out
         new("POST", "api/v1/outbound/check", ServerRole.Admin),                                             // the connections a list would cut off, nothing stored
         new("PUT", "api/v1/outbound", ServerRole.Admin),                                                    // store the group's list (audited by the runner)
+        // the Kerberos accounts card of the Packages page: the runner keeps each account's keytab and never answers a key (docs/kerberos.md); every call is an administrator's
+        new("GET", "api/v1/kerberos/accounts", ServerRole.Admin),
+        new("GET", "api/v1/kerberos/accounts/{name}", ServerRole.Admin),
+        new("PUT", "api/v1/kerberos/accounts/{name}", ServerRole.Admin),                                    // the account's password, once; the runner makes the keytab and does not keep it
+        new("DELETE", "api/v1/kerberos/accounts/{name}", ServerRole.Admin),
+        new("POST", "api/v1/kerberos/accounts/{name}/check", ServerRole.Admin),
         new("PUT", "api/v1/posture-choices", ServerRole.Admin),                                                    // R19: choose a loosened default (confirmed) or take it back; audited by the runner
         new("PUT", "api/v1/instances/{id}/labels", ServerRole.Admin),                                      // UE11
         new("POST", "api/v1/tracking/divergences/{id}/resolve", ServerRole.Admin),                         // E18: archive or reset the runner's copy from the common point (audited by the runner)

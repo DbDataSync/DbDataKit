@@ -61,6 +61,111 @@ public sealed class HostKeyTests : IDisposable
         await Assert.ThrowsAsync<SecretStoreException>(() => new HostMasterKey(Path.Combine(root, "third")).ImportAsync(file, wrong, TestContext.Current.CancellationToken));
     }
 
+    // a stand-in for systemd-creds: `has-tpm2` answers as the file `tpm` beside it says, `encrypt --with-key=tpm2` writes the key as a credential that
+    // names this machine's TPM (the file `tpm`) and the credential's name, and `decrypt` opens only a credential of the same TPM and name. Each call
+    // is written to `calls`.
+    private string FakeCreds(string folder, bool tpm)
+    {
+        Directory.CreateDirectory(folder);
+        if (tpm) File.WriteAllText(Path.Combine(folder, "tpm"), Guid.NewGuid().ToString("N"));
+        var program = Path.Combine(folder, "systemd-creds");
+        File.WriteAllText(program, """
+            #!/bin/sh
+            here=$(dirname "$0")
+            echo "$*" >> "$here/calls"
+            case "$1" in
+              has-tpm2)
+                if [ -f "$here/tpm" ]; then echo yes; echo "+firmware"; echo "+driver"; exit 0; fi
+                echo no; echo "-firmware"; echo "-driver"; echo "+system"; echo "+subsystem"; exit 3 ;;
+              encrypt)
+                [ "$2" = --with-key=tpm2 ] || { echo "not sealed to the TPM: $2" >&2; exit 2; }
+                [ -f "$here/tpm" ] || { echo "No TPM2 device found." >&2; exit 1; }
+                printf 'SEALED %s %s ' "$(cat "$here/tpm")" "${3#--name=}"; base64 -w0; exit 0 ;;
+              decrypt)
+                [ -f "$here/tpm" ] || { echo "No TPM2 device found." >&2; exit 1; }
+                read -r word tpm name blob
+                [ "$word" = SEALED ] && [ "$tpm" = "$(cat "$here/tpm")" ] || { echo "Failed to unseal secret using TPM2." >&2; exit 1; }
+                [ "$name" = "${2#--name=}" ] || { echo "Embedded credential name '$name' does not match." >&2; exit 1; }
+                printf '%s' "$blob" | base64 -d; exit 0 ;;
+            esac
+            exit 2
+            """.Replace("\r\n", "\n"));
+        File.SetUnixFileMode(program, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        return program;
+    }
+
+    [Fact]
+    public void With_master_key_tpm_the_key_is_sealed_and_opened_through_systemd_creds_and_a_machine_without_a_TPM_is_refused()
+    {
+        if (!OperatingSystem.IsLinux()) Assert.Skip("systemd-creds is on Linux");
+        var folder = Path.Combine(root, "host-keys");
+        var creds = FakeCreds(Path.Combine(root, "creds"), tpm: true);
+
+        // a host that kept its key in a file before: the key is sealed at the next start, and the services keep their keys
+        var plain = new HostMasterKey(folder);
+        plain.Ensure();
+        var runner = plain.ServiceKey("runner");
+        var sealedKey = new HostMasterKey(folder, HostKeyProtection.Tpm, "host.yaml", creds);
+        sealedKey.Ensure();
+        Assert.Equal(runner, sealedKey.ServiceKey("runner"));
+        var file = Assert.Single(Directory.GetFiles(folder, "*.key"));
+        var content = File.ReadAllBytes(file);
+        Assert.Equal(SystemdCredsKeyProtector.KindValue, content[6]);
+        Assert.StartsWith($"SEALED {File.ReadAllText(Path.Combine(root, "creds", "tpm"))} {HostMasterKey.CredentialName} ", Encoding.ASCII.GetString(content, 7, content.Length - 7));
+        Assert.Contains("encrypt --with-key=tpm2 --name=dbdatakit-host-master-key - -", File.ReadAllText(Path.Combine(root, "creds", "calls")));
+        // the file alone does not open it: a host that reads it as a plain file is refused
+        Assert.Contains("key protection kind 5", Assert.Throws<InvalidDataException>(() => new HostMasterKey(folder).ServiceKey("runner")).Message);
+        // nor does another machine's TPM
+        var elsewhere = FakeCreds(Path.Combine(root, "elsewhere"), tpm: true);
+        Assert.Contains("Failed to unseal secret using TPM2", Assert.Throws<InvalidDataException>(() => new HostMasterKey(folder, HostKeyProtection.Tpm, "host.yaml", elsewhere).ServiceKey("runner")).Message);
+        // the key is opened once, then kept in memory for each container's request
+        File.Delete(Path.Combine(root, "creds", "calls"));
+        sealedKey.ServiceKey("gateway");
+        sealedKey.ServiceKey("console");
+        Assert.False(File.Exists(Path.Combine(root, "creds", "calls")), "the key was opened again for each service");
+
+        // the setting removed: the key is written back to a file only root reads
+        var again = new HostMasterKey(folder, HostKeyProtection.File, "host.yaml", creds);
+        again.Ensure();
+        Assert.Equal(runner, again.ServiceKey("runner"));
+        Assert.Equal(RestrictedFileKeyProtector.KindValue, File.ReadAllBytes(file)[6]);
+
+        // a machine with no TPM: the setting is refused, naming it, and the key stays as it was
+        var none = FakeCreds(Path.Combine(root, "none"), tpm: false);
+        var refused = Assert.Throws<HostSettingsException>(() => new HostMasterKey(folder, HostKeyProtection.Tpm, "/etc/dbdatakit/host.yaml", none).Ensure());
+        Assert.StartsWith("/etc/dbdatakit/host.yaml: `master_key` is tpm, and this machine has no TPM 2.0 that systemd-creds can seal to (`systemd-creds has-tpm2`: no, -firmware, -driver, +system, +subsystem).", refused.Message);
+        Assert.Equal(RestrictedFileKeyProtector.KindValue, File.ReadAllBytes(file)[6]);
+        // and so is a machine without systemd-creds
+        Assert.Contains("cannot be run", Assert.Throws<HostSettingsException>(() => new HostMasterKey(folder, HostKeyProtection.Tpm, "host.yaml", Path.Combine(root, "missing", "systemd-creds")).Ensure()).Message);
+    }
+
+    [Fact]
+    public async Task A_sealed_master_key_exported_imports_on_another_machine_and_gives_the_services_the_same_keys()
+    {
+        if (!OperatingSystem.IsLinux()) Assert.Skip("systemd-creds is on Linux");
+        var sealedKey = new HostMasterKey(Path.Combine(root, "first"), HostKeyProtection.Tpm, "host.yaml", FakeCreds(Path.Combine(root, "creds"), tpm: true));
+        sealedKey.Ensure();
+        using var passphrase = SecretValue.From("correct horse battery staple");
+        var file = Path.Combine(root, "master.key.yaml");
+
+        // the export opens the sealed key, then seals it under the passphrase
+        Assert.Equal(1, sealedKey.Export(file, passphrase));
+        Assert.DoesNotContain("SEALED", File.ReadAllText(file));
+
+        // a machine that keeps its key in a file, and one with a TPM of its own
+        var plain = new HostMasterKey(Path.Combine(root, "second"));
+        plain.Ensure();
+        await plain.ImportAsync(file, passphrase, TestContext.Current.CancellationToken);
+        Assert.Equal(sealedKey.ServiceKey("runner"), plain.ServiceKey("runner"));
+        var other = new HostMasterKey(Path.Combine(root, "third"), HostKeyProtection.Tpm, "host.yaml", FakeCreds(Path.Combine(root, "other"), tpm: true));
+        other.Ensure();
+        var before = other.ServiceKey("runner");
+        await other.ImportAsync(file, passphrase, TestContext.Current.CancellationToken);
+        Assert.NotEqual(before, other.ServiceKey("runner"));
+        Assert.Equal(sealedKey.ServiceKey("runner"), other.ServiceKey("runner"));
+        Assert.All(Directory.GetFiles(Path.Combine(root, "third"), "*.key"), f => Assert.Equal(SystemdCredsKeyProtector.KindValue, File.ReadAllBytes(f)[6]));
+    }
+
     [Fact]
     public void A_container_is_given_its_own_key_and_refused_another_service_s_whatever_it_claims()
     {

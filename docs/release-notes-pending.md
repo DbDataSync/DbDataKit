@@ -1090,3 +1090,55 @@ into the files under it and it could crash. The new files take effect at the pro
 - **Changed: a release's `images.json` is `release-images/3` and lists the egress image (`egress`).** The host refuses a `release-images/2` file,
   naming it. `dbdatakit settings init` writes `egress:` into a new `host.yaml`, and an upgrade rewrites that line like the services' images; a file
   without the line keeps having none. What to do: upgrade the host service with a release made from this version or later.
+
+## The host service can seal its master key to the machine's TPM
+
+- **New: `master_key: tpm` in `/etc/dbdatakit/host.yaml` keeps the host's master key sealed to the machine's TPM 2.0 with `systemd-creds`
+  (systemd 250 or later), so a copy of the disk does not open the services' volumes elsewhere.** The host, `dbdatakit check` and `dbdatakit key
+  import` stop on a machine whose TPM `systemd-creds has-tpm2` does not find, naming the line. Changing the line writes the same key again under
+  the new protection at the host's next start; `dbdatakit key export` opens a sealed key and seals it under the passphrase as before. On Windows
+  the line stops the host. What to do: nothing; `master_key: file`, the default, is how the host kept its key before (docs/host-service.md, "The
+  master key sealed to the TPM").
+
+## A Gateway group's identity home needs no key copied by hand
+
+- **Changed: the Gateway's identity home protects its signing keys with the group's key `dbdatakit:gateway:state:session-key`, which the console
+  hands every instance when it joins; the secret `dbdatakit:gateway:identity:signing-keys` is no longer made or copied.** The first start of an
+  instance that holds that secret protects the signing keys in the state with the group's key and removes the secret. Until then, an instance that
+  does not hold it refuses to start and names it. A state move checks the signing keys against the group's key. What to do: start the Gateway that
+  made the identity home first after the upgrade; the other instances of its group then start with nothing copied.
+
+## An upgrade moves the state container to the release's PostgreSQL image
+
+- **Changed: `dbdatakit upgrade` and an upgrade from the console move the state container the host starts to the release's PostgreSQL image (`state` in `images.json`) when it has the same major version.** After the way back is kept, the upgrade writes the image into the `image:` line of `host.yaml`'s `state` section and starts the state container again on it, on the same volume; the upgrade prints `state  <old> -> <new>`, and a rollback starts the container on its old image again. A release whose PostgreSQL image is another major version (read from the image's `PG_MAJOR`) leaves the state container as it is and says that moving it takes a dump and a restore; the console shows the same message under the upgrade's outcome. The way back's record (`/etc/dbdatakit/rollback/rollback.json`) gains the state container's image before and after. What to do: nothing. See docs/host-service.md, "The state container's image".
+
+## A draft's Secrets tab
+
+- **New: the Secrets tab of a Workspace draft lists every secret reference its connections name, where the project's deploys bound it on a Runner, and whether that Runner holds it.** The references are read from the draft's files; each Runner is asked through the console for its secrets overview, which needs the administrator role on that Runner. A `Secret` parameter in the sync Designer offers the draft's references as choices. What to do: nothing; open the tab to find a missing secret before a run fails on it.
+
+## A test message never reaches production's connection
+
+- **Changed: the console refuses a message of a delivery channel (a webhook, an email) in a release channel other than `prod` when that release channel's entry in `bindings.yml` names the connection `prod` uses, unless an administrator confirmed that choice.** The check is made when a message is taken and at each try, so a file edited by hand or committed to the console's configuration repository is held to it; the console reads a changed `bindings.yml` before the next message without a restart. A `*` entry that `prod` falls to as well is the same case. A refused send answers `not_bound` with the channel, the release channel and the connection; a message already in the outbox is parked with the same words. What to do: bind the release channel to a sandbox connection of its own, or confirm the choice on the Bindings page (saving the binding there asks for it).
+
+## A connection to a file server or an object store is made in a form
+
+- **New: the console's Connections page shows a form for the kinds `sftp`, `scp`, `ftps`, `smb`, `s3`, `azure-blob` and `smtp`, above the file's
+  text.** Each field (the host, the port, the folder, the user, the sign-in method, the pinned host keys) writes its key into the same
+  `connections/<name>.yml` the text editor shows, so either can be used. Choosing the sign-in method names the secrets that method needs and takes
+  out the others. A private key is pasted whole into the screen and kept in the console's secret store. What to do: nothing; docs/integrations.md,
+  "The form of a connection", shows an SFTP connection made with it.
+- **Changed: Test of a file server says which folder it listed** ("Signed in to files.example.com:22 and listed the folder /upload: 3 entries.")
+  in place of "listed the root". What to do: nothing.
+
+## Kerberos accounts on the Runner and the Gateway
+
+- **New: the Runner and the Gateway keep Kerberos accounts.** An administrator enters a domain account, its domain and its password once, on the
+  Runner's Packages page or the Gateway's Secrets page (card **Kerberos accounts**), or with `PUT /api/v1/kerberos/accounts/<name>`. The service signs
+  in to the domain with the password, which proves it, and keeps a keytab of the account's AES-256 and AES-128 keys in its secret store
+  (`dbdatakit:<service>:kerberos:<name>:keytab`, beside the description `...:account` in the format `kerberos-account/1`). The password is not kept.
+  An account with only `arcfour-hmac` keys is refused with what to change in Active Directory. **Check** signs in with the stored key and says whether the
+  domain still takes it. Each change and each read of a keytab is audited (`kerberos.account.set`, `kerberos.account.delete`,
+  `kerberos.keytab.read`). A keytab is written to a file only on memory-backed storage, such as `/dev/shm`. What to do: nothing; no connection signs
+  in with an account yet. docs/kerberos.md describes the accounts.
+- **Changed: a Gateway group's shared secret store also keeps the Gateway's Kerberos accounts** (`dbdatakit:gateway:kerberos:...`), so every
+  instance of the group signs in as an account entered once. What to do: nothing.

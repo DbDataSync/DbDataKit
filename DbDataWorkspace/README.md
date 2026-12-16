@@ -265,6 +265,24 @@ server's limit of 120 seconds and was stopped."
 
 The Workspace holds no login of a customer database and never opens one. What a project's databases hold is read on a Runner, as a task run as the person who asked, with the login a channel binds to the project's slot: discovery of databases, schemas, tables and columns, a query's columns, the connection test, and each package's `preflight` before it is served in production. Before anything is published, **Set up for development** binds a slot in a non-production channel on the Runner with a login the person types once (it is sent to the Runner and kept nowhere in the Workspace). What discovery finds is committed in the draft as `catalog-cache.yaml` with the channel and Runner group it was read from, refreshed only on request with the difference shown, and read offline by the pickers and the draft's check; no row, sample, value statistic, login or address is kept. The design, with what is built and examples: [docs/authoring-metadata.md](../docs/authoring-metadata.md).
 
+## The secrets of a project's connections
+
+The **Secrets** tab of a draft (Files area) lists every secret reference the draft's definitions name, where a deploy of the project bound it on a Runner, and whether that Runner holds it. It reads the references from the draft's YAML and JSON files, the unsaved edits included; the files under `rendered/` and the docs are left out, and a comment line names none. The browser asks the console for the project's deploys and asks each Runner they went to for its secrets overview (`GET /api/v1/secrets/overview`, through the console's relay as the signed-in person). The Workspace server is never asked whether a secret exists, because it does not hold one.
+
+Each line is one reference with the files and lines that name it, then one row per Runner and channel the project was deployed to:
+
+- **held by the Runner**: the Runner's store holds the `secret:` name.
+- **missing on the Runner**: the reference is a `secret:` name the Runner's store does not hold, so a run that uses it fails. Set it in the slot's binding on the Runner's Packages screen, or with `dbdatakit-runner secret set <name>` on the Runner's machine.
+- **outside the Runner's store**: the reference is `env:`, `file:` or `dpapi:`, which the Runner resolves on its own machine and cannot report on.
+- **not known**: the Runner did not answer, or the person is not an administrator of it (the overview needs that role there); the row says which.
+- **not deployed to a Runner yet**: no deploy of the project went to a Runner.
+
+A row also says what on the Runner uses the reference ("bound for `erp-sync/orders`"), or "not bound there" when that Runner's binding gives the slot another connection. Lines that need somebody come first: missing, then not known, outside and held.
+
+Example: the sync project `erp-sync` names `secret:dbdatakit:sync:connection:source-db` and `secret:dbdatakit:sync:connection:target-db` in its two connections and `env:SFTP_KEY` in its SFTP connection, and was deployed to the Runner `plant` in `prod`. The tab shows `target-db` first, "plant, erp-sync in prod: bound for erp-sync/orders; missing on the Runner", then `env:SFTP_KEY` as outside the store, then `source-db` as held.
+
+A `Secret` parameter of a reader, writer or script in the sync Designer offers the draft's `secret:` references as choices, each with its state on the Runner. A reference the draft does not name yet can still be typed.
+
 ## Where the Workspace connects
 
 The Workspace's outbound list names the places the Workspace server's own process may connect to: the package sources and the git remotes of the projects. The list is kept in the server's state. An administrator edits it in the console, on the Workspace's page of projects (the card **Outbound list**), or with a command for a scripted install:
@@ -298,14 +316,17 @@ They are never stored in the list, and the card shows them labelled "added by th
 
 ## The server's directory
 
+`server.yaml`, the join request and the startup logs are in the data folder. The other paths below are in the volume, `DBDATAKIT_VOLUME_WORKSPACE` (`/volume` in the image), or in the same folder when that is not set ([docs/configuration.md](../docs/configuration.md#the-workspace)).
+
 | Path | What |
 | --- | --- |
-| `server.yaml` | the `state:` section (engine and connection of the SQL Server or PostgreSQL database the server keeps its state in; `DBDATAKIT_STATE_WORKSPACE_ENGINE` and `DBDATAKIT_STATE_WORKSPACE_CONNECTION` win over it, and a server with SQLite or nothing named does not start), the `outbound:` list (where the server's own code may connect), `build_time_limit_seconds` (how long one call of Build's engine may run: [How long Build's engine may run](#how-long-builds-engine-may-run)) and the `apps:` section (how an app is built: `packageStore`, `allowedPackages`, `packageStoreSha256`, `isolation: required\|auto`, `buildTimeoutSeconds`, `bun`, `allowedBunSha256`; a server with no `packageStore` does not build, and a build runs only the Bun the package carries in `bun/` or another program whose SHA-256 `allowedBunSha256` lists: [docs/apps.md](../docs/apps.md#where-the-bun-that-builds-an-app-comes-from)) |
+| `server.yaml` | the `state:` section (engine and connection of the SQL Server or PostgreSQL database the server keeps its state in; `DBDATAKIT_STATE_WORKSPACE_ENGINE` and `DBDATAKIT_STATE_WORKSPACE_CONNECTION` win over it, and a server with SQLite or nothing named does not start), `build_time_limit_seconds` (how long one call of Build's engine may run: [How long Build's engine may run](#how-long-builds-engine-may-run)) and the `apps:` section (how an app is built: `packageStore`, `allowedPackages`, `packageStoreSha256`, `isolation: required\|auto`, `buildTimeoutSeconds`, `bun`, `allowedBunSha256`; a server with no `packageStore` does not build, and a build runs only the Bun the package carries in `bun/` or another program whose SHA-256 `allowedBunSha256` lists: [docs/apps.md](../docs/apps.md#where-the-bun-that-builds-an-app-comes-from)) |
 | `projects/<id>/` | a project the server made (a git repository); a project added by path stays where it is |
 | `workspaces/<project>/<id>/` and `<id>.json` | a workspace's worktree and the record that says whose it is (the layout Build's server has always had; `DbDataKit.Authoring`) |
 | `workspaces/<project>/<id>.scratch/` | the draft's scratch folder: files the server makes for the draft that are not the project's, such as the sample data of a build project (`sample-data.duckdb`, which Build's engine writes from the project's `samples/`); outside the worktree, so no commit of the draft takes them, and removed when the draft is abandoned or merged |
 | `builds/<project>/<id>/` | a build: `app/` (the built folder) or `artifact/`, and `result.json` |
-| `secrets/` | the server's own secret store: the login of its state connection, when the state is on SQL Server or PostgreSQL |
+| `secrets/` | the server's own secret store and its key ring: the password of its state login and of its certificate |
+| `tls.pfx`, `tls.cer` | the server's self-signed certificate; the console pins it when the server joins |
 | `management-audit.log` | who made a project, requested a build or changed a draft, and each connection the outbound list refused; never a value |
 
 `DBDATAKIT_DATA_WORKSPACE` (or the folder `workspace` under `DBDATAKIT_DATA`) names the directory for every command; the service's own is `%ProgramData%\DbDataKit\workspace` (`/var/lib/dbdatakit/workspace`).

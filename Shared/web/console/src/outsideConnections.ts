@@ -51,7 +51,8 @@ export const SECRET_LABEL: Record<string, string> = { key: 'API key', password: 
 export const secretLabel = (field: string, path = ''): string => SECRET_LABEL[field] ?? (path.startsWith('endpoint_secrets.') ? `Secret part {${field}} of the address` : path === 'endpoint' ? 'The whole address (a secret)' : field)
 
 /** One secret a connection names: where the reference is written, the reference (never a value) and whether it can be read now. */
-export interface ConnectionSecret { field: string; path: string; reference: string; available: boolean; problem: string | null; keptHere?: boolean }
+/** One secret a connection names; `keptHere` is true when the reference is the one the console keeps a typed value under (the server decides). */
+export interface ConnectionSecret { field: string; path: string; reference: string; available: boolean; problem: string | null; keptHere: boolean }
 
 export interface OutsideConnection {
   name: string
@@ -69,7 +70,12 @@ export interface OutsideConnection {
   hosts?: HttpHosts | null
   /** True for an open connection (`hosts.extra: ["*"]`), labelled "Reaches any host". */
   reachesAnyHost?: boolean
+  /** The reference the console keeps each sign-in secret of this connection under, by field, as the server makes it: what the form writes into the file. */
+  secretReferences: SecretReferences
 }
+
+/** Sign-in secret field to the reference the console keeps it under (`password` to `secret:...`); the server's, never made here. */
+export type SecretReferences = Record<string, string>
 
 /** The `hosts:` section of an API connection: the extra hosts, the denied ones and the hosts the sign-in also goes to. */
 export interface HttpHosts { extra: string[]; deny: string[]; signIn: string[] }
@@ -116,7 +122,7 @@ const enc = encodeURIComponent
 
 export const outsideApi = {
   list: () => request<{ kinds: string[]; connections: OutsideConnection[] }>('/api/outside-connections'),
-  template: (kind: string, name: string, flavor?: string) => request<{ yaml: string }>(`/api/outside-connections/template?kind=${enc(kind)}&name=${enc(name)}${flavor ? `&flavor=${enc(flavor)}` : ''}`),
+  template: (kind: string, name: string, flavor?: string) => request<{ yaml: string; secretReferences: SecretReferences }>(`/api/outside-connections/template?kind=${enc(kind)}&name=${enc(name)}${flavor ? `&flavor=${enc(flavor)}` : ''}`),
   webhook: (name: string, body: { url: string; pathSegments?: number[]; queryKeys?: string[] }) => request<WebhookSplit>(`/api/outside-connections/${enc(name)}/webhook`, json('POST', body)),
   check: (name: string, yaml: string) => request<{ diagnostics: Diagnostic[] }>(`/api/outside-connections/${enc(name)}/check`, json('POST', { yaml })),
   save: (name: string, yaml: string) => request<{ diagnostics: Diagnostic[] }>(`/api/outside-connections/${enc(name)}`, json('PUT', { yaml })),
@@ -169,7 +175,9 @@ export function outsideDetail(c: OutsideConnection): string {
 export const secretProblems = (c: OutsideConnection): string[] => c.secrets.filter((s) => !s.available).map((s) => s.problem ?? `${s.reference} is not set.`)
 
 /** Whether the secret a reference names is one the console keeps for this connection (so a typed value can be kept here under it). */
-export const keptHere = (name: string, s: ConnectionSecret): boolean => s.keptHere ?? s.reference === `secret:dbdatakit:server:connection:${name}:${s.field}`
+/** The secrets typed as text of several lines (a private key): a text area where the others are one hidden line. */
+export const MULTILINE_SECRETS: ReadonlySet<string> = new Set(['private_key'])
+
 
 /** The diagnostics a refused save carries in its body, shown as a check shows them. */
 export const refusedDiagnostics = (e: unknown): Diagnostic[] => (e as { body?: { diagnostics?: Diagnostic[] } } | null)?.body?.diagnostics ?? []

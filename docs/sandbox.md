@@ -403,6 +403,10 @@ Each end reads what the other sends as untrusted. Each of these ends the channel
 When the other end already has 64 connections open, its next Open is closed as it opens, and the channel goes on. The connections an end
 opens itself do not count toward the other end's 64.
 
+An end that stops the channel ends its writing first: a frame being written is cancelled, and no frame is written after it, not even the Close of
+a connection that ends at the same moment. Only then does it close the relay's standard input, which ends the relay. The host service stops its
+relays this way, so a connection that ends while the host stops never writes into a closed stream.
+
 The relay program comes from the launcher's own `relay` folder, so the relay and the launcher are of the same release. When the folder holds a
 relay of another release, the run fails before its command starts:
 

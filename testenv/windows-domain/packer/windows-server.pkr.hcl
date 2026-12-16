@@ -138,10 +138,27 @@ source "qemu" "windows" {
 build {
   sources = ["source.qemu.windows"]
 
+  # The virtio guest tools reinstall the network driver, which drops the WinRM connection of the command that runs the installer, so Packer
+  # waits for an answer that never comes. The installers run as a scheduled task and the command returns at once; the restart after a
+  # pause lets them finish and reconnects Packer, and the last step fails the build when either is missing.
   provisioner "powershell" {
     inline = [
-      "Start-Process msiexec.exe -Wait -ArgumentList '/i C:\\lab\\virtio-win-gt-x64.msi /qn /norestart'",
-      "Start-Process msiexec.exe -Wait -ArgumentList '/i C:\\lab\\qemu-ga-x86_64.msi /qn /norestart'",
+      "schtasks.exe /Create /TN LabGuestTools /SC ONCE /ST 00:00 /RU SYSTEM /RL HIGHEST /F /TR \"powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\\lab\\install-guest-tools.ps1\"",
+      "schtasks.exe /Run /TN LabGuestTools",
+    ]
+  }
+
+  provisioner "windows-restart" {
+    pause_before    = "4m"
+    restart_timeout = "30m"
+  }
+
+  provisioner "powershell" {
+    inline = [
+      "$agent = Get-Service | Where-Object { $_.Name -match 'qemu' -or $_.DisplayName -match 'qemu|guest agent' }",
+      "$agent | Format-Table Name, DisplayName, Status | Out-String",
+      "Get-Content C:\\lab\\guest-tools.log -ErrorAction SilentlyContinue",
+      "if (-not $agent) { throw 'The QEMU guest agent is not installed.' }",
     ]
   }
 

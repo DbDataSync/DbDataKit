@@ -11,17 +11,17 @@ Each kind is proven against a real system before it is called supported.
 - Connection kinds in `connection/2` (`DbDataKit.Connections.*`): the databases, `http`, `model-provider`, SFTP, FTPS, SCP, SMB, S3 and Azure Blob
 - The `smb` kind reaches a share by its UNC path as the Windows account a service runs as, so it works only on Windows. From the Linux containers it waits for the open design "SMB from the containers" in KERBEROS (the owner accepts less SMB support while the containers land, 2026-12-06).
   (`docs/integrations.md`).
-- A binding names the connection a slot uses in a channel; a Runner task in a non-production channel uses that channel's connection or is refused
-  (`docs/integrations.md`, section 8).
+- A binding names the connection a slot uses in a channel; a Runner task and a console delivery channel in a non-production channel use that channel's connection or are refused, also when the bindings file is edited by hand
+  (`docs/integrations.md`, section 8; `docs/channel-bindings.md`).
+- A Workspace draft's Secrets tab lists every secret reference of the project with where its deploys bound it on a Runner and whether that Runner holds it, and the sync Designer's `Secret` parameters pick from it (`DbDataWorkspace/README.md`).
+- The console's Connections page has a form per kind for `sftp`, `scp`, `ftps`, `smb`, `s3`, `azure-blob` and `smtp` over the connection's text, and Test signs in and lists the connection's folder (`docs/integrations.md`, "The form of a connection").
 - SANDBOX holds the designs for hosted connections, connectors as packages and their connection conformance suites.
 
 ## Tasks
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
-| CONNECTIONS-1 | The console's connection form per kind, with **Test**: the fields of the kind (an SFTP connection's host, user, key and host-key pin; a Kerberos account where the kind signs in with one, KERBEROS-2; the ODBC proxy's source, ODBCPROXY-4), and a Test that signs in and lists, reads or queries what the binding allows | none | M | Playwright: the SFTP form's Test signs in and lists a folder; a wrong key shows the classified failure |
-| CONNECTIONS-2 | A delivery channel of the console (a webhook, an email) in a non-production channel uses that channel's connection or is refused, also when its file is edited by hand, as Runner tasks already are | none | S | a delivery in `test` with no binding for `test` is refused naming the slot; it never uses `prod`'s connection |
-| CONNECTIONS-4 | The secrets overview of a Workspace project's connections (decided 2026-11-12, not built): every secret reference of the project, where it is bound, whether the target holds it (read by the control service from the Runner, never by the Workspace service); the Sync parameter form picks a `Secret` parameter's reference from it (today the person types `secret:<name>`) | none | S | vitest and a Playwright story: a project with three references shows each with its binding and state |
+| CONNECTIONS-1 | The console's connection form (`Shared/web/console/src/connectionForms.ts`) gains the fields of the kinds still to come: a Kerberos account where the kind signs in with one (the accounts `GET /api/v1/kerberos/accounts` of the Runner or the Gateway lists), and the ODBC proxy's source for the proxy kind (ODBCPROXY-4); the form of the other kinds, with Test, is built | ODBCPROXY-4, KERBEROS-3 | S | vitest: the form of a kind that signs in with a Kerberos account offers the accounts the Runner or Gateway holds, and the proxy kind's form offers the proxy's sources |
 
 ## Needs from other subjects
 

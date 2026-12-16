@@ -11,6 +11,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using DbDataKit.Kerberos;
 using Npgsql;
 
 namespace DbDataKit.Containers.Spike.Probe;
@@ -115,7 +116,7 @@ internal static class Kerberos
 
         var salt = options.Get("salt") ?? KerberosKeys.ActiveDirectorySalt(realm, account);
         var entries = new List<KeytabEntry>();
-        foreach (var type in new[] { KerberosKeys.Aes256, KerberosKeys.Aes128 })
+        foreach (var type in new[] { EncryptionTypes.Aes256, EncryptionTypes.Aes128 })
         {
             var key = KerberosKeys.StringToKey(type, password, salt);
             entries.Add(new KeytabEntry(realm, [account], kvno, type, key));
@@ -131,8 +132,8 @@ internal static class Kerberos
         var ktutil = await RunAsync("ktutil", [], $"addent -password -p {account}@{realm} -k {kvno} -e aes256-cts-hmac-sha1-96\n{password}\nwkt {mit}\nquit\n", environment);
         if (File.Exists(mit))
         {
-            var theirs = Keytab.Read(File.ReadAllBytes(mit)).FirstOrDefault(e => e.EncryptionType == KerberosKeys.Aes256);
-            var ours = entries.First(e => e.EncryptionType == KerberosKeys.Aes256);
+            var theirs = Keytab.Read(File.ReadAllBytes(mit)).FirstOrDefault(e => e.EncryptionType == EncryptionTypes.Aes256);
+            var ours = entries.First(e => e.EncryptionType == EncryptionTypes.Aes256);
             steps["the key matches MIT ktutil's"] = theirs is not null && theirs.Key.AsSpan().SequenceEqual(ours.Key) ? "yes" : "NO";
             File.Delete(mit);
         }

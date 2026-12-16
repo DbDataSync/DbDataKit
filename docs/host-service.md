@@ -215,6 +215,7 @@ runtime: ghcr.io/example/dbdatakit-runtime@sha256:<digest>   # the image of the 
 releases: https://github.com/DbDataSync/DbDataKit/releases/download   # where the host fetches a release the console asks for
 network: relay                          # or gateway: each service reaches only what its outbound list names
 egress: ghcr.io/example/dbdatakit-egress@sha256:<digest>     # the image of the egress sidecar, which network: gateway starts
+master_key: file                        # or tpm: the master key sealed to the machine's TPM
 services:
   console:
     image: ghcr.io/example/dbdatakit-console@sha256:<digest>
@@ -252,7 +253,10 @@ state:                                  # the state database of every service ("
   `network: gateway` needs it; with `network: relay` the host starts no sidecar.
 - `outbound`, under a service, lists what that service may reach with `network: gateway`. A service without the line reaches nothing outside the
   machine's own containers. With `network: relay` the line stops the host, since the relay would not enforce it.
-- `platform`, `folders`, `watch_seconds`, `releases` and `network` are optional and have the defaults shown.
+- `master_key` says how the host keeps its master key ([The master key sealed to the TPM](#the-master-key-sealed-to-the-tpm)). `file`, the
+  default, keeps it in a file only root can read. `tpm` seals that file to the machine's TPM 2.0 with `systemd-creds`. Any other value stops the
+  host, naming the line.
+- `platform`, `folders`, `watch_seconds`, `releases`, `network` and `master_key` are optional and have the defaults shown.
 - `state` is optional. It names the database every service keeps its state in ([The state database](#the-state-database)). Without it, each
   service's own settings file names its database.
   - `engine` is `postgres` or `sqlserver`. An alias a connection takes, such as `mssql`, is refused with the name to write:
@@ -862,14 +866,41 @@ The upgrade goes in this order, and stops at the first step that fails:
 1. It checks the release's `images.json` against the `SHA256SUMS` beside it. A file whose hash the list does not hold stops the upgrade before
    anything changes.
 2. It pulls each image the release names and checks that the machine holds it under the digest the release names. An image under another digest
-   stops the upgrade before anything changes.
+   stops the upgrade before anything changes. With a state container the host starts, this includes the release's PostgreSQL image `state` when it
+   differs from the one `state.image` names.
 3. It stops the container of every service, the console last. Every service keeps its state in the one state database, so they are all upgraded
    together.
 4. It keeps the way back ([The way back](#the-way-back)).
 5. It writes the release's images into `host.yaml`: the `image:` line of each service and the `runtime:` line. Every other line stays as the
-   administrator wrote it, so the state container keeps the image its `state.image` line names.
+   administrator wrote it.
+6. With a state container the host starts, it moves the container to the release's PostgreSQL image when that image has the same major version
+   ([The state container's image](#the-state-containers-image)).
 
 When the host service starts, it makes each service's container from its new image, and each service migrates its state at its first start.
+
+#### The state container's image
+
+Each release names the PostgreSQL image of the state container, `state` in `images.json`: PostgreSQL's own image as its tag was at the release,
+with the minor release and the security fixes of that day. The upgrade reads the major version of both images from the variable `PG_MAJOR`, which
+PostgreSQL's images set:
+
+- The same major version, such as 17 and 17: the upgrade writes the release's image into the `image:` line of the `state` section, then starts the
+  state container again on it. The container keeps its volume, so the database's files stay as they are. The upgrade prints the move as
+  `state  <old image> -> <new image>`.
+- Another major version, such as 17 and 18: the state container stays on its image, and `state.image` is left as it is. A server reads only the
+  data files of its own major version, so moving the database takes a dump of it and a restore into a container of the new image, a step of its own.
+  The upgrade says so and upgrades the services:
+
+  ```
+  The state container stays on ghcr.io/example/dbdatakit-state@sha256:2a3f..., PostgreSQL 17: the release's state image ghcr.io/example/dbdatakit-state@sha256:7c1d... is PostgreSQL 18, which does not read the data files of PostgreSQL 17. Moving the state database to it is a step of its own: a dump of the database and a restore into a container of the new image.
+  ```
+
+- An image that does not set `PG_MAJOR`: the state container stays on its image, and the upgrade says the same.
+
+The way back holds the state container's old image, and a rollback starts the container on it again. The upgrade from the console shows the same
+message on the Bindings page, under the outcome of the upgrade.
+
+An external state server is the administrator's to upgrade; the upgrade never changes it.
 
 The host service holds the file `/etc/dbdatakit/host.lock` while it runs, so `dbdatakit upgrade` and a host service never run at the same time. Run while the
 host service runs, the command stops before it changes anything:
@@ -892,7 +923,7 @@ Before the new images first start, the upgrade keeps three things:
   - An external SQL Server: a database snapshot, `<database>_before_upgrade`, made through an administrator's login. Its sparse files are beside
     the database's data files.
 - A copy of each service's host folder, with the owner and mode of each file, in `/etc/dbdatakit/rollback/folders/`.
-- The images each service ran, in `/etc/dbdatakit/rollback/rollback.json`, which only root can read.
+- The images each service ran, and the state container's image, in `/etc/dbdatakit/rollback/rollback.json`, which only root can read.
 
 The services' volumes are not copied. A rollback leaves in each volume what the new image wrote there.
 
@@ -927,13 +958,15 @@ Rolled back the upgrade to release 2026.12.20.0900: the state database dbdatakit
 $ sudo systemctl start dbdatakit
 ```
 
-The rollback stops every service and puts the state database back:
+The rollback stops every service. When the upgrade moved the state container to the release's PostgreSQL image, the rollback starts the container
+on its old image again, on the same volume. Then it puts the state database back:
 
 - PostgreSQL: the copy takes the database's place, with the database's owner and rights, and the database the new images changed is dropped.
 - SQL Server: the database reverts to its snapshot, and the snapshot is dropped. A revert breaks the database's log backup chain, so take a full
   backup of it afterwards. SQL Server reverts a database only while it has one snapshot; the rollback names any other snapshot of it, to drop first.
 
-Then it puts each host folder back as it was, writes the old images into `host.yaml` and removes `/etc/dbdatakit/rollback`. When the host service
+Then it puts each host folder back as it was, writes the old images into `host.yaml`, the state container's among them, and removes
+`/etc/dbdatakit/rollback`. When the host service
 starts, each service runs its old image on its old state. What the services wrote after the upgrade is lost.
 
 ### Upgrade from the console
@@ -1228,7 +1261,8 @@ The host keeps one master key. Each service's key is derived from it (HKDF-SHA25
 every start, and one service's key tells nothing about another's.
 
 The master key is a file only root can read, in the folder `/etc/dbdatakit/host-keys` (mode 0700). The host makes it at its first start. A folder or
-file that other accounts can read stops the start, naming the file.
+file that other accounts can read stops the start, naming the file. With `master_key: tpm` the file is sealed to the machine's TPM ([The master
+key sealed to the TPM](#the-master-key-sealed-to-the-tpm)).
 
 A service asks for its key through its endpoint and keeps it in memory only. Its secret store's keys (the key ring in `/volume/secrets/keys`) are
 wrapped with that key, so the key ring opens only in that service's container on a host that holds the same master key. The key is never written to a
@@ -1243,6 +1277,33 @@ their backup.
 
 A service started outside a host container (from a terminal, or as a Windows service of its own) keeps its key ring as before: under DPAPI on Windows,
 and in a file only its account can read elsewhere. A key ring made one way does not open the other way, and the error names both kinds.
+
+### The master key sealed to the TPM
+
+With `master_key: tpm` in the settings file, the host keeps its master key sealed to the machine's TPM 2.0 by `systemd-creds` (systemd 250 or
+later). The file in `/etc/dbdatakit/host-keys` then holds the key encrypted with a key that only this machine's TPM gives out, so a copy of the
+disk, or of that folder, does not open the services' volumes on another machine.
+
+The host checks for the TPM at its start, at `dbdatakit check`, and before an export or import. `systemd-creds has-tpm2` must find the TPM's
+driver, the kernel's support and its subsystem; a machine without them stops the host, naming the setting:
+
+```
+/etc/dbdatakit/host.yaml: `master_key` is tpm, and this machine has no TPM 2.0 that systemd-creds can seal to (`systemd-creds has-tpm2`:
+partial ...). Remove the line, or write `master_key: file`, to keep the key in a file only root can read.
+```
+
+The setting can change at any time. At its next start the host writes the key it has again under the protection the setting names: sealed when
+the line says `tpm`, and back in a plain file when it says `file`. The key is the same, so the services' keys do not change. A copy of the disk
+made while the key was a plain file still holds it plainly; to leave that copy without use, make a new master key on the sealed host and restore
+the services' secrets under it.
+
+The host opens the sealed key once, at the first request for a service's key, and keeps it in its memory until it stops. The containers' requests
+then do not wait for the TPM.
+
+A sealed key opens only on the machine that sealed it. To move it, export it as below: the export opens the key with the TPM and seals it under
+the passphrase, and the import on the other machine seals it again under that machine's setting.
+
+On Windows the host keeps the key under DPAPI for the machine, and `master_key: tpm` stops the host, naming the line.
 
 ### Moving the master key to another machine
 

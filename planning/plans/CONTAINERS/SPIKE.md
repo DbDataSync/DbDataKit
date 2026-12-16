@@ -222,6 +222,128 @@ held in every run, and what it measured:
 Not run in CI: S03 (a restart of the machine), S16, S18 (a second machine), S19 to S21 inside wslc and against Active Directory itself, S24 (the
 soak).
 
+## What the lab found (domain)
+
+The spike ran in the test-domain lab (`testenv/windows-domain/`) on 2026-12-15: `srv1` (Windows Server 2025 Standard Evaluation 24H2, build 26100.32230,
+6 processors, 14 GB, joined to `lab.test`, WSL 3.0.5 and wslc 3.0.5.0, SQL Server Express, IIS, Defender on with no exclusions, no Windows updates
+installed) and `dc1` as the second machine, with the package of the run [49463112736](https://github.com/DbDataSync/DbDataKit/actions/runs/49463112736)
+on `dev`. `results.zip` and the second machine's `remote-results.zip` are kept outside the repository. Not run: S23 (no Linux machine with Docker in the
+domain), S18 (the published ports are not reachable), and the soak beyond five samples (0.1 hours; it needs days). The collect step left the second machine's records out of `results.zip` (the zip
+was gone from `srv1` when it ran; the records are in `remote-results.zip`).
+
+What held:
+
+- **S01 to S03, S06 to S09, S13, S15, S17, S19, S25 passed.** The service starts at boot six seconds after Windows with nobody signed in and has its
+  session and containers ready in 12 seconds (S03); the first start after the install took 29 seconds (S02). The ticket from the service account's
+  keytab is AES-256 (S19). The second session with host loopback off keeps two container networks apart: a container on one network reaches none on the
+  other, by name or by address (S25).
+- **The front signs a person in through Windows (S16, from `dc1` as `LAB\spike-user`).** The front saw `LAB\spike-user` (`spike-user@lab.test`) with 9
+  group SIDs and the client address `192.168.150.10`, and passed the same to the container. The check failed because it compares the scheme's label, which
+  reads Negotiate for Kerberos and NTLM alike. A run with `klist` in the same logon session shows the service ticket `HTTP/srv1.lab.test @ LAB.TEST`
+  (AES-256) next to the person's ticket-granting ticket: the person signed in with Kerberos, through the `HOST` SPN of `srv1`'s computer account. Through
+  the front, a 1 GiB download ran at 126 MiB/s over HTTP/1.1 and 118 MiB/s over HTTPS with HTTP/2 (S17, from `dc1`).
+
+What did not, or needs a decision:
+
+- **A killed service process can leave the session stuck until Windows restarts (S04).** The first S04 after the install killed the process; the new one
+  was refused the session name for 35 minutes (0x800700B7, attempt 409 and still going), WSLService stayed in `StopPending`, and the session's `vmwp`
+  worker from before the kill was still alive. Restarting Windows freed it. The same check run again after the restart finished in a minute: the
+  containers do not survive a restart or a kill (the new process finds them `Exited` and makes them again), the volume keeps its data, and the new
+  session starts in 13 to 14 seconds. This agrees with CI's three of four runs; in the lab the stuck state needed a Windows restart.
+- **`wsl --shutdown` does not end the session; restarting WSLService does (S05).** The service saw the end as the session's Terminated event, reason
+  Unknown, and the session came back.
+- **A container hogging memory (S12).** A container held 5120 MiB in a session limited to 4096 MB; the VM's memory rose from 727 MB to 4050 MB, the hog
+  was still running two minutes later and was stopped, the session survived and both services answered afterwards. Windows saw the VM's process grow
+  from 728 MB to 3435 MB and fall back to 790 MB a minute after.
+- **Published ports listen on `127.0.0.1` only (S17, S18, S21 from `dc1`).** The ports wslc publishes (18490 to 18493) listen on the host's loopback;
+  the firewall rules the spike makes allow them, yet `dc1` cannot connect (the front's ports 18480 and 18443 answer). S17, S18 and S21 from the second
+  machine timed out for this reason. A service reached from other machines goes through the front.
+- **A container reaches the host through the `spike-host` name, not through the host's own name (S13, S14, S20).** `spike-host` (169.254.73.254) reaches
+  the host's loopback listeners and every address's listeners, SQL Server on 1433 and IIS on 80 among them (S13). From a container, `srv1.lab.test:1433`
+  and `srv1.lab.test:80` fail with `Invalid argument` (S14), so S20's SQL Server and HTTP sign-ins failed for the same reason.
+- **With SQL Server and IIS on another machine (`cli1`), S14 passes and S20 passes but for LDAP.** A container connects to `cli1.lab.test:1433` in 40 ms
+  (S14). With the keytab's ticket, SQL Server accepts `LAB\svc-dbdatakit` and IIS answers 200 to a Negotiate sign-in (S20). The LDAP sign-in still fails
+  with `A local error occurred`, and the records do not say why.
+- **The container's Negotiate endpoint answers 500 to a person's ticket under wslc, and the cause is the LDAP group lookup (S21, S20).** The KDC issued
+  `HTTP/spike-app.lab.test @ LAB.TEST` to `LAB\\spike-user` on `dc1`, so the SPN on the service account works. The request reached the endpoint through a
+  temporary port proxy on `srv1` (the published port is loopback only) and got an empty 500. The same package under Docker on this machine, against
+  the lab's own domain controller, passes S19 and S21: the person's ticket is accepted (200, `authenticationType: Kerberos`, `spike-user@LAB.TEST`),
+  and the endpoint's log shows what fails in the 500 case: a `NullReferenceException` in ASP.NET's `LdapAdapter.RetrieveClaimsAsync`, the step
+  that reads the person's groups from LDAP. That run names the domain controller as the LDAP server (`--ldap-server dc1.lab.test`); naming the domain
+  (`--ldap-server lab.test`) makes the LDAP sign-in fail and the endpoint not start. The spike's settings have no LDAP server, so the wslc run most
+  likely reads LDAP from the domain's name, which would explain both S20's `A local error occurred` and this 500. That is inferred: the settings and
+  the package's code were not changed to test it. A reverse DNS zone for the lab's network did not change the result. The next step is a spike
+  setting for the LDAP server, then S20 and S21 again in wslc.
+- **A port proxy on a published port stops the session from starting.** The temporary proxy listened on `0.0.0.0:18492`, and while it was there the
+  service could not start its session: every attempt failed with `0x8007271D` (a socket permission error) and left a `wslcsession` process behind (24
+  after 15 minutes). Removing the proxy let the next attempt succeed. A forward from another port would not collide.
+- **A run's socket (S10).** The Runner's container listens on a socket in a host folder, and a run's container through its own mount of the folder gets
+  `Permission denied` on it. Volume work: a 256 MiB volume takes 228 ms to make (mean of 20) and 109 ms to remove; a run with a volume of its own took
+  780 ms (mean of 3).
+- **A container's rights (S11).** A service container runs as 10101:10100 with no capabilities, a seccomp filter and `no_new_privs` off; it cannot
+  write the image's root, create a user namespace or mount, and AppArmor is not readable.
+
+Tasks these touch: CTRHOST-2 (the stuck session after a kill, WSLService, the memory of a container), CTRHOST-8 (published ports on loopback only, so
+the front is the way in), CTRSANDBOX-2 (the socket of a run), KERBEROS-3 and KERBEROS-5 (S16 and S20 left open).
+
+## wslc 3.0.5 and 3.1.0 compared (lab)
+
+On 2026-12-16 the lab repeated the checks that CI's known wslc problems come from, on wslc 3.0.5 and then on 3.1.0 (a pre-release published 2026-12-11;
+`wsl.3.1.0.0.x64.msi` installed over 3.0.5 on `srv1`, the machine restarted, the same package installed). Each repetition started with a restart of
+`srv1`; a check that did not finish in 7 minutes counts as hung. The spike, built against 3.0.5's SDK, installed and ran on 3.1.0 without a change. The
+raw records and the harness are in the owner's lab folder (`results-2026-12-15/wslc-3.0.5-vs-3.1.0/`).
+
+| Check | 3.0.5 | 3.1.0 |
+| --- | --- | --- |
+| S04 alone (restart, then kill the service's process) | 5 of 5 recover; the new session starts in 11 to 15 s | 5 of 5 recover; 10 to 15 s |
+| S04 after S02 to S17 have run (as in CI) | **5 of 5 hung**: about 57 attempts in 7 minutes, no session | **4 of 5 hung**; the fifth recovered after 90 s |
+| S05, `wsl --shutdown` | the session kept running, 3 of 3 (the script waited 62 s each time) | the same, 3 of 3 |
+| S05, restart of WSLService | back in 18 s, then 120 s twice | back in 18 to 25 s, 3 of 3 |
+| S12, a container holding 5 GiB in a 4 GiB session | held 5120 MiB and was not stopped, 2 of 2; the session survived | the same, 2 of 2 |
+| S25, ending the second session | did not return within 60 s once in 3 | did not return within 60 s twice in 3 |
+
+- **The CI problems reproduce here.** The stuck session name after a kill (S04) is the strongest: it needs the checks before it to have used the session,
+  and happened every time on 3.0.5. The two-minute block when WSLService restarts (S05; CI's COM activation delay) happened twice in three. The second
+  session's end not returning (S25) happened once in three.
+- **3.1.0 helps with the restart of WSLService (S05).** The two-minute block did not occur in three runs (one run on 3.1.0 skipped the restart because
+  the spike's guard saw a session left by earlier hung runs in `sessions-left.json`, which survives a restart of Windows; the runs counted above started
+  with that file moved aside).
+- **3.1.0 does not fix the stuck session after a kill (S04), the session end that does not return (S25), `wsl --shutdown` leaving the session
+  running, or a container taking more memory than the session has.** Three repetitions or five are too few to say that the S25 rate rose.
+- The S04 runs that hang leave the old session's `vmwp.exe` alive and WSLService unable to stop; a restart of Windows frees it, as on 3.0.5.
+- **A soak on 3.1.0 ran 4.8 hours before it was stopped for other lab work (S24).** 291 samples, one a minute, with no S04: none went unanswered, the
+  session stayed at generation 1 with both containers running, the VM's memory stayed between 634 and 720 MB, and the clock difference between the
+  containers and the host stayed between -348 and -153 ms. A 24-hour soak was planned and has not been done.
+
+## What this means for the host service (from the lab)
+
+What the host service has to deal with on Windows Server 2025, from the lab's runs on wslc 3.0.5 and 3.1.0. These are findings; the tasks they touch are
+named at the end of "What the lab found (domain)".
+
+- **A killed service process can leave its session stuck until Windows restarts.** After the process is killed in a session that has been in use, the
+  new process is refused the session name (`0x800700B7`) and retries without end: about 57 attempts in 7 minutes, then the same until someone stops
+  it. The old session's `vmwp.exe` stays alive, and WSLService can stay in `StopPending` when asked to stop. Waiting did not free the name, and
+  restarting WSLService did not, because it did not stop. A restart of Windows freed it. Other remedies (ending `vmwp.exe`, stopping WSLService by
+  force) were not tried. CTRHOST-2's plan to wait for the name and then restart WSLService does not recover this case. On wslc 3.0.5 the case came up
+  in 5 of 5 runs after the checks S02 to S17, and in 4 of 5 on 3.1.0.
+- **WSL is installed from its MSI on Windows Server 2025.** On a fresh Server 2025 `wsl.exe` is a stub, and `wsl.exe --install --no-distribution` answers
+  "The Windows Subsystem for Linux is not installed." Both Windows features, `Microsoft-Windows-Subsystem-Linux` and `VirtualMachinePlatform`, are
+  off until something enables them, and WSL itself comes from the MSI of github.com/microsoft/WSL (`wsl.3.0.5.0.x64.msi`, 368 MB; `wsl.3.1.0.0.x64.msi`
+  installs over 3.0.5 and needs a restart). `winget` fails to open its package index on this build (`0x8a15000f`). The host service's install has to do
+  these steps itself.
+- **The ports wslc publishes are reachable from the host's loopback only,** and a `netsh interface portproxy` rule on one of them stops the service's
+  session from starting (`0x8007271D`, a failed attempt leaves a `wslcsession` process each time). Other machines reach a service through the front.
+- **A container reaches the host through the session's host name (`spike-host`), not through the host's own name.** Services of the suite that run on the
+  same machine as the host service (SQL Server for the state, a Gateway's data source) are reached through that name, or have to be on another machine.
+- **A host folder is slow for small files.** 500 files of 1 KiB took 1411 ms to write and 542 ms to read in a mounted host folder, against 115 ms and
+  8 ms on a volume (S08); every file shows as owner root with mode 777, and Windows sees what the container writes as owned by the service's account.
+- **The Negotiate endpoint's `NullReferenceException`.** ASP.NET Core's Negotiate handler throws in `LdapAdapter.RetrieveClaimsAsync` when the LDAP lookup
+  of the person's groups fails or finds nothing to read, and answers 500 with no body. The owner reports it as a known problem of recent ASP.NET Core
+  releases that needs a custom shim in the suite's own code or a patch from Microsoft. In the lab it showed under wslc and, for the service account's
+  own sign-in, under Docker. Reading LDAP from the domain's name instead of a domain controller's name is the lab's untested explanation of the wslc case.
+- **Repeating a check.** `testenv/windows-domain/spike-tools/` has the scripts that repeat a check with a restart of `srv1` between runs (the lab's
+  README, "Repeat a check"). S04 hangs only after the checks that use the session have run, so it has to be repeated with them.
+
 ## What the results decide
 
 - The choice between a volume and a host folder per run (CTRSANDBOX-2).

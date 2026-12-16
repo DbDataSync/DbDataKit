@@ -128,6 +128,9 @@ public sealed record ServiceImage(string Id, string User)
 
     /// <summary>The names by digest the platform knows the image by (<c>ghcr.io/example/dbdatakit-runner@sha256:...</c>); empty for an image built here.</summary>
     public IReadOnlyList<string> RepoDigests { get; init; } = [];
+
+    /// <summary>The environment the image sets (<c>ENV</c>), by name: a PostgreSQL image's <c>PG_MAJOR</c> among them.</summary>
+    public IReadOnlyDictionary<string, string> Env { get; init; } = new Dictionary<string, string>(StringComparer.Ordinal);
 }
 
 /// <summary>What the platform says of one container.</summary>

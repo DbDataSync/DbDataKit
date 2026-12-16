@@ -1,4 +1,4 @@
-import { ApiError, request, type OutboundConnectionProblem, type OutboundState, type TrustApi, type TrustState } from '@dbdatakit/shell'
+import { ApiError, kerberosAccountsApi, request, type OutboundConnectionProblem, type OutboundState, type TrustApi, type TrustState } from '@dbdatakit/shell'
 
 /** One run as `GET /api/v1/runs` and a task's `last_run` give it. */
 export interface RunRecord {
@@ -292,6 +292,8 @@ export const runnerApi = {
     addKey: (kind: string, publicKey: string, label: string) => request<{ key_id: string }>(`/api/v1/trust/${encodeURIComponent(kind)}/keys`, { method: 'PUT', body: JSON.stringify({ public_key: publicKey, label: label || null }) }),
     revoke: (kind: string, keyId: string) => request<{ revoked: boolean }>(`/api/v1/trust/${encodeURIComponent(kind)}/${encodeURIComponent(keyId)}/revoke`, { method: 'POST' }),
   } satisfies TrustApi,
+  /** The Kerberos accounts the runner's tasks sign in as: the password is sent once to make the keytab, which never comes back. */
+  kerberos: kerberosAccountsApi(),
   setRequireSignatures: (value: boolean) => request<{ require_signatures: boolean }>('/api/v1/settings/require_signatures', { method: 'PUT', body: JSON.stringify({ value }) }),
   bind: (name: string, channel: string, body: BindRequest) =>
     request<{ name: string; channel: string; bindings: DefinitionBinding[] }>(`/api/v1/bindings/${enc(channel)}/integration/${enc(name)}`, { method: 'PUT', body: JSON.stringify(body) }),
