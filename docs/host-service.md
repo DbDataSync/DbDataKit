@@ -1267,6 +1267,89 @@ characters. The file is the secret store's key backup
 import makes the imported key the one the services' keys come from; the master key the host had stays in its folder, so importing its own export
 undoes the import.
 
+## The host on Windows (wslc)
+
+On Windows the services' containers run in one wslc session, and the host handles what wslc does badly. The host program for Windows is not built
+yet. This section describes the parts built for it (the libraries `DbDataKit.Sandbox`, `DbDataKit.Sandbox.Wslc` and `DbDataKit.Host`, and the script
+`dist/wsl-install.ps1`) and what the lab found on Windows Server 2025 with wslc 3.0.5 and 3.1.0 (`testenv/windows-domain/`).
+
+### Installing WSL
+
+`dist/wsl.json` names the WSL release the suite is tested on: its version, the MSI's file name and address, and the MSI's SHA-256. It is the one
+place the version is written. The install script `dist/wsl-install.ps1` and the host's start-up check both read it.
+
+The script, run from an elevated prompt (Scoop's install runs it):
+
+1. Turns on the Windows features `Microsoft-Windows-Subsystem-Linux` and `VirtualMachinePlatform`. They are off on a fresh Windows Server 2025, and
+   with them off `wsl.exe` is a stub that answers "not installed" to every command.
+2. Downloads the MSI from the address in `wsl.json` and checks its SHA-256. A file with another hash is not installed. It then installs the MSI,
+   unless the installed WSL already has the tested version. A newer WSL is replaced too.
+3. Exits with 3010 and a warning when Windows has to restart, and with 0 otherwise. It never restarts Windows.
+
+The script uses neither `wsl --install` nor winget: on Windows Server 2025 the first finds the stub and the second cannot open its package index
+(`0x8a15000f`).
+
+At its start the host runs `wsl.exe --version` as a process with a 30-second limit (`WslStartCheck`) and compares the answer with `wsl.json`. The
+installed WSL is the tested one: nothing is said. It is a later one: the host starts, and writes a warning that the suite was not run on it. It is
+an earlier one, or `wsl.exe` is missing or does not answer: the host does not start the session, and says so with the install script's name.
+
+### Calls into wslc have a time limit
+
+wslc calls can fail to return. The session's `Terminate` does not return in some runs (see [After a crash](#after-a-crash)), a start can wait
+for good while an earlier session holds its disk, and on a hosted runner a call sometimes waited until the runner stopped answering. Every call
+the host makes into wslc therefore runs on a thread of its own with a time limit (`PlatformCalls`). A call that does not return in time throws
+`PlatformCallTimeoutException`, and its thread stays blocked in wslc as a background thread, so the host goes on. What the call was working on is
+treated as left behind: a session whose end did not return is never called again.
+
+Commands of wslc itself (`wslc.exe`, `wsl.exe`) run as processes with a time limit and are ended with their children when it passes
+(`WslcCommand`). wslc's command line opens its own connection to WSL, so a hang there stops that process only.
+
+### The order of a clean stop
+
+The host ends a session in this order (`SessionStop`), for the host service's own stop and for the sandbox launcher's:
+
+1. Remove the event handlers on every open container and process, and close the streams of every process (standard input, output and error,
+   and the relays' streams).
+2. Stop each container with `SIGTERM` and five seconds, so a service finishes its writes to the state database. The containers stop together.
+3. Delete the containers. Networks and volumes stay.
+4. `Terminate` the session, then release it. Each runs on a thread of its own with a time limit, and the release is skipped when `Terminate` did
+   not return.
+
+The whole stop has a limit of 25 seconds, so that a Windows service ends inside the service manager's wait: a service that does not stop in time is
+ended by the service manager, which leaves what a crash leaves. A step before the session's end that does not return makes the host skip the steps
+that call into the session and go straight to `Terminate`. Every step is logged with its time, and an error in a step is logged and does not stop the
+next one.
+
+TBD-STOP-COUNTS
+
+### After a crash
+
+TBD-CRASH
+
+### Memory
+
+wslc limits the memory of the whole session and never of a container. A container that uses more than the session has fills it, and every object of
+the session then fails with `0x80010108`. In the lab a container held 5 GiB in a 4 GiB session without being stopped (2 of 2 runs on each version);
+the session survived.
+
+The host reads each container's memory in use through the platform (`IContainerMemory`) every watch. When the containers together use more than 90
+percent of the session's memory in three looks in a row, the host stops the container that uses the most; the watch then starts it again like any
+container that stopped (see [Watching the containers](#watching-the-containers)). A single look over the limit restarts nothing.
+
+### Published ports
+
+A port a container publishes in wslc listens on the host's loopback (`127.0.0.1`) only. Other machines reach a service through the Windows front
+([the planned front](#planned-changes)), and the host never puts a port proxy (`netsh interface portproxy`) on a published port: with a proxy on a
+published port the session does not start (`0x8007271D`), and every attempt leaves a `wslcsession` process behind (24 after 15 minutes in the lab).
+
+### Host folders and volumes
+
+A host folder mounted into a container is slow for many small files: 500 files of 1 KiB took 1.4 seconds to write in a host folder and 0.1 second on
+a volume. The host keeps a service's files with many small files, its database and its caches, on a volume made with
+`WslcCreateSessionVhdVolume`, owned by the image's user, and uses a host folder only for the files Windows has to see, such as the settings file.
+Inside the container a host folder shows as owned by root with mode 777, and what the container writes there is owned on Windows by the service's
+account.
+
 ## Planned changes
 
 - **Planned:** a SQL Server container the host starts as the state database.
