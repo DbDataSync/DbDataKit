@@ -17,7 +17,7 @@ namespace DbDataKit.Server.Servers.Tests;
 /// Groups through the join token, with the real programs on one state database (SQL Server or PostgreSQL) and a console in this process. Two Gateways joined to
 /// group <c>sales</c> get the group's key from the console (none is copied): a pass-through session one makes is served by the other, credentials and all, and the
 /// second listens on exactly the first's pinned ports, on its own address; a third whose machine holds one of those ports fails at the ports step naming it and
-/// listens on nothing. Two Runners joined to group <c>night</c> hold the key the console keeps for the group, and a login sent to either is the group's. A token
+/// listens on nothing. The second serves the group's identity home with the signing keys the first made, opened with the group's key alone. Two Runners joined to group <c>night</c> hold the key the console keeps for the group, and a login sent to either is the group's. A token
 /// for <c>night</c> used by a Gateway, and by a Runner of another state database, is refused.
 /// </summary>
 public sealed class GroupJoinByTokenTests
@@ -26,6 +26,7 @@ public sealed class GroupJoinByTokenTests
 
     private const string GatewayKey = "dbdatakit:gateway:state:session-key";
     private const string RunnerKey = "dbdatakit:runner:state:group-key";
+    private const string HomeKey = "dbdatakit:gateway:identity:signing-keys";
 
     /// <summary>What <c>setup invite</c> printed for a server of a group: the arguments of the <c>pair</c> command after the program's name.</summary>
     private static async Task<string[]> InviteAsync(NounRouter console, string directory, Uri consoleUrl, string product, string group)
@@ -102,7 +103,7 @@ public sealed class GroupJoinByTokenTests
 
     private static string[] GatewayRun(string directory, string engine, string connection) =>
         ["server", "run", $"--Gateway:DataDirectory={directory}", $"--Gateway:State:Engine={engine}", $"--Gateway:State:Connection={connection}",
-            "--Gateway:Management:Enabled=true", "--Gateway:Management:LocalChannel=false"];
+            "--Gateway:Management:Enabled=true", "--Gateway:Management:LocalChannel=false", "--Gateway:Identity:Enabled=true"];
 
     private static (int, int, int) ThreePorts() => (Programs.FreePort(), Programs.FreePort(), Programs.FreePort());
 
@@ -186,6 +187,18 @@ public sealed class GroupJoinByTokenTests
                 onB.Authorization = "Bearer not-a-session-of-the-group";
                 await Assert.ThrowsAnyAsync<Grpc.Core.RpcException>(() => FirstValueAsync(onB));
             }
+
+            // the identity home on the public listener: the second opens the signing keys the first made with the group's key alone, so it publishes the
+            // same keys and a token the first's home signed verifies there; neither instance holds a key of the home's own
+            #pragma warning disable CA5359 // a test server with a certificate made for the test; the test checks what it serves, not who it is
+            using (var home = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true }))
+            #pragma warning restore CA5359
+            {
+                var keysOnA = await home.GetStringAsync($"https://127.0.0.1:{portsA.Item1}/identity/jwks");
+                Assert.Contains("\"kid\"", keysOnA);
+                Assert.Equal(keysOnA, await home.GetStringAsync($"https://127.0.0.2:{portsA.Item1}/identity/jwks"));
+            }
+            foreach (var directory in new[] { dirA, dirB }) Assert.Null(await KeyOnInstanceAsync(directory, HomeKey));
 
             // a third whose machine holds one of the group's ports: it fails at the ports step naming the port, and listens on nothing
             var dirC = GatewayFolder(root, "gateway-c", "127.0.0.3", ThreePorts(), engine, server);

@@ -1090,3 +1090,11 @@ into the files under it and it could crash. The new files take effect at the pro
 - **Changed: a release's `images.json` is `release-images/3` and lists the egress image (`egress`).** The host refuses a `release-images/2` file,
   naming it. `dbdatakit settings init` writes `egress:` into a new `host.yaml`, and an upgrade rewrites that line like the services' images; a file
   without the line keeps having none. What to do: upgrade the host service with a release made from this version or later.
+
+## A Gateway group's identity home needs no key copied by hand
+
+- **Changed: the Gateway's identity home protects its signing keys with the group's key `dbdatakit:gateway:state:session-key`, which the console
+  hands every instance when it joins; the secret `dbdatakit:gateway:identity:signing-keys` is no longer made or copied.** The first start of an
+  instance that holds that secret protects the signing keys in the state with the group's key and removes the secret. Until then, an instance that
+  does not hold it refuses to start and names it. A state move checks the signing keys against the group's key. What to do: start the Gateway that
+  made the identity home first after the upgrade; the other instances of its group then start with nothing copied.
