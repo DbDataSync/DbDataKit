@@ -283,22 +283,37 @@ public sealed class WslcContainers : ISandboxContainers, IDisposable
         return Task.CompletedTask;
     }
 
-    /// <summary>Removes the runs' containers and ends the session.</summary>
+    /// <summary>
+    /// Ends the runs' containers and the session in the order that keeps wslc's <c>Terminate</c> from hanging: the event handlers removed and the relay
+    /// streams closed, each container stopped with SIGTERM, deleted, then the session ended on a thread of its own with a time limit and released.
+    /// A session whose end does not return is left as it is (and logged); nothing here throws.
+    /// Design: docs/host-service.md#wslc-calls-and-their-time-limits
+    /// </summary>
     public void Dispose()
     {
-        foreach (var id in runs.Keys)
-            if (runs.TryRemove(id, out var run)) run.Delete(log);
-        if (session is null) return;
-        try
-        {
-            session.Terminate();
-        }
-        catch (Exception e) when (IsWslc(e))
-        {
-            log.LogWarning(e, "The wslc session '{Name}' did not end cleanly.", settings.Name);
-        }
-        session.Dispose();
+        var current = session;
         session = null;
+        var ending = runs.Keys.ToArray().Select(id => (id, run: runs.TryRemove(id, out var removed) ? removed : null)).Where(r => r.run is not null).ToArray();
+        if (current is null)
+        {
+            foreach (var (_, run) in ending) run!.Delete(log);
+            return;
+        }
+        var plan = new SessionStopPlan
+        {
+            CloseStreams = () =>
+            {
+                foreach (var (_, run) in ending) run!.Detach();
+                foreach (var (_, run) in ending) run!.CloseRelayAsync().GetAwaiter().GetResult();
+            },
+            Containers = [.. ending.Select(r => new ContainerEnd(ContainerPrefix + r.id, () => r.run!.Stop(), () => r.run!.Delete(log)))],
+            Terminate = () => current.Terminate(),
+            Release = () => current.Dispose(),
+        };
+        var result = SessionStop.RunAsync(plan, log).GetAwaiter().GetResult();
+        if (result.Left)
+            log.LogWarning("The wslc session '{Name}' did not end ({Steps}); it keeps its name and disk until Windows restarts.", settings.Name,
+                string.Join("; ", result.Steps.Select(s => $"{s.Step}: {s.Outcome}")));
     }
 
     // wslc reports a failure as a COM error (an HResult) through the WinRT projection
@@ -316,6 +331,7 @@ public sealed class WslcContainers : ISandboxContainers, IDisposable
         private readonly MemoryStream stdout = new();
         private readonly MemoryStream stderr = new();
         private readonly MemoryStream relayErrors = new();
+        private readonly List<Action> detach = [];
         private readonly int maxBytes;
         private readonly ProcessSettings? command;
         private readonly string? relaySocket;
@@ -349,9 +365,39 @@ public sealed class WslcContainers : ISandboxContainers, IDisposable
 
         private void Watch(Process process)
         {
-            process.OutputReceived += data => Append(stdout, data);
-            process.ErrorReceived += data => Append(stderr, data);
-            process.Exited += code => Exited.TrySetResult(code);
+            ProcessOutputHandler output = data => Append(stdout, data);
+            ProcessOutputHandler error = data => Append(stderr, data);
+            ProcessExitHandler exited = code => Exited.TrySetResult(code);
+            process.OutputReceived += output;
+            process.ErrorReceived += error;
+            process.Exited += exited;
+            lock (detach)
+                detach.Add(() =>
+                {
+                    process.OutputReceived -= output;
+                    process.ErrorReceived -= error;
+                    process.Exited -= exited;
+                });
+        }
+
+        /// <summary>Removes the event handlers on the container's processes, so no event of wslc reaches a run that is ending.</summary>
+        public void Detach()
+        {
+            lock (detach)
+            {
+                foreach (var remove in detach)
+                {
+                    try
+                    {
+                        remove();
+                    }
+                    catch (Exception e) when (e is System.Runtime.InteropServices.COMException or ObjectDisposedException)
+                    {
+                        // the process is already gone, and its handlers with it
+                    }
+                }
+                detach.Clear();
+            }
         }
 
         /// <summary>
@@ -471,6 +517,9 @@ public sealed class WslcContainers : ISandboxContainers, IDisposable
         {
             lock (this) return (Encoding.UTF8.GetString(stdout.ToArray()), Encoding.UTF8.GetString(stderr.ToArray()), truncated);
         }
+
+        /// <summary>Stops the container with SIGTERM and five seconds to end, so the run's program can finish what it writes.</summary>
+        public void Stop() => Container.Stop(Signal.SIGTERM, TimeSpan.FromSeconds(5));
 
         public void Delete(ILogger log)
         {
