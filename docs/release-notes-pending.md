@@ -1098,3 +1098,13 @@ into the files under it and it could crash. The new files take effect at the pro
 ## A test message never reaches production's connection
 
 - **Changed: the console refuses a message of a delivery channel (a webhook, an email) in a release channel other than `prod` when that release channel's entry in `bindings.yml` names the connection `prod` uses, unless an administrator confirmed that choice.** The check is made when a message is taken and at each try, so a file edited by hand or committed to the console's configuration repository is held to it; the console reads a changed `bindings.yml` before the next message without a restart. A `*` entry that `prod` falls to as well is the same case. A refused send answers `not_bound` with the channel, the release channel and the connection; a message already in the outbox is parked with the same words. What to do: bind the release channel to a sandbox connection of its own, or confirm the choice on the Bindings page (saving the binding there asks for it).
+
+## A connection to a file server or an object store is made in a form
+
+- **New: the console's Connections page shows a form for the kinds `sftp`, `scp`, `ftps`, `smb`, `s3`, `azure-blob` and `smtp`, above the file's
+  text.** Each field (the host, the port, the folder, the user, the sign-in method, the pinned host keys) writes its key into the same
+  `connections/<name>.yml` the text editor shows, so either can be used. Choosing the sign-in method names the secrets that method needs and takes
+  out the others. A private key is pasted whole into the screen and kept in the console's secret store. What to do: nothing; docs/integrations.md,
+  "The form of a connection", shows an SFTP connection made with it.
+- **Changed: Test of a file server says which folder it listed** ("Signed in to files.example.com:22 and listed the folder /upload: 3 entries.")
+  in place of "listed the root". What to do: nothing.
