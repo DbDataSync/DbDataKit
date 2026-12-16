@@ -1,13 +1,15 @@
 # Install, startup and pairing
 
-How the four services (console, Gateway, Runner, Workspace) are installed, start and join the console. This page is the design the install is being
-built to; the work and what exists today are in [planning/INSTALLER.md](../planning/INSTALLER.md). Until a part is built, `dist/README.md` and
-`docs/suite-single-server-install.md` describe the install as it is.
+How the four services (console, Gateway, Runner, Workspace) are installed, start and join the console. On Linux the host service runs them as
+containers ([host-service.md](host-service.md)). On Windows each is installed as a Windows service of its own: the MSI, `install.ps1
+-InstallService` or Scoop's `dbdatakit-full`, then `dbdatakit-console setup single-server`
+([suite-single-server-install.md](suite-single-server-install.md) has the steps). [dist/README.md](../dist/README.md) lists every package. Where a
+part is still planned, its section says so.
 
-The rule behind every part: **a file is created and used by one account only**. On a Windows client an object an elevated administrator creates is owned
+Each file of a service is created and used by the service's own account. On a Windows client an object an elevated administrator creates is owned
 by that user, on Windows Server by the Administrators group; a service that then opens it as `NT SERVICE\<name>` fails (git refuses a repository "not
-owned by current user", a key file carries an unexpected grant). If only the service ever creates its files, the owner and the grants are the same on a
-client and on Server.
+owned by current user", a key file carries an unexpected grant). So the install creates only the top folder, and the service creates everything in
+it at its first start: the owner and the grants are then the same on a client and on Server.
 
 Every program of the suite needs the .NET 10 runtime installed on the machine; the four services need ASP.NET Core with it.
 
@@ -42,8 +44,10 @@ Made the system user dbdatakit-gateway in the group dbdatakit.
 Wrote the unit /etc/systemd/system/dbdatakit-gateway.service: the service runs as dbdatakit-gateway.
 ```
 
-Example: `dbdatakit-gateway secret set warehouse` with the service running asks the service to store the value; no file in its folder is touched by the
-administrator's account. With the service stopped, `secret set --recovery` writes the file and gives it the service's account as owner.
+An administrator's command that needs a service's secret store opens the store's files itself, whether the service runs or not, so it runs as the
+account that owns them: an elevated prompt on Windows, the service's user on Linux, or inside the service's container with `docker exec` under the
+host service. Example: `sudo -u dbdatakit-gateway dbdatakit-gateway secret set dbdatakit:gateway:datasource:erp:password` stores the value in the
+Gateway's store, and the Gateway reads it the next time it resolves the reference.
 
 ## The state database of a service installed on its own
 
@@ -122,6 +126,7 @@ $ sudo sh -c 'set -a; . /etc/dbdatakit-console/state.env; set +a; exec /opt/dbda
 
 A service keeps its files in two folders. The data folder holds what a person reads or edits. The volume holds the keys, the certificate and
 everything else the service writes for itself.
+[configuration.md](configuration.md) lists what each part keeps in each place, who writes it and what backs it up.
 
 - **The data folder** (`--repo`, `DBDATAKIT_DATA_<SERVICE>`, or the service's folder under `DBDATAKIT_DATA`): the settings file (`settings.yaml` for
   the console, `config/` with `server.yaml` for the Gateway, `server.yaml` for the Runner and the Workspace), `join-request.yaml` until the join, the
@@ -181,7 +186,7 @@ deletes the file and logs the move. The certificate stays the same, so a console
 be read (a Gateway's file copied from another Windows machine) is deleted, and the service makes a new certificate.
 
 Deleting the password from the secret store, or losing the store's key, makes the PFX unreadable. The service then makes a new certificate at its
-next start, and each console that pinned the old one has to pair again.
+next start, and the console that pinned the old one can no longer call it: join the server again with a new command from the Add a server screen.
 
 ## The services in containers on Linux
 
@@ -241,7 +246,7 @@ The host joins the Gateway, the Runner and the Workspace to the console that run
 ([host-service.md](host-service.md#joining-the-services)). A service whose console runs on another machine joins it with the `pair` command that
 console prints ([Pairing](#pairing)).
 
-The host does not yet make the services' logins or store their passwords, and does not yet install itself as a systemd unit ([host-service.md](host-service.md#planned-changes)).
+The host makes each service's login and stores its password, and `install.sh` installs the host as a systemd unit ([host-service.md](host-service.md#the-state-database)).
 
 ## The Gateway's configuration repository
 
@@ -496,48 +501,6 @@ from its join and writes `flightsql: { listen: https://0.0.0.0:7821 }`. It does 
 second machine cannot listen on it. If 7821 is held on the second machine, its `startup-failure-dbdatakit-gateway.txt` names 7821 (and the program holding
 it, if Windows says) and the instance does not start until the port is freed.
 
-## Skipping the folder permissions check
-
-`--skip-folder-permissions-check` (on `server run`, `service install` and `dbdatakit-console setup single-server`, which record it in the registered service's
-settings), and the setting `startup.skip_folder_permissions_check: true`, let the folder step accept a folder whose owner or
-access list is not the strict one: a test's temporary folder, a checkout, a test install. It is accepted everywhere, under a service manager too: the user
-decides. It is always visible: a warning at every start, a line in `service check`, and the server marked on the console's posture page. Without a named
-switch, strict checks get loosened in code "just for this case" and stay loose.
-
-The setting goes in the server's own settings file: `settings.yaml` in the console's folder, `config/server.yaml` in the Gateway's, `server.yaml` in
-the Runner's and the Workspace's.
-
-```yaml
-startup:
-  skip_folder_permissions_check: true
-```
-
-Where a skipped check shows:
-
-- At every start: a warning on standard error that names the switch and what the check would have found. A Windows service also writes it to the
-  Application event log, as a warning.
-- `service check`: the line `startup.folder-permissions` names the service and the switch (the registered command line, or the setting and its file).
-- The console's Bindings page, under "Posture choices": a line names every server that skips the check, the console included. Each server reports it in
-  the `loosened` list of its `/version` answer.
-
-Without the switch, a folder that fails the check stops the start at the folder step. The failure file names the folder, its owner, the account, what is
-wrong, and the flag and the setting.
-
-Example: a developer starts a Runner on a folder every account can write to.
-
-```
-$ dbdatakit-runner server run --repo ~/work/runner-a
-The start failed at the folder step: The folder '/home/ada/work/runner-a' is owned by ada, and the service runs as ada. Every account on the machine
-can write to it (mode 0777). `dbdatakit-console setup single-server` sets the folder up. To start on the folder as it is (a test's folder, a checkout), give
-`server run` --skip-folder-permissions-check or set startup.skip_folder_permissions_check: true in /home/ada/work/runner-a/server.yaml. The full reason
-is in /home/ada/work/runner-a/logs/startup-failure-dbdatakit-runner.txt.
-
-$ dbdatakit-runner server run --repo ~/work/runner-a --skip-folder-permissions-check
-Warning: dbdatakit-runner skips the folder permissions check (--skip-folder-permissions-check): the data folder '/home/ada/work/runner-a' is used whatever
-its owner and access list. The check would refuse it: Every account on the machine can write to it (mode 0777).
-Serving on https://127.0.0.1:7840 ...
-```
-
 ## Pairing
 
 The console is the only pairing host and the root of trust; every service uses one pairing library. The console generates, on its command line or in
@@ -630,11 +593,17 @@ address, the console keeps calling the old one. To move it, remove the server on
 Runner and Gateway groups never pair with each other directly. Linking a Gateway group with a Runner group is a console action (`docs/architecture.md`,
 "What runs where"); a new instance of a linked group gets the link with its join.
 
-**Networks where a server cannot reach the console.** The console can start the pairing instead. It still generates the command for the remote machine,
-code included; it then either takes the remote's address up front, or waits for the user to run the command there and enter the address the command
-prints. The console then connects to the server and pins it, with the same token scope and single use. Example: a Runner in a network that the console
-can reach but that cannot reach the console's 7800; the administrator runs the generated command on it, types the address it prints into the console's
-Add a server screen, and the Runner is listed ready.
+**Networks where a server cannot reach the console.** A join needs the server to reach the console once. When it cannot, pair the server by a code
+instead: the console calls the server, and the server never calls the console. Run `<program> server pair [--max-role <roles>]` on the server,
+which prints a single-use code, then give the server's address and the code to the console: the pairing form of the Servers page, or
+`dbdatakit-console instance add <address> --code <code>`. The console pins the server's certificate. Example: a Runner in a network that the console
+can reach but that cannot reach the console's 7800; the administrator runs `dbdatakit-runner server pair` on it, types its address and the code on
+the Servers page, and the Runner is listed ready. The console hands a Runner paired this way its group's key. A further instance of the
+group is paired on the Servers page with **Join an instance to a runner group**, by its address and a code made on it.
+
+**Planned.** The console starts a join by token itself, for a server that cannot reach it. The console still makes the command for the remote
+machine, token included, and then either takes the server's address up front or waits for the administrator to run the command there and enter the
+address the command prints. The console then connects to the server and pins it, with the same token scope and single use.
 
 ## The console's publisher key
 
@@ -679,8 +648,7 @@ call, not a command line), each with a single-use join token in its settings:
 4. It ends with a summary: what is ready, what is not, the console's address, and the first administrator's setup link from `FIRST-RUN.txt`. Run again,
    it skips what is done: a service registered here, running and joined is left alone, so it picks up where it stopped.
 
-`--skip-folder-permissions-check` given to `setup single-server` is passed on to the services it registers and recorded in their settings ("Skipping the
-folder permissions check" above). `dbdatakit-console setup single-server --stop` stops every suite service on the machine (before `scoop update`, for example).
+`--skip-folder-permissions-check` given to `setup single-server` is passed on to the services it registers and recorded in their settings ([configuration.md](configuration.md#skipping-the-folder-permissions-check)). `dbdatakit-console setup single-server --stop` stops every suite service on the machine (before `scoop update`, for example).
 
 Example: on a fresh machine `dbdatakit-console setup single-server` prints four lines that reach `joined`, then the console's address `https://host:7800` and the
 setup link; if the Runner's configured port is held, its line stops at `started`, the contents of `startup-failure-dbdatakit-runner.txt` follow, the summary
@@ -787,11 +755,15 @@ again; CI runs it in `repo-checks.yml`.
 
 ## Clean break
 
-Installs made before this design are set up again: existing pairings, data folders made by the administrator's account, and clients set to the old
-ports. Keeping the old pairings and folders would keep the bug this design removes. Nothing is silent: each thing an old install leaves behind is found
-by someone, who says what it found and what to do.
+The old ways of pairing still work today: a code made with `<program> server pair` and given to the console (`instance add --code`, the Servers
+page), a server that announces itself to a console's `--announce-listen` port, and the single-machine bundle (`bundle init`). The old default
+ports are gone: nothing listens on them.
 
-| What is found | Who says it | What it says |
+**Planned.** The code pairing, the announcement and the bundle are being removed. Installs made before this design will then be set up again:
+existing pairings, data folders made by the administrator's account, and clients set to the old ports. Nothing will be silent: each thing an old
+install leaves behind will be found by someone, who says what they found and what to do. None of these messages is built yet.
+
+| What is found | Who will say it | What it will say |
 | --- | --- | --- |
 | a file inside a service's top folder, other than `join-request.yaml`, owned by another account than the service (the old install made it) | the service, at the folder step | the file, its owner, and: stop the service, move the folder aside, run `dbdatakit-console setup single-server` (an install made before this design is set up again) |
 | `server.yaml` listing a console paired the old way (a code, an announcement or the bundle) | the service at start (a warning), `service check`; the pairing is not used | the console and the command that pairs it again |
@@ -803,7 +775,7 @@ by someone, who says what it found and what to do.
 | a client, a connection string or an `instances.yaml` entry using an old default port (console 8480, identity home 8482, Workspace 8471, Runner 8495, Gateway 8815 to 8822) | nobody at run time (nothing listens there any more); the release notes and `docs/suite-single-server-install.md` list the old and the new defaults; the Servers page shows each server's reported address | the old and the new port |
 | `server pair`, `instance add --code`, `instance pending`, `instance confirm`, `publisher pair --code`, `bundle init` | the program, which answers each as an unknown command (exit 2) | the program's usual answer for an unknown command |
 
-Example: an administrator upgrades a machine whose Gateway was registered as `dbdatagateway` from `%ProgramData%\DbDataKit\bin\<version>` and paired by <!-- retired-name-ok -->
+Example, once it is built: an administrator upgrades a machine whose Gateway was registered as `dbdatagateway` from `%ProgramData%\DbDataKit\bin\<version>` and paired by <!-- retired-name-ok -->
 a code. `dbdatakit-console setup single-server` says it removed `dbdatagateway` and registered `DbDataGateway` on the same folder, registered it against the
 program folder and removed the copy, and removed the old `instances.yaml` entry and joined the Gateway again; the Gateway's folder step then names any file
 the old install's administrator made and says to move the folder aside and run `setup single-server` again.

@@ -31,7 +31,7 @@ public sealed record PostureView(IReadOnlyList<PostureEntry> Entries, IReadOnlyL
 /// <summary>
 /// A server whose start skips a check its administrator switched off on purpose (<c>startup.skip_folder_permissions_check</c>: its data folder is used
 /// whatever its owner and access list): the console itself, or a registered server as its <c>/version</c> says, with what the setting allows.
-/// Design: docs/install.md#skipping-the-folder-permissions-check
+/// Design: docs/configuration.md#skipping-the-folder-permissions-check
 /// </summary>
 public sealed record PostureServer(string Server, string Product, string Setting, string Effect);
 

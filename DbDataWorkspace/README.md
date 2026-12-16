@@ -316,14 +316,17 @@ They are never stored in the list, and the card shows them labelled "added by th
 
 ## The server's directory
 
+`server.yaml`, the join request and the startup logs are in the data folder. The other paths below are in the volume, `DBDATAKIT_VOLUME_WORKSPACE` (`/volume` in the image), or in the same folder when that is not set ([docs/configuration.md](../docs/configuration.md#the-workspace)).
+
 | Path | What |
 | --- | --- |
-| `server.yaml` | the `state:` section (engine and connection of the SQL Server or PostgreSQL database the server keeps its state in; `DBDATAKIT_STATE_WORKSPACE_ENGINE` and `DBDATAKIT_STATE_WORKSPACE_CONNECTION` win over it, and a server with SQLite or nothing named does not start), the `outbound:` list (where the server's own code may connect), `build_time_limit_seconds` (how long one call of Build's engine may run: [How long Build's engine may run](#how-long-builds-engine-may-run)) and the `apps:` section (how an app is built: `packageStore`, `allowedPackages`, `packageStoreSha256`, `isolation: required\|auto`, `buildTimeoutSeconds`, `bun`, `allowedBunSha256`; a server with no `packageStore` does not build, and a build runs only the Bun the package carries in `bun/` or another program whose SHA-256 `allowedBunSha256` lists: [docs/apps.md](../docs/apps.md#where-the-bun-that-builds-an-app-comes-from)) |
+| `server.yaml` | the `state:` section (engine and connection of the SQL Server or PostgreSQL database the server keeps its state in; `DBDATAKIT_STATE_WORKSPACE_ENGINE` and `DBDATAKIT_STATE_WORKSPACE_CONNECTION` win over it, and a server with SQLite or nothing named does not start), `build_time_limit_seconds` (how long one call of Build's engine may run: [How long Build's engine may run](#how-long-builds-engine-may-run)) and the `apps:` section (how an app is built: `packageStore`, `allowedPackages`, `packageStoreSha256`, `isolation: required\|auto`, `buildTimeoutSeconds`, `bun`, `allowedBunSha256`; a server with no `packageStore` does not build, and a build runs only the Bun the package carries in `bun/` or another program whose SHA-256 `allowedBunSha256` lists: [docs/apps.md](../docs/apps.md#where-the-bun-that-builds-an-app-comes-from)) |
 | `projects/<id>/` | a project the server made (a git repository); a project added by path stays where it is |
 | `workspaces/<project>/<id>/` and `<id>.json` | a workspace's worktree and the record that says whose it is (the layout Build's server has always had; `DbDataKit.Authoring`) |
 | `workspaces/<project>/<id>.scratch/` | the draft's scratch folder: files the server makes for the draft that are not the project's, such as the sample data of a build project (`sample-data.duckdb`, which Build's engine writes from the project's `samples/`); outside the worktree, so no commit of the draft takes them, and removed when the draft is abandoned or merged |
 | `builds/<project>/<id>/` | a build: `app/` (the built folder) or `artifact/`, and `result.json` |
-| `secrets/` | the server's own secret store: the login of its state connection, when the state is on SQL Server or PostgreSQL |
+| `secrets/` | the server's own secret store and its key ring: the password of its state login and of its certificate |
+| `tls.pfx`, `tls.cer` | the server's self-signed certificate; the console pins it when the server joins |
 | `management-audit.log` | who made a project, requested a build or changed a draft, and each connection the outbound list refused; never a value |
 
 `DBDATAKIT_DATA_WORKSPACE` (or the folder `workspace` under `DBDATAKIT_DATA`) names the directory for every command; the service's own is `%ProgramData%\DbDataKit\workspace` (`/var/lib/dbdatakit/workspace`).

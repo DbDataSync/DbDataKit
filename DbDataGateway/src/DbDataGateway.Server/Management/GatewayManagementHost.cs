@@ -272,7 +272,11 @@ public static class GatewayManagementHost
                 addressVerifier: new Serving.AppAddressVerifier(() => app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<GatewayOptions>>().CurrentValue, () => app.Services.GetRequiredService<GatewayHostNames>().Current(),
                     reference => app.Services.GetRequiredService<Secrets.SecretsRuntime>().ResolveSecret("Gateway:Apps:Addresses", reference)))),
             hostNames: new GatewayHostNamesManagement(app.Services.GetRequiredService<PublicCertificates>(), holder,
-                () => app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<GatewayOptions>>().CurrentValue, audit));
+                () => app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<GatewayOptions>>().CurrentValue, audit),
+            // the Kerberos accounts' keytabs go where the Gateway's other secrets go: the group's store when the group shares one
+            kerberos: app.Services.GetRequiredService<GroupSecretStore>() is { Enabled: true } kerberosGroup
+                ? GatewayKerberosAccounts.Over(kerberosGroup, audit)
+                : GatewayKerberosAccounts.Over(SecretsRuntime.OpenStore(options), audit));
         if (audit.ImportFile(dataDirectory) is > 0 and var imported)
             app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataGateway.Management").LogInformation("Read {Count} entries of {File} into the state's audit; the file is now {File}.imported.", imported, DbDataGateway.Server.State.StateAuditLog.LegacyFileName, DbDataGateway.Server.State.StateAuditLog.LegacyFileName);
         // a token one instance of a group accepted is refused by every other (plan 20 O02b): the used ids are in the state they share

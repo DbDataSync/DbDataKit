@@ -175,6 +175,8 @@
     <Project Path="src/DbDataKit.Sync.Drivers.Descriptor/DbDataKit.Sync.Drivers.Descriptor.csproj" />
     <Project Path="src/DbDataKit.Sync.Libraries/DbDataKit.Sync.Libraries.csproj" />
     <Project Path="src/DbDataKit.Sync.Packaging/DbDataKit.Sync.Packaging.csproj" />
+    <Project Path="src/DbDataKit.Kerberos/DbDataKit.Kerberos.csproj" />
+    <Project Path="src/DbDataKit.Testing.Kerberos/DbDataKit.Testing.Kerberos.csproj" />
   </Folder>
   <Folder Name="/tools/">
     <Project Path="tools/DbDataKit.Tools.XmlaForwarder/DbDataKit.Tools.XmlaForwarder.csproj" />
@@ -316,5 +318,6 @@
     <Project Path="tests/DbDataKit.Sync.Drivers.Descriptor.Tests/DbDataKit.Sync.Drivers.Descriptor.Tests.csproj" />
     <Project Path="tests/DbDataKit.Sync.Scripting.Abstractions.Tests/DbDataKit.Sync.Scripting.Abstractions.Tests.csproj" />
     <Project Path="tests/DbDataKit.Authoring.Server.Tests/DbDataKit.Authoring.Server.Tests.csproj" />
+    <Project Path="tests/DbDataKit.Kerberos.Tests/DbDataKit.Kerberos.Tests.csproj" />
   </Folder>
 </Solution>

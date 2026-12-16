@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>DbDataKit.Kerberos</RootNamespace>
+    <Description>Kerberos accounts of a service: the AES keys made from an account's password, MIT's keytab format, the sign-in to the domain's KDC that proves the password and reads the account's salt and key version, the keytab kept as a secret, and the files a sign-in uses written to memory-backed storage only, each read audited.</Description>
+    <IsPackable>true</IsPackable>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="/" />
+    <ProjectReference Include="..\DbDataKit.Secrets.Abstractions\DbDataKit.Secrets.Abstractions.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="DbDataKit.Kerberos.Tests" />
+    <!-- the fake KDC encrypts and decrypts with the same cipher as the library -->
+    <InternalsVisibleTo Include="DbDataKit.Testing.Kerberos" />
+  </ItemGroup>
+</Project>

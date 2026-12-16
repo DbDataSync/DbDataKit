@@ -33,7 +33,9 @@ Every noun and verb of the seven programs, read from each program's help (`<prog
 today. Each is marked:
 
 - **keep:** it runs or configures the service on its machine: the process, its registration, folder, state database, certificate, own secret
-  store, pairing and joining, health, recovery, and the first steps of an install before anyone can sign in;
+  store (for the bootstrap and recovery secrets the service needs before it reaches the console: its state login, its TLS certificate's password;
+  every other secret is set, rotated and expired from the console, CONFIG), joining, health, recovery, and the first steps of an install before
+  anyone can sign in;
 - **operation:** a person or an agent does it in a running service, including a setting changed while the service runs (a Runner's posture or
   labels, the Gateway's mask-key rotation, `instance rotate-key`; answer from the owner, 2026-11-29: "Yes, option 1 for P4"), so it becomes an operation (`Shared/src/DbDataKit.Operations`) or is already a screen; the
   replacement is named;
@@ -46,22 +48,17 @@ naming where it went (answer from the owner, 2026-11-28: "Yes to P1, but I'd lik
 reduce legacy designs and confusion"). A person or a script reaches operations through the console: its screens, its MCP endpoint, its agent. CLI-6
 removes the verbs marked remove and the three programs.
 
-Totals: keep 154, operation 141, remove 19, of 314.
+Totals: keep 120, operation 141, remove 53, of 314.
 
-### dbdatakit (the console and the identity home): keep 46, operation 20, remove 0
+### dbdatakit (the console and the identity home): keep 24, operation 20, remove 22
 
 Keep:
 
 - `server run` [the service registration, Dockerfile, install, CI, tests].
 - `setup link`, `setup invite`, `setup single-server` [person, install, CI `suite-release.yml`, the single-server end-to-end scripts, tests].
-- `bundle init`, `bundle show` [install `install.sh`, person, tests].
-- `instance add`, `instance pending`, `instance confirm`, `instance reject` [install scripts and MSI, Dockerfile, person, tests]: joining a server.
 - `user invite` [Dockerfile, `suite-scripts.ps1`, person, tests]: how a container or a scripted install invites its
   first people; the same act is also the users operation of AGENTTOOLS-7.
 - `state export|import|backup|restore|verify|move|show|test|grants|init` (10) [person, tests; `state move` by the console's state page].
-- `identity run`, `identity pair|clients|unpair`, `identity state-export|state-import|state-backup|state-restore|state-verify|state-move|state-show|state-test|state-grants|state-init`
-  (14) [person, tests]: the identity home is a service of its own.
-- `identity client-add`, `identity invite` [person, tests]: registering the first console with a home and inviting its first person.
 - `service install|uninstall|status|start|stop|restart|check|unit` (8) [person, the single-server tests, tests].
 - `health check` [Dockerfile `HEALTHCHECK`, person, tests].
 
@@ -75,47 +72,69 @@ Operation:
 - `knowledge check|orphans|context` [person, tests; the Knowledge page prints `knowledge check`]: the console's Knowledge page; the operations
   are built (`KnowledgeOperations` in the console), and the verbs run them with CLI-5.
 
-### dbdataworkspace: keep 35, operation 3, remove 0
+Remove:
+
+- `identity run`, `identity state-export|state-import|state-backup|state-restore|state-verify|state-move|state-show|state-test|state-grants|state-init` (11), and `identity client-add`, `identity invite` [person, tests]: the identity home on its own leaves; the home is the Gateway group's identity module, the console registers with it through its join (IDENTITY-1, IDENTITY-4).
+- `identity pair`, `identity clients`, `identity unpair` [person, tests]: the identity home's pairing by code leaves with the old pairing everywhere else (INSTALLER-20).
+
+- `bundle init`, `bundle show` [install `install.sh`, person, tests]: the bundle leaves with the old pairing (INSTALLER-19 answers `bundle init`
+  as an unknown command; INSTALLER-20 deletes the bundle). A server joins by the command the console gives (`setup invite`).
+- `instance add`, `instance pending`, `instance confirm`, `instance reject` [install scripts and MSI, Dockerfile, person, tests]: joining by a code
+  and confirming an announced server leave with the old pairing (INSTALLER-19, INSTALLER-20).
+
+### dbdataworkspace: keep 32, operation 3, remove 3
 
 Keep:
 
-- `server run|pair|clients|unpair`, `pair` (5) [the service registration, person, tests].
+- `server run`, `pair` (2) [the service registration, person, tests]: `pair` is the join command the console gives.
 - `project add` [person, tests]: hosts a git repository already on the machine, in place.
 - `state ...` (the same 10 verbs) [person, tests].
-- `secret set|list|delete|check|rotate-key|export|key-backup|key-restore|import|protect` (10) [person, tests]: the server's own store, for its
-  state login.
+- `secret set|list|delete|check|rotate-key|export|key-backup|key-restore|import|protect` (10) [person, tests]: the server's own store, for the
+  bootstrap and recovery secrets it needs before it reaches the console (its state login, its TLS certificate's password).
 - `service ...` (8), `health check` [person, tests].
 
 Operation:
 
 - `project create`, `project list`, `workspace list` [person, tests]: AGENTTOOLS-8 (the Workspace's project screens).
 
-### dbdatarunner: keep 31, operation 20, remove 0
+Remove:
+
+- `server pair|clients|unpair` (3) [person, tests]: pairing by a code leaves with the old pairing (INSTALLER-19, INSTALLER-20).
+
+### dbdatarunner: keep 25, operation 20, remove 6
 
 Keep:
 
-- `server run|pair|clients|unpair`, `pair` (5) [the service registration, person, tests; the console prints `pair`].
-- `gateway add|list|remove` [person, tests]: pairing with a serving group it tells about new data.
+- `server run`, `pair` (2) [the service registration, person, tests; the console prints `pair`, the join command].
 - `state ...` (10), `service ...` (8), `cert show|ensure|check|renew` (4), `health check` [person, tests].
 
 Operation:
 
 - `runs list`, `tasks list|run|pause|resume` [person, tests]: AGENTTOOLS-9, runs (the Runner's Runs and Tasks screens).
 - `label add|remove|list` [person]: AGENTTOOLS-9, Runner settings.
-- `package require-signatures|require-trial-run|allow-production-binding` [person, tests]: AGENTTOOLS-9, Runner settings.
+- `package require-signatures|require-trial-run` [person, tests]: AGENTTOOLS-9, Runner settings; the settings themselves move to the central repository with CONFIG-4.
+- `package allow-production-binding` [person, tests]: the posture confirmation becomes a field of the binding in the console's central
+  configuration repository (CONFIG-4), set with the binding operation (AGENTTOOLS-9).
 - `package install` [the runtime scripts `publish-runtime.sh` of Build, Sync and Store, person, tests]: AGENTTOOLS-9, packages ("Publish a
   package from files" on the Packages screen).
 - `package build`, `package test` [Workspace, person, tests]: CLI-8 takes them out of the Workspace; for a person, the integration project's
   build and test in AGENTTOOLS-8.
 - `lineage graph|impact|provenance|where|on|runs` (6) [person, tests]: AGENTTOOLS-9, with the console's lineage graph.
 
-### dbdatagateway: keep 42, operation 41, remove 2
+Remove:
+
+- `server pair|clients|unpair` (3) [person, tests]: pairing by a code leaves with the old pairing (INSTALLER-19, INSTALLER-20).
+- `gateway add|list|remove` (3) [person, tests]: the Runner's code pairing with a Gateway; the Runner tells its linked Gateways over the link
+  instead (TRUSTZONES-7, which deletes `GatewayNoun` and `GatewayPairings`).
+
+### dbdatagateway: keep 39, operation 41, remove 5
 
 Keep:
 
-- `server run|pair|clients|unpair`, `pair` (5) [the service registration, Dockerfile, person, tests].
+- `server run`, `pair` (2) [the service registration, Dockerfile, person, tests]: `pair` is the join command the console gives.
 - `service ...` (8), `cert show|ensure|check|renew` (4), `state ...` (10), `health check` [Dockerfile, person, tests].
-- `secret set|list|delete|check|rotate-key|export|import|protect` (8) [person, tests].
+- `secret set|list|delete|check|rotate-key|export|import|protect` (8) [person, tests]: the server's own store, for the bootstrap and recovery
+  secrets it needs before it reaches the console (its state login, its TLS certificate's password).
 - `identity client-add`, `identity invite` [person, tests]: the first console and the first person of the home it serves.
 - `export install|status` [install, CI `dbdatagateway-release.yml`, person, tests]: a component installed on the machine.
 - `config check|show` [person, tests].
@@ -135,6 +154,7 @@ Operation:
 
 Remove:
 
+- `server pair|clients|unpair` (3) [person, tests]: pairing by a code leaves with the old pairing (INSTALLER-19, INSTALLER-20).
 - `query run` [person, `check_docs_commands.py`, tests]: removed; the tests and docs that use it call the shared Flight SQL client, and `health check`
   says whether the Gateway answers (answer from the owner, 2026-11-29: "P3, yes, remove those verbs").
 
@@ -227,7 +247,7 @@ The Gateway's `semantic` verbs (4) have their operations: `semantic-model descri
 | CLI-8 | Building and testing an integration project: the Workspace compiles a csx or compiled integration in process with the shared package build library, which runs none of the author's code; Test starts the project's test task as a run on a Runner in a non-production channel and shows its result in the Workspace, until SANDBOX-6 runs it in the Workspace's sandbox; `IntegrationProjectKind` starts no `dbdatarunner` and no `dotnet` that runs the author's code; the in-process NuGet restore takes the Workspace's outbound gate's handler (`OutboundGate.CreateHttpHandler("nuget.restore")`), so it follows the Workspace's outbound list; the same handler is given to `DbDataKit.Scripting`'s package resolver for Sync's restore of a sync draft's libraries and to the Libraries tab's installs and restores (`sync/libraries/install`, `sync/libraries/sync`, `sync/drivers/install`), which today download from nuget.org outside the gate and unrecorded | none | M | the Workspace's integration tests pass with no `dbdatarunner` on the machine; a test script that writes a file leaves no file on the Workspace and its run is in the Runner's record for the `dev` channel; a Workspace test with an outbound list without nuget.org sees a sync draft's build refused at the restore |
 | CLI-4 | The runtime packages carry a task host the Runner loads by its task protocol, not a command-line program; Build's Runner jobs leave `DbDataBuild.Cli`. With the deploy in a Runner task, the deploy guard (which calls a Gateway through `Serving.Notify`) moves behind an interface the host gives, so `DbDataKit.Build.Commands` references no Gateway client and leaves the list `Clients` of `ModuleReferenceRulesTests` and `scripts/check_module_references.py`. The task also settles again how the Workspace knows a replication set's tasks (today `replication-set-tasks.yaml` embedded in `DbDataKit.Sync.Packaging`, kept equal to the engine's job classes by `ReplicationSetTemplatesTests`) | none | L | a Runner runs a Build refresh, a Sync replication and a Store deploy from the new packages; a package with the old program is refused naming the new one |
 | CLI-5 | Each verb the list marks operation is removed from its program, with no message naming its replacement, once AGENTTOOLS-7, -8 or -9 has built that operation for its area; "The commands" gives AGENTTOOLS the order of the areas | AGENTTOOLS-7, AGENTTOOLS-8, AGENTTOOLS-9 | S | per area: the verb is answered as an unknown verb, its docs and tests are gone, and the operation's test passes |
-| CLI-6 | Remove `dbdatabuild`, `dbdatasync` and `dbdatastore` as programs, and the service programs' verbs "The commands" marks remove; their packaging in `dist/` (MSI, Scoop, install scripts), their docs and tests. What `DbDataKit.Build.Commands` embeds from `DbDataBuild/` (the starter templates under `DbDataBuild/templates/` and the support matrix) and Build's reference pages (`DbDataBuild/docs/reference/`) move wherever this task puts Build's docs | CLI-4, CLI-5, CLI-12, CLI-13 | M | `dist/` builds no package for the three; the service programs' removed verbs are answered as unknown verbs, with no `RemovedCommands` sentence; CI green |
+| CLI-6 | Remove `dbdatabuild`, `dbdatasync` and `dbdatastore` as programs, and the service programs' verbs "The commands" marks remove (a verb whose line names another task, INSTALLER-19, INSTALLER-20 or TRUSTZONES-7, goes with that task); their packaging in `dist/` (MSI, Scoop, install scripts), their docs and tests. What `DbDataKit.Build.Commands` embeds from `DbDataBuild/` (the starter templates under `DbDataBuild/templates/` and the support matrix) and Build's reference pages (`DbDataBuild/docs/reference/`) move wherever this task puts Build's docs | CLI-4, CLI-5, CLI-12, CLI-13 | M | `dist/` builds no package for the three; the service programs' removed verbs are answered as unknown verbs, with no `RemovedCommands` sentence; CI green |
 | CLI-7 | Docs: the "Planned architecture changes" section of `docs/architecture.md` thinned as each task lands and what is built described in its place; the products' READMEs | each task | S | `check_doc_inputs.py` passes; the section lists only what is still to come |
 | CLI-9 | Retire the offline verb `project publish --to gateway --out` and the per-publish adopt confirmation (adapter first: the slot bindings' tests have run) | PUBLISHING-2 | S | the verb and `adopt` are answered as unknown verbs; `gateway-publish/1` leaves `docs/formats.json` and `docs/ui-editors.md`; the Workspace's publish tests pass unchanged |
 | CLI-10 | DbDataBuild calls the engine in `Shared/src/DbDataKit.Build.*` directly, and what forwards to it is deleted: `CliApp`'s exit constants that forward to `CommandExit`, and `CliApp`'s compile that calls `CompileCommand`; the engine's namespaces in `Shared/src/DbDataKit.Build.*` (`DbDataBuild.Models`, `DbDataBuild.Planning` and the others) become `DbDataKit.Build.*` with their callers and tests | none | S | Build's tests pass with the forwarding gone and no `DbDataBuild.*` namespace left in `Shared/src/DbDataKit.Build.*`, in CI |
@@ -284,30 +304,7 @@ the programs that run the services may become fewer.
 The plan CONTAINERS settles this the other way (owner, 2026-12-06): one program per service, each in an image of its own built on one base image
 with its own user and entry point (`dbdatakit-console`, `dbdatakit-workspace`, `dbdatakit-runner`, `dbdatakit-gateway`, the programs' names today), and `dbdatakit`
 is the host service. Its open questions are answered there: one version per install comes from the images; install folders, firewall rules by
-program path and images per role give way to the images and the Windows front. What is left is the identity home's program, below.
-
-### The identity home on its own
-
-**What.** `dbdatakit identity run` starts the identity home as a service of its own, with its own state and pairing, and the Gateway can serve one
-too. Under the plan CONTAINERS the program name `dbdatakit` is the host service's, so the identity home on its own is either a fifth service image or
-a module of the console and the Gateway only.
-
-**Open questions.** A fifth image or a module only; and the identity home's listeners, moved from ENDPOINTS, which wait for that answer. Each keeps
-its task text and test.
-
-  **The identity home behind the firewall.** The identity home behind the firewall: the public listener forwards the identity paths to a home that runs on its own (`identity.forward_to`)
-  
-  *Its test was:* the sign-in test passes with the home in another process reached only through the Gateway's public listener
-  
-  *Why here:* It touches how the identity home runs, which is the open question above.
-
-  **The identity home on its own.** The identity home on its own (`dbdatakit identity run`) gets a settings file; with it `--listen` takes a list of addresses, and its issuer, pages and calls move under `/identity` like the Gateway's home
-  
-  *Its test was:* a home on its own listens on two addresses; its discovery document is at `<address>/identity/.well-known/openid-configuration`
-  
-  *Why here:* The identity home's own program is an open design in `planning/CLI.md` ("One program for every service, or one per service").
-  
-  *Open questions:* the order against INSTALLER-20 (the compose files already join through `setup.members`, `docs/install.md`, "Docker Compose"); whether each still applies once it lands.
+program path and images per role give way to the images and the Windows front.
 
 ## Shared areas touched
 

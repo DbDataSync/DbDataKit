@@ -1,10 +1,8 @@
-using System.Diagnostics;
 using System.Text;
-using DbDataKit.Containers.Spike.Probe;
 
-namespace DbDataKit.Containers.Spike.Tests;
+namespace DbDataKit.Kerberos.Tests;
 
-public class KeytabTests
+public class KeysAndKeytabTests
 {
     private static byte[] Hex(string text) => Convert.FromHexString(text.Replace(" ", ""));
 
@@ -26,12 +24,12 @@ public class KeytabTests
 
     // RFC 3962, appendix B: the pass phrase "password" and the salt "ATHENA.MIT.EDUraeburn"
     [Theory]
-    [InlineData(1, KerberosKeys.Aes128, "42 26 3c 6e 89 f4 fc 28 b8 df 68 ee 09 79 9f 15")]
-    [InlineData(1, KerberosKeys.Aes256, "fe 69 7b 52 bc 0d 3c e1 44 32 ba 03 6a 92 e6 5b bb 52 28 09 90 a2 fa 27 88 39 98 d7 2a f3 01 61")]
-    [InlineData(2, KerberosKeys.Aes128, "c6 51 bf 29 e2 30 0a c2 7f a4 69 d6 93 bd da 13")]
-    [InlineData(2, KerberosKeys.Aes256, "a2 e1 6d 16 b3 60 69 c1 35 d5 e9 d2 e2 5f 89 61 02 68 56 18 b9 59 14 b4 67 c6 76 22 22 58 24 ff")]
-    [InlineData(1200, KerberosKeys.Aes128, "4c 01 cd 46 d6 32 d0 1e 6d be 23 0a 01 ed 64 2a")]
-    [InlineData(1200, KerberosKeys.Aes256, "55 a6 ac 74 0a d1 7b 48 46 94 10 51 e1 e8 b0 a7 54 8d 93 b0 ab 30 a8 bc 3f f1 62 80 38 2b 8c 2a")]
+    [InlineData(1, EncryptionTypes.Aes128, "42 26 3c 6e 89 f4 fc 28 b8 df 68 ee 09 79 9f 15")]
+    [InlineData(1, EncryptionTypes.Aes256, "fe 69 7b 52 bc 0d 3c e1 44 32 ba 03 6a 92 e6 5b bb 52 28 09 90 a2 fa 27 88 39 98 d7 2a f3 01 61")]
+    [InlineData(2, EncryptionTypes.Aes128, "c6 51 bf 29 e2 30 0a c2 7f a4 69 d6 93 bd da 13")]
+    [InlineData(2, EncryptionTypes.Aes256, "a2 e1 6d 16 b3 60 69 c1 35 d5 e9 d2 e2 5f 89 61 02 68 56 18 b9 59 14 b4 67 c6 76 22 22 58 24 ff")]
+    [InlineData(1200, EncryptionTypes.Aes128, "4c 01 cd 46 d6 32 d0 1e 6d be 23 0a 01 ed 64 2a")]
+    [InlineData(1200, EncryptionTypes.Aes256, "55 a6 ac 74 0a d1 7b 48 46 94 10 51 e1 e8 b0 a7 54 8d 93 b0 ab 30 a8 bc 3f f1 62 80 38 2b 8c 2a")]
     public void A_password_gives_the_rfcs_aes_keys(int iterations, int type, string expected) =>
         Assert.Equal(Hex(expected), KerberosKeys.StringToKey(type, "password", "ATHENA.MIT.EDUraeburn", iterations));
 
@@ -46,11 +44,11 @@ public class KeytabTests
     [Fact]
     public void A_keytab_reads_back_with_its_principals_versions_and_keys()
     {
-        var key = KerberosKeys.StringToKey(KerberosKeys.Aes256, "Secret-1", "EXAMPLE.COMsvc-dbdatakit");
+        var key = KerberosKeys.StringToKey(EncryptionTypes.Aes256, "Secret-1", "EXAMPLE.COMsvc-dbdatakit");
         var entries = new[]
         {
-            new KeytabEntry("EXAMPLE.COM", ["svc-dbdatakit"], 3, KerberosKeys.Aes256, key),
-            new KeytabEntry("EXAMPLE.COM", ["HTTP", "gateway.example.com"], 300, KerberosKeys.Aes256, key),
+            new KeytabEntry("EXAMPLE.COM", ["svc-dbdatakit"], 3, EncryptionTypes.Aes256, key),
+            new KeytabEntry("EXAMPLE.COM", ["HTTP", "gateway.example.com"], 300, EncryptionTypes.Aes256, key),
         };
         var read = Keytab.Read(Keytab.Write(entries, DateTimeOffset.UnixEpoch));
         Assert.Equal(["svc-dbdatakit@EXAMPLE.COM", "HTTP/gateway.example.com@EXAMPLE.COM"], read.Select(e => e.Principal));
@@ -63,20 +61,20 @@ public class KeytabTests
     [Fact]
     public void Mit_ktutil_makes_the_same_key_and_klist_reads_the_keytab()
     {
-        if (!OperatingSystem.IsLinux() || Which("ktutil") is null || Which("klist") is null) Assert.Skip("MIT Kerberos (ktutil, klist) is not installed here.");
-        var folder = Directory.CreateTempSubdirectory("spike-keytab-");
+        MitTools.Require("ktutil", "klist");
+        var folder = Directory.CreateTempSubdirectory("kerberos-keytab-");
         try
         {
             var mit = Path.Combine(folder.FullName, "mit.keytab");
-            Run("ktutil", "", $"addent -password -p svc-dbdatakit@EXAMPLE.COM -k 3 -e aes256-cts-hmac-sha1-96\nSecret-1\naddent -password -p svc-dbdatakit@EXAMPLE.COM -k 3 -e aes128-cts-hmac-sha1-96\nSecret-1\nwkt {mit}\nquit\n");
+            MitTools.Run("ktutil", "", $"addent -password -p svc-dbdatakit@EXAMPLE.COM -k 3 -e aes256-cts-hmac-sha1-96\nSecret-1\naddent -password -p svc-dbdatakit@EXAMPLE.COM -k 3 -e aes128-cts-hmac-sha1-96\nSecret-1\nwkt {mit}\nquit\n");
             var theirs = Keytab.Read(File.ReadAllBytes(mit));
-            Assert.Equal(KerberosKeys.StringToKey(KerberosKeys.Aes256, "Secret-1", "EXAMPLE.COMsvc-dbdatakit"), theirs.Single(e => e.EncryptionType == KerberosKeys.Aes256).Key);
-            Assert.Equal(KerberosKeys.StringToKey(KerberosKeys.Aes128, "Secret-1", "EXAMPLE.COMsvc-dbdatakit"), theirs.Single(e => e.EncryptionType == KerberosKeys.Aes128).Key);
+            Assert.Equal(KerberosKeys.StringToKey(EncryptionTypes.Aes256, "Secret-1", "EXAMPLE.COMsvc-dbdatakit"), theirs.Single(e => e.EncryptionType == EncryptionTypes.Aes256).Key);
+            Assert.Equal(KerberosKeys.StringToKey(EncryptionTypes.Aes128, "Secret-1", "EXAMPLE.COMsvc-dbdatakit"), theirs.Single(e => e.EncryptionType == EncryptionTypes.Aes128).Key);
 
             var ours = Path.Combine(folder.FullName, "ours.keytab");
             File.WriteAllBytes(ours, Keytab.Write(
-                [new KeytabEntry("EXAMPLE.COM", ["HTTP", "gateway.example.com"], 3, KerberosKeys.Aes256, theirs[0].Key)], DateTimeOffset.UtcNow));
-            var listed = Run("klist", $"-k -e {ours}", null);
+                [new KeytabEntry("EXAMPLE.COM", ["HTTP", "gateway.example.com"], 3, EncryptionTypes.Aes256, theirs[0].Key)], DateTimeOffset.UtcNow));
+            var listed = MitTools.Run("klist", $"-k -e {ours}", null);
             Assert.Contains("HTTP/gateway.example.com@EXAMPLE.COM (aes256-cts-hmac-sha1-96)", listed);
             Assert.Contains("   3 ", listed);
         }
@@ -84,19 +82,5 @@ public class KeytabTests
         {
             folder.Delete(recursive: true);
         }
-    }
-
-    private static string? Which(string program) =>
-        (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator).Select(d => Path.Combine(d, program)).FirstOrDefault(File.Exists);
-
-    private static string Run(string program, string arguments, string? input)
-    {
-        using var process = Process.Start(new ProcessStartInfo(program, arguments) { RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true })!;
-        if (input is not null) process.StandardInput.Write(input);
-        process.StandardInput.Close();
-        var output = process.StandardOutput.ReadToEnd() + process.StandardError.ReadToEnd();
-        process.WaitForExit();
-        Assert.True(process.ExitCode == 0, $"{program} {arguments} exited {process.ExitCode}: {output}");
-        return output;
     }
 }
