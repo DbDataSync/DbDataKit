@@ -30,7 +30,7 @@ An **integration** is ordinary code that moves data between the suite and a syst
 | Lineage nodes for outside systems | **not built** (IX12) |
 | Recorded HTTP responses and a fake file share for tests | **built** (IX15; `RecordedHttp` and `FakeFileShare` in `DbDataKit.Jobs.Testing`; the recording format `http-recording/1` is in `docs/formats.json`) |
 | Dry run (`--dry-run`, `DbDataKit.Jobs` refuses writes) and the trial run before promotion | **built** (IX16; section 8) |
-| Outbound steps in a non-production channel use the channel's connection or are refused | **built** for the runner (IX17; section 8); the console's delivery channels are held to it when set on the Bindings page, not yet when a file is edited by hand |
+| Outbound steps in a non-production channel use the channel's connection or are refused | **built** for the runner (IX17; section 8) and for the console's delivery channels, also when `bindings.yml` is edited by hand (section 5) |
 | OAuth 2 authorization code (consent once on the console, the refresh token a secret, refresh, revoke, an unhealthy connection when the provider revoked the grant) | **built** (IX03; `OAuthAuthorizationCode`, the Authorize and Disconnect buttons of the Connections screen) |
 | The serving layer's end of webhooks (IX18: the runner's end refuses replays, built; the Gateway's public endpoint is not), the DbDataStore change trigger (IX19: the engine's half is built, a Store feed client is not) | **partly built** |
 | Notebooks | **parked**; no row is built |

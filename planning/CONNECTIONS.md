@@ -13,6 +13,7 @@ Each kind is proven against a real system before it is called supported.
   (`docs/integrations.md`).
 - A binding names the connection a slot uses in a channel; a Runner task and a console delivery channel in a non-production channel use that channel's connection or are refused, also when the bindings file is edited by hand
   (`docs/integrations.md`, section 8; `docs/channel-bindings.md`).
+- A Workspace draft's Secrets tab lists every secret reference of the project with where its deploys bound it on a Runner and whether that Runner holds it, and the sync Designer's `Secret` parameters pick from it (`DbDataWorkspace/README.md`).
 - SANDBOX holds the designs for hosted connections, connectors as packages and their connection conformance suites.
 
 ## Tasks
@@ -20,7 +21,6 @@ Each kind is proven against a real system before it is called supported.
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
 | CONNECTIONS-1 | The console's connection form per kind, with **Test**: the fields of the kind (an SFTP connection's host, user, key and host-key pin; a Kerberos account where the kind signs in with one, KERBEROS-2; the ODBC proxy's source, ODBCPROXY-4), and a Test that signs in and lists, reads or queries what the binding allows | none | M | Playwright: the SFTP form's Test signs in and lists a folder; a wrong key shows the classified failure |
-| CONNECTIONS-4 | The secrets overview of a Workspace project's connections (decided 2026-11-12, not built): every secret reference of the project, where it is bound, whether the target holds it (read by the control service from the Runner, never by the Workspace service); the Sync parameter form picks a `Secret` parameter's reference from it (today the person types `secret:<name>`) | none | S | vitest and a Playwright story: a project with three references shows each with its binding and state |
 
 ## Needs from other subjects
 
