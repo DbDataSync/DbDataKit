@@ -4,14 +4,17 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text;
 
-namespace DbDataKit.Kerberos.Tests;
+using DbDataKit.Kerberos;
+
+namespace DbDataKit.Testing;
 
 /// <summary>
 /// A KDC for one account, in the test's process, over TCP: it asks for pre-authentication naming the account's salt and key types, checks the
 /// encrypted timestamp with the key made from the password, and answers an AS reply whose encrypted part carries the request's nonce, the key
-/// version and the password's expiry. Every message is built here with System.Formats.Asn1, apart from the library's own encoder.
+/// version and the password's expiry. Every message is built here with System.Formats.Asn1, apart from the library's own encoder, so a mistake
+/// in one is not hidden by the same mistake in the other. <see cref="Address"/> is the KDC to name in a request.
 /// </summary>
-internal sealed class FakeKdc : IAsyncDisposable
+public sealed class FakeKdc : IAsyncDisposable
 {
     private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
     private readonly CancellationTokenSource _stop = new();

@@ -11,5 +11,7 @@
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="DbDataKit.Kerberos.Tests" />
+    <!-- the fake KDC encrypts and decrypts with the same cipher as the library -->
+    <InternalsVisibleTo Include="DbDataKit.Testing.Kerberos" />
   </ItemGroup>
 </Project>
