@@ -18,6 +18,7 @@ import { BuildFileEditor, NewBuildConnection, NewBuildModel } from './BuildFileP
 import { CatalogPanel, useCatalogRead } from './CatalogPanel'
 import { SyncProvisioningPanel } from './SyncProvisioningPanel'
 import { ProjectRunsPanel } from './ProjectRunsPanel'
+import { SecretsPanel } from './SecretsPanel'
 import { StoreDeployPanel } from './StoreDeployPanel'
 import { StoreRowsPanel } from './StoreRowsPanel'
 import { StoreSamplePanel } from './StoreSamplePanel'
@@ -207,7 +208,7 @@ function HistoryPanel({ project, id }: { project: string; id: string }) {
   )
 }
 
-const TABS = ['changes', 'history', 'builds', 'check', 'models', 'compile', 'views', 'catalog', 'scripts', 'libraries', 'provisioning', 'deploy', 'rows', 'sample', 'seeds', 'runs'] as const
+const TABS = ['changes', 'history', 'builds', 'check', 'models', 'compile', 'views', 'catalog', 'scripts', 'libraries', 'provisioning', 'deploy', 'rows', 'sample', 'seeds', 'runs', 'secrets'] as const
 type Tab = typeof TABS[number]
 const tabOf = (value: string | null): Tab => (TABS as readonly string[]).includes(value ?? '') ? value as Tab : 'changes'
 
@@ -309,6 +310,7 @@ function FilesArea({ project, id, kind, editable, canWrite, openFile, openTab, s
         {(kind === 'build' || kind === 'store') && t('seeds', 'Seeds')}
         {(kind === 'build' || kind === 'sync') && t('catalog', 'Catalog')}
         {(kind === 'build' || kind === 'sync') && t('runs', 'Runs')}
+        {t('secrets', 'Secrets')}
         {t('builds', 'Builds')}
         {t('history', 'History')}
       </div>
@@ -340,6 +342,8 @@ function FilesArea({ project, id, kind, editable, canWrite, openFile, openTab, s
           ? <StoreDeployPanel project={project} id={id} paths={paths} />
         : tab === 'catalog' && (kind === 'build' || kind === 'sync')
           ? <CatalogPanel project={project} id={id} onOpen={openFile} canWrite={editable && canWrite} kind={kind} />
+        : tab === 'secrets'
+          ? <SecretsPanel onOpen={openFile} />
         : tab === 'check'
           ? <CheckPanel project={project} id={id} onOpen={openFile} />
           : tab === 'builds'
