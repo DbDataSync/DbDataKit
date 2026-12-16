@@ -1,5 +1,7 @@
 # DbDataKit.Identity
 
+> **Changing:** the subject IDENTITY ([planning/IDENTITY.md](../../../planning/IDENTITY.md)) is moving the suite to a single identity home in the Gateway group; what this page says about the identity home, the console's own users and sign-in describes today and will change.
+
 The identity home: who people are and what they may do, for every server, console and app of an install. A component, not a host: the serving layer hosts it (the Gateway with its `identity` module on), and `dbdatakit-console identity run` (in `DbDataKit.Server`: `IdentityHost`) runs it on its own with the shared sign-in, its own state and directory.
 
 - **`HomeSchema`**: the tables, over `DbDataKit.State`'s users, credentials and sessions: groups, members, role assignments, OpenID Connect clients, authorization codes, signing keys. SQLite, SQL Server and PostgreSQL by the state dialect.
