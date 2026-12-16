@@ -109,3 +109,7 @@ start within 120 s (0x800700B7). Counts are stuck / attempts.
 Next: `many` split into many-front, many-direct and many-h2 with counts of 10 and 50, five attempts each, then a control that passes 5 of 5; then the
 CLI-only repro (`cli-recipe.ps1`: a container in a session made by the wslc compatibility call, two published ports, the same client, `wslc system
 session terminate` with a 180 s limit) to see whether wslc alone hangs; then the best recipe on 3.0.5.
+
+Update: 256 MiB straight from the published port 1 / 2. **50 concurrent downloads of 16 MiB (half through the front, half straight): 7 / 7 stuck**
+(2 in the first run, 5 of 5 in the confirmation); at the stop `Get-NetTCPConnection` showed 50 Established and 50 TimeWait on the published ports
+(the control has none). The control (no traffic) is 0 / 2 so far; running now: control x3 more, many-direct@50, many-front@50, many@10, many@4 (x3 each).
