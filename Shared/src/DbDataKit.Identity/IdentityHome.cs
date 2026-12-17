@@ -91,6 +91,8 @@ public static class IdentityHome
         // a user name and a personal access token, for clients that can send nothing else (the session handler tries it on Authorization: Basic)
         services.AddSingleton<IPasswordCredentials>(sp => sp.GetRequiredService<AccessTokens>());
         services.AddSingleton(sp => new HomeDirectory(options.State(sp)));
+        // an invitation made for a console or a server gives the new person their roles there as they redeem it
+        services.AddSingleton<DbDataKit.Web.Auth.IInviteRedemption>(sp => new InviteGrants(sp.GetRequiredService<HomeDirectory>()));
         services.AddSingleton(sp => new OidcClients(options.State(sp)));
         services.AddSingleton(sp => new SigningKeys(options.State(sp), options.Protector(sp)));
         services.AddSingleton(sp => new OpenIdProvider(options.State(sp), sp.GetRequiredService<IUserAccounts>(), sp.GetRequiredService<HomeDirectory>(),

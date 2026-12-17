@@ -63,12 +63,12 @@ public sealed class HostSettingsFileTests
     }
 
     [Fact]
-    public void A_Gateway_with_no_publish_line_publishes_Flight_SQL_and_never_its_management_port()
+    public void A_Gateway_with_no_publish_line_publishes_its_public_listener_and_Flight_SQL_and_never_its_management_port()
     {
         // the Gateway's image listens on its management port (7822) on the container's addresses for the console's network; the machine's
         // addresses reach it only when the administrator names 7822 under publish
         var settings = Read($"schema: host/1\nservices:\n  gateway:\n    image: {Digest}\n");
-        Assert.Equal([7821], settings.Services.Single().Publish);
+        Assert.Equal([7820, 7821], settings.Services.Single().Publish);
     }
 
     [Fact]

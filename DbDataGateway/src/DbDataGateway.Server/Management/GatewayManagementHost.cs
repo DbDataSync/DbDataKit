@@ -226,7 +226,7 @@ public static class GatewayManagementHost
         servingCache.Resolve = cacheApi.Resolve;
         var serverSettings = new GatewayServerSettings(configDirectory, management, provider.ReloadNow, audit, git);
         // the identity home this gateway serves: its screens' calls and the console's agents run its operations
-        var identityAdmin = options.Identity.Enabled
+        var identityAdmin = GatewayModules.Has(options, GatewayModules.Identity)
             ? new DbDataKit.Identity.IdentityAdminApi(app.Services.GetRequiredService<DbDataKit.State.StateDatabase>(), GatewayIdentityModule.PublicUrlOf(options, app.Services.GetRequiredService<GatewayHostNames>()).AbsoluteUri, new DbDataKit.Identity.AccessTokenPolicy(options.Identity.AccessTokenMaxDays))
             : null;
         management = new GatewayManagement(configuration, configDirectory, instanceId, GatewayHost.Version, dataSources, identities, activity, certificate, git,
@@ -234,6 +234,17 @@ public static class GatewayManagementHost
             semanticModels,
             pairedClients: clients.All,
             identityAdmin: identityAdmin,
+            // where a console reaches this home: the issuer people are sent to, the port the home answers on in this instance, and the certificate it presents there
+            identityHome: identityAdmin is null ? null : (Func<System.Text.Json.Nodes.JsonObject>)(() =>
+            {
+                var current = app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<GatewayOptions>>().CurrentValue;
+                return new System.Text.Json.Nodes.JsonObject
+                {
+                    ["issuer"] = GatewayIdentityModule.PublicUrlOf(current, app.Services.GetRequiredService<GatewayHostNames>()).AbsoluteUri,
+                    ["port"] = GatewayListeners.PortOf(current.Identity.Listen, current),
+                    ["certificate_fingerprint"] = holder.Current is { } own ? DbDataKit.Web.Trust.PairingProof.CertificateFingerprint(own) : null,
+                };
+            }),
             stateApi: stateApi,
             views: new GatewayViewsManagement(app.Services.GetRequiredService<Serving.GatewayViewsPublishing>(), GatewayModules.Has(options, GatewayModules.Views) ? app.Services.GetRequiredService<Serving.GatewayViews>() : null, audit),
             userQueries: new GatewayUserQueries(app.Services.GetRequiredService<DbDataGateway.Server.State.SavedQueryStore>(), app.Services.GetRequiredService<DbDataKit.Serving.Semantic.SemanticModels>(),

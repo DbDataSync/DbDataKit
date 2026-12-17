@@ -244,8 +244,8 @@ public sealed class ConsoleAuditTrailTests : IAsyncLifetime
         var (admin, _) = Session(UserRole.Admin, "Ada");
         var bo = app.Services.GetRequiredService<IUserAccounts>().CreateUser("Bo", "bo@example.com", UserRole.Viewer, emailVerified: true);
 
-        Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Post, "/api/invites", admin, """{"role":"Viewer","email":"cy@example.com"}""")).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Post, "/api/invites", admin, $$"""{"role":"Viewer","forUserId":"{{bo.Id}}"}""")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Post, "/api/invites", admin, """{"role":"Admin","email":"cy@example.com"}""")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Post, "/api/invites", admin, $$"""{"role":"Admin","forUserId":"{{bo.Id}}"}""")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Get, "/api/invites", admin)).StatusCode);
 
         var entries = await Audit(admin, "?verb=invite.");

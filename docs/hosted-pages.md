@@ -33,7 +33,7 @@ Pages are HTML. On the public listener the home is under `/identity` (`identity.
 | `/identity/api/auth/...`, `/identity/api/invites...`, `/identity/api/users...` | sign-in calls, invitations, users | JSON | the sign-in pages, administrators |
 | `/identity/api/access-tokens` | personal access tokens | JSON | end user |
 
-`/invite`, `/api/auth/...` and `/.well-known/openid-configuration` at the root of the public listener answer 404. A console, an app or a script that stored the old issuer `https://gateway:7820` is set to the full issuer URL, `https://gateway:7820/identity` (the console's `--identity-home`, an app host's `apps.home.authority`).
+`/invite`, `/api/auth/...` and `/.well-known/openid-configuration` at the root of the public listener answer 404. An app or a script that stored the old issuer `https://gateway:7820` is set to the full issuer URL, `https://gateway:7820/identity` (an app host's `apps.home.authority`). A console reads the issuer from the Gateway that joins it.
 
 ## Apps
 

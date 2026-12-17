@@ -205,7 +205,7 @@ public sealed class GroupStateTests : IAsyncLifetime
             string[] module = ownListen is null ? [] : [$"--{ownListen}=https://127.0.0.1:{own}"];
             var built = Instance(dataDirectory, [.. state, .. module,
                 "--Gateway:Management:Enabled=true", $"--Gateway:Management:Listen=https://127.0.0.1:{management}",
-                "--Gateway:Identity:Enabled=true", $"--Gateway:Identity:Listen=https://127.0.0.1:{identity}", .. more ?? []]);
+                $"--Gateway:Identity:Listen=https://127.0.0.1:{identity}", .. more ?? []]);
             // a host that fails to start is disposed by TestPorts; the test's cleanup leaves it alone
             _apps.Remove(built);
             return built;

@@ -740,17 +740,18 @@ class BashInstallerTests(DistTestCase):
 
 class GatewayContainerManagementTests(unittest.TestCase):
     """The Gateway's management API is the administration API: its container image listens on it on the container's addresses, where the console
-    reaches it over the network the host gives the two, and exposes only Flight SQL, so the machine's addresses publish 7822 only when the host's
-    settings name it (docs/host-service.md, "The settings file")."""
+    reaches it over the network the host gives the two, and exposes only the public listener (where people sign in at the identity home) and Flight
+    SQL, so the machine's addresses publish 7822 only when the host's settings name it (docs/host-service.md, "The settings file")."""
 
-    def test_the_image_listens_on_management_on_the_container_s_addresses_and_exposes_only_flight(self):
+    def test_the_image_listens_on_management_on_the_container_s_addresses_and_exposes_only_public_and_flight(self):
         text = (REPO_ROOT / "dist/images/Dockerfile.gateway").read_text(encoding="utf-8")
         lines = [line for line in text.splitlines() if not line.lstrip().startswith("#")]
         code = "\n".join(lines)
         self.assertIn("DBDATAKIT_Gateway__Management__Listen=https://0.0.0.0:7822", code)
+        self.assertIn("DBDATAKIT_Gateway__Public__Listen=https://0.0.0.0:7820", code)
         self.assertIn("DBDATAKIT_Gateway__FlightSql__Listen=https://0.0.0.0:7821", code)
         self.assertNotIn("Management__Enabled=false", code)         # on by default is the owner's decision (D15)
-        self.assertEqual([line for line in lines if line.startswith("EXPOSE")], ["EXPOSE 7821"])
+        self.assertEqual([line for line in lines if line.startswith("EXPOSE")], ["EXPOSE 7820 7821"])
 
     def test_the_host_gives_no_container_a_variable_that_moves_a_listener(self):
         # the image opens the port itself; the host passes no variable of its own but the endpoint's (DockerServiceContainers.Body)

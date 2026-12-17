@@ -68,7 +68,7 @@ public sealed class HostNameCertificatesTests : IAsyncDisposable
     [Theory]
     [InlineData("tls: { mode: selfSigned, hostnames: [gateway.example.com] }", "Tls.Hostnames", "`tls.hostnames` is gone")]
     [InlineData("apps: { domain: apps.example.com }", "Apps.Domain", "`apps.domain` is gone")]
-    [InlineData("identity: { enabled: true, publicUrl: 'https://identity.example.com' }", "Identity.PublicUrl", "sign-in host")]
+    [InlineData("identity: { publicUrl: 'https://identity.example.com' }", "Identity.PublicUrl", "sign-in host")]
     [InlineData("apps: { publicUrl: 'https://apps.example.com' }", "Apps.PublicUrl", "default app host")]
     public void An_old_host_setting_stops_the_start_naming_the_file_and_the_host_name_list(string section, string keyPath, string expected)
     {

@@ -48,7 +48,8 @@ public sealed class InvitesController(
     BootstrapInviteLocation bootstrapLocation,
     IOneTimeValues held,
     UserOperations operations,
-    OperationPipeline pipeline) : ControllerBase
+    OperationPipeline pipeline,
+    IEnumerable<IInviteRedemption> redemptions) : ControllerBase
 {
     /// <summary>How long a passkey ceremony may take between its two calls.</summary>
     private static readonly TimeSpan CeremonyLifetime = TimeSpan.FromMinutes(5);
@@ -161,6 +162,7 @@ public sealed class InvitesController(
             return Conflict(new { error = "This invitation has already been used." });
 
         users.AddCredential(user.Id, CredentialMethods.Passkey, credentialId, publicKey, label: "Passkey");
+        foreach (var redemption in redemptions) redemption.Redeemed(invite, user);
 
         // The bootstrap invite exists only while there is no way in. There is now — and the file
         // BootstrapInvite wrote for it goes too, rather than waiting for the next restart to notice.

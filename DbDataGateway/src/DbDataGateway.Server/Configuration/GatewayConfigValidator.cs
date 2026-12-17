@@ -263,12 +263,8 @@ public sealed class GatewayConfigValidator : IConfigValidator<GatewayOptions>
         ParseListen(cx, "Apps.Listen", o.Apps.Listen);
         if (string.IsNullOrWhiteSpace(o.Apps.Home.ClientId))
             cx.Error("Apps.Home.ClientId", "The apps host signs people in through an identity home and needs the id of the client registered there for it.", "Register one (`identity client-add` with the redirect URI <public url>/apps/-/callback) and set `Home.ClientId`.");
-        if (string.IsNullOrWhiteSpace(o.Apps.Home.Authority))
-        {
-            if (!GatewayModules.Has(o, GatewayModules.Identity))
-                cx.Error("Apps.Home.Authority", "The apps host has no identity home to sign people in through: this instance serves none.", "Set `Home.Authority` to the home's address, or list `identity` in `Modules`.");
-        }
-        else if (!Uri.TryCreate(o.Apps.Home.Authority, UriKind.Absolute, out var home) || home.Scheme != Uri.UriSchemeHttps)
+        // with no authority the apps host signs people in through this instance's own home, which is on wherever the apps host can be (https)
+        if (!string.IsNullOrWhiteSpace(o.Apps.Home.Authority) && (!Uri.TryCreate(o.Apps.Home.Authority, UriKind.Absolute, out var home) || home.Scheme != Uri.UriSchemeHttps))
             cx.Error("Apps.Home.Authority", $"`Authority` is `{o.Apps.Home.Authority}`, which is not an https address.", "Use the home's address, such as https://identity.example.com.");
         if (o.Tls.Mode == TlsMode.None)
             cx.Error("Modules", "The apps host is https only (a sandboxed app and its sign-in need a secure origin), and `Tls.Mode` is None.", "Use SelfSigned, File or Store, or leave `apps` out of `Modules`.");
@@ -276,10 +272,10 @@ public sealed class GatewayConfigValidator : IConfigValidator<GatewayOptions>
 
     private static void ValidateIdentity(GatewayOptions o, IConfigValidationContext cx)
     {
+        if (o.Identity.Enabled is not null)
+            cx.Error("Identity.Enabled", "`identity.enabled` is not a setting any more: the identity home is on in every Gateway that serves https.", "Remove the line.");
         if (!GatewayModules.Has(o, GatewayModules.Identity)) return;
         ParseListen(cx, "Identity.Listen", o.Identity.Listen);
-        if (o.Tls.Mode == TlsMode.None)
-            cx.Error("Identity.Enabled", "The identity home is https only (a passkey needs a secure origin), and `Tls.Mode` is None.", "Use SelfSigned, File or Store, or leave the identity home off.");
         var entra = o.Identity.Entra;
         if (!string.IsNullOrWhiteSpace(entra.Authority))
         {

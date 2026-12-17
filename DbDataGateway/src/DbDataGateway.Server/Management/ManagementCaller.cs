@@ -37,12 +37,15 @@ public sealed class ManagementCaller
     public DbDataKit.State.Api.StateCaller ToStateCaller() => _token is not null ? DbDataKit.State.Api.StateCaller.FromToken(_token) : DbDataKit.State.Api.StateCaller.Local(_localUser);
 
     /// <summary>
-    /// The same caller for an operation: the person the token names with their roles here (null for the console's own token, which names no person), or the local channel's operating-system user
-    /// holding every role, as at the command line.
+    /// The same caller for an operation: the person the token names with their roles here; the console itself, by its client id, with the roles its own token holds (a console registers itself
+    /// as a client of the identity home this way); or the local channel's operating-system user holding every role, as at the command line.
     /// </summary>
-    public DbDataKit.Operations.OperationCaller? OperationCaller() => _token is not null
-        ? ServerOperations.CallerOf(_token)
-        : new DbDataKit.Operations.OperationCaller("local:" + Author.Name, DbDataKit.Web.Trust.OperationEndpoints.RoleNames(ServerRole.Admin), DbDataKit.Operations.OperationConnection.CommandLine);
+    public DbDataKit.Operations.OperationCaller? OperationCaller() => _token switch
+    {
+        null => new DbDataKit.Operations.OperationCaller("local:" + Author.Name, DbDataKit.Web.Trust.OperationEndpoints.RoleNames(ServerRole.Admin), DbDataKit.Operations.OperationConnection.CommandLine),
+        { IsConsole: true } console => new DbDataKit.Operations.OperationCaller("console:" + console.Client.Id, DbDataKit.Web.Trust.OperationEndpoints.RoleNames(ManagementAuthorization.Effective(console)), DbDataKit.Operations.OperationConnection.Web),
+        _ => ServerOperations.CallerOf(_token),
+    };
 
     public AuditEntry Audit(string command, string? target, string outcome, DateTimeOffset at) =>
         _token is not null
