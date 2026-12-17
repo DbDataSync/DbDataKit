@@ -150,3 +150,12 @@ Result of the reproduction work (3.1.0 and 3.0.5): smallest recipe = `wslc load 
 planning/plans/CONTAINERS/WSL-REPORT.md section 0. srv1 is now on wslc 3.0.5 from the `clean` snapshot (no spike installed; C:\lab has cli-recipe.ps1 and
 python.tar); to return to 3.1.0 install the 3.1.0 MSI (dist/wsl.json) and the spike package. Not yet asked: does an SDK `LoadImage` (our service's own load) leave
 Terminate hanging; the earlier SDK runs loaded images only at the first start, and their stuck cases came after traffic.
+
+## Current task (owner, 3.1.0 only)
+
+srv1 is back on wslc 3.1.0 (the MSI of dist/wsl.json installed, spike package reinstalled, my build deployed over its program folder; no 3.0.5 runs any more).
+Tests, each cell at least 5 attempts, srv1 restarted before each, stuck = next session not started in 120 s, log of Terminate in the service log:
+1. SDK LoadImage of C:\lab\python.tar after the session started (`recipes.py`, recipe `load`), then today's stop (A) and the linear stop (C); control none.
+2. `many@50` (50 concurrent downloads, half front, half straight) with stop C and D (A was 7 / 7 stuck).
+3. If any is stuck with the linear stop, say so plainly: wslc alone leaves the session unable to end; list which parts of our code matter (front, stop order,
+   threading, load at start) with counts. Running now: `recipes.py s1 5 load/A load/C` (results `/tmp/bench/recipes-s1.jsonl`, not in the repository).
