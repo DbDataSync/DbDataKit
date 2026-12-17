@@ -266,6 +266,24 @@ class FixtureHistory(unittest.TestCase):
         self.assertIn("no repository was given (`--repo`)", status_page.page(self.root, base="next", now=NOW, retried=False))
 
 
+class RetryReports(unittest.TestCase):
+    def test_the_artifacts_are_listed_back_to_the_given_time_only(self):
+        listed = []
+
+        def get(path):
+            listed.append(path)
+            page = int(re.search(r"[?&]page=(\d+)", path).group(1))
+            # 100 artifacts a day, newest first, for 60 days
+            return {"artifacts": [{"name": "retry-report-x-1" if i % 10 == 0 else "other", "created_at": iso(NOW - datetime.timedelta(minutes=7 + 14.4 * i))}
+                                  for i in range((page - 1) * 100, page * 100) if i < 6000]}
+        since = NOW - status_measures.RETRY_DAYS
+        events, start = status_measures.retried_jobs(status_measures.GitHub("o/r", get), since)
+        self.assertEqual(29, len(listed), "28 days of 100 artifacts a day, and the page that is older")
+        self.assertEqual(since, start, "the weeks before the time listed back to show –")
+        self.assertTrue(all(when >= since for when, _, _ in events))
+        self.assertEqual(280, len(events))
+
+
 class Answers(unittest.TestCase):
     def test_a_range_keeps_the_proposals_the_commit_removed(self):
         self.assertEqual(["CI-P4", "CI-P6", "CI-P7"], status_measures.proposal_ids("CI-P4 to P7: answered by the owner", {"CI-P6", "CI-P4"}))
