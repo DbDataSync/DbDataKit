@@ -12,8 +12,6 @@ public sealed class ProxyCertificateTests : IDisposable
 
     public void Dispose() => _folder.Delete(recursive: true);
 
-    private string PasswordFile => Path.Combine(_folder.FullName, DirectoryCertificate.PasswordFileName);
-
     private string? Stored()
     {
         using var value = new ProxySecretStore(SuiteServices.OdbcProxy64, _folder.FullName).Open()
@@ -28,7 +26,6 @@ public sealed class ProxyCertificateTests : IDisposable
         using var second = ProxyServer.Certificate(SuiteServices.OdbcProxy64, _folder.FullName);
 
         Assert.Equal(first.Thumbprint, second.Thumbprint);
-        Assert.False(File.Exists(PasswordFile));
         Assert.True(File.Exists(Path.Combine(SecretKeys.StoreDirectory(_folder.FullName), EncryptedFileSecretStore.FileName)));
         Assert.False(string.IsNullOrEmpty(Stored()));
         Assert.True(ServerOwnedSecrets.Holds(CertificateSecrets.Server));   // kept out of any secrets listing

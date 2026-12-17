@@ -22,6 +22,9 @@ public sealed class WorkspaceRelayTableTests : IAsyncLifetime
         [("GET", "/api/v1/projects/{project}")] = "one project's record; the screens read the list of projects",
         [("POST", "/api/v1/state/move")] = "moving the state database is done on the server's command line",
         [("GET", "/api/v1/recovery")] = "the console reads it itself, as the signed-in administrator, for the Restore page (ConsoleRecovery), not through the relay",
+        [("POST", "/api/v1/certificate/next")] = "the console renews the server's certificate itself (ConsoleCertificateRenewal), as the console, over the link the old certificate secures; no screen calls it",
+        [("POST", "/api/v1/certificate/switch")] = "the console renews the server's certificate itself (ConsoleCertificateRenewal), as the console, over the link the old certificate secures; no screen calls it",
+        [("PUT", "/api/v1/certificate/console")] = "the console renews the server's certificate itself (ConsoleCertificateRenewal), as the console, over the link the old certificate secures; no screen calls it",
     };
 
     /// <summary>A server's operations: the console lists and runs them itself, for its agents, as the person a call names (ConsoleServerOperations), never through the relay.</summary>

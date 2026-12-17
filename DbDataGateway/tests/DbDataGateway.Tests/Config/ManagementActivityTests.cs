@@ -179,7 +179,7 @@ public sealed partial class ManagementTests
     {
         await StartAsync();
         var server = await PairAsync();
-        var holder = app.Services.GetRequiredService<DbDataGateway.Server.Tls.TlsCertificateHolder>();
+        var holder = app.Services.GetRequiredService<DbDataGateway.Server.Tls.GatewayOwnCertificate>();
 
         var certificate = await GetJson(server, "/api/v1/certificate");
         Assert.Equal("selfsigned", (string)certificate["mode"]!);
@@ -223,31 +223,37 @@ public sealed partial class ManagementTests
     }
 
     [Fact]
-    public async Task Renewing_a_self_signed_certificate_asks_first_puts_the_new_one_in_use_at_once_and_the_console_that_pinned_the_old_one_has_to_pair_again()
+    public async Task The_console_renews_the_certificate_by_staging_and_switching_and_a_client_that_lists_the_new_fingerprint_keeps_its_link()
     {
         await StartAsync();
         var server = await PairAsync();
-        var holder = app.Services.GetRequiredService<DbDataGateway.Server.Tls.TlsCertificateHolder>();
+        var holder = app.Services.GetRequiredService<DbDataGateway.Server.Tls.GatewayOwnCertificate>();
         var oldThumbprint = holder.Current!.Thumbprint;
 
-        Assert.Equal(HttpStatusCode.BadRequest, (await CallAsync(server, HttpMethod.Post, "/api/v1/certificate/renew", ServerRole.Admin)).StatusCode);
-        Assert.Equal(HttpStatusCode.BadRequest, (await CallAsync(server, HttpMethod.Post, "/api/v1/certificate/renew", ServerRole.Admin, "{\"confirm\": false}")).StatusCode);
+        // the gateway has no renew call of its own any more: the console renews it with the calls every server has
+        Assert.Equal(HttpStatusCode.NotFound, (await CallAsync(server, HttpMethod.Post, "/api/v1/certificate/renew", ServerRole.Admin, "{\"confirm\": true}")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await CallAsync(server, HttpMethod.Post, "/api/v1/certificate/next", ServerRole.Viewer)).StatusCode);
+
+        var staged = await CallAsync(server, HttpMethod.Post, "/api/v1/certificate/next", ServerRole.Admin);
+        Assert.Equal(HttpStatusCode.OK, staged.StatusCode);
+        var fingerprint = (string)JsonNode.Parse(await staged.Content.ReadAsStringAsync())!["fingerprint"]!;
+        Assert.Equal(oldThumbprint, holder.Current!.Thumbprint);                                       // staged, not served
+        var described = await GetJson(server, "/api/v1/certificate");
+        Assert.Equal(fingerprint, (string)described["staged"]!["fingerprint"]!);
+        Assert.Equal(server.CertificateFingerprint, (string)described["fingerprint"]!);
+        Assert.True((bool)described["renewable"]!);
+
+        // a switch to a certificate that is not the staged one is refused and changes nothing
+        Assert.Equal(HttpStatusCode.Conflict, (await CallAsync(server, HttpMethod.Post, "/api/v1/certificate/switch", ServerRole.Admin, "{\"fingerprint\": \"" + new string('0', 64) + "\"}")).StatusCode);
         Assert.Equal(oldThumbprint, holder.Current!.Thumbprint);
-        Assert.Equal(HttpStatusCode.Forbidden, (await CallAsync(server, HttpMethod.Post, "/api/v1/certificate/renew", ServerRole.Viewer, "{\"confirm\": true}")).StatusCode);
 
-        var renewed = await CallAsync(server, HttpMethod.Post, "/api/v1/certificate/renew", ServerRole.Admin, "{\"confirm\": true}");
-        Assert.Equal(HttpStatusCode.OK, renewed.StatusCode);
-        var body = JsonNode.Parse(await renewed.Content.ReadAsStringAsync())!;
-        Assert.True((bool)body["renewed"]!);
-        Assert.Contains("paired again", (string)body["warning"]!);
+        Assert.Equal(HttpStatusCode.OK, (await CallAsync(server, HttpMethod.Post, "/api/v1/certificate/switch", ServerRole.Admin, "{\"fingerprint\": \"" + fingerprint + "\"}")).StatusCode);
         Assert.NotEqual(oldThumbprint, holder.Current!.Thumbprint);
-        Assert.Equal(holder.Current.Thumbprint, (string)body["thumbprint"]!);
+        Assert.Equal(fingerprint, DbDataKit.Hosting.Certificates.CertificateFingerprint.Of(holder.Current));
 
-        // the old pin no longer matches what the server presents; pairing again, with the new certificate, works
+        // a client that pinned only the old certificate is refused; one that lists the new fingerprint reaches the gateway with the same pairing
         await Assert.ThrowsAnyAsync<HttpRequestException>(() => CallAsync(server, HttpMethod.Get, "/api/v1/about", ServerRole.Viewer));
-        var again = await PairAsync();
-        Assert.NotEqual(server.CertificateFingerprint, again.CertificateFingerprint);
-        Assert.Equal(HttpStatusCode.OK, (await CallAsync(again, HttpMethod.Get, "/api/v1/about", ServerRole.Viewer)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await CallAsync(server with { CertificateFingerprint = fingerprint }, HttpMethod.Get, "/api/v1/about", ServerRole.Viewer)).StatusCode);
     }
 }
 
@@ -351,35 +357,56 @@ public sealed partial class ManagementTests
     }
 
     [Fact]
-    public async Task The_history_starts_with_the_configuration_as_found_each_change_is_a_commit_and_a_diff_shows_both_sides_without_a_key()
+    public async Task A_change_made_on_the_Gateway_is_recorded_for_the_console_in_the_persons_name()
     {
+        Write("connections/scratch.yaml", Scratch("scratch"));
         await StartAsync();
         var server = await PairAsync();
-        Write("connections/scratch.yaml", Scratch("scratch"));
         var view = await IdentitiesAsync(server);
         await CallAsync(server, HttpMethod.Put, "/api/v1/auth", ServerRole.Admin, JsonSerializer(new { allow_pass_through = false, expected_version = (string)view["auth_version"]! }));
 
-        var commits = JsonNode.Parse(await (await CallAsync(server, HttpMethod.Get, "/api/v1/config/history", ServerRole.Admin)).Content.ReadAsStringAsync())!["commits"]!.AsArray();
-        Assert.Equal(["Set pass-through off", "Configuration as found"], commits.Select(c => (string)c!["message"]!).ToList());
-        Assert.Equal("Ada", (string)commits[0]!["author"]!);
+        // the change is recorded in the local copy, in the person's name, with the file's new text for the console to take
+        var copy = JsonNode.Parse(await (await CallAsync(server, HttpMethod.Get, "/api/v1/config/copy", ServerRole.Admin)).Content.ReadAsStringAsync())!;
+        Assert.Null(copy["held"]);
+        var change = copy["changes"]!.AsArray().Single(c => (string)c!["message"]! == "Set pass-through off")!;
+        Assert.Equal("Ada", (string)change["author"]!["name"]!);
+        Assert.Equal(["gateway/auth.yaml"], change["paths"]!.AsArray().Select(p => (string)p!).ToList());
+        Assert.Contains("allowPassThrough: false", (string)copy["files"]!["gateway/auth.yaml"]!);
 
-        // the first commit holds the files as they were found, with the secrets in them masked
-        var initial = JsonNode.Parse(await (await CallAsync(server, HttpMethod.Get, $"/api/v1/config/history/{(string)commits[1]!["sha"]!}", ServerRole.Admin)).Content.ReadAsStringAsync())!;
-        var auth = initial["changes"]!.AsArray().Single(c => ((string)c!["path"]!).EndsWith("auth.yaml"))!;
-        Assert.Equal("added", (string)auth["kind"]!);
-        Assert.Contains("signingKey: ********", (string)auth["after"]!);
-        Assert.DoesNotContain(Sentinel, initial.ToJsonString());
+        // the Gateway keeps no history of its own: the console's repository has it
+        Assert.Equal(HttpStatusCode.NotFound, (await CallAsync(server, HttpMethod.Get, "/api/v1/config/history", ServerRole.Admin)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await CallAsync(server, HttpMethod.Get, "/api/v1/config/copy", ServerRole.Viewer)).StatusCode);
+    }
 
-        // the change adds an entry; the hash of the new password is not in the diff either
-        var change = JsonNode.Parse(await (await CallAsync(server, HttpMethod.Get, $"/api/v1/config/history/{(string)commits[0]!["sha"]!}", ServerRole.Admin)).Content.ReadAsStringAsync())!;
-        var modified = change["changes"]!.AsArray().Single()!;
-        Assert.Equal("modified", (string)modified["kind"]!);
-        Assert.DoesNotContain(Sentinel, change.ToJsonString());
-        Assert.Contains("allowPassThrough: false", (string)modified["after"]!);
-        Assert.DoesNotContain("allowPassThrough", (string)modified["before"]!);
+    [Fact]
+    public async Task A_part_the_console_sends_is_put_in_place_and_reloaded_and_one_the_Gateway_cannot_run_from_is_refused()
+    {
+        await StartAsync();
+        var server = await PairAsync();
+        var read = JsonNode.Parse(await (await CallAsync(server, HttpMethod.Get, "/api/v1/config/copy", ServerRole.Admin)).Content.ReadAsStringAsync())!;
+        var files = read["files"]!.AsObject().Where(f => f.Value is not null).ToDictionary(f => f.Key, f => (string)f.Value!, StringComparer.Ordinal);
+        files["connections/sent.yaml"] = Scratch("sent");
 
-        Assert.Equal(HttpStatusCode.NotFound, (await CallAsync(server, HttpMethod.Get, "/api/v1/config/history/0000000", ServerRole.Admin)).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await CallAsync(server, HttpMethod.Get, "/api/v1/config/history/not-a-sha", ServerRole.Admin)).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await CallAsync(server, HttpMethod.Get, "/api/v1/config/history", ServerRole.Viewer)).StatusCode);
+        var sent = await CallAsync(server, HttpMethod.Put, "/api/v1/config/copy", ServerRole.Admin, JsonSerializer(new
+        {
+            commit = "abcdef1234567890abcdef1234567890abcdef12", digest = DbDataKit.Config.Git.LocalConfigCopy.Digest(files), basis = (string)read["local_digest"]!, from = "console-a", files,
+        }));
+        var answer = JsonNode.Parse(await sent.Content.ReadAsStringAsync())!;
+        Assert.True(sent.StatusCode == HttpStatusCode.OK, answer.ToJsonString());
+        Assert.Equal("abcdef1234567890abcdef1234567890abcdef12", (string)answer["held"]!["commit"]!);
+        Assert.Empty(answer["unrecorded"]!.AsArray());
+        var listed = JsonNode.Parse(await (await CallAsync(server, HttpMethod.Get, "/api/v1/data-sources", ServerRole.Admin)).Content.ReadAsStringAsync())!;
+        Assert.Contains(listed["data_sources"]!.AsArray(), d => (string)d!["name"]! == "sent");
+        Assert.Contains(ConfigTestSupport.AuditEntries(dataDirectory).Select(e => e.ToJsonString()), e => e.Contains("config.copy.apply", StringComparison.Ordinal) && e.Contains("abcdef12", StringComparison.Ordinal));
+
+        // a server.yaml the Gateway cannot read is refused, naming the file, and nothing is written
+        var broken = new Dictionary<string, string>(files) { ["server.yaml"] = "schemaVersion: 2\nnotASetting: 1\n" };
+        var refused = await CallAsync(server, HttpMethod.Put, "/api/v1/config/copy", ServerRole.Admin, JsonSerializer(new
+        {
+            commit = "bbbbbbb1234567890abcdef1234567890abcdef1", digest = DbDataKit.Config.Git.LocalConfigCopy.Digest(broken), basis = (string)answer["local_digest"]!, files = broken,
+        }));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, refused.StatusCode);
+        Assert.Contains("server.yaml", await refused.Content.ReadAsStringAsync());
+        Assert.DoesNotContain("notASetting", File.ReadAllText(Path.Combine(ConfigDirectory, "server.yaml")));
     }
 }

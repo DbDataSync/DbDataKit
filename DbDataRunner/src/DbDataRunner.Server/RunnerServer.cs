@@ -28,12 +28,15 @@ public static class RunnerServer
     public static string Version { get; } =
         (typeof(RunnerServer).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "0.0.0").Split('+')[0];
 
-    public static X509Certificate2 Certificate(string directory) => DirectoryCertificate.Load(RunnerSettings.VolumeOf(directory), new RunnerSecretStore(directory).Open);
+    /// <summary>The server's certificate, made when there is none; one that is due is renewed once the server runs (by its console, or by itself when no console is paired).</summary>
+    public static X509Certificate2 Certificate(string directory) => DirectoryCertificate.Load(RunnerSettings.VolumeOf(directory), new RunnerSecretStore(directory).Open, renewWhenDue: false);
 
     /// <summary>The server's instance id, made the first time and kept in its state database.</summary>
     /// <summary>
     /// The join step of the start: joins the console a <c>join-request.yaml</c> in the server's directory names, while the server listens, so it answers
-    /// the console's callback. The Runner's own group is sent when it is not the default one. The group's key the console hands over is kept in the instance's own store.
+    /// the console's callback. The Runner's own group is sent when it is not the default one, and the group's key when the instance holds it, so a
+    /// console without the key takes the group's own, with the group's check value, so the console refuses the join when its copy of the key does not open
+    /// the group's state. The group's key the console hands over is checked against that value before it is kept in the instance's own store.
     /// </summary>
     public static async Task JoinAsync(WebApplication app, RunnerSettings settings, X509Certificate2 certificate, StateDatabase state, CancellationToken ct)
     {
@@ -41,7 +44,8 @@ public static class RunnerServer
         {
             await ServerJoin.RunAsync(settings.Directory,
                 () => new JoiningServer("runner", InstanceId(state), System.Net.Dns.GetHostName(), ServerJoin.AddressFor(settings.Listen),
-                    PairingProof.CertificateFingerprint(certificate), ConsoleSigningKey.Generate(), settings.Group == RunnerState.DefaultGroup ? null : settings.Group),
+                    PairingProof.CertificateFingerprint(certificate), ConsoleSigningKey.Generate(), settings.Group == RunnerState.DefaultGroup ? null : settings.Group,
+                    GroupKey: app.Services.GetRequiredService<RunnerGroupSecrets>().HeldKey, GroupCheck: app.Services.GetRequiredService<RunnerGroupSecrets>().Key.CheckValue),
                 app.Services.GetRequiredService<PendingJoins>(), new PairingFiles(settings.ServerYaml, Group: state).Clients(), new JoinedConsoles(new GroupSettings(state)), ct,
                 // the group's key, made by the console and handed over in the join's answer: every instance of the group resolves the logins sent to any of them
                 keep: joined => { if (joined.GroupKey is { } key) app.Services.GetRequiredService<RunnerGroupSecrets>().Key.Join(key); },
@@ -76,7 +80,7 @@ public static class RunnerServer
     }
 
     /// <summary>What this runner's report of what restoring it depends on is built from (<c>GET /api/v1/recovery</c>).</summary>
-    private static DbDataKit.Recovery.RecoverySources RecoverySources(RunnerSettings settings, string instanceId, X509Certificate2 certificate, StateDatabase state, RunnerGroupSecrets groupSecrets)
+    private static DbDataKit.Recovery.RecoverySources RecoverySources(RunnerSettings settings, string instanceId, ManagementCertificate management, StateDatabase state, RunnerGroupSecrets groupSecrets)
     {
         var resolved = settings.State is null ? RunnerState.Resolve(settings.Directory) : null;
         return new DbDataKit.Recovery.RecoverySources
@@ -89,7 +93,7 @@ public static class RunnerServer
             Volume = settings.Volume,
             SettingsFile = settings.ServerYaml,
             Listen = [.. (settings.ListenAll.Count > 0 ? settings.ListenAll : [settings.Listen]).Select(u => u.ToString())],
-            Certificates = [new("its certificate", Path.Combine(settings.Volume, DbDataKit.Hosting.Certificates.DirectoryCertificate.PfxFileName), () => certificate)],
+            Certificates = [new("its certificate", Path.Combine(settings.Volume, DbDataKit.Hosting.Certificates.DirectoryCertificate.PfxFileName), () => management.Current)],
             State = settings.State ?? resolved!.Settings,
             StateFrom = settings.State is null ? resolved!.Sources.Connection.ToString() : $"file {settings.ServerYaml}",
             StateDatabase = state,
@@ -156,7 +160,8 @@ public static class RunnerServer
         };
         var files = new PairingFiles(settings.ServerYaml, Group: state);
         var clients = files.Clients();
-        var fingerprint = PairingProof.CertificateFingerprint(certificate);
+        // the certificate the console pins, renewed in place: by the console once one is paired, by the server itself until then
+        var management = DirectoryCertificate.Manage(settings.Volume, secretStore.Open, certificate, log);
 
         var builder = WebApplication.CreateSlimBuilder();
         builder.Logging.ClearProviders();
@@ -178,8 +183,10 @@ public static class RunnerServer
         builder.WebHost.ConfigureKestrel(o =>
         {
             foreach (var each in settings.ListenAll.Count > 0 ? settings.ListenAll : [settings.Listen])
-                o.Listen(DbDataKit.Hosting.Startup.ListenPorts.AddressOf(each), each.Port, listen => listen.UseHttps(certificate));
+                o.Listen(DbDataKit.Hosting.Startup.ListenPorts.AddressOf(each), each.Port, listen => listen.UseHttps(management.Served));
         });
+        builder.Services.AddSingleton<IHostedService>(sp => new ManagementCertificateUpkeep(management, () => !clients.All().Any(c => c.Kind == ClientKind.Console),
+            sp.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataRunner.Certificate")));
 
         // the joins this server is waiting on, which the console's callback confirms during the join step of its start
         builder.Services.AddSingleton<PendingJoins>();
@@ -198,7 +205,7 @@ public static class RunnerServer
         app.UseManagementApiVersion();
         app.UseDbDataPipeline();
         app.MapDbDataEndpoints();
-        app.MapPairing(new PairingService(instanceId, fingerprint, clients, files.Codes()));
+        app.MapPairing(new PairingService(instanceId, () => PairingProof.CertificateFingerprint(management.Current!), clients, files.Codes()));
         app.AnnounceToConsole(RunnerSettings.Product, instanceId, settings.Listen.Port, clients, files.Codes());
         app.MapKeyRotation(new KeyRotationService(instanceId, clients, new MemoryReplayCache()));
         app.MapJoinCallback(app.Services.GetRequiredService<PendingJoins>());
@@ -213,9 +220,15 @@ public static class RunnerServer
             work: () => app.Services.GetRequiredService<RunnerEngine>().RunningCount);
         app.UseMaintenance(maintenance, context => context.ManagementTokenOrNull() is { } token && ManagementAuthorization.Authorize(token, ServerRole.Admin).Allowed);
         app.MapState(StateApi(settings, instanceId, maintenance, state));
-        app.MapCertificateStatus(() => certificate);   // days left and subject, for the console's Monitoring (UI10)
+        // days left and subject for the console's Monitoring, and the calls the console renews the certificate with; each change is in the runner's audit
+        var certificateAudit = new AuditLog(state, RunnerState.ServiceId);
+        app.MapManagementCertificate(management, new JoinedConsoles(new GroupSettings(state)), audit: (context, verb, outcome, detail) =>
+        {
+            var actor = RunnerCallers.TokenResolver(context).Actor;
+            certificateAudit.Record(new AuditEvent("person", actor.Id, verb, outcome, ViaKind: actor.ViaKind, ViaId: actor.ViaId, TargetKind: "instance", TargetId: instanceId, Detail: detail));
+        });
         // what restoring this runner depends on: its folders, keys, configuration and state, for the console's restore screens
-        app.MapRecoveryReport(() => RecoverySources(settings, instanceId, certificate, state, groupSecrets));
+        app.MapRecoveryReport(() => RecoverySources(settings, instanceId, management, state, groupSecrets));
         // the management audit: the upgrade calls and the operations below, in the state
         var audit = DbDataKit.State.Api.StateAuditLog.Management(state, RunnerState.ServiceId, (message, ex) => log(ex is null ? message : $"{message} {ex}"));
         // the server upgrades itself when the console says so (plan 24a UC09)
@@ -264,6 +277,12 @@ public static class RunnerServer
                 catch (DbDataKit.Outbound.OutboundRefusedException ex) { return ex.Message; }
             },
             changed: connectionChecks.Run);
+        // the connections/ folder of the volume is the runner's local copy of its part of the console's configuration: the console reads it and puts its part in place
+        // every instance of a group follows the part the console put in place at one of them, through the group's state
+        var configCopy = RunnerConfigCopyApi.Open(settings.Volume);
+        var groupCopy = RunnerConfigCopyApi.Group(configCopy, state, $"{Environment.MachineName} {settings.Volume}", connectionChecks.Run);
+        RunnerConfigCopyApi.Map(app, configCopy, state, RunnerCallers.TokenResolver, changed: connectionChecks.Run, group: groupCopy);
+        app.Lifetime.ApplicationStarted.Register(() => RunnerConfigCopyApi.Follow(groupCopy, log, app.Lifetime.ApplicationStopping));
         // the outbound list on the settings screen: read by a viewer; changed by an administrator, who confirms a list that cuts off a connection; kept in the group's state and used at once
         OutboundApi.Map(app, "/api/v1", outbound, new OutboundApiOptions
         {

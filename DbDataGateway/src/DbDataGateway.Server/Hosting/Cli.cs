@@ -49,6 +49,7 @@ public static class Cli
         ExportCommand.Noun(),
         ConfigNoun(),
         StateNoun(),
+        GroupKeyNoun(),
         QueryNoun(),
         DbDataKit.Semantic.Cli.SemanticNoun.Create(GatewaySemanticSession.ConnectAsync, GatewaySemanticSession.Options, GatewaySemanticSession.Flags, GatewaySemanticSession.Usage),
         LineageCommand.Noun(),
@@ -125,6 +126,12 @@ public static class Cli
         var dataDirectory = GatewayConfigFile.ResolveDataDirectory(hostArgs);
         var service = DbDataKit.Hosting.Startup.SuiteServices.Gateway;
         var (result, app) = await StartAsync(hostArgs, skipFlag, dataDirectory, service, context);
+        if (!result.Succeeded && result.Error is OperationCanceledException && context.Cancellation.IsCancellationRequested)
+        {
+            // a stop asked for while the modules were still starting is a stop, not a failed start
+            if (app is not null) await app.DisposeAsync();
+            return CliExit.Ok;
+        }
         if (!result.Succeeded)
         {
             // invalid configuration keeps its documented exit code; its message names the key paths and sources, never a secret value
@@ -241,6 +248,22 @@ public static class Cli
     /// The shared <c>state show|test|grants|init</c> verbs over the gateway's state: the <c>state:</c> section of its <c>server.yaml</c> (and the environment variables that override it), where <c>state init</c> writes it, the file <c>state.db</c> in its data directory (<c>--repo</c> names it, as for the pairing verbs), the
     /// modules and the default group it opens them with, and a password that is a secret reference looked up as the server looks it up.
     /// </summary>
+    /// <summary>
+    /// <c>group-key show|reset</c> over the group's key (<see cref="State.GroupSessionKey"/>), opened as an instance that joins a console opens it, so
+    /// neither verb makes a key. A reset also removes the sessions and the identity home's signing keys, which the key protected too.
+    /// </summary>
+    private static Noun GroupKeyNoun() => DbDataKit.Web.Trust.GroupKeyCommand.Create(new DbDataKit.Web.Trust.GroupKeyCommandOptions(Program, ["repo"], "[--repo <data directory>]",
+        args =>
+        {
+            var directory = args.Get("repo") is { Length: > 0 } repo ? Path.GetFullPath(repo) : null;
+            var options = GatewayConfiguration.LoadOptions(directory);
+            if (directory is not null) options.DataDirectory = directory;
+            return new DbDataKit.Web.Trust.GroupKey(IdentityCommand.OpenState(options), () => DbDataGateway.Server.Secrets.SecretsRuntime.OpenStore(options), State.GroupSessionKey.JoinSpec);
+        },
+        State.GroupSessionKey.Discard,
+        (args, outcome, detail) => new DbDataKit.State.AuditLog(IdentityCommand.Open(args), State.GatewayState.ServiceId).Record(new DbDataKit.State.AuditEvent("person", "local:" + Environment.UserName,
+            DbDataKit.Web.Trust.GroupKeyCommand.ResetVerb, outcome, ViaKind: "command", TargetKind: "group", Detail: System.Text.Json.JsonSerializer.Serialize(detail)))));
+
     private static Noun StateNoun() => DbDataKit.State.Cli.StateVerbs.Create(new DbDataKit.State.Cli.StateVerbContext(
         Program, "the gateway",
         args =>
@@ -320,6 +343,7 @@ public static class Cli
         Secret("check", "Whether each reference resolves (every one in the settings when none is named)", EffectClass.OfflineOnly, "[<reference> ...]"),
         Secret("rotate-key", "Re-encrypt every secret under a new key", EffectClass.RepoFilesOnly, ""),
         Secret("export", "Write every secret to a file under a passphrase", EffectClass.OfflineOnly, "<file> [--prefix <prefix>] [--passphrase-stdin]"),
+        Secret("rewrap-keys", "Write the data keys again under the key ring's protection as it is now, after the host's master key was rotated", EffectClass.RepoFilesOnly, ""),
         Secret("import", "Read secrets from an export file", EffectClass.RepoFilesOnly, "<file> [--overwrite] [--passphrase-stdin]"),
         Secret("protect", "An inline, encrypted dpapi: reference for one value (Windows, machine scope)", EffectClass.OfflineOnly, "[--stdin]"),
     ]);

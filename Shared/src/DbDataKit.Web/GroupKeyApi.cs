@@ -12,8 +12,11 @@ namespace DbDataKit.Web.Trust;
 /// <item><c>PUT {prefix}/group/key</c>, body <c>{"key": "..."}</c> (administrator): the key is checked against the group's check value (the first key the group is given becomes its key) and kept in the instance's own store. 200
 /// <c>{"secret", "already"}</c>; 400 for a text that is not a key; 409 for a key that is not the group's (nothing kept); 503 when the instance cannot keep a secret.</item>
 /// <item><c>GET {prefix}/group/key</c> (viewer): <c>{"secret", "held", "group_has_key"}</c>: whether this instance holds the key and whether the group has one at all. Never the key.</item>
+/// <item><c>POST {prefix}/group/key/send</c> (administrator): <c>{"secret", "key"}</c>, the group's key, for the console to take in place of a copy that is lost or does not open the group's state
+/// (<c>dbdatakit-console group-key take</c>). 409 when this instance does not hold a key that opens the group's check value, so only the group's key ever leaves.</item>
 /// </list>
-/// The key is read from the body and handed to the store, nowhere else: it is not in the audit, a log line, an answer or an error. Each call that changes something, and each refusal, is told to <c>audit</c> with the outcome and
+/// Design: docs/configuration.md#the-group-keys
+/// The key is read from the body and handed to the store, nowhere else; the one answer that carries it is the send's: it is not in the audit, a log line or an error. Each call that changes something, and each refusal, is told to <c>audit</c> with the outcome and
 /// words, never the key.
 /// </summary>
 public static class GroupKeyApi
@@ -39,6 +42,17 @@ public static class GroupKeyApi
             if (!allowed(context, ServerRole.Viewer)) return Error(403, "This needs the viewer role.");
             var group = key();
             return Results.Json(new JsonObject { ["secret"] = group.Secret, ["held"] = held?.Invoke() ?? group.Held, ["group_has_key"] = group.GroupHasKey });
+        });
+
+        app.MapPost(path + "/send", (HttpContext context) =>
+        {
+            if (!allowed(context, ServerRole.Admin))
+            {
+                audit(context, "refused", new { status = 403, reason = "the role is not enough", sent = false });
+                return Error(403, "This needs the admin role.");
+            }
+            var (status, body) = Send(key(), (outcome, detail) => audit(context, outcome, detail));
+            return Results.Json(body, statusCode: status);
         });
 
         app.MapPut(path, async (HttpContext context) =>
@@ -84,6 +98,25 @@ public static class GroupKeyApi
                 return Error(503, $"This instance cannot keep the group's key: {ex.Message}");
             }
         });
+    }
+
+    /// <summary>
+    /// The answer to the console's <c>POST {prefix}/group/key/send</c>: 200 <c>{"secret", "key"}</c> when this instance holds the group's key (checked against the group's check value), 409 naming the
+    /// secret otherwise. What happened goes to <paramref name="audit"/>, never the key.
+    /// </summary>
+    public static (int Status, JsonObject Body) Send(GroupKey group, Action<string, object> audit)
+    {
+        try
+        {
+            var key = group.Send();
+            audit("ok", new { sent = true });
+            return (200, new JsonObject { ["secret"] = group.Secret, ["key"] = key });
+        }
+        catch (GroupKeyException ex)
+        {
+            audit("refused", new { status = 409, reason = ex.Message });
+            return (409, new JsonObject { ["error"] = $"This instance does not hold a key that opens the group's state, so it has none to send: {ex.Message}" });
+        }
     }
 
     private static IResult Error(int status, string message) => Results.Json(new { error = message }, statusCode: status);

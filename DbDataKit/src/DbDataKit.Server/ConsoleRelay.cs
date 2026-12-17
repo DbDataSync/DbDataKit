@@ -25,6 +25,12 @@ public sealed class ConsoleRelay(ConsoleInstances instances, ConsoleKeyStore key
 
     public const string Prefix = "/relay";
 
+    /// <summary>
+    /// Raised after a relayed call that may have changed something on a server (any method but GET and HEAD) succeeded, with the server: the server may
+    /// have recorded a change of its configuration that the console takes into the central repository (<see cref="ConsoleConfigDistribution"/>).
+    /// </summary>
+    public event Action<RegisteredInstance>? Wrote;
+
     private static readonly string[] ForwardedRequestHeaders = ["Accept", "Accept-Language", "If-Match", "If-None-Match", "Content-Type"];
     private static readonly string[] ForwardedResponseHeaders = ["ETag", "Content-Disposition", "Cache-Control", "Last-Modified", "Location", "Content-Security-Policy", "X-Content-Type-Options", "Referrer-Policy"];   // the last three are a Workspace preview's: a built app is shown in a sandbox the server describes
 
@@ -322,6 +328,11 @@ public sealed class ConsoleRelay(ConsoleInstances instances, ConsoleKeyStore key
                 if (response.Headers.TryGetValues(name, out var values) || response.Content.Headers.TryGetValues(name, out values)) context.Response.Headers[name] = values.ToArray();
             if (response.Content.Headers.ContentType is { } contentType) context.Response.ContentType = contentType.ToString();
             await response.Content.CopyToAsync(context.Response.Body, context.RequestAborted);
+            if (response.IsSuccessStatusCode && !HttpMethods.IsGet(context.Request.Method) && !HttpMethods.IsHead(context.Request.Method))
+            {
+                try { Wrote?.Invoke(instance); }
+                catch (Exception ex) { log.LogWarning(ex, "A listener of a change relayed to {Server} failed; the change is made", instance.Name); }
+            }
         }
         catch (IncompatibleServerException ex)
         {
@@ -344,7 +355,7 @@ public sealed class ConsoleRelay(ConsoleInstances instances, ConsoleKeyStore key
         upstream.Options.SetRequestHeader(ManagementAuthentication.TokenHeader, token);
         upstream.Options.SetRequestHeader(ManagementApi.VersionHeader, ManagementApi.Version.ToString(System.Globalization.CultureInfo.InvariantCulture));
         upstream.Options.RemoteCertificateValidationCallback = (_, certificate, _, _) =>
-            certificate is not null && string.Equals(PairingProof.CertificateFingerprint(certificate), instance.CertificateFingerprint, StringComparison.Ordinal);
+            certificate is not null && instance.Fingerprints.Contains(PairingProof.CertificateFingerprint(certificate), StringComparer.Ordinal);
         foreach (var protocol in context.WebSockets.WebSocketRequestedProtocols) upstream.Options.AddSubProtocol(protocol);
 
         var address = new UriBuilder(new Uri(instance.Url, path + context.Request.QueryString)) { Scheme = "wss" }.Uri;
@@ -382,9 +393,14 @@ public sealed class ConsoleRelay(ConsoleInstances instances, ConsoleKeyStore key
         }
     }
 
-    private HttpClient ClientFor(RegisteredInstance instance, RelayCall kind = RelayCall.Call) =>
-        _clients.GetOrAdd(kind == RelayCall.Call ? instance.CertificateFingerprint : kind + ":" + instance.CertificateFingerprint,
-            _ => new HttpClient(PairingClient.Pinned(instance.CertificateFingerprint)) { Timeout = kind switch { RelayCall.Upload => _timeouts.Upload, _ => _timeouts.Call } });
+    /// <summary>A client pinned to the server's trust list, kept per list: a certificate added to the list makes a new client, which accepts the old and the new.</summary>
+    private HttpClient ClientFor(RegisteredInstance instance, RelayCall kind = RelayCall.Call)
+    {
+        var trusted = instance.Fingerprints;
+        var key = string.Join(',', trusted.Order(StringComparer.Ordinal));
+        return _clients.GetOrAdd(kind == RelayCall.Call ? key : kind + ":" + key,
+            _ => new HttpClient(PairingClient.Pinned(trusted)) { Timeout = kind switch { RelayCall.Upload => _timeouts.Upload, _ => _timeouts.Call } });
+    }
 
     private enum RelayCall { Call, Upload }
 

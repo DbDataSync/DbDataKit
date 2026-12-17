@@ -180,4 +180,18 @@ public class CredentialKeyDetectorTests
     [InlineData("account_key", true)]
     public void PropertyKey_Rules(string key, bool expected) =>
         Assert.Equal(expected, CredentialKeyDetector.IsCredentialPropertyKey(key));
+
+    [Fact]
+    public void A_yaml_text_is_searched_for_credential_keys_holding_a_literal_value_in_block_and_flow_mappings()
+    {
+        const string text = "schemaVersion: 2\n" +
+            "tls: { mode: pfx, certificatePassword: 'hunter2' }\n" +
+            "auth:\n  jwt:\n    signingKey: abc123\n" +
+            "connection: { auth: { mode: sql, user: u, password_secret: env:DB_PASSWORD } }\n" +
+            "secrets: { requireReferencedSecrets: true }\n" +
+            "other:\n  password: secret:dbdatakit:x\n  token: \n  pwd: 42\n";
+        var found = CredentialKeyDetector.FindInYaml(text);
+        Assert.Equal([("certificatePassword", 2), ("signingKey", 5)], found);
+        Assert.Empty(CredentialKeyDetector.FindInYaml(null));
+    }
 }

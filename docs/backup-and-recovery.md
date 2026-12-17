@@ -60,6 +60,9 @@ $ sudo dbdatakit key export /root/dbdatakit-master.yaml        # asks for a pass
 $ sudo dbdatakit key import /root/dbdatakit-master.yaml        # on the new machine, before its services start
 ```
 
+Export it again after each `dbdatakit key rotate`: the rotation deletes the old master key, and an export made before it no longer opens the
+services' key rings ([host-service.md](host-service.md#rotating-the-master-key)).
+
 On a service installed without the host, back up the service's own key ring, run as the account that owns the service's folder:
 
 ```

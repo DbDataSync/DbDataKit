@@ -38,7 +38,7 @@ public static class CertCli
         if (tls.Mode == TlsMode.Store)
             return StoreMode(rest, tls, console, time);
 
-        var setup = CertificateProvider.CreateSetup(tls, dataDirectory, serviceName, () => DbDataGateway.Server.Secrets.SecretsRuntime.OpenStore(options, dataDirectory), time, log: console.Out.WriteLine);
+        var setup = GatewayTls.CreateSetup(tls, dataDirectory, serviceName, () => DbDataGateway.Server.Secrets.SecretsRuntime.OpenStore(options, dataDirectory), time);
         var command = new CertCommand(setup.Options, setup.Secrets, setup.Provider, time);
 
         switch (verb)
@@ -51,7 +51,7 @@ public static class CertCli
                 if (directory is not null && !Directory.Exists(directory))
                     DbDataKit.Security.Acl.AclHelper.EnsureRestrictedDirectory(directory, GatewayAcl.KeyFileIdentities(serviceName));
                 int rc = command.Execute(rest.ToArray(), console);
-                if (rc == 0) console.Out.WriteLine("A running gateway picks up the new certificate within hours, or at its next start.");
+                if (rc == 0) console.Out.WriteLine("A running gateway serves the new certificate from its next start, and a console that trusts only the old one has to pair with it again. A gateway that joined a console needs no renew: the console renews its certificate.");
                 return rc;
 
             default:
@@ -85,7 +85,7 @@ public static class CertCli
         {
             using var cert = X509CertificateLoader.LoadPkcs12FromFile(tls.CertificatePath, tls.CertificatePassword, X509KeyStorageFlags.EphemeralKeySet);
             Describe(cert, console, time);
-            return verb == "check" && CertificateProvider.NeedsRotation(cert, time) ? ExitCodes.Failure : ExitCodes.Ok;
+            return verb == "check" && GatewayTls.NeedsRotation(cert, time) ? ExitCodes.Failure : ExitCodes.Ok;
         }
         catch (Exception ex) when (ex is CryptographicException or IOException)
         {
@@ -111,9 +111,9 @@ public static class CertCli
 
         try
         {
-            using var cert = CertificateProvider.LoadFromStore(tls);
+            using var cert = GatewayTls.LoadFromStore(tls);
             Describe(cert, console, time);
-            return verb == "check" && CertificateProvider.NeedsRotation(cert, time) ? ExitCodes.Failure : ExitCodes.Ok;
+            return verb == "check" && GatewayTls.NeedsRotation(cert, time) ? ExitCodes.Failure : ExitCodes.Ok;
         }
         catch (Exception ex) when (ex is InvalidOperationException or CryptographicException)
         {
@@ -124,7 +124,7 @@ public static class CertCli
 
     private static void Describe(X509Certificate2 cert, IConsole console, TimeProvider? time)
     {
-        var status = CertificateExpiry.Evaluate(cert, (time ?? TimeProvider.System).GetUtcNow(), CertificateProvider.RenewBeforeDays);
+        var status = CertificateExpiry.Evaluate(cert, (time ?? TimeProvider.System).GetUtcNow(), GatewayTls.RenewBeforeDays);
         console.Out.WriteLine($"Subject:    {cert.Subject}");
         console.Out.WriteLine($"Thumbprint: {status.Thumbprint}");
         console.Out.WriteLine($"Expires:    {status.NotAfter:u} ({status.DaysRemaining} day(s)) - {status.State}");

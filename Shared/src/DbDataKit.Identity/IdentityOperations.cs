@@ -22,7 +22,9 @@ public sealed record IdentityPeople(IReadOnlyList<IdentityPerson> People);
 
 public sealed record PersonInviteInput(
     [property: Description("The address of the person invited.")] string Email,
-    [property: Description("admin or viewer; viewer when left out.")] string? Role = null);
+    [property: Description("admin or viewer; viewer when left out.")] string? Role = null,
+    [property: Description("An app the person gets the role in when they redeem the invitation, such as console.")] string? App = null,
+    [property: Description("A server's instance id the person gets the role on when they redeem the invitation.")] string? Server = null);
 
 /// <summary>An invitation: its link holds the code, so it is given once.</summary>
 public sealed record IdentityInvite(string Url, string Expires, string Role);
@@ -311,7 +313,12 @@ public sealed class IdentityOperations(StateDatabase state, string publicUrl, Ac
     {
         var email = Required(input.Email, "An invitation is for an address: give \"email\".");
         if (!Enum.TryParse<UserRole>(Blank(input.Role) ?? nameof(UserRole.Viewer), ignoreCase: true, out var role)) throw new OperationFailedException("The role is admin or viewer.");
-        var minted = Stored(() => new IdentityInviteStore(state).Create(role, null, createdByUserId: null, email: email));
+        // the role in an app or on a server is given when the person redeems the invitation, since the account is made only then
+        var roles = new[] { role.ToString().ToLowerInvariant() };
+        List<InviteGrant> grants = [];
+        if (Blank(input.App) is { } app) grants.Add(new InviteGrant(app, null, roles));
+        if (Blank(input.Server) is { } server) grants.Add(new InviteGrant(null, server, roles));
+        var minted = Stored(() => new IdentityInviteStore(state).Create(role, null, createdByUserId: null, lifetime: null, email: email, grants));
         // the code goes in the fragment, which a browser never sends to a server and an access log never records
         return new IdentityInvite($"{publicUrl.TrimEnd('/')}{IdentityHome.InvitePath}#{minted.Code}", Utc(minted.Invite.ExpiresAtUtc), role.ToString());
     }

@@ -56,7 +56,7 @@ test('first run: invitation, passkey, sign-in, users, servers', async ({ page, c
   await expect(page.getByTestId('users-page')).toBeVisible()
   const row = page.getByTestId('user-row-Ada Lovelace')
   await expect(row).toBeVisible()
-  await expect(row.getByTestId('user-role-select')).toHaveValue('Admin')
+  await expect(row.getByTestId('user-role')).toHaveText('Administrator')
   await expect(row.getByTestId('user-credential')).toHaveCount(1)
 
   // The only administrator cannot be disabled (it would lock everybody out), and the page says why.
@@ -141,10 +141,6 @@ test('first run: invitation, passkey, sign-in, users, servers', async ({ page, c
   await page.getByTestId('rail-activity').click()
   await expect(page.getByTestId('gateway-activity')).toBeVisible()
   await expect(page.getByTestId('lockouts-table')).toContainText('Nobody is locked out.')
-
-  // The mapping made above is a commit by the person who made it.
-  await page.getByTestId('rail-config').click()
-  await expect(page.getByTestId('commits-table').locator('[data-testid^="commit-"]').first()).toBeVisible()
 
   await page.getByTestId('rail-instances').click()
 

@@ -1147,6 +1147,43 @@ into the files under it and it could crash. The new files take effect at the pro
 - **Changed: a Gateway group's shared secret store also keeps the Gateway's Kerberos accounts** (`dbdatakit:gateway:kerberos:...`), so every
   instance of the group signs in as an account entered once. What to do: nothing.
 
+## The host's master key rotates, and a group key lost everywhere can be reset
+
+- **New: `dbdatakit key rotate` replaces the host's master key.** It writes each service's key ring again under the new key, one service at a
+  time, and deletes the old key when every service is done. A rotation that stops halfway leaves every key ring readable, and the same command
+  finishes it. `dbdatakit status` shows when the key was last rotated or that a rotation has not finished. What to do: export the key again after a
+  rotation (`dbdatakit key export <file>`); an earlier export no longer opens the key rings. docs/host-service.md, "Rotating the master key".
+- **New: the secret verb `rewrap-keys`** writes every key of a service's key ring again under the ring's current protection. The host runs it in
+  each service's container during a rotation. What to do: nothing.
+- **Changed: a join fails when the console's copy of a group's key and the group disagree.** A joining Runner or Gateway instance sends the key it
+  holds and its group's check value. The console refuses the join, before the token is spent, when its copy does not open the group's state or the
+  instance holds another key, and its copy stays as it is. The instance also checks the key it is handed and keeps nothing on a mismatch. A join no
+  longer replaces the console's copy. What to do: when a join is refused this way, take the key from an instance that holds it (below), then run
+  the join command again.
+- **New: `dbdatakit-console group-key take <server> [--from <instance address> --code <code>]`**, the Take the group's key button on the Servers
+  page, and the agent tool `group_key_take`. The instance sends the key it holds, only when it opens the group's state, and the console keeps it in
+  place of its copy. Each take is audited as `server.group.key.take`, never with the key. docs/configuration.md, "The group keys".
+- **New: `group-key show` and `group-key reset --yes` on the Runner and the Gateway.** `show` says whether the instance and the group hold a key.
+  `reset --yes` is the way back when the key is lost on every instance and in the console: it removes what the lost key protected (on a Runner, the
+  logins sent to the group; on a Gateway, also the sessions, the identity home's signing keys and the mask key) and the group's check value, so the
+  next join gives the group a new key. What to do: send the logins and secrets again after a reset. docs/configuration.md, "The group keys".
+
+## The console renews every server's management certificate without breaking the link
+
+- **The console renews the self-signed management certificate of every server that joined it, and its own, and a renewal keeps every link.**
+  Inside the 30 days before a certificate ends, on a weekday between 09:00 and 16:00 of the console's clock (at any hour inside the last 7 days),
+  the console asks the server for its next certificate, lists it, tells the server to serve it and checks the new one answers. `instances.yaml`
+  lists each server's certificates under `certificates:` in place of the one `fingerprint:`, and a server keeps a list of the console's certificates.
+  A server that has joined a console no longer renews its own certificate; one that has not joined renews it at its start and while it runs. The
+  Servers page shows each server's certificate end, last renewal, listed fingerprints and a warning when it is due and not renewed. The
+  console refuses an `instances.yaml` entry that has the one `fingerprint:`, naming the file and the server, and a server refuses a joined console it
+  kept with one thumbprint, naming the setting `joined-console:<id>`. What to do: after the upgrade, remove the console's `instances.yaml`
+  entries that have `fingerprint:` and join each of those servers again with a new command from the Add a server screen.
+- **The Gateway's self-signed certificate lasts 365 days, like every other service's, and the Gateway's renew call and button are gone.** `POST
+  /api/v1/certificate/renew` answers 404 and the TLS page has no Renew button; the console renews a joined Gateway. `tls.selfSignedValidityDays` is
+  removed, and a `server.yaml` that still sets it stops the Gateway at start with the unknown-key error naming it. What to do: remove
+  `tls.selfSignedValidityDays` from the Gateway's `server.yaml`. `dbdatakit-gateway cert renew` still renews a Gateway that has not joined a console.
+
 ## Every service keeps its management audit in its state
 
 - **Changed: the Runner and the Workspace write their management audit to their state database**, in the `audit` module, as the
@@ -1185,3 +1222,60 @@ into the files under it and it could crash. The new files take effect at the pro
 - **Removed: the configuration migration engine of `DbDataKit.Config`** (`MigrationEngine`, `IConfigMigration`, the codes `DBD-112` and
   `DBD-113`, and the test helpers `GoldenMigration` and `FuzzHelper.ForMigrations`). Nothing used it. A format that changes its shape raises
   its version and refuses the older one, naming the file.
+
+## A certificate's password is read only from the secret store
+
+- **Changed: the services no longer move a password file of an earlier release into their secret store.** The console, the Runner and the Workspace
+  no longer read `tls-pfx-password`, and the Gateway no longer reads `dbdatagateway-selfsigned.pfx.pwd`; the Gateway logs a `.pfx.pwd` file in its
+  data directory as ignored at its start. A certificate whose password is only in such a file cannot be opened, so the service makes a new one.
+  What to do: delete those files. A server whose certificate was made again joins its console again with a new command from the Add a server
+  screen.
+
+## The console signs people in through the Gateway's identity home
+
+- **Changed: the console signs people in through the identity home of the first Gateway that joins it, with nothing set up by hand.** When a
+  Gateway joins or is paired, the console registers itself at the Gateway's home and keeps the client's secret in its own secret store. Its sign-in
+  screen then offers **Sign in with the identity home**. The flags `--identity-home`, `--identity-client`, `--identity-secret-env`,
+  `--identity-app` and `--identity-home-cert` of `dbdatakit-console server run` are gone, and `server run` with one of them stops with `Unexpected:` and its usage. What
+  to do: remove the flags; join the Gateway to the console (`setup invite`, or the host service does it). A console does not sign people in through
+  a home that runs on its own (`dbdatakit-console identity run`).
+- **Changed: the console's own accounts are break-glass administrators only.** They sign in with a passkey of the console and hold the role `admin`,
+  so an administrator can sign in when the Gateway is stopped. `dbdatakit-console user invite --role viewer` (or any role but `admin`), an invitation
+  for another role on the Users screen, and a change of an account's role to another role are refused with a message. What to do: invite everyone else on the
+  **Users** screen, which makes the invitation at the identity home.
+- **Changed: the Users screen edits the people of the identity home.** It lists the home's people with their role on the console, invites a person at
+  the home with a role on the console, and enables or disables them. The console's break-glass administrators are listed below them. A person who
+  signs in through the home is never an account of the console.
+- **Changed: the identity home is on in every Gateway that serves https; `identity.enabled` is refused.** A `server.yaml` with `identity: { enabled:
+  ... }` stops the start with a message naming the file and the setting. Listing `identity` in `modules` changes nothing. A Gateway with `tls.mode:
+  none` does not serve the home. What to do: remove `enabled` from the `identity:` section.
+- **Changed: the Gateway's container publishes its public listener on 7820.** The image sets `DBDATAKIT_Gateway__Public__Listen=https://0.0.0.0:7820`
+  and exposes 7820 and 7821, and the host service publishes both when the Gateway's `publish` line is missing, so people reach the identity home at
+  `https://<machine>:7820/identity`. What to do: open 7820 in the machine's firewall for the people who sign in, or name the ports you want under
+  `publish` in the host's settings.
+
+## The console keeps every server's configuration
+
+- **Changed: the console's configuration repository holds each Gateway's and Runner's configuration, and each server runs from a local copy of its
+  part.** The repository gains a folder `servers/<instance id>/`: a Gateway's whole `config` folder, and a Runner's `connections/` folder. About 10
+  seconds after the console starts, then every minute and after each change, the console takes what each server changed and sends it its part
+  (`GET` and `PUT /api/v1/config/copy` on the server, called by the console as itself). The server checks the part, writes it, reloads and keeps
+  `.config-copy.json` beside the files. When the console is down, the server starts and runs from the files it holds. **History** in the console
+  has a **Servers** card that shows the commit each server holds, which servers are behind, and **Send now**; `GET /api/config/servers` and
+  `POST /api/config/servers/<id>/send` are the same for administrators. What to do: nothing. The first pass after the upgrade commits each server's
+  files in its name ("its configuration as the console first took it in").
+- **Changed: the Gateway no longer commits to its `config` folder.** A change made through the Gateway's management API is recorded in
+  `.config-copy.json` with the person who made it, and the console commits it into its repository in that person's name. The Gateway's
+  **Configuration history** screen and `GET /api/v1/config/history` are gone, and a `config` folder that holds a `.git` folder of an earlier release
+  stops the Gateway's start with a message naming it. The answer of `PUT /api/v1/config/server.yaml` has `recorded` (the id of the recorded change) in place of `commit`. What to do:
+  delete `config/.git` in the Gateway's data folder before starting the new release (copy it elsewhere first to keep the old history), and read
+  the Gateway's history in the console's **History**, under `servers/<instance id>/`. A script that read `commit` from the answer reads `recorded`.
+- **New: a conflict or a secret's value in a server's configuration stops its updates until a person acts.** When a file changed on a server and,
+  differently, in the console's repository since the commit the server holds, or a changed file holds a literal `password`, `certificatePassword`
+  or `signingKey`, the console takes nothing from that server and sends it nothing. The Servers card on **History** shows it in red with the files
+  and commits (never a secret's value), and the console's log, the server's log and the server's `GET /api/v1/config/copy` (`problem`) say the
+  same. **Keep the server's version** and **Keep the console's version** (`POST /api/config/servers/<id>/resolve?keep=server|console`) end a
+  conflict; a secret's value ends when it becomes a reference. What to do: nothing until a server shows one.
+- **New: every instance of a Gateway or Runner group receives its configuration.** The instance the console reaches keeps the part in the group's
+  state, and every other instance takes it within 10 seconds; a Gateway instance keeps its own listen addresses. The Servers card shows a group's
+  instances and how many are behind. What to do: nothing.

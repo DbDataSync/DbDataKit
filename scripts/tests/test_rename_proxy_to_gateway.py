@@ -17,7 +17,6 @@ FILES = {
         "// the proxy listens\n// a reverse proxy in front sets X-Forwarded-For\n// a line about a reverse proxy only\n"
         "var env = \"DBPROXY_Proxy__Listen__Port\"; var secret = \"dbdata:proxy:state:session-key\";\n"
     ),
-    "DbDataProxy/docs/review.md": "# DbDataProxy review (history)\n",
     "DbDataKit/web/proxy/package.json": '{"name": "@dbdatakit/proxy"}\n',
     "DbDataKit/web/package-lock.json": '{"workspaces": ["build",\n        "proxy",\n "x"], "node_modules/@dbdatakit/proxy": {"resolved": "proxy"}, "node_modules/proxy-from-env": {}}\n',
     "DbDataKit/web/package.json": '{\n  "workspaces": [\n    "build",\n    "proxy"\n  ]\n}\n',
@@ -83,7 +82,6 @@ class RenameTests(unittest.TestCase):
         host = self.read("DbDataGateway/src/DbDataGateway.Server/GatewayHost.cs")
         self.assertIn("// a line about a reverse proxy only", host)
         self.assertIn("a reverse proxy in front sets X-Forwarded-For", host)
-        self.assertEqual(self.read("DbDataGateway/docs/review.md"), "# DbDataProxy review (history)\n")
         self.assertEqual(self.read("docs/plans/13-suite.md"), "history: DbDataProxy did this in batch 3\n")
         self.assertEqual(self.read("scripts/tests/test_rename_proxy_to_gateway.py"), "keeps DbDataProxy\n")
         self.assertIn("Start the Gateway with `dbdatagateway server run`.\nBehind a reverse proxy set", self.read("docs/guide.md"))

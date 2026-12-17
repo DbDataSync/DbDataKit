@@ -282,7 +282,6 @@ public sealed class RunnerCliTests : IDisposable
         Assert.Contains("Thumbprint", (await Run("cert", "show")).Out);
         Assert.True(File.Exists(Path.Combine(_directory, "tls.pfx")));
         // the certificate's password is in the runner's own secret store, and the certificate the server starts with is the one the command made
-        Assert.False(File.Exists(Path.Combine(_directory, DbDataKit.Hosting.Certificates.DirectoryCertificate.PasswordFileName)));
         Assert.True(new RunnerSecretStore(_directory).Exists);
         using (var made = System.Security.Cryptography.X509Certificates.X509CertificateLoader.LoadCertificateFromFile(Path.Combine(_directory, "tls.cer")))
         using (var served = RunnerServer.Certificate(_directory))

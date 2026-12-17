@@ -19,6 +19,21 @@ export interface InstanceSummary {
   outsideSupport?: string | null
   /** On a pairing of a runner (plan 28c E20d): null when the instance was given its group's key, else why not (the pairing stands; join it again below). */
   groupJoin?: string | null
+  /** The server's management certificate as the console knows it, and how its renewal stands. */
+  certificate?: CertificateSummary | null
+}
+
+/** One certificate the console accepts from a server; `current` is the one the server presents now as far as the console knows. */
+export interface TrustedCertificate { fingerprint: string; added: string; expires: string | null; seen: string | null; current: boolean }
+
+/** A server's management certificate: when it ends, when the console last renewed it and last asked, the certificates listed for it, and the warning when a renewal is due and has not happened. */
+export interface CertificateSummary {
+  notAfter: string | null
+  renewed: string | null
+  checked: string | null
+  trusted: TrustedCertificate[]
+  warning: string | null
+  problem: string | null
 }
 
 /** A server that announced itself and waits for an administrator to confirm it (plan 13a, L03). The code it announced is never sent here. */
@@ -199,6 +214,9 @@ export const consoleApi = {
     /** Joins another instance of a runner group (its address and a pairing code made on it), or the registered one again (no address): the console hands it the group's key (plan 28c E20d). */
     join: (id: string, url: string | null, code: string | null) =>
       request<{ server: string; instance: string; already: boolean }>(`/api/instances/${encodeURIComponent(id)}/join`, { method: 'POST', body: JSON.stringify({ url, code }) }),
+    /** Replaces the console's copy of the group's key with the key an instance of the group holds (the registered one, or the one at an address with a code made there): the repair of a copy that is lost or does not open the group's state. */
+    takeGroupKey: (id: string, url: string | null, code: string | null) =>
+      request<{ server: string; instance: string; changed: boolean }>(`/api/instances/${encodeURIComponent(id)}/group-key/take`, { method: 'POST', body: JSON.stringify({ url, code }) }),
     /** Pairs a Runner with a gateway so it can tell the gateway's cache when it wrote data; no code is typed (T11, 24a UC13). */
     link: (from: string, to: string, name: string | null) =>
       request<{ from: string; to: string; name: string }>('/api/instances/link', { method: 'POST', body: JSON.stringify({ from, to, name }) }),

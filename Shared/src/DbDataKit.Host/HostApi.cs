@@ -50,6 +50,15 @@ public sealed class HostApi(Func<string, byte[]> serviceKey, ILogger? log = null
     /// </summary>
     public Func<IReadOnlyCollection<string>?, JsonObject>? Config { get; set; }
 
+    /// <summary>
+    /// While the host's master key is rotated, the other key of a service (<see cref="HostMasterKey.OtherServiceKey"/>), which the call <c>key</c>
+    /// gives as <c>other</c>; null for a host that gives none.
+    /// </summary>
+    public Func<string, byte[]?>? OtherKey { get; init; }
+
+    /// <summary>When the host's master key was last rotated, which the call <c>health</c> tells the console's container; null for a host that reports none.</summary>
+    public Func<DateTimeOffset?>? MasterKeyRotated { get; init; }
+
     /// <summary>The state database the host's settings name (<see cref="HostSettings.State"/>), which the call <c>state</c> answers; null when they name none.</summary>
     public HostStateDatabase? State { get; init; }
 
@@ -158,13 +167,17 @@ public sealed class HostApi(Func<string, byte[]> serviceKey, ILogger? log = null
                     return Refuse(service, $"the endpoint of the {service}'s container gives the {service}'s key only, never the {asked}'s");
                 }
                 var key = serviceKey(service);
+                var other = OtherKey?.Invoke(service);
                 try
                 {
-                    return new JsonObject { ["key"] = Convert.ToBase64String(key) };
+                    var given = new JsonObject { ["key"] = Convert.ToBase64String(key) };
+                    if (other is not null) given["other"] = Convert.ToBase64String(other);
+                    return given;
                 }
                 finally
                 {
                     CryptographicOperations.ZeroMemory(key);
+                    if (other is not null) CryptographicOperations.ZeroMemory(other);
                 }
             case "state":
                 // the same database for every service: what keeps them apart is each service's own login and schemas, which the service adds
@@ -209,7 +222,10 @@ public sealed class HostApi(Func<string, byte[]> serviceKey, ILogger? log = null
                 ["build"] = status.Build,
             });
         }
-        return new JsonObject { ["services"] = services };
+        var answer = new JsonObject { ["services"] = services };
+        if (service == HostedService.NameOf(DbDataKit.Hosting.Startup.SuiteServices.Console) && MasterKeyRotated is not null)
+            answer["master_key"] = new JsonObject { ["rotated"] = MasterKeyRotated() is { } rotated ? rotated.ToString("O", System.Globalization.CultureInfo.InvariantCulture) : null };
+        return answer;
     }
 
     // the caller's own container's output, the end of it when it is longer than an answer line takes

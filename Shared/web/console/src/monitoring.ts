@@ -65,7 +65,7 @@ const productOf = (product: string | null): MonitorRow['product'] => products.fi
 /** The console's own certificate as a server of its own for the rows: `GET /api/v1/certificate` of the console, not through the relay (UI10). */
 export const consoleServer: InstanceSummary = { id: 'console', name: 'This console', url: '', product: 'dbdatakit-console', version: null, apiVersion: null, reachable: true, ready: true, problem: null, pairedAt: null }
 
-/** A certificate of a server that is expired (a failure) or within its warning window (expiring); null when it is fine, when the server has none, or when it cannot say. A valid certificate is no row. It has no buttons: renewing is on the server's own certificate screen. */
+/** A certificate of a server that is expired (a failure) or within its warning window (expiring); null when it is fine, when the server has none, or when it cannot say. A valid certificate is no row. It has no buttons: the console renews each server's certificate and its own, and the Servers page says how that stands. */
 export function certificateRow(server: InstanceSummary, cert: GatewayCertificate): MonitorRow | null {
   if (!cert.present || cert.days_left === undefined) return null
   const subject = (cert.subject ?? server.name).replace(/^CN=/i, ''), days = cert.days_left

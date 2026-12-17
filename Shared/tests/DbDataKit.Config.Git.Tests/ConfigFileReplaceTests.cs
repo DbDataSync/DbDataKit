@@ -1,14 +1,18 @@
 using System.Text;
-using DbDataGateway.Server.Configuration;
+using Xunit;
 
-namespace DbDataGateway.Tests.Config;
+namespace DbDataKit.Config.Git.Tests;
 
-/// <summary>A file of the configuration folder is replaced while the running gateway reads it (its watcher reloads, a management call reads server.yaml).</summary>
+/// <summary>A file of the configuration folder is replaced while a running server reads it (the Gateway's folder watcher reloads, a management call reads server.yaml).</summary>
 public sealed class ConfigFileReplaceTests : IDisposable
 {
     private readonly string folder = Directory.CreateTempSubdirectory("dbgateway-replace-").FullName;
 
-    public void Dispose() => TestFolder.Delete(folder);
+    public void Dispose()
+    {
+        try { Directory.Delete(folder, true); }
+        catch (IOException) { }
+    }
 
     [Fact]
     public async Task A_file_held_open_by_a_reader_is_replaced_once_the_reader_lets_go()

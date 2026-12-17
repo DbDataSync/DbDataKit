@@ -200,6 +200,40 @@ public sealed class KeyRing : IKeySource
         return written;
     }
 
+    /// <summary>
+    /// Writes every key file of this ring's protection kind again with the protector as it is now, each file replaced atomically. After the host's
+    /// master key was rotated, the host's protector opens a file wrapped with either master key's key and wraps with the new one, so this leaves every
+    /// file under the new one; run again after a stop, it does the rest. Keys of another kind are left as they are. Returns how many were written.
+    /// Design: docs/host-service.md#rotating-the-master-key
+    /// </summary>
+    public int Rewrap()
+    {
+        if (!System.IO.Directory.Exists(_directory)) return 0;
+        VerifyPermissions(_directory);
+        var written = 0;
+        foreach (var id in KeyIds())
+        {
+            var path = KeyPath(id);
+            VerifyPermissions(path);
+            var content = ReadShared(path);
+            if (content.Length < Magic.Length + 2 || !content.AsSpan(0, Magic.Length).SequenceEqual(Magic) || content[Magic.Length] != Format
+                || content[Magic.Length + 1] != _protector.Kind) continue;
+            var key = _protector.Unprotect(content.AsSpan(Magic.Length + 2));
+            try
+            {
+                if (key.Length != KeyLength) throw new InvalidDataException($"'{path}' does not hold a {KeyLength * 8}-bit key.");
+                var blob = _protector.Protect(key);
+                var again = new byte[Magic.Length + 2 + blob.Length];
+                content.AsSpan(0, Magic.Length + 2).CopyTo(again);
+                blob.CopyTo(again, Magic.Length + 2);
+                WriteAtomically(path, again);
+                written++;
+            }
+            finally { CryptographicOperations.ZeroMemory(key); }
+        }
+        return written;
+    }
+
     /// <summary>Removes a key. The active key cannot be removed.</summary>
     public void DeleteKey(string id)
     {

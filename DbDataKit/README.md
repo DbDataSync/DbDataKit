@@ -17,6 +17,7 @@ dbdatakit-console instance add <https address> --code <code> [--name <label>] [-
 dbdatakit-console instance list [--offline] [--repo <console directory>]
 dbdatakit-console instance remove <id or name> [--repo <console directory>]
 dbdatakit-console instance rotate-key [--repo <console directory>]
+dbdatakit-console group-key take <server id or name> [--from <instance address> --code <code>] [--repo <console directory>]   # the console's copy of a Runner or Gateway group's key, taken from an instance that holds it
 dbdatakit-console state grants [--login <database role or user>] [--migrate] [--engine sqlserver|postgres] [--repo <console directory>]
 dbdatakit-console state init --topology service|group|install --engine sqlserver|postgres --connection <connection with Password=secret:NAME or env:NAME> [--login <role or user> [--migrate]] [--admin-connection <reference> --apply] [--group <name>] [--settings <file>]   # a database of the console's own, one per group, or one for the install; prints (or with --apply creates) the schemas and the console's rights
 dbdatakit-console state show [--offline] [--engine sqlserver|postgres] [--repo <console directory>]   # engine, masked connection, namespaces, versions, pending migrations; creates nothing
@@ -55,9 +56,9 @@ With no user yet, the console writes a **setup link** to `FIRST-RUN.txt` and the
 
 ## One account per person
 
-A person is one user however they sign in: a local passkey, a Windows (Negotiate) account, or the identity home (plan 13a U16). The **email address is the account's key** (for a Windows account, its user principal name, `user@domain`): it is
+A person is one user however they sign in at the identity home: a passkey of the home, Windows or Entra ID (plan 13a U16). The **email address is the account's key** (for a Windows account, its user principal name, `user@domain`): it is
 trimmed and compared without regard to case, and one address is one account. The first sign-in by a way no account has seen joins the account that holds the person's address, so they have the same id (the audit's) and the same roles;
-a person the home knows takes over the local account with the home's id, and everything the account had (its passkeys, Windows accounts, sessions) moves with it. A sign-in that would take an address another account holds is refused with a message.
+A sign-in that would take an address another account holds is refused with a message. A person who signs in to the console through the home stays the home's user and never becomes one of the console's accounts; the console's own accounts are its break-glass administrators.
 
 What is trusted to say whose an address is: an **administrator's entry** (the invitation is made for an address: `user invite --email`, or the Users page; `user set-email` or the Set button changes it), the **user principal name the domain issued**
 (never a `DOMAIN\user` name, which is not an address and is never guessed into one: a Windows account with no UPN signs in by its SID if it already has an account, and is refused as a new one), and the identity home's **verified** id token
@@ -66,13 +67,13 @@ address of an account made before this slice, is shown (marked unverified) and n
 
 ## Servers
 
-**Signing in through an identity home**: `server run --identity-home https://home.example --identity-client <id> --identity-secret-env HOME_SECRET [--identity-app console] [--identity-home-cert <file>]` makes the console an OpenID Connect client of the home. It writes no first-run invitation, and it keeps the local users it already has; people sign in at `/api/identity/sign-in` (the sign-in screen's **Sign in with the identity home** button), are the same user id here as everywhere, may sign in only if the home gives them a role on `app:<identity-app>` (`admin` makes them an administrator here), and reach each server with the roles the home holds for them there, never above the ceiling this console was paired with. Those **local users** keep signing in the way they did before, which is the way in when the home is missing: local sign-in is not closed, and a local session is never refreshed from or ended at the home.
+**Signing in through the identity home**: the console signs people in through the identity home of the first Gateway that joins it. It sets this up itself when the Gateway joins or is paired: it registers itself at the home as a client, keeps the client's secret in its own secret store and offers **Sign in with the identity home** on its sign-in screen (`/api/identity/sign-in`). People are the same user id here as everywhere, may sign in only if the home gives them a role on `app:console` (`admin` makes them an administrator here), and reach each server with the roles the home holds for them there, never above the ceiling this console was paired with. How it is set up, what the console keeps and what happens when the Gateway is stopped: [How a console signs people in](../Shared/src/DbDataKit.Identity/README.md#how-a-console-signs-people-in).
 
-The home is usually the serving layer's (`identity:` in a Gateway's `server.yaml`, plan 20 O06; register the console there with `dbdatakit-gateway identity client-add --name <name> --redirect https://<console>/api/identity/callback --logout-redirect https://<console>/`), or one that runs on its own (`dbdatakit-console identity run`). `--identity-home-cert` names a certificate file (PEM or DER) to trust for the home's address besides the machine's own trust: the home's certificate itself (a Gateway's self-signed certificate is the `.cer` beside its PFX in the data directory) or the CA that issued it. The host name is checked either way.
+The console's own accounts are its **break-glass administrators**: they sign in with a passkey of the console, hold the role `admin`, and are the way in when the home cannot be reached. `dbdatakit-console user invite --email <address>` makes one; any other role is refused. Everyone else is invited on the **Users** screen, which makes the invitation at the home.
 
-Inside a session the home stays the authority (plan 13a U17). Each session holds a refresh token (kept in the console's state database, protected with the framework's key ring in `dataprotection/` of the console's volume, never as the home gave it; losing that folder signs these people out). The first request after the **refresh interval** (5 minutes) reads the person's roles at the home again, so a role removed there applies within the interval without a new sign-in, and the console's ceiling for each server lowers them exactly as at sign-in; a person the home no longer gives a role on `app:<identity-app>`, a disabled person, or a sign-in the home ended is signed out of the console. When the home cannot be asked, the last roles are kept for a **grace** of 10 more minutes, then the person holds **no role on any server** (the servers refuse the call) until the home answers; their sign-in to the console itself stays. Signing out of the console ends the person's session at the home (OpenID Connect RP-Initiated Logout: the sign-out answer carries `redirectTo`, the home's end-session address, and the web app goes there), which also ends their other consoles' sessions at their next refresh. The interval and the grace are not flags yet. The home must register the console's `post_logout_redirect_uri` (`<public address>/`) for the browser to be brought back; without it the home shows its own page.
+Inside a session the home stays the authority (plan 13a U17). Each session holds a refresh token (kept in the console's state database, protected with the framework's key ring in `dataprotection/` of the console's volume, never as the home gave it; losing that folder signs these people out). The first request after the **refresh interval** (5 minutes) reads the person's roles at the home again, so a role removed there applies within the interval without a new sign-in, and the console's ceiling for each server lowers them exactly as at sign-in; a person the home no longer gives a role on `app:console`, a disabled person, or a sign-in the home ended is signed out of the console. When the home cannot be asked, the last roles are kept for a **grace** of 10 more minutes, then the person holds **no role on any server** (the servers refuse the call) until the home answers; their sign-in to the console itself stays. Signing out of the console ends the person's session at the home (OpenID Connect RP-Initiated Logout: the sign-out answer carries `redirectTo`, the home's end-session address, and the web app goes there), which also ends their other consoles' sessions at their next refresh. The interval and the grace are not flags yet. The home must register the console's `post_logout_redirect_uri` (`<public address>/`) for the browser to be brought back; without it the home shows its own page.
 
-**The identity home on its own** (plan 13a U15): `dbdatakit-console identity run [--repo <dir>] [--listen https://<name>:<port>] [--public-url https://<name>:<port>] [--state-engine sqlserver|postgres --state-connection <string>]` runs only the home (the OpenID Connect provider and the sign-in with passkeys), with a state and a directory of its own (`DBDATAKIT_DATA_IDENTITY`; default address `https://localhost:7819`), so it can sit behind the firewall. `--public-url` is the issuer: keep it when the home moves. The first administrator redeems the invitation in `FIRST-RUN.txt`. `identity client-add --name <name> --redirect <uri>[,<uri>] [--logout-redirect <uri>] [--public]` registers a console or app (a confidential client's secret is shown once; a console takes it through `--identity-secret-env`), `identity client-list` lists them, `identity assign --user <id> (--server <id> [--project <name>] | --app <id>) --roles viewer,operator,author,approver,admin|none` gives a person roles, and `identity map-group --source entra|windows --group <group> (...) --roles ...` maps an external group. **To move the home**, stop it, move its directory (it holds `server.yaml`, whose `state:` section names its database, and `dataprotection/`, the key ring that protects the signing keys; a copy without the ring does not start) and run it again at the same address: every console's session, refresh token and client, and every token, keeps working. The sign-in page is `/identity/sign-in` and the invitation page `/invite`. **To administer it** (plan 13a U21), pair a console with it like any server: `dbdatakit-console identity pair --max-role viewer,operator,admin [--repo <dir>]` prints a code, which the console's Servers page takes with the home's address; **Open** shows the Identity home screen through the relay: people (invite, disable), role assignments, Entra and Windows group mappings, groups, consoles and apps, service accounts and tokens. The same calls are the home's management API, `/api/v1/identity/...` (`people`, `groups`, `assignments`, `clients`, `group-mappings`, `tokens`, `service-accounts`), every one for the admin role in the console's token. Each call runs one of the home's operations as the person the console names, and the home writes each change and each refusal to `management-audit.log` in its directory; a read is not written there. An agent administers the home through the console's MCP endpoint with the same operations (`docs/agent-tools.md`, "The identity home's tools"). `identity clients` and `identity unpair` list and forget paired consoles. The home's state has the shared verbs under the noun `identity`: `identity state-show|state-test|state-grants|state-init|state-export|state-import|state-verify|state-move` (`--repo` names the home's directory, whose `server.yaml` holds the `state:` section; a move checks that the key ring in `dataprotection/` decrypts the signing keys it carries). The home serves no web app of its own any more: `--web-root` is refused with a message, and the console's Users and invitation screens are no longer copied there.
+**The identity home on its own** (plan 13a U15): `dbdatakit-console identity run [--repo <dir>] [--listen https://<name>:<port>] [--public-url https://<name>:<port>] [--state-engine sqlserver|postgres --state-connection <string>]` runs only the home (the OpenID Connect provider and the sign-in with passkeys), with a state and a directory of its own (`DBDATAKIT_DATA_IDENTITY`; default address `https://localhost:7819`), so it can sit behind the firewall. A console never signs people in through a home that runs on its own: it uses the home of the Gateway that joins it. `--public-url` is the issuer: keep it when the home moves. The first administrator redeems the invitation in `FIRST-RUN.txt`. `identity client-add --name <name> --redirect <uri>[,<uri>] [--logout-redirect <uri>] [--public]` registers an app (a confidential client's secret is shown once), `identity client-list` lists them, `identity assign --user <id> (--server <id> [--project <name>] | --app <id>) --roles viewer,operator,author,approver,admin|none` gives a person roles, and `identity map-group --source entra|windows --group <group> (...) --roles ...` maps an external group. **To move the home**, stop it, move its directory (it holds `server.yaml`, whose `state:` section names its database, and `dataprotection/`, the key ring that protects the signing keys; a copy without the ring does not start) and run it again at the same address: every session, refresh token and client, and every token, keeps working. The sign-in page is `/identity/sign-in` and the invitation page `/invite`. **To administer it** (plan 13a U21), pair a console with it like any server: `dbdatakit-console identity pair --max-role viewer,operator,admin [--repo <dir>]` prints a code, which the console's Servers page takes with the home's address; **Open** shows the Identity home screen through the relay: people (invite, disable), role assignments, Entra and Windows group mappings, groups, consoles and apps, service accounts and tokens. The same calls are the home's management API, `/api/v1/identity/...` (`people`, `groups`, `assignments`, `clients`, `group-mappings`, `tokens`, `service-accounts`), every one for the admin role in the console's token. Each call runs one of the home's operations as the person the console names, and the home writes each change and each refusal to `management-audit.log` in its directory; a read is not written there. An agent administers the home through the console's MCP endpoint with the same operations (`docs/agent-tools.md`, "The identity home's tools"). `identity clients` and `identity unpair` list and forget paired consoles. The home's state has the shared verbs under the noun `identity`: `identity state-show|state-test|state-grants|state-init|state-export|state-import|state-verify|state-move` (`--repo` names the home's directory, whose `server.yaml` holds the `state:` section; a move checks that the key ring in `dataprotection/` decrypts the signing keys it carries). The home serves no web app of its own any more: `--web-root` is refused with a message, and the console's Users and invitation screens are no longer copied there.
 
 A server joins the console with a single-use token: `dbdatakit-console setup invite` or the Add a server screen prints the command to run on the server ([docs/install.md](../docs/install.md#pairing)). The console records each joined server in `instances.yaml` in its volume, with its certificate pinned.
 `dbdatakit-console instance add` pairs the console with a server (a Gateway, a Runner or a Workspace) using the single-use code that server's administrator made with `<program> server pair`; the server's certificate is pinned and the pairing is recorded in `instances.yaml`
@@ -143,7 +144,7 @@ For the people signed in to the console: `GET /api/v1/state` (a viewer: the engi
 
 The console keeps its configuration files in git: its directory is a git repository, and each change the console makes to those files is a
 commit naming who made it. The files kept are the connections (`connections/`), the install agent policy (`agent-policy.yml`), the bindings
-(`bindings.yml`) and the agents' definitions and skills (`agents/`, `skills/`). The console writes a `.gitignore` that lets in only these, so the
+(`bindings.yml`), the agents' definitions and skills (`agents/`, `skills/`) and each server's part (`servers/`, [The servers' configuration](#the-servers-configuration)). The console writes a `.gitignore` that lets in only these, so the
 state database, the certificate, the secret store and the knowledge projects never enter the repository. It also writes a
 `.gitattributes` with `* -text`: git stores each file as its bytes and an undo writes the same bytes back, so a file saved with `\n` line endings
 keeps them on a Windows machine whose git sets `core.autocrlf`.
@@ -166,6 +167,80 @@ The screen is **History** under Settings (`/config-history`, administrators). It
 narrows the list to one file or folder. Opening a commit shows each file before and after, and **Undo this change** reverts it. Files changed on
 the machine are listed at the top with **Commit these changes** and a note for the commit's message; until they are committed, nothing can be
 undone.
+
+## The servers' configuration
+
+The console's configuration repository is the source of every server's configuration. Each Gateway and Runner keeps a local copy of its part in
+its own data folder, runs from that copy, and keeps running from it while the console is down.
+
+What each server's part is:
+
+- A Gateway: its whole `config` folder (`server.yaml`, `gateway/auth.yaml`, `connections/`, `adoptions/`). The repository keeps it in
+  `servers/<instance id>/`.
+- A Runner: the `connections/` folder of its volume. The repository keeps it in `servers/<instance id>/connections/`.
+- A Workspace server keeps no copy. The Servers card shows it as such.
+
+The console treats every server it manages the same way. A server takes part when it serves `GET` and `PUT /api/v1/config/copy` over the
+folders it runs from (`LocalConfigCopy` and `ConfigCopyApi` of `Shared/src/DbDataKit.Config.Git`, given those folders as its roots). A server
+that answers 404 to the read keeps no copy, and the console leaves it alone.
+
+The server keeps a file `.config-copy.json` beside its files. It records the central commit the files are, their digest, and each file's hash as
+it came. A file or folder whose name starts with a dot, such as `.config-copy.json` itself, is never part of the copy.
+
+How a change travels:
+
+- An administrator changes a file of a server's part in the console's repository, and the console commits it. The console then sends the part
+  to the server, which checks the files the way it reads them at start, puts them in place and reloads. A part the server cannot run from is
+  refused with the file and line, and the server keeps the files it had.
+- A server changes its own files, for example when Ana saves the Gateway's server settings or a publisher adds a data source. The server
+  writes the file and records the change with its author and message. At the next pass the console commits it into `servers/<instance id>/`
+  in Ana's name, with the server's name in front of the message (`Edge gateway: Add data source local`), and sends the part back.
+- A file changed by hand on the server's machine is committed in the server's name (`Edge gateway: files changed on its machine`). The first
+  pass over a server takes all its files this way (`Edge gateway: its configuration as the console first took it in`).
+- The console sends a part only over the files it read, so a change the server makes in between is refused there and taken at the next pass.
+
+Two things stop the console's passes over a server until a person acts. Nothing is taken from the server or sent to it, so neither side loses a
+change. Each shows in four places: the Servers card on **History** (in red, with the buttons that end it), the console's log (an error, once),
+the server's own read of its copy (`problem` in `GET /api/v1/config/copy`, kept in `.config-copy.json`) and the server's log.
+
+- **A conflict**: a file changed on the server since the commit it holds, and changed differently in the console's repository since that
+  commit. Example: Ana commits a new address for `connections/crm.yaml` of `runners-eu`, while Ben edits the same file on the Runner's machine.
+  The card says `runners-eu and the console both changed connections/crm.yaml since commit a1b2c3d, which runners-eu holds; the console's
+  newest is b2c3d4e` and shows the server in conflict. **Keep the server's version** commits the server's files over the console's and sends the
+  part back. **Keep the console's version** takes nothing from the server and puts the console's part in place over its files. The same calls
+  are `POST /api/config/servers/<id>/resolve?keep=server` and `?keep=console`. A file both sides changed to the same text is no conflict, and
+  a change to different files on each side is taken and sent as usual.
+- **A secret's value**: a changed YAML file holds a literal value for a key such as `password`, `certificatePassword` or `signingKey`. A
+  secret's value never enters the repository. The card names the file, line and key, never the value: `runners-eu holds a secret's value in
+  connections/billing.yaml at line 5 (password)`. Replace the value with a secret reference (`secret:`, `env:`, `file:` or `dpapi:`), and the
+  next pass takes the file. **Keep the console's version** also ends it, putting the console's files over the server's.
+
+The console makes a pass over every server 10 seconds after it starts, every minute, after each commit to its repository and after each change
+relayed to a server. A pass reads the server's copy (`GET /api/v1/config/copy`) and sends the part (`PUT /api/v1/config/copy`) as the console
+itself, with the administrator role; the server's audit records each part it took or refused as `config.copy.apply`.
+
+`GET /api/config/servers` lists every server with the newest commit of its part, the commit it holds and whether it is behind. A server is
+behind when the files it holds are not its part as the repository has it now. Example: the Runner `runners-eu` is stopped when Ana commits a
+change to `servers/<id>/connections/crm.yaml`; the Servers card on **History** shows it behind and not reachable, holding the earlier commit.
+When it is back, the next pass sends the part and it is up to date. `POST /api/config/servers/<id>/send` makes a pass over one server at once
+(the **Send now** button). **History** of one server's part is the history narrowed to `servers/<instance id>/`.
+
+A Gateway whose `config` folder holds a `.git` folder, made by an earlier release, does not start. Its startup-failure message names the `.git`
+folder: delete it, after copying it elsewhere if you want the old history, and start the Gateway again.
+
+The console sends each part to the address it paired with, which reaches one instance of a Gateway or Runner group. That instance keeps the
+part in the group's state database (the group setting `config-copy:part`), and every instance looks there every 10 seconds and puts a newer
+part in its own folder. Each instance records where it stands in the group setting `config-copy:instances`, so the instance the console reads
+reports all of them. The Servers card shows a group as `2 instances, 1 behind`, and a group is behind while any instance is. A group whose
+state holds another part than the console's, for example after its state was restored, is sent its part again.
+
+- A Gateway instance keeps its own listen addresses: when it puts `server.yaml` in place, each listener keeps the group's port on the address
+  this instance's own setting names.
+- An instance that never held a part takes the group's over the files it started with, since it joined the group.
+- An instance whose files changed on its own machine since its last part is in conflict with the group. It keeps its files, takes nothing, and
+  reports the files and both commits on the card and in its log. **Keep the console's version** puts the part in place on every instance,
+  over their own files. The console cannot take a change made on an instance it does not reach, so make that change in the console's
+  repository instead.
 
 ## The audit trail
 

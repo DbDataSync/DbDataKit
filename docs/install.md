@@ -85,8 +85,8 @@ the program of the same release writes the same store. Before `dbdatakit-full` i
 extracted to a folder of your own. Every user on the machine can read a machine variable, which is why the password stays in the store.
 
 Do not name the Gateway's database with `dbdatakit-gateway state init` before the Gateway's first start on Windows. That command writes the
-`state:` section into `config\server.yaml` as the administrator, and the Gateway then cannot make its configuration repository in a folder another
-account owns ([The Gateway's configuration repository](#the-gateways-configuration-repository)).
+`state:` section into `config\server.yaml` as the administrator, and the Gateway then cannot write its configuration in a folder another
+account owns.
 
 On Linux, for the Runner, after `install.sh --system` and before the Runner's first start:
 
@@ -183,12 +183,66 @@ $ docker exec runner dbdatakit-runner secret list dbdatakit:server:tls:
 dbdatakit:server:tls:pfx-password  written 2026-12-15 09:12 UTC  key <key id>
 ```
 
-Earlier versions kept the password in a file beside the PFX: `tls-pfx-password` for the console, the Workspace and the Runner, and `dbdatagateway-selfsigned.pfx.pwd` for the Gateway. A service that finds such a file at its start moves the password into its secret store,
-deletes the file and logs the move. The certificate stays the same, so a console that pinned it does not need to pair again. A file that cannot
-be read (a Gateway's file copied from another Windows machine) is deleted, and the service makes a new certificate.
-
 Deleting the password from the secret store, or losing the store's key, makes the PFX unreadable. The service then makes a new certificate at its
-next start, and the console that pinned the old one can no longer call it: join the server again with a new command from the Add a server screen.
+next start, and the console, which never listed that certificate, can no longer call it: join the server again with a new command from the Add a server screen.
+
+### Renewing the management certificates
+
+Every service makes, keeps and serves its certificate with the same library, so each self-signed certificate lasts 365 days and is renewed 30
+days before it ends. Who renews it depends on whether the service has joined a console:
+
+- A service that has not joined a console renews its own certificate. It checks at its start and every five minutes while it runs, and makes a new
+  one when fewer than 30 days remain or the machine's names changed. `cert renew` on the Gateway makes one at once.
+- A server that has joined a console leaves the renewal to the console, so the console never loses its link to it.
+- A certificate an administrator gives (`File` or `Store` mode on the Gateway) is the administrator's to renew.
+
+No service's management API has a call that renews its certificate at once, and the Gateway's TLS page has no Renew button: a call
+that changed a joined server's certificate outside the console's renewal would break the console's link to it. The lifetime is the same for every
+service and cannot be set.
+
+Each side keeps a list of the certificates it accepts from the other, and accepts any certificate on the list. The console keeps each server's list
+in `instances.yaml`; each server keeps the console's list in its state (`joined-console:<id>`). Each entry records the certificate's fingerprint,
+when it was added, when the certificate ends and when it was last seen. Once a certificate has ended, its entry is removed, except the last entry
+of a list. That entry stays so the console can still reach a server that was off until after its certificate ended, and renew it over that link
+at once; until then the ended certificate is accepted for that one server.
+
+```yaml
+- id: runner-1
+  name: runner-1
+  url: https://runner-1.example.com:7810/
+  certificates:
+    - {fingerprint: 3f0c9a5e..., added: 2026-01-12T10:04:00Z, expires: 2027-01-12T10:04:00Z, seen: 2026-12-14T10:00:00Z}
+    - {fingerprint: 9b21d7c0..., added: 2026-12-14T10:00:00Z, expires: 2027-12-14T10:00:00Z, seen: 2026-12-16T09:00:00Z}
+  renewed: 2026-12-14T10:00:00Z
+```
+
+The console checks every server's certificate, and its own, two minutes after it starts and then every hour. When a certificate has fewer than 30
+days left, the console renews it on a weekday between 09:00 and 16:00, the console machine's local time, so a renewal that goes wrong happens while
+people are at work. With fewer than 7 days left, or when the certificate no longer covers the machine's names, it renews at any hour. A server's
+renewal takes four calls over the link the old certificate secures:
+
+1. The console asks the server to make its next certificate (`POST /api/v1/certificate/next`). The server keeps it beside the one it serves.
+2. The console adds the new fingerprint to the server's list.
+3. The console tells the server to serve the new certificate (`POST /api/v1/certificate/switch`).
+4. The console opens a new connection that accepts only the new certificate. When the server answers, the renewal is done.
+
+The old entry stays on the list until the old certificate ends, so a connection the console opened before the switch keeps working. When the switch
+fails, the server keeps serving its old certificate and the console tries again at its next pass. A Gateway group shares one certificate: the
+instance that makes the next one shares it with the group, and each instance serves it once the switch is made.
+
+The console renews its own certificate the same way. It makes its next certificate, adds its fingerprint to the list of every server it manages
+(`PUT /api/v1/certificate/console`), and serves it only once every server has it. A server that is unreachable holds the switch back until fewer than
+7 days remain; after that the console switches, and the server that missed it must join again.
+
+The Servers page shows, for each server, when its certificate ends, when it was last renewed and the fingerprints on its list. A server whose
+certificate is inside the 30 days and is not yet renewed, for example because the console cannot reach it, has a warning on its row. The page also
+shows when the console's own certificate ends.
+
+Example: a Runner's certificate ends on 2027-01-12. On Monday 2026-12-14 at 10:00 the console renews it: `instances.yaml` then lists both
+fingerprints, the Runner serves the new certificate, and the Servers page shows "renewed 2026-12-14". On 2027-01-12 the console removes the old entry.
+
+A join command names the console's certificate thumbprint. A command made before the console renewed its certificate names the old thumbprint and
+fails: make a new one on the Add a server screen.
 
 ## The services in containers on Linux
 
@@ -249,19 +303,6 @@ The host joins the Gateway, the Runner and the Workspace to the console that run
 console prints ([Pairing](#pairing)).
 
 The host makes each service's login and stores its password, and `install.sh` installs the host as a systemd unit ([host-service.md](host-service.md#the-state-database)).
-
-## The Gateway's configuration repository
-
-The Gateway keeps its settings in a git repository, the `config` folder of its data folder, which it makes at its first start. Git refuses a repository
-whose folder another account owns. When git refuses `config` for its owner, the Gateway does not start: the start-failure file names the folder, its
-owner, the account the Gateway runs as and the fix. This happens when another account made the folder, for example an administrator's command run
-before the service first started, or a folder copied from another machine.
-
-Example: `C:\ProgramData\DbDataKit\gateway\config` is owned by `CONTOSO\ada`. The start-failure file says: `The configuration repository
-'C:\ProgramData\DbDataKit\gateway\config' cannot be opened: 'C:\ProgramData\DbDataKit\gateway\config' is owned by CONTOSO\ada, and
-NT SERVICE\DbDataGateway, the account this runs as, does not own it, so git refuses the repository. As an administrator, make NT SERVICE\DbDataGateway
-the owner of the folder and what is in it (icacls "C:\ProgramData\DbDataKit\gateway\config" /setowner "NT SERVICE\DbDataGateway" /T /C), then start
-it again.`
 
 ## One startup sequence
 
@@ -474,8 +515,8 @@ its protocol is built. Its address is written like the others, such as `https://
   start with. `pgwire` is not in that list.
 
 The ports step of the start checks every address of every listener. A port that another program holds, or that Windows excludes, fails the step, and the failure file
-names the port and the excluded ranges; the Gateway never moves a port it was given. A container sets the ports it publishes itself (`DBDATAKIT_Gateway__FlightSql__Listen=https://0.0.0.0:7821` in the image). The image does not set the public
-listener, so inside the container it takes 7820 and is not published.
+names the port and the excluded ranges; the Gateway never moves a port it was given. A container sets the ports it publishes itself (`DBDATAKIT_Gateway__Public__Listen=https://0.0.0.0:7820` and
+`DBDATAKIT_Gateway__FlightSql__Listen=https://0.0.0.0:7821` in the image). The host service publishes both, so people reach the identity home on 7820.
 
 When a further Gateway joins an existing group, the join hands it the ports of the group's first instance: those of `public.listen`, `flightsql.listen` and
 `management.listen`, as the first instance reported them when it joined. The new instance keeps an address of its own and takes the scheme and the port
@@ -585,7 +626,7 @@ entry per instance id, and every instance of a group has the group's id:
 
 - A further instance joins from another address: the entry keeps the first instance's address and certificate. The further instance accepts the
   console's calls through what the group's state holds about the console.
-- The first instance joins again from its own address, for example with a renewed certificate: its entry is replaced.
+- The first instance joins again from its own address, for example with a new certificate after its old one was lost: its entry is replaced.
 - A token that names no group is used by an instance the console already knows: the instance joins under the group the console knows it by.
 
 Example: Gateways `gw-a` and `gw-b` are instances of `sales`, and the Servers page lists `sales` at `gw-a`'s address. When `gw-a` moves to a new

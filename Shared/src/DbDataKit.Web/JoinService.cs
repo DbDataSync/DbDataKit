@@ -204,7 +204,16 @@ public sealed partial class JoinService(
         : r.PublicKey is null || Base64Url.Decode(r.PublicKey) is not { Length: ConsoleSigningKey.PublicKeyLength } ? "the public key is missing or not a 32-byte Ed25519 key"
         : ListenersProblem(r.Listeners) is { } l ? l
         : r.GroupKey is { } k && !IsKey(k) ? "the group key is not base64 of 32 bytes"
+        : r.GroupCheck is { } c && !IsCheck(c) ? "the group's check value is not base64 of a value a group key wrote"
         : null;
+
+    // a check value is the version byte, the nonce, the tag and a short known text: well under 256 bytes
+    private static bool IsCheck(string text)
+    {
+        if (text.Length > 400) return false;
+        try { return Convert.FromBase64String(text).Length is > 29 and < 300; }
+        catch (FormatException) { return false; }
+    }
 
     private static bool IsKey(string text)
     {

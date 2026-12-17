@@ -33,6 +33,7 @@ public static class ConsoleCli
     [
         ServerNoun.Create((args, context) => RunServerAsync(args, context, environment)),
         InstanceNoun(environment),
+        GroupKeyNoun(environment),
         UserNoun(environment),
         SetupNoun(environment),
         BundleNoun(environment),
@@ -57,10 +58,10 @@ public static class ConsoleCli
 
     private static async Task<int> RunServerAsync(string[] args, CliContext context, Func<string, string?>? environment)
     {
-        var parsed = CliArgs.Parse(args, new HashSet<string> { FolderPermissions.FlagName, DevelopmentFlag.FlagName }, new HashSet<string> { "repo", "listen", "public-url", "web-root", "announce-listen", "state-engine", "state-connection", "identity-home", "identity-client", "identity-secret-env", "identity-app", "identity-home-cert" });
+        var parsed = CliArgs.Parse(args, new HashSet<string> { FolderPermissions.FlagName, DevelopmentFlag.FlagName }, new HashSet<string> { "repo", "listen", "public-url", "web-root", "announce-listen", "state-engine", "state-connection" });
         if (parsed.Unknown.Count > 0 || parsed.Words.Count > 0)
         {
-            await context.Error.WriteLineAsync($"Unexpected: {string.Join(' ', parsed.Unknown.Concat(parsed.Words))}. Usage: server run [--repo <console directory>] [--listen https://<name>:<port>] [--public-url https://<name>:<port>] [--announce-listen http://<address>:<port>] [--state-engine sqlserver|postgres --state-connection <connection string>] [--identity-home <https address> --identity-client <id> [--identity-secret-env <variable>] [--identity-app <id>] [--identity-home-cert <file>]] [--skip-folder-permissions-check] [--development]");
+            await context.Error.WriteLineAsync($"Unexpected: {string.Join(' ', parsed.Unknown.Concat(parsed.Words))}. Usage: server run [--repo <console directory>] [--listen https://<name>:<port>] [--public-url https://<name>:<port>] [--announce-listen http://<address>:<port>] [--state-engine sqlserver|postgres --state-connection <connection string>] [--skip-folder-permissions-check] [--development]");
             return CliExit.Usage;
         }
         IReadOnlyList<Uri>? listenFlag = null;
@@ -90,35 +91,6 @@ public static class ConsoleCli
         {
             await context.Error.WriteLineAsync("--announce-listen is a plain http address on a port of its own, such as http://0.0.0.0:7801, and is reachable only on the network the servers share with the console.");
             return CliExit.Usage;
-        }
-
-        // A console that keeps no users of its own signs people in through an identity home (plan 13a U14)
-        IdentityHomeSettings? home = null;
-        if (parsed.Get("identity-home") is { } homeText || parsed.Get("identity-client") is not null)
-        {
-            if (!Uri.TryCreate(parsed.Get("identity-home"), UriKind.Absolute, out var authority) || authority.Scheme is not ("https" or "http") || string.IsNullOrWhiteSpace(parsed.Get("identity-client")))
-            {
-                await context.Error.WriteLineAsync("--identity-home (the home's address) and --identity-client (the id it registered this console under) go together.");
-                return CliExit.Usage;
-            }
-            string? secret = null;
-            if (parsed.Get("identity-secret-env") is { Length: > 0 } variable && string.IsNullOrEmpty(secret = (environment ?? Environment.GetEnvironmentVariable)(variable)))
-            {
-                await context.Error.WriteLineAsync($"--identity-secret-env names {variable}, which is not set.");
-                return CliExit.Usage;
-            }
-            string? trusted = null;
-            if (parsed.Get("identity-home-cert") is { Length: > 0 } certificateFile)
-            {
-                trusted = Path.GetFullPath(certificateFile);
-                try { HomeTrust.Load(trusted); }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException)
-                {
-                    await context.Error.WriteLineAsync($"--identity-home-cert names {trusted}, which is not a certificate this console can read: {ex.Message}");
-                    return CliExit.Usage;
-                }
-            }
-            home = new IdentityHomeSettings(authority, parsed.Get("identity-client")!, secret, parsed.Get("identity-app") ?? "console", TrustedCertificate: trusted);
         }
 
         // every step of the start is reported the same way in every server: the step that failed and why, in the startup-failure file, and a non-zero exit
@@ -159,7 +131,7 @@ public static class ConsoleCli
                     settingsExit = DbDataKit.State.Cli.StateExit.Settings;
                     throw;
                 }
-                settings = new ConsoleSettings(directory, listen.Address, publicUrl, announce, state.Settings, home)
+                settings = new ConsoleSettings(directory, listen.Address, publicUrl, announce, state.Settings)
                     { Volume = ConsoleSettings.VolumeOf(directory, environment), ListenAll = listen.Addresses, StateSources = state.Sources, SkipFolderPermissionsCheck = skip.IsOn, Development = parsed.Has(DevelopmentFlag.FlagName) };
                 // the development flag gives every request a person: only on this machine, and never under a service manager
                 if (settings.Development) DevelopmentFlag.Check(announce is null ? listen.Addresses : [.. listen.Addresses, announce], DbDataKit.Hosting.DbDataHostExtensions.ServiceManager());
@@ -171,7 +143,7 @@ public static class ConsoleCli
                     Directory.CreateDirectory(settings.Volume);
                 }
             })
-            .Step(StartupStep.Certificate, _ => certificate = DbDataKit.Hosting.Certificates.DirectoryCertificate.Load(settings!.Volume, () => ConsoleSecrets.Open(settings.Directory, environment), line => context.Error.WriteLine(line)))
+            .Step(StartupStep.Certificate, _ => certificate = DbDataKit.Hosting.Certificates.DirectoryCertificate.Load(settings!.Volume, () => ConsoleSecrets.Open(settings.Directory, environment)))
             .Step(StartupStep.State, _ =>
             {
                 DbDataKit.State.Cli.HostStateSettings.WaitForPassword(settings!.State ?? new(), () => new DbDataKit.Secrets.SecretResolverChain([ConsoleSecrets.Open(settings.Directory, environment), new DbDataKit.Secrets.EnvSecretProvider(environment)]),
@@ -380,6 +352,47 @@ public static class ConsoleCli
         return pending.Count == 0 ? CliExit.Ok : CliExit.Failure;
     }
 
+    // ---- group-key ----
+
+    private static Noun GroupKeyNoun(Func<string, string?>? environment) => new("group-key", "The console's copies of the keys of the Runner and Gateway groups it manages",
+    [
+        new Verb("take", "Replace the console's copy of a group's key with the key an instance of the group holds (it sends only a key that opens the group's state): the repair of a copy that is lost or wrong",
+            EffectClass.RepoFilesOnly, "<server id or name> [--from <instance address> --code <code>] [--repo <console directory>]",
+            (args, context) => GroupKeyTakeAsync(args, context, environment),
+            DataSchemas.Object([("server", DataSchemas.String), ("instance", DataSchemas.String), ("changed", DataSchemas.Boolean)], "server", "instance", "changed")),
+    ]);
+
+    private static async Task<int> GroupKeyTakeAsync(string[] args, CliContext context, Func<string, string?>? environment)
+    {
+        const string Usage = "Usage: group-key take <server id or name> [--from <instance address> --code <code>] [--repo <console directory>]";
+        var parsed = CliArgs.Parse(args, new HashSet<string>(), new HashSet<string> { "repo", "from", "code" });
+        if (parsed.Unknown.Count > 0 || parsed.Words.Count != 1) { await context.Error.WriteLineAsync(Usage); return CliExit.Usage; }
+        Uri? from = null;
+        if (parsed.Get("from") is { Length: > 0 } address && !Uri.TryCreate(address.Trim(), UriKind.Absolute, out from))
+        {
+            await context.Error.WriteLineAsync("--from is the address of an instance of the group, such as https://runner-2.example:7840.");
+            return CliExit.Usage;
+        }
+        var directory = DirectoryOf(parsed, environment);
+        var (instances, keys, registry) = OpenInstances(parsed, environment);
+        if (registry.Find(parsed.Words[0]) is not { } group) { await context.Error.WriteLineAsync($"No server is registered as '{parsed.Words[0]}' ('instance list' shows them)."); return CliExit.Failure; }
+        // the call is the console's own, made from its machine by the account that runs the command: no person is signed in
+        var nobody = new CurrentUser(new Microsoft.AspNetCore.Http.HttpContextAccessor(), new AuthOptions { Product = ConsoleHost.Auth },
+            new PasskeyOptions { RelyingPartyId = "localhost", RelyingPartyName = ConsoleHost.Auth.Name, Origins = new HashSet<string>() });
+        var relay = new ConsoleRelay(instances, keys, nobody, Microsoft.Extensions.Logging.Abstractions.NullLogger<ConsoleRelay>.Instance);
+        var groupKeys = new ConsoleGroupKeys(ConsoleSecrets.Open(directory, environment), instances, relay, keys, new AuditLog(OpenState(parsed, environment), ConsoleState.ServiceId), nobody);
+        var take = await groupKeys.TakeAsync(group, from, parsed.Get("code"), context.Cancellation, byCommand: Environment.UserName,
+            send: (target, ct) => relay.CallAsConsoleAsync(target, ServerRole.Admin, HttpMethod.Post, ConsoleGroupKeys.SendPath, new { }, ct));
+        if (!take.Ok) { await context.Error.WriteLineAsync(take.Error); return CliExit.Failure; }
+        await context.Out.WriteLineAsync(take.Changed
+            ? $"The console's copy of {group.Name}'s key is now the key {take.Instance} holds. Join the instances that were refused again."
+            : $"The console's copy of {group.Name}'s key is already the key {take.Instance} holds; nothing changed.");
+        context.Data["server"] = group.Name;
+        context.Data["instance"] = take.Instance;
+        context.Data["changed"] = take.Changed;
+        return CliExit.Ok;
+    }
+
     // ---- release ----
 
     private static Noun ReleaseNoun(Func<string, string?>? environment) => new("release", "The releases of the console (plan 21 CH02): ordered promotions with one approval. Approving, starting and resuming need a signed-in person with the roles on each server: they are the console's API and its Releases screen",
@@ -508,7 +521,7 @@ public static class ConsoleCli
             DataSchemas.Object([("users", DataSchemas.ListOf(DataSchemas.Object(
                 [("id", DataSchemas.String), ("name", DataSchemas.String), ("role", DataSchemas.String), ("enabled", DataSchemas.Boolean), ("credentials", DataSchemas.Integer), ("email", DataSchemas.String), ("emailVerified", DataSchemas.Boolean)],
                 "id", "name", "role", "enabled", "credentials")))], "users")),
-        new Verb("invite", "Print an invitation: for a new user, or for an existing one who has lost their way in", EffectClass.RepoFilesOnly, "[--role admin|viewer] (--email <address> | --user <id>) [--url <address>] [--repo <console directory>]",
+        new Verb("invite", "Print an invitation for a break-glass administrator: a new one, or an existing one who has lost their way in (everyone else is invited at the identity home)", EffectClass.RepoFilesOnly, "[--role admin] (--email <address> | --user <id>) [--url <address>] [--repo <console directory>]",
             (args, context) => UserInviteAsync(args, context, environment),
             DataSchemas.Object([("url", DataSchemas.String), ("expires", DataSchemas.String), ("role", DataSchemas.String)], "url", "expires", "role")),
         new Verb("set-email", "Set a user's email address: the key their other ways of signing in (a Windows account, the identity home) are matched on", EffectClass.RepoFilesOnly, "--user <id> --email <address> [--repo <console directory>]",
@@ -749,7 +762,7 @@ public static class ConsoleCli
     private static async Task<int> UserInviteAsync(string[] args, CliContext context, Func<string, string?>? environment)
     {
         var parsed = CliArgs.Parse(args, new HashSet<string>(), new HashSet<string> { "repo", "role", "user", "url", "email" });
-        if (parsed.Unknown.Count > 0 || parsed.Words.Count > 0) { await context.Error.WriteLineAsync("Usage: user invite [--role admin|viewer] (--email <address> | --user <id>) [--url <address>] [--repo <console directory>]"); return CliExit.Usage; }
+        if (parsed.Unknown.Count > 0 || parsed.Words.Count > 0) { await context.Error.WriteLineAsync("Usage: user invite [--role admin] (--email <address> | --user <id>) [--url <address>] [--repo <console directory>]"); return CliExit.Usage; }
         // A new account is for a person, and the address is how the same person is recognised whichever way they sign in (a passkey, Windows, the identity home): so it is asked for.
         var email = parsed.Get("email");
         if (parsed.Get("user") is null == string.IsNullOrWhiteSpace(email))
@@ -757,9 +770,9 @@ public static class ConsoleCli
             await context.Error.WriteLineAsync("Name who the invitation is for: --email <address> for a new user, or --user <id> to give an existing user another way in ('user list' shows the ids).");
             return CliExit.Usage;
         }
-        if (!Enum.TryParse<UserRole>(parsed.Get("role") ?? nameof(UserRole.Admin), ignoreCase: true, out var role))
+        if (!Enum.TryParse<UserRole>(parsed.Get("role") ?? nameof(UserRole.Admin), ignoreCase: true, out var role) || role != UserRole.Admin)
         {
-            await context.Error.WriteLineAsync($"'{parsed.Get("role")}' is not a role. Use admin or viewer.");
+            await context.Error.WriteLineAsync($"'{parsed.Get("role")}' is not a role of the console's own accounts. {LocalAccounts.BreakGlass.Refusal}");
             return CliExit.Usage;
         }
         var database = OpenState(parsed, environment);

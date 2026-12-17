@@ -63,10 +63,38 @@ public static class HostApiProtocol
     /// <param name="wait">How long to wait for the endpoint.</param>
     public static byte[] GetKey(string endpoint, string? service, TimeSpan wait)
     {
+        var keys = GetKeys(endpoint, service, wait);
+        if (keys.Other is { } other) CryptographicOperations.ZeroMemory(other);
+        return keys.Key;
+    }
+
+    /// <summary>
+    /// Asks the host for a key as <see cref="GetKey"/> does, and also for the other key the answer may carry while the host's master key is being
+    /// rotated (<c>other</c>): a key ring's files may be wrapped with either one then, and the container wraps with <see cref="HostKeys.Key"/> only.
+    /// Design: docs/host-service.md#rotating-the-master-key
+    /// </summary>
+    public static HostKeys GetKeys(string endpoint, string? service, TimeSpan wait)
+    {
         var request = new JsonObject { ["api"] = Version, ["call"] = "key" };
         if (service is not null) request["service"] = service;
         var answer = Ask(endpoint, request, wait, "its key");
-        var text = answer["key"] is JsonValue k && k.TryGetValue<string>(out var s) ? s : null;
+        var key = KeyIn(answer, "key", endpoint) ?? throw new InvalidDataException($"The host service's answer on {endpoint} holds no key in base64.");
+        try
+        {
+            return new HostKeys(key, KeyIn(answer, "other", endpoint));
+        }
+        catch
+        {
+            CryptographicOperations.ZeroMemory(key);
+            throw;
+        }
+    }
+
+    // the 32 bytes of the field `name` of the answer; null when it is not there
+    private static byte[]? KeyIn(JsonObject answer, string name, string endpoint)
+    {
+        if (answer[name] is null) return null;
+        var text = answer[name] is JsonValue k && k.TryGetValue<string>(out var s) ? s : null;
         byte[] key;
         try
         {
@@ -74,12 +102,12 @@ public static class HostApiProtocol
         }
         catch (FormatException e)
         {
-            throw new InvalidDataException($"The host service's answer on {endpoint} holds no key in base64.", e);
+            throw new InvalidDataException($"The host service's answer on {endpoint} holds no key in base64 as `{name}`.", e);
         }
         if (key.Length != KeyRing.KeyLength)
         {
             CryptographicOperations.ZeroMemory(key);
-            throw new InvalidDataException($"The host service's answer on {endpoint} holds a key of {key.Length} bytes, not {KeyRing.KeyLength}.");
+            throw new InvalidDataException($"The host service's answer on {endpoint} holds a key of {key.Length} bytes as `{name}`, not {KeyRing.KeyLength}.");
         }
         return key;
     }
@@ -106,12 +134,21 @@ public static class HostApiProtocol
     /// when the caller is the console's container. Waits for the endpoint as <see cref="GetKey"/> does.
     /// Design: docs/host-service.md#the-host-api
     /// </summary>
-    public static IReadOnlyList<HostServiceHealth> GetHealth(string endpoint, TimeSpan wait)
+    public static IReadOnlyList<HostServiceHealth> GetHealth(string endpoint, TimeSpan wait) => GetHostHealth(endpoint, wait).Services;
+
+    /// <summary>
+    /// The answer of the call <c>health</c> as <see cref="GetHealth"/> reads it, with what the host tells the console's container of its master key:
+    /// when it was last rotated (<see cref="HostHealth.MasterKeyRotated"/>).
+    /// Design: docs/host-service.md#rotating-the-master-key
+    /// </summary>
+    public static HostHealth GetHostHealth(string endpoint, TimeSpan wait)
     {
         var answer = Ask(endpoint, new JsonObject { ["api"] = Version, ["call"] = "health" }, wait, "the health of its services");
         if (answer["services"] is not JsonArray services)
             throw new InvalidDataException($"The host service's answer on {endpoint} lists no services: {answer.ToJsonString()}");
-        return [.. services.OfType<JsonObject>().Select(s => new HostServiceHealth(Text(s, "service") ?? "", Text(s, "image"), Text(s, "state"), Text(s, "health"), Text(s, "problem"), Text(s, "build")))];
+        var rotated = answer["master_key"] is JsonObject master && Text(master, "rotated") is { } text
+            && DateTimeOffset.TryParse(text, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind, out var when) ? when : (DateTimeOffset?)null;
+        return new HostHealth([.. services.OfType<JsonObject>().Select(s => new HostServiceHealth(Text(s, "service") ?? "", Text(s, "image"), Text(s, "state"), Text(s, "health"), Text(s, "problem"), Text(s, "build")))], rotated);
     }
 
     /// <summary>
@@ -271,6 +308,14 @@ public static class HostApiProtocol
     }
 }
 
+/// <summary>The keys the host API's call <c>key</c> gives a container.</summary>
+/// <param name="Key">The key the container wraps its key ring's files with.</param>
+/// <param name="Other">While the host's master key is rotated, the key derived from the other master key: a file wrapped with it still opens. Null otherwise.</param>
+public sealed record HostKeys(byte[] Key, byte[]? Other);
+
+/// <summary>The host API's call <c>health</c>: each service, and when the host's master key was last rotated (null when never, or not told).</summary>
+public sealed record HostHealth(IReadOnlyList<HostServiceHealth> Services, DateTimeOffset? MasterKeyRotated);
+
 /// <summary>One service as the host API's call <c>health</c> reports it.</summary>
 /// <param name="Service">The service's short name (<c>runner</c>), or <c>state</c> for the state database the host starts.</param>
 /// <param name="Image">The image the host's settings name for it, pinned by digest.</param>
@@ -289,7 +334,9 @@ public sealed record HostGivenState(string Engine, string Connection);
 /// Key protection kind 4: a data key of the key ring wrapped with AES-256-GCM under a key the host service gives this container through its endpoint
 /// (<see cref="HostApiProtocol"/>). The host derives that key from its master key for this service alone, so the key file in the service's volume
 /// opens only in this service's container on this host (or a host that imported the same master key), and the container keeps the key in memory only:
-/// it is in no file and no variable. Each store of the service mixes its own purpose into the key, as each product's DPAPI entropy does.
+/// it is in no file and no variable. Each store of the service mixes its own purpose into the key, as each product's DPAPI entropy does. While the
+/// host's master key is rotated the host also gives the key derived from the other master key, and a file wrapped with either one opens; a file is
+/// always wrapped with the first (<see cref="KeyRing.Rewrap"/> writes every file again under it).
 /// Design: docs/host-service.md#the-key-of-each-service
 /// </summary>
 public sealed class HostKeyProtector : IKeyProtector
@@ -305,6 +352,7 @@ public sealed class HostKeyProtector : IKeyProtector
     private readonly TimeSpan wait;
     private readonly object gate = new();
     private byte[]? key;
+    private byte[]? other;
 
     /// <param name="endpoint">The host's endpoint in the container, <c>unix:&lt;path&gt;</c>, from <see cref="HostApiProtocol.VariableName"/>.</param>
     /// <param name="purpose">What the key ring is for (the product's DPAPI entropy), mixed into the key so two stores of one service do not share it.</param>
@@ -337,36 +385,47 @@ public sealed class HostKeyProtector : IKeyProtector
         if (blob.Length < 1 + NonceBytes + TagBytes || blob[0] != BlobVersion)
             throw new InvalidDataException("A key file of kind 4 is not in the form this build reads (version 1, a 12-byte nonce, a 16-byte tag and the key).");
         var plain = new byte[blob.Length - 1 - NonceBytes - TagBytes];
-        try
+        var wrapKey = Key();
+        CryptographicException? failed = null;
+        // the key this container wraps with, then, while the host's master key is rotated, the key of the other master key
+        foreach (var each in other is null ? [wrapKey] : new[] { wrapKey, other })
         {
-            using var aes = new AesGcm(Key(), TagBytes);
-            aes.Decrypt(blob.Slice(1, NonceBytes), blob[(1 + NonceBytes + TagBytes)..], blob.Slice(1 + NonceBytes, TagBytes), plain, purpose);
+            try
+            {
+                using var aes = new AesGcm(each, TagBytes);
+                aes.Decrypt(blob.Slice(1, NonceBytes), blob[(1 + NonceBytes + TagBytes)..], blob.Slice(1 + NonceBytes, TagBytes), plain, purpose);
+                return plain;
+            }
+            catch (CryptographicException e)
+            {
+                failed ??= e;
+            }
         }
-        catch (CryptographicException e)
-        {
-            CryptographicOperations.ZeroMemory(plain);
-            throw new InvalidDataException(
-                "The key file was wrapped with another key than the one the host service gives this container: it comes from another service's volume, or from a host with another master key. Import that host's master key (`dbdatakit key import`) or restore the store's keys from their backup.", e);
-        }
-        return plain;
+        CryptographicOperations.ZeroMemory(plain);
+        throw new InvalidDataException(
+            "The key file was wrapped with another key than the one the host service gives this container: it comes from another service's volume, or from a host with another master key. Import that host's master key (`dbdatakit key import`) or restore the store's keys from their backup.", failed);
     }
 
-    // asked once; the container keeps it in memory for its life
+    // asked once; the container keeps it, and the other key of a rotation, in memory for its life
     private byte[] Key()
     {
         lock (gate)
         {
             if (key is not null) return key;
-            var given = HostApiProtocol.GetKey(endpoint, null, wait);
+            var given = HostApiProtocol.GetKeys(endpoint, null, wait);
             try
             {
-                key = HKDF.DeriveKey(HashAlgorithmName.SHA256, given, KeyRing.KeyLength, salt: [], info: [.. "dbdatakit key ring:"u8, .. purpose]);
+                key = Derive(given.Key);
+                if (given.Other is { } previous) other = Derive(previous);
             }
             finally
             {
-                CryptographicOperations.ZeroMemory(given);
+                CryptographicOperations.ZeroMemory(given.Key);
+                if (given.Other is { } previous) CryptographicOperations.ZeroMemory(previous);
             }
             return key;
         }
     }
+
+    private byte[] Derive(byte[] serviceKey) => HKDF.DeriveKey(HashAlgorithmName.SHA256, serviceKey, KeyRing.KeyLength, salt: [], info: [.. "dbdatakit key ring:"u8, .. purpose]);
 }

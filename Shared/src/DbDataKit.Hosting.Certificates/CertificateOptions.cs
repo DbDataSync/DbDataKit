@@ -48,10 +48,16 @@ public sealed class CertificateOptions
     // SelfSigned
     public IList<string> AdditionalHostNames { get; } = [];
 
-    public int ValidityDays { get; set; } = 365;
+    /// <summary>How long a self-signed certificate lasts: the one lifetime of every server's management certificate.</summary>
+    public const int DefaultValidityDays = 365;
+
+    /// <summary>How many days before its end a certificate is renewed: the window a console renews in, and the one a server that renews itself uses.</summary>
+    public const int DefaultRenewBeforeDays = 30;
+
+    public int ValidityDays { get; set; } = DefaultValidityDays;
 
     /// <summary>Regenerate (SelfSigned) / warn (all modes) when fewer than this many days remain.</summary>
-    public int RenewBeforeDays { get; set; } = 30;
+    public int RenewBeforeDays { get; set; } = DefaultRenewBeforeDays;
 
     /// <summary>Where the public <c>.cer</c> for client trust is written (SelfSigned). Defaults next to the PFX.</summary>
     public string? PublicCertificatePath { get; set; }

@@ -36,6 +36,13 @@ public sealed record ServerJoinInput(
 
 public sealed record ServerJoined(string Server, string? Instance, bool Already);
 
+public sealed record GroupKeyTakeInput(
+    [property: Description("The server whose group's key the console takes (a Runner or a Gateway): its id or name.")] string Id,
+    [property: Description("The address of the instance of the group that sends its key; the registered instance when left out.")] string? Url = null,
+    [property: Description("A pairing code made on that instance, when an address is given.")] string? Code = null);
+
+public sealed record GroupKeyTaken(string Server, string Instance, bool Changed);
+
 /// <summary>What an operation removed, by its id.</summary>
 public sealed record ServerDone(string Id);
 
@@ -67,7 +74,7 @@ public sealed class ServerAreaOperations(ConsoleInstances instances, ConsoleRela
     private static Traits GivesSecret => TraitTable.For(EffectClass.RepoFilesOnly) | Traits.Outward;
 
     public Operation<ServerListInput, ServerList> List => new("server", "list", "Lists the servers this console manages, with how each is: reachable, ready, its version and any problem", EffectClass.OfflineOnly,
-        async (_, _, ct) => new ServerList([.. (await instances.StatusOfAllAsync(ct)).Select(Summarise)]))
+        async (_, _, ct) => new ServerList([.. (await instances.StatusOfAllAsync(ct)).Select(s => Summarise(s, services.GetService(typeof(ConsoleCertificateRenewal)) as ConsoleCertificateRenewal))]))
     { Needs = Admin };
 
     public Operation<ServerListInput, PendingServerList> PendingList => new("server", "pending-list", "Lists the servers that announced themselves and wait to be confirmed (never their codes)", EffectClass.OfflineOnly,
@@ -100,8 +107,17 @@ public sealed class ServerAreaOperations(ConsoleInstances instances, ConsoleRela
     { Needs = Admin, TargetInput = ["id"], AsksEveryTime = true, Traits = GivesSecret };
 
     public Operation<ServerIdInput, ServerDone> Forget => new("server", "forget", "Forgets a server this console manages: its screens and its calls through the console end", EffectClass.RepoFilesOnly,
-        (_, input, _) => instances.Remove(input.Id) ? Task.FromResult(new ServerDone(input.Id)) : throw NotFound("No such server is registered."))
+        async (_, input, ct) => await ForgetAsync(input.Id, ct))
     { Needs = Admin, TargetInput = ["id"], AsksEveryTime = true, Traits = Removes };
+
+    /// <summary>Forgets a server, and the identity home with it when the server is the Gateway that serves the console's home.</summary>
+    private async Task<ServerDone> ForgetAsync(string id, CancellationToken ct)
+    {
+        var found = instances.Registry.Find(id) ?? throw NotFound("No such server is registered.");
+        if (!instances.Remove(found.InstanceId)) throw NotFound("No such server is registered.");
+        if (services.GetService(typeof(ConsoleHome)) is ConsoleHome home) await home.ForgetAsync(found.InstanceId, ct);
+        return new ServerDone(id);
+    }
 
     public Operation<ServerListInput, JoinTokenList> TokenList => new("join-token", "list", "Lists the join tokens still waiting to be used, never their values", EffectClass.OfflineOnly,
         (_, _, _) => Task.FromResult(new JoinTokenList([.. joins.Waiting().Select(t => new WaitingJoinToken(t.Id, t.Product, [.. ServerRoles.Names(t.Ceiling)], t.Group, t.MadeByName ?? t.MadeBy, t.MadeAt, t.ExpiresAt, t.Tries))])))
@@ -115,8 +131,13 @@ public sealed class ServerAreaOperations(ConsoleInstances instances, ConsoleRela
         (_, input, _) => Task.FromResult(CancelToken(input.Id)))
     { Needs = Admin, TargetInput = ["id"], Traits = Removes };
 
+    public Operation<GroupKeyTakeInput, GroupKeyTaken> GroupKeyTake => new("group-key", "take",
+        "Replaces the console's copy of a group's key with the key an instance of the group holds, which opens the group's state; the repair of a copy that is lost or wrong", EffectClass.RepoFilesOnly,
+        async (_, input, ct) => await TakeAsync(input, ct))
+    { Needs = Admin, TargetInput = ["id"], AsksEveryTime = true };
+
     /// <summary>Every operation of the servers area, in the order the golden list of tools has them.</summary>
-    public IReadOnlyList<Operation> All => [List, PendingList, Confirm, Reject, Pair, Link, Join, Forget, TokenList, TokenCreate, TokenCancel];
+    public IReadOnlyList<Operation> All => [List, PendingList, Confirm, Reject, Pair, Link, Join, GroupKeyTake, Forget, TokenList, TokenCreate, TokenCancel];
 
     private static OperationFailedException NotFound(string message) => new(message) { Reason = OperationFailures.NotFound };
 
@@ -163,6 +184,16 @@ public sealed class ServerAreaOperations(ConsoleInstances instances, ConsoleRela
         return join.Ok ? new ServerJoined(group.Name, join.Instance, join.Already) : throw new OperationFailedException(join.Error ?? "The instance could not join the group.");
     }
 
+    private async Task<GroupKeyTaken> TakeAsync(GroupKeyTakeInput input, CancellationToken ct)
+    {
+        if (instances.Registry.Find(input.Id) is not { } group) throw NotFound("No such server is registered.");
+        Uri? url = null;
+        if (!string.IsNullOrWhiteSpace(input.Url) && !Uri.TryCreate(input.Url.Trim(), UriKind.Absolute, out url))
+            throw new OperationFailedException("The address is an https address, such as https://runner-2.example:7840.");
+        var take = await services.GetRequiredService<ConsoleGroupKeys>().TakeAsync(group, url, input.Code, ct);
+        return take.Ok ? new GroupKeyTaken(group.Name, take.Instance, take.Changed) : throw new OperationFailedException(take.Error ?? "The group's key could not be taken.");
+    }
+
     private JoinTokenMade MakeToken(OperationCaller caller, JoinTokenCreateInput input)
     {
         var product = (input.Product ?? "").Trim().ToLowerInvariant();
@@ -202,6 +233,27 @@ public sealed class ServerAreaOperations(ConsoleInstances instances, ConsoleRela
         return slug.Length == 0 ? "gateway" : slug;
     }
 
-    internal static InstanceSummary Summarise(InstanceStatus s) => new(
-        s.Instance.InstanceId, s.Instance.Name, s.Instance.Url.AbsoluteUri, s.Product, s.Version, s.ApiVersion ?? s.Instance.ApiVersion, s.Reachable, s.Ready, s.Problem, s.Instance.PairedAt, Generation: s.KnownGeneration, OutsideSupport: s.OutsideSupport);
+    internal static InstanceSummary Summarise(InstanceStatus s) => Summarise(s, null);
+
+    internal static InstanceSummary Summarise(InstanceStatus s, ConsoleCertificateRenewal? renewal) => new(
+        s.Instance.InstanceId, s.Instance.Name, s.Instance.Url.AbsoluteUri, s.Product, s.Version, s.ApiVersion ?? s.Instance.ApiVersion, s.Reachable, s.Ready, s.Problem, s.Instance.PairedAt, Generation: s.KnownGeneration, OutsideSupport: s.OutsideSupport,
+        Certificate: CertificateOf(s.Instance, renewal));
+
+    /// <summary>The server's management certificate as the console knows it, with the warning the Servers page shows when a renewal is due and has not happened.</summary>
+    public static CertificateSummary CertificateOf(RegisteredInstance instance, ConsoleCertificateRenewal? renewal, DateTimeOffset? now = null)
+    {
+        var current = DbDataKit.Web.Trust.TrustedCertificates.Current(instance.Trusted);
+        var state = renewal?.States.GetValueOrDefault(instance.InstanceId);
+        var notAfter = state?.NotAfter ?? current?.Expires;
+        var at = now ?? renewal?.Now ?? DateTimeOffset.UtcNow;
+        var window = renewal?.RenewBeforeDays ?? DbDataKit.Hosting.Certificates.CertificateOptions.DefaultRenewBeforeDays;
+        string? warning = null;
+        if (notAfter is { } end && (end - at).TotalDays < window)
+            warning = $"Its certificate ends {end:yyyy-MM-dd} and has not been renewed yet" + (state?.Problem is { } why ? $": {why}."
+                : state?.Checked is null ? ": the console has not reached it since it started." : ". The console renews it on a weekday during the day.");
+        else if (state?.NamesCovered == false)
+            warning = $"Its certificate no longer covers the server's names and has not been renewed yet" + (state.Problem is { } why ? $": {why}." : ".");
+        return new CertificateSummary(notAfter, instance.Renewed, state?.Checked,
+            [.. instance.Trusted.Select(c => new TrustedCertificateSummary(c.Fingerprint, c.Added, c.Expires, c.Seen, c.Fingerprint == current?.Fingerprint))], warning, state?.Problem);
+    }
 }

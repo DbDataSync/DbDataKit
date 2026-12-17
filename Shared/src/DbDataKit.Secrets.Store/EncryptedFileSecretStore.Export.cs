@@ -119,6 +119,9 @@ public sealed partial class EncryptedFileSecretStore
     public int BackupKeys(string path, SecretValue passphrase) =>
         _keys is KeyRing ring ? SecretKeyBackup.Backup(ring, path, passphrase) : throw new NotSupportedException("The key of this store is provided from outside (secrets.keyFile); back it up where it is provided.");
 
+    /// <summary>Writes the ring's keys again under its protection as it is now (<see cref="KeyRing.Rewrap"/>); 0 for a key provided from outside.</summary>
+    public int RewrapKeys() => _keys is KeyRing ring ? ring.Rewrap() : 0;
+
     /// <summary>Restores the keys of a backup into the key ring (<see cref="SecretKeyBackup"/>).</summary>
     public Task<SecretKeyRestoreResult> RestoreKeysAsync(string path, SecretValue passphrase, bool activate = false, CancellationToken ct = default) =>
         _keys is KeyRing ring ? SecretKeyBackup.RestoreAsync(ring, path, passphrase, activate, ct) : throw new NotSupportedException("The key of this store is provided from outside (secrets.keyFile); restore it where it is provided.");

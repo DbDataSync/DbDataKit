@@ -24,7 +24,7 @@ namespace DbDataGateway.Server.Management;
 /// </para>
 /// </summary>
 public sealed partial class GatewayDataSources(
-    string configDirectory, GatewayManagement validation, Action reload, Func<DataSourceCatalog> catalog, IAuditLog audit, GitCommitService? git, TimeProvider? clock = null, Func<string, PairedClient?>? findClient = null,
+    string configDirectory, GatewayManagement validation, Action reload, Func<DataSourceCatalog> catalog, IAuditLog audit, IConfigChangeLog? git, TimeProvider? clock = null, Func<string, PairedClient?>? findClient = null,
     DbDataGateway.Server.Serving.PublishedDataSources? published = null, DataSourceAdoptions? adoptions = null, Func<DbDataKit.Serving.IServingCatalog>? servingCatalog = null,
     DefinitionPublisher? registry = null, Func<string, bool>? secretHeld = null, Func<string?, string?>? ownerNow = null)
 {

@@ -10,6 +10,7 @@ server_reject  reads-definitions,writes-definitions,deletes
 server_pair  reads-definitions,writes-definitions,outward
 server_link  reads-definitions,writes-definitions
 server_join  reads-definitions,writes-definitions,outward
+group_key_take  reads-definitions,writes-definitions
 server_forget  reads-definitions,writes-definitions,deletes
 join_token_list  reads-definitions
 join_token_create  reads-definitions,writes-definitions,outward

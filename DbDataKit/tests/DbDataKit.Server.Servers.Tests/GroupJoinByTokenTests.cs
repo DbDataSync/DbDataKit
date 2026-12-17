@@ -103,7 +103,7 @@ public sealed class GroupJoinByTokenTests
 
     private static string[] GatewayRun(string directory, string engine, string connection) =>
         ["server", "run", $"--Gateway:DataDirectory={directory}", $"--Gateway:State:Engine={engine}", $"--Gateway:State:Connection={connection}",
-            "--Gateway:Management:Enabled=true", "--Gateway:Management:LocalChannel=false", "--Gateway:Identity:Enabled=true"];
+            "--Gateway:Management:Enabled=true", "--Gateway:Management:LocalChannel=false"];
 
     private static (int, int, int) ThreePorts() => (Programs.FreePort(), Programs.FreePort(), Programs.FreePort());
 
@@ -247,7 +247,9 @@ public sealed class GroupJoinByTokenTests
 
             // a login sent to the group's registered instance and one sent to the second are both the group's: kept in the state, listed by the first
             var relay = console.Services.GetRequiredService<ConsoleRelay>();
-            var second = group with { Url = runnerUrls[1], CertificateFingerprint = PairingProof.CertificateFingerprint(System.Security.Cryptography.X509Certificates.X509CertificateLoader.LoadCertificateFromFile(Path.Combine(runnerDirectories[1], "tls.cer"))) };
+            // the second instance has a certificate of its own: its entry trusts that one alone
+            var secondCertificate = PairingProof.CertificateFingerprint(System.Security.Cryptography.X509Certificates.X509CertificateLoader.LoadCertificateFromFile(Path.Combine(runnerDirectories[1], "tls.cer")));
+            var second = group with { Url = runnerUrls[1], CertificateFingerprint = secondCertificate, Certificates = [new TrustedCertificate(secondCertificate, DateTimeOffset.UtcNow)] };
             foreach (var (instance, name) in new[] { (group, "dbdatakit:sync:connection:erp:run"), (second, "dbdatakit:sync:connection:crm:run") })
             {
                 var (status, body) = await relay.CallAsConsoleAsync(instance, ServerRole.Admin, HttpMethod.Put, $"/api/v1/secrets/{Uri.EscapeDataString(name)}", new { value = "s3nt-" + name }, default);

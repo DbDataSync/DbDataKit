@@ -14,7 +14,7 @@ namespace DbDataGateway.Server.Management;
 /// Gateway or whose certificate does not cover it; <c>PUT</c> replaces the list (an administrator's), with the same answer. A warning never stops a save, so a name can be added before its DNS record exists.
 /// Design: docs/serving-layer.md#host-names
 /// </summary>
-public sealed class GatewayHostNamesManagement(PublicCertificates certificates, TlsCertificateHolder own, Func<GatewayOptions> options, IAuditLog audit,
+public sealed class GatewayHostNamesManagement(PublicCertificates certificates, GatewayOwnCertificate own, Func<GatewayOptions> options, IAuditLog audit,
     Func<string, CancellationToken, Task<IReadOnlyList<IPAddress>>>? resolve = null, Func<IReadOnlyList<IPAddress>>? local = null, TimeProvider? clock = null)
 {
     private static readonly TimeSpan ResolveTimeout = TimeSpan.FromSeconds(3);

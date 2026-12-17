@@ -36,7 +36,6 @@ export const pagesUnder: Record<string, Record<string, PageUnder>> = {
     '/data-sources/:name': { under: '/data-sources', from: 'Data sources (a data source of the list)' },
     '/models/:name': { under: '/models', from: 'Models (a model of the list)' },
     '/models/:name/explore': { under: '/models', from: 'a model (Explore)' },
-    '/config/:sha': { under: '/config', from: 'Configuration history (a commit)' },
     '*': { under: '/', from: 'any address the Gateway\'s screens do not know (it goes to Overview)' },
   },
   runner: {
