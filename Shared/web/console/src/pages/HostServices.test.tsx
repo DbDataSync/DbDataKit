@@ -122,3 +122,39 @@ describe('the host\'s upgrades', () => {
     expect(workWords('finish', '1.2')).toBe('the finish of the upgrade to release 1.2')
   })
 })
+
+describe('the release the host runs', () => {
+  const commit = '26d16513386ffaa790b1c32f927544f1322e4194'
+  const url = `https://github.com/DbDataSync/DbDataKit/commit/${commit}`
+
+  it('marks a running service whose image no release attests as an unreleased build', () => {
+    const text = html({ ...data, services: [row({ service: 'console', build: 'unreleased console build' }), row({ service: 'runner' })] })
+
+    expect(text).toContain('unreleased console build')
+    expect(text.match(/host-service-build/g)).toHaveLength(1)
+  })
+
+  it('names the release the services run with a link to its commit, and the commits the machine also trusts', () => {
+    const text = upgradeHtml(upgrade({
+      release: { version: '2026.12.14.1200', commit, commitUrl: url, byListedCommit: true },
+      trust: { signer: 'the release workflow on refs/heads/main', commits: [{ commit, commitUrl: url }] },
+      wayBack: { ...wayBack, commit, commitUrl: url },
+      last: { action: 'release', version: '2026.12.20.900', finished: '2026-12-20T09:13:00Z', problem: null, commit, commitUrl: url },
+    }))
+
+    expect(text).toContain('The services run release 2026.12.14.1200 (commit <a href="' + url + '"')
+    expect(text).toContain('>26d16513386f</a>')
+    expect(text).toContain('which this machine trusts because its settings list that commit')
+    expect(text).toContain('data-testid="host-trust"')
+    expect(text).toContain('Besides the release workflow on refs/heads/main, this machine trusts releases built at')
+    expect(text).toContain('the upgrade to release 2026.12.20.900 (commit <a')
+    expect(text).toContain('The host ran the upgrade to release 2026.12.20.900 (commit <a')
+  })
+
+  it('says when no release the host holds names the images, and shows no extra trust without listed commits', () => {
+    const text = upgradeHtml(upgrade({ release: null, trust: { signer: 'w', commits: [] } }))
+
+    expect(text).toContain('No release this host holds names every image the services run.')
+    expect(text).not.toContain('host-trust')
+  })
+})

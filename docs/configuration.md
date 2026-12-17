@@ -76,7 +76,7 @@ but no product pushes them to a remote: copy the volume, or push the repository 
 
 | What | Where | Who writes it | Backed up by |
 | --- | --- | --- | --- |
-| `host.yaml`: the services and their images, the platform, network mode, outbound lists, master-key protection, published ports, the `state:` section | `/etc/dbdatakit/` | `install.sh` writes it; `dbdatakit upgrade` writes new images into it; the administrator writes the rest | nothing; an upgrade keeps a copy until it is finished |
+| `host.yaml`: the services and their images, the platform, network mode, outbound lists, master-key protection, published ports, the `state:` section, the commits whose releases the machine trusts from any branch (`trusted_release_commits`, [host-service.md](host-service.md#signed-releases)) | `/etc/dbdatakit/` | `install.sh` writes it; `dbdatakit upgrade` writes new images into it; the administrator writes the rest | nothing; an upgrade keeps a copy until it is finished |
 | The master key | `/etc/dbdatakit/host-keys/` | the host, at its first start | `dbdatakit key export`, by hand |
 | Each service's host folder (its data folder) | `/etc/dbdatakit/<service>/` | the service and the administrator; the host writes the join request | an upgrade keeps a copy in `/etc/dbdatakit/rollback/folders/` until it is finished |
 | Each service's volume | the container volume `dbdatakit-<service>` | the service | nothing |
@@ -108,7 +108,8 @@ A service installed by the MSI, Scoop or `install.sh --system` finds its state d
 
 These are on the machine only, and a rebuilt machine needs them again before anything starts:
 
-- `host.yaml` and the master key, on a machine the host service runs.
+- `host.yaml` and the master key, on a machine the host service runs. A machine that ran a snapshot of a feature branch needs its
+  `trusted_release_commits` again, or the host refuses that release.
 - The state variables or the `state:` section of the service's settings file, and the state login's password in the service's own store.
 - `sandbox.yaml`, and the ODBC proxy's `server.yaml`.
 - The join request, until the service has joined.

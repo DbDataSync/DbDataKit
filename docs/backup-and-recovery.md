@@ -84,7 +84,9 @@ seconds. The credential is a secret reference read for each push and given to gi
 
 Practise this once on a spare machine; the steps are the order that works.
 
-1. **Install** the same release of the suite on the new machine (`docs/releases.md`, `docs/host-service.md`).
+1. **Install** the same release of the suite on the new machine (`docs/releases.md`, `docs/host-service.md`). The install checks who signed the
+   release; a snapshot of a branch other than `main` needs `--trust-release-commit <commit>`, the commit `dbdatakit status` named on the old machine
+   ([host-service.md](host-service.md#signed-releases)).
 2. **Restore the keys** before any service starts: `dbdatakit key import <file>` on a host machine, or `secret key-restore <file>` for each service
    installed without the host.
 3. **Restore the host folders and volumes** you copied: the settings files, the console's volume with `instances.yaml` and its configuration

@@ -138,7 +138,11 @@ public sealed class ConsoleHostServicesTests : IAsyncDisposable
             Fetch = (_, version, _) =>
             {
                 asked.Add(version);
-                return Task.FromResult(new ReleaseImages(version, new Dictionary<string, string> { ["runner"] = newer }, "", "postgres@sha256:" + new string('8', 64), "egress@sha256:" + new string('9', 64)));
+                // the release's attestation names each of its images: the host's check of an attestation is the host's tests'
+                return Task.FromResult(new ReleaseImages(version, new string('c', 40), new Dictionary<string, string> { ["runner"] = newer }, "runtime@sha256:" + new string('7', 64), "postgres@sha256:" + new string('8', 64), "egress@sha256:" + new string('9', 64))
+                {
+                    Attested = new HashSet<string>(["sha256:" + new string('2', 64), "sha256:" + new string('7', 64), "sha256:" + new string('8', 64), "sha256:" + new string('9', 64)], StringComparer.Ordinal),
+                });
             },
         };
         var api = FakeHost();
@@ -167,6 +171,12 @@ public sealed class ConsoleHostServicesTests : IAsyncDisposable
         Assert.Null(after!["upgrade"]!["running"]);
         Assert.Contains("is not on this machine after the pull", (string?)after["upgrade"]!["last"]!["problem"]);
         Assert.Equal("release", (string?)after["upgrade"]!["last"]!["action"]);
+        // the release's commit, with its page on GitHub, and whom the host trusts
+        Assert.Equal(new string('c', 40), (string?)after["upgrade"]!["last"]!["commit"]);
+        Assert.Equal($"https://github.com/DbDataSync/DbDataKit/commit/{new string('c', 40)}", (string?)after["upgrade"]!["last"]!["commitUrl"]);
+        Assert.Equal("https://github.com/DbDataSync/DbDataKit/.github/workflows/suite-release.yml on refs/heads/main or refs/tags/dbdatakit/v*",
+            (string?)after["upgrade"]!["trust"]!["signer"]);
+        Assert.Empty(after["upgrade"]!["trust"]!["commits"]!.AsArray());
 
         var (refused, why) = await PostAsync("/api/host/rollback", _admin);
         Assert.Equal(HttpStatusCode.Conflict, refused);
@@ -189,7 +199,9 @@ public sealed class ConsoleHostServicesTests : IAsyncDisposable
     public void The_way_back_lists_each_image_the_upgrade_changed_and_the_last_upgrade_says_why_the_state_container_stayed()
     {
         var view = ConsoleHostServices.Upgrade(JsonNode.Parse("""
-            {"allowed":true,"why":null,"wayBack":{"release":"2026.12.20.900","taken":"2026-12-20T09:12:00.0000000+00:00","state":"dbdatakit_before_upgrade",
+            {"allowed":true,"why":null,"release":{"version":"2026.12.20.900","commit":"abcd","commitUrl":"https://github.com/o/r/commit/abcd","byListedCommit":true},
+             "trust":{"signer":"w on refs/heads/main","commits":[{"commit":"abcd","commitUrl":"https://github.com/o/r/commit/abcd"}]},
+             "wayBack":{"release":"2026.12.20.900","commit":"abcd","commitUrl":"https://github.com/o/r/commit/abcd","taken":"2026-12-20T09:12:00.0000000+00:00","state":"dbdatakit_before_upgrade",
              "before":{"console":"c@sha256:1","runner":"r@sha256:1","state":"p@sha256:1"},"after":{"console":"c@sha256:1","runner":"r@sha256:2","state":"p@sha256:2"}},
              "running":null,"last":{"action":"release","version":"2026.12.20.900","finished":"2026-12-20T09:13:00Z","problem":null,"note":"The state container stays on p@sha256:1"}}
             """)!.AsObject());
@@ -200,6 +212,9 @@ public sealed class ConsoleHostServicesTests : IAsyncDisposable
         Assert.Equal(new DateTimeOffset(2026, 12, 20, 9, 12, 0, TimeSpan.Zero), view.WayBack.Taken);
         Assert.Null(view.Last!.Problem);
         Assert.Equal("The state container stays on p@sha256:1", view.Last.Note);
+        Assert.Equal(new HostReleaseView("2026.12.20.900", "abcd", "https://github.com/o/r/commit/abcd", true), view.Release);
+        Assert.Equal("abcd", view.WayBack.Commit);
+        Assert.Equal("https://github.com/o/r/commit/abcd", Assert.Single(view.Trust!.Commits).CommitUrl);
     }
 
     // a container platform that holds no image and has no container
@@ -226,6 +241,8 @@ public sealed class ConsoleHostServicesTests : IAsyncDisposable
             ConsoleHostServices.Row(new HostServiceHealth("state", "postgres@sha256:ab", "running", "starting", null)));
         Assert.Equal(new HostServiceRow("runner", "runner:latest", null, "not started", null, null, null),
             ConsoleHostServices.Row(new HostServiceHealth("runner", "runner:latest", null, null, null)));
+        // a running image no release the host holds attests
+        Assert.Equal("unreleased Runner build", ConsoleHostServices.Row(new HostServiceHealth("runner", "sha256:9", "running", null, null, "unreleased Runner build")).Build);
     }
 
     // serves the host API on a socket of the test's own as the relay of the container of service does, and returns its endpoint

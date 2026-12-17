@@ -119,10 +119,11 @@ def words_of(root, old):
             check_docs_commands.PRODUCTS.clear()
             check_docs_commands.PRODUCTS.update(saved)
     # the host service's program `dbdatakit` has commands of its own named `service` (`dbdatakit service unit`) and `state`
-    # (`dbdatakit state grants`, `dbdatakit state password`)
+    # (`dbdatakit state grants`, `dbdatakit state password`) and `release` (`dbdatakit release check`)
     if old == "dbdatakit":
         words.discard("service")
         words.discard("state")
+        words.discard("release")
     return words
 
 

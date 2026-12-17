@@ -88,6 +88,8 @@ jobs:
           workflow-file: dbdatasync-release.yml
           ci: .github/workflows/dbdatasync-ci.yml
           sha: ${{ inputs.sha }}
+          # the suite release calls this workflow at its own ref, which may be the host's version tag (suite-release.yml)
+          tag-prefix: dbdatakit/v
           beta: ${{ inputs.beta }}
           snapshot: ${{ inputs.snapshot }}
           dry-run: ${{ inputs.dry_run }}

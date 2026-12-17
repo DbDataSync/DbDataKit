@@ -12,12 +12,13 @@ namespace DbDataHost;
 /// watches them and starts again one that stops, until it is stopped. Stopping it leaves the containers running. It also runs the upgrades, rollbacks
 /// and finishes the console asks for through its endpoint (<see cref="HostUpgrades"/>).</item>
 /// <item><c>check [--settings &lt;file&gt;]</c>: reads the settings and asks the container platform whether it answers, then exits: 0 when both are right.</item>
-/// <item><c>status [--settings &lt;file&gt;]</c>: prints each service's container, whether it runs and its health.</item>
+/// <item><c>status [--settings &lt;file&gt;]</c>: prints the release the services run and the commit it was built from, the further commits the machine
+/// trusts, and each service's container, whether it runs, its health, and whether it runs an unreleased build.</item>
 /// <item><c>key export &lt;file&gt; [--settings &lt;file&gt;]</c> and <c>key import &lt;file&gt; [--settings &lt;file&gt;]</c>: write the host's master key,
 /// sealed under a passphrase, or read one another host wrote and derive the services' keys from it. At a terminal the passphrase is asked without
 /// echo (twice for an export); otherwise it is the first line of standard input.</item>
 /// <item><c>service unit [--settings &lt;file&gt;]</c>: prints the host service's systemd unit, which the install writes.</item>
-/// <item><c>settings init --images &lt;images.json&gt; [--state-database postgres|none] [--settings &lt;file&gt;]</c>: writes a settings file that names the
+/// <item><c>settings init --images &lt;images.json&gt; [--state-database postgres|none] [--trusted-release-commit &lt;commit&gt;]... [--settings &lt;file&gt;]</c>: writes a settings file that names the
 /// images of a release, each by its digest, when there is none, with the state container the host starts from the release's PostgreSQL image
 /// (<c>postgres</c>, the default) or with no state database (<c>none</c>); a file that is there is kept.</item>
 /// <item><c>state logins [&lt;service&gt;] --admin &lt;login&gt; [--settings &lt;file&gt;]</c>: on the external state server the settings name, makes each
@@ -34,6 +35,9 @@ namespace DbDataHost;
 /// images, keeps a way back of the state and the host folders, and writes the release's images into the settings; <c>upgrade rollback</c> puts the
 /// state, the host folders and the old images back, and <c>upgrade finish</c> drops the way back. An external state server's administrator login is
 /// named with <c>--admin</c>, its password the first line of standard input.</item>
+/// <item><c>release check [&lt;folder&gt;] [--settings &lt;file&gt;]</c>: checks a release's files in the folder (by default the installed release beside the
+/// program) against the release's attestation, as an upgrade does, with the further commits the settings trust when the file is there, and prints who
+/// signed it at which commit and each file and image the attestation names.</item>
 /// <item>Any other command is the console's: the host runs <c>dbdatakit-console</c> with the same words in the console's running container and prints
 /// what it answers, checked (<see cref="ConsoleCommands"/>); <c>--settings &lt;file&gt;</c> among the words is the host's and is not passed on.</item>
 /// </list>
@@ -46,17 +50,21 @@ public static class HostProgram
         $"Usage: dbdatakit serve|check|status [--settings <file>]   (default {HostSettingsFile.DefaultPath})\n" +
         "       dbdatakit key export|import <file> [--settings <file>]   (the passphrase is asked without echo, or the first line of piped standard input)\n" +
         "       dbdatakit service unit [--settings <file>]\n" +
-        "       dbdatakit settings init --images <images.json> [--state-database postgres|none] [--settings <file>]\n" +
+        "       dbdatakit settings init --images <images.json> [--state-database postgres|none] [--trusted-release-commit <commit>]... [--settings <file>]\n" +
         "       dbdatakit state logins [<service>] --admin <login> [--settings <file>]   (the --admin login's password is asked without echo, or the first line of piped standard input)\n" +
         "       dbdatakit state grants [<service>] [--settings <file>]\n" +
         "       dbdatakit state password <service> [--settings <file>]   (the password is the first line of standard input)\n" +
         "       dbdatakit state reset <service> [--admin <login>] [--settings <file>]\n" +
+        "       dbdatakit release check [<folder>] [--settings <file>]   (default the installed release, beside the program)\n" +
         "       dbdatakit upgrade --images <images.json> [--admin <login>] [--settings <file>]\n" +
         "       dbdatakit upgrade rollback|finish [--admin <login>] [--settings <file>]   (the --admin login's password is asked without echo, or the first line of piped standard input)\n" +
         "       dbdatakit <any other command> [--settings <file>]   (asked of the console: runs as `dbdatakit-console <command>` in its container)";
 
-    public static async Task<int> RunAsync(string[] args, TextWriter output, TextWriter error, CancellationToken stop, ILoggerFactory? logging = null, TextReader? input = null)
+    /// <summary>Runs the command <paramref name="args"/>; a release is checked against <paramref name="trust"/>, by default the suite's, built into the program.</summary>
+    public static async Task<int> RunAsync(string[] args, TextWriter output, TextWriter error, CancellationToken stop, ILoggerFactory? logging = null, TextReader? input = null,
+        ReleaseTrust? trust = null)
     {
+        var releaseTrust = trust ?? ReleaseTrust.Suite;
         if (args.Length == 0 || args[0] is "-h" or "--help" or "help")
         {
             await output.WriteLineAsync(Usage);
@@ -65,7 +73,8 @@ public static class HostProgram
         var command = args[0];
         if (command is "service" or "settings") return await InstallAsync(args, output, error);
         if (command == "state") return await StateAsync(args, output, error, input, stop, logging);
-        if (command == "upgrade") return await UpgradeAsync(args, output, error, input, stop, logging);
+        if (command == "upgrade") return await UpgradeAsync(args, output, error, input, stop, logging, releaseTrust);
+        if (command == "release") return await ReleaseAsync(args, output, error, releaseTrust);
         if (!ConsoleCommands.HostCommands.Contains(command)) return await ConsoleAsync(args, output, error, input ?? (Console.IsInputRedirected ? Console.In : null), stop);
         var first = 1;
         string? keyFile = null;
@@ -140,9 +149,11 @@ public static class HostProgram
         if (command == "status")
         {
             var platform = new DockerServiceContainers(docker);
-            await WriteAsync(output, await new ServiceHost(settings, platform, loggers.CreateLogger<ServiceHost>()).StatusAsync(stop));
+            var releases = HostAttestedImages.For(settings, ReleaseFolder, releaseTrust);
+            await WriteReleaseAsync(output, releases.Running(settings), releaseTrust.For(settings));
+            await WriteAsync(output, releases.Mark(await new ServiceHost(settings, platform, loggers.CreateLogger<ServiceHost>()).StatusAsync(stop)));
             if (WayBack(settings, path, platform) is { } pending)
-                await output.WriteLineAsync($"{"upgrade",-10} to release {pending.Release} on {pending.Taken:yyyy-MM-dd HH:mm} UTC, with its way back: `dbdatakit upgrade rollback` goes back, `dbdatakit upgrade finish` keeps it");
+                await output.WriteLineAsync($"{"upgrade",-10} to release {pending.Release} (commit {pending.Commit}) on {pending.Taken:yyyy-MM-dd HH:mm} UTC, with its way back: `dbdatakit upgrade rollback` goes back, `dbdatakit upgrade finish` keeps it");
             return 0;
         }
 
@@ -184,8 +195,10 @@ public static class HostProgram
             return 1;
         }
         // the upgrades the console asks for: the host runs each with its watch stopped, then reads its settings again and starts the services from them
-        var containers = new DockerServiceContainers(docker);
-        var upgrades = new HostUpgrades(settings, path, containers, loggers.CreateLogger<HostUpgrades>()) { Stopping = stop };
+        // an image the host pulls must be one a release it holds attests (docs/host-service.md, "Signed releases")
+        var attested = HostAttestedImages.For(settings, ReleaseFolder, releaseTrust);
+        var containers = new DockerServiceContainers(docker) { BeforePull = attested.CheckAsync };
+        var upgrades = new HostUpgrades(settings, path, containers, loggers.CreateLogger<HostUpgrades>()) { Stopping = stop, Trust = releaseTrust, Releases = attested };
         api.Upgrades = upgrades;
         HostRuns? runs = null;
         try
@@ -194,7 +207,10 @@ public static class HostProgram
             {
                 // the Runner's and the Workspace's sandboxed runs, from the runtime image the settings name; the runs an earlier host left are removed first
                 runs?.Dispose();
-                runs = new HostRuns(settings.Prefix, settings.Runtime, RelayFolder, docker, processes, endpoints.OpenAsync, loggers.CreateLogger<HostRuns>());
+                runs = new HostRuns(settings.Prefix, settings.Runtime, RelayFolder, docker, processes, endpoints.OpenAsync, loggers.CreateLogger<HostRuns>())
+                {
+                    BeforePull = attested.CheckAsync,
+                };
                 if (settings.Runtime is null)
                     loggers.CreateLogger<HostRuns>().LogWarning("The settings in {Path} name no runtime image (`runtime`), so the host runs no sandboxed runs; the Runner and the Workspace then do what their sandbox.missing says.", path);
                 try
@@ -208,7 +224,7 @@ public static class HostProgram
                 }
                 api.Runs = runs;
                 var host = new ServiceHost(settings, containers, loggers.CreateLogger<ServiceHost>()) { Endpoints = endpoints };
-                api.Statuses = host.StatusAsync;
+                api.Statuses = async ct => attested.Mark(await host.StatusAsync(ct));
                 api.Logs = host.LogsAsync;
 
                 IReadOnlyList<ServiceStatus> started;
@@ -220,7 +236,7 @@ public static class HostProgram
                 {
                     return 0;
                 }
-                await WriteAsync(output, started);
+                await WriteAsync(output, attested.Mark(started));
                 if (firstStart && SystemdHelpers.IsSystemdService()) new SystemdNotifier().Notify(ServiceState.Ready);
                 await host.WatchAsync(upgrades.WatchToken(stop));
                 if (stop.IsCancellationRequested) break;
@@ -260,9 +276,19 @@ public static class HostProgram
         var path = HostSettingsFile.DefaultPath;
         string? images = null;
         var stateDatabase = HostInstall.StateContainerEngine;
+        var commits = new List<string>();
         for (var i = 2; i < args.Length; i++)
         {
             if (args[i] == "--settings" && i + 1 < args.Length) path = args[++i];
+            else if (args[i] == "--trusted-release-commit" && i + 1 < args.Length && command == "settings init")
+            {
+                if (!ReleaseAttestation.IsCommit(args[i + 1]))
+                {
+                    await error.WriteLineAsync($"dbdatakit: --trusted-release-commit is a full commit id (40 hex digits), not '{args[i + 1]}'.");
+                    return 2;
+                }
+                commits.Add(args[++i].ToLowerInvariant());
+            }
             else if (args[i] == "--images" && i + 1 < args.Length && command == "settings init") images = args[++i];
             else if (args[i] == "--state-database" && i + 1 < args.Length && command == "settings init") stateDatabase = args[++i];
             else
@@ -292,7 +318,7 @@ public static class HostProgram
             }
             HostInstall.CheckStateDatabase(stateDatabase);
             var release = HostInstall.ReadImages(images);
-            if (HostInstall.WriteSettings(path, release, stateDatabase))
+            if (HostInstall.WriteSettings(path, release, stateDatabase, commits))
             {
                 await output.WriteLineAsync($"Wrote {path}: the console, the Gateway, the Runner and the Workspace, each from its image of release {release.Version}, " + (stateDatabase == HostInstall.StateContainerEngine
                     ? $"and their state database in a PostgreSQL container the host starts ({release.State})."
@@ -580,7 +606,74 @@ public static class HostProgram
     /// The upgrade commands: <c>upgrade --images</c> upgrades the services to a release's images with a way back, <c>upgrade rollback</c> goes back,
     /// <c>upgrade finish</c> drops the way back. Each runs with the host service stopped and leaves the services stopped for its next start.
     /// </summary>
-    private static async Task<int> UpgradeAsync(string[] args, TextWriter output, TextWriter error, TextReader? input, CancellationToken stop, ILoggerFactory? logging)
+    // a release's files checked as the install and an upgrade check them: the attestation, then each file the release's SHA256SUMS lists
+    private static async Task<int> ReleaseAsync(string[] args, TextWriter output, TextWriter error, ReleaseTrust trust)
+    {
+        string? given = null, settingsPath = null;
+        for (var i = 2; i < args.Length; i++)
+        {
+            if (args[i] == "--settings" && i + 1 < args.Length) settingsPath = args[++i];
+            else if (given is null && !args[i].StartsWith("--", StringComparison.Ordinal)) given = args[i];
+            else
+            {
+                await error.WriteLineAsync($"dbdatakit: '{args[i]}' is not an option of release check. {Usage}");
+                return 2;
+            }
+        }
+        if (args.Length < 2 || args[1] != "check")
+        {
+            await error.WriteLineAsync($"dbdatakit: release takes check and, if not the installed release, its folder. {Usage}");
+            return 2;
+        }
+        var folder = Path.GetFullPath(given ?? ReleaseFolder);
+        try
+        {
+            // the machine's further trusted commits, from the settings file named or the default one when it is there
+            var settingsFile = settingsPath ?? HostSettingsFile.DefaultPath;
+            if (settingsPath is not null || File.Exists(settingsFile)) trust = trust.For(HostSettingsFile.Load(settingsFile));
+            var bundle = Path.Combine(folder, ReleaseTrust.BundleFile);
+            var attested = ReleaseAttestation.Verify(bundle, trust);
+            await output.WriteLineAsync($"{bundle}: attested by {attested.Identity} at the commit {attested.Commit} ({trust.Signer.CommitUrl(attested.Commit)})" +
+                (attested.ByListedCommit ? ", a commit trusted_release_commits lists." : "."));
+            var sums = Path.Combine(folder, HostRelease.SumsFile);
+            var listed = File.Exists(sums)
+                ? File.ReadAllLines(sums).Select(l => l.Split(' ', 2, StringSplitOptions.TrimEntries)).Where(p => p.Length == 2).Select(p => p[1].TrimStart('*')).ToList()
+                : [];
+            var problems = 0;
+            foreach (var file in listed.Prepend(HostRelease.SumsFile).Where(f => File.Exists(Path.Combine(folder, f))))
+            {
+                await using var stream = File.OpenRead(Path.Combine(folder, file));
+                var hash = Convert.ToHexStringLower(await System.Security.Cryptography.SHA256.HashDataAsync(stream));
+                var named = attested.Names(hash);
+                if (!named) problems++;
+                await output.WriteLineAsync($"{file,-40} {(named ? "attested" : $"NOT ATTESTED: its SHA-256 {hash} is not one the attestation names")}");
+            }
+            // the images, once the files are the release's: images.json is read as an upgrade reads it
+            if (problems == 0 && File.Exists(Path.Combine(folder, "images.json")))
+            {
+                var release = HostRelease.Read(Path.Combine(folder, "images.json"), trust);
+                foreach (var (name, image) in release.Images.Append(KeyValuePair.Create("runtime", release.Runtime)).Append(KeyValuePair.Create("state", release.State)).Append(KeyValuePair.Create("egress", release.Egress)))
+                {
+                    var why = HostRelease.Unattested(image, release.Attested);
+                    if (why is not null) problems++;
+                    await output.WriteLineAsync($"{name,-40} {image} {(why is null ? "attested" : "NOT ATTESTED")}");
+                }
+            }
+            if (problems > 0)
+            {
+                await error.WriteLineAsync($"dbdatakit: {problems} of the release's files or images in {folder} are not the ones {attested.Identity} made.");
+                return 1;
+            }
+            return 0;
+        }
+        catch (HostSettingsException e)
+        {
+            await error.WriteLineAsync($"dbdatakit: {e.Message}");
+            return 1;
+        }
+    }
+
+    private static async Task<int> UpgradeAsync(string[] args, TextWriter output, TextWriter error, TextReader? input, CancellationToken stop, ILoggerFactory? logging, ReleaseTrust trust)
     {
         var verb = args.Length > 1 && args[1] is "rollback" or "finish" ? args[1] : "";
         var path = HostSettingsFile.DefaultPath;
@@ -612,7 +705,7 @@ public static class HostProgram
         {
             settings = HostSettingsFile.Load(path);
             // the release is checked before anything else: a file whose hash the release does not list changes nothing
-            if (images is not null) release = HostRelease.Read(images);
+            if (images is not null) release = HostRelease.Read(images, trust.For(settings));
         }
         catch (HostSettingsException e)
         {
@@ -651,7 +744,7 @@ public static class HostProgram
                 return 0;
             }
             foreach (var (service, from, to) in result.Changes) await output.WriteLineAsync($"{service,-10} {from} -> {to}");
-            await output.WriteLineAsync($"Upgraded {path} to the images of release {release!.Version}, with a way back. Start the host service: systemctl start {HostInstall.UnitName}. " +
+            await output.WriteLineAsync($"Upgraded {path} to the images of release {release!.Version} (commit {release.Commit}), with a way back. Start the host service: systemctl start {HostInstall.UnitName}. " +
                 "Each service's new image migrates the state at its first start. `dbdatakit upgrade rollback` goes back to the images, the state and the host folders of before; `dbdatakit upgrade finish` keeps the upgrade and drops the way back.");
             return 0;
         }
@@ -678,6 +771,9 @@ public static class HostProgram
 
     /// <summary>The host's relay folder: <c>relay</c> beside the program, where its release puts the relay of each container's endpoint.</summary>
     public static string RelayFolder { get; set; } = Path.Combine(AppContext.BaseDirectory, "relay");
+
+    /// <summary>The installed release's files beside the program: <c>images.json</c>, <c>SHA256SUMS</c> and the attestation, which <c>install.sh</c> puts there.</summary>
+    public static string ReleaseFolder { get; set; } = Path.Combine(AppContext.BaseDirectory, "release");
 
     private static async Task<int> KeyAsync(string command, string file, HostSettings settings, string path, TextReader? input, TextWriter output, TextWriter error, CancellationToken stop)
     {
@@ -732,13 +828,24 @@ public static class HostProgram
         }
     }
 
+    // the release the services run, with its commit, and the further commits the machine trusts
+    private static async Task WriteReleaseAsync(TextWriter output, ReleaseImages? release, ReleaseTrust trust)
+    {
+        await output.WriteLineAsync(release is null
+            ? $"{"release",-10} none of the releases the host holds names every image the services run"
+            : $"{"release",-10} {release.Version}, built from the commit {release.Commit} ({trust.Signer.CommitUrl(release.Commit)})" +
+              (release.ByListedCommit ? ", trusted because trusted_release_commits lists it" : ""));
+        if (trust.Commits.Count > 0)
+            await output.WriteLineAsync($"{"trust",-10} {trust.Signer.Describe()}, and on any ref at {string.Join(", ", trust.Commits)} (trusted_release_commits in the settings)");
+    }
+
     private static async Task WriteAsync(TextWriter output, IReadOnlyList<ServiceStatus> statuses)
     {
         foreach (var s in statuses)
         {
             var state = s.Problem is not null ? $"not started: {s.Problem}"
                 : s.State is null ? "no container"
-                : s.State.Value.ToString().ToLowerInvariant() + (s.Health is null ? "" : $", {s.Health}");
+                : s.State.Value.ToString().ToLowerInvariant() + (s.Health is null ? "" : $", {s.Health}") + (s.Build is null ? "" : $", {s.Build}");
             await output.WriteLineAsync($"{s.Service,-10} {state}");
         }
     }
