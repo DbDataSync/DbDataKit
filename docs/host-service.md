@@ -382,7 +382,8 @@ state:                                  # the state database of every service ("
   machine is named by its id (`sha256:<id>`), which `docker image inspect --format '{{.Id}}' dbdatakit-runner:dev` prints. A tag such as
   `dbdatakit-runner:dev` is refused, so the machine always runs the image the file names.
 - `publish` lists the container's ports that the machine's addresses publish, at the same number. Each port must be in the service's own block
-  ([install.md](install.md#ports)). When the line is missing, the console publishes 7800, the Gateway publishes 7821 (Flight SQL), and the Runner
+  ([install.md](install.md#ports)). When the line is missing, the console publishes 7800, the Gateway publishes 7820 (its public listener, where
+  people sign in at the identity home) and 7821 (Flight SQL), and the Runner
   and the Workspace publish nothing.
 - `runtime` names the image the host starts sandboxed runs from ("Sandboxed runs"), pinned like the services' images. It is the image `runtime` of
   the release. Without it, the host answers every request for a run as unavailable, and the Runner and the Workspace do what their setting

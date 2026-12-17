@@ -75,7 +75,7 @@ test('an administrator finds every page in its group by its name, each lit when 
   // a viewer: no administrators' entry, and no group left empty (the Servers group is drawn only for the servers paired, which the console lists)
   const viewerContext = await browser.newContext({ baseURL, ignoreHTTPSErrors: true, viewport: { width: 1440, height: 900 } })
   const viewer = await viewerContext.newPage()
-  await signInNewPerson(viewer, viewerContext, baseURL!, 'Navigation Viewer', `navigation-viewer-${Date.now()}@example.com`, 'viewer')
+  await signInNewPerson(viewer, viewerContext, baseURL!, 'Navigation Viewer', `navigation-viewer-${Date.now()}@example.com`, 'viewer', context.request)
   const expected = groups
     .map(([title, items]) => [title, items.filter(([, testId]) => !adminOnly.has(testId)).map(([name]) => name)] as const)
     .filter(([, items]) => items.length > 0)

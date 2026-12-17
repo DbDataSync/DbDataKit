@@ -82,7 +82,7 @@ test.beforeAll(async () => {
   fs.mkdirSync(path.join(gatewayDirectory, 'config'), { recursive: true })
   const settings = path.join(gatewayDirectory, 'config', 'server.yaml')
   fs.writeFileSync(settings, [
-    'schemaVersion: 2', 'tls: { mode: selfSigned }', 'modules: [identity, apps]', 'definitionPollSeconds: 1',
+    'schemaVersion: 2', 'tls: { mode: selfSigned }', 'modules: [apps]', 'definitionPollSeconds: 1',
     `management: { enabled: true, listen: https://127.0.0.1:${managementPort} }`,
     `identity: { listen: https://127.0.0.1:${homePort} }`,
     `apps: { listen: https://127.0.0.1:${appsPort}, home: { clientId: '__CLIENT__' } }`, '',
