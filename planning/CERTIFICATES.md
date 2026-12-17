@@ -10,11 +10,12 @@ never turns a server into plain HTTP.
 
 ## What exists today
 
-- Each server makes and renews its own managed self-signed certificate (`DbDataKit.Hosting.Certificates`: `SelfSigned`, `CertificateProvider`,
-  `DirectoryCertificate`), with the PFX's password in the server's own secret store (`StoredPfxPassword`, `docs/install.md`, "The server's own
-  certificate"); the shared `cert` command has `status` and `renew` for it (`Shared/src/DbDataKit.Hosting.Cli/CertCommand.cs`).
-- The console remembers one fingerprint per paired server's management certificate (a pin); the join library in `DbDataKit.Web` (`JoinedServer`, `JoinedConsole`) makes the pin go both ways: the console keeps each server's in `instances.yaml`, and each server keeps the console's in its group's settings (`JoinedConsoles`). Renewing a
-  self-signed management certificate changes its fingerprint, so today the link breaks until the server is paired again.
+- Every service, the Gateway included, makes, keeps and serves its self-signed management certificate with `DbDataKit.Hosting.Certificates`
+  (`ManagementCertificate`, `DirectoryCertificate`, with the PFX's password in the service's own secret store, `StoredPfxPassword`); the Gateway's
+  group shares one certificate through `ICertificateShare`. The console renews the certificate of every server that joined it, and its own, over
+  the link the old certificate secures, and each side keeps a trust list of the other's certificates, so a renewal keeps every link
+  (`docs/install.md`, "Renewing the management certificates"). The shared `cert` command has `status` and `renew`
+  (`Shared/src/DbDataKit.Hosting.Cli/CertCommand.cs`).
 - An AD CS enroller exists as a library and nothing exposes it: `DbDataKit.Hosting.Certificates.Windows` has CA discovery (`CaDiscovery`), the template
   catalogue, the request (`CertificateBuilder`, `AdcsEnrollment`, `AdcsCertificateEnroller`), pending requests (`PendingEnrollmentStore`,
   `EnrollmentCompletion`) and the store. Its commands lived in the deleted Sync server; its messages still name `dbdatasync config cert retrieve`, which no
@@ -26,7 +27,11 @@ never turns a server into plain HTTP.
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
-| CERTIFICATES-10 | The console renews every server's self-signed management certificate, and a renewal never breaks a link (approved by the owner). (1) The Gateway moves onto `DbDataKit.Hosting.Certificates` (its own `Tls/CertificateProvider` and `TlsCertificateHolder` go, group sharing of the certificate kept as an option of the shared library), so every service makes, keeps and renews its management certificate with one implementation and one lifetime. (2) Trust lists: the console's pin of each server (`instances.yaml`) and each server's pin of the console (`JoinedConsoles`) become a list of fingerprints, each with when it was added, its expiry and when it was last seen; any listed certificate is accepted; an expired entry is removed. (3) The console coordinates renewal: inside a window before expiry, in daytime hours, it asks the server over the link the old certificate authenticates to make and stage its next certificate, adds the returned fingerprint to its list, tells the server to switch, confirms the new one is presented, and keeps the old entry until it expires; the console's own certificate renews the same way, the console adding its new fingerprint to each server's list before it switches. A server stops renewing its management certificate on its own once it has joined a console; a server that has not joined keeps renewing at start as today. (4) The Servers page shows each server's management certificate: expiry, last renewal, the listed fingerprints, and a warning when a certificate is inside the window and the renewal has not happened (server unreachable, switch failed); a failed renewal keeps the old certificate served. Notifications wait for ALERTING-4; the page shows the state meanwhile. | | M | end to end on a fake clock between the console and a Runner and a Gateway: the console renews each inside the window, the link never drops, both entries are listed until the old one expires, then the old one is removed; a server unreachable in the window shows the warning; a failed switch keeps serving the old certificate; the console's own renewal keeps every link; the Gateway's tests pass on the shared library |
+
+## Needs from other subjects
+
+- ALERTING-4: a notification when a management certificate is inside its renewal window and not renewed; the console's Servers page shows the
+  warning meanwhile.
 
 ## Open designs
 
@@ -45,7 +50,7 @@ low priority, an open design with its concepts and no tasks).
 - **The enroller runs in the host service**, which is on a domain-joined Windows host with the machine's identity and can make the DCOM calls, not in
   the console's or the Gateway's container.
 - **On Linux**, a user-facing certificate is imported (part 3 and 4 below) or enrolled by the Linux enroller (below).
-- **Management certificates** between the console and the services stay self-signed, with trust lists and renewal (CERTIFICATES-10), whether the
+- **Management certificates** between the console and the services stay self-signed, with trust lists and renewal (`docs/install.md`, "Renewing the management certificates"), whether the
   services share a machine or not.
 
 **Why.** The enterprise CAs accept requests only over RPC/DCOM from Windows, and the services that need a certificate now run in Linux containers.
@@ -60,7 +65,7 @@ not task ids.
 7. Renewal of an enterprise certificate on a user-facing endpoint: during the day, about a week before expiry, a host that can enroll itself (part 1) requests the new certificate and replaces it (part 4), and notifies the administrator to verify it; a host that cannot enroll notifies the administrator well before expiry instead; days left show in `cert status`, `service check` and the console. It would build on: part 1, part 4, ALERTING-4. *Its test would be:* a fake clock inside the window renews once and only in daytime hours (a second run does nothing); outside it nothing happens; the notification is raised in both cases.
 8. Renewal of the certificate of a name on the Gateway's host-name list (`docs/serving-layer.md`, "Host names"), each name or wildcard on its own: the same window, daytime hours and notifications as part 7, through part 3's importer, served without a restart. It would build on: part 3, part 7. *Its test would be:* a fake clock inside one name's window renews that name only, and the public and Flight SQL listeners serve the new certificate without a restart.
 
-**Needs.** ALERTING-4: the notifications of a renewal and of a certificate near expiry (CERTIFICATES-10, parts 7 and 8).
+**Needs.** ALERTING-4: the notifications of a renewal and of a certificate near expiry.
 
 
 ### A command line that runs no server, for certificates

@@ -126,21 +126,23 @@ def instances(root: Path) -> list[dict]:
     found = []
     for line in text.splitlines():
         entry = {}
-        for key in ("id", "name", "url", "fingerprint"):
+        for key in ("id", "name", "url"):
             m = re.search(rf"[{{,]\s*{key}:\s*('(?:[^']|'')*'|\"[^\"]*\"|[^,}}]*)", line)
             if m:
                 value = m.group(1).strip()
                 if value[:1] in ("'", '"'):
                     value = value[1:-1].replace("''", "'")
                 entry[key] = value
+        # the server's trust list: every certificate the console accepts from it (`certificates: [{fingerprint: ..., added: ...}, ...]`)
+        entry["fingerprints"] = re.findall(r"\{\s*fingerprint:\s*'?\"?([0-9A-Fa-f:sha]+)", line)
         if "id" in entry and "url" in entry:
             found.append(entry)
     return found
 
 
 def fingerprints(root: Path) -> set[str]:
-    """The SHA-256 of each certificate of the instance: the console's and those of the servers it pinned when they joined."""
-    known = {e["fingerprint"].lower().removeprefix("sha256:") for e in instances(root) if e.get("fingerprint")}
+    """The SHA-256 of each certificate of the instance: the console's and those on the trust list of each server it manages."""
+    known = {f.lower().removeprefix("sha256:") for e in instances(root) for f in e["fingerprints"]}
     console = (read(dev(root) / "run" / "console.sha256") or "").strip().lower().removeprefix("sha256:")
     if console:
         known.add(console)

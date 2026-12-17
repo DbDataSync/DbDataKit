@@ -47,8 +47,7 @@ public static class GatewayManagementHost
                 + "so the console cannot call this gateway back. Turn the management API on and start the gateway again.");
         var addresses = GatewayListeners.Parsed(options.Management.Listen).ToList();
         if (addresses.Count == 0) throw new InvalidOperationException("The management API has no address to listen on.");
-        var certificate = CertificateProvider.Load(options, Hosting.GatewayHost.VolumeOf(dataDirectory), app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Tls"),
-                secrets: app.Services.GetRequiredService<SecretsRuntime>(), group: app.Services.GetRequiredService<GroupCertificate>())
+        var certificate = app.Services.GetRequiredService<GatewayOwnCertificate>().Load()
             ?? throw new InvalidOperationException("This gateway has no certificate for the console to pin.");
         var sessionKey = app.Services.GetRequiredService<DbDataGateway.Server.State.GroupSessionKey>();
         var pending = new PendingJoins();
@@ -101,7 +100,7 @@ public static class GatewayManagementHost
     }
 
     /// <summary>Adds the management listener to Kestrel (after the Flight one). Only when the options ask for it and TLS is on.</summary>
-    public static void Listen(KestrelServerOptions kestrel, GatewayOptions options, TlsCertificateHolder holder)
+    public static void Listen(KestrelServerOptions kestrel, GatewayOptions options, GatewayOwnCertificate holder)
     {
         if (!options.Management.Enabled || options.Tls.Mode == TlsMode.None) return;
         foreach (var url in GatewayListeners.Parsed(options.Management.Listen))
@@ -142,7 +141,7 @@ public static class GatewayManagementHost
     }
 
     /// <summary>Maps pairing, the token check and the calls, and starts the local channel if asked. Called once, with the options the server started with.</summary>
-    public static GatewayManagement? Map(WebApplication app, GatewayOptions options, string dataDirectory, TlsCertificateHolder holder, IConfigurationRoot configuration)
+    public static GatewayManagement? Map(WebApplication app, GatewayOptions options, string dataDirectory, GatewayOwnCertificate holder, IConfigurationRoot configuration)
     {
         if (!options.Management.Enabled) return null;
 
@@ -203,7 +202,7 @@ public static class GatewayManagementHost
             app.Services.GetRequiredService<LoginThrottle>(), () => app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<GatewayOptions>>().CurrentValue, audit,
             app.Services.GetRequiredService<DbDataKit.Monitoring.INotificationFeed>(), app.Services.GetRequiredService<RecentFailures>(), instanceId, GatewayHost.Version,
             hostNames: () => app.Services.GetRequiredService<GatewayHostNames>().Current());
-        var certificate = new GatewayCertificate(holder, () => app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<GatewayOptions>>().CurrentValue, dataDirectory, app.Services.GetRequiredService<RecentFailures>(), audit, group: app.Services.GetRequiredService<GroupCertificate>());
+        var certificate = new GatewayCertificate(holder, () => app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<GatewayOptions>>().CurrentValue, app.Services.GetRequiredService<RecentFailures>());
         // the state endpoints and the maintenance mode (plan 29b, C05). The Gateway has no loop that claims work (its serving is requests), so the gate has no hook: refusing requests is all it stops.
         var stateApi = DisposedWhenStopped(app, new StateManagement(new StateManagementOptions(
             "dbdatakit-gateway", DbDataGateway.Server.Hosting.Cli.Program, "the gateway",
@@ -304,6 +303,10 @@ public static class GatewayManagementHost
         app.MapKeyRotation(new KeyRotationService(instanceId, clients, new StateReplayCache(used, "key-rotation:" + instanceId)));
         // the console's callback during the join step, on the management listener the join names
         app.MapJoinCallback(app.Services.GetRequiredService<PendingJoins>());
+        // the console renews this gateway's certificate over the link the old one authenticates: these routes win over the catch-all below, which describes it
+        if (holder.Management is { } managementCertificate)
+            app.MapCertificateRenewal(managementCertificate, new JoinedConsoles(new GroupSettings(state)),
+                (context, verb, outcome, detail) => audit.Append(new ManagementCaller(context.ManagementToken()).Audit(verb, "tls", outcome, DateTimeOffset.UtcNow)));
         var joinTarget = app.Services.GetRequiredService<GatewayJoinTarget>();
         (joinTarget.State, joinTarget.Clients, joinTarget.InstanceId) = (state, clients, instanceId);
 

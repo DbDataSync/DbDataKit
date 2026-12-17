@@ -127,7 +127,7 @@ public static class GatewayHost
         // The management API has a listener of its own (plan 13, P03); the guard keeps it off the Flight port and the Flight RPCs off it.
         GatewayManagementHost.Guard(app);
         app.UseDbDataPipeline();
-        GatewayManagementHost.Map(app, options, ResolveDataDirectory(options), app.Services.GetRequiredService<TlsCertificateHolder>(), configRoot);
+        GatewayManagementHost.Map(app, options, ResolveDataDirectory(options), app.Services.GetRequiredService<GatewayOwnCertificate>(), configRoot);
         app.MapDbDataEndpoints();
         if (GatewayModules.Has(options, GatewayModules.FlightSql)) app.MapFlightEndpoint();
         app.MapGet("/", () => "DbDataGateway Arrow Flight SQL endpoint. Connect with a Flight SQL client.");
@@ -378,8 +378,10 @@ public static class GatewayHost
     private static void ConfigureKestrel(WebApplicationBuilder builder, GatewayOptions options)
     {
         string dataDirectory = ResolveDataDirectory(options);
-        var holder = new TlsCertificateHolder();
-        builder.Services.AddSingleton(holder);
+        // the Gateway's own certificate, made from its settings on first use; a group of instances shares it through the state. Without TLS nothing is
+        // resolved, so the state is not opened here and a start fails at the step that is really wrong (a literal secret, say)
+        builder.Services.AddSingleton(sp => new GatewayOwnCertificate(() => options.Tls.Mode == TlsMode.None ? null : GatewayTls.Manage(options, dataDirectory, sp.GetRequiredService<ILoggerFactory>().CreateLogger("Tls"),
+            secrets: sp.GetRequiredService<SecretsRuntime>(), group: sp.GetRequiredService<GroupCertificate>())));
         builder.Services.AddSingleton(sp => DbDataGateway.Server.State.GatewayState.Open(dataDirectory, options.State.ToSettings(),
             text => sp.GetRequiredService<SecretsRuntime>().ResolveConnectionString("Gateway:State:Connection", text, "state")));
         builder.Services.AddSingleton(sp => new DbDataKit.State.NotificationFeedStore(sp.GetRequiredService<DbDataKit.State.StateDatabase>(), DbDataGateway.Server.State.GatewayState.ServiceId));
@@ -402,14 +404,17 @@ public static class GatewayHost
         // this instance's row in the state, where the instances of its group find each other (plan 20 O02)
         builder.Services.AddSingleton<DbDataGateway.Server.State.ServingInstanceLease>();
         builder.Services.AddHostedService(sp => sp.GetRequiredService<DbDataGateway.Server.State.ServingInstanceLease>());
-        builder.Services.AddSingleton<IReadinessProbe>(new CertificateReadinessProbe(() => holder.Current, CertificateProvider.RenewBeforeDays));
-        // a group of self-signed instances presents one certificate, kept in its state (plan 20 O04)
+        builder.Services.AddSingleton<IReadinessProbe>(sp => new CertificateReadinessProbe(() => sp.GetRequiredService<GatewayOwnCertificate>().Current, GatewayTls.RenewBeforeDays));
+        // a group of self-signed instances presents one certificate, kept in its state
         builder.Services.AddSingleton<GroupCertificate>();
-        builder.Services.AddHostedService(sp => new CertificateRotationService(
-            holder, options, dataDirectory, sp.GetRequiredService<ILogger<CertificateRotationService>>(), group: sp.GetRequiredService<GroupCertificate>()));
+        // a gateway that joined no console renews its own certificate; once a console is paired, the console renews it (Design: docs/install.md#renewing-the-management-certificates)
+        if (options.Tls.Mode != TlsMode.None)
+            builder.Services.AddHostedService(sp => new DbDataKit.Web.Trust.ManagementCertificateUpkeep(sp.GetRequiredService<GatewayOwnCertificate>().Management!,
+                () => sp.GetRequiredService<Management.GatewayJoinTarget>().Clients is not { } clients || !clients.All().Any(c => c.Kind == DbDataKit.Web.Trust.ClientKind.Console),
+                sp.GetRequiredService<ILoggerFactory>().CreateLogger("Tls")));
         // the group's host-name list, and the certificate the public and Flight SQL listeners serve for each of its names; the management listener keeps the Gateway's own
         builder.Services.AddSingleton(sp => new GatewayHostNames(sp.GetRequiredService<DbDataKit.State.StateDatabase>()));
-        builder.Services.AddSingleton(sp => new PublicCertificates(sp.GetRequiredService<GatewayHostNames>(), holder,
+        builder.Services.AddSingleton(sp => new PublicCertificates(sp.GetRequiredService<GatewayHostNames>(), sp.GetRequiredService<GatewayOwnCertificate>(),
             () => sp.GetRequiredService<IOptionsMonitor<GatewayOptions>>().CurrentValue, sp.GetRequiredService<SecretsRuntime>(), sp.GetRequiredService<ILoggerFactory>().CreateLogger("Tls"),
             new GroupCertificate(sp.GetRequiredService<DbDataKit.State.StateDatabase>(), sp.GetRequiredService<DbDataGateway.Server.State.GroupSessionKey>(), GroupCertificate.PublicSetting)));
 
@@ -421,10 +426,8 @@ public static class GatewayHost
             kestrel.Limits.Http2.KeepAlivePingDelay = TimeSpan.FromSeconds(30);
 
             // the certificate is loaded here, not by the Flight listener: the management and identity listeners need it when the instance serves no Flight SQL
-            if (options.Tls.Mode != TlsMode.None && holder.Current is null)
-                holder.Set(CertificateProvider.Load(options, dataDirectory,
-                    kestrel.ApplicationServices.GetRequiredService<ILoggerFactory>().CreateLogger("Tls"), secrets: kestrel.ApplicationServices.GetRequiredService<SecretsRuntime>(),
-                    group: kestrel.ApplicationServices.GetRequiredService<GroupCertificate>()));
+            var certificate = kestrel.ApplicationServices.GetRequiredService<GatewayOwnCertificate>();
+            certificate.Load();
             if (GatewayModules.Has(options, GatewayModules.FlightSql))
                 foreach (var url in GatewayListeners.Parsed(options.FlightSql.Listen))
                     kestrel.Listen(url.Address, url.Port, listen =>
@@ -439,7 +442,7 @@ public static class GatewayHost
                             https.SslProtocols = System.Security.Authentication.SslProtocols.Tls12 | System.Security.Authentication.SslProtocols.Tls13;
                         });
                     });
-            GatewayManagementHost.Listen(kestrel, options, holder);
+            GatewayManagementHost.Listen(kestrel, options, certificate);
         });
     }
 

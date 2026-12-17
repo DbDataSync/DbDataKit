@@ -355,7 +355,7 @@ public sealed class PairingEndToEndTests : IAsyncLifetime
     public void AnInstanceWithoutAPinOrOverPlainHttpIsNotTrusted()
     {
         File.WriteAllText(Path.Combine(_consoleDir, "instances.yaml"),
-            "schemaVersion: 1\ninstances:\n  - {id: nopin, name: x, url: \"https://h:1/\"}\n  - {id: plain, name: x, url: \"http://h:1/\", fingerprint: ab}\n  - {id: ok, name: x, url: \"https://h:1/\", fingerprint: ab}\n");
+            "schemaVersion: 1\ninstances:\n  - {id: nopin, name: x, url: \"https://h:1/\"}\n  - {id: plain, name: x, url: \"http://h:1/\", certificates: [{fingerprint: ab, added: 2026-10-01T00:00:00Z}]}\n  - {id: ok, name: x, url: \"https://h:1/\", certificates: [{fingerprint: ab, added: 2026-10-01T00:00:00Z}]}\n");
         Assert.Equal(["ok"], Registry().All().Select(i => i.InstanceId));
     }
 }

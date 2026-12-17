@@ -31,7 +31,11 @@ public static class ConsoleHost
     public static string Version { get; } =
         (typeof(ConsoleHost).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "0.0.0").Split('+')[0];
 
-    public static X509Certificate2 Certificate(string directory) => DirectoryCertificate.Load(ConsoleSettings.VolumeOf(directory), () => ConsoleSecrets.Open(directory));
+    /// <summary>
+    /// The console's certificate, made when there is none. It is never renewed here, even when it is due: the console renews it itself while it runs
+    /// (<see cref="ConsoleCertificateRenewal"/>), after it has told each server its next one, so a command line never replaces it under the servers.
+    /// </summary>
+    public static X509Certificate2 Certificate(string directory) => DirectoryCertificate.Load(ConsoleSettings.VolumeOf(directory), () => ConsoleSecrets.Open(directory), renewWhenDue: false);
 
     /// <param name="webRoot">The built web app; the folder <c>wwwroot</c> beside the program when null. Without it the host serves the API and a page that says the app is not installed.</param>
     public static WebApplication Build(ConsoleSettings settings, X509Certificate2 certificate, Action<string> log, string? webRoot = null, Action<IServiceCollection>? configure = null)
@@ -53,10 +57,13 @@ public static class ConsoleHost
         });
         if (settings.AnnounceListen is { } announce && (announce.Scheme != Uri.UriSchemeHttp || (settings.ListenAll.Count > 0 ? settings.ListenAll : [settings.Listen]).Any(l => l.Port == announce.Port)))
             throw new ArgumentException("The announce address is a plain http address on a port of its own.", nameof(settings));
+        // the certificate it presents, renewed in place by its own renewal: each handshake asks for the one served now
+        var management = DirectoryCertificate.Manage(settings.Volume, () => ConsoleSecrets.Open(settings.Directory), certificate, log);
+        builder.Services.AddSingleton(management);
         builder.WebHost.ConfigureKestrel(o =>
         {
             foreach (var each in settings.ListenAll.Count > 0 ? settings.ListenAll : [settings.Listen])
-                o.Listen(AddressOf(each), each.Port, listen => listen.UseHttps(certificate));
+                o.Listen(AddressOf(each), each.Port, listen => listen.UseHttps(management.Served));
             if (settings.AnnounceListen is { } announce) o.Listen(AddressOf(announce), announce.Port);
         });
 
@@ -125,7 +132,10 @@ public static class ConsoleHost
         builder.Services.AddSingleton<ConsoleInstances>();
         // servers that join by a single-use token: the tokens are rows of the console's state, a joined server is pinned in instances.yaml
         builder.Services.AddSingleton(sp => new ConsoleJoins(sp.GetRequiredService<StateDatabase>(), sp.GetRequiredService<ConsoleKeyStore>(), sp.GetRequiredService<InstanceRegistry>(), sp.GetService<TimeProvider>(),
-            PairingProof.CertificateFingerprint(certificate), sp.GetRequiredService<EncryptedFileSecretStore>()));
+            () => PairingProof.CertificateFingerprint(management.Current!), sp.GetRequiredService<EncryptedFileSecretStore>()));
+        // the renewal of every server's management certificate and of the console's own, over the links the old certificates authenticate
+        builder.Services.AddSingleton<ConsoleCertificateRenewal>();
+        builder.Services.AddHostedService(sp => sp.GetRequiredService<ConsoleCertificateRenewal>());
         builder.Services.AddSingleton<ConsoleUpgrades>(sp => new ConsoleUpgrades(settings, sp.GetRequiredService<ConsoleInstances>()));
         // state databases as connections of kind state, and the move of a server's state onto one (plan 29b, C06)
         builder.Services.AddSingleton(settings);
@@ -286,10 +296,19 @@ public static class ConsoleHost
         app.MapPost(ConsoleMcp.Path, (Func<HttpContext, Task<IResult>>)(context => context.RequestServices.GetRequiredService<ConsoleMcp>().PostAsync(context))).AllowAnonymous();
         app.MapGet(ConsoleMcp.Path, DbDataKit.Web.McpHttp.NoStream).AllowAnonymous();
         // the certificate this console presents: days left and subject, for its own Monitoring row (UI10); the shape of every server's `GET /api/v1/certificate`
-        app.MapGet(CertificateStatusEndpoint.Path, () => Results.Json(CertificateStatusEndpoint.Describe(certificate, "self-signed", TimeProvider.System.GetUtcNow()))).RequireAuthorization(DbDataKit.Web.Auth.Policies.Viewer);
+        // with how its own renewal stands (when it was last checked, and what stopped it), which the Servers page shows beside the servers'
+        app.MapGet(CertificateStatusEndpoint.Path, (ConsoleCertificateRenewal renewal) =>
+        {
+            var described = ManagementCertificateEndpoints.Describe(management, "self-signed", TimeProvider.System.GetUtcNow());
+            if (renewal.States.GetValueOrDefault(ConsoleCertificateRenewal.Own) is { } state)
+            {
+                described["checked"] = state.Checked;
+                described["problem"] = state.Problem;
+            }
+            return Results.Json(described);
+        }).RequireAuthorization(DbDataKit.Web.Auth.Policies.Viewer);
         // a joining server has no sign-in, only the signature its token makes: the route is outside the sign-in, and the join checks the signature itself
-        var ownFingerprint = PairingProof.CertificateFingerprint(certificate);
-        app.MapJoin((http, ct) => http.RequestServices.GetRequiredService<ConsoleJoins>().ServiceAsync(() => ownFingerprint, ct),
+        app.MapJoin((http, ct) => http.RequestServices.GetRequiredService<ConsoleJoins>().ServiceAsync(() => PairingProof.CertificateFingerprint(management.Current!), ct),
             async (server, ct) =>
             {
                 await app.Services.GetRequiredService<ConsoleJoins>().RecordAsync(server, ct);

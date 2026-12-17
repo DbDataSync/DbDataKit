@@ -661,9 +661,6 @@ public sealed class TlsOptions
     [Secret]
     public string? CertificatePassword { get; set; }
 
-    [ConfigKey(Min = 1)]
-    public int SelfSignedValidityDays { get; set; } = 825;
-
     /// <summary>For <see cref="TlsMode.Store"/>: thumbprint of the certificate to use (takes precedence over <see cref="CertificateSubject"/>).</summary>
     public string? CertificateThumbprint { get; set; }
 

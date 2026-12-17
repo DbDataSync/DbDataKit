@@ -26,6 +26,9 @@ internal sealed class PairableServer : IAsyncDisposable
     public PairedClientsFile Clients { get; }
     public PairingCodes Codes { get; }
 
+    /// <summary>The management certificate the server serves and a console renews; null when it keeps one certificate for its life.</summary>
+    public ManagementCertificate? Management { get; private init; }
+
     private PairableServer(WebApplication app, Uri url, string directory, string fingerprint)
     {
         (this.app, Url, Directory, Fingerprint) = (app, url, directory, fingerprint);
@@ -33,10 +36,17 @@ internal sealed class PairableServer : IAsyncDisposable
         Codes = new PairingCodes(Path.Combine(directory, "pairing-codes.json"));
     }
 
-    public static async Task<PairableServer> StartAsync(int port = 0, string? directory = null, string product = "fake-server", string instanceId = InstanceId, Action<WebApplication, PairingCodes, PairedClientsFile>? map = null, IReadOnlyList<string>? loosened = null)
+    /// <param name="management">
+    /// Makes the server's management certificate from its directory, served at each handshake, with the calls a console renews it with
+    /// (<see cref="ManagementCertificateEndpoints"/>) and <paramref name="consoles"/> as its list of the consoles it joined; null: one certificate for its life.
+    /// </param>
+    public static async Task<PairableServer> StartAsync(int port = 0, string? directory = null, string product = "fake-server", string instanceId = InstanceId, Action<WebApplication, PairingCodes, PairedClientsFile>? map = null, IReadOnlyList<string>? loosened = null,
+        Func<string, ManagementCertificate>? management = null, JoinedConsoles? consoles = null)
     {
         directory ??= System.IO.Directory.CreateTempSubdirectory("ddk-pairable").FullName;
-        var certificate = DirectoryCertificate.Load(directory, () => new DbDataKit.Secrets.Store.EncryptedFileSecretStore(DbDataKit.Secrets.Store.SecretKeys.StoreDirectory(directory), DbDataKit.Secrets.Store.SecretKeys.Open(directory)));
+        var managed = management?.Invoke(directory);
+        var certificate = managed is not null ? managed.Current ?? managed.Load(renewWhenDue: false)
+            : DirectoryCertificate.Load(directory, () => new DbDataKit.Secrets.Store.EncryptedFileSecretStore(DbDataKit.Secrets.Store.SecretKeys.StoreDirectory(directory), DbDataKit.Secrets.Store.SecretKeys.Open(directory)));
         var fingerprint = PairingProof.CertificateFingerprint(certificate);
         var clients = new PairedClientsFile(Path.Combine(directory, "server.yaml"));
         var codes = new PairingCodes(Path.Combine(directory, "pairing-codes.json"));
@@ -49,12 +59,16 @@ internal sealed class PairableServer : IAsyncDisposable
             host.Version = "9.9.9";
             foreach (var setting in loosened ?? []) host.Loosened.Add(setting);
         });
-        builder.WebHost.ConfigureKestrel(o => o.Listen(IPAddress.Loopback, port, listen => listen.UseHttps(certificate)));
+        builder.WebHost.ConfigureKestrel(o => o.Listen(IPAddress.Loopback, port, listen =>
+        {
+            if (managed is not null) listen.UseHttps(managed.Served);
+            else listen.UseHttps(certificate);
+        }));
         var app = builder.Build();
         app.UseManagementApiVersion();
         app.UseDbDataPipeline();
         app.MapDbDataEndpoints();
-        app.MapPairing(new PairingService(instanceId, fingerprint, clients, codes));
+        app.MapPairing(managed is not null ? new PairingService(instanceId, () => PairingProof.CertificateFingerprint(managed.Current!), clients, codes) : new PairingService(instanceId, fingerprint, clients, codes));
         app.MapKeyRotation(new KeyRotationService(instanceId, clients, new MemoryReplayCache()));
 
         // A management API behind the token check, as a real server has: /api/echo says who is calling and what they sent, /api/admin-only needs the admin role.
@@ -91,9 +105,10 @@ internal sealed class PairableServer : IAsyncDisposable
         });
         app.MapGet("/api/admin-only", (HttpContext context) =>
             ManagementAuthorization.Authorize(context.ManagementToken(), ServerRole.Admin).Allowed ? Results.Json(new { ok = true }) : Results.Json(new { error = "needs admin" }, statusCode: 403));
+        if (managed is not null) app.MapManagementCertificate(managed, consoles);
         map?.Invoke(app, codes, clients);
         await app.StartAsync();
-        return new PairableServer(app, new Uri(app.Urls.First().Replace("[::1]", "127.0.0.1")), directory, fingerprint);
+        return new PairableServer(app, new Uri(app.Urls.First().Replace("[::1]", "127.0.0.1")), directory, fingerprint) { Management = managed };
     }
 
     /// <summary>A single-use code, as <c>server pair</c> prints it; the client it pairs may grant at most viewer.</summary>
