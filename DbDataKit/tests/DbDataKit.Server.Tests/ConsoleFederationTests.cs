@@ -88,8 +88,8 @@ public sealed class ConsoleFederationTests : IAsyncLifetime
         // the second console may grant reading only on its server, whatever the home says
         await appB.Services.GetRequiredService<ConsoleInstances>().PairAsync(serverB.Url, serverB.NewCodeWith(ServerRole.Viewer), "Server B", default);
 
-        ada = users.CreateUser("Ada Lovelace", "ada@example.invalid", UserRole.Viewer);
-        bob = users.CreateUser("Bob", null, UserRole.Viewer);
+        ada = users.CreateUser("Ada Lovelace", "ada@example.invalid");
+        bob = users.CreateUser("Bob", null);
         var adaSubject = AssignmentSubject.User(ada.Id);
         directory.AssignApp(adaSubject, "console-a", ServerRole.Admin);
         directory.AssignApp(adaSubject, "console-b", ServerRole.Viewer);
@@ -299,8 +299,7 @@ public sealed class ConsoleFederationTests : IAsyncLifetime
         var status = JsonNode.Parse(await client.GetStringAsync("/api/auth/status"))!;
         Assert.DoesNotContain("identity-home", status["methods"]!.AsArray().Select(m => (string?)m));
         Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(ConsoleFederation.SignInPath)).StatusCode);
-        // people sign in with Windows at the identity home only: the console never offers it, whatever groups its configuration names
-        Assert.Equal(DbDataKit.Web.Auth.FeatureMode.Disabled, alone.App.Services.GetRequiredService<DbDataKit.Web.Auth.AuthOptions>().WindowsMode);
+        // people sign in with Windows at the identity home only: the console never offers it
         Assert.DoesNotContain("windows", status["methods"]!.AsArray().Select(m => (string?)m));
         // its first break-glass administrator is invited by the first-run invitation
         Assert.True(File.Exists(Path.Combine(directory, "FIRST-RUN.txt")));
@@ -441,7 +440,7 @@ public sealed class ConsoleFederationTests : IAsyncLifetime
     [Fact]
     public async Task A_local_user_is_kept_and_neither_the_refresh_nor_the_sign_out_involves_the_home()
     {
-        var local = appA.Services.GetRequiredService<IUserAccounts>().CreateUser("Local Admin", "local@example.invalid", UserRole.Admin);
+        var local = appA.Services.GetRequiredService<IUserAccounts>().CreateUser("Local Admin", "local@example.invalid");
         var session = appA.Services.GetRequiredService<ISessionStore>().Create(local.Id).Id;
         clockA.Offset = PastTheGrace;
         await homeApp.StopAsync();

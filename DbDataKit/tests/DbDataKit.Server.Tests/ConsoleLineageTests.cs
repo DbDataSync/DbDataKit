@@ -75,9 +75,9 @@ public sealed class ConsoleLineageTests : IAsyncLifetime
         TestFolders.Delete(directory);
     }
 
-    private async Task<(HttpStatusCode Status, JsonNode Body)> Get(string path, UserRole role = UserRole.Viewer)
+    private async Task<(HttpStatusCode Status, JsonNode Body)> Get(string path, ConsoleRole role = ConsoleRole.Viewer)
     {
-        var session = app.Services.GetRequiredService<ISessionStore>().Create(app.Services.GetRequiredService<IUserAccounts>().CreateUser("Ana-" + Guid.NewGuid().ToString("N")[..6], null, role).Id).Id;
+        var session = TestPeople.Session(app.Services, "Ana-" + Guid.NewGuid().ToString("N")[..6], role);
         var request = new HttpRequestMessage(HttpMethod.Get, path);
         request.Headers.Add("Cookie", $"{ConsoleHost.Auth.SessionCookie}={session}");
         var response = await http.SendAsync(request);

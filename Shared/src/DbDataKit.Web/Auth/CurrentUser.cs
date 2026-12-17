@@ -1,6 +1,6 @@
 using System.Security.Claims;
 using DbDataKit.Config.Git;
-using DbDataKit.State;
+using DbDataKit.Web.Trust;
 
 namespace DbDataKit.Web.Auth;
 
@@ -19,11 +19,11 @@ public sealed class CurrentUser(IHttpContextAccessor accessor, AuthOptions optio
 
     public string? Name => accessor.HttpContext?.User.Identity?.Name;
 
-    public UserRole? Role =>
-        accessor.HttpContext?.User.FindFirst(ClaimTypes.Role)?.Value is { } role
-        && Enum.TryParse<UserRole>(role, out var parsed)
-            ? parsed
-            : null;
+    /// <summary>The roles the person holds here, with what each implies; <see cref="ServerRole.None"/> when nobody is signed in or they hold none.</summary>
+    public ServerRole Roles => RoleClaims.Of(accessor.HttpContext?.User);
+
+    /// <summary>Whether the person holds <c>admin</c> here.</summary>
+    public bool IsAdmin => ServerRoles.Allows(Roles, ServerRole.Admin);
 
     /// <summary>
     /// Who a config commit is attributed to.
@@ -49,5 +49,5 @@ public sealed class CurrentUser(IHttpContextAccessor accessor, AuthOptions optio
 
     /// <summary>Whether this deployment authenticates at all, for a UI that has to decide whether to
     /// show a sign-in state or nothing.</summary>
-    public bool AuthenticationConfigured => options.WindowsEnabled || passkeys.Enabled;
+    public bool AuthenticationConfigured => passkeys.Enabled;
 }

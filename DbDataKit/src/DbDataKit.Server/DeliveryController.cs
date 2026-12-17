@@ -21,7 +21,7 @@ public sealed record TestSendBody(string? Recipient = null, string? Channel = nu
 public sealed class DeliveryController(DeliveryOperations operations, OperationPipeline pipeline, CurrentUser currentUser) : ControllerBase
 {
     // which of a person's or everyone's operations the page calls; the decision point decides whether the person may
-    private bool IsAdmin => currentUser.Role == UserRole.Admin;
+    private bool IsAdmin => currentUser.IsAdmin;
 
     private async Task<IActionResult> RunAsync(Operation operation, JsonObject input, Func<object?, IActionResult> answer, CancellationToken cancellation)
     {

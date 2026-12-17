@@ -26,8 +26,8 @@ public sealed class ConsoleRelayTests : IAsyncLifetime
         app = TestConsole.Build(new ConsoleSettings(directory, new Uri("https://localhost:0")), ConsoleHost.Certificate(directory), _ => { }, webRoot: Path.Combine(directory, "none"));
         await app.StartAsync();
         http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true, UseCookies = false }) { BaseAddress = new Uri(app.Urls.First()) };
-        (admin, adminId) = Session(UserRole.Admin);
-        (viewer, _) = Session(UserRole.Viewer);
+        (admin, adminId) = Session(ConsoleRole.Admin);
+        (viewer, _) = Session(ConsoleRole.Viewer);
         // Ceiling: what the server lets this console grant. A real pairing, so the server holds the console's key.
         await app.Services.GetRequiredService<ConsoleInstances>().PairAsync(server.Url, server.NewCodeWith(DbDataKit.Web.Trust.ServerRole.Admin | DbDataKit.Web.Trust.ServerRole.Operator | DbDataKit.Web.Trust.ServerRole.Author | DbDataKit.Web.Trust.ServerRole.Approver), "Fake", default);
     }
@@ -41,10 +41,10 @@ public sealed class ConsoleRelayTests : IAsyncLifetime
         TestFolders.Delete(directory);
     }
 
-    private (string Session, string UserId) Session(UserRole role)
+    private (string Session, string UserId) Session(ConsoleRole role)
     {
-        var user = app.Services.GetRequiredService<IUserAccounts>().CreateUser(role + " person", null, role);
-        return (app.Services.GetRequiredService<ISessionStore>().Create(user.Id).Id, user.Id);
+        var user = TestPeople.Create(app.Services, role + " person", role);
+        return (TestPeople.Session(app.Services, user), user.Id);
     }
 
     private Task<HttpResponseMessage> Send(HttpMethod method, string path, string? session, string? body = null, string contentType = "application/json")

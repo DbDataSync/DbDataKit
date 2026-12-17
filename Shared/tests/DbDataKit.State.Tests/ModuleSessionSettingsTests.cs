@@ -13,7 +13,7 @@ public sealed class ModuleSessionSettingsTests : IDisposable
     {
         var database = _engines.Create(engine).Open([IdentityModule.Module], StateScope.Install, time: _clock);
         var users = new IdentityUserStore(database);
-        return (new IdentitySessionStore(database, settings), users, users.CreateUser("Ada", null, UserRole.Viewer));
+        return (new IdentitySessionStore(database, settings), users, users.CreateUser("Ada", null));
     }
 
     [Theory]

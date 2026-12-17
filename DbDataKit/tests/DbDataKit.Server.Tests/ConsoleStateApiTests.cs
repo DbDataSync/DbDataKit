@@ -38,8 +38,8 @@ public sealed class ConsoleStateApiTests : IDisposable
         http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true, UseCookies = false }) { BaseAddress = new Uri(app.Urls.First()) };
     }
 
-    private string SessionOf(string name, UserRole role) =>
-        app!.Services.GetRequiredService<ISessionStore>().Create(app.Services.GetRequiredService<IUserAccounts>().CreateUser(name, null, role).Id).Id;
+    private string SessionOf(string name, ConsoleRole role) =>
+        TestPeople.Session(app!.Services, name, role);
 
     private async Task<(HttpResponseMessage Response, string Text)> Send(HttpMethod method, string path, string? session, string? json = null)
     {
@@ -58,7 +58,7 @@ public sealed class ConsoleStateApiTests : IDisposable
     public async Task A_viewer_reads_the_state_with_a_masked_connection_and_the_module_versions(string engine)
     {
         await Start(engine);
-        var viewer = SessionOf("vera", UserRole.Viewer);
+        var viewer = SessionOf("vera", ConsoleRole.Viewer);
 
         var (response, text) = await Send(HttpMethod.Get, "/api/v1/state", viewer);
 
@@ -84,7 +84,7 @@ public sealed class ConsoleStateApiTests : IDisposable
     public async Task A_viewer_cannot_enable_maintenance_and_the_refusal_is_in_the_audit()
     {
         await Start(EngineNames.Postgres);
-        var viewer = SessionOf("vera", UserRole.Viewer);
+        var viewer = SessionOf("vera", ConsoleRole.Viewer);
 
         var (response, _) = await Send(HttpMethod.Post, "/api/v1/state/maintenance", viewer, """{"enabled": true, "reason": "no"}""");
 
@@ -98,8 +98,8 @@ public sealed class ConsoleStateApiTests : IDisposable
     public async Task An_admin_puts_the_console_into_maintenance_and_ordinary_requests_get_503_while_the_state_and_the_admin_still_work()
     {
         await Start(EngineNames.Postgres);
-        var viewer = SessionOf("vera", UserRole.Viewer);
-        var admin = SessionOf("ada", UserRole.Admin);
+        var viewer = SessionOf("vera", ConsoleRole.Viewer);
+        var admin = SessionOf("ada", ConsoleRole.Admin);
 
         var (enabled, enabledText) = await Send(HttpMethod.Post, "/api/v1/state/maintenance", admin, """{"enabled": true, "reason": "moving the state to PostgreSQL"}""");
         Assert.Equal(HttpStatusCode.OK, enabled.StatusCode);

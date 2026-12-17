@@ -16,9 +16,11 @@ namespace DbDataKit.Web.Auth;
 /// reason.
 /// </para>
 /// <para>
-/// This is the *only* authentication scheme the app uses. Windows negotiation happens on one
-/// endpoint, which mints a session; every other request — including SignalR's — is a session cookie.
-/// That keeps one answer to "who is this" rather than one per method.
+/// This is the *only* authentication scheme the app uses: a session cookie (SignalR's requests
+/// included), a console's token, a personal access token or an MCP client's token. Each names a
+/// person, and what that person may do here is the host's <see cref="IHostRoles"/>, put on the
+/// principal as role claims, so there is one answer to "who is this" and one to "what may they do".
+/// A request with none of them is not signed in.
 /// </para>
 /// </summary>
 public sealed class SessionAuthenticationHandler(
@@ -31,7 +33,8 @@ public sealed class SessionAuthenticationHandler(
     ConsoleTokenValidator? tokens = null,
     IPasswordCredentials? passwords = null,
     DevelopmentSignIn? development = null,
-    IAgentClientCredentials? agentClients = null)
+    IAgentClientCredentials? agentClients = null,
+    IHostRoles? roles = null)
     : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
 {
     protected override Task<AuthenticateResult> HandleAuthenticateAsync()
@@ -51,7 +54,7 @@ public sealed class SessionAuthenticationHandler(
 
         var sessionId = Request.Cookies[authOptions.CookieName];
         if (string.IsNullOrEmpty(sessionId))
-            return Task.FromResult(Development() ?? NetworkFallback());
+            return Task.FromResult(Development() ?? AuthenticateResult.NoResult());
 
         // SignalR cannot set headers on a WebSocket handshake, but it does send cookies — which is
         // the other reason this is a cookie scheme rather than a bearer one.
@@ -60,35 +63,6 @@ public sealed class SessionAuthenticationHandler(
             return Task.FromResult(Development() ?? AuthenticateResult.Fail("The session is not valid."));
 
         return Task.FromResult(AuthenticateResult.Success(Ticket(user)));
-    }
-
-    /// <summary>
-    /// No session cookie at all — phase 164's replacement for the old blanket <c>Auth:Disabled</c>: a
-    /// role-scoped, network-trust fallback rather than one switch that granted Admin to every request
-    /// from anywhere. Admin is checked first (the same "both checked, admin wins" precedent
-    /// <see cref="WindowsSignIn.Resolve"/> already uses), then Viewer; neither configured means this
-    /// falls through to <see cref="AuthenticateResult.NoResult"/>, same as today, requiring a real
-    /// sign-in.
-    /// </summary>
-    private AuthenticateResult NetworkFallback()
-    {
-        var remote = Context.Connection.RemoteIpAddress;
-        // A null remote address is a connection this process cannot attribute — an in-memory test
-        // server, or a transport that does not report one — treated as loopback, the same convention
-        // RunnerStateGuard's own loopback check already uses and for the same reason: the alternative
-        // is that nothing reaches it at all.
-        var isLoopback = remote is null || System.Net.IPAddress.IsLoopback(remote);
-
-        if (isLoopback && authOptions.NetworkAdmin == AdminNetworkTrust.Loopback)
-            return AuthenticateResult.Success(Anonymous(UserRole.Admin));
-
-        if (authOptions.NetworkViewer == ViewerNetworkTrust.Remote
-            || (isLoopback && authOptions.NetworkViewer == ViewerNetworkTrust.Loopback))
-        {
-            return AuthenticateResult.Success(Anonymous(UserRole.Viewer));
-        }
-
-        return AuthenticateResult.NoResult();
     }
 
     /// <summary>
@@ -134,24 +108,14 @@ public sealed class SessionAuthenticationHandler(
             new(ClaimTypes.NameIdentifier, user.Id),
             new(authOptions.Product.UserIdClaim, user.Id),
             new(ClaimTypes.Name, user.DisplayName),
-            new(ClaimTypes.Role, user.Role.ToString()),
         };
+        // what the person may do here is the host's answer, the same for every way they signed in
+        claims.AddRange(RoleClaims.For(roles?.RolesOf(user.Id) ?? ServerRole.None));
 
         if (!string.IsNullOrWhiteSpace(user.Email))
             claims.Add(new Claim(ClaimTypes.Email, user.Email));
 
         return new AuthenticationTicket(
             new ClaimsPrincipal(new ClaimsIdentity(claims, Scheme.Name)), Scheme.Name);
-    }
-
-    /// <summary>
-    /// A network-trust fallback grant: nobody has a name, which is exactly what "trusted by network,
-    /// not by sign-in" means. Config commits fall back to the system identity, because attributing them
-    /// to a person nobody identified would be a lie.
-    /// </summary>
-    private AuthenticationTicket Anonymous(UserRole role)
-    {
-        var identity = new ClaimsIdentity([new Claim(ClaimTypes.Role, role.ToString())], Scheme.Name);
-        return new AuthenticationTicket(new ClaimsPrincipal(identity), Scheme.Name);
     }
 }

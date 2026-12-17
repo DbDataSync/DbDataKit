@@ -91,8 +91,8 @@ public sealed class ConsoleServerOperations(ConsoleInstances instances, ConsoleR
             return caller with { Roles = new HashSet<string>(StringComparer.OrdinalIgnoreCase), Grants = [] };
         return caller with
         {
-            Roles = OperationEndpoints.RoleNames(relay.RolesHeldOn(instance, user.Id, user.Role)),
-            Grants = OperationEndpoints.ProjectGrants(relay.ProjectRolesHeldOn(instance, user.Id, user.Role)),
+            Roles = OperationEndpoints.RoleNames(relay.RolesHeldOn(instance, user.Id)),
+            Grants = OperationEndpoints.ProjectGrants(relay.ProjectRolesHeldOn(instance, user.Id)),
         };
     }
 
@@ -131,7 +131,7 @@ public sealed class ConsoleServerOperations(ConsoleInstances instances, ConsoleR
         // an outside agent's call names its MCP client to the server, and the built-in agent's the model provider that answered its turn, for the server's record only
         var client = caller.Connection == OperationConnection.McpClient ? caller.Via : null;
         var provider = caller.Connection == OperationConnection.EmbeddedAgent ? caller.Via : null;
-        var (status, body) = await relay.CallOperationAsync(instance, user.Id, user.DisplayName, user.Role, noun, verb, input, cancellation, client, provider);
+        var (status, body) = await relay.CallOperationAsync(instance, user.Id, user.DisplayName, noun, verb, input, cancellation, client, provider);
         if (status == 200 && body is JsonObject output) return output;
         // the server's sentence, with the code and the diagnostics its failure carried, so the agent reads each problem on its line as on the server's own screen
         throw OperationFailedException.FromAnswer(body, $"{instance.Name} answered {status}.", prefix: status == 502 ? null : $"{instance.Name}: ",

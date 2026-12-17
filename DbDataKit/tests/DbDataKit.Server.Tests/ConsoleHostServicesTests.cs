@@ -43,10 +43,10 @@ public sealed class ConsoleHostServicesTests : IAsyncDisposable
             configure: s => s.AddSingleton(new ConsoleHostServices(endpoint, TimeSpan.FromSeconds(5))));
         await _app.StartAsync();
         _http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true, UseCookies = false }) { BaseAddress = new Uri(_app.Urls.First()) };
-        var user = _app.Services.GetRequiredService<IUserAccounts>().CreateUser("Viewer person", null, UserRole.Viewer);
-        var admin = _app.Services.GetRequiredService<IUserAccounts>().CreateUser("Admin person", null, UserRole.Admin);
+        var user = TestPeople.Create(_app.Services, "Viewer person", ConsoleRole.Viewer);
+        var admin = _app.Services.GetRequiredService<IUserAccounts>().CreateUser("Admin person", null);
         _admin = _app.Services.GetRequiredService<ISessionStore>().Create(admin.Id).Id;
-        return _app.Services.GetRequiredService<ISessionStore>().Create(user.Id).Id;
+        return TestPeople.Session(_app.Services, user);
     }
 
     private async Task<(HttpStatusCode Status, JsonNode? Body)> GetAsync(string? session)

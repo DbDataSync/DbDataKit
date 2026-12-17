@@ -48,7 +48,7 @@ public sealed class AgentStepApprovedThroughConsoleTests : IAsyncLifetime
         module = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true }) { BaseAddress = publicUrl };
 
         // Ana administers the console; her MCP client's token is what an outside agent of hers holds
-        var ana = console.Services.GetRequiredService<IUserAccounts>().CreateUser("Ana", "ana@example.com", UserRole.Admin, emailVerified: true);
+        var ana = console.Services.GetRequiredService<IUserAccounts>().CreateUser("Ana", "ana@example.com", emailVerified: true);
         session = console.Services.GetRequiredService<ISessionStore>().Create(ana.Id).Id;
         var client = (string)(await Send(HttpMethod.Post, "/api/agents/clients", new McpClientBody("claude-code", Connection: "outside-agents"))).Body!["id"]!;
         agentClientToken = (string)(await Send(HttpMethod.Post, $"/api/agents/clients/{client}/tokens", new McpClientTokenBody())).Body!["token"]!;
@@ -126,7 +126,7 @@ public sealed class AgentStepApprovedThroughConsoleTests : IAsyncLifetime
         // a call the console makes for an agent working as Ana names Ana and is still refused by the Gateway: it is not her own call at a screen
         var ana = console.Services.GetRequiredService<IUserAccounts>().FindByEmail("ana@example.com")!;
         var instance = Assert.Single(console.Services.GetRequiredService<ConsoleInstances>().Registry.All());
-        var (forAgent, said) = await console.Services.GetRequiredService<ConsoleRelay>().CallAsAsync(instance, ana.Id, ana.DisplayName, ana.Role, HttpMethod.Post, $"/api/v1/mcp/approvals/{id}/approve", new { }, default);
+        var (forAgent, said) = await console.Services.GetRequiredService<ConsoleRelay>().CallAsAsync(instance, ana.Id, ana.DisplayName, HttpMethod.Post, $"/api/v1/mcp/approvals/{id}/approve", new { }, default);
         Assert.Equal(403, forAgent);
         Assert.Contains("signed in", (string)said!["error"]!);
         Assert.Equal("pending", (string)(await Tool("approval_status", new JsonObject { ["id"] = id })).Structured!["status"]!);

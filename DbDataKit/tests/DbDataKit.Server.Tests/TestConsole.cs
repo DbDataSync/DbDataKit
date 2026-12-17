@@ -78,3 +78,40 @@ public static class TestConsole
         File.WriteAllText(file, text + TestFolderStates.For(directory).Yaml);
     }
 }
+
+/// <summary>
+/// Who a test signs in as at the console. An administrator is one of the console's own accounts, each of which is a break-glass administrator; a viewer is a person the
+/// identity home gives the viewer role in the console's app, as every other person reaches the console.
+/// </summary>
+public enum ConsoleRole { Viewer, Admin }
+
+/// <summary>
+/// The people a test signs in as, made the way the console knows them: an own account for <see cref="ConsoleRole.Admin"/> (an administrator on every server, within what the server gave the console),
+/// a person from the identity home otherwise, whom the home made a viewer of the console and of every server the console has joined when the person is made.
+/// </summary>
+public static class TestPeople
+{
+    public static UserRecord Create(IServiceProvider services, string name, ConsoleRole role, string? email = null, bool emailVerified = false)
+    {
+        if (role == ConsoleRole.Admin) return services.GetRequiredService<IUserAccounts>().CreateUser(name, email, emailVerified);
+        var roles = new Dictionary<string, IReadOnlyList<string>> { ["app:" + DbDataKit.Identity.HomeRecord.DefaultApp] = ["viewer"] };
+        foreach (var server in services.GetRequiredService<ConsoleInstances>().All())
+            roles["server:" + server.InstanceId] = ["viewer"];
+        var identity = new DbDataKit.Identity.HomeIdentity("home-" + Guid.NewGuid().ToString("N")[..16], name, email, [], roles, emailVerified);
+        return services.GetRequiredService<DbDataKit.Identity.FederatedUsers>().SignIn(identity)!;
+    }
+
+    /// <summary>A session of <paramref name="user"/>: of the console's own sessions for an own account, of the sessions from the home for a person from it.</summary>
+    public static string Session(IServiceProvider services, UserRecord user) => Session(services, user.Id);
+
+    /// <summary>A session of the person <paramref name="userId"/>, made by <see cref="Create"/>.</summary>
+    public static string Session(IServiceProvider services, string userId)
+    {
+        var federated = services.GetRequiredService<DbDataKit.Identity.FederatedUsers>();
+        return federated.Get(userId) is not null
+            ? federated.Start(userId, new DbDataKit.Identity.HomeGrant(null, null)).Id
+            : services.GetRequiredService<ISessionStore>().Create(userId).Id;
+    }
+
+    public static string Session(IServiceProvider services, string name, ConsoleRole role) => Session(services, Create(services, name, role));
+}

@@ -30,10 +30,10 @@ public sealed class ApprovedRunsController(ConsoleInstances instances, ConsoleRe
         if (TaskRef.Problem(package, channel, task) is { } problem) return BadRequest(new { error = problem });
         if (instances.Registry.Find(server) is not { } instance) return NotFound(new { error = $"No server '{server}' is registered." });
         if ((await instances.StatusAsync(instance, ct)).Product != ServerProducts.Runner) return Conflict(new { error = $"'{instance.Name}' is not a runner." });
-        if (User.FindFirst(ConsoleHost.Auth.UserIdClaim)?.Value is not { } personId || !Enum.TryParse<UserRole>(User.FindFirst(System.Security.Claims.ClaimTypes.Role)?.Value, out var role))
+        if (User.FindFirst(ConsoleHost.Auth.UserIdClaim)?.Value is not { } personId)
             return Unauthorized(new { error = "Sign in first." });
 
-        var (status, answer) = await relay.RunApprovedAsync(instance, personId, User.Identity?.Name, role, new TaskRef(package, channel, task), body.Version, body.Inputs ?? [], body.Statements, ct);
+        var (status, answer) = await relay.RunApprovedAsync(instance, personId, User.Identity?.Name, new TaskRef(package, channel, task), body.Version, body.Inputs ?? [], body.Statements, ct);
         return StatusCode(status, answer);
     }
 }

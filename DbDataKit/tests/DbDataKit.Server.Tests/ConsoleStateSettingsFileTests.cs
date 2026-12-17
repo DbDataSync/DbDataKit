@@ -34,7 +34,7 @@ public sealed class ConsoleStateSettingsFileTests : IDisposable
     private static void WriteAndRead(StateDatabase database)
     {
         var users = new IdentityUserStore(database);
-        var made = users.CreateUser("Pat", null, UserRole.Admin);
+        var made = users.CreateUser("Pat", null);
         Assert.Equal(made.Id, users.List().Single().Id);
     }
 

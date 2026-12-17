@@ -26,14 +26,14 @@ public static class DevelopmentAdministrator
     private static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(5);
 
     /// <summary>
-    /// Makes the person in <paramref name="users"/> when they are not there, and gives them back the role, the name and the access they had when they
-    /// are, so a development instance always has its administrator. Returns the person as stored.
+    /// Makes the person in <paramref name="users"/> when they are not there, and gives them back the name and the access they had when they
+    /// are, so a development instance always has its administrator (what they may do is the host's: the console's own accounts are administrators,
+    /// and a Gateway assigns them every role on itself). Returns the person as stored.
     /// </summary>
     public static UserRecord Ensure(IUserAccounts users)
     {
         ArgumentNullException.ThrowIfNull(users);
-        var user = users.UpsertFederated(Id, Name, null, UserRole.Admin);
-        if (user.Role != UserRole.Admin) users.SetRole(Id, UserRole.Admin);
+        var user = users.UpsertFederated(Id, Name, null);
         if (!user.Enabled) users.SetEnabled(Id, true);
         return users.Get(Id) ?? user;
     }

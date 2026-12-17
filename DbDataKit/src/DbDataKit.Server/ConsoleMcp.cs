@@ -7,6 +7,7 @@ using DbDataKit.Operations;
 using DbDataKit.State;
 using DbDataKit.Web;
 using DbDataKit.Web.Auth;
+using DbDataKit.Web.Trust;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -34,7 +35,7 @@ public sealed record ApprovalStatus(string Id, string Status, string Tool, strin
 /// The transport is the Gateway's (<see cref="McpHttp"/>): one JSON answer per POST, no stream and no session, so a step the policy asks about once per session asks every time here.
 /// Design: docs/agent-tools.md#the-consoles-mcp-endpoint
 /// </summary>
-public sealed class ConsoleMcp(IServiceProvider services, OperationPipeline pipeline, ConsoleAgents agents, IUserAccounts users, ConsoleServerOperations servers, McpClientConnections external, ILogger<ConsoleMcp> logger, TimeProvider? time = null)
+public sealed class ConsoleMcp(IServiceProvider services, OperationPipeline pipeline, ConsoleAgents agents, IUserAccounts users, ConsoleServerOperations servers, McpClientConnections external, ILogger<ConsoleMcp> logger, TimeProvider? time = null, IHostRoles? roles = null)
 {
     /// <summary>Where the endpoint answers.</summary>
     public const string Path = "/mcp";
@@ -122,7 +123,7 @@ public sealed class ConsoleMcp(IServiceProvider services, OperationPipeline pipe
             return Outcome(AgentEventKinds.ToolRefused, false, $"The MCP client '{row.Agent}' that asked for it was removed. Nothing ran.");
         if (external.StateOf(client.Connection) != ExternalConnectionState.Usable)
             return Outcome(AgentEventKinds.ToolRefused, false, $"The external model connection '{client.Connection}' of the MCP client '{row.Agent}' is gone or does not read. Nothing ran.");
-        var caller = servers.CallerOn(operation, OperationActions.CallerOf(user.Id, user.Role, OperationConnection.McpClient) with { Via = row.Agent, ModelConnection = client.Connection });
+        var caller = servers.CallerOn(operation, OperationActions.CallerOf(user.Id, roles?.RolesOf(user.Id) ?? ServerRole.None, OperationConnection.McpClient) with { Via = row.Agent, ModelConnection = client.Connection });
         JsonNode? input;
         try { input = JsonNode.Parse(row.Arguments ?? "{}"); }
         catch (System.Text.Json.JsonException ex)

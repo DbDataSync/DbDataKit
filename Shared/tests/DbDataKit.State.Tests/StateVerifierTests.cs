@@ -61,8 +61,8 @@ public sealed class StateVerifierTests : IDisposable
     /// <summary>The same logical data on any engine: fixed ids and times, inserted in the same order (so identity keys agree), with values that engines store differently (mixed-case keys, a JSON document, a decimal, a blob).</summary>
     private static void Populate(StateDatabase db)
     {
-        foreach (var (id, name, email, role, enabled) in new[] { ("Alice", "Alice A", "alice@x.test", "Admin", true), ("bob", "Bob", null, "Viewer", false), ("_zed", "Zed", null, "Viewer", true), ("Zoe", "Zoe", null, "Viewer", true) })
-            Insert(db, "identity", "account", ("id", id), ("display_name", name), ("email", email), ("email_key", email), ("role", role), ("enabled", enabled), ("created_at", T0));
+        foreach (var (id, name, email, enabled) in new[] { ("Alice", "Alice A", "alice@x.test", true), ("bob", "Bob", null, false), ("_zed", "Zed", null, true), ("Zoe", "Zoe", null, true) })
+            Insert(db, "identity", "account", ("id", id), ("display_name", name), ("email", email), ("email_key", email), ("enabled", enabled), ("created_at", T0));
         Insert(db, "identity", "credential", ("id", "c1"), ("account_id", "Alice"), ("method", "passkey"), ("subject", "s1"), ("secret", "key"), ("label", "laptop"), ("created_at", T0));
 
         Insert(db, "runs", "run", ("id", Run1), ("service", "console"), ("job_id", "j1"), ("started_at", T0.AddTicks(1234560)), ("finished_at", T0.AddSeconds(5)), ("outcome", "Succeeded"), ("rows_moved", 10L));
@@ -164,7 +164,7 @@ public sealed class StateVerifierTests : IDisposable
         Assert.Contains("identity.account", difference.Message);
 
         // and a row added after it as a count mismatch of that table
-        Insert(database, "identity", "account", ("id", "new"), ("display_name", "New"), ("role", "Viewer"), ("enabled", true), ("created_at", T0));
+        Insert(database, "identity", "account", ("id", "new"), ("display_name", "New"), ("enabled", true), ("created_at", T0));
         var added = new StateVerifier().Verify(new DatabaseDigestSource(database), manifest);
         Assert.Contains(added.Differences, d => d.Kind == VerificationDifferenceKind.CountMismatch && d is { Module: "identity", Table: "account" });
     }
@@ -195,7 +195,7 @@ public sealed class StateVerifierTests : IDisposable
         var left = OpenPopulated(engine);
         var right = OpenPopulated(engine);
         Assert.Equal(1, Execute(right, "runs", "DELETE FROM {table:run_log} WHERE id = $id;", ("id", 2L)));
-        Insert(right, "identity", "account", ("id", "Yan"), ("display_name", "Yan"), ("role", "Viewer"), ("enabled", true), ("created_at", T0));
+        Insert(right, "identity", "account", ("id", "Yan"), ("display_name", "Yan"), ("enabled", true), ("created_at", T0));
 
         var report = new StateVerifier().Verify(left, right);
 

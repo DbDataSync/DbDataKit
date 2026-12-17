@@ -44,7 +44,7 @@ public sealed class OpenIdFlowTests : IAsyncLifetime
         });
         _http = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) { BaseAddress = new Uri(_issuer) };
 
-        _ada = _home.Users.CreateUser("Ada Lovelace", "ada@example.invalid", UserRole.Viewer);
+        _ada = _home.Users.CreateUser("Ada Lovelace", "ada@example.invalid");
         var ops = _home.Directory.CreateGroup("operators");
         _home.Directory.AddMember(ops.Id, _ada.Id);
         _home.Directory.Assign(AssignmentSubject.Group(ops.Id), Server, ServerRole.Operator);
@@ -232,7 +232,7 @@ public sealed class OpenIdFlowTests : IAsyncLifetime
         Assert.Equal("ada@example.invalid", typed.GetProperty("email").GetString());
         Assert.False(typed.GetProperty("email_verified").GetBoolean());
 
-        var grace = _home.Users.CreateUser("Grace", "Grace@Example.com", UserRole.Viewer, emailVerified: true);
+        var grace = _home.Users.CreateUser("Grace", "Grace@Example.com", emailVerified: true);
         Assert.True((await Claims(grace.Id)).GetProperty("email_verified").GetBoolean());
     }
 

@@ -245,7 +245,7 @@ public sealed class ExternalGroupTests : IAsyncLifetime
     [Fact]
     public async Task One_person_is_one_account_a_verified_address_finds_the_local_user_and_an_unverified_one_does_not()
     {
-        var local = _home.Users.CreateUser("Ada (local)", "Ada@Clearwater.Example.Invalid", UserRole.Admin, emailVerified: true);
+        var local = _home.Users.CreateUser("Ada (local)", "Ada@Clearwater.Example.Invalid", emailVerified: true);
         _home.Directory.MapExternalGroup(ExternalSources.Entra, OperatorsGroup, Server, ServerRole.Operator);
 
         // Entra sends no email_verified, so the address links nothing: a new account, not the local one

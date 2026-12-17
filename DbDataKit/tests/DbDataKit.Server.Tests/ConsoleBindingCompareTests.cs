@@ -103,8 +103,8 @@ public sealed class ConsoleBindingCompareTests : IAsyncLifetime
         _app = TestConsole.Build(settings, ConsoleHost.Certificate(_directory), _ => { }, webRoot: _directory);
         await _app.StartAsync();
         _http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true, UseCookies = false }) { BaseAddress = new Uri(_app.Urls.First()) };
-        _admin = Session(UserRole.Admin);
-        _viewer = Session(UserRole.Viewer);
+        _admin = Session(ConsoleRole.Admin);
+        _viewer = Session(ConsoleRole.Viewer);
         var instances = _app.Services.GetRequiredService<ConsoleInstances>();
         await _runner.PairAsync(_app, "Runner one");
         await instances.PairAsync(_gatewayServer.Url, _gatewayServer.NewCodeWith(ServerRole.Admin | ServerRole.Operator), "Gateway", default);
@@ -125,11 +125,11 @@ public sealed class ConsoleBindingCompareTests : IAsyncLifetime
 
     private string _adminId = "";
 
-    private string Session(UserRole role)
+    private string Session(ConsoleRole role)
     {
-        var user = _app.Services.GetRequiredService<IUserAccounts>().CreateUser(role + " person", null, role);
-        if (role == UserRole.Admin) _adminId = user.Id;
-        return _app.Services.GetRequiredService<ISessionStore>().Create(user.Id).Id;
+        var user = TestPeople.Create(_app.Services, role + " person", role);
+        if (role == ConsoleRole.Admin) _adminId = user.Id;
+        return TestPeople.Session(_app.Services, user);
     }
 
     private async Task<(HttpStatusCode Status, JsonNode? Body)> Call(HttpMethod method, string path, string? session, object? body = null)

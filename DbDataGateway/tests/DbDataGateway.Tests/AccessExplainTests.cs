@@ -225,7 +225,7 @@ public sealed class AccessExplainTests : IDisposable
         var groups = new[] { "east", "emea" }.ToDictionary(g => g, g => directory.CreateGroup(g));
         foreach (var (name, group) in new[] { ("Ann", "east"), ("Bob", "emea"), ("Cy", null) })
         {
-            var user = users.CreateUser(name, name.ToLowerInvariant() + "@example.invalid", UserRole.Viewer);
+            var user = users.CreateUser(name, name.ToLowerInvariant() + "@example.invalid");
             if (group is not null) directory.AddMember(groups[group].Id, user.Id);
         }
 

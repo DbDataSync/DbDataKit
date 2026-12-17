@@ -24,10 +24,10 @@ public sealed class SetupLinkTests : IDisposable
         return path;
     }
 
-    private (UserStore Users, InviteStore Invites) Stores()
+    private (IdentityUserStore Users, IdentityInviteStore Invites) Stores()
     {
-        var database = states.Open("state.db", new StateSchema([IdentitySchema.Accounts, IdentitySchema.Invites, IdentitySchema.AccountKeys]));
-        return (new UserStore(database), new InviteStore(database));
+        var database = states.Open("state.db", [IdentityModule.Module, NotificationsModule.Module], StateScope.Install);
+        return (new IdentityUserStore(database), new IdentityInviteStore(database));
     }
 
     [Fact]
@@ -83,7 +83,7 @@ public sealed class SetupLinkTests : IDisposable
 
         var live = SetupLink.Make(invites, SetupLinkSettings.Default, "https://x");
         var invite = invites.Find(live.Url.Split('#')[1])!;
-        var ada = users.CreateUser("Ada", null, UserRole.Admin);
+        var ada = users.CreateUser("Ada", null);
         Assert.True(invites.Redeem(invite.Id, ada.Id));
         Assert.Null(invites.Find(live.Url.Split('#')[1]));
         Assert.False(invites.Redeem(invite.Id, ada.Id));
@@ -94,7 +94,7 @@ public sealed class SetupLinkTests : IDisposable
     {
         var (users, invites) = Stores();
         var product = new AuthProduct("DbDataKit", "dbdatakit-console user invite", "dbdatakit-console setup link");
-        var bootstrap = new BootstrapInvite(users, invites, new AuthOptions { Product = product, AdminGroup = "g", NetworkAdmin = AdminNetworkTrust.Disabled },
+        var bootstrap = new BootstrapInvite(users, invites, new AuthOptions { Product = product },
             new BootstrapInviteLocation(_root, "https://console.example:8480"), NullLogger<BootstrapInvite>.Instance, new SetupLinkSettings(TimeSpan.FromHours(3)));
 
         await bootstrap.StartAsync(CancellationToken.None);

@@ -67,10 +67,10 @@ public sealed class ProxySourcesThroughConsoleTests : IAsyncLifetime
         await console.StartAsync(Ct);
         http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true, UseCookies = false }) { BaseAddress = new Uri(console.Urls.First()) };
         var accounts = console.Services.GetRequiredService<IUserAccounts>();
-        adminId = accounts.CreateUser("Ada Admin", null, UserRole.Admin).Id;
-        viewerId = accounts.CreateUser("Val Viewer", null, UserRole.Viewer).Id;
+        adminId = accounts.CreateUser("Ada Admin", null).Id;
         var code = settings.Pairing.Codes().Create(ServerRoles.Close(ServerRole.Admin));
         proxyId = (await console.Services.GetRequiredService<ConsoleInstances>().PairAsync(settings.Listen[0], code.Code, "Access proxy", Ct)).InstanceId;
+        viewerId = TestPeople.Create(console.Services, "Val Viewer", ConsoleRole.Viewer).Id;
     }
 
     /// <summary>Starts the 32-bit program's host on its folder, as a service start does: its sources and paired console come from the folder.</summary>
@@ -111,7 +111,7 @@ public sealed class ProxySourcesThroughConsoleTests : IAsyncLifetime
     private async Task<(HttpStatusCode Status, JsonNode? Body)> As(string person, HttpMethod method, string path, object? body = null)
     {
         using var request = new HttpRequestMessage(method, path);
-        request.Headers.Add("Cookie", $"{ConsoleHost.Auth.SessionCookie}={console.Services.GetRequiredService<ISessionStore>().Create(person).Id}");
+        request.Headers.Add("Cookie", $"{ConsoleHost.Auth.SessionCookie}={TestPeople.Session(console.Services, person)}");
         if (body is not null) request.Content = JsonContent.Create(body);
         using var response = await http.SendAsync(request, Ct);
         var text = await response.Content.ReadAsStringAsync(Ct);

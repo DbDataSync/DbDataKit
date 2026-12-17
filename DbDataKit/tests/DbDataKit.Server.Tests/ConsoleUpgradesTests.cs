@@ -37,7 +37,7 @@ public sealed class ConsoleUpgradesTests : IAsyncLifetime
         TestFolders.Delete(directory);
     }
 
-    private string Admin() => app.Services.GetRequiredService<ISessionStore>().Create(app.Services.GetRequiredService<IUserAccounts>().CreateUser("An admin", null, UserRole.Admin).Id).Id;
+    private string Admin() => app.Services.GetRequiredService<ISessionStore>().Create(app.Services.GetRequiredService<IUserAccounts>().CreateUser("An admin", null).Id).Id;
 
     private async Task<HttpResponseMessage> GetAsync(string path, string session)
     {

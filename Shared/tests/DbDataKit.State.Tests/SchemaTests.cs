@@ -12,8 +12,15 @@ public sealed class SchemaTests : IDisposable
     public void The_shared_fragments_apply_and_reopening_does_not_reapply_them(string engine)
     {
         var database = _engines.Create(engine).Open(StateTestSchema.Standard);
-        var users = new UserStore(database);
-        users.CreateUser("Ada", null, UserRole.Admin);
+        long Users()
+        {
+            using var connection = database.OpenConnection();
+            using var count = database.Command(connection, "SELECT COUNT(*) FROM Users;");
+            return Convert.ToInt64(count.ExecuteScalar());
+        }
+        using (var connection = database.OpenConnection())
+        using (var insert = database.Command(connection, "INSERT INTO Users (Id, DisplayName, Role, Enabled, CreatedAtUtc) VALUES ('ada', 'Ada', 'Admin', 1, '2026-01-01T00:00:00Z');"))
+            insert.ExecuteNonQuery();
 
         using (var connection = database.OpenConnection())
             Assert.Equal(StateTestSchema.Standard.Count, database.Dialect.GetSchemaVersion(connection));
@@ -21,7 +28,7 @@ public sealed class SchemaTests : IDisposable
         // opening again checks the version and applies nothing; the data is still there
         using (var connection = database.OpenConnection())
             Assert.Equal(StateTestSchema.Standard.Count, database.Dialect.GetSchemaVersion(connection));
-        Assert.True(users.Any());
+        Assert.Equal(1L, Users());
     }
 
     [Theory]
