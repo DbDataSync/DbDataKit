@@ -9,6 +9,8 @@ import subprocess
 import sys
 import tempfile
 import types
+import threading
+import time
 import unittest
 import unittest.mock
 import zipfile
@@ -107,6 +109,27 @@ class RetriedTests(unittest.TestCase):
         found = promotion.report_artifacts("o/r", NOW - datetime.timedelta(days=7), gh.get)
         self.assertEqual([100], [a["id"] for a in found])
         self.assertEqual(2, sum("/actions/artifacts?" in c for c in gh.calls), "the third page is older than the week and is not read")
+
+    def test_the_reports_are_downloaded_a_few_at_a_time_and_counted_in_order(self):
+        artifacts = [artifact(i, f"retry-report-job-{i}", "2026-12-01T10:00:00Z") for i in range(1, 21)]
+        gh = FakeGitHub(artifacts=artifacts, archives={i: zipped(report(f"job-{i}", "2026-12-01T10:00:00Z", [test_entry(f"T{i}", "flaky")]))
+                                                       for i in range(1, 21)})
+        lock, running, most = threading.Lock(), [0], [0]
+
+        def download(path):
+            with lock:
+                running[0] += 1
+                most[0] = max(most[0], running[0])
+            time.sleep(0.05)
+            with lock:
+                running[0] -= 1
+            return gh.download(path)
+
+        rows, count = promotion.retried_rows("o/r", 7, NOW, gh.get, download)
+        self.assertEqual(20, count)
+        self.assertEqual({f"T{i}" for i in range(1, 21)}, {r["test"] for r in rows})
+        self.assertGreater(most[0], 1, "the downloads ran one at a time")
+        self.assertLessEqual(most[0], promotion.REPORT_DOWNLOADS)
 
     def test_a_report_of_another_schema_or_an_archive_without_one_is_skipped(self):
         self.assertIsNone(promotion.read_report(zipped(report("x", "2026-12-01T00:00:00Z", [], schema="retry-report/3"))))
