@@ -139,9 +139,9 @@ public sealed class ShippedFilesTests
     }
 
     [Fact]
-    public void A_pascal_case_file_without_a_version_is_read_as_version_1_with_the_warn_classifier()
+    public void A_pascal_case_file_without_a_version_is_read_as_the_current_version_with_the_strict_classifier()
     {
-        // PascalCase keys and no SchemaVersion, as earlier releases wrote them; Flight SQL's listener is under FlightSql
+        // PascalCase keys and no SchemaVersion; Flight SQL's listener is under FlightSql
         // (a top-level Listen is refused, which ListenerPinningTests checks).
         var load = ConfigTestSupport.LoadJson("""
             { "Gateway": {
@@ -153,8 +153,8 @@ public sealed class ShippedFilesTests
             } }
             """);
         Assert.True(load.Ok, ConfigTestSupport.Format(load));
-        Assert.Equal(1, load.Value!.SchemaVersion);
-        Assert.Equal(ClassifierMode.Warn, load.Value.DataSources["erp"].Classifier);
+        Assert.Equal(GatewayConfig.LatestSchemaVersion, load.Value!.SchemaVersion);
+        Assert.Equal(ClassifierMode.Strict, load.Value.DataSources["erp"].Classifier);
         Assert.Equal(3, load.Value.Compression.Level);
         Assert.Equal(TlsMode.SelfSigned, load.Value.Tls.Mode);
     }
