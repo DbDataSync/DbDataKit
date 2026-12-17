@@ -55,11 +55,11 @@ test('an administrator sees what restoring each server depends on, area by area,
   await expect(down.getByTestId('restore-stale')).toBeVisible()
   await expect(down.getByTestId('restore-findings')).toContainText('It does not answer now; shown as it reported on 2026-12-01 08:00 UTC.')
 
-  // Bootstrap: the console's own items, and the Runner's with the host's report as `dbdatakit config show runner` prints it
+  // Bootstrap: the console's own items, and the Runner's with the host's report of the machine and the Runner
   await page.getByTestId('restore-tab-bootstrap').click()
   await expect(page.locator('[data-testid="restore-bootstrap"][data-server="console"] [data-testid="restore-bootstrap-item"][data-name="settings file"]')).toBeVisible()
   const runnerBootstrap = page.locator('[data-testid="restore-bootstrap"][data-server="runner-a"]')
-  await expect(runnerBootstrap.getByTestId('restore-host-report')).toContainText('dbdatakit config show runner')
+  await expect(runnerBootstrap.getByTestId('restore-host-report')).toContainText("The host's report")
   await expect(runnerBootstrap.locator('[data-testid="restore-host-section"][data-heading="machine"]')).toContainText('/etc/dbdatakit/host.yaml')
   await expect(runnerBootstrap.locator('[data-testid="restore-host-section"][data-heading="runner"]')).toContainText('/etc/dbdatakit/runner')
   await expect(page.locator('[data-testid="restore-bootstrap"][data-server="gateway-down"]').getByTestId('restore-no-host')).toBeVisible()

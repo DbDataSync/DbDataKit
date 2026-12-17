@@ -88,7 +88,7 @@ describe('the restore screens', () => {
     expect(backupOf({ ...state, backup: { ...state.backup, last: '2026-12-14T00:00:00Z' } }, now)).toBe('old')
   })
 
-  it('prints the host\'s report with the labels of `dbdatakit config show`', () => {
+  it('prints the host\'s report with the labels of the host\'s own text form', () => {
     const text = hostReportText(host('runner'))
     expect(text.split('\n').slice(0, 3)).toEqual(['machine', '  settings file           /etc/dbdatakit/host.yaml', '  platform                linux'])
     expect(text).toContain('  master key rotated      (none)\n')

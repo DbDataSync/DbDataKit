@@ -111,7 +111,7 @@ function Bootstrap({ answer }: { answer: RecoveryAnswer }) {
             )}
             {report && host && (
               <div data-testid="restore-host-report" style={{ marginTop: 12 }}>
-                <div className="card-title sm">The host's report (dbdatakit config show {report.service})</div>
+                <div className="card-title sm">The host's report of the machine and the {report.service}</div>
                 {hostReportSections(host).map((section) => (
                   <div key={section.heading} data-testid="restore-host-section" data-heading={section.heading}>
                     <div className="mono" style={{ fontWeight: 600, marginTop: 6, fontSize: 12 }}>{section.heading}</div>

@@ -160,7 +160,7 @@ public static class HostApiProtocol
     /// <summary>
     /// Asks the host for its report of the machine and of this container's service (the call <c>config</c>, version 2): the host's settings file, the
     /// platform, the master key's protection, the state database it names, and the service's image, host folder, volume and published ports. The
-    /// console's container is told of every service. The answer is the report as the host gives it; <c>dbdatakit config show</c> prints the same.
+    /// console's container is told of every service. The answer is the report as the host gives it.
     /// Waits for the endpoint as <see cref="GetKey"/> does.
     /// Design: docs/host-service.md#the-host-api
     /// </summary>

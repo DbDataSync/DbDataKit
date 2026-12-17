@@ -216,13 +216,13 @@ export function codeSpans(text: string): { code: boolean; text: string }[] {
   return text.split(/(`[^`]+`)/).filter((p) => p.length > 0).map((p) => (p.startsWith('`') && p.endsWith('`') && p.length > 1 ? { code: true, text: p.slice(1, -1) } : { code: false, text: p }))
 }
 
-/** One section of the host's report as `dbdatakit config show` prints it: a heading and its lines. */
+/** One section of the host's report as the host's text form lays it out: a heading and its lines. */
 export interface ReportSection { heading: string; lines: [string, string][] }
 
 const shown = (value: unknown): string =>
   value === null || value === undefined ? '(none)' : Array.isArray(value) ? (value.length === 0 ? '(none)' : value.join(', ')) : String(value)
 
-/** The host's report in the sections and with the labels `dbdatakit config show <service>` prints, so the Bootstrap screen and the command read the same. */
+/** The host's report in the sections and with the labels of the host's own text form (`HostConfigReport.Text`), so the Bootstrap screen and the machine read the same. */
 export function hostReportSections(host: HostReport): ReportSection[] {
   const m = host.machine
   const sections: ReportSection[] = [{
