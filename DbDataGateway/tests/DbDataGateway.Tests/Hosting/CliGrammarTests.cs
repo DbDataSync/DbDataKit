@@ -36,22 +36,23 @@ public sealed class CliGrammarTests
             Usage: dbdatakit-gateway <noun> <verb> [options]
 
             Commands:
-              server    The long-running process
-              service   Registration of 'server run' with Windows or systemd
-              pair      Join the console that printed this command: writes the join request into the data folder and restarts the service, which joins at its start
-              cert      The server's TLS certificate
-              secret    The encrypted secret store, secret references and protected values
-              identity  The identity home this gateway serves: register consoles and apps, invite people, give them roles
-              access    The access rules: why a person can or cannot see something, the values no rule covers, and the key of the hash mask
-              apps      The apps host this gateway serves: its apps, instances and navigation sets
-              views     The dashboards and reports this gateway's group serves: publish a document, list what is served
-              export    The PDF export component: install it from the release (the pinned Chromium, the bundled fonts, the print page) and show its state
-              config    The server's own configuration
-              state     The state database: where it is, whether it works, and the rights it needs
-              query     A client for smoke-testing a running gateway
-              semantic  A served semantic model: what it offers, a query on it, what a query would run, the values of an attribute
-              lineage   What feeds what: the lineage graph, the impact of a change, the provenance of a result
-              health    Is a running gateway answering
+              server     The long-running process
+              service    Registration of 'server run' with Windows or systemd
+              pair       Join the console that printed this command: writes the join request into the data folder and restarts the service, which joins at its start
+              cert       The server's TLS certificate
+              secret     The encrypted secret store, secret references and protected values
+              identity   The identity home this gateway serves: register consoles and apps, invite people, give them roles
+              access     The access rules: why a person can or cannot see something, the values no rule covers, and the key of the hash mask
+              apps       The apps host this gateway serves: its apps, instances and navigation sets
+              views      The dashboards and reports this gateway's group serves: publish a document, list what is served
+              export     The PDF export component: install it from the release (the pinned Chromium, the bundled fonts, the print page) and show its state
+              config     The server's own configuration
+              state      The state database: where it is, whether it works, and the rights it needs
+              group-key  The key the group protects what it keeps in its shared state with
+              query      A client for smoke-testing a running gateway
+              semantic   A served semantic model: what it offers, a query on it, what a query would run, the values of an attribute
+              lineage    What feeds what: the lineage graph, the impact of a change, the provenance of a result
+              health     Is a running gateway answering
 
             Run 'dbdatakit-gateway <noun> help' for the verbs of one.
             Add --format json to any command for a JSON document instead of text.

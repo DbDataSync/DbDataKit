@@ -21,11 +21,14 @@ namespace DbDataKit.Web.Trust;
 /// <param name="Listeners">The listen settings the server is configured with, by their name in its settings file (<c>listen</c>, <c>public.listen</c>, <c>management.listen</c> of a
 /// Gateway); the console hands the first instance's to every further instance of its group. Null from a server that has none to report.</param>
 /// <param name="GroupKey">The key the server's group already protects its values with, when the server holds one and the console may hold none yet (a group that
-/// made its own key before it joined a console); the console keeps it as the group's key only when it has none for the group. Null otherwise.</param>
+/// made its own key before it joined a console); the console keeps it as the group's key only when it has none for the group, and refuses the join when it holds
+/// another one. Null otherwise.</param>
+/// <param name="GroupCheck">The group's check value from the state the server shares with its group (<see cref="GroupKey.CheckValue"/>), when the group has a key: the console
+/// refuses the join when its copy of the group's key does not open it, before the token is spent. Null when the group has no key yet.</param>
 public sealed record JoinRequest(
     string? JoinId, string? TokenKey, string? Proof, string? Product, string? Group, string? InstanceId, string? Name, string? Address,
     string? CertificateFingerprint, string? PublicKey, int? Generation = null, string? ProgramVersion = null,
-    Dictionary<string, string[]>? Listeners = null, string? GroupKey = null);
+    Dictionary<string, string[]>? Listeners = null, string? GroupKey = null, string? GroupCheck = null);
 
 /// <summary>The console's answer to a join it accepted: who the console is, the key its tokens are signed with, and what it may do on the server.</summary>
 /// <param name="Ceiling">The role names of the console's ceiling on the server.</param>

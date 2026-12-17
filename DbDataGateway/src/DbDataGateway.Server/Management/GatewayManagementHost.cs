@@ -58,7 +58,7 @@ public static class GatewayManagementHost
             await callback.StartAsync(ct);
             await ServerJoin.RunAsync(dataDirectory,
                 () => new JoiningServer("gateway", target.InstanceId, Dns.GetHostName(), ServerJoin.AddressFor(addresses[0].ToUri()), PairingProof.CertificateFingerprint(certificate),
-                    ConsoleSigningKey.Generate(), Listeners: GatewayListeners.Reported(options), GroupKey: HeldKey(options, sessionKey)),
+                    ConsoleSigningKey.Generate(), Listeners: GatewayListeners.Reported(options), GroupKey: sessionKey.Key.HeldText(), GroupCheck: sessionKey.Key.CheckValue),
                 pending, target.Clients, new JoinedConsoles(new GroupSettings(target.State)), ct,
                 keep: joined =>
                 {
@@ -90,14 +90,6 @@ public static class GatewayManagementHost
         return callback;
     }
 
-    /// <summary>The group's key as this instance holds it, sent with the join so a console that keeps none for the group keeps this one; null when it holds none.</summary>
-    private static string? HeldKey(GatewayOptions options, DbDataGateway.Server.State.GroupSessionKey sessionKey)
-    {
-        if (!sessionKey.Key.Held) return null;
-        var store = SecretsRuntime.OpenStore(options) as DbDataKit.Secrets.ISecretProvider;
-        using var held = store?.TryResolveAsync(DbDataKit.Secrets.SecretRef.Parse("secret:" + DbDataGateway.Server.State.GroupSessionKey.Secret)).AsTask().GetAwaiter().GetResult();
-        return held?.RevealString();
-    }
 
     /// <summary>Adds the management listener to Kestrel (after the Flight one). Only when the options ask for it and TLS is on.</summary>
     public static void Listen(KestrelServerOptions kestrel, GatewayOptions options, GatewayOwnCertificate holder)
@@ -276,6 +268,7 @@ public static class GatewayManagementHost
             accessKeys: new GatewayAccessManagement(app.Services.GetRequiredService<DbDataGateway.Server.State.GroupMaskKey>(), servingCache, audit, inspector: new Serving.GatewayAccessInspector(
                 app.Services.GetRequiredService<Serving.GatewayAccess>(), () => app.Services.GetRequiredService<DbDataKit.Serving.Semantic.SemanticModels>(), app.Services.GetRequiredService<Serving.PublishedEntityModels>(), state,
                 app.Services.GetRequiredService<Secrets.SecretsRuntime>(), () => app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<GatewayOptions>>().CurrentValue)),
+            groupKey: new GatewayGroupKeyManagement(() => app.Services.GetRequiredService<DbDataGateway.Server.State.GroupSessionKey>().Key, audit),
             definitions: new GatewayDefinitionsManagement(state, audit, handovers: handovers, isClient: id => clients.Find(id) is not null, hooks: GatewayDefinitionsManagement.HooksOf(state, semanticModels, app.Services.GetRequiredService<Serving.PublishedSemanticModels>(), dataSources, entityModels)),
             serverSettings: serverSettings,
             export: new GatewayExportManagement(new Export.ExportInstaller(Export.ExportInstaller.DefaultFetcher(), dataDirectory, GatewayHost.Version),

@@ -351,7 +351,7 @@ public sealed class HostProgramTests : IDisposable
 
         (code, _, error) = await RunWith("", "key", "backup", file);
         Assert.Equal(2, code);
-        Assert.StartsWith("dbdatakit: key takes export or import and a file.", error);
+        Assert.StartsWith("dbdatakit: key takes rotate, or export or import and a file.", error);
     }
 
     [Fact]

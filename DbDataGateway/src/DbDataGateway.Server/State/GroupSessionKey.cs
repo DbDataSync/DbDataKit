@@ -81,6 +81,20 @@ public sealed class GroupSessionKey : DbDataKit.Identity.ISigningKeyProtector
         catch (GroupKeyException ex) { throw new SecretConfigurationException(ex.Secret, ex.Message, ex); }
     }
 
+    /// <summary>
+    /// What a reset of the group's key removes beside the <c>trust</c> module's values (<see cref="GroupKey.Reset"/>): the sessions, whose credentials
+    /// and refresh tokens the key sealed, and the identity home's signing keys, which the home makes again at its next use. Every token the home
+    /// issued before then is refused, and every person signs in again.
+    /// </summary>
+    public static void Discard(StateDatabase state, System.Data.Common.DbConnection connection, System.Data.Common.DbTransaction transaction)
+    {
+        foreach (var (module, table) in new[] { ("serving", "client_session"), ("serving", "app_session"), (DbDataKit.State.IdentityModule.Name, "signing_key") })
+        {
+            using var delete = state.Command(module, connection, transaction, $"DELETE FROM {{table:{table}}};");
+            delete.ExecuteNonQuery();
+        }
+    }
+
     internal static T Translate<T>(Func<T> call)
     {
         try { return call(); }

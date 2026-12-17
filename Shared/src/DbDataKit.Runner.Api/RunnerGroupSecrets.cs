@@ -47,6 +47,9 @@ public sealed class RunnerGroupSecrets(StateDatabase state, Func<ISecretStore> l
     /// <summary>Whether this instance holds the group's key; false without opening a store that was never written.</summary>
     public bool Held => localExists() && _key.Held;
 
+    /// <summary>The group's key as base64 when this instance holds it, else null, without opening a store that was never written; a join sends it.</summary>
+    public string? HeldKey => localExists() ? _key.HeldText() : null;
+
     /// <summary>What <c>PUT /api/v1/secrets</c> writes to and lists from.</summary>
     public ISecretStore Store => new Composite(this);
 

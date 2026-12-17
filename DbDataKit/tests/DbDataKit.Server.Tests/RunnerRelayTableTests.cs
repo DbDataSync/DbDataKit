@@ -28,6 +28,7 @@ public sealed class RunnerRelayTableTests : IAsyncLifetime
         [("GET", "/api/v1/secrets")] = "the names in the runner's own store; the screens read secrets/overview, which never lists a value either",
         [("DELETE", "/api/v1/secrets/{name}")] = "no screen of the console removes a login from the runner's store",
         [("PUT", "/api/v1/group/key")] = "the console hands the group's key itself, as the signed-in administrator, when it joins an instance (ConsoleGroupKeys)",
+        [("POST", "/api/v1/group/key/send")] = "the console takes the group's key itself (group-key take, ConsoleGroupKeys): the key goes to the console's store and never to a browser",
         [("DELETE", "/api/v1/connection-copies/{name}")] = "no screen of the console removes a connection it handed over",
         [("GET", "/api/v1/config/copy")] = "the console reads the runner's local copy of its configuration itself, as itself (ConsoleConfigDistribution)",
         [("PUT", "/api/v1/config/copy")] = "the console puts its part of the configuration on the runner itself, as itself (ConsoleConfigDistribution); a person changes the file in the console's repository",

@@ -172,6 +172,10 @@ public sealed class ConsoleRunnerTests : IAsyncLifetime
         Assert.False(ServerProducts.Relayable("dbdatakit-runner", "GET", "api/v1/runs/../artifacts/x"));
         Assert.False(ServerProducts.Relayable("dbdatakit-runner", "HEAD", "api/v1/status"));                                   // HEAD is the one artifact route, not a pass for every read
         Assert.False(ServerProducts.Relayable("dbdatakit-runner", "PUT", "api/v1/settings/max_artifact_bytes"));
+        // the call that sends a group's key is the console's own, for every product: the key never reaches a browser
+        Assert.False(ServerProducts.Relayable("dbdatakit-gateway", "POST", "api/v1/group/key/send"));
+        Assert.False(ServerProducts.Relayable("dbdatakit-runner", "POST", "api/v1/group/key/send"));
+        Assert.True(ServerProducts.Relayable("dbdatakit-gateway", "GET", "api/v1/group/key"));
     }
 
     /// <summary>The table, as the owner decision of 2026-11-08 fixed it: the routes UE06 and the screens before it use, and what UE08, UE10 and UE11 add, with the runner's own role for each. A route added or a role changed fails here until this list says so.</summary>

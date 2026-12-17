@@ -58,6 +58,11 @@ export function InstancesPage() {
     mutationFn: () => consoleApi.instances.join(joinServer, joinUrl.trim() || null, joinCode.trim() || null),
     onSuccess: () => { setJoinUrl(''); setJoinCode('') },
   })
+  // the repair of a console copy of the group's key that is lost or does not open the group's state: the instance at the address (or the registered one) sends its key
+  const take = useMutation({
+    mutationFn: () => consoleApi.instances.takeGroupKey(joinServer, joinUrl.trim() || null, joinCode.trim() || null),
+    onSuccess: () => { setJoinUrl(''); setJoinCode(''); join.reset() },
+  })
   const forget = useMutation({
     mutationFn: (id: string) => consoleApi.instances.forget(id),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: instancesKey }),
@@ -188,8 +193,14 @@ export function InstancesPage() {
               </Field>
               <button type="button" className="btn btn-primary" disabled={join.isPending || !joinServer || (!!joinUrl.trim() && !joinCode.trim())} onClick={() => join.mutate()} data-testid="join-button">
                 {join.isPending ? 'Joining…' : 'Join'}
+              </button>{' '}
+              <button type="button" className="btn" disabled={take.isPending || !joinServer || (!!joinUrl.trim() && !joinCode.trim())} onClick={() => take.mutate()} data-testid="take-key-button"
+                title="When a join says the console's copy of the group's key does not open the group's state: the instance at the address (or the registered one) sends the key it holds, and the console keeps it in place of its copy.">
+                {take.isPending ? 'Taking…' : "Take the group's key"}
               </button>
               {join.isSuccess && <div className="hint" data-testid="join-done">{join.data.instance} {join.data.already ? 'already held' : 'now holds'} the key of {join.data.server}.</div>}
+              <ErrorBanner error={take.error} />
+              {take.isSuccess && <div className="hint" data-testid="take-key-done">{take.data.changed ? `The console's copy of the key of ${take.data.server} is now the key ${take.data.instance} holds. Join the instances that were refused again.` : `The console's copy of the key of ${take.data.server} is already the key ${take.data.instance} holds.`}</div>}
             </div>
           </div>
         )}
