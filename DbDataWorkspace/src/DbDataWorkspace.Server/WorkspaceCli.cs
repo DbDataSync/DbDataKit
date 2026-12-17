@@ -101,13 +101,13 @@ public static class WorkspaceCli
         ServerCertificateCustomValidationCallback = (request, _, _, errors) => errors == System.Net.Security.SslPolicyErrors.None || request.RequestUri is { IsLoopback: true },
     });
 
-    /// <summary><c>outbound show|set|clear</c> over the server's outbound list in its state (the list the console's Workspace page edits); each change is a line of <c>management-audit.log</c>.</summary>
+    /// <summary><c>outbound show|set|clear</c> over the server's outbound list in its state (the list the console's Workspace page edits); each change is an entry of the management audit in the state.</summary>
     private static Noun OutboundNoun(Func<string, string?>? environment)
     {
         string Directory(CliArgs args) => Path.GetFullPath(args.Get("repo") ?? WorkspaceSettings.DefaultDirectory(environment));
         return OutboundCommand.Create(new OutboundCommandOptions(Program, ["repo"], "[--repo <server directory>]",
             args => new GroupSettings(WorkspaceState.Open(Directory(args), environment: environment)),
-            (args, outcome, _) => new FileAuditLog(Path.Combine(WorkspaceSettings.VolumeOf(Directory(args), environment), "management-audit.log")).Append(new AuditEntry(TimeProvider.System.GetUtcNow(), "", "", Environment.UserName, null, false,
+            (args, outcome, _) => DbDataKit.State.Api.StateAuditLog.Management(WorkspaceState.Open(Directory(args), environment: environment), WorkspaceState.ServiceId).Append(new AuditEntry(TimeProvider.System.GetUtcNow(), "", "", Environment.UserName, null, false,
                 OutboundCommand.SetVerb, "the outbound list", outcome, ""))));
     }
 

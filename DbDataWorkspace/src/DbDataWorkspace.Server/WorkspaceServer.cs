@@ -68,7 +68,7 @@ public static class WorkspaceServer
 
         // the outbound list: the destinations the server's own code may connect to (package sources, the projects' git remotes); a refusal is written to the management audit.
         // The console it joins and its telemetry endpoint are added by the host code.
-        var audit = new FileAuditLog(Path.Combine(settings.Volume, "management-audit.log"));
+        var audit = DbDataKit.State.Api.StateAuditLog.Management(state, WorkspaceState.ServiceId, (message, ex) => log(ex is null ? message : $"{message} {ex}"));
         OutboundSettings.RefuseInFile(settings.ServerYaml, WorkspaceOutbound.WhereEdited);
         var groupOutbound = new GroupOutboundList(new GroupSettings(state));
         var outboundText = groupOutbound.Text();
@@ -103,6 +103,7 @@ public static class WorkspaceServer
         // the sandbox: section: where the sandbox launcher is and what author code does when it does not answer; a value it does not take stops the start
         var sandbox = settings.Sandbox ?? DbDataKit.Sandbox.SandboxServiceSettings.Load(settings.ServerYaml);
         builder.Services.AddSingleton(sandbox);
+        builder.Services.AddSingleton(audit);   // the management audit, for a reader in the same process
 
         // what the join step of the start needs: the joins this server waits on (the console's callback confirms them) and where the joined console is kept
         builder.Services.AddSingleton<PendingJoins>();
@@ -124,7 +125,7 @@ public static class WorkspaceServer
         // maintenance mode (plan 29b, C05): after the token check, so a request from an administrator is known, and before the product's own calls
         var maintenance = new MaintenanceGate();
         app.UseMaintenance(maintenance, context => context.ManagementTokenOrNull() is { } token && ManagementAuthorization.Authorize(token, ServerRole.Admin).Allowed);
-        app.MapState(StateApi(settings, instanceId, maintenance));
+        app.MapState(StateApi(settings, instanceId, maintenance, state));
         // the outbound list on the console's page of this server: read by a viewer, changed by an administrator, kept in the server's state and used at once
         OutboundApi.Map(app, "/api/v1", outbound, new OutboundApiOptions
         {
@@ -166,8 +167,8 @@ public static class WorkspaceServer
         return app;
     }
 
-    /// <summary>The state endpoints (<c>GET /api/v1/state</c>, the maintenance mode) over this server's state: the settings it was started with, the audit in a file beside <c>server.yaml</c> (the state has no audit module).</summary>
-    private static StateManagement StateApi(WorkspaceSettings settings, string instanceId, IMaintenanceGate gate) => new(new StateManagementOptions(
+    /// <summary>The state endpoints (<c>GET /api/v1/state</c>, the maintenance mode) over this server's state: the settings it was started with, the audit in the state's <c>audit</c> module.</summary>
+    private static StateManagement StateApi(WorkspaceSettings settings, string instanceId, IMaintenanceGate gate, StateDatabase state) => new(new StateManagementOptions(
         WorkspaceSettings.Product, WorkspaceCli.Program, "the server",
         () =>
         {
@@ -175,7 +176,7 @@ public static class WorkspaceServer
             return new DbDataKit.State.Cli.StateTarget(settings.State ?? resolved.Settings, Path.Combine(settings.Volume, WorkspaceState.FileName), () => WorkspaceState.Secrets(settings.Directory),
                 WorkspaceState.SettingsFile(settings.Directory), settings.StateSources ?? resolved.Sources);
         },
-        WorkspaceState.Modules, WorkspaceState.Scope, gate, new FileAuditLog(Path.Combine(settings.Volume, "management-audit.log")), instanceId, Version, Move: true));
+        WorkspaceState.Modules, WorkspaceState.Scope, gate, DbDataKit.State.Api.StateAuditLog.Maintenance(state, WorkspaceState.ServiceId), instanceId, Version, Move: true));
 }
 
 /// <summary>The gate's warnings as lines of the server's log.</summary>

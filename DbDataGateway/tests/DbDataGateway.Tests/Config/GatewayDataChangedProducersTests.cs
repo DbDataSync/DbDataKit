@@ -112,7 +112,7 @@ public sealed class GatewayDataChangedProducersTests : IAsyncLifetime
         var screen = (await Call(HttpMethod.Get, "/api/v1/cache")).Body!["events"]!;
         Assert.Equal((1L, 1L, "sync"), ((long)screen["received"]!, (long)screen["ignored"]!, (string)screen["last_product"]!));
         Assert.Contains((string)screen["last_dataset"]!, new[] { Orders(), "mysql://elsewhere/shop.orders" });   // the two messages are sent at once; either can be the last heard
-        var audit = new StateAuditLog(State).Read(50);
+        var audit = DbDataKit.State.Api.StateAuditLog.Management(State, DbDataGateway.Server.State.GatewayState.ServiceId).Read(50);
         Assert.Contains(audit, a => a.Command == "cache changed" && a.Target == Orders() && a.UserName == "sync server");
         Assert.Contains(audit, a => a.Command == "cache changed" && a.Target == "mysql://elsewhere/shop.orders");
     }

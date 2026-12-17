@@ -18,56 +18,66 @@ public sealed class HostUpgradeTests : IDisposable
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
     private readonly string root = Directory.CreateTempSubdirectory("host-upgrade-").FullName;
+    private readonly TestSigstore sigstore = new();
 
-    public void Dispose() => Directory.Delete(root, recursive: true);
+    public void Dispose()
+    {
+        sigstore.Dispose();
+        Directory.Delete(root, recursive: true);
+    }
 
-    // a release's images.json, and its SHA256SUMS listing the hash given (the file's own unless another is named)
+    // a release's images.json, its SHA256SUMS listing the hash given (the file's own unless another is named), and the attestation of both and every image
     private string Release(string runner, string? listedHash = null, bool sums = true)
     {
         var folder = Directory.CreateDirectory(Path.Combine(root, "release-" + Guid.NewGuid().ToString("N")[..6])).FullName;
         var path = Path.Combine(folder, "images.json");
         var images = string.Join(",\n", SuiteServices.All.Select(s => HostedService.NameOf(s)).Select(n =>
             $"    \"{n}\": \"{(n == "runner" ? runner : $"ghcr.io/example/dbdatakit-{n}@sha256:{new string('4', 64)}")}\""));
-        File.WriteAllText(path, $"{{\n  \"schema\": \"release-images/3\",\n  \"version\": \"2026.12.20.0900\",\n  \"commit\": \"abc\",\n  \"images\": {{\n{images},\n    \"runtime\": \"{Runtime}\",\n    \"egress\": \"ghcr.io/example/dbdatakit-egress@sha256:{new string('7', 64)}\",\n    \"state\": \"docker.io/library/postgres@sha256:{new string('6', 64)}\"\n  }}\n}}\n");
+        File.WriteAllText(path, $"{{\n  \"schema\": \"release-images/3\",\n  \"version\": \"2026.12.20.0900\",\n  \"commit\": \"{TestSigstore.Commit}\",\n  \"images\": {{\n{images},\n    \"runtime\": \"{Runtime}\",\n    \"egress\": \"ghcr.io/example/dbdatakit-egress@sha256:{new string('7', 64)}\",\n    \"state\": \"docker.io/library/postgres@sha256:{new string('6', 64)}\"\n  }}\n}}\n");
         var hash = listedHash ?? Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(path)));
         if (sums) File.WriteAllText(Path.Combine(folder, "SHA256SUMS"), $"{new string('5', 64)}  dbdatakit-v2026.12.20.0900-linux-x64.zip\n{hash}  images.json\n");
+        var release = HostInstall.ReadImages(path);
+        sigstore.SignInto(folder, [.. TestSigstore.Files([.. new[] { path, Path.Combine(folder, "SHA256SUMS") }.Where(File.Exists)]),
+            .. TestSigstore.Images([.. release.Images.Values, release.Runtime, release.State, release.Egress])]);
         return path;
     }
 
     [Fact]
     public void The_release_s_image_list_is_read_only_when_its_SHA256SUMS_lists_its_hash()
     {
-        var release = HostRelease.Read(Release(New));
+        var release = HostRelease.Read(Release(New), sigstore.Trust);
         Assert.Equal("2026.12.20.0900", release.Version);
         Assert.Equal(New, release.Images["runner"]);
 
         var forged = Release(New, listedHash: new string('6', 64));
-        var refused = Assert.Throws<HostSettingsException>(() => HostRelease.Read(forged));
+        var refused = Assert.Throws<HostSettingsException>(() => HostRelease.Read(forged, sigstore.Trust));
         Assert.Contains($"and the release's SHA256SUMS lists {new string('6', 64)}: the file is not the release's. The host upgrades nothing.", refused.Message);
 
         var alone = Release(New, sums: false);
-        Assert.Contains("the release's SHA256SUMS is not beside it", Assert.Throws<HostSettingsException>(() => HostRelease.Read(alone)).Message);
+        Assert.Contains("the release's SHA256SUMS is not beside it", Assert.Throws<HostSettingsException>(() => HostRelease.Read(alone, sigstore.Trust)).Message);
     }
 
     [Fact]
     public async Task An_image_the_platform_holds_under_another_digest_than_the_release_names_is_refused()
     {
         var platform = new Images();
+        // every image here is one the release's attestation names; what is checked is what the platform holds
+        IReadOnlySet<string> attested = new[] { '1', '2', '7', 'd' }.Select(c => "sha256:" + new string(c, 64)).ToHashSet();
         platform.Held[New] = new ServiceImage("sha256:" + new string('a', 64), "10103:10103") { RepoDigests = [New] };
-        Assert.Null(await HostRelease.CheckImageAsync(platform, New, Cancel));
+        Assert.Null(await HostRelease.CheckImageAsync(platform, New, attested, Cancel));
 
         // Docker Hub's short names and the engine's long ones are the same image
         var hub = "postgres@sha256:" + new string('7', 64);
         platform.Held[hub] = new ServiceImage("sha256:" + new string('b', 64), "999") { RepoDigests = ["docker.io/library/postgres@sha256:" + new string('7', 64)] };
-        Assert.Null(await HostRelease.CheckImageAsync(platform, hub, Cancel));
+        Assert.Null(await HostRelease.CheckImageAsync(platform, hub, attested, Cancel));
 
         platform.Held[Old] = new ServiceImage("sha256:" + new string('c', 64), "10103:10103") { RepoDigests = [New] };
-        Assert.Contains($"whose digests are {New}, not sha256:1111", await HostRelease.CheckImageAsync(platform, Old, Cancel));
+        Assert.Contains($"whose digests are {New}, not sha256:1111", await HostRelease.CheckImageAsync(platform, Old, attested, Cancel));
 
         // an image built on this machine is named by its id, and must have it
         var id = "sha256:" + new string('d', 64);
         platform.Held[id] = new ServiceImage("sha256:" + new string('e', 64), "10103:10103");
-        Assert.Contains("which is not that image", await HostRelease.CheckImageAsync(platform, id, Cancel));
+        Assert.Contains("which is not that image", await HostRelease.CheckImageAsync(platform, id, attested, Cancel));
     }
 
     [Fact]
@@ -83,7 +93,7 @@ public sealed class HostUpgradeTests : IDisposable
         platform.Held[Runtime] = new ServiceImage("sha256:" + new string('f', 64), "65534:65534") { RepoDigests = [Runtime] };
         var upgrade = new HostUpgrade(HostSettingsFile.Load(path), path, platform);
 
-        var refused = await Assert.ThrowsAsync<HostUpgradeException>(() => upgrade.UpgradeAsync(HostRelease.Read(Release(New)), null, Cancel));
+        var refused = await Assert.ThrowsAsync<HostUpgradeException>(() => upgrade.UpgradeAsync(HostRelease.Read(Release(New), sigstore.Trust), null, Cancel));
 
         Assert.StartsWith("The images of release 2026.12.20.0900 do not match what it names, so the host upgrades nothing:", refused.Message);
         Assert.Equal(text, File.ReadAllText(path));
@@ -281,17 +291,22 @@ public sealed class HostUpgradeTests : IDisposable
         return Convert.ToInt32(await command.ExecuteScalarAsync(Cancel), System.Globalization.CultureInfo.InvariantCulture);
     }
 
-    // a platform that holds the images it is given and records what is stopped; nothing else is asked of it before the release is refused
-    private sealed class Images : IServiceContainers
+    // a platform that holds the images it is given and records what is pulled and stopped; nothing else is asked of it before the release is refused
+    internal sealed class Images : IServiceContainers
     {
         public Dictionary<string, ServiceImage> Held { get; } = [];
+        public List<string> Pulled { get; } = [];
         public List<string> Stopped { get; } = [];
 
         public string Name => "fake";
 
         public Task<ServiceImage?> ImageAsync(string image, CancellationToken cancel) => Task.FromResult(Held.GetValueOrDefault(image));
 
-        public Task PullAsync(string image, CancellationToken cancel) => Task.CompletedTask;
+        public Task PullAsync(string image, CancellationToken cancel)
+        {
+            Pulled.Add(image);
+            return Task.CompletedTask;
+        }
 
         public Task<IReadOnlyList<ServiceContainer>> ListAsync(string host, CancellationToken cancel) => Task.FromResult<IReadOnlyList<ServiceContainer>>([]);
 

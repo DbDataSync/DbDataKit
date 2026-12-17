@@ -24,6 +24,9 @@ public static class GatewayNetwork
     /// <summary>The service the sidecar's container carries in its label, and the last part of its name: <c>dbdatakit-egress</c>.</summary>
     public const string Service = "egress";
 
+    /// <summary>What a person calls the egress sidecar: <c>egress sidecar</c>.</summary>
+    public const string Word = "egress sidecar";
+
     /// <summary>The sidecar's interface on its network toward the machine and beyond.</summary>
     public const string OutsideInterface = "outside";
 

@@ -13,6 +13,8 @@
     <!-- the stand-in service the Docker tests put in their image, built first and copied into service/ below -->
     <ProjectReference Include="..\DbDataHost.Tests.Service\DbDataHost.Tests.Service.csproj" ReferenceOutputAssembly="false" Private="false" />
     <Using Include="Xunit" />
+    <!-- releases signed as the release workflow signs them, with a trust made for the test -->
+    <Compile Include="..\..\..\Shared\tests\DbDataKit.Host.Tests\TestSigstore.cs" Link="TestSigstore.cs" />
   </ItemGroup>
   <Target Name="TestServiceBeside" AfterTargets="Build">
     <MSBuild Projects="..\DbDataHost.Tests.Service\DbDataHost.Tests.Service.csproj" Targets="GetTargetPath">

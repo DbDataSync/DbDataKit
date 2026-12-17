@@ -231,6 +231,13 @@ public static class GatewayHost
                 gate: GatewayVersionGate.Create(sp.GetRequiredService<DbDataKit.State.StateDatabase>()));
         });
         services.AddHostedService<DbDataGateway.Server.State.DefinitionFollowerService>();
+        // the management audit, in the state every instance of a group shares: one writer, so an entry kept while the state cannot be reached is written before the next
+        services.AddSingleton(sp =>
+        {
+            var log = sp.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataGateway.Management");
+            return DbDataKit.State.Api.StateAuditLog.Management(sp.GetRequiredService<DbDataKit.State.StateDatabase>(), DbDataGateway.Server.State.GatewayState.ServiceId,
+                (message, ex) => log.LogWarning(ex, "{Message}", message));
+        });
         // the result cache (plan 24a UC12 to UC14): in memory in this instance; off for every definition that does not say so; with a group's state the instances share their clears through per-dataset epochs (no row data in the state)
         services.AddSingleton(sp => new DbDataGateway.Server.State.ServingCacheEpochStore(sp.GetRequiredService<DbDataKit.State.StateDatabase>(), sp.GetRequiredService<TimeProvider>()));
         // the access rules (plan 22a GP10, GP11): the group's record of when each rules table last changed, and the resolver over it with the Gateway's reader of a rules table's names
@@ -243,7 +250,7 @@ public static class GatewayHost
             return new GatewayAccess(sp.GetRequiredService<DataSourceCatalog>(), () => current.CurrentValue, () => sp.GetRequiredService<SemanticModels>(), sp.GetRequiredService<DbDataGateway.Server.State.RulesTableLedger>(),
                 (source, physical) => GatewayLineageGraph.DatasetIdentity(current.CurrentValue.DataSources,
                     (name, text) => secrets.ResolveConnectionString($"Gateway:DataSources:{name}:ConnectionString", text, current.CurrentValue.DataSources[name].Provider), source, physical),
-                new DbDataGateway.Server.State.StateAuditLog(sp.GetRequiredService<DbDataKit.State.StateDatabase>()), sp.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataGateway.Access"), sp.GetRequiredService<TimeProvider>(),
+                sp.GetRequiredService<DbDataKit.State.Api.StateAuditLog>(), sp.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataGateway.Access"), sp.GetRequiredService<TimeProvider>(),
                 entityModels: () => sp.GetRequiredService<PublishedEntityModels>().All);
         });
         services.AddSingleton(sp =>
@@ -317,7 +324,7 @@ public static class GatewayHost
         if (GatewayModules.Has(options, GatewayModules.Feeds))
         {
             services.AddSingleton(sp => new GatewayFeeds(sp.GetRequiredService<IOptionsMonitor<GatewayOptions>>(), sp.GetRequiredService<DbDataKit.Serving.IServingServices>(), sp.GetRequiredService<SemanticModels>(), sp.GetRequiredService<HomeCallers>(),
-                new DbDataGateway.Server.State.StateAuditLog(sp.GetRequiredService<DbDataKit.State.StateDatabase>()), sp.GetRequiredService<TimeProvider>()));
+                sp.GetRequiredService<DbDataKit.State.Api.StateAuditLog>(), sp.GetRequiredService<TimeProvider>()));
             services.AddSingleton<GatewayFeedsModule>();
             services.AddHostedService(sp => sp.GetRequiredService<GatewayFeedsModule>());
         }

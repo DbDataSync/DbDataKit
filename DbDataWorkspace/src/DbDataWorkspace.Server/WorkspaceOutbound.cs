@@ -26,7 +26,7 @@ public static class WorkspaceOutbound
     public sealed class Audit(IAuditLog log) : IOutboundAudit
     {
         public void Refused(OutboundRefusal refusal) =>
-            log.Append(new AuditEntry(refusal.At, "server", "the Workspace server", WorkspaceSettings.Product, null, false, AuditCommand,
+            log.Append(new AuditEntry(refusal.At, DbDataKit.State.Api.StateAuditLog.ServerItself, "the Workspace server", WorkspaceSettings.Product, null, false, AuditCommand,
                 new OutboundDestination(refusal.Host, refusal.Port).ToString(), "refused: " + refusal.Operation, ""));
     }
 }

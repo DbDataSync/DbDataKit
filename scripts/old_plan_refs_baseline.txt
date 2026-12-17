@@ -306,7 +306,6 @@ DbDataGateway/src/DbDataGateway.Server/State/SemanticRunsModule.cs: 1
 DbDataGateway/src/DbDataGateway.Server/State/ServingCacheEpochModule.cs: 5
 DbDataGateway/src/DbDataGateway.Server/State/ServingInstanceLease.cs: 5
 DbDataGateway/src/DbDataGateway.Server/State/ServingModule.cs: 9
-DbDataGateway/src/DbDataGateway.Server/State/StateAuditLog.cs: 1
 DbDataGateway/src/DbDataGateway.Server/State/TableReadsModule.cs: 3
 DbDataGateway/src/DbDataGateway.Server/config.example/server.yaml: 1
 DbDataGateway/templates/apps/README.md: 2

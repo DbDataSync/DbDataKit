@@ -19,3 +19,24 @@ public sealed class OdbcProxySourceList(IEnumerable<OdbcProxySource> sources) : 
 
     public OdbcProxySource? Find(string name) => _sources.GetValueOrDefault(name);
 }
+
+/// <summary>
+/// One call that a caller with a good credential made for a source, as the proxy records it: when, who (the console that signed the credential, the
+/// group it names and the credential's id), the source, the call (<see cref="OdbcProxyCalls"/>), the run or person the caller says it reads for, and how
+/// it ended: <c>ok</c>, <c>refused: &lt;rule&gt;</c> or <c>failed: &lt;kind&gt;</c>. Never a statement, a parameter or a row.
+/// </summary>
+public sealed record OdbcProxyRead(DateTimeOffset At, OdbcProxyCaller Caller, string Call, string? OnBehalfOf, string Outcome);
+
+/// <summary>Where a proxy records each call that reaches a source (<see cref="OdbcProxyServerOptions.Audit"/>).</summary>
+public interface IOdbcProxyAudit
+{
+    void Record(OdbcProxyRead read);
+}
+
+/// <summary>The calls a read is recorded as.</summary>
+public static class OdbcProxyCalls
+{
+    public const string Query = "query";
+    public const string Catalog = OdbcProxyProtocol.CatalogAction;
+    public const string ServerFacts = OdbcProxyProtocol.ServerFactsAction;
+}

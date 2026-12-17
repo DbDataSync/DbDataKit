@@ -195,6 +195,7 @@ public sealed class HostApi(Func<string, byte[]> serviceKey, ILogger? log = null
                 ["state"] = status.State?.ToString().ToLowerInvariant(),
                 ["health"] = status.Health,
                 ["problem"] = status.Problem,
+                ["build"] = status.Build,
             });
         }
         return new JsonObject { ["services"] = services };

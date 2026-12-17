@@ -40,6 +40,12 @@ public sealed class HostUpgrades(HostSettings settings, string settingsPath, ISe
     /// </summary>
     public Func<HostSettings, string, CancellationToken, Task<ReleaseImages>>? Fetch { get; init; }
 
+    /// <summary>The trust the fetched release is checked against; the suite's by default.</summary>
+    public ReleaseTrust? Trust { get; init; }
+
+    /// <summary>The releases the host holds, for the status's release the services run; none when null.</summary>
+    public HostAttestedImages? Releases { get; init; }
+
     /// <summary>The work that runs now, or null; a test waits for it.</summary>
     public Task Settled { get; private set; } = Task.CompletedTask;
 
@@ -124,7 +130,7 @@ public sealed class HostUpgrades(HostSettings settings, string settingsPath, ISe
             if (changes.Count == 0 && release.Runtime == current.Runtime && !upgrade.EgressChanges(release) && !upgrade.StateChanges(release))
                 return Error($"the services run the images of release {release.Version} already");
             string? kept = null;
-            if (!Start("release", release.Version, ct => upgrade.CheckImagesAsync(release, ct), async ct => kept = (await upgrade.UpgradeAsync(release, null, ct)).StateKept, () => kept))
+            if (!Start("release", release.Version, release.Commit, ct => upgrade.CheckImagesAsync(release, ct), async ct => kept = (await upgrade.UpgradeAsync(release, null, ct)).StateKept, () => kept))
                 return Error("the host runs another piece of work; ask again once it has ended");
             return new JsonObject
             {
@@ -132,6 +138,7 @@ public sealed class HostUpgrades(HostSettings settings, string settingsPath, ISe
                 {
                     ["action"] = "release",
                     ["version"] = release.Version,
+                    ["commit"] = release.Commit,
                     ["changes"] = new JsonArray([.. changes.Select(c => (JsonNode?)new JsonObject { ["service"] = c.Service, ["from"] = c.From, ["to"] = c.To })]),
                 },
             };
@@ -147,15 +154,16 @@ public sealed class HostUpgrades(HostSettings settings, string settingsPath, ISe
         }
         if (record is null) return Error("the host keeps no way back of an upgrade");
         var started = action == "rollback"
-            ? Start("rollback", record.Release, null, async ct => await upgrade.RollbackAsync(null, ct))
-            : Start("finish", record.Release, async ct => await upgrade.FinishAsync(null, ct), null);
+            ? Start("rollback", record.Release, record.Commit, null, async ct => await upgrade.RollbackAsync(null, ct))
+            : Start("finish", record.Release, record.Commit, async ct => await upgrade.FinishAsync(null, ct), null);
         if (!started) return Error("the host runs another piece of work; ask again once it has ended");
-        return new JsonObject { ["accepted"] = new JsonObject { ["action"] = action, ["version"] = record.Release } };
+        return new JsonObject { ["accepted"] = new JsonObject { ["action"] = action, ["version"] = record.Release, ["commit"] = record.Commit } };
     }
 
     /// <summary>
-    /// Where upgrades stand, as the call's status gives it: the way back the host keeps, the work that runs, the outcome of the last one, and whether
-    /// the console may ask (<c>allowed</c>) or why not.
+    /// Where upgrades stand, as the call's status gives it: the release the services run and the commit it was built from, the further commits the
+    /// machine trusts (<c>trust</c>), the way back the host keeps, the work that runs, the outcome of the last one, and whether the console may ask
+    /// (<c>allowed</c>) or why not. Each commit comes with its page on GitHub.
     /// </summary>
     public JsonObject Status()
     {
@@ -167,6 +175,8 @@ public sealed class HostUpgrades(HostSettings settings, string settingsPath, ISe
                 wayBack = new JsonObject
                 {
                     ["release"] = record.Release,
+                    ["commit"] = record.Commit,
+                    ["commitUrl"] = CommitUrl(record.Commit),
                     ["taken"] = record.Taken.ToString("O"),
                     ["before"] = Images(record.Before, record.BeforeState),
                     ["after"] = Images(record.After, record.AfterState),
@@ -181,14 +191,36 @@ public sealed class HostUpgrades(HostSettings settings, string settingsPath, ISe
         Outcome? then;
         lock (gate) (now, then) = (running, last);
         var refused = Refusal();
+        ReleaseImages? release = null;
+        try
+        {
+            release = Releases?.Running(Settings);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            log.LogWarning(e, "The host could not read the releases it holds: {Problem}", e.Message);
+        }
+        var trust = TrustNow();
         return new JsonObject
         {
+            ["release"] = release is null ? null : new JsonObject
+            {
+                ["version"] = release.Version,
+                ["commit"] = release.Commit,
+                ["commitUrl"] = CommitUrl(release.Commit),
+                ["byListedCommit"] = release.ByListedCommit,
+            },
+            ["trust"] = new JsonObject
+            {
+                ["signer"] = trust.Signer.Describe(),
+                ["commits"] = new JsonArray([.. trust.Commits.Select(c => (JsonNode?)new JsonObject { ["commit"] = c, ["commitUrl"] = CommitUrl(c) })]),
+            },
             ["allowed"] = refused is null,
             ["why"] = refused,
             ["wayBack"] = wayBack,
             ["wayBackProblem"] = problem,
-            ["running"] = now is null ? null : new JsonObject { ["action"] = now.Action, ["version"] = now.Version, ["since"] = now.Since.ToString("O") },
-            ["last"] = then is null ? null : new JsonObject { ["action"] = then.Action, ["version"] = then.Version, ["finished"] = then.Finished.ToString("O"), ["problem"] = then.Problem, ["note"] = then.Note },
+            ["running"] = now is null ? null : new JsonObject { ["action"] = now.Action, ["version"] = now.Version, ["commit"] = now.Commit, ["commitUrl"] = CommitUrl(now.Commit), ["since"] = now.Since.ToString("O") },
+            ["last"] = then is null ? null : new JsonObject { ["action"] = then.Action, ["version"] = then.Version, ["commit"] = then.Commit, ["commitUrl"] = CommitUrl(then.Commit), ["finished"] = then.Finished.ToString("O"), ["problem"] = then.Problem, ["note"] = then.Note },
         };
     }
 
@@ -202,9 +234,9 @@ public sealed class HostUpgrades(HostSettings settings, string settingsPath, ISe
 
     // starts a piece of work: `before` runs while the services run, `stopped` with the watch stopped; false when one runs already
     // `note` reads what the work has to say once it went through, such as why the state container kept its image
-    private bool Start(string action, string version, Func<CancellationToken, Task>? before, Func<CancellationToken, Task>? stopped, Func<string?>? note = null)
+    private bool Start(string action, string version, string commit, Func<CancellationToken, Task>? before, Func<CancellationToken, Task>? stopped, Func<string?>? note = null)
     {
-        var work = new Work(action, version, clock.GetUtcNow());
+        var work = new Work(action, version, commit, clock.GetUtcNow());
         lock (gate)
         {
             if (running is not null) return false;
@@ -233,7 +265,7 @@ public sealed class HostUpgrades(HostSettings settings, string settingsPath, ISe
             lock (gate)
             {
                 running = null;
-                last = new Outcome(action, version, clock.GetUtcNow(), problem, problem is null ? note?.Invoke() : null);
+                last = new Outcome(action, version, commit, clock.GetUtcNow(), problem, problem is null ? note?.Invoke() : null);
                 if (last.Note is { } said) log.LogWarning("{Note}", said);
             }
         });
@@ -252,8 +284,13 @@ public sealed class HostUpgrades(HostSettings settings, string settingsPath, ISe
         await done.Task.WaitAsync(Stopping);
     }
 
-    private static Task<ReleaseImages> DefaultFetch(HostSettings current, string version, CancellationToken cancel) =>
-        new HostReleaseSource(current.Releases, current.Folders).FetchAsync(version, cancel);
+    private Task<ReleaseImages> DefaultFetch(HostSettings current, string version, CancellationToken cancel) =>
+        new HostReleaseSource(current.Releases, current.Folders, trust: (Trust ?? ReleaseTrust.Suite).For(current)).FetchAsync(version, cancel);
+
+    // the trust with the commits the settings list now
+    private ReleaseTrust TrustNow() => (Trust ?? ReleaseTrust.Suite).For(Settings);
+
+    private string? CommitUrl(string? commit) => commit is null ? null : (Trust ?? ReleaseTrust.Suite).Signer.CommitUrl(commit);
 
     private static string Words(string action, string version) => action switch
     {
@@ -272,7 +309,7 @@ public sealed class HostUpgrades(HostSettings settings, string settingsPath, ISe
 
     private static JsonObject Error(string why) => new() { ["error"] = why };
 
-    private sealed record Work(string Action, string Version, DateTimeOffset Since);
+    private sealed record Work(string Action, string Version, string Commit, DateTimeOffset Since);
 
-    private sealed record Outcome(string Action, string Version, DateTimeOffset Finished, string? Problem, string? Note);
+    private sealed record Outcome(string Action, string Version, string Commit, DateTimeOffset Finished, string? Problem, string? Note);
 }

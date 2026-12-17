@@ -199,8 +199,7 @@ makes every request without credentials the development administrator, so it is 
 
 ## Audit and authorship
 
-`ManagementIdentity.Entry(token, command, target, outcome, at)` makes the `AuditEntry` for a change (user and console from the token, never a value) and `IAuditLog` records it; `FileAuditLog` keeps JSON
-lines. `ManagementIdentity.CommitAuthor(token)` gives the name and address a configuration commit is authored by, so the history of a config repository says who changed what and through which
+`ManagementIdentity.Entry(token, command, target, outcome, at)` makes the `AuditEntry` for a change (user and console from the token, never a value) and `IAuditLog` records it; every service's is `StateAuditLog` (`DbDataKit.State.Api`), in its state database; `FileAuditLog` keeps JSON lines in a file, for the standalone identity home. `ManagementIdentity.CommitAuthor(token)` gives the name and address a configuration commit is authored by, so the history of a config repository says who changed what and through which
 console; `LocalAuthor` does the same for the local channel.
 
 ## Write version checks

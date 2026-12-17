@@ -82,6 +82,9 @@ public static partial class HostInstall
         var version = root.TryGetProperty("version", out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? "" : "";
         if (!ReleaseVersion().IsMatch(version))
             throw new HostSettingsException($"{path}: `version` is '{version}', which is not a release version (YYYY.M.D.HHmm, with -beta or -snapshot.g<sha>).");
+        var commit = root.TryGetProperty("commit", out var c) && c.ValueKind == JsonValueKind.String ? c.GetString() ?? "" : "";
+        if (!ReleaseAttestation.IsCommit(commit))
+            throw new HostSettingsException($"{path}: `commit` is '{commit}', which is not a full commit id (40 hex digits).");
         if (!root.TryGetProperty("images", out var images) || images.ValueKind != JsonValueKind.Object)
             throw new HostSettingsException($"{path}: `images` is not an object of services and images.");
         var found = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -94,7 +97,7 @@ public static partial class HostInstall
                 throw new HostSettingsException($"{path}: `images.{name}` is '{text}', which is not an image named by its digest, like `<image>@sha256:<digest>`.");
             found[name] = text;
         }
-        return new ReleaseImages(version, found, Image("runtime", "the runtime image of sandboxed runs"),
+        return new ReleaseImages(version, commit.ToLowerInvariant(), found, Image("runtime", "the runtime image of sandboxed runs"),
             Image("state", "the PostgreSQL image of the state container the host starts"), Image("egress", "the image of the egress sidecar"));
 
         string Image(string name, string what)
@@ -114,7 +117,7 @@ public static partial class HostInstall
     /// container the host starts from the release's image, so the host makes every service's login and nobody handles a password; with <c>none</c>
     /// it has no <c>state:</c> section.
     /// </summary>
-    public static string SettingsText(ReleaseImages release, string stateDatabase)
+    public static string SettingsText(ReleaseImages release, string stateDatabase, IReadOnlyList<string>? trustedCommits = null)
     {
         CheckStateDatabase(stateDatabase);
         var text = new StringBuilder()
@@ -128,6 +131,12 @@ public static partial class HostInstall
         {
             var name = HostedService.NameOf(service);
             text.Append("  ").Append(name).Append(":\n    image: ").Append(release.Images[name]).Append('\n');
+        }
+        if (trustedCommits is { Count: > 0 })
+        {
+            text.Append("# releases built at these commits are trusted from any ref of the repository (docs/host-service.md, \"Signed releases\")\n")
+                .Append("trusted_release_commits:\n");
+            foreach (var commit in trustedCommits) text.Append("  - ").Append(commit).Append('\n');
         }
         if (stateDatabase == StateContainerEngine)
             text.Append("state:\n  engine: ").Append(StateContainerEngine).Append("\n  image: ").Append(release.State).Append('\n');
@@ -150,7 +159,7 @@ public static partial class HostInstall
     /// </summary>
     /// <returns>True when the file was written, false when it was kept.</returns>
     [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
-    public static bool WriteSettings(string path, ReleaseImages release, string stateDatabase)
+    public static bool WriteSettings(string path, ReleaseImages release, string stateDatabase, IReadOnlyList<string>? trustedCommits = null)
     {
         CheckStateDatabase(stateDatabase);
         if (File.Exists(path)) return false;
@@ -163,7 +172,7 @@ public static partial class HostInstall
                 | UnixFileMode.GroupExecute | UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
         }
         var temporary = path + ".new";
-        File.WriteAllText(temporary, SettingsText(release, stateDatabase));
+        File.WriteAllText(temporary, SettingsText(release, stateDatabase, trustedCommits));
         File.SetUnixFileMode(temporary, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.OtherRead);
         // the file is read back before it takes its place, so a file the host would refuse is never left behind
         try
@@ -192,7 +201,15 @@ public static partial class HostInstall
 }
 
 /// <summary>
-/// The images of one release: its version, each service's image by the names the settings file uses, the runtime image of sandboxed runs, the
-/// PostgreSQL image of the state container the host starts and the image of the egress sidecar.
+/// The images of one release: its version, the commit it was built from, each service's image by the names the settings file uses, the runtime image of sandboxed runs, the
+/// PostgreSQL image of the state container the host starts and the image of the egress sidecar. <see cref="Attested"/> holds the digests the
+/// release's attestation names (<see cref="HostRelease.Read"/> fills it), and an upgrade pulls and runs only an image whose digest is among them.
 /// </summary>
-public sealed record ReleaseImages(string Version, IReadOnlyDictionary<string, string> Images, string Runtime, string State, string Egress);
+public sealed record ReleaseImages(string Version, string Commit, IReadOnlyDictionary<string, string> Images, string Runtime, string State, string Egress)
+{
+    /// <summary>The digests (<c>sha256:&lt;hex&gt;</c>) of the subjects of the release's attestation; empty for a release read without one.</summary>
+    public IReadOnlySet<string> Attested { get; init; } = new HashSet<string>(StringComparer.Ordinal);
+
+    /// <summary>Whether the host trusts the release only because <c>trusted_release_commits</c> lists its commit, on a ref it does not trust by itself.</summary>
+    public bool ByListedCommit { get; init; }
+}

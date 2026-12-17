@@ -16,7 +16,7 @@ public static class WorkspaceState
     public static StateScope Scope { get; } = new(Group: "main", Service: ServiceId);
 
     /// <summary>The modules the server's state is built from.</summary>
-    public static IReadOnlyList<StateModule> Modules { get; } = [TrustModule.Module, WorkspaceModule.Module, RunsModule.Module];
+    public static IReadOnlyList<StateModule> Modules { get; } = [TrustModule.Module, WorkspaceModule.Module, RunsModule.Module, AuditModule.Module];
 
     /// <summary>The state engine: <c>DBDATAKIT_STATE_WORKSPACE_ENGINE</c>, else <c>DBDATAKIT_STATE_ENGINE</c>.</summary>
     public static string EngineVariable => SuiteEnvironment.StateEngineVariableOf(WorkspaceSettings.ServiceName);

@@ -38,7 +38,7 @@ public sealed partial class ManagementTests
         Assert.Equal(HttpStatusCode.OK, (await CallAsync(server, HttpMethod.Delete, "/api/v1/kerberos/accounts/etl", ServerRole.Admin)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await CallAsync(server, HttpMethod.Get, "/api/v1/kerberos/accounts/etl", ServerRole.Admin)).StatusCode);
 
-        var audit = new DbDataGateway.Server.State.StateAuditLog(app.Services.GetRequiredService<DbDataKit.State.StateDatabase>()).Read(50);
+        var audit = DbDataKit.State.Api.StateAuditLog.Management(app.Services.GetRequiredService<DbDataKit.State.StateDatabase>(), DbDataGateway.Server.State.GatewayState.ServiceId).Read(50);
         Assert.Contains(audit, e => e.Command == "kerberos.account.put" && e.Outcome == "refused");
         Assert.Contains(audit, e => e.Command == "kerberos.account.set" && e.Outcome == "ok" && e.Target == "etl");
         Assert.Contains(audit, e => e.Command == "kerberos.keytab.read" && e.Target == "etl");

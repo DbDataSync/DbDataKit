@@ -23,21 +23,30 @@ public sealed class HostUpgradesTests : IDisposable
     // a short folder of its own: a Unix socket's path is limited to about 100 bytes
     private readonly string root = Directory.CreateTempSubdirectory("hup-").FullName;
 
-    public void Dispose() => Directory.Delete(root, recursive: true);
+    private readonly TestSigstore sigstore = new();
+
+    public void Dispose()
+    {
+        sigstore.Dispose();
+        Directory.Delete(root, recursive: true);
+    }
 
     private string Mirror => Path.Combine(root, "mirror");
 
-    // the release's images.json and SHA256SUMS in the mirror's folder of the version, the sums listing the file's own hash unless another is named;
-    // its state image is the one the settings name, so the state container stays where it is
+    // the release's images.json, SHA256SUMS and attestation in the mirror's folder of the version, the sums listing the file's own hash unless another
+    // is named; its state image is the one the settings name, so the state container stays where it is
     private void Publish(string version, string runner, string? named = null, string? listedHash = null)
     {
         var folder = Directory.CreateDirectory(Path.Combine(Mirror, "dbdatakit", "v" + version)).FullName;
         var path = Path.Combine(folder, "images.json");
         var images = string.Join(",\n", SuiteServices.All.Select(s => HostedService.NameOf(s)).Select(n =>
             $"    \"{n}\": \"{(n == "runner" ? runner : $"ghcr.io/example/dbdatakit-{n}@sha256:{new string('4', 64)}")}\""));
-        File.WriteAllText(path, $"{{\n  \"schema\": \"release-images/3\",\n  \"version\": \"{named ?? version}\",\n  \"commit\": \"abc\",\n  \"images\": {{\n{images},\n    \"runtime\": \"{Runtime}\",\n    \"egress\": \"ghcr.io/example/dbdatakit-egress@sha256:{new string('7', 64)}\",\n    \"state\": \"postgres@sha256:{new string('8', 64)}\"\n  }}\n}}\n");
+        File.WriteAllText(path, $"{{\n  \"schema\": \"release-images/3\",\n  \"version\": \"{named ?? version}\",\n  \"commit\": \"{TestSigstore.Commit}\",\n  \"images\": {{\n{images},\n    \"runtime\": \"{Runtime}\",\n    \"egress\": \"ghcr.io/example/dbdatakit-egress@sha256:{new string('7', 64)}\",\n    \"state\": \"postgres@sha256:{new string('8', 64)}\"\n  }}\n}}\n");
         var hash = listedHash ?? Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(path)));
         File.WriteAllText(Path.Combine(folder, "SHA256SUMS"), $"{hash}  images.json\n");
+        var release = HostInstall.ReadImages(path);
+        sigstore.SignInto(folder, [.. TestSigstore.Files(path, Path.Combine(folder, "SHA256SUMS")),
+            .. TestSigstore.Images([.. release.Images.Values, release.Runtime, release.State, release.Egress])]);
     }
 
     // the host's settings with the Runner on the old image, the mirror as its releases, and the state section given
@@ -52,7 +61,7 @@ public sealed class HostUpgradesTests : IDisposable
     {
         var (settings, path) = state is null ? Settings() : Settings(state);
         var platform = new Images();
-        var upgrades = new HostUpgrades(settings, path, platform) { Stopping = Cancel };
+        var upgrades = new HostUpgrades(settings, path, platform) { Stopping = Cancel, Trust = sigstore.Trust };
         return (new HostApi(_ => new byte[32]) { Upgrades = upgrades, Stopping = Cancel }, upgrades, platform);
     }
 

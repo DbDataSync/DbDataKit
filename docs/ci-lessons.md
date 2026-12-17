@@ -1250,6 +1250,18 @@ five pull requests merged in a minute cost two runs, and the second counts on th
 leaves out the contents of old files (`--filter=blob:none`, which `sparse-checkout` turns on), and the script fetches the old subject files the
 trend reads in one request.
 
+Every old file the script reads, and every commit it diffs, comes from a request it makes in one go: the old subject files, the old versions of
+`docs/ci-flakes.md`, and the files of the commits whose message holds `Flaky test:`. In this checkout, git fetches a missing file by itself
+whenever a command needs it, with one request each time. A `git log -p` or `--numstat` over the whole history of `dev` makes one request per
+commit and takes far longer than the job's 10 minutes. A new measure that reads old files or diffs commits chooses its commits first, then
+passes their files to the same one-request fetch (`fetch_missing` in `scripts/status_page.py`). The partial-clone tests in
+`scripts/tests/test_status_measures.py` count the requests a run makes.
+
+The script prints how long each part of the run took, such as `status page: how the work goes > flaky tests from git: 1.1 s`. The workflow
+gives it `--time-limit 420`. A run still going after 7 minutes stops with exit code 1 and an error that names the part it was in, so the step
+fails with that message. Without the limit, the job's own `timeout-minutes` stops the step, and the run shows only `cancelled`, with no word of
+where it was.
+
 The page counts on `dev`. `dev` holds all planning: sessions commit planning to it, and the task branches merge into it. The page shows:
 
 - **Totals:** the open tasks of every subject by status, and the open proposed decisions.
@@ -1354,6 +1366,7 @@ python3 -I scripts/status_page.py --no-retried > /tmp/STATUS.md
 | **Status page** fails at `Commit the page to the branch status` with `The push to status was refused three times` | `status` moved between the fetch and the push three times in a row. The run's concurrency group lets one run at a time, and after a refused push the step fetches `status` again and puts the page on top of it, so this happens only when something else keeps pushing to `status` | find what pushes to `status` and stop it, then rerun. Never push to `status` yourself: the next run builds on what it finds |
 | the page says `The retry reports could not be read: ...` | the artifacts API failed or the run lacked `actions: read` | the next run tries again; the Promotion run's summary has the same table |
 | the trend shows a day where many tasks were both opened and closed | a subject was split, merged or renumbered that day: its rows left under the old ids and came back under new ones | expected; the open-tasks line shows the net change |
+| **Status page** fails at `Write the page` with `the status page ran past its limit of 420 s, in: <part>`, or runs are `cancelled` at 10 minutes in that step and the page on `status` stops changing | the named part has grown slow. Most often a git command in the checkout fetches files one at a time: since 2026-12-15 a `git log --numstat` over every commit of `dev` made one request per commit, and every run was cancelled for two days with nothing in its log | read the times the script printed, and run it in a checkout like the job's (`git clone --filter=blob:none`, then `git sparse-checkout set planning scripts`) to find the slow command. Diff only the commits you need, and fetch their files with `fetch_missing` first. Never raise the job's limit for it |
 
 ### Workflow files
 
