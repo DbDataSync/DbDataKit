@@ -242,6 +242,12 @@ class StatusPageWorkflow(unittest.TestCase):
         self.assertRegex(block, r"group:\s*status-page")
         self.assertRegex(block, r"cancel-in-progress:\s*false")
 
+    def test_a_dispatch_runs_the_scripts_of_its_branch_and_commits_only_from_dev_or_main(self):
+        self.assertIn("ref: ${{ github.event_name == 'workflow_dispatch' && github.sha || env.COUNT_ON }}", self.text)
+        self.assertIn("python3 -I .status-scripts/scripts/status_page.py --root \"$GITHUB_WORKSPACE\"", self.text)
+        commit = self.text.split("- name: Commit the page to the branch status", 1)[1].split("\n      - ", 1)[0]
+        self.assertIn("if: github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/main'", commit)
+
     def test_the_script_stops_with_its_own_error_well_before_the_jobs_limit(self):
         job = int(re.search(r"timeout-minutes:\s*(\d+)", self.text).group(1)) * 60
         limit = float(re.search(r"status_page\.py[^\n]*--time-limit (\d+)", self.text).group(1))

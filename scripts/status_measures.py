@@ -40,6 +40,9 @@ import promotion
 
 UTC = datetime.timezone.utc
 WINDOW = datetime.timedelta(days=14)
+# How far back the retry reports are listed. The API lists every artifact of the repository, newest first, and filters by exact name only, so
+# reading back to the first commit of planning/ paged through all of them (over 3000); the weeks before this show –.
+RETRY_DAYS = datetime.timedelta(days=28)
 INSTRUCTION_PATHS = ("CLAUDE.md", "planning/ROLES.md", ".claude/agents/")
 ORIGINS = ("owner", "follow-up", "new work", "unknown")
 VERDICTS = ("confirmed", "changed", "unknown")
@@ -521,12 +524,12 @@ def flaky_commits(root, ref, fetch=None):
 
 
 def retried_jobs(api, since):
-    """[(time, "retry", 1)] of the retry reports (artifacts retry-report-*) the API still holds since `since`, and the time of the oldest
-    artifact it holds (None when it holds none): weeks before that cannot be counted."""
-    items = api.pages("actions/artifacts?", "artifacts", stop=lambda a: parse_time(a["created_at"]) < since)
+    """[(time, "retry", 1)] of the retry reports (artifacts retry-report-*) since `since`, and the time from which they are all counted (None
+    when the API holds no artifact): the oldest artifact it holds, or `since` when it holds older ones. Weeks before that cannot be counted."""
+    items = api.pages("actions/artifacts", "artifacts", stop=lambda a: parse_time(a["created_at"]) < since)
     times = [parse_time(a["created_at"]) for a in items]
-    events = [(parse_time(a["created_at"]), "retry", 1) for a in items if a["name"].startswith(promotion.REPORT_PREFIX)]
-    return events, (min(times) if times else None)
+    events = [(t, "retry", 1) for t, a in zip(times, items) if t >= since and a["name"].startswith(promotion.REPORT_PREFIX)]
+    return events, (max(min(times), since) if times else None)
 
 
 # ---- the events and their sums ----
@@ -540,7 +543,7 @@ def no_phase(name):
     return contextlib.nullcontext()
 
 
-def collect(root, ref="HEAD", main_ref="refs/remotes/origin/main", api=None, since=None, read=None, fetch=None, phase=no_phase):
+def collect(root, ref="HEAD", main_ref="refs/remotes/origin/main", api=None, since=None, read=None, fetch=None, phase=no_phase, now=None):
     """(events, notes): every event the measures count, as (time, kind, value) with kind row (origin), proposal (verdict), review
     ({hours, rounds, reruns, tasks}), promotion (wait hours), failed promotion, task (lead days), and the flaky tests' (flake_events,
     flaky_commits, retried_jobs); notes say what could not be read. `phase(name)` is entered around each part, so the caller can time it
@@ -555,7 +558,7 @@ def collect(root, ref="HEAD", main_ref="refs/remotes/origin/main", api=None, sin
     with phase("flaky tests from git"):
         events += flake_events(root, ref, read, fetch) + flaky_commits(root, ref, fetch)
     with phase("pull requests, promotions and lead times (git and the GitHub API)"):
-        return measured(root, ref, main_ref, api, since, graph, changes, graph_refs, events, notes, backlog)
+        return measured(root, ref, main_ref, api, since, graph, changes, graph_refs, events, notes, backlog, now or datetime.datetime.now(UTC))
 
 
 def history(root, ref, main_ref, fetch):
@@ -573,7 +576,7 @@ def history(root, ref, main_ref, fetch):
     return graph, changes, graph_refs
 
 
-def measured(root, ref, main_ref, api, since, graph, changes, graph_refs, events, notes, backlog):
+def measured(root, ref, main_ref, api, since, graph, changes, graph_refs, events, notes, backlog, now):
     """The rest of collect: the review pull requests, the promotion runs and the lead times (git and the API)."""
     since = since or (changes[0][1] if changes else datetime.datetime.now(UTC))
 
@@ -601,7 +604,7 @@ def measured(root, ref, main_ref, api, since, graph, changes, graph_refs, events
                     r["rounds"], r["reruns"] = rounds, reruns
             finally:
                 pool.shutdown(wait=False, cancel_futures=True)
-            retries, oldest = retried_jobs(api, since - WINDOW)
+            retries, oldest = retried_jobs(api, max(since - WINDOW, now - RETRY_DAYS))
             events += retries
             if oldest is not None:
                 events.append((oldest, "retry start", 1))
@@ -860,7 +863,7 @@ def section(root, now, mermaid_xy, read, fetch=None, repo="", get=None, ref="HEA
             phase=no_phase):
     """The lines of the section "How the work goes". With a list `top`, the headline line for the top of the page is appended to it."""
     api = GitHub(repo, get) if repo else None
-    events, notes, backlog = collect(root, ref, main_ref, api, read=read, fetch=fetch, phase=phase)
+    events, notes, backlog = collect(root, ref, main_ref, api, read=read, fetch=fetch, phase=phase, now=now)
     if top is not None:
         top.append(headline(events, now))
     changes_first = git(root, "log", "--reverse", "--format=%ct", ref, "--", "planning/").split()
