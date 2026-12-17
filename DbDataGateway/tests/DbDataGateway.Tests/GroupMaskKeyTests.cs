@@ -60,6 +60,31 @@ public sealed class GroupMaskKeyTests : IDisposable
 
     [Theory]
     [MemberData(nameof(TestEngines.ServerNames), MemberType = typeof(TestEngines))]
+    public void The_group_key_is_sent_to_an_administrator_only_and_the_send_is_audited_without_the_key(string engine)
+    {
+        var database = Connect(engine);
+        var state = GatewayState.Open(directory, database.ResolvedSettings);
+        var sessionKey = new GroupSessionKey(state, new StaticMonitor(new GatewayOptions { DataDirectory = directory }));
+        var audit = new ListAudit();
+        var api = new GatewayGroupKeyManagement(() => sessionKey.Key, audit, new Clock());
+        ManagementCaller Holding(ServerRole roles) => new(new ValidatedToken(new PairedClient("console-1", "Console", [], ServerRole.Admin), "root", "Root", false, roles,
+            new Dictionary<string, ServerRole>(), "token-1", DateTimeOffset.UtcNow, DateTimeOffset.UtcNow.AddMinutes(5)));
+
+        Assert.Equal(403, api.Handle("POST", GatewayGroupKeyManagement.SendRoute, Holding(ServerRole.Viewer)).Status);
+        var sent = api.Handle("POST", GatewayGroupKeyManagement.SendRoute, Holding(ServerRole.Admin));
+        Assert.Equal(200, sent.Status);
+        var key = (string)sent.Body["key"]!;
+        Assert.Equal(sessionKey.Key.HeldText(), key);
+        Assert.True(GroupCipher.Opens(key, sessionKey.Key.CheckValue!));
+        var status = api.Handle("GET", GatewayGroupKeyManagement.Route, Holding(ServerRole.Viewer));
+        Assert.True((bool)status.Body["held"]!);
+        Assert.Null(status.Body["key"]);
+        Assert.Equal(2, audit.Entries.Count);
+        Assert.DoesNotContain(audit.Entries, e => e.ToString().Contains(key));
+    }
+
+    [Theory]
+    [MemberData(nameof(TestEngines.ServerNames), MemberType = typeof(TestEngines))]
     public void The_key_is_made_once_on_first_use_and_is_the_same_for_every_instance_and_after_a_restart(string engine)
     {
         var database = Connect(engine);

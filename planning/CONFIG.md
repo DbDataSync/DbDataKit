@@ -36,22 +36,6 @@ console, and the value lives only in the stores of the groups that use it.
 
 ## Proposed decisions
 
-### CONFIG-P3: the console keeps the group key a joining instance sends, in place of its own copy
-
-Awaiting the owner. A Runner instance now sends the group key it holds when it joins the console, as a Gateway instance already did, and the console
-keeps the key an instance sends even when it holds another one for that group. Example: the console's store lost
-`dbdatakit:server:group-key:runner-a1`, or holds a wrong key after a restore of an older console volume. Ana joins one Runner instance of the group
-again with a command from the Add a server screen; the instance sends the key it checked against the group's state at its start, and the console
-keeps that key. Another instance joined afterwards is handed the right key.
-
-- Keep the key the instance sends (recommended, built): a console that lost or holds a wrong copy is repaired by one join, with no command on the
-  console's machine. The instance sends only a key that opened its group's state at its start, so an honest instance never sends a wrong one. A
-  person who holds a valid join token for the group and runs a modified instance could make the console keep a wrong key; the next instance the
-  console joins would then be refused at its start (it cannot read the group's state), which stops joins but exposes nothing.
-- Keep the console's copy and refuse a join that sends another key: the console's copy can never be replaced by a join, so a console that holds a
-  wrong key stays wrong until someone deletes its copy by hand on the console's machine (`dbdatakit-console secret delete
-  dbdatakit:server:group-key:<id>`) and joins an instance again.
-
 ## Open designs
 
 ### Where a secret's value comes from

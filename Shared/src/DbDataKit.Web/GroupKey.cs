@@ -27,6 +27,27 @@ public static class GroupCipher
         return bytes;
     }
 
+    /// <summary>
+    /// Whether <paramref name="keyText"/> is the key that wrote <paramref name="checkValue"/>, a group's check value as base64: the value's tag matches
+    /// only under the key that protected it, so a console can test its copy of a group's key without knowing what the check value says.
+    /// </summary>
+    public static bool Opens(string keyText, string checkValue)
+    {
+        try
+        {
+            _ = Unprotect(Parse(keyText), Convert.FromBase64String(checkValue));
+            return true;
+        }
+        catch (Exception ex) when (ex is FormatException or CryptographicException) { return false; }
+    }
+
+    /// <summary>Whether two texts are the same key, compared in constant time; false when either is not a key.</summary>
+    public static bool Same(string a, string b)
+    {
+        try { return CryptographicOperations.FixedTimeEquals(Parse(a), Parse(b)); }
+        catch (FormatException) { return false; }
+    }
+
     public static byte[] Protect(byte[] key, byte[] plain)
     {
         var output = new byte[1 + NonceSize + TagSize + plain.Length];
@@ -136,15 +157,27 @@ public sealed class GroupKey(StateDatabase state, Func<ISecretStore> store, Grou
     public bool GroupHasKey => ReadCheck() is not null;
 
     /// <summary>
+    /// The group's check value (base64), or null when the group has no key yet. It is the known text encrypted with the group's key, so it gives
+    /// nothing away; a joining instance sends it, so the console can refuse the join when its copy of the key does not open it.
+    /// </summary>
+    public string? CheckValue => ReadCheck();
+
+    /// <summary>
     /// Gives this instance the group's key (the console does, when it joins the instance to the group): checked against the group's check value (written from this key when the group has none yet), then kept in the instance's
-    /// store. Returns true when the instance already held that key. A text that is not a key or a key that is not the group's is refused with <see cref="GroupKeyException"/> and nothing is kept.
+    /// store. Returns true when the instance already held that key. A text that is not a key or a key that is not the group's is refused with <see cref="GroupKeyException"/> and nothing is kept:
+    /// the words say that the console's copy does not open the group's state, so the console's copy is the one to repair.
     /// </summary>
     public bool Join(string keyText)
     {
         byte[] key;
         try { key = GroupCipher.Parse(keyText); }
         catch (FormatException ex) { throw new GroupKeyException(spec.Secret, spec.NotAKeyText(ex.Message), GroupKeyProblem.NotAKey, inner: ex); }
-        Check(key, made: false, opened: null);
+        try { Check(key, made: false, opened: null); }
+        catch (GroupKeyException ex) when (ex.Problem == GroupKeyProblem.WrongKey)
+        {
+            throw new GroupKeyException(spec.Secret, $"The console's copy of the group's key does not open the group's state: it is not the key the group's values are protected with. Nothing was kept, and {spec.Secret} on this instance is unchanged. " +
+                "On the console, take the key from an instance of the group that holds it: dbdatakit-console group-key take <group> --from <instance address>.", GroupKeyProblem.WrongKey, ex);
+        }
         lock (_gate)
         {
             var opened = store();
@@ -164,6 +197,12 @@ public sealed class GroupKey(StateDatabase state, Func<ISecretStore> store, Grou
             return false;
         }
     }
+
+    /// <summary>
+    /// The group's key as base64, for the console that manages the group to take in place of a copy that is lost or wrong; refused with <see cref="GroupKeyException"/>
+    /// when this instance does not hold the group's key (it is missing here, or it does not open the group's check value), so only a key that opens the group's state leaves.
+    /// </summary>
+    public string Send() => Convert.ToBase64String(Load());
 
     /// <summary>
     /// Sets the group free of a key that is lost on every instance and in the console: in one transaction, every value the group keeps encrypted in

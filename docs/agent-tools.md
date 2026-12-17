@@ -285,10 +285,11 @@ another machine.
 | `server_pair` | pair with a server by its address and a pairing code made on it |
 | `server_link` | pair a Runner with a Gateway, so the Runner tells the Gateway's cache when it wrote data |
 | `server_join` | hand an instance the key of its Runner group |
+| `group_key_take` | replace the console's copy of a Runner or Gateway group's key with the key an instance of the group holds |
 | `server_forget` | forget a server: its screens and its calls through the console end |
 | `join_token_list`, `join_token_create`, `join_token_cancel` | the join tokens that wait, make one with the command that spends it, cancel one |
 
-An agent's `server_confirm`, `server_pair`, `server_join`, `server_forget` and `join_token_create` ask you every time. `server_forget`,
+An agent's `server_confirm`, `server_pair`, `server_join`, `group_key_take`, `server_forget` and `join_token_create` ask you every time. `server_forget`,
 `server_reject` and `join_token_cancel` count as deletes (the trait `deletes`), and `server_link` asks as the policy says for a change. `join_token_create` keeps a
 role ceiling, the most the console may do on the server that joins, so it is marked as storing roles. The install's audit has one entry for each
 call, written by the operation, with the server's id, the address given to `server_pair` or the token's product as its target.

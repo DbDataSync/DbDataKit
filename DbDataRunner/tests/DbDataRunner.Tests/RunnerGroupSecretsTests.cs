@@ -158,7 +158,16 @@ public sealed class RunnerGroupSecretsTests
         var lost = Fresh();
         Assert.Null(lost.HeldKey);
         Assert.True(lost.Key.GroupHasKey);
-        Assert.Throws<GroupKeyException>(() => lost.Key.Join(GroupCipher.NewKey()));
+        // a key the console hands over that does not open the group's state is refused saying so, and nothing is kept
+        var refused = Assert.Throws<GroupKeyException>(() => lost.Key.Join(GroupCipher.NewKey()));
+        Assert.Contains("console's copy of the group's key does not open the group's state", refused.Message);
+        Assert.Contains("group-key take", refused.Message);
+        Assert.Null(Fresh().HeldKey);
+        // an instance without the key has none to send; one that holds it sends it, and the check value it sends with a join opens with it alone
+        Assert.Equal(409, GroupKeyApi.Send(lost.Key, (_, _) => { }).Status);
+        Assert.Equal(key, (string)GroupKeyApi.Send(secrets.Key, (_, _) => { }).Body["key"]!);
+        Assert.True(GroupCipher.Opens(key, lost.Key.CheckValue!));
+        Assert.False(GroupCipher.Opens(GroupCipher.NewKey(), lost.Key.CheckValue!));
 
         var context = new DbDataKit.Cli.CliContext(new StringWriter(), new StringWriter(), TextReader.Null);
         var audited = new List<string>();

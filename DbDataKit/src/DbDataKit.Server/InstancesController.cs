@@ -82,4 +82,12 @@ public sealed class InstancesController(ServerAreaOperations operations, Operati
     [HttpPost("{id}/join")]
     public Task<IActionResult> Join(string id, [FromBody] JoinRequest request, CancellationToken cancellation) =>
         RunAsync(operations.Join, OperationActions.Input(("id", id), ("url", request.Url), ("code", request.Code)), Ok, cancellation);
+
+    /// <summary>
+    /// Replaces the console's copy of a registered server's group key with the key an instance of the group holds (it sends only a key that opens the group's state): the instance
+    /// at the registered address, or the one at an address paired first with a code made there. The repair of a copy that is lost or wrong; a join never replaces it.
+    /// </summary>
+    [HttpPost("{id}/group-key/take")]
+    public Task<IActionResult> TakeGroupKey(string id, [FromBody] JoinRequest request, CancellationToken cancellation) =>
+        RunAsync(operations.GroupKeyTake, OperationActions.Input(("id", id), ("url", request.Url), ("code", request.Code)), Ok, cancellation);
 }

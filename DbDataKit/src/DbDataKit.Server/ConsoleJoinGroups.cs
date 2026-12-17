@@ -18,22 +18,86 @@ public static class ConsoleGroupKeyRing
     public static SecretName NameFor(string groupId) => new("server", "group-key", groupId);
 
     /// <summary>
-    /// The group's key. <paramref name="offered"/>, the key a joining instance holds, wins: an instance sends only a key it checked against the group's
-    /// check value at its start, so it is the key the group's values are protected with, and a copy the console made while it held none is replaced.
-    /// Without one, the key the console keeps, else a new one. The key is kept before it is returned.
-    /// Design: docs/configuration.md#the-group-keys
+    /// The group's key: the one the console keeps, else a new one, kept before it is returned. Only for a group that has no key yet, or whose key the console keeps:
+    /// a join by token goes through <see cref="ForJoinAsync"/>, which checks the console's copy against what the joining instance holds.
     /// </summary>
-    public static async Task<string> KeyOfAsync(ISecretStore store, ISecretProvider reader, string groupId, string? offered, CancellationToken ct)
+    public static async Task<string> KeyOfAsync(ISecretStore store, ISecretProvider reader, string groupId, CancellationToken ct)
     {
         await Gate.WaitAsync(ct);
         try
         {
             using (var held = await reader.TryResolveAsync(NameFor(groupId).ToRef(), ct))
-                if (held is not null && (offered is null || held.RevealString() == offered)) return held.RevealString();
-            var key = offered ?? GroupCipher.NewKey();
+                if (held is not null) return held.RevealString();
+            var key = GroupCipher.NewKey();
             using var value = SecretValue.From(key);
             await store.SetAsync(NameFor(groupId), value, ct);
             return key;
+        }
+        finally { Gate.Release(); }
+    }
+
+    /// <summary>
+    /// What a joining instance is handed, or why its join is refused. The console's copy is never replaced by a join:
+    /// <list type="bullet">
+    /// <item>The console keeps a copy: an instance that holds another key, or whose group's check value the copy does not open, is refused naming the group and the
+    /// instance, and the copy stays as it is. Otherwise the instance is handed the copy.</item>
+    /// <item>The console keeps none: the key the instance sends is kept (a group that made its own key before it joined a console), when it opens the group's check
+    /// value. A group that has a key while neither the console nor the instance holds it is refused, and nothing is made: a new key would not open its state.</item>
+    /// <item>Neither has a key and the group has none: a new key is made and kept.</item>
+    /// </list>
+    /// The refusal names <c>dbdatakit-console group-key take</c>, the explicit repair of a copy that is lost or wrong.
+    /// Design: docs/configuration.md#the-group-keys
+    /// </summary>
+    /// <param name="offered">The key the joining instance holds, which it checked against the group's check value at its start; null when it holds none.</param>
+    /// <param name="check">The group's check value in the state the instance shares; null when the group has no key yet.</param>
+    public static async Task<GroupKeyDecision> ForJoinAsync(ISecretStore store, ISecretProvider reader, string groupId, string groupName, string instanceName, string? offered, string? check, CancellationToken ct)
+    {
+        var take = $"If the console's copy is the wrong one, take the group's key from an instance that holds it, on the console's machine: dbdatakit-console group-key take {groupName} --from <instance address> --code <code>, or the Take the group's key button on the Servers page.";
+        await Gate.WaitAsync(ct);
+        try
+        {
+            string? held;
+            using (var kept = await reader.TryResolveAsync(NameFor(groupId).ToRef(), ct)) held = kept?.RevealString();
+            if (offered is not null && check is not null && !GroupCipher.Opens(offered, check))
+                return GroupKeyDecision.Refuse($"{instanceName} sent a key for group {groupName} that does not open the group's state",
+                    $"The key this instance holds for group {groupName} does not open the group's state. Nothing was kept.");
+            if (held is not null)
+            {
+                if (offered is not null && !GroupCipher.Same(offered, held))
+                    return GroupKeyDecision.Refuse($"{instanceName} holds another key for group {groupName} than this console's copy; the console's copy is unchanged",
+                        $"Instance {instanceName} holds another key for group {groupName} than the console's copy. Nothing was changed, on the console or here. {take}");
+                if (check is not null && !GroupCipher.Opens(held, check))
+                    return GroupKeyDecision.Refuse($"this console's copy of group {groupName}'s key does not open the group's state; the copy is unchanged",
+                        $"The console's copy of group {groupName}'s key does not open the group's state, so instance {instanceName} would not be able to read it. Nothing was changed. {take}");
+                return new GroupKeyDecision(held);
+            }
+            if (offered is null && check is not null)
+                return GroupKeyDecision.Refuse($"group {groupName} has a key that neither this console nor {instanceName} holds",
+                    $"Group {groupName} has a key that neither the console nor instance {instanceName} holds, so the console has no key to hand over. " +
+                    $"Take the key from an instance that holds it: dbdatakit-console group-key take {groupName} --from <instance address>. If it is lost everywhere, run group-key reset --yes on a machine of the group.");
+            var key = offered ?? GroupCipher.NewKey();
+            using var value = SecretValue.From(key);
+            await store.SetAsync(NameFor(groupId), value, ct);
+            return new GroupKeyDecision(key);
+        }
+        finally { Gate.Release(); }
+    }
+
+    /// <summary>
+    /// Replaces the console's copy of the group's key with <paramref name="key"/>, the key an instance of the group sent from its own store (<c>group-key take</c>);
+    /// returns whether the copy changed. The instance sends only a key that opens the group's check value.
+    /// </summary>
+    public static async Task<bool> ReplaceAsync(ISecretStore store, ISecretProvider reader, string groupId, string key, CancellationToken ct)
+    {
+        _ = GroupCipher.Parse(key, "The key the instance sent");
+        await Gate.WaitAsync(ct);
+        try
+        {
+            using (var kept = await reader.TryResolveAsync(NameFor(groupId).ToRef(), ct))
+                if (kept is not null && GroupCipher.Same(kept.RevealString(), key)) return false;
+            using var value = SecretValue.From(key);
+            await store.SetAsync(NameFor(groupId), value, ct);
+            return true;
         }
         finally { Gate.Release(); }
     }
@@ -44,6 +108,14 @@ public static class ConsoleGroupKeyRing
         using var held = await reader.TryResolveAsync(NameFor(groupId).ToRef(), ct);
         return held is not null;
     }
+}
+
+/// <summary>What a joining instance is handed of its group's key, or why the join is refused (<see cref="Reason"/> for the console's audit, <see cref="Told"/> for the instance).</summary>
+public sealed record GroupKeyDecision(string? Key, string? Reason = null, string? Told = null)
+{
+    public bool Refused => Reason is not null;
+
+    public static GroupKeyDecision Refuse(string reason, string told) => new(null, reason, told);
 }
 
 /// <summary>
@@ -100,7 +172,13 @@ public sealed class ConsoleJoinGroups(StateDatabase state, EncryptedFileSecretSt
                     $"The join token was made for group {group}, and this server is an instance of group {was}. Make a command for group {was} on the console.");
         }
 
-        var key = TakesKey(product) ? await ConsoleGroupKeyRing.KeyOfAsync(keys, keys, instance, request.GroupKey, ct) : null;
+        string? key = null;
+        if (TakesKey(product))
+        {
+            var decision = await ConsoleGroupKeyRing.ForJoinAsync(keys, keys, instance, group ?? known?.Group ?? instance, request.Name ?? instance, request.GroupKey, request.GroupCheck, ct);
+            if (decision.Refused) return JoinGroupDecision.Refuse(decision.Reason!, decision.Told!);
+            key = decision.Key;
+        }
         // the first instance's ports, for another instance of its group; the instance that joined first, joining again from its address, keeps its own
         var listeners = TakesListeners(product) && known is { Listeners: { } first } && !SameAddress(known.Address, request.Address) ? first : null;
         return new JoinGroupDecision(new JoinGroupHandover(key, listeners, Link: null, Group: request.Group is null && token.Group is null ? known?.Group : null));

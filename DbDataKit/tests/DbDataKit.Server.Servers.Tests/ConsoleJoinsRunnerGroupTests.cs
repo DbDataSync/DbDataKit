@@ -107,9 +107,27 @@ public sealed class ConsoleJoinsRunnerGroupTests
             Assert.True(sent == HttpStatusCode.OK, $"{sent} {sentBody}");
             Assert.Null(await new EncryptedFileSecretStore(SecretKeys.StoreDirectory(dirA), SecretKeys.Open(dirA, new SecretKeyOptions(), null, null)).TryResolveAsync(SecretRef.Parse("secret:" + name)));
 
+            // the console's copy goes wrong (a restore of an older console volume): a join hands nothing over and says how to repair it, and the copy stays
+            using (var wrong = SecretValue.From(DbDataKit.Web.Trust.GroupCipher.NewKey())) await consoleStore.SetAsync(ConsoleGroupKeys.NameFor(id), wrong);
+            var (mismatch, mismatchBody) = await As(HttpMethod.Post, $"/api/instances/{id}/join", new { });
+            Assert.Equal(HttpStatusCode.BadRequest, mismatch);
+            Assert.Contains("does not open the group's state", (string)mismatchBody!["error"]!);
+            Assert.Contains("group-key take", (string)mismatchBody["error"]!);
+            Assert.Equal(key, await KeyOnInstanceAsync(dirA));
+            // taking the key from the registered instance repairs the copy, and is audited
+            var (taken, takenBody) = await As(HttpMethod.Post, $"/api/instances/{id}/group-key/take", new { });
+            Assert.True(taken == HttpStatusCode.OK, $"{taken} {takenBody}");
+            Assert.True((bool)takenBody!["changed"]!);
+            using (var repaired = await consoleStore.TryResolveAsync(ConsoleGroupKeys.NameFor(id).ToRef())) Assert.Equal(key, repaired!.RevealString());
+            var (rejoined, rejoinedBody) = await As(HttpMethod.Post, $"/api/instances/{id}/join", new { });
+            Assert.True(rejoined == HttpStatusCode.OK, $"{rejoined} {rejoinedBody}");
+            var takes = console.Services.GetRequiredService<DbDataKit.State.AuditLog>().Read(new DbDataKit.State.AuditQuery(VerbPrefix: ConsoleGroupKeys.TakeVerb));
+            Assert.Contains(takes, e => e.Entry.Outcome == DbDataKit.State.AuditEvent.Ok && e.Entry.ActorId == personId && JsonNode.Parse(e.Entry.Detail!)!["changed"]!.GetValue<bool>());
+            Assert.DoesNotContain(key, string.Join('\n', takes.Select(e => e.Entry.Detail)));
+
             // the audit names who joined what, never the key; nor does any log line
             var audit = console.Services.GetRequiredService<DbDataKit.State.AuditLog>().Read(new DbDataKit.State.AuditQuery(VerbPrefix: ConsoleGroupKeys.JoinVerb));
-            Assert.Equal(3, audit.Count(e => e.Entry.Outcome == DbDataKit.State.AuditEvent.Ok));
+            Assert.Equal(4, audit.Count(e => e.Entry.Outcome == DbDataKit.State.AuditEvent.Ok));
             Assert.Contains(audit, e => e.Entry.Outcome == DbDataKit.State.AuditEvent.Refused);
             Assert.All(audit, e => Assert.Equal(personId, e.Entry.ActorId));
             Assert.Contains(audit, e => (e.Entry.Detail ?? "").Contains(urlB.Port.ToString()));

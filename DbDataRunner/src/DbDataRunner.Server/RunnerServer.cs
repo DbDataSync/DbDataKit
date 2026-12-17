@@ -33,7 +33,8 @@ public static class RunnerServer
     /// <summary>
     /// The join step of the start: joins the console a <c>join-request.yaml</c> in the server's directory names, while the server listens, so it answers
     /// the console's callback. The Runner's own group is sent when it is not the default one, and the group's key when the instance holds it, so a
-    /// console without the key takes the group's own. The group's key the console hands over is kept in the instance's own store.
+    /// console without the key takes the group's own, with the group's check value, so the console refuses the join when its copy of the key does not open
+    /// the group's state. The group's key the console hands over is checked against that value before it is kept in the instance's own store.
     /// </summary>
     public static async Task JoinAsync(WebApplication app, RunnerSettings settings, X509Certificate2 certificate, StateDatabase state, CancellationToken ct)
     {
@@ -42,7 +43,7 @@ public static class RunnerServer
             await ServerJoin.RunAsync(settings.Directory,
                 () => new JoiningServer("runner", InstanceId(state), System.Net.Dns.GetHostName(), ServerJoin.AddressFor(settings.Listen),
                     PairingProof.CertificateFingerprint(certificate), ConsoleSigningKey.Generate(), settings.Group == RunnerState.DefaultGroup ? null : settings.Group,
-                    GroupKey: app.Services.GetRequiredService<RunnerGroupSecrets>().HeldKey),
+                    GroupKey: app.Services.GetRequiredService<RunnerGroupSecrets>().HeldKey, GroupCheck: app.Services.GetRequiredService<RunnerGroupSecrets>().Key.CheckValue),
                 app.Services.GetRequiredService<PendingJoins>(), new PairingFiles(settings.ServerYaml, Group: state).Clients(), new JoinedConsoles(new GroupSettings(state)), ct,
                 // the group's key, made by the console and handed over in the join's answer: every instance of the group resolves the logins sent to any of them
                 keep: joined => { if (joined.GroupKey is { } key) app.Services.GetRequiredService<RunnerGroupSecrets>().Key.Join(key); },

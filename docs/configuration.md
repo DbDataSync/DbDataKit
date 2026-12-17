@@ -228,16 +228,31 @@ $ sudo dbdatakit key export /root/dbdatakit-master.yaml
 - **Kept:** a copy in each instance's secret store, and a copy in the console's store under `dbdatakit:server:group-key:<instance id>`. The state
   holds a check value, so an instance given another key is refused at its start, naming the secret.
 - **Made:** by the console at the first join of an instance of the group, and handed to each instance in the join's answer. A Gateway that ran
-  alone first made its own key and sends it with its join; the console keeps that one.
-- **Sent back:** an instance that holds the group's key sends it with every join. The console checks nothing against it and keeps it in place of
-  its own copy, because the instance checked the key against the group's state at its start. A join from the Servers page to a Runner instance that
-  holds no key, in a group that has one, is refused while the console holds no copy: join an instance that holds the key first, with a command
-  from the Add a server screen.
+  alone first made its own key and sends it with its join; the console keeps that one when it holds no copy for the group.
+- **Checked at every join:** a joining instance sends the key it holds, if any, and the group's check value from its state. The console refuses
+  the join before the join token is spent, keeps nothing and leaves its copy as it is, when:
+  - its copy does not open the group's check value. The refusal names the group and says the console's copy does not open the group's state;
+  - the instance holds another key than the console's copy. The refusal names the group and the instance;
+  - the group has a key that neither the console nor the instance holds.
+
+  The instance checks the key it is handed against the check value too, and keeps nothing and refuses the join on a mismatch. A join from the
+  Servers page to an instance that is already joined (the Join button) is refused the same way. A join never replaces the console's copy.
+- **Taken from an instance:** the one way to replace the console's copy is `dbdatakit-console group-key take <server> [--from <instance address>
+  --code <code>]` on the console's machine, the Take the group's key button on the Servers page, or the agent tool `group_key_take`. The instance
+  at the server's registered address, or the one at `--from` paired first with a pairing code made on it, sends the key it holds, but only when
+  the key opens the group's state; the console keeps it in place of its copy. Each take is written to the console's audit as
+  `server.group.key.take`, with the group, the instance and whether the copy changed, never the key. The instance's call that sends the key
+  (`POST /api/v1/group/key/send`, administrator) is made by the console itself and never relayed, so the key never reaches a browser.
+
+  Example: Ana restores an older console volume, and its copy of the key of the Runner group `night` is wrong. She runs the join command of a new
+  Runner instance, and its start fails: "The console's copy of group night's key does not open the group's state ... Nothing was changed." On the
+  console's machine she runs `dbdatakit-console group-key take night`; the registered instance sends its key, and the console keeps it. She makes
+  a new join command and runs it, and the new instance joins with the group's key.
 - **Expires:** never. It is not rotated.
 - **Lost:**
   - On one instance: the instance joins again, and the console hands it the key.
-  - In the console only: the instances keep working. Join one instance of the group again with a command from the Add a server screen; it sends
-    its key, and the console keeps it.
+  - In the console only: the instances keep working. Take the key from an instance that holds it (`group-key take`, above). A join is refused
+    until then, and no new key is made.
   - Everywhere: what the group encrypted cannot be read. A Gateway group loses its sessions, its clients' secrets, its identity home's signing
     keys and the mask key, so every hashed mask changes. A Runner group loses the logins sent to it. `group-key reset --yes`, run on a machine
     of the group, removes those values and the group's check value; the next join gives the group a new key, and the logins and secrets are sent

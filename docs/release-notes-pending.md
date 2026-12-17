@@ -1151,9 +1151,14 @@ into the files under it and it could crash. The new files take effect at the pro
   rotation (`dbdatakit key export <file>`); an earlier export no longer opens the key rings. docs/host-service.md, "Rotating the master key".
 - **New: the secret verb `rewrap-keys`** writes every key of a service's key ring again under the ring's current protection. The host runs it in
   each service's container during a rotation. What to do: nothing.
-- **Changed: a Runner instance sends its group's key when it joins the console, as a Gateway instance does, and the console keeps the key an
-  instance sends.** A console that lost its copy of a group's key gets it back from the next join of an instance that holds it. A join from the
-  Servers page to a Runner instance without the key, in a group whose key the console does not hold, is refused with what to do. What to do: nothing.
+- **Changed: a join fails when the console's copy of a group's key and the group disagree.** A joining Runner or Gateway instance sends the key it
+  holds and its group's check value. The console refuses the join, before the token is spent, when its copy does not open the group's state or the
+  instance holds another key, and its copy stays as it is. The instance also checks the key it is handed and keeps nothing on a mismatch. A join no
+  longer replaces the console's copy. What to do: when a join is refused this way, take the key from an instance that holds it (below), then run
+  the join command again.
+- **New: `dbdatakit-console group-key take <server> [--from <instance address> --code <code>]`**, the Take the group's key button on the Servers
+  page, and the agent tool `group_key_take`. The instance sends the key it holds, only when it opens the group's state, and the console keeps it in
+  place of its copy. Each take is audited as `server.group.key.take`, never with the key. docs/configuration.md, "The group keys".
 - **New: `group-key show` and `group-key reset --yes` on the Runner and the Gateway.** `show` says whether the instance and the group hold a key.
   `reset --yes` is the way back when the key is lost on every instance and in the console: it removes what the lost key protected (on a Runner, the
   logins sent to the group; on a Gateway, also the sessions, the identity home's signing keys and the mask key) and the group's check value, so the

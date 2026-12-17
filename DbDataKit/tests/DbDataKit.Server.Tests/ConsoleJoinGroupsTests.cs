@@ -6,8 +6,8 @@ using ServerJoinRequest = DbDataKit.Web.Trust.JoinRequest;
 namespace DbDataKit.Server.Tests;
 
 /// <summary>
-/// The console's groups during a join: one key per group, kept by the group's instance id and the same at every join; the key an instance sends, which its group already holds, kept in place of
-/// the console's copy; the first Gateway's listen settings handed to a further instance only; a token for a named group refused for an instance of another
+/// The console's groups during a join: one key per group, kept by the group's instance id and the same at every join; the key an instance sends kept only when the console holds none; a join
+/// refused, with the console's copy unchanged, when the copy does not open the group's check value or the instance holds another key; the first Gateway's listen settings handed to a further instance only; a token for a named group refused for an instance of another
 /// state database, and for an instance known under another group.
 /// </summary>
 public sealed class ConsoleJoinGroupsTests : IDisposable
@@ -30,8 +30,17 @@ public sealed class ConsoleJoinGroupsTests : IDisposable
 
     private static readonly Dictionary<string, string[]> First = new() { ["flightsql.listen"] = ["https://0.0.0.0:7821"], ["public.listen"] = ["https://0.0.0.0:7820"] };
 
-    private static ServerJoinRequest Request(string product, string instance, string address, string? groupKey = null, Dictionary<string, string[]>? listeners = null) =>
-        new("join", "verifier", "proof", product, null, instance, null, address, new string('a', 64), "key", Listeners: listeners, GroupKey: groupKey);
+    private static ServerJoinRequest Request(string product, string instance, string address, string? groupKey = null, Dictionary<string, string[]>? listeners = null, string? check = null) =>
+        new("join", "verifier", "proof", product, null, instance, null, address, new string('a', 64), "key", Listeners: listeners, GroupKey: groupKey, GroupCheck: check);
+
+    /// <summary>A group's check value as a group key writes it: the known text encrypted with <paramref name="key"/>.</summary>
+    private static string CheckOf(string key) => Convert.ToBase64String(GroupCipher.Protect(GroupCipher.Parse(key), "the group's check text"u8.ToArray()));
+
+    private async Task<string?> KeptAsync(string group)
+    {
+        using var kept = await store.TryResolveAsync(ConsoleGroupKeys.NameFor(group).ToRef());
+        return kept?.RevealString();
+    }
 
     private static JoinTokenRecord Token(string product, string? group) =>
         JoinTokens.Mint(new JoinScope(product, ServerRole.Admin, group), "user-7").Record;
@@ -80,17 +89,57 @@ public sealed class ConsoleJoinGroupsTests : IDisposable
     }
 
     [Fact]
-    public async Task A_runner_group_whose_key_the_console_lost_or_made_wrong_gets_its_own_key_back_from_a_join()
+    public async Task A_console_copy_that_does_not_open_the_group_state_refuses_a_new_instance_and_stays_unchanged()
     {
-        // the console made a key for the group while it kept none (a new instance joined first after the loss), and the group refused it
-        var wrong = (await JoinAsync(Request("runner", "runner-9", "https://rn-new:7840"), null)).GroupKey;
-        // an instance that holds the group's key, checked against the group's check value at its start, joins again and sends it: the console keeps it
+        // the console holds a copy for the group (a restore of an older console volume), and the group's state was written with another key
+        var copy = (await JoinAsync(Request("runner", "runner-9", "https://rn-a:7840"), "night")).GroupKey!;
         var groups = GroupCipher.NewKey();
-        Assert.Equal(groups, (await JoinAsync(Request("runner", "runner-9", "https://rn-a:7840", groupKey: groups), null)).GroupKey);
-        Assert.NotEqual(wrong, groups);
-        using (var kept = await store.TryResolveAsync(ConsoleGroupKeys.NameFor("runner-9").ToRef())) Assert.Equal(groups, kept!.RevealString());
-        // and hands it to the next instance that joins
-        Assert.Equal(groups, (await JoinAsync(Request("runner", "runner-9", "https://rn-new:7840"), null)).GroupKey);
+        var refused = await this.groups.PrepareAsync(Request("runner", "runner-9", "https://rn-new:7840", check: CheckOf(groups)), Token("runner", "night"), default);
+        Assert.True(refused.Refused);
+        Assert.Contains("night", refused.Told);
+        Assert.Contains("does not open the group's state", refused.Told);
+        Assert.Contains("dbdatakit-console group-key take night", refused.Told);
+        Assert.Equal(copy, await KeptAsync("runner-9"));
+        // the copy that opens the check value is handed over
+        Assert.Equal(copy, (await JoinAsync(Request("runner", "runner-9", "https://rn-new:7840", check: CheckOf(copy)), "night")).GroupKey);
+    }
+
+    [Fact]
+    public async Task An_instance_that_holds_another_key_than_the_console_copy_is_refused_and_the_copy_stays()
+    {
+        var copy = (await JoinAsync(Request("gateway", "gateway-9", "https://gw-a:7822"), "sales")).GroupKey!;
+        var other = GroupCipher.NewKey();
+        var refused = await groups.PrepareAsync(Request("gateway", "gateway-9", "https://gw-b:7822", groupKey: other, check: CheckOf(other)), Token("gateway", "sales"), default);
+        Assert.True(refused.Refused);
+        Assert.Contains("gateway-9", refused.Told);
+        Assert.Contains("sales", refused.Told);
+        Assert.Contains("another key", refused.Told);
+        Assert.Equal(copy, await KeptAsync("gateway-9"));
+    }
+
+    [Fact]
+    public async Task A_group_with_a_key_nobody_at_the_join_holds_is_refused_and_no_key_is_made()
+    {
+        var refused = await groups.PrepareAsync(Request("runner", "runner-8", "https://rn-a:7840", check: CheckOf(GroupCipher.NewKey())), Token("runner", null), default);
+        Assert.True(refused.Refused);
+        Assert.Contains("group-key take", refused.Told);
+        Assert.Null(await KeptAsync("runner-8"));
+        // a key the instance sends that does not open its own group's state is not kept either
+        var sent = await groups.PrepareAsync(Request("runner", "runner-8", "https://rn-a:7840", groupKey: GroupCipher.NewKey(), check: CheckOf(GroupCipher.NewKey())), Token("runner", null), default);
+        Assert.True(sent.Refused);
+        Assert.Null(await KeptAsync("runner-8"));
+    }
+
+    [Fact]
+    public async Task Take_replaces_the_console_copy_with_the_key_an_instance_sends_and_says_when_nothing_changed()
+    {
+        var copy = (await JoinAsync(Request("runner", "runner-7", "https://rn-a:7840"), null)).GroupKey!;
+        var groups = GroupCipher.NewKey();
+        Assert.True(await ConsoleGroupKeyRing.ReplaceAsync(store, store, "runner-7", groups, default));
+        Assert.Equal(groups, await KeptAsync("runner-7"));
+        Assert.False(await ConsoleGroupKeyRing.ReplaceAsync(store, store, "runner-7", groups, default));
+        await Assert.ThrowsAsync<FormatException>(() => ConsoleGroupKeyRing.ReplaceAsync(store, store, "runner-7", "not a key", default));
+        Assert.NotEqual(copy, await KeptAsync("runner-7"));
     }
 
     [Fact]

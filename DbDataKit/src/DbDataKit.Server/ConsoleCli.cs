@@ -33,6 +33,7 @@ public static class ConsoleCli
     [
         ServerNoun.Create((args, context) => RunServerAsync(args, context, environment)),
         InstanceNoun(environment),
+        GroupKeyNoun(environment),
         UserNoun(environment),
         SetupNoun(environment),
         BundleNoun(environment),
@@ -378,6 +379,46 @@ public static class ConsoleCli
         context.Data["pending"] = pending;
         await context.Out.WriteLineAsync(pending.Count == 0 ? "The new key is the console's key." : "Run 'instance rotate-key' again when those servers can be reached; the old key keeps working for them.");
         return pending.Count == 0 ? CliExit.Ok : CliExit.Failure;
+    }
+
+    // ---- group-key ----
+
+    private static Noun GroupKeyNoun(Func<string, string?>? environment) => new("group-key", "The console's copies of the keys of the Runner and Gateway groups it manages",
+    [
+        new Verb("take", "Replace the console's copy of a group's key with the key an instance of the group holds (it sends only a key that opens the group's state): the repair of a copy that is lost or wrong",
+            EffectClass.RepoFilesOnly, "<server id or name> [--from <instance address> --code <code>] [--repo <console directory>]",
+            (args, context) => GroupKeyTakeAsync(args, context, environment),
+            DataSchemas.Object([("server", DataSchemas.String), ("instance", DataSchemas.String), ("changed", DataSchemas.Boolean)], "server", "instance", "changed")),
+    ]);
+
+    private static async Task<int> GroupKeyTakeAsync(string[] args, CliContext context, Func<string, string?>? environment)
+    {
+        const string Usage = "Usage: group-key take <server id or name> [--from <instance address> --code <code>] [--repo <console directory>]";
+        var parsed = CliArgs.Parse(args, new HashSet<string>(), new HashSet<string> { "repo", "from", "code" });
+        if (parsed.Unknown.Count > 0 || parsed.Words.Count != 1) { await context.Error.WriteLineAsync(Usage); return CliExit.Usage; }
+        Uri? from = null;
+        if (parsed.Get("from") is { Length: > 0 } address && !Uri.TryCreate(address.Trim(), UriKind.Absolute, out from))
+        {
+            await context.Error.WriteLineAsync("--from is the address of an instance of the group, such as https://runner-2.example:7840.");
+            return CliExit.Usage;
+        }
+        var directory = DirectoryOf(parsed, environment);
+        var (instances, keys, registry) = OpenInstances(parsed, environment);
+        if (registry.Find(parsed.Words[0]) is not { } group) { await context.Error.WriteLineAsync($"No server is registered as '{parsed.Words[0]}' ('instance list' shows them)."); return CliExit.Failure; }
+        // the call is the console's own, made from its machine by the account that runs the command: no person is signed in
+        var nobody = new CurrentUser(new Microsoft.AspNetCore.Http.HttpContextAccessor(), new AuthOptions { Product = ConsoleHost.Auth },
+            new PasskeyOptions { RelyingPartyId = "localhost", RelyingPartyName = ConsoleHost.Auth.Name, Origins = new HashSet<string>() });
+        var relay = new ConsoleRelay(instances, keys, nobody, Microsoft.Extensions.Logging.Abstractions.NullLogger<ConsoleRelay>.Instance);
+        var groupKeys = new ConsoleGroupKeys(ConsoleSecrets.Open(directory, environment), instances, relay, keys, new AuditLog(OpenState(parsed, environment), ConsoleState.ServiceId), nobody);
+        var take = await groupKeys.TakeAsync(group, from, parsed.Get("code"), context.Cancellation, byCommand: Environment.UserName);
+        if (!take.Ok) { await context.Error.WriteLineAsync(take.Error); return CliExit.Failure; }
+        await context.Out.WriteLineAsync(take.Changed
+            ? $"The console's copy of {group.Name}'s key is now the key {take.Instance} holds. Join the instances that were refused again."
+            : $"The console's copy of {group.Name}'s key is already the key {take.Instance} holds; nothing changed.");
+        context.Data["server"] = group.Name;
+        context.Data["instance"] = take.Instance;
+        context.Data["changed"] = take.Changed;
+        return CliExit.Ok;
     }
 
     // ---- release ----
