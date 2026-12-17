@@ -15,6 +15,9 @@ public static class SecretKeys
     /// <summary>The folder the store keeps its files in, under the data directory.</summary>
     public static string StoreDirectory(string dataDirectory) => Path.Combine(dataDirectory, "secrets");
 
+    /// <summary>The folder of the store's key ring, <c>&lt;data&gt;/secrets/keys</c>.</summary>
+    public static string KeyRingDirectory(string dataDirectory) => Path.Combine(StoreDirectory(dataDirectory), "keys");
+
     /// <summary>
     /// The key source for a data directory: the key file the options (or <see cref="SecretKeyOptions.KeyFileVariable"/>) name, otherwise the key ring in <c>&lt;data&gt;/secrets/keys</c>,
     /// created with its first key on first use. On Windows pass the DPAPI protector from <c>DbDataKit.Secrets.Windows</c>; elsewhere the default (a restricted file) is the protection.
@@ -25,7 +28,7 @@ public static class SecretKeys
         var external = !string.IsNullOrWhiteSpace(options?.KeyFile) ? options!.KeyFile : environment(SecretKeyOptions.KeyFileVariable);
         if (!string.IsNullOrWhiteSpace(external)) return new ExternalKeyFile(external);
 
-        var ring = new KeyRing(Path.Combine(StoreDirectory(dataDirectory), "keys"), protector);
+        var ring = new KeyRing(KeyRingDirectory(dataDirectory), protector);
         ring.EnsureActiveKey();
         ring.VerifyAll();
         return ring;

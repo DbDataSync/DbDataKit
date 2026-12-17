@@ -24,6 +24,7 @@ public static class RecoveryConfigKinds
     public const string ConnectionsFolder = "connections-folder";
     public const string GatewaysList = "gateways-list";
     public const string StateSettings = "state-settings";
+    public const string Projects = "projects";
 
     /// <summary>Every kind, in the order the screen lists them.</summary>
     public static IReadOnlyList<RecoveryConfigKind> All { get; } =
@@ -44,6 +45,8 @@ public static class RecoveryConfigKinds
             "nothing; copy the Runner's volume."),
         new(GatewaysList, "The Gateways a Runner tells", "`gateways.json`: the Gateways it tells when a task wrote data.", false,
             "nothing; copy the Runner's volume."),
+        new(Projects, "The Workspace's projects", "each project as a git repository, and each workspace as a worktree of one. They are content, not settings, and a restore needs them.", false,
+            "each project's git history; push each project to a remote of your own."),
         new(StateSettings, "Settings kept in the state", "settings of the group kept in its state database, such as the outbound list and `require_signatures`.", false,
             "`state backup`."),
     ];

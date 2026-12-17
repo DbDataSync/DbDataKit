@@ -9,6 +9,7 @@ using DbDataKit.Outbound;
 using DbDataKit.State;
 using DbDataKit.State.Api;
 using DbDataKit.Web.Trust;
+using DbDataKit.Recovery;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
@@ -47,6 +48,37 @@ public static class WorkspaceServer
                 outbound: app.Services.GetRequiredService<OutboundGate>());
         }
         catch (ServerJoinException ex) { throw DbDataKit.Hosting.Startup.StartupStepException.JoinFailed(ex.Console, ex.Answer, ex.Message, ex); }
+    }
+
+    /// <summary>What this server's report of what restoring it depends on is built from (<c>GET /api/v1/recovery</c>).</summary>
+    private static DbDataKit.Recovery.RecoverySources RecoverySources(WorkspaceSettings settings, string instanceId, X509Certificate2 certificate, StateDatabase state, DbDataKit.Sandbox.SandboxServiceSettings sandbox)
+    {
+        var resolved = settings.State is null ? WorkspaceState.Resolve(settings.Directory) : null;
+        return new DbDataKit.Recovery.RecoverySources
+        {
+            Service = WorkspaceSettings.ServiceName,
+            Product = WorkspaceSettings.Product,
+            Version = Version,
+            InstanceId = instanceId,
+            DataFolder = settings.Directory,
+            Volume = settings.Volume,
+            SettingsFile = settings.ServerYaml,
+            Listen = [.. (settings.ListenAll.Count > 0 ? settings.ListenAll : [settings.Listen]).Select(u => u.ToString())],
+            Certificates = [new("its certificate", Path.Combine(settings.Volume, DbDataKit.Hosting.Certificates.DirectoryCertificate.PfxFileName), () => certificate)],
+            State = settings.State ?? resolved!.Settings,
+            StateFrom = settings.State is null ? resolved!.Sources.Connection.ToString() : $"file {settings.ServerYaml}",
+            StateDatabase = state,
+            RunsService = WorkspaceState.ServiceId,
+            Modules = [.. WorkspaceState.Modules.Select(m => m.Name)],
+            Configuration = () =>
+            [
+                new(DbDataKit.Recovery.RecoveryConfigKinds.Projects, "its projects and workspaces", [Path.Combine(settings.Volume, "projects"), Path.Combine(settings.Volume, "workspaces")]),
+                new(DbDataKit.Recovery.RecoveryConfigKinds.StateSettings, "its settings in the state", ["its state database"], Note: "the outbound list"),
+            ],
+            Bootstrap = [new("sandbox", $"launcher {sandbox.Socket}, root {sandbox.Root}, when it does not answer: {sandbox.Missing.ToString().ToLowerInvariant()}", "the sandbox: section of server.yaml")],
+            Environment = settings.Variables,
+            HostEndpoint = (settings.Variables ?? Environment.GetEnvironmentVariable)(DbDataKit.Secrets.Store.HostApiProtocol.VariableName),
+        };
     }
 
     public static WebApplication Build(WorkspaceSettings settings, X509Certificate2 certificate, Action<string> log)
@@ -141,6 +173,8 @@ public static class WorkspaceServer
             },
         });
         app.MapCertificateStatus(() => certificate);   // days left and subject, for the console's Monitoring (UI10)
+        // what restoring this server depends on: its folders, keys, configuration and state, for the console's restore screens
+        app.MapRecoveryReport(() => RecoverySources(settings, instanceId, certificate, state, sandbox));
         var store = new WorkspaceStore(state);
         var workspaces = new DbDataKit.Authoring.Workspaces(settings.Volume, TimeProvider.System);
         var kinds = StandardProjectKinds.Create(settings.BuildEngine ?? new InProcessBuildEngine(), new SyncPackageSettings(settings.SyncPlatform, DbDataSync.TaskRunner.Runner.ReplicationSetPackage.RuntimeRange(Version)),

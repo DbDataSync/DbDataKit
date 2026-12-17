@@ -59,14 +59,21 @@ public static class RecoveryReports
     {
         var keys = new List<RecoveryKey>();
         var underHost = sources.HostEndpoint is { Length: > 0 };
-        if (sources.SecretsFolder is { } secrets)
+        if (sources.KeyRing)
         {
-            var folder = Path.Combine(secrets, "keys");
-            var active = Directory.Exists(folder) ? new KeyRing(folder).DescribeActive() : null;
-            keys.Add(new RecoveryKey(RecoveryKeys.ServiceKeyRing, "the key ring of its secret store", folder, active?.Protection, active?.ActiveSince, null, underHost ? null : false,
-                active is null ? "The key ring has no active key, or its files cannot be read here."
-                : underHost ? "It opens only under a host that holds the same master key: the master key's export is its backup."
-                : "No backup of it is recorded: `secret key-backup <file>` writes one."));
+            var external = (sources.Environment ?? System.Environment.GetEnvironmentVariable)(SecretKeyOptions.KeyFileVariable);
+            if (!string.IsNullOrWhiteSpace(external))
+                keys.Add(new RecoveryKey(RecoveryKeys.ServiceKeyRing, "the key of its secret store", external, "a key file the platform gives", null, null, null,
+                    $"Named by {SecretKeyOptions.KeyFileVariable}: the platform keeps and backs it up."));
+            else
+            {
+                var folder = SecretKeys.KeyRingDirectory(sources.Volume);
+                var active = Directory.Exists(folder) ? new KeyRing(folder).DescribeActive() : null;
+                keys.Add(new RecoveryKey(RecoveryKeys.ServiceKeyRing, "the key ring of its secret store", folder, active?.Protection, active?.ActiveSince, null, underHost ? null : false,
+                    active is null ? "The key ring has no active key, or its files cannot be read here."
+                    : underHost ? "It opens only under a host that holds the same master key: the master key's export is its backup."
+                    : "Nothing here records a backup of it: `secret key-backup <file>` writes one."));
+            }
         }
 
         foreach (var certificate in sources.Certificates)

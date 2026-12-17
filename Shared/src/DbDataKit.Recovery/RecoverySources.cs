@@ -42,8 +42,11 @@ public sealed record RecoverySources
     /// <summary>The addresses it listens on.</summary>
     public IReadOnlyList<string> Listen { get; init; } = [];
 
-    /// <summary>The service's secret store folder (<c>&lt;volume&gt;/secrets</c>); its key ring is <c>keys/</c> in it.</summary>
-    public string? SecretsFolder { get; init; }
+    /// <summary>Whether the service keeps a secret store in its volume, whose key ring is <c>secrets/keys</c> there.</summary>
+    public bool KeyRing { get; init; } = true;
+
+    /// <summary>Reads an environment variable, such as the one that names a key file the platform gives; null reads the process's.</summary>
+    public Func<string, string?>? Environment { get; init; }
 
     /// <summary>The certificates it presents.</summary>
     public IReadOnlyList<RecoveryCertificate> Certificates { get; init; } = [];
