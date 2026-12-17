@@ -16,6 +16,15 @@ public static class ServerProducts
     /// <summary>The Workspace server (plan 22a GP31): projects and the git workspaces people author them in.</summary>
     public const string Workspace = "dbdatakit-workspace";
 
+    /// <summary>The ODBC proxy's 64-bit program, as it reports itself.</summary>
+    public static readonly string OdbcProxy64 = DbDataKit.Hosting.Startup.SuiteServices.OdbcProxy64.Program;
+
+    /// <summary>The ODBC proxy's 32-bit program, as it reports itself.</summary>
+    public static readonly string OdbcProxy32 = DbDataKit.Hosting.Startup.SuiteServices.OdbcProxy32.Program;
+
+    /// <summary>Whether <paramref name="product"/> is one of the ODBC proxy's two programs.</summary>
+    public static bool IsOdbcProxy(string? product) => product is not null && (product == OdbcProxy64 || product == OdbcProxy32);
+
     /// <summary>The products a server may announce itself as (the four services of the suite but the console itself).</summary>
     public static readonly IReadOnlyList<string> Announced = [Gateway, Runner, Workspace];
 
@@ -152,6 +161,22 @@ public static class ServerProducts
         new("GET", "api/v1/clients", ServerRole.Admin),                                                      // the paired server clients: the Workspace servers' publisher keys among them
     ];
 
+    /// <summary>
+    /// The calls of an ODBC proxy's management API that a console relays, with the role the proxy itself asks (<c>ProxySourcesApi</c> of the proxy): its status and sources for a viewer, a source's
+    /// change, removal and test, and the audit, for an administrator. Every other call of a proxy is not relayed, whoever signed in: the proxy holds logins, so its surface through the console is
+    /// exactly its screen's.
+    /// </summary>
+    public static readonly IReadOnlyList<RunnerRoute> OdbcProxyRoutes =
+    [
+        new("GET", "api/v1/status", ServerRole.Viewer),
+        new("GET", "api/v1/sources", ServerRole.Viewer),
+        new("GET", "api/v1/sources/{name}", ServerRole.Viewer),
+        new("PUT", "api/v1/sources/{name}", ServerRole.Admin),
+        new("DELETE", "api/v1/sources/{name}", ServerRole.Admin),
+        new("POST", "api/v1/sources/{name}/test", ServerRole.Admin),
+        new("GET", "api/v1/audit", ServerRole.Admin),
+    ];
+
     /// <summary>The row of <see cref="GatewayRoutes"/> that a call matches, or null (a call of a Gateway's screens that is not a publish call).</summary>
     public static RunnerRoute? GatewayRouteOf(string method, string path)
     {
@@ -161,7 +186,13 @@ public static class ServerProducts
 
     /// <summary>The row of the product's table that a call matches, for the products whose relay judges a call by the person's roles route by route: a runner's and, for its publish calls, a Gateway's.</summary>
     public static RunnerRoute? RouteOf(string? product, string method, string path) =>
-        product == Runner ? RunnerRouteOf(method, path) : product == Gateway ? GatewayRouteOf(method, path) : null;
+        product == Runner ? RunnerRouteOf(method, path) : product == Gateway ? GatewayRouteOf(method, path) : IsOdbcProxy(product) ? Match(OdbcProxyRoutes, method, path) : null;
+
+    private static RunnerRoute? Match(IReadOnlyList<RunnerRoute> table, string method, string path)
+    {
+        var route = path.Split('?', 2)[0];
+        return table.FirstOrDefault(r => r.Method.Equals(method, StringComparison.OrdinalIgnoreCase) && r.Route.IsMatch(route));
+    }
 
     /// <summary>The row of <see cref="RunnerRoutes"/> that a call matches, or null when a console does not relay that call to a runner.</summary>
     public static RunnerRoute? RunnerRouteOf(string method, string path)
@@ -171,10 +202,13 @@ public static class ServerProducts
     }
 
     /// <summary>
-    /// Whether the relay passes a call to a server of this product. Only a runner is limited: the rows of <see cref="RunnerRoutes"/>, each with the role the signed-in person must hold (the relay checks it and the runner checks it again).
+    /// Whether the relay passes a call to a server of this product. A runner, a Workspace server and an ODBC proxy are limited to their tables (<see cref="RunnerRoutes"/>, <see cref="WorkspaceRoutes"/>,
+    /// <see cref="OdbcProxyRoutes"/>), each row with the role the signed-in person must hold (the relay checks it and the server checks it again).
     /// </summary>
     public static bool Relayable(string? product, string method, string path) =>
-        product == Workspace ? RoleNeeded(product, method, path) is not null : product != Runner || RunnerRouteOf(method, path) is not null;
+        product == Workspace ? RoleNeeded(product, method, path) is not null
+        : IsOdbcProxy(product) ? Match(OdbcProxyRoutes, method, path) is not null
+        : product != Runner || RunnerRouteOf(method, path) is not null;
 
     /// <summary>
     /// The relay's table for a Workspace server, route by route: what a screen calls, and the role the call needs. Only these pass: a call this table does not name is refused whoever signed in. <c>{p}</c> is a project, <c>{id}</c> a workspace and
@@ -309,7 +343,9 @@ public static class ServerProducts
     }
 
     /// <summary>What the relay tells a person whose call it does not pass.</summary>
-    public static string RefusalFor(string? product, string name) => product == Workspace
+    public static string RefusalFor(string? product, string name) =>
+        IsOdbcProxy(product) ? $"{name} is an ODBC proxy: the console relays only its status, its sources (read, change, remove, test) and its audit."
+        : product == Workspace
         ? $"{name} is a Workspace server: the console relays only the calls its screens make (projects, workspaces and their files, changes, history, commit, push and merge, builds and previews). The console deploys a build, runs its tasks and reads a Gateway's catalog itself: POST /api/deploys, /api/deploys/{{id}}/..., /api/workspace-catalog/..."
         : $"{name} is a runner: the console relays only its management calls (status, instances, runs, tasks, packages and their life cycle).";
 
