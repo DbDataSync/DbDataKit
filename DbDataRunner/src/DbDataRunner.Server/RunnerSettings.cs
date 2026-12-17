@@ -42,9 +42,6 @@ public sealed record RunnerSettings(string Directory, Uri Listen)
     /// <summary>The connection string of a server engine; a <c>secret:</c> or <c>env:</c> reference in it is resolved when the state is opened: <c>DBDATAKIT_STATE_RUNNER_CONNECTION</c>, else <c>DBDATAKIT_STATE_CONNECTION</c>.</summary>
     public static string StateConnectionVariable => SuiteEnvironment.StateConnectionVariableOf(ServiceName);
 
-    /// <summary>The channels the runner serves, separated by commas; default <see cref="DefaultChannels"/>.</summary>
-    public const string ChannelsVariable = "DBDATAKIT_RUNNER_CHANNELS";
-
     /// <summary>The size cap of one uploaded file, in bytes (<see cref="RunnerPublishing.DefaultMaxArtifactBytes"/> when unset).</summary>
     public const string MaxArtifactBytesVariable = "DBDATAKIT_RUNNER_MAX_ARTIFACT_BYTES";
 
@@ -60,7 +57,8 @@ public sealed record RunnerSettings(string Directory, Uri Listen)
     /// </summary>
     public const string TaskEnvironmentVariable = "DBDATAKIT_RUNNER_TASK_ENVIRONMENT";
 
-    public static IReadOnlyList<string> DefaultChannels { get; } = ["prod", "dev"];
+    /// <summary>The channels a runner serves when the group's <c>runner.yaml</c> names none.</summary>
+    public static IReadOnlyList<string> DefaultChannels => RunnerGroupConfig.DefaultChannels;
 
     /// <summary>The state database's engine and connection: SQL Server or PostgreSQL. Nothing named is refused when the state is opened.</summary>
     public StateSettings State { get; init; } = new();
@@ -234,14 +232,14 @@ public sealed record RunnerSettings(string Directory, Uri Listen)
         return text;
     }
 
-    public static IReadOnlyList<string> ChannelsFrom(Func<string, string?>? environment, string? flag = null)
+    /// <summary>
+    /// The channels the group's <c>runner.yaml</c> names, in this runner's copy of the console's configuration under <paramref name="volume"/>
+    /// (<see cref="RunnerGroupConfig.Channels"/>). <paramref name="flag"/> is the <c>--channels</c> flag, which is no longer read: given, it stops the start naming the file.
+    /// </summary>
+    public static IReadOnlyList<string> ChannelsOf(string volume, string? flag = null)
     {
-        var text = flag ?? (environment ?? Environment.GetEnvironmentVariable)(ChannelsVariable);
-        if (string.IsNullOrWhiteSpace(text)) return DefaultChannels;
-        var channels = text.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Distinct(StringComparer.Ordinal).ToList();
-        foreach (var channel in channels)
-            if (!DbDataKit.Runner.PackageManifestValidator.NameRule.IsMatch(channel))
-                throw new ArgumentException($"'{channel}' is not a channel name: use 1 to 64 lowercase letters, digits, '-' or '_', starting with a letter or digit.");
-        return channels.Count == 0 ? DefaultChannels : channels;
+        if (flag is not null)
+            throw new ArgumentException($"--channels is no longer read: the runner's channels are the list `{RunnerGroupConfig.ChannelsKey}` of the group's {RunnerGroupConfig.FileName}, in its part of the console's configuration. Leave the flag out and start again.");
+        return RunnerGroupConfig.Channels(RunnerGroupConfig.Open(RunnerConfigCopyApi.Open(volume)));
     }
 }

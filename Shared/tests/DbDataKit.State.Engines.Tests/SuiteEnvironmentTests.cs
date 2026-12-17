@@ -135,6 +135,23 @@ public sealed class SuiteEnvironmentTests
         Assert.NotNull(SuiteEnvironment.OldNameProblem(Env((old, ""))));
     }
 
+    public static TheoryData<string> EveryMovedName => new(SuiteEnvironment.MovedNames.Select(o => o.Old));
+
+    [Theory]
+    [MemberData(nameof(EveryMovedName))]
+    public void A_variable_whose_setting_moved_into_the_configuration_stops_the_service_saying_where_the_setting_is_kept(string old)
+    {
+        var environment = Env((old, "prod,dev"));
+
+        var problem = SuiteEnvironment.OldNameProblem(environment);
+
+        Assert.NotNull(problem);
+        Assert.Contains(old, problem);
+        Assert.Contains("runner.yaml", problem);
+        Assert.Contains("no variable replaces it", problem);
+        Assert.Equal(problem, Assert.Throws<SuiteEnvironmentException>(() => SuiteEnvironment.RefuseOldNames(environment)).Message);
+    }
+
     [Fact]
     public void The_list_is_the_one_in_plan_33_and_no_old_name_is_also_a_new_one()
     {
@@ -149,7 +166,7 @@ public sealed class SuiteEnvironmentTests
             "DBDATAKIT_CONSOLE_URL", "DBDATAKIT_CONSOLE_ANNOUNCE_URL", "DBDATAKIT_CONSOLE_ANNOUNCE_LISTEN",
             "DBDATA_SECRETS_KEY_FILE", "DBDATA_SIGNING_KEY", "DBGATEWAY_PASSWORD", "DBGATEWAY_WORKER_SECRET",
             "DBDATA_UPGRADE_CHANNEL", "DBDATA_UPGRADE_MIRROR", "DBDATA_UPGRADE_REPO",
-            "DBDATARUNNER_CHANNELS", "DBDATARUNNER_GROUP", "DBDATARUNNER_MAX_ARTIFACT_BYTES", "DBDATARUNNER_ACTIVATION_MAX_WAIT_SECONDS", "DBDATARUNNER_TASK_ENVIRONMENT", "DBDATARUNNER_CLIENT_DIR",
+            "DBDATARUNNER_GROUP", "DBDATARUNNER_MAX_ARTIFACT_BYTES", "DBDATARUNNER_ACTIVATION_MAX_WAIT_SECONDS", "DBDATARUNNER_TASK_ENVIRONMENT", "DBDATARUNNER_CLIENT_DIR",
             "DBDATAGATEWAY_CLIENT_DIR", "DBDATASYNC_API_URL", "DBDATASYNC_RUNNER_TOKEN", "DBDATASYNC_STATE_ENDPOINT",
             "DBDATABUILD_ACTOR", "DBDATABUILD_CHECK_RESULTS", "DBDATABUILD_DUCKDB_CLOCK_OVERRIDES", "DBDATABUILD_POLYGLOT_PATH", "DBDATABUILD_STATEMENT_LOG_DIR",
         ];

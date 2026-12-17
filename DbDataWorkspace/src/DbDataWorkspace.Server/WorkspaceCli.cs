@@ -106,7 +106,7 @@ public static class WorkspaceCli
     {
         string Directory(CliArgs args) => Path.GetFullPath(args.Get("repo") ?? WorkspaceSettings.DefaultDirectory(environment));
         return OutboundCommand.Create(new OutboundCommandOptions(Program, ["repo"], "[--repo <server directory>]",
-            args => new GroupSettings(WorkspaceState.Open(Directory(args), environment: environment)),
+            args => new GroupOutboundList(new GroupSettings(WorkspaceState.Open(Directory(args), environment: environment))),
             (args, outcome, _) => DbDataKit.State.Api.StateAuditLog.Management(WorkspaceState.Open(Directory(args), environment: environment), WorkspaceState.ServiceId).Append(new AuditEntry(TimeProvider.System.GetUtcNow(), "", "", Environment.UserName, null, false,
                 OutboundCommand.SetVerb, "the outbound list", outcome, ""))));
     }

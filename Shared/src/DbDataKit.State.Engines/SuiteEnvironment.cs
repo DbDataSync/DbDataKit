@@ -163,7 +163,7 @@ public static class SuiteEnvironment
         foreach (var setting in new[] { "CHANNEL", "MIRROR", "REPO" })
             yield return new($"DBDATA_UPGRADE_{setting}", $"DBDATAKIT_UPGRADE_{setting}");
         // a setting of one service: DBDATAKIT_<SERVICE>_<NAME>
-        foreach (var setting in new[] { "CHANNELS", "GROUP", "MAX_ARTIFACT_BYTES", "ACTIVATION_MAX_WAIT_SECONDS", "TASK_ENVIRONMENT", "CLIENT_DIR" })
+        foreach (var setting in new[] { "GROUP", "MAX_ARTIFACT_BYTES", "ACTIVATION_MAX_WAIT_SECONDS", "TASK_ENVIRONMENT", "CLIENT_DIR" })
             yield return new($"DBDATARUNNER_{setting}", $"DBDATAKIT_RUNNER_{setting}");
         yield return new("DBDATAGATEWAY_CLIENT_DIR", "DBDATAKIT_GATEWAY_CLIENT_DIR");
         foreach (var setting in new[] { "API_URL", "RUNNER_TOKEN", "STATE_ENDPOINT" })
@@ -201,6 +201,19 @@ public static class SuiteEnvironment
     /// <summary>Every variable of an earlier release that is refused, with the one that replaces it. This is the one list.</summary>
     public static IReadOnlyList<OldName> OldNames { get; } = [.. OldNameList()];
 
+    /// <summary>A variable of an earlier release whose setting is no longer a variable at all, and where the setting is kept now.</summary>
+    public sealed record MovedName(string Old, string Where);
+
+    /// <summary>Every variable that is refused because its setting moved into the console's configuration. This is the one list.</summary>
+    public static IReadOnlyList<MovedName> MovedNames { get; } =
+    [
+        .. new[] { "DBDATARUNNER_CHANNELS", "DBDATAKIT_RUNNER_CHANNELS" }.Select(old =>
+            new MovedName(old, "the list `channels` of the Runner group's runner.yaml, in its part of the console's configuration")),
+    ];
+
+    private static string MovedMessage(string old, string where) =>
+        $"The environment variable {old} is no longer read: its setting is kept in {where}, and no variable replaces it. Unset {old} and start again.";
+
     private static string Message(string old, string replacement) =>
         $"The environment variable {old} is no longer read: it was renamed to {replacement}, and there is no alias for the old name. Set {replacement} (and unset {old}) and start again.";
 
@@ -216,6 +229,9 @@ public static class SuiteEnvironment
         foreach (var (old, replacement) in OldNames)
             if (environment(old) is not null)
                 return Message(old, replacement);
+        foreach (var (old, where) in MovedNames)
+            if (environment(old) is not null)
+                return MovedMessage(old, where);
         if (names is not null)
             foreach (var name in names().Order(StringComparer.Ordinal))
                 foreach (var rule in OldPrefixes)

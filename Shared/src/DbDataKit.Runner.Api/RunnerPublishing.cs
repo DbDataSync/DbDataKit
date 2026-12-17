@@ -73,9 +73,6 @@ public sealed partial class RunnerPublishing
     /// <summary>The administrator's requirement that a version reaches production only after a trial run (plan 27a IX16).</summary>
     public const string RequireTrialRunSetting = "require_trial_run";
 
-    /// <summary>The name the requirement was stored under before it was called a trial run; read when the new name has no value, and never written.</summary>
-    public const string FormerRequireTrialRunSetting = "require_sandbox_run";
-
     /// <summary>The default size cap of one uploaded file: 512 MiB.</summary>
     public const long DefaultMaxArtifactBytes = 512L * 1024 * 1024;
 
@@ -151,30 +148,33 @@ public sealed partial class RunnerPublishing
 
     // ---- settings
 
-    /// <summary>The administrator's setting: refuse a version that is not signed. Shared by the group (kept in the state).</summary>
-    public bool RequireSignatures => _settings.Get(RequireSignaturesSetting) == "true";
+    /// <summary>
+    /// The group's settings file in its copy of the console's configuration (<c>runner.yaml</c>, <see cref="RunnerGroupConfig"/>), which keeps
+    /// <c>require_signatures</c> and <c>require_trial_run</c>. Null for a runner that keeps no copy: both read false, and a change is refused.
+    /// </summary>
+    public DbDataKit.Web.Trust.GroupConfigFile? Config { get; init; }
+
+    private DbDataKit.Web.Trust.GroupConfigFile ConfigToChange() =>
+        Config ?? throw new RunnerPublishException(409, $"This runner keeps no copy of the console's configuration, where its settings are kept ({RunnerGroupConfig.FileName}).");
+
+    /// <summary>The administrator's setting: refuse a version that is not signed. Shared by the group (kept in <c>runner.yaml</c> of its copy of the console's configuration).</summary>
+    public bool RequireSignatures => Config?.Flag(RequireSignaturesSetting) ?? false;
 
     public void SetRequireSignatures(bool value, RunnerActor actor)
     {
-        var text = value ? "true" : "false";
-        var current = _settings.Get(RequireSignaturesSetting);
-        if (current is null) _settings.Put(RequireSignaturesSetting, text);
-        else if (current != text) _settings.Put(RequireSignaturesSetting, text, current);
+        ConfigToChange().SetFlag(RequireSignaturesSetting, value, value ? "Require signed versions" : "Stop requiring signed versions", RunnerGroupConfig.AuthorOf(actor));
         Record(SettingVerb, actor, "setting", RequireSignaturesSetting, AuditEvent.Ok, new { value });
     }
 
     /// <summary>
     /// The administrator's requirement (plan 27a IX16): a version is promoted to production (<c>activate</c> or <c>switch</c> on <c>prod</c>) only after it has had a <b>trial run</b>, a run that succeeded in a channel other than production, where its connection
-    /// slots are bound to the channel's own connections. Shared by the group, kept in the state, recorded with who and when in the audit. A <b>dry run</b> does not count: it changes nothing and proves only that the reads work.
+    /// slots are bound to the channel's own connections. Shared by the group, kept in <c>runner.yaml</c> of its copy of the console's configuration, recorded with who and when in the audit. A <b>dry run</b> does not count: it changes nothing and proves only that the reads work.
     /// </summary>
-    public bool RequireTrialRun => (_settings.Get(RequireTrialRunSetting) ?? _settings.Get(FormerRequireTrialRunSetting)) == "true";
+    public bool RequireTrialRun => Config?.Flag(RequireTrialRunSetting) ?? false;
 
     public void SetRequireTrialRun(bool value, RunnerActor actor)
     {
-        var text = value ? "true" : "false";
-        var current = _settings.Get(RequireTrialRunSetting);
-        if (current is null) _settings.Put(RequireTrialRunSetting, text);
-        else if (current != text) _settings.Put(RequireTrialRunSetting, text, current);
+        ConfigToChange().SetFlag(RequireTrialRunSetting, value, value ? "Require a trial run before production" : "Stop requiring a trial run before production", RunnerGroupConfig.AuthorOf(actor));
         Record(SettingVerb, actor, "setting", RequireTrialRunSetting, AuditEvent.Ok, new { value });
     }
 

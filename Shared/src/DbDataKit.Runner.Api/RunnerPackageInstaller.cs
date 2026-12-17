@@ -17,9 +17,10 @@ public static class RunnerPackageInstaller
     /// <summary>
     /// The development path: reads the manifest file and the files of <paramref name="directory"/> and publishes them to this runner's own state through the same service layer the publish API uses
     /// (<see cref="RunnerPublishing"/>), served at once on <paramref name="channel"/>, in process and without HTTP or pairing. Installing the same content again changes nothing.
-    /// Throws <see cref="PackageInstallException"/> for what is wrong with the manifest or the files.
+    /// Throws <see cref="PackageInstallException"/> for what is wrong with the manifest or the files. <paramref name="config"/> is the group's settings file
+    /// (<see cref="RunnerGroupConfig"/>), whose rules (signatures, trial runs) the install follows; without it none is required.
     /// </summary>
-    public static PackageInstalled Install(StateDatabase state, string manifestPath, string directory, string channel, string by)
+    public static PackageInstalled Install(StateDatabase state, string manifestPath, string directory, string channel, string by, DbDataKit.Web.Trust.GroupConfigFile? config = null)
     {
         if (!File.Exists(manifestPath)) throw new PackageInstallException($"The manifest '{manifestPath}' does not exist.");
         if (!Directory.Exists(directory)) throw new PackageInstallException($"The package directory '{directory}' does not exist.");
@@ -30,7 +31,7 @@ public static class RunnerPackageInstaller
         if (!load.Ok) throw new PackageInstallException(string.Join(Environment.NewLine, load.Diagnostics.Where(d => d.Severity == ConfigSeverity.Error).Select(d => d.ToString())));
         var manifest = load.Manifest!;
 
-        var service = new RunnerPublishing(state);
+        var service = new RunnerPublishing(state) { Config = config };
         var actor = new RunnerActor(by, by, "command");
         var manifestFile = Path.GetFullPath(manifestPath);
         var files = new List<PublishFile>();
