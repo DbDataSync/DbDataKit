@@ -19,6 +19,7 @@
     <ProjectReference Include="..\..\..\DbDataStore\src\DbDataStore.Server\DbDataStore.Server.csproj" />   <!-- the dbdatastore runtime, installed on a real runner (plan 33 SC24) -->
     <ProjectReference Include="..\..\..\DbDataWorkspace\src\DbDataWorkspace.Server\DbDataWorkspace.Server.csproj" />   <!-- a real Workspace server in this process: the trace across the relay (plan 22a GP29) -->
     <ProjectReference Include="..\..\..\DbDataGateway\src\DbDataGateway.Core\DbDataGateway.Core.csproj" />   <!-- the Flight client (a library; the Gateway itself is still the program) -->
+    <ProjectReference Include="..\..\..\DbDataOdbcProxy\src\DbDataOdbcProxy\DbDataOdbcProxy.csproj" />   <!-- an ODBC proxy in this process, publishing its sources through the console's relay -->
     <DbDataKitReference Include="Secrets" />
     <DbDataKitReference Include="Testing.Ports" />
     <DbDataKitReference Include="Testing.State" />

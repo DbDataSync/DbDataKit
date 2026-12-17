@@ -76,7 +76,7 @@ public sealed class ProxyRig : IAsyncDisposable
     };
 
     /// <summary>Starts a proxy that serves <c>sales</c> (a table <c>orders</c> of <paramref name="rows"/> rows), <c>hr</c>, <c>writable</c> (not read-only) and <paramref name="extra"/>.</summary>
-    public static async Task<ProxyRig> StartAsync(int rows = 20000, OdbcProxySource? extra = null)
+    public static async Task<ProxyRig> StartAsync(int rows = 20000, OdbcProxySource? extra = null, IOdbcProxyAudit? audit = null)
     {
         var folder = Directory.CreateTempSubdirectory("dbdatakit-odbcproxy-").FullName;
         var sales = Path.Combine(folder, "sales.duckdb");
@@ -103,7 +103,7 @@ public sealed class ProxyRig : IAsyncDisposable
         var builder = WebApplication.CreateSlimBuilder();
         builder.Logging.ClearProviders();
         builder.WebHost.ConfigureKestrel(k => OdbcProxyListener.Listen(k, 0, certificate, IPAddress.Loopback));
-        builder.Services.AddOdbcProxy(new OdbcProxyGrantValidator(ProxyId, consoles), sources);
+        builder.Services.AddOdbcProxy(new OdbcProxyGrantValidator(ProxyId, consoles), sources, new OdbcProxyServerOptions { Audit = audit });
         var app = builder.Build();
         app.MapOdbcProxy();
         await app.StartAsync();
@@ -117,8 +117,8 @@ public sealed class ProxyRig : IAsyncDisposable
         Issuer.Issue(new OdbcProxyGrantRequest(proxy, Group, source, OdbcProxyGrant.Fingerprint(holder ?? GroupCertificate)), lifetime ?? TimeSpan.FromDays(30));
 
     /// <summary>The group's connection to a source with a credential for it.</summary>
-    public OdbcProxyConnection Connect(string source, string? grant = null, string? compression = null) =>
-        new(Endpoint, source, GroupCertificate, grant ?? Grant(source), compression);
+    public OdbcProxyConnection Connect(string source, string? grant = null, string? compression = null, string? onBehalfOf = null) =>
+        new(Endpoint, source, GroupCertificate, grant ?? Grant(source), compression, onBehalfOf);
 
     public async ValueTask DisposeAsync()
     {
