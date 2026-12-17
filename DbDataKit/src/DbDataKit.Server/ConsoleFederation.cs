@@ -1,5 +1,4 @@
 using DbDataKit.Identity;
-using DbDataKit.State;
 using DbDataKit.Web.Auth;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
@@ -9,17 +8,26 @@ using Microsoft.AspNetCore.Routing;
 namespace DbDataKit.Server;
 
 /// <summary>
-/// Sign-in through an identity home (plan 13a U14): the person is sent to the home, comes back with a code, and gets this console's ordinary session as the user the home names. The console keeps no password or passkey
-/// for them, so the same person is the same user id here as in every other console, and in the audit of every server they reach.
+/// Sign-in through the identity home (<see cref="ConsoleHome"/>): the person is sent to the home, comes back with a code, and gets a console session as the person the home names. The console
+/// keeps no password or passkey for them and no account, so the same person is the same user id here and in the audit of every server they reach.
+/// Design: Shared/src/DbDataKit.Identity/README.md#how-a-console-signs-people-in
 /// </summary>
 public static class ConsoleFederation
 {
-    public const string SignInPath = "/api/identity/sign-in", CallbackPath = "/api/identity/callback";
+    public const string SignInPath = "/api/identity/sign-in", CallbackPath = "/api/identity/callback", HomePath = "/api/identity/home";
+
+    private const string NoHome = "This console has no identity home yet: it signs people in through the identity home of a Gateway that joins it. Join a Gateway to it, or sign in with a passkey of this console.";
 
     public static IEndpointRouteBuilder MapFederation(this IEndpointRouteBuilder app)
     {
-        app.MapGet(SignInPath, async (HttpContext context, OpenIdClient client) =>
+        // which home the console signs people in through, for the Users screen, which edits the home's people through the relay to its Gateway
+        app.MapGet(HomePath, (ConsoleHome home) => home.Record is { } record
+            ? Results.Json(new { server = record.Server, issuer = record.Issuer.AbsoluteUri, app = record.AppId })
+            : Results.Json(new { error = NoHome }, statusCode: StatusCodes.Status404NotFound)).RequireAuthorization(DbDataKit.Web.Auth.Policies.Viewer);
+
+        app.MapGet(SignInPath, async (HttpContext context, ConsoleHome home) =>
         {
+            if (home.Client is not { } client) return Results.Text(NoHome, "text/plain", statusCode: StatusCodes.Status404NotFound);
             // Only a path of this console may be returned to: anything else would make this an open redirect.
             var returnUrl = context.Request.Query["returnUrl"].FirstOrDefault();
             if (returnUrl is not { Length: > 0 } || !returnUrl.StartsWith('/') || returnUrl.StartsWith("//") || returnUrl.Contains('\\')) returnUrl = "/";
@@ -27,16 +35,16 @@ public static class ConsoleFederation
             catch (OpenIdClientException e) { return Results.Text(e.Message, "text/plain", statusCode: StatusCodes.Status502BadGateway); }
         }).AllowAnonymous();
 
-        app.MapGet(CallbackPath, async (HttpContext context, OpenIdClient client, FederatedUsers federated, ISessionStore sessions, AuthOptions options) =>
+        app.MapGet(CallbackPath, async (HttpContext context, ConsoleHome home, FederatedUsers federated, AuthOptions options) =>
         {
+            if (home.Client is not { } client || home.Record is not { } record) return Results.Text(NoHome, "text/plain", statusCode: StatusCodes.Status404NotFound);
             var q = context.Request.Query;
             try
             {
                 var (identity, returnUrl, grant) = await client.CompleteAsync(q["state"], q["code"], q["error"], context.RequestAborted);
-                if (federated.SignIn(identity) is not { Enabled: true } user)
+                if (federated.SignIn(identity, record.AppId) is not { } user)
                     return Results.Text("You are signed in to the identity home, but it gives you no access to this console.", "text/plain", statusCode: StatusCodes.Status403Forbidden);
-                var session = sessions.Create(user.Id);
-                federated.Remember(session.Id, user.Id, grant);
+                var session = federated.Start(user.Id, grant);
                 context.Response.Cookies.Append(options.CookieName, session.Id, new CookieOptions
                 {
                     HttpOnly = true,
@@ -49,8 +57,6 @@ public static class ConsoleFederation
                 return Results.Redirect(returnUrl ?? "/");
             }
             catch (OpenIdClientException e) { return Results.Text(e.Message, "text/plain", statusCode: StatusCodes.Status400BadRequest); }
-            // the person's verified address is another account's: nobody is signed in and nothing is merged
-            catch (AccountConflictException e) { return Results.Text(e.Message, "text/plain", statusCode: StatusCodes.Status409Conflict); }
         }).AllowAnonymous();
         return app;
     }
@@ -62,14 +68,15 @@ public static class ConsoleFederation
     public static IApplicationBuilder UseFederationRefresh(this IApplicationBuilder app) => app.Use(async (context, next) =>
     {
         var options = context.RequestServices.GetRequiredService<AuthOptions>();
-        if (context.Request.Cookies[options.CookieName] is { Length: > 0 } sessionId && !context.Request.Path.Equals("/api/auth/sign-out", StringComparison.OrdinalIgnoreCase))
-            await context.RequestServices.GetRequiredService<FederatedUsers>().RefreshAsync(context.RequestServices.GetRequiredService<OpenIdClient>(), sessionId, context.RequestAborted);
+        if (context.Request.Cookies[options.CookieName] is { Length: > 0 } sessionId && !context.Request.Path.Equals("/api/auth/sign-out", StringComparison.OrdinalIgnoreCase)
+            && context.RequestServices.GetRequiredService<ConsoleHome>() is { Client: { } client, Record: { } record })
+            await context.RequestServices.GetRequiredService<FederatedUsers>().RefreshAsync(client, sessionId, context.RequestAborted, record.AppId);
         await next();
     });
 }
 
-/// <summary>Signing out of a console that has an identity home ends the person's session at the home too: the browser is sent to the home's end-session endpoint (OpenID Connect RP-Initiated Logout), which brings it back.</summary>
-public sealed class FederationSignOut(FederatedUsers federated, OpenIdClient client) : ISignOutHandler
+/// <summary>Signing out of a console ends the person's session at the identity home too, when the session came from there: the browser is sent to the home's end-session endpoint (OpenID Connect RP-Initiated Logout), which brings it back.</summary>
+public sealed class FederationSignOut(FederatedUsers federated, ConsoleHome home) : ISignOutHandler
 {
-    public Task<string?> SignedOutAsync(string sessionId, CancellationToken ct) => federated.SignOutAsync(client, sessionId, ct);
+    public Task<string?> SignedOutAsync(string sessionId, CancellationToken ct) => federated.SignOutAsync(home.Client, sessionId, ct);
 }

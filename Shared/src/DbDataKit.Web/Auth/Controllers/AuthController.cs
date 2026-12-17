@@ -47,7 +47,7 @@ public sealed class AuthController(
         if (passkeys.Enabled)
             methods.Add("passkeys");
         // ways in a host adds of its own (a console that signs people in through an identity home says "identity-home")
-        methods.AddRange(otherMethods.Select(m => m.Name));
+        methods.AddRange(otherMethods.Where(m => m.Offered?.Invoke() ?? true).Select(m => m.Name));
 
         return Ok(new AuthStatus(
             // A real signed-in user has an id; a network-trust fallback grant (phase 164's
@@ -113,10 +113,10 @@ public sealed class AuthController(
         string? redirectTo = null;
         if (Request.Cookies[options.CookieName] is { } sessionId)
         {
-            sessions.Delete(sessionId);
-            // a console with an identity home has it end the person's session there too: the answer then says where to send the browser
+            // a console with an identity home has it end the person's session there too, which it reads from the session before it goes: the answer then says where to send the browser
             foreach (var handler in signOutHandlers)
                 redirectTo ??= await handler.SignedOutAsync(sessionId, ct);
+            sessions.Delete(sessionId);
         }
 
         Response.Cookies.Delete(options.CookieName);

@@ -10,7 +10,14 @@ namespace DbDataKit.State;
 /// <param name="Email">The address the administrator invited the person at (plan 13a U16); it becomes the new account's verified address. Null for an invitation to an existing user, and for the first-run invitation, which nobody made.</param>
 public sealed record InviteRecord(
     string Id, UserRole Role, string? UserId, string? CreatedByUserId,
-    DateTimeOffset CreatedAtUtc, DateTimeOffset ExpiresAtUtc, DateTimeOffset? RedeemedAtUtc, string? Email = null);
+    DateTimeOffset CreatedAtUtc, DateTimeOffset ExpiresAtUtc, DateTimeOffset? RedeemedAtUtc, string? Email = null)
+{
+    /// <summary>What the account an identity home's invitation makes is given when it is redeemed: roles in an app or on a server (<see cref="InviteGrant"/>). Empty for every other invitation.</summary>
+    public IReadOnlyList<InviteGrant> Grants { get; init; } = [];
+}
+
+/// <summary>Roles an invitation gives the account it makes: in an app (<c>App</c>, such as <c>console</c>) or on a server (<c>Server</c>, its instance id), one of the two.</summary>
+public sealed record InviteGrant(string? App, string? Server, IReadOnlyList<string> Roles);
 
 /// <summary>A freshly minted invite. The code is returned **once** and never stored — see
 /// <see cref="InviteStore"/>.</summary>

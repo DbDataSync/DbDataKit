@@ -260,8 +260,13 @@ public static class IdentityModule
             CREATE UNIQUE INDEX {index:attribute_mapping_by_slot} ON {table:attribute_mapping}(slot);
             CREATE INDEX {index:attribute_mapping_by_group} ON {table:attribute_mapping}(source, external_key);
             """,
+            """
+            -- What an invitation of the identity home gives the account it makes when it is redeemed: a JSON list of roles in an app or on a server ([{"App":"console","Server":null,"Roles":["admin"]}]).
+            -- Null for an invitation that gives nothing beyond its role.
+            ALTER TABLE {table:invite} {{addcolumn}} grants {{text}} NULL;
+            """,
         ],
-        // version 7 only adds a table that the code of version 6 never reads, and the claim it feeds is additive: an instance of the previous version still works with it
+        // version 8 only adds a nullable column that the code of version 7 never reads: an instance of the previous version still works with it
         compatibleWithPrevious: 1,
         retention:
         [

@@ -29,7 +29,7 @@ public sealed record ManagementResult(int Status, JsonNode Body)
 /// </list>
 /// A secret is never part of an answer: the settings are shown the way <c>config show</c> shows them, and the sentinel test puts a value in every place a secret can be and looks for it in every answer.
 /// </summary>
-public sealed partial class GatewayManagement(IConfigurationRoot configuration, string configDirectory, string instanceId, string version, GatewayDataSources? dataSources = null, GatewayIdentities? identities = null, GatewayActivity? activity = null, GatewayCertificate? certificate = null, DbDataKit.Config.Git.GitCommitService? git = null, GatewaySecrets? secrets = null, IPairingCodeStore? pairingCodes = null, GatewaySemanticModels? semanticModels = null, Func<IReadOnlyList<PairedClient>>? pairedClients = null, DbDataKit.Identity.IdentityAdminApi? identityAdmin = null, GatewayEntityModels? entityModels = null, DbDataKit.State.Api.StateManagement? stateApi = null, GatewayApps? apps = null, GatewayViewsManagement? views = null, IAuditLog? audit = null, GatewayServerSettings? serverSettings = null, GatewayUserQueries? userQueries = null, GatewaySemanticRuns? semanticRuns = null, GatewayLineage? lineage = null, GatewayDefinitionsManagement? definitions = null, GatewayCacheManagement? cache = null, GatewayExportManagement? export = null, GatewayAccessManagement? accessKeys = null, GatewayHostNamesManagement? hostNames = null, GatewayKerberosAccounts? kerberos = null)
+public sealed partial class GatewayManagement(IConfigurationRoot configuration, string configDirectory, string instanceId, string version, GatewayDataSources? dataSources = null, GatewayIdentities? identities = null, GatewayActivity? activity = null, GatewayCertificate? certificate = null, DbDataKit.Config.Git.GitCommitService? git = null, GatewaySecrets? secrets = null, IPairingCodeStore? pairingCodes = null, GatewaySemanticModels? semanticModels = null, Func<IReadOnlyList<PairedClient>>? pairedClients = null, DbDataKit.Identity.IdentityAdminApi? identityAdmin = null, GatewayEntityModels? entityModels = null, DbDataKit.State.Api.StateManagement? stateApi = null, GatewayApps? apps = null, GatewayViewsManagement? views = null, IAuditLog? audit = null, GatewayServerSettings? serverSettings = null, GatewayUserQueries? userQueries = null, GatewaySemanticRuns? semanticRuns = null, GatewayLineage? lineage = null, GatewayDefinitionsManagement? definitions = null, GatewayCacheManagement? cache = null, GatewayExportManagement? export = null, GatewayAccessManagement? accessKeys = null, GatewayHostNamesManagement? hostNames = null, GatewayKerberosAccounts? kerberos = null, Func<JsonObject>? identityHome = null)
 {
     /// <summary>The Gateway's lineage graph as the cache maps a data change to what it serves (24a UC13); null when the lineage is not wired.</summary>
     public DbDataKit.Lineage.LineageGraph? BuildLineage() => lineage?.Build(readers: false, out _);
@@ -89,10 +89,14 @@ public sealed partial class GatewayManagement(IConfigurationRoot configuration, 
         if (method == "GET" && route.StartsWith(Prefix + "/config/history/", StringComparison.Ordinal))
             return caller.Holds(ServerRole.Admin) ? Commit(route[(Prefix + "/config/history/").Length..]) : Denied(ServerRole.Admin);
 
+        // where a console sends people to sign in, and reaches the home itself: what the console records when it signs people in through this home
+        // Design: Shared/src/DbDataKit.Identity/README.md#how-a-console-signs-people-in
+        if (route == DbDataKit.Identity.IdentityAdminApi.Prefix + "/home" && method == "GET")
+            return identityHome is null ? ManagementResult.Problem(404, "This gateway serves no identity home: it serves no https (tls.mode is none).") : ManagementResult.Ok(identityHome());
         if (route == DbDataKit.Identity.IdentityAdminApi.Prefix || route.StartsWith(DbDataKit.Identity.IdentityAdminApi.Prefix + "/", StringComparison.Ordinal))
         {
             // the identity home this gateway serves (13a U21): only when its identity module is on
-            if (identityAdmin is null) return ManagementResult.Problem(404, "This gateway serves no identity home (identity.enabled is off).");
+            if (identityAdmin is null) return ManagementResult.Problem(404, "This gateway serves no identity home: it serves no https (tls.mode is none).");
             JsonNode? json;
             try { json = string.IsNullOrWhiteSpace(body) ? null : JsonNode.Parse(body); }
             catch (JsonException) { return ManagementResult.Problem(400, "The body is not JSON."); }

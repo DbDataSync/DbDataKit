@@ -281,10 +281,10 @@ public sealed class GatewayConfigValidator(IReadOnlyList<string>? sourcesWithout
 
     private static void ValidateIdentity(GatewayOptions o, IConfigValidationContext cx)
     {
+        if (o.Identity.Enabled is not null)
+            cx.Error("Identity.Enabled", "`identity.enabled` is not a setting any more: the identity home is on in every Gateway that serves https.", "Remove the line.");
         if (!GatewayModules.Has(o, GatewayModules.Identity)) return;
         ParseListen(cx, "Identity.Listen", o.Identity.Listen);
-        if (o.Tls.Mode == TlsMode.None)
-            cx.Error("Identity.Enabled", "The identity home is https only (a passkey needs a secure origin), and `Tls.Mode` is None.", "Use SelfSigned, File or Store, or leave the identity home off.");
         var entra = o.Identity.Entra;
         if (!string.IsNullOrWhiteSpace(entra.Authority))
         {
