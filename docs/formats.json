@@ -462,6 +462,24 @@
       "files": [ { "path": "Shared/src/DbDataKit.Kerberos/KerberosAccount.cs", "sha256": null } ]
     },
     {
+      "id": "runner-group",
+      "title": "A Runner group's settings (runner.yaml in the Runner's part of the console's configuration, schema: runner/N)",
+      "current": 1,
+      "previous": 1,
+      "status": "open",
+      "note": "read and written by RunnerGroupConfig over GroupConfigFile (DbDataKit.Web): channels, outbound, require_signatures, require_trial_run; strict (an unknown key, a flag that is not true or false, a list that is not a list fail naming the file and the line). Kept in servers/<instance id>/runner.yaml of the console's repository and in the Runner's local copy. Design: DbDataRunner/README.md#the-groups-settings",
+      "version_source": {
+        "file": "Shared/src/DbDataKit.Runner.Api/RunnerGroupConfig.cs",
+        "pattern": "public const string Format = \"runner/(\\d+)\";"
+      },
+      "files": [
+        {
+          "path": "Shared/src/DbDataKit.Runner.Api/RunnerGroupConfig.cs",
+          "sha256": null
+        }
+      ]
+    },
+    {
       "id": "config-copy",
       "title": "A server's local copy of its part of the console's configuration (.config-copy.json beside the files, format: config-copy/N)",
       "current": 1,

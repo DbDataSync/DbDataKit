@@ -110,7 +110,7 @@ public sealed class ConsoleTrustTests : IAsyncLifetime
         Assert.Equal("verified", (string?)answer!["signature"]);
         var stored = new DefinitionStore(runner.State).Get(RunnerPublishing.Kind, "sample", 1)!;
         Assert.Equal(key.Fingerprint, stored.Signer);
-        Assert.Null(RunnerVersionGate.Create(runner.State)(stored));
+        Assert.Null(RunnerVersionGate.Create(runner.State, runner.Publishing.Config)(stored));
 
         // the same version signed with another key is refused: the group trusts the console's key, not any key
         using var forged = await relay.SendAsAsync(instance, person.Id, person.DisplayName, UserRole.Admin, HttpMethod.Put, "api/v1/definitions/integration/other",

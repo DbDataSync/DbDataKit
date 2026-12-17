@@ -99,7 +99,9 @@ public sealed class GroupConfigFile
         lock (_lock)
         {
             var current = Read();
-            if (Same(current.GetValueOrDefault(key), value) && current.ContainsKey(key) == (value is not null)) return;
+            // an absent flag is false, so setting false where the line is absent changes nothing
+            var held = current.GetValueOrDefault(key);
+            if (value is bool flag ? (held as bool? ?? false) == flag : Same(held, value)) return;
             var text = File.Exists(FilePath) ? File.ReadAllText(FilePath) : $"{SchemaKey}: {Format}\n";
             // a list is written whole: the old value, a block or a flow list, goes first
             if (current.ContainsKey(key) && yaml is not null && value is not bool)

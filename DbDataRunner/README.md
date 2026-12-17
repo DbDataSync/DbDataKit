@@ -3,7 +3,7 @@
 The runner: it schedules and runs the tasks of published packages, each in a process of its own, with retries, time and memory limits, a run history, logs and the progress a task keeps between runs. A package is a manifest (`package/1`: its tasks, schedules, inputs and limits) and its code; the first kind it runs is a compiled .NET project, started through the task host. This is the runner's host: the engine is the library `DbDataKit.Runner` (its README has the rules the engine keeps), the host adds a management API a console pairs with, its own state database, the publish API and its command line. Groups of runners share one state database; the console hosts a copy of the engine too (below).
 
 ```
-dbdatakit-runner server run [--repo <server directory>] [--listen https://127.0.0.1:7840] [--channels prod,dev] [--group main]
+dbdatakit-runner server run [--repo <server directory>] [--listen https://127.0.0.1:7840] [--group main]
 dbdatakit-runner server pair --max-role <roles> [--repo <server directory>]
 dbdatakit-runner pair --host <console address> --token <token|-> --console-thumbprint sha256:<hex> [--address <https address>] [--repo <server directory>] [--no-restart]   # the command the console prints (dbdatakit-console setup invite): joins it at the next start; `--no-restart` leaves the installed service running
 dbdatakit-runner server clients | unpair <client> [--repo <server directory>]
@@ -104,7 +104,7 @@ cafe in dev: source -> cafe_source, target -> cafe_target.
 $ dbdatakit-runner package install package/package.yaml package/files --channel dev
 ```
 
-The runner serves the channels `prod` and `dev` by default (`--channels`, or `DBDATAKIT_RUNNER_CHANNELS`, to change that); a task on another channel is stored but not scheduled.
+The runner serves the channels its group's `runner.yaml` lists, `prod` and `dev` when it lists none ([The group's settings](#the-groups-settings)); a task on another channel is stored but not scheduled.
 
 ## What is served
 
@@ -276,9 +276,49 @@ task's connections reach `runner.sock` through the launcher's relay in the conta
 reach Windows ([docs/sandbox.md](../docs/sandbox.md#the-runs-one-channel-on-windows)). wslc is for development and test installs; run production
 Runners on Linux.
 
+## The group's settings
+
+A Runner group's settings are in one file, `runner.yaml`, in the Runner's part of the console's configuration. The console's repository keeps it in
+`servers/<instance id>/runner.yaml`, beside the Runner's `connections/` folder, and sends it to the Runner with them
+([The servers' configuration](../DbDataKit/README.md#the-servers-configuration)). Each instance keeps it in its copy, in its volume, and reads it from
+there, so it applies the settings while the console is down. Nothing of it is read from the state database.
+
+```yaml
+schema: runner/1
+channels: [prod, test, dev]
+outbound: ["https://gateway.internal:8443", "tcp://sql01.internal:1433"]
+require_signatures: true
+require_trial_run: true
+```
+
+| Setting | What it does | Absent |
+| --- | --- | --- |
+| `channels` | the channels the Runner schedules tasks for; read when the Runner starts, so a change applies at its next start | `prod` and `dev` |
+| `outbound` | the group's outbound list ([Where the Runner connects](#where-the-runner-connects)) | the Runner connects anywhere |
+| `require_signatures` | a version that is not signed by a key the group trusts is refused ([Publishing packages](#publishing-packages)) | `false` |
+| `require_trial_run` | `activate` and `switch` on `prod` need a trial run of the version first ([What is served](#what-is-served)) | `false` |
+
+A person changes a setting in one of three places:
+
+- In the console's repository: the console commits the change and sends the file to the Runner, which checks it and puts it in place.
+- On the Runner, through the console's screens or the Runner's API: the Runner writes the file, keeps its comments, and records the change in the
+  person's name. The console commits it at its next pass, so the history shows `runners-eu: Require signed versions` by Ana.
+- At the Runner's command line (`outbound set`, `package require-signatures on`): the same, in the name of the person at the machine.
+
+A file that does not read stops the Runner at start and fails each read of a setting, naming the file and the line. Three examples: a line
+`require_signatures: yes` (a flag is `true` or `false`), a key `runner/1` does not have, and a channel name with capital letters. The console's copy
+of a file like that is refused by the Runner when it is sent, with the same message, and the Runner keeps the file it had.
+
+The flag `--channels` and the variable `DBDATAKIT_RUNNER_CHANNELS` are not read: given, they stop the start, naming `runner.yaml`. A setting an
+earlier release kept in the group's state (`outbound-list`, `require_signatures`, `require_trial_run`, `require_sandbox_run`) is removed from the
+state when the Runner starts. The log says its value and that it is set in `runner.yaml` now; set it again there.
+
+The group's name stays a setting of each instance (`--group`, or `DBDATAKIT_RUNNER_GROUP`): it says which state database rows are the group's, so it
+is known before the copy is read.
+
 ## Where the Runner connects
 
-A Runner group has one outbound list: the places the Runner server's own process may connect to. The list is kept in the group's state, so every instance of the group checks the same list. An administrator edits it in the console, on the Runner's Packages page (the card **Outbound list**), or with a command for a scripted install:
+A Runner group has one outbound list: the places the Runner server's own process may connect to. The list is the `outbound` setting of the group's `runner.yaml`, so every instance of the group checks the same list. An administrator edits it in the console, on the Runner's Packages page (the card **Outbound list**), or with a command for a scripted install:
 
 ```
 dbdatakit-runner outbound set https://gateway.internal:8443 tcp://sql01.internal:1433
@@ -292,11 +332,11 @@ dbdatakit-runner outbound clear           # no list: the server connects anywher
 - The list names destinations: the server connects only to them and to the destinations it adds itself. A call to any other address fails before it connects. The server logs a warning and writes an entry to its audit with the verb `outbound.refused`, the host and port as the target, and the operation in the detail (for example `gateway.notify`). The entry never holds the address's path, query or login.
 - An entry that is not valid is refused with a message naming it, and nothing is stored.
 
-A change is used at once by the instance that saved it. Each instance reads the group's list again every 10 seconds, so the other instances use it within that time. `outbound_refresh_seconds` in `server.yaml` changes the interval: a whole number of seconds from 1 to 3600 (`outbound_refresh_seconds: 30`). Any other value stops the start and names the file and the line.
+A change is used at once by the instance that saved it. Each instance reads the group's list again every 10 seconds, so it uses a list the console sends within that time. `outbound_refresh_seconds` in `server.yaml` changes the interval: a whole number of seconds from 1 to 3600 (`outbound_refresh_seconds: 30`). Any other value stops the start and names the file and the line.
 
-The list is kept in the `setting` table of the state's `trust` module, the table that holds the group's other settings, as one JSON value named `outbound-list`: `{"entries": ["https://gateway.internal:8443"]}`. A group with no row has no list. Each change is audited as `outbound.set`, by the person on the screen or, for the command, the person at the machine. The full form of an entry is in [`DbDataKit.Outbound`](../Shared/src/DbDataKit.Outbound/README.md).
+A `runner.yaml` with no `outbound` line has no list; `outbound: []` is an empty list. Each change made on the Runner is audited as `outbound.set`, by the person on the screen or, for the command, the person at the machine. The full form of an entry is in [`DbDataKit.Outbound`](../Shared/src/DbDataKit.Outbound/README.md).
 
-The list is not read from `server.yaml`. A `server.yaml` that still has an `outbound:` line stops the start, and the message says where the list is edited now; remove the line after setting the list with `outbound set`.
+The list is not read from `server.yaml`. A `server.yaml` that still has an `outbound:` line stops the start, and the message says where the list is edited now; remove the line after setting the list in `runner.yaml` or with `outbound set`.
 
 The list covers these connections of the server's own process:
 

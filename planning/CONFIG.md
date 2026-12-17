@@ -30,7 +30,7 @@ console, and the value lives only in the stores of the groups that use it.
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
 | CONFIG-2 | The console's screens of what restoring the suite depends on, one per area: **Bootstrap** (each machine's host settings, state section, sandbox settings, ports, the folders and volumes it uses), **Keys and certificates** (each key and certificate on each server: what it protects, expiry, last rotation (the host's master key's is `master_key.rotated` in the host API's `health` answer to the console's container, `docs/host-service.md`, "The host API"), whether a backup covers it, and what losing it costs, from one definition in a shared library that the page and `docs/configuration.md` use), **Configuration** (each kind of setting rolled up, marked when it is centrally managed, with a page per server that shows the actual files and paths) and **State** (each server's state database, its modules and its backup). Each service reports its own through one shared call the console reads through the relay; the host service reports the machine's. | | L | vitest and server tests: each page lists a Runner's, a Gateway's and the host's items from their reports; a key's loss text comes from the shared definition; a server that does not answer is shown as unreachable with its last report |
-| CONFIG-4 | System configuration moves out of state into the central repository (the rule "System configuration and state"): each service's outbound list becomes one list in the repository, the host's egress rules and the service's own check both derived from it (the `outbound:` lists in `host.yaml` and the `outbound-list` group setting go); Runner slot bindings with their posture confirmation as a field of the binding; a package's permission to run without the sandbox is a field of each binding too, per channel, so a person can trust it in a development or test channel before production (today a grant per package version, the Runner's `unsandboxed` posture setting) (`definition_binding`, `runner.posture_choice` and `bindings.posture_choice` go, and the Runner and console operations write the repository); the Gateway's host-name list and signature setting; the Runner's and Workspace's `require_signatures` and `require_trial_run`; the Runner's channels and group, which today only the variables `DBDATAKIT_RUNNER_CHANNELS` and `DBDATAKIT_RUNNER_GROUP` set, so a Runner under the host service, which sets no such variable, cannot be given them. Each server still enforces from its local copy. Rewrites TRUSTZONES-17 part 1, AGENTTOOLS-9's binding and posture operations, and `docs/channel-bindings.md`. Each setting moves into the console's repository and reaches its server as part of the server's local copy (`servers/<instance id>/`, `DbDataKit/README.md`, "The servers' configuration"). |  | L | tests: a binding of a production connection to a non-production channel without its confirmation is refused by the Runner from its copy; an outbound list changed in the console reaches the egress sidecar and the service; no setting the rule calls configuration is read from a state table |
+| CONFIG-4 | The rest of system configuration moves out of state into the central repository (the rule "System configuration and state"). The Runner group's channels, outbound list, `require_signatures` and `require_trial_run` are done: they are `runner.yaml` of the Runner's part (`GroupConfigFile`, `RunnerGroupConfig`, `DbDataRunner/README.md`, "The group's settings"). Left: (1) Runner slot bindings with their posture confirmation as a field of the binding, and a package's permission to run without the sandbox as a field of each binding too, per channel, so a person can trust it in a development or test channel before production (today a grant per package version, the Runner's `unsandboxed` posture setting); `definition_binding`, `runner.posture_choice` and `bindings.posture_choice` go, and the Runner and console operations write `runner.yaml` or a file beside it; rewrites TRUSTZONES-17 part 1, AGENTTOOLS-9's binding and posture operations, and `docs/channel-bindings.md`. (2) The host's egress rules derived from each service's list (the `outbound:` lists in `host.yaml` go; see the open design "How the host's egress sidecar receives each service's list"). (3) The Workspace keeps a copy of its part, and its outbound list, `require_signatures` and `require_trial_run` move into it with `GroupConfigFile`, as the Runner's did. (4) The Gateway's host-name list and signature setting. (5) Fields for the Runner's channels and `require_trial_run` on the Runner's settings screen (`PublishingSettings.tsx`), which today only `runner.yaml` sets. Each server still enforces from its local copy. |  | L | tests: a binding of a production connection to a non-production channel without its confirmation is refused by the Runner from its copy; an outbound list changed in the console reaches the egress sidecar and the service; no setting the rule calls configuration is read from a state table |
 
 ## Open designs
 
@@ -74,3 +74,33 @@ a 10-minute grace when the home is unreachable. The one way back when nobody can
 console's machine, and passkeys are bound to the console's host name, so renaming it locks every passkey user out. The first part is answered: the console signs people in through the identity home of the
 Gateway that joins it and keeps only break-glass administrators of its own, who sign in when the home cannot be reached
 (`Shared/src/DbDataKit.Identity/README.md`, "How a console signs people in"). To settle: how a renamed console keeps its passkeys.
+
+### How the host's egress sidecar receives each service's list
+
+The host's egress sidecar reads the `outbound:` list of each service from `host.yaml`, so a list changed in the console reaches the service but
+not the sidecar. The list a service checks is in its part of the central configuration (the Runner's `runner.yaml`). Two ways for the sidecar to
+get it: the console calls the host API (a call `outbound`, which only the console's container may make, as with `upgrade`) after each change of a
+service's list; or each service relays its own list to the host. The second lets a service widen its own egress, which the sidecar exists to stop,
+so the first is the one to build. Open: what a machine with no console container does (a host joined to a console on another machine reaches it
+through the console's API, not its own container).
+
+## Proposed decisions
+
+### CONFIG-P5: a Runner's group name stays a setting of each instance (as built, awaiting the owner)
+
+**Scenario.** Ana installs a second Runner and wants it in the group `eu`. She starts it with `--group eu` (or `DBDATAKIT_RUNNER_GROUP=eu`). The
+group decides which rows of the state database are the instance's and which instance id it gets, and the console sends the group's `runner.yaml`
+only once it knows the instance. So the group is read before the copy exists, and it cannot be one of `runner.yaml`'s settings, which the CONFIG-4
+row asked for.
+
+**Options.**
+
+1. As built: the group stays `--group` or `DBDATAKIT_RUNNER_GROUP`, beside the state settings. A Runner under the host service is in `main`
+   until the host can give it another group.
+2. A `group:` line in the Runner's `server.yaml`, which the host writes from its own settings the way it writes `state:`; it belongs with the open
+   design "Bootstrap and per-machine values".
+3. The console assigns the group at join, and the Runner learns it from the join answer before it opens its state.
+
+**Recommendation.** Option 1 now, and option 2 decided with "Bootstrap and per-machine values", because the group is a value a machine needs before
+it can reach the console.
+

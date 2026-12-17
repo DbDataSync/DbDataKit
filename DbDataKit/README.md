@@ -176,7 +176,7 @@ What each server's part is:
 
 - A Gateway: its whole `config` folder (`server.yaml`, `gateway/auth.yaml`, `connections/`, `adoptions/`). The repository keeps it in
   `servers/<instance id>/`.
-- A Runner: the `connections/` folder of its volume. The repository keeps it in `servers/<instance id>/connections/`.
+- A Runner: the `connections/` folder of its volume and its group's settings, `runner.yaml` ([DbDataRunner/README.md](../DbDataRunner/README.md#the-groups-settings)). The repository keeps them in `servers/<instance id>/connections/` and `servers/<instance id>/runner.yaml`.
 - A Workspace server keeps no copy. The Servers card shows it as such.
 
 The console treats every server it manages the same way. A server takes part when it serves `GET` and `PUT /api/v1/config/copy` over the

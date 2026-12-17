@@ -1268,3 +1268,13 @@ into the files under it and it could crash. The new files take effect at the pro
 - **New: every instance of a Gateway or Runner group receives its configuration.** The instance the console reaches keeps the part in the group's
   state, and every other instance takes it within 10 seconds; a Gateway instance keeps its own listen addresses. The Servers card shows a group's
   instances and how many are behind. What to do: nothing.
+
+## A Runner group's settings are in runner.yaml
+
+- **Changed: a Runner group's channels, outbound list, `require_signatures` and `require_trial_run` are in `runner.yaml` of its part of the
+  console's configuration** (`servers/<instance id>/runner.yaml`, beside `connections/`). The Runner reads them from its copy, so it applies them
+  while the console is down, and a change made on the Runner's screens or command line is committed by the console in the name of the person who
+  made it. The settings are no longer read from the group's state: the Runner removes each one an earlier release kept there when it starts, and
+  logs its value. The flag `--channels` and the variable `DBDATAKIT_RUNNER_CHANNELS` stop the start, naming `runner.yaml`. What to do: unset
+  `DBDATAKIT_RUNNER_CHANNELS`, and set the group's channels, its outbound list and the two requirements again in `runner.yaml` or on the Runner's
+  screens. A channel change applies at the Runner's next start.
