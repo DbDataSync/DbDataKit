@@ -137,49 +137,6 @@ public sealed class UserStore(StateDatabase database) : IUserAccounts
         return Get(userId) ?? throw new InvalidOperationException($"No user '{userId}'.");
     }
 
-    /// <summary>
-    /// Makes a person's account carry another id (the identity home's), keeping everything that was theirs: their credentials, sessions and invitations move to it, the old row goes. This is how a local user the home turns out to know
-    /// becomes the same user, with the same id, in every console that signs people in through the home. One transaction; the address key is released on the old row before the new one takes it.
-    /// </summary>
-    public UserRecord Rekey(string oldId, string newId)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(newId);
-        if (oldId == newId) return Get(oldId)!;
-        if (Get(newId) is not null) throw new AccountConflictException("Two accounts already exist for this person; an administrator has to remove one.");
-        var old = Get(oldId) ?? throw new InvalidOperationException($"No user '{oldId}'.");
-        database.Retry(() =>
-        {
-            using var connection = database.OpenConnection();
-            using var transaction = connection.BeginTransaction();
-            void Run(string sql, params (string, object)[] values)
-            {
-                using var cmd = database.Command(connection, transaction, sql);
-                foreach (var (name, value) in values) cmd.Bind(database, name, value);
-                cmd.ExecuteNonQuery();
-            }
-            Run("UPDATE Users SET EmailKey = NULL WHERE Id = $old;", ("old", oldId));
-            Run("""
-                INSERT INTO Users (Id, DisplayName, Email, Role, Enabled, CreatedAtUtc, EmailKey)
-                VALUES ($new, $name, $email, $role, $enabled, $createdAt, $key);
-                """,
-                ("new", newId), ("name", old.DisplayName), ("email", (object?)old.Email ?? DBNull.Value), ("role", old.Role.ToString()),
-                ("enabled", old.Enabled ? 1 : 0), ("createdAt", old.CreatedAtUtc.ToString("O")), ("key", (object?)old.EmailKey ?? DBNull.Value));
-            foreach (var sql in new[]
-            {
-                "UPDATE UserCredentials SET UserId = $new WHERE UserId = $old;",
-                "UPDATE Sessions SET UserId = $new WHERE UserId = $old;",
-                "UPDATE Invites SET UserId = $new WHERE UserId = $old;",
-                "UPDATE Invites SET CreatedByUserId = $new WHERE CreatedByUserId = $old;",
-                "UPDATE Invites SET RedeemedByUserId = $new WHERE RedeemedByUserId = $old;",
-            })
-                Run(sql, ("new", newId), ("old", oldId));
-            Run("DELETE FROM Users WHERE Id = $old;", ("old", oldId));
-            transaction.Commit();
-        });
-        MoveReadState(oldId, newId);
-        return Get(newId)!;
-    }
-
     public void AddCredential(
         string userId, string method, string subject, string? secret = null, string? label = null) =>
         database.Retry(() =>
@@ -289,11 +246,11 @@ public sealed class UserStore(StateDatabase database) : IUserAccounts
         });
 
     /// <summary>
-    /// A user the identity home owns, mirrored here under the home's own id (plan 13a U14): created on the first sign-in, and its name, email and role brought up to date at each one. Whether it may sign in
-    /// here (<see cref="SetEnabled"/>) stays this host's, and a sign-in does not undo it.
+    /// An account under an id the caller gives (the development administrator's fixed id): created on the first call, and its name, email and role brought up to date at each one. Whether it may
+    /// sign in (<see cref="SetEnabled"/>) stays as it was set, and a later call does not undo it.
     /// <para>
-    /// <paramref name="emailVerified"/> is the home's <c>email_verified</c>: only then the address becomes the account's key (U16), and an address another account holds is refused. An unverified address is kept for display only, and
-    /// a sign-in that carries none leaves the address the account has.
+    /// Only when <paramref name="emailVerified"/> is true the address becomes the account's key, and an address another account holds is refused. An unverified address is kept for display only, and
+    /// a call that carries none leaves the address the account has.
     /// </para>
     /// </summary>
     public UserRecord UpsertFederated(string id, string displayName, string? email, UserRole role, bool emailVerified = false)

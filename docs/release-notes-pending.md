@@ -1191,6 +1191,29 @@ into the files under it and it could crash. The new files take effect at the pro
   `DBD-113`, and the test helpers `GoldenMigration` and `FuzzHelper.ForMigrations`). Nothing used it. A format that changes its shape raises
   its version and refuses the older one, naming the file.
 
+## The console signs people in through the Gateway's identity home
+
+- **Changed: the console signs people in through the identity home of the first Gateway that joins it, with nothing set up by hand.** When a
+  Gateway joins or is paired, the console registers itself at the Gateway's home and keeps the client's secret in its own secret store. Its sign-in
+  screen then offers **Sign in with the identity home**. The flags `--identity-home`, `--identity-client`, `--identity-secret-env`,
+  `--identity-app` and `--identity-home-cert` of `dbdatakit-console server run` are gone, and `server run` with one of them stops with `Unexpected:` and its usage. What
+  to do: remove the flags; join the Gateway to the console (`setup invite`, or the host service does it). A console does not sign people in through
+  a home that runs on its own (`dbdatakit-console identity run`).
+- **Changed: the console's own accounts are break-glass administrators only.** They sign in with a passkey of the console and hold the role `admin`,
+  so an administrator can sign in when the Gateway is stopped. `dbdatakit-console user invite --role viewer` (or any role but `admin`), an invitation
+  for another role on the Users screen, and a change of an account's role to another role are refused with a message. What to do: invite everyone else on the
+  **Users** screen, which makes the invitation at the identity home.
+- **Changed: the Users screen edits the people of the identity home.** It lists the home's people with their role on the console, invites a person at
+  the home with a role on the console, and enables or disables them. The console's break-glass administrators are listed below them. A person who
+  signs in through the home is never an account of the console.
+- **Changed: the identity home is on in every Gateway that serves https; `identity.enabled` is refused.** A `server.yaml` with `identity: { enabled:
+  ... }` stops the start with a message naming the file and the setting. Listing `identity` in `modules` changes nothing. A Gateway with `tls.mode:
+  none` does not serve the home. What to do: remove `enabled` from the `identity:` section.
+- **Changed: the Gateway's container publishes its public listener on 7820.** The image sets `DBDATAKIT_Gateway__Public__Listen=https://0.0.0.0:7820`
+  and exposes 7820 and 7821, and the host service publishes both when the Gateway's `publish` line is missing, so people reach the identity home at
+  `https://<machine>:7820/identity`. What to do: open 7820 in the machine's firewall for the people who sign in, or name the ports you want under
+  `publish` in the host's settings.
+
 ## The console keeps every server's configuration
 
 - **Changed: the console's configuration repository holds each Gateway's and Runner's configuration, and each server runs from a local copy of its

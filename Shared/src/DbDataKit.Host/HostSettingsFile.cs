@@ -54,11 +54,11 @@ public static partial class HostSettingsFile
     private static readonly string[] LoginKeys = ["user id", "userid", "uid", "user", "username", "user name"];
     private static readonly string[] PasswordKeys = ["password", "pwd"];
 
-    /// <summary>The ports each service publishes when its entry names none: the console's web address and the Gateway's Flight SQL port.</summary>
+    /// <summary>The ports each service publishes when its entry names none: the console's web address, and the Gateway's public listener (its identity home, where people sign in) and Flight SQL port.</summary>
     public static IReadOnlyList<int> DefaultPublish(SuiteService service) => HostedService.NameOf(service) switch
     {
         "console" => [7800],
-        "gateway" => [7821],
+        "gateway" => [7820, 7821],
         _ => [],
     };
 

@@ -110,68 +110,11 @@ public sealed class ModuleAccountLinkingTests : IDisposable
         Assert.False(typed.EmailVerified);
         Assert.Null(users.FindByEmail("ceo@example.com"));
 
-        // the real person arrives by Windows and by the home: neither is joined to Mallory's account
+        // the real person arrives by Windows: not joined to Mallory's account
         var windows = linker.SignInWindows("S-1-5-21-6", "CORP\\ceo", "ceo@example.com", UserRole.Viewer);
         Assert.NotEqual(typed.Id, windows.Id);
         Assert.Equal(UserRole.Admin, users.Get(typed.Id)!.Role);
         Assert.Single(users.CredentialsOf(typed.Id));
-
-        // a home that does not say the address is verified links nothing either: a local user holds ada@example.com, and the home person stays a separate one
-        var local = users.CreateUser("Ada", "ada@example.com", UserRole.Admin, emailVerified: true);
-        users.AddCredential(local.Id, CredentialMethods.Passkey, "ada-key", "pk");
-        var unverifiedHome = linker.SignInHome("home-1", "Someone", "ada@example.com", emailVerified: false, UserRole.Viewer);
-        Assert.Equal("home-1", unverifiedHome.Id);
-        Assert.False(unverifiedHome.EmailVerified);
-        Assert.NotNull(users.Get(local.Id));
-        Assert.Equal(local.Id, users.FindByEmail("ada@example.com")!.Id);
-    }
-
-    [Theory]
-    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
-    public void A_person_the_home_knows_takes_over_the_local_account_with_the_home_id_and_keeps_everything_it_had(string engine)
-    {
-        var database = Open(engine);
-        var users = new IdentityUserStore(database);
-        var linker = new AccountLinker(users);
-        var local = users.CreateUser("Ada Lovelace", "Ada@Example.com", UserRole.Admin, emailVerified: true);
-        users.AddCredential(local.Id, CredentialMethods.Passkey, "ada-key", "pk");
-        linker.SignInWindows("S-1-5-21-7", "CORP\\ada", "ada@example.com", UserRole.Admin);
-        var session = new IdentitySessionStore(database).Create(local.Id);
-        var invite = new IdentityInviteStore(database).Create(UserRole.Viewer, createdByUserId: local.Id, email: "bob@example.com");
-
-        var home = linker.SignInHome("home-ada", "Ada Lovelace", "ADA@example.com", emailVerified: true, UserRole.Admin);
-
-        Assert.Equal("home-ada", home.Id);
-        Assert.Null(users.Get(local.Id));                                                    // one account, not two
-        Assert.Single(users.List(), u => u.Email!.Equals("ada@example.com", StringComparison.OrdinalIgnoreCase));
-        Assert.Equal("home-ada", users.FindByCredential(CredentialMethods.Passkey, "ada-key")!.Id);
-        Assert.Equal("home-ada", users.FindByCredential(CredentialMethods.Windows, "S-1-5-21-7")!.Id);
-        Assert.Equal("home-ada", new IdentitySessionStore(database).Resolve(session.Id, users)!.Id);   // a session already open stays open, as the same user
-        Assert.Equal("home-ada", users.FindByEmail("ada@example.com")!.Id);
-        Assert.NotNull(invite);
-
-        // a Windows sign-in afterwards is the home's user
-        Assert.Equal("home-ada", linker.SignInWindows("S-1-5-21-7", "CORP\\ada", "ada@example.com", UserRole.Admin).Id);
-    }
-
-    [Theory]
-    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
-    public void A_home_person_whose_address_a_mirror_of_another_home_person_holds_is_refused(string engine)
-    {
-        var users = new IdentityUserStore(Open(engine));
-        var linker = new AccountLinker(users);
-        linker.SignInHome("home-1", "Ada", "ada@example.com", emailVerified: true, UserRole.Viewer);          // a mirror: no credential here
-
-        var refused = Assert.Throws<AccountConflictException>(() => linker.SignInHome("home-2", "Ada", "ada@example.com", emailVerified: true, UserRole.Viewer));
-        Assert.Contains("under a different id", refused.Message);
-        Assert.Null(users.Get("home-2"));
-        Assert.NotNull(users.Get("home-1"));
-
-        // a home person already mirrored here who is now said to hold a local user's address is refused too, and keeps the address they had
-        var local = users.CreateUser("Bob", "bob@example.com", UserRole.Viewer, emailVerified: true);
-        Assert.Throws<AccountConflictException>(() => linker.SignInHome("home-1", "Ada", "BOB@example.com", emailVerified: true, UserRole.Viewer));
-        Assert.Equal("ada@example.com", users.Get("home-1")!.Email);
-        Assert.NotNull(users.Get(local.Id));
     }
 
     [Theory]

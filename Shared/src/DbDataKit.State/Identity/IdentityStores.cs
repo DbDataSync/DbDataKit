@@ -87,12 +87,17 @@ public sealed class IdentitySessionStore(StateDatabase database, SessionSettings
 public sealed class IdentityInviteStore(StateDatabase database) : IInviteStore
 {
     private const string Module = IdentityModule.Name;
-    private const string Columns = "id, role, account_id, created_by, created_at, expires_at, redeemed_at, email";
+    private const string Columns = "id, role, account_id, created_by, created_at, expires_at, redeemed_at, email, grants";
 
     public static TimeSpan DefaultLifetime => InviteStore.DefaultLifetime;
 
-    public MintedInvite Create(UserRole role, string? forUserId = null, string? createdByUserId = null, TimeSpan? lifetime = null, string? email = null)
+    public MintedInvite Create(UserRole role, string? forUserId = null, string? createdByUserId = null, TimeSpan? lifetime = null, string? email = null) =>
+        Create(role, forUserId, createdByUserId, lifetime, email, []);
+
+    /// <summary>As the other <c>Create</c>, for a new person who is given <paramref name="grants"/> when they redeem it (the identity home applies them).</summary>
+    public MintedInvite Create(UserRole role, string? forUserId, string? createdByUserId, TimeSpan? lifetime, string? email, IReadOnlyList<InviteGrant> grants)
     {
+        if (grants.Count > 0 && email is null) throw new ArgumentException("Only an invitation for a new person gives roles: one for an existing account adds a way in.", nameof(grants));
         // An invitation that makes a new account says whose: the address is the account's key. One that adds a way in to an existing account needs none.
         if (email is not null)
         {
@@ -105,15 +110,16 @@ public sealed class IdentityInviteStore(StateDatabase database) : IInviteStore
 
         var code = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)).Replace('+', '-').Replace('/', '_').TrimEnd('=');
         var now = database.Time.GetUtcNow();
-        var invite = new InviteRecord(database.NewId().ToString("N"), role, forUserId, createdByUserId, now, now + (lifetime ?? DefaultLifetime), null, email?.Trim());
+        var invite = new InviteRecord(database.NewId().ToString("N"), role, forUserId, createdByUserId, now, now + (lifetime ?? DefaultLifetime), null, email?.Trim()) { Grants = grants };
         database.Retry(() =>
         {
             using var connection = database.OpenConnection();
             using var cmd = database.Command(Module, connection,
-                "INSERT INTO {table:invite} (id, code_hash, role, account_id, created_by, email, created_at, expires_at) VALUES ($id, $hash, $role, $account, $by, $email, $created, $expires);");
+                "INSERT INTO {table:invite} (id, code_hash, role, account_id, created_by, email, created_at, expires_at, grants) VALUES ($id, $hash, $role, $account, $by, $email, $created, $expires, $grants);");
             cmd.Bind(database, "id", invite.Id).Bind(database, "hash", Hash(code)).Bind(database, "role", role.ToString()).Bind(database, "account", forUserId, System.Data.DbType.String)
                 .Bind(database, "by", createdByUserId, System.Data.DbType.String).Bind(database, "email", invite.Email, System.Data.DbType.String)
-                .Bind(database, "created", invite.CreatedAtUtc).Bind(database, "expires", invite.ExpiresAtUtc);
+                .Bind(database, "created", invite.CreatedAtUtc).Bind(database, "expires", invite.ExpiresAtUtc)
+                .Bind(database, "grants", grants.Count == 0 ? null : System.Text.Json.JsonSerializer.Serialize(grants), System.Data.DbType.String);
             cmd.ExecuteNonQuery();
         });
         return new MintedInvite(invite, code);
@@ -163,7 +169,10 @@ public sealed class IdentityInviteStore(StateDatabase database) : IInviteStore
 
     private static InviteRecord Read(DbDataReader reader) => new(
         reader.GetString(0), Enum.Parse<UserRole>(reader.GetString(1)), reader.IsDBNull(2) ? null : reader.GetString(2), reader.IsDBNull(3) ? null : reader.GetString(3),
-        reader.Time(4), reader.Time(5), reader.NullableTime(6), reader.IsDBNull(7) ? null : reader.GetString(7));
+        reader.Time(4), reader.Time(5), reader.NullableTime(6), reader.IsDBNull(7) ? null : reader.GetString(7))
+    {
+        Grants = reader.IsDBNull(8) ? [] : System.Text.Json.JsonSerializer.Deserialize<List<InviteGrant>>(reader.GetString(8)) ?? [],
+    };
 
     private static string Hash(string code) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(code)));
 }

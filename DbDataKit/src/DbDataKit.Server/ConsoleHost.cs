@@ -71,6 +71,8 @@ public static class ConsoleHost
         var relyingParty = $"{Auth.Section}:Passkeys:RelyingPartyId";
         if (string.IsNullOrWhiteSpace(builder.Configuration[relyingParty]))
             builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { [relyingParty] = settings.Public.Host });
+        // People sign in with Windows at the identity home, never at the console: its own accounts are break-glass administrators with passkeys
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { [$"{Auth.Section}:Windows:Mode"] = nameof(FeatureMode.Disabled) });
 
         // The framework's key ring is kept with the rest of what the console owns, so a container that is replaced does not lose it and the log does not warn about it.
         builder.Services.AddDataProtection().SetApplicationName("dbdatakit-console").PersistKeysToFileSystem(new DirectoryInfo(Path.Combine(settings.Volume, "dataprotection")));
@@ -195,29 +197,19 @@ public static class ConsoleHost
         builder.Services.AddSingleton<ConsoleQualityAlerts>();
         builder.Services.AddHostedService(sp => sp.GetRequiredService<ConsoleQualityAlerts>());
         builder.Services.AddSingleton(sp => new SetupItems(sp.GetRequiredService<StateDatabase>()));
-        if (settings.Home is { } home)
+        // People sign in through the identity home of the Gateway that joined first (ConsoleHome); the console's own accounts are its break-glass administrators, who sign in with a passkey
+        // when the home cannot be reached. Both kinds of session go through the same cookie and handler: the stores below answer for the console's accounts and then for the home's people.
+        builder.Services.AddSingleton(sp =>
         {
-            // No users of its own: the first-run invitation would make one, so it is not made, and sign-in is the home's.
-            foreach (var d in builder.Services.Where(d => d.ImplementationType == typeof(BootstrapInvite)).ToList()) builder.Services.Remove(d);
-            builder.Services.AddSingleton(new OpenIdClient(
-                new OpenIdClientOptions(home.Authority.AbsoluteUri, home.ClientId, home.ClientSecret, new Uri(settings.Public, ConsoleFederation.CallbackPath).AbsoluteUri, new Uri(settings.Public, "/").AbsoluteUri),
-                // a home that does not answer must not hold a request for the default 100 seconds
-                new HttpClient(HomeTrust.Handler(home.TrustedCertificate)) { Timeout = TimeSpan.FromSeconds(10) }));
-            // the sign-in screen offers the home (plan 20 O06)
-            builder.Services.AddSingleton(SignInMethod.IdentityHome);
-            builder.Services.AddSingleton(sp =>
-            {
-                // the home's tokens are kept protected by the framework's key ring, which is kept with the rest of what the console owns
-                var protector = sp.GetRequiredService<Microsoft.AspNetCore.DataProtection.IDataProtectionProvider>().CreateProtector("dbdatakit-console.federated-session");
-                var policy = FederationPolicy.With(protector.Protect, protector.Unprotect) with
-                {
-                    RefreshInterval = home.RefreshInterval ?? FederationPolicy.DefaultRefreshInterval,
-                    Grace = home.Grace ?? FederationPolicy.DefaultGrace,
-                };
-                return new FederatedUsers(sp.GetRequiredService<StateDatabase>(), sp.GetRequiredService<IUserAccounts>(), sp.GetRequiredService<ISessionStore>(), home.AppId, policy, sp.GetService<TimeProvider>());
-            });
-            builder.Services.AddSingleton<ISignOutHandler, FederationSignOut>();
-        }
+            // the home's tokens are kept protected by the framework's key ring, which is kept with the rest of what the console owns
+            var protector = sp.GetRequiredService<IDataProtectionProvider>().CreateProtector("dbdatakit-console.federated-session");
+            return new FederatedUsers(sp.GetRequiredService<StateDatabase>(), FederationPolicy.With(protector.Protect, protector.Unprotect), sp.GetService<SessionSettings>(), sp.GetService<TimeProvider>());
+        });
+        builder.Services.AddSingleton<ConsoleHome>();
+        builder.Services.AddSingleton(sp => new SignInMethod(SignInMethod.IdentityHome.Name) { Offered = () => sp.GetRequiredService<ConsoleHome>().Record is not null });
+        builder.Services.AddSingleton<ISignOutHandler, FederationSignOut>();
+        ConsolePeople.Register(builder.Services);
+        builder.Services.AddSingleton(LocalAccounts.BreakGlass);
         configure?.Invoke(builder.Services);
 
         var app = builder.Build();
@@ -273,7 +265,7 @@ public static class ConsoleHost
 
         app.UseWebSockets();
         // A session that came from the identity home asks the home again for the person's roles when the last answer is old (plan 13a U17); before authentication, so a session the home ended is refused on this very request.
-        if (settings.Home is not null) app.UseFederationRefresh();
+        app.UseFederationRefresh();
         app.UseAuthentication();
         app.Use(async (context, next) =>
         {
@@ -323,13 +315,13 @@ public static class ConsoleHost
             async (server, ct) =>
             {
                 await app.Services.GetRequiredService<ConsoleJoins>().RecordAsync(server, ct);
-                // the server keeps the console as a client once it has the answer; the pass retries until it does
+                // a further instance of a registered group is not recorded again, yet its trust store may lack the key: the pass retries until the server has it
                 app.Services.GetRequiredService<ConsoleTrustService>().Request(server.InstanceId);
                 // its configuration is taken into the central repository and its part sent back at once
                 app.Services.GetRequiredService<ConsoleConfigDistributionService>().Request();
             }).AllowAnonymous();
         app.MapRelay();
-        if (settings.Home is not null) app.MapFederation();
+        app.MapFederation();
 
         // Deep links are the web app's routes, not this server's: /users has to return the app. An unmatched /api route is a 404, never the app.
         RequestDelegate webApp = async context =>

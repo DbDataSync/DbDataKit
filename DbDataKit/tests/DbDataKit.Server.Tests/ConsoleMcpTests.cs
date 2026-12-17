@@ -147,7 +147,7 @@ public sealed class ConsoleMcpTests : IAsyncLifetime
     {
         var (_, session) = SignIn("Ana", UserRole.Admin);
         var token = await TokenFor(session, "claude-desktop");
-        await Call(token, "invite_create", new JsonObject { ["role"] = "Viewer", ["email"] = "bo@example.com" });
+        await Call(token, "invite_create", new JsonObject { ["role"] = "Admin", ["email"] = "bo@example.com" });
         var request = (string)Assert.Single((await Send(HttpMethod.Get, "/api/agents/approvals", session)).Body!.AsArray())!["id"]!;
         Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Post, $"/api/agents/approvals/{request}", session, new AnswerBody(true))).Status);
 
