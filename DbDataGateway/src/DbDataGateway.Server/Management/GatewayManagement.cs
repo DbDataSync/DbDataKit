@@ -29,7 +29,7 @@ public sealed record ManagementResult(int Status, JsonNode Body)
 /// </list>
 /// A secret is never part of an answer: the settings are shown the way <c>config show</c> shows them, and the sentinel test puts a value in every place a secret can be and looks for it in every answer.
 /// </summary>
-public sealed partial class GatewayManagement(IConfigurationRoot configuration, string configDirectory, string instanceId, string version, GatewayDataSources? dataSources = null, GatewayIdentities? identities = null, GatewayActivity? activity = null, GatewayCertificate? certificate = null, DbDataKit.Config.Git.GitCommitService? git = null, GatewaySecrets? secrets = null, IPairingCodeStore? pairingCodes = null, GatewaySemanticModels? semanticModels = null, Func<IReadOnlyList<PairedClient>>? pairedClients = null, DbDataKit.Identity.IdentityAdminApi? identityAdmin = null, GatewayEntityModels? entityModels = null, DbDataKit.State.Api.StateManagement? stateApi = null, GatewayApps? apps = null, GatewayViewsManagement? views = null, IAuditLog? audit = null, GatewayServerSettings? serverSettings = null, GatewayUserQueries? userQueries = null, GatewaySemanticRuns? semanticRuns = null, GatewayLineage? lineage = null, GatewayDefinitionsManagement? definitions = null, GatewayCacheManagement? cache = null, GatewayExportManagement? export = null, GatewayAccessManagement? accessKeys = null, GatewayHostNamesManagement? hostNames = null, GatewayKerberosAccounts? kerberos = null, Func<JsonObject>? identityHome = null)
+public sealed partial class GatewayManagement(IConfigurationRoot configuration, string configDirectory, string instanceId, string version, GatewayDataSources? dataSources = null, GatewayIdentities? identities = null, GatewayActivity? activity = null, GatewayCertificate? certificate = null, GatewaySecrets? secrets = null, IPairingCodeStore? pairingCodes = null, GatewaySemanticModels? semanticModels = null, Func<IReadOnlyList<PairedClient>>? pairedClients = null, DbDataKit.Identity.IdentityAdminApi? identityAdmin = null, GatewayEntityModels? entityModels = null, DbDataKit.State.Api.StateManagement? stateApi = null, GatewayApps? apps = null, GatewayViewsManagement? views = null, IAuditLog? audit = null, GatewayServerSettings? serverSettings = null, GatewayUserQueries? userQueries = null, GatewaySemanticRuns? semanticRuns = null, GatewayLineage? lineage = null, GatewayDefinitionsManagement? definitions = null, GatewayCacheManagement? cache = null, GatewayExportManagement? export = null, GatewayAccessManagement? accessKeys = null, GatewayHostNamesManagement? hostNames = null, GatewayKerberosAccounts? kerberos = null, DbDataKit.Config.Git.LocalConfigCopy? copy = null, Action? reload = null, DbDataKit.Config.Git.GroupConfigCopy? group = null, Func<JsonObject>? identityHome = null)
 {
     /// <summary>The Gateway's lineage graph as the cache maps a data change to what it serves (24a UC13); null when the lineage is not wired.</summary>
     public DbDataKit.Lineage.LineageGraph? BuildLineage() => lineage?.Build(readers: false, out _);
@@ -82,12 +82,9 @@ public sealed partial class GatewayManagement(IConfigurationRoot configuration, 
                 return caller.Holds(ServerRole.Admin) ? Validate(body) : Denied(ServerRole.Admin);
             case (_, Prefix + "/config/server.yaml" or Prefix + "/config/server.yaml/check" or Prefix + "/config/server.yaml/edit"):
                 return serverSettings is null ? ManagementResult.Problem(404, "There is no such call.") : await serverSettings.HandleAsync(method, route, body, caller, cancellationToken);
-            case ("GET", Prefix + "/config/history"):
-                return caller.Holds(ServerRole.Admin) ? History(int.TryParse(query["limit"], out var limit) ? Math.Clamp(limit, 1, 200) : 50) : Denied(ServerRole.Admin);
+            case ("GET" or "PUT", Prefix + "/config/copy") when copy is not null:
+                return caller.Holds(ServerRole.Admin) ? CopyCall(method, body, caller) : Denied(ServerRole.Admin);
         }
-
-        if (method == "GET" && route.StartsWith(Prefix + "/config/history/", StringComparison.Ordinal))
-            return caller.Holds(ServerRole.Admin) ? Commit(route[(Prefix + "/config/history/").Length..]) : Denied(ServerRole.Admin);
 
         // where a console sends people to sign in, and reaches the home itself: what the console records when it signs people in through this home
         // Design: Shared/src/DbDataKit.Identity/README.md#how-a-console-signs-people-in
@@ -187,43 +184,65 @@ public sealed partial class GatewayManagement(IConfigurationRoot configuration, 
 
     private static ManagementResult Denied(ServerRole needed) => ManagementResult.Problem(403, $"This call needs the {needed.ToString().ToLowerInvariant()} role.");
 
-    // ---- history ----
+    // ---- the local copy of the console's configuration ----
 
-    private ManagementResult History(int limit)
+    /// <summary>
+    /// The console's calls on this Gateway's copy of its part of the central configuration: the read, and the part put in place, checked first as the
+    /// Gateway reads its files and then reloaded. A part taken is recorded in the audit with the commit; a refusal with why.
+    /// Design: DbDataKit/README.md#the-servers-configuration
+    /// </summary>
+    private ManagementResult CopyCall(string method, string? body, ManagementCaller caller)
     {
-        if (git is null) return ManagementResult.Ok(new JsonObject { ["commits"] = new JsonArray() });
-        return ManagementResult.Ok(new JsonObject
-        {
-            ["commits"] = new JsonArray([.. git.GetHistory("", limit).Select(c => (JsonNode)new JsonObject
-            {
-                ["sha"] = c.Sha, ["message"] = c.Message, ["author"] = c.AuthorName, ["email"] = c.AuthorEmail, ["when"] = c.WhenUtc,
-            })]),
-        });
+        var (status, answer) = DbDataKit.Config.Git.ConfigCopyApi.Handle(copy!, method, body, CheckPart, _ => reload?.Invoke(), group);
+        if (method == "PUT" && audit is not null)
+            audit.Append(caller.Audit(DbDataKit.Config.Git.ConfigCopyApi.ApplyVerb, "config", status == 200 ? $"commit {(string?)answer["held"]?["commit"]}" : $"refused ({status}): {(string?)answer["error"]}", DateTimeOffset.UtcNow));
+        return new ManagementResult(status, answer);
     }
 
-    private ManagementResult Commit(string sha)
+    /// <summary>
+    /// Why this Gateway cannot run from exactly these files (a part the console sends: every file of the folder, nothing else), or null when it can. Only the
+    /// files of the layout are read, as a start reads them; an error the files cause is named with its file and line.
+    /// </summary>
+    public string? CheckPart(IReadOnlyDictionary<string, string> files) => LoadPart(files, (load, scratch) =>
     {
-        if (git is null || sha.Length < 7 || !sha.All(char.IsAsciiHexDigit)) return ManagementResult.Problem(404, "There is no such commit.");
+        // what the files say wrong, not what the environment of this check lacks
+        var errors = load.Diagnostics.Where(d => d.Severity == ConfigSeverity.Error && d.Path.Length > 0).ToList();
+        return errors.Count == 0 ? null
+            : "The Gateway cannot run from these files: " + string.Join("; ", errors.Select(d => $"{d.Path.Replace(scratch, "config")}{(d.Line > 0 ? $":{d.Line}" : "")}: {d.Message}"));
+    }, refused: message => message);
+
+    /// <summary>
+    /// The text this instance writes for <paramref name="path"/> of a part: <c>server.yaml</c> with the group's ports on this instance's own listen
+    /// addresses (each instance of a group listens on its own machine), every other file as it is sent.
+    /// </summary>
+    public string KeepOwnAddresses(string path, string text)
+    {
+        if (path != GatewayConfigFile.ServerFileName) return text;
+        var own = GatewayConfig.Load(configuration).Value;
+        var sent = LoadPart(new Dictionary<string, string> { [path] = text }, (load, _) => load.Value, refused: _ => null);
+        return own is null || sent is null ? text : Hosting.GatewayListeners.KeepOwnAddresses(text, own, sent, path);
+    }
+
+    // the files written to a scratch folder and loaded as a start loads them
+    private static T LoadPart<T>(IReadOnlyDictionary<string, string> files, Func<GatewayConfigLoad, string, T> read, Func<string, T> refused)
+    {
+        var scratch = Directory.CreateTempSubdirectory("dbdatagateway-part-").FullName;
         try
         {
-            var diff = git.GetCommitDiff("", sha);
-            return ManagementResult.Ok(new JsonObject
+            foreach (var (name, text) in files.Where(f => IsLayoutFile(f.Key)))
             {
-                ["sha"] = diff.Sha, ["message"] = diff.Message, ["truncated"] = diff.Truncated,
-                ["changes"] = new JsonArray([.. diff.Changes.Select(c => (JsonNode)new JsonObject
-                {
-                    ["path"] = c.Path, ["kind"] = c.Kind.ToString().ToLowerInvariant(), ["before"] = c.Before is null ? null : Redact(c.Before), ["after"] = c.After is null ? null : Redact(c.After),
-                })]),
-            });
+                var target = Path.Combine(scratch, name.Replace('/', Path.DirectorySeparatorChar));
+                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                File.WriteAllText(target, text);
+            }
+            try { return read(GatewayConfig.Load(new ConfigurationBuilder().Add(new GatewayConfigDirectorySource(scratch)).Build()), scratch); }
+            catch (InvalidDataException ex) { return refused(ex.Message.Replace(scratch, "config")); }
         }
-        catch (DbDataKit.Config.Git.GitCommitNotFoundException) { return ManagementResult.Problem(404, "There is no such commit."); }
+        finally
+        {
+            try { Directory.Delete(scratch, recursive: true); } catch (IOException) { }
+        }
     }
-
-    /// <summary>A password hash, a signing key and a certificate password are not shown, in a diff any more than anywhere else: the line says that the value is there, and that it changed.</summary>
-    internal static string Redact(string text) => SecretLine().Replace(text, "${key}${sep}********");
-
-    [System.Text.RegularExpressions.GeneratedRegex(@"(?<key>\b(?:passwordHash|signingKey|certificatePassword)\b)(?<sep>\s*:\s*)(?:'[^']*'|""[^""]*""|[^,}\r\n]+)", System.Text.RegularExpressions.RegexOptions.IgnoreCase)]
-    private static partial System.Text.RegularExpressions.Regex SecretLine();
 
     private JsonObject About() => new() { ["product"] = "dbdatakit-gateway", ["version"] = version, ["instance_id"] = instanceId, ["api_version"] = ManagementApi.Version };
 
@@ -303,7 +322,7 @@ public sealed partial class GatewayManagement(IConfigurationRoot configuration, 
         name is "server.yaml" or "gateway/auth.yaml" or "gateway/users.yaml"
         || (name.StartsWith("connections/", StringComparison.Ordinal) && name.EndsWith(".yaml", StringComparison.Ordinal) && name["connections/".Length..] is { Length: > 5 } stem && !stem.Contains('/') && !stem.Contains('\\') && !stem.Contains(".."));
 
-    /// <summary>Copies the files of the layout and nothing else. The folder is a git repository, whose objects are read-only files that Windows will not delete again, and validation reads none of it.</summary>
+    /// <summary>Copies the files of the layout and nothing else: validation reads nothing else in the folder.</summary>
     private static void CopyDirectory(string from, string to)
     {
         foreach (var file in Directory.EnumerateFiles(from, "*", SearchOption.AllDirectories))

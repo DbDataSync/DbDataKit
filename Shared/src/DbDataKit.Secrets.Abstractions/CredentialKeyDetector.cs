@@ -28,7 +28,7 @@ public static partial class CredentialKeyDetector
     {
         "password", "pwd", "passwd", "pass", "secret", "accountkey", "apikey", "token", "sas", "pat",
         "sastoken", "sharedaccesskey", "sharedaccesssignature", "accesskey", "secretkey", "clientsecret",
-        "accesstoken", "authtoken", "bearertoken", "privatekey", "keypassword", "certificatepassword",
+        "accesstoken", "authtoken", "bearertoken", "privatekey", "keypassword", "certificatepassword", "signingkey",
     };
 
     private static readonly string[] ContainsFragments =
@@ -99,6 +99,35 @@ public static partial class CredentialKeyDetector
         }
         return findings;
     }
+
+    /// <summary>
+    /// Finds the keys of a YAML text whose value is a literal credential: a key that <see cref="IsCredentialKey"/> names (<c>password</c>,
+    /// <c>certificatePassword</c>, <c>signingKey</c>) holding a value that is not a <see cref="SecretRef"/>, in block and in flow mappings. A boolean, a
+    /// number or an empty value is not a credential. Reads lines, not the YAML tree, so it answers for a file the strict reader would refuse.
+    /// </summary>
+    public static IReadOnlyList<(string Key, int Line)> FindInYaml(string? text)
+    {
+        var findings = new List<(string, int)>();
+        if (string.IsNullOrEmpty(text)) return findings;
+        var lines = text.Split('\n');
+        for (var i = 0; i < lines.Length; i++)
+        {
+            foreach (Match m in YamlPairRegex().Matches(lines[i]))
+            {
+                var key = m.Groups["key"].Value;
+                if (!IsCredentialKey(key)) continue;
+                var value = m.Groups["value"].Value.Trim();
+                if (value.Length >= 2 && (value[0] == '\'' || value[0] == '"') && value[^1] == value[0]) value = value[1..^1];
+                if (value.Length == 0 || value is "~" || bool.TryParse(value, out _) || value.Equals("null", StringComparison.OrdinalIgnoreCase)
+                    || double.TryParse(value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out _)) continue;
+                if (IsPlaintext(value, allowReferences: true)) findings.Add((key, i + 1));
+            }
+        }
+        return findings;
+    }
+
+    [GeneratedRegex(@"(?:^|[\s{,-])(?<key>[A-Za-z_][\w-]*)\s*:\s+(?![{\[])(?<value>'[^']*'|""[^""]*""|[^,}#\r\n]*)")]
+    private static partial Regex YamlPairRegex();
 
     private static bool IsPlaintext(string? value, bool allowReferences) =>
         !string.IsNullOrWhiteSpace(value) && !(allowReferences && SecretRef.LooksLikeRef(value.Trim()));

@@ -73,7 +73,7 @@ public sealed class PublishedDataSources(DefinitionStore store, string dataDirec
             Directory.CreateDirectory(FolderIn(dataDirectory));
             var temp = file + ".tmp-" + Guid.NewGuid().ToString("N")[..8];
             File.WriteAllText(temp, current.Content, new UTF8Encoding(false));
-            ConfigFileReplace.Replace(temp, file);
+            DbDataKit.Config.Git.ConfigFileReplace.Replace(temp, file);
             reload();
         }
     }

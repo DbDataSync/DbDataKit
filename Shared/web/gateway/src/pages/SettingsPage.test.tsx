@@ -97,11 +97,12 @@ describe('the server settings screen', () => {
 
   it('says a restart is needed before saving and after', () => {
     expect(html({ check: check({ restart_keys: ['modules'] }) })).toContain('modules is read when the Gateway starts')
-    const text = html({ saved: { written: { version: 'v', changed: ['modules'], restart_keys: ['modules'], restart_needed: true, commit: 'abcdef1234' }, text: '' } })
+    const text = html({ saved: { written: { version: 'v', changed: ['modules'], restart_keys: ['modules'], restart_needed: true, recorded: 'abcdef1234' }, text: '' }, consoleHistory: '/config-history?path=servers%2Fgw-1%2F' })
     expect(text).toContain('data-restart="true"')
     expect(text).toContain('restart the Gateway for it to take effect')
-    expect(text).toContain('abcdef1')
-    expect(html({ saved: { written: { version: 'v', changed: ['logSql'], restart_keys: [], restart_needed: false, commit: 'abcdef1234' }, text: '' } })).toContain('data-restart="false"')
+    expect(text).toContain('The console takes the change into its configuration history')
+    expect(text).toContain('href="/config-history?path=servers%2Fgw-1%2F"')
+    expect(html({ saved: { written: { version: 'v', changed: ['logSql'], restart_keys: [], restart_needed: false, recorded: null }, text: '' } })).toContain('data-restart="false"')
   })
 
   it('turns Save on for a changed valid draft, and says why it is off otherwise', () => {

@@ -17,7 +17,7 @@ namespace DbDataGateway.Server.Management;
 /// <para>No answer carries the JWT signing key, only whether there is one. The JWT mappings and the pass-through switch are shown as they are in effect, and written through <c>PUT /api/v1/auth</c>.</para>
 /// </summary>
 public sealed partial class GatewayIdentities(
-    string configDirectory, GatewayManagement validation, Action reload, Func<GatewayOptions> options, IAuditLog audit, GitCommitService? git, TimeProvider? clock = null)
+    string configDirectory, GatewayManagement validation, Action reload, Func<GatewayOptions> options, IAuditLog audit, IConfigChangeLog? git, TimeProvider? clock = null)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private readonly WriteGuard _guard = new();

@@ -78,7 +78,7 @@ public sealed partial class ManagementTests
             Assert.Contains("mode: pinned", onDisk);
             Assert.Contains("pageAssets:", onDisk);
             Assert.Contains($"certificatePassword: {TlsSecret}", onDisk);   // what was there is kept
-            var commit = new GitCommitService(ConfigDirectory).GetHistory("", 1)[0];
+            var commit = ConfigRecords.History(ConfigDirectory, "", 1)[0];
             Assert.Equal("Ada", commit.AuthorName);
             Assert.Contains($"PDF export component {FakeExportRelease.Version} installed", commit.Message);
             var audit = ConfigTestSupport.AuditEntries(dataDirectory).Select(e => e.ToJsonString()).ToList();

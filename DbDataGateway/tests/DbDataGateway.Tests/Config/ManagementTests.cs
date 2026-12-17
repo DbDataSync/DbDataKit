@@ -364,8 +364,8 @@ public sealed partial class ManagementTests : IAsyncLifetime
         var version = (string)JsonNode.Parse(await (await CallAsync(server, HttpMethod.Get, "/api/v1/data-sources/scratch", ServerRole.Admin)).Content.ReadAsStringAsync())!["version"]!;
         await CallAsync(server, HttpMethod.Delete, $"/api/v1/data-sources/scratch?expected_version={version}", ServerRole.Admin);
 
-        var history = new GitCommitService(ConfigDirectory).GetHistory("connections", 10);
-        Assert.Equal(["Remove data source scratch", "Add data source scratch", "Configuration as found"], history.Select(c => c.Message).ToList());
+        var history = ConfigRecords.History(ConfigDirectory, "connections", 10);
+        Assert.Equal(["Remove data source scratch", "Add data source scratch"], history.Select(c => c.Message).ToList());
         // the person, and an address that names them and the console and cannot be mistaken for a mailbox
         Assert.All(history.Take(2), c => Assert.Equal("Ada", c.AuthorName));
         Assert.All(history.Take(2), c => Assert.Equal($"ada@{console.Id}.console.invalid", c.AuthorEmail));
@@ -416,7 +416,7 @@ public sealed partial class ManagementTests : IAsyncLifetime
         var answer = JsonNode.Parse(await client.SendAsync(Encoding.UTF8.GetBytes(message)))!;
         Assert.Equal(200, (int)answer["status"]!);
         Assert.True(Options.CurrentValue.DataSources.ContainsKey("scratch"));
-        Assert.EndsWith("@local.invalid", new GitCommitService(ConfigDirectory).GetHistory("connections", 1)[0].AuthorEmail);
+        Assert.EndsWith("@local.invalid", ConfigRecords.History(ConfigDirectory, "connections", 1)[0].AuthorEmail);
     }
 
     // ---- client identities (P05) ----
@@ -490,7 +490,7 @@ public sealed partial class ManagementTests : IAsyncLifetime
         Assert.Equal(2, jwt["mappings"]!.AsArray().Count);
         Assert.Equal("analysts", (string)jwt["mappings"]![0]!["value"]!);
         Assert.Contains($"{Sentinel}-jwt", File.ReadAllText(Path.Combine(ConfigDirectory, "gateway", "auth.yaml")));   // the signing key is still there, and was never shown
-        Assert.Equal("Set 2 JWT mapping(s)", new GitCommitService(ConfigDirectory).GetHistory("gateway", 1)[0].Message);
+        Assert.Equal("Set 2 JWT mapping(s)", ConfigRecords.History(ConfigDirectory, "gateway", 1)[0].Message);
 
         // a stale version is refused, a mapping without a claim is refused before anything is written, and an empty list removes them all
         var next = (string)JsonNode.Parse(await changed.Content.ReadAsStringAsync())!["auth_version"]!;

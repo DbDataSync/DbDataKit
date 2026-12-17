@@ -232,6 +232,12 @@ public static class RunnerServer
                 catch (DbDataKit.Outbound.OutboundRefusedException ex) { return ex.Message; }
             },
             changed: connectionChecks.Run);
+        // the connections/ folder of the volume is the runner's local copy of its part of the console's configuration: the console reads it and puts its part in place
+        // every instance of a group follows the part the console put in place at one of them, through the group's state
+        var configCopy = RunnerConfigCopyApi.Open(settings.Volume);
+        var groupCopy = RunnerConfigCopyApi.Group(configCopy, state, $"{Environment.MachineName} {settings.Volume}", connectionChecks.Run);
+        RunnerConfigCopyApi.Map(app, configCopy, state, RunnerCallers.TokenResolver, changed: connectionChecks.Run, group: groupCopy);
+        app.Lifetime.ApplicationStarted.Register(() => RunnerConfigCopyApi.Follow(groupCopy, log, app.Lifetime.ApplicationStopping));
         // the outbound list on the settings screen: read by a viewer; changed by an administrator, who confirms a list that cuts off a connection; kept in the group's state and used at once
         OutboundApi.Map(app, "/api/v1", outbound, new OutboundApiOptions
         {

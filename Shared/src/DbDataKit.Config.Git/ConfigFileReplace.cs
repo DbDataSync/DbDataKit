@@ -1,11 +1,11 @@
-namespace DbDataGateway.Server.Configuration;
+namespace DbDataKit.Config.Git;
 
 /// <summary>
 /// Puts a file written beside its target in the target's place, while the running gateway may be reading the target.
 /// <para>
 /// <see cref="File.Move(string, string, bool)"/> with <c>overwrite</c> is <c>MoveFileEx</c> with <c>MOVEFILE_REPLACE_EXISTING</c> on Windows, which
 /// deletes the target first. A file that is open is only marked for deletion until its last handle closes, so the rename that follows finds the
-/// name still taken and fails with <see cref="UnauthorizedAccessException"/>, whatever share flags the reader used. The gateway reads its own
+/// name still taken and fails with <see cref="UnauthorizedAccessException"/>, whatever share flags the reader used. A server reads its own
 /// configuration while it runs (the folder's watcher reloads it a moment after any change, a management call reads <c>server.yaml</c>), so a write
 /// that lands while one of those reads is open failed: the install of the PDF export component ended <c>failed</c> when its write of
 /// <c>views.export</c> met the reload that pairing had started. A reader holds the file for a moment, so the replace is tried again for a few
