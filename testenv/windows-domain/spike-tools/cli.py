@@ -1,4 +1,4 @@
-# usage: cli.py <label> <reps> <piece> [<piece> ...]
+# usage: cli.py <label> <reps> <count> [<count> ...]   (the number of concurrent curl.exe downloads; 0 for the control)
 # Runs cli-recipe.ps1 (wslc's own command line, a container with published ports, traffic from this machine, `wslc system session terminate` with a
 # 180 s limit) once per piece and repetition, restarting srv1 before each. cli-recipe.ps1 must be on srv1 as C:\lab\cli-recipe.ps1 (copy it there first).
 # Each attempt's whole output goes to cli-<label>.jsonl in $SPIKE_BENCH_OUT.
@@ -18,14 +18,17 @@ def ps(code, timeout=120):
         return 'ERROR ' + (type(e).__name__ + ' ' + str(e))[:150]
 
 def reboot():
-    old = ps(BOOT, 60).strip()[:19]
+    def stamp():
+        m = re.search(r'\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d', ps(BOOT, 60))
+        return m.group(0) if m else None
+    old = stamp()
     try: winrm.Session('http://%s:5985/wsman' % IP, auth=('Administrator', ADMIN), transport='ntlm').run_cmd('shutdown', ['/r', '/t', '3', '/f'])
     except Exception: pass
     time.sleep(60)
     t0 = time.time()
     while time.time() - t0 < 480:
-        out = ps(BOOT, 30).strip()[:19]
-        if out and not out.startswith('ERROR') and out != old: time.sleep(30); return True
+        out = stamp()
+        if out and out != old: time.sleep(30); return True
         time.sleep(10)
     return False
 
@@ -33,7 +36,7 @@ for piece in pieces:
     for rep in range(1, reps + 1):
         rec = {'label': label, 'piece': piece, 'rep': rep, 'start': time.strftime('%FT%T')}
         if not reboot(): rec['output'] = 'srv1 did not come back'
-        else: rec['output'] = ps("& C:\\lab\\cli-recipe.ps1 -Piece '%s' 2>&1 | Out-String" % piece, 900)
+        else: rec['output'] = ps("& C:\\lab\\cli-recipe.ps1 -Count %s 2>&1 | Out-String" % piece, 900)
         rec['hung'] = 'TIMEOUT' in rec['output'].split('terminate:')[-1][:60]
         open(f'{OUT}/cli-{label}.jsonl', 'a').write(json.dumps(rec) + '\n')
         print(piece, rep, 'HUNG' if rec['hung'] else 'ok', flush=True)

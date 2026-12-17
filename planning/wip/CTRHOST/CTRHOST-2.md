@@ -123,3 +123,8 @@ Counts since the last note (3.1.0, variant A stop, srv1 restarted before each at
 - 256 MiB single download: through the front HTTP/1.1 1 / 2, HTTPS/h2 1 / 2, straight 1 / 2.
 Because the stuck state also arises without the front (straight traffic), the front is not required. The CLI-only repro (cli-recipe.ps1 through cli.py) is
 next; the first try of cli.py found srv1 restarting (its reboot wait is being fixed).
+
+CLI-only repro (3.1.0): wslc's own command line, a stock python image (`python -m http.server`, one published port, a 16 MiB file), 50 concurrent
+`curl.exe` downloads, then `wslc system session terminate` with a 180 s limit, no code of the suite anywhere (`cli-recipe.ps1`, `cli.py`; the image
+is a `docker save` of mirror.gcr.io/library/python:3-alpine loaded with `wslc load`). Attempt 1: terminate TIMEOUT after 180 s (hung); the 50 downloads
+all succeeded in 2 s, 53 connections in TimeWait afterwards. More attempts and the control (no downloads) are running.

@@ -1,11 +1,11 @@
-# A repro with wslc's own command line and no code of the suite's service or front: a container with two published ports in a session made only to
-# exist (a persistent session that its creator leaves), traffic from this machine, then `wslc system session terminate` with a time limit.
-#   cli-recipe.ps1 -Piece <name of a `dbdatakit-spike client piece`> [-Limit 180]
-# Needs the spike's program (for the session's creation and the client) and its image file; stop DbDataKitSpike first, it holds the same ports.
-param([string] $Piece = 'grpc-direct', [int] $Limit = 180, [string] $Session = 'cli-repro')
+# A repro with wslc's own command line and stock software only: python's `http.server` in a stock python image, in wslc's default session (made by the
+# command line, which leaves it running), one published port, traffic from curl.exe, then `wslc system session terminate` with a time limit. No
+# code of the suite's service, front or host.
+#   cli-recipe.ps1 -Count <concurrent downloads, 0 for none> [-Mb 16] [-Limit 180]
+# Needs C:\lab\python.tar (docker save of mirror.gcr.io/library/python:3-alpine); stop DbDataKitSpike first, it holds the same ports.
+param([int] $Count = 50, [int] $Mb = 16, [int] $Limit = 180)
 $ErrorActionPreference = 'Continue'
 $w = 'C:\Program Files\WSL\wslc.exe'
-$exe = 'C:\ProgramData\DbDataKitSpike\program\dbdatakit-spike.exe'
 function Run($argline, $limit) {
     $o = 'C:\lab\c-o.txt'; $e = 'C:\lab\c-e.txt'; Remove-Item $o, $e -EA SilentlyContinue
     $sw = [Diagnostics.Stopwatch]::StartNew()
@@ -15,22 +15,19 @@ function Run($argline, $limit) {
     $r + ': ' + $text.Substring(0, [Math]::Min(250, $text.Length))
 }
 Stop-Service DbDataKitSpike -Force -EA SilentlyContinue
-$h = Start-Process -FilePath $exe -ArgumentList "session-flags create $Session C:\lab\$Session 1 --hold" -PassThru -NoNewWindow -RedirectStandardOutput C:\lab\cr-hold.txt
-Start-Sleep 30
-Stop-Process -Id $h.Id -Force
-'session: ' + (Get-Content C:\lab\cr-hold.txt -Raw).Replace("`r`n", ' ')
-'load: ' + (Run "--session $Session load --input C:\ProgramData\DbDataKitSpike\images\spike-images.tar" 300)
-'run: ' + (Run "--session $Session run -d --name srv -p 18490:8080 -p 18491:8081 dbdatakit-spike-service-a:1 spike-probe serve --name a --http 8080 --h2c 8081" 120)
+'load: ' + (Run 'load --input C:\lab\python.tar' 300)
+'run: ' + (Run "run -d --name srv -p 18490:8080 mirror.gcr.io/library/python:3-alpine sh -c ""mkdir /w && head -c $($Mb * 1048576) /dev/zero > /w/f && cd /w && exec python -m http.server 8080""" 120)
 Start-Sleep 8
 $sw = [Diagnostics.Stopwatch]::StartNew()
-if ($Piece -like '*+hold') {
-    $name = $Piece.Split('+')[0]
-    $null = Start-Process -FilePath $exe -ArgumentList "client piece --name $name --hold 300" -PassThru -WindowStyle Hidden
-    Start-Sleep 20
-} else { 'piece: ' + ((& $exe client piece --name $Piece 2>&1 | Out-String) -replace '\s+', ' ') }
-'piece took ' + [int]$sw.Elapsed.TotalSeconds + ' s'
-'connections: ' + ((Get-NetTCPConnection -ErrorAction SilentlyContinue | ? { $_.LocalPort -in 18490, 18491 -or $_.RemotePort -in 18490, 18491 } | Group-Object State | % { $_.Name + '=' + $_.Count }) -join ',')
-'stop: ' + (Run "--session $Session stop srv" 60)
-'remove: ' + (Run "--session $Session remove srv" 60)
-'terminate: ' + (Run "--session $Session system session terminate" $Limit)
+'one request: ' + ((& curl.exe -s -o NUL -w '%{http_code} %{size_download}' http://127.0.0.1:18490/f 2>&1) -join ' ')
+if ($Count -gt 0) {
+    $procs = 1..$Count | % { Start-Process curl.exe -ArgumentList '-s', '-o', 'NUL', 'http://127.0.0.1:18490/f' -PassThru -WindowStyle Hidden }
+    $null = $procs | % { $_.WaitForExit(120000) }
+    'downloads: ' + $Count + ' of ' + $Mb + ' MiB, exit codes ' + (($procs | Group-Object ExitCode | % { "$($_.Name)x$($_.Count)" }) -join ',')
+}
+'traffic took ' + [int]$sw.Elapsed.TotalSeconds + ' s'
+'connections: ' + ((Get-NetTCPConnection -ErrorAction SilentlyContinue | ? { $_.LocalPort -eq 18490 -or $_.RemotePort -eq 18490 } | Group-Object State | % { $_.Name + '=' + $_.Count }) -join ',')
+'stop: ' + (Run 'stop srv' 60)
+'remove: ' + (Run 'remove srv' 60)
+'terminate: ' + (Run 'system session terminate' $Limit)
 'list: ' + (Run 'system session list' 30)
