@@ -8,15 +8,15 @@ namespace DbDataKit.Web.Trust;
 
 /// <summary>
 /// <c>GET /api/v1/certificate</c> of a server that presents one certificate for its life (Build, Store, Runner, Workspace; UI10): what the certificate is and how long it has, in the shape of the Gateway's route of the same name,
-/// so the console's Monitoring reads every server alike. The certificate is described, never its key. Any role of a paired console may ask (the token is checked by <see cref="ManagementAuthentication"/> first); nothing here renews it:
-/// renewing replaces the certificate every console has pinned, which is the server's own command (<c>cert renew</c>).
+/// so the console's Monitoring reads every server alike. The certificate is described, never its key. Any role of a paired console may ask (the token is checked by <see cref="ManagementAuthentication"/> first).
+/// A server whose console renews its certificate maps <see cref="ManagementCertificateEndpoints"/> instead, which describes it the same way and adds the calls of the renewal.
 /// </summary>
 public static class CertificateStatusEndpoint
 {
     public const string Path = "/api/v1/certificate";
 
     /// <summary>Days before the end at which a certificate is said to need renewing; the same default the servers renew by.</summary>
-    public const int DefaultRenewBeforeDays = 30;
+    public const int DefaultRenewBeforeDays = DbDataKit.Hosting.Certificates.CertificateOptions.DefaultRenewBeforeDays;
 
     /// <param name="certificate">The certificate the server presents; null says there is none.</param>
     /// <param name="mode">How the certificate was made, as the server says it (<c>self-signed</c> for the one kept in the server's directory).</param>

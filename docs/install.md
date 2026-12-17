@@ -188,7 +188,65 @@ deletes the file and logs the move. The certificate stays the same, so a console
 be read (a Gateway's file copied from another Windows machine) is deleted, and the service makes a new certificate.
 
 Deleting the password from the secret store, or losing the store's key, makes the PFX unreadable. The service then makes a new certificate at its
-next start, and the console that pinned the old one can no longer call it: join the server again with a new command from the Add a server screen.
+next start, and the console, which never listed that certificate, can no longer call it: join the server again with a new command from the Add a server screen.
+
+### Renewing the management certificates
+
+Every service makes, keeps and serves its certificate with the same library, so each self-signed certificate lasts 365 days and is renewed 30
+days before it ends. Who renews it depends on whether the service has joined a console:
+
+- A service that has not joined a console renews its own certificate. It checks at its start and every five minutes while it runs, and makes a new
+  one when fewer than 30 days remain or the machine's names changed. `cert renew` on the Gateway makes one at once.
+- A server that has joined a console leaves the renewal to the console, so the console never loses its link to it.
+- A certificate an administrator gives (`File` or `Store` mode on the Gateway) is the administrator's to renew.
+
+No service's management API has a call that renews its certificate at once, and the Gateway's TLS page has no Renew button: a call
+that changed a joined server's certificate outside the console's renewal would break the console's link to it. The lifetime is the same for every
+service and cannot be set.
+
+Each side keeps a list of the certificates it accepts from the other, and accepts any certificate on the list. The console keeps each server's list
+in `instances.yaml`; each server keeps the console's list in its state (`joined-console:<id>`). Each entry records the certificate's fingerprint,
+when it was added, when the certificate ends and when it was last seen. Once a certificate has ended, its entry is removed, except the last entry
+of a list. That entry stays so the console can still reach a server that was off until after its certificate ended, and renew it over that link
+at once; until then the ended certificate is accepted for that one server.
+
+```yaml
+- id: runner-1
+  name: runner-1
+  url: https://runner-1.example.com:7810/
+  certificates:
+    - {fingerprint: 3f0c9a5e..., added: 2026-01-12T10:04:00Z, expires: 2027-01-12T10:04:00Z, seen: 2026-12-14T10:00:00Z}
+    - {fingerprint: 9b21d7c0..., added: 2026-12-14T10:00:00Z, expires: 2027-12-14T10:00:00Z, seen: 2026-12-16T09:00:00Z}
+  renewed: 2026-12-14T10:00:00Z
+```
+
+The console checks every server's certificate, and its own, two minutes after it starts and then every hour. When a certificate has fewer than 30
+days left, the console renews it on a weekday between 09:00 and 16:00, the console machine's local time, so a renewal that goes wrong happens while
+people are at work. With fewer than 7 days left, or when the certificate no longer covers the machine's names, it renews at any hour. A server's
+renewal takes four calls over the link the old certificate secures:
+
+1. The console asks the server to make its next certificate (`POST /api/v1/certificate/next`). The server keeps it beside the one it serves.
+2. The console adds the new fingerprint to the server's list.
+3. The console tells the server to serve the new certificate (`POST /api/v1/certificate/switch`).
+4. The console opens a new connection that accepts only the new certificate. When the server answers, the renewal is done.
+
+The old entry stays on the list until the old certificate ends, so a connection the console opened before the switch keeps working. When the switch
+fails, the server keeps serving its old certificate and the console tries again at its next pass. A Gateway group shares one certificate: the
+instance that makes the next one shares it with the group, and each instance serves it once the switch is made.
+
+The console renews its own certificate the same way. It makes its next certificate, adds its fingerprint to the list of every server it manages
+(`PUT /api/v1/certificate/console`), and serves it only once every server has it. A server that is unreachable holds the switch back until fewer than
+7 days remain; after that the console switches, and the server that missed it must join again.
+
+The Servers page shows, for each server, when its certificate ends, when it was last renewed and the fingerprints on its list. A server whose
+certificate is inside the 30 days and is not yet renewed, for example because the console cannot reach it, has a warning on its row. The page also
+shows when the console's own certificate ends.
+
+Example: a Runner's certificate ends on 2027-01-12. On Monday 2026-12-14 at 10:00 the console renews it: `instances.yaml` then lists both
+fingerprints, the Runner serves the new certificate, and the Servers page shows "renewed 2026-12-14". On 2027-01-12 the console removes the old entry.
+
+A join command names the console's certificate thumbprint. A command made before the console renewed its certificate names the old thumbprint and
+fails: make a new one on the Add a server screen.
 
 ## The services in containers on Linux
 
@@ -572,7 +630,7 @@ entry per instance id, and every instance of a group has the group's id:
 
 - A further instance joins from another address: the entry keeps the first instance's address and certificate. The further instance accepts the
   console's calls through what the group's state holds about the console.
-- The first instance joins again from its own address, for example with a renewed certificate: its entry is replaced.
+- The first instance joins again from its own address, for example with a new certificate after its old one was lost: its entry is replaced.
 - A token that names no group is used by an instance the console already knows: the instance joins under the group the console knows it by.
 
 Example: Gateways `gw-a` and `gw-b` are instances of `sales`, and the Servers page lists `sales` at `gw-a`'s address. When `gw-a` moves to a new

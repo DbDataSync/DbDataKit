@@ -77,7 +77,7 @@ public sealed partial class ConsoleSingleServer(string directory, Func<string, s
 
     public bool IsJoined(string certificateFingerprint) =>
         new InstanceRegistry(Path.Combine(Volume, "instances.yaml")).All()
-            .Any(i => string.Equals(Thumbprints.Parse(i.CertificateFingerprint) ?? i.CertificateFingerprint, certificateFingerprint, StringComparison.OrdinalIgnoreCase));
+            .Any(i => i.Fingerprints.Any(f => string.Equals(Thumbprints.Parse(f) ?? f, certificateFingerprint, StringComparison.OrdinalIgnoreCase)));
 
     public string FirstAdministrator()
     {

@@ -16,7 +16,7 @@ What it does, in this order:
    * in the product's own files, its web workspace, the console's screens and code, dist/, testenv/, the workflows and the documents: the word
      `proxy` / `Proxy` / `proxies` (and `ProxyHost`-style identifiers) where it names the product, line by line (a line about a reverse proxy or
      `X-Forwarded-*` is left as it is, see HTTP_PROXY_LINE);
-   * never: the plans' history (docs/plans, except plan 20 and the index), the product's `docs/review.md` (a review of the past), this script and its
+   * never: the plans' history (docs/plans, except plan 20 and the index), this script and its
      test, and the files listed in KEEP_OLD_NAMES (the code and tests that refuse the old names with a message and so must say them).
 3. Nothing else: Build's `server proxy` noun, `/api/v1/proxies`, `build/proxies.json` and the Store's `StoreProxies` are those products' own
    vocabulary for "a server I publish to" and keep their names (plan 20 O14b).
@@ -51,8 +51,8 @@ KEEP_OLD_NAMES = {
     "DbDataKit/tests/DbDataKit.Config.Tests/LayeringTests.cs",
 }
 
-#: Prefixes of history: plans and the review of the past keep what they said when they said it.
-HISTORY_PREFIXES = ("docs/plans/", "DbDataProxy/docs/review.md", "DbDataGateway/docs/review.md")
+#: Prefixes of history: the plans keep what they said when they said it.
+HISTORY_PREFIXES = ("docs/plans/",)
 #: Inside docs/plans these two describe the present.
 HISTORY_EXCEPTIONS = {"docs/plans/20-serving-layer.md", "docs/plans/README.md"}
 

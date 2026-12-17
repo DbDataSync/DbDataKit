@@ -42,17 +42,48 @@ public sealed class GroupCertificateTests : IDisposable
         Assert.Equal(first.Thumbprint, b.Choose(() => Certificate("b", 365), Due).Thumbprint);   // b serves a's, not its own
 
         // a's renews it once it is due; b, checking after, takes the renewed one and not one of its own
-        a.Replace(Certificate("a-old", 10));
+        a.Put(DbDataKit.Hosting.Certificates.CertificateSlot.Current, Certificate("a-old", 10));
         var renewed = a.Choose(() => Certificate("a-renewed", 365), Due);
         Assert.Equal("CN=a-renewed", renewed.Subject);
         Assert.Equal(renewed.Thumbprint, b.Choose(() => Certificate("b-renewed", 365), Due).Thumbprint);
 
-        // what an operator renews on purpose replaces it at once
+        // what is put there replaces it at once
         var forced = Certificate("forced", 365);
-        b.Replace(forced);
+        b.Put(DbDataKit.Hosting.Certificates.CertificateSlot.Current, forced);
         Assert.Equal(forced.Thumbprint, a.Choose(() => Certificate("never", 365), Due).Thumbprint);
         // every state is a group's: the host asks it for the certificate
         Assert.True(a.Enabled);
+    }
+
+    [Fact]
+    public void A_console_stages_the_next_certificate_at_one_instance_and_switches_at_another_and_every_instance_serves_it()
+    {
+        Directory.CreateDirectory(_directory);
+        var state = TestGateway.StateOf(_directory);
+        var options = new GatewayOptions { DataDirectory = _directory };
+        var monitor = new StaticOptions(options);
+        DbDataKit.Hosting.Certificates.ManagementCertificate Instance(string folder)
+        {
+            var dir = Path.Combine(_directory, folder);
+            Directory.CreateDirectory(dir);
+            var own = new GatewayOptions { DataDirectory = dir };
+            return GatewayTls.Manage(own, dir, Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance, group: new GroupCertificate(state, new GroupSessionKey(state, monitor)))!;
+        }
+        var (a, b) = (Instance("a"), Instance("b"));
+        var first = a.Load(renewWhenDue: false);
+        Assert.Equal(first.Thumbprint, b.Load(renewWhenDue: false).Thumbprint);           // one certificate for the group
+
+        var staged = a.Stage();
+        Assert.Equal(staged.Thumbprint, b.Stage().Thumbprint);                              // asked again, at another instance: the same one
+        Assert.Equal(first.Thumbprint, b.Current!.Thumbprint);                              // staged, not served
+
+        b.Switch(DbDataKit.Hosting.Certificates.CertificateFingerprint.Of(staged));
+        Assert.Equal(staged.Thumbprint, b.Current!.Thumbprint);
+        Assert.True(a.Upkeep(renewItself: false));                                          // the other instance takes it at its next check
+        Assert.Equal(staged.Thumbprint, a.Current!.Thumbprint);
+        Assert.Null(a.Staged);                                                              // nothing waits any more
+        a.Switch(DbDataKit.Hosting.Certificates.CertificateFingerprint.Of(staged));       // a switch the console repeats changes nothing
+        Assert.Equal(staged.Thumbprint, a.Current!.Thumbprint);
     }
 
     private sealed class StaticOptions(GatewayOptions value) : IOptionsMonitor<GatewayOptions>

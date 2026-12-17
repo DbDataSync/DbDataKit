@@ -31,7 +31,8 @@ public static class WorkspaceServer
 
     private static string InstanceId(IGroupSettings settings) => GroupIdentity.InstanceId(settings, "workspace");
 
-    public static X509Certificate2 Certificate(string directory) => DirectoryCertificate.Load(WorkspaceSettings.VolumeOf(directory), () => WorkspaceSecrets.Open(directory));
+    /// <summary>The server's certificate, made when there is none; one that is due is renewed once the server runs (by its console, or by itself when no console is paired).</summary>
+    public static X509Certificate2 Certificate(string directory) => DirectoryCertificate.Load(WorkspaceSettings.VolumeOf(directory), () => WorkspaceSecrets.Open(directory), renewWhenDue: false);
 
     private sealed record JoinTarget(StateDatabase State, IPairedClientStore Clients, string InstanceId, string Fingerprint);
 
@@ -62,7 +63,8 @@ public static class WorkspaceServer
         var instanceId = InstanceId(new GroupSettings(state));
         var files = new PairingFiles(settings.ServerYaml, Group: state);
         var clients = files.Clients();
-        var fingerprint = PairingProof.CertificateFingerprint(certificate);
+        // the certificate the console pins, renewed in place: by the console once one is paired, by the server itself until then
+        var management = DirectoryCertificate.Manage(settings.Volume, () => WorkspaceSecrets.Open(settings.Directory), certificate, log);
 
         // the outbound list: the destinations the server's own code may connect to (package sources, the projects' git remotes); a refusal is written to the management audit.
         // The console it joins and its telemetry endpoint are added by the host code.
@@ -89,8 +91,9 @@ public static class WorkspaceServer
         builder.WebHost.ConfigureKestrel(o =>
         {
             foreach (var each in settings.ListenAll.Count > 0 ? settings.ListenAll : [settings.Listen])
-                o.Listen(DbDataKit.Hosting.Startup.ListenPorts.AddressOf(each), each.Port, listen => listen.UseHttps(certificate));
+                o.Listen(DbDataKit.Hosting.Startup.ListenPorts.AddressOf(each), each.Port, listen => listen.UseHttps(management.Served));
         });
+        builder.Services.AddSingleton<Microsoft.Extensions.Hosting.IHostedService>(new ManagementCertificateUpkeep(management, () => !clients.All().Any(c => c.Kind == ClientKind.Console), new LogLines(log)));
         // a change of the outbound list made with `outbound set` is applied within the interval
         builder.Services.AddSingleton<Microsoft.Extensions.Hosting.IHostedService>(outboundRefresh);
         // its own state's retention and snapshot, in this process (plan 35 I1): the housekeeping: part of the state section
@@ -106,13 +109,13 @@ public static class WorkspaceServer
         builder.Services.AddSingleton<PendingJoins>();
         // the operations read who the current call's token names (the person's name for a commit, and the audit's console and token)
         builder.Services.AddHttpContextAccessor();
-        builder.Services.AddSingleton(new JoinTarget(state, clients, instanceId, fingerprint));
+        builder.Services.AddSingleton(new JoinTarget(state, clients, instanceId, PairingProof.CertificateFingerprint(certificate)));
 
         var app = builder.Build();
         app.UseManagementApiVersion();
         app.UseDbDataPipeline();
         app.MapDbDataEndpoints();
-        app.MapPairing(new PairingService(instanceId, fingerprint, clients, files.Codes()));
+        app.MapPairing(new PairingService(instanceId, () => PairingProof.CertificateFingerprint(management.Current!), clients, files.Codes()));
         app.AnnounceToConsole("dbdatakit-workspace", instanceId, () => settings.Listen.Port, clients, files.Codes(), settings.Variables);
         app.MapKeyRotation(new KeyRotationService(instanceId, clients, new MemoryReplayCache()));
         app.MapJoinCallback(app.Services.GetRequiredService<PendingJoins>());
@@ -140,7 +143,12 @@ public static class WorkspaceServer
                 return saved;
             },
         });
-        app.MapCertificateStatus(() => certificate);   // days left and subject, for the console's Monitoring (UI10)
+        // days left and subject for the console's Monitoring, and the calls the console renews the certificate with; each change is in the management audit
+        app.MapManagementCertificate(management, new JoinedConsoles(new GroupSettings(state)), audit: (context, verb, outcome, detail) =>
+        {
+            if (context.ManagementTokenOrNull() is not { } token) return;
+            audit.Append(new AuditEntry(TimeProvider.System.GetUtcNow(), token.Client.Id, token.Client.Name, token.SubjectId, token.SubjectName, token.IsConsole, verb, detail, outcome, token.TokenId));
+        });
         var store = new WorkspaceStore(state);
         var workspaces = new DbDataKit.Authoring.Workspaces(settings.Volume, TimeProvider.System);
         var kinds = StandardProjectKinds.Create(settings.BuildEngine ?? new InProcessBuildEngine(), new SyncPackageSettings(settings.SyncPlatform, DbDataSync.TaskRunner.Runner.ReplicationSetPackage.RuntimeRange(Version)),

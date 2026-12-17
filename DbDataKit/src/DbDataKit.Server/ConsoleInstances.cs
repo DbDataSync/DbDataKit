@@ -28,7 +28,8 @@ public sealed record InstanceStatus(RegisteredInstance Instance, bool Reachable,
 
 /// <summary>
 /// The servers this console manages (plan 13, U12 and T04): pairing one with the code its administrator made, asking each how it is, and forgetting one. The pin of each server's certificate is in
-/// <c>instances.yaml</c>; the key that signs for them is in the secret store. Every call to a server goes through the pin, so a server whose certificate changed is unreachable until it is paired again.
+/// <c>instances.yaml</c>, as a trust list; the key that signs for them is in the secret store. Every call to a server accepts only a certificate on its list: the console renews a server's certificate by
+/// adding the next one before the server switches (<see cref="ConsoleCertificateRenewal"/>), so only a certificate changed some other way leaves a server unreachable until it is paired again.
 /// </summary>
 public sealed class ConsoleInstances(InstanceRegistry registry, ConsoleKeyStore keys)
 {
@@ -76,7 +77,7 @@ public sealed class ConsoleInstances(InstanceRegistry registry, ConsoleKeyStore 
         int? generation = null;
         try
         {
-            using var http = new HttpClient(PairingClient.Pinned(instance.CertificateFingerprint, v => apiVersion = v, g => generation = g)) { Timeout = AskTimeout };
+            using var http = new HttpClient(PairingClient.Pinned(instance.Fingerprints, v => apiVersion = v, g => generation = g)) { Timeout = AskTimeout };
             using var version = await http.GetAsync(new Uri(instance.Url, "/version"), ct);
             var info = version.IsSuccessStatusCode ? await version.Content.ReadFromJsonAsync<VersionAnswer>(Json, ct) : null;
             // the registry keeps the generation the server last reported: an upgraded server reports another, and it is recorded when it changes

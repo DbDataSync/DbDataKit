@@ -179,7 +179,7 @@ public sealed partial class ManagementTests
     {
         await StartAsync();
         var server = await PairAsync();
-        var holder = app.Services.GetRequiredService<DbDataGateway.Server.Tls.TlsCertificateHolder>();
+        var holder = app.Services.GetRequiredService<DbDataGateway.Server.Tls.GatewayOwnCertificate>();
 
         var certificate = await GetJson(server, "/api/v1/certificate");
         Assert.Equal("selfsigned", (string)certificate["mode"]!);
@@ -207,31 +207,37 @@ public sealed partial class ManagementTests
     }
 
     [Fact]
-    public async Task Renewing_a_self_signed_certificate_asks_first_puts_the_new_one_in_use_at_once_and_the_console_that_pinned_the_old_one_has_to_pair_again()
+    public async Task The_console_renews_the_certificate_by_staging_and_switching_and_a_client_that_lists_the_new_fingerprint_keeps_its_link()
     {
         await StartAsync();
         var server = await PairAsync();
-        var holder = app.Services.GetRequiredService<DbDataGateway.Server.Tls.TlsCertificateHolder>();
+        var holder = app.Services.GetRequiredService<DbDataGateway.Server.Tls.GatewayOwnCertificate>();
         var oldThumbprint = holder.Current!.Thumbprint;
 
-        Assert.Equal(HttpStatusCode.BadRequest, (await CallAsync(server, HttpMethod.Post, "/api/v1/certificate/renew", ServerRole.Admin)).StatusCode);
-        Assert.Equal(HttpStatusCode.BadRequest, (await CallAsync(server, HttpMethod.Post, "/api/v1/certificate/renew", ServerRole.Admin, "{\"confirm\": false}")).StatusCode);
+        // the gateway has no renew call of its own any more: the console renews it with the calls every server has
+        Assert.Equal(HttpStatusCode.NotFound, (await CallAsync(server, HttpMethod.Post, "/api/v1/certificate/renew", ServerRole.Admin, "{\"confirm\": true}")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await CallAsync(server, HttpMethod.Post, "/api/v1/certificate/next", ServerRole.Viewer)).StatusCode);
+
+        var staged = await CallAsync(server, HttpMethod.Post, "/api/v1/certificate/next", ServerRole.Admin);
+        Assert.Equal(HttpStatusCode.OK, staged.StatusCode);
+        var fingerprint = (string)JsonNode.Parse(await staged.Content.ReadAsStringAsync())!["fingerprint"]!;
+        Assert.Equal(oldThumbprint, holder.Current!.Thumbprint);                                       // staged, not served
+        var described = await GetJson(server, "/api/v1/certificate");
+        Assert.Equal(fingerprint, (string)described["staged"]!["fingerprint"]!);
+        Assert.Equal(server.CertificateFingerprint, (string)described["fingerprint"]!);
+        Assert.True((bool)described["renewable"]!);
+
+        // a switch to a certificate that is not the staged one is refused and changes nothing
+        Assert.Equal(HttpStatusCode.Conflict, (await CallAsync(server, HttpMethod.Post, "/api/v1/certificate/switch", ServerRole.Admin, "{\"fingerprint\": \"" + new string('0', 64) + "\"}")).StatusCode);
         Assert.Equal(oldThumbprint, holder.Current!.Thumbprint);
-        Assert.Equal(HttpStatusCode.Forbidden, (await CallAsync(server, HttpMethod.Post, "/api/v1/certificate/renew", ServerRole.Viewer, "{\"confirm\": true}")).StatusCode);
 
-        var renewed = await CallAsync(server, HttpMethod.Post, "/api/v1/certificate/renew", ServerRole.Admin, "{\"confirm\": true}");
-        Assert.Equal(HttpStatusCode.OK, renewed.StatusCode);
-        var body = JsonNode.Parse(await renewed.Content.ReadAsStringAsync())!;
-        Assert.True((bool)body["renewed"]!);
-        Assert.Contains("paired again", (string)body["warning"]!);
+        Assert.Equal(HttpStatusCode.OK, (await CallAsync(server, HttpMethod.Post, "/api/v1/certificate/switch", ServerRole.Admin, "{\"fingerprint\": \"" + fingerprint + "\"}")).StatusCode);
         Assert.NotEqual(oldThumbprint, holder.Current!.Thumbprint);
-        Assert.Equal(holder.Current.Thumbprint, (string)body["thumbprint"]!);
+        Assert.Equal(fingerprint, DbDataKit.Hosting.Certificates.CertificateFingerprint.Of(holder.Current));
 
-        // the old pin no longer matches what the server presents; pairing again, with the new certificate, works
+        // a client that pinned only the old certificate is refused; one that lists the new fingerprint reaches the gateway with the same pairing
         await Assert.ThrowsAnyAsync<HttpRequestException>(() => CallAsync(server, HttpMethod.Get, "/api/v1/about", ServerRole.Viewer));
-        var again = await PairAsync();
-        Assert.NotEqual(server.CertificateFingerprint, again.CertificateFingerprint);
-        Assert.Equal(HttpStatusCode.OK, (await CallAsync(again, HttpMethod.Get, "/api/v1/about", ServerRole.Viewer)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await CallAsync(server with { CertificateFingerprint = fingerprint }, HttpMethod.Get, "/api/v1/about", ServerRole.Viewer)).StatusCode);
     }
 }
 

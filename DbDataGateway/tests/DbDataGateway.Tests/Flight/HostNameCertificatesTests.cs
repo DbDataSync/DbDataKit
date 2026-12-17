@@ -110,7 +110,7 @@ public sealed class HostNameCertificatesTests : IAsyncDisposable
                 "--Gateway:Management:Enabled=true", $"--Gateway:Management:Listen=https://127.0.0.1:{managementPort}",
             ]);
         });
-        var own = _app.Services.GetRequiredService<TlsCertificateHolder>().Current!;
+        var own = _app.Services.GetRequiredService<GatewayOwnCertificate>().Current!;
 
         foreach (var port in new[] { publicPort, flightPort })
         {

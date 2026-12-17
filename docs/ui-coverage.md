@@ -138,7 +138,7 @@ Question: for everything a person authors, publishes by file or command, or has 
 | Lineage, data quality | `LineagePage.tsx`, `QualityPage.tsx` | release of a block by hand in the serving layer: FQ15 (plan 23a) |
 | State databases, upgrades | `StateConnections.tsx`, `ServerStatePage.tsx`, `UpgradesPage.tsx` | none |
 | Secrets | Gateway `SecretsPage.tsx` (names and references, never a value); **new** console `SecretsPage.tsx`: per Gateway and runner what is missing, unused or outside the store (UI06) | Sync, Build, Store and Workspace have no overview route (their secrets are the environment, a file or the runner's store): the rest of UI06 |
-| Certificates | Gateway `TlsPage.tsx`; Monitoring shows an expired one or one inside its warning window on a Gateway, Runner or Workspace server and on the console (every one of them answers `GET /api/v1/certificate`, the Gateway's shape; UI10) | Renewing is each server's own command (`cert renew`; the Gateway's screen is the only one with a button). |
+| Certificates | Gateway `TlsPage.tsx`; Monitoring shows an expired one or one inside its warning window on a Gateway, Runner or Workspace server and on the console (every one of them answers `GET /api/v1/certificate`, the Gateway's shape; UI10) | The console renews every joined server's certificate and its own; the Servers page shows each server's end date, last renewal, listed fingerprints and a warning for one inside its window and not renewed. A server that has not joined renews itself (`cert renew` on the Gateway at once). |
 | Instances, pairing | `InstancesPage.tsx`, `PendingServers.tsx` | none |
 
 ### Open gaps

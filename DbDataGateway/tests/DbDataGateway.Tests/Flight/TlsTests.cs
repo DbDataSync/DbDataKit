@@ -33,19 +33,19 @@ public sealed class TlsTests : IDisposable
     [Fact]
     public void Generates_a_self_signed_certificate_on_first_use_and_reuses_it()
     {
-        using var first = CertificateProvider.Load(Options(), _dir, NullLogger.Instance)!;
-        using var second = CertificateProvider.Load(Options(), _dir, NullLogger.Instance)!;
+        using var first = GatewayTls.Load(Options(), _dir, NullLogger.Instance)!;
+        using var second = GatewayTls.Load(Options(), _dir, NullLogger.Instance)!;
 
         Assert.Equal(first.Thumbprint, second.Thumbprint);
         Assert.True(first.HasPrivateKey);
-        Assert.True(File.Exists(Path.Combine(_dir, CertificateProvider.SelfSignedFileName)));
+        Assert.True(File.Exists(Path.Combine(_dir, GatewayTls.SelfSignedFileName)));
         Assert.True(File.Exists(Path.Combine(_dir, "dbdatagateway-selfsigned.cer")));
     }
 
     [Fact]
     public void The_gateways_own_certificate_covers_localhost_the_machine_name_and_the_loopback_addresses()
     {
-        using var cert = CertificateProvider.Load(Options(), _dir, NullLogger.Instance)!;
+        using var cert = GatewayTls.Load(Options(), _dir, NullLogger.Instance)!;
         var san = cert.Extensions.OfType<X509SubjectAlternativeNameExtension>().Single();
         var dns = san.EnumerateDnsNames().ToList();
         var ips = san.EnumerateIPAddresses().Select(i => i.ToString()).ToList();
@@ -59,8 +59,8 @@ public sealed class TlsTests : IDisposable
     [Fact]
     public void Corrupt_certificate_file_is_replaced()
     {
-        File.WriteAllText(Path.Combine(_dir, CertificateProvider.SelfSignedFileName), "garbage");
-        using var cert = CertificateProvider.Load(Options(), _dir, NullLogger.Instance)!;
+        File.WriteAllText(Path.Combine(_dir, GatewayTls.SelfSignedFileName), "garbage");
+        using var cert = GatewayTls.Load(Options(), _dir, NullLogger.Instance)!;
         Assert.True(cert.HasPrivateKey);
     }
 
@@ -68,7 +68,7 @@ public sealed class TlsTests : IDisposable
     public void Tls_none_means_no_certificate()
     {
         var options = new GatewayOptions { Tls = { Mode = TlsMode.None } };
-        Assert.Null(CertificateProvider.Load(options, _dir, NullLogger.Instance));
+        Assert.Null(GatewayTls.Load(options, _dir, NullLogger.Instance));
     }
 
     [Fact]
@@ -160,8 +160,8 @@ public sealed class TlsTests : IDisposable
         var name = "dbgateway-store-" + Guid.NewGuid().ToString("N");
         using var stored = new StoredCertificate(name, 30);
 
-        using var byThumbprint = CertificateProvider.Load(StoreOptions(thumbprint: stored.Certificate.Thumbprint.ToLowerInvariant()), _dir, NullLogger.Instance)!;
-        using var bySubject = CertificateProvider.Load(StoreOptions(subject: name), _dir, NullLogger.Instance)!;
+        using var byThumbprint = GatewayTls.Load(StoreOptions(thumbprint: stored.Certificate.Thumbprint.ToLowerInvariant()), _dir, NullLogger.Instance)!;
+        using var bySubject = GatewayTls.Load(StoreOptions(subject: name), _dir, NullLogger.Instance)!;
 
         Assert.Equal(stored.Certificate.Thumbprint, byThumbprint.Thumbprint);
         Assert.Equal(stored.Certificate.Thumbprint, bySubject.Thumbprint);
@@ -175,7 +175,7 @@ public sealed class TlsTests : IDisposable
         using var older = new StoredCertificate(name, 10);
         using var renewed = new StoredCertificate(name, 90);
 
-        using var loaded = CertificateProvider.Load(StoreOptions(subject: name), _dir, NullLogger.Instance)!;
+        using var loaded = GatewayTls.Load(StoreOptions(subject: name), _dir, NullLogger.Instance)!;
 
         Assert.Equal(renewed.Certificate.Thumbprint, loaded.Thumbprint);
     }
@@ -184,7 +184,7 @@ public sealed class TlsTests : IDisposable
     public void Store_mode_without_a_matching_certificate_fails_with_a_clear_message()
     {
         var ex = Assert.Throws<InvalidOperationException>(() =>
-            CertificateProvider.Load(StoreOptions(subject: "dbgateway-no-such-" + Guid.NewGuid().ToString("N")), _dir, NullLogger.Instance));
+            GatewayTls.Load(StoreOptions(subject: "dbgateway-no-such-" + Guid.NewGuid().ToString("N")), _dir, NullLogger.Instance));
 
         Assert.Contains("store", ex.Message, StringComparison.OrdinalIgnoreCase);
     }
@@ -192,7 +192,7 @@ public sealed class TlsTests : IDisposable
     [Fact]
     public void Store_mode_without_a_selector_fails_before_touching_the_store()
     {
-        Assert.Throws<InvalidOperationException>(() => CertificateProvider.Load(StoreOptions(), _dir, NullLogger.Instance));
+        Assert.Throws<InvalidOperationException>(() => GatewayTls.Load(StoreOptions(), _dir, NullLogger.Instance));
     }
 
     [Fact]
@@ -200,10 +200,10 @@ public sealed class TlsTests : IDisposable
     {
         var name = "dbgateway-store-" + Guid.NewGuid().ToString("N");
         var options = StoreOptions(subject: name);
-        var holder = new TlsCertificateHolder();
         using var first = new StoredCertificate(name, 10);
-        holder.Set(CertificateProvider.Load(options, _dir, NullLogger.Instance));
-        var service = new CertificateRotationService(holder, options, _dir, NullLogger<CertificateRotationService>.Instance);
+        var holder = new GatewayOwnCertificate(() => GatewayTls.Manage(options, _dir, NullLogger.Instance));
+        holder.Load();
+        var service = new DbDataKit.Web.Trust.ManagementCertificateUpkeep(holder.Management!, () => true, NullLogger.Instance);
 
         Assert.False(service.Check());
 
