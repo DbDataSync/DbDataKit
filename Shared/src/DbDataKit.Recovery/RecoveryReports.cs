@@ -3,6 +3,7 @@ using DbDataKit.Secrets;
 using DbDataKit.Secrets.Store;
 using DbDataKit.State;
 using DbDataKit.State.Engines.Housekeeping;
+using Microsoft.Extensions.Logging;
 
 namespace DbDataKit.Recovery;
 
@@ -31,6 +32,7 @@ public static class RecoveryReports
             catch (Exception ex) when (ex is InvalidOperationException or InvalidDataException or IOException or TimeoutException or System.Net.Sockets.SocketException)
             {
                 hostProblem = $"The host service did not report the machine: {ex.Message}";
+                sources.Log?.LogWarning(ex, "The host service did not report the machine to {Service}", sources.Service);
             }
         }
 
@@ -96,6 +98,7 @@ public static class RecoveryReports
             catch (Exception ex) when (ex is SecretStoreException or IOException or UnauthorizedAccessException or InvalidOperationException or InvalidDataException)
             {
                 problem = $"The service's store could not be read: {ex.Message}";
+                sources.Log?.LogWarning(ex, "The store of {Service} could not be read for its recovery report", sources.Service);
             }
             foreach (var (kind, name, secret) in sources.SecretKeys)
             {
@@ -139,6 +142,7 @@ public static class RecoveryReports
             catch (Exception ex) when (ex is System.Data.Common.DbException or InvalidOperationException)
             {
                 problem = $"The state's record of its backups could not be read: {ex.Message}";
+                sources.Log?.LogWarning(ex, "The state backups of {Service} could not be read for its recovery report", sources.Service);
             }
         }
 

@@ -28,9 +28,22 @@ const NOTES: Record<RestoreArea, string> = {
 
 const NOT_REPORTED = 'not reported yet'
 
-/** Text with `code` spans drawn as code. */
-function Prose({ text }: { text: string }) {
+/** A line of text with `code` spans drawn as code. */
+function Line({ text }: { text: string }) {
   return <>{codeSpans(text).map((p, i) => (p.code ? <code key={i}>{p.text}</code> : <Fragment key={i}>{p.text}</Fragment>))}</>
+}
+
+/** A definition's text: its first line, then each line starting `- ` as an item of a list. */
+function Prose({ text }: { text: string }) {
+  const lines = text.split('\n')
+  const items = lines.filter((l) => l.startsWith('- '))
+  const lead = lines.filter((l) => !l.startsWith('- '))
+  return (
+    <>
+      {lead.map((l, i) => <Line key={i} text={l} />)}
+      {items.length > 0 && <ul style={{ margin: '2px 0 0', paddingLeft: 16 }}>{items.map((l, i) => <li key={i}><Line text={l.slice(2)} /></li>)}</ul>}
+    </>
+  )
 }
 
 /** A server's name, product and whether the report shown is now or the last one it gave. */
@@ -203,10 +216,11 @@ function Keys({ answer }: { answer: RecoveryAnswer }) {
         <div key={kind.id} className="card flush" style={{ marginBottom: 16 }} data-testid="restore-key-kind" data-kind={kind.id}>
           <div style={{ padding: '10px 14px' }}>
             <div className="card-title">{kind.title}</div>
-            <div className="hint"><Prose text={kind.protects} /></div>
+            <div className="hint"><strong>Protects: </strong><Prose text={kind.protects} /></div>
             <div style={{ marginTop: 6 }} data-testid="restore-key-lost"><strong>If it is lost: </strong><Prose text={kind.lost} /></div>
-            <div style={{ marginTop: 4 }} data-testid="restore-key-rotation"><strong>Rotation: </strong><Prose text={kind.rotation} /></div>
-            <div className="hint" style={{ marginTop: 4 }}><strong>Backed up by: </strong><Prose text={kind.backed_up_by} /></div>
+            <div style={{ marginTop: 4 }} data-testid="restore-key-rotation"><strong>Rotates: </strong>{kind.rotates ? <Prose text={kind.rotates} /> : 'no command rotates it.'}</div>
+            {kind.expires && <div style={{ marginTop: 4 }} data-testid="restore-key-expiry"><strong>Expires: </strong><Prose text={kind.expires} /></div>}
+            <div className="hint" style={{ marginTop: 4 }}><strong>Kept: </strong><Prose text={kind.kept} /></div>
           </div>
           <div className="grid-head" role="row" style={{ gridTemplateColumns: columns, gap: 14 }}><span>Server</span><span>Key</span><span>Protected by</span><span>Rotated</span><span>Expires</span></div>
           {rows.filter((r) => r.key.kind === kind.id).map((row) => (

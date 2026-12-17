@@ -60,7 +60,7 @@ public sealed class HostApiCallsTests : IDisposable
             foreach (var call in new[] { "start", "stop", "restart", "exec", "remove" })
                 Assert.Equal($"the host API has no call '{call}'", Error(api.Answer(service, $$"""{"api":2,"call":"{{call}}","service":"{{service}}"}""")));
         }
-        Assert.Equal(["key", "state", "limits", "share", "run", "health", "logs", "upgrade"], HostApiCalls.All.Select(c => c.Name));
+        Assert.Equal(["key", "state", "limits", "share", "run", "health", "logs", "config", "upgrade"], HostApiCalls.All.Select(c => c.Name));
     }
 
     [Fact]

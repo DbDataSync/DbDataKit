@@ -32,9 +32,9 @@ const answer: RecoveryAnswer = {
   checked_at: '2026-12-17T09:00:00Z',
   catalog: {
     keys: [
-      { id: 'host-master-key', title: "The host's master key", protects: 'p', rotation: 'r', expiry: 'never', backed_up_by: 'b', lost: 'Every key ring on the machine.' },
-      { id: 'service-key-ring', title: "A service's key ring", protects: 'p', rotation: 'r', expiry: 'never', backed_up_by: 'b', lost: 'Every secret of the service.' },
-      { id: 'service-certificate', title: "Each service's own certificate", protects: 'p', rotation: 'r', expiry: 'a year', backed_up_by: 'b', lost: 'Nothing: a new one is made.' },
+      { id: 'host-master-key', title: "The host's master key", protects: 'p', kept: 'k', made: 'm', rotates: null, expires: 'never.', lost: 'Every key ring on the machine.' },
+      { id: 'service-key-ring', title: "A service's key ring", protects: 'p', kept: 'k', made: 'm', rotates: null, expires: 'never.', lost: 'Every secret of the service.' },
+      { id: 'service-certificate', title: "Each service's own certificate", protects: 'p', kept: 'k', made: 'm', rotates: null, expires: 'after 365 days.', lost: 'Nothing: a new one is made.' },
     ],
     configuration: [
       { id: 'host-settings', title: "The host's settings", holds: 'h', central: false, backed_up_by: 'b' },

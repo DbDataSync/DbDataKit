@@ -2,6 +2,8 @@ using DbDataKit.Web.Trust;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace DbDataKit.Recovery;
 
@@ -23,7 +25,8 @@ public static class RecoveryEndpoint
             var token = context.ManagementTokenOrNull();
             if (token is null) return Results.Json(new { error = "A paired console's token is needed." }, statusCode: StatusCodes.Status401Unauthorized);
             if (!ManagementAuthorization.Authorize(token, ServerRole.Admin).Allowed) return Results.Json(new { error = "This needs the admin role." }, statusCode: StatusCodes.Status403Forbidden);
-            var report = await RecoveryReports.BuildAsync(sources(), clock, context.RequestAborted);
+            var given = sources();
+            var report = await RecoveryReports.BuildAsync(given.Log is null ? given with { Log = context.RequestServices.GetService<ILoggerFactory>()?.CreateLogger(typeof(RecoveryEndpoint)) } : given, clock, context.RequestAborted);
             return Results.Text(report.ToJson().ToJsonString(), "application/json");
         });
         return endpoints;

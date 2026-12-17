@@ -83,8 +83,8 @@ export interface RecoveryServer {
   report: RecoveryReport | null
 }
 
-/** One kind of key or certificate, from the one definition the docs use too. */
-export interface KeyKind { id: string; title: string; protects: string; rotation: string; expiry: string; backed_up_by: string; lost: string }
+/** One kind of key or certificate, from the one definition the docs use too: each text is Markdown, a line starting `- ` an item of a list. */
+export interface KeyKind { id: string; title: string; protects: string; kept: string; made: string; rotates: string | null; expires: string | null; lost: string }
 
 /** One kind of configuration. */
 export interface ConfigKind { id: string; title: string; holds: string; central: boolean; backed_up_by: string }

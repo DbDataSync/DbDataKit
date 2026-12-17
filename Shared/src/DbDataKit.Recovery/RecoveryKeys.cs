@@ -1,19 +1,20 @@
 namespace DbDataKit.Recovery;
 
 /// <summary>
-/// One kind of key or certificate the suite keeps: what it protects, where it is kept, who makes it, how it rotates and expires, what backs it up and
-/// what losing it costs. The texts are Markdown sentences (backticks for commands and names); the console's Keys and certificates screen shows them,
-/// and <c>docs/configuration.md</c> carries the same sentences under the heading <see cref="Title"/>, which a test holds to this definition.
+/// One kind of key or certificate the suite keeps: what it protects, where it is kept, who makes it, how it rotates or expires, and what losing it
+/// costs, with the way back. The texts are the bullets of its section in <c>docs/configuration.md</c>, word for word (Markdown: backticks for commands
+/// and names, a line starting <c>- </c> for each item of a list), and a test holds the two together; the console's Keys and certificates screen shows them.
 /// Design: docs/configuration.md#keys-key-rings-and-certificates
 /// </summary>
 /// <param name="Id">The kind as a report names it, such as <c>service-key-ring</c>.</param>
 /// <param name="Title">The heading of its section in <c>docs/configuration.md</c>.</param>
 /// <param name="Protects">What it protects.</param>
-/// <param name="Rotation">How it is rotated, or that it is not.</param>
-/// <param name="Expiry">When it expires, or that it does not.</param>
-/// <param name="BackedUpBy">What backs it up.</param>
+/// <param name="Kept">Where it is kept, and how it is protected there.</param>
+/// <param name="Made">Who makes it, and when.</param>
+/// <param name="Rotates">How it is rotated; null when its section says it is not, or says nothing.</param>
+/// <param name="Expires">When it expires; null when its section says nothing.</param>
 /// <param name="Lost">What losing it costs, and the way back.</param>
-public sealed record RecoveryKeyKind(string Id, string Title, string Protects, string Rotation, string Expiry, string BackedUpBy, string Lost);
+public sealed record RecoveryKeyKind(string Id, string Title, string Protects, string Kept, string Made, string? Rotates, string? Expires, string Lost);
 
 /// <summary>Every kind of key and certificate, in the order <c>docs/configuration.md</c> lists them.</summary>
 public static class RecoveryKeys
@@ -34,66 +35,76 @@ public static class RecoveryKeys
     [
         new(HostMasterKey, "The host's master key",
             Protects: "every service's key ring in its volume, on a machine the host service runs. Each service's key is HKDF-SHA256 of the master key and the service's name, so one service's key tells nothing of another's.",
-            Rotation: "`dbdatakit key rotate` makes a new master key and writes every service's key ring again under it.",
-            Expiry: "never.",
-            BackedUpBy: "`dbdatakit key export <file>`, made by hand and kept apart from its passphrase.",
+            Kept: "a file only root can read in `/etc/dbdatakit/host-keys/` (mode 0700). With `master_key: tpm` the file is sealed to the machine's TPM by `systemd-creds`, so a copy of the disk does not open it elsewhere.",
+            Made: "by the host at its first start.",
+            Rotates: null,
+            Expires: "never. It is not rotated.",
             Lost: "no service's key ring opens, so every secret in every volume of the machine is lost with it: the state passwords, the certificates' passwords, the copies of the group keys and every secret stored on the service. The way back is `dbdatakit key import <file>` from an export. Without an export, each service's secrets are made or set again: `dbdatakit state reset <service>` for the state password, a new certificate and a new join for each service, and every stored secret entered again."),
         new(ServiceKeyRing, "A service's key ring",
             Protects: "the service's secret store, `secrets/secrets.yaml` in its volume, where every value is encrypted with AES-256-GCM.",
-            Rotation: "`secret rotate-key` makes a new key and encrypts every value again under it.",
-            Expiry: "never.",
-            BackedUpBy: "under the host, the master key's export; without the host, `secret key-backup <file>`.",
+            Kept: "in `secrets/keys/` of the volume, protected one of four ways:\n- In a container the host started: wrapped with the key the host derives for that service, so it opens only in that service's container on a host that holds the same master key.\n- On Windows: under DPAPI for the machine, in a folder only the service's account, SYSTEM and Administrators can reach.\n- On Linux or macOS without the host: a file only the service's account can read (mode 0600 in a 0700 folder).\n- From outside: `secrets.keyFile` in the settings, or `DBDATAKIT_SECRETS_KEY_FILE`, naming a key the platform provides.",
+            Made: "by the service at its first start.",
+            Rotates: "`secret rotate-key` makes a new key and encrypts every value again under it.",
+            Expires: null,
             Lost: "every secret in the store is lost. Back it up with `secret key-backup <file>`, which seals the keys under a passphrase, and restore it with `secret key-restore <file>`. Under the host, the master key's export is the backup. What each lost secret costs is below: the state password is set again, the certificate is made again and the service joins again, which also gives it back its group's key."),
         new(ConsoleSigningKey, "The console's signing key",
             Protects: "who the console is to the servers it manages. The console signs each call's token with it, and each server checks the token against the public half it received when the console joined it.",
-            Rotation: "`dbdatakit-console instance rotate-key` gives every server a new key and keeps the old one until each server holds the new one.",
-            Expiry: "never.",
-            BackedUpBy: "a copy of the console's volume, with its key ring.",
+            Kept: "in the console's secret store, `dbdatakit:server:identity:signing-key`, with the console's id.",
+            Made: "at the console's first start.",
+            Rotates: "`dbdatakit-console instance rotate-key` gives every server a new key and keeps the old one until each server holds the new one.",
+            Expires: null,
             Lost: "the console makes a new id and key at its next start, and every server refuses its calls. Each server joins again with a new command from the Add a server screen."),
         new(ConsolePublisherKey, "The console's publisher key",
             Protects: "the versions the console deploys. Each Runner and Gateway group trusts its public half and checks the signature of each version.",
-            Rotation: "it is not rotated. An administrator revokes it on a group's Publishers page.",
-            Expiry: "never.",
-            BackedUpBy: "a copy of the console's volume, with its key ring.",
+            Kept: "in the console's secret store, `dbdatakit:server:identity:publisher-key`.",
+            Made: "at the console's first start. The console adds its public half to each group it manages ([install.md](install.md#the-consoles-publisher-key)).",
+            Rotates: null,
+            Expires: "never. An administrator revokes it on a group's Publishers page.",
             Lost: "the console makes a new key and adds it to each group at its next start. Versions signed with the old key still verify."),
         new(GroupKey, "The group keys",
-            Protects: "what a group keeps encrypted in its shared state: for a Gateway group (`dbdatakit:gateway:state:session-key`) its clients' sessions and secrets, its identity home's signing keys and the mask key; for a Runner group (`dbdatakit:runner:state:group-key`) the logins sent to the group.",
-            Rotation: "it is not rotated.",
-            Expiry: "never.",
-            BackedUpBy: "the copy in the console's store, `dbdatakit:server:group-key:<instance id>`, and the copy in each instance's store.",
-            Lost: "on one instance, the instance joins again and the console hands it the key. In the console only, the instances keep working; a Gateway instance that joins again sends its key and the console keeps it, but for a Runner group the console has no way to get it back, and a new instance's join is refused. Everywhere, what the group encrypted cannot be read: a Gateway group loses its sessions, its clients' secrets, its identity home's signing keys and the mask key, so every hashed mask changes, and a Runner group loses the logins sent to it."),
+            Protects: "what a group keeps encrypted in its shared state.\n- A Gateway group, `dbdatakit:gateway:state:session-key`: its clients' sessions and secrets, its identity home's signing keys and the mask key.\n- A Runner group, `dbdatakit:runner:state:group-key`: the logins sent to the group.",
+            Kept: "a copy in each instance's secret store, and a copy in the console's store under `dbdatakit:server:group-key:<instance id>`. The state holds a check value, so an instance given another key is refused at its start, naming the secret.",
+            Made: "by the console at the first join of an instance of the group, and handed to each instance in the join's answer. A Gateway that ran alone first made its own key and sends it with its join; the console keeps that one.",
+            Rotates: null,
+            Expires: "never. It is not rotated.",
+            Lost: "- On one instance: the instance joins again, and the console hands it the key.\n- In the console only: the instances keep working. A Gateway instance that joins again sends its key, and the console keeps it. For a Runner group the console has no way to get it back, and a new instance's join is refused because the console makes a key that is not the group's.\n- Everywhere: what the group encrypted cannot be read. A Gateway group loses its sessions, its clients' secrets and its identity home's signing keys, and the mask key, so every hashed mask changes. A Runner group loses the logins sent to it. The suite has no command that sets a new key over a group whose state holds a check value."),
         new(GatewayMaskKey, "The Gateway's mask key",
             Protects: "nothing secret. It is the key of the keyed hash that masks a column with `mask: hash`, so every instance gives the same mask.",
-            Rotation: "`dbdatakit-gateway access mask-key-rotate`, or `POST /api/v1/access/mask-key/rotate`, by an administrator. Every hashed mask then changes.",
-            Expiry: "never.",
-            BackedUpBy: "`state backup` of the Gateway, with the group's key.",
+            Kept: "in the group's state, encrypted with the group's key.",
+            Made: "at its first use.",
+            Rotates: "`POST /api/v1/access/mask-key/rotate` on the Gateway's management API, or `dbdatakit-gateway access mask-key-rotate`, by an administrator. Every hashed mask then changes.",
+            Expires: null,
             Lost: "with the group's key. A new one is made, and every hashed mask changes."),
         new(ServiceCertificate, "Each service's own certificate",
             Protects: "the service's HTTPS listeners. The console pins each server's certificate when the server joins, and each joined server records the console's.",
-            Rotation: "the console, the Runner and the Workspace make a new one at a start when fewer than 30 days remain or the machine's names changed; the Gateway does the same while it runs. `cert renew` makes a new one at once.",
-            Expiry: "after 365 days.",
-            BackedUpBy: "a copy of the service's volume, with its key ring.",
-            Lost: "the service makes a new certificate, and the console's pin of it no longer matches, so the console's calls to it fail. Join the server again: make a new command on the Add a server screen and run it on the server."),
+            Kept: "a self-signed PFX in the volume (`tls.pfx` for the console, the Runner and the Workspace; `dbdatagateway-selfsigned.pfx` for the Gateway), encrypted with a random password kept in the service's own store under `dbdatakit:server:tls:pfx-password`. A Gateway's certificate for the names of its host-name list is `dbdatagateway-public-selfsigned.pfx`, with its password under `dbdatakit:server:tls:public-pfx-password`.",
+            Made: "by the service at its first start.",
+            Rotates: null,
+            Expires: "after 365 days. The console, the Runner and the Workspace make a new one at a start when fewer than 30 days remain or the machine's names changed. The Gateway does the same while it runs. `cert renew` makes a new one at once.",
+            Lost: "the service makes a new certificate, and the console's pin of it no longer matches, so the console's calls to it fail. Join the server again: make a new command on the Add a server screen and run it on the server. A renewed console certificate changes nothing for servers that already joined; a join command made before the renewal names the old thumbprint, so make a new one."),
         new(ConsoleDataProtection, "The framework's key ring of the console",
             Protects: "the refresh tokens of people who signed in through an identity home.",
-            Rotation: "it is not rotated.",
-            Expiry: "never.",
-            BackedUpBy: "a copy of the console's volume.",
+            Kept: "`dataprotection/` in the console's volume.",
+            Made: "at the console's first start.",
+            Rotates: null,
+            Expires: null,
             Lost: "each person signed in through the home signs in again."),
         new(IdentityHomeSigningKeys, "The identity home's signing keys",
             Protects: "the tokens the home issues. A console or an app that trusts the home checks them against the home's published keys.",
-            Rotation: "it is not rotated.",
-            Expiry: "never.",
-            BackedUpBy: "in a Gateway's home, `state backup` with the group's key; in a home that runs on its own, `state backup` with a copy of its `dataprotection/` folder.",
+            Kept: "- In a Gateway's identity home: in the group's state, encrypted with the group's key.\n- In a home that runs on its own (`dbdatakit-console identity run`): in its state, encrypted with the framework's key ring in `dataprotection/` of the home's directory.",
+            Made: "at the home's first use.",
+            Rotates: null,
+            Expires: null,
             Lost: "a Gateway's home loses them with the group's key. A home that runs on its own loses them with `dataprotection/`, which `state backup` does not hold: the home does not start, and the suite has no way back. Back up that folder with the state."),
         new(StateLoginPassword, "The state login's password",
             Protects: "the service's login to its state database.",
-            Rotation: "`dbdatakit state reset <service>` makes a new one under the host.",
-            Expiry: "never.",
-            BackedUpBy: "the service's key ring, with the rest of its store.",
+            Kept: "in the service's own store, `dbdatakit:server:state:host`. The secrets screens and the secrets API leave it out.",
+            Made: "by the host when it starts a state container or is given an administrator's login; otherwise by the database's administrator.",
+            Rotates: null,
+            Expires: null,
             Lost: "`dbdatakit state reset <service>` makes a new one under the host. Without the host, set a new password on the login and store it with `<program> secret set dbdatakit:server:state:host --stdin`."),
     ];
 
-    /// <summary>The kind <paramref name="id"/>, or null.</summary>
-    public static RecoveryKeyKind? Find(string? id) => All.FirstOrDefault(k => k.Id == id);
+    /// <summary>The kind a report names, or null.</summary>
+    public static RecoveryKeyKind? Find(string id) => All.FirstOrDefault(k => k.Id == id);
 }

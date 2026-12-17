@@ -7,6 +7,8 @@ using DbDataKit.Secrets.Store;
 using DbDataKit.State;
 using DbDataKit.Web.Trust;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace DbDataKit.Server;
 
@@ -16,9 +18,10 @@ namespace DbDataKit.Server;
 /// (<c>recovery/&lt;instance id&gt;.json</c>), so a server that does not answer is shown with what it last said and when, also after the console restarts.
 /// Design: docs/configuration.md#the-consoles-restore-screens
 /// </summary>
-public sealed class ConsoleRecovery(ConsoleSettings settings, X509Certificate2 certificate, ConsoleInstances instances, ConsoleRelay relay, EncryptedFileSecretStore store, StateDatabase state, TimeProvider? clock = null)
+public sealed class ConsoleRecovery(ConsoleSettings settings, X509Certificate2 certificate, ConsoleInstances instances, ConsoleRelay relay, EncryptedFileSecretStore store, StateDatabase state, TimeProvider? clock = null, ILogger<ConsoleRecovery>? logger = null)
 {
     private readonly TimeProvider clock = clock ?? TimeProvider.System;
+    private readonly ILogger log = logger ?? NullLogger<ConsoleRecovery>.Instance;
     private readonly ConcurrentDictionary<string, JsonObject> last = new();
 
     /// <summary>The folder the last report of each server is kept in.</summary>
@@ -70,6 +73,7 @@ public sealed class ConsoleRecovery(ConsoleSettings settings, X509Certificate2 c
             ],
             Bootstrap = [new("address people open", settings.Public.ToString(), "passkeys are bound to its host name")],
             HostEndpoint = Environment.GetEnvironmentVariable(HostApiProtocol.VariableName),
+            Log = log,
         };
     }
 
@@ -97,7 +101,7 @@ public sealed class ConsoleRecovery(ConsoleSettings settings, X509Certificate2 c
     {
         ["keys"] = new JsonArray([.. RecoveryKeys.All.Select(k => (JsonNode)new JsonObject
         {
-            ["id"] = k.Id, ["title"] = k.Title, ["protects"] = k.Protects, ["rotation"] = k.Rotation, ["expiry"] = k.Expiry, ["backed_up_by"] = k.BackedUpBy, ["lost"] = k.Lost,
+            ["id"] = k.Id, ["title"] = k.Title, ["protects"] = k.Protects, ["kept"] = k.Kept, ["made"] = k.Made, ["rotates"] = k.Rotates, ["expires"] = k.Expires, ["lost"] = k.Lost,
         })]),
         ["configuration"] = new JsonArray([.. RecoveryConfigKinds.All.Select(c => (JsonNode)new JsonObject
         {
@@ -152,6 +156,7 @@ public sealed class ConsoleRecovery(ConsoleSettings settings, X509Certificate2 c
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             // the report is still shown; only a restart of the console forgets it
+            log.LogWarning(ex, "The last recovery report of {Instance} could not be kept in {Folder}", id, Folder);
         }
     }
 
@@ -167,6 +172,7 @@ public sealed class ConsoleRecovery(ConsoleSettings settings, X509Certificate2 c
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
         {
+            log.LogWarning(ex, "The last recovery report of {Instance} could not be read from {Folder}", id, Folder);
             return null;
         }
     }

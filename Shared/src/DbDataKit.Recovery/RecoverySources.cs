@@ -5,6 +5,7 @@ using DbDataKit.Secrets.Store;
 using DbDataKit.State;
 using DbDataKit.State.Engines;
 using DbDataKit.State.Engines.Housekeeping;
+using Microsoft.Extensions.Logging;
 
 namespace DbDataKit.Recovery;
 
@@ -89,4 +90,7 @@ public sealed record RecoverySources
 
     /// <summary>Asks the host for its report of the machine and this service; null uses the host API's call <c>config</c> on <see cref="HostEndpoint"/>.</summary>
     public Func<string, JsonObject>? AskHost { get; init; }
+
+    /// <summary>Where a part that could not be read is logged with its exception; the report names it in a sentence.</summary>
+    public ILogger? Log { get; init; }
 }
