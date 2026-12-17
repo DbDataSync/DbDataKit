@@ -159,3 +159,8 @@ Tests, each cell at least 5 attempts, srv1 restarted before each, stuck = next s
 2. `many@50` (50 concurrent downloads, half front, half straight) with stop C and D (A was 7 / 7 stuck).
 3. If any is stuck with the linear stop, say so plainly: wslc alone leaves the session unable to end; list which parts of our code matter (front, stop order,
    threading, load at start) with counts. Running now: `recipes.py s1 5 load/A load/C` (results `/tmp/bench/recipes-s1.jsonl`, not in the repository).
+
+Result 1 (3.1.0, SDK `LoadImage` of the 54 MiB python tar after the session started, then the stop; stuck = next session not started in 120 s):
+stop A (today's) 4 / 5 stuck; stop C (linear, `WslcLinearStop`) 3 / 5 stuck. Control (no load): A 0 / 5 (earlier run), C pending (`recipes.py s3`).
+In the C attempts that were not stuck, terminate took 0.7 s; the stuck ones were stuck after the stop (the new process: 0x800700B7 / 0x80070020).
+So the load hang is in the SDK path too, and the linear stop does not avoid it. Running: `s2` (many@50 with stops C and D, 7 each), then `s3` (control none/C and none/A, 5 each).

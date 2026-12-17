@@ -82,5 +82,6 @@ for recipe in recipes:
         else:
             rec['stuck'] = True; rec['error'] = (status().get('starting') or '')[:300]
         rec['log'] = ps("Get-Content %slogs\\service.log -Tail 60 | Select-String 'did not return|did not start|Dispose|linear stop|clean stop' | select -Last 2 | %% { $_.Line.Substring(0,[Math]::Min(900,$_.Line.Length)) }" % D, 60, 1).strip()[:1800]
+        rec['stop_line'] = ps("Get-Content %slogs\\service.log | Select-String 'linear stop|clean stop|did not return|Dispose returned' | select -Last 1 | %% { $_.Line.Substring(0,[Math]::Min(900,$_.Line.Length)) }" % D, 60, 1).strip()[:900]
         open(f'{OUT}/recipes-{label}.jsonl', 'a').write(json.dumps(rec) + '\n')
         print(recipe, rep, 'STUCK' if rec['stuck'] else 'ok', flush=True)
