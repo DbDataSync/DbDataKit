@@ -81,11 +81,12 @@ public sealed class ConsoleGroupKeys(EncryptedFileSecretStore store, ConsoleInst
     /// <summary>
     /// Replaces the console's copy of <paramref name="group"/>'s key with the key an instance of the group holds: the one at its registered address when <paramref name="url"/> is null, else the
     /// instance at <paramref name="url"/>, paired first with <paramref name="code"/>. The instance sends only a key that opens the group's check value, so a copy that is lost or wrong is repaired,
-    /// and no other key can replace it. The call is made as the signed-in person, or, from the console's command line (<paramref name="byCommand"/>, the account that ran it), as the console.
-    /// Audited as <see cref="TakeVerb"/>, never the key.
+    /// and no other key can replace it. The call is made as the signed-in person, or, from the console's command line (<paramref name="byCommand"/>, the account that ran it), with
+    /// <paramref name="send"/>, which the command line makes as the console. Audited as <see cref="TakeVerb"/>, never the key.
     /// Design: docs/configuration.md#the-group-keys
     /// </summary>
-    public async Task<GroupKeyTake> TakeAsync(RegisteredInstance group, Uri? url, string? code, CancellationToken ct, string? byCommand = null)
+    public async Task<GroupKeyTake> TakeAsync(RegisteredInstance group, Uri? url, string? code, CancellationToken ct, string? byCommand = null,
+        Func<RegisteredInstance, CancellationToken, Task<(int Status, System.Text.Json.Nodes.JsonNode? Body)>>? send = null)
     {
         var where = (url ?? group.Url).AbsoluteUri.TrimEnd('/');
         GroupKeyTake Done(GroupKeyTake take)
@@ -100,9 +101,7 @@ public sealed class ConsoleGroupKeys(EncryptedFileSecretStore store, ConsoleInst
             return Done(new GroupKeyTake(400, $"{group.Name} is a {product}, whose group keeps no key.", where));
         var (target, problem) = await ReachAsync(group, url, code, ct);
         if (target is null) return Done(new GroupKeyTake(problem!.Value.Status, problem.Value.Error, where));
-        var (status, body) = byCommand is null
-            ? await relay.CallAsync(target, HttpMethod.Post, SendPath, new { }, ct)
-            : await relay.CallAsConsoleAsync(target, ServerRole.Admin, HttpMethod.Post, SendPath, new { }, ct);
+        var (status, body) = send is null ? await relay.CallAsync(target, HttpMethod.Post, SendPath, new { }, ct) : await send(target, ct);
         if (status != 200 || body?["key"]?.GetValue<string>() is not { } key)
             return Done(new GroupKeyTake(status == 200 ? 502 : status, body?["error"]?.GetValue<string>() ?? $"{where} did not send the group's key ({status}).", where));
         bool changed;
