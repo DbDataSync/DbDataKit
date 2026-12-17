@@ -116,13 +116,13 @@ public sealed class ConsoleGroupKeys(EncryptedFileSecretStore store, ConsoleInst
         var where = (url ?? group.Url).AbsoluteUri.TrimEnd('/');
         if (url is null || url == group.Url) return (group, null);
         if (url.Scheme != Uri.UriSchemeHttps) return (null, (400, "The address is an https address, such as https://runner-2.example:7840."));
-        if (string.IsNullOrWhiteSpace(code)) return (null, (400, "A pairing code made on that instance is needed (server pair there): it proves the instance serves the group before a key is sent."));
+        if (string.IsNullOrWhiteSpace(code)) return (null, (400, "A pairing code made on that instance is needed (dbdatakit-runner or dbdatakit-gateway server pair there): it proves the instance serves the group before a key is sent."));
         PairedServer paired;
         try { paired = await PairingClient.PairAsync(url, code.Trim(), await keys.GetOrCreateAsync(ct), ClientKind.Console, ConsoleInstances.ClientName, ct); }
         catch (Exception ex) when (ex is PairingFailedException or IncompatibleServerException) { return (null, (400, ex.Message)); }
         if (paired.InstanceId != group.InstanceId)
             return (null, (409, $"The server at {where} is not an instance of {group.Name}: it answers as {paired.Name} ({paired.InstanceId}), so it shares another state database. Nothing was sent."));
-        return (group with { Url = url, CertificateFingerprint = paired.CertificateFingerprint }, null);
+        return (group with { Url = url, CertificateFingerprint = paired.CertificateFingerprint, Certificates = [] }, null);
     }
 
     /// <summary>Joins the instance just paired with when its group takes its key from the console; what went wrong is the answer's words (the pairing itself stands).</summary>

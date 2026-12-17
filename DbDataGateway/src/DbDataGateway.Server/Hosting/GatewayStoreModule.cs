@@ -20,8 +20,8 @@ namespace DbDataGateway.Server.Hosting;
 /// in the group's state, when the model asks for approval of the caller's writes. The callers are the identity home's people and service accounts (<see cref="StoreCallers"/>). What each call may do is <see cref="GroupStoreApi"/>'s,
 /// which the apps host answers an app's data calls with too (O08c).
 /// </summary>
-public sealed class GatewayStoreModule(IOptionsMonitor<GatewayOptions> options, StateDatabase state, TlsCertificateHolder certificate, SecretsRuntime secrets, PublishedEntityModels models, ILoggerFactory loggers,
-    HomeCallers homeCallers, GroupCertificate? group = null, GatewayCache? servingCache = null, PublicMounts? mounts = null, PublicCertificates? publicCertificates = null) : IHostedService, IServingModule, IAsyncDisposable
+public sealed class GatewayStoreModule(IOptionsMonitor<GatewayOptions> options, StateDatabase state, GatewayOwnCertificate certificate, SecretsRuntime secrets, PublishedEntityModels models,
+    HomeCallers homeCallers, GatewayCache? servingCache = null, PublicMounts? mounts = null, PublicCertificates? publicCertificates = null) : IHostedService, IServingModule, IAsyncDisposable
 {
     private WebApplication? _app;
 
@@ -44,8 +44,7 @@ public sealed class GatewayStoreModule(IOptionsMonitor<GatewayOptions> options, 
     public async Task StartAsync(CancellationToken cancellationToken)
     {
         var current = options.CurrentValue;
-        if (certificate.Current is null)
-            certificate.Set(CertificateProvider.Load(current, GatewayHost.ResolveDataDirectory(current), loggers.CreateLogger("Tls"), secrets: secrets, group: group));
+        certificate.Load();
 
         var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions { Args = ["--hostBuilder:reloadConfigOnChange=false"], ContentRootPath = AppContext.BaseDirectory });
         builder.Logging.ClearProviders();

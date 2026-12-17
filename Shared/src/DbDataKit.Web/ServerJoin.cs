@@ -13,40 +13,76 @@ public sealed class ServerJoinException(string console, string message, string? 
 }
 
 /// <summary>
-/// The consoles a server joined, kept in its group's settings (the <c>setting</c> table of the <c>trust</c> module): each console's address and the
-/// thumbprint of its certificate, as the join command named them. The console's signing key and ceiling are the paired client the join made.
+/// The consoles a server joined, kept in its group's settings (the <c>setting</c> table of the <c>trust</c> module): each console's address and its trust
+/// list, the certificates of the console this server accepts (the one the join command named, then each one the console adds before it renews its own,
+/// <see cref="Trust"/>). The console's signing key and ceiling are the paired client the join made. A value with no list of certificates is refused,
+/// naming the setting.
+/// Design: docs/install.md#renewing-the-management-certificates
 /// </summary>
-public sealed class JoinedConsoles(IGroupSettings settings)
+public sealed class JoinedConsoles(IGroupSettings settings, TimeProvider? clock = null)
 {
     private const string Prefix = "joined-console:";
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull };
+    private readonly TimeProvider _clock = clock ?? TimeProvider.System;
 
-    /// <summary>A console as kept: its address, the certificate it presented at the join and when it joined.</summary>
-    public sealed record Pin(string ConsoleId, Uri Url, string CertificateFingerprint, DateTimeOffset JoinedAt);
-
-    private sealed record Stored(string? Url, string? Thumbprint, DateTimeOffset JoinedAt);
-
-    public void Save(JoinedConsole console)
+    /// <summary>A console as kept: its address, the certificates it is trusted with and when it joined. <see cref="CertificateFingerprint"/> is the one it presents now as far as is known.</summary>
+    public sealed record Pin(string ConsoleId, Uri Url, IReadOnlyList<TrustedCertificate> Certificates, DateTimeOffset JoinedAt)
     {
-        var name = Prefix + console.ConsoleId;
-        var value = JsonSerializer.Serialize(new Stored(JoinRequestFile.Text(console.Url), Thumbprints.Format(console.CertificateFingerprint), console.JoinedAt), Json);
-        // another instance of the group may write at the same moment: the last join's pin is the group's
+        public string CertificateFingerprint => TrustedCertificates.Current(Certificates)!.Fingerprint;
+    }
+
+    private sealed record StoredCertificate(string? Thumbprint, DateTimeOffset Added, DateTimeOffset? Expires = null, DateTimeOffset? Seen = null);
+
+    private sealed record Stored(string? Url, DateTimeOffset JoinedAt, StoredCertificate[]? Certificates = null);
+
+    public void Save(JoinedConsole console) =>
+        Write(console.ConsoleId, _ => new Pin(console.ConsoleId, console.Url, [new TrustedCertificate(console.CertificateFingerprint, console.JoinedAt, Seen: console.JoinedAt)], console.JoinedAt));
+
+    /// <summary>
+    /// Adds <paramref name="fingerprint"/> to the trust list of the console <paramref name="consoleId"/> (the console's next certificate, before it switches
+    /// to it) and removes the entries that ended. False when this server has not joined that console.
+    /// </summary>
+    public bool Trust(string consoleId, string fingerprint, DateTimeOffset? expires)
+    {
+        var now = _clock.GetUtcNow();
+        return Write(consoleId, pin => pin is null ? null : pin with { Certificates = TrustedCertificates.Prune(TrustedCertificates.Add(pin.Certificates, fingerprint, expires, now), now) }) is not null;
+    }
+
+    private Pin? Write(string consoleId, Func<Pin?, Pin?> change)
+    {
+        var name = Prefix + consoleId;
+        // another instance of the group may write at the same moment: each try starts again from what is there
         for (var attempt = 0; attempt < 10; attempt++)
         {
             var was = settings.Get(name);
-            if (settings.Put(name, value, was) == value) return;
+            if (change(Writable(consoleId, was)) is not { } pin) return null;
+            var value = JsonSerializer.Serialize(new Stored(JoinRequestFile.Text(pin.Url), pin.JoinedAt,
+                [.. pin.Certificates.Select(c => new StoredCertificate(Thumbprints.Format(c.Fingerprint), c.Added, c.Expires, c.Seen))]), Json);
+            if (settings.Put(name, value, was) == value) return pin;
         }
+        return null;
     }
 
-    public Pin? Find(string consoleId)
+    public Pin? Find(string consoleId) => Read(consoleId, settings.Get(Prefix + consoleId));
+
+    /// <summary>What a write starts from: a value this server cannot read counts as none, so a new join replaces it.</summary>
+    private static Pin? Writable(string consoleId, string? text)
     {
-        if (settings.Get(Prefix + consoleId) is not { } text) return null;
+        try { return Read(consoleId, text); }
+        catch (InvalidDataException) { return null; }
+    }
+
+    private static Pin? Read(string consoleId, string? text)
+    {
+        if (text is null) return null;
         try
         {
-            return JsonSerializer.Deserialize<Stored>(text, Json) is { Url: { } url, Thumbprint: { } thumbprint } stored
-                && Uri.TryCreate(url, UriKind.Absolute, out var uri) && Thumbprints.Parse(thumbprint) is { } fingerprint
-                ? new Pin(consoleId, uri, fingerprint, stored.JoinedAt)
-                : null;
+            if (JsonSerializer.Deserialize<Stored>(text, Json) is not { Url: { } url } stored || !Uri.TryCreate(url, UriKind.Absolute, out var uri)) return null;
+            if (stored.Certificates is not { } list)
+                throw new InvalidDataException($"The setting {Prefix}{consoleId} of this server has no list of the console's certificates; this server cannot read it. Join this server to the console again with a new command from the console's Add a server screen.");
+            IReadOnlyList<TrustedCertificate> certificates = [.. list.Select(c => (Fingerprint: Thumbprints.Parse(c.Thumbprint ?? ""), Entry: c)).Where(c => c.Fingerprint is not null)
+                .Select(c => new TrustedCertificate(c.Fingerprint!, c.Entry.Added, c.Entry.Expires, c.Entry.Seen))];
+            return certificates.Count == 0 ? null : new Pin(consoleId, uri, certificates, stored.JoinedAt);
         }
         catch (JsonException) { return null; }
     }

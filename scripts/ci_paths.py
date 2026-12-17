@@ -40,7 +40,6 @@ PRODUCT_IGNORE = [
     "DbDataKit/docs/**",
     "DbDataSync/docs/**",
     "DbDataBuild/docs/**",
-    "DbDataGateway/docs/**",
     *CHECK_DATA,
 ]
 

@@ -35,7 +35,7 @@ jobs:
       selection: ${{ inputs.selection }}
       suite: repo
       paths: '.'
-      ignore: '^(planning/|\.claude/|docs/|DbDataKit/docs/|DbDataSync/docs/|DbDataBuild/docs/|DbDataGateway/docs/)|\.md$'
+      ignore: '^(planning/|\.claude/|docs/|DbDataKit/docs/|DbDataSync/docs/|DbDataBuild/docs/)|\.md$'
 
   package-versions:
     runs-on: ubuntu-latest

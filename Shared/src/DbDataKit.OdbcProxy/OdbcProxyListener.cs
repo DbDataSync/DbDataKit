@@ -25,6 +25,13 @@ public static class OdbcProxyListener
     /// <summary>Listens on <paramref name="port"/> of every address of the machine, or of <paramref name="address"/> when given.</summary>
     public static void Listen(KestrelServerOptions kestrel, int port, X509Certificate2 certificate, IPAddress? address = null)
     {
+        ArgumentNullException.ThrowIfNull(certificate);
+        Listen(kestrel, port, () => certificate, address);
+    }
+
+    /// <summary>As <see cref="Listen(KestrelServerOptions, int, X509Certificate2, IPAddress?)"/>, presenting what <paramref name="certificate"/> answers at each handshake, so a renewed certificate is served without a restart.</summary>
+    public static void Listen(KestrelServerOptions kestrel, int port, Func<X509Certificate2?> certificate, IPAddress? address = null)
+    {
         ArgumentNullException.ThrowIfNull(kestrel);
         ArgumentNullException.ThrowIfNull(certificate);
         kestrel.AddServerHeader = false;
@@ -34,7 +41,7 @@ public static class OdbcProxyListener
             listen.Protocols = HttpProtocols.Http2;
             listen.UseHttps(new HttpsConnectionAdapterOptions
             {
-                ServerCertificate = certificate,
+                ServerCertificateSelector = (_, _) => certificate(),
                 SslProtocols = SslProtocols.Tls12 | SslProtocols.Tls13,
                 ClientCertificateMode = ClientCertificateMode.RequireCertificate,
                 // the certificate's fingerprint is matched against the caller's credential on each call (OdbcProxyGrantValidator); no authority vouches for it

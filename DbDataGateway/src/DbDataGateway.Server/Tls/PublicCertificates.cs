@@ -19,7 +19,7 @@ namespace DbDataGateway.Server.Tls;
 /// A certificate that cannot be read is reported once and the next certificate in the order is served.
 /// Design: docs/serving-layer.md#host-names
 /// </summary>
-public sealed class PublicCertificates(GatewayHostNames names, TlsCertificateHolder own, Func<GatewayOptions> options, SecretsRuntime secrets, ILogger log, GroupCertificate? group = null, TimeProvider? time = null)
+public sealed class PublicCertificates(GatewayHostNames names, GatewayOwnCertificate own, Func<GatewayOptions> options, SecretsRuntime secrets, ILogger log, GroupCertificate? group = null, TimeProvider? time = null)
 {
     /// <summary>The file the public self-signed certificate is kept in, in the data directory, beside the Gateway's own.</summary>
     public const string SelfSignedFileName = "dbdatagateway-public-selfsigned.pfx";
@@ -87,13 +87,13 @@ public sealed class PublicCertificates(GatewayHostNames names, TlsCertificateHol
         if (list.Names.Count == 0) return null;
         var key = string.Join(",", list.Names.Select(n => n.Name).Order(StringComparer.Ordinal));
         var held = _selfSigned;
-        if (held is { } h && h.Key == key && !CertificateProvider.NeedsRotation(h.Certificate, time)) return h.Certificate;
+        if (held is { } h && h.Key == key && !GatewayTls.NeedsRotation(h.Certificate, time)) return h.Certificate;
         lock (_selfSignedGate)
         {
             held = _selfSigned;
-            if (held is { } again && again.Key == key && !CertificateProvider.NeedsRotation(again.Certificate, time)) return again.Certificate;
+            if (held is { } again && again.Key == key && !GatewayTls.NeedsRotation(again.Certificate, time)) return again.Certificate;
             var wanted = list.Names.Select(n => n.Name).ToList();
-            bool Unfit(X509Certificate2 c) => CertificateProvider.NeedsRotation(c, time) || !wanted.All(n => HostNames.CertificateCovers(c, n));
+            bool Unfit(X509Certificate2 c) => GatewayTls.NeedsRotation(c, time) || !wanted.All(n => HostNames.CertificateCovers(c, n));
             var current = options();
             X509Certificate2 Local() => LoadOrCreateLocal(current, wanted);
             var made = group is { Enabled: true } ? group.Choose(Local, Unfit) : Local();
@@ -106,8 +106,8 @@ public sealed class PublicCertificates(GatewayHostNames names, TlsCertificateHol
     private static X509Certificate2 LoadOrCreateLocal(GatewayOptions current, IReadOnlyList<string> wanted)
     {
         var dataDirectory = GatewayHost.ResolveDataDirectory(current);
-        var tls = new TlsOptions { Mode = TlsMode.SelfSigned, CertificatePath = Path.Combine(dataDirectory, SelfSignedFileName), SelfSignedValidityDays = current.Tls.SelfSignedValidityDays };
-        var setup = CertificateProvider.CreateSetup(tls, dataDirectory, GatewayHost.ServiceName, () => SecretsRuntime.OpenStore(current, dataDirectory), null, wanted, DbDataKit.Secrets.CertificateSecrets.GatewayPublic);
+        var tls = new TlsOptions { Mode = TlsMode.SelfSigned, CertificatePath = Path.Combine(dataDirectory, SelfSignedFileName) };
+        var setup = GatewayTls.CreateSetup(tls, dataDirectory, GatewayHost.ServiceName, () => SecretsRuntime.OpenStore(current, dataDirectory), null, wanted, DbDataKit.Secrets.CertificateSecrets.GatewayPublic);
         var directory = Path.GetDirectoryName(Path.GetFullPath(setup.PfxPath));
         if (directory is not null && !Directory.Exists(directory)) AclHelper.EnsureRestrictedDirectory(directory, GatewayAcl.KeyFileIdentities(GatewayHost.ServiceName));
         return setup.Provider.LoadAsync(setup.Options).GetAwaiter().GetResult();

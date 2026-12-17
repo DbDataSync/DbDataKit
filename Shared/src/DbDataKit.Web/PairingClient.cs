@@ -12,8 +12,8 @@ public sealed class PairingFailedException(string message, Exception? inner = nu
 
 /// <summary>
 /// The client's half of pairing (plan 13, W12; <c>dbdatakit-console instance add</c> is this): it looks at the certificate the server presents, proves with the code that it holds it and that it saw that certificate,
-/// and accepts the answer only if the server proves the same. What it keeps is the certificate's fingerprint, which every later call pins (<see cref="Pinned(string, Action{int}, Action{int})"/>): a self-signed certificate is fine, and so is a
-/// renewed one only when it is paired again.
+/// and accepts the answer only if the server proves the same. What it keeps is the certificate's fingerprint, the first entry of the server's trust list, which every later call pins
+/// (<see cref="Pinned(IReadOnlyCollection{string}, Action{int}?, Action{int}?, Action{string}?)"/>): a self-signed certificate is fine, and a renewed one is accepted once the console has added it to the list.
 /// </summary>
 public static class PairingClient
 {
@@ -34,7 +34,7 @@ public static class PairingClient
 
         // 1. see the certificate (and which server this claims to be); nothing secret is sent
         string seen = "";
-        using (var probe = new HttpClient(PinnedSocket(null, f => seen = f)) { Timeout = TimeSpan.FromSeconds(30) })
+        using (var probe = new HttpClient(PinnedSocket((string?)null, f => seen = f)) { Timeout = TimeSpan.FromSeconds(30) })
         {
             Hello? hello;
             try { hello = await probe.GetFromJsonAsync<Hello>(endpoint, Json, ct); }
@@ -82,14 +82,21 @@ public static class PairingClient
     /// version is not one this client supports (<see cref="ManagementVersionHandler"/>).
     /// </summary>
     public static HttpMessageHandler Pinned(string fingerprint, Action<int>? observedVersion = null, Action<int>? observedGeneration = null) =>
-        new ManagementVersionHandler(PinnedSocket(fingerprint, null), observed: observedVersion, observedGeneration: observedGeneration);
+        Pinned([fingerprint], observedVersion, observedGeneration);
+
+    /// <summary>As <see cref="Pinned(string, Action{int}?, Action{int}?)"/>, accepting any certificate of a trust list (<see cref="RegisteredInstance.Fingerprints"/>).</summary>
+    public static HttpMessageHandler Pinned(IReadOnlyCollection<string> fingerprints, Action<int>? observedVersion = null, Action<int>? observedGeneration = null, Action<string>? observedCertificate = null) =>
+        new ManagementVersionHandler(PinnedSocket(fingerprints, observedCertificate), observed: observedVersion, observedGeneration: observedGeneration);
 
     /// <summary>As <see cref="Pinned(string, Action{int}?, Action{int}?)"/>, with every connection checked by the server's outbound gate under <paramref name="operation"/> first.</summary>
     public static HttpMessageHandler Pinned(string fingerprint, DbDataKit.Outbound.OutboundGate outbound, string operation) =>
         new ManagementVersionHandler(outbound.CreateHttpHandler(operation, PinnedSocket(fingerprint, null)));
 
     /// <summary>A socket handler that accepts only the certificate with <paramref name="fingerprint"/> (any, when null) and tells <paramref name="observe"/> the fingerprint it saw.</summary>
-    internal static SocketsHttpHandler PinnedSocket(string? fingerprint, Action<string>? observe) => new()
+    internal static SocketsHttpHandler PinnedSocket(string? fingerprint, Action<string>? observe) => PinnedSocket(fingerprint is null ? null : [fingerprint], observe);
+
+    /// <summary>A socket handler that accepts only a certificate whose fingerprint is one of <paramref name="fingerprints"/> (any, when null) and tells <paramref name="observe"/> the fingerprint it saw.</summary>
+    internal static SocketsHttpHandler PinnedSocket(IReadOnlyCollection<string>? fingerprints, Action<string>? observe) => new()
     {
         SslOptions = new SslClientAuthenticationOptions
         {
@@ -98,7 +105,7 @@ public static class PairingClient
                 if (certificate is null) return false;
                 var actual = PairingProof.CertificateFingerprint(certificate);
                 observe?.Invoke(actual);
-                return fingerprint is null || string.Equals(actual, fingerprint, StringComparison.Ordinal);
+                return fingerprints is null || fingerprints.Contains(actual, StringComparer.Ordinal);
             },
         },
     };

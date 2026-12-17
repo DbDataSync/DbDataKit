@@ -199,7 +199,7 @@ public sealed class SecretReferenceTests : IDisposable
         }
 
         var options = new GatewayOptions { DataDirectory = _dir, Tls = { Mode = TlsMode.File, CertificatePath = pfx, CertificatePassword = "env:" + name } };
-        using var loaded = CertificateProvider.Load(options, _dir, NullLogger.Instance, secrets: runtime)!;
+        using var loaded = GatewayTls.Load(options, _dir, NullLogger.Instance, secrets: runtime)!;
         Assert.True(loaded.HasPrivateKey);
     }
 }
