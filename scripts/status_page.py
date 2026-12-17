@@ -47,6 +47,17 @@ COLUMNS = ("merged", "ready", "in progress", "blocked", "not started", "unknown"
 UTC = datetime.timezone.utc
 
 
+def cached(get):
+    """`get` with its answers kept by path for the run."""
+    answers = {}
+
+    def read(path):
+        if path not in answers:
+            answers[path] = get(path)
+        return answers[path]
+    return read
+
+
 class TimeLimit(Exception):
     """The run went past its --time-limit. Not one of the errors a part of the page catches and reports on the page."""
 
@@ -299,11 +310,11 @@ def trend_markdown(days):
     return lines + ["", "</details>"]
 
 
-def retried_section(repo, days, now, fetch=None):
+def retried_section(repo, days, now, fetch=None, get=None):
     if not repo:
         return ["The tests retried are not listed: no repository was given (`--repo`)."]
     try:
-        rows, count = (fetch or (lambda: promotion.retried_rows(repo, days, now)))()
+        rows, count = (fetch or (lambda: promotion.retried_rows(repo, days, now, get=get or promotion.gh_json)))()
     except (subprocess.CalledProcessError, OSError, ValueError, KeyError, zipfile.BadZipFile) as error:
         print(f"::warning::the retry reports could not be read: {error}", file=sys.stderr)
         return [f"The retry reports could not be read: {promotion._cell(error, 300)}"]
@@ -330,6 +341,8 @@ def page(root, base="dev", remote="origin", repo="", days=7, now=None, retried=T
          phase=status_measures.no_phase):
     """The Markdown of the status page of the checkout at root. `phase(name)` is entered around each part (Timer.phase)."""
     now = now or datetime.datetime.now(UTC)
+    # One cache of GitHub API answers for the whole page: the retried tests read the same pages of artifacts the measures read.
+    get_api = get_api or cached(promotion.gh_json)
     with phase("subjects and task statuses"):
         sha = git(root, "rev-parse", "HEAD").strip()
         committed = datetime.datetime.fromtimestamp(int(git(root, "log", "-1", "--format=%ct", "HEAD").strip()), UTC)
@@ -391,7 +404,7 @@ def page(root, base="dev", remote="origin", repo="", days=7, now=None, retried=T
     lines += ["", f"## Tests retried in the last {days} days", ""]
     if retried:
         with phase("tests retried"):
-            lines += retried_section(repo, days, now, fetch_retried)
+            lines += retried_section(repo, days, now, fetch_retried, get_api)
     else:
         lines.append("Not read in this run.")
     return "\n".join(lines) + "\n"

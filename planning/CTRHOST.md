@@ -74,6 +74,15 @@ the socket, so no service container ever gets it. The same image would run on Ku
 instead of the Docker socket. Not needed for the first release; the host's work is written behind one interface for starting containers, so a second
 way of starting them can be added later.
 
+### Podman machine as the fallback on Windows
+
+On Windows the suite runs on wslc so that the machine stays a Windows machine: Windows does the security, patching and maintenance of the operating
+system, and the services inside run on the same Linux containers as everywhere else, one target for testing, upgrades and sandboxing. If wslc cannot
+be made reliable for the suite's normal work (images loaded only at install and upgrade, no session ended midway; a Windows restart is an acceptable
+recovery for what remains), the fallback is Podman machine (Podman for Windows): it is Apache-2.0 licensed, its API is compatible with Docker's, so
+the host's Linux code for starting containers works against it, and the Podman project builds and updates the WSL image it runs in, so the suite
+ships and patches no Linux distribution of its own.
+
 ### A SQL Server state container
 
 The host could start SQL Server as its state database, as it starts PostgreSQL (`state: { engine: sqlserver, image: ... }`, chosen at install with `--state-database sqlserver`). SQL Server has no administrator sign-in over a local socket without a password, and its image takes the `sa` password from a variable at its first start, which the host never uses; the host would set `sa`'s password another way (on standard input through `mssql-conf` before the first start, or derived from the master key), keep it or derive it again, and run `sqlcmd` with it. The image is about 1.5 GB. Not needed for the first release; until then SQL Server is an external server whose logins the administrator makes with `dbdatakit state grants`.
