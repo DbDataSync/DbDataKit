@@ -207,6 +207,22 @@ public sealed partial class ManagementTests
     }
 
     [Fact]
+    public async Task The_recovery_report_names_the_gateway_s_certificate_keys_and_configuration_for_an_administrator()
+    {
+        await StartAsync();
+        var server = await PairAsync();
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await CallAsync(server, HttpMethod.Get, "/api/v1/recovery", ServerRole.Viewer)).StatusCode);
+        var report = await GetJson(server, "/api/v1/recovery");
+
+        Assert.Equal("gateway", (string)report["service"]!);
+        var keys = report["keys"]!.AsArray();
+        Assert.Contains(keys, k => (string)k!["kind"]! == "service-certificate" && k["expires"] is not null);
+        Assert.Contains(keys, k => (string)k!["kind"]! == "group-key");
+        Assert.Contains(report["configuration"]!.AsArray(), c => (string)c!["kind"]! == "settings-file");
+    }
+
+    [Fact]
     public async Task Renewing_a_self_signed_certificate_asks_first_puts_the_new_one_in_use_at_once_and_the_console_that_pinned_the_old_one_has_to_pair_again()
     {
         await StartAsync();
