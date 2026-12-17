@@ -1250,6 +1250,21 @@ to 1000. An answer that would be longer than a line takes keeps the end of the o
                                                        gateway's own output only, never the runner's"}
 ```
 
+The call `config` gives a container the host's report of the machine and of its own service: the host's settings file, the platform, the folders,
+the master key's folder and protection, the network, the state database without a login, the way back folder and the trusted commits, and for the
+service its image, its host folder and volume with where each is mounted, its published ports and its outbound list. The console's container is
+told of every service. The host reads `host.yaml` again for each call, and the report holds no key or password. Each service adds it to its own
+report of what restoring it depends on, which the console's Restore page shows
+([configuration.md](configuration.md#the-consoles-restore-screens)):
+
+```
+{"api":2,"call":"config"}   -> from the Runner's container: {"machine":{"name":"srv-1","settings_file":"/etc/dbdatakit/host.yaml","platform":"docker",
+                               "folders":"/etc/dbdatakit","master_key":{"folder":"/etc/dbdatakit/host-keys","protection":"file","rotated":null},
+                               "network":"relay",...},"services":[{"service":"runner","image":"ghcr.io/example/dbdatakit-runner@sha256:9c1e...",
+                               "host_folder":"/etc/dbdatakit/runner","data_mount":"/data","volume":"dbdatakit-runner","volume_mount":"/volume",
+                               "publish":[],"outbound":[]}]}
+```
+
 The Runner's and the Workspace's containers also ask for sandboxed runs with the calls `limits`, `share` and `run` ("Sandboxed runs").
 
 The console's container asks for an upgrade, a rollback or a finish with the call `upgrade` ([Upgrade from the console](#upgrade-from-the-console)).
@@ -1278,6 +1293,7 @@ The calls are the whole of what a container can ask the host. Each container may
 | `limits`, `share`, `run` | 1 | the Runner and the Workspace | sandboxed runs, and folders kept for their own runs |
 | `health` | 2 | every service | its own container's state; the console is told of every service |
 | `logs` | 2 | every service | its own container's output |
+| `config` | 2 | every service | the host's report of the machine and of its own service; the console is told of every service |
 | `upgrade` | 2 | the console | an upgrade to a release, its rollback or its finish, which the host fetches, checks and runs |
 
 Only `upgrade` changes the containers the host runs, and it names a release's version only: the host fetches and checks the release itself. No
@@ -1294,13 +1310,13 @@ refused, and the host writes a warning to its output:
 
 The host service is released apart from the images, so a machine can run images of one release with the host of the release before. The host
 answers two versions of the API: its own and the one before it. The host speaks version 2; version 1 has the calls `key`, `state`, `limits`,
-`share` and `run`, and version 2 adds `health`, `logs` and `upgrade`.
+`share` and `run`, and version 2 adds `health`, `logs`, `config` and `upgrade`.
 
 - An image of the same release as the host asks in version 2, and the host answers.
 - An image of the release before asks in version 1, and the host answers it as version 1 did. A call of version 2 asked in version 1 is refused,
   naming its version.
 - An image asks a host of the release before, which speaks version 1 only. The host refuses version 2, and the image asks again in version 1 on the
-  same connection and keeps to it. Every call of version 1 works; `health`, `logs` and `upgrade` are refused, since that host does not have them.
+  same connection and keeps to it. Every call of version 1 works; `health`, `logs`, `config` and `upgrade` are refused, since that host does not have them.
 
 A host refuses a version it does not speak, and names the versions it does:
 

@@ -1162,3 +1162,14 @@ into the files under it and it could crash. The new files take effect at the pro
 - **Changed: the Gateway no longer looks for an `appsettings.json` and stops for it.** Its settings are the `config` folder of its data directory,
   the environment and the command line; a JSON settings file beside the executable or in the data directory is not read. What to do: delete an
   old `appsettings.json` if one is left.
+
+## The console's Restore page
+
+- **New: the console's Restore page** (`/restore`, under Servers, for administrators) shows what restoring the console and each server depends
+  on, one tab per area: Bootstrap, Configuration, Keys and certificates, and State. Each key and certificate shows what is lost with it, how it
+  rotates and when it expires or was last rotated. A server that does not answer is shown with its last report. docs/configuration.md, "The
+  console's restore screens".
+- **New: `GET /api/v1/recovery`** on the Gateway, the Runner and the Workspace gives an administrator's token the server's report of its folders,
+  keys, certificates, configuration and state. It names files, folders and secrets, never a value.
+- **New: the host API's call `config`** gives a service container the host's report of the machine and of its own service, and the console's
+  container that of every service. A host of an earlier release refuses the call, and the console shows the service's report without the machine.

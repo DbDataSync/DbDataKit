@@ -3,6 +3,11 @@
 What to back up, with which command, and how to get a lost install back. Where each setting and key lives, and what losing each one costs, is in
 [configuration.md](configuration.md).
 
+The console's **Restore** page, under Servers, shows these parts for every server it manages: each key and certificate with when it expires or was
+last rotated, each piece of configuration with its files on each machine, and each server's state database with its last backup. Its Overview names
+what needs a look first, such as a key ring no backup covers or a state backup that failed
+([configuration.md](configuration.md#the-consoles-restore-screens)).
+
 | Part of the suite | How it is protected | Command or setting |
 | --- | --- | --- |
 | **The host's master key**, on a machine the host service runs | An export sealed under a passphrase, made by hand. **Never in git**, and the passphrase is kept apart from the file | `dbdatakit key export <file>`, `dbdatakit key import <file>` |
