@@ -40,16 +40,13 @@ public sealed class ConsolePeople(IUserAccounts accounts, FederatedUsers federat
 
     public UserRecord SetVerifiedEmail(string userId, string email) => accounts.SetVerifiedEmail(userId, email);
 
-    public UserRecord Rekey(string oldId, string newId) => accounts.Rekey(oldId, newId);
-
     public void AddCredential(string userId, string method, string subject, string? secret = null, string? label = null) => accounts.AddCredential(userId, method, subject, secret, label);
 
     public UserRecord? FindByCredential(string method, string subject) => accounts.FindByCredential(method, subject);
 
     public IReadOnlyList<UserCredentialRecord> CredentialsOf(string userId) => accounts.CredentialsOf(userId);
 
-    public UserRecord UpsertFederated(string id, string displayName, string? email, UserRole role, bool emailVerified = false) =>
-        throw new InvalidOperationException("The console keeps no accounts for the identity home's people: they are kept apart (FederatedUsers).");
+    public UserRecord UpsertFederated(string id, string displayName, string? email, UserRole role, bool emailVerified = false) => accounts.UpsertFederated(id, displayName, email, role, emailVerified);
 
     public void SetRole(string userId, UserRole role) => accounts.SetRole(userId, role);
 

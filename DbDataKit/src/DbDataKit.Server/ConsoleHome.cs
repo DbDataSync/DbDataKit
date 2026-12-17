@@ -101,6 +101,8 @@ public sealed class ConsoleHome(FederatedUsers federated, ConsoleRelay relay, Co
         if (status.Product != ServerProducts.Gateway) return HomeSetup.Finished;
 
         var (asked, where) = await relay.CallAsConsoleAsync(instance, ServerRole.Admin, HttpMethod.Get, "/api/v1/identity/home", null, ct);
+        // a Gateway that serves no https serves no home: there is nothing to set up there
+        if (asked == 404 && current is null) return HomeSetup.Finished;
         if (asked != 200 || where is null) return Failed(instance, Said(instance, asked, where, "GET /api/v1/identity/home"));
         if (!Uri.TryCreate((string?)where["issuer"], UriKind.Absolute, out var issuer) || where["port"]?.GetValue<int>() is not { } port)
             return Failed(instance, $"{instance.Name} answered GET /api/v1/identity/home without an issuer and a port.");

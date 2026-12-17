@@ -67,7 +67,8 @@ compression: { mode: arrow, codec: zstd, level: 3, allowClientOverride: true }
 #   rolesRefreshSeconds: 300           # how old the home's answer about a person may be before the host asks again (a role taken away stops working within this)
 #   storageCapMb: 50                   # the most storage one app instance may keep in the host (1 to 1024); a manifest's storage.quota_mb is limited to it
 #   home: { clientId: <id from identity client-add> }   # signs people in through the identity home (this instance's, or home.authority); redirect URI <public url>/apps/-/callback
-# identity: { enabled: true, listen: https://0.0.0.0:7823 }
+# The identity home (module "identity") is on in every Gateway that serves https, under /identity on the public listener; a console that joins signs people in through it.
+# identity: { listen: https://0.0.0.0:7823 }   # a listener of its own; leave it out to be served on the public listener
 # People may also sign in at the home through an Entra ID tenant (an app registered there with the redirect URI <the home's address>/identity/upstream/entra/callback and the groups claim), and with Windows (Negotiate):
 #   entra: { authority: https://login.microsoftonline.com/<tenant id>/v2.0, clientId: <app id>, clientSecret: secret:dbdatakit:gateway:identity:entra }
 #   windows: { enabled: true }

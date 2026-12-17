@@ -479,7 +479,7 @@ public static class ConsoleCli
             DataSchemas.Object([("users", DataSchemas.ListOf(DataSchemas.Object(
                 [("id", DataSchemas.String), ("name", DataSchemas.String), ("role", DataSchemas.String), ("enabled", DataSchemas.Boolean), ("credentials", DataSchemas.Integer), ("email", DataSchemas.String), ("emailVerified", DataSchemas.Boolean)],
                 "id", "name", "role", "enabled", "credentials")))], "users")),
-        new Verb("invite", "Print an invitation: for a new user, or for an existing one who has lost their way in", EffectClass.RepoFilesOnly, "[--role admin|viewer] (--email <address> | --user <id>) [--url <address>] [--repo <console directory>]",
+        new Verb("invite", "Print an invitation for a break-glass administrator: a new one, or an existing one who has lost their way in (everyone else is invited at the identity home)", EffectClass.RepoFilesOnly, "[--role admin] (--email <address> | --user <id>) [--url <address>] [--repo <console directory>]",
             (args, context) => UserInviteAsync(args, context, environment),
             DataSchemas.Object([("url", DataSchemas.String), ("expires", DataSchemas.String), ("role", DataSchemas.String)], "url", "expires", "role")),
         new Verb("set-email", "Set a user's email address: the key their other ways of signing in (a Windows account, the identity home) are matched on", EffectClass.RepoFilesOnly, "--user <id> --email <address> [--repo <console directory>]",
@@ -720,7 +720,7 @@ public static class ConsoleCli
     private static async Task<int> UserInviteAsync(string[] args, CliContext context, Func<string, string?>? environment)
     {
         var parsed = CliArgs.Parse(args, new HashSet<string>(), new HashSet<string> { "repo", "role", "user", "url", "email" });
-        if (parsed.Unknown.Count > 0 || parsed.Words.Count > 0) { await context.Error.WriteLineAsync("Usage: user invite [--role admin|viewer] (--email <address> | --user <id>) [--url <address>] [--repo <console directory>]"); return CliExit.Usage; }
+        if (parsed.Unknown.Count > 0 || parsed.Words.Count > 0) { await context.Error.WriteLineAsync("Usage: user invite [--role admin] (--email <address> | --user <id>) [--url <address>] [--repo <console directory>]"); return CliExit.Usage; }
         // A new account is for a person, and the address is how the same person is recognised whichever way they sign in (a passkey, Windows, the identity home): so it is asked for.
         var email = parsed.Get("email");
         if (parsed.Get("user") is null == string.IsNullOrWhiteSpace(email))
@@ -728,9 +728,9 @@ public static class ConsoleCli
             await context.Error.WriteLineAsync("Name who the invitation is for: --email <address> for a new user, or --user <id> to give an existing user another way in ('user list' shows the ids).");
             return CliExit.Usage;
         }
-        if (!Enum.TryParse<UserRole>(parsed.Get("role") ?? nameof(UserRole.Admin), ignoreCase: true, out var role))
+        if (!Enum.TryParse<UserRole>(parsed.Get("role") ?? nameof(UserRole.Admin), ignoreCase: true, out var role) || role != UserRole.Admin)
         {
-            await context.Error.WriteLineAsync($"'{parsed.Get("role")}' is not a role. Use admin or viewer.");
+            await context.Error.WriteLineAsync($"'{parsed.Get("role")}' is not a role of the console's own accounts. {LocalAccounts.BreakGlass.Refusal}");
             return CliExit.Usage;
         }
         var database = OpenState(parsed, environment);

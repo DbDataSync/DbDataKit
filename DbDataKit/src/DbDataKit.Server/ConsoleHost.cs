@@ -194,6 +194,7 @@ public static class ConsoleHost
         builder.Services.AddSingleton(sp => new SignInMethod(SignInMethod.IdentityHome.Name) { Offered = () => sp.GetRequiredService<ConsoleHome>().Record is not null });
         builder.Services.AddSingleton<ISignOutHandler, FederationSignOut>();
         ConsolePeople.Register(builder.Services);
+        builder.Services.AddSingleton(LocalAccounts.BreakGlass);
         configure?.Invoke(builder.Services);
 
         var app = builder.Build();

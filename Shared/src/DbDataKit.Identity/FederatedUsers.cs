@@ -7,7 +7,7 @@ namespace DbDataKit.Identity;
 
 /// <summary>
 /// The <c>federation</c> module: what a console keeps about the identity home it signs people in through and the people who signed in through it. They are not accounts of the console:
-/// <c>federated_person</c> holds the home's word on each (their name, address and the roles the home gave them, replaced at each sign-in and refresh), <c>federated_session</c> is a console
+/// <c>federated_person</c> holds the home's word on each (their name, address and the roles the home gave them, replaced at each sign-in and refresh), <c>home_session</c> is a console
 /// session that came from the home, with the refresh token that asks the home again and the id token that tells the home whose session to end at sign-out (both kept protected by the host,
 /// never as the home gave them), and <c>identity_home</c> is the one home the console signs people in through, which its join with a Gateway set up.
 /// </summary>
@@ -51,7 +51,7 @@ public static class FederationModule
             );
 
             -- A console session of a person who signed in through the home: the cookie names id, as it names a session of an account.
-            CREATE TABLE {table:federated_session} (
+            CREATE TABLE {table:home_session} (
                 id            {{key}} PRIMARY KEY,
                 person_id     {{key}} NOT NULL REFERENCES {table:federated_person}(id),
                 created_at    {{time}} NOT NULL,
@@ -61,7 +61,7 @@ public static class FederationModule
                 id_token      {{text}} NULL,
                 refreshed_at  {{time}} NOT NULL
             );
-            CREATE INDEX {index:federated_session_by_person} ON {table:federated_session}(person_id);
+            CREATE INDEX {index:home_session_by_person} ON {table:home_session}(person_id);
 
             -- The identity home this console signs people in through: one row at most. server is the Gateway's instance id, issuer where browsers are sent, address where the console
             -- reaches the home itself (its address on the network the two share), certificate the fingerprint of the certificate the home presents there, client the id the home
@@ -79,7 +79,7 @@ public static class FederationModule
             """,
         ],
         dependsOn: [IdentityModule.Module],
-        retention: [new RetentionRule("federated_session", "expires_at")]);
+        retention: [new RetentionRule("home_session", "expires_at")]);
 }
 
 /// <summary>The identity home a console signs people in through, as its join with a Gateway recorded it.</summary>
@@ -154,33 +154,45 @@ public sealed class FederatedUsers(StateDatabase database, FederationPolicy poli
             : null;
     });
 
-    /// <summary>Records the home, replacing the one before, and forgets everyone the earlier home signed in.</summary>
-    public void SetHome(HomeRecord home) => database.Retry(() =>
+    /// <summary>
+    /// Records the home, replacing the one before. Another home, or another client at it, ends every session the earlier one signed in; the same home at a new address or with a new certificate
+    /// keeps them, as its refresh tokens still hold.
+    /// </summary>
+    public void SetHome(HomeRecord home)
     {
-        using var connection = database.OpenConnection();
-        void Run(string sql)
+        var before = Home();
+        var another = before is null || before.Server != home.Server || before.ClientId != home.ClientId;
+        database.Retry(() =>
         {
-            using var cmd = database.Command(Module, connection, sql);
-            cmd.ExecuteNonQuery();
-        }
-        Run("DELETE FROM {table:federated_session};");
-        Run("DELETE FROM {table:identity_home};");
-        using var insert = database.Command(Module, connection,
-            "INSERT INTO {table:identity_home} (slot, server, issuer, address, certificate, client, app, created_at) VALUES ('home', $server, $issuer, $address, $certificate, $client, $app, $at);");
-        insert.Bind(database, "server", home.Server).Bind(database, "issuer", home.Issuer.AbsoluteUri).Bind(database, "address", home.Address.AbsoluteUri)
-            .Bind(database, "certificate", home.CertificateFingerprint, System.Data.DbType.String).Bind(database, "client", home.ClientId).Bind(database, "app", home.AppId).Bind(database, "at", _clock.GetUtcNow());
-        insert.ExecuteNonQuery();
-    });
+            using var connection = database.OpenConnection();
+            void Run(string sql)
+            {
+                using var cmd = database.Command(Module, connection, sql);
+                cmd.ExecuteNonQuery();
+            }
+            if (another) Run("DELETE FROM {table:home_session};");
+            Run("DELETE FROM {table:identity_home};");
+            using var insert = database.Command(Module, connection,
+                "INSERT INTO {table:identity_home} (slot, server, issuer, address, certificate, client, app, created_at) VALUES ('home', $server, $issuer, $address, $certificate, $client, $app, $at);");
+            insert.Bind(database, "server", home.Server).Bind(database, "issuer", home.Issuer.AbsoluteUri).Bind(database, "address", home.Address.AbsoluteUri)
+                .Bind(database, "certificate", home.CertificateFingerprint, System.Data.DbType.String).Bind(database, "client", home.ClientId).Bind(database, "app", home.AppId).Bind(database, "at", _clock.GetUtcNow());
+            insert.ExecuteNonQuery();
+        });
+    }
 
     // ---- people ----
 
     /// <summary>
     /// Keeps the person as the home describes them and returns who they are here, or null when the home gives them no role in the console's app <paramref name="appId"/> (they may sign in to the
-    /// home and still not to here).
+    /// home and still not to here). Such a person's sessions and what the home said of them before are dropped.
     /// </summary>
     public UserRecord? SignIn(HomeIdentity identity, string appId = HomeRecord.DefaultApp)
     {
-        if (!identity.Roles.TryGetValue("app:" + appId, out var names) || names.Count == 0) return null;
+        if (!identity.Roles.TryGetValue("app:" + appId, out var names) || names.Count == 0)
+        {
+            Forget(identity.UserId);
+            return null;
+        }
         var role = names.Contains("admin", StringComparer.OrdinalIgnoreCase) ? UserRole.Admin : UserRole.Viewer;
         var now = _clock.GetUtcNow();
         var name = string.IsNullOrWhiteSpace(identity.Name) ? identity.UserId : identity.Name;
@@ -214,7 +226,7 @@ public sealed class FederatedUsers(StateDatabase database, FederationPolicy poli
             using var cmd = database.Command(Module, connection, "SELECT display_name, email, email_verified, roles, updated_at FROM {table:federated_person} WHERE id = $id;");
             cmd.Bind(database, "id", id);
             using var reader = cmd.ExecuteReader();
-            return reader.Read() ? (Name: reader.GetString(0), Email: reader.IsDBNull(1) ? null : reader.GetString(1), Verified: reader.Bool(2), Roles: reader.GetString(3), At: reader.Time(4)) : default((string, string?, bool, string, DateTimeOffset)?);
+            return reader.Read() ? ((string, string?, bool, string, DateTimeOffset)?)(reader.GetString(0), reader.IsDBNull(1) ? null : reader.GetString(1), reader.Bool(2), reader.GetString(3), reader.Time(4)) : null;
         });
         if (row is not var (name, email, verified, json, at)) return null;
         var held = JsonSerializer.Deserialize<Dictionary<string, string[]>>(json) ?? [];
@@ -253,13 +265,13 @@ public sealed class FederatedUsers(StateDatabase database, FederationPolicy poli
         database.Retry(() =>
         {
             using var connection = database.OpenConnection();
-            using (var expired = database.Command(Module, connection, "DELETE FROM {table:federated_session} WHERE expires_at <= $now;"))
+            using (var expired = database.Command(Module, connection, "DELETE FROM {table:home_session} WHERE expires_at <= $now;"))
             {
                 expired.Bind(database, "now", now);
                 expired.ExecuteNonQuery();
             }
             using var insert = database.Command(Module, connection,
-                "INSERT INTO {table:federated_session} (id, person_id, created_at, expires_at, seen_at, refresh_token, id_token, refreshed_at) VALUES ($id, $person, $now, $expires, $now, $refresh, $idToken, $now);");
+                "INSERT INTO {table:home_session} (id, person_id, created_at, expires_at, seen_at, refresh_token, id_token, refreshed_at) VALUES ($id, $person, $now, $expires, $now, $refresh, $idToken, $now);");
             insert.Bind(database, "id", session.Id).Bind(database, "person", personId).Bind(database, "now", now).Bind(database, "expires", session.ExpiresAtUtc);
             insert.Bind(database, "refresh", grant.RefreshToken is null ? null : policy.Protect(grant.RefreshToken), System.Data.DbType.String);
             insert.Bind(database, "idToken", grant.IdToken is null ? null : policy.Protect(grant.IdToken), System.Data.DbType.String);
@@ -278,10 +290,10 @@ public sealed class FederatedUsers(StateDatabase database, FederationPolicy poli
         var found = database.Retry(() =>
         {
             using var connection = database.OpenConnection();
-            using var cmd = database.Command(Module, connection, "SELECT person_id, expires_at, seen_at FROM {table:federated_session} WHERE id = $id;");
+            using var cmd = database.Command(Module, connection, "SELECT person_id, expires_at, seen_at FROM {table:home_session} WHERE id = $id;");
             cmd.Bind(database, "id", sessionId);
             using var reader = cmd.ExecuteReader();
-            return reader.Read() ? (Person: reader.GetString(0), Expires: reader.Time(1), Seen: reader.Time(2)) : default((string, DateTimeOffset, DateTimeOffset)?);
+            return reader.Read() ? ((string, DateTimeOffset, DateTimeOffset)?)(reader.GetString(0), reader.Time(1), reader.Time(2)) : null;
         });
         if (found is not var (person, expires, seen) || expires <= now) return null;
         if (_sessions.IdleTimeout is { } idle)
@@ -292,7 +304,7 @@ public sealed class FederatedUsers(StateDatabase database, FederationPolicy poli
                 return null;
             }
             if (now - seen > TimeSpan.FromTicks(Math.Min(idle.Ticks / 10, TimeSpan.FromMinutes(1).Ticks)))
-                Run("UPDATE {table:federated_session} SET seen_at = $at WHERE id = $id;", ("at", now), ("id", sessionId));
+                Run("UPDATE {table:home_session} SET seen_at = $at WHERE id = $id;", ("at", now), ("id", sessionId));
         }
         return Get(person, appId);
     }
@@ -300,12 +312,19 @@ public sealed class FederatedUsers(StateDatabase database, FederationPolicy poli
     /// <summary>Ends one session from the home.</summary>
     public void Delete(string sessionId)
     {
-        Run("DELETE FROM {table:federated_session} WHERE id = $id;", ("id", sessionId));
+        Run("DELETE FROM {table:home_session} WHERE id = $id;", ("id", sessionId));
         _failedAt.TryRemove(sessionId, out _);
     }
 
+    /// <summary>Drops a person the home no longer lets in here: their sessions and what the home said of them.</summary>
+    private void Forget(string personId)
+    {
+        DeleteAllFor(personId);
+        Run("DELETE FROM {table:federated_person} WHERE id = $id;", ("id", personId));
+    }
+
     /// <summary>Ends every session of a person.</summary>
-    public void DeleteAllFor(string personId) => Run("DELETE FROM {table:federated_session} WHERE person_id = $id;", ("id", personId));
+    public void DeleteAllFor(string personId) => Run("DELETE FROM {table:home_session} WHERE person_id = $id;", ("id", personId));
 
     private void Run(string sql, params (string Name, object Value)[] values) => database.Retry(() =>
     {
@@ -320,7 +339,7 @@ public sealed class FederatedUsers(StateDatabase database, FederationPolicy poli
     private Held? Read(string sessionId) => database.Retry(() =>
     {
         using var connection = database.OpenConnection();
-        using var cmd = database.Command(Module, connection, "SELECT person_id, refresh_token, id_token, refreshed_at FROM {table:federated_session} WHERE id = $id AND expires_at > $now;");
+        using var cmd = database.Command(Module, connection, "SELECT person_id, refresh_token, id_token, refreshed_at FROM {table:home_session} WHERE id = $id AND expires_at > $now;");
         cmd.Bind(database, "id", sessionId).Bind(database, "now", _clock.GetUtcNow());
         using var reader = cmd.ExecuteReader();
         return reader.Read()
@@ -353,7 +372,7 @@ public sealed class FederatedUsers(StateDatabase database, FederationPolicy poli
                 // a token that names someone else is not this session's person
                 if (identity.UserId != held.PersonId) return End(sessionId, held.PersonId, everySession: true);
                 if (SignIn(identity, appId) is null) return End(sessionId, held.PersonId, everySession: true);
-                Run("UPDATE {table:federated_session} SET refresh_token = $refresh, id_token = $idToken, refreshed_at = $at WHERE id = $id;",
+                Run("UPDATE {table:home_session} SET refresh_token = $refresh, id_token = $idToken, refreshed_at = $at WHERE id = $id;",
                     ("refresh", grant.RefreshToken is null ? DBNull.Value : policy.Protect(grant.RefreshToken)), ("idToken", grant.IdToken is null ? DBNull.Value : policy.Protect(grant.IdToken)),
                     ("at", _clock.GetUtcNow()), ("id", sessionId));
                 return RefreshOutcome.Refreshed;

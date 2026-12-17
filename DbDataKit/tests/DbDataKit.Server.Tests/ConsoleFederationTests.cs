@@ -15,8 +15,8 @@ using Microsoft.Extensions.DependencyInjection;
 namespace DbDataKit.Server.Tests;
 
 /// <summary>
-/// Plan 13a U14: one person signs in to two consoles through the identity home and is the same user in both, in what each console tells its server; a console keeps no users of its own; and the second console's ceiling for its
-/// server still applies whatever the home says.
+/// One person signs in to two consoles through the identity home and is the same user in both, in what each console tells its server; a console keeps no accounts for the home's people; and the
+/// second console's ceiling for its server still applies whatever the home says. Each console's home is set as a Gateway's join sets it (<see cref="ConsoleHome.UseAsync"/>).
 /// </summary>
 public sealed class ConsoleFederationTests : IAsyncLifetime
 {
@@ -112,10 +112,15 @@ public sealed class ConsoleFederationTests : IAsyncLifetime
                 var port = FreePort();
                 var origin = $"https://localhost:{port}";
                 var (client, secret) = clients.Register(clientName, [origin + ConsoleFederation.CallbackPath], confidential: true, postLogoutRedirectUris: [origin + "/"]);
-                var app = TestConsole.Build(new ConsoleSettings(directory, new Uri(origin), Home: new IdentityHomeSettings(new Uri(homeUrl), client.ClientId, secret!, appId)), ConsoleHost.Certificate(directory), _ => { }, webRoot: Path.Combine(directory, "none"), configure: services => services.AddSingleton(clock));
-                return (App: app, Port: port, client.ClientId);
+                var app = TestConsole.Build(new ConsoleSettings(directory, new Uri(origin)), ConsoleHost.Certificate(directory), _ => { }, webRoot: Path.Combine(directory, "none"), configure: services => services.AddSingleton(clock));
+                return (App: app, Port: port, client.ClientId, Secret: secret!);
             },
-            attempt => attempt.App.StartAsync(),
+            async attempt =>
+            {
+                await attempt.App.StartAsync();
+                // what a Gateway's join sets up: the home, the console's client there and its secret
+                await attempt.App.Services.GetRequiredService<ConsoleHome>().UseAsync(new HomeRecord("home", new Uri(homeUrl), new Uri(homeUrl), null, attempt.ClientId, appId), attempt.Secret);
+            },
             async attempt =>
             {
                 clients.Remove(attempt.ClientId);
@@ -263,15 +268,39 @@ public sealed class ConsoleFederationTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task A_console_that_signs_in_through_a_home_keeps_no_first_run_invitation_and_no_users_of_its_own()
+    public async Task People_who_sign_in_through_the_home_are_no_accounts_of_the_console_and_the_sign_in_screen_offers_the_home()
     {
-        Assert.False(File.Exists(Path.Combine(root, "a", "FIRST-RUN.txt")));
+        var (session, _) = await SignIn(consoleA, ada.Id);
+        Assert.NotNull(session);
+        // the console's own accounts are its break-glass administrators: the home's people are not among them
         Assert.False(appA.Services.GetRequiredService<IUserAccounts>().Any());
-        Assert.Equal(HttpStatusCode.Unauthorized, (await consoleA.GetAsync("/api/users")).StatusCode);
+        Assert.Empty(appA.Services.GetRequiredService<IUserAccounts>().List());
 
-        // the sign-in screen is told the home is a way in (plan 20 O06), beside the local ways
-        var status = System.Text.Json.Nodes.JsonNode.Parse(await consoleA.GetStringAsync("/api/auth/status"))!;
+        // the sign-in screen is told the home is a way in, beside the passkeys of the break-glass administrators
+        var status = JsonNode.Parse(await consoleA.GetStringAsync("/api/auth/status"))!;
         Assert.Contains("identity-home", status["methods"]!.AsArray().Select(m => (string?)m));
+    }
+
+    [Fact]
+    public async Task A_console_with_no_home_offers_only_its_own_sign_in()
+    {
+        var directory = Path.Combine(root, "c");
+        Directory.CreateDirectory(directory);
+        var alone = await TestPorts.StartAsync<(WebApplication App, int Port)>(
+            () =>
+            {
+                var port = FreePort();
+                return (TestConsole.Build(new ConsoleSettings(directory, new Uri($"https://localhost:{port}")), ConsoleHost.Certificate(directory), _ => { }, webRoot: Path.Combine(directory, "none")), port);
+            },
+            attempt => attempt.App.StartAsync(),
+            attempt => attempt.App.DisposeAsync());
+        started.Add(alone.App);
+        using var client = ConsoleClient(alone.Port);
+        var status = JsonNode.Parse(await client.GetStringAsync("/api/auth/status"))!;
+        Assert.DoesNotContain("identity-home", status["methods"]!.AsArray().Select(m => (string?)m));
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(ConsoleFederation.SignInPath)).StatusCode);
+        // its first break-glass administrator is invited by the first-run invitation
+        Assert.True(File.Exists(Path.Combine(directory, "FIRST-RUN.txt")));
     }
 
     [Fact]
@@ -385,19 +414,6 @@ public sealed class ConsoleFederationTests : IAsyncLifetime
         clockA.Offset = PastTheInterval;
         Assert.Equal(HttpStatusCode.Unauthorized, await EchoStatus(consoleA, sessionA!, ServerAId));
         Assert.Null(appA.Services.GetRequiredService<FederatedUsers>().RolesOn(ada.Id, ServerAId));   // nothing of the home's word is kept
-    }
-
-    [Fact]
-    public async Task A_refresh_that_would_take_an_address_another_account_holds_ends_that_session_and_keeps_none_of_the_homes_word()
-    {
-        var (sessionA, _) = await SignIn(consoleA, ada.Id);
-        // another account on this console holds an address the home now gives Ada, verified (plan 13a U16)
-        appA.Services.GetRequiredService<IUserAccounts>().CreateUser("Local Lovelace", "ada.work@example.invalid", UserRole.Viewer, emailVerified: true);
-        new IdentityUserStore(TestFolderStates.For(Path.Combine(root, "home")).Open(DbDataKit.Identity.IdentityHomeState.Modules)).SetVerifiedEmail(ada.Id, "ada.work@example.invalid");
-        Assert.Equal(HttpStatusCode.OK, await EchoStatus(consoleA, sessionA!, ServerAId));       // not before the interval
-        clockA.Offset = PastTheInterval;
-        Assert.Equal(HttpStatusCode.Unauthorized, await EchoStatus(consoleA, sessionA!, ServerAId));
-        Assert.Null(appA.Services.GetRequiredService<FederatedUsers>().RolesOn(ada.Id, ServerAId));
     }
 
     [Fact]

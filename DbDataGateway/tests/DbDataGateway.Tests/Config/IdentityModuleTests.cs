@@ -59,7 +59,7 @@ public sealed class IdentityModuleTests : IAsyncLifetime
             app = TestGateway.Build([
                 $"--Gateway:DataDirectory={dataDirectory}", $"--Gateway:FlightSql:Listen=https://127.0.0.1:{flightPort}",
                 "--Gateway:Management:Enabled=true", $"--Gateway:Management:Listen=https://127.0.0.1:{managementPort}",
-                "--Gateway:Identity:Enabled=true", $"--Gateway:Identity:Listen=https://127.0.0.1:{identityPort}", .. more,
+                $"--Gateway:Identity:Listen=https://127.0.0.1:{identityPort}", .. more,
             ]);
             try
             {
@@ -97,23 +97,25 @@ public sealed class IdentityModuleTests : IAsyncLifetime
             return ConfigTestSupport.LoadDirectory(file.Directory).Diagnostics;
         }
 
-        Assert.Contains(Load("tls: { mode: none }\nflightsql: { listen: http://127.0.0.1:9000 }\nidentity: { enabled: true }\n"), d => d.KeyPath == "Identity.Enabled");
-        Assert.Contains(Load("flightsql: { listen: https://127.0.0.1:8817 }\nidentity: { enabled: true, listen: https://127.0.0.1:8817 }\n"), d => d.KeyPath == "Identity.Listen");
-        Assert.Contains(Load("management: { enabled: true, listen: https://127.0.0.1:8817 }\nidentity: { enabled: true, listen: https://127.0.0.1:8817 }\n"), d => d.KeyPath == "Identity.Listen");
-        Assert.Contains(Load("identity: { enabled: true, address: 'everywhere' }\n"), d => d.KeyPath == "Identity.Address");
+        // the home is on in every Gateway that serves https: the setting that turned it on is refused, naming it
+        Assert.Contains(Load("identity: { enabled: true }\n"), d => d.KeyPath == "Identity.Enabled" && d.Message.Contains("not a setting any more", StringComparison.Ordinal));
+        Assert.DoesNotContain(Load("tls: { mode: none }\nflightsql: { listen: http://127.0.0.1:9000 }\n"), d => d.KeyPath?.StartsWith("Identity", StringComparison.Ordinal) == true);
+        Assert.Contains(Load("flightsql: { listen: https://127.0.0.1:8817 }\nidentity: { listen: https://127.0.0.1:8817 }\n"), d => d.KeyPath == "Identity.Listen");
+        Assert.Contains(Load("management: { enabled: true, listen: https://127.0.0.1:8817 }\nidentity: { listen: https://127.0.0.1:8817 }\n"), d => d.KeyPath == "Identity.Listen");
+        Assert.Contains(Load("identity: { address: 'everywhere' }\n"), d => d.KeyPath == "Identity.Address");
         // the home's address is the sign-in host of the host-name list: the old setting is refused naming the list
-        Assert.Contains(Load("identity: { enabled: true, publicUrl: 'https://identity.example' }\n"), d => d.KeyPath == "Identity.PublicUrl" && d.Message.Contains("sign-in host", StringComparison.Ordinal));
+        Assert.Contains(Load("identity: { publicUrl: 'https://identity.example' }\n"), d => d.KeyPath == "Identity.PublicUrl" && d.Message.Contains("sign-in host", StringComparison.Ordinal));
 
         // personal access tokens (U20): an install may lower the maximum, never past a year
-        Assert.Contains(Load("identity: { enabled: true, accessTokenMaxDays: 400 }\n"), d => d.KeyPath == "Identity.AccessTokenMaxDays");
-        Assert.DoesNotContain(Load("identity: { enabled: true, accessTokenMaxDays: 30 }\n"), d => d.KeyPath == "Identity.AccessTokenMaxDays");
+        Assert.Contains(Load("identity: { accessTokenMaxDays: 400 }\n"), d => d.KeyPath == "Identity.AccessTokenMaxDays");
+        Assert.DoesNotContain(Load("identity: { accessTokenMaxDays: 30 }\n"), d => d.KeyPath == "Identity.AccessTokenMaxDays");
 
         // Entra (O06b): the tenant over https, with the app's id and secret; no half a section
-        Assert.Contains(Load("identity: { enabled: true, entra: { authority: 'http://login.example/t/v2.0', clientId: a, clientSecret: 'secret:x:y' } }\n"), d => d.KeyPath == "Identity.Entra.Authority");
-        Assert.Contains(Load("identity: { enabled: true, entra: { authority: 'https://login.microsoftonline.com/t/v2.0', clientSecret: 'secret:x:y' } }\n"), d => d.KeyPath == "Identity.Entra.ClientId");
-        Assert.Contains(Load("identity: { enabled: true, entra: { authority: 'https://login.microsoftonline.com/t/v2.0', clientId: a } }\n"), d => d.KeyPath == "Identity.Entra.ClientSecret");
-        Assert.Contains(Load("identity: { enabled: true, entra: { clientId: a } }\n"), d => d.KeyPath == "Identity.Entra.Authority");
-        Assert.DoesNotContain(Load("identity: { enabled: true, windows: { enabled: true }, entra: { authority: 'https://login.microsoftonline.com/t/v2.0', clientId: a, clientSecret: 'secret:x:y' } }\n"),
+        Assert.Contains(Load("identity: { entra: { authority: 'http://login.example/t/v2.0', clientId: a, clientSecret: 'secret:x:y' } }\n"), d => d.KeyPath == "Identity.Entra.Authority");
+        Assert.Contains(Load("identity: { entra: { authority: 'https://login.microsoftonline.com/t/v2.0', clientSecret: 'secret:x:y' } }\n"), d => d.KeyPath == "Identity.Entra.ClientId");
+        Assert.Contains(Load("identity: { entra: { authority: 'https://login.microsoftonline.com/t/v2.0', clientId: a } }\n"), d => d.KeyPath == "Identity.Entra.ClientSecret");
+        Assert.Contains(Load("identity: { entra: { clientId: a } }\n"), d => d.KeyPath == "Identity.Entra.Authority");
+        Assert.DoesNotContain(Load("identity: { windows: { enabled: true }, entra: { authority: 'https://login.microsoftonline.com/t/v2.0', clientId: a, clientSecret: 'secret:x:y' } }\n"),
             d => d.KeyPath?.StartsWith("Identity", StringComparison.Ordinal) == true);
     }
 
@@ -365,7 +367,7 @@ public sealed class IdentityModuleTests : IAsyncLifetime
         var none = new DbDataGateway.Server.Management.GatewayManagement(configuration, dataDirectory, "gateway-1", "test");
         var refused = await none.HandleAsync("GET", IdentityAdminApi.Prefix + "/people", null, caller);
         Assert.Equal(404, refused.Status);
-        Assert.Contains("identity.enabled", (string?)refused.Body["error"]);
+        Assert.Contains("serves no identity home", (string?)refused.Body["error"]);
     }
 
     /// <summary>An audit log held in memory, for a test that builds the management object itself.</summary>

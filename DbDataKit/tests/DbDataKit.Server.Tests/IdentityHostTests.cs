@@ -105,18 +105,13 @@ public sealed class IdentityHostTests : IAsyncLifetime
                 Assert.Equal(0, registered.Exit);
                 var (clientId, secret) = ((string)registered.Data["client_id"]!, (string)registered.Data["secret"]!);
                 attempt.ClientId = clientId;
-                attempt.App = TestConsole.Build(
-                    new ConsoleSettings(consoleDirectory, new Uri(consoleUrl), Home: new IdentityHomeSettings(new Uri(homeUrl), clientId, secret, "console")),
-                    ConsoleHost.Certificate(consoleDirectory), _ => { }, webRoot: Path.Combine(consoleDirectory, "none"),
-                    configure: services =>
-                    {
-                        services.AddSingleton<TimeProvider>(clock);
-                        // the home's certificate is its own: the console in this test trusts it as a console is told to
-                        services.AddSingleton(new OpenIdClient(
-                            new OpenIdClientOptions(homeUrl, clientId, secret, $"{consoleUrl}{ConsoleFederation.CallbackPath}", $"{consoleUrl}/"),
-                            new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true }) { Timeout = TimeSpan.FromSeconds(10) }));
-                    });
+                attempt.App = TestConsole.Build(new ConsoleSettings(consoleDirectory, new Uri(consoleUrl)), ConsoleHost.Certificate(consoleDirectory), _ => { }, webRoot: Path.Combine(consoleDirectory, "none"),
+                    configure: services => services.AddSingleton<TimeProvider>(clock));
                 await attempt.App.StartAsync();
+                // the home's certificate is its own: the console pins it, as a join pins the certificate a Gateway's home presents
+                using var homeCertificate = ConsoleHost.Certificate(homeDirectory);
+                await attempt.App.Services.GetRequiredService<ConsoleHome>().UseAsync(
+                    new HomeRecord("home", new Uri(homeUrl), new Uri(homeUrl), PairingProof.CertificateFingerprint(homeCertificate), clientId, "console"), secret);
             },
             async attempt =>
             {

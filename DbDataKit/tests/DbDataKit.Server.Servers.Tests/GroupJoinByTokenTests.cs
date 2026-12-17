@@ -103,7 +103,7 @@ public sealed class GroupJoinByTokenTests
 
     private static string[] GatewayRun(string directory, string engine, string connection) =>
         ["server", "run", $"--Gateway:DataDirectory={directory}", $"--Gateway:State:Engine={engine}", $"--Gateway:State:Connection={connection}",
-            "--Gateway:Management:Enabled=true", "--Gateway:Management:LocalChannel=false", "--Gateway:Identity:Enabled=true"];
+            "--Gateway:Management:Enabled=true", "--Gateway:Management:LocalChannel=false"];
 
     private static (int, int, int) ThreePorts() => (Programs.FreePort(), Programs.FreePort(), Programs.FreePort());
 

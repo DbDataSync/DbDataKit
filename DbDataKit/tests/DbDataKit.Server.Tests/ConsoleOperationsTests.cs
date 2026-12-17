@@ -134,8 +134,8 @@ public sealed class ConsoleOperationsTests
         Assert.Equal(2, updates.Asked.Count);
 
         var invites = new YesApprover();
-        Assert.True((await pipeline.InvokeAsync(invite, agent, new JsonObject { ["role"] = "Viewer", ["email"] = "cy@example.com" }, invites, session)).Ok);
-        Assert.True((await pipeline.InvokeAsync(invite, agent, new JsonObject { ["role"] = "Viewer", ["email"] = "di@example.com" }, invites, session)).Ok);
+        Assert.True((await pipeline.InvokeAsync(invite, agent, new JsonObject { ["role"] = "Admin", ["email"] = "cy@example.com" }, invites, session)).Ok);
+        Assert.True((await pipeline.InvokeAsync(invite, agent, new JsonObject { ["role"] = "Admin", ["email"] = "di@example.com" }, invites, session)).Ok);
         Assert.Equal(2, invites.Asked.Count);
         Assert.Contains(Traits.Outward, invites.Asked.Select(p => p.Traits & Traits.Outward));
     }

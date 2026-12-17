@@ -288,8 +288,6 @@ public interface IUserAccounts
 
     UserRecord SetVerifiedEmail(string userId, string email);
 
-    UserRecord Rekey(string oldId, string newId);
-
     void AddCredential(string userId, string method, string subject, string? secret = null, string? label = null);
 
     UserRecord? FindByCredential(string method, string subject);

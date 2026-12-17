@@ -104,11 +104,11 @@ public sealed class ConsoleTrust(ConsoleInstances instances, ConsoleRelay relay,
 }
 
 /// <summary>
-/// Runs <see cref="ConsoleTrust"/> over the servers the console manages: every registered server once after the console starts, a server that joined or
-/// paired at once (<see cref="Request"/>), and a server that could not be reached again later, waiting longer each time up to <see cref="LongestWait"/>.
-/// A server whose pass finished is not asked again until it joins or pairs again, or the console restarts.
+/// Runs <see cref="ConsoleTrust"/> over the servers the console manages, and <see cref="ConsoleHome"/>, which sets the console's identity home up at the first Gateway: every registered server
+/// once after the console starts, a server that joined or paired at once (<see cref="Request"/>), and a server that could not be reached again later, waiting longer each time up to
+/// <see cref="LongestWait"/>. A server whose pass finished is not asked again until it joins or pairs again, or the console restarts.
 /// </summary>
-public sealed class ConsoleTrustService(InstanceRegistry registry, ConsoleTrust trust, ILogger<ConsoleTrustService> log, TimeProvider? clock = null) : BackgroundService
+public sealed class ConsoleTrustService(InstanceRegistry registry, ConsoleTrust trust, ILogger<ConsoleTrustService> log, ConsoleHome? home = null, TimeProvider? clock = null) : BackgroundService
 {
     /// <summary>How long after the console starts the first pass waits, so a start does nothing but start.</summary>
     public static readonly TimeSpan FirstWait = TimeSpan.FromSeconds(15);
@@ -146,7 +146,17 @@ public sealed class ConsoleTrustService(InstanceRegistry registry, ConsoleTrust 
                 log.LogWarning(ex, "Trusting the console's publisher key on {Server} failed", instance.Name);
                 outcome = PublisherTrust.Failed(ex.Message);
             }
-            if (outcome.Done)
+            var homeDone = true;
+            if (home is not null)
+            {
+                try { homeDone = (await home.EnsureAsync(instance, ct)).Done; }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    log.LogWarning(ex, "Setting the console's identity home up at {Server} failed", instance.Name);
+                    homeDone = false;
+                }
+            }
+            if (outcome.Done && homeDone)
             {
                 _done[instance.InstanceId] = true;
                 _due.TryRemove(instance.InstanceId, out _);
