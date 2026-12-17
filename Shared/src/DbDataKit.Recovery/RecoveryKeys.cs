@@ -23,6 +23,7 @@ public static class RecoveryKeys
     public const string ServiceKeyRing = "service-key-ring";
     public const string ConsoleSigningKey = "console-signing-key";
     public const string ConsolePublisherKey = "console-publisher-key";
+    public const string ConsoleIdentityClientSecret = "console-identity-client-secret";
     public const string GroupKey = "group-key";
     public const string GatewayMaskKey = "gateway-mask-key";
     public const string ServiceCertificate = "service-certificate";
@@ -37,8 +38,8 @@ public static class RecoveryKeys
             Protects: "every service's key ring in its volume, on a machine the host service runs. Each service's key is HKDF-SHA256 of the master key and the service's name, so one service's key tells nothing of another's.",
             Kept: "a file only root can read in `/etc/dbdatakit/host-keys/` (mode 0700). With `master_key: tpm` the file is sealed to the machine's TPM by `systemd-creds`, so a copy of the disk does not open it elsewhere.",
             Made: "by the host at its first start.",
-            Rotates: null,
-            Expires: "never. It is not rotated.",
+            Rotates: "`sudo dbdatakit key rotate` makes a new master key and writes every service's key ring again under the keys derived from it ([host-service.md](host-service.md#rotating-the-master-key)). The old key is deleted when every service is done. A rotation that stops halfway leaves every ring readable, and running the command again finishes it. `dbdatakit status` shows the date of the last rotation. Export the key again after a rotation: an export made before it holds the old key.",
+            Expires: null,
             Lost: "no service's key ring opens, so every secret in every volume of the machine is lost with it: the state passwords, the certificates' passwords, the copies of the group keys and every secret stored on the service. The way back is `dbdatakit key import <file>` from an export. Without an export, each service's secrets are made or set again: `dbdatakit state reset <service>` for the state password, a new certificate and a new join for each service, and every stored secret entered again."),
         new(ServiceKeyRing, "A service's key ring",
             Protects: "the service's secret store, `secrets/secrets.yaml` in its volume, where every value is encrypted with AES-256-GCM.",
@@ -61,13 +62,20 @@ public static class RecoveryKeys
             Rotates: null,
             Expires: "never. An administrator revokes it on a group's Publishers page.",
             Lost: "the console makes a new key and adds it to each group at its next start. Versions signed with the old key still verify."),
+        new(ConsoleIdentityClientSecret, "The console's client secret at the identity home",
+            Protects: "the console's sign-in through the identity home. The console sends it to the home when it trades a person's sign-in or refresh token.",
+            Kept: "in the console's secret store, `dbdatakit:server:identity-home:client-secret`. It is never in an environment variable or a settings file.",
+            Made: "by the console, when it registers itself at the home of the first Gateway that joins it ([How a console signs people in](../Shared/src/DbDataKit.Identity/README.md#how-a-console-signs-people-in)).",
+            Rotates: null,
+            Expires: null,
+            Lost: "at its next start the console registers itself at the same home again, as a new client with a new secret. Until then nobody signs in through the home, and the sessions through the old client end. The break-glass administrators sign in as before."),
         new(GroupKey, "The group keys",
             Protects: "what a group keeps encrypted in its shared state.\n- A Gateway group, `dbdatakit:gateway:state:session-key`: its clients' sessions and secrets, its identity home's signing keys and the mask key.\n- A Runner group, `dbdatakit:runner:state:group-key`: the logins sent to the group.",
             Kept: "a copy in each instance's secret store, and a copy in the console's store under `dbdatakit:server:group-key:<instance id>`. The state holds a check value, so an instance given another key is refused at its start, naming the secret.",
-            Made: "by the console at the first join of an instance of the group, and handed to each instance in the join's answer. A Gateway that ran alone first made its own key and sends it with its join; the console keeps that one.",
+            Made: "by the console at the first join of an instance of the group, and handed to each instance in the join's answer. A Gateway that ran alone first made its own key and sends it with its join; the console keeps that one when it holds no copy for the group.",
             Rotates: null,
             Expires: "never. It is not rotated.",
-            Lost: "- On one instance: the instance joins again, and the console hands it the key.\n- In the console only: the instances keep working. A Gateway instance that joins again sends its key, and the console keeps it. For a Runner group the console has no way to get it back, and a new instance's join is refused because the console makes a key that is not the group's.\n- Everywhere: what the group encrypted cannot be read. A Gateway group loses its sessions, its clients' secrets and its identity home's signing keys, and the mask key, so every hashed mask changes. A Runner group loses the logins sent to it. The suite has no command that sets a new key over a group whose state holds a check value."),
+            Lost: "- On one instance: the instance joins again, and the console hands it the key.\n- In the console only: the instances keep working. Take the key from an instance that holds it (`group-key take`, above). A join is refused until then, and no new key is made.\n- Everywhere: what the group encrypted cannot be read. A Gateway group loses its sessions, its clients' secrets, its identity home's signing keys and the mask key, so every hashed mask changes. A Runner group loses the logins sent to it. `group-key reset --yes`, run on a machine of the group, removes those values and the group's check value; the next join gives the group a new key, and the logins and secrets are sent again. The reset is refused on an instance that holds the key, and each reset is written to the group's audit as `group.key.reset`."),
         new(GatewayMaskKey, "The Gateway's mask key",
             Protects: "nothing secret. It is the key of the keyed hash that masks a column with `mask: hash`, so every instance gives the same mask.",
             Kept: "in the group's state, encrypted with the group's key.",
@@ -76,12 +84,12 @@ public static class RecoveryKeys
             Expires: null,
             Lost: "with the group's key. A new one is made, and every hashed mask changes."),
         new(ServiceCertificate, "Each service's own certificate",
-            Protects: "the service's HTTPS listeners. The console pins each server's certificate when the server joins, and each joined server records the console's.",
+            Protects: "the service's HTTPS listeners. When a server joins, the console lists the server's certificate in `instances.yaml` and the server lists the console's in its state. Each side accepts any certificate on its list ([install.md](install.md#renewing-the-management-certificates)).",
             Kept: "a self-signed PFX in the volume (`tls.pfx` for the console, the Runner and the Workspace; `dbdatagateway-selfsigned.pfx` for the Gateway), encrypted with a random password kept in the service's own store under `dbdatakit:server:tls:pfx-password`. A Gateway's certificate for the names of its host-name list is `dbdatagateway-public-selfsigned.pfx`, with its password under `dbdatakit:server:tls:public-pfx-password`.",
             Made: "by the service at its first start.",
             Rotates: null,
-            Expires: "after 365 days. The console, the Runner and the Workspace make a new one at a start when fewer than 30 days remain or the machine's names changed. The Gateway does the same while it runs. `cert renew` makes a new one at once.",
-            Lost: "the service makes a new certificate, and the console's pin of it no longer matches, so the console's calls to it fail. Join the server again: make a new command on the Add a server screen and run it on the server. A renewed console certificate changes nothing for servers that already joined; a join command made before the renewal names the old thumbprint, so make a new one."),
+            Expires: "after 365 days.",
+            Lost: "the service makes a new certificate at its next start. The console never listed it, so the console's calls to the server fail. Join the server again: make a new command on the Add a server screen and run it on the server."),
         new(ConsoleDataProtection, "The framework's key ring of the console",
             Protects: "the refresh tokens of people who signed in through an identity home.",
             Kept: "`dataprotection/` in the console's volume.",

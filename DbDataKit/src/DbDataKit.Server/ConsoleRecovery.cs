@@ -66,6 +66,10 @@ public sealed class ConsoleRecovery(ConsoleSettings settings, X509Certificate2 c
                 foreach (var held in await store.ListInfoAsync(ConsoleGroupKeyRing.KeyPrefix, ct))
                     keys.Add(new RecoveryKey(RecoveryKeys.GroupKey, $"its copy of the key of the group {held.Name.ToString()[ConsoleGroupKeyRing.KeyPrefix.Length..]}", held.Name.ToString(),
                         "a secret in the console's own store", held.Updated));
+                // its client secret at the identity home: made when the first Gateway joins it, so a console without a home has none to list
+                foreach (var held in await store.ListInfoAsync(ConsoleHome.ClientSecret, ct))
+                    if (held.Name.ToString() == ConsoleHome.ClientSecret)
+                        keys.Add(new RecoveryKey(RecoveryKeys.ConsoleIdentityClientSecret, "its client secret at the identity home", held.Name.ToString(), "a secret in the console's own store", held.Updated));
                 var files = Directory.Exists(dataProtection) ? new DirectoryInfo(dataProtection).GetFiles("*.xml") : [];
                 keys.Add(new RecoveryKey(RecoveryKeys.ConsoleDataProtection, "the framework's key ring", dataProtection, "files in the console's volume",
                     files.Length == 0 ? null : new DateTimeOffset(files.Max(f => f.LastWriteTimeUtc), TimeSpan.Zero), null, null,
