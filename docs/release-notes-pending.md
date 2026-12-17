@@ -1146,3 +1146,10 @@ into the files under it and it could crash. The new files take effect at the pro
   in with an account yet. docs/kerberos.md describes the accounts.
 - **Changed: a Gateway group's shared secret store also keeps the Gateway's Kerberos accounts** (`dbdatakit:gateway:kerberos:...`), so every
   instance of the group signs in as an account entered once. What to do: nothing.
+
+## Every service keeps its management audit in its state
+
+- **Changed: the Runner and the Workspace write their management audit to their state database**, in the `audit` module, as the
+  console and the Gateway already did. `management-audit.log` is no longer written or read, by these or by the Gateway: an earlier file is ignored, and its entries are not
+  in the new audit. The Workspace's state database gains the `audit` module when it starts. What to do: keep or delete the
+  old `management-audit.log` as you need; `state backup` now covers the audit of every service. docs/configuration.md, "Where each part keeps its audit".
