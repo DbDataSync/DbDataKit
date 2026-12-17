@@ -9,6 +9,27 @@ How we use wslc: a Windows service under a virtual account (`NT SERVICE\DbDataKi
 (`Microsoft.WSL.Containers` 3.0.5) with the session's storage in a folder of its own, two service containers, a volume each made with
 `WslcCreateSessionVhdVolume`, and a network. The service is started by the service manager at boot and restarted five seconds after it ends.
 
+## 0. The smallest repro: `wslc system session terminate` never returns after `wslc load`
+
+Only wslc's own command line and a stock image; nothing else of ours runs. On a fresh Windows Server 2025 (24H2, build 26100.32230, 6 processors, 14 GB,
+restarted before each attempt), wslc 3.0.5 and 3.1.0:
+
+```
+docker save mirror.gcr.io/library/python:3-alpine -o python.tar     (on another machine; wslc pull fails over a remote session)
+wslc load --input python.tar          -> Loaded image: mirror.gcr.io/library/python:3-alpine   (7 s; 0.6 s when the image is already there)
+wslc system session terminate         -> does not return
+```
+
+Counts (hung = no return within 180 s; one attempt with a 900 s limit did not return either):
+- `load`, then `terminate`: 3.1.0 5 of 5 hung (and the 900 s attempt); 3.0.5 5 of 5 hung.
+- `wslc images` (no load), then `terminate`, and nothing else: returns in 0.7 s, 3.1.0 3 of 3.
+- a container with a published port and no request, `stop`, `remove`, `terminate` (no load in the attempt): returns, 3 of 3. One request: returns, 3 of 3.
+- 50 concurrent `curl.exe` downloads of 16 MiB from `python -m http.server` in the container, then `stop`, `remove`, `terminate` (no load in the attempt): hung
+  3 of 7 on 3.1.0, although all 50 downloads finished in 2 seconds. At the stop 53 connections were in TimeWait on the published port and none were established.
+After the hang `wslc system session list` still lists the session (`wslc-cli-admin-Administrator`), `wslc images` is answered, and only a restart of
+Windows ends it. The same service of ours, through the SDK, ends its session without a hang after S02 to S11 and a single request, and hangs after 50
+concurrent downloads (7 of 7 with a Windows front on the path, 2 of 3 straight from the published port).
+
 ## 1. A session whose process ended keeps the machine from starting a session of that name or on that disk
 
 Run: start the session, use it (load images, make volumes and a network, start and exercise two containers: the checks S02 to S17 of
