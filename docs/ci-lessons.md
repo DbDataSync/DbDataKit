@@ -1239,6 +1239,11 @@ The workflow **Status page** (`.github/workflows/status.yml`) writes it at these
   to `main`. GitHub may drop a scheduled run ("Workflow files").
 - **By hand:** `gh workflow run status.yml` runs the copy on `main`; `gh workflow run status.yml --ref dev` runs the copy on `dev`.
 
+To try a change to the page or its scripts before it merges, dispatch the workflow on its branch:
+`gh api -X POST repos/DbDataSync/DbDataKit/actions/workflows/status.yml/dispatches -f ref=<branch>`. A dispatch runs the workflow file and
+the scripts of the branch it names, and still counts on `dev`. A dispatch on a branch other than `dev` or `main` writes the page to the run's
+summary and does not commit it to `status`. A push and the schedule run the scripts of `dev`.
+
 A push to `test` or `main` starts no run: only the promotion run pushes there, with the workflow's own token, which starts no workflow. The page
 counts on `dev`, which holds everything `test` and `main` hold.
 
@@ -1256,6 +1261,10 @@ whenever a command needs it, with one request each time. A `git log -p` or `--nu
 commit and takes far longer than the job's 10 minutes. A new measure that reads old files or diffs commits chooses its commits first, then
 passes their files to the same one-request fetch (`fetch_missing` in `scripts/status_page.py`). The partial-clone tests in
 `scripts/tests/test_status_measures.py` count the requests a run makes.
+
+The GitHub API lists every artifact of the repository, newest first, and filters by exact name only. The measures list the artifacts of the
+last 28 days, and the tests retried read the same pages from the run's cache. The retry reports of the last 7 days are downloaded eight at a
+time.
 
 The script prints how long each part of the run took, such as `status page: how the work goes > flaky tests from git: 1.1 s`. The workflow
 gives it `--time-limit 420`. A run still going after 7 minutes stops with exit code 1 and an error that names the part it was in, so the step
@@ -1338,6 +1347,7 @@ commit, not at the time it reached `dev`: a row counts at the commit that added 
     says so in its message (`Flaky test: <the test>`), so the work a flake costs shows here.
   - Retried jobs: the CI jobs that retried a test, one per retry report artifact (a job that retried nothing uploads none). The API keeps
     artifacts for a limited time, so the weeks before the oldest one it holds show –.
+    The page lists the artifacts of the last 28 days only, so the weeks before those show – too.
   - Reruns: the reruns of the review pull requests' runs, in the week each merged. The reviewer reruns a job only when its failure matches an
     entry of the list, so these are reruns a flake caused.
 
@@ -1367,6 +1377,7 @@ python3 -I scripts/status_page.py --no-retried > /tmp/STATUS.md
 | the page says `The retry reports could not be read: ...` | the artifacts API failed or the run lacked `actions: read` | the next run tries again; the Promotion run's summary has the same table |
 | the trend shows a day where many tasks were both opened and closed | a subject was split, merged or renumbered that day: its rows left under the old ids and came back under new ones | expected; the open-tasks line shows the net change |
 | **Status page** fails at `Write the page` with `the status page ran past its limit of 420 s, in: <part>`, or runs are `cancelled` at 10 minutes in that step and the page on `status` stops changing | the named part has grown slow. Most often a git command in the checkout fetches files one at a time: since 2026-12-15 a `git log --numstat` over every commit of `dev` made one request per commit, and every run was cancelled for two days with nothing in its log | read the times the script printed, and run it in a checkout like the job's (`git clone --filter=blob:none`, then `git sparse-checkout set planning scripts`) to find the slow command. Diff only the commits you need, and fetch their files with `fetch_missing` first. Never raise the job's limit for it |
+| a dispatch of **Status page** on a branch fails at `Write the page` with `unrecognized arguments`, or shows the page of `dev`'s scripts | before 2026-12-17 the workflow ran the scripts of `dev` whatever branch it was dispatched on, so a branch's new option or measure was never tried | the workflow now checks out the dispatched branch's `scripts/` beside `dev` (`.status-scripts`); dispatch the branch again |
 
 ### Workflow files
 
