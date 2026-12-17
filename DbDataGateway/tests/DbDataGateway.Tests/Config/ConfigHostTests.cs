@@ -113,6 +113,21 @@ public sealed class ConfigStartupTests
     }
 
     [Fact]
+    public void A_configuration_folder_an_earlier_release_made_a_git_repository_is_refused_naming_its_git_folder_and_what_to_do()
+    {
+        string dir = NewDataDirectory(FileSettings);
+        string git = Path.Combine(GatewayConfigFile.DirectoryIn(dir), ".git");
+        Directory.CreateDirectory(git);
+
+        var ex = Assert.Throws<GatewayConfigException>(() => TestGateway.Build([$"--Gateway:DataDirectory={dir}", "--Gateway:FlightSql:Listen=http://127.0.0.1:0", "--Gateway:Tls:Mode=None", "--Gateway:Management:Enabled=false"]));
+        Assert.Contains(git, ex.Message);
+        Assert.Contains("Delete that .git folder", ex.Message);
+
+        Directory.Delete(git);
+        Assert.Null(GatewayConfigFile.EarlierRepositoryMessage(dir));
+    }
+
+    [Fact]
     public async Task The_settings_come_from_the_config_folder_the_variables_and_the_command_line_and_no_json_file_of_the_framework()
     {
         string dir = NewDataDirectory(FileSettings);

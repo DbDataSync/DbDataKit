@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ApiError, Link, useIsAdmin } from '@dbdatakit/shell'
+import { ApiError, useIsAdmin, useModule } from '@dbdatakit/shell'
+import { Link as ConsoleLink } from 'react-router-dom'
 import { gatewayApi } from '../api'
 import { GatewayShell } from '../GatewayShell'
 import { ExportComponentCard } from './ExportComponentCard'
@@ -23,6 +24,8 @@ export interface SettingsViewProps {
   note: string
   /** What the last save did, or null. */
   saved: { written: SettingsWritten; text: string } | null
+  /** The console's history of this Gateway's configuration, when the screen is shown inside the console; absent when the Gateway runs on its own. */
+  consoleHistory?: string
   /** The Gateway's refusal of the last save in its words (and its diagnostics), or null. */
   refusal: { message: string; diagnostics: Diagnostic[] } | null
   /** The file changed since it was read. */
@@ -97,7 +100,7 @@ function FieldErrors({ field, items }: { field: FieldKey; items: Diagnostic[] | 
   return <>{items.map((d, i) => <p key={i} className="hint" role="alert" data-severity={d.severity} data-testid={`settings-error-${field}`}>{d.message}{d.fix ? ` ${d.fix}` : ''} <span className="mono">({placeOf(d)})</span></p>)}</>
 }
 
-/** The Gateway's serving settings, `server.yaml` (plan 33, UE17): a form for the fields people change and the text itself; one document, checked by the Gateway's own validator as it changes, saved as a commit of the configuration. Draws what it is given. */
+/** The Gateway's serving settings, `server.yaml` (plan 33, UE17): a form for the fields people change and the text itself; one document, checked by the Gateway's own validator as it changes, recorded for the console's configuration history. Draws what it is given. */
 export function SettingsView(p: SettingsViewProps) {
   const grouped = groupDiagnostics(p.check?.diagnostics ?? [])
   const values = shown(p.check?.fields)
@@ -108,7 +111,7 @@ export function SettingsView(p: SettingsViewProps) {
     <div className="pane" data-testid="gateway-settings">
       <div className="page-head">
         <h1 className="page-title">Server settings</h1>
-        <span className="page-note">server.yaml: the modules this Gateway serves and how. A save is a commit of the configuration; what a running Gateway reads only when it starts is said before you save.</span>
+        <span className="page-note">server.yaml: the modules this Gateway serves and how. A save writes the file and records the change, with your name and why, for the console&apos;s configuration history; what a running Gateway reads only when it starts is said before you save.</span>
       </div>
       {p.loading && <div className="empty" role="status" data-testid="settings-loading">Reading server.yaml…</div>}
       {p.loadError && <div className="empty" role="alert" data-testid="settings-load-error">server.yaml could not be read: {p.loadError}</div>}
@@ -206,8 +209,8 @@ export function SettingsView(p: SettingsViewProps) {
 
           {restart && <p className="hint" role="status" data-testid="settings-restart-draft">{restart}</p>}
           <div className="row" style={{ gap: 10, marginTop: 12, alignItems: 'center', flexWrap: 'wrap' }}>
-            <input className="input" aria-label="Why" placeholder="why (kept with the commit)" maxLength={200} value={p.note} onChange={(e) => p.onNote(e.target.value)} data-testid="settings-note" />
-            <button type="button" className="btn btn-primary" disabled={!save.enabled} title={save.why ?? 'Check, write and commit server.yaml'} onClick={p.onSave} data-testid="settings-save">Save</button>
+            <input className="input" aria-label="Why" placeholder="why (kept with the change)" maxLength={200} value={p.note} onChange={(e) => p.onNote(e.target.value)} data-testid="settings-note" />
+            <button type="button" className="btn btn-primary" disabled={!save.enabled} title={save.why ?? 'Check and write server.yaml'} onClick={p.onSave} data-testid="settings-save">Save</button>
             {save.why && <span className="hint" data-testid="settings-save-why">{save.why}</span>}
           </div>
           {p.refusal && (
@@ -219,7 +222,7 @@ export function SettingsView(p: SettingsViewProps) {
           {p.saved && (
             <div className="empty" role="status" data-testid="settings-saved">
               {p.saved.written.changed.length === 0 ? 'Nothing was different, so nothing was written.' : `Saved: ${p.saved.written.changed.join(', ')}.`}
-              {p.saved.written.commit && <> <Link to={`/config/${p.saved.written.commit}`} data-testid="settings-saved-commit">See the change in the history ({p.saved.written.commit.slice(0, 7)})</Link>.</>}
+              {p.saved.written.recorded && <span data-testid="settings-saved-recorded"> The console takes the change into its configuration history within a minute{p.consoleHistory ? <>: <ConsoleLink to={p.consoleHistory} data-testid="settings-saved-history">this Gateway&apos;s history in the console</ConsoleLink></> : ''}.</span>}
               {p.saved.written.changed.length > 0 && <span data-testid="settings-saved-restart" data-restart={p.saved.written.restart_needed ? 'true' : 'false'}> {restartText(p.saved.written.restart_keys, true)}</span>}
             </div>
           )}
@@ -233,6 +236,7 @@ export function SettingsView(p: SettingsViewProps) {
 /** The settings screen: reads the file, keeps the draft (the one document of the form and the text), has the Gateway check it a moment after each change, and saves it against the version read. */
 export function SettingsPage() {
   const isAdmin = useIsAdmin()
+  const { host } = useModule()
   const queryClient = useQueryClient()
   const file = useQuery({ queryKey: ['gateway', 'settings'], queryFn: gatewayApi.settings.read, enabled: isAdmin, retry: false, refetchOnWindowFocus: false })
   const [draft, setDraft] = useState<string | null>(null)
@@ -272,12 +276,12 @@ export function SettingsPage() {
 
   if (!isAdmin) return <GatewayShell crumbs={[{ label: 'Server settings', heading: true }]}><div className="pane"><div className="empty">This screen is for administrators.</div></div></GatewayShell>
   return (
-    <GatewayShell crumbs={[{ label: 'Configuration history', to: '/config' }, { label: 'Server settings', heading: true }]}>
+    <GatewayShell crumbs={[{ label: 'Server settings', heading: true }]}>
       <SettingsView
         loading={file.isPending} loadError={file.error ? (file.error instanceof Error ? file.error.message : String(file.error)) : null}
         text={text} dirty={dirty} masked={file.data?.masked ?? false} tab={tab}
         check={check.data} checking={checking} checkFailed={check.isError && settled === text} allowed={isAdmin} busy={write.isPending} note={note}
-        saved={saved} refusal={refusal} stale={stale} cacheText={cacheText} semanticText={semanticText} onSemanticText={(k, t) => setSemanticText((m) => ({ ...m, [k]: t }))}
+        saved={saved} consoleHistory={host ? `/config-history?path=${encodeURIComponent(`servers/${host.serverId}/`)}` : undefined} refusal={refusal} stale={stale} cacheText={cacheText} semanticText={semanticText} onSemanticText={(k, t) => setSemanticText((m) => ({ ...m, [k]: t }))}
         onTab={setTab}
         onText={(t) => { setDraft(t); setSaved(null); setCacheText(null); setSemanticText({}) }}
         onField={(field, value) => edit.mutate(editFor(field, value))}

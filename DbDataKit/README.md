@@ -143,7 +143,7 @@ For the people signed in to the console: `GET /api/v1/state` (a viewer: the engi
 
 The console keeps its configuration files in git: its directory is a git repository, and each change the console makes to those files is a
 commit naming who made it. The files kept are the connections (`connections/`), the install agent policy (`agent-policy.yml`), the bindings
-(`bindings.yml`) and the agents' definitions and skills (`agents/`, `skills/`). The console writes a `.gitignore` that lets in only these, so the
+(`bindings.yml`), the agents' definitions and skills (`agents/`, `skills/`) and each server's part (`servers/`, [The servers' configuration](#the-servers-configuration)). The console writes a `.gitignore` that lets in only these, so the
 state database, the certificate, the secret store and the knowledge projects never enter the repository. It also writes a
 `.gitattributes` with `* -text`: git stores each file as its bytes and an undo writes the same bytes back, so a file saved with `\n` line endings
 keeps them on a Windows machine whose git sets `core.autocrlf`.
@@ -166,6 +166,80 @@ The screen is **History** under Settings (`/config-history`, administrators). It
 narrows the list to one file or folder. Opening a commit shows each file before and after, and **Undo this change** reverts it. Files changed on
 the machine are listed at the top with **Commit these changes** and a note for the commit's message; until they are committed, nothing can be
 undone.
+
+## The servers' configuration
+
+The console's configuration repository is the source of every server's configuration. Each Gateway and Runner keeps a local copy of its part in
+its own data folder, runs from that copy, and keeps running from it while the console is down.
+
+What each server's part is:
+
+- A Gateway: its whole `config` folder (`server.yaml`, `gateway/auth.yaml`, `connections/`, `adoptions/`). The repository keeps it in
+  `servers/<instance id>/`.
+- A Runner: the `connections/` folder of its volume. The repository keeps it in `servers/<instance id>/connections/`.
+- A Workspace server keeps no copy. The Servers card shows it as such.
+
+The console treats every server it manages the same way. A server takes part when it serves `GET` and `PUT /api/v1/config/copy` over the
+folders it runs from (`LocalConfigCopy` and `ConfigCopyApi` of `Shared/src/DbDataKit.Config.Git`, given those folders as its roots). A server
+that answers 404 to the read keeps no copy, and the console leaves it alone.
+
+The server keeps a file `.config-copy.json` beside its files. It records the central commit the files are, their digest, and each file's hash as
+it came. A file or folder whose name starts with a dot, such as `.config-copy.json` itself, is never part of the copy.
+
+How a change travels:
+
+- An administrator changes a file of a server's part in the console's repository, and the console commits it. The console then sends the part
+  to the server, which checks the files the way it reads them at start, puts them in place and reloads. A part the server cannot run from is
+  refused with the file and line, and the server keeps the files it had.
+- A server changes its own files, for example when Ana saves the Gateway's server settings or a publisher adds a data source. The server
+  writes the file and records the change with its author and message. At the next pass the console commits it into `servers/<instance id>/`
+  in Ana's name, with the server's name in front of the message (`Edge gateway: Add data source local`), and sends the part back.
+- A file changed by hand on the server's machine is committed in the server's name (`Edge gateway: files changed on its machine`). The first
+  pass over a server takes all its files this way (`Edge gateway: its configuration as the console first took it in`).
+- The console sends a part only over the files it read, so a change the server makes in between is refused there and taken at the next pass.
+
+Two things stop the console's passes over a server until a person acts. Nothing is taken from the server or sent to it, so neither side loses a
+change. Each shows in four places: the Servers card on **History** (in red, with the buttons that end it), the console's log (an error, once),
+the server's own read of its copy (`problem` in `GET /api/v1/config/copy`, kept in `.config-copy.json`) and the server's log.
+
+- **A conflict**: a file changed on the server since the commit it holds, and changed differently in the console's repository since that
+  commit. Example: Ana commits a new address for `connections/crm.yaml` of `runners-eu`, while Ben edits the same file on the Runner's machine.
+  The card says `runners-eu and the console both changed connections/crm.yaml since commit a1b2c3d, which runners-eu holds; the console's
+  newest is b2c3d4e` and shows the server in conflict. **Keep the server's version** commits the server's files over the console's and sends the
+  part back. **Keep the console's version** takes nothing from the server and puts the console's part in place over its files. The same calls
+  are `POST /api/config/servers/<id>/resolve?keep=server` and `?keep=console`. A file both sides changed to the same text is no conflict, and
+  a change to different files on each side is taken and sent as usual.
+- **A secret's value**: a changed YAML file holds a literal value for a key such as `password`, `certificatePassword` or `signingKey`. A
+  secret's value never enters the repository. The card names the file, line and key, never the value: `runners-eu holds a secret's value in
+  connections/billing.yaml at line 5 (password)`. Replace the value with a secret reference (`secret:`, `env:`, `file:` or `dpapi:`), and the
+  next pass takes the file. **Keep the console's version** also ends it, putting the console's files over the server's.
+
+The console makes a pass over every server 10 seconds after it starts, every minute, after each commit to its repository and after each change
+relayed to a server. A pass reads the server's copy (`GET /api/v1/config/copy`) and sends the part (`PUT /api/v1/config/copy`) as the console
+itself, with the administrator role; the server's audit records each part it took or refused as `config.copy.apply`.
+
+`GET /api/config/servers` lists every server with the newest commit of its part, the commit it holds and whether it is behind. A server is
+behind when the files it holds are not its part as the repository has it now. Example: the Runner `runners-eu` is stopped when Ana commits a
+change to `servers/<id>/connections/crm.yaml`; the Servers card on **History** shows it behind and not reachable, holding the earlier commit.
+When it is back, the next pass sends the part and it is up to date. `POST /api/config/servers/<id>/send` makes a pass over one server at once
+(the **Send now** button). **History** of one server's part is the history narrowed to `servers/<instance id>/`.
+
+A Gateway whose `config` folder holds a `.git` folder, made by an earlier release, does not start. Its startup-failure message names the `.git`
+folder: delete it, after copying it elsewhere if you want the old history, and start the Gateway again.
+
+The console sends each part to the address it paired with, which reaches one instance of a Gateway or Runner group. That instance keeps the
+part in the group's state database (the group setting `config-copy:part`), and every instance looks there every 10 seconds and puts a newer
+part in its own folder. Each instance records where it stands in the group setting `config-copy:instances`, so the instance the console reads
+reports all of them. The Servers card shows a group as `2 instances, 1 behind`, and a group is behind while any instance is. A group whose
+state holds another part than the console's, for example after its state was restored, is sent its part again.
+
+- A Gateway instance keeps its own listen addresses: when it puts `server.yaml` in place, each listener keeps the group's port on the address
+  this instance's own setting names.
+- An instance that never held a part takes the group's over the files it started with, since it joined the group.
+- An instance whose files changed on its own machine since its last part is in conflict with the group. It keeps its files, takes nothing, and
+  reports the files and both commits on the card and in its log. **Keep the console's version** puts the part in place on every instance,
+  over their own files. The console cannot take a change made on an instance it does not reach, so make that change in the console's
+  repository instead.
 
 ## The audit trail
 

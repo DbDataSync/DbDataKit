@@ -44,7 +44,7 @@ public sealed partial class ManagementTests
         Assert.True((bool)done!["created"]!);
         Assert.Equal(Scratch("scratch"), File.ReadAllText(Path.Combine(ConfigDirectory, "connections", "scratch.yaml")));
         Assert.True(Options.CurrentValue.DataSources.ContainsKey("scratch"));
-        Assert.Equal(("Add data source scratch", "Ada"), (new GitCommitService(ConfigDirectory).GetHistory("connections", 1)[0].Message, new GitCommitService(ConfigDirectory).GetHistory("connections", 1)[0].AuthorName));
+        Assert.Equal(("Add data source scratch", "Ada"), (ConfigRecords.History(ConfigDirectory, "connections", 1)[0].Message, ConfigRecords.History(ConfigDirectory, "connections", 1)[0].AuthorName));
 
         var (_, list) = await OperationAsync(server, "data-source", "list", ServerRole.Admin, new { });
         Assert.Contains(list!["data_sources"]!.AsArray(), d => (string)d!["name"]! == "scratch" && (string)d["engine"]! == EngineNames.DuckDb && (bool)d["valid"]!);

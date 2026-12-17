@@ -15,7 +15,7 @@ public sealed record ConfigCommitBody(string? Note = null);
 [ApiController]
 [Route("api/config")]
 [Authorize(Policies.Admin)]
-public sealed class ConfigHistoryController(ConsoleConfigRepository config) : ControllerBase
+public sealed class ConfigHistoryController(ConsoleConfigRepository config, ConsoleConfigDistribution distribution, ConsoleInstances instances) : ControllerBase
 {
     private static readonly IActionResult NotKept = new ObjectResult(new { error = "The console's directory could not be kept as a git repository; the console's log says why." }) { StatusCode = StatusCodes.Status503ServiceUnavailable };
 
@@ -70,6 +70,46 @@ public sealed class ConfigHistoryController(ConsoleConfigRepository config) : Co
         catch (GitCommitNotFoundException ex) { return NotFound(new { error = $"There is no commit {ex.Sha} in the console's configuration." }); }
         catch (GitRevertConflictException ex) { return Conflict(new { error = ex.Message, paths = ex.Paths }); }
     }
+
+    /// <summary>
+    /// Where each server stands with its part of the configuration (<c>servers/&lt;id&gt;/</c>): the newest commit of its part, the commit it holds, whether
+    /// it is behind, and why the last pass did not finish.
+    /// </summary>
+    [HttpGet("servers")]
+    public IActionResult Servers() => Ok(distribution.Statuses().Select(View));
+
+    /// <summary>Takes what one server changed and sends it its part now, instead of at the next pass.</summary>
+    [HttpPost("servers/{server}/send")]
+    public async Task<IActionResult> Send(string server, CancellationToken ct)
+    {
+        if (!config.Available) return NotKept;
+        if (instances.Registry.Find(server) is not { } instance) return NotFound(new { error = $"No server '{server}' is registered." });
+        await distribution.SyncAsync(instance, ct);
+        return Ok(View(distribution.Statuses().Single(s => s.Server == instance.InstanceId)));
+    }
+
+    /// <summary>
+    /// Ends what holds one server back by keeping one side (<c>?keep=server</c> or <c>?keep=console</c>): the server's changed files are taken over the
+    /// console's, or the console's part is put in place over the server's (and its group's instances').
+    /// </summary>
+    [HttpPost("servers/{server}/resolve")]
+    public async Task<IActionResult> Resolve(string server, [FromQuery] string? keep, CancellationToken ct)
+    {
+        if (!config.Available) return NotKept;
+        if (instances.Registry.Find(server) is not { } instance) return NotFound(new { error = $"No server '{server}' is registered." });
+        KeepSide? side = keep switch { "server" => KeepSide.Server, "console" => KeepSide.Console, _ => null };
+        if (side is not { } chosen) return BadRequest(new { error = "Say which version to keep: keep=server or keep=console." });
+        await distribution.ResolveAsync(instance, chosen, ct);
+        return Ok(View(distribution.Statuses().Single(s => s.Server == instance.InstanceId)));
+    }
+
+    private static object View(ServerConfigCopy s) => new
+    {
+        server = s.Server, name = s.Name, folder = ConsoleConfigDistribution.FolderOf(s.Server), expected = s.Expected, held = s.Held, receivedAt = s.ReceivedAt,
+        keepsCopy = s.KeepsCopy, reachable = s.Reachable, behind = s.Behind, checkedAt = s.CheckedAt, taken = s.Taken, problem = s.Problem,
+        block = s.Block is { } b ? new { kind = b.Kind, files = b.Files, held = b.Held, central = b.Central } : null,
+        instances = (s.Instances ?? []).Select(i => new { name = i.Name, held = i.Commit, behind = s.KeepsCopy && i.Digest != s.ExpectedDigest, checkedAt = i.CheckedAt, problem = i.Problem }),
+    };
 
     private static string AuthorId(string email) => email.EndsWith("@dbdatakit.console", StringComparison.Ordinal) ? email[..^"@dbdatakit.console".Length] : email;
 }

@@ -3,7 +3,6 @@ import { AccessPage } from './pages/AccessPage'
 import { ActivityPage } from './pages/ActivityPage'
 import { AppsPage } from './pages/AppsPage'
 import { CachePage } from './pages/CachePage'
-import { ConfigCommitPage, ConfigHistoryPage } from './pages/ConfigPage'
 import { DataSourceEditPage, DataSourcesPage } from './pages/DataSourcesPage'
 import { IdentitiesPage } from './pages/IdentitiesPage'
 import { IdentityAdminPage } from './identity/IdentityAdminPage'
@@ -45,8 +44,6 @@ export function GatewayModule() {
       <Route path="/tls" element={<TlsPage />} />
       <Route path="/activity" element={<ActivityPage />} />
       <Route path="/settings" element={<SettingsPage />} />
-      <Route path="/config" element={<ConfigHistoryPage />} />
-      <Route path="/config/:sha" element={<ConfigCommitPage />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   )

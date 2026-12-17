@@ -22,8 +22,10 @@ Three things back up parts of this, and nothing else does:
 - `dbdatakit key export <file>` writes the host's master key under a passphrase, when an administrator runs it.
 - `secret key-backup <file>` writes a service's key ring under a passphrase, when an administrator runs it on a service installed without the host.
 
-The console's and the Gateway's configuration repositories are git repositories on the machine. Each change is a commit, so the history is there,
-but no product pushes them to a remote: copy the volume, or push the repository yourself.
+The console's configuration repository is a git repository on the console's machine. Each change is a commit, so the history is there, but the
+console does not push it to a remote: copy the volume, or push the repository yourself. The repository also holds each Gateway's and Runner's
+configuration under `servers/<instance id>/`, so a backup of the console's volume holds theirs. Each of those servers keeps a local copy of its part
+and runs from it while the console is down ([DbDataKit/README.md](../DbDataKit/README.md#the-servers-configuration)).
 
 ## What each part keeps
 
@@ -32,7 +34,7 @@ but no product pushes them to a remote: copy the volume, or push the repository 
 | What | Where | Who writes it | Backed up by |
 | --- | --- | --- | --- |
 | `settings.yaml`: `listen:`, the `state:` section, `setup:` (the members it joins at its start, the setup link's lifetime), `upgrade:` (the release feed) | data folder | the console writes `listen:` at its first start; an administrator writes the rest; `state init` and `state move` write `state:` | nothing |
-| The configuration repository: connections (`connections/`), the install's agent policy (`agent-policy.yml`), the bindings of its delivery channels and models (`bindings.yml`), agents and skills (`agents/`, `skills/`) | volume, a git repository | the console, as the person who saved the change; a file changed by hand stays uncommitted until an administrator commits it | git history on the machine, no remote |
+| The configuration repository: connections (`connections/`), the install's agent policy (`agent-policy.yml`), the bindings of its delivery channels and models (`bindings.yml`), agents and skills (`agents/`, `skills/`), and each Gateway's and Runner's part (`servers/<instance id>/`) | volume, a git repository | the console, as the person who saved the change; a file changed by hand stays uncommitted until an administrator commits it | git history on the machine, no remote |
 | `instances.yaml`: each server it manages, with its address, the list of its certificates' fingerprints the console accepts, which of the console's keys it holds and the ceiling of its roles | volume | the console, at each join or pairing and at each renewal of the server's certificate | nothing |
 | The secret store (`secrets/`) and its key ring (`secrets/keys/`): its signing key, its publisher key, the key of each Gateway and Runner group, the secret of its client at the identity home, the password of its state login and of its certificate | volume | the console; `dbdatakit-console secret set` for the state password | nothing |
 | `tls.pfx`, `tls.cer` | volume | the console, at its first start and when it renews its certificate | nothing |
@@ -44,7 +46,7 @@ but no product pushes them to a remote: copy the volume, or push the repository 
 
 | What | Where | Who writes it | Backed up by |
 | --- | --- | --- | --- |
-| `config/`: `server.yaml` (listeners, modules, authentication, the `state:` section) and the data sources and other files the Gateway reads | data folder, a git repository | an administrator, the console through the management API, `state init` | git history on the machine, no remote |
+| `config/`: `server.yaml` (listeners, modules, authentication, the `state:` section) and the data sources and other files the Gateway reads; `.config-copy.json`, the console's commit the files are | data folder, a local copy of `servers/<instance id>/` of the console's repository | the console, which sends the part after each change; an administrator through the management API or by hand, and `state init`, each change recorded for the console to take | the console's repository |
 | `group/connections/`: the data sources the group publishes, written from the state by each instance | data folder | each instance | made again from the state |
 | The secret store (`secrets/`): the group's key, the password of its certificates, the secrets the console or a publishing client stored | volume | the Gateway; `PUT /api/v1/secrets/<name>` through the console; `secret set` on the machine | nothing |
 | `dbdatagateway-selfsigned.pfx`, `.cer`, and `dbdatagateway-public-selfsigned.pfx` for the names of its host-name list | volume | the Gateway | nothing |
@@ -55,7 +57,7 @@ but no product pushes them to a remote: copy the volume, or push the repository 
 | What | Where | Who writes it | Backed up by |
 | --- | --- | --- | --- |
 | `server.yaml`: `listen:`, the `state:` section, `sandbox:`, `connections:` (limits of hosted connections), `outbound_refresh_seconds` | data folder | an administrator; the Runner writes `listen:` and, under the host, `state:` at its first start | nothing |
-| `connections/`: connection files of the Runner's own, which win over a copy the console sent | volume | an administrator | nothing |
+| `connections/`: connection files of the Runner's own, which win over a copy the console sent; `.config-copy.json`, the console's commit the files are | volume, a local copy of `servers/<instance id>/connections/` of the console's repository | the console, which sends the part after each change; an administrator by hand, each change taken by the console | the console's repository |
 | `DBDATAKIT_RUNNER_GROUP`, `DBDATAKIT_RUNNER_CHANNELS` and the Runner's other variables | the service's environment (the image's, under the host) | the administrator who installs it | nothing |
 | `gateways.json`: the Gateways it tells when a task wrote data | volume | `dbdatakit-runner gateway add`, the console's Link | nothing |
 | The secret store (`secrets/`): the group's key, the password of its state login and of its certificate | volume | the Runner; the host for the state password | nothing |
