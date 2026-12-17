@@ -27,7 +27,8 @@ public static class RunnerServer
     public static string Version { get; } =
         (typeof(RunnerServer).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "0.0.0").Split('+')[0];
 
-    public static X509Certificate2 Certificate(string directory) => DirectoryCertificate.Load(RunnerSettings.VolumeOf(directory), new RunnerSecretStore(directory).Open);
+    /// <summary>The server's certificate, made when there is none; one that is due is renewed once the server runs (by its console, or by itself when no console is paired).</summary>
+    public static X509Certificate2 Certificate(string directory) => DirectoryCertificate.Load(RunnerSettings.VolumeOf(directory), new RunnerSecretStore(directory).Open, renewWhenDue: false);
 
     /// <summary>The server's instance id, made the first time and kept in its state database.</summary>
     /// <summary>
@@ -116,7 +117,8 @@ public static class RunnerServer
         };
         var files = new PairingFiles(settings.ServerYaml, Group: state);
         var clients = files.Clients();
-        var fingerprint = PairingProof.CertificateFingerprint(certificate);
+        // the certificate the console pins, renewed in place: by the console once one is paired, by the server itself until then
+        var management = DirectoryCertificate.Manage(settings.Volume, secretStore.Open, certificate, log);
 
         var builder = WebApplication.CreateSlimBuilder();
         builder.Logging.ClearProviders();
@@ -138,8 +140,10 @@ public static class RunnerServer
         builder.WebHost.ConfigureKestrel(o =>
         {
             foreach (var each in settings.ListenAll.Count > 0 ? settings.ListenAll : [settings.Listen])
-                o.Listen(DbDataKit.Hosting.Startup.ListenPorts.AddressOf(each), each.Port, listen => listen.UseHttps(certificate));
+                o.Listen(DbDataKit.Hosting.Startup.ListenPorts.AddressOf(each), each.Port, listen => listen.UseHttps(management.Served));
         });
+        builder.Services.AddSingleton<IHostedService>(sp => new ManagementCertificateUpkeep(management, () => !clients.All().Any(c => c.Kind == ClientKind.Console),
+            sp.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataRunner.Certificate")));
 
         // the joins this server is waiting on, which the console's callback confirms during the join step of its start
         builder.Services.AddSingleton<PendingJoins>();
@@ -158,7 +162,7 @@ public static class RunnerServer
         app.UseManagementApiVersion();
         app.UseDbDataPipeline();
         app.MapDbDataEndpoints();
-        app.MapPairing(new PairingService(instanceId, fingerprint, clients, files.Codes()));
+        app.MapPairing(new PairingService(instanceId, () => PairingProof.CertificateFingerprint(management.Current!), clients, files.Codes()));
         app.AnnounceToConsole(RunnerSettings.Product, instanceId, settings.Listen.Port, clients, files.Codes());
         app.MapKeyRotation(new KeyRotationService(instanceId, clients, new MemoryReplayCache()));
         app.MapJoinCallback(app.Services.GetRequiredService<PendingJoins>());
@@ -173,7 +177,13 @@ public static class RunnerServer
             work: () => app.Services.GetRequiredService<RunnerEngine>().RunningCount);
         app.UseMaintenance(maintenance, context => context.ManagementTokenOrNull() is { } token && ManagementAuthorization.Authorize(token, ServerRole.Admin).Allowed);
         app.MapState(StateApi(settings, instanceId, maintenance, state));
-        app.MapCertificateStatus(() => certificate);   // days left and subject, for the console's Monitoring (UI10)
+        // days left and subject for the console's Monitoring, and the calls the console renews the certificate with; each change is in the runner's audit
+        var certificateAudit = new AuditLog(state, RunnerState.ServiceId);
+        app.MapManagementCertificate(management, new JoinedConsoles(new GroupSettings(state)), audit: (context, verb, outcome, detail) =>
+        {
+            var actor = RunnerCallers.TokenResolver(context).Actor;
+            certificateAudit.Record(new AuditEvent("person", actor.Id, verb, outcome, ViaKind: actor.ViaKind, ViaId: actor.ViaId, TargetKind: "instance", TargetId: instanceId, Detail: detail));
+        });
         // the management audit: the upgrade calls and the operations below, in the state
         var audit = DbDataKit.State.Api.StateAuditLog.Management(state, RunnerState.ServiceId, (message, ex) => log(ex is null ? message : $"{message} {ex}"));
         // the server upgrades itself when the console says so (plan 24a UC09)

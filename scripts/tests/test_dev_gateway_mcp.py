@@ -185,7 +185,7 @@ class FakeServers(unittest.TestCase):
             encoding="utf-8")
         (dev / "server" / "instances.yaml").write_text(
             "instances:\n"
-            f"  - {{id: 0a1b2c, name: Dev-Box, url: 'https://127.0.0.1:7822/', fingerprint: {self.fingerprint('gateway')}, apiVersion: 1, paired: '2026-12-02T10:00:00Z'}}\n",
+            f"  - {{id: 0a1b2c, name: Dev-Box, url: 'https://127.0.0.1:7822/', certificates: [{{fingerprint: {self.fingerprint('gateway')}, added: '2026-12-02T10:00:00Z'}}], apiVersion: 1, paired: '2026-12-02T10:00:00Z'}}\n",
             encoding="utf-8")
         (dev / "run").mkdir()
         (dev / "run" / "console.sha256").write_text(self.fingerprint("console") + "\n", encoding="utf-8")

@@ -47,8 +47,12 @@ public static class ProxyServer
     /// <summary>
     /// The certificate both listeners present, made at the first start in the data folder (<c>tls.pfx</c>, which only the identities below may read).
     /// Its password is in the proxy's own encrypted secret store (<see cref="ProxySecretStore"/>) under <see cref="DbDataKit.Secrets.CertificateSecrets.Server"/>.
+    /// A certificate that is due is kept at the start: once the proxy runs, its console renews it, or the proxy itself while no console is paired.
     /// </summary>
-    public static X509Certificate2 Certificate(SuiteService service, string directory)
+    public static X509Certificate2 Certificate(SuiteService service, string directory) => Manage(service, directory).Load(renewWhenDue: false);
+
+    /// <summary>The proxy's management certificate (<see cref="Certificate"/>), serving <paramref name="current"/> when given, so a console renews it in place.</summary>
+    public static DbDataKit.Hosting.Certificates.ManagementCertificate Manage(SuiteService service, string directory, X509Certificate2? current = null, Action<string>? log = null)
     {
         var identities = Identities(service);
         var secrets = new DbDataKit.Hosting.Certificates.StoredPfxPassword(new ProxySecretStore(service, directory).Open);
@@ -60,7 +64,7 @@ public static class ProxyServer
             Path = Path.Combine(directory, DbDataKit.Hosting.Certificates.DirectoryCertificate.PfxFileName),
             PasswordSecretName = DbDataKit.Secrets.CertificateSecrets.Server.ToString(),
         };
-        return provider.LoadAsync(options).GetAwaiter().GetResult();
+        return new DbDataKit.Hosting.Certificates.ManagementCertificate(options, provider, log: log, current: current);
     }
 
     /// <summary>Who may read the certificate's files: whoever runs the proxy now (the service, or an administrator starting it by hand), SYSTEM,
@@ -78,7 +82,9 @@ public static class ProxyServer
         var files = settings.Pairing;
         var clients = files.Clients();
         var instanceId = settings.InstanceId();
-        var fingerprint = PairingProof.CertificateFingerprint(certificate);
+        // both listeners present the certificate served now, which the console renews in place, or the proxy itself while no console is paired
+        var management = Manage(settings.Service, settings.Directory, certificate, log);
+        string Fingerprint() => PairingProof.CertificateFingerprint(management.Current!);
         var grants = new OdbcProxyGrantValidator(instanceId, clients);
         var sources = new ProxySources(settings.Directory, new ProxySecretStore(settings.Service, settings.Directory), providerFor);
         var audit = new ProxyAudit(settings.Directory);
@@ -97,22 +103,24 @@ public static class ProxyServer
         builder.WebHost.ConfigureKestrel(o =>
         {
             o.AddServerHeader = false;
-            foreach (var each in settings.Listen) o.Listen(ListenPorts.AddressOf(each), each.Port, listen => listen.UseHttps(certificate));
+            foreach (var each in settings.Listen) o.Listen(ListenPorts.AddressOf(each), each.Port, listen => listen.UseHttps(management.Served));
         });
+        builder.Services.AddSingleton<IHostedService>(sp => new ManagementCertificateUpkeep(management, () => !clients.All().Any(c => c.Kind == ClientKind.Console),
+            sp.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataOdbcProxy.Certificate")));
         // the joins this proxy is waiting on, which the console's callback confirms during the join step of its start
         builder.Services.AddSingleton<PendingJoins>();
-        builder.Services.AddSingleton<IHostedService>(sp => new FlightListener(settings.FlightListen, certificate, grants, sources, audit, log));
+        builder.Services.AddSingleton<IHostedService>(sp => new FlightListener(settings.FlightListen, management.Served, grants, sources, audit, log));
 
         var app = builder.Build();
         app.UseManagementApiVersion();
         app.UseDbDataPipeline();
         app.MapDbDataEndpoints();
-        app.MapPairing(new PairingService(instanceId, fingerprint, clients, files.Codes()));
+        app.MapPairing(new PairingService(instanceId, Fingerprint, clients, files.Codes()));
         app.MapKeyRotation(new KeyRotationService(instanceId, clients, new MemoryReplayCache()));
         app.MapJoinCallback(app.Services.GetRequiredService<PendingJoins>());
         var tokens = new ConsoleTokenValidator(instanceId, clients, new MemoryReplayCache());
         app.UseManagementAuthentication(tokens, refused => log($"A call was refused ({refused.Failure}): {refused.Detail}"));
-        app.MapCertificateStatus(() => certificate);
+        app.MapManagementCertificate(management, new JoinedConsoles(new FileServerSettings(Path.Combine(settings.Directory, FileServerSettings.FileName))));
         app.MapProxySources(sources, audit);
         // what a console needs to hand the proxy to its callers: the Flight listener's address and the certificate they pin
         app.MapGet("/api/v1/status", (HttpContext context) =>
@@ -124,7 +132,7 @@ public static class ProxyServer
                 ["version"] = ProxyProgram.Version,
                 ["instance"] = instanceId,
                 ["bits"] = Environment.Is64BitProcess ? 64 : 32,
-                ["flight"] = new Dictionary<string, object?> { ["port"] = settings.FlightListen.Port, ["fingerprint"] = fingerprint },
+                ["flight"] = new Dictionary<string, object?> { ["port"] = settings.FlightListen.Port, ["fingerprint"] = Fingerprint() },
                 ["protocol"] = OdbcProxyProtocol.Version,
             });
         });
@@ -152,7 +160,7 @@ public static class ProxyServer
     public static string JoinProduct(SuiteService service) => service.DataFolder;
 
     /// <summary>The Flight listener, started and stopped with the management API's host so the service manager sees one service.</summary>
-    private sealed class FlightListener(Uri listen, X509Certificate2 certificate, OdbcProxyGrantValidator grants, ProxySources sources, ProxyAudit audit, Action<string> log) : IHostedService, IAsyncDisposable
+    private sealed class FlightListener(Uri listen, DbDataKit.Hosting.Certificates.ServedCertificate certificate, OdbcProxyGrantValidator grants, ProxySources sources, ProxyAudit audit, Action<string> log) : IHostedService, IAsyncDisposable
     {
         private WebApplication? _app;
 
@@ -161,7 +169,7 @@ public static class ProxyServer
             var builder = WebApplication.CreateSlimBuilder();
             builder.Logging.ClearProviders();
             builder.Logging.AddProvider(new LineLoggerProvider(log));
-            builder.WebHost.ConfigureKestrel(k => OdbcProxyListener.Listen(k, listen.Port, certificate, ListenPorts.AddressOf(listen)));
+            builder.WebHost.ConfigureKestrel(k => OdbcProxyListener.Listen(k, listen.Port, () => certificate.Current, ListenPorts.AddressOf(listen)));
             // the sources a console published, read from the data folder on each call; a source no console published is refused as unknown-source
             builder.Services.AddOdbcProxy(grants, sources, new OdbcProxyServerOptions { Audit = audit });
             _app = builder.Build();

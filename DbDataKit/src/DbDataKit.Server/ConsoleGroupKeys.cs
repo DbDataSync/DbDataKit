@@ -49,7 +49,7 @@ public sealed class ConsoleGroupKeys(EncryptedFileSecretStore store, ConsoleInst
             catch (Exception ex) when (ex is PairingFailedException or IncompatibleServerException) { return Record(group, where, new GroupJoin(400, ex.Message, where)); }
             if (paired.InstanceId != group.InstanceId)
                 return Record(group, where, new GroupJoin(409, $"The server at {where} is not an instance of {group.Name}: it answers as {paired.Name} ({paired.InstanceId}), so it shares another state database. Nothing was sent.", where));
-            target = group with { Url = url, CertificateFingerprint = paired.CertificateFingerprint };
+            target = group with { Url = url, CertificateFingerprint = paired.CertificateFingerprint, Certificates = [] };
         }
 
         var key = await KeyOfAsync(group.InstanceId, ct);

@@ -67,7 +67,7 @@ public sealed class ServerAreaOperations(ConsoleInstances instances, ConsoleRela
     private static Traits GivesSecret => TraitTable.For(EffectClass.RepoFilesOnly) | Traits.Outward;
 
     public Operation<ServerListInput, ServerList> List => new("server", "list", "Lists the servers this console manages, with how each is: reachable, ready, its version and any problem", EffectClass.OfflineOnly,
-        async (_, _, ct) => new ServerList([.. (await instances.StatusOfAllAsync(ct)).Select(Summarise)]))
+        async (_, _, ct) => new ServerList([.. (await instances.StatusOfAllAsync(ct)).Select(s => Summarise(s, services.GetService(typeof(ConsoleCertificateRenewal)) as ConsoleCertificateRenewal))]))
     { Needs = Admin };
 
     public Operation<ServerListInput, PendingServerList> PendingList => new("server", "pending-list", "Lists the servers that announced themselves and wait to be confirmed (never their codes)", EffectClass.OfflineOnly,
@@ -202,6 +202,27 @@ public sealed class ServerAreaOperations(ConsoleInstances instances, ConsoleRela
         return slug.Length == 0 ? "gateway" : slug;
     }
 
-    internal static InstanceSummary Summarise(InstanceStatus s) => new(
-        s.Instance.InstanceId, s.Instance.Name, s.Instance.Url.AbsoluteUri, s.Product, s.Version, s.ApiVersion ?? s.Instance.ApiVersion, s.Reachable, s.Ready, s.Problem, s.Instance.PairedAt, Generation: s.KnownGeneration, OutsideSupport: s.OutsideSupport);
+    internal static InstanceSummary Summarise(InstanceStatus s) => Summarise(s, null);
+
+    internal static InstanceSummary Summarise(InstanceStatus s, ConsoleCertificateRenewal? renewal) => new(
+        s.Instance.InstanceId, s.Instance.Name, s.Instance.Url.AbsoluteUri, s.Product, s.Version, s.ApiVersion ?? s.Instance.ApiVersion, s.Reachable, s.Ready, s.Problem, s.Instance.PairedAt, Generation: s.KnownGeneration, OutsideSupport: s.OutsideSupport,
+        Certificate: CertificateOf(s.Instance, renewal));
+
+    /// <summary>The server's management certificate as the console knows it, with the warning the Servers page shows when a renewal is due and has not happened.</summary>
+    public static CertificateSummary CertificateOf(RegisteredInstance instance, ConsoleCertificateRenewal? renewal, DateTimeOffset? now = null)
+    {
+        var current = DbDataKit.Web.Trust.TrustedCertificates.Current(instance.Trusted);
+        var state = renewal?.States.GetValueOrDefault(instance.InstanceId);
+        var notAfter = state?.NotAfter ?? current?.Expires;
+        var at = now ?? renewal?.Now ?? DateTimeOffset.UtcNow;
+        var window = renewal?.RenewBeforeDays ?? DbDataKit.Hosting.Certificates.CertificateOptions.DefaultRenewBeforeDays;
+        string? warning = null;
+        if (notAfter is { } end && (end - at).TotalDays < window)
+            warning = $"Its certificate ends {end:yyyy-MM-dd} and has not been renewed yet" + (state?.Problem is { } why ? $": {why}."
+                : state?.Checked is null ? ": the console has not reached it since it started." : ". The console renews it on a weekday during the day.");
+        else if (state?.NamesCovered == false)
+            warning = $"Its certificate no longer covers the server's names and has not been renewed yet" + (state.Problem is { } why ? $": {why}." : ".");
+        return new CertificateSummary(notAfter, instance.Renewed, state?.Checked,
+            [.. instance.Trusted.Select(c => new TrustedCertificateSummary(c.Fingerprint, c.Added, c.Expires, c.Seen, c.Fingerprint == current?.Fingerprint))], warning, state?.Problem);
+    }
 }

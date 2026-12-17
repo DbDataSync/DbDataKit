@@ -166,7 +166,7 @@ public sealed class InProcessServer : IServer
 /// no running module is mounted at, a module that is off included, is a 404. The certificate is looked up at each handshake by the name the client asks for: the one a mounted module chooses (the apps host's custom domains),
 /// else the one the host-name list gives the name (<see cref="PublicCertificates"/>).
 /// </summary>
-public sealed class PublicListener(IOptionsMonitor<GatewayOptions> options, PublicMounts mounts, TlsCertificateHolder certificate, SecretsRuntime secrets, ILoggerFactory loggers, GroupCertificate? group = null, PublicCertificates? certificates = null) : IHostedService, IAsyncDisposable
+public sealed class PublicListener(IOptionsMonitor<GatewayOptions> options, PublicMounts mounts, GatewayOwnCertificate certificate, PublicCertificates? certificates = null) : IHostedService, IAsyncDisposable
 {
     private WebApplication? _app;
 
@@ -183,8 +183,7 @@ public sealed class PublicListener(IOptionsMonitor<GatewayOptions> options, Publ
         // no address, no listener: a Gateway built without the start sequence's choice of ports (a test) has none unless it is given one
         if (current.Public.Listen.Count == 0) return;
         // the Flight listener loads the certificate when Kestrel starts, which is after the hosted services: this listener may be first
-        if (certificate.Current is null)
-            certificate.Set(CertificateProvider.Load(current, GatewayHost.ResolveDataDirectory(current), loggers.CreateLogger("Tls"), secrets: secrets, group: group));
+        certificate.Load();
 
         var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions { Args = ["--hostBuilder:reloadConfigOnChange=false"], ContentRootPath = AppContext.BaseDirectory });
         builder.Logging.ClearProviders();
