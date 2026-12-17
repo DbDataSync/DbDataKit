@@ -113,3 +113,13 @@ session terminate` with a 180 s limit) to see whether wslc alone hangs; then the
 Update: 256 MiB straight from the published port 1 / 2. **50 concurrent downloads of 16 MiB (half through the front, half straight): 7 / 7 stuck**
 (2 in the first run, 5 of 5 in the confirmation); at the stop `Get-NetTCPConnection` showed 50 Established and 50 TimeWait on the published ports
 (the control has none). The control (no traffic) is 0 / 2 so far; running now: control x3 more, many-direct@50, many-front@50, many@10, many@4 (x3 each).
+
+Counts since the last note (3.1.0, variant A stop, srv1 restarted before each attempt, stuck / attempts):
+- control, no traffic: 0 / 5 stuck (5 of 5 pass).
+- 50 concurrent downloads of 16 MiB, each on its own connection: half through the front and half straight 5 / 5 stuck (7 / 7 with the first run);
+  all 50 through the front 3 / 3; all 50 straight from the published port (no front) 2 / 3.
+- fewer connections: 10 concurrent 0 / 3, 4 concurrent 0 / 3. So the threshold lies between 10 and 50 concurrent downloads; the stop found 50
+  Established connections on the published ports in the stuck runs.
+- 256 MiB single download: through the front HTTP/1.1 1 / 2, HTTPS/h2 1 / 2, straight 1 / 2.
+Because the stuck state also arises without the front (straight traffic), the front is not required. The CLI-only repro (cli-recipe.ps1 through cli.py) is
+next; the first try of cli.py found srv1 restarting (its reboot wait is being fixed).
