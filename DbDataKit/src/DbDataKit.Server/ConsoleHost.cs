@@ -64,6 +64,8 @@ public static class ConsoleHost
         var relyingParty = $"{Auth.Section}:Passkeys:RelyingPartyId";
         if (string.IsNullOrWhiteSpace(builder.Configuration[relyingParty]))
             builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { [relyingParty] = settings.Public.Host });
+        // People sign in with Windows at the identity home, never at the console: its own accounts are break-glass administrators with passkeys
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { [$"{Auth.Section}:Windows:Mode"] = nameof(FeatureMode.Disabled) });
 
         // The framework's key ring is kept with the rest of what the console owns, so a container that is replaced does not lose it and the log does not warn about it.
         builder.Services.AddDataProtection().SetApplicationName("dbdatakit-console").PersistKeysToFileSystem(new DirectoryInfo(Path.Combine(settings.Volume, "dataprotection")));

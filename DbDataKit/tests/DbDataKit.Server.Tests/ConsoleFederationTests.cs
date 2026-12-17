@@ -299,6 +299,9 @@ public sealed class ConsoleFederationTests : IAsyncLifetime
         var status = JsonNode.Parse(await client.GetStringAsync("/api/auth/status"))!;
         Assert.DoesNotContain("identity-home", status["methods"]!.AsArray().Select(m => (string?)m));
         Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(ConsoleFederation.SignInPath)).StatusCode);
+        // people sign in with Windows at the identity home only: the console never offers it, whatever groups its configuration names
+        Assert.Equal(DbDataKit.Web.Auth.FeatureMode.Disabled, alone.App.Services.GetRequiredService<DbDataKit.Web.Auth.AuthOptions>().WindowsMode);
+        Assert.DoesNotContain("windows", status["methods"]!.AsArray().Select(m => (string?)m));
         // its first break-glass administrator is invited by the first-run invitation
         Assert.True(File.Exists(Path.Combine(directory, "FIRST-RUN.txt")));
     }
