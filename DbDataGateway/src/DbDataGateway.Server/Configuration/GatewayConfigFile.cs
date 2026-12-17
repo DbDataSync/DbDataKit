@@ -17,10 +17,27 @@ public static class GatewayConfigFile
     public const string DirectoryName = "config";
     public const string ServerFileName = "server.yaml";
 
-    /// <summary>What the server writes at its first start on a data directory with no <c>config</c> folder: only the opt-in to the current defaults.</summary>
+    /// <summary>What the server writes at its first start on a data directory with no <c>config</c> folder: only the schema version.</summary>
     public const string Starter = "schemaVersion: 2\n";
 
     public static string DirectoryIn(string dataDirectory) => Path.Combine(dataDirectory, DirectoryName);
+
+    /// <summary>
+    /// Files of earlier releases that the Gateway no longer reads, found where those releases kept them: a <c>semantic-models</c> folder in a data
+    /// folder (published models are in the state database), and an <c>appsettings*.json</c> in a data folder, its <c>config</c> folder or beside
+    /// the executable (the settings are the YAML files of the <c>config</c> folder). The start logs each one, so a stale file is easy to spot.
+    /// </summary>
+    public static IReadOnlyList<string> IgnoredFiles(IEnumerable<string> dataFolders, string programDirectory)
+    {
+        var folders = dataFolders.Select(Path.GetFullPath).Distinct(StringComparer.Ordinal).ToList();
+        var found = new List<string>();
+        foreach (var data in folders)
+            if (Directory.Exists(Path.Combine(data, "semantic-models"))) found.Add(Path.Combine(data, "semantic-models"));
+        foreach (var folder in folders.SelectMany(d => new[] { d, DirectoryIn(d) }).Append(Path.GetFullPath(programDirectory)).Distinct(StringComparer.Ordinal))
+            if (Directory.Exists(folder))
+                found.AddRange(Directory.EnumerateFiles(folder, "appsettings*.json").Order(StringComparer.Ordinal));
+        return found;
+    }
 
     /// <summary>The path of <c>server.yaml</c> for this data directory.</summary>
     public static string PathIn(string dataDirectory) => Path.Combine(DirectoryIn(dataDirectory), ServerFileName);

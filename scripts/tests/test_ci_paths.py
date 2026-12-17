@@ -16,7 +16,7 @@ WORKFLOWS = os.path.join(REPO, ".github", "workflows")
 DOCS_ONLY = ["planning/ROLES.md", "planning/wip/X/X-1.md", ".claude/agents/reviewer.md", "docs/ci-lessons.md", "docs/formats.json",
              "docs/examples/excel-hello/taskpane.js", "CLAUDE.md", "DbDataBuild/DESIGN.md", "Shared/src/DbDataKit.Store/README.md",
              "DbDataKit/docs/order.txt", "DbDataSync/docs/install.md", "DbDataBuild/docs/research/function-matrix.csv",
-             "DbDataBuild/src/DbDataBuild.Cli/AgentKit/SKILL.md", "DbDataGateway/docs/review.md"]
+             "DbDataBuild/src/DbDataBuild.Cli/AgentKit/SKILL.md", "DbDataSync/architecture/review.md"]
 CODE = ["DbDataBuild/src/DbDataBuild.Cli/CliApp.cs", "Shared/web/shell/src/docs/DocsViewer.tsx", "Shared/src/DbDataKit.Store/Store.cs",
         "Directory.Packages.props", ".github/workflows/dbdatakit-ci.yml", "testenv/docker-compose.yml"]
 

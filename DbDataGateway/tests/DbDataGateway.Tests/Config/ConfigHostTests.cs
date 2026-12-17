@@ -99,7 +99,7 @@ public sealed class ConfigStartupTests
             string dir = NewDataDirectory(settings);
             await using var app = TestGateway.Build([$"--Gateway:DataDirectory={dir}", "--Gateway:Tls:Mode=None", "--Gateway:Management:Enabled=false"]);
             var o = app.Services.GetRequiredService<IOptionsMonitor<GatewayOptions>>().CurrentValue;
-            Assert.Equal(1, o.SchemaVersion);
+            Assert.Equal(GatewayConfig.LatestSchemaVersion, o.SchemaVersion);
             Assert.Empty(o.FlightSql.Listen);   // no code default: the first start chooses a port of the Gateway's block
         }
     }
@@ -119,6 +119,23 @@ public sealed class ConfigStartupTests
         await using var app = TestGateway.Build([$"--Gateway:DataDirectory={dir}", "--Gateway:FlightSql:Listen=http://127.0.0.1:0"]);
         Assert.Equal(TlsMode.None, app.Services.GetRequiredService<IOptionsMonitor<GatewayOptions>>().CurrentValue.Tls.Mode);
         Assert.Empty(GatewayHost.CreateBuilder([$"--Gateway:DataDirectory={dir}"]).Configuration.Sources.OfType<Microsoft.Extensions.Configuration.Json.JsonConfigurationSource>());
+    }
+
+    [Fact]
+    public async Task A_file_left_from_an_earlier_release_is_named_in_the_log_as_ignored()
+    {
+        string dir = NewDataDirectory(FileSettings);
+        Directory.CreateDirectory(Path.Combine(dir, "semantic-models", "sales"));
+        File.WriteAllText(Path.Combine(dir, "appsettings.json"), "{ \"Gateway\": { \"Tls\": { \"Mode\": \"Auto\" } } }");
+        File.WriteAllText(Path.Combine(GatewayConfigFile.DirectoryIn(dir), "appsettings.Production.json"), "{}");
+        var logs = new CaptureLoggerProvider();
+
+        await using var app = TestGateway.Build([$"--Gateway:DataDirectory={dir}", "--Gateway:FlightSql:Listen=http://127.0.0.1:0"], b => b.Logging.AddProvider(logs));
+
+        Assert.Equal(TlsMode.None, app.Services.GetRequiredService<IOptionsMonitor<GatewayOptions>>().CurrentValue.Tls.Mode);   // the JSON file changed nothing
+        var ignored = logs.Lines.Where(l => l.Level == LogLevel.Warning && l.Text.Contains("is ignored", StringComparison.Ordinal)).Select(l => l.Text).ToList();
+        foreach (var path in new[] { Path.Combine(dir, "semantic-models"), Path.Combine(dir, "appsettings.json"), Path.Combine(GatewayConfigFile.DirectoryIn(dir), "appsettings.Production.json") })
+            Assert.Single(ignored, l => l.StartsWith(Path.GetFullPath(path) + " is left from an earlier release", StringComparison.Ordinal));
     }
 
     [Fact]

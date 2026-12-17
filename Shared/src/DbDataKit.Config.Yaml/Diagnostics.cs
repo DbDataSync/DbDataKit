@@ -24,8 +24,6 @@ public static class SharedCodes
     public const string InvalidValue = "DBD-106";
     public const string SchemaVersionNewer = "DBD-110";
     public const string SchemaVersionInvalid = "DBD-111";
-    public const string MigrationFailed = "DBD-112";
-    public const string MigrationQuestion = "DBD-113";
     public const string Deprecated = "DBD-120";
     public const string NotEditable = "DBD-130";
     public const string ValidationFailed = "DBD-140";
@@ -44,8 +42,6 @@ public static class SharedCodes
         [UnknownUnionKind] = (ConfigSeverity.Error, "Use one of the documented kinds."),
         [SchemaVersionNewer] = (ConfigSeverity.Error, "Upgrade the tool; this file was written by a newer version."),
         [SchemaVersionInvalid] = (ConfigSeverity.Error, "schemaVersion must be a positive integer."),
-        [MigrationFailed] = (ConfigSeverity.Error, "Fix the reported problem and run the migration again."),
-        [MigrationQuestion] = (ConfigSeverity.Error, "Answer the question and run the migration again."),
         [Deprecated] = (ConfigSeverity.Warning, "Move to the replacement."),
         [NotEditable] = (ConfigSeverity.Error, "Edit the file by hand."),
         [ValidationFailed] = (ConfigSeverity.Error, "Correct the value."),

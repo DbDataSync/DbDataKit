@@ -100,10 +100,10 @@ public class ClassifierTests(GatewayFixture gateway) : IClassFixture<GatewayFixt
     }
 
     [Fact]
-    public async Task Warn_is_the_default_and_runs_statements_it_would_refuse()
+    public async Task Warn_runs_statements_it_would_refuse()
     {
         using var client = await LoginAsync();
-        // duck_ro sets no Classifier, so it is in warn mode: the text is logged and still runs.
+        // duck_ro sets Classifier warn: the text is logged and still runs.
         var (_, batches) = await client.QueryAsync("PRAGMA version", "duck_ro");
         Assert.NotEmpty(batches);
     }
