@@ -186,7 +186,7 @@ public static class HostProgram
             await error.WriteLineAsync($"The host's master key in {settings.KeyFolder} cannot be used: {e.Message}");
             return 1;
         }
-        var api = new HostApi(master.ServiceKey, loggers.CreateLogger<HostApi>()) { State = settings.State, Stopping = stop };
+        var api = new HostApi(master.ServiceKey, loggers.CreateLogger<HostApi>()) { State = settings.State, Stopping = stop, Config = only => ConfigReport(path, only) };
         var processes = new DockerContainerProcesses(settings.Platform);
         await using var endpoints = new HostEndpoints(RelayFolder, api, processes, loggers.CreateLogger<HostEndpoints>());
         if (endpoints.Check() is { } noRelay)
@@ -505,6 +505,22 @@ public static class HostProgram
         }
         await output.WriteLineAsync($"The {service.Name}'s login {HostStateServer.LoginOf(service.Name)} has a new password, stored in the {service.Name}'s own store as {HostStateServer.PasswordSecret}, and the {service.Name} starts again with it.");
         return 0;
+    }
+
+    /// <summary>
+    /// The host's report of the machine and of the services <paramref name="only"/> names, from the settings file as it is now, so a change an upgrade
+    /// wrote is in it. A file that cannot be read is answered as the reason.
+    /// </summary>
+    private static System.Text.Json.Nodes.JsonObject ConfigReport(string path, IReadOnlyCollection<string>? only)
+    {
+        try
+        {
+            return HostConfigReport.For(HostSettingsFile.Load(path), path, only);
+        }
+        catch (Exception e) when (e is HostSettingsException or IOException or UnauthorizedAccessException)
+        {
+            return new System.Text.Json.Nodes.JsonObject { ["unavailable"] = $"The host could not read its settings file {path}: {e.Message}" };
+        }
     }
 
     /// <summary>

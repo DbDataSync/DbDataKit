@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>DbDataKit.Recovery</PackageId>
+    <Description>What restoring the suite depends on: the one definition of every key and certificate (what it protects, how it is kept, what losing it costs), the kinds of configuration, and the report each service gives of its own (GET /api/v1/recovery) that the console's restore screens read.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="..\DbDataKit.Web\DbDataKit.Web.csproj" />
+    <ProjectReference Include="..\DbDataKit.State.Engines\DbDataKit.State.Engines.csproj" />
+    <ProjectReference Include="..\DbDataKit.Secrets.Store\DbDataKit.Secrets.Store.csproj" />
+  </ItemGroup>
+</Project>

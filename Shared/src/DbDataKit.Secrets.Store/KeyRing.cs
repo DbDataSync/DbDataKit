@@ -118,6 +118,28 @@ public sealed class KeyRing : IKeySource
     /// <summary>The id of the active key, or null when the ring has none.</summary>
     public string? ActiveKeyIdOrNull => ReadActive();
 
+    /// <summary>
+    /// The active key as a report shows it, without opening it: its id, the kind of protector that wrote it (<see cref="KeyProtectorKinds"/>) and when it
+    /// became the active key, which is when the ring was made or last rotated. Null when the ring has no active key, or the files cannot be read.
+    /// </summary>
+    public ActiveKeyInfo? DescribeActive()
+    {
+        try
+        {
+            if (ReadActive() is not { } id) return null;
+            var path = KeyPath(id);
+            if (!File.Exists(path)) return null;
+            var content = ReadShared(path);
+            byte? kind = content.Length >= Magic.Length + 2 && content.AsSpan(0, Magic.Length).SequenceEqual(Magic) ? content[Magic.Length + 1] : null;
+            var since = new DateTimeOffset(File.GetLastWriteTimeUtc(Path.Combine(_directory, "active")), TimeSpan.Zero);
+            return new ActiveKeyInfo(id, kind, since);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or KeyPermissionException)
+        {
+            return null;
+        }
+    }
+
     /// <summary>Makes <paramref name="id"/> the key new values are encrypted with.</summary>
     public void Activate(string id)
     {
@@ -279,4 +301,32 @@ public sealed class KeyRing : IKeySource
         if (UnixOwnership.IsOwnedByCurrentUser(path) == false)
             throw KeyPermissionException.OwnedByAnother(path, _directory, UnixOwnership.OwnerName(path), UnixOwnership.CurrentUserName());
     }
+}
+
+/// <summary>The active key of a ring as a report shows it: its id, the kind of protector that wrote it, and when it became the active key.</summary>
+public sealed record ActiveKeyInfo(string Id, byte? ProtectorKind, DateTimeOffset ActiveSince)
+{
+    /// <summary>How the key is kept, in words, or null for a kind this build does not know.</summary>
+    public string? Protection => KeyProtectorKinds.Describe(ProtectorKind);
+}
+
+/// <summary>The kinds of <see cref="IKeyProtector"/>, as a key file records them, and how each keeps a key, in words.</summary>
+public static class KeyProtectorKinds
+{
+    public const byte RestrictedFile = RestrictedFileKeyProtector.KindValue;
+    public const byte DpapiMachine = 2;
+    public const byte DpapiUser = 3;
+    public const byte Host = HostKeyProtector.KindValue;
+    public const byte SystemdCreds = SystemdCredsKeyProtector.KindValue;
+
+    /// <summary>How the kind keeps a key, or null for a kind this build does not know.</summary>
+    public static string? Describe(byte? kind) => kind switch
+    {
+        RestrictedFile => "a file only the service's account can read",
+        DpapiMachine => "DPAPI for the machine",
+        DpapiUser => "DPAPI for the account",
+        Host => "wrapped with the key the host derives from its master key",
+        SystemdCreds => "sealed to the machine's TPM",
+        _ => null,
+    };
 }
