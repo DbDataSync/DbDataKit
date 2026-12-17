@@ -225,7 +225,7 @@ public static class RunnerServer
         var configCopy = RunnerConfigCopyApi.Open(settings.Volume);
         var groupCopy = RunnerConfigCopyApi.Group(configCopy, state, $"{Environment.MachineName} {settings.Volume}", connectionChecks.Run);
         RunnerConfigCopyApi.Map(app, configCopy, state, RunnerCallers.TokenResolver, changed: connectionChecks.Run, group: groupCopy);
-        RunnerConfigCopyApi.Follow(groupCopy, log, app.Lifetime.ApplicationStopping);
+        app.Lifetime.ApplicationStarted.Register(() => RunnerConfigCopyApi.Follow(groupCopy, log, app.Lifetime.ApplicationStopping));
         // the outbound list on the settings screen: read by a viewer; changed by an administrator, who confirms a list that cuts off a connection; kept in the group's state and used at once
         OutboundApi.Map(app, "/api/v1", outbound, new OutboundApiOptions
         {

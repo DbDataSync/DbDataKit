@@ -50,20 +50,22 @@ public static class RunnerConfigCopyApi
 
     /// <summary>
     /// Follows the group's part every <see cref="GroupConfigCopy.Interval"/> until <paramref name="stopping"/>, logging a reason this instance does not
-    /// take it once each time the reason changes.
+    /// take it once each time the reason changes. Call it once the host has started, so a host that fails to start leaves no timer behind.
     /// </summary>
     public static IDisposable Follow(GroupConfigCopy group, Action<string> log, CancellationToken stopping)
     {
         string? last = null;
         var timer = new Timer(_ =>
         {
+            // a look already under way when the host stops ends without logging, since the log is being closed
+            if (stopping.IsCancellationRequested) return;
             try
             {
                 var why = group.Follow();
-                if (why is not null && why != last) log($"This instance does not hold its group's configuration: {why}");
+                if (why is not null && why != last && !stopping.IsCancellationRequested) log($"This instance does not hold its group's configuration: {why}");
                 last = why;
             }
-            catch (Exception ex) { log($"The group's configuration could not be followed: {ex}"); }
+            catch (Exception ex) when (!stopping.IsCancellationRequested) { log($"The group's configuration could not be followed: {ex}"); }
         }, null, TimeSpan.FromSeconds(3), GroupConfigCopy.Interval);
         stopping.Register(() => timer.Dispose());
         return timer;

@@ -286,18 +286,25 @@ public static class GatewayManagementHost
         checks = management;
         var followLog = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataGateway.Configuration");
         string? lastProblem = null;
-        var follower = new Timer(_ =>
+        // started once the host listens, so a host that fails to start leaves no timer behind; a look already under way when the host stops ends
+        // without logging, since the loggers are being disposed
+        var stopping = app.Lifetime.ApplicationStopping;
+        app.Lifetime.ApplicationStarted.Register(() =>
         {
-            try
+            var follower = new Timer(_ =>
             {
-                // logged once when it changes, not on every look
-                var why = groupCopy.Follow();
-                if (why is not null && why != lastProblem) followLog.LogWarning("This instance does not hold its group's configuration: {Why}", why);
-                lastProblem = why;
-            }
-            catch (Exception ex) { followLog.LogWarning(ex, "The group's configuration could not be followed"); }
-        }, null, TimeSpan.FromSeconds(3), GroupConfigCopy.Interval);
-        app.Lifetime.ApplicationStopping.Register(() => follower.Dispose());
+                if (stopping.IsCancellationRequested) return;
+                try
+                {
+                    // logged once when it changes, not on every look
+                    var why = groupCopy.Follow();
+                    if (why is not null && why != lastProblem && !stopping.IsCancellationRequested) followLog.LogWarning("This instance does not hold its group's configuration: {Why}", why);
+                    lastProblem = why;
+                }
+                catch (Exception ex) when (!stopping.IsCancellationRequested) { followLog.LogWarning(ex, "The group's configuration could not be followed"); }
+            }, null, TimeSpan.FromSeconds(3), GroupConfigCopy.Interval);
+            stopping.Register(() => follower.Dispose());
+        });
         if (audit.ImportFile(dataDirectory) is > 0 and var imported)
             app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataGateway.Management").LogInformation("Read {Count} entries of {File} into the state's audit; the file is now {File}.imported.", imported, DbDataGateway.Server.State.StateAuditLog.LegacyFileName, DbDataGateway.Server.State.StateAuditLog.LegacyFileName);
         // a token one instance of a group accepted is refused by every other (plan 20 O02b): the used ids are in the state they share
