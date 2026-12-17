@@ -36,6 +36,7 @@ It needs `gh` (GH_TOKEN) and, for require-green, pick and promote, `git` with th
 Design: docs/ci-lessons.md#the-promotion-run
 """
 import argparse
+import concurrent.futures
 import datetime
 import io
 import json
@@ -137,14 +138,21 @@ def collect(reports):
     return sorted(rows.values(), key=lambda r: (-(r["flaky"] + r["failed"]), r["suite"], r["test"]))
 
 
+# How many retry reports are downloaded at once: a week holds a few hundred, and one at a time took most of a minute.
+REPORT_DOWNLOADS = 8
+
+
 def retried_rows(repo, days, now=None, get=gh_json, download=gh_bytes):
     now = now or datetime.datetime.now(datetime.timezone.utc)
     since = now - datetime.timedelta(days=days)
-    reports = []
-    for artifact in report_artifacts(repo, since, get):
-        report = read_report(download(f"repos/{repo}/actions/artifacts/{artifact['id']}/zip"))
-        if report is not None:
-            reports.append(report)
+    artifacts = report_artifacts(repo, since, get)
+    # Shut down without waiting for downloads not started, so an error or a stopped run leaves at once.
+    pool = concurrent.futures.ThreadPoolExecutor(max_workers=REPORT_DOWNLOADS)
+    try:
+        archives = list(pool.map(lambda a: download(f"repos/{repo}/actions/artifacts/{a['id']}/zip"), artifacts))
+    finally:
+        pool.shutdown(wait=False, cancel_futures=True)
+    reports = [r for r in map(read_report, archives) if r is not None]
     return collect(reports), len(reports)
 
 
