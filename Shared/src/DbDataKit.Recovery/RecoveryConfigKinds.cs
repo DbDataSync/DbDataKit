@@ -21,7 +21,6 @@ public static class RecoveryConfigKinds
     public const string ConfigRepository = "config-repository";
     public const string ConfigCopy = "config-copy";
     public const string Instances = "instances";
-    public const string ConnectionsFolder = "connections-folder";
     public const string GatewaysList = "gateways-list";
     public const string StateSettings = "state-settings";
     public const string Projects = "projects";
@@ -37,12 +36,10 @@ public static class RecoveryConfigKinds
             "nothing; note them with the install."),
         new(ConfigRepository, "The console's configuration repository", "connections, the agent policy, bindings, agents and skills, and each server's part, as a git repository.", true,
             "git history on the console's machine; push it to a remote or copy the console's volume."),
-        new(ConfigCopy, "A server's copy of the central configuration", "the part of the console's configuration repository the server uses, kept so it runs while the console is down.", true,
+        new(ConfigCopy, "A server's copy of the central configuration", "the part of the console's configuration repository the server uses (a Gateway's `config` folder, a Runner's `connections/`), kept so it runs while the console is down.", true,
             "the console's configuration repository: a server that lost its copy is sent it again."),
         new(Instances, "The servers the console manages", "`instances.yaml`: each server's address, the fingerprint of its certificate and the ceiling of its roles.", false,
             "a copy of the console's volume."),
-        new(ConnectionsFolder, "The Runner's own connections", "connection files of the Runner's own, which win over a copy the console sent.", false,
-            "nothing; copy the Runner's volume."),
         new(GatewaysList, "The Gateways a Runner tells", "`gateways.json`: the Gateways it tells when a task wrote data.", false,
             "nothing; copy the Runner's volume."),
         new(Projects, "The Workspace's projects", "each project as a git repository, and each workspace as a worktree of one. They are content, not settings, and a restore needs them.", false,

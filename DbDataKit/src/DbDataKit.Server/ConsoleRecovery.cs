@@ -24,6 +24,12 @@ public sealed class ConsoleRecovery(ConsoleSettings settings, X509Certificate2 c
     private readonly ILogger log = logger ?? NullLogger<ConsoleRecovery>.Instance;
     private readonly ConcurrentDictionary<string, JsonObject> last = new();
 
+    /// <summary>The console's configuration repository, whose newest commit the console's own report names; null when the console runs without one.</summary>
+    public ConsoleConfigRepository? Config { get; init; }
+
+    /// <summary>Where each server's copy of its part of the central configuration stands, shown beside its report; null when the console sends no parts.</summary>
+    public ConsoleConfigDistribution? Distribution { get; init; }
+
     /// <summary>The folder the last report of each server is kept in.</summary>
     public string Folder => Path.Combine(settings.Volume, "recovery");
 
@@ -68,7 +74,8 @@ public sealed class ConsoleRecovery(ConsoleSettings settings, X509Certificate2 c
             },
             Configuration = () =>
             [
-                new(RecoveryConfigKinds.ConfigRepository, "its configuration repository", [.. ConsoleConfigRepository.Kept.Select(p => Path.Combine(settings.Volume, p))]),
+                new(RecoveryConfigKinds.ConfigRepository, "its configuration repository", [.. ConsoleConfigRepository.Kept.Select(p => Path.Combine(settings.Volume, p))],
+                    Config?.History(null, 1) is [var newest, ..] ? newest.Sha : null),
                 new(RecoveryConfigKinds.Instances, "the servers it manages", [settings.InstancesPath]),
             ],
             Bootstrap = [new("address people open", settings.Public.ToString(), "passkeys are bound to its host name")],
@@ -87,7 +94,12 @@ public sealed class ConsoleRecovery(ConsoleSettings settings, X509Certificate2 c
         var own = await RecoveryReports.BuildAsync(Sources(), clock, ct);
         servers.Add(new JsonObject { ["id"] = "", ["name"] = "this console", ["product"] = ConsoleSettings.Product, ["reachable"] = true, ["stale"] = false, ["problem"] = null, ["report"] = own.ToJson() });
         var others = await Task.WhenAll(instances.All().Select(instance => ServerAsync(instance, ct)));
-        foreach (var other in others) servers.Add(other);
+        var copies = (Distribution?.Statuses() ?? []).ToDictionary(c => c.Server, StringComparer.Ordinal);
+        foreach (var other in others)
+        {
+            other["config_copy"] = copies.TryGetValue(other["id"]!.GetValue<string>(), out var copy) ? CopyOf(copy) : null;
+            servers.Add(other);
+        }
         return new JsonObject
         {
             ["checked_at"] = clock.GetUtcNow().ToString("O", CultureInfo.InvariantCulture),
@@ -107,6 +119,21 @@ public sealed class ConsoleRecovery(ConsoleSettings settings, X509Certificate2 c
         {
             ["id"] = c.Id, ["title"] = c.Title, ["holds"] = c.Holds, ["central"] = c.Central, ["backed_up_by"] = c.BackedUpBy,
         })]),
+    };
+
+    /// <summary>
+    /// Where a server's copy of its part of the central configuration stands, as the console last found it: the newest commit of its part, the commit it
+    /// holds, whether it is behind, and what holds it back (a conflict, a secret's value) until a person acts on the History page.
+    /// </summary>
+    private static JsonObject CopyOf(ServerConfigCopy copy) => new()
+    {
+        ["keeps_copy"] = copy.KeepsCopy,
+        ["expected"] = copy.Expected,
+        ["held"] = copy.Held,
+        ["behind"] = copy.Behind,
+        ["checked_at"] = copy.CheckedAt?.ToString("O", CultureInfo.InvariantCulture),
+        ["problem"] = copy.Problem,
+        ["block"] = copy.Block is { } block ? new JsonObject { ["kind"] = block.Kind, ["message"] = block.Message } : null,
     };
 
     private async Task<JsonObject> ServerAsync(RegisteredInstance instance, CancellationToken ct)

@@ -70,6 +70,20 @@ export interface RecoveryReport {
   state: RecoveryState | null
 }
 
+/**
+ * Where a server's copy of its part of the central configuration stands, as the console last found it (the History page's Servers card shows the
+ * same): the newest commit of its part, the commit it holds, and what holds it back until a person acts.
+ */
+export interface ConfigCopyStatus {
+  keeps_copy: boolean
+  expected: string | null
+  held: string | null
+  behind: boolean
+  checked_at: string | null
+  problem: string | null
+  block: { kind: string; message: string } | null
+}
+
 /** A server as the restore screens list it: the console first, then each server it manages, with its report or its last one. */
 export interface RecoveryServer {
   id: string
@@ -81,6 +95,8 @@ export interface RecoveryServer {
   stale: boolean
   problem: string | null
   report: RecoveryReport | null
+  /** Its copy of the central configuration as the console last found it; absent for the console itself. */
+  config_copy?: ConfigCopyStatus | null
 }
 
 /** One kind of key or certificate, from the one definition the docs use too: each text is Markdown, a line starting `- ` an item of a list. */
@@ -167,6 +183,17 @@ export function configRollup(answer: RecoveryAnswer): ConfigRollup[] {
     .filter((r) => r.entries.length > 0)
 }
 
+/** The commit a central kind's files are, for a person: what a server's copy holds beside its part's newest commit, or the repository's newest commit. */
+export function commitLine(server: RecoveryServer, config: RecoveryConfig): { text: string; behind: boolean } {
+  const short = (sha: string | null | undefined) => (sha ? sha.slice(0, 10) : 'none')
+  if (config.kind === 'config-repository') return { text: `newest commit: ${short(config.commit)}`, behind: false }
+  const copy = server.config_copy
+  const held = `commit held: ${short(config.commit ?? copy?.held)}`
+  if (copy?.block) return { text: `${held}; held back: ${copy.block.message}`, behind: true }
+  if (copy?.behind) return { text: `${held}; behind: its part's newest commit is ${short(copy.expected)}`, behind: true }
+  return { text: held, behind: false }
+}
+
 /** The state of a server's backup in one word: none set, the last failed, none taken yet, older than twice its interval, or fine. */
 export function backupOf(state: RecoveryState | null, now: Date): 'none' | 'failed' | 'never' | 'old' | 'ok' {
   if (!state?.backup.directory) return 'none'
@@ -196,6 +223,9 @@ export function findings(server: RecoveryServer, now: Date): string[] {
     case 'old': found.push(`Its last state backup is from ${when(report.state?.backup.last)}, more than twice its interval ago.`); break
   }
   if (report.state?.problem) found.push(report.state.problem)
+  const copy = server.config_copy
+  if (copy?.block) found.push(`Its configuration is held back: ${copy.block.message}`)
+  else if (copy?.behind) found.push(`Its copy of the central configuration is behind: it holds ${copy.held?.slice(0, 10) ?? 'none'}, and its part's newest commit is ${copy.expected?.slice(0, 10) ?? 'none'}.`)
   return found
 }
 

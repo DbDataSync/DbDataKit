@@ -148,6 +148,28 @@ public sealed class ConsoleRecoveryTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Each_server_is_shown_with_the_newest_commit_of_its_part_and_the_console_with_its_repository_s_newest_commit()
+    {
+        var config = console.Services.GetRequiredService<ConsoleConfigRepository>();
+        var volume = console.Services.GetRequiredService<ConsoleSettings>().Volume;
+        var file = Path.Combine(volume, ConsoleConfigDistribution.FolderOf(RunnerId), "connections", "crm.yaml");
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        await File.WriteAllTextAsync(file, "kind: postgres\n", TestContext.Current.CancellationToken);
+        var sha = config.Commit([file], "Add crm to runner-a", new ConfigActor("ada", "Ada Admin"));
+        Assert.NotNull(sha);
+
+        var (_, answer) = await Get(admin);
+
+        var copy = Server(answer, RunnerId)["config_copy"]!;
+        Assert.Equal(sha, copy["expected"]!.GetValue<string>());
+        Assert.NotNull(copy["keeps_copy"]);
+        // a server whose part was never committed is shown with no newest commit, not left out
+        Assert.Null(Server(answer, GatewayId)["config_copy"]!["expected"]);
+        var repository = Server(answer, "")["report"]!["configuration"]!.AsArray().Single(c => c!["kind"]!.GetValue<string>() == RecoveryConfigKinds.ConfigRepository)!;
+        Assert.Equal(sha, repository["commit"]!.GetValue<string>());
+    }
+
+    [Fact]
     public async Task A_viewer_is_refused()
     {
         Assert.Equal(HttpStatusCode.Forbidden, (await Get(viewer)).Status);

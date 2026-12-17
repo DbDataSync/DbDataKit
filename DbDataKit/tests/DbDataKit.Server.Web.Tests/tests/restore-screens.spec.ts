@@ -31,7 +31,8 @@ const report = (service: string, product: string, reportedAt: string, underHost:
 })
 
 const others = [
-  { id: 'runner-a', name: 'runner-a', product: 'dbdatakit-runner', reachable: true, stale: false, problem: null, report: report('runner', 'dbdatakit-runner', new Date().toISOString(), true) },
+  { id: 'runner-a', name: 'runner-a', product: 'dbdatakit-runner', reachable: true, stale: false, problem: null, report: report('runner', 'dbdatakit-runner', new Date().toISOString(), true),
+    config_copy: { keeps_copy: true, expected: 'b2c3d4e5f6a7b8c9', held: 'a1b2c3d4e5f6a7b8', behind: true, checked_at: new Date().toISOString(), problem: null, block: null } },
   { id: 'gateway-down', name: 'gateway-down', product: 'dbdatakit-gateway', reachable: false, stale: true, problem: 'It does not answer: connection refused.', report: report('gateway', 'dbdatakit-gateway', '2026-12-01T08:00:00Z', false) },
 ]
 
@@ -72,7 +73,9 @@ test('an administrator sees what restoring each server depends on, area by area,
   await central.getByTestId('restore-config-toggle').click()
   const runnerCopy = central.locator('[data-testid="restore-config-entry"][data-server="runner-a"]')
   await expect(runnerCopy.getByTestId('restore-path')).toContainText('volume dbdatakit-runner: config')
-  await expect(runnerCopy.getByTestId('restore-commit')).toContainText('not reported yet')
+  // the commit the Runner's copy holds, marked behind the newest commit of its part
+  await expect(runnerCopy.getByTestId('restore-commit')).toContainText("commit held: a1b2c3d4e5; behind: its part's newest commit is b2c3d4e5f6")
+  await expect(runnerCopy.getByTestId('restore-commit')).toHaveAttribute('data-behind', 'true')
   await runnerCopy.getByTestId('restore-config-server').click()
   await expect.poll(() => new URL(page.url()).pathname).toBe('/restore/configuration/runner-a')
   await expect(page.getByTestId('restore-config-detail')).toContainText('/etc/dbdatakit/runner/runner.yaml')
@@ -87,7 +90,7 @@ test('an administrator sees what restoring each server depends on, area by area,
   await expect(ring.locator('[data-testid="restore-key"][data-server="gateway-down"]').getByTestId('restore-stale')).toBeVisible()
   const master = page.locator('[data-testid="restore-key-kind"][data-kind="host-master-key"]')
   await expect(master.getByTestId('restore-key')).toHaveCount(1)
-  await expect(master.getByTestId('restore-key-rotated')).toHaveText('not reported yet')
+  await expect(master.getByTestId('restore-key-rotated')).toHaveText('never')
 
   // State: each server's engine and backup, each opening its STATE panel
   await page.getByTestId('restore-tab-state').click()

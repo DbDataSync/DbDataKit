@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { backupOf, codeSpans, configRollup, expiryOf, findings, hostReportText, keyRows, serverOfAddress, type HostReport, type RecoveryAnswer, type RecoveryReport, type RecoveryServer } from './recovery'
+import { backupOf, codeSpans, commitLine, configRollup, expiryOf, findings, hostReportText, keyRows, serverOfAddress, type HostReport, type RecoveryAnswer, type RecoveryReport, type RecoveryServer } from './recovery'
 
 const host = (service: string): HostReport => ({
   machine: {
@@ -74,6 +74,22 @@ describe('the restore screens', () => {
     expect(findings(gateway, now)[0]).toBe('It does not answer now; shown as it reported on 2026-12-10 08:00 UTC.')
     expect(findings(serverOfAddress(answer, 'proxy')!, now)).toEqual(['It does not report what restoring it depends on: upgrade it.'])
     expect(serverOfAddress(answer, 'console')!.name).toBe('this console')
+  })
+
+  it('shows the commit a server\'s copy holds, marked when it is behind or held back, and names it among what needs a look', () => {
+    const copy = report('runner').configuration[1]
+    const status = { keeps_copy: true, expected: 'b2c3d4e5f6a7b8', held: 'a1b2c3d4e5f6a7', behind: false, checked_at: null, problem: null, block: null }
+    const held = { ...copy, commit: 'a1b2c3d4e5f6a7' }
+    expect(commitLine(server('r1', null, { config_copy: status }), held)).toEqual({ text: 'commit held: a1b2c3d4e5', behind: false })
+
+    const behind = server('r1', report('runner'), { config_copy: { ...status, behind: true } })
+    expect(commitLine(behind, held)).toEqual({ text: 'commit held: a1b2c3d4e5; behind: its part\'s newest commit is b2c3d4e5f6', behind: true })
+    expect(findings(behind, new Date('2026-12-17T09:00:00Z'))).toContain('Its copy of the central configuration is behind: it holds a1b2c3d4e5, and its part\'s newest commit is b2c3d4e5f6.')
+
+    const blocked = server('r1', null, { config_copy: { ...status, block: { kind: 'conflict', message: 'r1 and the console both changed connections/crm.yaml' } } })
+    expect(commitLine(blocked, held).text).toBe('commit held: a1b2c3d4e5; held back: r1 and the console both changed connections/crm.yaml')
+
+    expect(commitLine(server('', null), { kind: 'config-repository', name: 'repo', paths: [], commit: 'c3d4e5f6a7b8c9', note: null }).text).toBe('newest commit: c3d4e5f6a7')
   })
 
   it('names a certificate near its end and a backup that is missing, failed or late', () => {

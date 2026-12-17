@@ -163,7 +163,7 @@ public static class GatewayManagementHost
             MoreKeys = _ => Task.FromResult<IReadOnlyList<DbDataKit.Recovery.RecoveryKey>>(
             [
                 new(DbDataKit.Recovery.RecoveryKeys.GatewayMaskKey, "the mask key", "the group's state", "encrypted with the group's key", Covered: backedUp),
-                .. current.Identity.Enabled
+                .. holder.Management is not null
                     ? new[] { new DbDataKit.Recovery.RecoveryKey(DbDataKit.Recovery.RecoveryKeys.IdentityHomeSigningKeys, "its identity home's signing keys", "the group's state", "encrypted with the group's key", Covered: backedUp) }
                     : [],
                 new(DbDataKit.Recovery.RecoveryKeys.ServiceCertificate, "its certificate for the names of its host-name list", Path.Combine(dataDirectory, Tls.PublicCertificates.SelfSignedFileName), "a PFX whose password is in the service's own store",
@@ -171,7 +171,7 @@ public static class GatewayManagementHost
             ]),
             Configuration = () =>
             [
-                new(DbDataKit.Recovery.RecoveryConfigKinds.SettingsFile, "its configuration folder: server.yaml, the data sources and the other files it reads, a git repository", [configDirectory]),
+                DbDataKit.Recovery.RecoveryConfigCopy.Of(new LocalConfigCopy(configDirectory, [""]), "its copy of its part of the central configuration: server.yaml, the data sources and the other files it reads", [configDirectory]),
                 new(DbDataKit.Recovery.RecoveryConfigKinds.StateSettings, "its group's settings", ["the group's state"], Note: "the host-name list, published data sources, semantic models, apps and views"),
             ],
             HostEndpoint = Environment.GetEnvironmentVariable(DbDataKit.Secrets.Store.HostApiProtocol.VariableName),

@@ -219,7 +219,7 @@ public sealed partial class ManagementTests
         var keys = report["keys"]!.AsArray();
         Assert.Contains(keys, k => (string)k!["kind"]! == "service-certificate" && k["expires"] is not null);
         Assert.Contains(keys, k => (string)k!["kind"]! == "group-key");
-        Assert.Contains(report["configuration"]!.AsArray(), c => (string)c!["kind"]! == "settings-file");
+        Assert.Contains(report["configuration"]!.AsArray(), c => (string)c!["kind"]! == "config-copy");
     }
 
     [Fact]

@@ -105,7 +105,7 @@ public static class RunnerServer
                 [new(DbDataKit.Recovery.RecoveryKeys.GroupKey, "the group's key in the state", null, Note: "This instance does not hold the group's key: join it again from the console.")]),
             Configuration = () =>
             [
-                new(DbDataKit.Recovery.RecoveryConfigKinds.ConnectionsFolder, "its own connections", [settings.ToHostSettings().ConnectionsDirectory]),
+                DbDataKit.Recovery.RecoveryConfigCopy.Of(RunnerConfigCopyApi.Open(settings.Volume), "its copy of its part of the central configuration: its connections", [settings.ToHostSettings().ConnectionsDirectory]),
                 new(DbDataKit.Recovery.RecoveryConfigKinds.GatewaysList, "the Gateways it tells", [Path.Combine(settings.Volume, RunnerDataChanges.FileName)]),
                 new(DbDataKit.Recovery.RecoveryConfigKinds.StateSettings, "its group's settings", [$"the state of the group {settings.Group}"], Note: "the outbound list, require_signatures, the bindings and their confirmations"),
             ],

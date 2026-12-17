@@ -1206,6 +1206,9 @@ into the files under it and it could crash. The new files take effect at the pro
   on, one tab per area: Bootstrap, Configuration, Keys and certificates, and State. Each key and certificate shows what is lost with it, how it
   rotates and when it expires or was last rotated. A server that does not answer is shown with its last report. docs/configuration.md, "The
   console's restore screens".
+- **New: the commit each copy of the central configuration holds** is on the Restore page's Configuration tab: a Gateway's `config` folder and
+  a Runner's `connections/` show the commit they hold, marked when it is behind the newest commit of the server's part or held back by a
+  conflict or a secret's value, and the Overview names such a server. The console's repository shows its newest commit.
 - **New: `GET /api/v1/recovery`** on the Gateway, the Runner and the Workspace gives an administrator's token the server's report of its folders,
   keys, certificates, configuration and state. It names files, folders and secrets, never a value.
 - **New: the host API's call `config`** gives a service container the host's report of the machine and of its own service, and the console's

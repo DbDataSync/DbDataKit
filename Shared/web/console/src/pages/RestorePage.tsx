@@ -4,8 +4,8 @@ import { Link, useParams } from 'react-router-dom'
 import { ErrorBanner, TabLinks, type SubTab } from '@dbdatakit/shell'
 import { ConsoleShell } from '../ConsoleShell'
 import {
-  addressOf, backupOf, codeSpans, configRollup, findings, hostReportSections, keyRows, recoveryApi, serverOfAddress, when,
-  type RecoveryAnswer, type RecoveryServer,
+  addressOf, backupOf, codeSpans, commitLine, configRollup, findings, hostReportSections, keyRows, recoveryApi, serverOfAddress, when,
+  type RecoveryAnswer, type RecoveryConfig, type RecoveryServer,
 } from '../recovery'
 
 export type RestoreArea = 'overview' | 'bootstrap' | 'configuration' | 'keys' | 'state'
@@ -26,7 +26,11 @@ const NOTES: Record<RestoreArea, string> = {
   state: 'Where each server keeps its state, and its last backup.',
 }
 
-const NOT_REPORTED = 'not reported yet'
+/** The commit a central kind's files are on a server, marked when its copy is behind or held back. */
+function Commit({ server, config }: { server: RecoveryServer; config: RecoveryConfig }) {
+  const { text, behind } = commitLine(server, config)
+  return <div className={behind ? 'hint warn' : 'hint'} data-testid="restore-commit" data-behind={behind}><span className="mono">{text}</span></div>
+}
 
 /** A card of one server or one kind: the page's small text, with room around it. */
 const CARD = { marginBottom: 16, padding: '10px 14px', fontSize: 12, lineHeight: 1.5 } as const
@@ -168,7 +172,7 @@ function Configuration({ answer }: { answer: RecoveryAnswer }) {
                       <Link to={`/restore/configuration/${addressOf(server)}`} style={{ minWidth: 160 }} data-testid="restore-config-server">{server.name}</Link>
                       <div style={{ flex: 1 }}>
                         <Paths paths={config.paths} />
-                        {kind.central && <div className="hint" data-testid="restore-commit">commit held: {config.commit ? <span className="mono">{config.commit}</span> : NOT_REPORTED}</div>}
+                        {kind.central && <Commit server={server} config={config} />}
                         {config.note && <div className="hint">{config.note}</div>}
                       </div>
                     </div>
@@ -199,7 +203,7 @@ function ServerConfiguration({ answer, server }: { answer: RecoveryAnswer; serve
             {kind.central && <span className="badge badge-accent" data-testid="restore-central">central</span>}
           </div>
           <Paths paths={config.paths} />
-          {kind.central && <div className="hint" data-testid="restore-commit">commit held: {config.commit ? <span className="mono">{config.commit}</span> : NOT_REPORTED}</div>}
+          {kind.central && <Commit server={server} config={config} />}
           {config.note && <div className="hint">{config.note}</div>}
         </div>
       ))}
@@ -235,7 +239,7 @@ function Keys({ answer }: { answer: RecoveryAnswer }) {
                 {row.key.note && <div className="hint">{row.key.note}</div>}
               </span>
               <span className="wrap">{row.key.protection ?? '–'}{row.key.covered === false && <div className="hint warn">no backup covers it</div>}</span>
-              <span data-testid="restore-key-rotated">{row.key.rotated ? when(row.key.rotated) : row.key.kind === 'host-master-key' ? NOT_REPORTED : '–'}</span>
+              <span data-testid="restore-key-rotated">{row.key.rotated ? when(row.key.rotated) : row.key.kind === 'host-master-key' ? 'never' : '–'}</span>
               <span data-testid="restore-key-expires">
                 {row.key.expires ? when(row.key.expires) : expiryText.never}
                 {row.key.expires && expiryText[row.expiry] && <div className="hint warn">{expiryText[row.expiry]}</div>}
