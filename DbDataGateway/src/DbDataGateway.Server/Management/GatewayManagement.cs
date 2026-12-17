@@ -92,7 +92,8 @@ public sealed partial class GatewayManagement(IConfigurationRoot configuration, 
         // where a console sends people to sign in, and reaches the home itself: what the console records when it signs people in through this home
         // Design: Shared/src/DbDataKit.Identity/README.md#how-a-console-signs-people-in
         if (route == DbDataKit.Identity.IdentityAdminApi.Prefix + "/home" && method == "GET")
-            return identityHome is null ? ManagementResult.Problem(404, "This gateway serves no identity home: it serves no https (tls.mode is none).") : ManagementResult.Ok(identityHome());
+            return !caller.Holds(ServerRole.Admin) ? Denied(ServerRole.Admin)
+                : identityHome is null ? ManagementResult.Problem(404, "This gateway serves no identity home: it serves no https (tls.mode is none).") : ManagementResult.Ok(identityHome());
         if (route == DbDataKit.Identity.IdentityAdminApi.Prefix || route.StartsWith(DbDataKit.Identity.IdentityAdminApi.Prefix + "/", StringComparison.Ordinal))
         {
             // the identity home this gateway serves (13a U21): only when its identity module is on

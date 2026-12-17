@@ -180,6 +180,17 @@ public sealed class FederatedUsers(StateDatabase database, FederationPolicy poli
         });
     }
 
+    /// <summary>Forgets the home: the console signs nobody in through it any more, and every session it signed in ends.</summary>
+    public void ClearHome() => database.Retry(() =>
+    {
+        using var connection = database.OpenConnection();
+        foreach (var sql in new[] { "DELETE FROM {table:home_session};", "DELETE FROM {table:identity_home};" })
+        {
+            using var cmd = database.Command(Module, connection, sql);
+            cmd.ExecuteNonQuery();
+        }
+    });
+
     // ---- people ----
 
     /// <summary>

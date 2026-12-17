@@ -291,7 +291,7 @@ public static class ConsoleHost
             async (server, ct) =>
             {
                 await app.Services.GetRequiredService<ConsoleJoins>().RecordAsync(server, ct);
-                // the server keeps the console as a client once it has the answer; the pass retries until it does
+                // a further instance of a registered group is not recorded again, yet its trust store may lack the key: the pass retries until the server has it
                 app.Services.GetRequiredService<ConsoleTrustService>().Request(server.InstanceId);
             }).AllowAnonymous();
         app.MapRelay();

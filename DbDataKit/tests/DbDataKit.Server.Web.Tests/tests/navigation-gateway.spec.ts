@@ -54,7 +54,7 @@ test('a Gateway\'s entries sit under Serving, Access and Server, and a viewer se
   // a viewer: only the pages a viewer may use, and none of them says it is for administrators
   const viewerContext = await browser.newContext({ baseURL, ignoreHTTPSErrors: true, viewport: { width: 1440, height: 900 } })
   const viewer = await viewerContext.newPage()
-  await signInNewPerson(viewer, viewerContext, baseURL!, 'Navigation Gateway Viewer', `navigation-gateway-viewer-${Date.now()}@example.com`, 'viewer')
+  await signInNewPerson(viewer, viewerContext, baseURL!, 'Navigation Gateway Viewer', `navigation-gateway-viewer-${Date.now()}@example.com`, 'viewer', context.request)
   // the console answers its list of servers to an administrator only (a viewer gets 403, so a viewer reaches no server's screens in the console today):
   // the viewer's page is given the list the administrator read, and everything else (the Gateway's own screens, through the relay) is the real answer
   expect((await viewerContext.request.get('/api/instances')).status()).toBe(403)

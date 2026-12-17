@@ -168,6 +168,10 @@ public sealed class ConsoleTrustService(InstanceRegistry registry, ConsoleTrust 
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        // a server that joins or pairs is passed at once: its trust store may not have the key, and the console may have no identity home yet
+        void Recorded(RegisteredInstance instance) => Request(instance.InstanceId);
+        registry.Recorded += Recorded;
+        using var unsubscribe = stoppingToken.Register(() => registry.Recorded -= Recorded);
         try { await Task.Delay(FirstWait, _clock, stoppingToken); }
         catch (OperationCanceledException) { return; }
         while (!stoppingToken.IsCancellationRequested)

@@ -78,6 +78,25 @@ public sealed class ConsoleHome(FederatedUsers federated, ConsoleRelay relay, Co
     }
 
     /// <summary>
+    /// Forgets the home when <paramref name="serverId"/> is its Gateway, which the console no longer manages: nobody signs in through it any more, the sessions it signed in end, and the next
+    /// Gateway that joins sets a home up again.
+    /// </summary>
+    public async Task ForgetAsync(string serverId, CancellationToken ct = default)
+    {
+        if (Record?.Server != serverId) return;
+        federated.ClearHome();
+        await secrets.DeleteAsync(SecretName.Parse(ClientSecret), ct);
+        lock (_gate)
+        {
+            _current = null;
+            _loaded = true;
+        }
+        audit.Record(new AuditEvent("console", "console", SetUpVerb, AuditEvent.Ok, TargetKind: "server", TargetId: serverId,
+            Detail: System.Text.Json.JsonSerializer.Serialize(new { what = "forgotten" })));
+        log.LogInformation("The console signs nobody in through the identity home of {Server} any more: the server was forgotten.", serverId);
+    }
+
+    /// <summary>
     /// The relying party for <paramref name="record"/>: the browser is sent to the issuer, and the console's own calls to the issuer's address go to <see cref="HomeRecord.Address"/>, where the home
     /// presents the certificate the record names.
     /// </summary>
