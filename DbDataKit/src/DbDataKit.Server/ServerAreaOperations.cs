@@ -100,8 +100,17 @@ public sealed class ServerAreaOperations(ConsoleInstances instances, ConsoleRela
     { Needs = Admin, TargetInput = ["id"], AsksEveryTime = true, Traits = GivesSecret };
 
     public Operation<ServerIdInput, ServerDone> Forget => new("server", "forget", "Forgets a server this console manages: its screens and its calls through the console end", EffectClass.RepoFilesOnly,
-        (_, input, _) => instances.Remove(input.Id) ? Task.FromResult(new ServerDone(input.Id)) : throw NotFound("No such server is registered."))
+        async (_, input, ct) => await ForgetAsync(input.Id, ct))
     { Needs = Admin, TargetInput = ["id"], AsksEveryTime = true, Traits = Removes };
+
+    /// <summary>Forgets a server, and the identity home with it when the server is the Gateway that serves the console's home.</summary>
+    private async Task<ServerDone> ForgetAsync(string id, CancellationToken ct)
+    {
+        var found = instances.Registry.Find(id) ?? throw NotFound("No such server is registered.");
+        if (!instances.Remove(found.InstanceId)) throw NotFound("No such server is registered.");
+        if (services.GetService(typeof(ConsoleHome)) is ConsoleHome home) await home.ForgetAsync(found.InstanceId, ct);
+        return new ServerDone(id);
+    }
 
     public Operation<ServerListInput, JoinTokenList> TokenList => new("join-token", "list", "Lists the join tokens still waiting to be used, never their values", EffectClass.OfflineOnly,
         (_, _, _) => Task.FromResult(new JoinTokenList([.. joins.Waiting().Select(t => new WaitingJoinToken(t.Id, t.Product, [.. ServerRoles.Names(t.Ceiling)], t.Group, t.MadeByName ?? t.MadeBy, t.MadeAt, t.ExpiresAt, t.Tries))])))

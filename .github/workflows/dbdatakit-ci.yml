@@ -311,7 +311,8 @@ jobs:
   # service from a release made on the runner and starts its unit, which starts the state container and the four services, which answer their
   # health checks and join the console
   # (DbDataHost/tests/check-install.sh; docs/host-service.md, "Install it on Linux"). Last, the apps test's setup starts the console and a Gateway
-  # with its apps host through the host service and publishes the sample apps (DbDataGateway/templates/apps/start-apps-host.sh).
+  # with its apps host through the host service and publishes the sample apps (DbDataGateway/templates/apps/start-apps-host.sh), and a person
+  # signs in to the console and to an app through the Gateway's identity home (DbDataHost/tests/check_identity.py).
   images:
     needs: changes
     if: ${{ needs.changes.outputs.build == 'true' && needs.changes.outputs.own == 'true' }}
@@ -434,6 +435,12 @@ jobs:
           case "$location" in https://localhost:7823/identity/authorize?*"client_id=$client"*) ;; *) echo "the apps host sends a person to $location"; exit 1 ;; esac
           sudo docker exec dbdatakit-console dbdatakit-console instance list > "$RUNNER_TEMP/instances.txt"
           grep -q '^gateway .* ready ' "$RUNNER_TEMP/instances.txt"
+      # Sign-in through the identity home on the same setup (DbDataHost/tests/check_identity.py; Shared/src/DbDataKit.Identity/README.md, "How a
+      # console signs people in"): the console set its home up at the Gateway that joined it; a break-glass administrator invites a person at the
+      # home from the console, she signs in to the console and to the app notes through the home; with the host service and the Gateway stopped the
+      # break-glass administrator signs in to the console with their passkey and she is refused. It stops the Gateway, so it runs last.
+      - name: A person invited at the console signs in to the console and to an app through the identity home, and only break-glass with the home stopped
+        run: sudo python3 -I DbDataHost/tests/check_identity.py --folders /tmp/apps-host
       - name: Stop the apps test's setup
         if: always()
         run: |

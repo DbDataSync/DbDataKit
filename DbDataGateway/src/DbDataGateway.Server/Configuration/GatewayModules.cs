@@ -25,7 +25,11 @@ public static class GatewayModules
     /// <summary>Modules with an entry and a listener setting whose protocol is not built: listing one refuses the start, with a message that says so rather than calling the name unknown.</summary>
     public static readonly IReadOnlyList<string> Reserved = [Pgwire];
 
-    /// <summary>True when the instance serves the module: it is listed in <c>Modules</c>, or (for the identity home) <c>Identity.Enabled</c> is set.</summary>
+    /// <summary>
+    /// True when the instance serves the module: it is listed in <c>Modules</c>. The identity home is the install's one directory of people and is on in every Gateway that serves https; a Gateway with
+    /// <c>tls.mode: none</c> serves neither it nor the management API.
+    /// Design: docs/serving-layer.md#modules
+    /// </summary>
     public static bool Has(GatewayOptions options, string module) =>
-        options.Modules.Contains(module, StringComparer.OrdinalIgnoreCase) || (module == Identity && options.Identity.Enabled);
+        module == Identity ? options.Tls.Mode != TlsMode.None : options.Modules.Contains(module, StringComparer.OrdinalIgnoreCase);
 }

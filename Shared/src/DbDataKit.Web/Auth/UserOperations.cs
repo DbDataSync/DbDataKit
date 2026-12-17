@@ -44,8 +44,10 @@ public sealed record InviteList(IReadOnlyList<InviteSummary> Invites);
 /// The Users screen (<see cref="UsersController"/>, <see cref="InvitesController"/>), an MCP client and the built-in agent all call these, through <see cref="OperationPipeline"/>, as the signed-in
 /// person. Every one needs the <c>admin</c> role; the pipeline checks it, and nothing here does.
 /// </summary>
-public sealed class UserOperations(IUserAccounts users, ISessionStore sessions, IInviteStore invites, IHttpContextAccessor http)
+public sealed class UserOperations(IUserAccounts users, ISessionStore sessions, IInviteStore invites, IHttpContextAccessor http, LocalAccounts? local = null)
 {
+    private readonly LocalAccounts _local = local ?? LocalAccounts.Any;
+
     public Operation<UserListInput, UserList> List => new("user", "list", "Lists the people who can sign in here: role, whether enabled, address and the ways each signs in", EffectClass.OfflineOnly,
         (_, _, _) => Task.FromResult(new UserList([.. users.List().Select(Summarise)])))
     { Needs = [Need.OnServer(OperationRoles.Admin)] };
@@ -83,6 +85,7 @@ public sealed class UserOperations(IUserAccounts users, ISessionStore sessions, 
         {
             if (!Enum.TryParse<UserRole>(roleName, ignoreCase: true, out var role))
                 throw new OperationFailedException($"'{roleName}' is not a role. Use Admin or Viewer.");
+            if (_local.AdministratorsOnly && role != UserRole.Admin) throw new OperationFailedException(_local.Refusal);
             // demoting the last enabled administrator would lock everybody out of the tool that manages the lockout
             if (role != UserRole.Admin && user.Role == UserRole.Admin && LastAdmin(user))
                 throw new OperationFailedException("This is the only enabled administrator. Promote somebody else before demoting them.");
@@ -122,6 +125,7 @@ public sealed class UserOperations(IUserAccounts users, ISessionStore sessions, 
     {
         if (!Enum.TryParse<UserRole>(input.Role, ignoreCase: true, out var role))
             throw new OperationFailedException($"'{input.Role}' is not a role. Use Admin or Viewer.");
+        if (_local.AdministratorsOnly && role != UserRole.Admin) throw new OperationFailedException(_local.Refusal);
         if (input.ForUserId is not null && users.Get(input.ForUserId) is null)
             throw new OperationFailedException("No such user.") { Reason = OperationFailures.NotFound };
         if (input.ForUserId is null && string.IsNullOrWhiteSpace(input.Email))

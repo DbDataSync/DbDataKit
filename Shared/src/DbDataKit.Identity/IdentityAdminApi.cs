@@ -20,7 +20,7 @@ public sealed record IdentityAdminResult(int Status, JsonNode Body)
 /// the request into the operation's input and its output into the answer the screens read, and checks no role. A call without the role reaches the operation, which refuses it with the sentence an
 /// agent's call gets, and the host's audit records the refusal. Transport-agnostic: a host passes the method, the path below the prefix, the body and the caller.
 /// <list type="bullet">
-/// <item><c>GET people</c>; <c>POST people</c> <c>{"email","role"}</c> (an invitation: its link is answered once); <c>DELETE people/{id}</c> (disabled, its sessions and tokens ended; kept, so the audit still names it); <c>POST people/{id}/enable</c>.</item>
+/// <item><c>GET people</c>; <c>POST people</c> <c>{"email","role","app","server"}</c> (an invitation: its link is answered once; <c>app</c> and <c>server</c> name where the role is given when it is redeemed); <c>DELETE people/{id}</c> (disabled, its sessions and tokens ended; kept, so the audit still names it); <c>POST people/{id}/enable</c>.</item>
 /// <item><c>GET groups</c> (with members); <c>POST groups</c> <c>{"name"}</c>; <c>DELETE groups/{id}</c>; <c>POST groups/{id}/members</c> <c>{"user"}</c>; <c>DELETE groups/{id}/members/{user}</c>.</item>
 /// <item><c>GET assignments</c>; <c>POST assignments</c> <c>{"user"|"group", "server" [,"project"] | "app", "roles"}</c> (again replaces); <c>DELETE assignments/{id}</c>.</item>
 /// <item><c>GET clients</c>; <c>POST clients</c> <c>{"name","redirect_uris","logout_redirect_uris","public"}</c> (a confidential client's secret is answered once); <c>DELETE clients/{id}</c>.</item>
@@ -56,7 +56,7 @@ public sealed class IdentityAdminApi(StateDatabase state, string publicUrl, Acce
         (Operation Operation, JsonObject Input, bool Empty)? call = (method.ToUpperInvariant(), parts) switch
         {
             ("GET", ["people"]) => (o.PersonList, [], false),
-            ("POST", ["people"]) => (o.PersonInvite, Pick(body, "email", "role"), false),
+            ("POST", ["people"]) => (o.PersonInvite, Pick(body, "email", "role", "app", "server"), false),
             ("DELETE", ["people", var id]) => (o.PersonDisable, new JsonObject { ["id"] = id }, true),
             ("POST", ["people", var id, "enable"]) => (o.PersonEnable, new JsonObject { ["id"] = id }, true),
 

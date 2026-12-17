@@ -337,8 +337,8 @@ Gateway's `mcp` module checks a dashboard or report draft before it asks, and th
 
 The console relays a call as its own person, by the console's account id. A Gateway whose identity home does not know that person treats them as a
 caller who reaches no data source: Ana, a console administrator who is not a person of the home, lists no semantic models and cannot save a draft
-that names one. With one directory (IDENTITY-1) the console's people are the home's people, so Ana's agent reads what Ana reads on the Gateway.
-Until then, the row and column rules are tested on the Gateway (`StoreAccessConformanceTests`, through its `mcp` module, as each person of the home, on SQL Server and PostgreSQL), and `AgentReadsOnGatewayTests` shows the console offers the same operations and relays them as the person. Once the link is settled, a task extends `AgentReadsOnGatewayTests` to read a row and a change request through the rules from the console's `/mcp`.
+that names one. The console now signs people in through the home of the Gateway that joins it (`Shared/src/DbDataKit.Identity/README.md`, "How a console signs people in"), so the console's people are the home's people and Ana's agent reads what Ana reads on the Gateway.
+The row and column rules are tested on the Gateway (`StoreAccessConformanceTests`, through its `mcp` module, as each person of the home, on SQL Server and PostgreSQL), and `AgentReadsOnGatewayTests` shows the console offers the same operations and relays them as the person. Once the link is settled, a task extends `AgentReadsOnGatewayTests` to read a row and a change request through the rules from the console's `/mcp`.
 
 ### MCP connections: how outside agents get in, and what they are offered
 

@@ -528,8 +528,8 @@ its protocol is built. Its address is written like the others, such as `https://
   start with. `pgwire` is not in that list.
 
 The ports step of the start checks every address of every listener. A port that another program holds, or that Windows excludes, fails the step, and the failure file
-names the port and the excluded ranges; the Gateway never moves a port it was given. A container sets the ports it publishes itself (`DBDATAKIT_Gateway__FlightSql__Listen=https://0.0.0.0:7821` in the image). The image does not set the public
-listener, so inside the container it takes 7820 and is not published.
+names the port and the excluded ranges; the Gateway never moves a port it was given. A container sets the ports it publishes itself (`DBDATAKIT_Gateway__Public__Listen=https://0.0.0.0:7820` and
+`DBDATAKIT_Gateway__FlightSql__Listen=https://0.0.0.0:7821` in the image). The host service publishes both, so people reach the identity home on 7820.
 
 When a further Gateway joins an existing group, the join hands it the ports of the group's first instance: those of `public.listen`, `flightsql.listen` and
 `management.listen`, as the first instance reported them when it joined. The new instance keeps an address of its own and takes the scheme and the port

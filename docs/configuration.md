@@ -34,11 +34,11 @@ but no product pushes them to a remote: copy the volume, or push the repository 
 | `settings.yaml`: `listen:`, the `state:` section, `setup:` (the members it joins at its start, the setup link's lifetime), `upgrade:` (the release feed) | data folder | the console writes `listen:` at its first start; an administrator writes the rest; `state init` and `state move` write `state:` | nothing |
 | The configuration repository: connections (`connections/`), the install's agent policy (`agent-policy.yml`), the bindings of its delivery channels and models (`bindings.yml`), agents and skills (`agents/`, `skills/`) | volume, a git repository | the console, as the person who saved the change; a file changed by hand stays uncommitted until an administrator commits it | git history on the machine, no remote |
 | `instances.yaml`: each server it manages, with its address, the list of its certificates' fingerprints the console accepts, which of the console's keys it holds and the ceiling of its roles | volume | the console, at each join or pairing and at each renewal of the server's certificate | nothing |
-| The secret store (`secrets/`) and its key ring (`secrets/keys/`): its signing key, its publisher key, the key of each Gateway and Runner group, the password of its state login and of its certificate | volume | the console; `dbdatakit-console secret set` for the state password | nothing |
+| The secret store (`secrets/`) and its key ring (`secrets/keys/`): its signing key, its publisher key, the key of each Gateway and Runner group, the secret of its client at the identity home, the password of its state login and of its certificate | volume | the console; `dbdatakit-console secret set` for the state password | nothing |
 | `tls.pfx`, `tls.cer` | volume | the console, at its first start and when it renews its certificate | nothing |
 | `dataprotection/`: the framework's key ring that protects the refresh tokens of people signed in through an identity home | volume | the console, at its first start | nothing |
 | The knowledge projects | volume | the console | nothing |
-| The state database: users, passkeys, sessions, invitations, join tokens, each group's first instance, audit, approvals, notifications, subscriptions, releases, the confirmations of its own bindings | its schemas | the console | `state backup` |
+| The state database: its break-glass administrators, passkeys, sessions, invitations, join tokens, each group's first instance, its identity home (the Gateway, the issuer and its client) and the people who signed in through it with their sessions, audit, approvals, notifications, subscriptions, releases, the confirmations of its own bindings | its schemas | the console | `state backup` |
 
 ### The Gateway
 
@@ -239,6 +239,13 @@ $ sudo dbdatakit key export /root/dbdatakit-master.yaml
 - **Made:** at the console's first start. The console adds its public half to each group it manages ([install.md](install.md#the-consoles-publisher-key)).
 - **Expires:** never. An administrator revokes it on a group's Publishers page.
 - **Lost:** the console makes a new key and adds it to each group at its next start. Versions signed with the old key still verify.
+
+### The console's client secret at the identity home
+
+- **Protects:** the console's sign-in through the identity home. The console sends it to the home when it trades a person's sign-in or refresh token.
+- **Kept:** in the console's secret store, `dbdatakit:server:identity-home:client-secret`. It is never in an environment variable or a settings file.
+- **Made:** by the console, when it registers itself at the home of the first Gateway that joins it ([How a console signs people in](../Shared/src/DbDataKit.Identity/README.md#how-a-console-signs-people-in)).
+- **Lost:** at its next start the console registers itself at the same home again, as a new client with a new secret. Until then nobody signs in through the home, and the sessions through the old client end. The break-glass administrators sign in as before.
 
 ### The group keys
 

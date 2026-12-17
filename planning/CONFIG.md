@@ -73,5 +73,6 @@ Open: whether a person's UPN or email address can be used instead, when they hav
 
 An administrator is recognised from the console's own users, from Windows groups checked on each request, or from an identity home's assignments with
 a 10-minute grace when the home is unreachable. The one way back when nobody can sign in is `dbdatakit-console user invite --role admin` run on the
-console's machine, and passkeys are bound to the console's host name, so renaming it locks every passkey user out. IDENTITY-1 answers the first part: the console keeps a few
-local break-glass administrators who sign in when the home cannot be reached. To settle: how a renamed console keeps its passkeys.
+console's machine, and passkeys are bound to the console's host name, so renaming it locks every passkey user out. The first part is answered: the console signs people in through the identity home of the
+Gateway that joins it and keeps only break-glass administrators of its own, who sign in when the home cannot be reached
+(`Shared/src/DbDataKit.Identity/README.md`, "How a console signs people in"). To settle: how a renamed console keeps its passkeys.

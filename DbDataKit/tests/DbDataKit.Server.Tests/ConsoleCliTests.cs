@@ -102,7 +102,11 @@ public sealed class ConsoleCliTests : IDisposable
     [Fact]
     public async Task An_invitation_can_be_printed_before_the_console_has_ever_started_and_is_good()
     {
-        var made = await Run("user", "invite", "--repo", directory, "--email", "Grace@Example.com", "--role", "viewer", "--url", "https://console.example:8480/");
+        // the console's own accounts are break-glass administrators: any other role is refused, with where everyone else is invited
+        var viewer = await Run("user", "invite", "--repo", directory, "--email", "Grace@Example.com", "--role", "viewer");
+        Assert.Equal(2, viewer.Exit);
+        Assert.Contains("identity home", viewer.Err);
+        var made = await Run("user", "invite", "--repo", directory, "--email", "Grace@Example.com", "--url", "https://console.example:8480/");
         Assert.Equal(0, made.Exit);
         var url = (string)made.Data["url"]!;
         Assert.StartsWith("https://console.example:8480/invite#", url);
@@ -111,7 +115,7 @@ public sealed class ConsoleCliTests : IDisposable
         var invites = new IdentityInviteStore(TestConsole.StateOf(directory));
         var found = invites.Find(code);
         Assert.NotNull(found);
-        Assert.Equal(UserRole.Viewer, found!.Role);
+        Assert.Equal(UserRole.Admin, found!.Role);
         Assert.Equal("Grace@Example.com", found.Email);                // the address the invitation was made for: the new account's key
     }
 

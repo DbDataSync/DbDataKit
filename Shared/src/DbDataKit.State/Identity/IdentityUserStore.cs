@@ -80,45 +80,6 @@ public sealed class IdentityUserStore(StateDatabase database) : IUserAccounts
         return Get(userId) ?? throw new InvalidOperationException($"No user '{userId}'.");
     }
 
-    /// <inheritdoc cref="UserStore.Rekey"/>
-    public UserRecord Rekey(string oldId, string newId)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(newId);
-        if (oldId == newId) return Get(oldId)!;
-        if (Get(newId) is not null) throw new AccountConflictException("Two accounts already exist for this person; an administrator has to remove one.");
-        var old = Get(oldId) ?? throw new InvalidOperationException($"No user '{oldId}'.");
-        database.Retry(() =>
-        {
-            using var connection = database.OpenConnection();
-            using var transaction = connection.BeginTransaction();
-            void Run(string sql, params (string, object?)[] values)
-            {
-                using var cmd = database.Command(Module, connection, transaction, sql);
-                foreach (var (name, value) in values) cmd.Bind(database, name, value, value is null ? System.Data.DbType.String : null);
-                cmd.ExecuteNonQuery();
-            }
-
-            Run("UPDATE {table:account} SET email_key = NULL WHERE id = $old;", ("old", oldId));
-            Run("INSERT INTO {table:account} (id, display_name, email, email_key, role, enabled, created_at) VALUES ($new, $name, $email, $key, $role, $enabled, $created);",
-                ("new", newId), ("name", old.DisplayName), ("email", old.Email), ("key", old.EmailKey), ("role", old.Role.ToString()), ("enabled", old.Enabled), ("created", old.CreatedAtUtc));
-            foreach (var sql in new[]
-            {
-                "UPDATE {table:credential} SET account_id = $new WHERE account_id = $old;",
-                "UPDATE {table:session} SET account_id = $new WHERE account_id = $old;",
-                "UPDATE {table:invite} SET account_id = $new WHERE account_id = $old;",
-                "UPDATE {table:invite} SET created_by = $new WHERE created_by = $old;",
-                "UPDATE {table:invite} SET redeemed_by = $new WHERE redeemed_by = $old;",
-            })
-                Run(sql, ("new", newId), ("old", oldId));
-            // the notification position follows the person when the install keeps a feed (a lost position only shows old notifications as unread again)
-            if (database.Layout!.Has(NotificationsModule.Name))
-                Run("UPDATE {table:notifications.reader_position} SET reader_id = $new WHERE reader_id = $old;", ("new", newId), ("old", oldId));
-            Run("DELETE FROM {table:account} WHERE id = $old;", ("old", oldId));
-            transaction.Commit();
-        });
-        return Get(newId)!;
-    }
-
     public void AddCredential(string userId, string method, string subject, string? secret = null, string? label = null) =>
         database.Retry(() =>
         {
