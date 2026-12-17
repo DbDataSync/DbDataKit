@@ -33,7 +33,6 @@ import json
 import os
 import re
 import ssl
-import subprocess
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -344,19 +343,12 @@ def serve(forwarder: Forwarder, stdin=sys.stdin, stdout=sys.stdout) -> None:
 # ---- start's token for the console ----
 
 def console_fingerprint(root: Path) -> None:
-    """Writes `.dev/run/console.sha256`, the SHA-256 of the console's certificate (`.dev/server/tls.pfx`, its password beside it), read with openssl."""
-    folder = dev(root) / "server"
-    pfx, password = folder / "tls.pfx", folder / "tls-pfx-password"
-    if not pfx.exists() or not password.exists():
+    """Writes `.dev/run/console.sha256`, the SHA-256 of the console's certificate: its public `.dev/server/tls.cer`, which the console writes
+    in DER beside its `tls.pfx`."""
+    cer = dev(root) / "server" / "tls.cer"
+    if not cer.exists():
         raise NotRunning("the console has no certificate in .dev/server yet")
-    try:
-        pem = subprocess.run(["openssl", "pkcs12", "-in", str(pfx), "-passin", f"file:{password}", "-nokeys", "-clcerts"],
-                             capture_output=True, check=True, timeout=30).stdout
-        der = subprocess.run(["openssl", "x509", "-outform", "DER"], input=pem, capture_output=True, check=True, timeout=30).stdout
-    except FileNotFoundError as error:
-        raise Refused("openssl is not on the PATH: the forwarder reads the console's certificate with it") from error
-    except subprocess.CalledProcessError as error:
-        raise Refused(f"openssl could not read the console's certificate {pfx}: {error.stderr.decode('utf-8', 'replace').strip()}") from error
+    der = cer.read_bytes()
     target = dev(root) / "run" / "console.sha256"
     value = hashlib.sha256(der).hexdigest()
     if read(target) != value + "\n":
