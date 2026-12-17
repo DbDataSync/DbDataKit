@@ -1,4 +1,4 @@
-# usage: recipes.py <label> <reps> <recipe> [<recipe> ...]   (a recipe is a piece name of `dbdatakit-spike client piece`, NAME@COUNT for its --count, or NAME+hold for a client that stays connected)
+# usage: recipes.py <label> <reps> <recipe> [<recipe> ...]   (a recipe is NAME[/VARIANT] with VARIANT A, B, C or D (the stop; A when left out), where NAME is `load` (the SDK loads C:\\lab\\python.tar into the session) or a piece name of `dbdatakit-spike client piece`, NAME@COUNT for its --count, or NAME+hold for a client that stays connected)
 # For each recipe and repetition: restart srv1, wait for the service's session, run the one piece of S15/S17 traffic alone, record the TCP connections
 # on the published ports and the front's ports, then end the service the way spike's variant A does (Restart-Service, the session released, no stop
 # switch) and wait up to 120 s for the new process's session. One line per attempt in recipes-<label>.jsonl in $SPIKE_BENCH_OUT: `stuck` is true when
@@ -57,13 +57,18 @@ for recipe in recipes:
     for rep in range(1, reps + 1):
         rec = {'label': label, 'recipe': recipe, 'rep': rep, 'start': time.strftime('%FT%T')}
         if not reboot(): rec['outcome'] = 'srv1 did not come back'; open(f'{OUT}/recipes-{label}.jsonl', 'a').write(json.dumps(rec) + '\n'); continue
-        ps("foreach ($f in 'clean-stop.on','linear-stop.on','drain-front.on') { Remove-Item %s$f -EA SilentlyContinue }" % D, 60)
+        recipe_name, _, variant = recipe.partition('/')
+        sw = {'A': [], 'B': ['clean-stop.on'], 'C': ['linear-stop.on'], 'D': ['linear-stop.on', 'drain-front.on']}[variant or 'A']
+        rec['variant'] = variant or 'A'
+        ps("foreach ($f in 'clean-stop.on','linear-stop.on','drain-front.on') { Remove-Item %s$f -EA SilentlyContinue }; " % D + ''.join("Set-Content %s%s on; " % (D, f) for f in sw), 60)
         st = wait_ready(120); old = st.get('pid') if st else None
-        name, _, hold = recipe.partition('+')
+        name, _, hold = recipe_name.partition('+')
         name, _, count = name.partition('@')
         extra = (' --count ' + count) if count else ''
         t0 = time.time()
-        if name != 'none':
+        if name == 'load':
+            rec['piece'] = ps(CTRL + "try { Invoke-RestMethod -Method Post -Uri http://localhost:18481/spike-control/load-image -Headers $h -Body 'C:\\lab\\python.tar' -TimeoutSec 280 } catch { 'ERR ' + $_.Exception.Message }", 300, 1).strip()[:300]
+        elif name != 'none':
             if hold:
                 ps("(Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{CommandLine='%s client piece --name %s%s --hold 240'}).ReturnValue" % (EXE, name, extra), 60, 1)
                 time.sleep(25)
@@ -76,6 +81,6 @@ for recipe in recipes:
         if new: rec['stuck'] = False
         else:
             rec['stuck'] = True; rec['error'] = (status().get('starting') or '')[:300]
-        rec['log'] = ps("Get-Content %slogs\\service.log -Tail 60 | Select-String 'did not return|did not start|Dispose' | select -Last 2 | %% { $_.Line.Substring(0,[Math]::Min(300,$_.Line.Length)) }" % D, 60, 1).strip()[:700]
+        rec['log'] = ps("Get-Content %slogs\\service.log -Tail 60 | Select-String 'did not return|did not start|Dispose|linear stop|clean stop' | select -Last 2 | %% { $_.Line.Substring(0,[Math]::Min(900,$_.Line.Length)) }" % D, 60, 1).strip()[:1800]
         open(f'{OUT}/recipes-{label}.jsonl', 'a').write(json.dumps(rec) + '\n')
         print(recipe, rep, 'STUCK' if rec['stuck'] else 'ok', flush=True)

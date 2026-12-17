@@ -73,6 +73,14 @@ public sealed class Control(SpikeSettings settings, SpikeSession session, Checks
             var request = await JsonSerializer.DeserializeAsync<ExecRequest>(context.Request.Body, SpikeSettings.Json) ?? new ExecRequest();
             return Results.Text(JsonSerializer.Serialize(await RunProgramAsync(request), SpikeSettings.Json), "application/json");
         });
+        // loads an image file (its path in the body) into the session through the SDK, as the service does at its first start
+        app.MapPost(Prefix + "/load-image", async (HttpContext context) =>
+        {
+            var file = (await new StreamReader(context.Request.Body).ReadToEndAsync()).Trim();
+            var timer = System.Diagnostics.Stopwatch.StartNew();
+            await session.Current.LoadImageAsync(file).AsTask();
+            return Results.Text($"loaded {file} in {timer.ElapsedMilliseconds} ms");
+        });
         app.MapPost(Prefix + "/next-session", () => Results.Text(session.TakeAnotherNameKeepingStorage()));
         app.MapPost(Prefix + "/remove", () =>
         {
