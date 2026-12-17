@@ -1169,3 +1169,12 @@ into the files under it and it could crash. The new files take effect at the pro
   console and the Gateway already did. `management-audit.log` is no longer written or read, by these or by the Gateway: an earlier file is ignored, and its entries are not
   in the new audit. The Workspace's state database gains the `audit` module when it starts. What to do: keep or delete the
   old `management-audit.log` as you need; `state backup` now covers the audit of every service. docs/configuration.md, "Where each part keeps its audit".
+
+## The Gateway reads no file of an earlier version
+
+- **Changed: the Gateway no longer reads the semantic models an older version kept in `semantic-models/` of its data directory.** The published
+  models are in the group's state. A `semantic-models/` folder left in the data directory is ignored. What to do: publish a model again if it is
+  only in that folder, then delete the folder.
+- **Changed: the Gateway no longer looks for an `appsettings.json` and stops for it.** Its settings are the `config` folder of its data directory,
+  the environment and the command line; a JSON settings file beside the executable or in the data directory is not read. What to do: delete an
+  old `appsettings.json` if one is left.
