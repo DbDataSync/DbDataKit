@@ -18,6 +18,14 @@ public sealed record RegisteredInstance(string InstanceId, string Name, Uri Url,
 
     /// <summary>The fingerprints a call to this server accepts.</summary>
     public IReadOnlyList<string> Fingerprints => [.. Trusted.Select(c => c.Fingerprint)];
+
+    /// <summary>Equal when every recorded value is, the trust list compared entry by entry (a list on its own compares by reference).</summary>
+    public bool Equals(RegisteredInstance? other) =>
+        other is not null && InstanceId == other.InstanceId && Name == other.Name && Url == other.Url && CertificateFingerprint == other.CertificateFingerprint
+        && ApiVersion == other.ApiVersion && PairedAt == other.PairedAt && KeyFingerprint == other.KeyFingerprint && Ceiling == other.Ceiling
+        && Generation == other.Generation && Renewed == other.Renewed && Certificates.SequenceEqual(other.Certificates);
+
+    public override int GetHashCode() => HashCode.Combine(InstanceId, Url, CertificateFingerprint, ApiVersion, PairedAt, Generation);
 }
 
 /// <summary>

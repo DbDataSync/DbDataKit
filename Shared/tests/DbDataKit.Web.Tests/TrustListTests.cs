@@ -125,4 +125,15 @@ public sealed class TrustListTests : IDisposable
         consoles.Save(new JoinedConsole("console-1", "Console", [1, 2, 3], new Uri("https://console.example:7800"), New, ServerRole.Admin, null, T0));
         Assert.Equal([New], consoles.Find("console-1")!.Certificates.Select(c => c.Fingerprint));
     }
+
+    [Fact]
+    public void Two_reads_of_the_same_entry_are_equal_with_their_trust_lists()
+    {
+        var registry = new InstanceRegistry(Path.Combine(_folder.FullName, "instances.yaml"), _clock);
+        registry.Add(new PairedServer(new Uri("https://runner.example:7810/"), "runner-1", Old, 1, "runner", ServerRole.Admin));
+        registry.Trust("runner-1", New, T0.AddDays(365));
+
+        Assert.Equal(registry.Find("runner-1"), new InstanceRegistry(registry.Path, _clock).Find("runner-1"));
+        Assert.NotEqual(registry.Find("runner-1"), registry.Find("runner-1")! with { Certificates = [] });
+    }
 }
