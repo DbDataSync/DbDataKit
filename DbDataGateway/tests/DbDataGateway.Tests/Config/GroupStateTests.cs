@@ -120,8 +120,8 @@ public sealed class GroupStateTests : IAsyncLifetime
 
             // one audit: what one instance records, the other reads
             var at = DateTimeOffset.UtcNow;
-            new StateAuditLog(database).Append(new AuditEntry(at, "console-1", "Console", "grace", "Grace Hopper", true, "data-source.write", "erp", "ok", "t1"));
-            Assert.Contains(new StateAuditLog(b.Services.GetRequiredService<StateDatabase>()).Read(), e => e.Command == "data-source.write" && e.UserId == "grace");
+            DbDataKit.State.Api.StateAuditLog.Management(database, DbDataGateway.Server.State.GatewayState.ServiceId).Append(new AuditEntry(at, "console-1", "Console", "grace", "Grace Hopper", true, "data-source.write", "erp", "ok", "t1"));
+            Assert.Contains(DbDataKit.State.Api.StateAuditLog.Management(b.Services.GetRequiredService<StateDatabase>(), DbDataGateway.Server.State.GatewayState.ServiceId).Read(), e => e.Command == "data-source.write" && e.UserId == "grace");
 
             // a third instance with a key of its own (none copied) is refused, naming the secret, and keeps no key it made
             // (as it is built, since a group's certificate needs the key, or as it starts)
@@ -1033,25 +1033,6 @@ public sealed class GroupStateTests : IAsyncLifetime
         Assert.Equal(0, published.ImportFolder(dir));   // once
     }
 
-    [Fact]
-    public void The_audit_file_an_instance_wrote_before_is_read_into_the_state_once()
-    {
-        var directory = Path.Combine(_root, "legacy");
-        Directory.CreateDirectory(directory);
-        var file = Path.Combine(directory, StateAuditLog.LegacyFileName);
-        File.WriteAllLines(file, [
-            """{"at":"2026-10-01T10:00:00+00:00","consoleId":"c1","consoleName":"Console","userId":"ada","userName":"Ada","byConsole":true,"command":"data-source.write","target":"erp","outcome":"ok","tokenId":"t1"}""",
-            """{"at":"2026-10-02T10:00:00+00:00","consoleId":"c1","consoleName":"Console","userId":"ada","userName":"Ada","byConsole":true,"command":"secret.set","target":"x","outcome":"ok","tokenId":"t2"}""",
-        ]);
-        var log = new StateAuditLog(TestGateway.StateOf(directory));
-
-        Assert.Equal(2, log.ImportFile(directory));
-        Assert.Equal(["data-source.write", "secret.set"], log.Read().Select(e => e.Command));
-        Assert.False(File.Exists(file));
-        Assert.True(File.Exists(file + ".imported"));
-        Assert.Equal(0, log.ImportFile(directory));   // once
-        Assert.Equal(2, log.Read().Count);
-    }
     [Fact]
     public async Task A_part_the_console_sends_to_one_instance_of_a_group_is_taken_by_every_instance_and_both_report_the_new_commit()
     {

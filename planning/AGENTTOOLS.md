@@ -84,7 +84,7 @@ keep that model from being a rework (R1 to R8).
   the Gateway are the servers with operations (below).
 - **The Runner's operations** (`RunnerOperations` in `DbDataKit.Runner.Api`, `docs/agent-tools.md`, "The Runner's tools"): `package
   list|show|publish`, `channel list`, `task list|run|pause|resume`, `run list|show|cancel`, over the code of the routes (`RunnerPublishing`'s shared
-  publish API, `RunnerControl`, the run store). The Runner maps them with `MapServerOperations` and records each call in `management-audit.log`;
+  publish API, `RunnerControl`, the run store). The Runner maps them with `MapServerOperations` and records each call in the management audit of its state;
   its slot bindings (`binding set|remove`), its instances' labels (`label list|set`, sharing `RunnerGroupApi.SetLabels` with the route), its lineage (`lineage show`, a closed `LineageView` from `DbDataKit.Lineage`), its publishing settings (`setting show|set`: `require_signatures`, `require_trial_run`) and its posture choices (`posture list|choose|revoke`, sharing `RunnerPublishApi.ChoosePosture` with the route); its golden lists only them. The person reaches the publish API and the audit's actor through `RunnerOperationCallers`, delegates made from the
   call's token, because the shared publish API still decides an owner's scope with the token's roles itself; the rest of AGENTTOOLS-9 removes those checks.
 - **The Gateway's data sources as operations** (`GatewayAdminOperations` in `DbDataGateway.Server.Management`, `docs/agent-tools.md`, "The Gateway's
@@ -96,7 +96,7 @@ keep that model from being a rework (R1 to R8).
 - **The Workspace's operations** (`WorkspaceOperations` in `DbDataKit.Authoring.Server`, `docs/agent-tools.md`, "The Workspace's tools"): `project
   list|create`, `workspace list|create|abandon|changes|commit|merge|check`, `file list|read|write|delete`, `build start|show`, over the same code as
   the management routes (a draft's events recorded by `WorkspaceManagement.Recorder` for both), every input naming its project first
-  (`WorkspaceOperations.ProjectInput`). The Workspace maps them with `MapServerOperations` and records each call in `management-audit.log` as the
+  (`WorkspaceOperations.ProjectInput`). The Workspace maps them with `MapServerOperations` and records each call in the management audit of its state as the
   person's (`ServerOperationAudit` in `DbDataKit.Web`), with the MCP client of a call the console relays for an outside agent in the entry's details
   (`ServerOperations.ClientHeader`); its golden lists them after the commands. `AgentAuthorsOnWorkspaceTests` (the console's
   servers suite): through `/mcp` an agent makes a build, a sync and a store project, a draft, writes, commits, checks and builds each as the person,

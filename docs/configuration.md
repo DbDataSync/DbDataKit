@@ -78,7 +78,7 @@ and runs from it while the console is down ([DbDataKit/README.md](../DbDataKit/R
 
 | What | Where | Who writes it | Backed up by |
 | --- | --- | --- | --- |
-| `host.yaml`: the services and their images, the platform, network mode, outbound lists, master-key protection, published ports, the `state:` section | `/etc/dbdatakit/` | `install.sh` writes it; `dbdatakit upgrade` writes new images into it; the administrator writes the rest | nothing; an upgrade keeps a copy until it is finished |
+| `host.yaml`: the services and their images, the platform, network mode, outbound lists, master-key protection, published ports, the `state:` section, the commits whose releases the machine trusts from any branch (`trusted_release_commits`, [host-service.md](host-service.md#signed-releases)) | `/etc/dbdatakit/` | `install.sh` writes it; `dbdatakit upgrade` writes new images into it; the administrator writes the rest | nothing; an upgrade keeps a copy until it is finished |
 | The master key | `/etc/dbdatakit/host-keys/` | the host, at its first start | `dbdatakit key export`, by hand |
 | Each service's host folder (its data folder) | `/etc/dbdatakit/<service>/` | the service and the administrator; the host writes the join request | an upgrade keeps a copy in `/etc/dbdatakit/rollback/folders/` until it is finished |
 | Each service's volume | the container volume `dbdatakit-<service>` | the service | nothing |
@@ -110,11 +110,34 @@ A service installed by the MSI, Scoop or `install.sh --system` finds its state d
 
 These are on the machine only, and a rebuilt machine needs them again before anything starts:
 
-- `host.yaml` and the master key, on a machine the host service runs.
+- `host.yaml` and the master key, on a machine the host service runs. A machine that ran a snapshot of a feature branch needs its
+  `trusted_release_commits` again, or the host refuses that release.
 - The state variables or the `state:` section of the service's settings file, and the state login's password in the service's own store.
 - `sandbox.yaml`, and the ODBC proxy's `server.yaml`.
 - The join request, until the service has joined.
 - The listen addresses, ports and folders in each settings file.
+
+## Where each part keeps its audit
+
+Every service keeps its management audit in its own state database, in the `audit` module: the console, the Gateway, the Runner and the
+Workspace. The standalone identity home (`dbdatakit-console identity run`) writes its audit to `management-audit.log` in its folder. `state backup` covers it with the rest of the state. An entry says who acted, through which console, the command, its target and
+how it ended. It never holds a value: no secret, no file's content.
+
+The audit records:
+
+- A change made on a server's screens or through its management API, and each operation an agent calls through the console, as the person the
+  console's token names. The entry's verb is `management.<command>`: an agent's `file write` on the Workspace is `management.file_write`.
+- A change made with a command on the machine, such as `dbdatakit-workspace outbound set`, as the operating system's user, through `command`.
+- A connection the server's own outbound list refused, as the system, through `server`.
+- The state endpoints' maintenance mode, with the verb `state.maintenance`.
+
+When the state cannot be reached, the service keeps the management entries it makes in memory, up to 10,000, and writes them in order before the
+next entry once the state answers. Its log says when an entry is kept and when one is dropped. An entry kept in memory is lost if the service stops
+before the state answers again. A switch of the maintenance mode is different: when its entry cannot be written, the switch is undone and the call
+answers 500.
+
+A `management-audit.log` file left in the volume of a Runner, Workspace or Gateway by an earlier version is not read. The service ignores it, and
+you can delete it.
 
 ## Running a service from a checkout
 

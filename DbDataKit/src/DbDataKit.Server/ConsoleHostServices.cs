@@ -15,7 +15,8 @@ namespace DbDataKit.Server;
 /// <param name="ContainerState">The container's state as the host reports it (<c>running</c>, <c>exited</c>, ...), or null with no container.</param>
 /// <param name="Health">The image's health check's last result, or null.</param>
 /// <param name="Problem">Why the host did not start it, such as the host folder check that refused it, or null.</param>
-public sealed record HostServiceRow(string Service, string? Image, string? Digest, string Status, string? ContainerState, string? Health, string? Problem);
+/// <param name="Build">For a running service whose image no release the host holds attests, <c>unreleased &lt;service&gt; build</c>; else null.</param>
+public sealed record HostServiceRow(string Service, string? Image, string? Digest, string Status, string? ContainerState, string? Health, string? Problem, string? Build = null);
 
 /// <summary>What the host this console runs under runs; <paramref name="Problem"/> says why the list is empty when it could not be read.</summary>
 /// <param name="UnderHost">Whether the console runs in a container the host service started (it was given the host's endpoint).</param>
@@ -32,25 +33,37 @@ public sealed record HostServicesView(bool UnderHost, string? Problem, IReadOnly
 /// <param name="WayBackProblem">Why the host's record of its way back could not be read, or null.</param>
 /// <param name="Running">The work the host runs now, or null.</param>
 /// <param name="Last">The outcome of the last work the console asked for since the host started, or null.</param>
-public sealed record HostUpgradeView(bool Allowed, string? Why, HostWayBackView? WayBack, string? WayBackProblem, HostUpgradeWork? Running, HostUpgradeOutcome? Last);
+/// <param name="Release">The release the services run, with the commit it was built from, or null when no release the host holds names every image.</param>
+/// <param name="Trust">Whom the host trusts a release of: the workflow and its refs, and the further commits the machine lists.</param>
+public sealed record HostUpgradeView(bool Allowed, string? Why, HostWayBackView? WayBack, string? WayBackProblem, HostUpgradeWork? Running, HostUpgradeOutcome? Last,
+    HostReleaseView? Release = null, HostTrustView? Trust = null);
 
-/// <summary>The way back of an upgrade: the release upgraded to, when, the state database's copy or snapshot, and each image that changed.</summary>
-public sealed record HostWayBackView(string Release, DateTimeOffset Taken, string? State, IReadOnlyList<HostImageChange> Images);
+/// <summary>A release the host runs: its version, the commit it was built from with the commit's page, and whether only a listed commit made the host trust it.</summary>
+public sealed record HostReleaseView(string Version, string? Commit, string? CommitUrl, bool ByListedCommit);
+
+/// <summary>A commit and its page on GitHub.</summary>
+public sealed record HostCommitView(string Commit, string? CommitUrl);
+
+/// <summary>Whom the host trusts a release of: the release workflow on its refs, in words, and the further commits the machine trusts from any ref.</summary>
+public sealed record HostTrustView(string? Signer, IReadOnlyList<HostCommitView> Commits);
+
+/// <summary>The way back of an upgrade: the release upgraded to and its commit, when, the state database's copy or snapshot, and each image that changed.</summary>
+public sealed record HostWayBackView(string Release, DateTimeOffset Taken, string? State, IReadOnlyList<HostImageChange> Images, string? Commit = null, string? CommitUrl = null);
 
 /// <summary>A service's image before the upgrade and after it.</summary>
 public sealed record HostImageChange(string Service, string? Before, string? After);
 
-/// <summary>Work the host runs: <paramref name="Action"/> is <c>release</c>, <c>rollback</c> or <c>finish</c>, for the release <paramref name="Version"/>.</summary>
-public sealed record HostUpgradeWork(string Action, string Version, DateTimeOffset Since);
+/// <summary>Work the host runs: <paramref name="Action"/> is <c>release</c>, <c>rollback</c> or <c>finish</c>, for the release <paramref name="Version"/> and its commit.</summary>
+public sealed record HostUpgradeWork(string Action, string Version, DateTimeOffset Since, string? Commit = null, string? CommitUrl = null);
 
 /// <summary>
 /// How the last work ended: <paramref name="Problem"/> is why it failed, or null when it went through; <paramref name="Note"/> is what the host says
 /// of work that went through, such as why the state container kept its image.
 /// </summary>
-public sealed record HostUpgradeOutcome(string Action, string Version, DateTimeOffset Finished, string? Problem, string? Note = null);
+public sealed record HostUpgradeOutcome(string Action, string Version, DateTimeOffset Finished, string? Problem, string? Note = null, string? Commit = null, string? CommitUrl = null);
 
-/// <summary>What the host accepted: the work, the release, and for an upgrade the services whose image changes.</summary>
-public sealed record HostUpgradeAccepted(string Action, string Version, IReadOnlyList<HostImageChange> Changes);
+/// <summary>What the host accepted: the work, the release and its commit, and for an upgrade the services whose image changes.</summary>
+public sealed record HostUpgradeAccepted(string Action, string Version, IReadOnlyList<HostImageChange> Changes, string? Commit = null);
 
 /// <summary>An upgrade the posture page asks for: the release's version, such as <c>2026.12.20.900</c>.</summary>
 public sealed record HostUpgradeRequest(string? Version);
@@ -105,7 +118,7 @@ public sealed class ConsoleHostServices(string? endpoint, TimeSpan wait)
         {
             var accepted = await Task.Run(() => HostApiProtocol.AskUpgrade(endpoint, action, version, wait), ct);
             return (new HostUpgradeAccepted(Text(accepted, "action") ?? action, Text(accepted, "version") ?? version ?? "",
-                [.. (accepted["changes"] as JsonArray ?? []).OfType<JsonObject>().Select(c => new HostImageChange(Text(c, "service") ?? "", Text(c, "from"), Text(c, "to")))]), null);
+                [.. (accepted["changes"] as JsonArray ?? []).OfType<JsonObject>().Select(c => new HostImageChange(Text(c, "service") ?? "", Text(c, "from"), Text(c, "to")))], Text(accepted, "commit")), null);
         }
         catch (Exception e) when (Unreachable(e))
         {
@@ -124,11 +137,17 @@ public sealed class ConsoleHostServices(string? endpoint, TimeSpan wait)
             wayBack = new HostWayBackView(Text(back, "release") ?? "", When(back, "taken") ?? DateTimeOffset.MinValue, Text(back, "state"),
                 [.. before.Keys.Union(after.Keys).Order(StringComparer.Ordinal)
                     .Where(s => before.GetValueOrDefault(s) != after.GetValueOrDefault(s))
-                    .Select(s => new HostImageChange(s, before.GetValueOrDefault(s), after.GetValueOrDefault(s)))]);
+                    .Select(s => new HostImageChange(s, before.GetValueOrDefault(s), after.GetValueOrDefault(s)))], Text(back, "commit"), Text(back, "commitUrl"));
         }
-        var running = answer["running"] is JsonObject r ? new HostUpgradeWork(Text(r, "action") ?? "", Text(r, "version") ?? "", When(r, "since") ?? DateTimeOffset.MinValue) : null;
-        var last = answer["last"] is JsonObject l ? new HostUpgradeOutcome(Text(l, "action") ?? "", Text(l, "version") ?? "", When(l, "finished") ?? DateTimeOffset.MinValue, Text(l, "problem"), Text(l, "note")) : null;
-        return new HostUpgradeView(answer["allowed"] is JsonValue a && a.TryGetValue<bool>(out var allowed) && allowed, Text(answer, "why"), wayBack, Text(answer, "wayBackProblem"), running, last);
+        var running = answer["running"] is JsonObject r
+            ? new HostUpgradeWork(Text(r, "action") ?? "", Text(r, "version") ?? "", When(r, "since") ?? DateTimeOffset.MinValue, Text(r, "commit"), Text(r, "commitUrl")) : null;
+        var last = answer["last"] is JsonObject l
+            ? new HostUpgradeOutcome(Text(l, "action") ?? "", Text(l, "version") ?? "", When(l, "finished") ?? DateTimeOffset.MinValue, Text(l, "problem"), Text(l, "note"), Text(l, "commit"), Text(l, "commitUrl")) : null;
+        var release = answer["release"] is JsonObject rel
+            ? new HostReleaseView(Text(rel, "version") ?? "", Text(rel, "commit"), Text(rel, "commitUrl"), rel["byListedCommit"] is JsonValue b && b.TryGetValue<bool>(out var listed) && listed) : null;
+        var trust = answer["trust"] is JsonObject t
+            ? new HostTrustView(Text(t, "signer"), [.. (t["commits"] as JsonArray ?? []).OfType<JsonObject>().Select(c => new HostCommitView(Text(c, "commit") ?? "", Text(c, "commitUrl")))]) : null;
+        return new HostUpgradeView(answer["allowed"] is JsonValue a && a.TryGetValue<bool>(out var allowed) && allowed, Text(answer, "why"), wayBack, Text(answer, "wayBackProblem"), running, last, release, trust);
     }
 
     private static bool Unreachable(Exception e) => e is IOException or InvalidOperationException or InvalidDataException or ArgumentException or System.Net.Sockets.SocketException;
@@ -150,7 +169,7 @@ public sealed class ConsoleHostServices(string? endpoint, TimeSpan wait)
             : s.State is null ? "not started"
             : s.State != "running" ? "stopped"
             : s.Health switch { "unhealthy" => "unhealthy", "starting" => "starting", _ => "running" };
-        return new HostServiceRow(s.Service, s.Image, digest, status, s.State, s.Health, s.Problem);
+        return new HostServiceRow(s.Service, s.Image, digest, status, s.State, s.Health, s.Problem, s.Build);
     }
 }
 

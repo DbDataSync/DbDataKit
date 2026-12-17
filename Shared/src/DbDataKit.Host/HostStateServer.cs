@@ -25,6 +25,9 @@ public sealed class HostStateServer(HostSettings settings, IServiceContainers pl
     /// <summary>The name the state container carries as its service (<see cref="ServiceContainerSpec.ServiceLabel"/>), and the last part of its name.</summary>
     public const string Service = "state";
 
+    /// <summary>What a person calls the state database: <c>state database</c>.</summary>
+    public const string Word = "state database";
+
     /// <summary>The secret in each service's own store that holds its login's password, as the service's state connection refers to it.</summary>
     public const string PasswordSecret = DbDataKit.Secrets.ServerOwnedSecrets.StatePasswordName;
 

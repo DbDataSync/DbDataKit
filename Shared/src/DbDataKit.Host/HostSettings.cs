@@ -69,6 +69,14 @@ public sealed record HostSettings(string Platform, string Folders, IReadOnlyList
     /// <see cref="HostKeyProtection.Tpm"/>, sealed to the machine's TPM with systemd-creds (<see cref="HostMasterKey"/>).
     /// </summary>
     public HostKeyProtection MasterKey { get; init; } = HostKeyProtection.File;
+
+    /// <summary>
+    /// Further commits this machine trusts a release of (<c>trusted_release_commits</c>, full commit ids in lower case): a release the suite's
+    /// release workflow signed at one of them is accepted from any ref of the repository, such as a snapshot of a feature branch on a test machine.
+    /// Empty by default: the host then trusts the workflow on <c>main</c> and on the host's version tags alone.
+    /// Design: docs/host-service.md#signed-releases
+    /// </summary>
+    public IReadOnlyList<string> TrustedReleaseCommits { get; init; } = [];
 }
 
 /// <summary>

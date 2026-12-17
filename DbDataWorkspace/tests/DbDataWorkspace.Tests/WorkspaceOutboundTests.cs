@@ -42,7 +42,9 @@ public sealed class WorkspaceOutboundTests
             Assert.Equal("refused: runner.call", e.Outcome);
             Assert.Equal("dbdatakit-workspace", e.UserId);
         });
-        Assert.DoesNotContain("/api/v1/runs", File.ReadAllText(Path.Combine(server.Directory, "management-audit.log")));
+        // the address's path is never in the audit, and the audit is in the state: no file is written
+        Assert.DoesNotContain(audited, e => e.Target!.Contains("/api/v1/runs", StringComparison.Ordinal) || e.Outcome.Contains("/api/v1/runs", StringComparison.Ordinal));
+        Assert.False(File.Exists(Path.Combine(server.Directory, "management-audit.log")));
     }
 
     /// <summary>The console's page of the Workspace reads the list and changes it on the management API; the change is kept in the server's state and used at once.</summary>

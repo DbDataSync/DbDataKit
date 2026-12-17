@@ -84,6 +84,13 @@ class WriteTests(unittest.TestCase):
         self.assertNotEqual(0, r.returncode)
         self.assertIn("`images` names `store`", r.stderr)
 
+    def test_subjects_lists_each_image_by_its_digest_for_the_release_s_attestation(self):
+        out, r = self.write(EVERY)
+        self.assertEqual(0, r.returncode, r.stderr)
+        r = run("subjects", str(out))
+        self.assertEqual(0, r.returncode, r.stderr)
+        self.assertEqual(sorted(f"{image.split('@sha256:')[1]}  {image.split('@')[0]}" for image in EVERY.values()), sorted(r.stdout.splitlines()))
+
     def test_check_names_the_file_and_what_is_wrong(self):
         path = self.tmp / "images.json"
         path.write_text(json.dumps({"schema": "release-images/2", "version": "2026.12.13.1415", "commit": COMMIT, "images": EVERY}), encoding="utf-8")

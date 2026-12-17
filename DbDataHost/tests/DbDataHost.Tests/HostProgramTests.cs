@@ -1,3 +1,5 @@
+using DbDataKit.Host;
+using DbDataKit.Host.Tests;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 namespace DbDataHost.Tests;
 
@@ -193,28 +195,65 @@ public sealed class HostProgramTests : IDisposable
         // no container of this machine's host is named dbdatakit-workspace here, or one is: either way status reads it and changes nothing
         (code, output, error) = await Run("status", "--settings", path);
         Assert.True(code == 0, error);
-        Assert.StartsWith("workspace ", output);
+        // the release the services run comes first: this machine holds none that names the image
+        Assert.StartsWith("release    none of the releases the host holds names every image the services run\nworkspace ", output.ReplaceLineEndings("\n"));
     }
 
     [Fact]
-    public async Task An_upgrade_to_a_release_whose_image_list_does_not_match_its_SHA256SUMS_is_refused_and_changes_nothing()
+    public async Task An_upgrade_to_a_release_that_is_not_attested_or_whose_image_list_does_not_match_is_refused_and_changes_nothing()
     {
         if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
         var path = Settings($"schema: host/1\nfolders: {root}\nservices:\n  runner:\n    image: {Digest}\n");
         var before = File.ReadAllText(path);
         var images = Images(runner: "ghcr.io/example/dbdatakit-runner@sha256:" + new string('b', 64));
+        var sums = Path.Combine(root, "SHA256SUMS");
+        using var sigstore = new TestSigstore();
+        Task<(int Code, string Output, string Error)> Upgrade() => Run(sigstore.Trust, "upgrade", "--images", images, "--settings", path);
+        void Sign() => sigstore.SignInto(root, TestSigstore.Files([.. new[] { images, sums }.Where(File.Exists)]));
 
-        // no SHA256SUMS beside the release's image list
-        var (code, _, error) = await Run("upgrade", "--images", images, "--settings", path);
+        // a release with no attestation: nothing shows the release workflow made it
+        var (code, _, error) = await Upgrade();
+        Assert.Equal(1, code);
+        Assert.Contains("the release's attestation release.sigstore.json is not beside it, so the host cannot tell that " +
+            "https://github.com/DbDataSync/DbDataKit/.github/workflows/suite-release.yml on refs/heads/main or refs/tags/dbdatakit/v* made the release", error);
+
+        // an attestation of another workflow: the suite's own trust refuses it
+        var fork = TestSigstore.Suite with { Repository = "someone/fork" };
+        File.WriteAllText(Path.Combine(root, ReleaseTrust.BundleFile), sigstore.Sign(TestSigstore.Files(images), by: fork));
+        (code, _, error) = await Upgrade();
+        Assert.Equal(1, code);
+        Assert.Contains("it was signed by https://github.com/someone/fork/.github/workflows/suite-release.yml@refs/heads/main, another repository or workflow", error);
+
+        // attested, with no SHA256SUMS beside the release's image list
+        Sign();
+        (code, _, error) = await Upgrade();
         Assert.Equal(1, code);
         Assert.Contains("the release's SHA256SUMS is not beside it, so the host cannot check the file", error);
 
-        // a SHA256SUMS that lists another hash: images.json is not the release's
-        File.WriteAllText(Path.Combine(root, "SHA256SUMS"), $"{new string('c', 64)}  images.json\n");
-        (code, _, error) = await Run("upgrade", "--images", images, "--settings", path);
+        // an attested SHA256SUMS that lists another hash: images.json is not the release's
+        File.WriteAllText(sums, $"{new string('c', 64)}  images.json\n");
+        Sign();
+        (code, _, error) = await Upgrade();
         Assert.Equal(1, code);
         Assert.Contains($"and the release's SHA256SUMS lists {new string('c', 64)}: the file is not the release's. The host upgrades nothing.", error);
+
+        // a byte of images.json changed after it was signed, and its SHA256SUMS written again to match: the attestation does not name it
+        File.WriteAllText(sums, $"{Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(images)))}  images.json\n");
+        Sign();
+        File.WriteAllText(images, File.ReadAllText(images).Replace("bbbb", "bbbc", StringComparison.Ordinal));
+        File.WriteAllText(sums, $"{Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(images)))}  images.json\n");
+        (code, _, error) = await Upgrade();
+        Assert.Equal(1, code);
+        Assert.StartsWith($"{images} has the SHA-256 ", error);
+        Assert.Contains("which the release's attestation", error);
         Assert.Equal(before, File.ReadAllText(path));
+
+        // release check says the same of each file
+        (code, var output, error) = await Run(sigstore.Trust, "release", "check", root);
+        Assert.Equal(1, code);
+        Assert.Contains("images.json", output);
+        Assert.Contains("NOT ATTESTED", output);
+        Assert.Contains("are not the ones https://github.com/DbDataSync/DbDataKit/.github/workflows/suite-release.yml@refs/heads/main made", error);
 
         // upgrade is the host's own command, never asked of the console
         Assert.Contains("upgrade", DbDataKit.Host.ConsoleCommands.HostCommands);
@@ -227,6 +266,39 @@ public sealed class HostProgramTests : IDisposable
         (code, _, error) = await RunWith("", "upgrade", "rollback", "--admin", "sa", "--settings", path);
         Assert.Equal(2, code);
         Assert.Equal("dbdatakit: the password of sa is typed at the terminal or is the first line of standard input, and none came.", error.Trim());
+    }
+
+    [Fact]
+    public async Task A_snapshot_of_a_branch_checks_only_on_a_machine_whose_settings_list_its_commit()
+    {
+        if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
+        var images = Images();
+        File.WriteAllText(Path.Combine(root, "SHA256SUMS"), $"{Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(images)))}  images.json\n");
+        using var sigstore = new TestSigstore();
+        File.WriteAllText(Path.Combine(root, ReleaseTrust.BundleFile),
+            sigstore.Sign([.. TestSigstore.Files(images, Path.Combine(root, "SHA256SUMS")), .. TestSigstore.Images([.. DbDataKit.Host.HostInstall.ReadImages(images).Images.Values,
+                $"ghcr.io/example/dbdatakit-runtime@{Digest}", $"ghcr.io/example/dbdatakit-egress@{Digest}", $"docker.io/library/postgres@{Digest}"])], gitRef: "refs/heads/feature-x"));
+        var plain = Settings($"schema: host/1\nfolders: {root}\nservices:\n  runner:\n    image: {Digest}\n");
+
+        var (code, _, error) = await Run(sigstore.Trust, "release", "check", root, "--settings", plain);
+        Assert.Equal(1, code);
+        Assert.Contains($"lists {TestSigstore.Commit} in trusted_release_commits of host.yaml", error);
+
+        var listing = Path.Combine(root, "listing.yaml");
+        File.WriteAllText(listing, File.ReadAllText(plain) + $"trusted_release_commits:\n  - {TestSigstore.Commit}\n");
+        (code, var output, error) = await Run(sigstore.Trust, "release", "check", root, "--settings", listing);
+        Assert.True(code == 0, error);
+        Assert.Contains($"attested by https://github.com/DbDataSync/DbDataKit/.github/workflows/suite-release.yml@refs/heads/feature-x at the commit {TestSigstore.Commit} " +
+            $"(https://github.com/DbDataSync/DbDataKit/commit/{TestSigstore.Commit}), a commit trusted_release_commits lists.", output);
+
+        // settings init writes the list, and refuses a commit that is not a full id
+        var path = Path.Combine(root, "etc", "host.yaml");
+        (code, _, error) = await Run("settings", "init", "--images", images, "--trusted-release-commit", TestSigstore.Commit.ToUpperInvariant(), "--settings", path);
+        Assert.True(code == 0, error);
+        Assert.Equal([TestSigstore.Commit], DbDataKit.Host.HostSettingsFile.Load(path).TrustedReleaseCommits);
+        (code, _, error) = await Run("settings", "init", "--images", images, "--trusted-release-commit", "abc", "--settings", Path.Combine(root, "other.yaml"));
+        Assert.Equal(2, code);
+        Assert.Contains("--trusted-release-commit is a full commit id (40 hex digits), not 'abc'", error);
     }
 
     [Fact]
@@ -358,6 +430,14 @@ public sealed class HostProgramTests : IDisposable
         return (process.ExitCode, text + problems);
     }
 
+    private async Task<(int Code, string Output, string Error)> Run(ReleaseTrust trust, params string[] args)
+    {
+        var output = new StringWriter();
+        var error = new StringWriter();
+        var code = await HostProgram.RunAsync(args, output, error, Cancel, trust: trust);
+        return (code, output.ToString(), error.ToString());
+    }
+
     private async Task<(int Code, string Output, string Error)> RunWith(string input, params string[] args)
     {
         var output = new StringWriter();
@@ -373,7 +453,7 @@ public sealed class HostProgramTests : IDisposable
             {
               "schema": "{{schema}}",
               "version": "2026.12.14.1200",
-              "commit": "0123456789abcdef0123456789abcdef01234567",
+              "commit": "{{TestSigstore.Commit}}",
               "images": {
                 "console": "ghcr.io/example/dbdatakit-console@{{Digest}}",
                 "gateway": "ghcr.io/example/dbdatakit-gateway@{{Digest}}",

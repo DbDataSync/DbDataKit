@@ -169,7 +169,7 @@ public sealed class AgentAuthorsOnWorkspaceTests : IAsyncLifetime
         Assert.True(status == 200, body?.ToJsonString());
 
         // the Workspace recorded both as Ana's; only the agent's names the client it came through
-        var writes = new FileAuditLog(Path.Combine(root, "workspace", "management-audit.log")).Read(1000).Where(e => e.Command == "file.write" && e.Outcome == "ok").ToList();
+        var writes = workspace.Services.GetRequiredService<DbDataKit.State.Api.StateAuditLog>().Read(1000).Where(e => e.Command == "file.write" && e.Outcome == "ok").ToList();
         Assert.Equal(2, writes.Count);
         Assert.All(writes, e => Assert.Equal(ana.Id, e.UserId));
         Assert.Contains("MCP client 'claude-code'", writes[0].Detail);

@@ -316,7 +316,7 @@ public sealed class StateApiTests : IDisposable
         var db = _databases.Create(StateEngineIds.Sqlite);
         var state = StateOpener.Open(new StateSettings(), db.RealConnection.Replace("state.db", "audit.db"), [AuditModule.Module], StateScope.Install);
         Directory.CreateDirectory(Path.GetDirectoryName(db.RealConnection)!);
-        var sink = new StateAuditSink(state, "testproduct");
+        var sink = StateAuditLog.Maintenance(state, "testproduct");
         var caller = StateCaller.FromSession("user-7", "Alice", _ => true);
 
         sink.Append(caller.Audit(StateManagement.AuditCommand, "enable: moving", "ok", DateTimeOffset.UtcNow));

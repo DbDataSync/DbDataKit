@@ -348,7 +348,7 @@ public static class ConsoleHost
                     () => new DbDataKit.Secrets.SecretResolverChain([ConsoleSecrets.Open(settings.Directory), new DbDataKit.Secrets.EnvSecretProvider()]),
                     ConsoleState.SettingsFileIn(settings.Directory), settings.StateSources ?? resolved.Sources);
             },
-            ConsoleState.Modules, ConsoleState.Scope, maintenance, new DbDataKit.State.Api.StateAuditSink(app.Services.GetRequiredService<StateDatabase>(), ConsoleState.ServiceId),
+            ConsoleState.Modules, ConsoleState.Scope, maintenance, DbDataKit.State.Api.StateAuditLog.Maintenance(app.Services.GetRequiredService<StateDatabase>(), ConsoleState.ServiceId),
             Version: Version));
         app.MapState(api, context =>
         {

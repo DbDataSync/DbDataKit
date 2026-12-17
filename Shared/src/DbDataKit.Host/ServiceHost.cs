@@ -553,4 +553,7 @@ public sealed record ServiceStatus(string Service, string? Container, ServiceCon
 {
     /// <summary>The image the host's settings name for it, pinned by digest; null when not known.</summary>
     public string? Image { get; init; }
+
+    /// <summary>For a running service whose image no release the host holds attests, the words <c>unreleased &lt;service&gt; build</c>; else null.</summary>
+    public string? Build { get; init; }
 }
