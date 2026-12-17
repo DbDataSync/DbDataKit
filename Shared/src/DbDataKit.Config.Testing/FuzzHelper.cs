@@ -63,20 +63,6 @@ public static class FuzzHelper
             return new FuzzOutcome(r.Ok, r.Diagnostics);
         }, seed, count);
 
-    /// <summary>Fuzzes the migration engine, and checks that every migrated result is still valid strict YAML.</summary>
-    public static int ForMigrations(MigrationEngine engine, string kind, string sample, int seed = DefaultSeed, int count = 500, MigrationOptions? options = null) =>
-        DamagedInputYieldsDiagnostics(sample, m =>
-        {
-            var r = engine.Plan(kind, m, "fuzz.yml", options);
-            if (r.Status == MigrationStatus.Migrated)
-            {
-                var d = new List<ConfigDiagnostic>();
-                StrictYamlReader.Read(r.NewText, "fuzz.yml", d);
-                if (d.HasErrors()) throw new InvalidOperationException("migration produced invalid YAML: " + d.First().Message);
-            }
-            return new FuzzOutcome(r.Ok, r.Diagnostics);
-        }, seed, count);
-
     /// <summary>Fuzzes the strict reader itself (YAML or, for a <c>.json</c> file name, JSON).</summary>
     public static int ForReader(string sample, string file = "fuzz.yml", int seed = DefaultSeed, int count = 500) =>
         DamagedInputYieldsDiagnostics(sample, m =>

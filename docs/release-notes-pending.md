@@ -1163,6 +1163,18 @@ into the files under it and it could crash. The new files take effect at the pro
   the environment and the command line; a JSON settings file beside the executable or in the data directory is not read. What to do: delete an
   old `appsettings.json` if one is left.
 
+## The Gateway reads schema version 2 only, and names the files it ignores
+
+- **Changed: a Gateway `server.yaml` with `schemaVersion: 1` stops the start**, naming the file and saying the Gateway reads version 2. A file
+  with no `schemaVersion` is version 2. A read-only data source without its own `classifier` is `strict`: a statement that is not one plain
+  `SELECT`, or that uses a deny-listed word, is refused. What to do: set `schemaVersion: 2`, and set `classifier: warn` on a data source that
+  should only log what it would refuse.
+- **New: the Gateway's start logs each file of an earlier release it ignores**: a `semantic-models` folder in its data directory, and an
+  `appsettings*.json` in the data directory, its `config` folder or beside the executable, each with its path. What to do: delete the file.
+- **Removed: the configuration migration engine of `DbDataKit.Config`** (`MigrationEngine`, `IConfigMigration`, the codes `DBD-112` and
+  `DBD-113`, and the test helpers `GoldenMigration` and `FuzzHelper.ForMigrations`). Nothing used it. A format that changes its shape raises
+  its version and refuses the older one, naming the file.
+
 ## The console keeps every server's configuration
 
 - **Changed: the console's configuration repository holds each Gateway's and Runner's configuration, and each server runs from a local copy of its

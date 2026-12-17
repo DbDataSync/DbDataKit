@@ -296,14 +296,11 @@ The configuration is the files above, with the same environment and command line
   good configuration; it never crashes on a bad edit. A later valid edit is picked up.
 * **Forward compatibility, explicitly.** `allowUnknownKeys: true` (or `--allow-unknown-keys` for `config check`) turns
   unknown keys into warnings, for example while rolling a file back to an older release. The default is strict.
-* **`SchemaVersion`** (optional, inside `Gateway`; absent means 1). Version 2 changes defaults only: a data source without
-  its own `Classifier` is `strict` instead of `warn`. Files without `SchemaVersion` keep every old default, so upgrading
-  changes nothing; a startup warning lists the read-only sources that still rely on the old default. The example and the
-  file `service install` writes use `schemaVersion: 2` (new installs get the strict default). Moving v1 to v2 is a
-  documented no-op (`GatewayConfigMigrations`: no key changes) other than that default: set `Classifier` on each source, then
-  add `schemaVersion: 2`. A file with a newer version than the release understands is refused with an upgrade message.
-  Future renames ship as additional migrations in the shared migration framework (see `MigrationTests`); `config migrate`
-  is not provided; the files are YAML now, so the shared migration engine can rewrite them when a migration is needed.
+* **`SchemaVersion`** (optional, inside `Gateway`; absent means the version this release reads, 2). A file with any other
+  version stops the start naming the file and the version this release reads: `schemaVersion: 1` in `server.yaml` is refused
+  with "`SchemaVersion` is 1 in '.../config/server.yaml', and this version of DbDataGateway reads version 2 only", and a newer
+  version with an upgrade message. Nothing converts an older file: set `schemaVersion: 2`, and set `classifier` on each
+  read-only data source that should keep `warn`.
 
 ```
 DbDataGateway config check [--file path]        validate a config folder (or the path of its server.yaml; default: the installed one); exit 0 valid, 2 invalid
@@ -380,13 +377,13 @@ a deny-listed word outside strings, comments and quoted identifiers (`OPENROWSET
 
 | `Classifier` | Effect |
 |---|---|
-| `warn` (default without `SchemaVersion`, so existing configuration behaves as before) | A statement that would be refused is logged as a warning and still runs |
-| `strict` (default from `schemaVersion: 2`, i.e. new installs) | The statement is refused with gRPC `PermissionDenied` |
+| `strict` (default) | The statement is refused with gRPC `PermissionDenied` |
+| `warn` | A statement that would be refused is logged as a warning and still runs |
 | `off` | No check |
 
 The check is lexical and refuses some harmless SQL (an unquoted column named like a deny-listed word: quote it). It is
 defence in depth, not a security boundary; the database login is. Sources with `AllowWrites` are not checked on the
-query path. Upgrade path: stay on `warn` (no `SchemaVersion`) for a release, check the log for would-be refusals, then set `schemaVersion: 2` (or `classifier: strict` per source).
+query path. To find what `strict` would refuse before turning it on for a data source, set `classifier: warn` on it and read the log for would-be refusals.
 
 Types map to Arrow as: integers/floats/bool directly (`tinyint` → UInt8), `decimal` → Decimal128 (precision/scale
 from the provider, default 38/9 when unknown), `date` → Date32, `datetime/datetime2` → Timestamp(µs),

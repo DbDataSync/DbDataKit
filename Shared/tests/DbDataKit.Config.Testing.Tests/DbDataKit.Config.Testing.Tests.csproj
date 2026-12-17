@@ -15,6 +15,5 @@
     <ProjectReference Include="..\..\src\DbDataKit.Config.Testing\DbDataKit.Config.Testing.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <None Include="Golden\**" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

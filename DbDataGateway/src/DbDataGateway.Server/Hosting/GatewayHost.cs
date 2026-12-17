@@ -117,6 +117,9 @@ public static class GatewayHost
         var app = builder.Build();
         if (loaded.Diagnostics.Count > 0)
             app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataGateway.Config").LogWarning("{Details}", GatewayConfig.Format(loaded.Diagnostics));
+        foreach (var ignored in GatewayConfigFile.IgnoredFiles([ResolveHostDirectory(options), ResolveDataDirectory(options)], AppContext.BaseDirectory))
+            app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataGateway.Config").LogWarning(
+                "{Path} is left from an earlier release and is ignored: the Gateway does not read it. Delete it.", ignored);
         // Resolves every referenced secret (registering it for redaction), warns about literals, and fails when
         // Gateway:RequireReferencedSecrets is on and one is found.
         app.Services.GetRequiredService<SecretsRuntime>().ValidateStartup(app.Services.GetRequiredService<IOptionsMonitor<GatewayOptions>>().CurrentValue);
