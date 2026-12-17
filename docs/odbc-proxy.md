@@ -19,7 +19,10 @@ Every call carries:
 
 - the header `x-odbc-proxy-version` with the protocol's version, `1`;
 - the header `x-odbc-proxy-grant` with the caller's credential for the source it reads (see "The caller's credential" below);
-- the caller's own certificate, presented in the TLS handshake.
+- the caller's own certificate, presented in the TLS handshake;
+- optionally, the header `x-odbc-proxy-for` with the run or the person the caller reads for, such as `run:42` or `person:u-7`. It is printable
+  ASCII of at most 200 characters. The proxy writes it into its audit beside the group the credential names. The proxy cannot check it, since only
+  the group is vouched for.
 
 The caller pins the proxy's certificate: it accepts the certificate whose SHA-256 fingerprint it was given, and no other, whatever authority signed it.
 
@@ -45,7 +48,7 @@ A caller written in .NET reads a source with `OdbcProxyConnection`, which is a d
 proxy's address and certificate fingerprint, the group's certificate with its private key, and the credential:
 
 ```csharp
-await using var sales = new OdbcProxyConnection(new OdbcProxyEndpoint(proxyAddress, proxyFingerprint), "sales", groupCertificate, grant);
+await using var sales = new OdbcProxyConnection(new OdbcProxyEndpoint(proxyAddress, proxyFingerprint), "sales", groupCertificate, grant, onBehalfOf: "run:42");
 await using var rows = await sales.QueryAsync(new DatabaseCommand("SELECT id, region FROM orders WHERE region = @region",
     new Dictionary<string, object?> { ["region"] = "east" }));
 ```
@@ -193,7 +196,8 @@ by any other console is refused.
 
 The proxy listens on two ports of its program's block, on every address of the machine, with one self-signed certificate:
 
-- The management API, which only the console calls: the health check, the join's callback, key rotation and the proxy's status. At the first start it
+- The management API, which only the console calls: the health check, the join's callback, key rotation, the proxy's status, its sources and its
+  audit. At the first start it
   takes the block's first free port and writes it to `server.yaml` as `listen: https://0.0.0.0:7880`.
 - The Flight listener, which the services read through. It requires the caller's own certificate and a credential the console signed. At the first
   start it takes the next free port and writes it as `flight_listen: https://0.0.0.0:7881`.
@@ -206,17 +210,105 @@ The proxy keeps no database. Its data folder holds:
 
 - `server.yaml`: the instance id, the two addresses and the paired consoles.
 - `server-settings.json`: the consoles it joined, with their addresses and certificates.
+- `sources\`: one file for each source the console published (see "Its sources").
+- `audit.log`: each change to the sources and each read (see "Its audit").
 - `tls.pfx` and `tls.cer`: the certificate both listeners present. Only the service's account, SYSTEM and Administrators can read the PFX.
 - `secrets\`: the proxy's own encrypted secret store. It holds the certificate's password as `dbdatakit:server:tls:pfx-password`, and its key is
   protected with Windows DPAPI for the machine, so a copy of the folder on another machine cannot open the certificate. The password belongs to the
-  proxy: nothing lists or changes it ([install.md](install.md#the-servers-own-certificate)).
+  proxy: nothing lists or changes it ([install.md](install.md#the-servers-own-certificate)). The store also holds the logins of the sources.
 
 A start that fails writes `startup-failure-dbdatakit-proxy-x64.txt` to `%ProgramData%\DbDataKit\logs`, the folder every service of the suite
 writes its logs to. The file names the step that failed and why.
 
+## Its sources
+
+A source is a data source the proxy reads for the suite, such as an Access file or a database behind a 32-bit driver. An administrator of the
+console publishes the proxy's sources from the console. The console does not keep a copy of a source or its login.
+
+To publish a source:
+
+1. In the console, open **Servers** and choose the proxy. Its screen lists the sources it serves, each with its connection string and its logins.
+2. Choose **New source**, name it and write its ODBC connection string. Write each credential as a reference into the proxy's store under the
+   source's name. **Add a password** writes the password key for you.
+3. Type the password in the field the screen shows for that reference, and choose **Publish to the proxy**.
+
+Example, a source `sales` on `dbdatakit-proxy-x32`:
+
+```
+Driver={Microsoft Access Driver (*.mdb, *.accdb)};Dbq=C:\data\sales.accdb;Uid=reader;Pwd=secret:dbdatakit:proxy:source:sales
+```
+
+The console sends the connection string and the password to the proxy, as the signed-in administrator, through its relay. The proxy keeps the
+password in its own secret store as `dbdatakit:proxy:source:sales`, and writes the source to `sources\sales.yaml`:
+
+```yaml
+# A source of the ODBC proxy, published by its console. Its logins are in the proxy's secret store.
+schema: connection/2
+name: sales
+engine: odbc
+access: readonly
+connection_string: 'Driver={Microsoft Access Driver (*.mdb, *.accdb)};Dbq=C:\data\sales.accdb;Uid=reader;Pwd=secret:dbdatakit:proxy:source:sales'
+```
+
+What the proxy accepts in a connection string:
+
+- A credential key (`Pwd`, `Password`, `AccountKey` and the like) holds a reference to the source's own login, `secret:dbdatakit:proxy:source:<source>`,
+  or to a part of it, such as `secret:dbdatakit:proxy:source:sales:key`.
+- A password written out in the string is refused, and so is a reference to another source's login or to anything outside the proxy's store. The
+  answer names the key.
+- A reference for the whole connection string is refused: write the string out, with references in its credential keys.
+
+A source is read with the drivers of its program's bitness. A source on `dbdatakit-proxy-x32` is read with the machine's 32-bit drivers, and one on
+`dbdatakit-proxy-x64` with its 64-bit drivers. A machine that has both kinds of driver runs both programs, and each has its own sources.
+
+To change a source, choose **Edit** on its row. Leave a password field empty to keep the password the proxy holds. A change is made over the version
+the screen read; when someone changed the source since, the proxy refuses the change and the screen asks you to read it again. **Remove** deletes
+the source's file and its logins from the store. **Test** signs in with the source's login and shows the database's product and version, or the
+classified failure in words. The driver's own message stays in the proxy's log, because it can hold values from the data.
+
+The proxy reads a source's file on each call. A change applies to the next read without a restart. The proxy serves its sources after a restart
+from its folder, also while the console is stopped.
+
+The proxy is the one place a source and its logins are kept. When the proxy's machine is lost, its sources go with it, as its logins and its
+certificate do: publish them again to the proxy that replaces it. Keep a copy of each source's connection string, without its password, where you
+keep the console's backups.
+
+Who may do what:
+
+- A person who holds the viewer role on the proxy reads its sources.
+- A person who holds the admin role publishes, changes, removes and tests a source, and reads the audit.
+
+The console passes the proxy only these calls and its status. Every other call of the proxy's management API is refused at the console, whoever
+signed in.
+
+## Its audit
+
+The proxy writes its audit to `audit.log` in its data folder, one JSON line per entry. An administrator reads it on the proxy's screen in the
+console. It holds:
+
+- each change to a source, and each refusal of one: the console, the person it named, what was done to which source and how it ended;
+- each call a caller makes with a good credential for a source: the console that signed the credential, the group it names (the service that reads),
+  the credential's id, the source, the call (`source.query`, `source.catalog` or `source.server-facts`), the run or person from `x-odbc-proxy-for`,
+  and how it ended (`ok`, `refused: <rule>` or `failed: <kind>`).
+
+The credential proves the group: the proxy checks the console's signature on it. The run or person is the caller's own statement in
+`x-odbc-proxy-for`, recorded as the caller sent it, and a call without the header is recorded without one. To know which run read a source, match
+the entry with the Runner's record of its runs by the time and the credential's id. A credential lives long and is not issued per run, so a run
+starts while the console is down.
+
+A statement, a parameter, a row and a login are never written to the audit. A call refused for its credential is written to the proxy's log only,
+since the proxy does not know who made it.
+
+Example, a Runner of the group `runner-group-1` reads `sales` for run 42:
+
+```json
+{"at":"2026-12-16T10:00:00+00:00","consoleId":"console-a","consoleName":"console-a","userId":"runner-group-1","userName":null,"byConsole":false,"command":"source.query","target":"sales","outcome":"ok","tokenId":"3f1c...","detail":"for run:42"}
+```
+
 ## Planned
 
-- **Planned.** The proxy's sources published by the console from a screen, with their logins kept in the proxy's own secret store, and each read
-  recorded in the proxy's audit with the calling service and the run or person.
 - **Planned.** The Runner and the Gateway reading through the proxy with a connection kind that names the proxy and its source.
 - **Planned.** SQL Server Analysis Services read through the proxy with ADOMD.NET.
+- **Planned.** The proxy's sources kept in the console's central configuration: the console keeps each source, without its login, in its
+  configuration repository with its history and publishes it to the proxy, which serves from its copy while the console is down. A proxy that
+  replaces a lost one gets its sources back from the console; only its logins are typed again, since they stay in the proxy's own store.

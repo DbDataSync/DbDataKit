@@ -4,6 +4,8 @@ import { useParams } from 'react-router-dom'
 import { ModuleProvider } from '@dbdatakit/shell'
 import { consoleApi } from '../api'
 import { ConsoleShell, useConsoleNav } from '../ConsoleShell'
+import { isOdbcProxy } from '../odbcProxy'
+import { OdbcProxyPage } from './OdbcProxyPage'
 
 const GatewayModule = lazy(() => import('@dbdatakit/gateway').then((m) => ({ default: m.GatewayModule })))
 const IdentityHomeModule = lazy(() => import('@dbdatakit/gateway').then((m) => ({ default: m.IdentityHomeModule })))
@@ -36,6 +38,8 @@ export function ServerModule() {
   if (instances.isLoading) return null
   if (!found) return <Notice testId="module-no-server">That server is not paired with this console.</Notice>
   if (!found.reachable) return <Notice testId="module-unreachable">{`${found.name} is not answering: ${found.problem ?? 'no answer'}.`}</Notice>
+  // an ODBC proxy has one screen, the console's own: its sources and its audit
+  if (isOdbcProxy(found.product)) return <OdbcProxyPage server={found} />
   const Module = found.product === 'dbdatakit-gateway' ? GatewayModule : found.product === 'dbdatakit-runner' ? RunnerModule : found.product === 'dbdatakit-workspace' ? WorkspaceModule : found.product === 'dbdatakit-identity' ? IdentityHomeModule : null
   if (Module === null) return <Notice testId="module-none">{`The console has no screens for ${found.product ?? 'this kind of server'} yet.`}</Notice>
 
