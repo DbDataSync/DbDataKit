@@ -13,16 +13,13 @@ namespace DbDataGateway.Server.Tls;
 /// the volume. The self-signed one covers the machine's names, localhost and the loopback addresses; the names of the host-name list are covered by the
 /// public certificates (<see cref="PublicCertificates"/>), so a change of the list never replaces the certificate a console trusts.
 /// The self-signed PFX is encrypted with a random password kept in the Gateway's own secret store (<see cref="StoredPfxPassword"/>), its files restricted to
-/// the service identities. A password file an earlier version kept beside the PFX (<c>.pwd</c>) is moved into the store and deleted.
+/// the service identities.
 /// The instances of a group share one certificate through <see cref="GroupCertificate"/>.
 /// Design: docs/install.md#the-servers-own-certificate
 /// </summary>
 public static class GatewayTls
 {
     public const string SelfSignedFileName = "dbdatagateway-selfsigned.pfx";
-
-    /// <summary>The suffix of the file beside the PFX that held its password before the password moved into the secret store.</summary>
-    public const string PasswordFileSuffix = ".pwd";
 
     /// <summary>The days before its end at which a certificate is renewed: the same for every service.</summary>
     public const int RenewBeforeDays = CertificateOptions.DefaultRenewBeforeDays;
@@ -57,7 +54,7 @@ public static class GatewayTls
 
             default:
                 var name = serviceName ?? GatewayHost.ServiceName;
-                var setup = CreateSetup(tls, dataDirectory, name, () => SecretsRuntime.OpenStore(options, dataDirectory), time, log: log);
+                var setup = CreateSetup(tls, dataDirectory, name, () => SecretsRuntime.OpenStore(options, dataDirectory), time);
                 var directory = Path.GetDirectoryName(Path.GetFullPath(setup.PfxPath));
                 if (directory is not null && !Directory.Exists(directory))
                     AclHelper.EnsureRestrictedDirectory(directory, GatewayAcl.KeyFileIdentities(name));
@@ -97,9 +94,8 @@ public static class GatewayTls
     /// <param name="time">The clock the certificate's dates are taken from.</param>
     /// <param name="hostNames">Names the self-signed certificate covers besides the machine's names, localhost and the loopback addresses.</param>
     /// <param name="passwordSecret">The secret the password is kept under (<see cref="DbDataKit.Secrets.CertificateSecrets.Server"/> unless the PFX is another one).</param>
-    /// <param name="log">Told when a password file of an earlier version is moved into the store.</param>
     public static SelfSignedSetup CreateSetup(TlsOptions tls, string dataDirectory, string serviceName, Func<DbDataKit.Secrets.Store.EncryptedFileSecretStore> openStore, TimeProvider? time = null,
-        IEnumerable<string>? hostNames = null, DbDataKit.Secrets.SecretName? passwordSecret = null, Action<string>? log = null)
+        IEnumerable<string>? hostNames = null, DbDataKit.Secrets.SecretName? passwordSecret = null)
     {
         string path = tls.CertificatePath ?? Path.Combine(dataDirectory, SelfSignedFileName);
         var identities = GatewayAcl.KeyFileIdentities(serviceName);
@@ -109,7 +105,7 @@ public static class GatewayTls
         bool configured = !string.IsNullOrEmpty(tls.CertificatePassword);
         ICertificateSecretSource secrets = configured
             ? new DelegateSecretSource((_, _) => tls.CertificatePassword!)
-            : new StoredPfxPassword(openStore, path + PasswordFileSuffix, file => new ProtectedPasswordFile(file, identities).TryRead(out var held) ? held : null, log);
+            : new StoredPfxPassword(openStore);
 
         var options = new CertificateOptions
         {

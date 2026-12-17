@@ -183,10 +183,6 @@ $ docker exec runner dbdatakit-runner secret list dbdatakit:server:tls:
 dbdatakit:server:tls:pfx-password  written 2026-12-15 09:12 UTC  key <key id>
 ```
 
-Earlier versions kept the password in a file beside the PFX: `tls-pfx-password` for the console, the Workspace and the Runner, and `dbdatagateway-selfsigned.pfx.pwd` for the Gateway. A service that finds such a file at its start moves the password into its secret store,
-deletes the file and logs the move. The certificate stays the same, so a console that pinned it does not need to pair again. A file that cannot
-be read (a Gateway's file copied from another Windows machine) is deleted, and the service makes a new certificate.
-
 Deleting the password from the secret store, or losing the store's key, makes the PFX unreadable. The service then makes a new certificate at its
 next start, and the console, which never listed that certificate, can no longer call it: join the server again with a new command from the Add a server screen.
 
