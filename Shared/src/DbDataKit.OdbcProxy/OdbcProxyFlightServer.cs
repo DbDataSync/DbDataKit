@@ -23,6 +23,12 @@ public sealed record OdbcProxyServerOptions
 
     /// <summary>A parser that classifies a statement as a second opinion to the lexical check; it can only refuse more. Null: the lexical check alone.</summary>
     public ISqlParser? Parser { get; init; }
+
+    /// <summary>Where each call that reaches a source is recorded, with its caller and outcome; null records nothing beyond the log.</summary>
+    public IOdbcProxyAudit? Audit { get; init; }
+
+    /// <summary>The clock of the record's times.</summary>
+    public TimeProvider Clock { get; init; } = TimeProvider.System;
 }
 
 /// <summary>
@@ -40,15 +46,20 @@ public sealed class OdbcProxyFlightServer(
     {
         CheckVersion(context);
         var query = Read<OdbcProxyQuery>(ticket.Ticket.Span);
-        var (caller, source) = Authorize(context, query.Source);
+        var (caller, source) = Authorize(context, query.Source, OdbcProxyCalls.Query);
         var provider = ProviderOf(source);
         var decision = ReadOnlyPolicy.Check(query.Sql, provider.Dialect(source.Context.Definition), options.Parser);
         if (!decision.Allowed)
         {
             log.LogWarning("ODBC proxy refused a statement of group {Group} on {Source}: {Reason}", caller.Group, source.Name, decision.Reason);
+            Record(context, caller, OdbcProxyCalls.Query, "refused: " + OdbcProxyRules.NotASelect);
             throw Refuse(StatusCode.PermissionDenied, OdbcProxyRules.NotASelect, $"The ODBC proxy runs one SELECT only, and this statement is not one: {decision.Reason}.");
         }
-        if (query.BatchRows < 1) throw Refuse(StatusCode.InvalidArgument, OdbcProxyRules.BadRequest, "A query's batches hold at least one row.");
+        if (query.BatchRows < 1)
+        {
+            Record(context, caller, OdbcProxyCalls.Query, "refused: " + OdbcProxyRules.BadRequest);
+            throw Refuse(StatusCode.InvalidArgument, OdbcProxyRules.BadRequest, "A query's batches hold at least one row.");
+        }
         var plan = CompressionPlan.Resolve(options.Compression, null, context.RequestHeaders.GetValue(OdbcProxyProtocol.CompressionHeader));
         var command = new DatabaseCommand(query.Sql, Parameters(query.Parameters), query.TimeoutSeconds is { } seconds ? TimeSpan.FromSeconds(seconds) : null);
 
@@ -60,10 +71,11 @@ public sealed class OdbcProxyFlightServer(
             await plan.StartStreamAsync(responseStream, result.Schema, context).ConfigureAwait(false);
             await foreach (var batch in result.ReadBatchesAsync(context.CancellationToken).ConfigureAwait(false))
                 await responseStream.WriteAsync(batch).ConfigureAwait(false);
+            Record(context, caller, OdbcProxyCalls.Query, Ok);
         }
         catch (Exception ex) when (ex is not OperationCanceledException and not RpcException)
         {
-            throw Fail(ex, source.Name, caller);
+            throw Fail(ex, source.Name, caller, context, OdbcProxyCalls.Query);
         }
     }
 
@@ -80,7 +92,7 @@ public sealed class OdbcProxyFlightServer(
                 $"The ODBC proxy has no action '{request.Type}'; it only reads, with a query or the actions '{OdbcProxyProtocol.CatalogAction}' and '{OdbcProxyProtocol.ServerFactsAction}'.");
 
         var catalog = Read<OdbcProxyCatalogRequest>(request.Body.Span);
-        var (caller, source) = Authorize(context, catalog.Source);
+        var (caller, source) = Authorize(context, catalog.Source, OdbcProxyCalls.Catalog);
         log.LogInformation("ODBC proxy catalog read of {Source} for group {Group} (credential {Grant} of console {Console})", source.Name, caller.Group, caller.GrantId, caller.ConsoleId);
         try
         {
@@ -91,26 +103,28 @@ public sealed class OdbcProxyFlightServer(
                     Convert.ToBase64String(await SchemaBytesAsync(entry.Columns, context.CancellationToken).ConfigureAwait(false)), entry.PrimaryKey);
                 await responseStream.WriteAsync(new FlightResult(ByteString.CopyFrom(OdbcProxyProtocol.Serialize(wire)))).ConfigureAwait(false);
             }
+            Record(context, caller, OdbcProxyCalls.Catalog, Ok);
         }
         catch (Exception ex) when (ex is not OperationCanceledException and not RpcException)
         {
-            throw Fail(ex, source.Name, caller);
+            throw Fail(ex, source.Name, caller, context, OdbcProxyCalls.Catalog);
         }
     }
 
     private async Task ServerFactsAsync(FlightAction request, IAsyncStreamWriter<FlightResult> responseStream, ServerCallContext context)
     {
         var asked = Read<OdbcProxyFactsRequest>(request.Body.Span);
-        var (caller, source) = Authorize(context, asked.Source);
+        var (caller, source) = Authorize(context, asked.Source, OdbcProxyCalls.ServerFacts);
         try
         {
             await using var connection = await DatabaseConnector.OpenAsync(source.Context, ProviderOf(source), cancellationToken: context.CancellationToken).ConfigureAwait(false);
             var facts = await DatabaseConnector.ReadServerFactsAsync(connection, context.CancellationToken).ConfigureAwait(false);
             await responseStream.WriteAsync(new FlightResult(ByteString.CopyFrom(OdbcProxyProtocol.Serialize(facts)))).ConfigureAwait(false);
+            Record(context, caller, OdbcProxyCalls.ServerFacts, Ok);
         }
         catch (Exception ex) when (ex is not OperationCanceledException and not RpcException)
         {
-            throw Fail(ex, source.Name, caller);
+            throw Fail(ex, source.Name, caller, context, OdbcProxyCalls.ServerFacts);
         }
     }
 
@@ -146,7 +160,7 @@ public sealed class OdbcProxyFlightServer(
                 $"This ODBC proxy speaks version {OdbcProxyProtocol.Version} of its protocol; the call {(asked is null ? "named no version" : $"is of version {asked}")}.");
     }
 
-    private (OdbcProxyCaller Caller, OdbcProxySource Source) Authorize(ServerCallContext context, string sourceName)
+    private (OdbcProxyCaller Caller, OdbcProxySource Source) Authorize(ServerCallContext context, string sourceName, string call)
     {
         var grant = context.RequestHeaders.GetValue(OdbcProxyProtocol.GrantHeader);
         var presented = context.GetHttpContext().Connection.ClientCertificate;
@@ -159,11 +173,25 @@ public sealed class OdbcProxyFlightServer(
                 : Refuse(StatusCode.PermissionDenied, OdbcProxyRules.CredentialRefused, $"The credential does not let this caller read the source '{sourceName}'.");
         }
 
-        var source = sources.Find(sourceName)
-            ?? throw Refuse(StatusCode.NotFound, OdbcProxyRules.UnknownSource, $"The ODBC proxy serves no source '{sourceName}'.");
+        OdbcProxySource? source;
+        try
+        {
+            source = sources.Find(sourceName);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException and not RpcException)
+        {
+            // a source whose login the proxy cannot read, or whose file no longer loads: the caller gets the classified kind, the log the rest
+            throw Fail(ex, sourceName, result.Caller!, context, call);
+        }
+        if (source is null)
+        {
+            Record(context, result.Caller!, call, "refused: " + OdbcProxyRules.UnknownSource);
+            throw Refuse(StatusCode.NotFound, OdbcProxyRules.UnknownSource, $"The ODBC proxy serves no source '{sourceName}'.");
+        }
         if (!source.Context.ReadOnly)
         {
             log.LogError("ODBC proxy source {Source} is not read-only; it is not served", source.Name);
+            Record(context, result.Caller!, call, "refused: " + OdbcProxyRules.ReadOnly);
             throw Refuse(StatusCode.FailedPrecondition, OdbcProxyRules.ReadOnly, $"The source '{sourceName}' is not configured read-only, and the ODBC proxy serves read-only sources only.");
         }
         return (result.Caller!, source);
@@ -221,9 +249,10 @@ public sealed class OdbcProxyFlightServer(
     /// A source's failure as the caller gets it: a classified failure keeps its kind and code in the trailers and its own words (which never hold the
     /// driver's text); anything else is the proxy's own failure. Either way the whole exception goes to the proxy's log, where an administrator reads it.
     /// </summary>
-    private RpcException Fail(Exception ex, string source, OdbcProxyCaller caller)
+    private RpcException Fail(Exception ex, string source, OdbcProxyCaller caller, ServerCallContext context, string call)
     {
         log.LogWarning(ex, "ODBC proxy read of {Source} for group {Group} failed", source, caller.Group);
+        Record(context, caller, call, ex is ConnectionApiException failed ? $"failed: {failed.Failure.Kind.ToString().ToLowerInvariant()}" : "failed");
         if (ex is ConnectionApiException api)
         {
             var trailers = Enum.TryParse<ConnectionFailureKind>(api.Failure.Kind.ToString(), out var kind)
@@ -232,6 +261,17 @@ public sealed class OdbcProxyFlightServer(
             return new RpcException(new Status(StatusCode.Unknown, api.Message, ex), trailers);
         }
         return new RpcException(new Status(StatusCode.Internal, "The ODBC proxy failed reading the source; its log has the detail.", ex));
+    }
+
+    private const string Ok = "ok";
+
+    /// <summary>Records one call of a caller with a good credential (<see cref="OdbcProxyServerOptions.Audit"/>); the run or person is the caller's word, cut to its limit and to printable characters.</summary>
+    private void Record(ServerCallContext context, OdbcProxyCaller caller, string call, string outcome)
+    {
+        if (options.Audit is not { } audit) return;
+        var stated = context.RequestHeaders.GetValue(OdbcProxyProtocol.OnBehalfOfHeader);
+        var onBehalfOf = stated is null ? null : new string([.. stated.Where(c => !char.IsControl(c)).Take(OdbcProxyProtocol.MaxOnBehalfOfLength)]);
+        audit.Record(new OdbcProxyRead(options.Clock.GetUtcNow(), caller, call, string.IsNullOrWhiteSpace(onBehalfOf) ? null : onBehalfOf, outcome));
     }
 
     private static RpcException Refuse(StatusCode code, string rule, string message) => new(new Status(code, message), Rule(rule));

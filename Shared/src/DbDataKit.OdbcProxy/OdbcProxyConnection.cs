@@ -33,13 +33,15 @@ public sealed class OdbcProxyConnection : IDatabaseConnection
     private readonly string _source;
     private readonly string _grant;
     private readonly string? _compression;
+    private readonly string? _onBehalfOf;
 
     /// <param name="endpoint">The proxy and its pinned certificate.</param>
     /// <param name="source">The source to read.</param>
     /// <param name="holder">The caller's own certificate, with its private key; the credential is bound to it.</param>
     /// <param name="grant">The credential a console signed for the caller's group and this source.</param>
     /// <param name="compression">The compression to ask for (<see cref="OdbcProxyProtocol.CompressionHeader"/>); null takes the proxy's.</param>
-    public OdbcProxyConnection(OdbcProxyEndpoint endpoint, string source, X509Certificate2 holder, string grant, string? compression = null)
+    /// <param name="onBehalfOf">The run or person the caller reads for (<see cref="OdbcProxyProtocol.OnBehalfOfHeader"/>), which the proxy records with each read; null names none.</param>
+    public OdbcProxyConnection(OdbcProxyEndpoint endpoint, string source, X509Certificate2 holder, string grant, string? compression = null, string? onBehalfOf = null)
     {
         ArgumentNullException.ThrowIfNull(endpoint);
         ArgumentException.ThrowIfNullOrWhiteSpace(source);
@@ -49,6 +51,7 @@ public sealed class OdbcProxyConnection : IDatabaseConnection
         _source = source;
         _grant = grant;
         _compression = compression;
+        _onBehalfOf = onBehalfOf;
         var pinned = endpoint.CertificateFingerprint.ToLowerInvariant();
         var handler = new SocketsHttpHandler
         {
@@ -155,6 +158,7 @@ public sealed class OdbcProxyConnection : IDatabaseConnection
             { OdbcProxyProtocol.GrantHeader, _grant },
         };
         if (_compression is { Length: > 0 }) headers.Add(OdbcProxyProtocol.CompressionHeader, _compression);
+        if (_onBehalfOf is { Length: > 0 }) headers.Add(OdbcProxyProtocol.OnBehalfOfHeader, _onBehalfOf);
         return headers;
     }
 

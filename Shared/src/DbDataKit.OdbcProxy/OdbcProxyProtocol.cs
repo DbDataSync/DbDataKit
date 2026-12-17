@@ -21,6 +21,16 @@ public static class OdbcProxyProtocol
     /// <summary>The caller's credential for the source it reads (<see cref="OdbcProxyGrant"/>).</summary>
     public const string GrantHeader = "x-odbc-proxy-grant";
 
+    /// <summary>
+    /// Whom the caller reads for, as the caller states it: <c>run:&lt;id&gt;</c> for a run of a task, <c>person:&lt;id&gt;</c> for a person at a screen. The
+    /// proxy records it with each read beside the group its credential names; it is not checked, since only the group is vouched for. Optional; at most
+    /// <see cref="MaxOnBehalfOfLength"/> printable characters.
+    /// </summary>
+    public const string OnBehalfOfHeader = "x-odbc-proxy-for";
+
+    /// <summary>The longest value of <see cref="OnBehalfOfHeader"/>; a longer one is cut to it in the record.</summary>
+    public const int MaxOnBehalfOfLength = 200;
+
     /// <summary>The rule a refusal names, in the refusal's trailers (<see cref="OdbcProxyRules"/>).</summary>
     public const string RuleHeader = "x-odbc-proxy-rule";
 
