@@ -128,3 +128,12 @@ CLI-only repro (3.1.0): wslc's own command line, a stock python image (`python -
 `curl.exe` downloads, then `wslc system session terminate` with a 180 s limit, no code of the suite anywhere (`cli-recipe.ps1`, `cli.py`; the image
 is a `docker save` of mirror.gcr.io/library/python:3-alpine loaded with `wslc load`). Attempt 1: terminate TIMEOUT after 180 s (hung); the 50 downloads
 all succeeded in 2 s, 53 connections in TimeWait afterwards. More attempts and the control (no downloads) are running.
+
+CLI-only repro, progress (3.1.0; stock python image, curl.exe, `wslc system session terminate` with a 180 s limit; no code of the suite):
+- 50 concurrent 16 MiB downloads (python:3-alpine `http.server`): terminate hung 3 / 3 (all 50 downloads succeeded in 2 s).
+- one single request: terminate hung 1 / 1 (the `stop` of the container took 10.5 s: python under `sh -c` ignores SIGTERM).
+- load of the image tar and nothing else (no container): terminate hung 5 / 5. So `wslc load` itself, or what it leaves, hangs the session's end. This
+  confounds the runs above (each began with a load). The control `wslc images` then terminate (no load): exit in 0.7 s, 1 / 1.
+- Next (running): the image loaded once beforehand and kept in the session's storage, so an attempt has no load: no container (control), container with
+  no request, one request, 50 concurrent downloads, 3 each.
+Note: the probe cannot open wslc's own default session (name reserved: 0x80040607), and wslc's own `terminate` is the only way to end it.

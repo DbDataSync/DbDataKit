@@ -15,7 +15,10 @@ function Run($argline, $limit) {
     $r + ': ' + $text.Substring(0, [Math]::Min(250, $text.Length))
 }
 Stop-Service DbDataKitSpike -Force -EA SilentlyContinue
-'load: ' + (Run 'load --input C:\lab\python.tar' 300)
+# the image stays in the default session's storage across restarts; it is loaded only when it is missing, since a load alone (no container) left the
+# session's end hanging in every attempt
+$have = (Run 'images' 60)
+if ($have -notlike '*python*') { 'load: ' + (Run 'load --input C:\lab\python.tar' 300) } else { 'load: not needed' }
 if ($Count -ge 0) { 'run: ' + (Run "run -d --name srv -p 18490:8080 mirror.gcr.io/library/python:3-alpine sh -c ""mkdir /w && head -c $($Mb * 1048576) /dev/zero > /w/f && cd /w && exec python -m http.server 8080""" 120) }
 Start-Sleep 8
 $sw = [Diagnostics.Stopwatch]::StartNew()
