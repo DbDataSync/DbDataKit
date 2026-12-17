@@ -64,10 +64,10 @@ channel and worker, the Runner's task socket).
 
 | Method | What it is | Con | Home | Gw-P | Gw-F | Gw-M | Run | Wks | Prx | Local |
 | --- | --- | :-: | :-: | :-: | :-: | :-: | :-: | :-: | :-: | :-: |
-| **Passkey sign-in, session cookie** | WebAuthn passkey after an invitation; an opaque session id in a cookie; the role is read from the user row on every request | yes | yes | yes (identity module) | | | | | | |
-| **Invitation** | A single-use link (`/invite#<code>`) that registers a passkey; the first administrator's comes from `FIRST-RUN.txt` | yes | yes | yes (identity module) | | | | | | |
-| **Windows sign-in (Negotiate / NTLM)** | The shared sign-in controller trades a negotiated Windows identity for a session; the SID is the subject; roles come from configured Windows groups, evaluated on every request | yes | yes | yes (identity module) | | | | | | |
-| **OpenID Connect, relying party** | Authorization code with PKCE; the console keeps the home's refresh token protected and asks again for the person's roles | yes, when a home is set | | | | | | | | |
+| **Passkey sign-in, session cookie** | WebAuthn passkey after an invitation; an opaque session id in a cookie; the role is read from the user row on every request | yes (break-glass administrators) | yes | yes (identity module) | | | | | | |
+| **Invitation** | A single-use link (`/invite#<code>`) that registers a passkey; the first administrator's comes from `FIRST-RUN.txt` | yes (break-glass administrators) | yes | yes (identity module) | | | | | | |
+| **Windows sign-in (Negotiate / NTLM)** | The shared sign-in controller trades a negotiated Windows identity for a session; the SID is the subject; roles come from configured Windows groups, evaluated on every request | | yes | yes (identity module) | | | | | | |
+| **OpenID Connect, relying party** | Authorization code with PKCE; the console keeps the home's refresh token protected and asks again for the person's roles | yes, once a Gateway joined | | | | | | | | |
 | **OpenID Connect, provider** | Discovery, JWKS, ES256 id and access tokens, refresh tokens, groups mapped from Entra and Windows groups | | yes | yes (identity module) | | | | | | |
 | **Console token** (`X-DbData-Token`) | A short-lived (default 5 minutes) Ed25519-signed token naming the person, their roles and a ceiling; its audience is the server's instance id; a token id is spent once | issues it | | | | yes | yes | yes | yes (management) | |
 | **Join token** | A single-use, 128-bit token the console makes (`setup invite`, the Add a server screen; 15 minutes by default, up to 24 hours), scoped to one product, a role ceiling and a group. The server calls the console's `POST /api/v1/join` once, over TLS pinned to the thumbprint the command names, with a proof made from the token; the console keeps only a verifier, calls the server back and pins its certificate, and hands a Gateway or a Runner its group's key | issues and checks it | | | | yes (joins) | yes (joins) | yes (joins) | yes (joins) | |
@@ -99,7 +99,7 @@ publisher adds the publishing role on management.
 | Gateway | the databases | the data source's connection (mapped account, pass-through, integrated, token) with secrets resolved through `secret:` references |
 | Runner | the databases and outside systems its tasks use | each slot's binding to a connection, with the login resolved from the Runner's own store; a Gateway as an Arrow Flight SQL source with the Flight handshake |
 | Console | every joined or paired server | its signing key (kept in the secret store, `dbdatakit:server:identity:signing-key`) and the server's certificate, pinned in `instances.yaml` ([configuration.md](configuration.md#what-a-join-records)) |
-| Console | an identity home | the client id and secret of its OpenID client, over the home's HTTPS |
+| Console | the identity home of the first Gateway that joined it | the client id and secret of its OpenID client, which the console registered there itself; the secret is in the console's secret store (`dbdatakit:server:identity-home:client-secret`), and the home's certificate is pinned to the fingerprint the Gateway reported |
 
 ## 3. Planned
 

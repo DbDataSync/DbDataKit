@@ -15,8 +15,9 @@
 # What it does, step by step:
 #  1. writes the host's settings (host.yaml): the two services, each image by its id, the Gateway's ports 7821 to 7824 published, and the state
 #     database in a PostgreSQL container the host starts, which gives each service its own login;
-#  2. writes the Gateway's server.yaml with the modules flightsql and identity and the identity home's listener (7823), and starts the host
-#     service in the background (its log is <folders>/host.log); the host joins the Gateway to the console;
+#  2. writes the Gateway's server.yaml with the module flightsql and the identity home's listener (7823; the home is on in every Gateway that serves
+#     https), and starts the host service in the background (its log is <folders>/host.log); the host joins the Gateway to the console, and the
+#     console signs people in through that home;
 #  3. registers the apps host as a public client of the identity home, writes its client id and the apps host's listener (7824) into the
 #     Gateway's server.yaml, adds the module apps and restarts the Gateway: the apps host needs the client id at its start;
 #  4. copies the sample apps into the Gateway's container and publishes them (publish-samples.sh): the instances notes, front and views.
@@ -89,7 +90,7 @@ echo "Wrote $settings."
 # 2. the Gateway's settings before its first start: the identity home only, since the apps host cannot start without its client at the home
 if [[ ! -f $config ]]; then
   install -d -m 0700 -o "${gateway_user%%:*}" -g "${gateway_user##*:}" "$folders/gateway" "$folders/gateway/config"
-  printf 'modules: [flightsql, identity]\nidentity: { listen: https://0.0.0.0:7823 }\n' > "$config"
+  printf 'modules: [flightsql]\nidentity: { listen: https://0.0.0.0:7823 }\n' > "$config"
   chown "$gateway_user" "$config"
   chmod 0600 "$config"
   echo "Wrote $config with the identity home on 7823."
@@ -123,8 +124,8 @@ DP=(docker exec dbdatakit-gateway dbdatakit-gateway)
 if ! grep -q '^modules:.*apps' "$config"; then
   client=$("${DP[@]}" identity client-add --name "Apps host" --public --redirect https://localhost:7824/apps/-/callback --format json \
     | python3 -I -c 'import json, sys; print(json.load(sys.stdin)["data"]["client_id"])')
-  sed -i 's/^modules: \[flightsql, identity\]$/modules: [flightsql, identity, apps]/' "$config"
-  grep -q '^modules: \[flightsql, identity, apps\]$' "$config" || { echo "$config has another modules: line than this script wrote; add apps to it by hand." >&2; exit 1; }
+  sed -i 's/^modules: \[flightsql\]$/modules: [flightsql, apps]/' "$config"
+  grep -q '^modules: \[flightsql, apps\]$' "$config" || { echo "$config has another modules: line than this script wrote; add apps to it by hand." >&2; exit 1; }
   printf 'apps: { listen: https://0.0.0.0:7824, home: { clientId: %s } }\n' "$client" >> "$config"
   echo "Registered the apps host at the identity home as the client $client and turned on the apps host on 7824."
   docker restart dbdatakit-gateway > /dev/null

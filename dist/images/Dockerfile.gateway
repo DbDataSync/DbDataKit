@@ -10,9 +10,10 @@ FROM ${BASE}
 RUN install -d -o 10102 -g 10102 -m 0700 /data /volume
 USER 10102:10102
 WORKDIR /opt/dbdatakit/gateway
-# The Flight port listens on every address of the container (it is what clients connect to) and is the only port the image exposes. A container has
-# ports of its own, so the image sets the two listeners it publishes or keeps private instead of taking free ports of the Gateway's block (a setting of
-# the container, set again by any file or variable that names the listener).
+# The public listener (7820: the identity home, where people sign in to the console and the Gateway's apps, and the apps, store, views, feeds and
+# MCP) and the Flight port (7821, what clients connect to) listen on every address of the container and are the ports the image exposes. A container
+# has ports of its own, so the image sets the listeners it publishes or keeps private instead of taking free ports of the Gateway's block (a setting
+# of the container, set again by any file or variable that names the listener).
 # The management API (https, port 7822) listens on the container's addresses, as the Runner's and the Workspace's listeners do: the console calls it
 # from its own container over the network the two share. The image does not expose it, and the host service publishes it on the machine only when
 # its settings name 7822 (docs/host-service.md, "The settings file"). Every call needs a token a pairing issued, but the port is a listener of the
@@ -24,10 +25,11 @@ ENV PATH="/opt/dbdatakit/gateway:${PATH}" \
     DBDATAKIT_VOLUME_GATEWAY=/volume \
     DBDATAKIT_Gateway__Management__LocalChannel=true \
     DBDATAKIT_Gateway__Management__LocalChannelDirectory=/volume/run/local \
+    DBDATAKIT_Gateway__Public__Listen=https://0.0.0.0:7820 \
     DBDATAKIT_Gateway__FlightSql__Listen=https://0.0.0.0:7821 \
     DBDATAKIT_Gateway__Management__Listen=https://0.0.0.0:7822
 VOLUME /data /volume
-EXPOSE 7821
+EXPOSE 7820 7821
 # a bare health check asks the Flight listener the settings above name, on the container's loopback address
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 CMD ["/opt/dbdatakit/gateway/dbdatakit-gateway", "health", "check"]
 ENTRYPOINT ["/opt/dbdatakit/gateway/dbdatakit-gateway", "server", "run"]

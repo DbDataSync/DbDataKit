@@ -125,6 +125,12 @@ public static class Cli
         var dataDirectory = GatewayConfigFile.ResolveDataDirectory(hostArgs);
         var service = DbDataKit.Hosting.Startup.SuiteServices.Gateway;
         var (result, app) = await StartAsync(hostArgs, skipFlag, dataDirectory, service, context);
+        if (!result.Succeeded && result.Error is OperationCanceledException && context.Cancellation.IsCancellationRequested)
+        {
+            // a stop asked for while the modules were still starting is a stop, not a failed start
+            if (app is not null) await app.DisposeAsync();
+            return CliExit.Ok;
+        }
         if (!result.Succeeded)
         {
             // invalid configuration keeps its documented exit code; its message names the key paths and sources, never a secret value

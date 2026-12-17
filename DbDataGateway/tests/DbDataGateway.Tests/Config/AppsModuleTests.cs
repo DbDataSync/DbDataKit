@@ -770,11 +770,11 @@ public sealed class AppsModuleTests : IAsyncLifetime
         Assert.Contains(Load("management: { enabled: true, listen: https://127.0.0.1:8818 }\nmodules: [apps]\napps: { listen: https://127.0.0.1:8818 }\n"), d => d.KeyPath == "Apps.Listen");
         Assert.Contains(Load("identity: { listen: https://127.0.0.1:8818 }\nmodules: [apps]\napps: { listen: https://127.0.0.1:8818 }\n"), d => d.KeyPath == "Apps.Listen");
         Assert.Contains(Load("modules: [apps]\napps: { address: nowhere }\n"), d => d.KeyPath == "Apps.Address");
-        Assert.DoesNotContain(Load("modules: [apps, identity]\napps: { home: { clientId: abc } }\n"), d => d.KeyPath?.StartsWith("Apps", StringComparison.Ordinal) == true);
-        Assert.Contains(Load("modules: [apps, identity]\n"), d => d.KeyPath == "Apps.Home.ClientId");
+        Assert.DoesNotContain(Load("modules: [apps]\napps: { home: { clientId: abc } }\n"), d => d.KeyPath?.StartsWith("Apps", StringComparison.Ordinal) == true);
+        Assert.Contains(Load("modules: [apps]\n"), d => d.KeyPath == "Apps.Home.ClientId");
         // with no authority the apps host signs people in through this instance's own home, on in every Gateway that serves https
         Assert.DoesNotContain(Load("modules: [apps]\napps: { home: { clientId: abc } }\n"), d => d.KeyPath?.StartsWith("Apps", StringComparison.Ordinal) == true);
         Assert.Contains(Load("modules: [apps]\napps: { home: { clientId: abc, authority: 'http://home.example' } }\n"), d => d.KeyPath == "Apps.Home.Authority");
-        Assert.Contains(Load("modules: [apps, identity]\napps: { publicUrl: 'https://apps.example/x', home: { clientId: abc } }\n"), d => d.KeyPath == "Apps.PublicUrl");
+        Assert.Contains(Load("modules: [apps]\napps: { publicUrl: 'https://apps.example/x', home: { clientId: abc } }\n"), d => d.KeyPath == "Apps.PublicUrl");
     }
 }

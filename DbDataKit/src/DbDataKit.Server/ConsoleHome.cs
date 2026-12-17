@@ -58,7 +58,7 @@ public sealed class ConsoleHome(FederatedUsers federated, ConsoleRelay relay, Co
             using var held = secrets.TryResolveAsync(SecretRef.Parse("secret:" + ClientSecret)).AsTask().GetAwaiter().GetResult();
             if (held is null)
             {
-                log.LogWarning("The console's identity home is recorded but its client secret {Secret} is not in the console's secret store: nobody can sign in through the home until a Gateway joins again.", ClientSecret);
+                log.LogWarning("The console's identity home is recorded but its client secret {Secret} is not in the console's secret store: nobody can sign in through the home until the console registers there again, which it tries at once.", ClientSecret);
                 return _current = null;
             }
             return _current = (record, ClientFor(record, held.RevealString()));
@@ -113,8 +113,9 @@ public sealed class ConsoleHome(FederatedUsers federated, ConsoleRelay relay, Co
     /// </summary>
     public async Task<HomeSetup> EnsureAsync(RegisteredInstance instance, CancellationToken ct = default)
     {
+        // the recorded home's Gateway stays the home even when its client secret is gone: the console then registers there again
+        if (federated.Home() is { } recorded && recorded.Server != instance.InstanceId) return HomeSetup.Finished;
         var current = Record;
-        if (current is not null && current.Server != instance.InstanceId) return HomeSetup.Finished;
         var status = await instances.StatusAsync(instance, ct);
         if (!status.Reachable) return new HomeSetup(false, $"{instance.Name} {status.Problem ?? "did not answer"}");
         if (status.Product != ServerProducts.Gateway) return HomeSetup.Finished;
