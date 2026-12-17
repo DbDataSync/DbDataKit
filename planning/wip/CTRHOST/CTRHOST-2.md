@@ -137,3 +137,9 @@ CLI-only repro, progress (3.1.0; stock python image, curl.exe, `wslc system sess
 - Next (running): the image loaded once beforehand and kept in the session's storage, so an attempt has no load: no container (control), container with
   no request, one request, 50 concurrent downloads, 3 each.
 Note: the probe cannot open wslc's own default session (name reserved: 0x80040607), and wslc's own `terminate` is the only way to end it.
+
+CLI-only counts since the last note (3.1.0; hung = `wslc system session terminate` not back in 180 s; srv1 restarted before each attempt):
+- no load, no container (control): 0 / 3 hung. A container with a published port and no request: 0 / 3. One request: 0 / 3.
+- 50 concurrent curl.exe downloads of 16 MiB against the python container (no load in the attempt): 3 / 7 hung (2 of 3, then 1 of 4).
+- `wslc load` of the 54 MiB python tar and nothing else: 5 / 5 hung (and 3 / 3 with a container and 50 downloads after it, 1 / 1 with one request).
+So the smallest recipe found is an image load; the 50 downloads hang about 4 of 10 times on their own.
