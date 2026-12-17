@@ -17,6 +17,7 @@ writes out/dbdatakit-full.json, one Scoop manifest for every member product of a
 `--sums` takes one SHA256SUMS per member, or one file that covers all of them.
 """
 import argparse
+import base64
 import importlib.util
 import json
 import pathlib
@@ -461,7 +462,62 @@ def _sh(value):
     return "'" + str(value).replace("'", "'\\''") + "'"
 
 
-def bind_sh(template, meta, repo):
+RELEASE_TRUST = HERE / "release-trust.json"
+
+
+def _pem(der_b64):
+    lines = [der_b64[i:i + 64] for i in range(0, len(der_b64), 64)]
+    return "-----BEGIN CERTIFICATE-----\n" + "\n".join(lines) + "\n-----END CERTIFICATE-----"
+
+
+def release_trust_lines(path=RELEASE_TRUST):
+    """The host service's release trust (release-trust/1) as install.sh's bound variables: the signer's workflow, the refs it is trusted on (a ref,
+    or a prefix ending in *), its issuer, the OIDs of the Fulcio extensions the check reads (issuer, commit, ref), the certificate
+    authorities' roots and intermediates as PEM, the transparency logs' keys (one `<key id hex> <kind> <DER key in base64>` line each) and the
+    timestamp authorities' roots and intermediates. Design: docs/host-service.md#signed-releases"""
+    trust = json.loads(pathlib.Path(path).read_text(encoding="utf-8"))
+    if trust.get("schema") != "release-trust/1":
+        raise SystemExit(f"{path}: schema is {trust.get('schema')!r}, and dist.py binds release-trust/1")
+    signer, root = trust["signer"], trust["sigstore"]
+
+    def chains(key):
+        roots, between = [], []
+        for authority in root.get(key, []):
+            certs = [c["rawBytes"] for c in authority["certChain"]["certificates"]]
+            roots.append(_pem(certs[-1]))
+            between.extend(_pem(c) for c in certs[:-1])
+        return "\n".join(dict.fromkeys(roots)), "\n".join(dict.fromkeys(between))
+
+    ca_roots, ca_between = chains("certificateAuthorities")
+    tsa_roots, tsa_between = chains("timestampAuthorities")
+    logs = []
+    for log in root.get("tlogs", []):
+        kind = "ed25519" if "ED25519" in log["publicKey"].get("keyDetails", "") else "ecdsa"
+        key_id = base64.b64decode(log["logId"]["keyId"]).hex()
+        logs.append(f"{key_id} {kind} {log['publicKey']['rawBytes']}")
+    workflow = 'https://github.com/' + signer['repository'] + '/' + signer['workflow']
+    refs = signer["refs"]
+    if not refs:
+        raise SystemExit(f"{path}: the signer names no refs")
+    certificate = trust["certificate"]
+    return [
+        f"TRUST_WORKFLOW={_sh(workflow)}",
+        f"TRUST_REFS={_sh(chr(10).join(refs))}",
+        f"TRUST_SIGNER={_sh(workflow + ' on ' + ' or '.join(refs))}",
+        f"TRUST_COMMIT_URL={_sh('https://github.com/' + signer['repository'] + '/commit/')}",
+        f"TRUST_ISSUER={_sh(signer['issuer'])}",
+        f"TRUST_OID_ISSUER={_sh(certificate['issuer'])}",
+        f"TRUST_OID_COMMIT={_sh(certificate['sourceRepositoryDigest'])}",
+        f"TRUST_OID_REF={_sh(certificate['sourceRepositoryRef'])}",
+        f"TRUST_CA_ROOTS={_sh(ca_roots)}",
+        f"TRUST_CA_INTERMEDIATES={_sh(ca_between)}",
+        f"TRUST_LOGS={_sh(chr(10).join(logs))}",
+        f"TRUST_TSA_ROOTS={_sh(tsa_roots)}",
+        f"TRUST_TSA_INTERMEDIATES={_sh(tsa_between)}",
+    ]
+
+
+def bind_sh(template, meta, repo, trust=RELEASE_TRUST):
     unix = {rid: p for rid, p in meta["platforms"].items() if not rid.startswith("win-")}
     body = "\n".join([
         f"PRODUCT={_sh(meta['product'])}",
@@ -475,6 +531,8 @@ def bind_sh(template, meta, repo):
         f"EXPORT_COMPONENT={'1' if meta.get('exportComponent') else '0'}",
         f"SERVICE={'1' if meta.get('service') else '0'}",
         f"HOST_SERVICE={'1' if meta.get('hostService') else '0'}",
+        # the host service's release is attested: install.sh checks the zip and images.json against this trust before it copies anything
+        *(release_trust_lines(trust) if meta.get("hostService") else []),
     ])
     return _replace_block(template, BEGIN, body)
 
@@ -504,7 +562,7 @@ def bind(args):
         (out / "install.ps1").write_text(text, encoding="utf-8", newline="\n")
         written.append("install.ps1")
     if any(not rid.startswith("win-") for rid in meta["platforms"]):
-        text = bind_sh((HERE / "install.sh").read_text(encoding="utf-8"), meta, args.repo)
+        text = bind_sh((HERE / "install.sh").read_text(encoding="utf-8"), meta, args.repo, args.trust)
         target = out / "install.sh"
         target.write_text(text, encoding="utf-8", newline="\n")
         target.chmod(0o755)
@@ -523,6 +581,7 @@ def main():
     b.add_argument("--version", help="the release version (no leading v); needed for the Scoop manifest")
     b.add_argument("--sums", nargs="+", help="the release's SHA256SUMS; needed with --version (with --suite, one per member or one for all)")
     b.add_argument("--repo", default=DEFAULT_REPO)
+    b.add_argument("--trust", default=str(RELEASE_TRUST), help="the host service's release trust (release-trust/1) install.sh checks a release against; a test binds its own")
     b.add_argument("--base-url", help="serve the zips from <base-url>/<product>/v<version>/<zip> instead of the GitHub releases (the Windows install tests serve them from that machine)")
     b.add_argument("--out", required=True)
     b.set_defaults(func=bind)

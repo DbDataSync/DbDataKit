@@ -148,7 +148,7 @@ public static class HostApiProtocol
             throw new InvalidDataException($"The host service's answer on {endpoint} lists no services: {answer.ToJsonString()}");
         var rotated = answer["master_key"] is JsonObject master && Text(master, "rotated") is { } text
             && DateTimeOffset.TryParse(text, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind, out var when) ? when : (DateTimeOffset?)null;
-        return new HostHealth([.. services.OfType<JsonObject>().Select(s => new HostServiceHealth(Text(s, "service") ?? "", Text(s, "image"), Text(s, "state"), Text(s, "health"), Text(s, "problem")))], rotated);
+        return new HostHealth([.. services.OfType<JsonObject>().Select(s => new HostServiceHealth(Text(s, "service") ?? "", Text(s, "image"), Text(s, "state"), Text(s, "health"), Text(s, "problem"), Text(s, "build")))], rotated);
     }
 
     /// <summary>
@@ -306,7 +306,8 @@ public sealed record HostHealth(IReadOnlyList<HostServiceHealth> Services, DateT
 /// <param name="State">Its container's state: <c>running</c>, <c>exited</c>, <c>created</c> or <c>other</c>; null when it has no container.</param>
 /// <param name="Health">The last result of its image's health check (<c>healthy</c>, <c>unhealthy</c>, <c>starting</c>), or null.</param>
 /// <param name="Problem">Why the host did not start it, such as a host folder its check refused, or null.</param>
-public sealed record HostServiceHealth(string Service, string? Image, string? State, string? Health, string? Problem);
+/// <param name="Build">For a running service whose image no release the host holds attests, <c>unreleased &lt;service&gt; build</c>; else null.</param>
+public sealed record HostServiceHealth(string Service, string? Image, string? State, string? Health, string? Problem, string? Build = null);
 
 /// <summary>The state database the host's settings name, as the host API gives it to a service container.</summary>
 /// <param name="Engine">The engine as the host's settings write it: <c>postgres</c> or <c>sqlserver</c>.</param>

@@ -2,22 +2,24 @@ namespace DbDataKit.Host;
 
 /// <summary>
 /// Where the host fetches a release by its version when the console asks for an upgrade to it: the host service's release
-/// <c>dbdatakit/v&lt;version&gt;</c>, whose <c>images.json</c> and <c>SHA256SUMS</c> are at <c>&lt;base&gt;/dbdatakit/v&lt;version&gt;/&lt;file&gt;</c> (GitHub's
+/// <c>dbdatakit/v&lt;version&gt;</c>, whose <c>images.json</c>, <c>SHA256SUMS</c> and attestation are at <c>&lt;base&gt;/dbdatakit/v&lt;version&gt;/&lt;file&gt;</c> (GitHub's
 /// release downloads, or a mirror's https address or <c>file://</c> folder of the same layout). The two files are written into
-/// <c>&lt;folders&gt;/releases/&lt;version&gt;/</c>, which only root reaches, and read there by <see cref="HostRelease.Read"/>, the same check
+/// <c>&lt;folders&gt;/releases/&lt;version&gt;/</c>, which only root reaches, and read there by <see cref="HostRelease.Read"/> against the trust given
+/// (the suite's by default), the same check
 /// <c>dbdatakit upgrade --images</c> makes; nothing the console sends but the version is used.
 /// Design: docs/host-service.md#upgrade-from-the-console
 /// </summary>
-public sealed class HostReleaseSource(string baseAddress, string folders, HttpClient? http = null)
+public sealed class HostReleaseSource(string baseAddress, string folders, HttpClient? http = null, ReleaseTrust? trust = null)
 {
     /// <summary>The suite's release downloads on GitHub.</summary>
     public const string DefaultBase = "https://github.com/DbDataSync/DbDataKit/releases/download";
 
-    /// <summary>The largest file of a release the host fetches: an <c>images.json</c> or a <c>SHA256SUMS</c> is a few kilobytes.</summary>
+    /// <summary>The largest file of a release the host fetches: an <c>images.json</c> or a <c>SHA256SUMS</c> is a few kilobytes, an attestation some
+    /// tens.</summary>
     public const int MaxFileBytes = 1024 * 1024;
 
     /// <summary>The release's files the host fetches.</summary>
-    public static readonly IReadOnlyList<string> Files = ["images.json", HostRelease.SumsFile];
+    public static readonly IReadOnlyList<string> Files = ["images.json", HostRelease.SumsFile, ReleaseTrust.BundleFile];
 
     /// <summary>The folder a fetched release is kept in: <c>&lt;folders&gt;/releases/&lt;version&gt;</c>.</summary>
     public string FolderOf(string version) => Path.Combine(folders, "releases", version);
@@ -32,9 +34,10 @@ public sealed class HostReleaseSource(string baseAddress, string folders, HttpCl
     public static bool IsVersion(string? version) => HostInstall.IsReleaseVersion(version);
 
     /// <summary>
-    /// Fetches the release <paramref name="version"/>'s files, checks <c>images.json</c> against the <c>SHA256SUMS</c> beside it, and returns the release.
-    /// A file that is missing, larger than <see cref="MaxFileBytes"/>, whose hash the list does not hold, or a release that names another version, is
-    /// refused with a <see cref="HostSettingsException"/> that names the file.
+    /// Fetches the release <paramref name="version"/>'s files, checks its attestation and <c>images.json</c> against it and against the
+    /// <c>SHA256SUMS</c> beside it, and returns the release. A file that is missing, larger than <see cref="MaxFileBytes"/>, an attestation that does
+    /// not check, a file whose hash it or the list does not hold, or a release that names another version, is refused with a
+    /// <see cref="HostSettingsException"/> that names the file.
     /// </summary>
     public async Task<ReleaseImages> FetchAsync(string version, CancellationToken cancel)
     {
@@ -48,7 +51,7 @@ public sealed class HostReleaseSource(string baseAddress, string folders, HttpCl
         {
             foreach (var file in Files)
                 await File.WriteAllBytesAsync(Path.Combine(fetched, file), await ReadAsync(AddressOf(version, file), cancel), cancel);
-            var release = HostRelease.Read(Path.Combine(fetched, "images.json"));
+            var release = HostRelease.Read(Path.Combine(fetched, "images.json"), trust);
             if (release.Version != version)
                 throw new HostSettingsException($"{AddressOf(version, "images.json")} is the image list of release {release.Version}, not of {version}.");
             if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);

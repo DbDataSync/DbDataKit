@@ -82,14 +82,14 @@ public sealed class GatewayStateSettingsTests : IAsyncLifetime
     private static void WriteAndRead(WebApplication app)
     {
         var database = app.Services.GetRequiredService<StateDatabase>();
-        var log = new StateAuditLog(database);
+        var log = DbDataKit.State.Api.StateAuditLog.Management(database, DbDataGateway.Server.State.GatewayState.ServiceId);
         log.Append(new AuditEntry(DateTimeOffset.UtcNow, "console-1", "Console", "grace", "Grace Hopper", true, "data-source.write", "erp", "ok", "t1"));
         Assert.Contains(log.Read(), e => e.UserId == "grace");
     }
 
     /// <summary>Whether the record <see cref="WriteAndRead"/> writes is in the state on <paramref name="database"/>.</summary>
     private bool Audited(TestStateDatabase database) =>
-        new StateAuditLog(GatewayState.Open(_dir, database.ResolvedSettings)).Read().Any(e => e.UserId == "grace");
+        DbDataKit.State.Api.StateAuditLog.Management(GatewayState.Open(_dir, database.ResolvedSettings), DbDataGateway.Server.State.GatewayState.ServiceId).Read().Any(e => e.UserId == "grace");
 
     private static string Id(string engine) => engine == EngineNames.SqlServer ? StateEngineIds.SqlServer : StateEngineIds.Postgres;
 

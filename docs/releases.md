@@ -60,14 +60,14 @@ and computes the version, which it hands to the console job and to each product'
 - the ODBC proxy, by calling `dbdataodbcproxy-release.yml`: a win-x64 zip of `dbdatakit-proxy-x64` and a win-x86 zip of `dbdatakit-proxy-x32`, each
   with its own tag, GitHub Release, `install.ps1` and Scoop manifest, and no MSI;
 - the images of `dist/images`, pushed to GHCR ([The images of a release](#the-images-of-a-release));
-- the host service (`dbdatakit`, `DbDataHost/`): its linux-x64 zip, `images.json`, `SHA256SUMS`, the tag `dbdatakit/v<version>` and its GitHub
-  Release.
+- the host service (`dbdatakit`, `DbDataHost/`): its linux-x64 zip, `images.json`, `SHA256SUMS`, the attestation `release.sigstore.json`, the
+  tag `dbdatakit/v<version>` and its GitHub Release.
 
 ```
 gh workflow run suite-release.yml --ref main                       # a release of everything
 gh workflow run suite-release.yml --ref main -f beta=true          # a beta of everything
 gh workflow run suite-release.yml --ref main -f dry_run=true       # build everything, tag and publish nothing
-gh workflow run suite-release.yml --ref main -f sha=<older commit on main>
+gh workflow run suite-release.yml --ref dbdatakit/v2026.12.14.1200   # the commit of that release again, as a new release
 gh workflow run suite-release.yml --ref <branch> -f snapshot=true  # a snapshot of any branch
 gh workflow run suite-release.yml --ref <branch> -f snapshot=true -f dry_run=true   # a dry run of any branch, images included
 ```
@@ -75,8 +75,11 @@ gh workflow run suite-release.yml --ref <branch> -f snapshot=true -f dry_run=tru
 **Each product release is still dispatchable alone** (`dbdatabuild-release.yml`, `dbdatagateway-release.yml`, `dbdatarunner-release.yml`, `dbdatasync-release.yml`,
 `dbdataodbcproxy-release.yml`, same inputs; an empty `version` means the clock now).
 
-**The guard.** Unless it is a snapshot, a release refuses to run when dispatched against anything but `main`, and when the commit (the tip, or
-`sha`) is not on `main`. A stable release (not a beta, a snapshot or a dry run) also needs a green tier 3 run: a successful Promotion run on the
+**The guard.** A suite release releases the commit it was dispatched against and no other, because the host checks that its `images.json` records
+the commit the release's attestation was signed at ([host-service.md](host-service.md#signed-releases)). Unless it is a snapshot, a suite release
+refuses to run when dispatched against anything but `main` or a version tag of the host (`dbdatakit/v<version>`), and when that commit is not on
+`main`. To release an older commit of `main`, dispatch the workflow against the host's version tag at that commit. A product's release dispatched
+alone still takes `sha`, a commit on `main`. A stable release (not a beta, a snapshot or a dry run) also needs a green tier 3 run: a successful Promotion run on the
 commit, or on the nearest commit before it when only planning, documentation or Markdown changed since. Without one it stops before building,
 naming the missing run; `gh workflow run promotion.yml --ref main` starts one on the newest commit of `main` (`scripts/promotion.py
 require-green`, docs/ci-lessons.md, "The promotion run"). The action `.github/actions/release-guard` is this guard with the version step: it
@@ -153,6 +156,12 @@ and refuses an image that is not under the same registry and owner as the consol
 
 The service names are the ones the host service's settings use (`/etc/dbdatakit/host.yaml`, [host-service.md](host-service.md#the-settings-file)),
 so an administrator copies each image from `images.json` into the settings file as it is.
+
+The job `host` signs the release with a GitHub artifact attestation, `release.sigstore.json`. Its subjects are the zip, `images.json`,
+`SHA256SUMS` and each image of `images.json` by its digest (`dist/release_images.py subjects` prints the images' lines). The job then runs
+`dbdatakit release check` on the release's folder with the program it built, so a release the host would refuse is never published; a snapshot
+of another branch is not checked, since the host accepts it only on a machine that lists its commit. A dry run is
+not signed. `install.sh`, `dbdatakit upgrade` and the host's pulls check the attestation ([host-service.md](host-service.md#signed-releases)).
 
 The Runner's and the Workspace's packages carry the sandbox launcher, whose runtimes file names the image each runtime runs. The release writes the
 runtime image it pushed under `dotnet` in that file: `sandbox/runtimes.yaml` in the linux-x64 zip and `sandbox/runtimes.wslc.yaml` in the win-x64

@@ -73,7 +73,7 @@ class CheckProgramNames(unittest.TestCase):
 
     def test_the_host_service_s_install_folder_and_its_service_command_are_not_the_console_s(self):
         problems, _ = self.run_check({
-            "a.md": f"It puts the program in `/opt/{CONSOLE}` and links it; `{CONSOLE} service unit` prints the unit.\n",
+            "a.md": f"It puts the program in `/opt/{CONSOLE}` and links it; `{CONSOLE} service unit` prints the unit, `{CONSOLE} release check` checks it.\n",
             "b.md": f"ExecStart=/opt/{CONSOLE}/dbdatakit-console server run\n",
         })
         self.assertEqual(["b.md"], sorted(p.split(":")[0] for p in problems))

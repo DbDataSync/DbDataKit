@@ -16,7 +16,7 @@ The Workspace server (`dbdatakit-workspace`): plan 22a GP31 and decision D8, wit
 | `WorkspaceProjects.cs` | the projects (kept in the module), made or added, served to the authoring calls (`IAuthoringProjects`) |
 | `WorkspaceState.cs`, `WorkspaceSettings.cs`, `WorkspaceSecrets.cs` | the modules the state is built from and how it is opened; the directory and the listen address; the server's own secret store (the state connection's login), and the deletion of the publisher keys an earlier version kept there |
 | `WorkspaceService.cs` | the `service` noun |
-| `WorkspaceOutbound.cs` | the outbound list (`outbound:` in `server.yaml`, `DbDataKit.Outbound`): the server's one `OutboundGate`, and the refusals it writes to `management-audit.log` |
+| `WorkspaceOutbound.cs` | the outbound list (`outbound:` in `server.yaml`, `DbDataKit.Outbound`): the server's one `OutboundGate`, and the refusals it writes to the management audit in the state |
 
 ## Rules
 

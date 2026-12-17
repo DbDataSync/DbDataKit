@@ -1091,6 +1091,10 @@ into the files under it and it could crash. The new files take effect at the pro
   naming it. `dbdatakit settings init` writes `egress:` into a new `host.yaml`, and an upgrade rewrites that line like the services' images; a file
   without the line keeps having none. What to do: upgrade the host service with a release made from this version or later.
 
+## The host service installs and runs only releases the suite's release workflow signed
+
+- **Changed: every release of the host service carries an attestation, `release.sigstore.json`, which the suite's release workflow signs with Sigstore; `install.sh --system`, `dbdatakit upgrade`, an upgrade from the console and `dbdatakit serve` refuse a release or an image it does not name.** The attestation names the release's zip, `images.json`, `SHA256SUMS` and every image of `images.json` by its digest, and must be signed by `https://github.com/DbDataSync/DbDataKit/.github/workflows/suite-release.yml` run on `refs/heads/main` or on a tag `refs/tags/dbdatakit/v*`, with the signing certificate's commit equal to the `commit` of the release's `images.json`. `dbdatakit serve` pulls an image only when an attestation in `/opt/dbdatakit/release` or `/etc/dbdatakit/releases/` names its digest; an image the machine holds already starts without the check, and `dbdatakit status` and the console's Bindings page show it as an "unreleased <service> build". `dbdatakit status`, the console's Bindings page and the upgrade history show the commit each release was built from, with a link to it on GitHub. A test machine can trust a branch's release by its commit: `trusted_release_commits: [<commit>]` in `host.yaml`, or `install.sh --system --trust-release-commit <commit>`. `suite-release.yml` has no `sha` input any more: to release an older commit, push the tag `dbdatakit/v<version>` at that commit and run the workflow from it (`gh workflow run suite-release.yml --ref dbdatakit/v<version>`). A rollback record (`/etc/dbdatakit/rollback/rollback.json`) written before this change has no `commit`, and the host refuses to read it: finish or roll back an upgrade in progress before you upgrade the host. The new command `dbdatakit release check [<folder>]` prints what a release's attestation names. A release built before this change, a dry run, a snapshot of another branch whose commit the machine does not list and a fork's release have no attestation the host trusts. What to do: install `openssl` on the machine before `install.sh --system`. A mirror or an offline folder named as `releases` in `host.yaml` also holds each release's `release.sigstore.json`. To run an image no release attests, pull it on the machine yourself (`docker pull <image>`) before the host starts it. See docs/host-service.md, "Signed releases".
+
 ## The host service can seal its master key to the machine's TPM
 
 - **New: `master_key: tpm` in `/etc/dbdatakit/host.yaml` keeps the host's master key sealed to the machine's TPM 2.0 with `systemd-creds`
@@ -1163,3 +1167,10 @@ into the files under it and it could crash. The new files take effect at the pro
   `reset --yes` is the way back when the key is lost on every instance and in the console: it removes what the lost key protected (on a Runner, the
   logins sent to the group; on a Gateway, also the sessions, the identity home's signing keys and the mask key) and the group's check value, so the
   next join gives the group a new key. What to do: send the logins and secrets again after a reset. docs/configuration.md, "The group keys".
+
+## Every service keeps its management audit in its state
+
+- **Changed: the Runner and the Workspace write their management audit to their state database**, in the `audit` module, as the
+  console and the Gateway already did. `management-audit.log` is no longer written or read, by these or by the Gateway: an earlier file is ignored, and its entries are not
+  in the new audit. The Workspace's state database gains the `audit` module when it starts. What to do: keep or delete the
+  old `management-audit.log` as you need; `state backup` now covers the audit of every service. docs/configuration.md, "Where each part keeps its audit".

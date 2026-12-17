@@ -54,11 +54,13 @@ jobs:
         run: |
           git fetch --quiet origin "+refs/heads/$COUNT_ON:refs/remotes/origin/$COUNT_ON" '+refs/heads/main:refs/remotes/origin/main' \
             '+refs/heads/backup/*:refs/remotes/origin/backup/*'
+      # The script prints how long each part took and stops itself after 7 minutes with an error naming the part it was in: a step the
+      # job's limit stops shows only "cancelled", with no word of where it was (docs/ci-lessons.md, "The status page").
       - name: Write the page
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          python3 -I scripts/status_page.py --base "$COUNT_ON" --out "$RUNNER_TEMP/STATUS.md"
+          python3 -I scripts/status_page.py --base "$COUNT_ON" --time-limit 420 --out "$RUNNER_TEMP/STATUS.md"
           cat "$RUNNER_TEMP/STATUS.md" >> "$GITHUB_STEP_SUMMARY"
       - name: Commit the page to the branch status
         env:

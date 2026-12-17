@@ -34,7 +34,7 @@ public sealed partial class ManagementTests
         var read = await GetJson(server, "/api/v1/host-names");
         Assert.Equal("data.example.invalid", (string)read["signInHost"]!);
         Assert.Equal("data.example.invalid", (string)read["defaultAppHost"]!);
-        Assert.Contains(new DbDataGateway.Server.State.StateAuditLog(app.Services.GetRequiredService<DbDataKit.State.StateDatabase>()).Read(50), e => e.Command == "host-names set");
+        Assert.Contains(DbDataKit.State.Api.StateAuditLog.Management(app.Services.GetRequiredService<DbDataKit.State.StateDatabase>(), DbDataGateway.Server.State.GatewayState.ServiceId).Read(50), e => e.Command == "host-names set");
     }
 
     [Fact]

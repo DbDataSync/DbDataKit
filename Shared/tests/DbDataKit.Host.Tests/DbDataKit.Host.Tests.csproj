@@ -10,6 +10,9 @@
     <ProjectReference Include="..\..\src\DbDataKit.Testing.Ports\DbDataKit.Testing.Ports.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <!-- Sigstore's own bundles the attestation tests check, and the suite's trust file -->
+    <None Include="attestations\**" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\dist\release-trust.json" Link="release-trust.json" CopyToOutputDirectory="PreserveNewest" />
     <!-- GatewayNetworkDockerTests builds the egress image from these, so a change to them runs this project's tests -->
     <None Include="..\..\..\dist\images\Dockerfile.egress" Visible="false" />
     <None Include="..\..\..\dist\images\egress\dbdatakit-egress" Visible="false" />

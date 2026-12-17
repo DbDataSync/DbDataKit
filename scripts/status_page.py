@@ -2,7 +2,7 @@
 """The status page: where every plan and subject stands, and how the backlog moves.
 
   python3 -I scripts/status_page.py [--root <checkout>] [--base dev] [--repo owner/name] [--days 7] [--no-retried] [--no-measures]
-                                    [--out STATUS.md]
+                                    [--time-limit <seconds>] [--out STATUS.md]
 
 It reads the checkout at `--root` (its HEAD and its `planning/`) and writes Markdown that GitHub draws, with Mermaid charts:
 
@@ -20,15 +20,21 @@ A task's status is the one scripts/plan_status.py gives, with merged meaning nam
 planning/: a task is opened on the day its row first appears in a subject and closed on the day the row leaves it. The rows of the first commit of
 planning/ are the backlog it started with, not tasks opened that day.
 
+It prints how long each part took to stderr. With `--time-limit`, a run that goes past it stops with exit code 1 and an error naming the part
+it was in, so a slow part fails the job by name before the job's own limit cancels it without a word.
+
 CI runs it on `dev` (.github/workflows/status.yml), with `main` fetched, and commits the page to the branch `status`. Standard library only.
 Design: docs/ci-lessons.md#the-status-page
 """
 import argparse
+import contextlib
 import datetime
 import os
 import re
+import signal
 import subprocess
 import sys
+import time
 import zipfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -39,6 +45,43 @@ import status_measures  # noqa: E402  (how the work goes)
 
 COLUMNS = ("merged", "ready", "in progress", "blocked", "not started", "unknown")
 UTC = datetime.timezone.utc
+
+
+class TimeLimit(Exception):
+    """The run went past its --time-limit. Not one of the errors a part of the page catches and reports on the page."""
+
+
+class Timer:
+    """Names the part of the run that is going, prints how long each part took, and with a limit in seconds stops the run in the part it
+    has reached: SIGALRM raises TimeLimit in the main thread, which ends a running git or gh command too (subprocess kills its child)."""
+
+    def __init__(self, limit=None, log=None):
+        self.limit, self.log, self.started, self.parts = limit, log or sys.stderr, time.monotonic(), []
+
+    @contextlib.contextmanager
+    def phase(self, name):
+        self.parts.append(name)
+        begun = time.monotonic()
+        try:
+            yield
+        finally:
+            print(f"status page: {' > '.join(self.parts)}: {time.monotonic() - begun:.1f} s", file=self.log, flush=True)
+            self.parts.pop()
+
+    def _expired(self, signum, frame):
+        raise TimeLimit(f"the status page ran past its limit of {self.limit:g} s, in: {' > '.join(self.parts) or 'the start'}")
+
+    def __enter__(self):
+        if self.limit:
+            self.previous = signal.signal(signal.SIGALRM, self._expired)
+            signal.setitimer(signal.ITIMER_REAL, self.limit)
+        return self
+
+    def __exit__(self, *exc):
+        if self.limit:
+            signal.setitimer(signal.ITIMER_REAL, 0)
+            signal.signal(signal.SIGALRM, self.previous)
+        return False
 
 
 def git(root, *args, check=True):
@@ -137,9 +180,10 @@ class Blobs:
         return data.decode("utf-8", errors="replace")
 
     def close(self):
+        # Output is closed before the wait: a run stopped in the middle of a read leaves git with output nobody reads.
         self.process.stdin.close()
-        self.process.wait()
         self.process.stdout.close()
+        self.process.wait()
 
 
 def planning_commits(root, ref="HEAD"):
@@ -163,14 +207,14 @@ def subject_blobs(root, sha):
     return files
 
 
-def fetch_missing(root, commits, blobs, remote="origin"):
+def fetch_missing(root, commits, blobs, remote="origin", path="planning"):
     """Fetches, in one request, the blobs of `blobs` that a partial clone lacks; returns how many. actions/checkout with sparse-checkout clones
-    with --filter=blob:none, and reading each old file would otherwise fetch it alone, one request per file. The commits' planning/ trees are
-    listed with --missing=print, which names a missing blob and does not fetch it."""
+    with --filter=blob:none, and reading each old file (or diffing a commit) would otherwise fetch it alone, one request per file or commit.
+    The commits' trees at `path` ("" for the whole tree) are listed with --missing=print, which names a missing blob and does not fetch it."""
     if not blobs:
         return 0
     env = {k: v for k, v in os.environ.items() if k not in plan_status.GIT_LOCATION}
-    trees = git(root, "rev-parse", *[f"{sha}:planning" for sha in commits]).split()
+    trees = git(root, "rev-parse", *[f"{sha}:{path}" if path else f"{sha}^{{tree}}" for sha in commits]).split()
     listed = subprocess.run(["git", "-C", root, "rev-list", "--objects", "--missing=print", "--stdin"], input="\n".join(sorted(set(trees))) + "\n",
                             capture_output=True, text=True, env=env, check=True).stdout
     missing = sorted({line[1:].strip() for line in listed.splitlines() if line.startswith("?")} & set(blobs))
@@ -266,7 +310,7 @@ def retried_section(repo, days, now, fetch=None):
     return promotion.retried_markdown(rows, count, days)[2:]
 
 
-def measures_section(root, now, repo, get=None, remote="origin", top=None):
+def measures_section(root, now, repo, get=None, remote="origin", top=None, phase=status_measures.no_phase):
     blobs, cache = Blobs(root), {}
 
     def read(sha):
@@ -275,28 +319,35 @@ def measures_section(root, now, repo, get=None, remote="origin", top=None):
         return cache[sha]
 
     try:
-        return status_measures.section(root, now, mermaid_xy, read, fetch=lambda commits, wanted: fetch_missing(root, commits, wanted, remote),
-                                       repo=repo, get=get, main_ref=f"refs/remotes/{remote}/main", top=top)
+        return status_measures.section(root, now, mermaid_xy, read,
+                                       fetch=lambda commits, wanted, path="planning": fetch_missing(root, commits, wanted, remote, path),
+                                       repo=repo, get=get, main_ref=f"refs/remotes/{remote}/main", top=top, phase=phase)
     finally:
         blobs.close()
 
 
-def page(root, base="dev", remote="origin", repo="", days=7, now=None, retried=True, fetch_retried=None, measures=True, get_api=None):
-    """The Markdown of the status page of the checkout at root."""
+def page(root, base="dev", remote="origin", repo="", days=7, now=None, retried=True, fetch_retried=None, measures=True, get_api=None,
+         phase=status_measures.no_phase):
+    """The Markdown of the status page of the checkout at root. `phase(name)` is entered around each part (Timer.phase)."""
     now = now or datetime.datetime.now(UTC)
-    sha = git(root, "rev-parse", "HEAD").strip()
-    committed = datetime.datetime.fromtimestamp(int(git(root, "log", "-1", "--format=%ct", "HEAD").strip()), UTC)
-    subjects = subjects_now(root)
-    all_ids = [i for _, _, ids, _ in subjects for i in ids]
-    status = task_statuses(root, all_ids, base, remote)
-    plans = plans_now(root)
-    plan_status_of = {}
-    for _, _, ids in plans:
-        plan_status_of.update(task_statuses(root, ids, base, remote))
-    proposals = sum(len(p) for *_, p in subjects)
-    totals = _counts(status.values())
+    with phase("subjects and task statuses"):
+        sha = git(root, "rev-parse", "HEAD").strip()
+        committed = datetime.datetime.fromtimestamp(int(git(root, "log", "-1", "--format=%ct", "HEAD").strip()), UTC)
+        subjects = subjects_now(root)
+        all_ids = [i for _, _, ids, _ in subjects for i in ids]
+        status = task_statuses(root, all_ids, base, remote)
+        plans = plans_now(root)
+        plan_status_of = {}
+        for _, _, ids in plans:
+            plan_status_of.update(task_statuses(root, ids, base, remote))
+        proposals = sum(len(p) for *_, p in subjects)
+        totals = _counts(status.values())
     top = []
-    measured = measures_section(root, now, repo, get_api, remote, top) if measures else ["Not read in this run."]
+    if measures:
+        with phase("how the work goes"):
+            measured = measures_section(root, now, repo, get_api, remote, top, phase)
+    else:
+        measured = ["Not read in this run."]
 
     stamp = "%Y-%m-%d %H:%M UTC"
     lines = ["# Status", "",
@@ -334,11 +385,13 @@ def page(root, base="dev", remote="origin", repo="", days=7, now=None, retried=T
               "A task is opened on the day its row first appears in a subject and closed on the day it leaves it (merged, moved to another subject "
               "under a new id, or dropped). The rows of the first commit of `planning/` are the backlog it started with. Read from the first-parent "
               f"history of `{base}`, by the day each commit landed.", ""]
-    lines += trend_markdown(daily(tasks_at(root, planning_commits(root)), now.date()))
+    with phase("trend"):
+        lines += trend_markdown(daily(tasks_at(root, planning_commits(root)), now.date()))
     lines += ["", "## How the work goes", ""] + measured
     lines += ["", f"## Tests retried in the last {days} days", ""]
     if retried:
-        lines += retried_section(repo, days, now, fetch_retried)
+        with phase("tests retried"):
+            lines += retried_section(repo, days, now, fetch_retried)
     else:
         lines.append("Not read in this run.")
     return "\n".join(lines) + "\n"
@@ -352,10 +405,16 @@ def main(argv=None):
     parser.add_argument("--days", type=int, default=7)
     parser.add_argument("--no-retried", action="store_true", help="do not read the retry reports")
     parser.add_argument("--no-measures", action="store_true", help="leave out the section How the work goes")
+    parser.add_argument("--time-limit", type=float, help="seconds: past them, stop with an error naming the part the run was in")
     parser.add_argument("--out", help="the file to write (default: print)")
     args = parser.parse_args(argv)
-    text = page(os.path.abspath(args.root), base=args.base, repo=args.repo, days=args.days, retried=not args.no_retried,
-                measures=not args.no_measures)
+    try:
+        with Timer(args.time_limit) as timer:
+            text = page(os.path.abspath(args.root), base=args.base, repo=args.repo, days=args.days, retried=not args.no_retried,
+                        measures=not args.no_measures, phase=timer.phase)
+    except TimeLimit as error:
+        print(f"::error::{error}. Find what that part does that takes long (docs/ci-lessons.md, \"The status page\").", file=sys.stderr)
+        return 1
     if args.out:
         with open(args.out, "w", encoding="utf-8") as f:
             f.write(text)

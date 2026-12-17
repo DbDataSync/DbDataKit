@@ -12,24 +12,33 @@ export type HostServiceRow = {
   containerState: string | null
   health: string | null
   problem: string | null
+  /** for a running service whose image no release the host holds attests, `unreleased <service> build`; else null */
+  build?: string | null
 }
 
 /** A service's image before an upgrade and after it. */
 export type HostImageChange = { service: string; before: string | null; after: string | null }
 
+/** A commit a release was built from, with its page on GitHub. */
+export type HostCommit = { commit: string; commitUrl: string | null }
+
 /** Where the host's upgrades stand, as `GET /api/host/services` gives them. */
 export type HostUpgradeData = {
+  /** the release the services run and the commit it was built from; null when no release the host holds names every image */
+  release?: { version: string; commit: string | null; commitUrl: string | null; byListedCommit: boolean } | null
+  /** whom the host trusts a release of: the workflow on its refs, and the further commits the machine lists (trusted_release_commits) */
+  trust?: { signer: string | null; commits: HostCommit[] } | null
   /** whether the console may ask the host for an upgrade, a rollback or a finish; `why` says why not */
   allowed: boolean
   why: string | null
   /** the way back the host keeps of its last upgrade */
-  wayBack: { release: string; taken: string; state: string | null; images: HostImageChange[] } | null
+  wayBack: { release: string; taken: string; state: string | null; images: HostImageChange[]; commit?: string | null; commitUrl?: string | null } | null
   wayBackProblem: string | null
   /** the work the host runs now: release (an upgrade), rollback or finish */
-  running: { action: string; version: string; since: string } | null
+  running: { action: string; version: string; since: string; commit?: string | null; commitUrl?: string | null } | null
   /** how the last work the console asked for ended since the host started; `problem` is null when it went through, and `note` is what the host
    * says of work that went through, such as why the state container kept its image */
-  last: { action: string; version: string; finished: string; problem: string | null; note?: string | null } | null
+  last: { action: string; version: string; finished: string; problem: string | null; note?: string | null; commit?: string | null; commitUrl?: string | null } | null
 }
 
 export type HostServicesData = { underHost: boolean; problem: string | null; services: HostServiceRow[]; upgrade?: HostUpgradeData | null; upgradeProblem?: string | null }
@@ -72,7 +81,10 @@ export function HostServicesView({ data }: { data: HostServicesData | undefined 
               <tr key={s.service} data-testid="host-service" data-service={s.service} data-status={s.status}>
                 <td>{s.service}</td>
                 <td className="mono" title={s.image ?? undefined} data-testid="host-service-digest">{s.digest ?? s.image ?? 'unknown'}</td>
-                <td className={STATUS_CLASS[s.status] ?? ''} data-testid="host-service-status">{s.status}</td>
+                <td className={STATUS_CLASS[s.status] ?? ''} data-testid="host-service-status">
+                  {s.status}
+                  {s.build && <> <span className="badge" data-testid="host-service-build" title="No release this host holds attests the image: it was built or pulled on the machine.">{s.build}</span></>}
+                </td>
                 <td className={s.problem ? 'error' : ''} data-testid="host-service-checks">{checkWords(s)}</td>
               </tr>
             ))}
@@ -91,6 +103,13 @@ export function workWords(action: string, version: string): string {
 }
 
 const when = (at: string) => at.replace('T', ' ').slice(0, 16) + ' UTC'
+
+/** A commit, shortened, as a link to its page on GitHub; nothing when the host named none. */
+export function CommitLink({ commit, url }: { commit?: string | null; url?: string | null }) {
+  if (!commit) return null
+  const short = commit.slice(0, 12)
+  return <> (commit {url ? <a href={url} target="_blank" rel="noreferrer" className="mono" data-testid="host-commit">{short}</a> : <span className="mono">{short}</span>})</>
+}
 
 export type HostUpgradeActions = {
   upgrade: (version: string) => void
@@ -114,10 +133,26 @@ export function HostUpgradeView({ data, actions }: { data: HostServicesData | un
   return (
     <div data-testid="host-upgrade" style={{ marginTop: 16 }}>
       <h3>Upgrades</h3>
-      {u.running && <div className="hint" data-testid="host-upgrade-running">The host runs {workWords(u.running.action, u.running.version)}, since {when(u.running.since)}. The console stops for a moment while its container is made again.</div>}
+      {u.release !== undefined && (
+        <p data-testid="host-release">
+          {u.release
+            ? <>The services run release {u.release.version}<CommitLink commit={u.release.commit} url={u.release.commitUrl} />{u.release.byListedCommit ? ', which this machine trusts because its settings list that commit' : ''}.</>
+            : 'No release this host holds names every image the services run.'}
+        </p>
+      )}
+      {u.trust && u.trust.commits.length > 0 && (
+        <p className="banner" data-testid="host-trust">
+          Besides {u.trust.signer ?? 'the suite\'s release workflow'}, this machine trusts releases built at {u.trust.commits.map((c, i) => (
+            <span key={c.commit}>{i > 0 ? ', ' : ''}{c.commitUrl ? <a href={c.commitUrl} target="_blank" rel="noreferrer" className="mono">{c.commit.slice(0, 12)}</a> : <span className="mono">{c.commit.slice(0, 12)}</span>}</span>
+          ))} from any branch (trusted_release_commits in its settings).
+        </p>
+      )}
+      {u.running && <div className="hint" data-testid="host-upgrade-running">The host runs {workWords(u.running.action, u.running.version)}<CommitLink commit={u.running.commit} url={u.running.commitUrl} />, since {when(u.running.since)}. The console stops for a moment while its container is made again.</div>}
       {u.last && (
         <div className={u.last.problem ? 'error' : 'ok'} data-testid="host-upgrade-last" data-outcome={u.last.problem ? 'failed' : 'ok'}>
-          {u.last.problem ? `The host could not run ${workWords(u.last.action, u.last.version)}: ${u.last.problem}` : `The host ran ${workWords(u.last.action, u.last.version)} at ${when(u.last.finished)}.`}
+          {u.last.problem
+            ? <>The host could not run {workWords(u.last.action, u.last.version)}<CommitLink commit={u.last.commit} url={u.last.commitUrl} />: {u.last.problem}</>
+            : <>The host ran {workWords(u.last.action, u.last.version)}<CommitLink commit={u.last.commit} url={u.last.commitUrl} /> at {when(u.last.finished)}.</>}
         </div>
       )}
       {u.last && !u.last.problem && u.last.note && <div className="banner" data-testid="host-upgrade-note">{u.last.note}</div>}
@@ -125,7 +160,7 @@ export function HostUpgradeView({ data, actions }: { data: HostServicesData | un
       {u.wayBack ? (
         <div data-testid="host-upgrade-wayback">
           <p>
-            The host keeps the way back of the upgrade to release {u.wayBack.release}, taken at {when(u.wayBack.taken)}: the state database as it was
+            The host keeps the way back of the upgrade to release {u.wayBack.release}<CommitLink commit={u.wayBack.commit} url={u.wayBack.commitUrl} />, taken at {when(u.wayBack.taken)}: the state database as it was
             {u.wayBack.state ? <> (<span className="mono">{u.wayBack.state}</span>)</> : null}, the services' host folders and the images they ran. A rollback puts them back, and
             what the services wrote since the upgrade is lost. Keeping the upgrade drops the way back.
           </p>

@@ -289,7 +289,7 @@ public sealed class FeedsModuleTests : IAsyncLifetime
         await OkAsync(basic);
         Assert.Equal(HttpStatusCode.Unauthorized, (await CallAsync(HttpMethod.Get, path, "wrong", basicUser: "ada@example.invalid")).StatusCode);
 
-        var entries = new DbDataGateway.Server.State.StateAuditLog(Get<StateDatabase>()).Read(50).Where(e => e.Command == "feed.run").ToList();
+        var entries = DbDataKit.State.Api.StateAuditLog.Management(Get<StateDatabase>(), DbDataGateway.Server.State.GatewayState.ServiceId).Read(50).Where(e => e.Command == "feed.run").ToList();
         var entry = Assert.Single(entries);
         Assert.Equal($"{Model}/revenue_in_quarter", entry.Target);
         Assert.Contains("parameters: quarter", entry.Outcome);

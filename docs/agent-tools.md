@@ -268,7 +268,7 @@ Example: Ana's agent calls `package_publish_on_runner_east` to publish a package
 approves it, the console sends it to the Runner as Ana, and the Runner publishes the package if Ana holds the role the operation needs there.
 
 Example: Ana's agent, connected through her MCP client `claude-desktop`, writes `models/regions.yaml` with `file_write_on_workspace`, and Ana
-approves it. The Workspace's `management-audit.log` then has an entry `file.write` by Ana, with `MCP client 'claude-desktop'` in its details.
+approves it. The Workspace's management audit then has an entry `file.write` by Ana, with `MCP client 'claude-desktop'` in its details.
 When Ana asks the console's chat, answered by the model provider `claude-prod`, to write the same file and approves it, the entry has
 `built-in agent on 'claude-prod'` in its details. When Ana saves the file on the Workspace's Files screen, its entry names neither.
 
@@ -491,7 +491,7 @@ from the console, after a person approves its statements, and the tool's error s
 starting after the line its `after` input names. Example: an agent reads a run of 1,000 log lines with five calls of `run_show_on_plant`, each with
 `after` set to the id of the last line it read.
 
-The Runner records each call in its management audit (`management-audit.log`) as yours, with the agent's MCP client in the entry's details. A run
+The Runner records each call in its management audit, in its state database, as yours, with the agent's MCP client in the entry's details. A run
 started with `task_run` is also in the Runner's own audit of runs, as any run started by a person is.
 
 Example: Ana asks her agent to publish `hello` to `dev` and run its task `greet`. The agent calls `package_publish_on_plant`, which waits in Ana's

@@ -100,6 +100,9 @@ public sealed class RunnerHarness : IAsyncDisposable
 
     public AuditLog Audit => new(State, RunnerState.ServiceId);
 
+    /// <summary>The Runner's management audit in its state: each operation's call and each upgrade call, as the server recorded it.</summary>
+    public IReadOnlyList<DbDataKit.Web.Trust.AuditEntry> ManagementAudit(int limit = 100) => DbDataKit.State.Api.StateAuditLog.Management(State, RunnerState.ServiceId).Read(limit);
+
     /// <summary>Puts the sample package into the runner's state, as <c>package install</c> does.</summary>
     public PackageInstalled Install(params PackageTask[] tasks)
     {
