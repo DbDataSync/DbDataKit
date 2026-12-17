@@ -1,7 +1,7 @@
 # Copy this folder to <data directory>/config (%ProgramData%\DbDataKit\gateway\config by default) and keep the parts you need.
 # Settings can also come from environment variables (DBDATAKIT_Gateway__FlightSql__Listen=https://0.0.0.0:9000) or the command line (--Gateway:FlightSql:Listen=https://0.0.0.0:9000).
 #
-# Configuration schema version (optional; absent means 1). 2 makes each data source's classifier default to "strict" instead of "warn".
+# Configuration schema version (optional; absent means 2, the only version this release reads; any other version stops the start).
 # Keys are case-insensitive. A misspelt or unknown key stops the service at startup with exit code 2
 # (check a folder with: dbdatakit-gateway config check --file <this folder>).
 schemaVersion: 2
