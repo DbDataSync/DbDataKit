@@ -39,11 +39,11 @@ public sealed class GatewayOptions
     public bool LogDriverErrors { get; set; } = true;
 
     /// <summary>
-    /// Version of the configuration schema this file was written for ("SchemaVersion", optional; absent means 1). Version 2 changes defaults only
-    /// (the statement <c>Classifier</c> defaults to <c>strict</c> instead of <c>warn</c>); see the README. Set by the loader, not bound as a property.
+    /// Version of the configuration schema ("SchemaVersion", optional; absent means <see cref="GatewayConfig.LatestSchemaVersion"/>, and any other version is refused).
+    /// Set by the loader, not bound as a property.
     /// </summary>
     [ConfigIgnore]
-    public int SchemaVersion { get; set; } = 1;
+    public int SchemaVersion { get; set; } = GatewayConfig.LatestSchemaVersion;
 
     /// <summary>
     /// This server's identity for the consoles that manage it (plan 13, P03): made the first time <c>server pair</c> runs and written to <c>server.yaml</c>; every token a console sends names it as its audience.
@@ -752,10 +752,10 @@ public sealed class DataSourceOptions
 
     /// <summary>
     /// What to do with statement text on a read-only source (AllowWrites=false) that is not a single plain SELECT or that uses a
-    /// deny-listed function or statement (OPENROWSET, xp_*, read_csv, COPY, ATTACH, ...): "warn" (default) logs the would-be refusal,
-    /// "strict" refuses it with PermissionDenied, "off" skips the check. Defence in depth only; use a read-only database login.
+    /// deny-listed function or statement (OPENROWSET, xp_*, read_csv, COPY, ATTACH, ...): "strict" (default) refuses it with
+    /// PermissionDenied, "warn" logs the would-be refusal and runs it, "off" skips the check. Defence in depth only; use a read-only database login.
     /// </summary>
-    public ClassifierMode Classifier { get; set; } = ClassifierMode.Warn;
+    public ClassifierMode Classifier { get; set; } = ClassifierMode.Strict;
 
     /// <summary>
     /// How catalog metadata is read: "auto" (the ODBC catalog API for ODBC sources, INFORMATION_SCHEMA otherwise),

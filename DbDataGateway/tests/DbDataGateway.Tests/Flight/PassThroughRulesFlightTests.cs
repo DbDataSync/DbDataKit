@@ -128,6 +128,7 @@ public sealed class PassThroughRulesFlightTests : IAsyncLifetime
             ["Gateway:DataSources:warehouse:AllowWrites"] = "true",
             ["Gateway:DataSources:plain:Provider"] = EngineNames.DuckDb,
             ["Gateway:DataSources:plain:ConnectionString"] = $"Data Source={plain}",
+            ["Gateway:DataSources:plain:Classifier"] = "warn",   // the statement classifier would refuse EXEC on its own; this source shows what rules add
             ["Gateway:Semantic:Models:0:Catalog"] = catalog,
             ["Gateway:Semantic:Models:0:Sources:warehouse"] = "warehouse",
         };

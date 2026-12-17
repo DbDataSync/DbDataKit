@@ -54,13 +54,13 @@ public sealed class GatewayFixture : IAsyncLifetime
             ["Gateway:Management:Enabled"] = "false",   // the management API is https only and on by default (plan 33 D15); not the subject here
             ["Gateway:DataDirectory"] = _dir,
             ["Gateway:Compression:Mode"] = "None",
-            // Explicit schema 1: these tests exercise its defaults (Classifier warn).
-            ["Gateway:SchemaVersion"] = "1",
             ["Gateway:DataSources:duck:Provider"] = EngineNames.DuckDb,
             ["Gateway:DataSources:duck:ConnectionString"] = $"Data Source={DuckDbPath}",
             ["Gateway:DataSources:duck:AllowWrites"] = "true",
+            ["Gateway:DataSources:duck:Classifier"] = "warn",
             ["Gateway:DataSources:duck_ro:Provider"] = EngineNames.DuckDb,
             ["Gateway:DataSources:duck_ro:ConnectionString"] = $"Data Source={DuckDbPath}",
+            ["Gateway:DataSources:duck_ro:Classifier"] = "warn",
             ["Gateway:DataSources:duck_strict:Provider"] = EngineNames.DuckDb,
             ["Gateway:DataSources:duck_strict:ConnectionString"] = $"Data Source={DuckDbPath}",
             ["Gateway:DataSources:duck_strict:Classifier"] = "strict",
@@ -73,6 +73,7 @@ public sealed class GatewayFixture : IAsyncLifetime
             ["Gateway:DataSources:duck_lake:AllowedDirectories:0"] = LakeDirectory,
             ["Gateway:DataSources:other:Provider"] = EngineNames.DuckDb,
             ["Gateway:DataSources:other:ConnectionString"] = "Data Source=:memory:",
+            ["Gateway:DataSources:other:Classifier"] = "warn",
         };
         HomeSeed.Open(settings, ["duck", "duck_ro", "duck_strict", "duck_off", "duck_lake"], defaultSource: "duck");
 
