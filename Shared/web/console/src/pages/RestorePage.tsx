@@ -28,6 +28,9 @@ const NOTES: Record<RestoreArea, string> = {
 
 const NOT_REPORTED = 'not reported yet'
 
+/** A card of one server or one kind: the page's small text, with room around it. */
+const CARD = { marginBottom: 16, padding: '10px 14px', fontSize: 12, lineHeight: 1.5 } as const
+
 /** A line of text with `code` spans drawn as code. */
 function Line({ text }: { text: string }) {
   return <>{codeSpans(text).map((p, i) => (p.code ? <code key={i}>{p.text}</code> : <Fragment key={i}>{p.text}</Fragment>))}</>
@@ -90,7 +93,7 @@ function Bootstrap({ answer }: { answer: RecoveryAnswer }) {
         const report = server.report
         const host = report?.host ? { ...report.host, services: report.host.services.filter((s) => s.service === report.service || report.host!.services.length === 1) } : null
         return (
-          <div key={addressOf(server)} className="card" style={{ marginBottom: 16 }} data-testid="restore-bootstrap" data-server={addressOf(server)}>
+          <div key={addressOf(server)} className="card" style={CARD} data-testid="restore-bootstrap" data-server={addressOf(server)}>
             <div className="card-title"><ServerName server={server} /></div>
             {!report && <div className="empty">{server.problem ?? 'No report.'}</div>}
             {report && (
@@ -111,7 +114,7 @@ function Bootstrap({ answer }: { answer: RecoveryAnswer }) {
                 <div className="card-title sm">The host's report (dbdatakit config show {report.service})</div>
                 {hostReportSections(host).map((section) => (
                   <div key={section.heading} data-testid="restore-host-section" data-heading={section.heading}>
-                    <div className="mono" style={{ fontWeight: 600, marginTop: 6 }}>{section.heading}</div>
+                    <div className="mono" style={{ fontWeight: 600, marginTop: 6, fontSize: 12 }}>{section.heading}</div>
                     {section.lines.map(([k, v]) => (
                       <div key={k} className="row mono" style={{ gap: 8, fontSize: 12 }}><span style={{ minWidth: 190, color: 'var(--ink-7)' }}>{k}</span><span style={{ wordBreak: 'break-all' }}>{v}</span></div>
                     ))}
@@ -158,7 +161,7 @@ function Configuration({ answer }: { answer: RecoveryAnswer }) {
                 <span>{entries.length === 1 ? entries[0].server.name : `${entries.length} servers`}</span>
               </button>
               {expanded && (
-                <div style={{ padding: '6px 14px 12px 28px' }} data-testid="restore-config-entries">
+                <div style={{ padding: '6px 14px 12px 28px', fontSize: 12 }} data-testid="restore-config-entries">
                   <div className="hint" style={{ marginBottom: 6 }}>Backed up by: <Prose text={kind.backed_up_by} /></div>
                   {entries.map(({ server, config }) => (
                     <div key={`${addressOf(server)}-${config.name}`} className="row" style={{ gap: 14, alignItems: 'flex-start', marginBottom: 6 }} data-testid="restore-config-entry" data-server={addressOf(server)}>
@@ -185,7 +188,7 @@ function ServerConfiguration({ answer, server }: { answer: RecoveryAnswer; serve
   const kinds = new Map(answer.catalog.configuration.map((k) => [k.id, k]))
   const configs = configRollup({ ...answer, servers: [server] }).flatMap((r) => r.entries.map((e) => ({ kind: r.kind, config: e.config })))
   return (
-    <div className="card" data-testid="restore-config-detail" data-server={addressOf(server)}>
+    <div className="card" style={CARD} data-testid="restore-config-detail" data-server={addressOf(server)}>
       <div className="card-title"><ServerName server={server} /></div>
       {server.report?.machine && <div className="hint">On the machine {server.report.machine}.</div>}
       {configs.length === 0 && <div className="empty">{server.problem ?? 'It reported no configuration.'}</div>}
@@ -214,7 +217,7 @@ function Keys({ answer }: { answer: RecoveryAnswer }) {
     <>
       {kinds.map((kind) => (
         <div key={kind.id} className="card flush" style={{ marginBottom: 16 }} data-testid="restore-key-kind" data-kind={kind.id}>
-          <div style={{ padding: '10px 14px' }}>
+          <div style={{ padding: '10px 14px', fontSize: 12, lineHeight: 1.5 }}>
             <div className="card-title">{kind.title}</div>
             <div className="hint"><strong>Protects: </strong><Prose text={kind.protects} /></div>
             <div style={{ marginTop: 6 }} data-testid="restore-key-lost"><strong>If it is lost: </strong><Prose text={kind.lost} /></div>
@@ -234,8 +237,8 @@ function Keys({ answer }: { answer: RecoveryAnswer }) {
               <span className="wrap">{row.key.protection ?? '–'}{row.key.covered === false && <div className="hint warn">no backup covers it</div>}</span>
               <span data-testid="restore-key-rotated">{row.key.rotated ? when(row.key.rotated) : row.key.kind === 'host-master-key' ? NOT_REPORTED : '–'}</span>
               <span data-testid="restore-key-expires">
-                {row.key.expires ? when(row.key.expires) : '–'}
-                {expiryText[row.expiry] && <div className={`hint ${row.expiry === 'ok' || row.expiry === 'never' ? '' : 'warn'}`}>{expiryText[row.expiry]}</div>}
+                {row.key.expires ? when(row.key.expires) : expiryText.never}
+                {row.key.expires && expiryText[row.expiry] && <div className="hint warn">{expiryText[row.expiry]}</div>}
               </span>
             </div>
           ))}
