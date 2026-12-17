@@ -17,6 +17,9 @@ public static class ConsoleGroupKeyRing
 
     public static SecretName NameFor(string groupId) => new("server", "group-key", groupId);
 
+    /// <summary>What the name of every group's key starts with: <c>dbdatakit:server:group-key:</c>.</summary>
+    public static readonly string KeyPrefix = NameFor("g").ToString()[..^1];
+
     /// <summary>
     /// The group's key: the one the console keeps; when it keeps none, <paramref name="offered"/> (the key the group already holds, sent by its instance), else a new one.
     /// The key is kept before it is returned.
