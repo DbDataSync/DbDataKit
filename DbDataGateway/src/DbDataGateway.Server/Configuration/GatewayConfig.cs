@@ -43,8 +43,8 @@ public sealed class GatewayConfigLoad(GatewayOptions? value, IReadOnlyList<Confi
 }
 
 /// <summary>
-/// Strict loading of the "Gateway" configuration section (plan 09, C4). The stock configuration system (appsettings.json, environment variables,
-/// command line) stays the source of values, so every existing file and override keeps working; the effective values are then bound with the shared
+/// Strict loading of the "Gateway" configuration section (plan 09, C4). The configuration system (the files of the <c>config</c> folder, environment
+/// variables, command line) is the source of values; the effective values are then bound with the shared
 /// strict <see cref="ConfigBinder"/> (unknown keys with a suggestion, typed errors with the key path) and checked by <see cref="GatewayConfigValidator"/>.
 /// Keys are matched case-insensitively and written PascalCase, as before.
 /// </summary>
@@ -170,7 +170,7 @@ public static class GatewayConfig
         return load;
     }
 
-    /// <summary>One line per problem: <c>error DBP-104 Gateway:FlightSql:Listen:Prot (appsettings.json:7:15): message (how to fix)</c>. Contains keys and positions, never values of secrets.</summary>
+    /// <summary>One line per problem: <c>error DBP-104 Gateway:FlightSql:Listen:Prot (server.yaml:7:15): message (how to fix)</c>. Contains keys and positions, never values of secrets.</summary>
     public static string Format(IEnumerable<ConfigDiagnostic> diagnostics, bool includeWarnings = true)
     {
         var list = diagnostics.Where(d => includeWarnings || d.Severity == ConfigSeverity.Error).ToList();

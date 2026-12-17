@@ -45,9 +45,11 @@ public static class GatewayHost
                 // A Windows service starts in System32; settings and the worker are found relative to the executable.
                 ContentRootPath = AppContext.BaseDirectory,
             });
-            // The settings live in the data directory's config folder (Configuration/GatewayConfigFile.cs). The file of earlier releases and the folder's git repository of earlier releases are refused.
+            // The settings live in the data directory's config folder (Configuration/GatewayConfigFile.cs), the variables and the command line: the framework's
+            // own JSON settings files beside the executable are not read, so a file there cannot change the Gateway
+            foreach (var json in builder.Configuration.Sources.OfType<Microsoft.Extensions.Configuration.Json.JsonConfigurationSource>().ToList()) builder.Configuration.Sources.Remove(json);
             var dataDirectory = GatewayConfigFile.ResolveDataDirectory(args);
-            if (GatewayConfigFile.LegacyFileMessage(dataDirectory) is { } legacy) throw new GatewayConfigException(legacy, []);
+            // a configuration folder an earlier release made a git repository of is refused, naming its .git folder
             if (GatewayConfigFile.EarlierRepositoryMessage(dataDirectory) is { } repository) throw new GatewayConfigException(repository, []);
             GatewayConfigFile.AddDataDirectory(builder.Configuration, dataDirectory, args);
         }
@@ -55,7 +57,7 @@ public static class GatewayHost
         {
             throw new GatewayConfigException(DescribeLoadFailure(ex), []);
         }
-        // Quieter defaults for the framework's chattiest categories, unless the settings say otherwise (they used to be shipped in appsettings.json).
+        // Quieter defaults for the framework's chattiest categories, unless the settings say otherwise.
         foreach (var (category, level) in new[] { ("Microsoft.AspNetCore", LogLevel.Warning), ("Grpc", LogLevel.Warning) })
             if (builder.Configuration[$"Logging:LogLevel:{category}"] is null) builder.Logging.AddFilter(category, level);
         return builder;

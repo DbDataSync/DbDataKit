@@ -127,30 +127,13 @@ public sealed class ConfigStartupTests
         Assert.Null(GatewayConfigFile.EarlierRepositoryMessage(dir));
     }
 
-    [Theory]
-    [InlineData("data")]
-    [InlineData("config")]
-    public void An_appsettings_json_from_an_earlier_release_is_refused_naming_the_file_and_what_replaces_it(string where)
-    {
-        string dir = NewDataDirectory(null);
-        string folder = where == "data" ? dir : GatewayConfigFile.DirectoryIn(dir);
-        Directory.CreateDirectory(folder);
-        string old = Path.Combine(folder, "appsettings.json");
-        File.WriteAllText(old, """{ "Gateway": { "Listen": { "Port": 1234 } } }""");
-
-        var ex = Assert.Throws<GatewayConfigException>(() => TestGateway.Build([$"--Gateway:DataDirectory={dir}", "--Gateway:FlightSql:Listen=http://127.0.0.1:0", "--Gateway:Tls:Mode=None", "--Gateway:Management:Enabled=false"]));
-        Assert.Contains(old, ex.Message);
-        Assert.Contains("server.yaml", ex.Message);
-        Assert.Contains("no longer read", ex.Message);
-    }
-
     [Fact]
-    public async Task Startup_without_an_appsettings_json_is_unaffected_and_the_file_beside_the_executable_is_not_read()
+    public async Task The_settings_come_from_the_config_folder_the_variables_and_the_command_line_and_no_json_file_of_the_framework()
     {
         string dir = NewDataDirectory(FileSettings);
         await using var app = TestGateway.Build([$"--Gateway:DataDirectory={dir}", "--Gateway:FlightSql:Listen=http://127.0.0.1:0"]);
         Assert.Equal(TlsMode.None, app.Services.GetRequiredService<IOptionsMonitor<GatewayOptions>>().CurrentValue.Tls.Mode);
-        Assert.Null(GatewayConfigFile.LegacyFileMessage(dir, baseDirectory: dir));
+        Assert.Empty(GatewayHost.CreateBuilder([$"--Gateway:DataDirectory={dir}"]).Configuration.Sources.OfType<Microsoft.Extensions.Configuration.Json.JsonConfigurationSource>());
     }
 
     [Fact]

@@ -172,7 +172,8 @@ class FixtureHistory(unittest.TestCase):
         blobs = status_page.Blobs(root)
         try:
             return "\n".join(status_measures.section(root, NOW, status_page.mermaid_xy, blobs.read, repo="o/r", get=self.api(broken),
-                                                     fetch=lambda commits, wanted: status_page.fetch_missing(root, commits, wanted)))
+                                                     fetch=lambda commits, wanted, path="planning":
+                                                     status_page.fetch_missing(root, commits, wanted, path=path)))
         finally:
             blobs.close()
 
@@ -233,7 +234,17 @@ class FixtureHistory(unittest.TestCase):
         partial = os.path.join(self.tmp.name, "partial")
         run_git(self.tmp.name, "clone", "-q", "--filter=blob:none", "--no-checkout", "file://" + self.root, partial)
         run_git(partial, "update-ref", "refs/remotes/origin/main", "HEAD")
+        run_git(partial, "config", "gc.auto", "0")
+        packs = os.path.join(partial, ".git", "objects", "pack")
+
+        def fetches():
+            return len([name for name in os.listdir(packs) if name.endswith(".promisor")])
+
+        before = fetches()
         self.assertEqual(self.section(), self.section(root=partial))
+        # One request each for the old subject files, the old lists of flaky tests and the files of the "Flaky test:" commits; a file read
+        # or a commit diffed alone would add a request of its own, which on the real history took longer than the job's limit.
+        self.assertLessEqual(fetches() - before, 3)
 
     def test_without_the_api_the_git_measures_still_show(self):
         self.build()

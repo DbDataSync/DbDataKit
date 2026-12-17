@@ -7,7 +7,7 @@ namespace DbDataGateway.Server.Configuration;
 /// Where the gateway's own settings live (plan 13, P01): the <c>config</c> directory inside the data directory (<c>%ProgramData%\DbDataKit\gateway</c> by default), so replacing the
 /// program files never touches them, and a git repository can track it. <c>server.yaml</c> holds the server's settings, <c>gateway/</c> the client authentication, <c>connections/</c> one
 /// data source per file (see <see cref="GatewayConfigDirectorySource"/>). Environment variables and the command line override the files. Nothing is shipped in the data directory: defaults
-/// are in <see cref="GatewayOptions"/>, and <c>config.example/</c> beside the executable shows every option. An <c>appsettings.json</c> from an earlier release is refused, never read.
+/// are in <see cref="GatewayOptions"/>, and <c>config.example/</c> beside the executable shows every option.
 /// </summary>
 public static class GatewayConfigFile
 {
@@ -16,9 +16,6 @@ public static class GatewayConfigFile
 
     public const string DirectoryName = "config";
     public const string ServerFileName = "server.yaml";
-
-    /// <summary>The settings file of earlier releases; finding one stops the server with a message that names it.</summary>
-    public const string LegacyFileName = "appsettings.json";
 
     /// <summary>What the server writes at its first start on a data directory with no <c>config</c> folder: only the opt-in to the current defaults.</summary>
     public const string Starter = "schemaVersion: 2\n";
@@ -99,22 +96,6 @@ public static class GatewayConfigFile
             if (variable.Key is not string name) continue;
             if (!string.Equals(name, EnvironmentPrefix + key, StringComparison.OrdinalIgnoreCase) && !string.Equals(name, key, StringComparison.OrdinalIgnoreCase)) continue;
             if (string.Equals((variable.Value as string)?.Trim(), "true", StringComparison.OrdinalIgnoreCase)) return name;
-        }
-        return null;
-    }
-
-    /// <summary>
-    /// The message for an <c>appsettings.json</c> left from an earlier release (in the data directory, its <c>config</c> directory, or beside the executable), or null when there is none.
-    /// This is a clean break: the file is not read and not converted, so the server stops until its settings are written as <c>server.yaml</c>.
-    /// </summary>
-    public static string? LegacyFileMessage(string dataDirectory, string? baseDirectory = null)
-    {
-        foreach (var directory in new[] { dataDirectory, DirectoryIn(dataDirectory), baseDirectory ?? AppContext.BaseDirectory })
-        {
-            var path = Path.Combine(directory, LegacyFileName);
-            if (File.Exists(path))
-                return $"'{path}' is the settings file of an earlier release and is no longer read. Write its settings as '{PathIn(dataDirectory)}' " +
-                       "(camelCase keys, YAML; data sources in connections/<name>.yaml; config.example/ beside the executable shows each file), then delete the old file.";
         }
         return null;
     }
