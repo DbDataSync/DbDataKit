@@ -32,3 +32,55 @@ file, the line and the definition to use instead.
 
 **Reviews look for copies.** A change that adds a value already defined elsewhere, or a second list of the same values, goes back to its author
 with the definition it should use.
+
+## Async work, threads and disposal
+
+These are guidelines, not absolute rules. Code follows them unless there is a reason not to, and the reason is written where the code departs
+from them: for a rule an analyzer checks, a suppression on that one place with its justification
+(`[SuppressMessage("Reliability", "CA2000", Justification = "the caller owns the stream")]`), never a rule turned off for a whole project; for a
+guideline no analyzer checks, a short comment at that place saying why. Each guideline below names the usual reasonable exceptions.
+
+**Every started task is awaited or owned.** A task is awaited where it starts, or held by something that awaits it, so its exception is seen and
+shutdown waits for it. A background loop held by a hosted service, which awaits it when the service stops, is owned. A real fire-and-forget, such as
+a best-effort notice that may be lost, says so in a comment.
+
+**No blocking on async code.** `.Result`, `.Wait()` and `GetAwaiter().GetResult()` tie up a thread and can deadlock; they are used only at a
+program's entry point. A constructor, a `Dispose` or a synchronous interface we do not own that must call an async-only API is the usual exception;
+it says so in a comment, and an async form (`IAsyncDisposable`, an async factory method) is used where one fits.
+
+**No `async void` except event handlers.** An exception thrown from `async void` cannot be caught by the caller and usually ends the process. An
+event handler that must return `void` catches and logs its own errors.
+
+**Whoever creates a disposable disposes it.** An object is released with `using` or `await using` by the code that created it, and a class that
+holds disposable fields disposes them, so release happens at a known time in a known order and nothing is left for the finalizer. When ownership is
+handed on, the handoff is stated where it happens: a factory whose name or comment says the caller disposes, or a container (dependency injection,
+a hosted service) that disposes what it created. Objects documented as needing no disposal, such as a `Task` or an `HttpClient` from
+`IHttpClientFactory`, are left alone.
+
+**Event handlers are removed where they were added.** A handler is removed in the scope that added it, or the subscription is a disposable that
+removes it, so it cannot keep its object alive or fire after a stop has begun. A publisher and subscriber that live and end together, such as a form
+and its own button, need not, and a comment says so.
+
+**Cancellation tokens are passed on.** A method that is given a token passes it to every call that takes one, so a stop or a timeout reaches the
+work underneath (`CA2016` is an error). Cleanup that must finish even after a cancellation, such as releasing a lock or writing an audit entry,
+passes `CancellationToken.None` or a short timeout of its own, with a comment.
+
+**A lock never spans an awaited or blocking call.** A lock guards a few lines of in-memory state, such as a dictionary update or a counter, and is
+released at once. Callers that must take turns over slow work use a queue with one reader (`Channel<T>`) or a `SemaphoreSlim` awaited with a
+timeout and a token.
+
+**A timeout never abandons work.** A call that cannot be cancelled is awaited to its end. A watchdog beside it only logs that it is still running,
+with how long and which step; it never starts a second attempt or carries on as if the first had stopped. When abandoning is the only way forward,
+such as a process that will not exit, the code kills or tears down what it abandoned and logs it as an error.
+
+**Startup and shutdown are straight-line code.** One async method starts the parts in order and another stops them in the written order, and each
+step of a stop is logged with its time and any error code, so a hang shows which step it is in. Steps that are truly independent and slow, such as
+stopping unrelated containers, may run together; the method awaits them at one point and logs each.
+
+**Native and COM objects whose threading or lifetime is not documented as safe have one owner.** For objects such as wslc sessions and containers,
+ODBC handles, or COM objects with apartments: one class creates and releases each object and nothing else holds it; calls into it go through one
+queue with one reader, so it is never called from two threads at once; and no `Thread`, `Task.Run` or thread-pool work runs around those calls,
+because a stuck native call would become a leaked thread. These three do not apply when the API documents itself as safe for concurrent use (its
+documented model is followed), when it documents how to use it safely across threads, such as one connection per thread or calls only from the
+creating thread (those rules are followed, and a comment links the documentation), or when a call receives, creates and keeps no handle, session,
+connection or stream, such as pure computation or a stateless lookup.
