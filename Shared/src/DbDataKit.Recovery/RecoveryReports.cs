@@ -127,7 +127,7 @@ public static class RecoveryReports
     {
         if (sources.State is not { } state) return null;
         var housekeeping = state.Housekeeping;
-        var folder = housekeeping.BackupDirectoryIn(sources.DataFolder);
+        var folder = housekeeping.BackupDirectoryIn(sources.BackupBase ?? sources.DataFolder);
         StoredRun? last = null;
         string? problem = null;
         if (sources.StateDatabase is { } database && sources.RunsService is { } service)

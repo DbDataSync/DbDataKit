@@ -57,6 +57,9 @@ public sealed record RecoverySources
     /// <summary>Where the state settings were read from, in words (<c>the settings file</c>, <c>the variables DBDATAKIT_STATE_RUNNER_*</c>).</summary>
     public string? StateFrom { get; init; }
 
+    /// <summary>The folder a relative <c>backup_directory</c> is read from: the data folder unless the service reads it from its volume.</summary>
+    public string? BackupBase { get; init; }
+
     /// <summary>The service's state database, where its last snapshot is recorded; null when it has none.</summary>
     public StateDatabase? StateDatabase { get; init; }
 

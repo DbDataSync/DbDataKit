@@ -1,4 +1,5 @@
 using DbDataGateway.Server.Secrets;
+using DbDataKit.Recovery;
 using System.Net;
 using System.Text;
 using System.Text.Json;
@@ -142,6 +143,50 @@ public static class GatewayManagementHost
     }
 
     /// <summary>Maps pairing, the token check and the calls, and starts the local channel if asked. Called once, with the options the server started with.</summary>
+    /// <summary>What this Gateway's report of what restoring it depends on is built from (<c>GET /api/v1/recovery</c>).</summary>
+    private static DbDataKit.Recovery.RecoverySources RecoverySources(WebApplication app, GatewayOptions options, string hostDirectory, string dataDirectory, string serverYaml, string configDirectory,
+        string instanceId, TlsCertificateHolder holder, DbDataKit.State.StateDatabase state)
+    {
+        var current = app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<GatewayOptions>>().CurrentValue;
+        var stateSettings = current.State.ToSettings();
+        var backedUp = stateSettings.Housekeeping.BackupDirectoryIn(dataDirectory) is not null;
+        return new DbDataKit.Recovery.RecoverySources
+        {
+            Service = DbDataKit.Hosting.Startup.SuiteServices.Gateway.Program["dbdatakit-".Length..],
+            Product = DbDataKit.Hosting.Startup.SuiteServices.Gateway.Program,
+            Version = GatewayHost.Version,
+            InstanceId = instanceId,
+            DataFolder = hostDirectory,
+            Volume = dataDirectory,
+            SettingsFile = serverYaml,
+            Listen = [.. current.Management.Listen],
+            Certificates = [new("its management certificate", Path.Combine(dataDirectory, Tls.CertificateProvider.SelfSignedFileName), () => holder.Current)],
+            State = stateSettings,
+            StateFrom = $"file {serverYaml}",
+            BackupBase = dataDirectory,
+            StateDatabase = state,
+            RunsService = DbDataGateway.Server.State.GatewayState.ServiceId,
+            Modules = [.. DbDataGateway.Server.State.GatewayState.Modules.Select(m => m.Name)],
+            Store = _ => Task.FromResult<DbDataKit.Secrets.Store.ISecretAdmin?>(Secrets.SecretsRuntime.OpenStore(options, dataDirectory)),
+            SecretKeys = [(DbDataKit.Recovery.RecoveryKeys.GroupKey, "the key of its group", DbDataGateway.Server.State.GroupSessionKey.Secret)],
+            MoreKeys = _ => Task.FromResult<IReadOnlyList<DbDataKit.Recovery.RecoveryKey>>(
+            [
+                new(DbDataKit.Recovery.RecoveryKeys.GatewayMaskKey, "the mask key", "the group's state", "encrypted with the group's key", Covered: backedUp),
+                .. current.Identity.Enabled
+                    ? new[] { new DbDataKit.Recovery.RecoveryKey(DbDataKit.Recovery.RecoveryKeys.IdentityHomeSigningKeys, "its identity home's signing keys", "the group's state", "encrypted with the group's key", Covered: backedUp) }
+                    : [],
+                new(DbDataKit.Recovery.RecoveryKeys.ServiceCertificate, "its certificate for the names of its host-name list", Path.Combine(dataDirectory, Tls.PublicCertificates.SelfSignedFileName), "a PFX whose password is in the service's own store",
+                    Note: "made for the names of its host-name list; a certificate an administrator gives is the administrator's to renew"),
+            ]),
+            Configuration = () =>
+            [
+                new(DbDataKit.Recovery.RecoveryConfigKinds.SettingsFile, "its configuration folder: server.yaml, the data sources and the other files it reads, a git repository", [configDirectory]),
+                new(DbDataKit.Recovery.RecoveryConfigKinds.StateSettings, "its group's settings", ["the group's state"], Note: "the host-name list, published data sources, semantic models, apps and views"),
+            ],
+            HostEndpoint = Environment.GetEnvironmentVariable(DbDataKit.Secrets.Store.HostApiProtocol.VariableName),
+        };
+    }
+
     public static GatewayManagement? Map(WebApplication app, GatewayOptions options, string dataDirectory, TlsCertificateHolder holder, IConfigurationRoot configuration)
     {
         if (!options.Management.Enabled) return null;
@@ -296,6 +341,8 @@ public static class GatewayManagementHost
         var joinTarget = app.Services.GetRequiredService<GatewayJoinTarget>();
         (joinTarget.State, joinTarget.Clients, joinTarget.InstanceId) = (state, clients, instanceId);
 
+        // what restoring this Gateway depends on: its folders, keys, configuration and state, for the console's restore screens
+        app.MapRecoveryReport(() => RecoverySources(app, options, hostDirectory, dataDirectory, serverYaml, configDirectory, instanceId, holder, state));
         // the server upgrades itself when the console says so (plan 24a UC09); its own route wins over the catch-all below
         DbDataKit.Upgrade.UpgradeSetup.MapUpgrade(app, DbDataKit.Hosting.Startup.SuiteServices.Gateway.Program, GatewayHost.Version, GatewayHost.RegistrationName, GatewayListeners.Parsed(options.Management.Listen).FirstOrDefault()?.Port ?? 0, audit, () => [.. clients.All().Select(c => new DbDataKit.Upgrade.PeerGeneration(c.Name, c.Generation))]);
         // the shared publish API's uploads (plan 30 PB02): streamed, so they are not the JSON calls below
