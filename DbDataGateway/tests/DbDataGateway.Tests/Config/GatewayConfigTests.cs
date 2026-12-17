@@ -139,9 +139,9 @@ public sealed class ShippedFilesTests
     }
 
     [Fact]
-    public void A_pascal_case_file_without_a_version_is_read_as_version_1_with_the_warn_classifier()
+    public void A_pascal_case_file_without_a_version_is_read_as_the_current_version_with_the_strict_classifier()
     {
-        // PascalCase keys and no SchemaVersion, as earlier releases wrote them; Flight SQL's listener is under FlightSql
+        // PascalCase keys and no SchemaVersion; Flight SQL's listener is under FlightSql
         // (a top-level Listen is refused, which ListenerPinningTests checks).
         var load = ConfigTestSupport.LoadJson("""
             { "Gateway": {
@@ -153,8 +153,8 @@ public sealed class ShippedFilesTests
             } }
             """);
         Assert.True(load.Ok, ConfigTestSupport.Format(load));
-        Assert.Equal(1, load.Value!.SchemaVersion);
-        Assert.Equal(ClassifierMode.Warn, load.Value.DataSources["erp"].Classifier);
+        Assert.Equal(GatewayConfig.LatestSchemaVersion, load.Value!.SchemaVersion);
+        Assert.Equal(ClassifierMode.Strict, load.Value.DataSources["erp"].Classifier);
         Assert.Equal(3, load.Value.Compression.Level);
         Assert.Equal(TlsMode.SelfSigned, load.Value.Tls.Mode);
     }
@@ -209,30 +209,31 @@ public sealed class SchemaVersionTests
         """;
 
     [Fact]
-    public void No_version_means_1_and_keeps_the_warn_default_with_a_hint()
+    public void No_version_means_the_current_one_and_a_source_without_a_classifier_is_strict()
     {
         var load = ConfigTestSupport.LoadJson("{ \"Gateway\": { " + Sources + " } }");
-        Assert.True(load.Ok);
-        Assert.Equal(1, load.Value!.SchemaVersion);
-        Assert.Equal(ClassifierMode.Warn, load.Value.DataSources["ro"].Classifier);
-        var hint = Assert.Single(load.Diagnostics, d => d.Severity == ConfigSeverity.Warning);
-        Assert.Contains("ro", hint.Message);
-        Assert.DoesNotContain("ro_warn", hint.Message);   // explicit settings are not nagged
-        Assert.DoesNotContain("rw", hint.Message);        // writable sources are not classified
-    }
-
-    [Fact]
-    public void Version_2_defaults_the_classifier_to_strict_but_honours_explicit_values()
-    {
-        var load = ConfigTestSupport.LoadJson("{ \"Gateway\": { \"SchemaVersion\": 2, " + Sources + " } }");
         Assert.True(load.Ok, ConfigTestSupport.Format(load));
-        Assert.Equal(ClassifierMode.Strict, load.Value!.DataSources["ro"].Classifier);
+        Assert.Equal(GatewayConfig.LatestSchemaVersion, load.Value!.SchemaVersion);
+        Assert.Equal(ClassifierMode.Strict, load.Value.DataSources["ro"].Classifier);
         Assert.Equal(ClassifierMode.Warn, load.Value.DataSources["ro_warn"].Classifier);
         Assert.Empty(load.Diagnostics);
     }
 
     [Fact]
-    public void Explicit_version_1_is_the_same_as_absent_and_the_key_is_case_insensitive()
+    public void An_older_version_is_refused_naming_the_file_and_the_version_expected()
+    {
+        using var config = TempConfig.Create(("server.yaml", "schemaVersion: 1\nnonsense: 1\n"));
+        var load = ConfigTestSupport.LoadDirectory(config.Directory);
+        Assert.False(load.Ok);
+        var d = Assert.Single(load.Diagnostics);   // nothing else is reported: the version comes first
+        Assert.Equal("DBP-111", d.Code);
+        Assert.Contains(Path.Combine(config.Directory, "server.yaml"), d.Message);
+        Assert.Contains($"reads version {GatewayConfig.LatestSchemaVersion} only", d.Message);
+        Assert.Contains($"schemaVersion: {GatewayConfig.LatestSchemaVersion}", d.Fix);
+    }
+
+    [Fact]
+    public void The_version_key_is_case_insensitive()
     {
         var root = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
@@ -240,8 +241,7 @@ public sealed class SchemaVersionTests
             ["Gateway:DataSources:ro:Provider"] = EngineNames.DuckDb,
             ["Gateway:DataSources:ro:ConnectionString"] = "x",
         }).Build();
-        var load = GatewayConfig.Load(root);
-        Assert.Equal(ClassifierMode.Warn, load.Value!.DataSources["ro"].Classifier);
+        Assert.False(GatewayConfig.Load(root).Ok);
 
         root = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
@@ -263,77 +263,13 @@ public sealed class SchemaVersionTests
     }
 }
 
-public sealed class MigrationTests
+public sealed class ConfigSchemaTests
 {
-    private const string V1 = """
-        # gateway settings
-        Listen:
-          Address: 127.0.0.1
-          Port: 9000
-        Users: []
-        """;
-
     [Fact]
-    public void Versions_agree_between_the_schema_the_engine_and_the_constant()
+    public void Versions_agree_between_the_schema_and_the_constant()
     {
         Assert.Equal(GatewayConfig.LatestSchemaVersion, SchemaModel.ForObject<GatewayOptions>().Version);
-        Assert.Equal(GatewayConfig.LatestSchemaVersion, GatewayConfig.Migrations.LatestVersion(GatewayConfig.Kind));
         Assert.Equal(GatewayConfig.Kind, SchemaModel.ForObject<GatewayOptions>().Kind);
-    }
-
-    [Fact]
-    public void V1_to_v2_is_a_documented_no_op_that_only_records_the_version()
-    {
-        var plan = GatewayConfig.Migrations.Plan(GatewayConfig.Kind, V1, "gateway.yaml");
-        Assert.Equal(MigrationStatus.Migrated, plan.Status);
-        Assert.Equal(1, plan.FromVersion);
-        Assert.Equal(2, plan.ToVersion);
-        var v1 = V1.Replace("\r\n", "\n"); // the checkout may have CRLF line endings
-        Assert.Equal(v1.Replace("# gateway settings\n", "# gateway settings\nschemaVersion: 2\n"), plan.NewText.Replace("\r\n", "\n"));
-        Assert.Contains(plan.Log, l => l.Contains("No keys change"));
-        Assert.Equal(MigrationStatus.UpToDate, GatewayConfig.Migrations.Plan(GatewayConfig.Kind, plan.NewText, "gateway.yaml").Status);
-    }
-
-    /// <summary>How a future rename ships: one more IConfigMigration (here test-only: Listen.Address becomes Listen.Host in schema 3).</summary>
-    private sealed class RenameListenAddress : IConfigMigration
-    {
-        public string Kind => GatewayConfig.Kind;
-        public int From => 2;
-        public int To => 3;
-        public void Apply(YamlDocument doc, IMigrationLog log)
-        {
-            if (doc.Has("Listen.Address")) doc.RenameKey("Listen.Address", "Host");
-            log.Info("Listen.Address is now Listen.Host");
-        }
-    }
-
-    [Fact]
-    public void A_future_rename_migrates_a_v1_file_through_the_no_op_step_and_keeps_comments()
-    {
-        var engine = GatewayConfigMigrations.CreateEngine(new RenameListenAddress());
-        Assert.Equal(3, engine.LatestVersion(GatewayConfig.Kind));
-
-        var plan = engine.Plan(GatewayConfig.Kind, V1, "gateway.yaml");
-        Assert.Equal(MigrationStatus.Migrated, plan.Status);
-        Assert.Equal(3, plan.ToVersion);
-        string text = plan.NewText.Replace("\r\n", "\n");
-        Assert.Contains("# gateway settings", text);
-        Assert.Contains("schemaVersion: 3", text);
-        Assert.Contains("  Host: 127.0.0.1", text);
-        Assert.DoesNotContain("Address:", text);
-        Assert.Equal(["Gateway: 1 -> 2".Replace("Gateway", GatewayConfig.Kind), $"{GatewayConfig.Kind}: 2 -> 3"], plan.Log.Where(l => l.Contains("->")));
-        Assert.Contains("Listen.Address is now Listen.Host", plan.Log);
-
-        // already migrated files are left alone
-        Assert.Equal(MigrationStatus.UpToDate, engine.Plan(GatewayConfig.Kind, plan.NewText, "gateway.yaml").Status);
-    }
-
-    [Fact]
-    public void The_shipped_engine_refuses_a_file_from_a_newer_schema()
-    {
-        var plan = GatewayConfig.Migrations.Plan(GatewayConfig.Kind, "schemaVersion: 3\nListen:\n  Port: 1\n", "gateway.yaml");
-        Assert.Equal(MigrationStatus.Refused, plan.Status);
-        Assert.Contains(plan.Diagnostics, d => d.Code == "DBD-110");
     }
 
     [Fact]

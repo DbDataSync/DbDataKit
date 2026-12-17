@@ -3,7 +3,7 @@ using DbDataKit.Config.Yaml;
 
 namespace DbDataKit.Config.Tests;
 
-/// <summary>A damaged config file is answered with diagnostics, never an exception (Build's rule, now for the binder, layering and migration engine).</summary>
+/// <summary>A damaged config file is answered with diagnostics, never an exception (Build's rule, now for the binder and layering).</summary>
 public class FuzzTests
 {
     private const string Sample = """
@@ -22,20 +22,6 @@ public class FuzzTests
         segment: { kind: rows, size: 50 }
         """;
 
-    private sealed class Step : IConfigMigration
-    {
-        public string Kind => "proxy";
-        public int From => 1;
-        public int To => 2;
-        public void Apply(YamlDocument doc, IMigrationLog log)
-        {
-            if (doc.Has("oldTimeout")) doc.RenameKey("oldTimeout", "timeout");
-            doc.Set("listen.port", YamlValue.Raw("1"));
-            doc.Insert("tags", "c");
-            doc.Remove("users[0]");
-        }
-    }
-
     [Fact]
     public void Sample_is_valid()
     {
@@ -51,8 +37,4 @@ public class FuzzTests
             .AddEnvironment("PROXY", env: new Dictionary<string, string?> { ["DBDATAKIT_PROXY__LISTEN__PORT"] = "1" }));
         Assert.True(accepted > 0);
     }
-
-    [Fact]
-    public void Migration_engine_never_throws_on_damaged_input() =>
-        Assert.True(FuzzHelper.ForMigrations(new MigrationEngine([new Step()]), "proxy", Sample, 20261003, 800) > 0);
 }

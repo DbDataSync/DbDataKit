@@ -10,14 +10,6 @@ public class CatalogTests
         public void Validate(ProxyConfig value, IConfigValidationContext context) => context.Error("timeout", "bad timeout");
     }
 
-    private sealed class AsksOnce : IConfigMigration
-    {
-        public string Kind => "q";
-        public int From => 1;
-        public int To => 2;
-        public void Apply(YamlDocument doc, IMigrationLog log) => log.Ask("x", "which?");
-    }
-
     private static CodeFixture Build(string code, string yaml, Action<ConfigBuilder<ProxyConfig>>? configure = null) =>
         new(code, () =>
         {
@@ -40,8 +32,6 @@ public class CatalogTests
             new(SharedCodes.FileNotFound, () => new ConfigBuilder<ProxyConfig>().AddFile(Path.Combine(Path.GetTempPath(), "no-such-" + Guid.NewGuid().ToString("N") + ".yml")).Build().Diagnostics),
             Build(SharedCodes.SchemaVersionNewer, "schemaVersion: 9\n"),
             Build(SharedCodes.SchemaVersionInvalid, "schemaVersion: x\n"),
-            new(SharedCodes.MigrationFailed, () => new MigrationEngine([]).Plan("proxy", "schemaVersion: 1\n", "f.yml", new() { TargetVersion = 5 }).Diagnostics),
-            new(SharedCodes.MigrationQuestion, () => new MigrationEngine([new AsksOnce()]).Plan("q", "a: 1\n", "f.yml").Diagnostics),
             Build(SharedCodes.Deprecated, "oldTimeout: 1\n"),
             new(SharedCodes.NotEditable, () => [YamlEditor.Remove("a: 1\n", "nope", "f.yml").Problem!]),
             Build(SharedCodes.ValidationFailed, "timeout: 5\n", b => b.AddValidator(new AlwaysFails())),
