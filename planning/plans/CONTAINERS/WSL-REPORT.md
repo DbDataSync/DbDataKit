@@ -21,7 +21,7 @@ wslc system session terminate         -> does not return
 ```
 
 Counts (hung = no return within 180 s; one attempt with a 900 s limit did not return either):
-- `load`, then `terminate`: 3.1.0 5 of 5 hung (and the 900 s attempt); 3.0.5 5 of 5 hung.
+- `load`, then `terminate`: 3.1.0 5 of 5 hung (and the 900 s attempt); 3.0.5 5 of 5 hung. Without a load, on 3.0.5: nothing 3 of 3 returned, 50 downloads 3 of 3 returned.
 - `wslc images` (no load), then `terminate`, and nothing else: returns in 0.7 s, 3.1.0 3 of 3.
 - a container with a published port and no request, `stop`, `remove`, `terminate` (no load in the attempt): returns, 3 of 3. One request: returns, 3 of 3.
 - 50 concurrent `curl.exe` downloads of 16 MiB from `python -m http.server` in the container, then `stop`, `remove`, `terminate` (no load in the attempt): hung

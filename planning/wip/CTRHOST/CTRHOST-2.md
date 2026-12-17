@@ -143,3 +143,10 @@ CLI-only counts since the last note (3.1.0; hung = `wslc system session terminat
 - 50 concurrent curl.exe downloads of 16 MiB against the python container (no load in the attempt): 3 / 7 hung (2 of 3, then 1 of 4).
 - `wslc load` of the 54 MiB python tar and nothing else: 5 / 5 hung (and 3 / 3 with a container and 50 downloads after it, 1 / 1 with one request).
 So the smallest recipe found is an image load; the 50 downloads hang about 4 of 10 times on their own.
+
+Result of the reproduction work (3.1.0 and 3.0.5): smallest recipe = `wslc load --input <tar>` then `wslc system session terminate`: hangs 5 / 5 on 3.1.0
+(and does not return in 900 s) and 5 / 5 on 3.0.5; control without load returns 3 / 3 on each version. 50 concurrent downloads with no load: 3 / 7 hung on 3.1.0,
+0 / 3 on 3.0.5. Through the SDK and our service: 50 concurrent downloads leave the session stuck 7 / 7 (front on the path) and 2 / 3 (straight). Draft report:
+planning/plans/CONTAINERS/WSL-REPORT.md section 0. srv1 is now on wslc 3.0.5 from the `clean` snapshot (no spike installed; C:\lab has cli-recipe.ps1 and
+python.tar); to return to 3.1.0 install the 3.1.0 MSI (dist/wsl.json) and the spike package. Not yet asked: does an SDK `LoadImage` (our service's own load) leave
+Terminate hanging; the earlier SDK runs loaded images only at the first start, and their stuck cases came after traffic.
