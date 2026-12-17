@@ -26,15 +26,18 @@ How the four services fit together, what runs where, and the changes planned. De
 
 | Service | Program | What it does | Secrets it holds |
 | --- | --- | --- | --- |
-| Control | `dbdatakit-console` | Serves the console, signs people in, manages the other services, relays the console's calls, pulls built packages from the Workspace service and deploys them to Runners and Gateways. The root of trust: it pairs every service and makes every group key. | its own keys and the group keys; no login to an external system |
+| Control | `dbdatakit-console` | Serves the console, signs people in, manages the other services, relays the console's calls, pulls built packages from the Workspace service and deploys them to Runners and Gateways. The root of trust: it joins every service, makes every group key and renews every service's management certificate. | its own keys and the group keys, and the logins it hands to the services that use them (state logins, connection logins) while it passes them on |
 | Workspace | `dbdatakit-workspace` | Keeps the projects people and agents author, in git workspaces. Pulls dependencies, builds and checks projects. Never executes code from a project: a project's scripts and tests run on a Runner. Never publishes, binds, approves or starts a run: the control service does those. | none, ever |
 | Runner | `dbdatakit-runner` | Runs the tasks of deployed packages, each in its own process: Build refreshes, Sync replications, Store deploys, integrations, tests, DDL. Runs in groups. | the bulk-write, DDL and integration logins its tasks use |
-| Gateway | `dbdatakit-gateway` | Serves end users: Flight SQL, semantic models, apps, store reads and writes, MCP for end users. Hosts the identity home by default. Runs in groups. | read logins and the Store's row-write login |
+| Gateway | `dbdatakit-gateway` | Serves end users: Flight SQL, semantic models, apps, store reads and writes, MCP for end users. Its identity module is the install's one directory of people (turned on in its settings today; always on with the plan below). Runs in groups. | read logins and the Store's row-write login |
 
 - **Each service keeps running when the control service is down**: schedules, replications and queries go on. Only the console is unavailable.
 - **One control service manages several services of each kind**, and one service can be paired with several control services.
 - **Management and data use separate listeners.** The control service calls a service's management listener; end users and external tools call the
   Gateway's data listeners.
+- **Management certificates are self-signed, and the control service renews them.** Each side keeps a list of the other's certificates. The control
+  service adds a server's next certificate to its list before the server serves it, and adds its own next certificate to each server's list before it
+  serves it, so a renewal never breaks a link (`docs/install.md`, "Renewing the management certificates").
 - **Installing**: all four services can be installed together on a single server, or on separate servers for greater control of security and
   load. On Linux, `install.sh` installs the host service, which starts all four as containers. To join a service on another server, you run a command that the control service generates
   for it, and the command works only once (`docs/install.md`).
@@ -80,19 +83,21 @@ secret store as that person. The Workspace service never sees the login.
 
 ## Sign-in
 
-- **The identity home** keeps people, groups and role assignments, and signs people in (OpenID Connect). The Gateway hosts it by default, so end users
-  sign in without reaching the control service. It can also run on its own (`dbdatakit-console identity run`).
-- **The console, apps and agents sign people in through the identity home.**
-- **Services do not keep user accounts.** A service accepts a token from a paired client that names the person and their roles.
+- **The identity home** keeps people, groups and role assignments, and signs people in (OpenID Connect). It is the Gateway's identity module, so end
+  users sign in without reaching the control service. Today it is turned on in a Gateway's settings, and the console keeps its own users beside it.
+- **Apps and the Gateway's agents sign people in through the identity home**; the console does so when it is started with the home's address, and
+  otherwise signs in its own users.
+- **The Runner and the Workspace keep no user accounts.** They accept a token from the console that names the person and their roles.
 
 ## State, backups and shared formats
 
 - **Each service keeps its own state database**, on SQL Server or PostgreSQL. One database
   server can hold a database or schema, and a login, for each service and group.
 - **One backup set holds every service's snapshot**, and the control service backs up the keys once.
-- **Every service reads the same formats** for connections (`connection/2`), secret references, identity and its git-tracked configuration, with the
-  same code, so the console shows and edits them the same way everywhere. Each service owns its own definitions and runs without the control service and
-  without the other services.
+- **Every service reads the same formats** for connections (`connection/2`), secret references and identity, with the same code, so the console shows
+  and edits them the same way everywhere. Today the console and the Gateway each keep a git-tracked configuration of their own, and the Runner and the
+  Workspace keep some settings in their state; each service runs without the control service and without the other services.
+- **Where each part keeps its settings, keys and certificates**, what backs each up and what losing it costs: `docs/configuration.md`.
 
 ## Screens
 
@@ -152,17 +157,24 @@ Each service's program only runs and configures its service. Everything else is 
   starts the services' images on Docker or Podman with fixed options (every capability dropped, a read-only root, only the service's own folder and
   volume, a network for each pair of services that call each other), joins them to the console, gives each container an endpoint to the host and a
   key of its own, derived from the host's master key, and gives each service a login to its state database, in a PostgreSQL the host starts or on an
-  external server, with the password kept only in the service's own secret store. It also starts the sandboxed runs the Runner and the Workspace ask
+  external server, with the password kept only in the service's own secret store, and it can keep its master key sealed to the machine's TPM. It also starts the sandboxed runs the Runner and the Workspace ask
   for through their endpoints. `install.sh` installs it as one systemd unit, with the release's images pinned by digest, and starts the suite on a PostgreSQL
-  the host runs unless told to use another database. `dbdatakit upgrade` moves the services to a new release's images and keeps a way back to the old
+  the host runs unless told to use another database. Every release carries a Sigstore attestation signed by the suite's release workflow run on `main`
+  or on a version tag (`dist/release-trust.json`); `install.sh`, every upgrade and every image the host pulls are checked against it, and the commit in the
+  signing certificate must be the commit the release's `images.json` records. A test machine may also trust the workflow at commits it lists in `host.yaml`.
+  An image already on the machine starts as it is, and the host's status and the console show it as an unreleased build, with the commit each release
+  was built from. An upgrade moves the state container to the release's PostgreSQL image of the same major version. `dbdatakit upgrade` moves the services to a new release's images and keeps a way back to the old
   images and state until the administrator drops it. An administrator can also start an upgrade, a rollback or its finish from the console, except where the state is on an external server. The host on Windows with wslc is planned; the
   per-service installers go away once the container install works on Windows too.
 - **In progress.** A host can run its services on a gateway network (`network: gateway` in host.yaml) instead of the relay. Each service sits on internal-only networks whose only route out is an egress sidecar the host starts (`dbdatakit-egress`, the one container with NET_ADMIN). Its DNS server answers only the names on that service's list, and its firewall forwards only to the addresses those names resolved to and to the listed ports, including ports of the machine itself. Sandboxed runs keep no network, and the host API stays on the relay. It is built on Docker 28 and later on Linux; Podman and Windows (wslc) are planned.
 - **In progress.** Windows-only and 32-bit ODBC drivers, and SSAS, are read through the ODBC proxy: a read-only Windows service (`dbdatakit-proxy-x64`
-  and `dbdatakit-proxy-x32`) paired with a console on any machine, which serves Arrow Flight with mutual TLS only to callers the console vouches for.
-  Its protocol and the Windows service are built; the console publishing its sources, the Runner and the Gateway reading through it, and SSAS
-  through it are planned.
-- **Planned.** The Workspace service runs with an outbound allow-list of package sources and git remotes only.
+  and `dbdatakit-proxy-x32`) joined to a console on any machine, which serves Arrow Flight with mutual TLS only to callers the console vouches for.
+  Its protocol, the Windows service and its sources are built: an administrator publishes the sources from the proxy's screen in the console, their
+  logins are kept in the proxy's own store, and the proxy audits each read with the calling group and the run or person. The sources move into the
+  console's central configuration with a copy on the proxy (the plan below). The Runner and the Gateway reading through it, and SSAS through it, are
+  planned.
+- **In progress.** The Workspace service runs with an outbound allow-list of package sources and git remotes, kept in its state; a list that is closed
+  until an administrator opens it is planned.
 - **Planned.** DDL (creating, altering or dropping tables) runs as a Runner task that a person starts from the console. The control service starts it
   on the Runner after the person approves the exact statements. Today the Runner accepts these tasks only when the Workspace service starts them; that
   goes away.
@@ -191,6 +203,21 @@ Each service's program only runs and configures its service. Everything else is 
   list of host names for the group, with wildcard entries and a certificate per name, replaces the separate host settings; one name is marked as the
   sign-in host and one as the default app host. A host binding puts an app instance, portals included, at the root of a name on the list. The
   management listener keeps its own certificate, outside the list.
+- **In progress.** The Runner and the Gateway sign in to a Windows domain from their Linux containers as a service account. An administrator enters the
+  account and its password once. The service keeps a keytab of the account's AES keys in its own secret store, never in the console's or the
+  Workspace's, and writes it to a file only in memory for a sign-in (`docs/kerberos.md`). Connections that sign in with an account, and people's
+  Windows sign-in to the console and the Gateway on Linux, are planned.
+- **In progress.** One source of configuration (`planning/CONFIG.md`). The suite is one application, split into parts for security, scale, resilience
+  and network location. Every setting a person chooses is authored, versioned and backed up in the console's configuration repository, and each part
+  keeps a local copy so it runs while the console is down. System configuration (connections, outbound lists and other network reach, and which
+  connection each slot or channel is bound to, with its posture confirmation) lives there; a server keeps in its state only what it derives and runs
+  from it, and still enforces its bindings. Secrets are managed from the console, which keeps each one's name, where it is bound and its dates, and
+  passes the value straight to the stores of the groups that use it, keeping no copy. Content and history (projects, published packages, runs, audit,
+  the people directory) keep their own stores.
+- **Planned.** One directory of people (`planning/IDENTITY.md`). The identity home is always the Gateway group's identity module, and every sign-in goes
+  through it: end users at the Gateway, people at the console, apps and agents. The console keeps no people of its own except a few local
+  break-glass administrators, who sign in when the home cannot be reached. Roles are one vocabulary of assignments, agents get one kind of token,
+  and Windows and Entra sign-ins arrive at the home only. The home on its own (`dbdatakit-console identity run`) goes.
 
 ## Where the conventions live
 
@@ -201,6 +228,7 @@ Each service's program only runs and configures its service. Everything else is 
 | Browser relay, instances, connections across services | `DbDataKit/README.md` |
 | Publishing, channels, bindings and signatures | `docs/publishing.md` |
 | Identity home, OpenID Connect, tokens | `Shared/src/DbDataKit.Identity/README.md` |
+| Where each part keeps its settings, keys and certificates, what backs them up, and what losing each costs | `docs/configuration.md` |
 | Schedules and the work queue; run model and health rules | `Shared/src/DbDataKit.Scheduling/README.md`, `Shared/src/DbDataKit.Monitoring/README.md` |
 | Secret store | `Shared/src/DbDataKit.Secrets.Store/README.md`, `Shared/src/DbDataKit.Secrets.Cli/README.md` |
 | Config layout, connection format | `Shared/src/DbDataKit.Config.Git/README.md`, `Shared/src/DbDataKit.Connections.Abstractions/README.md` |

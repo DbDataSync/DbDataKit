@@ -1,5 +1,7 @@
 # Install, startup and pairing
 
+> **Changing:** the subject IDENTITY ([planning/IDENTITY.md](../planning/IDENTITY.md)) is moving the suite to a single identity home in the Gateway group; what this page says about the identity home, the console's own users and sign-in describes today and will change.
+
 How the four services (console, Gateway, Runner, Workspace) are installed, start and join the console. On Linux the host service runs them as
 containers ([host-service.md](host-service.md)). On Windows each is installed as a Windows service of its own: the MSI, `install.ps1
 -InstallService` or Scoop's `dbdatakit-full`, then `dbdatakit-console setup single-server`
