@@ -12,7 +12,7 @@ namespace DbDataGateway.Server.Configuration;
 /// (<c>DataSources.erp.Provider</c>, <c>Auth.Jwt.Mappings[0].Claim</c>); the loader prints them as <c>Gateway:DataSources:erp:Provider</c>.
 /// Warnings are reported but do not stop startup.
 /// </summary>
-public sealed class GatewayConfigValidator(IReadOnlyList<string>? sourcesWithoutClassifier = null) : IConfigValidator<GatewayOptions>
+public sealed class GatewayConfigValidator : IConfigValidator<GatewayOptions>
 {
     /// <summary>Provider names the server registers (a test compares this with the registered <c>IDbProvider</c>s).</summary>
     public static readonly IReadOnlyList<string> KnownProviders = [EngineNames.Odbc, EngineNames.SqlServer, EngineNames.DuckDb, EngineNames.Postgres, EngineNames.FlightSql];
@@ -51,11 +51,6 @@ public sealed class GatewayConfigValidator(IReadOnlyList<string>? sourcesWithout
                 cx.Error("DataDirectory", "`DataDirectory` is not a valid path.", "Use an absolute directory path.");
             }
         }
-        // Only worth a warning when the new default would change something: sources that rely on the default Classifier.
-        if (o.SchemaVersion < GatewayConfig.LatestSchemaVersion && sourcesWithoutClassifier is { Count: > 0 })
-            cx.Warning("SchemaVersion", $"Schema version {o.SchemaVersion}: the statement `Classifier` of {string.Join(", ", sourcesWithoutClassifier)} defaults to warn. " +
-                $"Schema version {GatewayConfig.LatestSchemaVersion} defaults it to strict.",
-                $"Set `Classifier` on each data source, then set `SchemaVersion` to {GatewayConfig.LatestSchemaVersion}.");
     }
 
     private static void ValidateState(GatewayOptions o, IConfigValidationContext cx)
