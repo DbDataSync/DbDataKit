@@ -1212,6 +1212,14 @@ into the files under it and it could crash. The new files take effect at the pro
   `DBD-113`, and the test helpers `GoldenMigration` and `FuzzHelper.ForMigrations`). Nothing used it. A format that changes its shape raises
   its version and refuses the older one, naming the file.
 
+## A certificate's password is read only from the secret store
+
+- **Changed: the services no longer move a password file of an earlier release into their secret store.** The console, the Runner and the Workspace
+  no longer read `tls-pfx-password`, and the Gateway no longer reads `dbdatagateway-selfsigned.pfx.pwd`; the Gateway logs a `.pfx.pwd` file in its
+  data directory as ignored at its start. A certificate whose password is only in such a file cannot be opened, so the service makes a new one.
+  What to do: delete those files. A server whose certificate was made again joins its console again with a new command from the Add a server
+  screen.
+
 ## The console signs people in through the Gateway's identity home
 
 - **Changed: the console signs people in through the identity home of the first Gateway that joins it, with nothing set up by hand.** When a

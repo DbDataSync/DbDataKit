@@ -128,13 +128,14 @@ public sealed class ConfigStartupTests
         Directory.CreateDirectory(Path.Combine(dir, "semantic-models", "sales"));
         File.WriteAllText(Path.Combine(dir, "appsettings.json"), "{ \"Gateway\": { \"Tls\": { \"Mode\": \"Auto\" } } }");
         File.WriteAllText(Path.Combine(GatewayConfigFile.DirectoryIn(dir), "appsettings.Production.json"), "{}");
+        File.WriteAllText(Path.Combine(dir, DbDataGateway.Server.Tls.GatewayTls.SelfSignedFileName + ".pwd"), "a password");
         var logs = new CaptureLoggerProvider();
 
         await using var app = TestGateway.Build([$"--Gateway:DataDirectory={dir}", "--Gateway:FlightSql:Listen=http://127.0.0.1:0"], b => b.Logging.AddProvider(logs));
 
         Assert.Equal(TlsMode.None, app.Services.GetRequiredService<IOptionsMonitor<GatewayOptions>>().CurrentValue.Tls.Mode);   // the JSON file changed nothing
         var ignored = logs.Lines.Where(l => l.Level == LogLevel.Warning && l.Text.Contains("is ignored", StringComparison.Ordinal)).Select(l => l.Text).ToList();
-        foreach (var path in new[] { Path.Combine(dir, "semantic-models"), Path.Combine(dir, "appsettings.json"), Path.Combine(GatewayConfigFile.DirectoryIn(dir), "appsettings.Production.json") })
+        foreach (var path in new[] { Path.Combine(dir, "semantic-models"), Path.Combine(dir, "appsettings.json"), Path.Combine(GatewayConfigFile.DirectoryIn(dir), "appsettings.Production.json"), Path.Combine(dir, DbDataGateway.Server.Tls.GatewayTls.SelfSignedFileName + ".pwd") })
             Assert.Single(ignored, l => l.StartsWith(Path.GetFullPath(path) + " is left from an earlier release", StringComparison.Ordinal));
     }
 

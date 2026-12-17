@@ -52,10 +52,9 @@ needs read access to the private key. A running gateway picks up a renewed store
 
 The generated PFX is encrypted with a random password, kept in the gateway's own secret store as
 `dbdatakit:server:tls:pfx-password` ([docs/install.md](../docs/install.md#the-servers-own-certificate)). The PFX and a data directory the gateway
-creates are restricted to the service identity, Administrators and SYSTEM. A gateway that finds the password file of an earlier version
-(`dbdatagateway-selfsigned.pfx.pwd`) moves the password into the store and deletes the file, keeping the same certificate. A PFX an earlier
-version wrote with an empty password cannot be opened with the stored password, so the gateway makes a new certificate and is joined to the console
-again with a new command from the Add a server screen. A `Tls:CertificatePassword` set in the configuration is still honoured for the self-signed file; remove it to use the password in the
+creates are restricted to the service identity, Administrators and SYSTEM. A PFX that the stored password does not open is replaced by a new
+certificate, and the gateway is then joined to the console again with a new command from the Add a server screen. A `.pfx.pwd` file in the data
+directory is not read: the start logs it as ignored, and it can be deleted. A `Tls:CertificatePassword` set in the configuration is still honoured for the self-signed file; remove it to use the password in the
 store. Manage the certificate with `DbDataGateway cert show|ensure|renew|check`.
 
 ## JSON output

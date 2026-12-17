@@ -202,7 +202,7 @@ public static class WorkspaceCli
                     Directory.CreateDirectory(settings.Volume);
                 }
             })
-            .Step(StartupStep.Certificate, _ => certificate = DbDataKit.Hosting.Certificates.DirectoryCertificate.Load(settings!.Volume, () => WorkspaceSecrets.Open(settings.Directory, environment), line => context.Error.WriteLine(line), renewWhenDue: false))
+            .Step(StartupStep.Certificate, _ => certificate = DbDataKit.Hosting.Certificates.DirectoryCertificate.Load(settings!.Volume, () => WorkspaceSecrets.Open(settings.Directory, environment), renewWhenDue: false))
             // building the server opens its state and runs the state's migrations
             .Step(StartupStep.State, _ =>
             {
