@@ -1,4 +1,4 @@
-# usage: cli.py <label> <reps> <count> [<count> ...]   (the number of concurrent curl.exe downloads; 0 for the control)
+# usage: cli.py <label> <reps> <count> [<count> ...]   (the number of concurrent curl.exe downloads; 0 for the control), or COUNT:LIMIT[:load] (terminate's limit in seconds; :load loads the image in the attempt)
 # Runs cli-recipe.ps1 (wslc's own command line, a container with published ports, traffic from this machine, `wslc system session terminate` with a
 # 180 s limit) once per piece and repetition, restarting srv1 before each. cli-recipe.ps1 must be on srv1 as C:\lab\cli-recipe.ps1 (copy it there first).
 # Each attempt's whole output goes to cli-<label>.jsonl in $SPIKE_BENCH_OUT.
@@ -36,7 +36,7 @@ for piece in pieces:
     for rep in range(1, reps + 1):
         rec = {'label': label, 'piece': piece, 'rep': rep, 'start': time.strftime('%FT%T')}
         if not reboot(): rec['output'] = 'srv1 did not come back'
-        else: rec['output'] = ps("& C:\\lab\\cli-recipe.ps1 -Count %s 2>&1 | Out-String" % piece, 900)
+        else: rec['output'] = ps("& C:\\lab\\cli-recipe.ps1 -Count %s -Limit %s %s 2>&1 | Out-String" % (piece.split(':')[0], (piece.split(':') + ['180'])[1], '-Load' if piece.endswith(':load') else ''), 1500)
         rec['hung'] = 'TIMEOUT' in rec['output'].split('terminate:')[-1][:60]
         open(f'{OUT}/cli-{label}.jsonl', 'a').write(json.dumps(rec) + '\n')
         print(piece, rep, 'HUNG' if rec['hung'] else 'ok', flush=True)
