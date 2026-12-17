@@ -7,4 +7,4 @@ mkdir -p "$here/out"
 cd "$root" && "$root/scripts/build-slot.sh" dotnet build DbDataKit.slnx --no-incremental \
   -p:CodeQualityTrial=true -p:TreatWarningsAsErrors=false -p:MSBuildTreatWarningsAsErrors=false -p:CodeAnalysisTreatWarningsAsErrors=false \
   -p:SkipWebBuild=true -nologo -clp:ErrorsOnly "-flp:WarningsOnly;Verbosity=minimal;LogFile=$here/out/warnings.log" \
-  "-flp1:ErrorsOnly;Verbosity=minimal;LogFile=$here/out/errors.log"
+  "-flp1:ErrorsOnly;Verbosity=minimal;LogFile=$here/out/errors.log" > "$here/out/console.log" 2>&1
