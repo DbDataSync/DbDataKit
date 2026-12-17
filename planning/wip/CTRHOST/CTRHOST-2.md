@@ -164,3 +164,10 @@ Result 1 (3.1.0, SDK `LoadImage` of the 54 MiB python tar after the session star
 stop A (today's) 4 / 5 stuck; stop C (linear, `WslcLinearStop`) 3 / 5 stuck. Control (no load): A 0 / 5 (earlier run), C pending (`recipes.py s3`).
 In the C attempts that were not stuck, terminate took 0.7 s; the stuck ones were stuck after the stop (the new process: 0x800700B7 / 0x80070020).
 So the load hang is in the SDK path too, and the linear stop does not avoid it. Running: `s2` (many@50 with stops C and D, 7 each), then `s3` (control none/C and none/A, 5 each).
+
+Result 2 (3.1.0, 50 concurrent downloads, half through the front and half straight, then the stop): A 7 / 7 stuck (earlier), **C (linear stop) 7 / 7 stuck,
+D (linear stop after the front's upstream clients were closed and 3 s allowed) 7 / 7 stuck.** In the C and D runs the service log shows every step before
+Terminate finishing (stop of both containers 0.3 to 0.6 s, delete, release) and then no line for `terminate` at all: Terminate itself did not return
+(there is no time limit on it in the linear stop), the service stayed in Stop Pending, and the next session found its name or disk held (0x800700B7 / 0x80070020).
+So wslc alone leaves the session unable to end after this traffic; neither the stop order, nor the threading (the linear stop has none), nor the front
+(draining it first, and straight-only traffic stuck 2 / 3 before) changes it. Control none/C running (`s3`).
