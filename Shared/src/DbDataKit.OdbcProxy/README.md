@@ -19,12 +19,14 @@ await app.RunAsync();
 ```
 
 `sources` names each source the proxy serves with its connection (`OdbcProxySource`); a source must be read-only. `pairedConsoles` are the consoles
-whose credentials the proxy accepts.
+whose credentials the proxy accepts. With `new OdbcProxyServerOptions { Audit = audit }` the server hands `audit` an `OdbcProxyRead` for each call a
+caller with a good credential makes: who, which source, the call, the run or person from `x-odbc-proxy-for`, and how it ended. The proxy's program
+writes them to its `audit.log`.
 
 ## Reading
 
 ```csharp
-await using var connection = new OdbcProxyConnection(new OdbcProxyEndpoint(address, proxyFingerprint), "sales", groupCertificate, grant);
+await using var connection = new OdbcProxyConnection(new OdbcProxyEndpoint(address, proxyFingerprint), "sales", groupCertificate, grant, onBehalfOf: "run:42");
 await using var result = await connection.QueryAsync(new DatabaseCommand("SELECT id, name FROM customers WHERE region = @region",
     new Dictionary<string, object?> { ["region"] = "east" }));
 ```

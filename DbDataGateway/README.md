@@ -1,5 +1,7 @@
 # DbDataGateway
 
+> **Changing:** the subject IDENTITY ([planning/IDENTITY.md](../planning/IDENTITY.md)) is moving the suite to a single identity home in the Gateway group; what this page says about the identity home, the console's own users and sign-in describes today and will change.
+
 An Apache Arrow Flight SQL gateway for relational databases. Clients speak standard Arrow Flight SQL to the gateway;
 the gateway runs their queries against existing databases through ODBC or an ADO.NET provider and streams the results
 back as Arrow record batches, **compressed**. Its main job is shrinking result sets on the wire, but it does not
