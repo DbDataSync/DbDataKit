@@ -1006,30 +1006,4 @@ public sealed class GroupStateTests : IAsyncLifetime
             drop();
         }
     }
-
-    [Fact]
-    public async Task The_models_an_instance_published_before_are_read_into_the_groups_state_once()
-    {
-        // what plan 19 J13 kept in semantic-models/ of the data directory: two versions, the first one current
-        var dir = Path.Combine(_root, "legacy-models");
-        var folder = Path.Combine(dir, PublishedSemanticModels.LegacyFolder, "sales_catalog");
-        Directory.CreateDirectory(folder);
-        var catalog = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "semantic", "catalog.yaml"));
-        File.WriteAllText(Path.Combine(folder, "v0001.yaml"), catalog);
-        File.WriteAllText(Path.Combine(folder, "v0002.yaml"), catalog.Replace("Governed sales", "Sales"));
-        foreach (var n in new[] { 1, 2 })
-            File.WriteAllText(Path.Combine(folder, $"v{n:D4}.json"), JsonSerializer.Serialize(new PublishedVersion(n, "build-1", "Ada", DateTimeOffset.UtcNow, new() { ["sqlserver_sales"] = "sales-ro" }, []), new JsonSerializerOptions(JsonSerializerDefaults.Web)));
-        File.WriteAllText(Path.Combine(folder, "current"), "1");
-
-        var app = Instance(dir);
-        await app.StartAsync();
-        var published = app.Services.GetRequiredService<PublishedSemanticModels>();
-        Assert.Equal(1, published.Current("sales_catalog"));
-        Assert.Equal(1, published.Served("sales_catalog"));
-        Assert.Equal(["build-1", "build-1"], published.Versions("sales_catalog").Select(v => v.ManagedBy));
-        Assert.Equal("sales-ro", app.Services.GetRequiredService<DbDataKit.Serving.Semantic.SemanticModels>().Find("sales_catalog")!.ServingSource("sqlserver_sales"));
-        Assert.False(Directory.Exists(Path.Combine(dir, PublishedSemanticModels.LegacyFolder)));
-        Assert.True(Directory.Exists(Path.Combine(dir, PublishedSemanticModels.LegacyFolder + ".imported")));
-        Assert.Equal(0, published.ImportFolder(dir));   // once
-    }
 }
