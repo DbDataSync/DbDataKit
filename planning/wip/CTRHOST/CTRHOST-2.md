@@ -171,3 +171,5 @@ Terminate finishing (stop of both containers 0.3 to 0.6 s, delete, release) and 
 (there is no time limit on it in the linear stop), the service stayed in Stop Pending, and the next session found its name or disk held (0x800700B7 / 0x80070020).
 So wslc alone leaves the session unable to end after this traffic; neither the stop order, nor the threading (the linear stop has none), nor the front
 (draining it first, and straight-only traffic stuck 2 / 3 before) changes it. Control none/C running (`s3`).
+Control none/C: 0 / 5 stuck (terminate 0.6 to 1.3 s). Together with none/A 0 / 5 (earlier): both stops pass the control 10 of 10.
+srv1 is left on wslc 3.1.0 with the spike installed (service DbDataKitSpike, build with the lab switches; `recipes.py` needs it). No file server of mine is running.
