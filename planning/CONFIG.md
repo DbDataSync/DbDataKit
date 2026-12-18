@@ -82,24 +82,3 @@ get it: the console calls the host API (a call `outbound`, which only the consol
 service's list; or each service relays its own list to the host. The second lets a service widen its own egress, which the sidecar exists to stop,
 so the first is the one to build. Open: what a machine with no console container does (a host joined to a console on another machine reaches it
 through the console's API, not its own container).
-
-## Proposed decisions
-
-### CONFIG-P5: a Runner's group name stays a setting of each instance (as built, awaiting the owner)
-
-**Scenario.** Ana installs a second Runner and wants it in the group `eu`. She starts it with `--group eu` (or `DBDATAKIT_RUNNER_GROUP=eu`). The
-group decides which rows of the state database are the instance's and which instance id it gets, and the console sends the group's `runner.yaml`
-only once it knows the instance. So the group is read before the copy exists, and it cannot be one of `runner.yaml`'s settings, which the CONFIG-4
-row asked for.
-
-**Options.**
-
-1. As built: the group stays `--group` or `DBDATAKIT_RUNNER_GROUP`, beside the state settings. A Runner under the host service is in `main`
-   until the host can give it another group.
-2. A `group:` line in the Runner's `server.yaml`, which the host writes from its own settings the way it writes `state:`; it belongs with the open
-   design "Bootstrap and per-machine values".
-3. The console assigns the group at join, and the Runner learns it from the join answer before it opens its state.
-
-**Recommendation.** Option 1 now, and option 2 decided with "Bootstrap and per-machine values", because the group is a value a machine needs before
-it can reach the console.
-
