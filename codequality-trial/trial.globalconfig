@@ -4,6 +4,12 @@ is_global = true
 global_level = 100
 
 # SDK rules
+# CA2000 and CA2213 options (second run): ownership passes to a constructor or method that takes the object, and types that hold no
+# unmanaged resource (in-memory writers and streams, request contents, terminal views a parent view disposes) are not tracked.
+dotnet_code_quality.CA2000.dispose_ownership_transfer_at_constructor = true
+dotnet_code_quality.CA2000.dispose_ownership_transfer_at_method_call = true
+dotnet_code_quality.CA2000.excluded_type_names_with_derived_types = T:System.IO.StringWriter|T:System.IO.StringReader|T:System.IO.MemoryStream|T:System.Net.Http.HttpContent|T:System.Net.Http.HttpRequestMessage|T:Terminal.Gui.ViewBase.View
+dotnet_code_quality.CA2213.excluded_type_names_with_derived_types = T:Terminal.Gui.ViewBase.View|T:System.Threading.SemaphoreSlim
 dotnet_diagnostic.CA2000.severity = warning
 dotnet_diagnostic.CA2213.severity = warning
 dotnet_diagnostic.CA1849.severity = warning
