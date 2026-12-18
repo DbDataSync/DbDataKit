@@ -43,6 +43,39 @@ public sealed class ProxySourceRefusedException(int status, string message) : Ex
 /// </summary>
 public sealed partial class ProxySources(string directory, ProxySecretStore secrets, Func<ConnectionDefinition, IDbProvider?>? providerFor = null) : IOdbcProxySources
 {
+    /// <summary>
+    /// The proxy's copy of its part of the console's configuration: the folder <c>sources/</c>, which the console keeps in <c>servers/&lt;instance id&gt;/sources/</c>
+    /// of its repository with its history and sends back after each change. A change made through the management API is recorded in it with the person
+    /// who made it, so the console commits it in that person's name.
+    /// </summary>
+    public DbDataKit.Config.Git.LocalConfigCopy Copy { get; } = new(directory, [FolderName + "/"]);
+
+    /// <summary>
+    /// Why the proxy cannot serve these files of its copy, or null: each is <c>sources/&lt;name&gt;.yaml</c>, loads as a read-only database connection of engine
+    /// <c>odbc</c> named for its file, and its credential keys hold references into the proxy's store under its own name, never a value.
+    /// </summary>
+    public static string? Check(IReadOnlyDictionary<string, string> files)
+    {
+        var problems = new List<string>();
+        foreach (var (path, text) in files.OrderBy(f => f.Key, StringComparer.Ordinal))
+        {
+            var name = path.StartsWith(FolderName + "/", StringComparison.Ordinal) && path.EndsWith(".yaml", StringComparison.Ordinal) ? path[(FolderName.Length + 1)..^5] : null;
+            if (!IsName(name)) { problems.Add($"{path}: a source is a file sources/<name>.yaml, its name a letter, then letters, digits, '.', '_' or '-'."); continue; }
+            var loaded = ConnectionDefinitionLoader.LoadDatabaseConnection(text, path);
+            if (!loaded.Ok || loaded.Definition is not { } definition)
+            {
+                problems.Add($"{path}: " + string.Join(" ", loaded.Diagnostics.Where(d => d.Severity == DbDataKit.Config.Yaml.ConfigSeverity.Error).Select(d => d.Line > 0 ? $"line {d.Line}: {d.Message}" : d.Message)));
+                continue;
+            }
+            if (definition.Name != name) { problems.Add($"{path}: the source is named '{definition.Name}'; it is named for its file, '{name}'."); continue; }
+            if (!string.Equals(definition.Engine, EngineNames.Odbc, StringComparison.OrdinalIgnoreCase)) { problems.Add($"{path}: a source of the proxy has the engine {EngineNames.Odbc}."); continue; }
+            if (definition.Access != AccessMode.Readonly) { problems.Add($"{path}: a source of the proxy is read-only (access: readonly)."); continue; }
+            try { References(name!, definition.ConnectionString ?? ""); }
+            catch (ProxySourceRefusedException ex) { problems.Add($"{path}: {ex.Message}"); }
+        }
+        return problems.Count == 0 ? null : "The proxy cannot serve these sources: " + string.Join("; ", problems);
+    }
+
     /// <summary>The folder of the data folder that holds the sources' files.</summary>
     public const string FolderName = "sources";
 
@@ -94,7 +127,7 @@ public sealed partial class ProxySources(string directory, ProxySecretStore secr
     /// A new source needs no version; a change names the version it was read at, and a change over another version is refused.
     /// </summary>
     /// <exception cref="ProxySourceRefusedException">The write was refused; nothing was written.</exception>
-    public async Task<ProxySourceView> WriteAsync(string name, ProxySourceWrite write, CancellationToken ct)
+    public async Task<ProxySourceView> WriteAsync(string name, ProxySourceWrite write, CancellationToken ct, DbDataKit.Config.Git.GitAuthor? author = null)
     {
         if (!IsName(name)) throw new ProxySourceRefusedException(400, "A source's name is a letter, then letters, digits, '.', '_' or '-' (at most 64).");
         if (string.IsNullOrWhiteSpace(write.ConnectionString)) throw new ProxySourceRefusedException(400, "A source needs its ODBC connection string.");
@@ -131,13 +164,14 @@ public sealed partial class ProxySources(string directory, ProxySecretStore secr
             File.WriteAllText(temporary, text);
             File.Move(temporary, FileOf(name), overwrite: true);
         }
+        if (author is not null) Copy.CommitChanges([FileOf(name)], $"Publish the source '{name}'", author);
         // a login the new connection string no longer names leaves the store with it
         await ForgetLoginsAsync(name, keep: references, ct).ConfigureAwait(false);
         return view;
     }
 
     /// <summary>Removes a source and every login of it; false when the proxy has none of that name.</summary>
-    public async Task<bool> DeleteAsync(string name, CancellationToken ct)
+    public async Task<bool> DeleteAsync(string name, CancellationToken ct, DbDataKit.Config.Git.GitAuthor? author = null)
     {
         if (!IsName(name)) return false;
         lock (_gate)
@@ -145,6 +179,7 @@ public sealed partial class ProxySources(string directory, ProxySecretStore secr
             if (!File.Exists(FileOf(name))) return false;
             File.Delete(FileOf(name));
         }
+        if (author is not null) Copy.CommitChanges([FileOf(name)], $"Remove the source '{name}'", author);
         await ForgetLoginsAsync(name, keep: [], ct).ConfigureAwait(false);
         return true;
     }
@@ -219,6 +254,20 @@ public sealed partial class ProxySources(string directory, ProxySecretStore secr
             }
         }
         return new ProxySourceView(name, VersionOf(text), connectionString is null ? null : ConnectionStringReferences.Mask(connectionString), logins, problems);
+    }
+
+    /// <summary>Removes from the store the logins of every source that has no file any more: after the console's part removed a source.</summary>
+    public async Task ForgetLoginsOfRemovedSourcesAsync(CancellationToken ct)
+    {
+        var store = secrets.Open();
+        var root = $"{SecretName.Root}:{LoginProduct}:{LoginKind}:";
+        var gone = new HashSet<string>(StringComparer.Ordinal);
+        await foreach (var each in store.ListAsync(root, ct).ConfigureAwait(false))
+        {
+            var source = each.ToString()[root.Length..].Split(':')[0];
+            if (IsName(source) && !File.Exists(FileOf(source))) gone.Add(source);
+        }
+        foreach (var source in gone) await ForgetLoginsAsync(source, keep: [], ct).ConfigureAwait(false);
     }
 
     private async Task ForgetLoginsAsync(string name, IReadOnlyList<string> keep, CancellationToken ct)
