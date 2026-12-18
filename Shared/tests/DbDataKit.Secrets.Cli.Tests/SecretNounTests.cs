@@ -20,7 +20,7 @@ public class SecretNounTests
 
     [Fact]
     public void The_noun_has_the_shared_verbs() =>
-        Assert.Equal(["set", "list", "delete", "check", "rotate-key", "export", "key-backup", "key-restore", "rewrap-keys", "import", "protect"],
+        Assert.Equal(["set", "list", "delete", "check", "rotate-key", "export", "key-backup", "key-restore", "rewrap-keys", "import", "protect", "kerberos"],
             Make().Router.Nouns.Single().Verbs.Select(v => v.Name));
 
     [Fact]
@@ -56,5 +56,32 @@ public class SecretNounTests
 
         Assert.Equal(0, await router.RunAsync(["secret", "check"], Context()));
         Assert.Contains("env:PRESENT", console.All);
+    }
+
+    [Fact]
+    public async Task Secret_kerberos_makes_the_state_logins_keytab_from_a_password_on_standard_input_and_never_prints_it()
+    {
+        const string password = "Kdc-Pw-7c41e";
+        await using var kdc = new DbDataKit.Testing.FakeKdc("EXAMPLE.COM", "svc-state", password);
+        var (router, store, console) = Make();
+        console.IsInputRedirected = true;
+        console.Stdin = password + "\n";
+
+        var exit = await router.RunAsync(["secret", "kerberos", "state", "--account", "svc-state", "--domain", "example.com", "--kdc", kdc.Address, "--stdin"], Context());
+
+        Assert.Equal(0, exit);
+        Assert.Contains("dbdatakit:server:kerberos:state:keytab", store.Data.Keys);
+        Assert.Contains("dbdatakit:server:kerberos:state:account", store.Data.Keys);
+        Assert.Contains("Kerberos Account=state", console.All);
+        Assert.DoesNotContain(password, console.All);
+        Assert.DoesNotContain(store.Data.Values, v => v.Contains(password, StringComparison.Ordinal));
+
+        // a wrong password is refused by the domain, and nothing is kept
+        var (other, empty, wrong) = Make();
+        wrong.IsInputRedirected = true;
+        wrong.Stdin = "not-it\n";
+        var refused = await other.RunAsync(["secret", "kerberos", "state", "--account", "svc-state", "--domain", "example.com", "--kdc", kdc.Address], Context());
+        Assert.Equal(1, refused);
+        Assert.Empty(empty.Data);
     }
 }

@@ -72,7 +72,7 @@ public static class HttpConnectionTester
     {
         if (!windows)
             return method == "integrated"
-                ? "On Linux, `integrated` signs in with the Kerberos account the connection names in `sign_in.kerberos_account` (one of the service's Kerberos accounts), with the GSSAPI library (libgssapi-krb5); check that the server's name has an SPN (HTTP/<name>) in the domain and that the account may read the address. Without an account it needs a ticket of the account the service runs as."
+                ? "On Linux, `integrated` signs in with the Kerberos account the connection names in `sign_in.kerberos_account` (one of the service's Kerberos accounts), with the GSSAPI library (libgssapi-krb5); check that the server's name has an SPN (HTTP/<name>) in the domain and that the account may read the address. Without an account it uses the ticket the account the service runs as already holds (from `kinit`)."
                 : "On Linux, Negotiate and NTLM need the GSSAPI packages (gss-ntlmssp, libgssapi-krb5) on this machine; without them the handshake is not available and the server answers 401. Install them, and check the user (`DOMAIN\\user`) and the password.";
         return method == "integrated"
             ? "Check that the account the service runs as is allowed to read the catalog on the report server, and that the address is the server's name (Kerberos) rather than an IP address."
