@@ -192,7 +192,6 @@ public sealed class ConsoleCliTests : IDisposable
     {
         Assert.Equal(directory, ConsoleSettings.DefaultDirectory(v => v == ConsoleSettings.DirectoryVariable ? directory : null));
         Assert.EndsWith(Path.Combine("dbdatakit-console", "server"), ConsoleSettings.DefaultDirectory(_ => null));
-        Assert.EndsWith(Path.Combine("dbdatakit-console", "identity"), IdentityHostSettings.DefaultDirectory(_ => null));
         await Task.CompletedTask;
     }
 

@@ -35,7 +35,7 @@ public sealed class ConsoleCommandSurfaceTests
     {
         await using var host = new ConsoleOperationsHost();
         // every operation an agent reaches as its person, writes included, and no command runs with the console's own authority: the console's own, then the identity home's,
-        // which the console offers through its relay from the home it is paired with (dbdatakit-console identity run, or a Gateway that serves one)
+        // which the console offers through its relay from its home, the identity module of the first Gateway it joined
         var offered = DbDataKit.Operations.OperationSurface.Golden(host.Operations) + DbDataKit.Operations.OperationSurface.Golden(IdentityHomeOperations);
         if (string.Equals(Environment.GetEnvironmentVariable("DBDATAKIT_UPDATE_GOLDEN"), "true", StringComparison.OrdinalIgnoreCase))
         {

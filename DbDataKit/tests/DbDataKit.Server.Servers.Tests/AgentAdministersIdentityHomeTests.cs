@@ -2,41 +2,40 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
-using DbDataKit.Identity;
 using DbDataKit.State;
 using DbDataKit.Web.Trust;
+using DbDataKit.Server.Tests;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace DbDataKit.Server.Tests;
+namespace DbDataKit.Server.Servers.Tests;
 
 /// <summary>
-/// An outside agent administers an identity home through the console's MCP endpoint, as the person who connected it: the home's operations are tools named after the home
-/// (<c>group_create_on_identity_home</c>), a read runs at once and is recorded by the console as the agent's while the home records nothing of it, and a change waits in the person's inbox and runs
-/// on the home as the person once they approve it, the home's record naming the agent's MCP client.
+/// An outside agent administers the identity home of a Gateway through the console's MCP endpoint, as the person who connected it: the home's operations are tools named after the
+/// Gateway (<c>group_create_on_edge_gateway</c>), a read runs at once and is recorded by the console as the agent's while the Gateway records nothing of it, and a change waits in the
+/// person's inbox and runs on the home as the person once they approve it, the Gateway's record naming the agent's MCP client.
 /// </summary>
 public sealed class AgentAdministersIdentityHomeTests : IAsyncLifetime
 {
     private readonly string root = Path.Combine(Path.GetTempPath(), "ddk-agent-identity-" + Guid.NewGuid().ToString("N")[..8]);
-    private string homeDirectory = null!;
-    private WebApplication home = null!;
+    private readonly List<IAsyncDisposable> started = [];
+    private string gatewayDirectory = null!;
     private WebApplication console = null!;
     private HttpClient http = null!;
     private string session = null!;
     private string token = null!;
+    private string anaId = null!;
     private int ids;
 
     public async ValueTask InitializeAsync()
     {
-        homeDirectory = Path.Combine(root, "identity");
-        Directory.CreateDirectory(homeDirectory);
-        var port = 0;
-        home = await TestPorts.StartAsync(() =>
-        {
-            port = TestPorts.Free();
-            return TestConsole.Build(new IdentityHostSettings(homeDirectory, new Uri($"https://localhost:{port}")), ConsoleHost.Certificate(homeDirectory), _ => { });
-        });
-        var code = new PairingFiles(Path.Combine(homeDirectory, "server.yaml")).Codes().Create(ServerRoles.Close(ServerRole.Admin));
+        // a Gateway that serves https serves the identity home; it is paired with the console only
+        gatewayDirectory = Path.Combine(root, "gateway");
+        Directory.CreateDirectory(Path.Combine(gatewayDirectory, "config"));
+        File.WriteAllText(Path.Combine(gatewayDirectory, "config", "server.yaml"), "schemaVersion: 2\ntls: { mode: selfSigned }\n");
+        var code = Programs.CodeIn(await RealProcess.RunAsync(Programs.Gateway, "server", "pair", "--repo", gatewayDirectory, "--max-role", "admin"));
+        var (gateway, gatewayUrl) = await RealProcess.StartGatewayAsync(gatewayDirectory);
+        started.Add(gateway);
 
         var consoleDirectory = Path.Combine(root, "console");
         Directory.CreateDirectory(Path.Combine(consoleDirectory, "connections"));
@@ -44,12 +43,11 @@ public sealed class AgentAdministersIdentityHomeTests : IAsyncLifetime
             "schema: connection/2\nkind: model-provider\nname: outside-agents\nmodel_provider:\n  provider: external\n  locality: cloud\n");
         console = TestConsole.Build(new ConsoleSettings(consoleDirectory, new Uri("https://localhost:0")), ConsoleHost.Certificate(consoleDirectory), _ => { }, webRoot: Path.Combine(consoleDirectory, "none"), configure: TestHome.In(consoleDirectory));
         await console.StartAsync();
-        // the home listens on the IPv4 loopback for localhost
-        await console.Services.GetRequiredService<ConsoleInstances>().PairAsync(new Uri($"https://127.0.0.1:{port}"), code.Code, "Identity home");
+        await console.Services.GetRequiredService<ConsoleInstances>().PairAsync(gatewayUrl, code, "Edge gateway");
         http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true, UseCookies = false }) { BaseAddress = new Uri(console.Urls.First()) };
 
-        // an administrator the console's identity home knows too, so the home issues her client's token
         var ana = TestPeople.Create(console.Services, "Ana", ConsoleRole.Admin, "ana@example.com", emailVerified: true);
+        anaId = ana.Id;
         session = console.Services.GetRequiredService<ISessionStore>().Create(ana.Id).Id;
         var client = (string)(await Send(HttpMethod.Post, "/api/agents/clients", new McpClientBody("claude-code", Connection: "outside-agents"))).Body!["id"]!;
         token = (string)(await Send(HttpMethod.Post, $"/api/agents/clients/{client}/tokens", new McpClientTokenBody())).Body!["token"]!;
@@ -58,12 +56,8 @@ public sealed class AgentAdministersIdentityHomeTests : IAsyncLifetime
     public async ValueTask DisposeAsync()
     {
         http?.Dispose();
-        foreach (var app in new[] { console, home })
-        {
-            if (app is null) continue;
-            await app.StopAsync();
-            await app.DisposeAsync();
-        }
+        if (console is not null) { await console.StopAsync(); await console.DisposeAsync(); }
+        foreach (var program in started) await program.DisposeAsync();
         TestFolders.Delete(root);
     }
 
@@ -90,48 +84,57 @@ public sealed class AgentAdministersIdentityHomeTests : IAsyncLifetime
 
     private static string Text(JsonNode result) => (string)result["content"]![0]!["text"]!;
 
-    /// <summary>The home's record of its operations' calls, oldest first.</summary>
-    private List<JsonNode> HomeRecord()
+    /// <summary>The names of the home's groups, read by the agent.</summary>
+    private async Task<List<(string Id, string Name)>> Groups()
     {
-        var file = Path.Combine(homeDirectory, "management-audit.log");
-        return File.Exists(file) ? [.. File.ReadAllLines(file).Where(l => l.Length > 0).Select(l => JsonNode.Parse(l)!)] : [];
+        var listed = await Call("group_list_on_edge_gateway", []);
+        Assert.False((bool)listed["isError"]!, Text(listed));
+        return [.. listed["structuredContent"]!["groups"]!.AsArray().Select(g => ((string)g!["id"]!, (string)g["name"]!))];
+    }
+
+    /// <summary>The Gateway's record of an operation's calls, oldest first, read from its state as the management audit wrote it.</summary>
+    private List<AuditEntry> GatewayRecord(string command)
+    {
+        var state = TestFolderStates.For(gatewayDirectory).Open([AuditModule.Module], new StateScope(Group: "main", Service: "dbdatakit-gateway"));
+        var json = new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web);
+        var entries = new AuditLog(state, "dbdatakit-gateway").Read(new AuditQuery(ServiceId: "dbdatakit-gateway", VerbPrefix: "management.", Limit: 1000))
+            .Select(r => System.Text.Json.JsonSerializer.Deserialize<AuditEntry>(r.Entry.Detail!, json)!).Where(e => e.Command == command).ToList();
+        entries.Reverse();
+        return entries;
     }
 
     [Fact]
     public async Task An_agent_administers_the_identity_home_as_the_person_and_each_change_waits_for_them()
     {
-        // the home's operations are offered beside the console's, named after the home
+        // the home's operations are offered beside the console's, named after the Gateway that serves the home
         var tools = (await Mcp("tools/list"))["tools"]!.AsArray().Select(t => (string)t!["name"]!).ToList();
         foreach (var name in new[] { "person_list", "group_create", "role_assignment_set", "group_mapping_set", "service_account_token_create" })
-            Assert.Contains($"{name}_on_identity_home", tools);
+            Assert.Contains($"{name}_on_edge_gateway", tools);
 
-        // a read runs at once, as Ana: the console records the agent's read, the home records nothing of a read
-        var listed = await Call("group_list_on_identity_home", []);
-        Assert.False((bool)listed["isError"]!, Text(listed));
-        Assert.Empty(listed["structuredContent"]!["groups"]!.AsArray());
-        Assert.Empty(HomeRecord());
-        var audited = console.Services.GetRequiredService<AuditLog>().Read(new AuditQuery(Verb: "group.list.on.identity_home")).Select(r => r.Entry).ToList();
+        // a read runs at once, as Ana: the console records the agent's read, the Gateway records nothing of a read
+        Assert.Empty(await Groups());
+        Assert.Empty(GatewayRecord("group.list"));
+        var audited = console.Services.GetRequiredService<AuditLog>().Read(new AuditQuery(Verb: "group.list.on.edge_gateway")).Select(r => r.Entry).ToList();
         Assert.Contains(audited, e => (e.ViaKind, e.ViaId) == ("mcp_client", "claude-code"));
 
-        // a change waits in Ana's inbox; once she approves it, the home makes the group as her and records it with the agent's client
-        var asked = await Call("group_create_on_identity_home", new JsonObject { ["name"] = "Auditors" });
+        // a change waits in Ana's inbox; once she approves it, the home makes the group as her and the Gateway records it with the agent's client
+        var asked = await Call("group_create_on_edge_gateway", new JsonObject { ["name"] = "Auditors" });
         Assert.True((bool)asked["isError"]!);
         Assert.Contains("waits for", Text(asked));
-        Assert.Empty(new HomeDirectory(TestConsole.IdentityStateOf(homeDirectory)).Groups());
+        Assert.Empty(await Groups());
         var waiting = Assert.Single((await Send(HttpMethod.Get, "/api/agents/approvals")).Body!.AsArray())!;
-        Assert.Equal("group_create_on_identity_home", (string)waiting["tool"]!);
+        Assert.Equal("group_create_on_edge_gateway", (string)waiting["tool"]!);
         var (answered, answer) = await Send(HttpMethod.Post, $"/api/agents/approvals/{(string)waiting["id"]!}", new AnswerBody(true));
         Assert.Equal(HttpStatusCode.OK, answered);
         Assert.True((bool)answer!["ran"]!, answer.ToJsonString());
-        Assert.Contains(new HomeDirectory(TestConsole.IdentityStateOf(homeDirectory)).Groups(), g => g.Name == "Auditors");
-        var ana = console.Services.GetRequiredService<IUserAccounts>().FindByEmail("ana@example.com")!;
-        var made = Assert.Single(HomeRecord());
-        Assert.Equal(("group.create", "Auditors", ana.Id, "ok"), ((string)made["command"]!, (string?)made["target"], (string)made["userId"]!, (string)made["outcome"]!));
-        Assert.Contains("MCP client 'claude-code'", (string)made["detail"]!);
+        var group = Assert.Single(await Groups());
+        Assert.Equal("Auditors", group.Name);
+        var made = Assert.Single(GatewayRecord("group.create"));
+        Assert.Equal(("Auditors", anaId, "ok"), (made.Target, made.UserId, made.Outcome));
+        Assert.Contains("MCP client 'claude-code'", made.Detail);
 
         // giving roles asks every time, as any agent's change to who may do what
-        var group = new HomeDirectory(TestConsole.IdentityStateOf(homeDirectory)).Groups().Single().Id;
-        var assign = await Call("role_assignment_set_on_identity_home", new JsonObject { ["group"] = group, ["server"] = "build-1", ["roles"] = new JsonArray("viewer") });
+        var assign = await Call("role_assignment_set_on_edge_gateway", new JsonObject { ["group"] = group.Id, ["server"] = "build-1", ["roles"] = new JsonArray("viewer") });
         Assert.Contains("waits for", Text(assign));
     }
 
@@ -140,14 +143,13 @@ public sealed class AgentAdministersIdentityHomeTests : IAsyncLifetime
     {
         // the console's built-in agent calls the home's operation as Ana, through the model provider 'claude-prod'; the console's pipeline already let it through
         var operations = console.Services.GetRequiredService<ConsoleServerOperations>();
-        var create = (await operations.AllAsync(CancellationToken.None)).Single(o => o.ToolName == "group_create_on_identity_home");
-        var ana = console.Services.GetRequiredService<IUserAccounts>().FindByEmail("ana@example.com")!;
-        var caller = operations.CallerOn(create, DbDataKit.Web.Auth.OperationActions.CallerOf(ana.Id, console.Services.GetRequiredService<DbDataKit.Web.Auth.IHostRoles>().RolesOf(ana.Id), DbDataKit.Operations.OperationConnection.EmbeddedAgent) with { Via = "claude-prod" });
+        var create = (await operations.AllAsync(CancellationToken.None)).Single(o => o.ToolName == "group_create_on_edge_gateway");
+        var caller = operations.CallerOn(create, DbDataKit.Web.Auth.OperationActions.CallerOf(anaId, console.Services.GetRequiredService<DbDataKit.Web.Auth.IHostRoles>().RolesOf(anaId), DbDataKit.Operations.OperationConnection.EmbeddedAgent) with { Via = "claude-prod" });
         await ((Func<DbDataKit.Operations.OperationCaller, JsonObject, CancellationToken, Task<JsonObject>>)create.Handler)(caller, new JsonObject { ["name"] = "Stewards" }, CancellationToken.None);
 
-        var made = Assert.Single(HomeRecord());
-        Assert.Equal(("group.create", "Stewards", ana.Id), ((string)made["command"]!, (string?)made["target"], (string)made["userId"]!));
-        Assert.Contains("built-in agent on 'claude-prod'", (string)made["detail"]!);
-        Assert.DoesNotContain("MCP client", (string)made["detail"]!);
+        var made = Assert.Single(GatewayRecord("group.create"));
+        Assert.Equal(("Stewards", anaId), (made.Target, made.UserId));
+        Assert.Contains("built-in agent on 'claude-prod'", made.Detail);
+        Assert.DoesNotContain("MCP client", made.Detail);
     }
 }
