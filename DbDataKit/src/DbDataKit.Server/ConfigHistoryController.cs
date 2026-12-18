@@ -103,6 +103,21 @@ public sealed class ConfigHistoryController(ConsoleConfigRepository config, Cons
         return Ok(View(distribution.Statuses().Single(s => s.Server == instance.InstanceId)));
     }
 
+    /// <summary>
+    /// Gives a server that replaces a lost one (<c>?from=&lt;the lost server's instance id&gt;</c>, forgotten first) the lost server's part, committed in the
+    /// administrator's name and sent at once. 409 names why when it is refused.
+    /// </summary>
+    [HttpPost("servers/{server}/replace")]
+    public async Task<IActionResult> Replace(string server, [FromQuery] string? from, CancellationToken ct)
+    {
+        if (!config.Available) return NotKept;
+        if (instances.Registry.Find(server) is not { } instance) return NotFound(new { error = $"No server '{server}' is registered." });
+        if (string.IsNullOrWhiteSpace(from)) return BadRequest(new { error = "Name the server it replaces: from=<instance id>." });
+        try { await distribution.ReplaceAsync(instance, from.Trim(), ct); }
+        catch (ConfigReplaceException ex) { return Conflict(new { error = ex.Message }); }
+        return Ok(View(distribution.Statuses().Single(s => s.Server == instance.InstanceId)));
+    }
+
     private static object View(ServerConfigCopy s) => new
     {
         server = s.Server, name = s.Name, folder = ConsoleConfigDistribution.FolderOf(s.Server), expected = s.Expected, held = s.Held, receivedAt = s.ReceivedAt,

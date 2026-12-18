@@ -178,6 +178,8 @@ What each server's part is:
 - A Gateway: its whole `config` folder (`server.yaml`, `gateway/auth.yaml`, `connections/`, `adoptions/`). The repository keeps it in
   `servers/<instance id>/`.
 - A Runner: the `connections/` folder of its volume and its group's settings, `runner.yaml` ([DbDataRunner/README.md](../DbDataRunner/README.md#the-groups-settings)). The repository keeps them in `servers/<instance id>/connections/` and `servers/<instance id>/runner.yaml`.
+- An ODBC proxy: its `sources` folder. The repository keeps it in `servers/<instance id>/sources/`; the logins stay in the proxy's own store
+  ([docs/odbc-proxy.md](../docs/odbc-proxy.md#its-sources-in-the-consoles-configuration)).
 - A Workspace server keeps no copy. The Servers card shows it as such.
 
 The console treats every server it manages the same way. A server takes part when it serves `GET` and `PUT /api/v1/config/copy` over the
@@ -210,10 +212,18 @@ the server's own read of its copy (`problem` in `GET /api/v1/config/copy`, kept 
   part back. **Keep the console's version** takes nothing from the server and puts the console's part in place over its files. The same calls
   are `POST /api/config/servers/<id>/resolve?keep=server` and `?keep=console`. A file both sides changed to the same text is no conflict, and
   a change to different files on each side is taken and sent as usual.
-- **A secret's value**: a changed YAML file holds a literal value for a key such as `password`, `certificatePassword` or `signingKey`. A
+- **A secret's value**: a changed YAML file holds a literal value for a key such as `password`, `certificatePassword` or `signingKey`, or a
+  `connection_string` holds one in a credential key such as `Pwd=`. A
   secret's value never enters the repository. The card names the file, line and key, never the value: `runners-eu holds a secret's value in
   connections/billing.yaml at line 5 (password)`. Replace the value with a secret reference (`secret:`, `env:`, `file:` or `dpapi:`), and the
   next pass takes the file. **Keep the console's version** also ends it, putting the console's files over the server's.
+
+A server that replaces a lost one gets the lost server's part with **Take its part** on its row of the Servers card, given the lost server's
+instance id (`POST /api/config/servers/<new id>/replace?from=<lost id>`). The console copies `servers/<lost id>/` into the new server's folder in a
+commit in the administrator's name and sends it at once. It refuses, naming why, while the lost server is still registered (forget it first, so two
+servers never run one part), when the repository holds no part of it, and when the new server has a part of its own. Logins are never in a part:
+the new server asks for them again. Example: the proxy `Access proxy` is lost; `Access proxy 2` joins, Ada forgets the old one and takes its part,
+and `Access proxy 2` lists the source `sales` with its login missing until she types it.
 
 The console makes a pass over every server 10 seconds after it starts, every minute, after each commit to its repository and after each change
 relayed to a server. A pass reads the server's copy (`GET /api/v1/config/copy`) and sends the part (`PUT /api/v1/config/copy`) as the console
