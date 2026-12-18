@@ -100,6 +100,17 @@ public sealed class ConsoleCliTests : IDisposable
     }
 
     [Fact]
+    public async Task The_identity_home_is_not_a_command_of_the_console()
+    {
+        // the identity home is the Gateway's module; the console has no noun for running or pairing one
+        foreach (var words in new[] { new[] { "identity", "run" }, ["identity", "pair"], ["identity", "state-show"] })
+        {
+            var run = await Run([.. words, "--repo", directory]);
+            Assert.Equal(2, run.Exit);
+        }
+    }
+
+    [Fact]
     public async Task An_invitation_can_be_printed_before_the_console_has_ever_started_and_is_good()
     {
         // the console's own accounts are break-glass administrators: an invitation names no role, and the option is not one
@@ -192,7 +203,6 @@ public sealed class ConsoleCliTests : IDisposable
     {
         Assert.Equal(directory, ConsoleSettings.DefaultDirectory(v => v == ConsoleSettings.DirectoryVariable ? directory : null));
         Assert.EndsWith(Path.Combine("dbdatakit-console", "server"), ConsoleSettings.DefaultDirectory(_ => null));
-        Assert.EndsWith(Path.Combine("dbdatakit-console", "identity"), IdentityHostSettings.DefaultDirectory(_ => null));
         await Task.CompletedTask;
     }
 

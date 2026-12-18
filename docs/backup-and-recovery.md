@@ -45,8 +45,7 @@ writes its own snapshots: there is no one backup set for the whole suite.
 
 **Planned.** One backup set for every service, in one place the console sets.
 
-The state backup does not hold the volume. The framework's key ring of an identity home that runs on its own (`dataprotection/` in the home's
-directory) protects the home's signing keys, and a restored state without it does not start: back that folder up with the state.
+The state backup does not hold the volume.
 
 ## The keys
 
@@ -98,7 +97,7 @@ Practise this once on a spare machine; the steps are the order that works.
 2. **Restore the keys** before any service starts: `dbdatakit key import <file>` on a host machine, or `secret key-restore <file>` for each service
    installed without the host.
 3. **Restore the host folders and volumes** you copied: the settings files, the console's volume with `instances.yaml` and its configuration
-   repository, and an identity home's `dataprotection/`.
+   repository.
 4. **Restore the state**: point the settings at an empty state database, then `state restore --from <folder>` for each service. `state show`
    lists the modules at this program's versions.
 5. **Start** the services, **sign in**, open the Health page and read the data you backed up. Run `state verify --snapshot <folder> --db` if you
