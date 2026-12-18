@@ -8,9 +8,9 @@ namespace DbDataKit.Web.Auth;
 public sealed record AgentClientSignIn(UserRecord User, string ClientId, string ClientName, string? Connection = null);
 
 /// <summary>
-/// The tokens of the MCP clients a host accepts (<c>Authorization: Bearer &lt;token&gt;</c>): an outside agent that connects through a registered client signs in as the person who registered it. A host that
-/// registers one has <see cref="SessionAuthenticationHandler"/> try it for a bearer token that starts with <see cref="Prefix"/>; the person is the same user, with the same id and role, as by any other way in,
-/// and the principal carries the client (<see cref="AgentClientClaims"/>).
+/// The tokens of the MCP clients a host accepts (<c>Authorization: Bearer &lt;token&gt;</c>): an outside agent that connects through a registered client signs in as the person who owns it. A host that
+/// registers one has <see cref="SessionAuthenticationHandler"/> try it for a bearer token that starts with <see cref="Prefix"/>; the person is the same user, with the same id and roles, as by any other way in,
+/// and the principal carries the client (<see cref="AgentClientClaims"/>). Verifying may ask another server (the console asks the identity home), so it is asynchronous.
 /// </summary>
 public interface IAgentClientCredentials
 {
@@ -18,7 +18,7 @@ public interface IAgentClientCredentials
     string Prefix { get; }
 
     /// <summary>The person and the client a token signs in as, or null when it does not (unknown, revoked, expired, its client removed, its person disabled).</summary>
-    AgentClientSignIn? Verify(string token);
+    Task<AgentClientSignIn?> VerifyAsync(string token, CancellationToken cancellation);
 }
 
 /// <summary>The claims of a principal signed in with an MCP client's token, and the caller of an operation such a principal makes.</summary>

@@ -190,7 +190,9 @@ public static class ConsoleHost
         // an outside agent that connects through a registered MCP client signs in as the person who registered it, with the client's token as a bearer token
         // a client is registered through an external model connection; removing the connection removes its clients
         builder.Services.AddSingleton<McpClientConnections>();
-        builder.Services.AddSingleton<IAgentClientCredentials>(sp => new McpClientCredentials(sp.GetRequiredService<ConsoleAgents>().Store, sp.GetRequiredService<IUserAccounts>(), sp.GetRequiredService<McpClientConnections>()));
+        builder.Services.TryAddSingleton<IIdentityHomeCalls, RelayedIdentityHome>();
+        builder.Services.AddSingleton<HomeAccessTokens>();
+        builder.Services.AddSingleton<IAgentClientCredentials, McpClientCredentials>();
         builder.Services.AddSingleton<ConsoleQuality>();
         builder.Services.AddSingleton(sp => new ConsoleBacklog(sp.GetRequiredService<StateDatabase>()));   // the backlog (plan 27a BK01, BK03, BK04): DbDataKit.Backlog over the backlog module
         // delivery: the channels of settings.yaml, the outbox, the subscriptions and the sender that works through the outbox (plan 22a GP07 to GP09, GP17, GP18)

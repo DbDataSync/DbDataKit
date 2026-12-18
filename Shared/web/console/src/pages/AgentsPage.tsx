@@ -769,11 +769,12 @@ function ClientsTab() {
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
   const [connection, setConnection] = useState('')
+  const [serviceAccount, setServiceAccount] = useState('')
   const [made, setMade] = useState<MadeToken | null>(null)
   const refresh = () => client.invalidateQueries({ queryKey: ['agents', 'clients'] })
   const clients = useQuery({ queryKey: ['agents', 'clients', all], queryFn: () => agentsApi.clients(all) })
   const connections = useQuery({ queryKey: ['agents', 'clients', 'connections'], queryFn: agentsApi.clientConnections })
-  const register = useMutation({ mutationFn: () => agentsApi.registerClient(name.trim(), connection, description.trim() || undefined), onSuccess: () => { setName(''); setDescription(''); refresh() } })
+  const register = useMutation({ mutationFn: () => agentsApi.registerClient(name.trim(), connection, description.trim() || undefined, serviceAccount.trim() || undefined), onSuccess: () => { if (serviceAccount.trim()) setAll(true); setName(''); setDescription(''); setServiceAccount(''); refresh() } })
   const issue = useMutation({ mutationFn: (id: string) => agentsApi.issueClientToken(id), onSuccess: (m) => { setMade(m); refresh() } })
   const remove = useMutation({ mutationFn: (id: string) => agentsApi.removeClient(id), onSuccess: refresh })
   const revoke = useMutation({ mutationFn: (id: string) => agentsApi.revokeToken(id), onSuccess: refresh })
@@ -781,19 +782,20 @@ function ClientsTab() {
   const connect = connectLines(window.location.origin, made?.token ?? null)
   return (
     <div data-testid="agents-clients">
-      <p className="hint">An outside agent (Claude Desktop, an IDE) connects to this console&apos;s MCP endpoint through an MCP client you register here. A client is registered through an external model connection, which says where its model runs; the agent data rules on that connection hold for its calls. A token issued for a client signs in as you, through that client, and is shown once.</p>
+      <p className="hint">An outside agent (Claude Desktop, an IDE) connects to this console&apos;s MCP endpoint through an MCP client you register here. A client is registered through an external model connection, which says where its model runs; the agent data rules on that connection hold for its calls. A token issued for a client is a token of the identity home: it signs in as you, through that client, here and at the Gateway that holds the home, and is shown once. An administrator may register a client for a service account of the home; its tokens sign in as the account.</p>
       <ErrorBanner error={clients.error ?? connections.error ?? register.error ?? issue.error ?? remove.error ?? revoke.error} />
       {none && <div className="banner" data-testid="clients-no-connection">There is no external model connection to register a client through. An administrator adds one on the Models tab, of kind <span className="mono">external</span>.</div>}
       <form onSubmit={(e) => { e.preventDefault(); if (name.trim() && connection) register.mutate() }} style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
         <input value={name} onChange={(e) => setName(e.target.value)} placeholder="A name, such as claude-desktop" maxLength={100} data-testid="client-new-name" />
         <input value={description} onChange={(e) => setDescription(e.target.value)} placeholder="What it is (optional)" maxLength={200} data-testid="client-new-description" />
         <ConnectionPicker value={connection} onChange={setConnection} options={connections.data?.map((c) => c.name) ?? []} testId="client-new-connection" />
+        {isAdmin && <input value={serviceAccount} onChange={(e) => setServiceAccount(e.target.value)} placeholder="For a service account (optional)" maxLength={100} data-testid="client-new-service-account" aria-label="Service account" />}
         <button type="submit" className="btn btn-sm btn-primary" disabled={!name.trim() || !connection || register.isPending} data-testid="client-register">Register</button>
       </form>
       {isAdmin && <label><input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} data-testid="clients-all" /> Show everyone&apos;s</label>}
       {made && (
         <div className="banner" data-testid="client-token-made" style={{ margin: '8px 0' }}>
-          <div><strong>The token of {made.client} is shown once.</strong> Copy it now; the console keeps only a fingerprint.</div>
+          <div><strong>The token of {made.client} is shown once.</strong> Copy it now; the identity home keeps only a fingerprint of it.</div>
           <pre className="mono" data-testid="client-token-secret">{made.token}</pre>
         </div>
       )}
