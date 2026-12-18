@@ -59,6 +59,15 @@ public sealed class ConsoleMcp(IServiceProvider services, OperationPipeline pipe
         EffectClass.OfflineOnly, (caller, input, _) => Task.FromResult(StatusOf(caller, input.Id)))
     { Needs = [Need.OnServer(OperationRoles.Viewer)], TargetInput = ["id"] };
 
+    /// <summary>What a call without a token of an MCP client reads.</summary>
+    public const string NoClientToken = "A token of one of your MCP clients is needed, as a bearer token (Authorization: Bearer ddk_...). It is a token of the identity home that the console issued for the client (the Agents page, MCP clients); a token made at the home for anything else does not sign in here, and an expired or revoked one does not either.";
+
+    /// <summary>The start of the tokens the console made for MCP clients before the identity home made them.</summary>
+    public const string RetiredClientTokenPrefix = "ddka_";
+
+    /// <summary>What a call with one of those tokens reads.</summary>
+    public const string RetiredClientToken = "Tokens that start with 'ddka_' are no longer accepted: the tokens of MCP clients are now tokens of the identity home, starting with 'ddk_'. Issue the client a new token on the Agents page (MCP clients) and use it in place of the old one.";
+
     /// <summary>Answers one POST to the endpoint.</summary>
     public async Task<IResult> PostAsync(HttpContext context)
     {
@@ -68,7 +77,10 @@ public sealed class ConsoleMcp(IServiceProvider services, OperationPipeline pipe
             if (context.User.Identity?.IsAuthenticated == true)
                 return Results.Json(new { error = "The console's MCP endpoint is for an MCP client: sign in with a token of one of your MCP clients, as a bearer token." }, statusCode: StatusCodes.Status403Forbidden);
             context.Response.Headers.WWWAuthenticate = "Bearer realm=\"dbdatakit-mcp\"";
-            return Results.Json(new { error = "A token of one of your MCP clients is needed, as a bearer token (Authorization: Bearer ddka_...)." }, statusCode: StatusCodes.Status401Unauthorized);
+            var sent = context.Request.Headers.Authorization.ToString();
+            if (sent.StartsWith("Bearer " + RetiredClientTokenPrefix, StringComparison.Ordinal))
+                return Results.Json(new { error = RetiredClientToken }, statusCode: StatusCodes.Status401Unauthorized);
+            return Results.Json(new { error = NoClientToken }, statusCode: StatusCodes.Status401Unauthorized);
         }
         if (OperationActions.CallerOf(context.RequestServices.GetRequiredService<CurrentUser>()) is not { } person)
             return Results.Json(new { error = "The token signs in as nobody." }, statusCode: StatusCodes.Status401Unauthorized);

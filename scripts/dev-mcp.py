@@ -47,6 +47,8 @@ NOT_RUNNING = "the development instance is not running; run `scripts/dev-instanc
 GOLDENS = {
     "console": "DbDataKit/tests/DbDataKit.Server.Tests/golden/mcp-tools.txt",
     "gateway": "DbDataGateway/tests/DbDataGateway.Tests/Hosting/Golden/mcp-tools.txt",
+    # the identity home's operations, which a Gateway that serves the home offers besides its own
+    "identity": "Shared/tests/DbDataKit.Identity.Tests/golden/mcp-tools.txt",
     "runner": "DbDataRunner/tests/DbDataRunner.Tests/golden/mcp-tools.txt",
     "workspace": "DbDataWorkspace/tests/DbDataWorkspace.Tests/golden/mcp-tools.txt",
 }

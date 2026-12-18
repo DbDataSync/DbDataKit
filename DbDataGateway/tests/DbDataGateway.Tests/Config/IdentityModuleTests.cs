@@ -411,6 +411,44 @@ public sealed class IdentityModuleTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_console_has_the_home_make_a_persons_token_and_asks_it_who_a_token_signs_in_as()
+    {
+        // the tokens of the console's MCP clients: made at the home for the client's owner, checked at the home on each use (with no secret kept at the console)
+        var database = TestFolderStates.For(Path.Combine(dataDirectory, "console-token-test")).Open(DbDataKit.Identity.IdentityHomeState.Modules);
+        Directory.CreateDirectory(dataDirectory);
+        var served = new DbDataGateway.Server.Management.GatewayManagement(new ConfigurationBuilder().Build(), dataDirectory, "gateway-1", "test",
+            identityAdmin: new IdentityAdminApi(database, "https://gateway.example.invalid:7820/identity/"), audit: new ListAudit());
+        var now = DateTimeOffset.UtcNow;
+        var client = new DbDataKit.Web.Trust.PairedClient("console-1", "Console", [], ServerRole.Admin);
+        DbDataGateway.Server.Management.ManagementCaller Console(ServerRole roles) =>
+            new(new DbDataKit.Web.Trust.ValidatedToken(client, "console-1", "Console", true, roles, new Dictionary<string, ServerRole>(), "token-" + roles, now, now.AddMinutes(5)));
+        var ada = new IdentityUserStore(database).CreateUser("Ada Lovelace", "ada@example.invalid", emailVerified: true);
+        new HomeDirectory(database).AssignApp(AssignmentSubject.User(ada.Id), HomeRecord.DefaultApp, ServerRole.Author);
+
+        Assert.Equal(403, (await served.HandleAsync("POST", "/api/v1/identity/tokens", $"{{\"user\":\"{ada.Id}\",\"name\":\"cursor\"}}", Console(ServerRole.Viewer))).Status);
+        var made = await served.HandleAsync("POST", "/api/v1/identity/tokens", $"{{\"user\":\"{ada.Id}\",\"name\":\"cursor\",\"days\":30}}", Console(ServerRole.Admin));
+        Assert.Equal(200, made.Status);
+        var token = (string)made.Body["token"]!;
+        Assert.StartsWith(AccessTokens.TokenPrefix, token);
+
+        var answer = await served.HandleAsync("POST", "/api/v1/identity/" + AccessTokenVerification.Path, new System.Text.Json.Nodes.JsonObject { ["token"] = token }.ToJsonString(), Console(ServerRole.Viewer));
+        Assert.Equal(200, answer.Status);
+        var verified = AccessTokenVerification.Read(answer.Body)!;
+        Assert.Equal((ada.Id, "Ada Lovelace", (string)made.Body["id"]!, "cursor"), (verified.Identity.UserId, verified.Identity.Name, verified.TokenId, verified.TokenName));
+        Assert.Contains("author", verified.Identity.Roles["app:" + HomeRecord.DefaultApp]);
+        Assert.NotNull(verified.ExpiresAtUtc);
+
+        // a wrong token, none at all, and a revoked one sign nobody in, and the answer says nothing more
+        foreach (var body in new[] { "{\"token\":\"ddk_nope_nope\"}", "{}", "{\"token\":7}" })
+            Assert.Equal("{\"active\":false}", (await served.HandleAsync("POST", "/api/v1/identity/" + AccessTokenVerification.Path, body, Console(ServerRole.Viewer))).Body.ToJsonString());
+        Assert.Equal(204, (await served.HandleAsync("DELETE", "/api/v1/identity/tokens/" + (string)made.Body["id"]!, null, Console(ServerRole.Admin))).Status);
+        Assert.Null(AccessTokenVerification.Read((await served.HandleAsync("POST", "/api/v1/identity/" + AccessTokenVerification.Path, $"{{\"token\":\"{token}\"}}", Console(ServerRole.Viewer))).Body));
+
+        // an answer that says active and describes nobody is not the home's: refused loudly
+        Assert.Throws<FormatException>(() => AccessTokenVerification.Read(new System.Text.Json.Nodes.JsonObject { ["active"] = true }));
+    }
+
+    [Fact]
     public void A_Gateway_without_https_serves_no_home()
     {
         Assert.True(GatewayModules.Has(new GatewayOptions(), GatewayModules.Identity));

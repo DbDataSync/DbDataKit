@@ -37,7 +37,7 @@ public sealed class ConsoleMcpTests : IAsyncLifetime
         File.WriteAllText(Path.Combine(directory, "connections", "outside-agents.yml"), McpClientsTests.OutsideAgents);
         File.WriteAllText(Path.Combine(directory, "agent-policy.yml"), "agent-policy: 1\ndata-rules:\n  - match: { agent: built-in }\n    actions: { reads-data: refuse }\n");
         app = TestConsole.Build(new ConsoleSettings(directory, new Uri("https://localhost:0")), ConsoleHost.Certificate(directory), _ => { }, webRoot: Path.Combine(directory, "none"),
-            configure: services => services.AddSingleton<TimeProvider>(clock));
+            configure: TestHome.In(directory, services => services.AddSingleton<TimeProvider>(clock)));
         await app.StartAsync();
         http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true, UseCookies = false }) { BaseAddress = new Uri(app.Urls.First()) };
     }

@@ -1,14 +1,16 @@
-using DbDataKit.State;
+using DbDataKit.Identity;
 using DbDataKit.Web.Auth;
 
 namespace DbDataKit.Server;
 
 /// <summary>
-/// An MCP client's token as a bearer token (<c>Authorization: Bearer ddka_...</c>): it signs in as the person who registered the client, while the person's account is enabled, the token is neither revoked nor
-/// expired, the client is still registered and the external model connection it was registered through is still one that reads. The principal names the client and its connection, so an operation it calls is
-/// an agent's call through that client, matched by the agent data rules through the connection. A token whose connection was removed removes the connection's clients and is refused.
+/// An MCP client's token as a bearer token (<c>Authorization: Bearer ddk_...</c>): an access token of the identity home that the console asked the home to make for the client's owner. It signs in as that
+/// person while the home vouches for the token (not revoked or expired, the person enabled and given a role on the console), the console has not revoked it, the client is still registered and the external
+/// model connection it was registered through still reads. The principal names the client and its connection, so an operation it calls is an agent's call through that client, matched by the agent data
+/// rules through the connection. A token of the home made for anything else (a person's own, a service account's made at the home) is no client's, and is refused here. A token whose connection was
+/// removed removes the connection's clients and is refused.
 /// </summary>
-public sealed class McpClientCredentials(AgentStore store, IUserAccounts users, McpClientConnections external) : IAgentClientCredentials
+public sealed class McpClientCredentials(ConsoleAgents agents, HomeAccessTokens home, McpClientConnections external) : IAgentClientCredentials
 {
     /// <summary>The path that says who a token signs in as, and through which MCP client.</summary>
     public const string WhoAmIPath = "/api/agents/whoami";
@@ -20,19 +22,21 @@ public sealed class McpClientCredentials(AgentStore store, IUserAccounts users, 
     public static bool Allows(PathString path) =>
         path.Equals(WhoAmIPath, StringComparison.OrdinalIgnoreCase) || path.Equals(ConsoleMcp.Path, StringComparison.OrdinalIgnoreCase);
 
-    public string Prefix => AgentStore.TokenPrefix;
+    public string Prefix => AccessTokens.TokenPrefix;
 
-    public AgentClientSignIn? Verify(string token)
+    public async Task<AgentClientSignIn?> VerifyAsync(string token, CancellationToken cancellation)
     {
-        if (store.VerifyClientToken(token) is not { } signIn) return null;
-        switch (external.StateOf(signIn.Connection))
+        if (await home.VerifyAsync(token, cancellation) is not var (verified, person)) return null;
+        if (agents.Store.ClientOfToken(verified.TokenId) is not { } client || client.Owner != person.Id) return null;
+        switch (external.StateOf(client.Connection))
         {
             case ExternalConnectionState.Removed:
-                external.RemoveDeletedByHand(signIn.Connection);
+                await external.RemoveDeletedByHand(client.Connection, cancellation);
                 return null;
             case ExternalConnectionState.NotUsable:
                 return null;
         }
-        return users.Get(signIn.Person) is { Enabled: true } user ? new AgentClientSignIn(user, signIn.ClientId, signIn.ClientName, signIn.Connection) : null;
+        agents.Store.MarkClientTokenUsed(verified.TokenId);
+        return new AgentClientSignIn(person, client.Id, client.Name, client.Connection);
     }
 }

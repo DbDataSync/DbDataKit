@@ -2,7 +2,8 @@ import { expect, test, type Route } from '@playwright/test'
 import { signInNewAdmin } from './people'
 
 // The Agents page's MCP clients tab on the real console, the one place a token is made: a person registers a client through an external model connection they pick, is issued a token with the endpoint and the
-// Authorization line to configure the agent with, and finds no token form on the Approvals tab; an administrator sets the rule of that connection to refuse from the client's card,
+// Authorization line to configure the agent with, and finds no token form on the Approvals tab. The tester is one of the console's own administrators, whom the identity home makes no token for,
+// so the client is registered for a service account of the home, as an administrator may; an administrator sets the rule of that connection to refuse from the client's card,
 // and the record shows a refused call of the client. The console has no operation that reads data, so the refused call itself is mocked in the page (the record's rows); the refusal on the host is
 // `DbDataKit.Server.Tests` ConsoleMcpTests, and the registration's refusals are McpClientsTests. A registration that names no connection is refused by the real console here, with one connection and with two.
 // It invites a console administrator as `identity-admin.spec.ts` does, so its name sorts after `first-run` and `identity-home` (which spend the first-run invitation).
@@ -31,11 +32,21 @@ test('a client is registered through the connection picked, its rule is set to r
   expect(why).toContain(`'${first}'`)
   expect(why).toContain(`'${second}'`)
 
+  // a service account of the home, with a role in the console's app, for the client to be registered for
+  await expect.poll(async () => (await api.get('/api/identity/home')).status(), { timeout: 60_000, message: 'the console has no identity home: no Gateway was paired' }).toBe(200)
+  const home = (await (await api.get('/api/identity/home')).json()) as { server: string; app: string }
+  const accountName = `e2e-nightly-${Date.now()}`
+  const account = await api.post(`/relay/${encodeURIComponent(home.server)}/api/v1/identity/service-accounts`, { data: { name: accountName } })
+  expect(account.status(), await account.text()).toBe(200)
+  const assigned = await api.post(`/relay/${encodeURIComponent(home.server)}/api/v1/identity/assignments`, { data: { user: ((await account.json()) as { id: string }).id, app: home.app, roles: ['viewer'] } })
+  expect(assigned.status(), await assigned.text()).toBe(200)
+
   // the screen asks for the connection: nothing is registered until one is picked
   await page.goto('/agents?tab=clients')
   await expect(page.getByTestId('agents-clients')).toBeVisible()
   await page.getByTestId('client-new-name').fill('claude-desktop')
   await expect(page.getByTestId('client-register')).toBeDisabled()
+  await page.getByTestId('client-new-service-account').fill(accountName)   // the list then shows everyone's, the account's client among them
   await page.getByTestId('client-new-connection').selectOption(first)
   await page.getByTestId('client-register').click()
   const card = page.getByTestId('client-claude-desktop')
@@ -53,7 +64,7 @@ test('a client is registered through the connection picked, its rule is set to r
   await expect(page.getByTestId('client-connect')).toContainText(endpoint)
   await expect(page.getByTestId('client-connect')).toContainText('Authorization: Bearer <the token, shown when it is made>')
   await card.getByTestId('client-token-issue').click()
-  await expect(page.getByTestId('client-token-secret')).toContainText('ddka_')
+  await expect(page.getByTestId('client-token-secret')).toContainText('ddk_')
   const secret = (await page.getByTestId('client-token-secret').innerText()).trim()
   await expect(page.getByTestId('client-connect')).toHaveText(`${endpoint}\nAuthorization: Bearer ${secret}`)
   await expect(card.getByTestId('client-tokens').locator('tr[data-state="active"]')).toHaveCount(1)
