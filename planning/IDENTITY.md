@@ -62,38 +62,6 @@ The console has no identity of its own toward a server: it calls as the person i
 renewal of certificates, scheduled agents, knowledge runs) needs one. To settle: whether the console gets a service account in the home, and what it
 may do.
 
-## Proposed decisions
-
-### IDENTITY-P1: Which home tokens sign in where (awaiting the owner)
-
-Tess makes a personal access token at the home for Excel, and puts it in Claude Desktop's configuration for the console's `/mcp`. Built: the
-console refuses it (401, "A token of one of your MCP clients is needed ..."). Only a token the console issued for a registered MCP client signs in
-at `/mcp`, because the client names the external model connection whose agent data rules hold for its calls; a token with no client would leave
-the console unable to say which rules hold. The same client token signs Tess in at the Gateway. The Runner and the Workspace do not accept home
-tokens: an agent reaches them through the console's `/mcp`, where the console relays as Tess with the rules and approvals of her client.
-
-- Option A (built, recommended): `/mcp` takes home tokens made for a registered client; the Runner and the Workspace keep accepting the console's
-  tokens only. One place decides the agent data rules, and no server other than the Gateway calls the home.
-- Option B: `/mcp` takes any home token, with the rules of a default external connection for a token with no client. Simpler for a person, but a
-  token made for Excel would carry an agent's reach, and an administrator could not tell an agent's calls from a script's.
-- Option C: the Runner and the Workspace also accept home tokens directly. Each would call the Gateway to check a token, a new path between
-  servers, and an agent's calls there would skip the console's rules and approvals.
-
-### IDENTITY-P2: The console asks the home for tokens as itself (awaiting the owner)
-
-Tess clicks "Issue a token" for her client `claude-desktop`. Built: the console calls the home's admin API as itself, with `admin`, and asks it to
-make a token for Tess (`access-token create`); the home has no call that lets a person make a token through the console as herself. At each call
-with the token the console asks the home who it signs in as (`tokens/verify`, any role on the Gateway) and keeps the answer for a minute, so a
-token revoked at the home works at the console for up to a minute more. An administrator of the console may register a client for a service
-account of the home and issue its tokens; an administrator never issues a token for another person's client.
-
-- Option A (built, recommended): the console acts as itself for these calls only, for the signed-in person's own client or for a service account an
-  administrator names. The console's own accounts are not people of the home and are issued no token.
-- Option B: the home gives each person a call to make their own token through the console's relay, as the person. Narrower trust, but a person
-  could then make tokens for any purpose through any console that relays for them, and the console could not record which client a token is for
-  before it exists.
-- Option C: no cache: ask the home at every call. Revocation is immediate, at the cost of one call to the Gateway per agent call.
-
 ## Needs from other subjects
 
 - CONFIG: the open design "How administrators are recognised when the directory changes" is answered by the console's break-glass administrators
