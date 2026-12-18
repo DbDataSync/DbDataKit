@@ -444,6 +444,20 @@ class TheCheck(unittest.TestCase):
         self.assertEqual(1, result.returncode)
         self.assertIn("'project_rename' is not a line of DbDataWorkspace/tests/DbDataWorkspace.Tests/golden/mcp-tools.txt", result.stderr)
 
+    def test_a_gateway_tool_may_be_an_operation_of_the_identity_home_and_one_of_neither_names_both(self):
+        def offer(operation):
+            listing = json.loads((self.root / "scripts" / "dev-mcp-tools.json").read_text(encoding="utf-8"))
+            listing["tools"].append({"route": "console", "service": "gateway", "operation": operation,
+                                     "tool": {"name": f"{operation}_on_gateway", "description": "d", "inputSchema": {"type": "object"}}})
+            (self.root / "scripts" / "dev-mcp-tools.json").write_text(json.dumps(listing), encoding="utf-8")
+        offer("access_token_create")
+        self.assertEqual(0, self.check().returncode, self.check().stderr)
+        offer("token_mint")
+        result = self.check()
+        self.assertEqual(1, result.returncode)
+        self.assertIn("'token_mint' is not a line of DbDataGateway/tests/DbDataGateway.Tests/Hosting/Golden/mcp-tools.txt or "
+                      "Shared/tests/DbDataKit.Identity.Tests/golden/mcp-tools.txt", result.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()
