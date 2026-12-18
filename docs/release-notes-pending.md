@@ -1304,3 +1304,13 @@ into the files under it and it could crash. The new files take effect at the pro
   new ODBC proxy then lists the lost one's sources, and only their logins are typed again.
 - **Changed: a password written out in a `connection_string` of a server's configuration holds the server back,** as a literal `password` does:
   the console takes nothing from it until the value is a secret reference or an administrator keeps the console's version.
+
+## A Runner's group is the group: line of its server.yaml
+
+- **New: a Runner's entry in `host.yaml` takes `group:`** (`services.runner.group: eu`; default `main`). Before it starts the Runner, the host
+  writes the group as the line `group:` of the Runner's `server.yaml`, makes the Runner's state login for it (`dbdatakit_runner_eu`) and asks the
+  console for a join token for that group. A Runner whose `server.yaml` names another group, or names a state database and no group, is not
+  started; its status names the file, the setting and the two ways out. What to do: nothing for a Runner in `main`.
+- **Changed: a Runner reads its group from the line `group:` of its `server.yaml`.** The flag `--group` and the variables
+  `DBDATAKIT_RUNNER_GROUP` and `DBDATARUNNER_GROUP` stop the start and the local verbs, naming the line. What to do: for a Runner started by hand
+  in another group than `main`, write `group: <name>` into its `server.yaml` and unset the variable.

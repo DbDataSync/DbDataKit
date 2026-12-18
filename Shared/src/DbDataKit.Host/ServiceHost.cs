@@ -11,7 +11,7 @@ namespace DbDataKit.Host;
 /// Every call to the platform goes through <see cref="IServiceContainers"/>.
 /// Design: docs/host-service.md#what-the-host-does-at-its-start
 /// </summary>
-public sealed class ServiceHost(HostSettings settings, IServiceContainers platform, ILogger? log = null, TimeProvider? clock = null)
+public sealed partial class ServiceHost(HostSettings settings, IServiceContainers platform, ILogger? log = null, TimeProvider? clock = null)
 {
     private readonly ILogger log = log ?? NullLogger.Instance;
     private readonly TimeProvider clock = clock ?? TimeProvider.System;
@@ -244,6 +244,7 @@ public sealed class ServiceHost(HostSettings settings, IServiceContainers platfo
             return Refused(service, $"its host folder {folder} could not be made: {e.Message}", e);
         }
         if (HostFolders.Check(folder, service.Name, account.Uid, account.Gid) is { } wrong) return Refused(service, wrong);
+        if (GroupProblem(service, folder, account.Uid, account.Gid) is { } other) return Refused(service, other);
 
         var running = settings.Services.Select(s => s.Service).ToList();
         // with the gateway network, the service's own network, whose one way out is the sidecar, and networks with no route out to its partners
@@ -293,6 +294,51 @@ public sealed class ServiceHost(HostSettings settings, IServiceContainers platfo
         var started = await platform.FindAsync(id, cancel);
         return new ServiceStatus(service.Name, id, started?.State ?? ServiceContainerState.Other, started?.Health, null);
     }
+
+    /// <summary>The name of a service's settings file in its host folder, where a Runner reads its group.</summary>
+    public const string SettingsFileName = "server.yaml";
+
+    /// <summary>
+    /// Writes a Runner's group (<see cref="HostedService.Group"/>) as the <c>group:</c> line of the <c>server.yaml</c> in its host folder, which the Runner
+    /// reads before it opens its state. A Runner never changes its group, so a file that names another group, or a Runner that already keeps its
+    /// state as <see cref="ServerGroup.Default"/> (its file names a state database and no group), stops its start: the reason names the file, the
+    /// setting and the two ways out. Null when the line is as the host's settings say, or the service is not a Runner.
+    /// Design: docs/host-service.md#a-runners-group
+    /// </summary>
+    [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
+    private string? GroupProblem(HostedService service, string folder, long uid, long gid)
+    {
+        if (service.Service != SuiteServices.Runner) return null;
+        var group = service.Group ?? ServerGroup.Default;
+        var file = Path.Combine(folder, SettingsFileName);
+        string text;
+        string? written;
+        try
+        {
+            text = HostFolders.ReadServiceFile(file, MaxSettingsBytes) ?? "";
+            written = ServerGroup.ReadText(text, file);
+        }
+        catch (Exception e) when (e is IOException or InvalidOperationException)
+        {
+            return e.Message;
+        }
+        if (written == group) return null;
+        var setting = $"`services.{service.Name}.{ServerGroup.SettingsKey}` of the host's settings";
+        var ways = $"Set {setting} back to {written ?? ServerGroup.Default}, or, to start a new Runner in the group {group}, forget this one on the console and remove its host folder {folder}.";
+        if (written is not null)
+            return $"its {file} says `{ServerGroup.SettingsKey}: {written}` and {setting} says {group}; a Runner never changes its group. {ways}";
+        if (StateLine().IsMatch(text) && group != ServerGroup.Default)
+            return $"its {file} names a state database and no group, so the Runner keeps its state as the group {ServerGroup.Default}, and {setting} says {group}; a Runner never changes its group. {ways}";
+        HostFolders.WriteOwnedFile(file, System.Text.Encoding.UTF8.GetBytes(ServerGroup.WithGroup(text, group)), uid, gid);
+        log.LogInformation("The host wrote the {Service}'s group {Group} into {File}.", service.Name, group, file);
+        return null;
+    }
+
+    // the most the host reads of a service's settings file; a settings file is a few kilobytes
+    private const int MaxSettingsBytes = 1024 * 1024;
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"^state:", System.Text.RegularExpressions.RegexOptions.Multiline | System.Text.RegularExpressions.RegexOptions.CultureInvariant)]
+    private static partial System.Text.RegularExpressions.Regex StateLine();
 
     /// <summary>
     /// Makes sure a service other than the console joins the console of this machine at its start (<see cref="ServiceJoins.PrepareAsync"/>). With
@@ -362,7 +408,7 @@ public sealed class ServiceHost(HostSettings settings, IServiceContainers platfo
         }
         var problem = await ThroughOwnContainerAsync(service, async helper => (await HostStateServer.SetPasswordAsync(platform, logins, service, helper, cancel)).Problem, cancel);
         if (problem is null)
-            log.LogInformation("The host gave the {Service}'s login {Login} a new password and stored it in the {Service}'s own store.", service.Name, HostStateServer.LoginOf(service.Name), service.Name);
+            log.LogInformation("The host gave the {Service}'s login {Login} a new password and stored it in the {Service}'s own store.", service.Name, HostStateServer.LoginOf(service), service.Name);
         return problem;
     }
 
@@ -387,7 +433,7 @@ public sealed class ServiceHost(HostSettings settings, IServiceContainers platfo
         {
             return (StateLoginStep.Failed, e.Message);
         }
-        var login = HostStateServer.LoginOf(service.Name);
+        var login = HostStateServer.LoginOf(service);
         var password = HostStateServer.NewPassword();
         try
         {

@@ -111,7 +111,7 @@ public static class RunnerServer
             ],
             Bootstrap =
             [
-                new("group", settings.Group, $"from {RunnerSettings.GroupVariable}"),
+                new("group", settings.Group, $"the {DbDataKit.Hosting.Startup.ServerGroup.SettingsKey}: line of server.yaml"),
                 new("sandbox", settings.Sandbox is { } sandbox ? $"launcher {sandbox.Socket}, root {sandbox.Root}, when it does not answer: {sandbox.Missing.ToString().ToLowerInvariant()}" : null, "the sandbox: section of server.yaml"),
             ],
             HostEndpoint = Environment.GetEnvironmentVariable(DbDataKit.Secrets.Store.HostApiProtocol.VariableName),

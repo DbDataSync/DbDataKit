@@ -3,7 +3,7 @@
 The runner: it schedules and runs the tasks of published packages, each in a process of its own, with retries, time and memory limits, a run history, logs and the progress a task keeps between runs. A package is a manifest (`package/1`: its tasks, schedules, inputs and limits) and its code; the first kind it runs is a compiled .NET project, started through the task host. This is the runner's host: the engine is the library `DbDataKit.Runner` (its README has the rules the engine keeps), the host adds a management API a console pairs with, its own state database, the publish API and its command line. Groups of runners share one state database; the console hosts a copy of the engine too (below).
 
 ```
-dbdatakit-runner server run [--repo <server directory>] [--listen https://127.0.0.1:7840] [--group main]
+dbdatakit-runner server run [--repo <server directory>] [--listen https://127.0.0.1:7840]
 dbdatakit-runner server pair --max-role <roles> [--repo <server directory>]
 dbdatakit-runner pair --host <console address> --token <token|-> --console-thumbprint sha256:<hex> [--address <https address>] [--repo <server directory>] [--no-restart]   # the command the console prints (dbdatakit-console setup invite): joins it at the next start; `--no-restart` leaves the installed service running
 dbdatakit-runner server clients | unpair <client> [--repo <server directory>]
@@ -18,18 +18,18 @@ dbdatakit-runner tasks list [--repo <server directory>]
 dbdatakit-runner tasks run <package>/<channel>/<task> [name=value ...] [--dry-run] [--repo <server directory>]
 dbdatakit-runner tasks pause <package>/<channel>/<task> [--repo <server directory>]
 dbdatakit-runner tasks resume <package>/<channel>/<task> [--repo <server directory>]
-dbdatakit-runner label add <label> --instance <id|this> [--repo <server directory>] [--group <name>]
-dbdatakit-runner label remove <label> --instance <id|this> [--repo <server directory>] [--group <name>]
-dbdatakit-runner label list [--instance <id|this>] [--repo <server directory>] [--group <name>]
-dbdatakit-runner lineage graph [--kind <kind>] [--repo <server directory>] [--group <name>]   # the deployment lineage of the group (plan 28c E24): packages, versions, channels, runners, runs; the directory and group are the other local verbs'
-dbdatakit-runner lineage impact <node> [--depth <n>] [--repo <server directory>] [--group <name>]
-dbdatakit-runner lineage provenance <node> [--depth <n>] [--repo <server directory>] [--group <name>]
-dbdatakit-runner lineage where <definition> [--channel <channel>] [--repo <server directory>] [--group <name>]   # where is this deployed: channels, active and previous version, who activated and when, the runners ready or active
-dbdatakit-runner lineage on <runner> [--repo <server directory>] [--group <name>]   # what is deployed on a runner (an instance id or a host)
+dbdatakit-runner label add <label> --instance <id|this> [--repo <server directory>]
+dbdatakit-runner label remove <label> --instance <id|this> [--repo <server directory>]
+dbdatakit-runner label list [--instance <id|this>] [--repo <server directory>]
+dbdatakit-runner lineage graph [--kind <kind>] [--repo <server directory>]   # the deployment lineage of the group (plan 28c E24): packages, versions, channels, runners, runs; the directory is the other local verbs'; the group is the `group:` line of its server.yaml
+dbdatakit-runner lineage impact <node> [--depth <n>] [--repo <server directory>]
+dbdatakit-runner lineage provenance <node> [--depth <n>] [--repo <server directory>]
+dbdatakit-runner lineage where <definition> [--channel <channel>] [--repo <server directory>]   # where is this deployed: channels, active and previous version, who activated and when, the runners ready or active
+dbdatakit-runner lineage on <runner> [--repo <server directory>]   # what is deployed on a runner (an instance id or a host)
 dbdatakit-runner gateway add <name> --url <https address> --code <pairing code> [--repo <server directory>]   # pair this runner with a serving group (Gateway) as a server client: it then tells the group when a task wrote a dataset (plan 24a UC13); the Gateway's administrator makes the code with `dbdatakit-gateway server pair --max-role publisher`
 dbdatakit-runner gateway list [--repo <server directory>]   # the serving groups this runner is paired with (`gateways.json` in the directory)
 dbdatakit-runner gateway remove <name> [--repo <server directory>]
-dbdatakit-runner lineage runs <definition> <version> [--repo <server directory>] [--group <name>]   # the runs that named a version
+dbdatakit-runner lineage runs <definition> <version> [--repo <server directory>]   # the runs that named a version
 dbdatakit-runner runs list [--package <name>] [--channel <name>] [--task <name>] [--outcome <outcome>] [--limit <n>] [--repo <server directory>]
 dbdatakit-runner state show [--offline] [--engine sqlserver|postgres] [--repo <server directory>]    # the state database: engine, namespaces, module versions, pending migrations; creates nothing
 dbdatakit-runner state test [--engine sqlserver|postgres] [--repo <server directory>]                  # opens it read-only and checks rights, engine version and clashes; stops at the first failure with the fix
@@ -313,8 +313,8 @@ The flag `--channels` and the variable `DBDATAKIT_RUNNER_CHANNELS` are not read:
 earlier release kept in the group's state (`outbound-list`, `require_signatures`, `require_trial_run`, `require_sandbox_run`) is removed from the
 state when the Runner starts. The log says its value and that it is set in `runner.yaml` now; set it again there.
 
-The group's name stays a setting of each instance (`--group`, or `DBDATAKIT_RUNNER_GROUP`): it says which state database rows are the group's, so it
-is known before the copy is read.
+The group's name is not one of these settings: it says which state database rows are the instance's, so the Runner reads it before its copy
+exists ([The group](#the-group)).
 
 ## Where the Runner connects
 
@@ -453,7 +453,23 @@ At start it listens on the socket its tasks use, registers an instance in the `r
 
 ## Groups, labels and routing
 
-Runners that share one SQL Server or PostgreSQL state database and one group name (`--group`, or `DBDATAKIT_RUNNER_GROUP`; default `main`) are a **group**: any runner takes any task. Every process has one row in the group's instances, renewed every 30 seconds. A row that stops being renewed lapses after the lease (90 seconds); the work items its runner held go to another runner then. A runner that comes back after its items were taken is told so in its log, cancels the local task and does not record its result: its late finish is refused. A crashed process's row is removed when the next process starts on that machine, or by retention.
+Runners that share one SQL Server or PostgreSQL state database and one group name (the line `group:` of each one's `server.yaml`; default `main`; [The group](#the-group)) are a **group**: any runner takes any task. Every process has one row in the group's instances, renewed every 30 seconds. A row that stops being renewed lapses after the lease (90 seconds); the work items its runner held go to another runner then. A runner that comes back after its items were taken is told so in its log, cancels the local task and does not record its result: its late finish is refused. A crashed process's row is removed when the next process starts on that machine, or by retention.
+
+### The group
+
+A Runner reads its group from the line `group:` of the `server.yaml` in its directory, before it opens its state or joins the console. Without the
+line it is in `main`. The name is 1 to 64 lowercase letters, digits, `-` or `_`, starting with a letter or digit; another form stops the start,
+naming the file and the line.
+
+```yaml
+group: eu
+```
+
+Under the host service the host writes the line from the Runner's entry in `host.yaml` and refuses to start a Runner whose file says another
+group ([docs/host-service.md](../docs/host-service.md#a-runners-group)). A Runner started by hand has the line written by its administrator, before
+its first start: the group decides its state rows and its instance id, so a Runner never changes its group. The flag `--group` and the variables
+`DBDATAKIT_RUNNER_GROUP` and `DBDATARUNNER_GROUP` are not read: given, each stops the start and names the line. The local verbs (`label`, `lineage`,
+`outbound`, `group-key`) read the same line.
 
 `GET /api/v1/instances` and the `instances` list of `GET /api/v1/status` show the live instances: id, host, version, labels (each with who set it), capabilities and how many items each is running.
 

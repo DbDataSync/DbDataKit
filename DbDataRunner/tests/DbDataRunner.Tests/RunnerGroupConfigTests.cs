@@ -88,6 +88,26 @@ public sealed class RunnerGroupConfigTests
     }
 
     [Fact]
+    public void The_group_is_the_group_line_of_server_yaml_else_main_and_the_old_flag_and_a_wrong_name_stop_the_start()
+    {
+        var directory = Directory.CreateTempSubdirectory("dbdr-group").FullName;
+        try
+        {
+            Assert.Equal("main", RunnerSettings.GroupOf(directory));
+            File.WriteAllText(RunnerState.SettingsFile(directory), "listen: https://127.0.0.1:7840\ngroup: eu   # written by the host service\n");
+            Assert.Equal("eu", RunnerSettings.GroupOf(directory));
+
+            var flag = Assert.Throws<ArgumentException>(() => RunnerSettings.GroupOf(directory, "eu"));
+            Assert.Contains("--group is no longer read", flag.Message);
+            Assert.Contains("`group:` of " + RunnerState.SettingsFile(directory), flag.Message);
+
+            File.WriteAllText(RunnerState.SettingsFile(directory), "group: Night Shift\n");
+            Assert.Contains("`group` (line 1): 'Night Shift' is not a group name", Assert.Throws<ArgumentException>(() => RunnerSettings.GroupOf(directory)).Message);
+        }
+        finally { Directory.Delete(directory, recursive: true); }
+    }
+
+    [Fact]
     public void A_change_made_at_the_runners_command_line_is_recorded_as_the_person_at_the_machine_and_one_made_through_the_console_as_its_person()
     {
         var local = RunnerGroupConfig.AuthorOf(DbDataKit.Runner.RunnerActor.Local());

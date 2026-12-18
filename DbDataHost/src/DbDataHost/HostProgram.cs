@@ -434,7 +434,7 @@ public static class HostProgram
         {
             await output.WriteLineAsync($"-- run as an administrator of the server in {path}; the database {HostStateServer.DatabaseOf(state.Connection)} must be there");
             foreach (var each in services)
-                foreach (var line in HostStateServer.Grants(state, each.Name))
+                foreach (var line in HostStateServer.Grants(state, each.Name, each.Group))
                     await output.WriteLineAsync(line);
             return 0;
         }
@@ -466,7 +466,7 @@ public static class HostProgram
             await error.WriteLineAsync($"dbdatakit: the {service.Name}'s state password was not stored: {stored}");
             return 1;
         }
-        await output.WriteLineAsync($"Stored the password of the {service.Name}'s login {HostStateServer.LoginOf(service.Name)} in the {service.Name}'s own store, as {HostStateServer.PasswordSecret}.");
+        await output.WriteLineAsync($"Stored the password of the {service.Name}'s login {HostStateServer.LoginOf(service)} in the {service.Name}'s own store, as {HostStateServer.PasswordSecret}.");
         return 0;
     }
 
@@ -478,7 +478,7 @@ public static class HostProgram
         {
             foreach (var service in services)
             {
-                var login = HostStateServer.LoginOf(service.Name);
+                var login = HostStateServer.LoginOf(service);
                 var (step, why) = await host.MakeStateLoginAsync(service, server, stop);
                 if (step == StateLoginStep.Failed)
                 {
@@ -525,7 +525,7 @@ public static class HostProgram
             await error.WriteLineAsync($"dbdatakit: the {service.Name}'s state login was not reset: {problem}");
             return 1;
         }
-        await output.WriteLineAsync($"The {service.Name}'s login {HostStateServer.LoginOf(service.Name)} has a new password, stored in the {service.Name}'s own store as {HostStateServer.PasswordSecret}, and the {service.Name} starts again with it.");
+        await output.WriteLineAsync($"The {service.Name}'s login {HostStateServer.LoginOf(service)} has a new password, stored in the {service.Name}'s own store as {HostStateServer.PasswordSecret}, and the {service.Name} starts again with it.");
         return 0;
     }
 

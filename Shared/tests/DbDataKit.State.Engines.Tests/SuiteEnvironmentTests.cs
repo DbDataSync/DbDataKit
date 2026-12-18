@@ -147,7 +147,7 @@ public sealed class SuiteEnvironmentTests
 
         Assert.NotNull(problem);
         Assert.Contains(old, problem);
-        Assert.Contains("runner.yaml", problem);
+        Assert.Contains(old.EndsWith("_GROUP", StringComparison.Ordinal) ? "server.yaml" : "runner.yaml", problem);
         Assert.Contains("no variable replaces it", problem);
         Assert.Equal(problem, Assert.Throws<SuiteEnvironmentException>(() => SuiteEnvironment.RefuseOldNames(environment)).Message);
     }
@@ -166,7 +166,7 @@ public sealed class SuiteEnvironmentTests
             "DBDATAKIT_CONSOLE_URL", "DBDATAKIT_CONSOLE_ANNOUNCE_URL", "DBDATAKIT_CONSOLE_ANNOUNCE_LISTEN",
             "DBDATA_SECRETS_KEY_FILE", "DBDATA_SIGNING_KEY", "DBGATEWAY_PASSWORD", "DBGATEWAY_WORKER_SECRET",
             "DBDATA_UPGRADE_CHANNEL", "DBDATA_UPGRADE_MIRROR", "DBDATA_UPGRADE_REPO",
-            "DBDATARUNNER_GROUP", "DBDATARUNNER_MAX_ARTIFACT_BYTES", "DBDATARUNNER_ACTIVATION_MAX_WAIT_SECONDS", "DBDATARUNNER_TASK_ENVIRONMENT", "DBDATARUNNER_CLIENT_DIR",
+            "DBDATARUNNER_MAX_ARTIFACT_BYTES", "DBDATARUNNER_ACTIVATION_MAX_WAIT_SECONDS", "DBDATARUNNER_TASK_ENVIRONMENT", "DBDATARUNNER_CLIENT_DIR",
             "DBDATAGATEWAY_CLIENT_DIR", "DBDATASYNC_API_URL", "DBDATASYNC_RUNNER_TOKEN", "DBDATASYNC_STATE_ENDPOINT",
             "DBDATABUILD_ACTOR", "DBDATABUILD_CHECK_RESULTS", "DBDATABUILD_DUCKDB_CLOCK_OVERRIDES", "DBDATABUILD_POLYGLOT_PATH", "DBDATABUILD_STATEMENT_LOG_DIR",
         ];

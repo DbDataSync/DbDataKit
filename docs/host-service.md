@@ -369,6 +369,7 @@ services:
     image: ghcr.io/example/dbdatakit-gateway@sha256:<digest>
   runner:
     image: ghcr.io/example/dbdatakit-runner@sha256:<digest>
+    group: main                         # the Runner's group ("A Runner's group" below)
   workspace:
     image: ghcr.io/example/dbdatakit-workspace@sha256:<digest>
 state:                                  # the state database of every service ("The state database" below)
@@ -385,6 +386,9 @@ state:                                  # the state database of every service ("
   ([install.md](install.md#ports)). When the line is missing, the console publishes 7800, the Gateway publishes 7820 (its public listener, where
   people sign in at the identity home) and 7821 (Flight SQL), and the Runner
   and the Workspace publish nothing.
+- `group`, under `runner`, names the Runner's group ([A Runner's group](#a-runners-group)): 1 to 64 lowercase letters, digits, `-` or `_`,
+  starting with a letter or digit. Without it the Runner is in `main`. A name of another form, or `group` under another service, stops the host,
+  naming the line.
 - `runtime` names the image the host starts sandboxed runs from ("Sandboxed runs"), pinned like the services' images. It is the image `runtime` of
   the release. Without it, the host answers every request for a run as unavailable, and the Runner and the Workspace do what their setting
   `sandbox.missing` says ([sandbox.md](sandbox.md#when-no-sandbox-answers)). The host writes a warning at its start when the line is missing.
@@ -423,6 +427,41 @@ A key the host does not take, a tag in place of a digest, or another schema stop
 ```
 
 The file is edited by the machine's administrator. The host reads it when it starts, so restart the host service after a change.
+
+### A Runner's group
+
+Runners that share a state database and a group name are one group: they share the group's work, its instance id on the console and its key
+([install.md](install.md#pairing), "Groups"). A Runner reads its group from the line `group:` of its `server.yaml` before it opens its state or reaches the
+console, so the line is a value of the machine, never one the console sends.
+
+Before the host starts the Runner's container, it writes the line from the Runner's entry in `host.yaml` into
+`/etc/dbdatakit/runner/server.yaml`, owned by the Runner's account. The rest of the file is kept as it is. With `group: eu`:
+
+```yaml
+# The group this server belongs to, read before it opens its state. It never changes: a server of another group is a new server.
+group: eu
+```
+
+The group also names what the host makes for the Runner:
+
+- its state login, `dbdatakit_runner_eu` ([The state database](#the-state-database));
+- its join token: the host asks the console for a token for the group (`setup invite runner --group eu`), so the console hands the Runner the key
+  it keeps for `eu` ([Joining the services](#joining-the-services)).
+
+A Runner never changes its group: its state rows, its instance id and its key belong to the group it started in. So the host does not start the
+Runner when its `server.yaml` says another group than `host.yaml`, or when the file names a state database and no group, which means the Runner
+already keeps its state as `main`. The Runner's status shows why:
+
+```
+runner     refused: its /etc/dbdatakit/runner/server.yaml says `group: eu` and `services.runner.group` of the host's settings says west; a Runner never
+           changes its group. Set `services.runner.group` of the host's settings back to eu, or, to start a new Runner in the group west, forget this
+           one on the console and remove its host folder /etc/dbdatakit/runner.
+```
+
+The host reads `server.yaml` without following a link, so a link the Runner's account put there stops the start and is not read.
+
+A Runner started without the host service has the line written by its administrator. The flag `--group` and the variable `DBDATAKIT_RUNNER_GROUP`
+are not read: either stops the Runner's start and names the line.
 
 ## The service containers
 
@@ -750,7 +789,8 @@ The host joins every service it starts to the console that runs on the same mach
    in its container. A server listed at an address that names the service, such as `https://runner:7840`, under another id is another machine's
    Runner and does not count. A service that has not started yet has no id, so the console does not list it.
 3. When the console does not list the service, the host runs `dbdatakit-console setup invite runner --url https://console:7800 --minutes 15` in the
-   console's container. The console makes a single-use join token and answers with the join request that spends it.
+   console's container, with `--group <group>` for a Runner whose group is not `main`. The console makes a single-use join token and answers with
+   the join request that spends it.
 4. The host writes the request as `join-request.yaml` into the service's host folder (`/etc/dbdatakit/runner/join-request.yaml`), owned by the
    service's account and readable by it alone, and starts the service.
 5. At its start the service joins the console at `https://console:7800`, which is the console's container on their shared network, and deletes the
@@ -794,7 +834,8 @@ to it with a login of its own and keeps its tables in schemas of its own ([state
   given for one command, or the administrator makes the logins and gives each password once to the host. Choose it to keep the state on a server
   that has its own backups and monitoring.
 
-Each login is named after its service: `dbdatakit_console`, `dbdatakit_gateway_main`, `dbdatakit_runner_main` and `dbdatakit_workspace_main`.
+Each login is named after its service: `dbdatakit_console`, `dbdatakit_gateway_main`, `dbdatakit_runner_main` and `dbdatakit_workspace_main`. A
+Runner's login names its group instead of `main` when its entry names one ([A Runner's group](#a-runners-group)), such as `dbdatakit_runner_eu`.
 
 What a service does at its first start in a container the host started:
 

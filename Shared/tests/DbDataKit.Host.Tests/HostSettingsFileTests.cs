@@ -44,6 +44,19 @@ public sealed class HostSettingsFileTests
     }
 
     [Fact]
+    public void A_Runner_s_entry_names_its_group_main_without_one_and_a_group_that_is_no_name_or_on_another_service_stops_the_host()
+    {
+        Assert.Equal("main", Read($"schema: host/1\nservices:\n  runner:\n    image: {Digest}\n").Services.Single().Group);
+        Assert.Equal("eu", Read($"schema: host/1\nservices:\n  runner:\n    image: {Digest}\n    group: eu\n").Services.Single().Group);
+        Assert.Null(Read($"schema: host/1\nservices:\n  console:\n    image: {Digest}\n").Services.Single().Group);
+
+        Assert.Contains("`services.runner.group` (line 5): 'EU West' is not a group name: use 1 to 64 lowercase letters",
+            Refusal($"schema: host/1\nservices:\n  runner:\n    image: {Digest}\n    group: EU West\n"));
+        Assert.Contains("`services.gateway.group` (line 5): the host gives a group to the runner only",
+            Refusal($"schema: host/1\nservices:\n  gateway:\n    image: {Digest}\n    group: sales\n"));
+    }
+
+    [Fact]
     public void The_runtime_image_of_sandboxed_runs_is_pinned_like_the_services_and_a_file_without_one_has_none()
     {
         Assert.Null(Read($"schema: host/1\nservices:\n  runner:\n    image: {Digest}\n").Runtime);

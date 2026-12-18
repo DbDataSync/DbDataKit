@@ -48,9 +48,6 @@ public sealed record RunnerSettings(string Directory, Uri Listen)
     /// <summary>The longest an activation waits for the runs in flight of a package, in seconds (default 600: ten minutes); after it the activation is not applied, names the busy tasks and is tried again.</summary>
     public const string ActivationMaxWaitVariable = "DBDATAKIT_RUNNER_ACTIVATION_MAX_WAIT_SECONDS";
 
-    /// <summary>The runner group's name (the state's <c>StateScope.Group</c>): servers that share a database and a group name are one group. Default <see cref="RunnerState.DefaultGroup"/>.</summary>
-    public const string GroupVariable = "DBDATAKIT_RUNNER_GROUP";
-
     /// <summary>
     /// Names of variables of the runner's own environment that task processes also see, separated by commas (test grade: how the logins of a Build refresh reach it before the runner resolves connection slots, plan 28c E02).
     /// They are visible to every task of the runner; never in a package, argv or a file.
@@ -221,15 +218,25 @@ public sealed record RunnerSettings(string Directory, Uri Listen)
             : throw new ArgumentException($"{MaxArtifactBytesVariable} is a whole number of bytes, such as 536870912.");
     }
 
-    /// <summary>The group the flag or <see cref="GroupVariable"/> names, <c>main</c> when neither does.</summary>
-    public static string GroupFrom(Func<string, string?>? environment, string? flag = null)
+    /// <summary>
+    /// The group the <c>group:</c> line of <c>server.yaml</c> in <paramref name="directory"/> names (<see cref="DbDataKit.Hosting.Startup.ServerGroup"/>),
+    /// <c>main</c> without the line. <paramref name="flag"/> is the <c>--group</c> flag, which is no longer read: given, it stops the command naming the line.
+    /// </summary>
+    /// <exception cref="ArgumentException">The flag is given, or the line names no group.</exception>
+    public static string GroupOf(string directory, string? flag = null)
     {
-        var text = flag ?? (environment ?? Environment.GetEnvironmentVariable)(GroupVariable);
-        if (string.IsNullOrWhiteSpace(text)) return RunnerState.DefaultGroup;
-        text = text.Trim();
-        if (!DbDataKit.Runner.PackageManifestValidator.NameRule.IsMatch(text))
-            throw new ArgumentException($"'{text}' is not a group name: use 1 to 64 lowercase letters, digits, '-' or '_', starting with a letter or digit.");
-        return text;
+        var file = RunnerState.SettingsFile(directory);
+        if (flag is not null)
+            throw new ArgumentException($"--group is no longer read: the runner's group is the line `{DbDataKit.Hosting.Startup.ServerGroup.SettingsKey}:` of {file}, which the host service writes from its settings. " +
+                "Leave the flag out and start again.");
+        try
+        {
+            return DbDataKit.Hosting.Startup.ServerGroup.Read(file) ?? RunnerState.DefaultGroup;
+        }
+        catch (InvalidOperationException e)
+        {
+            throw new ArgumentException(e.Message, e);
+        }
     }
 
     /// <summary>

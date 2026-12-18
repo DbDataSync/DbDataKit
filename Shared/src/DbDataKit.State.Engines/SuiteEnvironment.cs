@@ -163,7 +163,7 @@ public static class SuiteEnvironment
         foreach (var setting in new[] { "CHANNEL", "MIRROR", "REPO" })
             yield return new($"DBDATA_UPGRADE_{setting}", $"DBDATAKIT_UPGRADE_{setting}");
         // a setting of one service: DBDATAKIT_<SERVICE>_<NAME>
-        foreach (var setting in new[] { "GROUP", "MAX_ARTIFACT_BYTES", "ACTIVATION_MAX_WAIT_SECONDS", "TASK_ENVIRONMENT", "CLIENT_DIR" })
+        foreach (var setting in new[] { "MAX_ARTIFACT_BYTES", "ACTIVATION_MAX_WAIT_SECONDS", "TASK_ENVIRONMENT", "CLIENT_DIR" })
             yield return new($"DBDATARUNNER_{setting}", $"DBDATAKIT_RUNNER_{setting}");
         yield return new("DBDATAGATEWAY_CLIENT_DIR", "DBDATAKIT_GATEWAY_CLIENT_DIR");
         foreach (var setting in new[] { "API_URL", "RUNNER_TOKEN", "STATE_ENDPOINT" })
@@ -209,6 +209,8 @@ public static class SuiteEnvironment
     [
         .. new[] { "DBDATARUNNER_CHANNELS", "DBDATAKIT_RUNNER_CHANNELS" }.Select(old =>
             new MovedName(old, "the list `channels` of the Runner group's runner.yaml, in its part of the console's configuration")),
+        .. new[] { "DBDATARUNNER_GROUP", "DBDATAKIT_RUNNER_GROUP" }.Select(old =>
+            new MovedName(old, "the line `group:` of the Runner's server.yaml, which the host service writes from the Runner's entry in host.yaml")),
     ];
 
     private static string MovedMessage(string old, string where) =>
