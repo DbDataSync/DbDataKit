@@ -26,6 +26,11 @@ sign-in to a KDC that proves the password. How an administrator uses it: [docs/k
   `RefreshAsync`. The Runner gives one to each task whose connections name an account.
 - `KerberosConnectionString`: the key `Kerberos Account=<name>` that names the account in a connection string, taken out before a driver reads it.
 - `KerberosAccounts.Own`: the accounts in a service's own store (service part `server`), where the state login's account is kept.
+- `NegotiateTokens`: reads a browser's first Negotiate token without accepting it: NTLM, or a Kerberos ticket's service and encryption type (raw,
+  in GSS framing or inside SPNEGO). The identity home's Windows sign-in on Linux refuses NTLM and arcfour-hmac tickets with it.
+- `DomainDirectory`: an LDAP bind to the domain's controllers with the process's ticket (GSSAPI, through `System.DirectoryServices.Protocols`).
+  `FindAsync` reads a person by Kerberos name: SID, `DOMAIN\name`, UPN, and the SIDs and names of every group in `tokenGroups`.
+  `SupportedEncryptionTypesAsync` reads an account's `msDS-SupportedEncryptionTypes`. `Sids` converts a binary SID to its text and back.
 
 `DbDataKit.Testing.Kerberos` holds `FakeKdc`, a KDC on a local port for one account, and `MemorySecrets`, a secret store in memory. The tests of the
 library, the Runner, the Gateway and the secrets command line use them in place of a domain.

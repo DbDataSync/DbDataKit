@@ -115,9 +115,26 @@ public sealed class IdentityModuleTests : IAsyncLifetime
         Assert.Contains(Load("identity: { entra: { authority: 'https://login.microsoftonline.com/t/v2.0', clientSecret: 'secret:x:y' } }\n"), d => d.KeyPath == "Identity.Entra.ClientId");
         Assert.Contains(Load("identity: { entra: { authority: 'https://login.microsoftonline.com/t/v2.0', clientId: a } }\n"), d => d.KeyPath == "Identity.Entra.ClientSecret");
         Assert.Contains(Load("identity: { entra: { clientId: a } }\n"), d => d.KeyPath == "Identity.Entra.Authority");
-        Assert.DoesNotContain(Load("identity: { windows: { enabled: true }, entra: { authority: 'https://login.microsoftonline.com/t/v2.0', clientId: a, clientSecret: 'secret:x:y' } }\n"),
+        Assert.DoesNotContain(Load($"identity: {{ windows: {{ enabled: true{WindowsAccount} }}, entra: {{ authority: 'https://login.microsoftonline.com/t/v2.0', clientId: a, clientSecret: 'secret:x:y' }} }}\n"),
             d => d.KeyPath?.StartsWith("Identity", StringComparison.Ordinal) == true);
+
+        // Windows sign-in: on Linux with one of the Gateway's Kerberos accounts, which Windows does not take
+        if (OperatingSystem.IsWindows())
+        {
+            Assert.Contains(Load("identity: { windows: { enabled: true, kerberosAccount: web } }\n"), d => d.KeyPath == "Identity.Windows.KerberosAccount");
+            Assert.Contains(Load("identity: { windows: { enabled: true, ldap: [dc1.corp.example.com] } }\n"), d => d.KeyPath == "Identity.Windows.Ldap");
+        }
+        else
+        {
+            Assert.Contains(Load("identity: { windows: { enabled: true } }\n"), d => d.KeyPath == "Identity.Windows.KerberosAccount" && d.Message.Contains("Kerberos accounts", StringComparison.Ordinal));
+            Assert.Contains(Load("identity: { windows: { enabled: true, kerberosAccount: 'Web Site' } }\n"), d => d.KeyPath == "Identity.Windows.KerberosAccount");
+            Assert.DoesNotContain(Load("identity: { windows: { enabled: true, kerberosAccount: web, ldap: [dc1.corp.example.com, 'dc2.corp.example.com:389'] } }\n"),
+                d => d.KeyPath?.StartsWith("Identity", StringComparison.Ordinal) == true);
+        }
     }
+
+    /// <summary>The Kerberos account the Windows sign-in names on Linux, as the YAML of the <c>windows</c> section's tail.</summary>
+    private static string WindowsAccount => OperatingSystem.IsWindows() ? "" : ", kerberosAccount: web";
 
     [Fact]
     public async Task The_home_is_served_on_its_own_listener_and_on_no_other_and_writes_its_first_run_invitation()
@@ -312,7 +329,8 @@ public sealed class IdentityModuleTests : IAsyncLifetime
         await tenant.StartAsync();
         authority = tenant.Urls.Single() + "/t/v2.0";
 
-        await StartAsync($"--Gateway:Identity:Entra:Authority={authority}", "--Gateway:Identity:Entra:ClientId=home-app", "--Gateway:Identity:Entra:ClientSecret=tenant-secret", "--Gateway:Identity:Windows:Enabled=true");
+        await StartAsync($"--Gateway:Identity:Entra:Authority={authority}", "--Gateway:Identity:Entra:ClientId=home-app", "--Gateway:Identity:Entra:ClientSecret=tenant-secret", "--Gateway:Identity:Windows:Enabled=true",
+            OperatingSystem.IsWindows() ? "--Gateway:Identity:Windows:Enabled=true" : "--Gateway:Identity:Windows:KerberosAccount=web");
         var state = app!.Services.GetRequiredService<StateDatabase>();
         new HomeDirectory(state).MapExternalGroup(ExternalSources.Entra, "g-operators", "build-1", ServerRole.Operator);
         using var browser = Trusting(new Uri(IdentityUrl));

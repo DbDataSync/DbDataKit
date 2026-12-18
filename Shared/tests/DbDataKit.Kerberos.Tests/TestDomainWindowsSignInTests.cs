@@ -17,7 +17,7 @@ namespace DbDataKit.Kerberos.Tests;
 /// <summary>
 /// The identity home's Windows sign-in on Linux against testenv's Samba AD domain controller: the home accepts a person's Kerberos ticket for
 /// <c>HTTP/app.dbkit.test</c> with the keytab of a Kerberos account that holds that SPN, reads the person's SID and groups from the directory with an
-/// LDAP (GSSAPI) bind, and maps a role from a group; a person in no group but their primary one signs in too; an RC4 ticket is refused naming the
+/// LDAP (GSSAPI) bind, and maps a role from a group; a person in no group but their primary one signs in too; an arcfour-hmac ticket is refused naming the
 /// account setting. The browser is <see cref="NegotiateAuthentication"/> with the person's password, so the test process needs no ticket cache of its own.
 /// </summary>
 public sealed class TestDomainWindowsSignInTests : IAsyncLifetime

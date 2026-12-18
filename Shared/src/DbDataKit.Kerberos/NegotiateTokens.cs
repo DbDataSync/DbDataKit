@@ -28,7 +28,7 @@ public sealed record NegotiateToken(NegotiateMechanism Mechanism, int? TicketEnc
 /// <summary>
 /// Reads a browser's first Negotiate token without accepting it: a GSS-API initial context token (RFC 2743, 3.1) of SPNEGO (RFC 4178) or of Kerberos
 /// (RFC 4121), whose Kerberos AP-REQ (RFC 4120, 5.5.1) carries the ticket's encryption type in the clear. The home's Windows sign-in on Linux reads it
-/// before the Negotiate handler, so an NTLM token or an RC4 ticket is refused with a message that says what to change.
+/// before the Negotiate handler, so an NTLM token or an arcfour-hmac ticket is refused with a message that says what to change.
 /// Design: docs/kerberos.md#windows-sign-in-on-linux
 /// </summary>
 public static class NegotiateTokens

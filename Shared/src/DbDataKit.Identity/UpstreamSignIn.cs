@@ -121,7 +121,7 @@ public static class UpstreamSignIn
 
     /// <summary>
     /// The Windows sign-in on Linux, first half: the browser's token is read before the Negotiate handler accepts it (the handler takes every
-    /// Negotiate header in the authentication middleware, so this runs before that): an NTLM token or an RC4 ticket is refused saying what to
+    /// Negotiate header in the authentication middleware, so this runs before that): an NTLM token or an arcfour-hmac ticket is refused saying what to
     /// change, and so is every sign-in while the account is not ready. Call before <c>UseAuthentication</c>.
     /// Design: docs/kerberos.md#windows-sign-in-on-linux
     /// </summary>

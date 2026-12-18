@@ -238,3 +238,73 @@ made the keytab of svc-dbdatakit@CORP.EXAMPLE.COM (key version 2) as dbdatakit:s
 The state login is the service's one account: the service's process signs in as it ([One account per process](#one-account-per-process)). On the
 Runner and the Gateway, a connection that names another account is then refused. Use the state login's account for those connections too, or give
 the state a login of its own (a password).
+
+## Windows sign-in on Linux
+
+People sign in at the identity home, the Gateway's identity module, with their Windows account: the browser sends a Kerberos ticket for the home's
+address, and the home finds the person in the domain. On Windows the Gateway takes the ticket as the account it runs as. On Linux it takes the ticket
+with one of its Kerberos accounts, and reads the person's groups from the domain's directory over LDAP.
+
+### Setting it up on Linux
+
+1. Pick the domain account the home takes tickets as (`svc-dbdatakit-web`). Register the SPN of the address people open, and allow AES only:
+
+   ```
+   setspn -S HTTP/identity.corp.example.com svc-dbdatakit-web
+   Set-ADUser svc-dbdatakit-web -Replace @{'msDS-SupportedEncryptionTypes'=24}
+   ```
+
+   Set the account's password after changing `msDS-SupportedEncryptionTypes`, so the domain makes its AES keys.
+2. Make it one of the Gateway's Kerberos accounts ([Making an account](#making-an-account)), with `HTTP/identity.corp.example.com` among its
+   service names.
+3. Name it in the Gateway's `server.yaml`:
+
+   ```yaml
+   identity:
+     windows:
+       enabled: true
+       kerberosAccount: web
+       ldap: [dc1.corp.example.com]
+   ```
+
+   `ldap` lists the domain controllers to read groups from, by the names their SPNs carry (`dc1.corp.example.com`, or `host:port`). Without it, the
+   Gateway asks the account's KDCs, else the domain's name.
+4. People's browsers must send tickets to the address: in Chrome and Edge, the policy `AuthServerAllowlist` lists it; in Firefox,
+   `network.negotiate-auth.trusted-uris`.
+
+The Gateway's machine needs MIT Kerberos, OpenLDAP's library and Cyrus SASL's GSSAPI module (Debian and Ubuntu: `krb5-user`, `ldap-utils`, which brings the library, and
+`libsasl2-modules-gssapi-mit`). The suite's container images include them.
+
+On Windows, `kerberosAccount` and `ldap` are refused, because the Gateway takes tickets as the account it runs as and reads groups from Windows.
+On Linux, `identity.windows.enabled` without `kerberosAccount` is refused, and the message names the setting.
+
+### What happens at a sign-in
+
+1. The person clicks **Sign in with Windows**. The home answers `401` with `WWW-Authenticate: Negotiate`, and the browser sends a ticket.
+2. At the first sign-in, the Gateway signs in to the domain as the account. It checks over LDAP that the account's `msDS-SupportedEncryptionTypes`
+   allows AES, and that the account holds the SPN `HTTP/<the home's host>`. A problem is logged at start and shown at every sign-in until it is
+   fixed.
+3. The home reads the browser's token before taking it:
+   - An NTLM token is refused. A browser sends NTLM when it gets no Kerberos ticket for the address: the page says to check the SPN and the
+     browser's setting for the site.
+   - A ticket encrypted with arcfour-hmac is refused. The page names the account and says to set `msDS-SupportedEncryptionTypes` to 24.
+4. The home takes the ticket with the account's keytab. A ticket the keytab cannot open (another SPN, an old key version) is refused, and the page
+   gives the reason.
+5. The home reads the person from the directory, signed in as the account: the SID, `sAMAccountName`, `userPrincipalName`, and the groups in
+   `tokenGroups`. The groups are nested groups too, and the primary group (`Domain Users`). Each group is recorded twice, as its SID and as
+   `DOMAIN\name`, so `identity map-group --source windows` can name it either way.
+6. The SID is the person's credential at the home, and the UPN is their address.
+
+Example: Ana is in `CORP\dw-readers`, mapped to the role `operator` on the server `build-1`:
+
+```
+dbdatakit-gateway identity map-group --source windows --group 'CORP\dw-readers' --server build-1 --roles operator
+```
+
+She opens `https://identity.corp.example.com`, clicks **Sign in with Windows**, and reaches the console with `operator` on `build-1`.
+
+### The account is the Gateway's one account
+
+The Windows sign-in signs the Gateway's process in as its account ([One account per process](#one-account-per-process)). A data source that names
+another Kerberos account is then refused, and the message names both. Bind the data sources that sign in with a Kerberos account to the same account,
+or give them a password login.

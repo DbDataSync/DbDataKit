@@ -1352,3 +1352,17 @@ into the files under it and it could crash. The new files take effect at the pro
 - **New: a service's state login can sign in with a Kerberos account (`Kerberos Account=<name>` in the state connection).** The account is kept in the
   service's own store, made by `<program> secret kerberos <name> --account <sAMAccountName> --domain <dns name> --stdin` with the password on
   standard input. What to do: nothing, unless you want the state login to use the domain.
+
+## Windows sign-in at the identity home on Linux
+
+- **New: on Linux, people sign in at the identity home with Windows.** The Gateway takes their Kerberos tickets with one of its Kerberos accounts and
+  reads their SID and groups from the domain over LDAP (`docs/kerberos.md`, "Windows sign-in on Linux"). A group is matched by its SID or by
+  `DOMAIN\name`, as on Windows. What to do: make a Kerberos account whose service names include `HTTP/<the home's host>`, register that SPN on the
+  domain account, set its `msDS-SupportedEncryptionTypes` to 24, and name the account in `identity.windows.kerberosAccount`.
+- **Changed: on Linux, `identity.windows.enabled: true` without `identity.windows.kerberosAccount` is refused, naming the setting.** Before, it relied
+  on a keytab in `KRB5_KTNAME` and used the Kerberos name as the credential; that path never ran and is gone. On Windows, `kerberosAccount` and
+  `ldap` are refused. What to do: on Linux, name the account; on Windows, remove both settings.
+- **Changed: the home's Windows sign-in on Linux refuses NTLM and tickets encrypted with arcfour-hmac**, and the page says what to change. A Negotiate token
+  the home cannot accept now shows the sign-in page with the reason, where it gave an error page before (on Windows too).
+- **New: the Windows sign-in on Linux signs the Gateway's process in as its account**, so a data source that names another Kerberos account is
+  refused, naming both. What to do: bind those data sources to the same account, or give them a password login.

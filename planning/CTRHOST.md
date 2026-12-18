@@ -63,8 +63,8 @@ is its event-log source. In the docs and planning it is "the host service". The 
 
 ### The front for Linux
 
-On Linux the services listen on their own published ports, which see the client's address, and the console and the Gateway accept Windows sign-in
-with a keytab (KERBEROS-5). A front on Linux (a reverse proxy the host runs) would give one place for certificates and NTLM; not needed for the first
+On Linux the services listen on their own published ports, which see the client's address, and the identity home takes people's Windows sign-in
+with one of the Gateway's Kerberos accounts (`docs/kerberos.md`, "Windows sign-in on Linux"). A front on Linux (a reverse proxy the host runs) would give one place for certificates and NTLM; not needed for the first
 release.
 
 ### The host as a container
@@ -97,7 +97,9 @@ None.
 - The Gateway believes `X-Forwarded-For`, `-Proto` and `-Host` only from the addresses in `public.trustedProxies` (`docs/serving-layer.md`, "Behind a
   proxy or load balancer"); behind the front every request arrives from the host, so the front's address goes on that list, or the front's signed
   header carries the client's address.
-- KERBEROS-5: the Gateway and the console accept the front's signed Windows identity through the same path as a keytab sign-in on Linux.
+- The identity home turns a Windows account into a sign-in through one path, `WindowsAccount` (SID, name, UPN, group SIDs and names;
+  `Shared/src/DbDataKit.Identity/UpstreamSignIn.cs`), which the sign-in on Windows and the sign-in on Linux both feed; CTRHOST-8 feeds the front's
+  signed identity into it.
 
 ## Shared areas touched
 

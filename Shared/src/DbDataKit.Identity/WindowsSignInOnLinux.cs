@@ -29,7 +29,7 @@ public sealed class WindowsSignInOnLinux(string account, KerberosProcessAccount.
     /// <summary>
     /// Null when the sign-in can take tickets for <paramref name="host"/>; else what stops it: the account is missing, the process signs in as another
     /// account, the account has no SPN <c>HTTP/&lt;host&gt;</c>, the directory cannot be read, or the account's <c>msDS-SupportedEncryptionTypes</c> lets
-    /// the domain issue RC4 tickets for it. A success is kept; a problem is checked again at the next sign-in.
+    /// the domain issue arcfour-hmac tickets for it. A success is kept; a problem is checked again at the next sign-in.
     /// </summary>
     public async Task<string?> ProblemAsync(string host, CancellationToken ct)
     {
@@ -63,7 +63,7 @@ public sealed class WindowsSignInOnLinux(string account, KerberosProcessAccount.
         var types = await directory.SupportedEncryptionTypesAsync(described.Account, ct);
         if (types is not { } bits || (bits & EncryptionTypes.DirectoryAesBits) == 0)
             throw new KerberosException(
-                $"The account {described.Account} has {EncryptionTypes.DirectoryAttribute} {(types is null ? "unset" : $"= {types}")}, so the domain may encrypt people's tickets for it with RC4, which the sign-in does not accept. "
+                $"The account {described.Account} has {EncryptionTypes.DirectoryAttribute} {(types is null ? "unset" : $"= {types}")}, so the domain may encrypt people's tickets for it with arcfour-hmac, which the sign-in does not accept. "
                 + $"Set {EncryptionTypes.DirectoryAttribute} to 24 (AES-128 and AES-256) on {described.Account} in Active Directory, then set its password again.");
         return new Ready(described, directory);
     }

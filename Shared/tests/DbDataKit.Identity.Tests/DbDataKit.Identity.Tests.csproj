@@ -14,6 +14,7 @@
     <ProjectReference Include="..\..\src\DbDataKit.Testing.State\DbDataKit.Testing.State.csproj" />
     <ProjectReference Include="..\..\src\DbDataKit.Identity\DbDataKit.Identity.csproj" />
     <ProjectReference Include="..\..\src\DbDataKit.Testing.Ports\DbDataKit.Testing.Ports.csproj" />
+    <ProjectReference Include="..\..\src\DbDataKit.Testing.Kerberos\DbDataKit.Testing.Kerberos.csproj" />
     <Compile Include="..\DbDataKit.State.Tests\SqliteLockGuard.cs" Link="SqliteLockGuard.cs" />
   </ItemGroup>
 </Project>
