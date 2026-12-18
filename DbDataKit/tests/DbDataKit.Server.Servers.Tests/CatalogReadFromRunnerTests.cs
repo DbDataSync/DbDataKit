@@ -55,6 +55,7 @@ public sealed class CatalogReadFromRunnerTests
             File.WriteAllText(Path.Combine(runnerDirectory, "connections", "crm_dev.yaml"),
                 $"schema: connection/1\nname: crm_dev\nengine: postgres\nconnection_string: 'Host={pg.Host};Port={pg.Port};Database={pg.Database}'\ntls: {{ encrypt: false }}\nauth: {{ mode: sql, user: {pg.User}, password_secret: 'env:{PasswordVariable}' }}\n");
             var state = TestFolderStates.For(runnerDirectory).Open(RunnerNames.EngineModules, new StateScope(Group: "main", Service: RunnerNames.ServiceId));
+            RunnerConfigCopyApi.UseBindings(state, RunnerConfigCopyApi.Open(runnerDirectory));   // the runner's bindings.yaml, which the command line reads
             new RunnerPublishing(state).Bind(Package, Channel, new Dictionary<string, string> { ["crm"] = "crm_dev" }, null, RunnerActor.Local());
             var package = WritePackage(Path.Combine(root, "package"));
             await RealProcess.RunAsync(runner, "package", "install", Path.Combine(package, "package.yaml"), Path.Combine(package, "files"), "--channel", Channel, "--repo", runnerDirectory);
