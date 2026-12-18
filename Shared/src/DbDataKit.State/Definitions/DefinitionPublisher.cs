@@ -87,7 +87,7 @@ public sealed partial class DefinitionPublisher
     public DefinitionPublisher(StateDatabase database, DefinitionKinds? kinds, PayloadStore? payloads = null, string? targetType = null, IDefinitionBindings? bindings = null)
     {
         _database = database;
-        BindingStore = bindings ?? DefinitionBindingStores.Of(database);
+        _bindings = bindings;
         _kinds = kinds;
         _payloads = payloads;
         _targetType = targetType;
@@ -412,8 +412,10 @@ public sealed partial class DefinitionPublisher
 
     // ---- bindings
 
-    /// <summary>Where the slots' bindings are kept.</summary>
-    public IDefinitionBindings BindingStore { get; }
+    private readonly IDefinitionBindings? _bindings;
+
+    /// <summary>Where the slots' bindings are kept: the store given, else the one named for the database when it is asked, so a publisher made before the server names its file reads that file too.</summary>
+    public IDefinitionBindings BindingStore => _bindings ?? DefinitionBindingStores.Of(_database);
 
     /// <summary>
     /// Fills a slot for a channel. <paramref name="expectedRevision"/> is the channel's revision of the definition's bindings as the caller saw it (0 when it had none); null does not check. The same value again changes
