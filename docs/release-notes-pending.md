@@ -1282,3 +1282,15 @@ into the files under it and it could crash. The new files take effect at the pro
 - **New: every instance of a Gateway or Runner group receives its configuration.** The instance the console reaches keeps the part in the group's
   state, and every other instance takes it within 10 seconds; a Gateway instance keeps its own listen addresses. The Servers card shows a group's
   instances and how many are behind. What to do: nothing.
+
+## The ODBC proxy's sources are kept in the console's configuration
+
+- **New: the console keeps each ODBC proxy's sources, without their logins, in its configuration repository** (`servers/<instance id>/sources/`),
+  with the history of each change in the name of the person who made it. The proxy keeps a copy and serves from it while the console is down. A
+  source changed in the repository is sent to the proxy, which checks it first. What to do: nothing; the console takes each proxy's sources at its
+  first pass after the upgrade.
+- **New: a server that replaces a lost one takes the lost server's part.** On **History**, the Servers card's **Take its part**
+  (`POST /api/config/servers/<new id>/replace?from=<lost id>`) gives the new server the lost one's configuration once the lost one is forgotten. A
+  new ODBC proxy then lists the lost one's sources, and only their logins are typed again.
+- **Changed: a password written out in a `connection_string` of a server's configuration holds the server back,** as a literal `password` does:
+  the console takes nothing from it until the value is a secret reference or an administrator keeps the console's version.

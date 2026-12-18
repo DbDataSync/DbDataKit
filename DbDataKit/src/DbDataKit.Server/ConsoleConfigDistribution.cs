@@ -41,6 +41,9 @@ public enum KeepSide
     Console,
 }
 
+/// <summary>A replacement the console refuses; the message says why and what to do.</summary>
+public sealed class ConfigReplaceException(string message) : InvalidOperationException(message);
+
 /// <summary>
 /// Why the console holds a server's configuration back until a person acts: <see cref="ConflictKind"/> (the files both sides changed since
 /// <paramref name="Held"/>, the commit the server holds; <paramref name="Central"/> is the console's newest) or <see cref="SecretKind"/> (the file that
@@ -125,6 +128,41 @@ public sealed class ConsoleConfigDistribution(ConsoleConfigRepository config, Co
     {
         await _gate.WaitAsync(ct);
         try { return await SyncLockedAsync(instance, ct); }
+        finally { _gate.Release(); }
+    }
+
+    /// <summary>
+    /// Gives a server that replaces a lost one the lost server's part: the files of <c>servers/&lt;from&gt;/</c> are committed into the new server's folder in
+    /// the name of the person who asked, and the part is sent at once. Refused, naming why, when <paramref name="from"/> is still registered (forget it
+    /// first, so two servers never run one part), when the repository holds no part of it, or when the new server has a part of its own already.
+    /// Logins are never part of it: the new server asks for them again.
+    /// Design: DbDataKit/README.md#the-servers-configuration
+    /// </summary>
+    public async Task<ServerConfigCopy> ReplaceAsync(RegisteredInstance instance, string from, CancellationToken ct)
+    {
+        await _gate.WaitAsync(ct);
+        try
+        {
+            if (from == instance.InstanceId) throw new ConfigReplaceException($"{instance.Name} cannot take its own part.");
+            if (instances.Registry.Find(from) is { } still)
+                throw new ConfigReplaceException($"{still.Name} is still registered. Forget it first, so two servers do not run the same part.");
+            var (oldCommit, files) = PartOf(from);
+            if (oldCommit is null || files.Count == 0) throw new ConfigReplaceException($"The repository holds no part of '{from}' (servers/{from}/).");
+            if (PartOf(instance.InstanceId).Files.Count > 0)
+                throw new ConfigReplaceException($"{instance.Name} has a part of its own already (servers/{instance.InstanceId}/); remove it in the repository first if the replaced server's part should win.");
+            var folder = Path.Combine(config.Directory, "servers", instance.InstanceId);
+            var written = new List<string>();
+            foreach (var (path, text) in files)
+            {
+                var target = Path.Combine(folder, path.Replace('/', Path.DirectorySeparatorChar));
+                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                File.WriteAllText(target, text, new System.Text.UTF8Encoding(false));
+                written.Add(target);
+            }
+            config.Commit(written, $"{instance.Name}: the configuration of '{from}', which it replaces (commit {Short(oldCommit)})");
+            log.LogInformation("{Server} takes the part of {From}, which it replaces", instance.Name, from);
+            return await SyncLockedAsync(instance, ct);
+        }
         finally { _gate.Release(); }
     }
 
@@ -283,12 +321,27 @@ public sealed class ConsoleConfigDistribution(ConsoleConfigRepository config, Co
         foreach (var (path, node) in (read["files"] as JsonObject ?? []).OrderBy(f => f.Key, StringComparer.Ordinal))
         {
             if (!path.EndsWith(".yaml", StringComparison.OrdinalIgnoreCase) && !path.EndsWith(".yml", StringComparison.OrdinalIgnoreCase)) continue;
-            if (CredentialKeyDetector.FindInYaml((string?)node) is [var (key, line), ..])
+            if ((CredentialKeyDetector.FindInYaml((string?)node) is [var found, ..] ? found : InConnectionString((string?)node)) is var (key, line) && line > 0)
                 return new ConfigBlock(ConfigBlock.SecretKind, [path], (string?)read["held"]?["commit"], null,
                     $"{instance.Name} holds a secret's value in {path} at line {line} ({key}). Nothing is taken from it or sent to it until the value is a secret reference " +
                     "(secret:, env:, file: or dpapi:) or a person keeps the console's version.");
         }
         return null;
+    }
+
+    // a credential key written out inside a connection string, such as Pwd=... in an ODBC proxy's source: named as the string's key and the credential's key
+    private static (string Key, int Line) InConnectionString(string? text)
+    {
+        var lines = (text ?? "").Split('\n');
+        for (var i = 0; i < lines.Length; i++)
+        {
+            var match = System.Text.RegularExpressions.Regex.Match(lines[i], @"^\s*(?<key>connection_string|connectionString)\s*:\s*(?<value>.+?)\s*$");
+            if (!match.Success) continue;
+            var value = match.Groups["value"].Value;
+            if (value.Length >= 2 && (value[0] == '\'' || value[0] == '"') && value[^1] == value[0]) value = value[1..^1].Replace("''", "'", StringComparison.Ordinal);
+            if (CredentialKeyDetector.FindInConnectionString(value) is [var finding, ..]) return ($"{match.Groups["key"].Value}: {finding.Key}", i + 1);
+        }
+        return ("", 0);
     }
 
     /// <summary>The address a server's own commits carry: its instance id, never a mailbox.</summary>

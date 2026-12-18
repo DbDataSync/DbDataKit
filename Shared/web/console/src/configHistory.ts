@@ -37,6 +37,7 @@ export const configHistoryApi = {
   commitUncommitted: (note?: string) => request<{ sha: string | null; committed: boolean }>('/api/config/uncommitted/commit', { method: 'POST', body: JSON.stringify({ note: note?.trim() || null }) }),
   servers: () => request<ServerConfigCopy[]>('/api/config/servers'),
   send: (server: string) => request<ServerConfigCopy>(`/api/config/servers/${encodeURIComponent(server)}/send`, { method: 'POST' }),
+  replace: (server: string, from: string) => request<ServerConfigCopy>(`/api/config/servers/${encodeURIComponent(server)}/replace?from=${encodeURIComponent(from)}`, { method: 'POST' }),
   resolve: (server: string, keep: KeepSide) => request<ServerConfigCopy>(`/api/config/servers/${encodeURIComponent(server)}/resolve?keep=${keep}`, { method: 'POST' }),
   revert: (sha: string) => request<{ sha: string | null }>(`/api/config/commits/${encodeURIComponent(sha)}/revert`, { method: 'POST' }),
 }

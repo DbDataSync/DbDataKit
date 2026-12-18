@@ -30,6 +30,24 @@ const server = (over: Partial<ServerConfigCopy> = {}): ServerConfigCopy => ({
 })
 
 describe('the servers card', () => {
+  it('offers a server that keeps a copy the part of a lost server it replaces', () => {
+    const onReplace = vi.fn()
+    const view = ConfigHistoryView(props({ servers: [server()], onReplace }))
+    const text = renderToStaticMarkup(view)
+    expect(text).toContain('data-testid="config-server-replaces"')
+    expect(text).toContain('Take its part')
+    const row = find(view, 'config-server')!
+    const replace = (function within(node: ReactNode): ReactElement<Record<string, unknown>> | undefined {
+      if (Array.isArray(node)) { for (const child of node) { const found = within(child); if (found) return found } return undefined }
+      if (!isValidElement(node)) return undefined
+      const element = node as ReactElement<Record<string, unknown>>
+      if (typeof element.props.onReplace === 'function') return element
+      return within(element.props.children as ReactNode)
+    })(row)!
+    ;(replace.props.onReplace as (from: string) => void)('lost-proxy')
+    expect(onReplace).toHaveBeenCalledWith('r1', 'lost-proxy')
+  })
+
   it('is left out when no server is joined', () => {
     expect(html()).not.toContain('data-testid="config-servers"')
   })

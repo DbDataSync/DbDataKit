@@ -98,4 +98,22 @@ public sealed class ProxySourcesTests : IDisposable
         Assert.Equal(400, refused.Status);
         Assert.Null(_sources.Find(name));
     }
+
+    [Fact]
+    public void A_part_the_console_sends_is_taken_only_when_each_file_is_a_read_only_odbc_source_named_for_its_file_with_references_for_its_logins()
+    {
+        const string Good = "Driver={x};Dbq=C:\\data\\sales.accdb;Pwd=secret:dbdatakit:proxy:source:sales";
+        Assert.Null(ProxySources.Check(new Dictionary<string, string> { ["sources/sales.yaml"] = ProxySources.FileText("sales", Good) }));
+
+        Assert.Contains("sources/sales.yaml: line 6",
+            ProxySources.Check(new Dictionary<string, string> { ["sources/sales.yaml"] = ProxySources.FileText("sales", "Driver={x};Pwd=typed") }));
+        Assert.Contains("it is named for its file, 'orders'",
+            ProxySources.Check(new Dictionary<string, string> { ["sources/orders.yaml"] = ProxySources.FileText("sales", Good) }));
+        Assert.Contains("names secret:dbdatakit:proxy:source:sales",
+            ProxySources.Check(new Dictionary<string, string> { ["sources/orders.yaml"] = ProxySources.FileText("orders", Good) }));
+        Assert.Contains("read-only",
+            ProxySources.Check(new Dictionary<string, string> { ["sources/sales.yaml"] = ProxySources.FileText("sales", Good).Replace("access: readonly", "access: readwrite", StringComparison.Ordinal) }));
+        Assert.Contains("a source is a file sources/<name>.yaml",
+            ProxySources.Check(new Dictionary<string, string> { ["sources/notes.txt"] = "x" }));
+    }
 }
