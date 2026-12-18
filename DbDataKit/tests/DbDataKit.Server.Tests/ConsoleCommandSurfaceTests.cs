@@ -12,18 +12,6 @@ public sealed class ConsoleCommandSurfaceTests
 {
     private static string GoldenFile([CallerFilePath] string source = "") => Path.Combine(Path.GetDirectoryName(source)!, "golden", "mcp-tools.txt");
 
-    /// <summary>The identity home's operations, read for their names, schemas and traits only: none runs here.</summary>
-    private static IReadOnlyList<DbDataKit.Operations.Operation> IdentityHomeOperations => new DbDataKit.Identity.IdentityOperations(null!, "https://identity.example.invalid/").All;
-
-    [Fact]
-    public void Every_operation_of_the_identity_home_passes_the_audit_and_the_ones_that_store_roles_are_listed()
-    {
-        Assert.Empty(DbDataKit.Operations.OperationSurface.Audit("dbdatakit-console identity", IdentityHomeOperations));
-        // the roles an administrator assigns to people and groups, maps to external groups and gives with an invitation, are data to these; no other operation of the home uses the type of a role
-        Assert.Equal(["person invite", "role-assignment list", "role-assignment set", "group-mapping list", "group-mapping set"], DbDataKit.Operations.OperationSurface.RoleStoring(IdentityHomeOperations));
-        Assert.All(IdentityHomeOperations, o => Assert.Equal(["admin"], o.Needs.Select(n => n.Role)));
-    }
-
     [Fact]
     public void Every_verb_of_the_console_has_a_summary_a_usage_a_schema_and_a_trait()
     {
@@ -34,9 +22,9 @@ public sealed class ConsoleCommandSurfaceTests
     public async Task What_the_console_offers_to_an_agent_is_the_golden_and_changes_only_when_a_verb_or_an_operation_does()
     {
         await using var host = new ConsoleOperationsHost();
-        // every operation an agent reaches as its person, writes included, and no command runs with the console's own authority: the console's own, then the identity home's,
-        // which the console offers through its relay from its home, the identity module of the first Gateway it joined
-        var offered = DbDataKit.Operations.OperationSurface.Golden(host.Operations) + DbDataKit.Operations.OperationSurface.Golden(IdentityHomeOperations);
+        // every operation an agent reaches as its person, writes included, and no command runs with the console's own authority; the identity home's operations are a
+        // Gateway's, which the console offers as that server's (their golden is the identity library's)
+        var offered = DbDataKit.Operations.OperationSurface.Golden(host.Operations);
         if (string.Equals(Environment.GetEnvironmentVariable("DBDATAKIT_UPDATE_GOLDEN"), "true", StringComparison.OrdinalIgnoreCase))
         {
             Directory.CreateDirectory(Path.GetDirectoryName(GoldenFile())!);
