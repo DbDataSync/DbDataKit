@@ -26,6 +26,16 @@ public sealed class GatewayDefinitionsManagement
         return [new SemanticModelKindHook(semanticModels, models, policy), new DataSourceKindHook(dataSources, policy), .. entityModels is null ? (IEnumerable<IDefinitionKindHook>)[] : [new EntityModelKindHook(entityModels, policy)]];
     }
 
+    /// <summary>The file of the Gateway's part that holds the bindings of its definitions' slots in each channel (<c>definition-bindings/1</c>).</summary>
+    public const string BindingsFile = "gateway/bindings.yaml";
+
+    /// <summary>Makes the part's <see cref="BindingsFile"/> the bindings of every publisher over <paramref name="state"/>.</summary>
+    public static StateDatabase UseBindings(StateDatabase state, DbDataKit.Config.Git.LocalConfigCopy copy)
+    {
+        DefinitionBindingStores.Use(state, new DbDataKit.Web.Trust.DefinitionBindingsFile(copy, BindingsFile));
+        return state;
+    }
+
     public GatewayDefinitionsManagement(StateDatabase state, DbDataKit.Config.Git.LocalConfigCopy copy, IAuditLog? audit = null, TimeProvider? clock = null, IEnumerable<IDefinitionKindHook>? hooks = null, OwnerHandovers? handovers = null, Func<string, bool>? isClient = null)
     {
         var store = new DefinitionStore(state);

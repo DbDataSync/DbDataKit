@@ -83,7 +83,10 @@ export interface DefinitionSummary { name: string; latest_version: number; owner
  * How a version runs (`isolation` of a version in the definition detail): `suite` (provided by the suite), `sandboxed` (every task is written for hosted connections), `unsandboxed` (an administrator allowed the
  * version: who and when) or `waiting` (its runs are refused until an administrator allows it). `scope` is what an allowance names: `<package>@<version>`.
  */
-export interface VersionIsolation { runs_as: 'suite' | 'sandboxed' | 'unsandboxed' | 'waiting' | string; label: string; scope?: string; tasks_not_hosted?: string[]; allowed_by?: string; allowed_at?: string; note?: string | null }
+/** One channel where an administrator allowed the version to run outside the sandbox. */
+export interface UnsandboxedAllowance { channel: string; allowed_by: string; allowed_at: string; note?: string | null }
+
+export interface VersionIsolation { runs_as: 'suite' | 'sandboxed' | 'unsandboxed' | 'waiting' | string; label: string; tasks_not_hosted?: string[]; allowed_in?: UnsandboxedAllowance[]; waiting_channels?: string[] }
 
 export interface VersionInfo { version: number; hash: string; published_by: string; published_at: string; note: string | null; depends_on: string[]; files: number; isolation?: VersionIsolation | null }
 
@@ -271,6 +274,7 @@ export const runnerApi = {
   /** The connections a list would cut off, nothing stored. */
   checkOutbound: (entries: string[] | null) => request<{ cut_off: OutboundConnectionProblem[] }>('/api/v1/outbound/check', { method: 'POST', body: JSON.stringify({ entries }) }),
   /** An administrator loosens a default (`confirm` says they accepted the effect) or takes the choice back (`revoke`). Audited. */
+  allowUnsandboxed: (body: { package: string; channel: string; version: number; confirm?: boolean; revoke?: boolean; note?: string }) => request<unknown>('/api/v1/run-without-sandbox', { method: 'PUT', body: JSON.stringify(body) }),
   choosePosture: (body: { setting: string; scope: string; confirm?: boolean; revoke?: boolean; note?: string }) => request<PostureChoiceRecord | { revoked: boolean }>('/api/v1/posture-choices', { method: 'PUT', body: JSON.stringify(body) }),
   pause: (task: TaskKey) => post<unknown>(`${taskPath(task)}/pause`),
   resume: (task: TaskKey) => post<unknown>(`${taskPath(task)}/resume`),

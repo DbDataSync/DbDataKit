@@ -12,7 +12,8 @@ namespace DbDataKit.Runner.Api;
 
 /// <summary>
 /// The runner's local copy of its part of the console's configuration: the files of its <c>connections/</c> folder, which a run reads its connections
-/// from, and <c>runner.yaml</c>, the group's settings (<see cref="RunnerGroupConfig"/>). The console reads the copy and puts its part in place through
+/// from, <c>runner.yaml</c>, the group's settings (<see cref="RunnerGroupConfig"/>), and <c>bindings.yaml</c>, the bindings of its packages' slots in each
+/// channel with what an administrator allowed for them (<see cref="DefinitionBindingsFile"/>). The console reads the copy and puts its part in place through
 /// <c>GET</c> and <c>PUT /api/v1/config/copy</c> (<see cref="ConfigCopyApi"/>), both an administrator's; a part is taken only when every file in it loads
 /// (each connection as a connection, <c>runner.yaml</c> as <c>runner/1</c>), and each part taken or refused is in the runner's audit with the commit. The
 /// runner keeps running from the files while the console is down.
@@ -21,12 +22,23 @@ namespace DbDataKit.Runner.Api;
 public static class RunnerConfigCopyApi
 {
     /// <summary>The paths of the runner's folder the copy owns.</summary>
-    public static readonly IReadOnlyList<string> Roots = ["connections/", RunnerGroupConfig.FileName];
+    public static readonly IReadOnlyList<string> Roots = ["connections/", RunnerGroupConfig.FileName, DefinitionBindingsFile.DefaultFileName];
 
-    /// <summary>The runner's copy in its volume <paramref name="directory"/>, the folder that holds <c>connections/</c> and <c>runner.yaml</c>.</summary>
+    /// <summary>The runner's copy in its volume <paramref name="directory"/>, the folder that holds <c>connections/</c>, <c>runner.yaml</c> and <c>bindings.yaml</c>.</summary>
     public static LocalConfigCopy Open(string directory) => new(directory, Roots);
 
-    /// <summary>Why the runner cannot run from these files, or null: <c>runner.yaml</c> must read as <c>runner/1</c>, and each other file must load as a connection (<c>connection/N</c>), as a run reads it.</summary>
+    /// <summary>
+    /// Makes the copy's <c>bindings.yaml</c> the bindings of every publisher over <paramref name="state"/>, so the server, its scheduler and its command line read and write the
+    /// bindings of the group's part.
+    /// </summary>
+    public static DefinitionBindingsFile UseBindings(StateDatabase state, LocalConfigCopy copy)
+    {
+        var file = new DefinitionBindingsFile(copy);
+        DefinitionBindingStores.Use(state, file);
+        return file;
+    }
+
+    /// <summary>Why the runner cannot run from these files, or null: <c>runner.yaml</c> must read as <c>runner/1</c>, <c>bindings.yaml</c> as <c>definition-bindings/1</c>, and each other file must load as a connection (<c>connection/N</c>), as a run reads it.</summary>
     public static string? Check(IReadOnlyDictionary<string, string> files)
     {
         var problems = new List<string>();
@@ -35,6 +47,11 @@ public static class RunnerConfigCopyApi
             if (path == RunnerGroupConfig.FileName)
             {
                 if (RunnerGroupConfig.Check(text, path) is { } problem) problems.Add(problem);
+                continue;
+            }
+            if (path == DefinitionBindingsFile.DefaultFileName)
+            {
+                if (DefinitionBindingsFile.Check(text, path) is { } problem) problems.Add(problem);
                 continue;
             }
             if (!path.EndsWith(".yaml", StringComparison.Ordinal) && !path.EndsWith(".yml", StringComparison.Ordinal)) { problems.Add($"{path}: a connection is a .yaml file."); continue; }

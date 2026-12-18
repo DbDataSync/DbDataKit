@@ -474,7 +474,8 @@ public sealed partial class DefinitionsApi(DefinitionPublisher publisher, Defini
             throw;
         }
 
-        foreach (var (slot, value) in context.Slots.OrderBy(s => s.Key, StringComparer.Ordinal)) publisher.Bind(channel, kind, name, slot, value, caller.Actor, revision);
+        try { publisher.BindSlots(channel, kind, name, context.Slots, new BindingChange(caller.Actor, $"Bind {kind} {name} {string.Join(", ", context.Slots.Keys.Order(StringComparer.Ordinal))} in {channel}"), revision); }
+        catch (InvalidDataException ex) { return Error(409, ex.Message); }
         hook?.AfterBind(context);
         // names, never values, are audited
         audit?.Invoke("definition.bind", caller, kind, name, channel, "ok", new { slots = slots.Select(s => s.Key).Order(StringComparer.Ordinal).ToArray() });

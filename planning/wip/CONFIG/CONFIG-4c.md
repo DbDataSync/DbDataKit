@@ -19,6 +19,13 @@ Started from backup/config-4b (PR #671).
 - State: `IDefinitionBindings`, `ChannelBindings`, `BindingGrant`, `BindingChange`, `MemoryDefinitionBindings`, `DefinitionBindingStores`;
   `DefinitionPublisher` over the store; migration 8 drops `definition_binding`.
 - Web: `DefinitionBindingsFile`.
+- Runner: `bindings.yaml` is a root of the copy and checked with it; the server, the command line and the harness name it
+  (`RunnerConfigCopyApi.UseBindings`); bind and unbind write it; the confirmation of a production connection is a field of the channel's binding
+  (bind-time 409 and run-time refusal read it); running without the sandbox is per channel and version (`PUT /api/v1/run-without-sandbox`,
+  `posture-choices` refuses `unsandboxed` naming it); `package allow-production-binding` writes the file; the Packages screen allows per channel.
+- Gateway: `gateway/bindings.yaml` named at the state's opening; checked with the part.
+- Tests passing: State.Tests 1214, State.Api.Tests 74, Runner.Tests 284, Runner.Execution.Tests (Sandboxed, ConnectionSlot), Agents.Tests 250,
+  runner web vitest 157.
 
 ## Left
 

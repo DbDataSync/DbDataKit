@@ -40,16 +40,16 @@ public sealed partial class TaskExecutor
         var task = request.Task;
         if (!request.Hosted)
         {
-            if (policy.Allowance(task.Package, request.PackageVersion) is not { } allowance)
+            if (policy.Allowance(task.Package, task.Channel, request.PackageVersion) is not { } allowance)
             {
-                var refusal = AuthorCodePolicy.NotAllowedMessage(task.Package, request.PackageVersion, task.Task);
+                var refusal = AuthorCodePolicy.NotAllowedMessage(task.Package, task.Channel, request.PackageVersion, task.Task);
                 log.Note("Error", refusal);
                 return Refused(runId, refusal, clock);
             }
 
             var note = AuthorCodePolicy.AllowedNote(allowance);
             runs.SetIsolation(runId, RunIsolation.Unsandboxed, note);
-            AuditUnsandboxed(policy, request, runId, "allowed", allowance.ChosenBy, allowance.ChosenAt, null);
+            AuditUnsandboxed(policy, request, runId, "allowed", allowance.By, allowance.At, null);
             log.Note("Warning", $"This version runs unsandboxed (allowed): it is not written for hosted connections, and it runs in a process of its own with its own connections; {note}.");
             return await RunProcessAsync(request, runId, log, clock, ct).ConfigureAwait(false);
         }

@@ -272,8 +272,13 @@ public static class RunnerCli
 
     // ---- local verbs, on the same state the server uses
 
-    private static StateDatabase OpenState(CliArgs parsed, Func<string, string?>? environment) =>
-        RunnerState.Open(DirectoryOf(parsed, environment), RunnerSettings.StateFrom(DirectoryOf(parsed, environment), environment), environment);
+    // the bindings of the runner's packages are bindings.yaml of its copy, which the commands read and write as the server does
+    private static StateDatabase OpenState(CliArgs parsed, Func<string, string?>? environment)
+    {
+        var state = RunnerState.Open(DirectoryOf(parsed, environment), RunnerSettings.StateFrom(DirectoryOf(parsed, environment), environment), environment);
+        RunnerConfigCopyApi.UseBindings(state, RunnerConfigCopyApi.Open(RunnerSettings.VolumeOf(DirectoryOf(parsed, environment), environment)));
+        return state;
+    }
 
     /// <summary>The group's settings file (<c>runner.yaml</c>) in this runner's copy of the console's configuration, the one the server reads.</summary>
     private static GroupConfigFile GroupConfigOf(CliArgs parsed, Func<string, string?>? environment) =>
@@ -587,17 +592,24 @@ public static class RunnerCli
             return CliExit.Usage;
         }
 
-        var guard = new PostureGuard(OpenState(parsed, environment), RunnerNames.ServiceId);
-        var scope = RunnerPublishing.PostureScope(package, slot, channel);   // the one record: the bind-time confirmation and the Bindings page write the same scope
-        var actor = RunnerActor.Local().Id;
+        var publisher = new DefinitionPublisher(OpenState(parsed, environment), RunnerPackages.Kinds(), null, "runner");
+        var actor = RunnerActor.Local();
         context.Data["package"] = package;
         context.Data["slot"] = slot;
         context.Data["channel"] = channel;
         if (parsed.Has("revoke"))
         {
-            var revoked = guard.Revoke(PostureSetting.ProductionBindingOnNonProduction, scope, actor, parsed.Get("note"));
+            var revoked = false;
+            publisher.BindingStore.Change(RunnerPublishing.Kind, package, channel, current =>
+            {
+                if (!current.ProductionConfirmed.ContainsKey(slot)) return current;
+                revoked = true;
+                var grants = new Dictionary<string, BindingGrant>(current.ProductionConfirmed, StringComparer.Ordinal);
+                grants.Remove(slot);
+                return current with { ProductionConfirmed = grants };
+            }, RunnerPublishing.ChangeBy(actor, $"Take back the confirmation that {package} {slot} uses production's connection in {channel}"));
             context.Data["allowed"] = false;
-            await context.Out.WriteLineAsync(revoked ? $"Taken back: {channel} no longer may use production's connection for {slot} of {package}." : $"There was no choice for {slot} of {package} in {channel}.");
+            await context.Out.WriteLineAsync(revoked ? $"Taken back: {channel} no longer may use production's connection for {slot} of {package}." : $"There was no confirmation for {slot} of {package} in {channel}.");
             return CliExit.Ok;
         }
 
@@ -608,9 +620,18 @@ public static class RunnerCli
             return CliExit.Failure;
         }
 
-        guard.Choose(PostureSetting.ProductionBindingOnNonProduction, scope, actor, parsed.Get("note"), confirmed: true);
+        if (!publisher.ChannelBindingsOf(channel, RunnerPublishing.Kind, package).Slots.ContainsKey(slot))
+        {
+            context.Data["allowed"] = false;
+            await context.Error.WriteLineAsync($"The slot '{slot}' of '{package}' is not bound in '{channel}': bind it first, then confirm its connection.");
+            return CliExit.Failure;
+        }
+
+        publisher.BindingStore.Change(RunnerPublishing.Kind, package, channel, current => current.ProductionConfirmed.ContainsKey(slot) ? current
+            : current with { ProductionConfirmed = new Dictionary<string, BindingGrant>(current.ProductionConfirmed, StringComparer.Ordinal) { [slot] = new BindingGrant(actor.Id, DateTimeOffset.UtcNow, parsed.Get("note")) } },
+            RunnerPublishing.ChangeBy(actor, $"Confirm that {package} {slot} uses production's connection in {channel}"));
         context.Data["allowed"] = true;
-        await context.Out.WriteLineAsync($"Recorded: {channel} may use production's connection for {slot} of {package} (by {actor}, audited).");
+        await context.Out.WriteLineAsync($"Recorded: {channel} may use production's connection for {slot} of {package} (by {actor.Id}, in the group's bindings.yaml).");
         return CliExit.Ok;
     }
 

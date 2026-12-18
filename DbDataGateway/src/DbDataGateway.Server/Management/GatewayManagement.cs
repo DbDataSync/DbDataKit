@@ -212,6 +212,7 @@ public sealed partial class GatewayManagement(IConfigurationRoot configuration, 
         // the group's settings files, which the configuration's own load does not read
         if (files.TryGetValue(Tls.HostNames.FileName, out var hostNames) && Tls.HostNames.ParseFile(hostNames, Tls.HostNames.FileName).Problem is { } names) errors.Add(names);
         if (files.TryGetValue(GatewaySignatures.FileName, out var signatures) && GatewaySignatures.Check(signatures, GatewaySignatures.FileName) is { } policy) errors.Add(policy);
+        if (files.TryGetValue(GatewayDefinitionsManagement.BindingsFile, out var bindings) && DbDataKit.Web.Trust.DefinitionBindingsFile.Check(bindings, GatewayDefinitionsManagement.BindingsFile) is { } bound) errors.Add(bound);
         return errors.Count == 0 ? null : "The Gateway cannot run from these files: " + string.Join("; ", errors);
     }, refused: message => message);
 
