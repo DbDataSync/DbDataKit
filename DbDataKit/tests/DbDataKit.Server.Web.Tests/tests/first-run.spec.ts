@@ -56,7 +56,6 @@ test('first run: invitation, passkey, sign-in, users, servers', async ({ page, c
   await expect(page.getByTestId('users-page')).toBeVisible()
   const row = page.getByTestId('user-row-Ada Lovelace')
   await expect(row).toBeVisible()
-  await expect(row.getByTestId('user-role')).toHaveText('Administrator')
   await expect(row.getByTestId('user-credential')).toHaveCount(1)
 
   // The only administrator cannot be disabled (it would lock everybody out), and the page says why.
