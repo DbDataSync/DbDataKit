@@ -183,7 +183,7 @@ DbDataBuild/tests/DbDataBuild.Tests.Unit/SemanticFilesTests.cs: 2
 DbDataBuild/tests/DbDataBuild.Tests.Unit/StructureDecisionGoldenTests.cs: 1
 DbDataBuild/tests/DbDataBuild.Tests.Unit/TestFiles.cs: 1
 DbDataBuild/tests/DbDataBuild.Web.Tests/playwright.config.ts: 1
-DbDataGateway/README.md: 67
+DbDataGateway/README.md: 64
 DbDataGateway/scripts/package.sh: 1
 DbDataGateway/src/DbDataGateway.Server/Auth/CredentialValidators.cs: 2
 DbDataGateway/src/DbDataGateway.Server/Auth/GatewayPrincipal.cs: 1
@@ -419,7 +419,7 @@ DbDataGateway/tests/DbDataGateway.Tests/Support/FakeExportRelease.cs: 1
 DbDataGateway/tests/DbDataGateway.Tests/Support/GatewayFixture.cs: 1
 DbDataGateway/tests/DbDataGateway.Tests/Support/HomeSeed.cs: 1
 DbDataGateway/tests/interop/run-flightsql-e2e.sh: 1
-DbDataKit/README.md: 17
+DbDataKit/README.md: 15
 DbDataKit/docs/first-run.md: 1
 DbDataKit/src/DbDataKit.Server/ActivityController.cs: 1
 DbDataKit/src/DbDataKit.Server/AgentsController.cs: 19
