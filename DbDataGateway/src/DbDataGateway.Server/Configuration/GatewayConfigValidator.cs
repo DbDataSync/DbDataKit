@@ -408,6 +408,14 @@ public sealed class GatewayConfigValidator : IConfigValidator<GatewayOptions>
     {
         if (o.Auth.Windows && !OperatingSystem.IsWindows())
             cx.Error("Auth.Windows", "Windows password sign-in (a UPN checked by the operating system) runs only on Windows.", "Run this server on Windows, or set `Auth.Windows` to false (Entra, JWT and Kerberos through `Identity.Windows` work elsewhere).");
+        var windows = o.Identity.Windows;
+        if (windows.Enabled && !OperatingSystem.IsWindows() && string.IsNullOrWhiteSpace(windows.KerberosAccount))
+            cx.Error("Identity.Windows.KerberosAccount", "On Linux the identity home takes people's Windows sign-in with the keytab of one of the Gateway's Kerberos accounts, and none is named.",
+                "Make the account on the Gateway's Kerberos accounts card with the SPN HTTP/<the home's host> among its service names, and name it in `identity.windows.kerberosAccount`.");
+        if (OperatingSystem.IsWindows() && (!string.IsNullOrWhiteSpace(windows.KerberosAccount) || windows.Ldap.Count > 0))
+            cx.Error(string.IsNullOrWhiteSpace(windows.KerberosAccount) ? "Identity.Windows.Ldap" : "Identity.Windows.KerberosAccount",
+                "On Windows the identity home takes people's Windows sign-in with the account the Gateway runs as, and reads their groups from Windows; a Kerberos account and LDAP servers apply on Linux only.",
+                "Remove `identity.windows.kerberosAccount` and `identity.windows.ldap`.");
     }
 
     private static void ValidateJwt(GatewayOptions o, IConfigValidationContext cx)

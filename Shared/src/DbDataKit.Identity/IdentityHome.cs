@@ -90,7 +90,9 @@ public static class IdentityHome
             services.AddSingleton(new DbDataKit.Web.Auth.BootstrapInviteLocation(firstRun, options.Prefix.Length > 0 ? options.Issuer : null));
             services.AddHostedService<DbDataKit.Web.Auth.BootstrapInvite>();
         }
-        if (options.Windows is not null) authentication.AddNegotiate();
+        if (options.Windows is { Linux: null } && !OperatingSystem.IsWindows())
+            throw new InvalidOperationException("The identity home's Windows sign-in on Linux takes people's tickets with a Kerberos account and reads their groups from the domain's directory: give it WindowsUpstream.Linux.");
+        if (options.Windows is not null) authentication.AddNegotiate(negotiate => negotiate.Events = UpstreamSignIn.RefuseFailedNegotiation(options));
         UpstreamSignIn.Register(services, options);
         services.AddSingleton(sp => new AccessTokens(options.State(sp), sp.GetRequiredService<IUserAccounts>(), options.Tokens, sp.GetService<TimeProvider>()));
         // a user name and a personal access token, for clients that can send nothing else (the session handler tries it on Authorization: Basic)
@@ -117,6 +119,7 @@ public static class IdentityHome
         // a home that has no signing key yet makes its first one now, so the first request is not the one that pays for it
         app.Services.GetRequiredService<SigningKeys>().Current();
 
+        UpstreamSignIn.UseWindowsTokenCheck(app, options);
         app.UseAuthentication();
         app.UseAuthorization();
         app.MapControllers();

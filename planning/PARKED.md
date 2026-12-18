@@ -17,8 +17,8 @@ Excel PivotTables over semantic models, XMLA sign-in, Entra tokens for Power Que
 
 The protocols are low priority (owner, 2026-11-09), come in the order given below, and the Excel work needs the owner's Windows VM with Excel before
 any code that talks to Excel.
-Under the plan CONTAINERS, Windows (Negotiate) sign-in on these endpoints comes through the Windows front (CTRHOST-8) or a keytab on Linux
-(KERBEROS-5).
+Under the plan CONTAINERS, Windows (Negotiate) sign-in on these endpoints comes through the Windows front (CTRHOST-8), or on Linux through the
+identity home's Windows sign-in with a Kerberos account (`docs/kerberos.md`, "Windows sign-in on Linux").
 
 ### MDX and XMLA for Excel PivotTables
 

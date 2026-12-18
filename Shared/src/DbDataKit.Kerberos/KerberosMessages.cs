@@ -268,7 +268,7 @@ internal static class KerberosMessages
     }
 
     // System.Formats.Asn1 writes no GeneralString, so its encoding is written whole: the universal tag 27, the length, the bytes
-    private static void GeneralString(AsnWriter w, string value)
+    internal static void GeneralString(AsnWriter w, string value)
     {
         var bytes = Encoding.UTF8.GetBytes(value);
         var length = new AsnWriter(AsnEncodingRules.DER);
@@ -278,7 +278,7 @@ internal static class KerberosMessages
         w.WriteEncodedValue(encoded);
     }
 
-    private static string ReadGeneralString(AsnReader reader)
+    internal static string ReadGeneralString(AsnReader reader)
     {
         var encoded = reader.ReadEncodedValue();
         AsnDecoder.ReadEncodedValue(encoded.Span, AsnEncodingRules.DER, out var offset, out var length, out _);

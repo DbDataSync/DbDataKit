@@ -237,7 +237,7 @@ jobs:
       - id: diff
         run: |
           if git diff --name-only "${{ github.event.pull_request.base.sha }}" "${{ github.sha }}" \
-            | grep -E '^Shared/src/DbDataKit\.(Testing\.)?Kerberos/|^Shared/tests/DbDataKit\.Kerberos\.Tests/|^testenv/samba-ad/|^Shared/src/DbDataKit\.Connections(\.Postgres)?/'; then
+            | grep -E '^Shared/src/DbDataKit\.(Testing\.)?Kerberos/|^Shared/tests/DbDataKit\.Kerberos\.Tests/|^testenv/samba-ad/|^Shared/src/DbDataKit\.Connections(\.Postgres)?/|^Shared/src/DbDataKit\.Identity/'; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           else
             echo "run=false" >> "$GITHUB_OUTPUT"
@@ -259,11 +259,11 @@ jobs:
           dotnet-version: "10.0.x"
           cache: true
           cache-dependency-path: "Shared/**/*.csproj"
-      # MIT's kinit, klist and ktutil, the reference the keytab is checked against
+      # MIT's kinit, klist and ktutil, the reference the keytab is checked against; Cyrus SASL's GSSAPI module, for the identity home's LDAP bind
       - uses: ./.github/actions/apt-cache
         with:
           name: kerberos-client
-          packages: krb5-user
+          packages: krb5-user libsasl2-modules-gssapi-mit
       # the domain controller installs Samba from .apt-archives/samba-ad (its build context), not from Ubuntu's servers
       - uses: ./.github/actions/apt-cache
         with:
@@ -271,11 +271,12 @@ jobs:
           dockerfile: testenv/samba-ad/Dockerfile
       - name: Start the test domain controller (testenv profile samba-ad)
         run: testenv/testenv.sh up samba-ad
-      # the PostgreSQL that takes GSSAPI sign-ins only; the host reaches it by its SPN's name
+      # the PostgreSQL that takes GSSAPI sign-ins only; the host reaches it, and the domain controller's LDAP, by their SPNs' names
       - name: Start the test domain's PostgreSQL
         run: |
           testenv/samba-ad/postgres-gss.sh
           echo '127.0.0.1 pg.dbkit.test' | sudo tee -a /etc/hosts
+          echo '127.0.0.1 dc1.dbkit.test' | sudo tee -a /etc/hosts
       - name: Point the suite at the test domain
         run: |
           testenv/testenv.sh env --dotenv >> "$GITHUB_ENV"

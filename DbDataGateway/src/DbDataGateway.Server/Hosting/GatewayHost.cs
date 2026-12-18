@@ -399,6 +399,10 @@ public static class GatewayHost
         builder.Services.AddSingleton<DbDataGateway.Server.State.GroupSessionKey>();
         // the secrets a group's clients keep on it (plan 20 O04b); the state is looked up when a client's secret is first asked for, never to open the state itself
         builder.Services.AddSingleton(sp => new GroupSecretStore(() => sp.GetRequiredService<DbDataKit.State.StateDatabase>(), () => sp.GetRequiredService<DbDataGateway.Server.State.GroupSessionKey>()));
+        // the Kerberos accounts' keytabs go where the Gateway's other secrets go: the group's store when the group shares one
+        builder.Services.AddSingleton(sp => sp.GetRequiredService<GroupSecretStore>() is { Enabled: true } kerberosGroup
+            ? DbDataGateway.Server.Management.GatewayKerberosAccounts.Over(kerberosGroup, sp.GetRequiredService<DbDataKit.State.Api.StateAuditLog>())
+            : DbDataGateway.Server.Management.GatewayKerberosAccounts.Over(DbDataGateway.Server.Secrets.SecretsRuntime.OpenStore(sp.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<GatewayOptions>>().CurrentValue), sp.GetRequiredService<DbDataKit.State.Api.StateAuditLog>()));
         builder.Services.AddHostedService<DbDataGateway.Server.State.GatewayStateStartup>();
         // its own state's retention and snapshot, in this process (plan 35 I1): state.housekeeping
         builder.Services.AddHostedService(sp => new DbDataKit.State.Engines.Housekeeping.StateHousekeeping(sp.GetRequiredService<DbDataKit.State.StateDatabase>(), DbDataGateway.Server.State.GatewayState.Modules,
