@@ -175,6 +175,14 @@ the identity home gives that person. The same token signs the person in at the G
 - At each call the console asks the home who the token signs in as, and keeps the answer for one minute. A token revoked at the home, or a person
   disabled there, is therefore refused at the console within a minute. While the home does not answer, a token the console has no answer for is
   refused, and no token can be issued: the request answers 502 with the reason.
+- The console asks the home for a client's token as itself, with `admin` on the Gateway that holds the home, and only for the signed-in
+  person's own client or for a service account an administrator named. A person cannot make a token through a console as herself: the home has
+  no such call, so the console records which client a token is for before the token exists.
+- The same token signs its person in at the Gateway's modules, which check it against the home's store. The Runner and the Workspace accept only
+  the console's own tokens: an agent reaches them through the console's `/mcp`, which calls them as the person with the rules and approvals of the
+  client. One place decides an agent's data rules, and no server other than the Gateway calls the home. Example: Tess's `claude-desktop` token
+  reads a model at the Gateway's `mcp` module directly, and runs a Runner task through `task_run_on_<runner>` at the console, where her client's
+  rules and the approval inbox apply.
 - The home makes tokens only for its own people and service accounts. One of the console's own administrators is not one of them, and is told so
   when asking for a token: "No token was made: the tokens of an MCP client are tokens of the identity home, and the home does not know the client's
   owner. ..." Such an administrator signs in through the home to use an MCP client.
