@@ -183,7 +183,7 @@ DbDataBuild/tests/DbDataBuild.Tests.Unit/SemanticFilesTests.cs: 2
 DbDataBuild/tests/DbDataBuild.Tests.Unit/StructureDecisionGoldenTests.cs: 1
 DbDataBuild/tests/DbDataBuild.Tests.Unit/TestFiles.cs: 1
 DbDataBuild/tests/DbDataBuild.Web.Tests/playwright.config.ts: 1
-DbDataGateway/README.md: 67
+DbDataGateway/README.md: 64
 DbDataGateway/scripts/package.sh: 1
 DbDataGateway/src/DbDataGateway.Server/Auth/CredentialValidators.cs: 2
 DbDataGateway/src/DbDataGateway.Server/Auth/GatewayPrincipal.cs: 1
@@ -333,7 +333,7 @@ DbDataGateway/tests/DbDataGateway.Tests/Config/GatewayHousekeepingTests.cs: 1
 DbDataGateway/tests/DbDataGateway.Tests/Config/GatewayStateSettingsTests.cs: 1
 DbDataGateway/tests/DbDataGateway.Tests/Config/GroupCertificateTests.cs: 1
 DbDataGateway/tests/DbDataGateway.Tests/Config/GroupStateTests.cs: 15
-DbDataGateway/tests/DbDataGateway.Tests/Config/IdentityModuleTests.cs: 4
+DbDataGateway/tests/DbDataGateway.Tests/Config/IdentityModuleTests.cs: 3
 DbDataGateway/tests/DbDataGateway.Tests/Config/ManagementAccessRulesTests.cs: 5
 DbDataGateway/tests/DbDataGateway.Tests/Config/ManagementAccessWarningsTests.cs: 1
 DbDataGateway/tests/DbDataGateway.Tests/Config/ManagementActivityTests.cs: 4
@@ -419,7 +419,7 @@ DbDataGateway/tests/DbDataGateway.Tests/Support/FakeExportRelease.cs: 1
 DbDataGateway/tests/DbDataGateway.Tests/Support/GatewayFixture.cs: 1
 DbDataGateway/tests/DbDataGateway.Tests/Support/HomeSeed.cs: 1
 DbDataGateway/tests/interop/run-flightsql-e2e.sh: 1
-DbDataKit/README.md: 19
+DbDataKit/README.md: 15
 DbDataKit/docs/first-run.md: 1
 DbDataKit/src/DbDataKit.Server/ActivityController.cs: 1
 DbDataKit/src/DbDataKit.Server/AgentsController.cs: 19
@@ -440,7 +440,7 @@ DbDataKit/src/DbDataKit.Server/ConsoleCli.cs: 5
 DbDataKit/src/DbDataKit.Server/ConsoleConnections.cs: 4
 DbDataKit/src/DbDataKit.Server/ConsoleDelivery.cs: 11
 DbDataKit/src/DbDataKit.Server/ConsoleEvaluation.cs: 2
-DbDataKit/src/DbDataKit.Server/ConsoleHost.cs: 42
+DbDataKit/src/DbDataKit.Server/ConsoleHost.cs: 41
 DbDataKit/src/DbDataKit.Server/ConsoleInstances.cs: 3
 DbDataKit/src/DbDataKit.Server/ConsoleKnowledge.cs: 17
 DbDataKit/src/DbDataKit.Server/ConsoleKnowledgeIndex.cs: 5
@@ -458,8 +458,6 @@ DbDataKit/src/DbDataKit.Server/ConsoleUpgrades.cs: 5
 DbDataKit/src/DbDataKit.Server/DbDataKit.Server.csproj: 28
 DbDataKit/src/DbDataKit.Server/DeliveryController.cs: 3
 DbDataKit/src/DbDataKit.Server/EvaluationController.cs: 2
-DbDataKit/src/DbDataKit.Server/IdentityCli.cs: 4
-DbDataKit/src/DbDataKit.Server/IdentityHost.cs: 13
 DbDataKit/src/DbDataKit.Server/InstancesController.cs: 2
 DbDataKit/src/DbDataKit.Server/KnowledgeController.cs: 16
 DbDataKit/src/DbDataKit.Server/LineageController.cs: 3
@@ -530,9 +528,6 @@ DbDataKit/tests/DbDataKit.Server.Tests/ConsoleUpgradesTests.cs: 1
 DbDataKit/tests/DbDataKit.Server.Tests/ConsoleWorkspaceTests.cs: 3
 DbDataKit/tests/DbDataKit.Server.Tests/DbDataKit.Server.Tests.csproj: 1
 DbDataKit/tests/DbDataKit.Server.Tests/FakeRunnerGroup.cs: 1
-DbDataKit/tests/DbDataKit.Server.Tests/IdentityAdminApiTests.cs: 1
-DbDataKit/tests/DbDataKit.Server.Tests/IdentityHostTests.cs: 1
-DbDataKit/tests/DbDataKit.Server.Tests/IdentityStateApiTests.cs: 1
 DbDataKit/tests/DbDataKit.Server.Tests/OAuthConsentTests.cs: 1
 DbDataKit/tests/DbDataKit.Server.Tests/OutsideConnectionsTests.cs: 2
 DbDataKit/tests/DbDataKit.Server.Tests/PairedRunner.cs: 1
@@ -564,7 +559,6 @@ DbDataKit/tests/DbDataKit.Server.Web.Tests/tests/gateway-settings.spec.ts: 1
 DbDataKit/tests/DbDataKit.Server.Web.Tests/tests/gateway-settings.ts: 2
 DbDataKit/tests/DbDataKit.Server.Web.Tests/tests/gateway-trust.spec.ts: 1
 DbDataKit/tests/DbDataKit.Server.Web.Tests/tests/gateway-trust.ts: 2
-DbDataKit/tests/DbDataKit.Server.Web.Tests/tests/identity-admin.spec.ts: 1
 DbDataKit/tests/DbDataKit.Server.Web.Tests/tests/integration-editor.spec.ts: 2
 DbDataKit/tests/DbDataKit.Server.Web.Tests/tests/knowledge-check-screens.ts: 4
 DbDataKit/tests/DbDataKit.Server.Web.Tests/tests/knowledge-screens.ts: 16
@@ -1165,7 +1159,7 @@ Shared/src/DbDataKit.Identity/ExternalSignIns.cs: 2
 Shared/src/DbDataKit.Identity/HomeTokens.cs: 1
 Shared/src/DbDataKit.Identity/IdentityHome.cs: 6
 Shared/src/DbDataKit.Identity/IdentityHomePages.cs: 1
-Shared/src/DbDataKit.Identity/IdentityVerbs.cs: 4
+Shared/src/DbDataKit.Identity/IdentityVerbs.cs: 1
 Shared/src/DbDataKit.Identity/JwksTokenVerifier.cs: 1
 Shared/src/DbDataKit.Identity/KeySigningKeyProtector.cs: 2
 Shared/src/DbDataKit.Identity/OpenIdClient.cs: 5
@@ -1918,7 +1912,6 @@ Shared/tests/DbDataKit.Identity.Tests/AppTokenExchangeTests.cs: 1
 Shared/tests/DbDataKit.Identity.Tests/AppTokenTests.cs: 1
 Shared/tests/DbDataKit.Identity.Tests/DirectoryAttributeTests.cs: 1
 Shared/tests/DbDataKit.Identity.Tests/ExternalGroupTests.cs: 1
-Shared/tests/DbDataKit.Identity.Tests/IdentityHomeHostingTests.cs: 1
 Shared/tests/DbDataKit.Identity.Tests/ModuleHomeStoresTests.cs: 1
 Shared/tests/DbDataKit.Identity.Tests/OpenIdFlowTests.cs: 2
 Shared/tests/DbDataKit.Identity.Tests/PasskeyChallengeTests.cs: 1
@@ -2322,10 +2315,8 @@ Shared/web/gateway/src/cache.ts: 1
 Shared/web/gateway/src/cacheTypes.ts: 1
 Shared/web/gateway/src/explorer.ts: 1
 Shared/web/gateway/src/identity/AttributeMappings.tsx: 1
-Shared/web/gateway/src/identity/IdentityAdminPage.tsx: 1
-Shared/web/gateway/src/identity/IdentityHomeModule.tsx: 1
 Shared/web/gateway/src/identity/api.ts: 2
-Shared/web/gateway/src/index.ts: 2
+Shared/web/gateway/src/index.ts: 1
 Shared/web/gateway/src/models.ts: 1
 Shared/web/gateway/src/pages/AccessPage.tsx: 1
 Shared/web/gateway/src/pages/AppEditors.tsx: 8

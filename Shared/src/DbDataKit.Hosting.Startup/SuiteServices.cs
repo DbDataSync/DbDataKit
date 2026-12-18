@@ -104,7 +104,7 @@ public static class SuiteServices
     /// </summary>
     public static PortRange SuitePorts { get; } = new(7800, 7899);
 
-    /// <summary>The console's ports; the identity home on its own listens on one of them too.</summary>
+    /// <summary>The console's ports.</summary>
     public static PortRange ConsolePorts { get; } = new(7800, 7819);
 
     /// <summary>The Gateway's ports.</summary>

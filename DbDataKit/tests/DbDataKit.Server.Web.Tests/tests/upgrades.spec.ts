@@ -5,6 +5,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { scratchDirectory, upgradeRunner } from '../playwright.config'
+import { PRODUCT } from '../../../../Shared/web/shell/src/products'
 
 // Plan 24a UC08 and UC09: the Upgrades screen. A mirror folder (written here, set in the console's settings.yaml: no internet) holds a newer release of the runner (a Build server until plan 33 SC23 deleted it); the Servers page says "Newer available" with the target version,
 // the Upgrades screen lists the versions per product and the server's current and newest, and Check says why this server (started by hand, not as a service) is not upgraded from the console and shows the command. The apply (drain,
@@ -17,7 +18,7 @@ const mirror = upgradeRunner.mirror
 const newest = '2099.1.1.1200'
 
 function release(version: string) {
-  const folder = path.join(mirror, 'dbdatakit-runner', `v${version}`)
+  const folder = path.join(mirror, PRODUCT.runner, `v${version}`)
   fs.mkdirSync(folder, { recursive: true })
   const zip = path.join(folder, `dbdatakit-runner-v${version}-linux-x64.zip`)
   fs.writeFileSync(zip, `zip ${version}`)

@@ -1,4 +1,5 @@
 import { expect, type Page, type Route } from '@playwright/test'
+import { PRODUCT } from '../../../../Shared/web/shell/src/products'
 
 // Plan 33, UE17: the Gateway's server settings screen (server.yaml as a form and as text, checked by the Gateway's validator as it changes, saved and recorded for the console's history, with the restart said) against a Gateway whose relay is mocked in
 // the page (the Gateway side, with the real validator, the masking, the version, the commit and the audit, is DbDataGateway.Tests' ManagementTests). The mock keeps the file and every body the screen sent. Its check and edit are a
@@ -42,7 +43,7 @@ export async function mockSettings(page: Page): Promise<SettingsMock> {
     return n > 3600 ? [{ code: 'DBP-110', severity: 'error', key: 'Views.CacheSeconds', file: '/data/config/server.yaml', line: at + 1, column: 3, message: `Value ${n} is above the maximum 3600.`, fix: 'Use 3600 or less.' }] : []
   }
   await page.route('**/api/instances', (route) => route.request().method() === 'GET'
-    ? json(route, [{ id: SERVER, name: 'Settings gateway', url: 'https://gateway.invalid', product: 'dbdatakit-gateway', version: '1', apiVersion: 1, reachable: true, ready: true, problem: null, pairedAt: null }])
+    ? json(route, [{ id: SERVER, name: 'Settings gateway', url: 'https://gateway.invalid', product: PRODUCT.gateway, version: '1', apiVersion: 1, reachable: true, ready: true, problem: null, pairedAt: null }])
     : route.fallback())
   await page.route(`**/relay/${SERVER}/api/v1/**`, async (route) => {
     const request = route.request()

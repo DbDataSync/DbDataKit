@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { engineName, modulesCurrent, offersState, stateBase, versionsLine } from './stateApi'
+import { PRODUCT } from '@dbdatakit/shell'
 
 describe('stateApi helpers', () => {
   it('reaches a paired server through the relay and the console directly', () => {
@@ -7,9 +8,9 @@ describe('stateApi helpers', () => {
     expect(stateBase('console')).toBe('')
   })
   it('offers the panel for the products that mount the state API', () => {
-    expect(offersState('dbdatakit-gateway')).toBe(true)
-    expect(offersState('dbdatakit-runner')).toBe(true)
-    expect(offersState('dbdatakit-workspace')).toBe(true)
+    expect(offersState(PRODUCT.gateway)).toBe(true)
+    expect(offersState(PRODUCT.runner)).toBe(true)
+    expect(offersState(PRODUCT.workspace)).toBe(true)
     expect(offersState('dbdatastore')).toBe(false)   // plan 33 SC23 deleted the Store server
     expect(offersState('dbdatasync')).toBe(false)
     expect(offersState(null)).toBe(false)

@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { scratchDirectory, workspaceServer } from '../playwright.config'
+import { PRODUCT } from '../../../../Shared/web/shell/src/products'
 
 // Plan 22a GP31: the console and a real Workspace server. The console pairs with a `dbdatakit-workspace` that hosts the project `orders`, the Workspace screen lists its projects, an administrator makes a workspace in it (a git worktree on the
 // server), sees it listed as theirs with its history ("made"), makes a second project from the screen, and abandons the workspace (asked twice), after which the history of the project says so. Everything is asked of the server through the
@@ -38,7 +39,7 @@ test('the console pairs with a Workspace server, makes a workspace, reads its hi
   const row = page.getByTestId(`instance-row-${name}`)
   await expect(row.getByTestId('instance-status')).toHaveText('Ready', { timeout: 30_000 })
   const list = await (await context.request.get('/api/instances')).json() as { name: string; product: string }[]
-  expect(list.find((i) => i.name === name)!.product).toBe('dbdatakit-workspace')
+  expect(list.find((i) => i.name === name)!.product).toBe(PRODUCT.workspace)
   await row.getByTestId('instance-open-link').click()
 
   // ---- the screen: the project the server hosts, with no workspace yet

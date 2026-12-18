@@ -8,7 +8,6 @@ export const shellApi = {
     status: () => request<AuthStatus>('/api/auth/status'),
     /** Negotiates a Windows identity and mints a session. Windows deployments only — the endpoint
      * says so where it is not one. */
-    signInWithWindows: () => request<AuthStatus>('/api/auth/windows', { method: 'POST' }),
     /** Ends the session. A console that signs people in through an identity home answers with where to send the browser so the home ends its session too (`redirectTo`); otherwise there is no body. */
     signOut: () => request<{ redirectTo?: string } | undefined>('/api/auth/sign-out', { method: 'POST' }),
     beginPasskey: () => request<unknown>('/api/auth/passkey/begin', { method: 'POST' }),

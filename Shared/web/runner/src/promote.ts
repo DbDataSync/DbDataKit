@@ -1,5 +1,5 @@
 // The Promote action of the Packages screen (plan 30 PB06), hosted by the console only: a version of a package goes from this runner's group to another one, as the signed-in person.
-import { request } from '@dbdatakit/shell'
+import { PRODUCT, request } from '@dbdatakit/shell'
 
 /** What the console's `POST /api/promotions` takes. The target channel's own bindings are slot to the name of what it is bound to there, never a value. */
 export interface PromoteBody {
@@ -46,7 +46,7 @@ export function hostedServer(apiBase: string): string | null {
 
 /** The runners a package can go to: every other runner the console manages that answers. */
 export function targetServers(all: ConsoleServer[], here: string): ConsoleServer[] {
-  return all.filter((s) => s.product === 'dbdatakit-runner' && s.id !== here && s.reachable)
+  return all.filter((s) => s.product === PRODUCT.runner && s.id !== here && s.reachable)
 }
 
 export interface PromoteForm {

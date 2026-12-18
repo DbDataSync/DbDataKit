@@ -1,5 +1,6 @@
 import { expect, test, type Route } from '@playwright/test'
 import { signInNewAdmin } from './people'
+import { PRODUCT } from '../../../../Shared/web/shell/src/products'
 
 // Plan 27a IX23 (docs/channel-bindings.md "The runner: what it keeps and how the console hands it a connection"): an administrator changes a runner slot's connection, sees the runner's copy of it against the console's file,
 // sends it again, and confirms production's connection in a non-production channel. The APIs are mocked in the page (the host side is `ConsoleRunnerBindingsTests` and the runner's `RunnerConnectionCopyTests`), so it needs the signed-in
@@ -19,7 +20,7 @@ test('a runner slot is bound to a console connection, its copy is compared with 
   await page.route('**/api/bindings', (route) => json(route, view()))
   await page.route('**/api/delivery', (route) => json(route, { problem: null }))
   // the runner slots are a paired Runner's (the console embeds none since plan 35 I2)
-  await page.route('**/api/instances', (route) => json(route, [{ id: 'runner-1', name: 'Runner one', url: 'https://runner-1', product: 'dbdatakit-runner', version: '1', apiVersion: 1, reachable: true, ready: true, problem: null, pairedAt: null }]))
+  await page.route('**/api/instances', (route) => json(route, [{ id: 'runner-1', name: 'Runner one', url: 'https://runner-1', product: PRODUCT.runner, version: '1', apiVersion: 1, reachable: true, ready: true, problem: null, pairedAt: null }]))
   await page.route('**/relay/runner-1/api/v1/definitions/integration', (route) => json(route, { definitions: [{ name: 'orders' }] }))
   await page.route('**/relay/runner-1/api/v1/definitions/integration/orders', (route) => json(route, {
     slots: [{ channel: 'prod', slot: 'api', kind: 'http', tasks: ['pull'], versions: [1] }, { channel: 'dev', slot: 'api', kind: 'http', tasks: ['pull'], versions: [1] }],

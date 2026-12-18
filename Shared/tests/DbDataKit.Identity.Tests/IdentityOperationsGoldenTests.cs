@@ -24,4 +24,14 @@ public sealed class IdentityOperationsGoldenTests
         Assert.True(File.Exists(GoldenFile()), $"{GoldenFile()} is missing: run the test with DBDATAKIT_UPDATE_GOLDEN=true once.");
         Assert.Equal(File.ReadAllText(GoldenFile()).ReplaceLineEndings("\n"), offered);
     }
+
+    [Fact]
+    public void Every_operation_of_the_home_passes_the_audit_and_the_ones_that_store_roles_are_listed()
+    {
+        var operations = new IdentityOperations(null!, "https://identity.example.invalid/").All;
+        Assert.Empty(OperationSurface.Audit("dbdatakit-gateway identity", operations));
+        // the roles an administrator assigns to people and groups, maps to external groups and gives with an invitation, are data to these; no other operation of the home uses the type of a role
+        Assert.Equal(["person invite", "role-assignment list", "role-assignment set", "group-mapping list", "group-mapping set"], OperationSurface.RoleStoring(operations));
+        Assert.All(operations, o => Assert.Equal(["admin"], o.Needs.Select(n => n.Role)));
+    }
 }

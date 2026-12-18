@@ -40,7 +40,8 @@ class DefaultPortsTests(unittest.TestCase):
         root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
         problems, seen = check.check(root)
         self.assertEqual([], problems)
-        self.assertGreaterEqual(len(seen), 4)
+        # the console, the Runner and the Workspace; the Gateway's listeners take free ports of its block
+        self.assertGreaterEqual(len(seen), 3)
 
     def test_defaults_in_their_sub_blocks_pass(self):
         write(self.root, "a.cs", listen(7800))

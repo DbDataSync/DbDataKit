@@ -28,7 +28,7 @@ public static class SuiteEnvironment
     public const string StateConnectionVariable = "DBDATAKIT_STATE_CONNECTION";
 
     /// <summary>The services, modules and command lines that have a folder, as the lowercase names the folders have. The DbDataKit service itself is <c>server</c> (plan 33 D9); <c>sync</c>, <c>build</c> and <c>store</c> are the command lines'.</summary>
-    public static IReadOnlyList<string> Services { get; } = ["server", "gateway", "runner", "sync", "build", "store", "workspace", "identity"];
+    public static IReadOnlyList<string> Services { get; } = ["server", "gateway", "runner", "sync", "build", "store", "workspace"];
 
     private static string Checked(string service)
     {
@@ -130,7 +130,6 @@ public static class SuiteEnvironment
     private static IEnumerable<OldName> OldNameList()
     {
         yield return new("DBDATAKIT_CONSOLE_DIR", FolderVariable("server"));
-        yield return new("DBDATAKIT_IDENTITY_DIR", FolderVariable("identity"));
         yield return new("DBDATARUNNER_SERVER_DIR", FolderVariable("runner"));
         yield return new("DBDATASTORE_SERVER_DIR", FolderVariable("store"));
         yield return new("DBDATAWORKSPACE_SERVER_DIR", FolderVariable("workspace"));
@@ -140,7 +139,7 @@ public static class SuiteEnvironment
         yield return new("DBGATEWAY_Gateway__DataDirectory", FolderVariable("gateway"));
         foreach (var (prefix, service) in new[]
         {
-            ("DBDATAKIT_CONSOLE_STATE", "server"), ("DBDATAKIT_IDENTITY_STATE", "identity"), ("DBDATARUNNER_STATE", "runner"), ("DBDATASTORE_STATE", "store"),
+            ("DBDATAKIT_CONSOLE_STATE", "server"), ("DBDATARUNNER_STATE", "runner"), ("DBDATASTORE_STATE", "store"),
             ("DBDATAWORKSPACE_STATE", "workspace"), ("DBDATABUILD_STATE", "build"),
         })
         {
@@ -216,6 +215,19 @@ public static class SuiteEnvironment
     private static string MovedMessage(string old, string where) =>
         $"The environment variable {old} is no longer read: its setting is kept in {where}, and no variable replaces it. Unset {old} and start again.";
 
+    /// <summary>One variable that is no longer read and has no replacement, and why.</summary>
+    public sealed record RemovedName(string Name, string Why);
+
+    /// <summary>The variables of the identity home that ran on its own: the install's identity home is the identity module of its Gateway, which reads the Gateway's folder and state.</summary>
+    private const string HomeOnItsOwn = "the identity home no longer runs on its own (dbdatakit-console identity run is gone); the install's identity home is the identity module of its Gateway, in the Gateway's folder and state.";
+
+    /// <summary>Every variable that is refused with no replacement. This is the one list.</summary>
+    public static IReadOnlyList<RemovedName> RemovedNames { get; } =
+    [
+        new("DBDATAKIT_DATA_IDENTITY", HomeOnItsOwn), new("DBDATAKIT_STATE_IDENTITY_ENGINE", HomeOnItsOwn), new("DBDATAKIT_STATE_IDENTITY_CONNECTION", HomeOnItsOwn),
+        new("DBDATAKIT_IDENTITY_DIR", HomeOnItsOwn), new("DBDATAKIT_IDENTITY_STATE_ENGINE", HomeOnItsOwn), new("DBDATAKIT_IDENTITY_STATE_CONNECTION", HomeOnItsOwn),
+    ];
+
     private static string Message(string old, string replacement) =>
         $"The environment variable {old} is no longer read: it was renamed to {replacement}, and there is no alias for the old name. Set {replacement} (and unset {old}) and start again.";
 
@@ -228,6 +240,9 @@ public static class SuiteEnvironment
     {
         names ??= environment is null ? ProcessNames : null;
         environment ??= Environment.GetEnvironmentVariable;
+        foreach (var (name, why) in RemovedNames)
+            if (environment(name) is not null)
+                return $"The environment variable {name} is no longer read: {why} Unset {name} and start again.";
         foreach (var (old, replacement) in OldNames)
             if (environment(old) is not null)
                 return Message(old, replacement);
