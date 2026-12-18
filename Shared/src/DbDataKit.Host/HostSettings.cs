@@ -171,6 +171,12 @@ public sealed record HostedService(SuiteService Service, string Image, IReadOnly
     /// </summary>
     public DbDataKit.Outbound.OutboundList Outbound { get; init; } = DbDataKit.Outbound.OutboundList.Nothing;
 
+    /// <summary>
+    /// The group of a Runner, its setting <c>group</c> (<see cref="ServerGroup.Default"/> without it), which the host writes into the Runner's
+    /// <c>server.yaml</c> before it starts it; null for a service that is not one of a group.
+    /// </summary>
+    public string? Group { get; init; }
+
     /// <summary>The service's name in the settings file, its host folder and its container: <c>console</c>, <c>gateway</c>, <c>runner</c>, <c>workspace</c>.</summary>
     public string Name => NameOf(Service);
 

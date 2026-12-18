@@ -27,7 +27,7 @@ public static class RunnerOutbound
     public const string ConnectionCheckVerb = "outbound.connection.check";
 
     /// <summary>Where an administrator edits the list, for a refusal of an <c>outbound:</c> line left in <c>server.yaml</c>.</summary>
-    public const string WhereEdited = "on the Runner's Packages page in the console, or with `dbdatakit-runner outbound set`";
+    public const string WhereEdited = "in the list `outbound` of the group's runner.yaml (the Runner's Packages page in the console, or `dbdatakit-runner outbound set`)";
 
     // every engine the binding test opens: the providers read the host and port of a whole connection string
     internal static readonly ProviderRegistry Providers = new ProviderRegistry()

@@ -190,6 +190,87 @@ public sealed class ServiceHostTests : IDisposable
     }
 
     [Fact]
+    public async Task A_Runner_s_group_is_written_into_its_server_yaml_before_it_starts_it_joins_by_a_token_for_the_group_and_its_login_names_the_group()
+    {
+        if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
+        var platform = Platform();
+        List<string> listed = [], invites = [];
+        platform.Exec = Console(listed, invites);
+        var file = Path.Combine(root, "runner", "server.yaml");
+        string? groupAtStart = null;
+        platform.BeforeStart = id => { if (platform.Created.Last().Service == "runner") groupAtStart = ServerGroup.Read(file); };
+        var settings = Settings(SuiteServices.Console) with { Services = [.. Settings(SuiteServices.Console).Services, new HostedService(SuiteServices.Runner, Image, []) { Group = "eu" }] };
+
+        var statuses = await new ServiceHost(settings, platform).StartAsync(Cancel);
+
+        Assert.All(statuses, s => Assert.Null(s.Problem));
+        Assert.Equal("eu", groupAtStart);
+        var (_, uid, gid, mode) = HostFolders.Stat(file);
+        Assert.Equal((TestAccount.User(root), 0x180), ($"{uid}:{gid}", mode));
+        Assert.Contains(platform.Commands, c => c.Command.SequenceEqual(["dbdatakit-console", "setup", "invite", "runner", "--group", "eu", "--url", "https://console:7800", "--minutes", "15", "--format", "json"]));
+        Assert.Equal("dbdatakit_runner_eu", HostStateServer.LoginOf(settings.Services.Single(s => s.Service == SuiteServices.Runner)));
+
+        // a line the Runner keeps is left as it is: its state section is written below the group by the Runner itself
+        File.AppendAllText(file, "state:\n  engine: postgres\n");
+        platform.Stop(statuses[1].Container!);
+        Assert.All(await new ServiceHost(settings, platform).StartAsync(Cancel), s => Assert.Null(s.Problem));
+        Assert.Contains("state:\n  engine: postgres", File.ReadAllText(file));
+
+        // another group in the host's settings stops the Runner's start, naming the file, the setting and the ways out
+        platform.Stop(statuses[1].Container!);
+        var west = settings with { Services = [settings.Services[0], settings.Services[1] with { Group = "west" }] };
+        var refused = (await new ServiceHost(west, platform).StartAsync(Cancel)).Single(s => s.Service == "runner");
+        Assert.Contains($"its {file} says `group: eu` and `services.runner.group` of the host's settings says west; a Runner never changes its group", refused.Problem);
+        Assert.Contains("Set `services.runner.group` of the host's settings back to eu", refused.Problem);
+        Assert.Equal("eu", ServerGroup.Read(file));
+
+        // a Runner that already keeps its state as main, with no group line, is not moved either
+        File.WriteAllText(file, "state:\n  engine: postgres\n");
+        Assert.Contains("names a state database and no group, so the Runner keeps its state as the group main",
+            (await new ServiceHost(west, platform).StartAsync(Cancel)).Single(s => s.Service == "runner").Problem);
+        Assert.Null(ServerGroup.Read(file));
+    }
+
+    [Fact]
+    public async Task In_a_state_container_the_host_makes_a_Runner_s_login_for_its_group()
+    {
+        if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
+        var platform = Platform();
+        var state = new FakeState();
+        state.Serve(platform);
+        var settings = Settings() with
+        {
+            Services = [new HostedService(SuiteServices.Runner, Image, []) { Group = "eu" }],
+            State = new HostStateDatabase(EngineNames.Postgres, HostStateDatabase.ContainerConnection) { Image = StateImage },
+        };
+
+        Assert.Null(Assert.Single(await new ServiceHost(settings, platform).StartAsync(Cancel)).Problem);
+
+        Assert.Equal(["dbdatakit_runner_eu"], state.Logins.Keys);
+        Assert.Contains("-- the runner's login dbdatakit_runner_eu", HostStateServer.Grants(new HostStateDatabase(EngineNames.Postgres, "Host=db;Database=suite"), "runner", "eu")[0]);
+    }
+
+    [Fact]
+    public async Task The_host_reads_a_Runner_s_server_yaml_without_following_a_link_the_Runner_put_there()
+    {
+        if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
+        var platform = Platform();
+        var secret = Path.Combine(root, "secret.txt");
+        File.WriteAllText(secret, "group: other\nnot the runner's\n");
+        var settings = Settings(SuiteServices.Runner);
+        // the first start makes the host folder; then the Runner puts a link where its settings file is
+        platform.Stop((await new ServiceHost(settings, platform).StartAsync(Cancel))[0].Container!);
+        var file = Path.Combine(root, "runner", "server.yaml");
+        File.Delete(file);
+        File.CreateSymbolicLink(file, secret);
+
+        var status = Assert.Single(await new ServiceHost(settings, platform).StartAsync(Cancel));
+
+        Assert.Contains("is a link", status.Problem);
+        Assert.Equal("group: other\nnot the runner's\n", File.ReadAllText(secret));
+    }
+
+    [Fact]
     public async Task The_host_knows_a_joined_service_by_its_instance_id_and_not_by_an_address_that_names_it()
     {
         if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");

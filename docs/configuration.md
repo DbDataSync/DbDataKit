@@ -56,13 +56,14 @@ and runs from it while the console is down ([DbDataKit/README.md](../DbDataKit/R
 
 | What | Where | Who writes it | Backed up by |
 | --- | --- | --- | --- |
-| `server.yaml`: `listen:`, the `state:` section, `sandbox:`, `connections:` (limits of hosted connections), `outbound_refresh_seconds` | data folder | an administrator; the Runner writes `listen:` and, under the host, `state:` at its first start | nothing |
+| `server.yaml`: `listen:`, `group:` (its group, read before the state), the `state:` section, `sandbox:`, `connections:` (limits of hosted connections), `outbound_refresh_seconds` | data folder | an administrator; the host writes `group:` from `host.yaml` before each start; the Runner writes `listen:` and, under the host, `state:` at its first start | nothing |
 | `connections/`: connection files of the Runner's own, which win over a copy the console sent; `.config-copy.json`, the console's commit the files are | volume, a local copy of `servers/<instance id>/connections/` of the console's repository | the console, which sends the part after each change; an administrator by hand, each change taken by the console | the console's repository |
-| `DBDATAKIT_RUNNER_GROUP`, `DBDATAKIT_RUNNER_CHANNELS` and the Runner's other variables | the service's environment (the image's, under the host) | the administrator who installs it | nothing |
+| `runner.yaml`: the group's settings (its channels, its outbound list, `require_signatures`, `require_trial_run`) | volume, a local copy of `servers/<instance id>/runner.yaml` of the console's repository | the console, which sends the part after each change; the Runner, for a change made on it, each change taken by the console | the console's repository |
+| The Runner's variables | the service's environment (the image's, under the host) | the administrator who installs it | nothing |
 | `gateways.json`: the Gateways it tells when a task wrote data | volume | `dbdatakit-runner gateway add`, the console's Link | nothing |
 | The secret store (`secrets/`): the group's key, the password of its state login and of its certificate | volume | the Runner; the host for the state password | nothing |
 | `tls.pfx`, `tls.cer`, `cache/` (package versions), `scratch/` (one folder per run), `run/` (the socket its tasks use) | volume | the Runner | nothing; the cache is fetched again from the state |
-| The state database: packages and their versions, what each channel serves, each slot's binding (`definition_binding`) and the confirmations a binding needs (`posture_choice`), the console's copies of connections (`connection_copy`), the logins sent to the group (encrypted with the group's key), group settings (the outbound list, `require_signatures`), the trusted publisher keys, paired clients and joined consoles, runs, progress, audit | its schemas | the Runner, mostly through the console | `state backup` |
+| The state database: packages and their versions, what each channel serves, each slot's binding (`definition_binding`) and the confirmations a binding needs (`posture_choice`), the console's copies of connections (`connection_copy`), the logins sent to the group (encrypted with the group's key), the owner of each package, the trusted publisher keys, paired clients and joined consoles, runs, progress, audit | its schemas | the Runner, mostly through the console | `state backup` |
 
 ### The Workspace
 

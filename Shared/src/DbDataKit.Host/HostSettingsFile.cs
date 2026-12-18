@@ -22,6 +22,7 @@ namespace DbDataKit.Host;
 ///     publish: [7800]                     # ports of the container published on the machine's addresses
 ///   runner:
 ///     image: ghcr.io/&lt;owner&gt;/dbdatakit-runner@sha256:&lt;digest&gt;
+///     group: eu                           # the Runner's group, written into its server.yaml before it starts; default main
 /// state:                                  # the state database of every service: no login and no password in it
 ///   engine: postgres                      # or sqlserver
 ///   connection: "Host=db.example.com;Port=5432;Database=dbdatakit"
@@ -47,7 +48,7 @@ public static partial class HostSettingsFile
     public const string DefaultFolders = "/etc/dbdatakit";
 
     private static readonly string[] Keys = ["schema", "platform", "folders", "watch_seconds", "runtime", "releases", "network", "egress", "master_key", "trusted_release_commits", "services", "state"];
-    private static readonly string[] ServiceKeys = ["image", "publish", "outbound"];
+    private static readonly string[] ServiceKeys = ["image", "publish", "outbound", ServerGroup.SettingsKey];
     private static readonly string[] StateKeys = ["engine", "connection", "image"];
 
     // the keys of a connection string that name a login or its password, in the spellings SqlClient and Npgsql take
@@ -106,7 +107,7 @@ public static partial class HostSettingsFile
             if (!PinnedImage().IsMatch(image))
                 throw new HostSettingsException($"{source}: `services.{name}.image` (line {imageNode.Line}) is '{image}', which is not pinned; name it by its digest, " +
                     "like `<image>@sha256:<digest>`, or an image built on this machine by its id (`docker image inspect --format '{{.Id}}' <image>`).");
-            services.Add(new HostedService(service, image, Publish(settings, service, source, name)) { Outbound = Outbound(settings, source, name) });
+            services.Add(new HostedService(service, image, Publish(settings, service, source, name)) { Outbound = Outbound(settings, source, name), Group = Group(settings, service, source, name) });
         }
         var watch = root.Get("watch_seconds") is { } watchNode ? Whole(watchNode, source, "watch_seconds", 1, 3600) : 5;
         string? runtime = null;
@@ -242,6 +243,19 @@ public static partial class HostSettingsFile
             ports.Add(port);
         }
         return ports;
+    }
+
+    // the group of a service of a group, which the host writes into its server.yaml; only a Runner takes one, and a Runner without the key is in main
+    private static string? Group(YamlMapping settings, SuiteService service, string source, string name)
+    {
+        var node = settings.Get(ServerGroup.SettingsKey);
+        if (service != SuiteServices.Runner)
+            return node is null ? null : throw new HostSettingsException($"{source}: `services.{name}.{ServerGroup.SettingsKey}` (line {node.Line}): the host gives a group to the runner only; remove the line.");
+        if (node is null) return ServerGroup.Default;
+        var group = Text(node, source, $"services.{name}.{ServerGroup.SettingsKey}");
+        if (ServerGroup.Problem(group) is { } problem)
+            throw new HostSettingsException($"{source}: `services.{name}.{ServerGroup.SettingsKey}` (line {node.Line}): {problem}.");
+        return group;
     }
 
     // what a service may reach through the egress sidecar, in the form of the services' own outbound lists; the sidecar carries IPv4 only

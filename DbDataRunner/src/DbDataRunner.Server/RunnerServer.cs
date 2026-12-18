@@ -105,13 +105,13 @@ public static class RunnerServer
                 [new(DbDataKit.Recovery.RecoveryKeys.GroupKey, "the group's key in the state", null, Note: "This instance does not hold the group's key: join it again from the console.")]),
             Configuration = () =>
             [
-                DbDataKit.Recovery.RecoveryConfigCopy.Of(RunnerConfigCopyApi.Open(settings.Volume), "its copy of its part of the central configuration: its connections", [settings.ToHostSettings().ConnectionsDirectory]),
+                DbDataKit.Recovery.RecoveryConfigCopy.Of(RunnerConfigCopyApi.Open(settings.Volume), "its copy of its part of the central configuration: its connections and its group's settings", [settings.ToHostSettings().ConnectionsDirectory, Path.Combine(settings.Volume, RunnerGroupConfig.FileName)]),
                 new(DbDataKit.Recovery.RecoveryConfigKinds.GatewaysList, "the Gateways it tells", [Path.Combine(settings.Volume, RunnerDataChanges.FileName)]),
-                new(DbDataKit.Recovery.RecoveryConfigKinds.StateSettings, "its group's settings", [$"the state of the group {settings.Group}"], Note: "the outbound list, require_signatures, the bindings and their confirmations"),
+                new(DbDataKit.Recovery.RecoveryConfigKinds.StateSettings, "its group's settings", [$"the state of the group {settings.Group}"], Note: "the bindings and their confirmations"),
             ],
             Bootstrap =
             [
-                new("group", settings.Group, $"from {RunnerSettings.GroupVariable}"),
+                new("group", settings.Group, $"the {DbDataKit.Hosting.Startup.ServerGroup.SettingsKey}: line of server.yaml"),
                 new("sandbox", settings.Sandbox is { } sandbox ? $"launcher {sandbox.Socket}, root {sandbox.Root}, when it does not answer: {sandbox.Missing.ToString().ToLowerInvariant()}" : null, "the sandbox: section of server.yaml"),
             ],
             HostEndpoint = Environment.GetEnvironmentVariable(DbDataKit.Secrets.Store.HostApiProtocol.VariableName),
@@ -126,10 +126,15 @@ public static class RunnerServer
     {
         if (settings.Listen.Scheme != Uri.UriSchemeHttps) throw new ArgumentException("A DbDataRunner server listens on HTTPS only.", nameof(settings));
         var instanceId = InstanceId(state);
-        // the outbound list: the group's, kept in its state, so every instance checks the same list; a line left in server.yaml stops the start. A refusal is written to the runner's audit.
+        // the connections/ folder and runner.yaml of the volume are the runner's local copy of its part of the console's configuration: runner.yaml holds the
+        // group's settings a person chooses (its channels, outbound list and publishing requirements); an earlier release's settings in the state are named and dropped
+        var configCopy = RunnerConfigCopyApi.Open(settings.Volume);
+        var groupConfig = RunnerGroupConfig.Open(configCopy);
+        RunnerGroupConfig.DropSettingsInState(new GroupSettings(state), log);
+        // the outbound list: the group's, in runner.yaml, so every instance checks the same list; a line left in server.yaml stops the start. A refusal is written to the runner's audit.
         // The console it joins, the console it announces itself to and its telemetry endpoint are added to this instance's gate by the host code, never stored in the list.
         DbDataKit.Outbound.OutboundSettings.RefuseInFile(settings.ServerYaml, RunnerOutbound.WhereEdited);
-        var groupOutbound = new GroupOutboundList(new GroupSettings(state));
+        var groupOutbound = new GroupOutboundList(groupConfig);
         var outboundText = groupOutbound.Text();
         var outbound = new DbDataKit.Outbound.OutboundGate(GroupOutboundList.Read(outboundText), RunnerOutbound.Service,
             new StateOutboundAudit(new AuditLog(state, RunnerState.ServiceId), RunnerSettings.Product), new LineLoggerProvider(log).CreateLogger("DbDataRunner.Outbound"));
@@ -244,7 +249,10 @@ public static class RunnerServer
                     problems.Add(new System.Text.Json.Nodes.JsonObject { ["subject"] = $"connection {p.Connection}", ["message"] = p.Problem, ["at"] = DateTimeOffset.UtcNow.UtcDateTime.ToString("O") });
             },
         });
-        var publishing = new RunnerPublishing(state, settings.MaxArtifactBytes, settings.SignatureVerifier, settings.InstanceLease, new DbDataKit.Runner.Staging.ActivationOptions { MaxWait = settings.ActivationMaxWait });
+        var publishing = new RunnerPublishing(state, settings.MaxArtifactBytes, settings.SignatureVerifier, settings.InstanceLease, new DbDataKit.Runner.Staging.ActivationOptions { MaxWait = settings.ActivationMaxWait })
+        {
+            Config = groupConfig,
+        };
         RunnerPublishApi.Map(app, publishing);
         // the Runner's operations for the console's MCP endpoint, as the person the console's token names, recorded in the management audit in the state
         var http = app.Services.GetRequiredService<IHttpContextAccessor>();
@@ -279,7 +287,6 @@ public static class RunnerServer
             changed: connectionChecks.Run);
         // the connections/ folder of the volume is the runner's local copy of its part of the console's configuration: the console reads it and puts its part in place
         // every instance of a group follows the part the console put in place at one of them, through the group's state
-        var configCopy = RunnerConfigCopyApi.Open(settings.Volume);
         var groupCopy = RunnerConfigCopyApi.Group(configCopy, state, $"{Environment.MachineName} {settings.Volume}", connectionChecks.Run);
         RunnerConfigCopyApi.Map(app, configCopy, state, RunnerCallers.TokenResolver, changed: connectionChecks.Run, group: groupCopy);
         app.Lifetime.ApplicationStarted.Register(() => RunnerConfigCopyApi.Follow(groupCopy, log, app.Lifetime.ApplicationStopping));
@@ -293,9 +300,9 @@ public static class RunnerServer
                 groupAudit.Record(new AuditEvent("person", actor.Id, OutboundApi.SetVerb, outcome, ViaKind: actor.ViaKind, ViaId: actor.ViaId, TargetKind: "group",
                     TargetId: settings.Group, Detail: System.Text.Json.JsonSerializer.Serialize(detail)));
             },
-            Save = entries =>
+            Save = (context, entries) =>
             {
-                var saved = groupOutbound.Save(entries);
+                var saved = groupOutbound.Save(entries, RunnerGroupConfig.AuthorOf(RunnerCallers.TokenResolver(context).Actor));
                 outboundRefresh.Saw(groupOutbound.Text());
                 return saved;
             },

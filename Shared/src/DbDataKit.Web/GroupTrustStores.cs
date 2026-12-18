@@ -123,6 +123,15 @@ public sealed class GroupSettings(StateDatabase database) : IGroupSettings
         read.Bind(database, "name", name);
         return (string)read.ExecuteScalar()!;
     });
+
+    /// <summary>Removes the setting; true when there was one.</summary>
+    public bool Remove(string name) => database.Retry(() =>
+    {
+        using var connection = database.OpenConnection();
+        using var cmd = database.Command(Module, connection, "DELETE FROM {table:setting} WHERE name = $name;");
+        cmd.Bind(database, "name", name);
+        return cmd.ExecuteNonQuery() > 0;
+    });
 }
 
 /// <summary>The clients paired with a group, on the <c>trust</c> module: the same behaviour as <see cref="StatePairedClients"/>, including reading the clients the instance's <c>server.yaml</c> lists.</summary>

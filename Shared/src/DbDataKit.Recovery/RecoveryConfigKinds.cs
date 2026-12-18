@@ -36,7 +36,7 @@ public static class RecoveryConfigKinds
             "nothing; note them with the install."),
         new(ConfigRepository, "The console's configuration repository", "connections, the agent policy, bindings, agents and skills, and each server's part, as a git repository.", true,
             "git history on the console's machine; push it to a remote or copy the console's volume."),
-        new(ConfigCopy, "A server's copy of the central configuration", "the part of the console's configuration repository the server uses (a Gateway's `config` folder, a Runner's `connections/`), kept so it runs while the console is down.", true,
+        new(ConfigCopy, "A server's copy of the central configuration", "the part of the console's configuration repository the server uses (a Gateway's `config` folder, a Runner's `connections/` and `runner.yaml`), kept so it runs while the console is down.", true,
             "the console's configuration repository: a server that lost its copy is sent it again."),
         new(Instances, "The servers the console manages", "`instances.yaml`: each server's address, the fingerprint of its certificate and the ceiling of its roles.", false,
             "a copy of the console's volume."),

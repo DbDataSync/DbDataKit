@@ -12,25 +12,31 @@ namespace DbDataKit.Runner.Api;
 
 /// <summary>
 /// The runner's local copy of its part of the console's configuration: the files of its <c>connections/</c> folder, which a run reads its connections
-/// from. The console reads the copy and puts its part in place through <c>GET</c> and <c>PUT /api/v1/config/copy</c> (<see cref="ConfigCopyApi"/>), both an
-/// administrator's; a part is taken only when every file in it loads as a connection, and each part taken or refused is in the runner's audit with the
-/// commit. The runner keeps running from the files while the console is down.
+/// from, and <c>runner.yaml</c>, the group's settings (<see cref="RunnerGroupConfig"/>). The console reads the copy and puts its part in place through
+/// <c>GET</c> and <c>PUT /api/v1/config/copy</c> (<see cref="ConfigCopyApi"/>), both an administrator's; a part is taken only when every file in it loads
+/// (each connection as a connection, <c>runner.yaml</c> as <c>runner/1</c>), and each part taken or refused is in the runner's audit with the commit. The
+/// runner keeps running from the files while the console is down.
 /// Design: DbDataKit/README.md#the-servers-configuration
 /// </summary>
 public static class RunnerConfigCopyApi
 {
     /// <summary>The paths of the runner's folder the copy owns.</summary>
-    public static readonly IReadOnlyList<string> Roots = ["connections/"];
+    public static readonly IReadOnlyList<string> Roots = ["connections/", RunnerGroupConfig.FileName];
 
-    /// <summary>The runner's copy in its volume <paramref name="directory"/>, the folder that holds <c>connections/</c>.</summary>
+    /// <summary>The runner's copy in its volume <paramref name="directory"/>, the folder that holds <c>connections/</c> and <c>runner.yaml</c>.</summary>
     public static LocalConfigCopy Open(string directory) => new(directory, Roots);
 
-    /// <summary>Why the runner cannot run from these files, or null: each must load as a connection (<c>connection/N</c>), as a run reads it.</summary>
+    /// <summary>Why the runner cannot run from these files, or null: <c>runner.yaml</c> must read as <c>runner/1</c>, and each other file must load as a connection (<c>connection/N</c>), as a run reads it.</summary>
     public static string? Check(IReadOnlyDictionary<string, string> files)
     {
         var problems = new List<string>();
         foreach (var (path, text) in files.OrderBy(f => f.Key, StringComparer.Ordinal))
         {
+            if (path == RunnerGroupConfig.FileName)
+            {
+                if (RunnerGroupConfig.Check(text, path) is { } problem) problems.Add(problem);
+                continue;
+            }
             if (!path.EndsWith(".yaml", StringComparison.Ordinal) && !path.EndsWith(".yml", StringComparison.Ordinal)) { problems.Add($"{path}: a connection is a .yaml file."); continue; }
             var load = ConnectionDefinitionLoader.LoadConnectionOfAnyKind(text, path);
             if (!load.Ok) problems.Add($"{path}: {string.Join(" ", load.Diagnostics.Where(d => d.Severity == ConfigSeverity.Error).Select(d => d.Line > 0 ? $"line {d.Line}: {d.Message}" : d.Message))}");
@@ -102,6 +108,6 @@ public static class RunnerConfigCopyApi
     }
 
     private static void Record(AuditLog audit, RunnerActor actor, string outcome, object detail) =>
-        audit.Record(new AuditEvent("person", actor.Id, ConfigCopyApi.ApplyVerb, outcome, ViaKind: actor.ViaKind, ViaId: actor.ViaId, TargetKind: "config", TargetId: "connections/",
+        audit.Record(new AuditEvent("person", actor.Id, ConfigCopyApi.ApplyVerb, outcome, ViaKind: actor.ViaKind, ViaId: actor.ViaId, TargetKind: "config", TargetId: "connections/ runner.yaml",
             Detail: JsonSerializer.Serialize(detail)));
 }

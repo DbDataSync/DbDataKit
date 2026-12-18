@@ -40,7 +40,8 @@ public sealed class AgentOperatesRunnerAndGatewayTests : IAsyncLifetime
         Directory.CreateDirectory(runnerDirectory);
         var runnerCode = Programs.CodeIn(await RealProcess.RunAsync(Programs.Runner, "server", "pair", "--repo", runnerDirectory, "--max-role", "admin"));
         var startingGateway = RealProcess.StartGatewayAsync(gatewayDirectory);
-        var startingRunner = RealProcess.StartRunnerAsync(Programs.Runner, runnerDirectory, ["--channels", "prod,dev"]);
+        RealProcess.RunnerChannels(runnerDirectory, "prod", "dev");
+        var startingRunner = RealProcess.StartRunnerAsync(Programs.Runner, runnerDirectory);
         try { await Task.WhenAll(startingGateway, startingRunner); }
         finally
         {

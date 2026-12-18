@@ -85,7 +85,7 @@ public static class RunnerCli
     }
 
     /// <summary>
-    /// <c>outbound show|set|clear</c> over the group's outbound list in the runner's state (the list the Packages page edits). A <c>set</c> that would cut off a connection of the runner names it and needs
+    /// <c>outbound show|set|clear</c> over the group's outbound list in its runner.yaml (the list the Packages page edits). A <c>set</c> that would cut off a connection of the runner names it and needs
     /// <c>--yes</c>; each change is audited as the person at this machine. A running server applies it within its refresh interval.
     /// </summary>
     private static Noun OutboundNoun(Func<string, string?>? environment)
@@ -93,13 +93,13 @@ public static class RunnerCli
         StateDatabase Open(CliArgs args)
         {
             var directory = DirectoryOf(args, environment);
-            return RunnerState.Open(directory, RunnerSettings.StateFrom(directory, environment), environment, RunnerSettings.GroupFrom(environment, args.Get("group")));
+            return RunnerState.Open(directory, RunnerSettings.StateFrom(directory, environment), environment, RunnerSettings.GroupOf(DirectoryOf(args, environment), args.Get("group")));
         }
 
-        return OutboundCommand.Create(new OutboundCommandOptions(Program, ["repo", "group"], "[--repo <server directory>] [--group <name>]",
-            args => new GroupSettings(Open(args)),
+        return OutboundCommand.Create(new OutboundCommandOptions(Program, ["repo", "group"], "[--repo <server directory>]",
+            args => new GroupOutboundList(GroupConfigOf(args, environment)),
             (args, outcome, detail) => new AuditLog(Open(args), RunnerState.ServiceId).Record(new AuditEvent("person", RunnerActor.Local().Id, OutboundCommand.SetVerb, outcome, ViaKind: "command",
-                TargetKind: "group", TargetId: RunnerSettings.GroupFrom(environment, args.Get("group")), Detail: System.Text.Json.JsonSerializer.Serialize(detail))),
+                TargetKind: "group", TargetId: RunnerSettings.GroupOf(DirectoryOf(args, environment), args.Get("group")), Detail: System.Text.Json.JsonSerializer.Serialize(detail))),
             (args, list) =>
             {
                 var directory = DirectoryOf(args, environment);
@@ -120,10 +120,10 @@ public static class RunnerCli
         StateDatabase Open(CliArgs args)
         {
             var directory = DirectoryOf(args, environment);
-            return RunnerState.Open(directory, RunnerSettings.StateFrom(directory, environment), environment, RunnerSettings.GroupFrom(environment, args.Get("group")));
+            return RunnerState.Open(directory, RunnerSettings.StateFrom(directory, environment), environment, RunnerSettings.GroupOf(DirectoryOf(args, environment), args.Get("group")));
         }
 
-        return DbDataKit.Web.Trust.GroupKeyCommand.Create(new DbDataKit.Web.Trust.GroupKeyCommandOptions(Program, ["repo", "group"], "[--repo <server directory>] [--group <name>]",
+        return DbDataKit.Web.Trust.GroupKeyCommand.Create(new DbDataKit.Web.Trust.GroupKeyCommandOptions(Program, ["repo", "group"], "[--repo <server directory>]",
             args =>
             {
                 var store = new RunnerSecretStore(DirectoryOf(args, environment), environment);
@@ -131,7 +131,7 @@ public static class RunnerCli
             },
             Discard: null,
             (args, outcome, detail) => new AuditLog(Open(args), RunnerState.ServiceId).Record(new AuditEvent("person", RunnerActor.Local().Id, DbDataKit.Web.Trust.GroupKeyCommand.ResetVerb, outcome, ViaKind: "command",
-                TargetKind: "group", TargetId: RunnerSettings.GroupFrom(environment, args.Get("group")), Detail: System.Text.Json.JsonSerializer.Serialize(detail)))));
+                TargetKind: "group", TargetId: RunnerSettings.GroupOf(DirectoryOf(args, environment), args.Get("group")), Detail: System.Text.Json.JsonSerializer.Serialize(detail)))));
     }
 
     /// <summary>The shared <c>state show|test|grants</c> verbs over the runner's state: the database the environment or <c>server.yaml</c> names (<c>--engine</c> overrides the engine), built from <see cref="RunnerState.Modules"/>.</summary>
@@ -166,7 +166,7 @@ public static class RunnerCli
         var parsed = CliArgs.Parse(args, new HashSet<string> { FolderPermissions.FlagName, DevelopmentFlag.FlagName }, new HashSet<string> { "repo", "listen", "channels", "group" });
         if (parsed.Unknown.Count > 0 || parsed.Words.Count > 0)
         {
-            await context.Error.WriteLineAsync($"Unexpected: {string.Join(' ', parsed.Unknown.Concat(parsed.Words))}. Usage: server run [--repo <server directory>] [--listen https://<address>:<port>] [--channels <name>[,<name>...]] [--group <name>] [--skip-folder-permissions-check] [--development].");
+            await context.Error.WriteLineAsync($"Unexpected: {string.Join(' ', parsed.Unknown.Concat(parsed.Words))}. Usage: server run [--repo <server directory>] [--listen https://<address>:<port>] [--skip-folder-permissions-check] [--development].");
             return CliExit.Usage;
         }
         IReadOnlyList<Uri>? listenFlag = null;
@@ -206,17 +206,17 @@ public static class RunnerCli
                     skip = SkipFolderPermissions.Read(parsed.Has(FolderPermissions.FlagName), settingsFile);
                     _ = DbDataKit.Sandbox.SandboxServiceSettings.Load(settingsFile);   // the sandbox: section, read strictly before anything starts
                     _ = DbDataKit.Runner.Connectors.HostedConnectionSettings.Load(settingsFile);   // the connections: section (the hosted calls' audit and handle limits), read strictly before anything starts
-                    DbDataKit.Outbound.OutboundSettings.RefuseInFile(settingsFile, RunnerOutbound.WhereEdited);   // the outbound list is the group's, in its state: a line left in the file stops the start
+                    DbDataKit.Outbound.OutboundSettings.RefuseInFile(settingsFile, RunnerOutbound.WhereEdited);   // the outbound list is the group's, in its runner.yaml: a line left in server.yaml stops the start
                     _ = DbDataKit.Outbound.OutboundSettings.ReadRefresh(settingsFile);   // how often the list is read again, read strictly before anything starts
                     var resolvedState = RunnerState.Resolve(directory, environment);
                     // in a host's container with no state named: the host's state database, written into server.yaml with this runner's own login
                     // Design: docs/host-service.md#the-state-database
-                    if (DbDataKit.State.Cli.HostStateSettings.WriteIfMissing(resolvedState.Settings, RunnerState.SettingsFile(directory), RunnerState.ScopeOf(RunnerSettings.GroupFrom(environment, parsed.Get("group"))), service.Program, environment, line => context.Error.WriteLine(line)))
+                    if (DbDataKit.State.Cli.HostStateSettings.WriteIfMissing(resolvedState.Settings, RunnerState.SettingsFile(directory), RunnerState.ScopeOf(RunnerSettings.GroupOf(directory, parsed.Get("group"))), service.Program, environment, line => context.Error.WriteLine(line)))
                         resolvedState = RunnerState.Resolve(directory, environment);
                     ServiceStateEngine.Require(resolvedState.Settings, RunnerSettings.ServiceName, "Runner", RunnerState.SettingsFile(directory), resolvedState.Sources.Engine);
                     // --listen, else the port pinned in server.yaml, else a free port of the Runner's sub-block (pinned once the server listens on it)
                     listen = ListenPorts.ResolveAll(service, listenFlag, Path.Combine(directory, "server.yaml"), new Uri(RunnerSettings.DefaultListen), step.Options.ExcludedPorts());
-                    settings = new RunnerSettings(directory, listen.Address) { Volume = RunnerSettings.VolumeOf(directory, environment), ListenAll = listen.Addresses, State = resolvedState.Settings, StateSources = resolvedState.Sources, Channels = RunnerSettings.ChannelsFrom(environment, parsed.Get("channels")), MaxArtifactBytes = RunnerSettings.MaxArtifactBytesFrom(environment), ActivationMaxWait = RunnerSettings.ActivationMaxWaitFrom(environment), Group = RunnerSettings.GroupFrom(environment, parsed.Get("group")), TaskEnvironment = RunnerSettings.TaskEnvironmentFrom(environment), SkipFolderPermissionsCheck = skip.IsOn, Development = parsed.Has(DevelopmentFlag.FlagName) };
+                    settings = new RunnerSettings(directory, listen.Address) { Volume = RunnerSettings.VolumeOf(directory, environment), ListenAll = listen.Addresses, State = resolvedState.Settings, StateSources = resolvedState.Sources, Channels = RunnerSettings.ChannelsOf(RunnerSettings.VolumeOf(directory, environment), parsed.Get("channels")), MaxArtifactBytes = RunnerSettings.MaxArtifactBytesFrom(environment), ActivationMaxWait = RunnerSettings.ActivationMaxWaitFrom(environment), Group = RunnerSettings.GroupOf(directory, parsed.Get("group")), TaskEnvironment = RunnerSettings.TaskEnvironmentFrom(environment), SkipFolderPermissionsCheck = skip.IsOn, Development = parsed.Has(DevelopmentFlag.FlagName) };
                 }
                 catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or DbDataKit.Outbound.OutboundSettingsException)
                 {
@@ -275,8 +275,12 @@ public static class RunnerCli
     private static StateDatabase OpenState(CliArgs parsed, Func<string, string?>? environment) =>
         RunnerState.Open(DirectoryOf(parsed, environment), RunnerSettings.StateFrom(DirectoryOf(parsed, environment), environment), environment);
 
+    /// <summary>The group's settings file (<c>runner.yaml</c>) in this runner's copy of the console's configuration, the one the server reads.</summary>
+    private static GroupConfigFile GroupConfigOf(CliArgs parsed, Func<string, string?>? environment) =>
+        RunnerGroupConfig.Open(RunnerConfigCopyApi.Open(RunnerSettings.VolumeOf(DirectoryOf(parsed, environment), environment)));
+
     private static RunnerControl ControlOf(CliArgs parsed, StateDatabase state, Func<string, string?>? environment) =>
-        RunnerControl.ForCommands(state, RunnerSettings.ChannelsFrom(environment), Path.Combine(DirectoryOf(parsed, environment), "cache"));
+        RunnerControl.ForCommands(state, RunnerSettings.ChannelsOf(RunnerSettings.VolumeOf(DirectoryOf(parsed, environment), environment)), Path.Combine(DirectoryOf(parsed, environment), "cache"));
 
     private static readonly string RunSchema = DataSchemas.Object(
         [("id", DataSchemas.String), ("package", DataSchemas.String), ("channel", DataSchemas.String), ("task", DataSchemas.String), ("version", DataSchemas.String), ("attempt", DataSchemas.Integer), ("outcome", DataSchemas.String), ("started", DataSchemas.String)],
@@ -512,7 +516,7 @@ public static class RunnerCli
         var state = OpenState(parsed, environment);
         try
         {
-            var installed = RunnerPackageInstaller.Install(state, parsed.Words[0], parsed.Words[1], channel, "local:" + Environment.UserName);
+            var installed = RunnerPackageInstaller.Install(state, parsed.Words[0], parsed.Words[1], channel, "local:" + Environment.UserName, GroupConfigOf(parsed, environment));
             await context.Out.WriteLineAsync(installed.Changed
                 ? $"Installed {installed.Package} on {channel}: version {installed.Version}, {installed.Files} file(s), tasks {string.Join(", ", installed.Tasks)}."
                 : $"{installed.Package} on {channel} is at version {installed.Version} already with this content; its task schedule was refreshed.");
@@ -624,7 +628,7 @@ public static class RunnerCli
             return CliExit.Usage;
         }
 
-        var publishing = new RunnerPublishing(OpenState(parsed, environment));
+        var publishing = new RunnerPublishing(OpenState(parsed, environment)) { Config = GroupConfigOf(parsed, environment) };
         if (parsed.Words.Count == 1) publishing.SetRequireTrialRun(parsed.Words[0] == "on", RunnerActor.Local());
         await context.Out.WriteLineAsync($"A trial run is {(publishing.RequireTrialRun ? "required: a version is promoted to prod only after a run of it succeeded in another channel" : "not required: a version may be promoted to prod without one")}.");
         context.Data["require_trial_run"] = publishing.RequireTrialRun;
@@ -640,7 +644,7 @@ public static class RunnerCli
             return CliExit.Usage;
         }
 
-        var publishing = new RunnerPublishing(OpenState(parsed, environment));
+        var publishing = new RunnerPublishing(OpenState(parsed, environment)) { Config = GroupConfigOf(parsed, environment) };
         if (parsed.Words.Count == 1) publishing.SetRequireSignatures(parsed.Words[0] == "on", RunnerActor.Local());
         await context.Out.WriteLineAsync($"Signatures are {(publishing.RequireSignatures ? "required: a version that is not signed is refused" : "not required: a version is accepted unsigned and recorded as such")}.");
         context.Data["require_signatures"] = publishing.RequireSignatures;

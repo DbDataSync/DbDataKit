@@ -40,7 +40,8 @@ public sealed class DevelopmentSetUpOnRunnerTests
             var runnerDirectory = Path.Combine(root, "runner");
             Directory.CreateDirectory(runnerDirectory);
             var code = Programs.CodeIn(await RealProcess.RunAsync(runner, "server", "pair", "--repo", runnerDirectory, "--max-role", "admin"));
-            (runnerProcess, var runnerUrl) = await RealProcess.StartRunnerAsync(runner, runnerDirectory, ["--channels", "prod,dev"]);
+            RealProcess.RunnerChannels(runnerDirectory, "prod", "dev");
+            (runnerProcess, var runnerUrl) = await RealProcess.StartRunnerAsync(runner, runnerDirectory);
 
             // the Workspace server, paired with the console only; any request that carries the login fails
             var workspaceDirectory = Path.Combine(root, "workspace");

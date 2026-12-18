@@ -52,7 +52,7 @@ internal sealed class PairedRunner : IAsyncDisposable
             WrapRunner = _ => tasks?.Invoke(state) ?? new NoRun(),
         }, state);
         await host.StartAsync(CancellationToken.None);
-        var publishing = new RunnerPublishing(state);
+        var publishing = new RunnerPublishing(state) { Config = RunnerGroupConfig.Open(RunnerConfigCopyApi.Open(Path.Combine(directory, "runner"))) };
         var serverDirectory = Directory.CreateDirectory(Path.Combine(directory, "server")).FullName;
         var server = await PairableServer.StartAsync(directory: serverDirectory, product: ServerProducts.Runner, instanceId: id, map: (app, _, _) =>
         {

@@ -1283,6 +1283,16 @@ into the files under it and it could crash. The new files take effect at the pro
   state, and every other instance takes it within 10 seconds; a Gateway instance keeps its own listen addresses. The Servers card shows a group's
   instances and how many are behind. What to do: nothing.
 
+## A Runner group's settings are in runner.yaml
+
+- **Changed: a Runner group's channels, outbound list, `require_signatures` and `require_trial_run` are in `runner.yaml` of its part of the
+  console's configuration** (`servers/<instance id>/runner.yaml`, beside `connections/`). The Runner reads them from its copy, so it applies them
+  while the console is down, and a change made on the Runner's screens or command line is committed by the console in the name of the person who
+  made it. The settings are no longer read from the group's state: the Runner removes each one an earlier release kept there when it starts, and
+  logs its value. The flag `--channels` and the variable `DBDATAKIT_RUNNER_CHANNELS` stop the start, naming `runner.yaml`. What to do: unset
+  `DBDATAKIT_RUNNER_CHANNELS`, and set the group's channels, its outbound list and the two requirements again in `runner.yaml` or on the Runner's
+  screens. A channel change applies at the Runner's next start.
+
 ## One vocabulary of roles, given by the identity home
 
 - **Changed: a console account has no role, and a person's roles come from the identity home alone.** The `role` column of an account and of an
@@ -1318,6 +1328,16 @@ into the files under it and it could crash. The new files take effect at the pro
   new ODBC proxy then lists the lost one's sources, and only their logins are typed again.
 - **Changed: a password written out in a `connection_string` of a server's configuration holds the server back,** as a literal `password` does:
   the console takes nothing from it until the value is a secret reference or an administrator keeps the console's version.
+
+## A Runner's group is the group: line of its server.yaml
+
+- **New: a Runner's entry in `host.yaml` takes `group:`** (`services.runner.group: eu`; default `main`). Before it starts the Runner, the host
+  writes the group as the line `group:` of the Runner's `server.yaml`, makes the Runner's state login for it (`dbdatakit_runner_eu`) and asks the
+  console for a join token for that group. A Runner whose `server.yaml` names another group, or names a state database and no group, is not
+  started; its status names the file, the setting and the two ways out. What to do: nothing for a Runner in `main`.
+- **Changed: a Runner reads its group from the line `group:` of its `server.yaml`.** The flag `--group` and the variable
+  `DBDATAKIT_RUNNER_GROUP` stop the start and the local verbs, naming the line. What to do: for a Runner started by hand
+  in another group than `main`, write `group: <name>` into its `server.yaml` and unset the variable.
 
 ## MCP clients sign in with tokens of the identity home
 

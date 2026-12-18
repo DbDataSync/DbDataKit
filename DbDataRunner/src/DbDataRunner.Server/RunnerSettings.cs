@@ -42,17 +42,11 @@ public sealed record RunnerSettings(string Directory, Uri Listen)
     /// <summary>The connection string of a server engine; a <c>secret:</c> or <c>env:</c> reference in it is resolved when the state is opened: <c>DBDATAKIT_STATE_RUNNER_CONNECTION</c>, else <c>DBDATAKIT_STATE_CONNECTION</c>.</summary>
     public static string StateConnectionVariable => SuiteEnvironment.StateConnectionVariableOf(ServiceName);
 
-    /// <summary>The channels the runner serves, separated by commas; default <see cref="DefaultChannels"/>.</summary>
-    public const string ChannelsVariable = "DBDATAKIT_RUNNER_CHANNELS";
-
     /// <summary>The size cap of one uploaded file, in bytes (<see cref="RunnerPublishing.DefaultMaxArtifactBytes"/> when unset).</summary>
     public const string MaxArtifactBytesVariable = "DBDATAKIT_RUNNER_MAX_ARTIFACT_BYTES";
 
     /// <summary>The longest an activation waits for the runs in flight of a package, in seconds (default 600: ten minutes); after it the activation is not applied, names the busy tasks and is tried again.</summary>
     public const string ActivationMaxWaitVariable = "DBDATAKIT_RUNNER_ACTIVATION_MAX_WAIT_SECONDS";
-
-    /// <summary>The runner group's name (the state's <c>StateScope.Group</c>): servers that share a database and a group name are one group. Default <see cref="RunnerState.DefaultGroup"/>.</summary>
-    public const string GroupVariable = "DBDATAKIT_RUNNER_GROUP";
 
     /// <summary>
     /// Names of variables of the runner's own environment that task processes also see, separated by commas (test grade: how the logins of a Build refresh reach it before the runner resolves connection slots, plan 28c E02).
@@ -60,7 +54,8 @@ public sealed record RunnerSettings(string Directory, Uri Listen)
     /// </summary>
     public const string TaskEnvironmentVariable = "DBDATAKIT_RUNNER_TASK_ENVIRONMENT";
 
-    public static IReadOnlyList<string> DefaultChannels { get; } = ["prod", "dev"];
+    /// <summary>The channels a runner serves when the group's <c>runner.yaml</c> names none.</summary>
+    public static IReadOnlyList<string> DefaultChannels => RunnerGroupConfig.DefaultChannels;
 
     /// <summary>The state database's engine and connection: SQL Server or PostgreSQL. Nothing named is refused when the state is opened.</summary>
     public StateSettings State { get; init; } = new();
@@ -223,25 +218,35 @@ public sealed record RunnerSettings(string Directory, Uri Listen)
             : throw new ArgumentException($"{MaxArtifactBytesVariable} is a whole number of bytes, such as 536870912.");
     }
 
-    /// <summary>The group the flag or <see cref="GroupVariable"/> names, <c>main</c> when neither does.</summary>
-    public static string GroupFrom(Func<string, string?>? environment, string? flag = null)
+    /// <summary>
+    /// The group the <c>group:</c> line of <c>server.yaml</c> in <paramref name="directory"/> names (<see cref="DbDataKit.Hosting.Startup.ServerGroup"/>),
+    /// <c>main</c> without the line. <paramref name="flag"/> is the <c>--group</c> flag, which is no longer read: given, it stops the command naming the line.
+    /// </summary>
+    /// <exception cref="ArgumentException">The flag is given, or the line names no group.</exception>
+    public static string GroupOf(string directory, string? flag = null)
     {
-        var text = flag ?? (environment ?? Environment.GetEnvironmentVariable)(GroupVariable);
-        if (string.IsNullOrWhiteSpace(text)) return RunnerState.DefaultGroup;
-        text = text.Trim();
-        if (!DbDataKit.Runner.PackageManifestValidator.NameRule.IsMatch(text))
-            throw new ArgumentException($"'{text}' is not a group name: use 1 to 64 lowercase letters, digits, '-' or '_', starting with a letter or digit.");
-        return text;
+        var file = RunnerState.SettingsFile(directory);
+        if (flag is not null)
+            throw new ArgumentException($"--group is no longer read: the runner's group is the line `{DbDataKit.Hosting.Startup.ServerGroup.SettingsKey}:` of {file}, which the host service writes from its settings. " +
+                "Leave the flag out and start again.");
+        try
+        {
+            return DbDataKit.Hosting.Startup.ServerGroup.Read(file) ?? RunnerState.DefaultGroup;
+        }
+        catch (InvalidOperationException e)
+        {
+            throw new ArgumentException(e.Message, e);
+        }
     }
 
-    public static IReadOnlyList<string> ChannelsFrom(Func<string, string?>? environment, string? flag = null)
+    /// <summary>
+    /// The channels the group's <c>runner.yaml</c> names, in this runner's copy of the console's configuration under <paramref name="volume"/>
+    /// (<see cref="RunnerGroupConfig.Channels"/>). <paramref name="flag"/> is the <c>--channels</c> flag, which is no longer read: given, it stops the start naming the file.
+    /// </summary>
+    public static IReadOnlyList<string> ChannelsOf(string volume, string? flag = null)
     {
-        var text = flag ?? (environment ?? Environment.GetEnvironmentVariable)(ChannelsVariable);
-        if (string.IsNullOrWhiteSpace(text)) return DefaultChannels;
-        var channels = text.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Distinct(StringComparer.Ordinal).ToList();
-        foreach (var channel in channels)
-            if (!DbDataKit.Runner.PackageManifestValidator.NameRule.IsMatch(channel))
-                throw new ArgumentException($"'{channel}' is not a channel name: use 1 to 64 lowercase letters, digits, '-' or '_', starting with a letter or digit.");
-        return channels.Count == 0 ? DefaultChannels : channels;
+        if (flag is not null)
+            throw new ArgumentException($"--channels is no longer read: the runner's channels are the list `{RunnerGroupConfig.ChannelsKey}` of the group's {RunnerGroupConfig.FileName}, in its part of the console's configuration. Leave the flag out and start again.");
+        return RunnerGroupConfig.Channels(RunnerGroupConfig.Open(RunnerConfigCopyApi.Open(volume)));
     }
 }

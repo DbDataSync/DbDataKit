@@ -168,7 +168,7 @@ public static class WorkspaceServer
                 audit.Append(new AuditEntry(TimeProvider.System.GetUtcNow(), token.Client.Id, token.Client.Name, token.SubjectId, token.SubjectName, token.IsConsole, OutboundApi.SetVerb,
                     "the outbound list", outcome, token.TokenId));
             },
-            Save = entries =>
+            Save = (_, entries) =>
             {
                 var saved = groupOutbound.Save(entries);
                 outboundRefresh.Saw(groupOutbound.Text());
