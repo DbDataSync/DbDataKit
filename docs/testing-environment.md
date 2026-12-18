@@ -197,6 +197,10 @@ Variables, from `eval "$(testenv/testenv.sh env)"`: `DBDATAKIT_TEST_SAMBA_AD_REA
 GSSAPI only, from a keytab the DC exports for `postgres/pg.dbkit.test`. `postgres-gss.sh down` removes it. It is a container of its own rather than
 a profile, so the `postgres` profile every suite tests against stays as it is; it can become a profile when a second suite uses it.
 
+From the host it answers on `127.0.0.1:15436`. A Kerberos client asks for a ticket for the name it connects to, so the host must reach it by the
+SPN's name: add `127.0.0.1 pg.dbkit.test` to `/etc/hosts` (the script prints the line). `eval "$(testenv/testenv.sh env)"` sets
+`DBDATAKIT_TEST_SAMBA_AD_POSTGRES=pg.dbkit.test:15436`.
+
 The image is built the first time the profile starts (`testenv/samba-ad/Dockerfile`), from Ubuntu's own image and Ubuntu's own Samba packages.
 Neither Samba nor a distribution publishes an image of an AD domain controller, and the ones on Docker Hub are personal projects whose contents
 change when their authors change them. It installs them from `.apt-archives/samba-ad` when that folder holds them (CI
@@ -214,12 +218,14 @@ own.
 
 The Kerberos library's tests (`Shared/tests/DbDataKit.Kerberos.Tests`) sign in to this domain when its variables are set: a keytab the library makes
 from `svc-dbdatakit`'s password must be accepted by MIT's `kinit -k`, and the key version the library reads must be the one in the domain's service
-ticket for `HTTP/app.dbkit.test`. They need MIT's tools on the machine (`apt-get install krb5-user`). Without the variables or the tools, these tests
+ticket for `HTTP/app.dbkit.test`. With the PostgreSQL above running, a connection with `kerberos_account` must open to it as `svc-dbdatakit`.
+They need MIT's tools on the machine (`apt-get install krb5-user`). Without the variables or the tools, these tests
 skip. With `DBDATAKIT_TEST_REQUIRE_SAMBA_AD=true` they fail instead, which is how the Shared CI job `kerberos-domain` runs them:
 
 ```
 testenv/samba-ad/fill-on-host.sh            # in a cloud session, where apt is refused inside Docker builds
 DBDATAKIT_TEST_PULL=false testenv/testenv.sh up samba-ad
+testenv/samba-ad/postgres-gss.sh && echo '127.0.0.1 pg.dbkit.test' | sudo tee -a /etc/hosts
 eval "$(testenv/testenv.sh env)"
 cd Shared && DBDATAKIT_TEST_REQUIRE_SAMBA_AD=true dotnet test --project tests/DbDataKit.Kerberos.Tests
 ```
