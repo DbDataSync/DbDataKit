@@ -98,7 +98,9 @@ public sealed class IdentityAdminApi(StateDatabase state, string publicUrl, Acce
         {
             if (caller is null) return IdentityAdminResult.Problem(401, "Sign in first.");
             if (caller.Roles.Count == 0) return IdentityAdminResult.Problem(403, "A token with a role on this server is needed to ask about an access token.");
-            return IdentityAdminResult.Ok(AccessTokenVerification.Answer(state, (string?)(body as JsonObject)?["token"], tokenPolicy));
+            // a token that is not a string is no token: it signs nobody in, like an unknown one
+            var token = (body as JsonObject)?["token"] is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;
+            return IdentityAdminResult.Ok(AccessTokenVerification.Answer(state, token, tokenPolicy));
         }
         if (call is not { } found) return IdentityAdminResult.Problem(404, "There is no such call.");
         if (caller is null) return IdentityAdminResult.Problem(401, "Sign in first.");
