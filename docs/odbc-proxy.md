@@ -211,6 +211,7 @@ The proxy keeps no database. Its data folder holds:
 - `server.yaml`: the instance id, the two addresses and the paired consoles.
 - `server-settings.json`: the consoles it joined, with their addresses and certificates.
 - `sources\`: one file for each source the console published (see "Its sources").
+- `.config-copy.json`: the console's commit the sources are, and the changes made on the proxy that the console has not taken yet.
 - `audit.log`: each change to the sources and each read (see "Its audit").
 - `tls.pfx` and `tls.cer`: the certificate both listeners present. Only the service's account, SYSTEM and Administrators can read the PFX.
 - `secrets\`: the proxy's own encrypted secret store. It holds the certificate's password as `dbdatakit:server:tls:pfx-password`, and its key is
@@ -223,7 +224,8 @@ writes its logs to. The file names the step that failed and why.
 ## Its sources
 
 A source is a data source the proxy reads for the suite, such as an Access file or a database behind a 32-bit driver. An administrator of the
-console publishes the proxy's sources from the console. The console does not keep a copy of a source or its login.
+console publishes the proxy's sources from the console. The console keeps each source's file, without its login, in its configuration repository
+with its history; the logins stay only in the proxy's own store.
 
 To publish a source:
 
@@ -269,9 +271,30 @@ classified failure in words. The driver's own message stays in the proxy's log, 
 The proxy reads a source's file on each call. A change applies to the next read without a restart. The proxy serves its sources after a restart
 from its folder, also while the console is stopped.
 
-The proxy is the one place a source and its logins are kept. When the proxy's machine is lost, its sources go with it, as its logins and its
-certificate do: publish them again to the proxy that replaces it. Keep a copy of each source's connection string, without its password, where you
-keep the console's backups.
+### Its sources in the console's configuration
+
+The proxy's `sources\` folder is its part of the console's configuration ([The servers' configuration](../DbDataKit/README.md#the-servers-configuration)).
+The console's repository keeps it in `servers/<instance id>/sources/`, and the proxy keeps a local copy, recorded in `.config-copy.json` of its data folder.
+
+- A source published, changed or removed on the proxy's screen is recorded with the person who did it. At its next pass the console commits it in
+  that person's name: `Access proxy: Publish the source 'sales'` by Ada. The history of one source is **History** narrowed to its file.
+- A source changed in the console's repository is sent to the proxy, which checks it the way it checks a published source and puts it in place.
+  A file that is not a read-only `odbc` source named for its file, or that holds a password, is refused with the file and the reason, and the
+  proxy keeps the files it had.
+- The proxy serves from its copy while the console is down, also after a restart.
+- The Servers card on **History** shows the commit the proxy holds and whether it is behind. A source changed by hand on the proxy's machine is
+  taken in the proxy's name. A password typed into a source's file there holds the proxy back: the card names the file, the line and the key, and
+  nothing is taken from the proxy or sent to it until the value is a reference into the store or an administrator keeps the console's version.
+
+When the proxy's machine is lost, its sources come back from the console; only the logins are typed again:
+
+1. Install a new proxy and join it to the console, as above. It gets a new instance id.
+2. Forget the lost proxy on the Servers page.
+3. On **History**, in the new proxy's row of the Servers card, type the lost proxy's instance id and choose **Take its part**
+   (`POST /api/config/servers/<new id>/replace?from=<lost id>`). The console commits the lost proxy's sources into the new proxy's folder in your name
+   and sends them. It refuses while the lost proxy is still registered, and when the new proxy has sources of its own.
+4. Each source is listed with its login missing, and a read of it is refused with `The proxy holds no login ...`. Choose **Edit** on each, type
+   its password and save.
 
 Who may do what:
 
@@ -309,6 +332,3 @@ Example, a Runner of the group `runner-group-1` reads `sales` for run 42:
 
 - **Planned.** The Runner and the Gateway reading through the proxy with a connection kind that names the proxy and its source.
 - **Planned.** SQL Server Analysis Services read through the proxy with ADOMD.NET.
-- **Planned.** The proxy's sources kept in the console's central configuration: the console keeps each source, without its login, in its
-  configuration repository with its history and publishes it to the proxy, which serves from its copy while the console is down. A proxy that
-  replaces a lost one gets its sources back from the console; only its logins are typed again, since they stay in the proxy's own store.

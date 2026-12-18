@@ -24,10 +24,24 @@ export interface ConfigHistoryViewProps {
   onUndo: (sha: string) => void
   onSend: (server: string) => void
   onResolve: (server: string, keep: KeepSide) => void
+  /** Gives this server the part of a lost server it replaces; left out, the row offers no replacement. */
+  onReplace?: (server: string, from: string) => void
 }
 
 /** The page without its data fetching, so it can be rendered and pressed in a test. */
-export function ConfigHistoryView({ commits, uncommitted, servers, open, diff, path, note, busy, error, onPath, onNote, onOpen, onCommitUncommitted, onUndo, onSend, onResolve }: ConfigHistoryViewProps) {
+/** Gives a server that replaces a lost one (forgotten first) the lost server's part: the instance id of the lost server, then Replace. */
+function ReplaceLost({ busy, onReplace }: { busy: boolean; onReplace: (from: string) => void }) {
+  const [from, setFrom] = useState('')
+  return (
+    <span className="row" style={{ gap: 4 }}>
+      <input value={from} onChange={(e) => setFrom(e.target.value)} placeholder="Replaces (instance id)" maxLength={128} data-testid="config-server-replaces"
+        title="The instance id of a lost server this one takes the place of; forget the lost server first." />
+      <button type="button" className="btn btn-sm" disabled={busy || from.trim() === ''} onClick={() => onReplace(from.trim())} data-testid="config-server-replace">Take its part</button>
+    </span>
+  )
+}
+
+export function ConfigHistoryView({ commits, uncommitted, servers, open, diff, path, note, busy, error, onPath, onNote, onOpen, onCommitUncommitted, onUndo, onSend, onResolve, onReplace }: ConfigHistoryViewProps) {
   const waiting = uncommitted.length > 0
   return (
     <div className="pane" data-testid="config-history">
@@ -67,6 +81,7 @@ export function ConfigHistoryView({ commits, uncommitted, servers, open, diff, p
                   {s.keepsCopy && <button type="button" className="btn btn-sm" disabled={busy} onClick={() => onSend(s.server)} data-testid="config-server-send">Send now</button>}
                   {s.block?.kind === 'conflict' && <button type="button" className="btn btn-sm" disabled={busy} onClick={() => onResolve(s.server, 'server')} data-testid="config-server-keep-server">Keep the server's version</button>}
                   {(s.block || (s.instances ?? []).some((i) => i.problem)) && <button type="button" className="btn btn-sm" disabled={busy} onClick={() => onResolve(s.server, 'console')} data-testid="config-server-keep-console">Keep the console's version</button>}
+                  {s.keepsCopy && onReplace && <ReplaceLost busy={busy} onReplace={(from) => onReplace(s.server, from)} />}
                 </td>
               </tr>
             ))}
@@ -118,13 +133,14 @@ export function ConfigHistoryPage() {
   const commit = useMutation({ mutationFn: () => configHistoryApi.commitUncommitted(note), onSuccess: () => { setNote(''); refresh() } })
   const send = useMutation({ mutationFn: (server: string) => configHistoryApi.send(server), onSuccess: refresh })
   const resolve = useMutation({ mutationFn: ({ server, keep }: { server: string; keep: KeepSide }) => configHistoryApi.resolve(server, keep), onSuccess: refresh })
+  const replace = useMutation({ mutationFn: ({ server, from }: { server: string; from: string }) => configHistoryApi.replace(server, from), onSuccess: refresh })
   const undo = useMutation({ mutationFn: (sha: string) => configHistoryApi.revert(sha), onSuccess: () => { setOpen(null); refresh() } })
   return (
     <ConsoleShell crumbs={[{ label: 'Configuration history', heading: true }]}>
       <ConfigHistoryView commits={history.data ?? []} uncommitted={uncommitted.data ?? []} servers={servers.data ?? []} open={open} diff={diff.data ?? null} path={path} note={note}
-        busy={commit.isPending || undo.isPending || send.isPending || resolve.isPending} error={history.error ?? uncommitted.error ?? servers.error ?? diff.error ?? commit.error ?? undo.error ?? send.error ?? resolve.error}
+        busy={commit.isPending || undo.isPending || send.isPending || resolve.isPending || replace.isPending} error={history.error ?? uncommitted.error ?? servers.error ?? diff.error ?? commit.error ?? undo.error ?? send.error ?? resolve.error ?? replace.error}
         onPath={setPath} onNote={setNote} onOpen={setOpen} onCommitUncommitted={() => commit.mutate()} onUndo={(sha) => undo.mutate(sha)} onSend={(server) => send.mutate(server)}
-        onResolve={(server, keep) => resolve.mutate({ server, keep })} />
+        onResolve={(server, keep) => resolve.mutate({ server, keep })} onReplace={(server, from) => replace.mutate({ server, from })} />
     </ConsoleShell>
   )
 }

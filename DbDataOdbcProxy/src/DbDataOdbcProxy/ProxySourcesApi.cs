@@ -69,7 +69,7 @@ public static class ProxySourcesApi
             if (body is null) return Problem(400, "The body is empty; send the source's connection_string.");
             try
             {
-                var view = await sources.WriteAsync(name, new ProxySourceWrite(body.ConnectionString, body.Version, body.Logins), context.RequestAborted);
+                var view = await sources.WriteAsync(name, new ProxySourceWrite(body.ConnectionString, body.Version, body.Logins), context.RequestAborted, AuthorOf(context));
                 return Record(context, "source.write", name, "ok", Results.Json(View(view), Json));
             }
             catch (ProxySourceRefusedException ex)
@@ -81,7 +81,7 @@ public static class ProxySourcesApi
         app.MapDelete("/api/v1/sources/{name}", async (HttpContext context, string name) =>
         {
             if (Allowed(context, ServerRole.Admin) is { } refused) return Record(context, "source.delete", name, "refused", refused);
-            return await sources.DeleteAsync(name, context.RequestAborted)
+            return await sources.DeleteAsync(name, context.RequestAborted, AuthorOf(context))
                 ? Record(context, "source.delete", name, "ok", Results.NoContent())
                 : Problem(404, $"The proxy has no source '{name}'.");
         });
@@ -113,6 +113,21 @@ public static class ProxySourcesApi
             }
         });
 
+        // the proxy's copy of its part of the console's configuration: the console reads what changed and sends the part back, as itself, an administrator
+        app.MapMethods(DbDataKit.Config.Git.ConfigCopyApi.Route, ["GET", "PUT"], async (HttpContext context) =>
+        {
+            var method = context.Request.Method;
+            if (Allowed(context, ServerRole.Admin) is { } refused) return method == "PUT" ? Record(context, DbDataKit.Config.Git.ConfigCopyApi.ApplyVerb, ProxySources.FolderName + "/", "refused", refused) : refused;
+            string? body = null;
+            if (method == "PUT")
+                using (var reader = new StreamReader(context.Request.Body)) body = await reader.ReadToEndAsync(context.RequestAborted);
+            var (status, answer) = DbDataKit.Config.Git.ConfigCopyApi.Handle(sources.Copy, method, body, ProxySources.Check);
+            // a source the console's part removed takes its logins out of the store with it
+            if (method == "PUT" && status == 200) await sources.ForgetLoginsOfRemovedSourcesAsync(context.RequestAborted);
+            var result = Results.Json(answer, statusCode: status);
+            return method == "PUT" ? Record(context, DbDataKit.Config.Git.ConfigCopyApi.ApplyVerb, ProxySources.FolderName + "/", status == 200 ? "ok" : "refused", result) : result;
+        });
+
         app.MapGet("/api/v1/audit", (HttpContext context, int? limit) =>
             Allowed(context, ServerRole.Admin) is { } refused ? refused
             : Results.Json(new { entries = audit.Log.Read(Math.Clamp(limit ?? 100, 1, 1000)) }, Json));
@@ -123,6 +138,10 @@ public static class ProxySourcesApi
             return result;
         }
     }
+
+    // the name a change made through the console is recorded under, for the console's repository
+    private static DbDataKit.Config.Git.GitAuthor? AuthorOf(HttpContext context) =>
+        context.ManagementTokenOrNull() is { } token && ManagementIdentity.CommitAuthor(token) is var (name, email) ? new DbDataKit.Config.Git.GitAuthor(name, email) : null;
 
     private static object View(ProxySourceView view) => new
     {

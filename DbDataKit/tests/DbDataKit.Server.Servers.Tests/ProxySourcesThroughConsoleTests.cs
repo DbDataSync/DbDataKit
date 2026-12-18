@@ -175,6 +175,77 @@ public sealed class ProxySourcesThroughConsoleTests : IAsyncLifetime
         Assert.DoesNotContain(entries, e => JsonSerializer.Serialize(e).Contains("Pa55-word", StringComparison.Ordinal));
     }
 
+    [Fact]
+    public async Task A_source_is_kept_in_the_consoles_repository_and_a_proxy_that_replaces_a_lost_one_gets_it_back_and_reads_only_once_its_login_is_typed()
+    {
+        var reference = ProxySources.LoginReference("sales");
+        var connectionString = "Driver={Microsoft Access Driver (*.mdb, *.accdb)};Dbq=C:\\data\\sales.accdb;Uid=reader;Pwd=" + reference;
+        Assert.Equal(HttpStatusCode.OK, (await As(adminId, HttpMethod.Put, $"/relay/{proxyId}/api/v1/sources/sales",
+            new { connection_string = connectionString, logins = new Dictionary<string, string> { [reference] = "Pa55-word" } })).Status);
+
+        // the console takes the change into its repository in the administrator's name; the password never goes there
+        var distribution = console.Services.GetRequiredService<ConsoleConfigDistribution>();
+        var instances = console.Services.GetRequiredService<ConsoleInstances>();
+        await distribution.SyncAsync(instances.Registry.Find(proxyId)!, Ct);
+        var config = console.Services.GetRequiredService<ConsoleConfigRepository>();
+        var history = config.History(ConsoleConfigDistribution.FolderOf(proxyId) + "sources/sales.yaml");
+        Assert.Contains(history, c => c.Message.Contains("Publish the source 'sales'", StringComparison.Ordinal) && c.AuthorName.StartsWith("Ada Admin", StringComparison.Ordinal));
+        var (commit, part) = distribution.PartOf(proxyId);
+        Assert.Contains(reference, part["sources/sales.yaml"], StringComparison.Ordinal);
+        Assert.DoesNotContain("Pa55-word", part["sources/sales.yaml"], StringComparison.Ordinal);
+        var status = distribution.Statuses().Single(s => s.Server == proxyId);
+        Assert.True(status.KeepsCopy && !status.Behind, status.Problem);
+        Assert.Equal(commit, status.Held);
+
+        // the proxy's machine is lost: a new proxy joins in its place, and the lost one is forgotten
+        var lost = proxyId;
+        await StopProxyAsync();
+        Directory.Delete(ProxyDirectory, recursive: true);
+        Directory.CreateDirectory(ProxyDirectory);
+        proxyCertificate = ProxyServer.Certificate(SuiteServices.OdbcProxy32, ProxyDirectory);
+        await StartProxyAsync();
+        var code = settings.Pairing.Codes().Create(ServerRoles.Close(ServerRole.Admin));
+        proxyId = (await instances.PairAsync(settings.Listen[0], code.Code, "Access proxy 2", Ct)).InstanceId;
+        Assert.NotEqual(lost, proxyId);
+        var (early, refusedEarly) = await As(adminId, HttpMethod.Post, $"/api/config/servers/{proxyId}/replace?from={lost}");
+        Assert.True(early == HttpStatusCode.Conflict && ((string?)refusedEarly!["error"])!.Contains("is still registered", StringComparison.Ordinal), $"{early} {refusedEarly}");
+        Assert.True(instances.Remove(lost));
+
+        var (replaced, after) = await As(adminId, HttpMethod.Post, $"/api/config/servers/{proxyId}/replace?from={lost}");
+        Assert.True(replaced == HttpStatusCode.OK && !(bool)after!["behind"]!, $"{replaced} {after}");
+        Assert.Contains(reference, File.ReadAllText(Path.Combine(ProxyDirectory, ProxySources.FolderName, "sales.yaml")), StringComparison.Ordinal);
+
+        // the source is back, but the proxy holds no login for it: a read is refused until an administrator types it
+        var identity = await console.Services.GetRequiredService<ConsoleKeyStore>().GetOrCreateAsync(Ct);
+        var grant = new OdbcProxyGrantIssuer(identity.Id, identity.Key).Issue(
+            new OdbcProxyGrantRequest(settings.InstanceId(), Group, "sales", OdbcProxyGrant.Fingerprint(groupCertificate)), TimeSpan.FromHours(1));
+        var refused = await Assert.ThrowsAnyAsync<Exception>(() => ReadRegionsAsync(grant));
+        Assert.Contains("login", refused.Message, StringComparison.OrdinalIgnoreCase);
+        var (listed, view) = await As(adminId, HttpMethod.Get, $"/relay/{proxyId}/api/v1/sources/sales");
+        Assert.True(listed == HttpStatusCode.OK && !(bool)view!["valid"]!, $"{listed} {view}");
+        Assert.Equal(HttpStatusCode.OK, (await As(adminId, HttpMethod.Put, $"/relay/{proxyId}/api/v1/sources/sales",
+            new { connection_string = connectionString, version = (string?)view["version"], logins = new Dictionary<string, string> { [reference] = "Pa55-word" } })).Status);
+        Assert.Equal(["east", "east"], await ReadRegionsAsync(grant));
+    }
+
+    [Fact]
+    public async Task A_password_written_into_a_source_on_the_proxys_machine_holds_the_proxy_back_and_never_enters_the_repository()
+    {
+        var instances = console.Services.GetRequiredService<ConsoleInstances>();
+        var distribution = console.Services.GetRequiredService<ConsoleConfigDistribution>();
+        await distribution.SyncAsync(instances.Registry.Find(proxyId)!, Ct);
+        Directory.CreateDirectory(Path.Combine(ProxyDirectory, ProxySources.FolderName));
+        File.WriteAllText(Path.Combine(ProxyDirectory, ProxySources.FolderName, "sales.yaml"),
+            ProxySources.FileText("sales", "Driver={Microsoft Access Driver (*.mdb, *.accdb)};Dbq=C:\\data\\sales.accdb;Uid=reader;Pwd=Typed-by-hand"));
+
+        var status = await distribution.SyncAsync(instances.Registry.Find(proxyId)!, Ct);
+
+        Assert.Equal(ConfigBlock.SecretKind, status.Block?.Kind);
+        Assert.Contains("sources/sales.yaml at line 6 (connection_string: Pwd)", status.Problem, StringComparison.Ordinal);
+        Assert.DoesNotContain("Typed-by-hand", status.Problem, StringComparison.Ordinal);
+        Assert.Empty(distribution.PartOf(proxyId).Files);
+    }
+
     /// <summary>Opens a DuckDB file where the proxy would open an ODBC source, and keeps the login the proxy resolved for it.</summary>
     private sealed class DuckDbInPlaceOfOdbc(string file) : IDbProvider
     {
