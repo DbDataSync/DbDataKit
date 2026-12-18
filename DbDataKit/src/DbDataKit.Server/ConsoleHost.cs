@@ -21,8 +21,9 @@ using Microsoft.Extensions.Logging;
 namespace DbDataKit.Server;
 
 /// <summary>
-/// The dbdatakit console host (plan 13, U07): Kestrel over HTTPS serving the console's web app and the API behind it, with the shared sign-in (<see cref="SessionAuthRegistration"/>): passkeys, sessions, invitations and users.
-/// The console is the install's identity home by default, so the users live in its own state database; the first administrator is made by redeeming the invitation it writes to <c>FIRST-RUN.txt</c> when it first starts.
+/// The dbdatakit console host: Kestrel over HTTPS serving the console's web app and the API behind it, with the shared sign-in (<see cref="SessionAuthRegistration"/>).
+/// People sign in through the identity home of the first Gateway that joined the console; the console's own accounts are its break-glass administrators, kept in its own
+/// state database, and the first of them is made by redeeming the invitation the console writes to <c>FIRST-RUN.txt</c> when it first starts.
 /// </summary>
 public static class ConsoleHost
 {

@@ -219,6 +219,61 @@ public sealed class IdentityModuleTests : IAsyncLifetime
         Assert.True(Watches() <= before, $"{Watches() - before} inotify instances were left behind by 20 commands.");
     }
 
+    /// <summary><c>dbdatakit-gateway identity ...</c> on this instance's directory: its exit code and what it wrote.</summary>
+    private async Task<(int Exit, string Out)> Identity(params string[] args)
+    {
+        var output = new StringWriter();
+        var exit = await DbDataGateway.Server.Hosting.Cli.Router().RunAsync(["identity", .. args, "--repo", dataDirectory], new DbDataKit.Cli.CliContext(output, new StringWriter(), TextReader.Null));
+        return (exit, output.ToString());
+    }
+
+    /// <summary>The data of the JSON document <c>dbdatakit-gateway identity ... --format json</c> writes.</summary>
+    private async Task<JsonObject> IdentityData(params string[] args)
+    {
+        var (exit, output) = await Identity([.. args, "--format", "json"]);
+        Assert.Equal(0, exit);
+        return (JsonObject)JsonNode.Parse(output)!["data"]!;
+    }
+
+    [Fact]
+    public async Task The_identity_noun_registers_clients_and_gives_roles_and_a_wrong_use_is_refused()
+    {
+        var list = await Identity("client-list");
+        Assert.Equal(0, list.Exit);
+        Assert.Contains("No client yet", list.Out);
+
+        Assert.Equal(0, (await Identity("client-add", "--name", "App", "--redirect", "https://app.example/cb, https://app.example/cb2", "--public")).Exit);
+        var clients = (await IdentityData("client-list"))["clients"]!.AsArray();
+        var app = Assert.Single(clients)!;
+        Assert.Equal("App", (string)app["name"]!);
+        Assert.Equal(["https://app.example/cb", "https://app.example/cb2"], app["redirect_uris"]!.AsArray().Select(u => (string)u!));
+        Assert.False((bool)app["confidential"]!);
+
+        Assert.Equal(2, (await Identity("client-add", "--name", "Bad", "--redirect", "not a uri")).Exit);
+        Assert.Equal(2, (await Identity("client-add", "--name", "NoRedirect")).Exit);
+        Assert.Equal(2, (await Identity("assign", "--user", "x", "--roles", "admin")).Exit);                         // no server or app
+        Assert.Equal(2, (await Identity("assign", "--user", "x", "--server", "s", "--app", "a", "--roles", "admin")).Exit);
+        Assert.Equal(2, (await Identity("assign", "--user", "x", "--server", "s", "--roles", "emperor")).Exit);
+        Assert.Equal(1, (await Identity("assign", "--user", "nobody", "--server", "s", "--roles", "admin")).Exit);
+    }
+
+    [Fact]
+    public async Task An_external_group_is_mapped_and_unmapped_from_the_command_line()
+    {
+        var state = TestGateway.StateOf(dataDirectory);
+        var grace = new IdentityUserStore(state).CreateUser("Grace", "grace@example.invalid");
+        var home = new HomeDirectory(state);
+        home.SetExternalGroups(grace.Id, ExternalSources.Entra, ["Group-1"]);
+
+        Assert.Equal(0, (await Identity("map-group", "--source", "entra", "--group", "group-1", "--server", "s1", "--project", "sales", "--roles", "author")).Exit);
+        Assert.Equal(ServerRole.Author, home.RolesOn(grace.Id, "s1").Projects["sales"] & ServerRole.Author);
+        Assert.Equal(0, (await Identity("map-group", "--source", "entra", "--group", "group-1", "--app", "console", "--roles", "viewer")).Exit);
+        Assert.Equal(ServerRole.Viewer, home.RolesIn(grace.Id, "console"));
+        Assert.Equal(0, (await Identity("map-group", "--source", "entra", "--group", "group-1", "--app", "console", "--roles", "none")).Exit);
+        Assert.Equal(ServerRole.None, home.RolesIn(grace.Id, "console"));
+        Assert.Equal(2, (await Identity("map-group", "--source", "ldap", "--group", "g", "--app", "c", "--roles", "viewer")).Exit);
+    }
+
     [Fact]
     public async Task The_signing_keys_survive_a_restart_and_an_instance_with_another_group_key_refuses_to_start_naming_it()
     {
@@ -234,7 +289,7 @@ public sealed class IdentityModuleTests : IAsyncLifetime
         await StopAsync();
         // the signing keys are protected with the group's key: no secret of the identity home's own is made
         var store = SecretsRuntime.OpenStore(new GatewayOptions { DataDirectory = dataDirectory });
-        using (var none = await store.TryResolveAsync(SecretRef.Parse("secret:" + GatewayIdentityModule.SigningKeySecret)))
+        using (var none = await store.TryResolveAsync(SecretRef.Parse("secret:" + GatewayIdentityModule.RetiredSigningKeySecret)))
             Assert.Null(none);
 
         // another group key in this instance's store: what an instance given another group's key would have
@@ -247,39 +302,25 @@ public sealed class IdentityModuleTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Signing_keys_protected_with_the_earlier_secret_open_with_the_group_key_alone_after_a_start_that_holds_it_and_the_secret_is_gone()
+    public async Task A_start_refuses_signing_keys_another_key_protected_naming_the_group_key_and_a_store_that_holds_the_earlier_secret_naming_it()
     {
-        await StartAsync();
-        string before;
-        using (var http = Trusting(new Uri(IdentityUrl))) before = await http.GetStringAsync("/identity/jwks");
-        await StopAsync();
-
-        // the state as an earlier build left it: the signing keys protected with a key of their own, kept in the secret the home made
+        // signing keys protected with a key of their own, as an earlier build left them: the start stops, naming the group's key
         var options = new GatewayOptions { DataDirectory = dataDirectory };
-        var store = SecretsRuntime.OpenStore(options);
         var state = TestGateway.StateOf(dataDirectory);
-        var groupKey = new DbDataGateway.Server.State.GroupSessionKey(state, new DbDataGateway.Tests.Auth.StaticMonitor(options));
-        var earlier = KeySigningKeyProtector.NewKey();
-        Assert.Equal(1, new SigningKeys(state, KeySigningKeyProtector.FromBase64(earlier)).Reprotect(groupKey));
-        Assert.ThrowsAny<CryptographicException>(() => new SigningKeys(state, groupKey).Jwks());
-
-        // without the earlier secret the instance refuses to start, naming it
+        _ = new SigningKeys(state, KeySigningKeyProtector.FromBase64(KeySigningKeyProtector.NewKey())).Current();
         var failed = await Assert.ThrowsAnyAsync<SecretConfigurationException>(() => StartAsync());
-        Assert.Contains(GatewayIdentityModule.SigningKeySecret, failed.Message);
+        Assert.Contains(DbDataGateway.Server.State.GroupSessionKey.Secret, failed.Message);
+        Assert.Contains("do not open", failed.Message);
         if (app is not null) { await app.DisposeAsync(); app = null; }
 
-        // with it, the start protects the keys with the group's key and removes the secret; the home publishes the same keys
-        using (var value = SecretValue.From(earlier))
-            await store.SetAsync(SecretName.Parse(GatewayIdentityModule.SigningKeySecret), value);
-        await StartAsync();
-        using (var http = Trusting(new Uri(IdentityUrl))) Assert.Equal(before, await http.GetStringAsync("/identity/jwks"));
-        await StopAsync();
-        using (var gone = await store.TryResolveAsync(SecretRef.Parse("secret:" + GatewayIdentityModule.SigningKeySecret)))
-            Assert.Null(gone);
-
-        // the next start needs nothing but the group's key
-        await StartAsync();
-        using (var http = Trusting(new Uri(IdentityUrl))) Assert.Equal(before, await http.GetStringAsync("/identity/jwks"));
+        // the secret an earlier build kept that key in is not read: the start stops, naming it
+        var store = SecretsRuntime.OpenStore(options);
+        using (var value = SecretValue.From(KeySigningKeyProtector.NewKey()))
+            await store.SetAsync(SecretName.Parse(GatewayIdentityModule.RetiredSigningKeySecret), value);
+        failed = await Assert.ThrowsAnyAsync<SecretConfigurationException>(() => StartAsync());
+        Assert.Contains(GatewayIdentityModule.RetiredSigningKeySecret, failed.Message);
+        Assert.Contains("no longer read", failed.Message);
+        if (app is not null) { await app.DisposeAsync(); app = null; }
     }
 
     [Fact]
@@ -350,7 +391,7 @@ public sealed class IdentityModuleTests : IAsyncLifetime
     [Fact]
     public async Task The_management_api_administers_the_home_this_gateway_serves_and_says_so_when_it_serves_none()
     {
-        // the same admin API as identity run's (13a U21), under the management API's prefix; the local channel's caller holds every role
+        // the home's admin API, under the management API's prefix; the local channel's caller holds every role
         var database = TestFolderStates.For(Path.Combine(dataDirectory, "admin-test")).Open(DbDataKit.Identity.IdentityHomeState.Modules);
         Directory.CreateDirectory(dataDirectory);
         var configuration = new ConfigurationBuilder().Build();
