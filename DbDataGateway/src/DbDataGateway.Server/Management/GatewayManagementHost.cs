@@ -271,10 +271,8 @@ public static class GatewayManagementHost
         var identityAdmin = GatewayModules.Has(options, GatewayModules.Identity)
             ? new DbDataKit.Identity.IdentityAdminApi(app.Services.GetRequiredService<DbDataKit.State.StateDatabase>(), GatewayIdentityModule.PublicUrlOf(options, app.Services.GetRequiredService<GatewayHostNames>()).AbsoluteUri, new DbDataKit.Identity.AccessTokenPolicy(options.Identity.AccessTokenMaxDays))
             : null;
-        // the Kerberos accounts' keytabs go where the Gateway's other secrets go: the group's store when the group shares one; a data source that names one signs this process in as it
-        var kerberosAccounts = app.Services.GetRequiredService<GroupSecretStore>() is { Enabled: true } kerberosGroup
-            ? GatewayKerberosAccounts.Over(kerberosGroup, audit)
-            : GatewayKerberosAccounts.Over(SecretsRuntime.OpenStore(options), audit);
+        // a data source that names a Kerberos account signs this process in as it
+        var kerberosAccounts = app.Services.GetRequiredService<GatewayKerberosAccounts>();
         DbDataKit.Kerberos.KerberosProcessAccount.Current.Configure(kerberosAccounts.ProcessSource());
         management = new GatewayManagement(configuration, configDirectory, instanceId, GatewayHost.Version, dataSources, identities, activity, certificate,
             new GatewaySecrets(app.Services.GetRequiredService<GroupSecretStore>() is { Enabled: true } group ? group : SecretsRuntime.OpenStore(options), audit, references: dataSources.References), files.Codes(),

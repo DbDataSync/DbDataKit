@@ -6,5 +6,7 @@
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <ProjectReference Include="..\DbDataKit.State\DbDataKit.State.csproj" />
     <ProjectReference Include="..\DbDataKit.Web\DbDataKit.Web.csproj" />
+    <!-- the Windows sign-in on Linux: a Kerberos account's keytab, the browser's token read, the directory's groups -->
+    <ProjectReference Include="..\DbDataKit.Kerberos\DbDataKit.Kerberos.csproj" />
   </ItemGroup>
 </Project>

@@ -526,11 +526,22 @@ public sealed class IdentityEntraOptions
     public bool TrustEmail { get; set; }
 }
 
-/// <summary>The home's Windows sign-in: the account's SID is the credential, its user principal name the account key, its groups what <c>dbdatakit-gateway identity map-group --source windows</c> mappings match.</summary>
+/// <summary>
+/// The home's Windows sign-in: the account's SID is the credential, its user principal name the account key, its groups what
+/// <c>dbdatakit-gateway identity map-group --source windows</c> mappings match.
+/// Design: docs/kerberos.md#windows-sign-in-on-linux
+/// </summary>
 [ConfigSchema(Naming = KeyNaming.Verbatim)]
 public sealed class IdentityWindowsOptions
 {
     public bool Enabled { get; set; }
+
+    /// <summary>On Linux: the Gateway's Kerberos account whose keytab holds the SPN <c>HTTP/&lt;the home's host&gt;</c>; the Gateway signs in to the domain as it. Required there; Windows uses the service's own account.</summary>
+    [ConfigKey(Pattern = DbDataKit.Kerberos.KerberosAccountRequest.NamePatternText)]
+    public string? KerberosAccount { get; set; }
+
+    /// <summary>On Linux: the domain controllers people's groups are read from, by the names their SPNs carry (<c>dc1.corp.example.com</c>, or <c>host:port</c>); empty: the account's KDCs.</summary>
+    public List<string> Ldap { get; set; } = [];
 }
 
 /// <summary>The <c>telemetry</c> section (plan 22a GP28); <see cref="ToSettings"/> hands it to <c>DbDataKit.Telemetry</c>, which checks the values and names the key it refuses.</summary>

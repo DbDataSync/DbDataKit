@@ -51,6 +51,7 @@
 #             DBDATAKIT_TEST_SAMBA_AD_DC_NAME dc1.dbkit.test, its name for a container on DBDATAKIT_TEST_SAMBA_AD_NETWORK (dbkit-test_default)
 #             DBDATAKIT_TEST_SAMBA_AD_SERVICE_ACCOUNT svc-dbdatakit, AES only, with the SPN HTTP/<DBDATAKIT_TEST_SAMBA_AD_SPN_HOST> (app.dbkit.test)
 #             DBDATAKIT_TEST_SAMBA_AD_USER ana, in the group DBDATAKIT_TEST_SAMBA_AD_GROUP (dbkit-readers)
+#             DBDATAKIT_TEST_SAMBA_AD_LONE_USER bo, in no group but their primary one (Domain Users)
 #             DBDATAKIT_TEST_SAMBA_AD_PASSWORD every account's password (the testenv password; the administrator's too)
 #             DBDATAKIT_TEST_SAMBA_AD_POSTGRES pg.dbkit.test:15436, the PostgreSQL testenv/samba-ad/postgres-gss.sh starts (GSSAPI only; the name in /etc/hosts)
 #
@@ -225,6 +226,7 @@ canonical() {
     echo "DBDATAKIT_TEST_SAMBA_AD_SPN_HOST=app.dbkit.test"
     echo "DBDATAKIT_TEST_SAMBA_AD_USER=ana"
     echo "DBDATAKIT_TEST_SAMBA_AD_GROUP=dbkit-readers"
+    echo "DBDATAKIT_TEST_SAMBA_AD_LONE_USER=bo"
     echo "DBDATAKIT_TEST_SAMBA_AD_PASSWORD=$password"
     echo "DBDATAKIT_TEST_SAMBA_AD_POSTGRES=pg.dbkit.test:15436"
   fi

@@ -18,7 +18,8 @@ public class TestDomainSignInTests
     private static async Task<KerberosProcessAccount.Source> MakeAsync(MemorySecrets store, List<KerberosAuditEntry> audit)
     {
         var accounts = new KerberosAccounts("runner", store, store);
-        await accounts.SetAsync(new KerberosAccountRequest("etl", TestDomain.ServiceAccount, TestDomain.Domain, [TestDomain.Kdc], []), TestDomain.Password, Admin, audit.Add, CancellationToken.None);
+        // with the SPN too: the process has one keytab, which the Windows sign-in's tests accept tickets with when they run after this one
+        await accounts.SetAsync(new KerberosAccountRequest("etl", TestDomain.ServiceAccount, TestDomain.Domain, [TestDomain.Kdc], ["HTTP/" + TestDomain.SpnHost]), TestDomain.Password, Admin, audit.Add, CancellationToken.None);
         return new KerberosProcessAccount.Source(accounts, KerberosActor.System("runner"), audit.Add);
     }
 

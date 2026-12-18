@@ -102,7 +102,7 @@ public sealed class KerberosProcessAccount : IDisposable
     private KerberosFiles? _files;
 
     /// <summary>This process's account.</summary>
-    public static KerberosProcessAccount Current { get; } = new(SetProcessVariable, Environment.GetEnvironmentVariable, Kinit.RunAsync);
+    public static KerberosProcessAccount Current { get; } = new(NativeEnvironment.Set, Environment.GetEnvironmentVariable, Kinit.RunAsync);
 
     /// <param name="setVariable">Sets a variable of the process's environment where the Kerberos library reads it.</param>
     /// <param name="getVariable">Reads one.</param>
@@ -190,15 +190,6 @@ public sealed class KerberosProcessAccount : IDisposable
         var at = principal.IndexOf('@', StringComparison.Ordinal);
         return new KerberosIdentity(name.ToLowerInvariant(), principal, at > 0 ? principal[..at] : principal, "the ticket cache its runner gave it");
     }
-
-    // MIT's library reads the C environment, which Environment.SetEnvironmentVariable does not change on Unix
-    private static void SetProcessVariable(string name, string value)
-    {
-        Environment.SetEnvironmentVariable(name, value);
-        if (OperatingSystem.IsWindows()) return;
-        if (NativeMethods.SetEnv(name, value, 1) != 0)
-            throw new InvalidOperationException($"The process's environment variable {name} could not be set (errno {Marshal.GetLastPInvokeError()}).");
-    }
 }
 
 /// <summary>
@@ -274,6 +265,18 @@ public sealed class KerberosTicket : IDisposable
     }
 
     public void Dispose() => _files.Dispose();
+}
+
+/// <summary>The process's environment where native libraries read it (MIT Kerberos, OpenLDAP), which <see cref="Environment.SetEnvironmentVariable(string, string)"/> does not change on Unix.</summary>
+internal static class NativeEnvironment
+{
+    public static void Set(string name, string value)
+    {
+        Environment.SetEnvironmentVariable(name, value);
+        if (OperatingSystem.IsWindows()) return;
+        if (NativeMethods.SetEnv(name, value, 1) != 0)
+            throw new InvalidOperationException($"The process's environment variable {name} could not be set (errno {Marshal.GetLastPInvokeError()}).");
+    }
 }
 
 internal static partial class NativeMethods

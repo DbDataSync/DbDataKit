@@ -20,6 +20,12 @@ public static class EncryptionTypes
 
     public static bool IsSupported(int type) => type is Aes256 or Aes128;
 
+    /// <summary>The bits of AES-128 (8) and AES-256 (16) in an account's <c>msDS-SupportedEncryptionTypes</c> in Active Directory: 24 is both.</summary>
+    public const int DirectoryAesBits = 0x18;
+
+    /// <summary>The attribute of an Active Directory account that says which types the domain encrypts the account's tickets with.</summary>
+    public const string DirectoryAttribute = "msDS-SupportedEncryptionTypes";
+
     /// <summary>The key's length in bytes.</summary>
     public static int KeyLength(int type) => type switch
     {

@@ -10,6 +10,8 @@
   <ItemGroup>
     <None Include="README.md" Pack="true" PackagePath="/" />
     <ProjectReference Include="..\DbDataKit.Secrets.Abstractions\DbDataKit.Secrets.Abstractions.csproj" />
+    <!-- the directory's groups of a person the home signs in with Windows on Linux, read with an LDAP (GSSAPI) bind -->
+    <PackageReference Include="System.DirectoryServices.Protocols" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="DbDataKit.Kerberos.Tests" />

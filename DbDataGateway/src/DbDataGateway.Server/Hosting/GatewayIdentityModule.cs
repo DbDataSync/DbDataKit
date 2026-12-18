@@ -27,7 +27,8 @@ namespace DbDataGateway.Server.Hosting;
 /// </para>
 /// </summary>
 public sealed class GatewayIdentityModule(
-    IOptionsMonitor<GatewayOptions> options, StateDatabase state, GatewayOwnCertificate certificate, SecretsRuntime secrets, GroupSessionKey sessionKey, ILoggerFactory loggers, PublicMounts? mounts = null, PublicCertificates? publicCertificates = null, GatewayHostNames? hostNames = null) : IHostedService, IServingModule, IAsyncDisposable
+    IOptionsMonitor<GatewayOptions> options, StateDatabase state, GatewayOwnCertificate certificate, SecretsRuntime secrets, GroupSessionKey sessionKey, ILoggerFactory loggers, PublicMounts? mounts = null, PublicCertificates? publicCertificates = null, GatewayHostNames? hostNames = null,
+    DbDataGateway.Server.Management.GatewayKerberosAccounts? kerberos = null) : IHostedService, IServingModule, IAsyncDisposable
 {
     /// <summary>The secret that held the key the signing keys were protected with before the group's key protected them; an instance that holds it moves the keys and removes it.</summary>
     public const string SigningKeySecret = "dbdatakit:gateway:identity:signing-keys";
@@ -95,7 +96,7 @@ public sealed class GatewayIdentityModule(
         var entra = current.Identity.Entra is { Authority: { Length: > 0 } authority } e
             ? new EntraUpstream(authority, e.ClientId!, secrets.ResolveSecret(SecretsRuntime.EntraSecretKey, e.ClientSecret), e.TrustEmail)
             : null;
-        var windows = current.Identity.Windows.Enabled ? new WindowsUpstream() : null;
+        var windows = current.Identity.Windows.Enabled ? new WindowsUpstream(Linux: LinuxWindowsSignIn(current)) : null;
         // what the approved manifest of an app instance allows: with it the home makes the instance's access token (plan 26 AP19)
         builder.Services.AddSingleton<DbDataKit.Identity.IAppGrants>(new DbDataKit.Apps.AppInstanceGrants(new DbDataKit.Apps.AppInstanceStore(new DbDataKit.State.DefinitionStore(state)), new DbDataKit.Apps.AppApprovalStore(new DbDataKit.State.DefinitionStore(state))));
         // no first-run invitation: people come to the home by the invitations a console (or `identity invite` here) makes, and what they may do is assigned at the home
@@ -112,8 +113,21 @@ public sealed class GatewayIdentityModule(
         _draining = false;
         // on the public listener the home is under its prefix: the provider's endpoints, the sign-in pages, the invitation page and the shared sign-in API
         ModuleListener.Mount(mounts, inProcess, host => new PublicMount { Name = Name, Server = host, Prefix = PublicPaths.Of(current, GatewayModules.Identity), Inner = HomePath });
+        // on Linux the sign-in's account, its SPN and its encryption types are checked now, so a mistake is in the log before anyone signs in
+        if (windows?.Linux is { } linux && await linux.ProblemAsync(publicUrl.Host, cancellationToken) is { } problem)
+            _log.LogError("The identity home's Windows sign-in cannot take tickets yet, and each sign-in says so until it can: {Problem}", problem);
         _log.LogInformation("Identity home on {Address}; its issuer is {Issuer}; sign-in with a passkey{Entra}{Windows}.", string.Join(", ", inProcess is null ? current.Identity.Listen : current.Public.Listen), publicUrl.GetLeftPart(UriPartial.Authority),
             entra is null ? "" : ", through Entra ID", windows is null ? "" : ", with Windows");
+    }
+
+    /// <summary>On Linux, the Windows sign-in with the Gateway's Kerberos account <c>identity.windows.kerberosAccount</c>; null on Windows, where the service's own account takes the tickets.</summary>
+    private DbDataKit.Identity.WindowsSignInOnLinux? LinuxWindowsSignIn(GatewayOptions current)
+    {
+        if (OperatingSystem.IsWindows()) return null;
+        var account = current.Identity.Windows.KerberosAccount
+            ?? throw new InvalidOperationException("identity.windows.kerberosAccount is not set: on Linux the identity home's Windows sign-in takes tickets with one of the Gateway's Kerberos accounts.");
+        var accounts = kerberos ?? throw new InvalidOperationException("The Gateway's Kerberos accounts were not given to the identity module.");
+        return new DbDataKit.Identity.WindowsSignInOnLinux(account, accounts.ProcessSource(), current.Identity.Windows.Ldap);
     }
 
     /// <summary>
