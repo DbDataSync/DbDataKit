@@ -440,7 +440,6 @@ DbDataKit/src/DbDataKit.Server/ConsoleCli.cs: 5
 DbDataKit/src/DbDataKit.Server/ConsoleConnections.cs: 4
 DbDataKit/src/DbDataKit.Server/ConsoleDelivery.cs: 11
 DbDataKit/src/DbDataKit.Server/ConsoleEvaluation.cs: 2
-DbDataKit/src/DbDataKit.Server/ConsoleGroupKeys.cs: 1
 DbDataKit/src/DbDataKit.Server/ConsoleHost.cs: 42
 DbDataKit/src/DbDataKit.Server/ConsoleInstances.cs: 3
 DbDataKit/src/DbDataKit.Server/ConsoleKnowledge.cs: 17

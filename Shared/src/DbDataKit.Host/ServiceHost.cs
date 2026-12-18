@@ -201,10 +201,16 @@ public sealed class ServiceHost(HostSettings settings, IServiceContainers platfo
     public string ContainerName(HostedService service) => $"{settings.Prefix}-{service.Name}";
 
     /// <summary>The service's volume: <c>dbdatakit-runner</c>.</summary>
-    public string VolumeName(HostedService service) => $"{settings.Prefix}-{service.Name}";
+    public string VolumeName(HostedService service) => VolumeNameOf(settings, service);
+
+    /// <summary>The name of the volume of <paramref name="service"/> under <paramref name="settings"/>.</summary>
+    public static string VolumeNameOf(HostSettings settings, HostedService service) => $"{settings.Prefix}-{service.Name}";
 
     /// <summary>The service's host folder: <c>/etc/dbdatakit/runner</c>.</summary>
-    public string HostFolder(HostedService service) => Path.Combine(settings.Folders, service.Name);
+    public string HostFolder(HostedService service) => HostFolderOf(settings, service);
+
+    /// <summary>The host folder of <paramref name="service"/> under <paramref name="settings"/>.</summary>
+    public static string HostFolderOf(HostSettings settings, HostedService service) => Path.Combine(settings.Folders, service.Name);
 
     private async Task<ServiceStatus> StartServiceAsync(HostedService service, bool waitForConsole, CancellationToken cancel)
     {

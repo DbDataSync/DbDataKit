@@ -72,6 +72,21 @@ public sealed class WorkspaceServerTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task The_recovery_report_names_the_projects_and_the_state_for_an_administrator()
+    {
+        using (var anonymous = await server.Http.GetAsync("/api/v1/recovery")) Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await server.Send("vic", ServerRole.Viewer, HttpMethod.Get, "/api/v1/recovery")).Item1.StatusCode);
+
+        var (response, report) = await server.Send("ada", ServerRole.Admin, HttpMethod.Get, "/api/v1/recovery");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("workspace", (string)report!["service"]!);
+        Assert.Contains(report["configuration"]!.AsArray(), c => (string)c!["kind"]! == "projects");
+        Assert.Contains(report["keys"]!.AsArray(), k => (string)k!["kind"]! == "service-certificate");
+        Assert.NotNull(report["state"]);
+    }
+
+    [Fact]
     public async Task A_token_with_more_roles_than_the_pairing_allowed_is_refused()
     {
         await using var narrow = await WorkspaceHarness.StartAsync(ceiling: ServerRole.Viewer);

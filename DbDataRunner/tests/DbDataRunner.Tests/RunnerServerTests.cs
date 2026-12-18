@@ -72,6 +72,24 @@ public sealed class RunnerServerTests
         Assert.Equal(HttpStatusCode.Unauthorized, (await h.CallAsync(HttpMethod.Get, "/api/v1/certificate", ServerRole.Viewer, token: false)).Status);
     }
 
+    [Fact]
+    public async Task The_recovery_report_names_the_runner_s_folders_keys_configuration_and_state_for_an_administrator()
+    {
+        await using var h = new RunnerHarness();
+        await h.StartAsync();
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await h.CallAsync(HttpMethod.Get, "/api/v1/recovery", ServerRole.Admin, token: false)).Status);
+        Assert.Equal(HttpStatusCode.Forbidden, (await h.CallAsync(HttpMethod.Get, "/api/v1/recovery", ServerRole.Viewer)).Status);
+        var (code, report) = await h.CallAsync(HttpMethod.Get, "/api/v1/recovery", ServerRole.Admin);
+
+        Assert.Equal(HttpStatusCode.OK, code);
+        Assert.Equal("runner", Text(report!, "service"));
+        Assert.Contains(report!["keys"]!.AsArray(), k => Text(k!, "kind") == "service-certificate" && k!["expires"] is not null);
+        Assert.Contains(report["keys"]!.AsArray(), k => Text(k!, "kind") == "group-key");
+        Assert.Contains(report["configuration"]!.AsArray(), c => Text(c!, "kind") == "gateways-list");
+        Assert.NotNull(report["state"]!["engine"]);
+    }
+
     [Theory, MemberData(nameof(Engines))]
     public async Task The_status_call_reports_the_engine_the_channels_the_capabilities_and_the_instance(string engine)
     {
