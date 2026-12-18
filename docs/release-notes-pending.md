@@ -1318,3 +1318,35 @@ into the files under it and it could crash. The new files take effect at the pro
   new ODBC proxy then lists the lost one's sources, and only their logins are typed again.
 - **Changed: a password written out in a `connection_string` of a server's configuration holds the server back,** as a literal `password` does:
   the console takes nothing from it until the value is a secret reference or an administrator keeps the console's version.
+
+## MCP clients sign in with tokens of the identity home
+
+- **Breaking: an MCP client's token is an access token of the identity home (`ddk_...`), and the console's `ddka_` tokens are refused.** The
+  console asks the home to make each token for the client's owner and keeps only its id; the same token signs the person in at the Gateway that
+  holds the home. A call with a `ddka_` token gets 401, with a message that says to issue the client a new token. The console's `agent_token` table
+  is dropped at the upgrade. What to do: on the Agents page, tab MCP clients, issue each client a new token and put it in the agent's configuration.
+- **Changed: the console asks the home who an MCP client's token signs in as, and keeps the answer for a minute.** A token revoked at the home, or a
+  person disabled there, is refused at the console within a minute. While the home cannot be reached, a token the console has no answer for is
+  refused and no token can be issued.
+- **Changed: one of the console's own administrators is issued no MCP client token.** The home does not know those accounts, and the request
+  answers 403 saying so. What to do: sign in through the identity home to use an MCP client.
+- **New: an administrator may register an MCP client for a service account of the home** (`serviceAccount` in `POST /api/agents/clients`, or the
+  field on the MCP clients tab). Its tokens sign in as the account, with the roles the home gives it in the console's app.
+- **New: the home's admin API makes an access token for a person or a service account** (`POST /api/v1/identity/tokens`, the operation
+  `access-token create`, an agent's tool `access_token_create_on_<home>`), and answers who a token signs in as (`POST /api/v1/identity/tokens/verify`).
+- **Changed: a development Gateway gives the development administrator every role in the console's app as well,** so the development MCP forwarder's
+  token (`.dev/console-token`) signs in at a development console.
+
+## The identity home runs only in the Gateway
+
+- **Breaking: `dbdatakit-console identity` is gone.** The identity home no longer runs on its own: `identity run`, its `state-*` verbs and its
+  pairing verbs (`identity pair`, `identity clients`, `identity unpair`) are answered as an unknown noun (exit 2). The install's identity home is
+  the identity module of its Gateway; administer it on the Gateway's Identity home screen in the console, or with `dbdatakit-gateway identity ...`.
+- **Breaking: the variables of that home stop a service.** `DBDATAKIT_DATA_IDENTITY`, `DBDATAKIT_STATE_IDENTITY_ENGINE` and
+  `DBDATAKIT_STATE_IDENTITY_CONNECTION` (and the earlier `DBDATAKIT_IDENTITY_DIR` and `DBDATAKIT_IDENTITY_STATE_*`) are refused at start with a
+  message naming the variable. What to do: unset them.
+- **Breaking: a Gateway whose secret store holds `dbdatakit:gateway:identity:signing-keys` refuses to start, naming it.** The Gateway's home
+  protects its signing keys with the group's key only. What to do: `dbdatakit-gateway secret delete dbdatakit:gateway:identity:signing-keys`.
+  Signing keys that do not open with the group's key also stop the start, naming the group's key.
+- **Removed: the console's screens for a server of the product `dbdatakit-identity`.** A console that still lists such a server says it has no
+  screens for it; forget it on the Servers page.

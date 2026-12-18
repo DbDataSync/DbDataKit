@@ -40,7 +40,6 @@ public static class ConsoleCli
         ReleaseNoun(environment),
         StateNoun(environment, configureMove),
         SecretNoun(environment),
-        IdentityCli.Noun(environment),
         KnowledgeCli(environment),
         ConsoleService.Noun(ConsoleServiceEnvironment.Real()),
         HealthNoun.Create(new HttpHealthProbe(LoopbackTolerantClient()), HealthUrl,

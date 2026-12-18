@@ -237,7 +237,7 @@ A gateway serves **modules** (plan 20, O01), listed in `server.yaml` as `modules
 ### The identity home
 
 The gateway can serve the install's **identity home** (plan 20, O06): who people are and what they may do, for every console and app, so people sign in without reaching the private console. It is the shared
-`DbDataKit.Identity` home, the same one `dbdatakit-console identity run` serves on its own. It is on in every Gateway that serves https (a Gateway with `tls.mode: none` does not serve it). The setting `identity.enabled` is refused with a message: remove the line. `identity:` in `server.yaml` sets where the home listens:
+`DbDataKit.Identity` home. It is on in every Gateway that serves https (a Gateway with `tls.mode: none` does not serve it). The setting `identity.enabled` is refused with a message: remove the line. `identity:` in `server.yaml` sets where the home listens:
 
 * **Its listener:** the public listener (`public.listen`, every address, a free port of the block unless one is written), or https on `identity.listen` when that is set; HTTP/1.1 and HTTP/2 for browsers, with the gateway's certificate; never the Flight or management port (the
   home's paths are a 404 there). TLS is required (a passkey needs a secure origin).
@@ -262,9 +262,9 @@ The gateway can serve the install's **identity home** (plan 20, O06): who people
   certificate fingerprint for the console's `admin` token.
 * **State and keys:** its people, roles, clients and signing keys are in the gateway's state database (`state:`), so gateways that share one are the same home. The signing keys are protected with the group's key
   `dbdatakit:gateway:state:session-key`, which the console hands every gateway of the group when it joins, so nothing is copied between gateways by hand. A gateway
-  whose key cannot read the signing keys in the state refuses to start and names the secret. A backup of the home is the state database and that secret. Signing keys
-  protected with the earlier secret `dbdatakit:gateway:identity:signing-keys` are protected again with the group's key by the first start of a gateway that holds that
-  secret, which then removes it; until then, a gateway that does not hold it refuses to start and names it.
+  whose key cannot read the signing keys in the state refuses to start and names the secret. A backup of the home is the state database and that secret. The earlier secret
+  `dbdatakit:gateway:identity:signing-keys` is not read: a gateway whose store holds it refuses to start, naming it; delete it with
+  `dbdatakit-gateway secret delete dbdatakit:gateway:identity:signing-keys`.
 * **Signing in through Entra ID** (O06b): register an app for the home in the tenant, with the redirect URI `<the home's address>/identity/upstream/entra/callback`, a client secret, and the `groups` claim in its id token;
   then `identity: { entra: { authority: https://login.microsoftonline.com/<tenant id>/v2.0, clientId: <app id>, clientSecret: secret:dbdatakit:gateway:identity:entra } }` (the secret set with
   `dbdatakit-gateway secret set dbdatakit:gateway:identity:entra --stdin`). The sign-in page offers **Sign in with Microsoft Entra ID**; the person is the home's user found by their Entra id (or, with `trustEmail: true` for a

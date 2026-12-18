@@ -49,11 +49,11 @@ public sealed class ConsoleAgentsTests : IAsyncLifetime
         Directory.CreateDirectory(Path.Combine(directory, "skills", "demo-skill"));
         File.WriteAllText(Path.Combine(directory, "skills", "demo-skill", "SKILL.md"), "---\nname: demo-skill\ndescription: Shows things\n---\nUse thing show first.\n");
 
-        app = TestConsole.Build(new ConsoleSettings(directory, new Uri("https://localhost:0")), ConsoleHost.Certificate(directory), _ => { }, webRoot: Path.Combine(directory, "none"), configure: services =>
+        app = TestConsole.Build(new ConsoleSettings(directory, new Uri("https://localhost:0")), ConsoleHost.Certificate(directory), _ => { }, webRoot: Path.Combine(directory, "none"), configure: TestHome.In(directory, services =>
         {
             services.AddSingleton<IAgentModels>(models);
             services.AddSingleton<IAgentOperations, DemoAgentOperations>();
-        });
+        }));
         await app.StartAsync();
         http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true, UseCookies = false }) { BaseAddress = new Uri(app.Urls.First()) };
         admin = SignIn("Ada", ConsoleRole.Admin);

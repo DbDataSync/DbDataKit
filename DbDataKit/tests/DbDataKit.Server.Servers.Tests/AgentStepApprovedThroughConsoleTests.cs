@@ -3,6 +3,7 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
 using DbDataKit.State;
+using DbDataKit.Server.Tests;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -40,7 +41,7 @@ public sealed class AgentStepApprovedThroughConsoleTests : IAsyncLifetime
         Directory.CreateDirectory(Path.Combine(consoleDirectory, "connections"));
         File.WriteAllText(Path.Combine(consoleDirectory, "connections", "outside-agents.yml"),
             "schema: connection/2\nkind: model-provider\nname: outside-agents\nmodel_provider:\n  provider: external\n  locality: cloud\n");
-        console = TestConsole.Build(new ConsoleSettings(consoleDirectory, new Uri("https://localhost:0")), ConsoleHost.Certificate(consoleDirectory), _ => { }, webRoot: Path.Combine(consoleDirectory, "none"));
+        console = TestConsole.Build(new ConsoleSettings(consoleDirectory, new Uri("https://localhost:0")), ConsoleHost.Certificate(consoleDirectory), _ => { }, webRoot: Path.Combine(consoleDirectory, "none"), configure: TestHome.In(consoleDirectory));
         await console.StartAsync();
         await console.Services.GetRequiredService<ConsoleInstances>().PairAsync(gatewayUrl, code, "Edge gateway");
         gatewayId = Assert.Single(console.Services.GetRequiredService<ConsoleInstances>().Registry.All()).InstanceId;
@@ -48,7 +49,7 @@ public sealed class AgentStepApprovedThroughConsoleTests : IAsyncLifetime
         module = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true }) { BaseAddress = publicUrl };
 
         // Ana administers the console; her MCP client's token is what an outside agent of hers holds
-        var ana = console.Services.GetRequiredService<IUserAccounts>().CreateUser("Ana", "ana@example.com", emailVerified: true);
+        var ana = TestPeople.Create(console.Services, "Ana", ConsoleRole.Admin, "ana@example.com", emailVerified: true);
         session = console.Services.GetRequiredService<ISessionStore>().Create(ana.Id).Id;
         var client = (string)(await Send(HttpMethod.Post, "/api/agents/clients", new McpClientBody("claude-code", Connection: "outside-agents"))).Body!["id"]!;
         agentClientToken = (string)(await Send(HttpMethod.Post, $"/api/agents/clients/{client}/tokens", new McpClientTokenBody())).Body!["token"]!;

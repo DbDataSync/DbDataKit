@@ -14,15 +14,13 @@ are one vocabulary of assignments, agents get one kind of token, and Windows and
   home is on in every Gateway that serves https, and the console signs people in through the home of the first Gateway that joins it
   (`ConsoleHome`, `FederatedUsers`; `Shared/src/DbDataKit.Identity/README.md`, "How a console signs people in"). The console's own accounts are
   break-glass administrators: an account has no role, and the console gives its own accounts `admin` (`ConsolePeople`, an `IHostRoles`).
-- **A home on its own still exists.** `dbdatakit-console identity run` (`IdentityHost.cs`) runs a home with its own `dataprotection/` key ring, no
-  Entra or Windows sign-in, an audit file and pairing by code only. A console never signs people in through it.
 - **One vocabulary of roles.** A person's roles on the console (`app:console`), on a server and in an app are the home's assignments and group
   mappings, named as server roles (`admin`, `viewer`, ...); on a server they are bounded by the ceiling the server gave the console when it joined.
-- **Two kinds of agent token.** The console's `ddka_` tokens for MCP clients (`AgentStore`), and the home's `ddk_` personal access tokens and
-  service accounts, which the Gateway's modules accept.
+- **One kind of agent token.** An MCP client's token is one of the home's `ddk_` access tokens, which the console asks the home to make for the
+  client's owner (a person of the home, or a service account an administrator registered the client for) and checks at the home at each call
+  (`HomeAccessTokens`; `docs/agent-tools.md`, "MCP clients"). The Gateway's modules accept the same tokens. The Runner and the Workspace accept
+  only the console's tokens: an agent reaches them through the console's `/mcp`.
 - **Two Windows sign-ins.** The home's Windows upstream with mapped groups, and the Gateway's Flight sign-in by account name on Windows.
-- **Code that converts an old form:** the Gateway's home moves its signing keys from the earlier secret `dbdatakit:gateway:identity:signing-keys`
-  (`GatewayIdentityModule.cs`).
 - **The docs disagree with the code and with each other:** `docs/architecture.md` says the Gateway hosts the home by default and that the console
   signs people in through it; the Identity README, `DbDataKit/README.md` and `docs/suite-listeners-and-auth.md` describe a standalone home with
   screens and Windows sign-in it does not have, and planned feeds that are built.
@@ -31,9 +29,7 @@ are one vocabulary of assignments, agents get one kind of token, and Windows and
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
-| IDENTITY-3 | One kind of token for agents and service accounts: the home's `ddk_` personal access tokens and service accounts are accepted by the console's `/mcp` and every server; the console's `ddka_` tokens and their store go | | M | tests: an MCP client signs in to the console and to a Gateway with the same kind of token; no code makes a `ddka_` token |
-| IDENTITY-4 | What leaves: the home on its own (`IdentityHost`, `dbdatakit-console identity run` and its `state-*` verbs, its `dataprotection/` key ring, its audit file, its pairing by code), the conversion of the Gateway home's signing keys from the earlier secret, and every doc passage about them | IDENTITY-3 | M | the suites pass with those types gone; the removed verbs are answered as unknown verbs |
-| IDENTITY-5 | One description of identity: `Shared/src/DbDataKit.Identity/README.md` describes the home as it is, and `docs/suite-listeners-and-auth.md`, `DbDataKit/README.md`, the Gateway README, `docs/install.md` and `docs/configuration.md` agree with it and the code (how the home is turned on in a container install, who signs in where, what happens when the home is down) | IDENTITY-4 | S | the docs check passes; the disagreements listed under "What exists today" are gone (checked by hand: doc pages) |
+| IDENTITY-5 | One description of identity: `Shared/src/DbDataKit.Identity/README.md` describes the home as it is, and `docs/suite-listeners-and-auth.md`, `DbDataKit/README.md`, the Gateway README, `docs/install.md` and `docs/configuration.md` agree with it and the code (how the home is turned on in a container install, who signs in where, what happens when the home is down) | | S | the docs check passes; the disagreements listed under "What exists today" are gone (checked by hand: doc pages) |
 
 ## Open designs
 
@@ -66,4 +62,3 @@ may do.
 - CONFIG: the open design "How administrators are recognised when the directory changes" is answered by the console's break-glass administrators
   (its own accounts, which hold `admin`; `Shared/src/DbDataKit.Identity/README.md`, "How a console signs people in"); what is left there is how a renamed
   console keeps its passkeys.
-- INSTALLER-20: the home on its own no longer needs a way to join once code pairing goes; IDENTITY-4 removes it.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { gatewayNav, identityHomeNav } from '@dbdatakit/gateway'
+import { gatewayNav } from '@dbdatakit/gateway'
 import { runnerNav } from '@dbdatakit/runner'
 import { workspaceNav } from '@dbdatakit/workspace'
 import { consoleNav } from './ConsoleShell'
@@ -8,14 +8,12 @@ import consoleRoutes from './App.tsx?raw'
 import gatewayRoutes from '../../gateway/src/GatewayModule.tsx?raw'
 import runnerRoutes from '../../runner/src/RunnerModule.tsx?raw'
 import workspaceRoutes from '../../workspace/src/WorkspaceModule.tsx?raw'
-import identityHomeRoutes from '../../gateway/src/identity/IdentityHomeModule.tsx?raw'
 
 const sources: Record<string, string> = {
   'console/src/App.tsx': consoleRoutes,
   'gateway/src/GatewayModule.tsx': gatewayRoutes,
   'runner/src/RunnerModule.tsx': runnerRoutes,
   'workspace/src/WorkspaceModule.tsx': workspaceRoutes,
-  'gateway/src/identity/IdentityHomeModule.tsx': identityHomeRoutes,
 }
 const source = (file: string) => sources[file]
 
@@ -25,7 +23,6 @@ const products = [
   { name: 'gateway', file: 'gateway/src/GatewayModule.tsx', nav: gatewayNav },
   { name: 'runner', file: 'runner/src/RunnerModule.tsx', nav: runnerNav },
   { name: 'workspace', file: 'workspace/src/WorkspaceModule.tsx', nav: workspaceNav },
-  { name: 'identityHome', file: 'gateway/src/identity/IdentityHomeModule.tsx', nav: identityHomeNav },
 ]
 
 describe('every route has a place in the navigation', () => {

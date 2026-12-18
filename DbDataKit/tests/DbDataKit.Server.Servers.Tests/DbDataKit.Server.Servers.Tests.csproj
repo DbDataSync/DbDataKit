@@ -36,5 +36,6 @@
     <Compile Include="..\DbDataKit.Server.Tests\TestFolders.cs" Link="Support\TestFolders.cs" />
     <!-- the console, the identity host and a Workspace in this process on a PostgreSQL state of their directory, as the console's tests build them -->
     <Compile Include="..\DbDataKit.Server.Tests\TestConsole.cs" Link="Support\TestConsole.cs" />
+    <Compile Include="..\DbDataKit.Server.Tests\TestHome.cs" Link="Support\TestHome.cs" />
   </ItemGroup>
 </Project>

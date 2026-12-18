@@ -29,7 +29,7 @@ public sealed class ConsoleKnowledgeCheckTests : IAsyncLifetime
         Write("knowledge/small.md", Item("Small", "Revenue means net revenue.", "about:\n  - semantic-model: Sales"));
         // the external model connection an outside agent's MCP client is registered through
         Write("connections/outside-agents.yml", McpClientsTests.OutsideAgents);
-        app = TestConsole.Build(new ConsoleSettings(directory, new Uri("https://localhost:0")), ConsoleHost.Certificate(directory), _ => { }, webRoot: Path.Combine(directory, "none"));
+        app = TestConsole.Build(new ConsoleSettings(directory, new Uri("https://localhost:0")), ConsoleHost.Certificate(directory), _ => { }, webRoot: Path.Combine(directory, "none"), configure: TestHome.In(directory));
         await app.StartAsync();
         http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true, UseCookies = false }) { BaseAddress = new Uri(app.Urls.First()) };
         var vic = TestPeople.Create(app.Services, "Vic", ConsoleRole.Viewer);

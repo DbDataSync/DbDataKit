@@ -10,7 +10,8 @@ namespace DbDataKit.State;
 /// </para>
 /// <para>
 /// <b>Scope.</b> One copy per install (<see cref="Module"/>): the console hosts the back-end agents. A group's front-end agents (AG25) keep <see cref="GroupModule"/>, the same migrations.
-/// Migrations are appended, never edited; the third adds the memories of AG19, the fifth the MCP clients and the client of a token, the sixth the external model connection of a client.
+/// Migrations are appended, never edited; the third adds the memories, the fifth the MCP clients and the client of a token, the sixth the external model connection of a client, the seventh replaces
+/// the console's own tokens with the identity home's tokens made for each client.
 /// </para>
 /// </summary>
 public static class AgentsModule
@@ -222,6 +223,20 @@ public static class AgentsModule
         -- its clients.
         ALTER TABLE {table:mcp_client} {{addcolumn}} connection_name {{key}} NULL;
         CREATE INDEX {index:mcp_client_by_connection} ON {table:mcp_client}(connection_name);
+        """,
+        """
+        -- An MCP client's tokens are the identity home's access tokens: the home makes them for the client's owner and holds their hash. The console keeps which client each was made for (id is the home's
+        -- id of the token, never its secret), when it ends, when it last signed in here and when the console revoked it. The console's own tokens go, with what they held.
+        CREATE TABLE {table:mcp_client_token} (
+            id         {{key}} PRIMARY KEY,
+            client     {{key}} NOT NULL,
+            created_at {{time}} NOT NULL,
+            expires_at   {{time}} NULL,
+            revoked_at   {{time}} NULL,
+            last_used_at {{time}} NULL
+        );
+        CREATE INDEX {index:mcp_client_token_by_client} ON {table:mcp_client_token}(client, created_at);
+        DROP TABLE {table:agent_token};
         """,
     ];
 

@@ -21,8 +21,9 @@ using Microsoft.Extensions.Logging;
 namespace DbDataKit.Server;
 
 /// <summary>
-/// The dbdatakit console host (plan 13, U07): Kestrel over HTTPS serving the console's web app and the API behind it, with the shared sign-in (<see cref="SessionAuthRegistration"/>): passkeys, sessions, invitations and users.
-/// The console is the install's identity home by default, so the users live in its own state database; the first administrator is made by redeeming the invitation it writes to <c>FIRST-RUN.txt</c> when it first starts.
+/// The dbdatakit console host: Kestrel over HTTPS serving the console's web app and the API behind it, with the shared sign-in (<see cref="SessionAuthRegistration"/>).
+/// People sign in through the identity home of the first Gateway that joined the console; the console's own accounts are its break-glass administrators, kept in its own
+/// state database, and the first of them is made by redeeming the invitation the console writes to <c>FIRST-RUN.txt</c> when it first starts.
 /// </summary>
 public static class ConsoleHost
 {
@@ -190,7 +191,9 @@ public static class ConsoleHost
         // an outside agent that connects through a registered MCP client signs in as the person who registered it, with the client's token as a bearer token
         // a client is registered through an external model connection; removing the connection removes its clients
         builder.Services.AddSingleton<McpClientConnections>();
-        builder.Services.AddSingleton<IAgentClientCredentials>(sp => new McpClientCredentials(sp.GetRequiredService<ConsoleAgents>().Store, sp.GetRequiredService<IUserAccounts>(), sp.GetRequiredService<McpClientConnections>()));
+        builder.Services.TryAddSingleton<IIdentityHomeCalls, RelayedIdentityHome>();
+        builder.Services.AddSingleton<HomeAccessTokens>();
+        builder.Services.AddSingleton<IAgentClientCredentials, McpClientCredentials>();
         builder.Services.AddSingleton<ConsoleQuality>();
         builder.Services.AddSingleton(sp => new ConsoleBacklog(sp.GetRequiredService<StateDatabase>()));   // the backlog (plan 27a BK01, BK03, BK04): DbDataKit.Backlog over the backlog module
         // delivery: the channels of settings.yaml, the outbox, the subscriptions and the sender that works through the outbox (plan 22a GP07 to GP09, GP17, GP18)

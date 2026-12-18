@@ -8,7 +8,7 @@ namespace DbDataGateway.Server.Hosting;
 
 /// <summary>
 /// What the development flag (<c>server run --development</c>) makes at the start, before the listeners answer: the development administrator in the
-/// identity home, every role on this server for them, and their personal access token in <see cref="TokenFile"/> in the data folder (readable by its
+/// identity home, every role on this server and in the console's app for them, and their personal access token in <see cref="TokenFile"/> in the data folder (readable by its
 /// owner only on Linux and macOS). A request without credentials is that person already (<see cref="Serving.StoreCallers.Development"/>); the token is
 /// for a client that sends one, such as an agent on the <c>mcp</c> module. The token in the file is kept while it still signs the person in, and a new
 /// one is written when it does not (it expired, was revoked, or the file is gone).
@@ -26,7 +26,10 @@ public sealed class GatewayDevelopment(IOptionsMonitor<GatewayOptions> options, 
         var current = options.CurrentValue;
         var users = new IdentityUserStore(state);
         DevelopmentAdministrator.Ensure(users);
-        new HomeDirectory(state).Assign(AssignmentSubject.User(DevelopmentAdministrator.Id), GatewayStoreModule.ServerIdOf(current, state), DevelopmentAdministrator.Roles);
+        var directory = new HomeDirectory(state);
+        directory.Assign(AssignmentSubject.User(DevelopmentAdministrator.Id), GatewayStoreModule.ServerIdOf(current, state), DevelopmentAdministrator.Roles);
+        // the console's app too, so a token the home makes for the person's MCP client at a development console signs them in there
+        directory.AssignApp(AssignmentSubject.User(DevelopmentAdministrator.Id), HomeRecord.DefaultApp, DevelopmentAdministrator.Roles);
         var file = Path.Combine(GatewayHost.ResolveDataDirectory(current), TokenFile);
         var tokens = new AccessTokens(state, users);
         if (!File.Exists(file) || tokens.VerifyBearer(File.ReadAllText(file).Trim())?.Id != DevelopmentAdministrator.Id)

@@ -131,7 +131,9 @@ public sealed class ConsoleRelay(ConsoleInstances instances, ConsoleKeyStore key
     /// <summary>
     /// A call the console makes as itself, with no person behind it: the token says so (its kind is <c>console</c>, its subject the console's id) and
     /// claims <paramref name="roles"/> within what the server lets this console grant, so the server's audit names the console and the server decides
-    /// what it may do. Only for the console's own upkeep of a server (trusting its publisher key), never for something a person asked for.
+    /// what it may do. For the console's own upkeep of a server (trusting its publisher key) and for the tokens of MCP clients at the identity home: asking who
+    /// a token signs in as, and making or revoking a token for a client's owner (<see cref="HomeAccessTokens"/>), which the console does only for the person
+    /// signed in to it, or for a service account when an administrator of the console asks. Never for anything else a person asked for.
     /// </summary>
     public async Task<(int Status, System.Text.Json.Nodes.JsonNode? Body)> CallAsConsoleAsync(RegisteredInstance instance, ServerRole roles, HttpMethod method, string path, object? body, CancellationToken ct)
     {

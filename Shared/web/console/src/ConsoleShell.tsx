@@ -91,7 +91,6 @@ const ProjectsIcon = () => icon(<><path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v
 const GatewayIcon = () => icon(<><path d="M3 7l9-4 9 4-9 4-9-4z" /><path d="M3 12l9 4 9-4" /><path d="M3 17l9 4 9-4" /></>)
 const RunnerIcon = () => icon(<><path d="M6 4l13 8-13 8z" /></>)
 const WorkspaceIcon = () => icon(<><circle cx="6" cy="6" r="2" /><circle cx="6" cy="18" r="2" /><circle cx="18" cy="9" r="2" /><path d="M6 8v8M18 11c0 4-6 3-12 5" /></>)
-const IdentityIcon = () => icon(<><circle cx="12" cy="8" r="3.5" /><path d="M5 20c.7-3.8 3.5-6 7-6s6.3 2.2 7 6" /></>)
 
 const Mark = () => (
   <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
@@ -164,8 +163,8 @@ export const consoleNav: NavGroup[] = [
 ]
 
 /** What a paired server's product is called in the navigation, beside its name. */
-const productWord: Record<string, string> = { 'dbdatakit-gateway': 'Gateway', 'dbdatakit-runner': 'Runner', 'dbdatakit-workspace': 'Workspace', 'dbdatakit-identity': 'Identity home' }
-const productIcon: Record<string, () => ReactNode> = { 'dbdatakit-gateway': GatewayIcon, 'dbdatakit-runner': RunnerIcon, 'dbdatakit-workspace': WorkspaceIcon, 'dbdatakit-identity': IdentityIcon }
+const productWord: Record<string, string> = { 'dbdatakit-gateway': 'Gateway', 'dbdatakit-runner': 'Runner', 'dbdatakit-workspace': 'Workspace' }
+const productIcon: Record<string, () => ReactNode> = { 'dbdatakit-gateway': GatewayIcon, 'dbdatakit-runner': RunnerIcon, 'dbdatakit-workspace': WorkspaceIcon }
 
 /**
  * The console's navigation with the paired servers in it: each server under Servers by its name and product (marked when it does not answer), and
