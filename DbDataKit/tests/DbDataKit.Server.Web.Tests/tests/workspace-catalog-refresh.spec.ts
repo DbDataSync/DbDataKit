@@ -1,6 +1,7 @@
 import { expect, test, type Page, type Route } from '@playwright/test'
 import { signInNewAdmin } from './people'
 import { SERVER, mockWorkspace } from './workspace-fake'
+import { PRODUCT } from '../../../../Shared/web/shell/src/products'
 
 // Refresh of a connection's shape from a Runner channel on the Catalog tab of a sync draft, through the console's catalog read, against a Workspace server
 // mocked in the page (`workspace-fake.ts`) and a fake of the console's read (`/api/workspace-catalog/...`, below): the real route is tested with real servers
@@ -30,8 +31,8 @@ async function mockCatalogRead(page: Page) {
   const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) })
   await page.route('**/api/instances', (route) => route.request().method() === 'GET'
     ? json(route, [
-      { id: SERVER, name: 'Workspace server', url: 'https://workspace.invalid', product: 'dbdatakit-workspace', version: '1', apiVersion: 1, reachable: true, ready: true, problem: null, pairedAt: null },
-      { id: RUNNER, name: 'runners-eu', url: 'https://runner.invalid', product: 'dbdatakit-runner', version: '1', apiVersion: 1, reachable: true, ready: true, problem: null, pairedAt: null },
+      { id: SERVER, name: 'Workspace server', url: 'https://workspace.invalid', product: PRODUCT.workspace, version: '1', apiVersion: 1, reachable: true, ready: true, problem: null, pairedAt: null },
+      { id: RUNNER, name: 'runners-eu', url: 'https://runner.invalid', product: PRODUCT.runner, version: '1', apiVersion: 1, reachable: true, ready: true, problem: null, pairedAt: null },
     ])
     : route.fallback())
   await page.route('**/api/workspace-catalog/**', async (route) => {

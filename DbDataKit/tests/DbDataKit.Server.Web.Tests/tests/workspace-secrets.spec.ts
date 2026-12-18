@@ -1,6 +1,7 @@
 import { expect, test, type Route } from '@playwright/test'
 import { signInNewAdmin } from './people'
 import { RUNNER, SERVER, mockWorkspace } from './workspace-fake'
+import { PRODUCT } from '../../../../Shared/web/shell/src/products'
 
 // The Secrets tab of a draft (DbDataWorkspace/README.md, "The secrets of a project's connections"): a sync project with three references, deployed to the
 // Runner `plant` in prod, shows each reference with where the deploy bound it and whether the Runner holds it, read from the Runner through the console.
@@ -24,7 +25,7 @@ test('a project with three references shows each with its binding on the Runner 
   await page.route(`**/relay/${RUNNER}/api/v1/secrets/overview`, (route) => {
     overviews.push(route.request().url())
     return json(route, {
-      product: 'dbdatakit-runner', provider: 'runner-store',
+      product: PRODUCT.runner, provider: 'runner-store',
       secrets: [{ name: 'dbdatakit:sync:connection:source-db', reference: 'secret:dbdatakit:sync:connection:source-db', updated: '2026-11-30T09:00:00Z', used_by: ['plant/orders'] }],
       references: [
         { reference: 'secret:dbdatakit:sync:connection:source-db', kind: 'secret', status: 'present', used_by: ['plant/orders'] },

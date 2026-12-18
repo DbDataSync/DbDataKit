@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { signInNewAdmin } from './people'
+import { PRODUCT } from '../../../../Shared/web/shell/src/products'
 
 // The console's Restore screens on the real console: its own report and the definitions come from the console; a Runner under the host and a Gateway
 // that stopped answering are added to that answer in the page, so the story needs no other server and takes no port. It signs in a new administrator,
@@ -12,7 +13,7 @@ const host = {
     state: { engine: 'postgres', connection: 'Host=state;Port=5432;Database=dbdatakit', container: { image: 'postgres@sha256:8', volume: 'dbdatakit-state' } },
     rollback_folder: '/etc/dbdatakit/rollback', releases: 'https://example.test/releases', trusted_release_commits: [],
   },
-  services: [{ service: 'runner', image: 'runner@sha256:1', host_folder: '/etc/dbdatakit/runner', data_mount: '/data', volume: 'dbdatakit-runner', volume_mount: '/volume', publish: [], outbound: [] }],
+  services: [{ service: 'runner', image: 'runner@sha256:1', host_folder: '/etc/dbdatakit/runner', data_mount: '/data', volume: PRODUCT.runner, volume_mount: '/volume', publish: [], outbound: [] }],
 }
 
 const report = (service: string, product: string, reportedAt: string, underHost: boolean) => ({
@@ -31,9 +32,9 @@ const report = (service: string, product: string, reportedAt: string, underHost:
 })
 
 const others = [
-  { id: 'runner-a', name: 'runner-a', product: 'dbdatakit-runner', reachable: true, stale: false, problem: null, report: report('runner', 'dbdatakit-runner', new Date().toISOString(), true),
+  { id: 'runner-a', name: 'runner-a', product: PRODUCT.runner, reachable: true, stale: false, problem: null, report: report('runner', PRODUCT.runner, new Date().toISOString(), true),
     config_copy: { keeps_copy: true, expected: 'b2c3d4e5f6a7b8c9', held: 'a1b2c3d4e5f6a7b8', behind: true, checked_at: new Date().toISOString(), problem: null, block: null } },
-  { id: 'gateway-down', name: 'gateway-down', product: 'dbdatakit-gateway', reachable: false, stale: true, problem: 'It does not answer: connection refused.', report: report('gateway', 'dbdatakit-gateway', '2026-12-01T08:00:00Z', false) },
+  { id: 'gateway-down', name: 'gateway-down', product: PRODUCT.gateway, reachable: false, stale: true, problem: 'It does not answer: connection refused.', report: report('gateway', PRODUCT.gateway, '2026-12-01T08:00:00Z', false) },
 ]
 
 test('an administrator sees what restoring each server depends on, area by area, and a server that stopped answering from its last report', async ({ page, context, baseURL }) => {

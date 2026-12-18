@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { bundleFrom, discoverSources, fixturesSource, pickSource, resolveLog, viewsClient, type ViewsSource } from './viewsSource'
 import type { InstanceSummary } from './api'
+import { PRODUCT } from '@dbdatakit/shell'
 
 describe('the fixture source of the Views page', () => {
   it('holds the retail sample bundle: both documents, valid, with the recorded result of every widget the desk layout places', async () => {
@@ -22,7 +23,7 @@ describe('the fixture source of the Views page', () => {
 })
 
 const server = (id: string, extra: Partial<InstanceSummary> = {}): InstanceSummary =>
-  ({ id, name: `Gateway ${id}`, url: `https://${id}.example`, product: 'dbdatakit-gateway', version: '1', apiVersion: 1, reachable: true, ready: true, problem: null, pairedAt: null, ...extra })
+  ({ id, name: `Gateway ${id}`, url: `https://${id}.example`, product: PRODUCT.gateway, version: '1', apiVersion: 1, reachable: true, ready: true, problem: null, pairedAt: null, ...extra })
 
 const answer = (body: unknown, status = 200) => Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } }))
 

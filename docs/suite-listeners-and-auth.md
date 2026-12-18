@@ -1,7 +1,5 @@
 # Listeners, protocols and authentication across the suite
 
-> **Changing:** the subject IDENTITY ([planning/IDENTITY.md](../planning/IDENTITY.md)) is moving the suite to a single identity home in the Gateway group; what this page says about the identity home, the console's own users and sign-in describes today and will change.
-
 What each service listens on and how each way of proving who you are is used. The libraries (`DbDataKit.*`) have no listeners of their own; they
 are mounted into these services.
 
@@ -63,31 +61,35 @@ channel and worker, the Runner's task socket).
 
 | Method | What it is | Con | Gw-P | Gw-F | Gw-M | Run | Wks | Prx | Local |
 | --- | --- | :-: | :-: | :-: | :-: | :-: | :-: | :-: | :-: |
-| **Passkey sign-in, session cookie** | WebAuthn passkey after an invitation; an opaque session id in a cookie; the role is read from the user row on every request | yes (break-glass administrators) | yes (identity module) | | | | | | |
-| **Invitation** | A single-use link (`/invite#<code>`) that registers a passkey; the first administrator's comes from `FIRST-RUN.txt` | yes (break-glass administrators) | yes (identity module) | | | | | | |
-| **Windows sign-in (Negotiate / NTLM)** | The shared sign-in controller trades a negotiated Windows identity for a session; the SID is the subject; roles come from configured Windows groups, evaluated on every request. On Linux the identity home takes Kerberos only, with one of the Gateway's Kerberos accounts (`docs/kerberos.md`, "Windows sign-in on Linux") | | yes | | | | | | |
-| **OpenID Connect, relying party** | Authorization code with PKCE; the console keeps the home's refresh token protected and asks again for the person's roles | yes, once a Gateway joined | | | | | | |
-| **OpenID Connect, provider** | Discovery, JWKS, ES256 id and access tokens, refresh tokens, groups mapped from Entra and Windows groups | | yes | | | | | | |
-| **Console token** (`X-DbData-Token`) | A short-lived (default 5 minutes) Ed25519-signed token naming the person, their roles and a ceiling; its audience is the server's instance id; a token id is spent once | issues it | | yes | yes | yes | yes (management) | |
-| **Join token** | A single-use, 128-bit token the console makes (`setup invite`, the Add a server screen; 15 minutes by default, up to 24 hours), scoped to one product, a role ceiling and a group. The server calls the console's `POST /api/v1/join` once, over TLS pinned to the thumbprint the command names, with a proof made from the token; the console keeps only a verifier, calls the server back and pins its certificate, and hands a Gateway or a Runner its group's key | issues and checks it | | yes (joins) | yes (joins) | yes (joins) | yes (joins) | |
-| **Pairing code** | A single-use, 100-bit code (10 minutes; five wrong codes cancel all); the code never crosses the wire, both ends prove they hold it, and the client pins the server's certificate | yes (client) | | yes | yes | yes | yes | |
-| **Key rotation proof** | A new public key signed by the old key and by itself over the server's instance id, a time and a nonce | yes (client) | | yes | yes | yes | yes | |
-| **Announcement with a code** | A server not yet paired POSTs its name, address and a pairing code to the console's announce port; a person confirms in the console, which then pairs normally | yes (receives) | | announces | announces | announces | | |
-| **Flight handshake, identity home users** | Basic credentials in (a home user name and a personal access token), an opaque bearer token out; a home token alone as `Bearer` works without the handshake; throttled per user and client address | | | | | | | |
-| **Flight handshake, Windows (UPN)** | The same handshake with the person's UPN as the user name, the password checked by the operating system, resolved to the home user who holds that verified address (`Auth: windows: true`) | | | | | | | |
-| **Pass-through database credentials** | The client's user and password are written into the data source's connection and the database is the authority; a rejected login counts in the throttle | | | | | | | |
-| **JWT bearer / OIDC token** | `authorization: Bearer <jwt>` on each call, validated against an authority's keys or a shared HMAC key; mappings turn claims into data-source access | | | | | | | |
-| **Webhook signature** | `X-Signature: sha256=<HMAC of the body>` with the source's secret; replays are refused | | | | yes | | | |
-| **Client certificate and signed credential** | The caller's own certificate on the connection and a credential the console signed for that certificate's group, one source and one proxy | | | | | | yes (Flight) | |
-| **Per-launch worker secret** | A random secret handed to the 32-bit worker in `DBDATAKIT_GATEWAY_WORKER_SECRET` | | | | | | | yes |
-| **Operating-system access** | File mode or pipe access list on the local channel, a pipe or socket to a child, the Runner's task socket | | | | | | | yes |
+| **Passkey sign-in, session cookie** | WebAuthn passkey after an invitation; an opaque session id in a cookie. At the console the passkey is one of its break-glass administrators', who hold `admin`; at the home the person's roles are the home's assignments and group mappings | yes (break-glass administrators) | yes (identity module) | | | | | | |
+| **Invitation** | A single-use link (`/invite#<code>`) that registers a passkey; the console's first administrator's comes from `FIRST-RUN.txt`, everyone else's from the home | yes (break-glass administrators) | yes (identity module) | | | | | | |
+| **Windows sign-in (Negotiate / NTLM)** | The home's `/identity/upstream/windows` trades a negotiated Windows identity for a session at the home; the SID is the credential, the UPN the address, and the group SIDs are the person's Windows groups, which the home's group mappings turn into roles at each sign-in. On Linux the home takes Kerberos only, with one of the Gateway's Kerberos accounts, and reads the groups over LDAP (`docs/kerberos.md`, "Windows sign-in on Linux") | | yes (identity module) | | | | | | |
+| **Entra sign-in** | The home is an OpenID Connect client of an Entra tenant; the id token's `groups` claim is the person's Entra groups, mapped the same way | | yes (identity module) | | | | | | |
+| **OpenID Connect, relying party** | Authorization code with PKCE; the console keeps the home's refresh token protected and asks again for the person's roles every 5 minutes | yes, once a Gateway joined | | | | | | | |
+| **OpenID Connect, provider** | Discovery, JWKS, ES256 id and access tokens, refresh tokens, groups mapped from Entra and Windows groups | | yes (identity module) | | | | | | |
+| **Home access token** (`ddk_<id>_<secret>`) | A personal access token or a service account's, made at the home; sent as `Authorization: Bearer`, or as the password of Basic credentials. The console checks an MCP client's token at the home at each call (the answer kept for a minute); the Gateway checks it against the home's store | yes (`/mcp`) | yes | yes (handshake or `Bearer`) | | | | | |
+| **Console token** (`X-DbData-Token`) | A short-lived (default 5 minutes) Ed25519-signed token naming the person, their roles and a ceiling; its audience is the server's instance id; a token id is spent once | issues it | | | yes | yes | yes | yes (management) | |
+| **Join token** | A single-use, 128-bit token the console makes (`setup invite`, the Add a server screen; 15 minutes by default, up to 24 hours), scoped to one product, a role ceiling and a group. The server calls the console's `POST /api/v1/join` once, over TLS pinned to the thumbprint the command names, with a proof made from the token; the console keeps only a verifier, calls the server back and pins its certificate, and hands a Gateway or a Runner its group's key | issues and checks it | | | yes (joins) | yes (joins) | yes (joins) | yes (joins) | |
+| **Pairing code** | A single-use, 100-bit code (10 minutes; five wrong codes cancel all); the code never crosses the wire, both ends prove they hold it, and the client pins the server's certificate | yes (client) | | | yes | yes | yes | yes | |
+| **Key rotation proof** | A new public key signed by the old key and by itself over the server's instance id, a time and a nonce | yes (client) | | | yes | yes | yes | yes | |
+| **Announcement with a code** | A server not yet paired POSTs its name, address and a pairing code to the console's announce port; a person confirms in the console, which then pairs normally | yes (receives) | | | announces | announces | announces | | |
+| **Flight handshake, Windows (UPN)** | The handshake with the person's UPN as the user name and their Windows password, checked by the operating system (Windows only), resolved to the home user who holds that verified address (`Auth: windows: true`); throttled per user and client address | | | yes | | | | | |
+| **Pass-through database credentials** | The client's user and password are written into the data source's connection and the database is the authority; a rejected login counts in the throttle | | | yes | | | | | |
+| **JWT bearer / OIDC token** | `authorization: Bearer <jwt>` on each call, validated against an authority's keys or a shared HMAC key; mappings turn claims into data-source access | | | yes | | | | | |
+| **Webhook signature** | `X-Signature: sha256=<HMAC of the body>` with the source's secret; replays are refused | | | | | yes | | | |
+| **Client certificate and signed credential** | The caller's own certificate on the connection and a credential the console signed for that certificate's group, one source and one proxy | | | | | | | yes (Flight) | |
+| **Per-launch worker secret** | A random secret handed to the 32-bit worker in `DBDATAKIT_GATEWAY_WORKER_SECRET` | | | | | | | | yes |
+| **Operating-system access** | File mode or pipe access list on the local channel, a pipe or socket to a child, the Runner's task socket | | | | | | | | yes |
 
 ### Roles
 
 Servers a console manages use one set of five roles, carried in the console token: **Viewer, Operator, Author, Approver, Admin** (`ServerRole`). A
 joined or paired client's **ceiling** caps what a token may claim; a token that claims more is refused, not trimmed. Admin holds the four other
-roles, so a ceiling of Admin lets a token claim any of them. Author does not approve, and Approver does not author. The Gateway's Flight clients have
-no roles: a client may use the data sources its user, its Windows account, its token mappings or its pass-through setting name, and a Gateway
+roles, so a ceiling of Admin lets a token claim any of them. Author does not approve, and Approver does not author. A person's roles on a server
+are the identity home's assignments and group mappings for that server; the console's break-glass administrators hold Admin on every server,
+within the ceiling. Example: Vic holds Viewer on the console and no assignment on the Runner `runner-eu`, so the Runner's screens refuse him until an
+administrator gives him a role there at the home. The Gateway's Flight clients have
+no roles: a client may use the data sources that name one of its person's home groups, its token mappings or its pass-through setting, and a Gateway
 publisher adds the publishing role on management.
 
 ### Credentials the services use outward

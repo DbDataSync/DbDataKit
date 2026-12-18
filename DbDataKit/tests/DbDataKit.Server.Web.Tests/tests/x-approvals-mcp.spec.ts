@@ -1,5 +1,6 @@
 import { expect, test, type Route } from '@playwright/test'
 import { signInNewAdmin } from './people'
+import { PRODUCT } from '../../../../Shared/web/shell/src/products'
 
 // Plan 27a AG33: the Approvals page lists the steps agents asked for through a Gateway's `mcp` module (`GET /api/v1/mcp/approvals`) beside the other waiting things, says they are an agent's, and decides them as the signed-in person: a note is optional for
 // both answers, what is sent is the decision's address and the note, and a refusal of the Gateway (the requester may not approve their own step) is shown in its words with the row still waiting. The relay is mocked in the page, so the story needs the signed-in
@@ -18,7 +19,7 @@ test('an agent\'s step waiting on a Gateway is listed as an agent step, approved
   const decisions: { path: string; body: unknown }[] = []
   let refuseOnce = true
   await page.route('**/api/instances', (route) => route.request().method() === 'GET'
-    ? json(route, [{ id: GW, name: 'Agents gateway', url: 'https://gateway.invalid', product: 'dbdatakit-gateway', version: '1', apiVersion: 1, reachable: true, ready: true, problem: null, pairedAt: null }])
+    ? json(route, [{ id: GW, name: 'Agents gateway', url: 'https://gateway.invalid', product: PRODUCT.gateway, version: '1', apiVersion: 1, reachable: true, ready: true, problem: null, pairedAt: null }])
     : route.fallback())
   await page.route(`**/relay/${GW}/api/v1/**`, async (route) => {
     const request = route.request()

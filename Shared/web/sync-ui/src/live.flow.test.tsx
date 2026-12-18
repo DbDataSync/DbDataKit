@@ -3,7 +3,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ModuleProvider, parseYaml } from '@dbdatakit/shell'
+import { ModuleProvider, parseYaml, PRODUCT } from '@dbdatakit/shell'
 import { WorkspaceModule, registerDesigner } from '@dbdatakit/workspace'
 import { syncDesigner } from './designer'
 import { DRAFT } from './fixtures'
@@ -35,7 +35,7 @@ function fakeConsole(workspace: string, files: Record<string, string>) {
     const url = new URL(String(input), 'http://localhost')
     const full = decodeURIComponent(url.pathname)
     asked.push({ path: `${init?.method ?? 'GET'} ${full}${url.search}`, body: init?.body ? JSON.parse(String(init.body)) : null })
-    if (full === '/api/instances') return reply([{ id: 'r-1', name: 'runners-eu', product: 'dbdatakit-runner' }, { id: workspace, name: 'Workspace', product: 'dbdatakit-workspace' }])
+    if (full === '/api/instances') return reply([{ id: 'r-1', name: 'runners-eu', product: PRODUCT.runner }, { id: workspace, name: 'Workspace', product: PRODUCT.workspace }])
     const catalog = `/api/workspace-catalog/${workspace}/plant`
     const base = { package: 'plant', runner: 'r-1', runner_name: 'runners-eu' }
     if (full === `${catalog}/channels`) {

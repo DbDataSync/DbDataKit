@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { emptyPromoteForm, hostedServer, parseBindings, promoteBlock, promoteBody, promotionText, targetServers, type PromoteAnswer } from './promote'
+import { PRODUCT } from '@dbdatakit/shell'
 
 const form = { ...emptyPromoteForm, to: 'runner-2', fromChannel: 'test', toChannel: 'prod' }
 
@@ -12,8 +13,8 @@ describe('where the screens are hosted', () => {
   })
   it('offers the other runners that answer, not this one nor another product', () => {
     const all = [
-      { id: 'runner-1', name: 'Test', product: 'dbdatakit-runner', reachable: true }, { id: 'runner-2', name: 'Prod', product: 'dbdatakit-runner', reachable: true },
-      { id: 'runner-3', name: 'Down', product: 'dbdatakit-runner', reachable: false }, { id: 'gw', name: 'Gateway', product: 'dbdatakit-gateway', reachable: true },
+      { id: 'runner-1', name: 'Test', product: PRODUCT.runner, reachable: true }, { id: 'runner-2', name: 'Prod', product: PRODUCT.runner, reachable: true },
+      { id: 'runner-3', name: 'Down', product: PRODUCT.runner, reachable: false }, { id: 'gw', name: 'Gateway', product: PRODUCT.gateway, reachable: true },
     ]
     expect(targetServers(all, 'runner-1').map((s) => s.id)).toEqual(['runner-2'])
   })

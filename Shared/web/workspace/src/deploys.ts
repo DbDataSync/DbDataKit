@@ -2,7 +2,7 @@
 // never the Workspace server, to send a build to a Runner or a Gateway, and to run what a deploy put on a Runner (Design: docs/publishing.md#runs-of-a-deployed-build).
 // These calls go to the host whatever the module's API base (`apiUrl` keeps `/api/deploys` and `/api/instances` on the host).
 import { useQuery } from '@tanstack/react-query'
-import { request, useModule } from '@dbdatakit/shell'
+import { PRODUCT, request, useModule } from '@dbdatakit/shell'
 import type { BindingTestAnswer, ProjectKindInfo, PublishOptions, PublishedAnswer, StagedRun, StagedRunStarted } from './api'
 import type { DeployPreflight } from './pages/PreflightCard'
 
@@ -109,7 +109,7 @@ export function hostedServer(apiBase: string): string | null {
   return m ? decodeURIComponent(m[1]!) : null
 }
 
-const productOf = (server: string | null): 'runner' | 'gateway' | null => (server === 'dbdatakit-runner' ? 'runner' : server === 'dbdatakit-gateway' ? 'gateway' : null)
+const productOf = (server: string | null): 'runner' | 'gateway' | null => (server === PRODUCT.runner ? 'runner' : server === PRODUCT.gateway ? 'gateway' : null)
 
 /**
  * The Runners and Gateways a build can be deployed to: every server the console manages that is one, by name; `accepts` says whether the kind's routes

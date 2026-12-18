@@ -1,11 +1,12 @@
 import { expect, type Page, type Route } from '@playwright/test'
 import { mockRunner, RUNNER } from './runner-editors'
+import { PRODUCT } from '../../../../Shared/web/shell/src/products'
 
 // Plan 30, PB06: the Promote action of the runner's Packages screen, with the runner's relay routes (`mockRunner`) and the console's own two calls mocked in the page: the list of servers (`GET api/instances`) and the promotion (`POST api/promotions`), which
 // the story answers as the console does (the console side is ConsolePromotionTests and EmbeddedRunnerTests, the library's PromotionTests). The story checks what the screen SENDS as well as what it shows.
 
 const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) })
-const server = (id: string, name: string) => ({ id, name, url: 'https://runner.invalid', product: 'dbdatakit-runner', version: '1', apiVersion: 1, reachable: true, ready: true, problem: null, pairedAt: null })
+const server = (id: string, name: string) => ({ id, name, url: 'https://runner.invalid', product: PRODUCT.runner, version: '1', apiVersion: 1, reachable: true, ready: true, problem: null, pairedAt: null })
 
 export async function promoteStory(page: Page) {
   await mockRunner(page)
