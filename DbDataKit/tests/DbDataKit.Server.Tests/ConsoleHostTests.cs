@@ -45,11 +45,7 @@ public sealed class ConsoleHostTests : IAsyncLifetime
         return request;
     }
 
-    private string SessionFor(UserRole role)
-    {
-        var users = app.Services.GetRequiredService<IUserAccounts>();
-        return app.Services.GetRequiredService<ISessionStore>().Create(users.CreateUser(role + " person", null, role).Id).Id;
-    }
+    private string SessionFor(ConsoleRole role) => TestPeople.Session(app.Services, role + " person", role);
 
     [Fact]
     public async Task Health_and_version_answer_without_signing_in_and_name_the_product()
@@ -153,26 +149,29 @@ public sealed class ConsoleHostTests : IAsyncLifetime
     [Fact]
     public async Task An_administrator_sees_the_users_a_viewer_does_not()
     {
-        var admin = SessionFor(UserRole.Admin);
-        var viewer = SessionFor(UserRole.Viewer);
+        var admin = SessionFor(ConsoleRole.Admin);
+        var viewer = SessionFor(ConsoleRole.Viewer);
 
         var list = await http.SendAsync(Request(HttpMethod.Get, "/api/users", admin));
         Assert.Equal(HttpStatusCode.OK, list.StatusCode);
         var users = JsonNode.Parse(await list.Content.ReadAsStringAsync())!.AsArray();
-        Assert.Equal(["Admin person", "Viewer person"], users.Select(u => (string)u!["displayName"]!).Order(StringComparer.Ordinal));
+        // the console's own accounts: its break-glass administrators; a viewer is a person of the identity home, listed there
+        Assert.Equal(["Admin person"], users.Select(u => (string)u!["displayName"]!));
 
         Assert.Equal(HttpStatusCode.Forbidden, (await http.SendAsync(Request(HttpMethod.Get, "/api/users", viewer))).StatusCode);
 
         var me = JsonNode.Parse(await (await http.SendAsync(Request(HttpMethod.Get, "/api/auth/status", admin))).Content.ReadAsStringAsync())!;
         Assert.True((bool)me["authenticated"]!);
-        Assert.Equal("Admin", (string)me["role"]!);
+        Assert.Equal("admin", (string)me["role"]!);
+        var asViewer = JsonNode.Parse(await (await http.SendAsync(Request(HttpMethod.Get, "/api/auth/status", viewer))).Content.ReadAsStringAsync())!;
+        Assert.Equal("viewer", (string)asViewer["role"]!);
     }
 
     [Fact]
     public async Task An_administrator_makes_an_invitation_and_signing_out_ends_the_session()
     {
-        var admin = SessionFor(UserRole.Admin);
-        var made = new HttpRequestMessage(HttpMethod.Post, "/api/invites") { Content = JsonContent.Create(new { role = "Admin", email = "new.person@example.com" }) };
+        var admin = SessionFor(ConsoleRole.Admin);
+        var made = new HttpRequestMessage(HttpMethod.Post, "/api/invites") { Content = JsonContent.Create(new { email = "new.person@example.com" }) };
         made.Headers.Add("Cookie", $"{ConsoleHost.Auth.SessionCookie}={admin}");
         var created = await http.SendAsync(made);
         Assert.Equal(HttpStatusCode.OK, created.StatusCode);
@@ -195,33 +194,28 @@ public sealed class ConsoleHostTests : IAsyncLifetime
     [Fact]
     public async Task An_invitation_for_a_new_user_needs_the_persons_address_and_one_account_holds_an_address_once()
     {
-        // plan 13a U16: the administrator's entry is the account's key; a second account at the same address, in any case, is refused with a message
-        var admin = SessionFor(UserRole.Admin);
+        // the administrator's entry is the account's key; a second account at the same address, in any case, is refused with a message
+        var admin = SessionFor(ConsoleRole.Admin);
 
-        // the console's own accounts are its break-glass administrators: an invitation for another role is refused, with where everyone else is invited
-        var viewer = await Send(HttpMethod.Post, "/api/invites", admin, new { role = "Viewer", email = "viewer@example.com" });
-        Assert.Equal(HttpStatusCode.BadRequest, viewer.Status);
-        Assert.Contains("identity home", (string)viewer.Body!["error"]!);
-
-        var without = await Send(HttpMethod.Post, "/api/invites", admin, new { role = "Admin" });
+        var without = await Send(HttpMethod.Post, "/api/invites", admin, new { });
         Assert.Equal(HttpStatusCode.BadRequest, without.Status);
         Assert.Contains("needs the person's email", (string)without.Body!["error"]!);
 
-        var bad = await Send(HttpMethod.Post, "/api/invites", admin, new { role = "Admin", email = "CORP\\ada" });
+        var bad = await Send(HttpMethod.Post, "/api/invites", admin, new { email = "CORP\\ada" });
         Assert.Equal(HttpStatusCode.Conflict, bad.Status);                    // not an address, so no account could be matched on it
         Assert.Contains("not an email address", (string)bad.Body!["error"]!);
 
         var users = app.Services.GetRequiredService<IUserAccounts>();
-        var ada = users.CreateUser("Ada", "Ada@Example.com", UserRole.Viewer, emailVerified: true);
-        var taken = await Send(HttpMethod.Post, "/api/invites", admin, new { role = "Admin", email = "ADA@example.com" });
+        var ada = users.CreateUser("Ada", "Ada@Example.com", emailVerified: true);
+        var taken = await Send(HttpMethod.Post, "/api/invites", admin, new { email = "ADA@example.com" });
         Assert.Equal(HttpStatusCode.Conflict, taken.Status);
         Assert.Contains("already belongs to 'Ada'", (string)taken.Body!["error"]!);
 
-        var forExisting = await Send(HttpMethod.Post, "/api/invites", admin, new { role = "Admin", forUserId = ada.Id, email = "other@example.com" });
+        var forExisting = await Send(HttpMethod.Post, "/api/invites", admin, new { forUserId = ada.Id, email = "other@example.com" });
         Assert.Equal(HttpStatusCode.BadRequest, forExisting.Status);          // an existing account has its own address
-        Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Post, "/api/invites", admin, new { role = "Admin", forUserId = ada.Id })).Status);
+        Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Post, "/api/invites", admin, new { forUserId = ada.Id })).Status);
 
-        var made = await Send(HttpMethod.Post, "/api/invites", admin, new { role = "Admin", email = "new.person@example.com" });
+        var made = await Send(HttpMethod.Post, "/api/invites", admin, new { email = "new.person@example.com" });
         Assert.Equal(HttpStatusCode.OK, made.Status);
         var code = ((string)made.Body!["url"]!).Split('#')[1];
         var check = JsonNode.Parse(await http.GetStringAsync($"/api/invites/check?code={code}"))!;
@@ -231,10 +225,10 @@ public sealed class ConsoleHostTests : IAsyncLifetime
     [Fact]
     public async Task An_administrator_sets_an_address_through_the_users_api_and_the_list_says_whether_it_is_verified()
     {
-        var admin = SessionFor(UserRole.Admin);
+        var admin = SessionFor(ConsoleRole.Admin);
         var users = app.Services.GetRequiredService<IUserAccounts>();
-        var typed = users.CreateUser("Typed", "typed@example.com", UserRole.Viewer);                 // an address nobody checked
-        var ada = users.CreateUser("Ada", "ada@example.com", UserRole.Viewer, emailVerified: true);
+        var typed = users.CreateUser("Typed", "typed@example.com");                 // an address nobody checked
+        var ada = users.CreateUser("Ada", "ada@example.com", emailVerified: true);
 
         var list = (await Send(HttpMethod.Get, "/api/users", admin)).Body!.AsArray();
         Assert.False((bool)list.Single(u => (string)u!["displayName"]! == "Typed")!["emailVerified"]!);

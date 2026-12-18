@@ -7,18 +7,16 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace DbDataKit.Web.Auth.Controllers;
 
-/// <param name="Role">The role the new user gets.</param>
 /// <param name="ForUserId">Set to give an existing user another way in.</param>
 /// <param name="Email">Whose invitation it is: required for a new user (the address is the account's key, so a local user, a Windows account and the identity home all meet on it), and not allowed with <paramref name="ForUserId"/>, whose account has its own.</param>
-public sealed record CreateInviteRequest(string Role, string? ForUserId, string? Email = null);
+public sealed record CreateInviteRequest(string? ForUserId, string? Email = null);
 
 /// <param name="ExpiresAtUtc">When the invitation stops working.</param>
-/// <param name="Role">The role the person gets.</param>
 /// <param name="Url">Shown once, and never recoverable — the code is hashed the moment it is made.</param>
-public sealed record CreatedInvite(string Url, DateTimeOffset ExpiresAtUtc, string Role);
+public sealed record CreatedInvite(string Url, DateTimeOffset ExpiresAtUtc);
 
 public sealed record InviteSummary(
-    string Id, string Role, string? UserId, DateTimeOffset CreatedAtUtc, DateTimeOffset ExpiresAtUtc);
+    string Id, string? UserId, DateTimeOffset CreatedAtUtc, DateTimeOffset ExpiresAtUtc);
 
 /// <param name="Code">The invitation's secret code, from the link.</param>
 /// <param name="Email">Used only by an invitation that carries no address (the first-run invitation, which nobody made), and then kept for display and git attribution, never matched on: nothing proves it is the person's. An invitation
@@ -45,11 +43,12 @@ public sealed class InvitesController(
     PasskeyService passkeys,
     CurrentUser currentUser,
     AuthOptions authOptions,
-    BootstrapInviteLocation bootstrapLocation,
+    IEnumerable<BootstrapInviteLocation> bootstrapLocation,
     IOneTimeValues held,
     UserOperations operations,
     OperationPipeline pipeline,
-    IEnumerable<IInviteRedemption> redemptions) : ControllerBase
+    IEnumerable<IInviteRedemption> redemptions,
+    IEnumerable<IHostRoles> roles) : ControllerBase
 {
     /// <summary>How long a passkey ceremony may take between its two calls.</summary>
     private static readonly TimeSpan CeremonyLifetime = TimeSpan.FromMinutes(5);
@@ -62,7 +61,7 @@ public sealed class InvitesController(
     [HttpPost]
     public async Task<IActionResult> Create([FromBody] CreateInviteRequest request, CancellationToken cancellation)
     {
-        var input = OperationActions.Input(("role", request.Role), ("for_user_id", request.ForUserId), ("email", request.Email));
+        var input = OperationActions.Input(("for_user_id", request.ForUserId), ("email", request.Email));
         var result = await OperationActions.RunAsync(pipeline, operations.CreateInvite, currentUser, input, cancellation);
         return result.Error is { } error ? OperationActions.Refused(error) : Ok(result.Value);
     }
@@ -147,14 +146,14 @@ public sealed class InvitesController(
             user = users.Get(existingId)!;
         else if (invite.Email is { } invited)
         {
-            try { user = users.CreateUser(displayName, invited, invite.Role, emailVerified: true); }
+            try { user = users.CreateUser(displayName, invited, emailVerified: true); }
             catch (AccountConflictException ex) { return Conflict(new { error = ex.Message }); }
         }
         else if (invite.CreatedByUserId is not null)
             return BadRequest(new { error = "This invitation was made without the person's email address, which every new account needs now. Ask an administrator for a new one." });
         else
             // the first-run invitation: nobody made it, so nobody vouched for an address; what is typed is kept, and never matched on
-            user = users.CreateUser(displayName, string.IsNullOrWhiteSpace(email) ? null : email, invite.Role);
+            user = users.CreateUser(displayName, string.IsNullOrWhiteSpace(email) ? null : email);
 
         // Redeemed *after* the user exists and before the credential is added, so a race that loses
         // here leaves an account with no passkey rather than an invitation somebody can use twice.
@@ -172,8 +171,10 @@ public sealed class InvitesController(
         Response.Cookies.Delete(RegistrationStateCookie);
         IssueSession(user);
 
-        return Ok(new AuthStatus(true, user.Id, user.DisplayName, user.Role.ToString(), ["passkey"]));
+        return Ok(new AuthStatus(true, user.Id, user.DisplayName, AuthStatus.RoleOf(RolesOf(user.Id)), ["passkey"]));
     }
+
+    private Trust.ServerRole RolesOf(string userId) => roles.FirstOrDefault()?.RolesOf(userId) ?? Trust.ServerRole.None;
 
     [AllowAnonymous]
     [HttpPost("~/api/auth/passkey/begin")]
@@ -209,7 +210,7 @@ public sealed class InvitesController(
         Response.Cookies.Delete(AssertionStateCookie);
         IssueSession(user);
 
-        return Ok(new AuthStatus(true, user.Id, user.DisplayName, user.Role.ToString(), ["passkey"]));
+        return Ok(new AuthStatus(true, user.Id, user.DisplayName, AuthStatus.RoleOf(RolesOf(user.Id)), ["passkey"]));
     }
 
     /// <summary>
@@ -263,9 +264,10 @@ public sealed class InvitesController(
     /// problem here should never fail a registration that has already fully succeeded.</summary>
     private void TryDeleteFirstRunFile()
     {
+        if (bootstrapLocation.FirstOrDefault() is not { } location) return;
         try
         {
-            System.IO.File.Delete(Path.Combine(bootstrapLocation.Directory, BootstrapInvite.FileName));
+            System.IO.File.Delete(Path.Combine(location.Directory, BootstrapInvite.FileName));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

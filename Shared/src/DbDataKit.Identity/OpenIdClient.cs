@@ -66,8 +66,28 @@ public sealed record HomeSignIn(HomeIdentity Identity, string? ReturnUrl, HomeGr
 /// <summary>Who the home says a person is: the stable user id, the name, the groups, and the roles held on every server and app (<c>dbdata_roles</c>: <c>server:&lt;id&gt;</c>, <c>server:&lt;id&gt;/&lt;project&gt;</c>, <c>app:&lt;id&gt;</c>).</summary>
 public sealed record HomeIdentity(string UserId, string? Name, string? Email, IReadOnlyList<string> Groups, IReadOnlyDictionary<string, IReadOnlyList<string>> Roles, bool EmailVerified = false)
 {
-    /// <summary>The directory attributes the home holds for the person (the id token's claim <c>attrs</c>, plan 22a GP04): name to values. Empty when the token has none, as one from a home before the claim.</summary>
+    /// <summary>The directory attributes the home holds for the person (the id token's claim <c>attrs</c>): name to values. Empty when the token has none.</summary>
     public IReadOnlyDictionary<string, IReadOnlyList<string>> Attributes { get; init; } = DirectoryAttributes.None;
+
+    /// <summary>
+    /// The person the home's claims describe (an id token's, or the answer about an access token, <see cref="AccessTokenVerification"/>): <c>sub</c>, <c>name</c>, <c>email</c>, <c>email_verified</c>, <c>groups</c>,
+    /// <c>dbdata_roles</c> and <c>attrs</c>. Null when <c>attrs</c> is not what the home sends; a claim that is missing reads as none.
+    /// </summary>
+    public static HomeIdentity? FromClaims(JsonElement claims)
+    {
+        var roles = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
+        if (claims.TryGetProperty("dbdata_roles", out var held))
+            foreach (var p in held.EnumerateObject()) roles[p.Name] = [.. p.Value.EnumerateArray().Select(e => e.GetString()!)];
+        if (!DirectoryAttributes.TryRead(claims, out var attributes)) return null;
+        return new HomeIdentity(
+            claims.GetProperty("sub").GetString()!,
+            claims.TryGetProperty("name", out var name) ? name.GetString() : null,
+            claims.TryGetProperty("email", out var email) ? email.GetString() : null,
+            claims.TryGetProperty("groups", out var groups) ? [.. groups.EnumerateArray().Select(e => e.GetString()!)] : [],
+            roles,
+            // only a JSON true counts (not the string "true", not a missing claim): an address the home does not vouch for links nothing
+            claims.TryGetProperty("email_verified", out var verified) && verified.ValueKind == JsonValueKind.True) { Attributes = attributes };
+    }
 }
 
 /// <summary>A sign-in that cannot be completed; the message is ours and never holds a token or a code.</summary>
@@ -259,18 +279,7 @@ public sealed class OpenIdClient(OpenIdClientOptions options, HttpClient http, T
             // a refresh answers no sign-in request, so it carries no nonce
             if (nonce is not null && (!claims.TryGetProperty("nonce", out var n) || n.GetString() != nonce)) throw new OpenIdClientException("The id token answers another sign-in (nonce).");
 
-            var roles = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
-            if (claims.TryGetProperty("dbdata_roles", out var held))
-                foreach (var p in held.EnumerateObject()) roles[p.Name] = [.. p.Value.EnumerateArray().Select(e => e.GetString()!)];
-            if (!DirectoryAttributes.TryRead(claims, out var attributes)) throw new OpenIdClientException("The id token's attrs claim is not what the home sends.");
-            return new HomeIdentity(
-                claims.GetProperty("sub").GetString()!,
-                claims.TryGetProperty("name", out var name) ? name.GetString() : null,
-                claims.TryGetProperty("email", out var email) ? email.GetString() : null,
-                claims.TryGetProperty("groups", out var groups) ? [.. groups.EnumerateArray().Select(e => e.GetString()!)] : [],
-                roles,
-                // only a JSON true counts (not the string "true", not a missing claim): an address the home does not vouch for links nothing
-                claims.TryGetProperty("email_verified", out var verified) && verified.ValueKind == JsonValueKind.True) { Attributes = attributes };
+            return HomeIdentity.FromClaims(claims) ?? throw new OpenIdClientException("The id token's attrs claim is not what the home sends.");
         }
         catch (Exception ex) when (ex is JsonException or KeyNotFoundException or InvalidOperationException or FormatException or ArgumentException or CryptographicException)
         {

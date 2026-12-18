@@ -6170,14 +6170,19 @@
         "expires": {
           "type": "string"
         },
-        "role": {
+        "target": {
           "type": "string"
+        },
+        "roles": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         }
       },
       "required": [
         "url",
-        "expires",
-        "role"
+        "expires"
       ]
     },
     "data_identity_invite_partial": {
@@ -6190,8 +6195,14 @@
         "expires": {
           "type": "string"
         },
-        "role": {
+        "target": {
           "type": "string"
+        },
+        "roles": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         }
       }
     },
@@ -6532,9 +6543,6 @@
               "name": {
                 "type": "string"
               },
-              "role": {
-                "type": "string"
-              },
               "enabled": {
                 "type": "boolean"
               },
@@ -6551,7 +6559,6 @@
             "required": [
               "id",
               "name",
-              "role",
               "enabled",
               "credentials"
             ]
@@ -6578,9 +6585,6 @@
               "name": {
                 "type": "string"
               },
-              "role": {
-                "type": "string"
-              },
               "enabled": {
                 "type": "boolean"
               },
@@ -6597,7 +6601,6 @@
             "required": [
               "id",
               "name",
-              "role",
               "enabled",
               "credentials"
             ]

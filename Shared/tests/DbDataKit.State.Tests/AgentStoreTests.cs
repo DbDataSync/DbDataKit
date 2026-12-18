@@ -45,7 +45,7 @@ public sealed class AgentStoreTests : IDisposable
     {
         var rule = Assert.Single(AgentsModule.Module.Retention);
         Assert.Equal(("turn_text", "created_at", 30d), (rule.Table, rule.TimeColumn, rule.DefaultDays));
-        Assert.Equal(["agent_token", "approval", "audit_event", "conversation", "evaluation_case", "evaluation_minimum", "evaluation_run", "mcp_client", "memory", "turn_record", "turn_text"], StateTableDefinitions.Read(AgentsModule.Module).Select(t => t.Name).Order());
+        Assert.Equal(["approval", "audit_event", "conversation", "evaluation_case", "evaluation_minimum", "evaluation_run", "mcp_client", "mcp_client_token", "memory", "turn_record", "turn_text"], StateTableDefinitions.Read(AgentsModule.Module).Select(t => t.Name).Order());
         Assert.All(StateTableDefinitions.Read(AgentsModule.Module), t => Assert.NotEmpty(t.PrimaryKey));
         Assert.Equal(StateScopeKind.Install, AgentsModule.Module.Scope);
         Assert.Equal(StateScopeKind.Group, AgentsModule.GroupModule.Scope);
@@ -56,8 +56,8 @@ public sealed class AgentStoreTests : IDisposable
     {
         var (_, database, _) = Open(engine);
         Assert.Equal("agents", database.Layout!.Namespace(AgentsModule.Name).Module.Name);
-        Assert.Equal(6, Assert.Single(database.RegisteredModules(), m => m.Module == "agents").Version);
-        foreach (var table in new[] { "conversation", "turn_text", "turn_record", "audit_event", "approval", "agent_token", "memory", "evaluation_run", "evaluation_case", "evaluation_minimum", "mcp_client" }) Assert.Equal(0, Count(database, table));
+        Assert.Equal(7, Assert.Single(database.RegisteredModules(), m => m.Module == "agents").Version);
+        foreach (var table in new[] { "conversation", "turn_text", "turn_record", "audit_event", "approval", "memory", "evaluation_run", "evaluation_case", "evaluation_minimum", "mcp_client", "mcp_client_token" }) Assert.Equal(0, Count(database, table));
     }
 
     [Theory, MemberData(nameof(Engines))]
@@ -210,46 +210,43 @@ public sealed class AgentStoreTests : IDisposable
         var ex = Assert.Throws<InvalidOperationException>(() => location.Open([AgentsModule.Module], StateScope.Install));
 
         Assert.Contains("'agents", ex.Message);
+        Assert.Contains("version 8", ex.Message);
         Assert.Contains("version 7", ex.Message);
-        Assert.Contains("version 6", ex.Message);
         Assert.Contains("newer-agents 3.0", ex.Message);
     }
 
     [Theory, MemberData(nameof(Engines))]
-    public void An_outside_agents_token_is_the_persons_shown_once_and_ends_when_it_expires_or_is_revoked(string engine)
+    public void A_token_the_home_made_for_a_client_names_the_client_until_it_is_revoked(string engine)
     {
-        var (store, database, clock) = Open(engine);
+        var (store, _, _) = Open(engine);
+        var desktop = store.RegisterClient("ada", "Claude Desktop", "outside-agents")!;
 
-        var (row, secret) = store.IssueToken(store.RegisterClient("ada", "ui mcp", "outside-agents")!.Id, TimeSpan.FromDays(10));
-        Assert.StartsWith("ddka_" + row.Id + "_", secret);
-        Assert.Equal("ada", store.VerifyToken(secret));
-        Assert.NotNull(Assert.Single(store.Tokens("ada")).LastUsedAt);
-        Assert.Empty(store.Tokens("grace"));
-        Assert.Null(store.VerifyToken(secret + "x"));
-        Assert.Null(store.VerifyToken("ddka_nonsense"));
-        Assert.Null(store.VerifyToken("ddk_" + row.Id + "_" + secret));
-        // only a hash is kept: the secret is in no row
-        using (var connection = database.OpenConnection())
-        {
-            using var command = database.Command(AgentsModule.Name, connection, "SELECT secret_hash FROM {table:agent_token};");
-            // the part after "ddka_<id>_": the secret itself may contain '_' (base64url), so the last '_' is not where it starts
-            Assert.DoesNotContain(secret[("ddka_" + row.Id + "_").Length..], Convert.ToString(command.ExecuteScalar()));
-        }
-        Assert.False(store.RevokeToken(row.Id, "grace"));      // another person's token is not theirs to revoke
-        clock.Advance(TimeSpan.FromDays(11));
-        Assert.Null(store.VerifyToken(secret));                 // expired
-        var other = store.RegisterClient("ada", "other", "outside-agents")!;
-        var (second, secondSecret) = store.IssueToken(other.Id);
-        Assert.Equal("ada", store.VerifyToken(secondSecret));
-        Assert.True(store.RevokeToken(second.Id, "ada"));
-        Assert.False(store.RevokeToken(second.Id, "ada"));
-        Assert.Null(store.VerifyToken(secondSecret));
-        Assert.Throws<ArgumentException>(() => store.RegisterClient("ada", " ", "outside-agents"));
-        Assert.Throws<ArgumentException>(() => store.IssueToken(other.Id, TimeSpan.FromDays(400)));
+        var row = store.RecordClientToken(desktop.Id, "tok1", Start.AddDays(30));
+        Assert.Equal(new McpClientTokenRow("tok1", desktop.Id, Start, Start.AddDays(30), null), row);
+        Assert.Equal(desktop.Id, store.ClientOfToken("tok1")!.Id);
+        Assert.Null(store.ClientOfToken("made-at-the-home-for-something-else"));
+        store.MarkClientTokenUsed("tok1");
+        Assert.Equal(Start, Assert.Single(store.ClientTokens([desktop.Id])).LastUsedAt);
+        Assert.True(row.IsActiveAt(Start));
+        Assert.False(row.IsActiveAt(Start.AddDays(31)));
+
+        Assert.Null(store.RevokeClientToken("tok1", "grace"));                     // another person's token is not theirs to revoke
+        var revoked = store.RevokeClientToken("tok1", "ada");
+        Assert.NotNull(revoked?.RevokedAt);
+        Assert.Null(store.RevokeClientToken("tok1", "ada"));                       // revoked already
+        Assert.Null(store.ClientOfToken("tok1"));                                  // the console refuses it at once, whatever the home says
+
+        store.RecordClientToken(desktop.Id, "tok2", null);
+        Assert.NotNull(store.RevokeClientToken("tok2", null));                     // an administrator revokes any person's
+        Assert.Equal(["tok1", "tok2"], store.ClientTokens([desktop.Id]).Select(t => t.Id).Order());
+        Assert.Empty(store.ClientTokens([]));
+        Assert.Throws<ArgumentException>(() => store.RecordClientToken(desktop.Id, " ", null));
+        // only the id is kept: the token itself never reaches the console's state
+        Assert.Equal(["id", "client", "created_at", "expires_at", "revoked_at", "last_used_at"], Assert.Single(StateTableDefinitions.Read(AgentsModule.Module), t => t.Name == "mcp_client_token").Columns.Select(c => c.Name));
     }
 
     [Theory, MemberData(nameof(Engines))]
-    public void An_mcp_client_is_registered_by_its_owner_and_its_token_signs_in_as_the_owner_through_it(string engine)
+    public void An_mcp_client_is_registered_by_its_owner_with_the_connection_it_goes_through(string engine)
     {
         var (store, _, _) = Open(engine);
 
@@ -267,18 +264,6 @@ public sealed class AgentStoreTests : IDisposable
         Assert.Throws<ArgumentException>(() => store.RegisterClient("ada", new string('x', 101), "outside-agents"));
         Assert.Throws<ArgumentException>(() => store.RegisterClient("ada", "tab\there", "outside-agents"));
         Assert.Throws<ArgumentException>(() => store.RegisterClient("ada", "no connection", " "));
-
-        var (row, secret) = store.IssueToken(desktop.Id, TimeSpan.FromDays(30));
-        Assert.StartsWith("ddka_" + row.Id + "_", secret);
-        Assert.Equal((desktop.Id, "Claude Desktop", "ada"), (row.Client, row.Name, row.Person));
-        Assert.Equal(new McpClientSignIn("ada", desktop.Id, "Claude Desktop", row.Id, "outside-agents"), store.VerifyClientToken(secret));
-        Assert.Equal("ada", store.VerifyToken(secret));                            // the outside endpoints' way in reads it too
-        Assert.Null(store.VerifyClientToken(secret + "x"));
-        Assert.Throws<ArgumentException>(() => store.IssueToken("nope"));
-        Assert.Throws<ArgumentException>(() => store.IssueToken(desktop.Id, TimeSpan.FromDays(400)));
-
-        Assert.True(store.RevokeToken(row.Id, "ada"));
-        Assert.Null(store.VerifyClientToken(secret));                              // revoking the token ends its calls
     }
 
     [Theory, MemberData(nameof(Engines))]
@@ -286,24 +271,23 @@ public sealed class AgentStoreTests : IDisposable
     {
         var (store, _, _) = Open(engine);
         var client = store.RegisterClient("ada", "cursor", "outside-agents")!;
-        var (first, firstSecret) = store.IssueToken(client.Id);
-        var (_, secondSecret) = store.IssueToken(client.Id);
+        store.RecordClientToken(client.Id, "first", null);
+        store.RecordClientToken(client.Id, "second", null);
         var other = store.RegisterClient("ada", "claude-code", "outside-agents")!;
-        var (_, otherSecret) = store.IssueToken(other.Id);
+        store.RecordClientToken(other.Id, "other", null);
 
         Assert.False(store.RemoveClient(client.Id, "grace"));                     // not grace's
-        Assert.NotNull(store.VerifyClientToken(firstSecret));
+        Assert.NotNull(store.ClientOfToken("first"));
         Assert.True(store.RemoveClient(client.Id, "ada"));
-        Assert.Null(store.VerifyClientToken(firstSecret));
-        Assert.Null(store.VerifyClientToken(secondSecret));
-        Assert.Null(store.VerifyToken(secondSecret));
-        Assert.NotNull(Assert.Single(store.Tokens("ada"), t => t.Id == first.Id).RevokedAt);
+        Assert.Null(store.ClientOfToken("first"));
+        Assert.Null(store.ClientOfToken("second"));
+        Assert.All(store.ClientTokens([client.Id]), t => Assert.NotNull(t.RevokedAt));
         Assert.Null(store.Client(client.Id));
         Assert.False(store.RemoveClient(client.Id, null));
-        Assert.NotNull(store.VerifyClientToken(otherSecret));                      // the person's other client is untouched
+        Assert.NotNull(store.ClientOfToken("other"));                              // the person's other client is untouched
         Assert.True(store.RemoveClient(other.Id, null));                           // an administrator removes any person's
-        Assert.Null(store.VerifyClientToken(otherSecret));
-        Assert.NotNull(store.RegisterClient("ada", "cursor", "outside-agents"));                     // the name is free again
+        Assert.Null(store.ClientOfToken("other"));
+        Assert.NotNull(store.RegisterClient("ada", "cursor", "outside-agents"));    // the name is free again
     }
 
     [Theory, MemberData(nameof(Engines))]
@@ -313,30 +297,28 @@ public sealed class AgentStoreTests : IDisposable
         var tess = store.RegisterClient("tess", "claude-desktop", "outside-agents")!;
         var ada = store.RegisterClient("ada", "cursor", "outside-agents")!;
         var kept = store.RegisterClient("ada", "claude-code", "outside-agents-no-data")!;
-        var (_, tessSecret) = store.IssueToken(tess.Id);
-        var (_, keptSecret) = store.IssueToken(kept.Id);
+        store.RecordClientToken(tess.Id, "tess", null);
+        store.RecordClientToken(kept.Id, "kept", null);
 
         var removed = store.RemoveClientsThrough("outside-agents");
 
         Assert.Equal(new[] { ada.Id, tess.Id }.Order(StringComparer.Ordinal), removed.Select(c => c.Id).Order(StringComparer.Ordinal));
-        Assert.Null(store.VerifyClientToken(tessSecret));
-        Assert.Null(store.VerifyToken(tessSecret));
-        Assert.NotNull(store.VerifyClientToken(keptSecret));
+        Assert.Null(store.ClientOfToken("tess"));
+        Assert.NotNull(store.ClientOfToken("kept"));
         Assert.Equal(["claude-code"], store.Clients().Select(c => c.Name));
         Assert.Empty(store.RemoveClientsThrough("outside-agents"));
     }
 
     [Theory, MemberData(nameof(Engines))]
-    public void The_upgrade_keeps_the_clients_registered_before_connections_and_their_tokens_are_refused_as_unknown(string engine)
+    public void The_upgrade_drops_the_tokens_the_console_made_itself_and_keeps_the_clients(string engine)
     {
         var location = _engines.Create(engine);
         var before = new StateModule("agents", StateScopeKind.Install, [.. AgentsModule.Module.Migrations.Take(AgentsModule.Module.Migrations.Count - 1)], retention: AgentsModule.Module.Retention);
         var older = location.Open([before], StateScope.Install, appliedBy: "older-agents");
         foreach (var sql in new[]
         {
-            "INSERT INTO {table:mcp_client} (id, owner, name, name_key, description, created_at) VALUES ('c1', 'ada', 'cursor', 'cursor', NULL, $at);",
+            "INSERT INTO {table:mcp_client} (id, owner, name, name_key, description, created_at, connection_name) VALUES ('c1', 'ada', 'cursor', 'cursor', NULL, $at, 'outside-agents');",
             "INSERT INTO {table:agent_token} (id, person, name, secret_hash, created_at, expires_at, client) VALUES ('t1', 'ada', 'cursor', 'h', $at, NULL, 'c1');",
-            "INSERT INTO {table:agent_token} (id, person, name, secret_hash, created_at, expires_at, client) VALUES ('t0', 'ada', 'old', 'h', $at, NULL, NULL);",
         })
         {
             using var connection = older.OpenConnection();
@@ -347,17 +329,10 @@ public sealed class AgentStoreTests : IDisposable
 
         var upgraded = new AgentStore(location.Open([AgentsModule.Module], StateScope.Install));
 
-        var kept = Assert.Single(upgraded.Clients("ada"));                                 // the client and its tokens stay as they were
-        Assert.Equal(("c1", "cursor", ""), (kept.Id, kept.Name, kept.Connection));
-        Assert.Equal(["t0", "t1"], upgraded.Tokens("ada").Select(t => t.Id).Order());
-        Assert.All(upgraded.Tokens("ada"), t => Assert.Null(t.RevokedAt));
-
-        // a token of such a client is refused as an unknown token is, on both ways in, and nothing removes the client
-        var (_, secret) = upgraded.IssueToken("c1");
-        Assert.Null(upgraded.VerifyClientToken(secret));
-        Assert.Null(upgraded.VerifyToken(secret));
-        Assert.Null(upgraded.VerifyClientToken("ddka_nosuch_secret"));
-        Assert.Single(upgraded.Clients("ada"));
+        var kept = Assert.Single(upgraded.Clients("ada"));
+        Assert.Equal(("c1", "cursor", "outside-agents"), (kept.Id, kept.Name, kept.Connection));
+        Assert.Empty(upgraded.ClientTokens(["c1"]));                               // its old token is gone: the client is issued a token of the home
+        Assert.Null(upgraded.ClientOfToken("t1"));
     }
 
     [Theory, MemberData(nameof(Engines))]

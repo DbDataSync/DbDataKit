@@ -37,7 +37,7 @@ function fakeServer() {
   const fetcher = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input), 'http://localhost')
     const path = decodeURIComponent(url.pathname)
-    if (path === '/api/auth/status') return reply({ authenticated: true, role: 'Admin', name: 'ana' })
+    if (path === '/api/auth/status') return reply({ authenticated: true, role: 'admin', name: 'ana' })
     if (path === '/api/v1/projects') return reply({ projects: [{ id: 'site', kind: 'app', title: null, created: '', workspaces: 1 }] })
     const m = /^\/api\/v1\/projects\/([^/]+)\/workspaces(?:\/([^/]+)(?:\/(.*))?)?$/.exec(path)
     if (!m) return reply({ error: 'no' }, 404)

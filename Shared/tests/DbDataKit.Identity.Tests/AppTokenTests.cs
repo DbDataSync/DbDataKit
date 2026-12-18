@@ -25,9 +25,9 @@ public sealed class AppTokenTests : IDisposable
         _validator = new AppTokenValidator(_provider);
         _grants.Scopes["acme"] = [TokenScope.Entry("sales", "order", write: true), TokenScope.Entry("sales", "customer", write: false)];
         _grants.Scopes["globex"] = [TokenScope.Entry("sales", "order", write: true)];
-        _ada = _home.Users.CreateUser("Ada", "ada@example.invalid", UserRole.Viewer);   // may write
-        _bob = _home.Users.CreateUser("Bob", "bob@example.invalid", UserRole.Viewer);   // may only read
-        _cy = _home.Users.CreateUser("Cy", "cy@example.invalid", UserRole.Viewer);      // no role on the app
+        _ada = _home.Users.CreateUser("Ada", "ada@example.invalid");   // may write
+        _bob = _home.Users.CreateUser("Bob", "bob@example.invalid");   // may only read
+        _cy = _home.Users.CreateUser("Cy", "cy@example.invalid");      // no role on the app
         foreach (var app in new[] { "acme", "globex" })
         {
             _home.Directory.AssignApp(AssignmentSubject.User(_ada.Id), app, ServerRole.Author);

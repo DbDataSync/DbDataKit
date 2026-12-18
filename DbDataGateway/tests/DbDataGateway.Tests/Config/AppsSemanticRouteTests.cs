@@ -72,9 +72,9 @@ public sealed class AppsSemanticRouteTests : IAsyncLifetime
         // the state is made before the host is, as an operator's commands would: three people of the home (two with a role on the app), an app that lists the model, and the client the apps host signs in with
         var database = TestGateway.StateOf(dataDirectory);
         var users = new IdentityUserStore(database);
-        var ada = users.CreateUser("Ada Lovelace", "ada@example.invalid", UserRole.Viewer).Id;
-        var bob = users.CreateUser("Bob Babbage", "bob@example.invalid", UserRole.Viewer).Id;
-        var eve = users.CreateUser("Eve Noether", "eve@example.invalid", UserRole.Viewer).Id;
+        var ada = users.CreateUser("Ada Lovelace", "ada@example.invalid").Id;
+        var bob = users.CreateUser("Bob Babbage", "bob@example.invalid").Id;
+        var eve = users.CreateUser("Eve Noether", "eve@example.invalid").Id;
         HomeSeed.Join(database, ada, "analysts");
         HomeSeed.Join(database, bob, "others");
         var directory = new HomeDirectory(database);

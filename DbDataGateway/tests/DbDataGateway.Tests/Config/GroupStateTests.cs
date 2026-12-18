@@ -803,7 +803,7 @@ public sealed class GroupStateTests : IAsyncLifetime
             var directory = new HomeDirectory(groupState);
             string Person(string name, ServerRole roles)
             {
-                var user = users.CreateUser(name, $"{name.ToLowerInvariant()}@example.invalid", UserRole.Viewer, emailVerified: true);
+                var user = users.CreateUser(name, $"{name.ToLowerInvariant()}@example.invalid", emailVerified: true);
                 directory.Assign(AssignmentSubject.User(user.Id), serverId, roles);
                 return tokens.Create(user.Id, "store", "test").Secret;
             }
@@ -934,7 +934,7 @@ public sealed class GroupStateTests : IAsyncLifetime
             {
                 if (!people.TryGetValue(role, out var user))
                 {
-                    people[role] = user = homeUsers.CreateUser(role == "author" ? "Grace" : "Linus", role + "@example.invalid", UserRole.Viewer);
+                    people[role] = user = homeUsers.CreateUser(role == "author" ? "Grace" : "Linus", role + "@example.invalid");
                     foreach (var name in new[] { "acme", "globex" }) homeDirectory.AssignApp(AssignmentSubject.User(user.Id), name, role == "author" ? ServerRole.Author : ServerRole.Viewer);
                 }
                 var verifier = Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(48));

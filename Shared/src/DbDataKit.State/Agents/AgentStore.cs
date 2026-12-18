@@ -19,12 +19,12 @@ public sealed record AgentAuditRow(Guid Id, string? ConversationId, int? Turn, s
 public sealed record ApprovalRow(Guid Id, string? ConversationId, string Person, string Agent, string AgentVersion, string Origin, string Tool, string Preview, string? Arguments, string Traits, string Status,
     DateTimeOffset RequestedAt, DateTimeOffset? AnsweredAt, string? AnsweredBy, string? Note);
 
-/// <summary>A token an outside agent signs in with, as listed: never the secret. <see cref="Name"/> is its MCP client's name.</summary>
-public sealed record AgentTokenRow(string Id, string Person, string Name, DateTimeOffset CreatedAt, DateTimeOffset? ExpiresAt, DateTimeOffset? RevokedAt, DateTimeOffset? LastUsedAt)
+/// <summary>
+/// A token the identity home made for an MCP client, as the console keeps it: the home's id of the token, never its secret (the home holds only a hash of it), when it was made, when it ends, when the
+/// console revoked it and when it last signed in to the console. Who the token signs in as is the home's answer at each use.
+/// </summary>
+public sealed record McpClientTokenRow(string Id, string Client, DateTimeOffset CreatedAt, DateTimeOffset? ExpiresAt, DateTimeOffset? RevokedAt, DateTimeOffset? LastUsedAt = null)
 {
-    /// <summary>The id of the MCP client the token was issued for; null for a token that belongs to no client.</summary>
-    public string? Client { get; init; }
-
     public bool IsActiveAt(DateTimeOffset now) => RevokedAt is null && (ExpiresAt is null || ExpiresAt > now);
 }
 
@@ -33,9 +33,6 @@ public sealed record AgentTokenRow(string Id, string Person, string Name, DateTi
 /// (<see cref="Connection"/>, the connection's name), whose agent data rules hold for its calls; its <see cref="Name"/> is only its owner's label, unique among that person's clients.
 /// </summary>
 public sealed record McpClientRow(string Id, string Owner, string Name, string? Description, DateTimeOffset CreatedAt, string Connection);
-
-/// <summary>Who a client's token signs in as: the person, the MCP client (its id, name and external model connection) and the token's id.</summary>
-public sealed record McpClientSignIn(string Person, string ClientId, string ClientName, string TokenId, string Connection);
 
 /// <summary>A memory (plan 27a AG19): <see cref="Kind"/> is <c>person</c> or <c>work</c>.</summary>
 public sealed record MemoryRow(string Id, string Kind, string Person, string? WorkRef, string? Agent, string Content, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt);
@@ -347,15 +344,9 @@ public sealed class AgentStore(StateDatabase database)
             return rows;
         });
 
-    // ---- MCP clients and their tokens ----
+    // ---- MCP clients and the tokens the identity home made for them ----
 
-    /// <summary>The prefix of a token, so a leaked one is recognised for what it is.</summary>
-    public const string TokenPrefix = "ddka_";
-
-    /// <summary>The longest a token lasts.</summary>
-    public static readonly TimeSpan TokenCeiling = TimeSpan.FromDays(365);
-
-    /// <summary>The longest name of an MCP client (and of a token, which carries its client's name).</summary>
+    /// <summary>The longest name of an MCP client.</summary>
     public const int ClientNameLength = 100;
 
     /// <summary>
@@ -426,7 +417,7 @@ public sealed class AgentStore(StateDatabase database)
         new(reader.GetString(0), reader.GetString(1), reader.GetString(2), reader.IsDBNull(3) ? null : reader.GetString(3), reader.Time(4), reader.IsDBNull(5) ? "" : reader.GetString(5));
 
     /// <summary>
-    /// Removes an MCP client and revokes every token issued for it, at once: the next call with one of its tokens is refused. <paramref name="owner"/> limits the removal to that person's client; null removes
+    /// Removes an MCP client and marks every token made for it revoked, at once: the next call with one of its tokens is refused here (the host revokes them at the identity home too). <paramref name="owner"/> limits the removal to that person's client; null removes
     /// any person's (an administrator). False when there is no such client.
     /// </summary>
     public bool RemoveClient(string id, string? owner)
@@ -442,7 +433,7 @@ public sealed class AgentStore(StateDatabase database)
                 if (owner is not null) delete.Bind(database, "owner", owner);
                 if (delete.ExecuteNonQuery() != 1) return false;
             }
-            using (var revoke = database.Command(Module, connection, transaction, "UPDATE {table:agent_token} SET revoked_at = $at WHERE client = $id AND revoked_at IS NULL;"))
+            using (var revoke = database.Command(Module, connection, transaction, "UPDATE {table:mcp_client_token} SET revoked_at = $at WHERE client = $id AND revoked_at IS NULL;"))
             {
                 revoke.Bind(database, "at", now).Bind(database, "id", id);
                 revoke.ExecuteNonQuery();
@@ -464,40 +455,86 @@ public sealed class AgentStore(StateDatabase database)
         return removed;
     }
 
-    /// <summary>
-    /// Issues a token for an MCP client: it signs in as the client's owner, through that client. The secret (<c>ddka_&lt;id&gt;_&lt;secret&gt;</c>) is in the result and nowhere else, shown once; it lasts
-    /// <paramref name="lifetime"/> (90 days when not given, at most <see cref="TokenCeiling"/>).
-    /// </summary>
-    /// <exception cref="ArgumentException">There is no such client, or the lifetime is out of range.</exception>
-    public (AgentTokenRow Row, string Secret) IssueToken(string clientId, TimeSpan? lifetime = null)
+    /// <summary>Records a token the identity home made for <paramref name="clientId"/>: its id there and when it ends.</summary>
+    public McpClientTokenRow RecordClientToken(string clientId, string tokenId, DateTimeOffset? expiresAt)
     {
-        var client = Client(clientId) ?? throw new ArgumentException($"There is no MCP client with the id '{clientId}'.", nameof(clientId));
-        return Issue(client, lifetime);
-    }
-
-    private (AgentTokenRow Row, string Secret) Issue(McpClientRow client, TimeSpan? lifetime)
-    {
-        var life = Lifetime(lifetime);
-        var now = database.Time.GetUtcNow();
-        var id = NewId();
-        var secret = Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32)).Replace('+', '-').Replace('/', '_').TrimEnd('=');
-        var row = new AgentTokenRow(id, client.Owner, client.Name, now, now + life, null, null) { Client = client.Id };
+        ArgumentException.ThrowIfNullOrWhiteSpace(clientId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(tokenId);
+        var row = new McpClientTokenRow(tokenId, clientId, database.Time.GetUtcNow(), expiresAt, null);
         database.Retry(() =>
         {
             using var connection = database.OpenConnection();
-            using var insert = database.Command(Module, connection, "INSERT INTO {table:agent_token} (id, person, name, secret_hash, created_at, expires_at, client) VALUES ($id, $person, $name, $hash, $at, $expires, $client);");
-            insert.Bind(database, "id", id).Bind(database, "person", client.Owner).Bind(database, "name", row.Name).Bind(database, "hash", HashOf(secret)).Bind(database, "at", now)
-                .Bind(database, "expires", row.ExpiresAt, System.Data.DbType.DateTimeOffset).Bind(database, "client", client.Id);
+            using var insert = database.Command(Module, connection, "INSERT INTO {table:mcp_client_token} (id, client, created_at, expires_at) VALUES ($id, $client, $at, $expires);");
+            insert.Bind(database, "id", row.Id).Bind(database, "client", clientId).Bind(database, "at", row.CreatedAt).Bind(database, "expires", expiresAt, System.Data.DbType.DateTimeOffset);
             insert.ExecuteNonQuery();
         });
-        return (row, $"{TokenPrefix}{id}_{secret}");
+        return row;
     }
 
-    private static TimeSpan Lifetime(TimeSpan? lifetime)
+    /// <summary>The tokens made for the clients <paramref name="clientIds"/>, newest first, revoked and expired ones included so they can be told apart.</summary>
+    public IReadOnlyList<McpClientTokenRow> ClientTokens(IEnumerable<string> clientIds)
     {
-        var life = lifetime ?? TimeSpan.FromDays(90);
-        if (life <= TimeSpan.Zero || life > TokenCeiling) throw new ArgumentException($"A token lasts 1 to {TokenCeiling.TotalDays:0} days.", nameof(lifetime));
-        return life;
+        var ids = clientIds.Distinct(StringComparer.Ordinal).ToList();
+        if (ids.Count == 0) return [];
+        return database.Retry(() =>
+        {
+            using var connection = database.OpenConnection();
+            var names = ids.Select((_, i) => "$c" + i).ToList();
+            using var command = database.Command(Module, connection,
+                $"SELECT id, client, created_at, expires_at, revoked_at, last_used_at FROM {{table:mcp_client_token}} WHERE client IN ({string.Join(", ", names)}) ORDER BY created_at DESC, id;");
+            for (var i = 0; i < ids.Count; i++) command.Bind(database, "c" + i, ids[i]);
+            using var reader = command.ExecuteReader();
+            var rows = new List<McpClientTokenRow>();
+            while (reader.Read()) rows.Add(new(reader.GetString(0), reader.GetString(1), reader.Time(2), reader.NullableTime(3), reader.NullableTime(4), reader.NullableTime(5)));
+            return (IReadOnlyList<McpClientTokenRow>)rows;
+        });
+    }
+
+    /// <summary>
+    /// The MCP client a token of the identity home was made for, while the client is registered through an external model connection and the console has not revoked the token; otherwise null (a token
+    /// made at the home for something else, one of a client that is gone, one the console revoked).
+    /// </summary>
+    public McpClientRow? ClientOfToken(string tokenId) =>
+        database.Retry(() =>
+        {
+            using var connection = database.OpenConnection();
+            using var command = database.Command(Module, connection,
+                $"SELECT {string.Join(", ", ClientColumns.Split(", ").Select(c => "c." + c))} FROM {{table:mcp_client_token}} t JOIN {{table:mcp_client}} c ON c.id = t.client WHERE t.id = $id AND t.revoked_at IS NULL;");
+            command.Bind(database, "id", tokenId);
+            using var reader = command.ExecuteReader();
+            return reader.Read() && ReadClient(reader) is { Connection.Length: > 0 } client ? client : null;
+        });
+
+    /// <summary>Records that a token signed in to the console now.</summary>
+    public void MarkClientTokenUsed(string tokenId)
+    {
+        var now = database.Time.GetUtcNow();
+        database.Retry(() =>
+        {
+            using var connection = database.OpenConnection();
+            using var update = database.Command(Module, connection, "UPDATE {table:mcp_client_token} SET last_used_at = $at WHERE id = $id;");
+            update.Bind(database, "at", now).Bind(database, "id", tokenId);
+            update.ExecuteNonQuery();
+        });
+    }
+
+    /// <summary>Marks a token of one of <paramref name="owner"/>'s clients revoked (any person's when null); the token's row, or null when there is no such token not revoked already.</summary>
+    public McpClientTokenRow? RevokeClientToken(string tokenId, string? owner)
+    {
+        var now = database.Time.GetUtcNow();
+        return database.Retry(() =>
+        {
+            using var connection = database.OpenConnection();
+            using var update = database.Command(Module, connection,
+                "UPDATE {table:mcp_client_token} SET revoked_at = $at WHERE id = $id AND revoked_at IS NULL" + (owner is null ? "" : " AND client IN (SELECT id FROM {table:mcp_client} WHERE owner = $owner)") + ";");
+            update.Bind(database, "at", now).Bind(database, "id", tokenId);
+            if (owner is not null) update.Bind(database, "owner", owner);
+            if (update.ExecuteNonQuery() != 1) return null;
+            using var read = database.Command(Module, connection, "SELECT id, client, created_at, expires_at, revoked_at, last_used_at FROM {table:mcp_client_token} WHERE id = $id;");
+            read.Bind(database, "id", tokenId);
+            using var reader = read.ExecuteReader();
+            return reader.Read() ? new McpClientTokenRow(reader.GetString(0), reader.GetString(1), reader.Time(2), reader.NullableTime(3), reader.NullableTime(4), reader.NullableTime(5)) : null;
+        });
     }
 
     private static string ClientName(string? name)
@@ -509,81 +546,6 @@ public sealed class AgentStore(StateDatabase database)
     }
 
     private static string NewId() => Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(8)).ToLowerInvariant();
-
-    private static string HashOf(string secret) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(secret))).ToLowerInvariant();
-
-    /// <summary>A person's tokens, newest first, revoked and expired ones included so they can be told apart.</summary>
-    public IReadOnlyList<AgentTokenRow> Tokens(string person) =>
-        database.Retry(() =>
-        {
-            using var connection = database.OpenConnection();
-            using var command = database.Command(Module, connection, "SELECT id, person, name, created_at, expires_at, revoked_at, last_used_at, client FROM {table:agent_token} WHERE person = $person ORDER BY created_at DESC, id;");
-            command.Bind(database, "person", person);
-            using var reader = command.ExecuteReader();
-            var rows = new List<AgentTokenRow>();
-            while (reader.Read())
-                rows.Add(new(reader.GetString(0), reader.GetString(1), reader.GetString(2), reader.Time(3), reader.NullableTime(4), reader.NullableTime(5), reader.NullableTime(6)) { Client = reader.IsDBNull(7) ? null : reader.GetString(7) });
-            return rows;
-        });
-
-    /// <summary>Revokes one of the person's own tokens; false when they have no such token that is not already revoked.</summary>
-    public bool RevokeToken(string id, string person)
-    {
-        var now = database.Time.GetUtcNow();
-        return database.Retry(() =>
-        {
-            using var connection = database.OpenConnection();
-            using var update = database.Command(Module, connection, "UPDATE {table:agent_token} SET revoked_at = $at WHERE id = $id AND person = $person AND revoked_at IS NULL;");
-            update.Bind(database, "at", now).Bind(database, "id", id).Bind(database, "person", person);
-            return update.ExecuteNonQuery() == 1;
-        });
-    }
-
-    /// <summary>The person a token belongs to when it is well formed, its secret is right, it is neither revoked nor expired and its client, when it has one, is still registered through an external model connection (it records when it was used); otherwise null, whatever the reason.</summary>
-    public string? VerifyToken(string token) => Check(token)?.Person;
-
-    /// <summary>
-    /// Who a token signs in as and through which MCP client, when it is well formed, its secret is right, it is neither revoked nor expired and its client is still registered (it records when it was used);
-    /// otherwise null, whatever the reason. A token that belongs to no client is null here.
-    /// </summary>
-    public McpClientSignIn? VerifyClientToken(string token) =>
-        Check(token) is { ClientId: { } clientId, ClientName: { } clientName, Connection: { } connectionName } found ? new McpClientSignIn(found.Person, clientId, clientName, found.TokenId, connectionName) : null;
-
-    private (string TokenId, string Person, string? ClientId, string? ClientName, string? Connection)? Check(string token)
-    {
-        if (!token.StartsWith(TokenPrefix, StringComparison.Ordinal)) return null;
-        var rest = token[TokenPrefix.Length..];
-        var split = rest.IndexOf('_');
-        if (split <= 0 || split == rest.Length - 1) return null;
-        var (id, secret) = (rest[..split], rest[(split + 1)..]);
-        var now = database.Time.GetUtcNow();
-        var row = database.Retry(() =>
-        {
-            using var connection = database.OpenConnection();
-            using var command = database.Command(Module, connection,
-                "SELECT t.person, t.secret_hash, t.expires_at, t.revoked_at, t.client, c.name, c.connection_name FROM {table:agent_token} t LEFT JOIN {table:mcp_client} c ON c.id = t.client AND c.owner = t.person WHERE t.id = $id;");
-            command.Bind(database, "id", id);
-            using var reader = command.ExecuteReader();
-            return reader.Read()
-                ? (reader.GetString(0), reader.GetString(1), reader.NullableTime(2), reader.NullableTime(3), reader.IsDBNull(4) ? null : reader.GetString(4), reader.IsDBNull(5) ? null : reader.GetString(5),
-                    reader.IsDBNull(6) ? null : reader.GetString(6))
-                : ((string, string, DateTimeOffset?, DateTimeOffset?, string?, string?, string?)?)null;
-        });
-        if (row is not var (person, hash, expires, revoked, client, clientName, connectionName)) return null;
-        if (!System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(System.Text.Encoding.ASCII.GetBytes(HashOf(secret)), System.Text.Encoding.ASCII.GetBytes(hash))) return null;
-        if (revoked is not null || expires is { } at && at <= now) return null;
-        // a token whose client is gone is refused even when its own row was not revoked, and so is one whose client was registered before clients had an external model connection: such a client is
-        // kept as it is and its calls are answered as an unknown token's
-        if (client is not null && (clientName is null || connectionName is null)) return null;
-        database.Retry(() =>
-        {
-            using var connection = database.OpenConnection();
-            using var update = database.Command(Module, connection, "UPDATE {table:agent_token} SET last_used_at = $at WHERE id = $id;");
-            update.Bind(database, "at", now).Bind(database, "id", id);
-            update.ExecuteNonQuery();
-        });
-        return (id, person, client, clientName, connectionName);
-    }
 
     // ---- memories (AG19) ----
 

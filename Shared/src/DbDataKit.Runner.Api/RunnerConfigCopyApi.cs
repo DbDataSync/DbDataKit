@@ -71,7 +71,11 @@ public static class RunnerConfigCopyApi
                 if (why is not null && why != last && !stopping.IsCancellationRequested) log($"This instance does not hold its group's configuration: {why}");
                 last = why;
             }
-            catch (Exception ex) when (!stopping.IsCancellationRequested) { log($"The group's configuration could not be followed: {ex}"); }
+            catch (Exception ex)
+            {
+                // a timer callback that throws ends the process, so a failure is never let out: one while the host stops (its state may be gone) is dropped
+                if (!stopping.IsCancellationRequested) log($"The group's configuration could not be followed: {ex}");
+            }
         }, null, TimeSpan.FromSeconds(3), GroupConfigCopy.Interval);
         stopping.Register(() => timer.Dispose());
         return timer;

@@ -52,7 +52,8 @@ public sealed partial class AccessTokens(StateDatabase database, IUserAccounts u
 {
     private const string Module = IdentityModule.Name;
 
-    private const string Prefix = "ddk_";
+    /// <summary>The start of every access token of the home: <c>ddk_&lt;id&gt;_&lt;secret&gt;</c>.</summary>
+    public const string TokenPrefix = "ddk_";
     private readonly AccessTokenPolicy _policy = policy ?? AccessTokenPolicy.Default;
     private readonly TimeProvider _clock = clock ?? database.Time;
 
@@ -95,7 +96,7 @@ public sealed partial class AccessTokens(StateDatabase database, IUserAccounts u
             cmd.Bind(database, "expires", expires, System.Data.DbType.DateTimeOffset);
             cmd.ExecuteNonQuery();
         });
-        return new NewAccessToken(record, $"{Prefix}{id}_{secret}");
+        return new NewAccessToken(record, $"{TokenPrefix}{id}_{secret}");
     }
 
     /// <summary>A person's tokens (or everyone's, with no <paramref name="userId"/>), newest first, revoked and expired ones included so they can be told apart.</summary>
@@ -135,15 +136,18 @@ public sealed partial class AccessTokens(StateDatabase database, IUserAccounts u
     /// The user a user name and token sign in as, or null: the token must be well formed, its secret right, not revoked, not expired, its user enabled, and the user name the token's owner's (their address, a service account's
     /// name, or the user id). A token that signs someone in records when it was last used.
     /// </summary>
-    public UserRecord? Verify(string userName, string password) => string.IsNullOrWhiteSpace(userName) ? null : Check(password, userName);
+    public UserRecord? Verify(string userName, string password) => string.IsNullOrWhiteSpace(userName) ? null : Check(password, userName)?.User;
 
     /// <summary>The user a token alone signs in as (a bearer token, as an API caller sends it: plan 20 O08), or null, on the same terms as <see cref="Verify(string, string)"/> but with no user name to match.</summary>
-    public UserRecord? VerifyBearer(string token) => Check(token, null);
+    public UserRecord? VerifyBearer(string token) => Check(token, null)?.User;
 
-    private UserRecord? Check(string password, string? userName)
+    /// <summary>The user a token alone signs in as and the token's record, or null, on the same terms as <see cref="VerifyBearer"/>.</summary>
+    public (UserRecord User, AccessTokenRecord Token)? VerifyBearerToken(string token) => Check(token, null) is { } signIn && Get(signIn.TokenId) is { } record ? (signIn.User, record) : null;
+
+    private (UserRecord User, string TokenId)? Check(string password, string? userName)
     {
-        if (!password.StartsWith(Prefix, StringComparison.Ordinal)) return null;
-        var rest = password[Prefix.Length..];
+        if (!password.StartsWith(TokenPrefix, StringComparison.Ordinal)) return null;
+        var rest = password[TokenPrefix.Length..];
         var split = rest.IndexOf('_');
         if (split <= 0 || split == rest.Length - 1) return null;
         var (id, secret) = (rest[..split], rest[(split + 1)..]);
@@ -171,7 +175,7 @@ public sealed partial class AccessTokens(StateDatabase database, IUserAccounts u
             cmd.Bind(database, "id", id);
             cmd.ExecuteNonQuery();
         });
-        return user;
+        return (user, id);
     }
 
     private bool IsUserName(UserRecord user, string userName) =>
@@ -190,7 +194,7 @@ public sealed partial class AccessTokens(StateDatabase database, IUserAccounts u
         name = (name ?? "").Trim().ToLowerInvariant();
         if (!ServiceName().IsMatch(name)) throw new AccessTokenException("A service account's name is 1 to 63 lower case letters, digits, '.', '_' or '-', starting with a letter or digit (it is the user name its tokens go with).");
         if (FindServiceAccount(name) is not null) throw new AccessTokenException($"There is already a service account '{name}'.");
-        var user = users.CreateUser(name, null, UserRole.Viewer);
+        var user = users.CreateUser(name, null);
         var account = new ServiceAccount(user.Id, name, string.IsNullOrWhiteSpace(description) ? null : description.Trim(), createdBy, _clock.GetUtcNow());
         database.Retry(() =>
         {

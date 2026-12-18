@@ -21,7 +21,8 @@ export type Place = { server?: string; project?: string; app?: string }
 export const identityApi = {
   people: {
     list: () => request<{ people: Person[] }>(`${base}/people`).then((r) => r.people),
-    invite: (email: string, role: 'admin' | 'viewer') => post<{ url: string; expires: string }>('people', { email, role }),
+    /** A new person holds no role until one is assigned below (a role assignment), or a console's invitation gives one. */
+    invite: (email: string) => post<{ url: string; expires: string }>('people', { email }),
     disable: (id: string) => remove(`people/${enc(id)}`),
     enable: (id: string) => post<void>(`people/${enc(id)}/enable`, {}),
   },

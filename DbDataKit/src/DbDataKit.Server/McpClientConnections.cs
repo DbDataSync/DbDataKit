@@ -20,7 +20,7 @@ public enum ExternalConnectionState
 /// connections by role exists, every signed-in person may use every one that reads. Removing a connection removes every client registered through it and revokes their tokens, whether it was removed on the
 /// console's screens or its file was deleted by hand (then at the next call of one of its clients). Design: docs/agent-tools.md#mcp-clients
 /// </summary>
-public sealed class McpClientConnections(ConsoleModels models, ConsoleConnections connections, ConsoleAgents agents)
+public sealed class McpClientConnections(ConsoleModels models, ConsoleConnections connections, ConsoleAgents agents, HomeAccessTokens home)
 {
     /// <summary>The external model connections a person may register a client through, by name: today every one that reads.</summary>
     public IReadOnlyList<ModelProviderDefinition> Available() =>
@@ -33,10 +33,16 @@ public sealed class McpClientConnections(ConsoleModels models, ConsoleConnection
         return Available().Any(d => d.Name == name) ? ExternalConnectionState.Usable : ExternalConnectionState.NotUsable;
     }
 
-    /// <summary>Removes every client registered through <paramref name="name"/> and revokes their tokens, with one entry in the agents' record per client; returns how many were removed.</summary>
-    public int RemoveClientsOf(string name, string actor)
+    /// <summary>
+    /// Removes every client registered through <paramref name="name"/> and revokes their tokens, here and at the identity home, with one entry in the agents' record per client; returns how many were removed.
+    /// </summary>
+    public async Task<int> RemoveClientsOf(string name, string actor, CancellationToken ct = default)
     {
+        var clients = agents.Store.Clients(connectionName: name);
+        var now = DateTimeOffset.UtcNow;
+        var tokens = agents.Store.ClientTokens(clients.Select(c => c.Id)).Where(t => t.IsActiveAt(now)).Select(t => t.Id).ToList();
         var removed = agents.Store.RemoveClientsThrough(name);
+        await home.RevokeAllAsync(tokens, ct);
         foreach (var client in removed)
             agents.Store.RecordAudit(null, null, "mcp-client-removed", client.Owner, "console", "1", "console", null, null,
                 $"the MCP client '{client.Name}' was removed with the external model connection '{name}' ({actor}) and its tokens revoked");
@@ -47,9 +53,9 @@ public sealed class McpClientConnections(ConsoleModels models, ConsoleConnection
     /// Acts on a connection whose file was deleted on the machine, found at the next call of one of its clients: removes its clients as <see cref="RemoveClientsOf"/> does and
     /// commits the deletion to the console's configuration in the console's own name, so the history shows the file gone and why. Returns how many clients were removed.
     /// </summary>
-    public int RemoveDeletedByHand(string name)
+    public async Task<int> RemoveDeletedByHand(string name, CancellationToken ct = default)
     {
-        var removed = RemoveClientsOf(name, "its file was gone at the next call");
+        var removed = await RemoveClientsOf(name, "its file was gone at the next call", ct);
         connections.Config?.Commit([connections.FileOf(name)], $"Remove the connection '{name}': its file was deleted on the machine, and its MCP clients with it", ConfigActor.Console);
         return removed;
     }

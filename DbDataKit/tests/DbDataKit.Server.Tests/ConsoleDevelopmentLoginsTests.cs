@@ -43,11 +43,11 @@ public sealed class ConsoleDevelopmentLoginsTests : IAsyncLifetime
         http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true, UseCookies = false }) { BaseAddress = new Uri(app.Urls.First()) };
         var accounts = app.Services.GetRequiredService<IUserAccounts>();
         var sessions = app.Services.GetRequiredService<ISessionStore>();
-        admin = sessions.Create(accounts.CreateUser("Ada Admin", null, UserRole.Admin).Id).Id;
-        viewer = sessions.Create(accounts.CreateUser("Vic Viewer", null, UserRole.Viewer).Id).Id;
+        admin = sessions.Create(accounts.CreateUser("Ada Admin", null).Id).Id;
         var instances = app.Services.GetRequiredService<ConsoleInstances>();
         await instances.PairAsync(workspace.Url, workspace.NewCodeWith(ServerRole.Admin | ServerRole.Author | ServerRole.Approver), "Workspaces", default);
         await instances.PairAsync(runner.Url, runner.NewCodeWith(ServerRole.Admin), "runners-eu", default);
+        viewer = TestPeople.Session(app.Services, "Vic Viewer", ConsoleRole.Viewer);
     }
 
     public async ValueTask DisposeAsync()

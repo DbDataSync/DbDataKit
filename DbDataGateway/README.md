@@ -246,8 +246,10 @@ The gateway can serve the install's **identity home** (plan 20, O06): who people
   With no sign-in host marked, it is `https://localhost:<port>`.
 * **What it serves:** OpenID Connect discovery (`<issuer>/.well-known/openid-configuration`, the issuer being the public address with the home's path, `https://gateway:7820/identity`), the provider (`/identity/authorize`, `token`, `userinfo`, `jwks`, `end-session`; authorization code with PKCE), the passkey
   sign-in page (`/identity/sign-in`) and the invitation page (`/identity/invite#<code>`). The path is `identity.path`; a home with a `listen` of its own has none.
-* **The first administrator:** while the home has nobody, a first-run invitation is written to `identity/FIRST-RUN.txt` in the data directory; open its link on the home's address and make a passkey.
-* **Administration, at the command line** (the server may be running or not; `--repo` names the data directory): `dbdatakit-gateway identity invite --email <address> [--role admin|viewer]`, `identity user-list`,
+* **How people arrive:** by invitation. The home writes no first-run invitation: the console that joined the Gateway invites people for it, or an operator runs `identity invite` here. An account holds no
+  role until one is assigned at the home, or its invitation carried one (`--server <id>` or `--app <id>` with `--roles`).
+* **Administration, at the command line** (the server may be running or not; `--repo` names the data directory): `dbdatakit-gateway identity invite --email <address> [(--server <id> | --app <id>) --roles <roles>]`
+  (or `--user <id>` for another way in to an existing account), `identity user-list`,
   `identity client-add --name <name> --redirect <uri>` (a console or an app that signs people in through the home; the secret is shown once), `identity client-list`,
   `identity assign --user <id> (--server <id> [--project <name>] | --app <id>) --roles <roles|none>` and `identity map-group --source entra|windows --group <group> ... --roles <roles|none>`.
 * **Personal access tokens and service accounts** (13a U20): a person makes, lists and revokes their own tokens at the home, signed in (`/api/access-tokens`), and uses the token as the password, with their

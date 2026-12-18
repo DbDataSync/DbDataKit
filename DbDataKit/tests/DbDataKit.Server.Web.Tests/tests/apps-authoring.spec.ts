@@ -155,11 +155,10 @@ test.afterAll(async () => {
 test('an app of three spec files lists, edits with a rule violation shown against its field and shows a dashboard; one spec replaced by a page of code leaves the others', async ({ page, context }) => {
   await addAuthenticator(context, page)
 
-  // Ada enrols at the home with the first-run invitation and is given the author role on the app
-  const firstRun = fs.readFileSync(path.join(gatewayDirectory, 'identity', 'FIRST-RUN.txt'), 'utf8')
-  await page.goto(`${homeUrl}/invite#${firstRun.split('/invite#')[1].split(/\s/)[0]}`)
+  // Ada enrols at the home with an invitation and is given the author role on the app
+  const invitation = run(gatewayDll, gatewayDirectory, ['identity', 'invite', '--email', 'ada@example.com', '--url', homeUrl])
+  await page.goto(invitation.url)
   await page.getByTestId('identity-invite-name').fill('Ada Lovelace')
-  await page.getByTestId('identity-invite-email').fill('ada@example.com')
   await page.getByTestId('identity-invite-enrol').click()
   await expect(page.getByTestId('identity-invite-done')).toHaveText('Signed in as Ada Lovelace.')
   const ada = run(gatewayDll, gatewayDirectory, ['identity', 'user-list']).users.find((u: any) => u.name === 'Ada Lovelace')

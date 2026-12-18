@@ -80,7 +80,7 @@ public sealed class IdentityHostTests : IAsyncLifetime
 
         // the operator's commands, offline, before the home has ever run
         var db = TestConsole.IdentityStateOf(homeDirectory);
-        ada = new IdentityUserStore(db).CreateUser("Ada Lovelace", "ada@example.invalid", UserRole.Viewer).Id;
+        ada = new IdentityUserStore(db).CreateUser("Ada Lovelace", "ada@example.invalid").Id;
         Assert.Equal(0, (await Cli("identity", "assign", "--repo", homeDirectory, "--user", ada, "--app", "console", "--roles", "admin")).Exit);
         Assert.Equal(0, (await Cli("identity", "assign", "--repo", homeDirectory, "--user", ada, "--server", ServerId, "--roles", "admin,operator")).Exit);
 
@@ -371,7 +371,7 @@ public sealed class IdentityHostTests : IAsyncLifetime
     {
         var directory = Path.Combine(root, "cli-map");
         var db = TestConsole.IdentityStateOf(directory);
-        var entra = new IdentityUserStore(db).CreateUser("Grace", "grace@example.invalid", UserRole.Viewer);
+        var entra = new IdentityUserStore(db).CreateUser("Grace", "grace@example.invalid");
         var homeDirectory = new HomeDirectory(db);
         homeDirectory.SetExternalGroups(entra.Id, ExternalSources.Entra, ["Group-1"]);
 

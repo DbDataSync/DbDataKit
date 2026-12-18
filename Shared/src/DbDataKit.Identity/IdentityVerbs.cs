@@ -30,12 +30,12 @@ public static class IdentityVerbs
         new Verb("user-list", "The people the home knows: name, address, whether enabled, how many ways each can sign in, and the id that assign takes", EffectClass.OfflineOnly, where.Usage,
             (args, context) => UserListAsync(args, context, where),
             DataSchemas.Object([("users", DataSchemas.ListOf(DataSchemas.Object(
-                [("id", DataSchemas.String), ("name", DataSchemas.String), ("role", DataSchemas.String), ("enabled", DataSchemas.Boolean), ("credentials", DataSchemas.Integer), ("email", DataSchemas.String), ("emailVerified", DataSchemas.Boolean)],
-                "id", "name", "role", "enabled", "credentials")))], "users")),
-        new Verb("invite", "Print an invitation to the home: for a new person (their address), or for one who has lost their way in (their id)", EffectClass.RepoFilesOnly,
-            $"[--role admin|viewer] (--email <address> | --user <id>) [--url <the home's public address>] {where.Usage}",
+                [("id", DataSchemas.String), ("name", DataSchemas.String), ("enabled", DataSchemas.Boolean), ("credentials", DataSchemas.Integer), ("email", DataSchemas.String), ("emailVerified", DataSchemas.Boolean)],
+                "id", "name", "enabled", "credentials")))], "users")),
+        new Verb("invite", "Print an invitation to the home: for a new person (their address, and roles on a server or in an app they get when they redeem it), or for one who has lost their way in (their id)", EffectClass.RepoFilesOnly,
+            $"(--email <address> [(--server <id> | --app <id>) --roles <viewer,operator,author,approver,admin>] | --user <id>) [--url <the home's public address>] {where.Usage}",
             (args, context) => InviteAsync(args, context, where),
-            DataSchemas.Object([("url", DataSchemas.String), ("expires", DataSchemas.String), ("role", DataSchemas.String)], "url", "expires", "role")),
+            DataSchemas.Object([("url", DataSchemas.String), ("expires", DataSchemas.String), ("target", DataSchemas.String), ("roles", DataSchemas.ListOf(DataSchemas.String))], "url", "expires")),
         new Verb("assign", "Give a person roles on a server, one of its Build projects, or in an app (assigning again replaces; --roles none removes)", EffectClass.RepoFilesOnly,
             $"--user <id> (--server <id> [--project <name>] | --app <id>) --roles <viewer,operator,author,approver,admin|none> {where.Usage}",
             (args, context) => AssignAsync(args, context, where),
@@ -229,22 +229,22 @@ public static class IdentityVerbs
         if (parsed.Unknown.Count > 0 || parsed.Words.Count > 0) { await context.Error.WriteLineAsync($"Usage: identity user-list {where.Usage}"); return CliExit.Usage; }
         var users = new IdentityUserStore(where.Open(parsed));
         var all = users.List();
-        if (all.Count == 0) await context.Out.WriteLineAsync("Nobody yet. The first administrator redeems the invitation in FIRST-RUN.txt, or run: identity invite --email <address>");
+        if (all.Count == 0) await context.Out.WriteLineAsync("Nobody yet. Invite people from the console's Users screen, or run: identity invite --email <address>");
         foreach (var user in all)
             await context.Out.WriteLineAsync(
-                $"{user.DisplayName}  {user.Role}  {(user.Enabled ? "enabled" : "disabled")}  {users.CredentialsOf(user.Id).Count} way(s) to sign in  " +
+                $"{user.DisplayName}  {(user.Enabled ? "enabled" : "disabled")}  {users.CredentialsOf(user.Id).Count} way(s) to sign in  " +
                 $"{(user.EmailVerified ? user.Email : user.Email is null ? "no email" : user.Email + " (not verified)")}  id {user.Id}");
         context.Data["users"] = all.Select(u => new Dictionary<string, object?>
         {
-            ["id"] = u.Id, ["name"] = u.DisplayName, ["role"] = u.Role.ToString(), ["enabled"] = u.Enabled, ["credentials"] = users.CredentialsOf(u.Id).Count, ["email"] = u.Email, ["emailVerified"] = u.EmailVerified,
+            ["id"] = u.Id, ["name"] = u.DisplayName, ["enabled"] = u.Enabled, ["credentials"] = users.CredentialsOf(u.Id).Count, ["email"] = u.Email, ["emailVerified"] = u.EmailVerified,
         }).ToList();
         return CliExit.Ok;
     }
 
     private static async Task<int> InviteAsync(string[] args, CliContext context, IdentityAdminLocation where)
     {
-        var parsed = CliArgs.Parse(args, new HashSet<string>(), Options("role", "user", "email", "url"));
-        var usage = $"Usage: identity invite [--role admin|viewer] (--email <address> | --user <id>) [--url <the home's public address>] {where.Usage}";
+        var parsed = CliArgs.Parse(args, new HashSet<string>(), Options("user", "email", "url", "server", "app", "roles"));
+        var usage = $"Usage: identity invite (--email <address> [(--server <id> | --app <id>) --roles <viewer,operator,author,approver,admin>] | --user <id>) [--url <the home's public address>] {where.Usage}";
         if (parsed.Unknown.Count > 0 || parsed.Words.Count > 0) { await context.Error.WriteLineAsync(usage); return CliExit.Usage; }
         // a new account is for a person, and the address is how the same person is recognised whichever way they sign in (13a U16)
         var email = parsed.Get("email");
@@ -253,10 +253,23 @@ public static class IdentityVerbs
             await context.Error.WriteLineAsync("Name who the invitation is for: --email <address> for a new person, or --user <id> to give someone another way in ('identity user-list' shows the ids).");
             return CliExit.Usage;
         }
-        if (!Enum.TryParse<UserRole>(parsed.Get("role") ?? nameof(UserRole.Viewer), ignoreCase: true, out var role))
+        // what the person gets is a role assignment made when they redeem it: on one server or in one app, never on the account itself
+        var (server, app, names) = (parsed.Get("server"), parsed.Get("app"), parsed.Get("roles"));
+        InviteGrant? grant = null;
+        if (server is not null || app is not null || names is not null)
         {
-            await context.Error.WriteLineAsync($"'{parsed.Get("role")}' is not a role. Use admin or viewer.");
-            return CliExit.Usage;
+            if (email is null || (server is null) == (app is null) || string.IsNullOrWhiteSpace(names))
+            {
+                await context.Error.WriteLineAsync("An invitation gives roles to a new person (--email) on one server (--server <id>) or in one app (--app <id>), with --roles. " + usage);
+                return CliExit.Usage;
+            }
+            var list = names.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            if (list.Length == 0 || !ServerRoles.TryParse(list, out var roles) || roles == ServerRole.None)
+            {
+                await context.Error.WriteLineAsync($"'{names}' is not a list of roles: use viewer, operator, author, approver and admin, separated by commas.");
+                return CliExit.Usage;
+            }
+            grant = new InviteGrant(app, server, ServerRoles.Names(roles));
         }
         var database = where.Open(parsed);
         var forUser = parsed.Get("user");
@@ -266,15 +279,20 @@ public static class IdentityVerbs
             return CliExit.Failure;
         }
         MintedInvite minted;
-        try { minted = new IdentityInviteStore(database).Create(role, forUser, createdByUserId: null, email: email); }
+        try { minted = new IdentityInviteStore(database).Create(forUser, createdByUserId: null, lifetime: null, email: email, grant is null ? [] : [grant]); }
         catch (AccountConflictException ex) { await context.Error.WriteLineAsync(ex.Message); return CliExit.Failure; }
         // the code goes in the fragment, which a browser never sends to a server and an access log never records
         var url = $"{(parsed.Get("url") ?? where.PublicUrl(parsed)).TrimEnd('/')}{IdentityHome.InvitePath}#{minted.Code}";
-        await context.Out.WriteLineAsync($"An invitation to the identity home ({role}), valid until {minted.Invite.ExpiresAtUtc:u}:");
+        var target = grant is null ? null : grant.App is { } a ? $"app:{a}" : $"server:{grant.Server}";
+        await context.Out.WriteLineAsync($"An invitation to the identity home{(grant is null ? "" : $" ({string.Join(", ", grant.Roles)} on {target})")}, valid until {minted.Invite.ExpiresAtUtc:u}:");
         await context.Out.WriteLineAsync($"    {url}");
         context.Data["url"] = url;
         context.Data["expires"] = minted.Invite.ExpiresAtUtc.UtcDateTime.ToString("O");
-        context.Data["role"] = role.ToString();
+        if (grant is not null)
+        {
+            context.Data["target"] = target;
+            context.Data["roles"] = grant.Roles.ToList();
+        }
         return CliExit.Ok;
     }
 

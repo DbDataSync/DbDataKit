@@ -60,9 +60,9 @@ public sealed class ConsoleLinkTests : IAsyncLifetime
         TestFolders.Delete(directory);
     }
 
-    private Task<HttpResponseMessage> Link(UserRole role, object body)
+    private Task<HttpResponseMessage> Link(ConsoleRole role, object body)
     {
-        var session = app.Services.GetRequiredService<ISessionStore>().Create(app.Services.GetRequiredService<IUserAccounts>().CreateUser("Ana", null, role).Id).Id;
+        var session = TestPeople.Session(app.Services, "Ana", role);
         var request = new HttpRequestMessage(HttpMethod.Post, "/api/instances/link") { Content = JsonContent.Create(body) };
         request.Headers.Add("Cookie", $"{ConsoleHost.Auth.SessionCookie}={session}");
         return http.SendAsync(request);
@@ -71,7 +71,7 @@ public sealed class ConsoleLinkTests : IAsyncLifetime
     [Fact]
     public async Task A_runner_is_linked_to_a_gateway_through_its_own_route_with_a_code_the_gateway_made_for_it_and_no_code_is_typed()
     {
-        Assert.Equal(HttpStatusCode.OK, (await Link(UserRole.Admin, new { from = "runner-1", to = "gateway-1" })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Link(ConsoleRole.Admin, new { from = "runner-1", to = "gateway-1" })).StatusCode);
 
         var (route, paired) = Assert.Single(tellers);
         Assert.Equal("/api/v1/gateways", route);
@@ -85,19 +85,19 @@ public sealed class ConsoleLinkTests : IAsyncLifetime
     [Fact]
     public async Task A_name_can_be_given_and_only_a_runner_and_a_gateway_can_be_linked()
     {
-        Assert.Equal(HttpStatusCode.OK, (await Link(UserRole.Admin, new { from = "runner-1", to = "gateway-1", name = "edge" })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Link(ConsoleRole.Admin, new { from = "runner-1", to = "gateway-1", name = "edge" })).StatusCode);
         Assert.Equal("edge", (string)tellers.Single().Body["name"]!);
 
         foreach (var wrong in new[] { new { from = "workspace-1", to = "gateway-1", name = (string?)null }, new { from = "runner-1", to = "workspace-1", name = (string?)null }, new { from = "gateway-1", to = "runner-1", name = (string?)null }, new { from = "runner-1", to = "runner-1", name = (string?)null } })
-            Assert.Equal(HttpStatusCode.BadRequest, (await Link(UserRole.Admin, wrong)).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await Link(UserRole.Admin, new { from = "runner-1", to = "nobody" })).StatusCode);
+            Assert.Equal(HttpStatusCode.BadRequest, (await Link(ConsoleRole.Admin, wrong)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await Link(ConsoleRole.Admin, new { from = "runner-1", to = "nobody" })).StatusCode);
         Assert.Single(tellers);
     }
 
     [Fact]
     public async Task A_viewer_cannot_link_servers()
     {
-        var response = await Link(UserRole.Viewer, new { from = "runner-1", to = "gateway-1" });
+        var response = await Link(ConsoleRole.Viewer, new { from = "runner-1", to = "gateway-1" });
         Assert.True(response.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.Unauthorized, response.StatusCode.ToString());
         Assert.Empty(tellers);
         Assert.Empty(codeAskers);

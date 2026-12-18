@@ -63,7 +63,7 @@ public sealed class ConnectionsAcrossServersTests : IAsyncLifetime
         var instances = console.Services.GetRequiredService<ConsoleInstances>();
         edgeId = (await instances.PairAsync(edge.Url, edge.Code, "Edge gateway")).InstanceId;
         coreId = (await instances.PairAsync(core.Url, core.Code, "Core gateway")).InstanceId;
-        personId = console.Services.GetRequiredService<IUserAccounts>().CreateUser("Ada Admin", null, UserRole.Admin).Id;
+        personId = console.Services.GetRequiredService<IUserAccounts>().CreateUser("Ada Admin", null).Id;
     }
 
     public async ValueTask DisposeAsync()
