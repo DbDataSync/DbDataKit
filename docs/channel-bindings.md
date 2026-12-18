@@ -72,7 +72,8 @@ A Runner keeps the bindings of its packages' slots in `bindings.yaml` of its par
 in the console's repository, and a local copy in the Runner's volume); a Gateway keeps those of its definitions in `gateway/bindings.yaml` of its
 part. The format is `definition-bindings/1`. The server reads the file from its own copy, so its bindings hold while the console is down. A bind,
 an unbind, a confirmation or an allowance made on the server writes the file whole and records the change in the copy in the person's name, and the
-console takes it. A part the console sends with a file that does not read is refused, naming the file and the line.
+console takes it. The instances of a Runner group share one part, so a bind made on one instance reaches the others when the console takes the
+change and sends the part back to the group. A part the console sends with a file that does not read is refused, naming the file and the line.
 
 ```yaml
 schema: definition-bindings/1

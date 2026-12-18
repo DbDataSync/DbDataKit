@@ -55,6 +55,9 @@ public sealed class RunnerGroupSecretsTests
         await BindAsync(a, "erp");
         WriteConnection(b);
         WriteConnection(c);
+        // the bindings are a file of the group's part, which the console hands to every instance
+        foreach (var other in new[] { b, c })
+            File.Copy(Path.Combine(a.Settings.Volume, DefinitionBindingsFile.DefaultFileName), Path.Combine(other.Settings.Volume, DefinitionBindingsFile.DefaultFileName), overwrite: true);
         await a.StartAsync();
         await b.StartAsync();
         await c.StartAsync();
