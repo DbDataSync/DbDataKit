@@ -94,6 +94,16 @@ internal sealed class RealProcess : IAsyncDisposable
     /// A Runner server on a port of its own (<c>server run --repo &lt;directory&gt; --listen https://127.0.0.1:&lt;port&gt;</c> and <paramref name="more"/>),
     /// started through <see cref="StartOnFreePortsAsync"/> and answering at <c>/health</c>; returns it and its address.
     /// </summary>
+    /// <summary>
+    /// The channels a Runner of <paramref name="directory"/> serves: its group's <c>runner.yaml</c> in its copy of the console's configuration, which the
+    /// Runner reads at its start (the volume is the directory in these tests).
+    /// </summary>
+    public static void RunnerChannels(string directory, params string[] channels)
+    {
+        Directory.CreateDirectory(directory);
+        File.WriteAllText(Path.Combine(directory, "runner.yaml"), $"schema: runner/1\nchannels: [{string.Join(", ", channels)}]\n");
+    }
+
     public static async Task<(RealProcess Process, Uri Url)> StartRunnerAsync(string dll, string directory, IEnumerable<string>? more = null, IReadOnlyDictionary<string, string>? environment = null, TimeSpan? timeout = null) =>
         await StartOnFreePortsAsync(
             () => new Uri($"https://127.0.0.1:{Programs.FreePort()}"),
